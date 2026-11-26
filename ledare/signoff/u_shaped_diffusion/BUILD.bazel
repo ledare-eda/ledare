@@ -1,5 +1,6 @@
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
 
 package(default_visibility = ["//ledare:users"])
 
@@ -10,6 +11,9 @@ py_library(
         "//ledare/layout:cells",
         "//ledare/layout:fingers",
         "//ledare/pdk:signoff_py_pb2",
+        "//ledare/signoff:cell_tree",
+        "//ledare/signoff:messages",
+        "//ledare/signoff:report_extension",
         "//ledare/signoff:report_py_pb2",
     ],
 )
@@ -40,4 +44,34 @@ py_test(
         "//ledare/signoff:main",
         "//ledare/signoff:report_py_pb2",
     ],
+)
+
+# The U-shaped diffusion's check in Rust (u_shaped_diffusion.rs), which
+# u_shaped_diffusion.py calls through the sign-off report's extension.
+rust_library(
+    name = "u_shaped_diffusion_rust",
+    srcs = [
+        "u_shaped_diffusion.rs",
+        "u_shaped_diffusion_tests.rs",
+    ],
+    crate_name = "u_shaped_diffusion",
+    crate_root = "u_shaped_diffusion.rs",
+    rustc_flags = ["-Coverflow-checks=on"],
+    deps = [
+        "//ledare/layout:geometry_rust",
+        "//ledare/layout:python_format_rust",
+        "//ledare/layout/finish:meeting_rust",
+        "//ledare/pdk:signoff_rust_proto",
+        "@crates//:num-bigint",
+        "@crates//:num-traits",
+    ],
+)
+
+rust_test(
+    name = "u_shaped_diffusion_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":u_shaped_diffusion_rust",
 )

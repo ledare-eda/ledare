@@ -13,7 +13,9 @@
 //!
 //! `meeting` gives the pairs, `(i, j)` of the first set's `i` and the
 //! second's `j`, sorted; `near` gives them by the first set's index;
-//! `counted` gives them with the steps taken, which a caller's test counts.
+//! `counted` gives them with the steps taken, which a caller's test counts;
+//! `each` hands each to a visitor as the sweep finds it, none kept, so that
+//! a caller that keeps few of many pairs holds those alone.
 
 use std::collections::{BTreeSet, HashMap};
 use std::ops::Bound::{Excluded, Included};
@@ -150,12 +152,28 @@ impl Active {
 /// a caller's test counts to hold its work to the boxes and the pairs that
 /// meet, never every pair.
 pub fn counted(first: &[Rect], second: &[Rect], reach: i128) -> (Vec<(usize, usize)>, usize) {
+    let mut found: Vec<(usize, usize)> = Vec::new();
+    let steps = each(first, second, reach, |i, j| found.push((i, j)));
+    found.sort_unstable();
+    let steps = steps + found.len();
+    (found, steps)
+}
+
+/// Each pair of `meeting(first, second, reach)`, `(i, j)`, given to `visit`
+/// as the sweep finds it, once, in no order, none kept: the steps that the
+/// sweep took, each box's start and end and each node walked.
+pub fn each(
+    first: &[Rect],
+    second: &[Rect],
+    reach: i128,
+    mut visit: impl FnMut(usize, usize),
+) -> usize {
     // A reach past the farthest that two coordinates of 64 bits stand apart
     // reaches as far as that, and no sum past 128 bits is made of it.
     let reach = reach.clamp(0, FARTHEST);
     // No pair where either set is empty, which no sweep need read.
     if first.is_empty() || second.is_empty() {
-        return (Vec::new(), 0);
+        return 0;
     }
     let boxes: [Vec<[i128; 4]>; 2] = [
         (first.iter())
@@ -182,7 +200,6 @@ pub fn counted(first: &[Rect], second: &[Rect], reach: i128) -> (Vec<(usize, usi
     events.sort_unstable();
     let mut active = [Active::new(ys.len()), Active::new(ys.len())];
     let mut steps: usize = 0;
-    let mut found: Vec<(usize, usize)> = Vec::new();
     let mut met: Vec<usize> = Vec::new();
     for (_, end, set, k) in events {
         let set = usize::from(set);
@@ -197,12 +214,12 @@ pub fn counted(first: &[Rect], second: &[Rect], reach: i128) -> (Vec<(usize, usi
         // already active.
         met.clear();
         active[1 - set].meeting(places.0, (b[1], b[3]), &mut steps, &mut met);
-        found.extend(met.iter().map(|&m| if set == 0 { (k, m) } else { (m, k) }));
+        for &m in &met {
+            if set == 0 { visit(k, m) } else { visit(m, k) }
+        }
         active[set].insert(k, places, b[1], &mut steps);
     }
-    found.sort_unstable();
-    let steps = steps + found.len();
-    (found, steps)
+    steps
 }
 
 #[cfg(test)]

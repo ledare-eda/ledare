@@ -38,7 +38,17 @@ cut that the PDK's answer names (`RedundantCutRules.cuts`):
 
 The descriptor's answer says what it holds: the cuts (`limits`); a hazard
 that a deck answers is DRC's, and one that is unchecked the report lists
-without a finding."""
+without a finding.
+
+The check is the crate `redundant_cuts`' (redundant_cuts.rs), which this
+module calls through the sign-off report's extension,
+`ledare.signoff._report`, with each held layer's cuts and conductors, each
+net as the cell's `Nets` name it, and what the cells state, which this
+module reads of their records (`_stated`), until the Rust cell tree reads
+them (proposals/layout_in_rust.md, step 15c). The names cross as their
+text's "surrogatepass" bytes, which the crate compares and orders as
+Python's code points, and gives back in its findings' items and its stated
+shortfalls, of which this module makes their messages."""
 
 from __future__ import annotations
 
@@ -48,11 +58,11 @@ from dataclasses import dataclass
 
 from ledare.circuit import circuit_pb2
 from ledare.layout.cell import Cell, Nets, Shape
-from ledare.layout.cut_connections import connections
 from ledare.layout.geometry import Rect, Transform
 from ledare.layout.tech import Tech
 from ledare.pdk import signoff_pb2
-from ledare.signoff import report_pb2
+from ledare.signoff import _report, report_pb2
+from ledare.signoff.cell_tree import rect
 
 HAZARD = "redundant_cuts"
 
@@ -71,36 +81,99 @@ class Single:
     via: str = ""
 
 
+_Box = tuple[int, int, int, int]
+_Layer = tuple[
+    str,
+    list[str],
+    str,
+    list[tuple[bytes, bytes, _Box, bytes, bytes]],
+    list[tuple[str, list[tuple[_Box, bytes]]]],
+    list[tuple[_Box, bytes]],
+]
+_Statements = tuple[
+    list[tuple[tuple[bytes, bytes], list[tuple[bytes, bytes]]]],
+    list[tuple[tuple[bytes, bytes, bytes, _Box], tuple[bytes, bytes]]],
+]
+
+
+def _text(name: str) -> bytes:
+    return name.encode("utf-8", "surrogatepass")
+
+
+def _words(text: bytes) -> str:
+    return text.decode("utf-8", "surrogatepass")
+
+
+def _layers(cell: Cell, nets: Nets, tech: Tech, held: Sequence[str]) -> list[_Layer]:
+    """What the crate reads of each layer in `held`, of `cell`, read flat,
+    on the PDK of `tech`: its name, the layers that it joins below and
+    above, its cuts, each by its path, its drawing's scope, its rectangle
+    and its net as its cell names it and as `nets` name it, and, where any
+    is drawn, the conductors of each layer below and above, each with its
+    net as `nets` name it, or ""."""
+    by_layer: dict[str, list[tuple[str, Shape]]] = defaultdict(list)
+    for path, shape in cell.flat():
+        by_layer[shape.layer].append((path, shape))
+    layers: list[_Layer] = []
+    for name in held:
+        cut = tech.cut(name)
+        drawn = by_layer.get(name, [])
+        cuts = [
+            (
+                _text(path),
+                _text(s.scope),
+                rect(s.rect),
+                _text(s.net),
+                _text(nets.net(path, s.net)),
+            )
+            for path, s in drawn
+        ]
+        # A cut lands on one of its layers below, a contact on diffusion,
+        # tap or poly, each a conductor of its own.
+        lows = (
+            [(layer, _shapes(by_layer, layer, nets)) for layer in cut.below]
+            if drawn
+            else []
+        )
+        highs = _shapes(by_layer, cut.above, nets) if drawn else []
+        layers.append((name, list(cut.below), cut.above, cuts, lows, highs))
+    return layers
+
+
+def _statements(cell: Cell) -> _Statements:
+    """What the cells of `cell` state of single cuts (`_stated`), as the
+    crate reads it."""
+    whole, named = _stated(cell)
+    return (
+        [
+            (
+                (_text(path), _text(scope)),
+                [(_text(net), _text(why)) for net, why in nets.items()],
+            )
+            for (path, scope), nets in whole.items()
+        ],
+        [
+            (
+                (_text(p), _text(scope), _text(layer), rect(r)),
+                (_text(via), _text(why)),
+            )
+            for (p, scope, layer, r), (via, why) in named.items()
+        ],
+    )
+
+
 def singles(cell: Cell, nets: Nets, tech: Tech, held: Sequence[str]) -> list[Single]:
     """Each connection by one cut of a layer in `held`, of `cell`, read
     flat, on the PDK of `tech`, with the reason of the statement that its
     net keeps single cuts, where the drawing that drew the cut states one,
     the cell's that holds it or a flattened subcell's (`Shape.scope`), and,
     where the statement names the via that drew the cut, the via."""
-    stated, named = _stated(cell)
-    by_layer: dict[str, list[tuple[str, Shape]]] = defaultdict(list)
-    for path, shape in cell.flat():
-        by_layer[shape.layer].append((path, shape))
-    found: list[Single] = []
-    for name in held:
-        cut = tech.cut(name)
-        drawn = by_layer.get(name, [])
-        if not drawn:
-            continue
-        # A cut lands on one of its layers below, a contact on diffusion,
-        # tap or poly, each a conductor of its own.
-        lows = {layer: _shapes(by_layer, layer, nets) for layer in cut.below}
-        highs = _shapes(by_layer, cut.above, nets)
-        for _, members in connections([s.rect for _, s in drawn], lows, highs):
-            if len(members) != 1:
-                continue
-            path, shape = drawn[members[0]]
-            via, why = named.get(
-                (path, shape.scope, shape.layer, shape.rect),
-                ("", stated.get((path, shape.scope), {}).get(shape.net, "")),
-            )
-            found.append(Single(shape.rect, name, nets.net(path, shape.net), why, via))
-    return found
+    stated = _statements(cell)
+    found = _report.redundant_singles(_layers(cell, nets, tech, held), stated)
+    return [
+        Single(Rect(*cut), layer, _words(net), _words(why), _words(via))
+        for cut, layer, net, why, via in found
+    ]
 
 
 def _stated(
@@ -164,10 +237,10 @@ def _placed(
 
 def _shapes(
     by_layer: dict[str, list[tuple[str, Shape]]], layer: str, nets: Nets
-) -> list[tuple[Rect, str]]:
+) -> list[tuple[_Box, bytes]]:
     """`layer`'s shapes, each with its net as the cell names it, or none."""
     return [
-        (s.rect, nets.net(path, s.net) if s.net else "")
+        (rect(s.rect), _text(nets.net(path, s.net)) if s.net else b"")
         for path, s in by_layer.get(layer, [])
     ]
 
@@ -189,48 +262,31 @@ def findings(
     holds."""
     if hazard.WhichOneof("answer") != "limits":
         return [], []
-    found = singles(cell, Nets(cell, package), tech, hazard.limits.cuts)
-    by_item: dict[str, list[Single]] = defaultdict(list)
-    # By item and reason: an item's single cuts may come from cells that
-    # state them for reasons of their own, a parent's net joining two
-    # children's, and from statements of vias of one net, each with its
-    # own.
-    stated: dict[tuple[str, str], list[Single]] = defaultdict(list)
-    for single in found:
-        item = f"{single.net}: {single.layer}"
-        if single.why:
-            stated[item, single.why].append(single)
-        else:
-            by_item[item].append(single)
-    result = []
-    for item in sorted(by_item):
-        these = sorted(by_item[item], key=lambda s: (s.cut.y0, s.cut.x0))
-        first = these[0]
-        cut = tech.cut(first.layer)
-        between = f"between {' or '.join(cut.below)} and {cut.above}"
-        context = (
-            f"a connection by one {first.layer}, {between}"
-            if len(these) == 1
-            else f"{len(these)} connections by one {first.layer}, {between}"
+    # Read as the Python read them before the crate: the nets, the
+    # statements, then the shapes.
+    nets = Nets(cell, package)
+    stated = _statements(cell)
+    found, answers = _report.redundant_cuts_findings(
+        _layers(cell, nets, tech, hazard.limits.cuts), stated
+    )
+    result = [
+        report_pb2.SignoffFinding(
+            hazard=HAZARD,
+            item=_words(item),
+            x_um=x_um,
+            y_um=y_um,
+            source=hazard.source,
+            guideline=hazard.guideline,
+            context=context,
         )
-        result.append(
-            report_pb2.SignoffFinding(
-                hazard=HAZARD,
-                item=item,
-                x_um=first.cut.cx / 1000,
-                y_um=first.cut.cy / 1000,
-                source=hazard.source,
-                guideline=hazard.guideline,
-                context=context,
-            )
-        )
-    answers = [
-        report_pb2.StatedSingleCuts(
-            item=item,
-            cuts=len(stated[item, why]),
-            why=why,
-            at=sorted({s.via for s in stated[item, why] if s.via}),
-        )
-        for item, why in sorted(stated)
+        for item, x_um, y_um, context in found
     ]
-    return result, answers
+    return result, [
+        report_pb2.StatedSingleCuts(
+            item=_words(item),
+            cuts=cuts,
+            why=_words(why),
+            at=[_words(via) for via in at],
+        )
+        for item, cuts, why, at in answers
+    ]

@@ -151,9 +151,12 @@ no_target_test(
         "//ledare/signoff/butted_taps:butted_taps_rust",
         "//ledare/signoff/device_sizes:device_sizes_rust",
         "//ledare/signoff/mos_capacitors:mos_capacitors_rust",
+        "//ledare/signoff/redundant_cuts:redundant_cuts_rust",
+        "//ledare/signoff/resistor_routing:resistor_routing_rust",
         "//ledare/signoff/speed_critical_fanout:speed_critical_fanout_rust",
         "//ledare/signoff/tap_contacts:tap_contacts_rust",
         "//ledare/signoff/tap_distance:tap_distance_rust",
+        "//ledare/signoff/u_shaped_diffusion:u_shaped_diffusion_rust",
         "//ledare/signoff/well_bias:well_bias_rust",
     ],
     programs = [":voltages_program"],
@@ -176,12 +179,16 @@ no_target_test(
     size = "small",
     forbidden = [
         ":report_rust",
+        ":passive_units_rust",
         "//ledare/signoff/butted_taps:butted_taps_rust",
         "//ledare/signoff/device_sizes:device_sizes_rust",
         "//ledare/signoff/mos_capacitors:mos_capacitors_rust",
+        "//ledare/signoff/redundant_cuts:redundant_cuts_rust",
+        "//ledare/signoff/resistor_routing:resistor_routing_rust",
         "//ledare/signoff/speed_critical_fanout:speed_critical_fanout_rust",
         "//ledare/signoff/tap_contacts:tap_contacts_rust",
         "//ledare/signoff/tap_distance:tap_distance_rust",
+        "//ledare/signoff/u_shaped_diffusion:u_shaped_diffusion_rust",
         "//ledare/signoff/well_bias:well_bias_rust",
     ],
     programs = [
@@ -199,12 +206,16 @@ no_target_test(
     forbidden = [
         ":hazards_rust",
         ":report_rust",
+        ":passive_units_rust",
         "//ledare/signoff/butted_taps:butted_taps_rust",
         "//ledare/signoff/device_sizes:device_sizes_rust",
         "//ledare/signoff/mos_capacitors:mos_capacitors_rust",
+        "//ledare/signoff/redundant_cuts:redundant_cuts_rust",
+        "//ledare/signoff/resistor_routing:resistor_routing_rust",
         "//ledare/signoff/speed_critical_fanout:speed_critical_fanout_rust",
         "//ledare/signoff/tap_contacts:tap_contacts_rust",
         "//ledare/signoff/tap_distance:tap_distance_rust",
+        "//ledare/signoff/u_shaped_diffusion:u_shaped_diffusion_rust",
         "//ledare/signoff/well_bias:well_bias_rust",
     ],
     programs = [
@@ -359,10 +370,61 @@ py_library(
     name = "passive_units",
     srcs = ["passive_units.py"],
     deps = [
+        ":cell_tree",
+        ":messages",
+        ":passive_units_extension",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout:cells",
         "//ledare/layout:passive_shapes",
         "//ledare/pdk:pdk_py_pb2",
+    ],
+)
+
+# The units of a cell's passives in Rust (passive_units.rs), which
+# passive_units.py calls through its own extension, and the routing over
+# resistors' crate links.
+rust_library(
+    name = "passive_units_rust",
+    srcs = [
+        "passive_units.rs",
+        "passive_units_tests.rs",
+    ],
+    crate_name = "passive_units",
+    crate_root = "passive_units.rs",
+    rustc_flags = ["-Coverflow-checks=on"],
+    visibility = ["//ledare/signoff:__subpackages__"],
+    deps = [
+        "//ledare/circuit:circuit_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:geometry_rust",
+        "//ledare/layout/devices:passive_shapes_rust",
+        "//ledare/pdk:pdk_rust_proto",
+    ],
+)
+
+rust_test(
+    name = "passive_units_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":passive_units_rust",
+)
+
+# The units' own extension, which the sign-off checks' program and the
+# matching test's both load, linking no crate of either's checks.
+pyo3_module(
+    name = "passive_units_extension",
+    srcs = ["passive_units_extension.rs"],
+    module = "_passive_units",
+    visibility = ["//visibility:private"],
+    deps = [
+        ":passive_units_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:geometry_rust",
+        "//ledare/layout/devices:passive_shapes_rust",
+        "//ledare/pdk:pdk_rust_proto",
+        "@crates//:buffa",
     ],
 )
 
@@ -545,9 +607,12 @@ pyo3_module(
         "//ledare/signoff/butted_taps:butted_taps_rust",
         "//ledare/signoff/device_sizes:device_sizes_rust",
         "//ledare/signoff/mos_capacitors:mos_capacitors_rust",
+        "//ledare/signoff/redundant_cuts:redundant_cuts_rust",
+        "//ledare/signoff/resistor_routing:resistor_routing_rust",
         "//ledare/signoff/speed_critical_fanout:speed_critical_fanout_rust",
         "//ledare/signoff/tap_contacts:tap_contacts_rust",
         "//ledare/signoff/tap_distance:tap_distance_rust",
+        "//ledare/signoff/u_shaped_diffusion:u_shaped_diffusion_rust",
         "//ledare/signoff/well_bias:well_bias_rust",
         "@crates//:buffa",
     ],
@@ -683,6 +748,31 @@ rust_test(
     size = "small",
     args = ["--test-threads=1"],
     crate = ":items_rust",
+)
+
+# Python's float of an int and its true division of ints past any fixed
+# width (exact.rs), which the tap contacts and the routing over resistors
+# divide their areas by.
+rust_library(
+    name = "exact_rust",
+    srcs = ["exact.rs"],
+    crate_name = "signoff_exact",
+    rustc_flags = ["-Coverflow-checks=on"],
+    visibility = ["//ledare/signoff:__subpackages__"],
+    deps = [
+        "@crates//:num-bigint",
+        "@crates//:num-integer",
+        "@crates//:num-traits",
+    ],
+)
+
+rust_test(
+    name = "exact_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":exact_rust",
 )
 
 pyo3_module(

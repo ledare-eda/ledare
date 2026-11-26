@@ -803,7 +803,14 @@ Each MR's hand-in bar, for its review's findings:
       that !1217's subprocess test, unchanged, holds the tie in Rust, and a Rust
       program will give the crate `taps`' own.
     - **15c. The U-shaped diffusion, the redundant cuts and the routing over
-      resistors,** with passive_units.py, which matching reads too.
+      resistors,** with passive_units.py, which matching reads too. Done: the
+      crates `u_shaped_diffusion`, `redundant_cuts` and `resistor_routing`, each
+      in its package, and `passive_units`, with a binding of its own,
+      `_passive_units`, which the sign-off program and matching's both load
+      (Decided 15); their modules' Python handing them the cells' shapes as
+      plain data, each net as the cell's `Nets` name it and the cells'
+      statements of single cuts read in Python until the Rust cell tree reads
+      them.
     - **15d. The contact coverage and the guard rings.**
     - **15e. The matched cuts.**
     - **15f. The source's taps,** which redraw the rows from what the cell

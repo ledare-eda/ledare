@@ -240,15 +240,3 @@ fn areas_past_64_and_128_bits() {
         found[0].context
     );
 }
-
-/// Python's int division and float of an int, correctly rounded.
-#[test]
-fn python_s_int_arithmetic() {
-    let two = BigUint::from(2u8);
-    let n = two.pow(190) + 1u8;
-    let d = BigUint::from(3u8).pow(100);
-    assert_eq!(divided(&n, &d), 3_044_904_697.468_693_3);
-    let n = two.pow(129) + two.pow(76) + 1u8;
-    assert_eq!(to_f64(&n), 6.805_647_338_418_771e38);
-    assert_eq!(divided(&BigUint::from(1u8), &BigUint::from(3u8)), 1.0 / 3.0);
-}

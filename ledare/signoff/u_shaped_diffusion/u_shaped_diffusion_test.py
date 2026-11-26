@@ -198,5 +198,15 @@ class FindingsTest(unittest.TestCase):
         self.assertEqual(u_shaped_diffusion.findings(cell, unchecked), [])
 
 
+class SurrogateTest(unittest.TestCase):
+    def test_a_net_that_isnt_utf8_on_another_layer_is_never_read(self) -> None:
+        """A lone surrogate in the net of an m1 shape, which the check never
+        reads, as the Python before the crate read only COMP's."""
+        other = _hand([Shape("m1", Rect(0, 0, 1, 1), "\ud800")])
+        self.assertEqual(u_shaped_diffusion.held(other), 0)
+        self.assertEqual(u_shaped_diffusion.us(other.shapes), [])
+        self.assertEqual(u_shaped_diffusion.findings(other, SH6), [])
+
+
 if __name__ == "__main__":
     unittest.main()

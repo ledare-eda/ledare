@@ -1,5 +1,6 @@
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
 
 package(default_visibility = ["//ledare:users"])
 
@@ -9,8 +10,9 @@ py_library(
     deps = [
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout:cells",
-        "//ledare/layout:cut_connections",
         "//ledare/pdk:signoff_py_pb2",
+        "//ledare/signoff:cell_tree",
+        "//ledare/signoff:report_extension",
         "//ledare/signoff:report_py_pb2",
     ],
 )
@@ -40,4 +42,31 @@ py_test(
         "//ledare/signoff:main",
         "//ledare/signoff:report_py_pb2",
     ],
+)
+
+# The redundant cuts' check in Rust (redundant_cuts.rs), which
+# redundant_cuts.py calls through the sign-off report's extension.
+rust_library(
+    name = "redundant_cuts_rust",
+    srcs = [
+        "redundant_cuts.rs",
+        "redundant_cuts_tests.rs",
+    ],
+    crate_name = "redundant_cuts",
+    crate_root = "redundant_cuts.rs",
+    rustc_flags = ["-Coverflow-checks=on"],
+    deps = [
+        "//ledare/layout:cut_connections_rust",
+        "//ledare/layout:geometry_rust",
+        "//ledare/layout:python_format_rust",
+    ],
+)
+
+rust_test(
+    name = "redundant_cuts_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":redundant_cuts_rust",
 )

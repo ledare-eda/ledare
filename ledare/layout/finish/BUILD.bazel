@@ -12,8 +12,10 @@ load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
 # directory's targets are visible to the directories below it alone. So
 # finish/'s are visible to those below it (draw, fill, extraction, golden,
 # view), to the package root, which holds `Layout` and the extension
-# (`_core`) until draw/ takes them (steps 5 and 6), and to tests and scratch
-# code, and never to a directory above it, which the negations state. That
+# (`_core`) until draw/ takes them (steps 5 and 6), to sign-off, which the
+# proposal places below the layout (its crates read `meeting`'s sweep), and
+# to tests and scratch code, and never to a directory above it, which the
+# negations state. That
 # finish/ itself depends on nothing below it, which visibility can't say
 # from here, `dependencies_test` holds, on a query of its crates'
 # dependencies: no target of those directories, nor the root's `Layout` or
@@ -39,6 +41,7 @@ package_group(
         "//ledare/layout/fill/...",
         "//ledare/layout/finish/...",
         "//ledare/layout/golden/...",
+        "//ledare/signoff/...",
         "//ledare/view/...",
         "//scratch/...",
     ],

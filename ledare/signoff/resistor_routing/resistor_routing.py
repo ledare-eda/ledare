@@ -33,32 +33,31 @@ names (`limits.classes`):
 
 The descriptor's answer says what it holds: the classes (`limits`); a
 hazard that a deck answers is DRC's, and one that is unchecked the report
-lists without a finding."""
+lists without a finding.
+
+The check's geometry is the crate `resistor_routing`'s (resistor_routing.rs),
+which this module calls through the sign-off report's extension,
+`ledare.signoff._report`, with the held resistors' strips and the cell's
+conductors, each net as the cell's `Nets` name it, which stay Python until
+the Rust cell tree reads them (proposals/layout_in_rust.md, step 15c). The
+items and nets cross as their text's "surrogatepass" bytes, which the crate
+compares and orders as Python's code points, and gives back in its
+findings' items and words, of which this module makes their messages."""
 
 from __future__ import annotations
 
-from collections import defaultdict
-
 from ledare.circuit import circuit_pb2
 from ledare.layout.cell import Cell, Nets
-from ledare.layout.geometry import Rect, union_area
 from ledare.layout.tech import Tech
 from ledare.pdk import signoff_pb2
-from ledare.signoff import items, passive_units, report_pb2
+from ledare.signoff import _report, items, passive_units, report_pb2
+from ledare.signoff.cell_tree import rect
 
 HAZARD = "routing_over_resistors"
 
 # The conductors below the metals that carry a net where its shapes are
 # drawn on them: diffusion, taps and poly.
 UNDER_METALS = ("diff", "tap", "poly")
-
-# The conductors that lie under a strip, in the field beside it.
-_BELOW = ("diff", "tap")
-
-
-def _share(value: float) -> str:
-    """A percentage in words, to three significant digits at most."""
-    return f"{value:.3g} %"
 
 
 def findings(
@@ -93,57 +92,36 @@ def findings(
         for path, shape in cell.flat()
         if shape.layer in layers and shape.net
     ]
-    worst: dict[str, tuple[float, str, Rect]] = {}
+    strips: list[tuple[bytes, tuple[int, int, int, int], list[bytes]]] = []
     for unit in passive_units.units(cell, package, tech.rules):
         resistor = resistors.get((unit.module, unit.device))
         if unit.kind != "resistor" or resistor is None:
             continue
         own = {nets.net(unit.path, n) for n in (resistor.a, resistor.b, resistor.body)}
-        body = unit.body
-        crossing: dict[str, set[str]] = defaultdict(set)
-        covered: list[Rect] = []
-        for layer, rect, net in conductors:
-            if net in own or not rect.overlaps(body):
-                continue
-            covered.append(
-                Rect(
-                    max(rect.x0, body.x0),
-                    max(rect.y0, body.y0),
-                    min(rect.x1, body.x1),
-                    min(rect.y1, body.y1),
-                )
-            )
-            crossing[layer].add(net)
-        if not covered:
-            continue
-        share = 100 * union_area(covered) / body.area
         item = items.device(unit.path.split("/") if unit.path else (), unit.device)
-        if item in worst and worst[item][0] >= share:
-            continue
-        # A strip lies over diffusion and taps, and under the rest.
-        sides = [
-            f"{side} "
-            + " and ".join(
-                f"{layer} of {', '.join(sorted(crossing[layer]))}"
-                for layer in layers
-                if layer in crossing and (layer in _BELOW) == below
-            )
-            for side, below in (("under", False), ("over", True))
-            if any((layer in _BELOW) == below for layer in crossing)
-        ]
-        context = f"{_share(share)} of a strip's body {' and '.join(sides)}"
-        worst[item] = (share, context, body)
+        strips.append((_text(item), rect(unit.body), [_text(n) for n in own]))
+    found = _report.resistor_routing_findings(
+        strips,
+        [(layer, rect(r), _text(net)) for layer, r, net in conductors],
+        list(layers),
+    )
     return [
         report_pb2.SignoffFinding(
             hazard=HAZARD,
-            item=item,
-            x_um=body.cx / 1000,
-            y_um=body.cy / 1000,
+            item=_words(item),
+            x_um=x_um,
+            y_um=y_um,
             source=hazard.source,
             guideline=hazard.guideline,
-            context=context,
+            context=_words(context),
         )
-        for item, (_, context, body) in sorted(
-            worst.items(), key=lambda entry: (-entry[1][0], entry[0])
-        )
+        for item, x_um, y_um, context in found
     ]
+
+
+def _text(name: str) -> bytes:
+    return name.encode("utf-8", "surrogatepass")
+
+
+def _words(text: bytes) -> str:
+    return text.decode("utf-8", "surrogatepass")

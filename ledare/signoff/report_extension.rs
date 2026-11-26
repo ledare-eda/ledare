@@ -34,7 +34,8 @@ mod _report {
     use circuit_rust_proto::ledare::{Device, Package};
     use model_bins_rust_proto::ledare::ModelBins;
     use pyo3::exceptions::{
-        PyIndexError, PyKeyError, PyRecursionError, PyTypeError, PyValueError, PyZeroDivisionError,
+        PyIndexError, PyKeyError, PyOverflowError, PyRecursionError, PyTypeError, PyValueError,
+        PyZeroDivisionError,
     };
     use pyo3::prelude::*;
     use pyo3::types::{PyBytes, PyType};
@@ -695,5 +696,254 @@ mod _report {
     ) -> PyResult<usize> {
         let package: Package = decoded(package, "a circuit")?;
         butted_taps::held(&butted(fingers), &package, &own_taps(taps)).map_err(butted_error)
+    }
+
+    // The routing over resistors (resistor_routing.py).
+
+    /// A finding as resistor_routing.py makes its message of it: its item,
+    /// place and words.
+    type RoutingRead<'py> = (Bound<'py, PyBytes>, f64, f64, Bound<'py, PyBytes>);
+
+    /// The routing over resistors' findings of `strips`, each its item, its
+    /// body and its own nets, against `conductors`, each its layer, its
+    /// rectangle and its net, in the order of `layers`: each its item,
+    /// place and words, names as Python's "surrogatepass" bytes; an
+    /// OverflowError where a strip's covered union passes 128 bits.
+    #[pyfunction]
+    fn resistor_routing_findings<'py>(
+        py: Python<'py>,
+        strips: Vec<(Vec<u8>, Box4, Vec<Vec<u8>>)>,
+        conductors: Vec<(String, Box4, Vec<u8>)>,
+        layers: Vec<String>,
+    ) -> PyResult<Vec<RoutingRead<'py>>> {
+        let strips: Vec<resistor_routing::Strip> = strips
+            .into_iter()
+            .map(|(item, body, own)| resistor_routing::Strip {
+                item,
+                body: rect(body),
+                own: own.into_iter().collect(),
+            })
+            .collect();
+        let conductors: Vec<resistor_routing::Conductor> = conductors
+            .into_iter()
+            .map(|(layer, r, net)| resistor_routing::Conductor {
+                layer,
+                rect: rect(r),
+                net,
+            })
+            .collect();
+        let found = resistor_routing::findings(&strips, &conductors, &layers)
+            .map_err(|_| PyOverflowError::new_err("an area past 128 bits"))?;
+        Ok(found
+            .into_iter()
+            .map(|f| {
+                (
+                    PyBytes::new(py, &f.item),
+                    f.x_um,
+                    f.y_um,
+                    PyBytes::new(py, &f.context),
+                )
+            })
+            .collect())
+    }
+
+    // The U-shaped diffusion (u_shaped_diffusion.py).
+
+    /// A finding as u_shaped_diffusion.py makes its message of it: its
+    /// item, value and words.
+    type UShapedRead<'py> = (Bound<'py, PyBytes>, usize, Bound<'py, PyBytes>);
+
+    /// A U as u_shaped_diffusion.py makes its `U` of it: its floor's start
+    /// and end, and its walls.
+    type Read = ((i64, i64), (i64, i64), (i128, i128));
+
+    /// Each U of the COMP's rectangles `comp`.
+    #[pyfunction]
+    fn u_shapes(comp: Vec<Box4>) -> Vec<Read> {
+        let comp: Vec<geometry::Rect> = comp.into_iter().map(rect).collect();
+        u_shaped_diffusion::us(&comp)
+            .into_iter()
+            .map(|u| (u.start, u.end, u.walls))
+            .collect()
+    }
+
+    /// The U-shaped diffusion's findings of the cell's own COMP, `comp`,
+    /// each rectangle with its net, and its own fingers' channels, each by
+    /// its device, by `hazard`: each its item, value and words, names as
+    /// Python's "surrogatepass" bytes.
+    #[pyfunction]
+    fn u_shaped_findings<'py>(
+        py: Python<'py>,
+        comp: Vec<(Box4, Vec<u8>)>,
+        fingers: Vec<(Vec<u8>, Box4)>,
+        hazard: &[u8],
+    ) -> PyResult<Vec<UShapedRead<'py>>> {
+        let hazard: signoff_rust_proto::ledare::UShapedDiffusion = decoded(hazard, "an answer")?;
+        let comp: Vec<(geometry::Rect, Vec<u8>)> =
+            comp.into_iter().map(|(r, net)| (rect(r), net)).collect();
+        let fingers: Vec<(Vec<u8>, geometry::Rect)> =
+            fingers.into_iter().map(|(d, r)| (d, rect(r))).collect();
+        Ok(u_shaped_diffusion::findings(&comp, &fingers, &hazard)
+            .into_iter()
+            .map(|f| {
+                (
+                    PyBytes::new(py, &f.item),
+                    f.value,
+                    PyBytes::new(py, &f.context),
+                )
+            })
+            .collect())
+    }
+
+    /// How many pieces of the cell's own COMP, `comp`, the check holds.
+    #[pyfunction]
+    fn u_shaped_held(comp: Vec<Box4>) -> usize {
+        let comp: Vec<geometry::Rect> = comp.into_iter().map(rect).collect();
+        u_shaped_diffusion::held(&comp)
+    }
+
+    // The redundant cuts (redundant_cuts.py).
+
+    /// A name as Python's text as "surrogatepass" writes it.
+    type Text = Vec<u8>;
+
+    /// A cut as redundant_cuts.py gives it: its path, its drawing's scope,
+    /// its rectangle, its net as its cell names it and as the top cell does.
+    type CutRead = (Text, Text, Box4, Text, Text);
+
+    /// A held cut layer as redundant_cuts.py gives it: its name, the
+    /// layers below and above, its cuts, and the conductors below, by
+    /// layer, and above, each with its net.
+    type LayerRead = (
+        String,
+        Vec<String>,
+        String,
+        Vec<CutRead>,
+        Vec<(String, Vec<(Box4, Text)>)>,
+        Vec<(Box4, Text)>,
+    );
+
+    /// What the cells state: by path and scope, the nets kept single and
+    /// their reasons; and the vias' cuts, by path, scope, layer and
+    /// rectangle, with the via and the reason.
+    type StatementsRead = (
+        Vec<((Text, Text), Vec<(Text, Text)>)>,
+        Vec<((Text, Text, Text, Box4), (Text, Text))>,
+    );
+
+    fn cut_layers(given: Vec<LayerRead>) -> Vec<redundant_cuts::Layer> {
+        let nets = |shapes: Vec<(Box4, Text)>| -> Vec<(geometry::Rect, Text)> {
+            shapes.into_iter().map(|(r, n)| (rect(r), n)).collect()
+        };
+        given
+            .into_iter()
+            .map(
+                |(name, below, above, cuts, lows, highs)| redundant_cuts::Layer {
+                    name,
+                    below,
+                    above,
+                    cuts: cuts
+                        .into_iter()
+                        .map(|(path, scope, r, net, named)| redundant_cuts::Cut {
+                            path,
+                            scope,
+                            rect: rect(r),
+                            net,
+                            named,
+                        })
+                        .collect(),
+                    lows: lows
+                        .into_iter()
+                        .map(|(layer, s)| (layer, nets(s)))
+                        .collect(),
+                    highs: nets(highs),
+                },
+            )
+            .collect()
+    }
+
+    fn statements((stated, named): StatementsRead) -> redundant_cuts::Statements {
+        redundant_cuts::Statements {
+            stated: stated
+                .into_iter()
+                .map(|(key, nets)| (key, nets.into_iter().collect()))
+                .collect(),
+            named: named
+                .into_iter()
+                .map(|((path, scope, layer, r), said)| ((path, scope, layer, rect(r)), said))
+                .collect(),
+        }
+    }
+
+    /// A finding as redundant_cuts.py makes its message of it: its item,
+    /// place and words.
+    type FindingRead<'py> = (Bound<'py, PyBytes>, f64, f64, String);
+
+    /// A stated shortfall as redundant_cuts.py makes its message of it:
+    /// its item, how many cuts, the reason and the vias.
+    type StatedRead<'py> = (
+        Bound<'py, PyBytes>,
+        usize,
+        Bound<'py, PyBytes>,
+        Vec<Bound<'py, PyBytes>>,
+    );
+
+    /// The redundant cuts' findings of `layers`, whose cells state
+    /// `stated`, and the stated single cuts, names as Python's
+    /// "surrogatepass" bytes.
+    #[pyfunction]
+    fn redundant_cuts_findings<'py>(
+        py: Python<'py>,
+        layers: Vec<LayerRead>,
+        stated: StatementsRead,
+    ) -> (Vec<FindingRead<'py>>, Vec<StatedRead<'py>>) {
+        let (found, answers) = redundant_cuts::findings(&cut_layers(layers), &statements(stated));
+        let found = found
+            .into_iter()
+            .map(|f| (PyBytes::new(py, &f.item), f.x_um, f.y_um, f.context))
+            .collect();
+        let answers = answers
+            .into_iter()
+            .map(|a| {
+                (
+                    PyBytes::new(py, &a.item),
+                    a.cuts,
+                    PyBytes::new(py, &a.why),
+                    a.at.iter().map(|v| PyBytes::new(py, v)).collect(),
+                )
+            })
+            .collect();
+        (found, answers)
+    }
+
+    /// A connection by one cut as redundant_cuts.py makes its `Single` of
+    /// it: its cut, layer, net, reason and via.
+    type SingleRead<'py> = (
+        Box4,
+        String,
+        Bound<'py, PyBytes>,
+        Bound<'py, PyBytes>,
+        Bound<'py, PyBytes>,
+    );
+
+    /// Each connection by one cut of `layers`, whose cells state `stated`.
+    #[pyfunction]
+    fn redundant_singles<'py>(
+        py: Python<'py>,
+        layers: Vec<LayerRead>,
+        stated: StatementsRead,
+    ) -> Vec<SingleRead<'py>> {
+        redundant_cuts::singles(&cut_layers(layers), &statements(stated))
+            .into_iter()
+            .map(|s| {
+                (
+                    unrect(&s.cut),
+                    s.layer,
+                    PyBytes::new(py, &s.net),
+                    PyBytes::new(py, &s.why),
+                    PyBytes::new(py, &s.via),
+                )
+            })
+            .collect()
     }
 }

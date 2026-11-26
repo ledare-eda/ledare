@@ -416,5 +416,17 @@ class ReportTest(unittest.TestCase):
                 self.assertEqual(held, [], (held, stated))
 
 
+class SurrogateTest(unittest.TestCase):
+    def test_an_unlanded_cut_whose_net_isnt_utf8_is_never_read(self) -> None:
+        """A via1 on no conductor, its net a lone surrogate: no connection,
+        so its net is never named, as the Python before the crate read it."""
+        cell = Cell("odd")
+        cell.shapes = [Shape("via1", Rect(0, 0, SIZE, SIZE), "\ud800")]
+        cell.freeze()
+        self.assertEqual(
+            redundant_cuts.findings(cell, circuit_pb2.Package(), TECH, RULES), ([], [])
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
