@@ -15,9 +15,11 @@ from unittest import mock
 
 from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2
-from ledare.layout.cell import CellError
+from ledare.layout.cell import Cell, CellError
 from ledare.layout.fingers import FingerError
-from ledare.layout.tech import TechError
+from ledare.layout.geometry import Rect
+from ledare.layout.rows.taps import taps
+from ledare.layout.tech import Tech, TechError
 from ledare.pdk import estimates_pb2, pdk_pb2, signoff_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
@@ -204,6 +206,38 @@ class MeasuringTest(unittest.TestCase):
             signoff_pb2.Signoff(),
         )
         self.assertEqual(found.pdk, "custom\0name")
+
+    def test_a_missing_tap_rule_is_the_layout_s_tech_error(self) -> None:
+        """An NMOS finger on a descriptor whose tap distance answers by
+        figures that hold none: the program's TechError, raised again here,
+        in the words of the layout's own limit on the same rules
+        (`taps.limit`)."""
+        broken = pdk_pb2.Pdk()
+        broken.CopyFrom(GF180.descriptor)
+        broken.signoff.tap_distance.Clear()
+        broken.signoff.tap_distance.limits.SetInParent()
+        pdk = pdk_lib.Pdk(broken)
+        cell = Cell("top")
+        for layer, rect, net in (
+            ("diff", Rect(0, 0, 500, 1000), "s"),
+            ("diff", Rect(500, 0, 700, 1000), ""),
+            ("diff", Rect(700, 0, 1200, 1000), "d"),
+            ("poly", Rect(500, -300, 700, 1300), "g"),
+        ):
+            cell.add(layer, rect, net)
+        cell.freeze()
+        package = circuit_pb2.Package(top="top")
+        mosfet = package.modules.add(name="top").netlist.devices.add(name="M1").mosfet
+        mosfet.d, mosfet.g, mosfet.s, mosfet.b = "d", "g", "s", "s"
+        mosfet.device_class = "core"
+        mosfet.finger_width_nm, mosfet.length_nm = 1000, 200
+        mosfet.fingers = mosfet.multiplier = 1
+        with self.assertRaises(TechError) as program:
+            measuring.measure(cell.library(pdk.name), package, pdk)
+        empty = taps.Distances(taps.Drawing((), (), ()))
+        with self.assertRaises(TechError) as layout:
+            taps.limit(Tech(pdk), empty, Rect(0, 0, 1200, 1000), "core")
+        self.assertEqual(str(program.exception), str(layout.exception))
 
     def test_answers_filled_and_given_are_refused(self) -> None:
         fixture = fixtures.FIXTURES["tap_distance"](GF180)

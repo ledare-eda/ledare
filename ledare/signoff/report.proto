@@ -1,6 +1,6 @@
 // A layout's sign-off report on a PDK: what the checks of the hazards of
 // the descriptor's catalogue found, and the hazards that it answers as
-// unchecked (ledare/signoff/report.py). In a file of its own, as
+// unchecked (ledare/signoff/report.rs). In a file of its own, as
 // each check's readers load only theirs (decisions/verification.md, "A
 // report is in a file that only its readers load").
 

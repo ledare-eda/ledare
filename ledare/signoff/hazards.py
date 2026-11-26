@@ -5,10 +5,10 @@ found from the catalogue's descriptor by the crate `signoff_hazards`
 that a hazard added to the catalogue reaches every reader at once, Rust's
 and Python's, each with the PDK's answer, from its whole catalogue, the
 descriptor's answers with the sign-off file's (`signoff.load`). A library
-of its own, with an extension of its own, so that the checks' report
-(report.py), which an action's program loads, and the catalogue's judging
-(catalogue.py), which no action's program may contain, both read the
-hazards one way, and neither loads the other's code."""
+of its own, with an extension of its own, so that the catalogue's judging
+(catalogue.py) and the tests' (report_goldens.py, conformance_test.py)
+read the hazards as the sign-off program does, and load no other code of
+sign-off's."""
 
 from __future__ import annotations
 

@@ -1,9 +1,9 @@
 //! The units of a cell's PDK resistors and MIM capacitors, each of a device
 //! of its module, as passive_units.py found them (proposals/layout_in_rust.md,
-//! step 15c), which passive_units.py calls through the sign-off report's
-//! extension, `ledare.signoff._report`, and which the routing over
-//! resistors reads; the matching test reads them through passive_units.py,
-//! which keeps its API.
+//! step 15c), which passive_units.py calls through an extension of its own,
+//! `ledare.signoff._passive_units`, and which the routing over resistors
+//! reads; the matching test reads them through passive_units.py, which
+//! keeps its API.
 //!
 //! A strip's device is the resistor of the cell's module between its
 //! heads' nets; a plate's, the capacitor of the module from the top plate's

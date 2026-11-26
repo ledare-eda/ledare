@@ -1,5 +1,5 @@
 //! The program's reading of what main.py read in Python: each hazard's
-//! answer of the catalogue as report.py's `answered` read it, the fills
+//! answer of the catalogue as the report reads it (`answered`), the fills
 //! that a hazard has, and an estimate's record as `record_estimated` wrote
 //! it.
 
@@ -17,6 +17,43 @@ fn filled(answers: Signoff, fills: Vec<EstimatedFigure>) -> Filled {
         ..Default::default()
     };
     Filled::read(&file.encode_to_vec()).expect("the answers read")
+}
+
+/// A field of a message's bytes: `number`'s, of `payload`.
+fn field(number: u32, payload: &[u8]) -> Vec<u8> {
+    let mut out = Vec::new();
+    for mut value in [u64::from(number) << 3 | 2, payload.len() as u64] {
+        while value >= 0x80 {
+            out.push((value as u8) | 0x80);
+            value >>= 7;
+        }
+        out.push(value as u8);
+    }
+    out.extend_from_slice(payload);
+    out
+}
+
+/// An answers file whose catalogue answers aging as unchecked, by its
+/// bytes: a reason of UTF-8 bytes past ASCII read, the report's as given; one
+/// of other bytes refused at the program's entry, as protobuf refused to set
+/// it, before any cell is read.
+#[test]
+fn an_answers_file_of_a_reason_past_utf8_is_refused() {
+    // `SignoffAnswers.answers` 1, `Signoff.aging` 11, its `unchecked` 3, and
+    // the reason 1.
+    let file = |reason: &[u8]| field(1, &field(11, &field(3, &field(1, reason))));
+    let read = Filled::read(&file("caf\u{e9}".as_bytes())).expect("a UTF-8 reason reads");
+    let report = signoff_report::report("top", "gf180mcuD", &read.answered);
+    let unchecked: Vec<(&str, &str)> = report
+        .unchecked
+        .iter()
+        .map(|u| (u.hazard.as_str(), u.reason.as_str()))
+        .collect();
+    assert_eq!(unchecked, [("aging", "caf\u{e9}")]);
+    assert_eq!(
+        Filled::read(&file(b"\xff")).err(),
+        Some(decode_error("ledare.SignoffAnswers"))
+    );
 }
 
 /// A hazard answered as unchecked, with its reason, and one by its rules:

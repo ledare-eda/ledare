@@ -1055,7 +1055,7 @@ Each MR's hand-in bar, for its review's findings:
       (signoff/fixture_files.py, signoff/check_fixtures.bzl), its Rust tests'
       reading of the fixtures (signoff/fixture_reading.rs), and the golden test
       of its checks' part of the reports (signoff/report_goldens.py). The tests
-      of the extension's `Cells` stay until the last MR deletes `_report`. The
+      of the extension's `Cells` stay until the seventh deletes `_report`. The
       second, the circuit's checks' (the speed-critical fanout, the MOS
       capacitors, the device sizes and the well bias), added fixtures of a
       circuit alone and the reports of it, and the PDKs' models' bins and
@@ -1071,7 +1071,12 @@ Each MR's hand-in bar, for its review's findings:
       `fixture_pdk`'s tap distance. The sixth, the source taps', reads each
       source that the program measures (`Cells::sources`, made public for it);
       the tests of turned and flattened children's sources are Rust's, on their
-      packages' build outputs.
+      packages' build outputs. The seventh deleted the sign-off report's
+      extension, `_report`, with report.py and records.py: the tests of the
+      records read the program's, the end pads' and gaps' tests running it as a
+      process through measuring.py, the passed pins' reading the build's report;
+      the report's tests are its crate's, and the tests of what the binding took
+      went with it.
 
 16. **The checks that read simulations.** The pool's planning, its benches and
     the reading of its results stay ledare/spec's and ledare/sim's Python
@@ -1300,12 +1305,12 @@ is an MR of its own, at the point that it names.
   base did. A spatial index of the diffusion, its candidates given to `run` in
   the cell's order; with 16g's next MR or alone.
 - **The layout's taps.py after the taps' checks' Python** (15j's first MR):
-  `measure`, `limit` and `Measured` have no caller but tests (taps_test.py,
-  tap_checks_test.py), and its docstrings name the deleted
-  signoff/tap_distance/tap_distance.py and tap_contacts.py. An edit of it reruns
-  every block's layout, so the next MR that edits it, or core_extension.rs'
-  `tap_limit` and `tap_describe_space`, removes them with their bindings, the
-  tests of `limit` moving to the crate `taps`.
+  `measure`, `limit` and `Measured` have no caller but taps_test.py, and its
+  docstrings name the deleted signoff/tap_distance/tap_distance.py and
+  tap_contacts.py. An edit of it reruns every block's layout, so the next MR
+  that edits it, or core_extension.rs' `tap_limit` and `tap_describe_space`,
+  removes them with their bindings, the tests of `limit` moving to the crate
+  `taps`.
 - **The comments that name the sign-off checks' deleted Python** (15j's second
   to sixth MRs): ledare/layout/cell.proto's `GuardRing` names
   signoff/well_bias/well_bias.py and signoff/guard_rings/guard_rings.py, and its
@@ -1318,7 +1323,10 @@ is an MR of its own, at the point that it names.
   ledare/layout/BUILD.bazel's comment on them
   signoff/redundant_cuts/redundant_cuts.py and its test. An edit of any reruns
   every block's layout, so the next MR that edits it names the crate in their
-  place.
+  place. ledare/signoff/matching/matching_extension.rs's `PythonDigits` names
+  the sign-off report's extension, which the seventh deleted; an edit of it
+  reruns every block's matching check, so 16g, which deletes that extension,
+  removes it.
 - **The hot carriers' frontier's arrays** (`signoff_hot_carriers`' `frontier`),
   each of NumPy's steps an array of its own, as base's were, and each conducting
   sample's rows taken as arrays of their own: a file of four million samples

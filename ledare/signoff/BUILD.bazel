@@ -96,10 +96,7 @@ no_dependency_test(
     name = "reading_signoff_imports_test",
     size = "small",
     forbidden = ["ledare/pdk/signoff_pb2.py"],
-    forbidden_targets = [
-        ":hazards_extension_pyo3",
-        ":report_extension_pyo3",
-    ],
+    forbidden_targets = [":hazards_extension_pyo3"],
     programs = [":reading"],
     why = "The tests of a layout's checks whose verdicts don't read the PDK's sign-off answers may not depend on //ledare/pdk:signoff_py_pb2, so that a new hazard reruns none of them (decisions/verification.md, \"The tests of a layout's checks whose verdicts read the PDK's sign-off answers have a program of their own, ...\")",
 )
@@ -109,14 +106,8 @@ no_dependency_test(
     size = "small",
     expected = True,
     forbidden = ["ledare/pdk/signoff_pb2.py"],
-    forbidden_targets = [
-        ":hazards_extension_pyo3",
-        ":report_extension_pyo3",
-    ],
-    programs = [
-        ":answers_reading_program",
-        ":tap_checks_test",
-    ],
+    forbidden_targets = [":hazards_extension_pyo3"],
+    programs = [":answers_reading_program"],
 )
 
 # That the voltage check's program, which reads no sign-off answer, carries
@@ -127,10 +118,7 @@ no_dependency_test(
     name = "voltages_signoff_imports_test",
     size = "small",
     forbidden = ["ledare/pdk/signoff_pb2.py"],
-    forbidden_targets = [
-        ":hazards_extension_pyo3",
-        ":report_extension_pyo3",
-    ],
+    forbidden_targets = [":hazards_extension_pyo3"],
     programs = ["//ledare/signoff/voltages:voltages_report"],
     why = "The voltage check reads none of the PDK's sign-off answers, so its program may not carry the catalogue's messages or the extensions that compile in its descriptors: what it shares with the sign-off checks goes in an extension of its own, as items.py's (proposals/layout_in_rust.md, step 14a)",
 )
@@ -320,7 +308,7 @@ no_dependency_test(
     name = "reading_measuring_imports_test",
     size = "small",
     forbidden = MEASURING,
-    forbidden_targets = HEAVY + [":report_extension_pyo3"],
+    forbidden_targets = HEAVY,
     programs = [
         ":answers_reading_program",
         ":reading_program",
@@ -529,9 +517,9 @@ py_library(
 )
 
 # The catalogue's hazards, found from its descriptor, with a descriptor's
-# answers: what the checks' report and the catalogue's judging both read,
-# in a library that judges nothing, with an extension of its own
-# (`hazards_extension`), which loads no other crate of sign-off's.
+# answers: what the catalogue's judging and the tests read, as the sign-off
+# program does, in a library that judges nothing, with an extension of its
+# own (`hazards_extension`), which loads no other crate of sign-off's.
 py_library(
     name = "hazards",
     srcs = ["hazards.py"],
@@ -623,85 +611,17 @@ rust_test(
     size = "small",
     args = ["--test-threads=1"],
     crate = ":report_rust",
+    # The tests encode the report, as the program does.
+    deps = ["@crates//:buffa"],
 )
 
-# The report action's program's extension, which report.py calls: no
-# test's program may carry it (`reading_measuring_imports_test`).
-pyo3_module(
-    name = "report_extension",
-    srcs = ["report_extension.rs"],
-    module = "_report",
-    visibility = ["//ledare/signoff:__subpackages__"],
-    deps = [
-        ":items_rust",
-        ":report_rust",
-        ":report_rust_proto",
-        "//ledare/layout:geometry_rust",
-        "//ledare/layout:tech_rust",
-        "//ledare/layout/devices:devices_rust",
-        "//ledare/layout/rows:rows_rust",
-        "//ledare/pdk:pdk_rust_proto",
-        "//ledare/pdk:signoff_rust_proto",
-        "//ledare/signoff/cells:cells_rust",
-        "//ledare/signoff/guard_rings:guard_rings_rust",
-        "//ledare/signoff/records:records_rust",
-        "//ledare/signoff/well_bias:well_bias_rust",
-        "@crates//:buffa",
-    ],
-)
-
-# The checks of the hazards that sign-off checks, which the steps of
-# docs/proposals/done/signoff.md add, a module each, and their
-# report. Their action's program loads it, so it holds no judging code: not the
-# catalogue, which the DRC test judges by.
+# The package of the checks of the hazards that sign-off checks
+# (docs/proposals/done/signoff.md), whose checks and report are the
+# sign-off program's crates (signoff/program) since step 15j of
+# proposals/layout_in_rust.md deleted their Python.
 py_library(
     name = "signoff",
-    srcs = [
-        "__init__.py",
-        "report.py",
-    ],
-    deps = [
-        ":hazards",
-        ":items",
-        ":passive_units",
-        ":report_extension",
-        ":report_py_pb2",
-        "//ledare/circuit",
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout:cells",
-        "//ledare/layout:cut_connections",
-        "//ledare/layout:fingers",
-        "//ledare/layout/rows:placement",
-        "//ledare/layout/rows/taps",
-        "//ledare/pdk",
-        "//ledare/pdk:model_bins",
-        "//ledare/pdk:model_bins_py_pb2",
-        "//ledare/pdk:pdk_py_pb2",
-        "//ledare/pdk:signoff_py_pb2",
-    ],
-)
-
-# How every check of a hazard names a device in its items, "M3", "X1:M3", in
-# a library of its own that depends on nothing but its extension, the crate
-# `signoff_items`', so that the sign-off checks' program and the voltage
-# check's, which share no other library of this package, and their crates,
-# name a device one way.
-# The Rust path that the sign-off program reads the taps' checks through,
-# as the extension binds it (`_report.Cells`): what it takes exactly, a
-# failed check released on another thread, and a missing rule.
-py_test(
-    name = "tap_checks_test",
-    size = "small",
-    srcs = ["tap_checks_test.py"],
-    deps = [
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout:cells",
-        "//ledare/layout/rows/taps",
-        "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD",
-        "//ledare/pdk:signoff_py_pb2",
-        "//ledare/signoff:report_extension",
-    ],
+    srcs = ["__init__.py"],
 )
 
 # A rectangle of a finished cell as the crates take it.
@@ -721,6 +641,11 @@ py_library(
     deps = ["//tools/python:protobuf"],
 )
 
+# How every check of a hazard names a device in its items, "M3", "X1:M3", in
+# a library of its own that depends on nothing but its extension, the crate
+# `signoff_items`', so that the sign-off checks' program and the voltage
+# check's, which share no other library of this package, and their crates,
+# name a device one way.
 py_library(
     name = "items",
     srcs = ["items.py"],
@@ -1596,6 +1521,7 @@ py_test(
         "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",
         "//ledare/layout:fingers",
+        "//ledare/layout/rows/taps",
         "//ledare/pdk",
         "//ledare/pdk:check_estimates",
         "//ledare/pdk:estimates_py_pb2",
@@ -1644,12 +1570,14 @@ py_library(
 )
 
 # The end pads that the report records, read by the DMF.5 markers' reader.
-# Small: each case records a cell of a few cuts.
+# Small: each case runs the sign-off program on a cell of a few cuts.
 py_test(
     name = "excepted_end_pads_test",
     size = "small",
     srcs = ["excepted_end_pads_test.py"],
     deps = [
+        ":estimated",
+        ":measuring",
         ":report_py_pb2",
         "//drc:report_py_pb2",
         "//ledare/circuit:circuit_py_pb2",
@@ -1658,8 +1586,8 @@ py_test(
         "//ledare/layout:cells",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:gf180mcuD_signoff",
         "//ledare/signoff/guidelines",
-        "//ledare/signoff/records",
     ],
 )
 
@@ -1675,6 +1603,7 @@ py_test(
         "//drc:report_py_pb2",
         "//ledare:units",
         "//ledare:units_py_pb2",
+        "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout",
         "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",
@@ -1685,20 +1614,6 @@ py_test(
         "//ledare/schematic",
         "//ledare/signoff:estimated",
         "//ledare/signoff/guidelines",
-        "//ledare/signoff/records",
-    ],
-)
-
-py_test(
-    name = "report_test",
-    size = "small",
-    srcs = ["report_test.py"],
-    deps = [
-        ":report_py_pb2",
-        ":signoff",
-        "//ledare/pdk:pdk_py_pb2",
-        "//ledare/pdk:signoff_py_pb2",
-        "//tools/python:protobuf",
     ],
 )
 
@@ -1930,6 +1845,7 @@ py_library(
             ":answers_reading",
             ":catalogue",
             ":fixtures",
+            ":hazards",
             ":measuring",
             ":report_py_pb2",
             ":signoff",

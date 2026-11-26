@@ -171,8 +171,8 @@ impl Writing<'_> {
     }
 }
 
-/// The report's beginning (report.py's `report`): the hazards that the
-/// catalogue answers as unchecked.
+/// The report's beginning (the crate `signoff_report`): the hazards that
+/// the catalogue answers as unchecked.
 fn begun<'f>(cell: &str, pdk: &str, filled: &'f Filled) -> Writing<'f> {
     Writing {
         found: signoff_report::report(cell, pdk, &filled.answered),
@@ -381,13 +381,12 @@ pub fn measure_circuit(files: &Files<'_>) -> Result<SignoffReport, Raised> {
     Ok(w.found)
 }
 
-/// The records' errors as records.py raised them.
+/// The records' errors as records.py raised them until step 15j.
 fn records_error(failure: signoff_records::Failure) -> Raised {
     use signoff_records::Failure;
     match failure {
         Failure::Overflow => Raised::new("OverflowError", python::PAST_64_BITS),
         Failure::Empty(empty) => Raised::new("ValueError", empty.to_string()),
-        Failure::Unread(words) => Raised::new("ValueError", words),
         Failure::Tech(failure) => python::tech_error(&failure).into(),
     }
 }

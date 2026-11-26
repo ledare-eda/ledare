@@ -11,7 +11,8 @@ pin, generated, never the passing block's own intervention.
   of bias, which the block passes in turn: every copy of it and every pin
   of it keeps the drawing that drew it, `both/load`, not the drawing that
   passed it last, so that the sign-off reads one drawing's line there
-  (signoff/records/records.rs' `least_width_lines`)."""
+  (signoff/records/records.rs' `least_width_lines`), as the build's sign-off
+  report of it records."""
 
 from __future__ import annotations
 
@@ -26,13 +27,12 @@ from drc import report_pb2, rules_pb2
 from ledare.layout import cell_pb2
 from ledare.layout.cell import Cell, Shape, from_library
 from ledare.layout.geometry import Rect
-from ledare.layout.tech import Tech
-from ledare.pdk import pdk as pdk_lib
 from ledare.signoff import report_pb2 as signoff_report_pb2
 from ledare.signoff.drc import drc_check
-from ledare.signoff.records import records
 
 _CELLS: dict[tuple[str, str], Path] = {}
+# The build's sign-off reports, by block and PDK.
+_REPORTS: dict[tuple[str, str], Path] = {}
 _PDKS = ("gf180mcuD", "sky130A")
 
 
@@ -123,7 +123,7 @@ class NestedTest(unittest.TestCase):
     def test_a_pin_passed_twice_keeps_the_drawing_that_drew_it(self) -> None:
         for pdk in _PDKS:
             with self.subTest(pdk=pdk):
-                library, cell = _cells("cut_paired_nested", pdk)
+                _, cell = _cells("cut_paired_nested", pdk)
                 pins = [p for p in cell.pins if p.net == "bias"]
                 self.assertTrue(pins)
                 self.assertEqual({p.scope for p in pins}, {"both/load"})
@@ -137,8 +137,11 @@ class NestedTest(unittest.TestCase):
                 # that `load` drew.
                 self.assertGreaterEqual(len(copies), 2)
                 self.assertEqual({s.scope for s in copies}, {"both/load"})
-                found = signoff_report_pb2.SignoffReport()
-                records.record(found, Tech(pdk_lib.load(pdk)), library)
+                # The lines that the sign-off program records of the cells,
+                # in the build's report of them.
+                found = signoff_report_pb2.SignoffReport.FromString(
+                    _REPORTS[("cut_paired_nested", pdk)].read_bytes()
+                )
                 drawers = {
                     line.scope
                     for line in (
@@ -158,6 +161,7 @@ class NestedTest(unittest.TestCase):
 def _main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--cells", action="append", default=[])
+    parser.add_argument("--report", action="append", default=[])
     args, rest = parser.parse_known_args()
     files = runfiles.Create()
     assert files is not None
@@ -167,6 +171,12 @@ def _main() -> None:
         located = files.Rlocation(rlocation)
         assert located is not None, rlocation
         _CELLS[(block, pdk)] = Path(located)
+    for given in args.report:
+        key, rlocation = given.split("=", 1)
+        block, pdk = key.split(":")
+        located = files.Rlocation(rlocation)
+        assert located is not None, rlocation
+        _REPORTS[(block, pdk)] = Path(located)
     unittest.main(argv=[sys.argv[0], *rest])
 
 

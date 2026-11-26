@@ -497,10 +497,16 @@ py_test(
         "--cells=%s:%s=$(rlocationpath :%s_%s_cells.binpb)" % (block, pdk, block, pdk)
         for block in ("cut", "cut_paired_nested")
         for pdk in ("gf180mcuD", "sky130A")
+    ] + [
+        "--report=cut_paired_nested:%s=$(rlocationpath :cut_paired_nested_%s_signoff_report)" % (pdk, pdk)
+        for pdk in ("gf180mcuD", "sky130A")
     ],
     data = [
         ":%s_%s_cells.binpb" % (block, pdk)
         for block in ("cut", "cut_paired_nested")
+        for pdk in ("gf180mcuD", "sky130A")
+    ] + [
+        ":cut_paired_nested_%s_signoff_report" % pdk
         for pdk in ("gf180mcuD", "sky130A")
     ],
     deps = [
@@ -508,12 +514,8 @@ py_test(
         "//drc:rules_py_pb2",
         "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",
-        "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/pdk:sky130A_descriptor",
         "//ledare/signoff:report_py_pb2",
         "//ledare/signoff/drc:drc_check",
-        "//ledare/signoff/records",
         "@rules_python//python/runfiles",
     ],
 )

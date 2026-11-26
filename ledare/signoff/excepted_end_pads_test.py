@@ -2,7 +2,7 @@
 "The lowering keeps the room of the end pad ..."), through the guideline's
 reader that reads them: the ends of one cut that a flattened subcell and its
 placer each judged, each recorded with its drawing, a statement explaining its
-own drawing's end alone (`records.record`, `guidelines.stated_pad_why`), and
+own drawing's end alone (`_record`, the program's records, `guidelines.stated_pad_why`), and
 an end that no pass judged among the assembled metal. The records alone, the
 cuts that a `no_end_pads` excepts among them, are records_tests.rs'."""
 
@@ -24,11 +24,42 @@ from ledare.layout.cell import (
 from ledare.layout.geometry import Rect, Transform
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
-from ledare.signoff import report_pb2
+from ledare.signoff import measuring, report_pb2
 from ledare.signoff.guidelines import guidelines
-from ledare.signoff.records import records
 
 PDK = "gf180mcuD"
+
+
+# What the sign-off program records of a layout's cells, the fields of its
+# report that records.py recorded until step 15j deleted it.
+_RECORDS = (
+    "stated_least_rows",
+    "stated_gaps_alike",
+    "g13_lines",
+    "stated_least_widths",
+    "unstated_least_widths",
+    "stated_no_end_pads",
+    "end_pad_landings",
+    "end_pads",
+)
+
+
+def _record(
+    found: report_pb2.SignoffReport, pdk: pdk_lib.Pdk, library: cell_pb2.Library
+) -> None:
+    """Records in `found` what the sign-off program records of the cells of
+    `library` on `pdk`'s rules: its report's records alone, the program run
+    on the cells (`measuring.measure`) with a circuit of their modules
+    alone, each placing the others as the cells do."""
+    package = circuit_pb2.Package(top=library.top)
+    for cell in library.cells:
+        netlist = package.modules.add(name=cell.name).netlist
+        netlist.SetInParent()
+        for placement in cell.geometry.placements:
+            netlist.instances.add(name=placement.name, module=placement.cell)
+    measured = measuring.measure(library, package, pdk)
+    for field in _RECORDS:
+        getattr(found, field).extend(getattr(measured, field))
 
 
 def _perpendicular(
@@ -69,7 +100,7 @@ def _perpendicular(
 class PerpendicularEndsTest(unittest.TestCase):
     """The ends of one cut that two drawings judged, a flattened subcell's
     and its placer's, through the sign-off's report of them
-    (`records.record`) to the DMF.5 marker's reader
+    (`_record`, the program's records) to the DMF.5 marker's reader
     (`guidelines.stated_pad_why`, `measured_pad_blocker`)."""
 
     def _read(
@@ -78,7 +109,7 @@ class PerpendicularEndsTest(unittest.TestCase):
         tech = Tech(pdk_lib.load(PDK))
         top, moved = _perpendicular(drawn, blocker, judged, lands)
         found = report_pb2.SignoffReport(cell="top", pdk=PDK)
-        records.record(found, tech, top.library(PDK))
+        _record(found, tech.pdk, top.library(PDK))
         violation = package_report_pb2.Violation()
         r = moved.rect
         violation.places.add(
@@ -142,7 +173,7 @@ def _marker(
 
 
 class WriterTest(unittest.TestCase):
-    """What `records.record` writes of a cell's end pads, which the
+    """What the program records of a cell's end pads, which the
     DMF.5 reader reads."""
 
     def setUp(self) -> None:
@@ -150,7 +181,7 @@ class WriterTest(unittest.TestCase):
 
     def _found(self, top: Cell) -> report_pb2.SignoffReport:
         found = report_pb2.SignoffReport(cell="top", pdk=PDK)
-        records.record(found, self.tech, top.library(PDK))
+        _record(found, self.tech.pdk, top.library(PDK))
         return found
 
     def test_a_stated_contacts_poly_end_is_read(self) -> None:
@@ -237,7 +268,7 @@ class UnjudgedEndsTest(unittest.TestCase):
 
     def _found(self, top: Cell) -> report_pb2.SignoffReport:
         found = report_pb2.SignoffReport(cell="top", pdk=PDK)
-        records.record(found, self.tech, top.library(PDK))
+        _record(found, self.tech.pdk, top.library(PDK))
         return found
 
     def test_an_end_that_no_outcome_judged_needs_its_own_evidence(self) -> None:

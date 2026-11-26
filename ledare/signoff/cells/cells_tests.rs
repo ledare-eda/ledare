@@ -99,6 +99,11 @@ fn package(modules: Vec<(&str, Vec<Device>)>) -> Package {
 }
 
 fn cells(shapes: Vec<ShapeMessage>, circuit: Package) -> Cells {
+    cells_on(shapes, circuit, &gf180())
+}
+
+/// The cells of `shapes`, whose circuit is `circuit`, on `pdk`'s rules.
+fn cells_on(shapes: Vec<ShapeMessage>, circuit: Package, pdk: &Pdk) -> Cells {
     let library = Library {
         top: "top".to_string(),
         cells: vec![CellMessage {
@@ -114,7 +119,7 @@ fn cells(shapes: Vec<ShapeMessage>, circuit: Package) -> Cells {
     Cells::read(
         library.encode_to_vec(),
         circuit.encode_to_vec(),
-        &gf180().encode_to_vec(),
+        &pdk.encode_to_vec(),
     )
     .expect("the cells read")
 }
@@ -158,12 +163,63 @@ fn a_transistor_s_taps_are_read_of_its_library() {
         .tap_contacts(&contacts_hazard(0.03), true, &signoff_items::Ascii)
         .unwrap();
     assert_eq!(contacts.len(), 1);
+    // A hazard that the PDK leaves unanswered: no finding.
+    assert_eq!(
+        read.tap_contacts(&TapContacts::default(), false, &signoff_items::Ascii),
+        Ok(Vec::new())
+    );
     let butted = ButtedTaps {
         answer: Some(butted_answer::Answer::Limits(Default::default())),
         ..Default::default()
     };
     assert!(read.butted_taps(&butted).is_ok());
     assert_eq!(read.butted_held(), Ok(1));
+}
+
+/// A descriptor that answers the tap distance by figures but holds none: the
+/// transistor's tap distance refused in the layout's rules' words, as the
+/// layout's TechError, which the program reports so. tap_checks_test.py held
+/// the binding's raise of the class that it was given, in the words of the
+/// layout's own limit (`taps.limit`), until step 15j deleted the binding.
+#[test]
+fn a_tap_distance_of_no_figure_is_the_layouts_tech_error() {
+    let mut pdk = gf180();
+    let hazard = pdk
+        .signoff
+        .get_or_insert_default()
+        .tap_distance
+        .get_or_insert_default();
+    hazard.answer = Some(pdk_rust_proto::ledare::tap_distance::Answer::Limits(
+        Box::default(),
+    ));
+    let read = cells_on(
+        transistor(),
+        package(vec![("top", vec![mosfet("M1", "core")])]),
+        &pdk,
+    );
+    let words = "gf180mcuD's tap distance (signoff.tap_distance) has empty figures; this \
+                 reader requires figures";
+    let failure = read.tap_distance().expect_err("no figure");
+    assert_eq!(
+        failure,
+        Failure::Tech(tech::Error::Rules(words.to_string()))
+    );
+    assert_eq!(
+        failure.python(),
+        ("ledare.layout.tech.TechError", words.to_string())
+    );
+}
+
+/// An empty top whose circuit has no module, of a tap contacts hazard that
+/// the PDK leaves unanswered: nothing found, as the answer is read before
+/// the circuit, which has no module of the cell.
+#[test]
+fn an_unanswered_tap_contacts_hazard_reads_no_circuit() {
+    let read = cells(Vec::new(), package(vec![]));
+    assert_eq!(
+        read.tap_contacts(&TapContacts::default(), false, &signoff_items::Ascii),
+        Ok(Vec::new())
+    );
 }
 
 /// A cell whose module the circuit doesn't have: its fingers aren't the

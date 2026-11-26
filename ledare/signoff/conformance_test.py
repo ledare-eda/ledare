@@ -94,7 +94,6 @@ from ledare.signoff import (
     catalogue,
     fixtures,
     measuring,
-    report,
     report_pb2,
     verification_pb2,
 )
@@ -103,6 +102,7 @@ from ledare.signoff.electromigration.limits import limits_of
 from ledare.signoff.electromigration.measure import measure
 from ledare.signoff.electromigration.poly import measure_poly_entering
 from ledare.signoff.electromigration.simulation import VoltageReadings
+from ledare.signoff.hazards import hazards
 from ledare.signoff.high_voltage_wells import high_voltage_wells
 from ledare.signoff.matching import matching
 from ledare.signoff.poly_currents import poly_currents
@@ -126,6 +126,25 @@ def reported(
         for rule in deck.rules
         if rule.violations and catalogue.claims(answer, deck.kind, rule.name)
     ]
+
+
+def begun(
+    cell: str, pdk: str, answers: signoff_pb2.Signoff
+) -> report_pb2.SignoffReport:
+    """The report of `cell` on `pdk`, whose whole catalogue is `answers`
+    (`signoff.load`), before any check adds its findings: each hazard that
+    `answers` answers as unchecked, with its reason, in the catalogue's
+    order, as the sign-off program begins its report (the crate
+    `signoff_report`), for a check that runs in another program."""
+    return report_pb2.SignoffReport(
+        cell=cell,
+        pdk=pdk,
+        unchecked=[
+            report_pb2.UncheckedHazard(hazard=name, reason=hazard.unchecked.reason)
+            for name, hazard in hazards(answers)
+            if hazard is not None and hazard.WhichOneof("answer") == "unchecked"
+        ],
+    )
 
 
 def problems(
@@ -327,6 +346,25 @@ class ConformanceTest(unittest.TestCase):
         gds.write(cell, Tech(self.pdk), path)
         drc = drc_check.drc_report(self.pdk, path, workdir)
         return drc, signoff, workdir
+
+    def test_begun_is_the_program_s_beginning(self) -> None:
+        """`begun` begins a report as the program does: of the tap
+        distance's fixture, the program's report's cell, PDK and unchecked
+        hazards, two or more, in the catalogue's order, the whole message
+        that `begun` gives of the same names and catalogue."""
+        fixture = fixtures.FIXTURES["tap_distance"](self.pdk)
+        library = fixture.cell.library(self.pdk.name)
+        found = measuring.measure(library, fixture.circuit, self.pdk)
+        self.assertGreaterEqual(len(found.unchecked), 2)
+        self.assertNotEqual(found.cell, found.pdk)
+        program = report_pb2.SignoffReport(
+            cell=found.cell, pdk=found.pdk, unchecked=found.unchecked
+        )
+        answers = measuring.checked_answers(self.pdk).answers
+        self.assertEqual(
+            begun(found.cell, found.pdk, answers).SerializeToString(),
+            program.SerializeToString(),
+        )
 
     def test_the_tap_distance_is_the_nmos_s_around_the_well(self) -> None:
         """The tap distance's fixture falls short by its NMOS, by about
@@ -678,7 +716,7 @@ class ConformanceTest(unittest.TestCase):
         supply beyond a class's figures of the descriptor's; or as
         unchecked."""
         answer = self.answers.voltages
-        signoff = report.report("voltages", self.pdk.name, self.answers)
+        signoff = begun("voltages", self.pdk.name, self.answers)
         # The fixture puts each quantity that the check holds beyond its
         # figure, so that it reaches every figure only if the check's
         # quantities hold every figure that a descriptor can give.
@@ -771,7 +809,7 @@ class ConformanceTest(unittest.TestCase):
         every layer's that an estimate gives there, sky130A's licon at 90
         and 125 °C; or as unchecked."""
         answer = self.answers.electromigration
-        signoff = report.report("electromigration", self.pdk.name, self.answers)
+        signoff = begun("electromigration", self.pdk.name, self.answers)
         if answer.WhichOneof("answer") == "limits":
             # As the check's program fills them, with every estimate.
             estimated = check_estimates.load(
@@ -842,7 +880,7 @@ class ConformanceTest(unittest.TestCase):
         answers its hazard: by its figures, every one of them exceeded in
         the fixture's DC states; or as unchecked."""
         answer = self.answers.resistor_currents
-        signoff = report.report("resistor_currents", self.pdk.name, self.answers)
+        signoff = begun("resistor_currents", self.pdk.name, self.answers)
         if answer.WhichOneof("answer") == "limits":
             fixture = fixtures.resistor_fixture(
                 self.pdk, answer.limits, "resistor_currents"
@@ -885,7 +923,7 @@ class ConformanceTest(unittest.TestCase):
         check holds, a higher one, holds within it; or as unchecked."""
         answer = self.answers.preferred_resistor_currents
         hazard = "preferred_resistor_currents"
-        signoff = report.report(hazard, self.pdk.name, self.answers)
+        signoff = begun(hazard, self.pdk.name, self.answers)
         if answer.WhichOneof("answer") == "limits":
             self.assertTrue(answer.guideline)
             fixture = fixtures.resistor_fixture(self.pdk, answer.limits, hazard)
@@ -933,7 +971,7 @@ class ConformanceTest(unittest.TestCase):
         drawn without the marker on a net above the rule's voltage, falls
         short of; or as unchecked."""
         answer = self.answers.high_voltage_wells
-        signoff = report.report("high_voltage_wells", self.pdk.name, self.answers)
+        signoff = begun("high_voltage_wells", self.pdk.name, self.answers)
         if answer.WhichOneof("answer") == "limits":
             rule = answer.limits
             fixture = fixtures.high_voltage_well(self.pdk, rule)
@@ -974,7 +1012,7 @@ class ConformanceTest(unittest.TestCase):
         far above any critical one, with poly meshed at the sign-off file's
         resistance; or as unchecked."""
         answer = getattr(self.answers, hazard)
-        signoff = report.report(hazard, self.pdk.name, self.answers)
+        signoff = begun(hazard, self.pdk.name, self.answers)
         if answer.WhichOneof("answer") == "limits":
             tech = Tech(self.pdk)
             fixture = fixtures.poly_fixture(self.pdk)
