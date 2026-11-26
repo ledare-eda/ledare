@@ -64,8 +64,10 @@ py_proto_library(
     deps = [":expansion_proto"],
 )
 
-# Visible to the procedural layouts' host too, which writes an `Expanded`
-# and sees this message and its text's crate, never the expansion's code
+# Visible to the procedural layouts' host too, which writes an `Expanded`,
+# and to the drawing program, which reads one to write a failure in the
+# diagram's names (draw/failure_words.rs): each sees this message and its
+# text's crate, never the expansion's code
 # (decisions/routing.md, "Stick's expansion depends on its front
 # end, never the reverse, ...").
 buffa_rust_library(
@@ -73,6 +75,7 @@ buffa_rust_library(
     proto = ":expansion_proto",
     visibility = [
         ":users",
+        "//ledare/layout/draw:__pkg__",
         "//ledare/layout/procedural:__pkg__",
         "//ledare/view/layout:__pkg__",
     ],

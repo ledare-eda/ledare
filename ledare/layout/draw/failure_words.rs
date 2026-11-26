@@ -1,0 +1,1664 @@
+//! The texts of the lowering's failures, as the Python's caller of the
+//! lowering wrote them (proposals/layout_in_rust.md, step 6e): of each
+//! failure that a request's result holds (the crate `failures`), what
+//! `str(messages.error_of_message(m))` writes (`text`), and what a stick
+//! diagram's or a script's drawing writes of it in its own names
+//! (diagram.py's `located`, `located`): each name of the diagram's in its
+//! records by its place, `name (mirror_bank.stk:12:9)`, and after its text
+//! each of those places, as the front end renders a diagnostic.
+//!
+//! Ported from failures.py (`held`, the leads, what a proof lacks,
+//! `unproven`, `work_limit`, `left_open`), metric.py (`Conflict.describe`,
+//! `ConstraintError`, `Unanchored`, `BoxDependent`), results.py
+//! (`Unproven`) and diagram.py (`located` and its helpers), in their words.
+//! A conflict's room, which the Python's caller found by lowering again,
+//! and the words of a room, are step 6e's second part's: a ConstraintError
+//! is written here as one that has none, as a plain one's text is.
+
+use conflicts::{Conflict, Held, Row, option_number, point_of};
+use expansion_rust_proto::ledare::stick::{Expanded, Origin};
+use failures::{
+    By, ConstraintFailure, Corner, CornerKind, Failure, ItemKind, Lacking, Lead, OpenChoices,
+    OpenPair, OrderKinds, Unfilled, Unproven,
+};
+use graph_rust_proto::ledare::routing::SpatialOrder;
+use graph_rust_proto::ledare::routing::spatial_order::Direction;
+use num_bigint::{BigInt, Sign};
+use python_format::{
+    float_repr, format_fixed, format_g, format_general, is_space, repr, splitlines,
+};
+use std::collections::{HashMap, HashSet};
+use work::{Call, Limit, Limited, Pass, Spent};
+
+#[cfg(test)]
+#[path = "failure_words_tests.rs"]
+mod tests;
+
+/// What names one of a failure's names, where a client names it: the name
+/// itself where none does.
+pub type Locate<'a> = Option<&'a dyn Fn(&str) -> String>;
+
+fn located_name(locate: Locate<'_>, name: &str) -> String {
+    locate.map_or_else(|| name.to_string(), |locate| locate(name))
+}
+
+// ---------------------------------------------------------------------
+// Numbers, as the Python wrote them.
+
+/// `n / d`, of an int of any size, as Python divides two ints: the float
+/// nearest the exact quotient, ties to the even; None past a float's range,
+/// where Python raises OverflowError.
+pub fn true_divide_big(n: &BigInt, d: u64) -> Option<f64> {
+    if let Ok(small) = i128::try_from(n) {
+        return Some(python_format::true_divide_wide(small, i128::from(d)));
+    }
+    let negative = n.sign() == Sign::Minus;
+    let a = n.magnitude().clone();
+    let b = num_bigint::BigUint::from(d);
+    // A quotient of 55 or 56 bits, and whether anything is left over.
+    let shift = i64::try_from(a.bits()).ok()? - i64::try_from(b.bits()).ok()? - 55;
+    let (quotient, rest) = if shift >= 0 {
+        let divisor = &b << usize::try_from(shift).ok()?;
+        (&a / &divisor, &a % &divisor)
+    } else {
+        let numerator = &a << usize::try_from(-shift).ok()?;
+        (&numerator / &b, &numerator % &b)
+    };
+    let sticky = rest != num_bigint::BigUint::from(0u8);
+    let extra = quotient.bits() - 53;
+    let mut mantissa: u64 = u64::try_from(&quotient >> extra).ok()?;
+    let mask = (num_bigint::BigUint::from(1u8) << extra) - 1u8;
+    let low = &quotient & &mask;
+    let half = num_bigint::BigUint::from(1u8) << (extra - 1);
+    let mut exponent = shift + i64::try_from(extra).ok()?;
+    if low > half || (low == half && (sticky || mantissa & 1 == 1)) {
+        mantissa += 1;
+        if mantissa == 1 << 53 {
+            mantissa >>= 1;
+            exponent += 1;
+        }
+    }
+    // mantissa × 2^exponent, of 53 bits: past 2^1024, no float.
+    if exponent + 53 > 1024 {
+        return None;
+    }
+    let value = mantissa as f64 * 2f64.powi(i32::try_from(exponent).ok()?);
+    Some(if negative { -value } else { value })
+}
+
+/// `nm` in um, as failures.py's `um` says a length: `f"{nm / 1000:g}"`.
+pub fn um(nm: i64) -> String {
+    format_g(python_format::true_divide(nm, 1000))
+}
+
+/// `nm` in um, as metric.py's `_um` writes a conflict's lengths: to three
+/// places, its zeros after the point and the point itself dropped, "0" of
+/// none. A length past a float's range, which a conflict's text never holds
+/// (`Conflict::unwritable`), as Python's OverflowError's words.
+pub fn um_big(nm: &BigInt) -> String {
+    let Some(value) = true_divide_big(nm, 1000) else {
+        return "integer division result too large for a float".to_string();
+    };
+    let text = format_fixed(value, 3);
+    let text = text.trim_end_matches('0').trim_end_matches('.');
+    if text.is_empty() || text == "-0" {
+        "0".to_string()
+    } else {
+        text.to_string()
+    }
+}
+
+/// `numeral`, a decimal as Python writes a float, written without an
+/// exponent and without zeros past its last figure (failures.py's
+/// `_positional`): its figures moved, never computed again; a numeral of
+/// no figures (inf, nan) as it is.
+pub fn positional(numeral: &str) -> String {
+    let (mantissa, power) = numeral.split_once('e').unwrap_or((numeral, ""));
+    let sign = if mantissa.starts_with('-') { "-" } else { "" };
+    let unsigned = mantissa.strip_prefix('-').unwrap_or(mantissa);
+    let (whole, fraction) = unsigned.split_once('.').unwrap_or((unsigned, ""));
+    let figures = format!("{whole}{fraction}");
+    if figures.is_empty() || !figures.chars().all(|c| c.is_ascii_digit()) {
+        return numeral.to_string();
+    }
+    let power: i64 = if power.is_empty() {
+        0
+    } else {
+        match power.parse() {
+            Ok(power) => power,
+            Err(_) => return numeral.to_string(),
+        }
+    };
+    let mut figures = figures;
+    let mut point = whole.len() as i64 + power;
+    if point < 1 {
+        figures = format!("{}{figures}", "0".repeat((1 - point) as usize));
+        point = 1;
+    }
+    let point = point as usize;
+    if figures.len() < point {
+        figures.push_str(&"0".repeat(point - figures.len()));
+    }
+    let (whole, fraction) = figures.split_at(point);
+    let whole = whole.trim_start_matches('0');
+    let whole = if whole.is_empty() { "0" } else { whole };
+    let fraction = fraction.trim_end_matches('0');
+    if fraction.is_empty() {
+        format!("{sign}{whole}")
+    } else {
+        format!("{sign}{whole}.{fraction}")
+    }
+}
+
+/// `units` as the shortest decimal that reads back as it, without an
+/// exponent (failures.py's `exact`).
+pub fn exact(units: f64) -> String {
+    positional(&float_repr(units))
+}
+
+/// `units` to four significant digits, without an exponent (failures.py's
+/// `rounded`).
+pub fn rounded(units: f64) -> String {
+    positional(&format_general(units, 4))
+}
+
+/// `n` of what `one` calls one, and `more` more or none: an int of i128,
+/// which a sum of i64 counts, one for each of fewer than 2^64 records,
+/// never passes, as Python's ints never overflow.
+fn counted(n: impl Into<i128>, one: &str, more: &str) -> String {
+    let n: i128 = n.into();
+    let word = if n == 1 { one } else { more };
+    format!("{n} {word}")
+}
+
+/// `said` joined by commas, and `last` before the last.
+fn listed(said: &[String], last: &str) -> String {
+    match said {
+        [] => String::new(),
+        [one] => one.clone(),
+        [rest @ .., final_] => format!("{} {last} {final_}", rest.join(", ")),
+    }
+}
+
+// ---------------------------------------------------------------------
+// A conflict (metric.py's `Conflict.describe`).
+
+/// The prefix of a choice's binaries and of other binaries.
+const CHOICE: &str = "$choice.";
+const BINARY: &str = "$binary.";
+
+fn binary(name: &str) -> bool {
+    name.starts_with(CHOICE) || name.starts_with(BINARY)
+}
+
+/// What a conflict leads with (failures.py's `LEADS`).
+pub fn lead_words(lead: Lead) -> &'static str {
+    match lead {
+        Lead::Conflict => "contradictory geometry constraints",
+        Lead::Rows => {
+            "contradictory geometry constraints, whatever the gaps between the rows, every row's \
+             order and x kept"
+        }
+        Lead::Frames => {
+            "contradictory geometry constraints, whatever the gaps between the rows and the \
+             frames, every row's order and x within its frame kept"
+        }
+    }
+}
+
+/// The number of the option of a choice's binary `name`, from 1, as a
+/// report numbers it (metric.py's `_option`).
+fn option(name: &str) -> String {
+    option_number(name)
+        .and_then(|digits| digits.parse::<BigInt>().ok())
+        .map(|number| (number + BigInt::from(1)).to_string())
+        .unwrap_or_default()
+}
+
+/// `a + b - 2 c`; 0 for no terms (metric.py's `_expression`).
+fn expression(terms: &[(String, i64)]) -> String {
+    let mut words = String::new();
+    for (at, (name, k)) in terms.iter().enumerate() {
+        let sign = if at == 0 {
+            if *k < 0 { "-" } else { "" }
+        } else if *k < 0 {
+            " - "
+        } else {
+            " + "
+        };
+        let factor = if k.unsigned_abs() == 1 {
+            String::new()
+        } else {
+            format!("{} ", k.unsigned_abs())
+        };
+        words.push_str(&format!("{sign}{factor}{name}"));
+    }
+    if words.is_empty() {
+        "0".to_string()
+    } else {
+        words
+    }
+}
+
+/// A row's terms and its bounds, as `_relation` reads them, the bounds of
+/// any size (a choice's option's side subtracts from its lower).
+struct Side<'r> {
+    terms: Vec<(String, i64)>,
+    lower: BigInt,
+    upper: Option<BigInt>,
+    unit: &'r str,
+}
+
+fn side_of(row: &Row) -> Side<'_> {
+    Side {
+        terms: row.terms.clone(),
+        lower: BigInt::from(row.lower),
+        upper: row.upper.map(BigInt::from),
+        unit: &row.unit,
+    }
+}
+
+/// `row` with both of its bounds, each binary a term (metric.py's
+/// `_whole_row`).
+fn whole_row(row: &Side<'_>, grid: i64) -> String {
+    let lengths = row.unit.is_empty() && !row.terms.iter().all(|(name, _)| binary(name));
+    let mut words = String::new();
+    for (at, (name, k)) in row.terms.iter().enumerate() {
+        let sign = if at == 0 {
+            if *k < 0 { "-" } else { "" }
+        } else if *k < 0 {
+            " - "
+        } else {
+            " + "
+        };
+        let factor = if lengths && binary(name) {
+            format!("{} um ", um_big(&(BigInt::from(k.unsigned_abs()) * grid)))
+        } else if k.unsigned_abs() == 1 {
+            String::new()
+        } else {
+            format!("{} ", k.unsigned_abs())
+        };
+        words.push_str(&format!("{sign}{factor}{name}"));
+    }
+    let expression = if words.is_empty() {
+        "0".to_string()
+    } else {
+        words
+    };
+    let unit = if row.unit.is_empty() {
+        String::new()
+    } else {
+        format!(" ({})", row.unit)
+    };
+    let bound = |value: &BigInt| {
+        if lengths {
+            format!("{} um", um_big(&(value * grid)))
+        } else {
+            value.to_string()
+        }
+    };
+    match &row.upper {
+        None => format!("{expression} >= {}{unit}", bound(&row.lower)),
+        Some(upper) if *upper == row.lower => {
+            format!("{expression} = {}{unit}", bound(&row.lower))
+        }
+        Some(upper) => format!(
+            "{} <= {expression} <= {}{unit}",
+            bound(&row.lower),
+            bound(upper)
+        ),
+    }
+}
+
+/// What `row` states, on the side that `factor`'s sign takes, or on both
+/// where it is 0, in um (metric.py's `_relation`).
+fn relation(row: &Side<'_>, factor: &BigInt, grid: i64) -> String {
+    let chosen: Vec<&(String, i64)> = row
+        .terms
+        .iter()
+        .filter(|(name, _)| name.starts_with(CHOICE))
+        .collect();
+    if !chosen.is_empty() && chosen.len() == row.terms.len() {
+        let (first, last) = (option(&chosen[0].0), option(&chosen[chosen.len() - 1].0));
+        return format!("one of its options {first} to {last} holds");
+    }
+    if let [(name, k)] = chosen[..] {
+        let side = Side {
+            terms: row
+                .terms
+                .iter()
+                .filter(|(name, _)| !name.starts_with(CHOICE))
+                .cloned()
+                .collect(),
+            lower: &row.lower - k,
+            upper: None,
+            // A row of the side's terms alone, as `Row(rest, ...)` makes
+            // it: of no unit, whatever the option's row's.
+            unit: "",
+        };
+        let one = BigInt::from(1);
+        let factor = if *factor > one { factor.clone() } else { one };
+        return format!(
+            "{} (option {})",
+            relation(&side, &factor, grid),
+            option(name)
+        );
+    }
+    if !row.unit.is_empty() || row.terms.iter().any(|(name, _)| binary(name)) {
+        return whole_row(row, grid);
+    }
+    let zero = BigInt::from(0);
+    let equal = row.upper.as_ref().is_some_and(|upper| *upper == row.lower);
+    if *factor == zero
+        && let Some(upper) = &row.upper
+        && !equal
+    {
+        return format!(
+            "{} um <= {} <= {} um",
+            um_big(&(&row.lower * grid)),
+            expression(&row.terms),
+            um_big(&(upper * grid))
+        );
+    }
+    let op = if equal {
+        "="
+    } else if *factor < zero {
+        "<="
+    } else {
+        ">="
+    };
+    let bound = match (&row.upper, op) {
+        (Some(upper), "<=") => upper,
+        _ => &row.lower,
+    };
+    let flip = |op: &'static str| match op {
+        ">=" => "<=",
+        "<=" => ">=",
+        other => other,
+    };
+    if let [(name, k)] = &row.terms[..]
+        && k.unsigned_abs() == 1
+    {
+        let op = if *k > 0 { op } else { flip(op) };
+        return format!("{name} {op} {} um", um_big(&(bound * *k * grid)));
+    }
+    if let [first, second] = &row.terms[..] {
+        let mut ks = [first.1, second.1];
+        ks.sort_unstable();
+        if ks == [-1, 1] {
+            // Sorted by -k, stably: the term of +1 first.
+            let (p, q) = if first.1 == 1 {
+                (first, second)
+            } else {
+                (second, first)
+            };
+            let c = bound * grid;
+            let rest = if c > zero {
+                format!(" + {} um", um_big(&c))
+            } else if c < zero {
+                format!(" - {} um", um_big(&-c))
+            } else {
+                String::new()
+            };
+            return format!("{} {op} {}{rest}", p.0, q.0);
+        }
+    }
+    format!(
+        "{} {op} {} um",
+        expression(&row.terms),
+        um_big(&(bound * grid))
+    )
+}
+
+/// Whether `c` is a character of a name's word, as `_located`'s
+/// `[\w.+\-$]` reads one.
+fn name_character(c: char) -> bool {
+    python_text::is_word(c) || matches!(c, '.' | '+' | '-' | '$')
+}
+
+/// `reason` with each of `names` that it names, as a whole word, replaced
+/// by what `locate` says of it, but a name that a quote opens (metric.py's
+/// `_located`): the regular expression's alternatives, the longest first,
+/// tried in their order at each place, as Python's `re.sub` tries them. An
+/// empty name, the last alternative, matches nothing at each place where
+/// the words around it allow, the text's end too, as `re.sub` replaces an
+/// empty match; but not again where the last match was empty, where it
+/// takes a nonempty one or moves on (sre's `must_advance`).
+fn located_reason(reason: &str, names: &[String], locate: Locate<'_>) -> String {
+    let Some(locate) = locate else {
+        return reason.to_string();
+    };
+    if names.is_empty() {
+        return reason.to_string();
+    }
+    let mut alternatives: Vec<&str> = names
+        .iter()
+        .map(String::as_str)
+        .collect::<HashSet<_>>()
+        .into_iter()
+        .collect();
+    alternatives.sort_by(|a, b| {
+        b.chars()
+            .count()
+            .cmp(&a.chars().count())
+            .then_with(|| a.cmp(b))
+    });
+    let empty = alternatives.last() == Some(&"");
+    let chars: Vec<(usize, char)> = reason.char_indices().collect();
+    let byte_at = |at: usize| chars.get(at).map_or(reason.len(), |&(byte, _)| byte);
+    // The match at the place `at`, of the alternative that matches there,
+    // and where it ends, in characters.
+    let matched = |at: usize, must_advance: bool| -> Option<(usize, &str)> {
+        let before = at.checked_sub(1).map(|before| chars[before].1);
+        if before.is_some_and(|b| name_character(b) || b == '\'' || b == '"') {
+            return None;
+        }
+        let byte = byte_at(at);
+        for alternative in &alternatives {
+            if alternative.is_empty() {
+                let after = chars.get(at).map(|&(_, c)| c);
+                if empty && !must_advance && !after.is_some_and(name_character) {
+                    return Some((at, alternative));
+                }
+                continue;
+            }
+            if !reason[byte..].starts_with(alternative) {
+                continue;
+            }
+            let end = byte + alternative.len();
+            if reason[end..].chars().next().is_some_and(name_character) {
+                continue;
+            }
+            return Some((at + alternative.chars().count(), alternative));
+        }
+        None
+    };
+    let mut written = String::with_capacity(reason.len());
+    let (mut at, mut must_advance) = (0, false);
+    loop {
+        let found = (at..=chars.len()).find_map(|place| {
+            matched(place, must_advance && place == at).map(|(end, name)| (place, end, name))
+        });
+        let Some((place, end, name)) = found else {
+            written.push_str(&reason[byte_at(at)..]);
+            return written;
+        };
+        written.push_str(&reason[byte_at(at)..byte_at(place)]);
+        written.push_str(&locate(name));
+        must_advance = end == place;
+        at = end;
+    }
+}
+
+/// The conflict as an error says it, after `lead` (metric.py's
+/// `Conflict.describe`).
+pub fn describe(conflict: &Conflict, locate: Locate<'_>, lead: &str) -> String {
+    let n = conflict.rows.len();
+    let one = n == 1;
+    let these = if one {
+        "this one".to_string()
+    } else {
+        format!("these {n}")
+    };
+    let hold = if one { "can't hold" } else { "can't all hold" };
+    let head = if !conflict.stopped.is_empty() {
+        format!(
+            "{} while narrowing them down: {these} of its {} {hold}, but not all of them may be \
+             needed",
+            conflict.stopped, conflict.of
+        )
+    } else if conflict.chooses
+        && conflict
+            .rows
+            .iter()
+            .any(|row| row.terms.iter().any(|(name, _)| name.starts_with(CHOICE)))
+    {
+        format!("{these} {hold}, whichever of its options each choice among them takes")
+    } else if conflict.chooses {
+        format!("{these} {hold}, with each binary among them 0 or 1")
+    } else if conflict.off_grid {
+        format!(
+            "{these} {hold} on the {} nm grid, though {} could off it",
+            conflict.grid,
+            if one { "it" } else { "they" }
+        )
+    } else if let Some(factors) = &conflict.factors {
+        let adds = if one { "it needs" } else { "they add up to" };
+        let mut head = format!(
+            "{these} {hold}, as {adds} 0 >= {} um",
+            um_big(&(conflict.excess() * conflict.grid))
+        );
+        let unit = BigInt::from(1);
+        if factors.iter().any(|f| f.magnitude() != unit.magnitude()) {
+            head.push_str(", each taken as many times as its number");
+        }
+        head
+    } else {
+        format!("{these} {hold}")
+    };
+    let mut lines = vec![format!("{lead}: {head}:")];
+    let zeros = vec![BigInt::from(0); n];
+    let factors = conflict.factors.as_ref().unwrap_or(&zeros);
+    let unit = BigInt::from(1);
+    let scaled = factors.iter().any(|f| f.magnitude() > unit.magnitude());
+    let shown = conflict.shown();
+    for (row, factor) in conflict.rows.iter().zip(factors).take(shown) {
+        let times = if scaled {
+            format!("{} x ", factor.magnitude())
+        } else {
+            String::new()
+        };
+        let reason = located_reason(&row.reason, &row.names, locate);
+        lines.push(format!(
+            "  {times}{reason}: {}",
+            relation(&side_of(row), factor, conflict.grid)
+        ));
+    }
+    if n > shown {
+        lines.push(format!("  and {} more", n - shown));
+    }
+    lines.join("\n")
+}
+
+// ---------------------------------------------------------------------
+// What a proof lacks (failures.py's `Corner`, `Unfilled`, `Unseparated`).
+
+const AFTER: &str =
+    "add a spatial order between the relevant segments, junctions or placed objects";
+
+fn layers(lacking: &Lacking) -> Vec<&str> {
+    match lacking {
+        Lacking::Corner(Corner { layer, .. }) | Lacking::Unfilled(Unfilled { layer, .. }) => {
+            vec![layer]
+        }
+        Lacking::Unseparated(u) if u.first_layer == u.second_layer => vec![&u.first_layer],
+        Lacking::Unseparated(u) => vec![&u.first_layer, &u.second_layer],
+    }
+}
+
+/// What the proof lacks of the two, before what it asks (`said`), its two
+/// owners `first` and `second` as named.
+fn said(lacking: &Lacking, first: &str, second: &str) -> String {
+    match lacking {
+        Lacking::Corner(c) => {
+            let rule = match c.kind {
+                CornerKind::Width => "least width",
+                CornerKind::Space => "space",
+            };
+            let kind = match c.kind {
+                CornerKind::Width => "width",
+                CornerKind::Space => "space",
+            };
+            format!(
+                "{first} ({0}, {1}) and {second} ({0}, {1}): the net's metal meets itself corner \
+                 to corner there {2} um apart, under {0}'s {rule} of {3} um, which DRC finds as a \
+                 {kind}",
+                c.layer,
+                c.net,
+                um(c.distance),
+                um(c.figure)
+            )
+        }
+        Lacking::Unfilled(u) => {
+            let mut whys: Vec<String> = Vec::new();
+            if u.fill {
+                whys.push(
+                    "one of them is a fill, which isn't filled against other shapes in turn"
+                        .to_string(),
+                );
+            }
+            if let Some(across) = u.across {
+                whys.push(format!(
+                    "their common extent across it, {} um, is under {}'s least width, {} um, \
+                     which a fill would be",
+                    um(across),
+                    u.layer,
+                    um(u.least)
+                ));
+            }
+            let why = if whys.is_empty() {
+                "no fill closes it".to_string()
+            } else {
+                whys.join(" and ")
+            };
+            format!(
+                "{first} ({0}, {1}) and {second} ({0}, {2}), which the proof takes as one \
+                 conductor, face each other {3} um apart, under {0}'s space of {4} um, and nothing \
+                 fills the gap between them: {why}",
+                u.layer,
+                u.first_net,
+                u.second_net,
+                um(u.gap),
+                um(u.space)
+            )
+        }
+        Lacking::Unseparated(u) => {
+            let mut by = match u.by {
+                By::None => String::new(),
+                By::TopPlate => {
+                    " from a MIM top plate (or proven enclosure of the whole plate)".to_string()
+                }
+                By::BottomPlate => format!(
+                    " of {} um from a MIM capacitor's bottom plate {}",
+                    um(u.gap),
+                    if u.statement.is_empty() {
+                        "on another net"
+                    } else {
+                        &u.statement
+                    }
+                ),
+                By::Spacing => format!(" of {} um, by {}", um(u.gap), u.statement),
+                By::Array => format!(" of {} um, as cuts of an array", um(u.gap)),
+                By::Reserved => format!(
+                    ", as the first stands over {}, a cell of {second} that fills {}, where the \
+                     routing stands only on a pin of the row's",
+                    u.cell, u.first_layer
+                ),
+            };
+            if u.one_net {
+                by.push_str(&format!(
+                    ", as shapes of one net that the routing doesn't join on {}",
+                    u.first_layer
+                ));
+            }
+            format!(
+                "{first} ({}, {}) and {second} ({}, {}) lack a proven separation{by}",
+                u.first_layer, u.first_net, u.second_layer, u.second_net
+            )
+        }
+    }
+}
+
+fn owners(lacking: &Lacking) -> (&str, &str) {
+    match lacking {
+        Lacking::Corner(c) => (&c.first, &c.second),
+        Lacking::Unfilled(u) => (&u.first, &u.second),
+        Lacking::Unseparated(u) => (&u.first, &u.second),
+    }
+}
+
+/// `str(lacking)`, its owners as named.
+fn lacking_text(lacking: &Lacking, first: &str, second: &str) -> String {
+    let said = said(lacking, first, second);
+    match lacking {
+        Lacking::Unseparated(_) => {
+            format!("{said}; {AFTER}, or change the explicit path. No detour was chosen.")
+        }
+        _ => format!(
+            "{said}; {AFTER} that keeps them apart, or change the explicit path. No detour was \
+             chosen."
+        ),
+    }
+}
+
+/// `order` as a relation of its items, each before the next, on its layers
+/// where it names them (failures.py's `_relation`).
+fn order_relation(order: &SpatialOrder, locate: Locate<'_>) -> String {
+    let word = match order.direction.as_known() {
+        Some(Direction::LEFT_TO_RIGHT) => "left of",
+        Some(Direction::BOTTOM_TO_TOP) => "below",
+        Some(Direction::TOP_TO_BOTTOM) => "above",
+        _ => "",
+    };
+    let items: Vec<String> = order
+        .items
+        .iter()
+        .map(|item| located_name(locate, item))
+        .collect();
+    let said = items.join(&format!(" {word} "));
+    if order.layers.is_empty() {
+        said
+    } else {
+        format!("{said} on {}", order.layers.join(", "))
+    }
+}
+
+/// What an Unproven error says (failures.py's `unproven`).
+fn unproven(error: &Unproven, locate: Locate<'_>) -> String {
+    let more = if error.others != 0 {
+        format!(
+            " ({} more {} one too)",
+            error.others,
+            if error.others == 1 {
+                "pair lacks"
+            } else {
+                "pairs lack"
+            }
+        )
+    } else {
+        String::new()
+    };
+    let (first, second) = owners(&error.lacking);
+    let (first, second) = (located_name(locate, first), located_name(locate, second));
+    let Some(ruled_out) = &error.ruled_out else {
+        return format!("{}{more}", lacking_text(&error.lacking, &first, &second));
+    };
+    let lacked = layers(&error.lacking);
+    let settles = |order: &SpatialOrder| {
+        if lacked.len() == 1 {
+            order.layers.len() == 1 && order.layers[0] == lacked[0]
+        } else {
+            order.layers.is_empty()
+        }
+    };
+    let settled = ruled_out
+        .relations
+        .iter()
+        .all(|ruled| settles(&ruled.order));
+    let (head, after) = if settled {
+        (
+            "no order can keep them apart: every relation contradicts the differences".to_string(),
+            "Change what these rows state, or the explicit path.".to_string(),
+        )
+    } else {
+        let alone = if lacked.len() == 1 {
+            format!("on {} alone", lacked[0])
+        } else {
+            "on every layer".to_string()
+        };
+        (
+            "no relation keeps them apart on all the layers that it names together: each \
+             contradicts the differences there"
+                .to_string(),
+            format!(
+                "An order of them {alone} isn't ruled out: state one, or change what these rows \
+                 state, or the explicit path."
+            ),
+        )
+    };
+    let mut lines = vec![format!(
+        "{}; {head}:",
+        said(&error.lacking, &first, &second)
+    )];
+    for ruled in &ruled_out.relations {
+        let described = describe(
+            &ruled.conflict,
+            locate,
+            &order_relation(&ruled.order, locate),
+        );
+        lines.extend(
+            splitlines(&described)
+                .into_iter()
+                .map(|line| format!("  {line}")),
+        );
+    }
+    lines.push(format!("{after} No detour was chosen.{more}"));
+    lines.join("\n")
+}
+
+// ---------------------------------------------------------------------
+// A work limit (failures.py's `work_limit` and `left_open`).
+
+fn whose(pass: Pass) -> &'static str {
+    match pass {
+        Pass::SingleCut => "the single-cut pass's",
+        Pass::Decide => "the decide pass's",
+        Pass::Draw => "the draw pass's",
+        Pass::Room => "the room's",
+    }
+}
+
+fn calls(call: Call) -> (&'static str, &'static str) {
+    match call {
+        Call::Solve => ("solve", "solves"),
+        Call::Minimum => ("clearance query", "clearance queries"),
+        Call::Anchored => (
+            "check of a point within half the box",
+            "checks of a point within half the box",
+        ),
+        Call::Narrow => ("narrowing of a conflict", "narrowings of a conflict"),
+    }
+}
+
+fn kinds(kind: ItemKind) -> (&'static str, &'static str) {
+    match kind {
+        ItemKind::Pin => ("a pin", "two pins"),
+        ItemKind::Junction => ("a junction", "two junctions"),
+        ItemKind::Via => ("a via", "two vias"),
+        ItemKind::Boundary => ("a boundary", "two boundaries"),
+        ItemKind::Segment => ("a segment", "two segments"),
+        ItemKind::Bound => ("a row's bound", "two rows' bounds"),
+        ItemKind::Rail => ("a row's rail", "two rows' rails"),
+        ItemKind::Metal => ("a row's metal", "two rows' metals"),
+        ItemKind::Support => ("a contact's support", "two contacts' supports"),
+        ItemKind::Object => ("a placed object", "two placed objects"),
+    }
+}
+
+fn between(group: &OrderKinds) -> String {
+    if group.first == group.second {
+        format!("between {}", kinds(group.first).1)
+    } else {
+        format!(
+            "between {} and {}",
+            kinds(group.first).0,
+            kinds(group.second).0
+        )
+    }
+}
+
+/// What a pass left its solve to choose (failures.py's `left_open`).
+pub fn left_open(open: &OpenChoices) -> String {
+    let mut said: Vec<String> = Vec::new();
+    let mut groups: Vec<&OrderKinds> = open.order_kinds.iter().collect();
+    groups.sort_by_key(|group| std::cmp::Reverse(group.pairs));
+    let orders: i128 = groups.iter().map(|group| i128::from(group.pairs)).sum();
+    if orders != 0 {
+        let mut named: Vec<String> = groups
+            .iter()
+            .take(3)
+            .map(|group| format!("{} {}", group.pairs, between(group)))
+            .collect();
+        let others: i128 = groups
+            .iter()
+            .skip(3)
+            .map(|group| i128::from(group.pairs))
+            .sum();
+        if others != 0 {
+            named.push(format!("{others} between other items"));
+        }
+        said.push(format!(
+            "{} ({})",
+            counted(orders, "order choice", "order choices"),
+            listed(&named, "and")
+        ));
+    }
+    if !open.rooms.is_empty() {
+        let rooms = open.rooms.len() as i64;
+        let heuristic = if open.heuristic_rooms != 0 {
+            format!(" ({} heuristic)", open.heuristic_rooms)
+        } else {
+            String::new()
+        };
+        said.push(counted(rooms, "choice of a via's cuts", "choices of vias' cuts") + &heuristic);
+    }
+    for (n, one, more) in [
+        (open.row_gaps, "gap between rows", "gaps between rows"),
+        (open.frame_gaps, "gap between frames", "gaps between frames"),
+        (
+            open.pad_sides,
+            "pad's side of a shape",
+            "pads' sides of shapes",
+        ),
+        (
+            open.frame_sides,
+            "frame clearance choice",
+            "frame clearance choices",
+        ),
+        (
+            open.same_metal,
+            "place by a matched group's gates",
+            "places by matched groups' gates",
+        ),
+        (
+            open.latch_up_steps,
+            "latch-up step choice",
+            "latch-up step choices",
+        ),
+    ] {
+        if n != 0 {
+            said.push(counted(n, one, more));
+        }
+    }
+    if said.is_empty() {
+        return "the pass left nothing open".to_string();
+    }
+    let mut stated: Vec<String> = Vec::new();
+    if orders != 0 || open.pad_sides != 0 {
+        stated.push("an order between two items".to_string());
+    }
+    if !open.rooms.is_empty() {
+        stated.push("a via's cuts".to_string());
+    }
+    if open.row_gaps != 0 || open.frame_gaps != 0 {
+        stated.push("a gap in nm".to_string());
+    }
+    let head = format!("the pass left open {}", listed(&said, "and"));
+    if stated.is_empty() {
+        head
+    } else {
+        format!("{head}: state {}", listed(&stated, "or"))
+    }
+}
+
+/// What a metric solve that met its limit says (failures.py's
+/// `work_limit`).
+pub fn work_limit(pass: Pass, limited: &Limited, open: Option<&OpenChoices>) -> String {
+    let whose = format!("{} metric solve", whose(pass));
+    let units = "of CP-SAT's deterministic units";
+    let conflicts = matches!(limited.limit, Limit::Conflicts(_));
+    let mut said: Vec<String> = Vec::new();
+    for (at, spent) in limited.spent.iter().enumerate() {
+        let Spent {
+            call,
+            calls: n,
+            units: spent_units,
+        } = spent;
+        let (one, more) = calls(*call);
+        let counted = format!("its {n} {}", if *n == 1 { one } else { more });
+        if at == 0 {
+            let of = if conflicts { units } else { "of them" };
+            said.push(format!("{counted} spent {} {of}", rounded(*spent_units)));
+        } else {
+            said.push(format!("{counted} {}", rounded(*spent_units)));
+        }
+    }
+    let calls = match said.as_slice() {
+        [] => String::new(),
+        [one] => one.clone(),
+        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
+    };
+    let met = match limited.limit {
+        Limit::Budget(value) => {
+            let mut head = format!("{whose} exceeded its budget of {} {units}", exact(value));
+            if !calls.is_empty() {
+                head = format!("{head}: {calls}");
+            }
+            return match open {
+                None => head,
+                Some(open) => format!("{head}; {}", left_open(open)),
+            };
+        }
+        Limit::Conflicts(value) => format!("its conflict limit, {value} conflicts"),
+        Limit::Work(value) => format!("its work limit, {} {units}", exact(value)),
+    };
+    let mut head = format!("{whose} of {} reached {met}", limited.what);
+    if !calls.is_empty() {
+        head = format!("{head} ({calls})");
+    }
+    let advice = match open {
+        None => "state some of the lowering's open choices".to_string(),
+        Some(open) => left_open(open),
+    };
+    format!("{head}: it proves nothing of the layouts that the routing states; {advice}")
+}
+
+// ---------------------------------------------------------------------
+// The failures' texts.
+
+/// What a ConstraintError says but its room: its conflict after its lead,
+/// or its kind's text, then `notes` (metric.py's `_message`).
+fn constraint(error: &ConstraintFailure, locate: Locate<'_>, notes: &[String]) -> String {
+    let said = match (&error.held, &error.conflict) {
+        (Some(held), _) => held_text(*held, &error.reason),
+        (None, Some(conflict)) => describe(conflict, locate, lead_words(error.lead)),
+        (None, None) => String::new(),
+    };
+    std::iter::once(said)
+        .chain(notes.iter().cloned())
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+fn held_text(held: Held, reason: &str) -> String {
+    held.text(reason)
+}
+
+/// `names` as a failure's text lists them: as Python writes a list of
+/// them, or, named by `locate`, each as it says, between brackets
+/// (metric.py's `_names`).
+fn names(listed: &[String], locate: Locate<'_>) -> String {
+    match locate {
+        None => format!(
+            "[{}]",
+            listed
+                .iter()
+                .map(|name| repr(name))
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+        Some(locate) => format!(
+            "[{}]",
+            listed
+                .iter()
+                .map(|name| locate(name))
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+    }
+}
+
+fn unanchored(listed: &[String], locate: Locate<'_>) -> String {
+    format!(
+        "no lower anchor for {}; add a spatial relation to a terminal or placed object",
+        names(listed, locate)
+    )
+}
+
+fn box_dependent(listed: &[String], locate: Locate<'_>) -> String {
+    format!(
+        "the values that the metric solve found for {} hold only with other coordinates beyond \
+         half its box, which nothing anchors: the box decides them",
+        names(listed, locate)
+    )
+}
+
+/// `str(messages.error_of_message(m))` of the failure that `m` holds: a
+/// plain failure's text, its ConstraintError with no room.
+pub fn text(failure: &Failure) -> String {
+    match failure {
+        Failure::Constraint(error) => constraint(error, None, &error.notes),
+        Failure::Unanchored(listed) => unanchored(listed, None),
+        Failure::BoxDependent(listed) => box_dependent(listed, None),
+        Failure::Unproven(error) => unproven(error, None),
+        Failure::WorkLimit {
+            pass,
+            limited,
+            open,
+        } => work_limit(*pass, limited, open.as_ref()),
+        Failure::Refused { text, .. } | Failure::Invalid { text, .. } => text.clone(),
+    }
+}
+
+// ---------------------------------------------------------------------
+// In the diagram's names (diagram.py's `located`).
+
+const ROW: &str = "$row.";
+const FRAME: &str = "$frame.";
+const CENTRE: &str = "$centre.";
+
+/// Where a name of the expansion's graph comes from in the diagram
+/// (diagram.py's `Place`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Place {
+    start: usize,
+    end: usize,
+    what: String,
+    callers: Vec<(usize, usize)>,
+}
+
+fn place_of(origin: &Origin) -> Place {
+    Place {
+        start: origin.start as usize,
+        end: origin.end as usize,
+        what: origin.what.clone(),
+        callers: origin
+            .callers
+            .iter()
+            .map(|caller| (caller.start as usize, caller.end as usize))
+            .collect(),
+    }
+}
+
+/// Each name of the graph by its place, the last of a name standing
+/// (`places`).
+fn places(expanded: &Expanded) -> HashMap<String, Place> {
+    expanded
+        .provenance
+        .iter()
+        .map(|origin| (origin.name.clone(), place_of(origin)))
+        .collect()
+}
+
+/// Each of the lowering's own variables that the expansion places
+/// (`variables`).
+fn variables(expanded: &Expanded) -> HashMap<String, Place> {
+    let mut found: HashMap<String, Place> = HashMap::new();
+    for origin in &expanded.provenance {
+        if !origin.row.is_empty() {
+            found
+                .entry(format!("{ROW}{}", origin.row))
+                .or_insert_with(|| Place {
+                    start: origin.start as usize,
+                    end: origin.end as usize,
+                    what: format!(
+                        "the offset of the row `{}`, as the rows place it",
+                        origin.row
+                    ),
+                    callers: Vec::new(),
+                });
+        }
+    }
+    for frame in &expanded.frames {
+        if !frame.name.is_empty() {
+            let label = if frame.label.is_empty() {
+                format!("named by its top labelled band's label, `{}`", frame.name)
+            } else {
+                format!("`{}`", frame.label)
+            };
+            found.insert(
+                format!("{FRAME}{}", frame.name),
+                Place {
+                    start: frame.start as usize,
+                    end: frame.end as usize,
+                    what: format!("the offset of the frame {label}, as the rows place it"),
+                    callers: Vec::new(),
+                },
+            );
+        }
+    }
+    let traced = places(expanded);
+    let correspondences = expanded
+        .graph
+        .as_option()
+        .map(|graph| graph.correspondences.as_slice())
+        .unwrap_or_default();
+    for correspondence in correspondences {
+        if let Some(at) = traced.get(&correspondence.name) {
+            found.insert(
+                format!("{CENTRE}{}", correspondence.name),
+                Place {
+                    start: at.start,
+                    end: at.end,
+                    what: format!("the free centre of {}", at.what),
+                    callers: at.callers.clone(),
+                },
+            );
+        }
+    }
+    found
+}
+
+/// What the Python's `located` raised where it failed: its class and its
+/// words, a UnicodeDecodeError, which its caller caught as a ValueError, of
+/// a place's bytes of no UTF-8, or the IndexError of an open pair of no
+/// items, which ended it in a traceback.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Raised {
+    pub class: &'static str,
+    pub words: String,
+}
+
+/// `bytes` decoded as UTF-8, as `bytes.decode()` decodes them: refused in
+/// the UnicodeDecodeError's words.
+fn decoded(bytes: &[u8]) -> Result<&str, Raised> {
+    std::str::from_utf8(bytes).map_err(|_| Raised {
+        class: "UnicodeDecodeError",
+        words: python_text::decode_error(bytes).unwrap_or_default(),
+    })
+}
+
+#[cfg(test)]
+thread_local! {
+    /// The bytes that the places' positions read on this thread, which a
+    /// test counts.
+    static READ: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// A diagram's or a script's text, with where each of its newlines stands,
+/// found once, so that a place's line is found without reading the text
+/// before it again.
+struct Source<'t> {
+    text: &'t [u8],
+    newlines: Vec<usize>,
+}
+
+impl<'t> Source<'t> {
+    fn new(text: &'t [u8]) -> Source<'t> {
+        #[cfg(test)]
+        READ.with(|read| read.set(read.get() + text.len()));
+        let newlines = text
+            .iter()
+            .enumerate()
+            .filter(|&(_, &byte)| byte == b'\n')
+            .map(|(at, _)| at)
+            .collect();
+        Source { text, newlines }
+    }
+
+    /// Of the byte `offset`: its line and column, from 1, the column in
+    /// characters, and its line's start and end, in bytes (`_position`).
+    fn position(&self, offset: usize) -> Result<(usize, usize, usize, usize), Raised> {
+        let before = self.newlines.partition_point(|&newline| newline < offset);
+        let start = before.checked_sub(1).map_or(0, |at| self.newlines[at] + 1);
+        let end = self
+            .newlines
+            .get(before)
+            .copied()
+            .unwrap_or(self.text.len());
+        #[cfg(test)]
+        READ.with(|read| read.set(read.get() + offset - start));
+        let column = decoded(&self.text[start..offset])?.chars().count() + 1;
+        Ok((before + 1, column, start, end))
+    }
+}
+
+/// `message` at `place` in the file `path`, as the front end renders a
+/// diagnostic (`render`).
+fn render(path: &str, source: &Source<'_>, place: &Place, message: &str) -> Result<String, Raised> {
+    let text = source.text;
+    let start = place.start.min(text.len());
+    let end = start.max(place.end.min(text.len()));
+    let (line, column, line_start, line_end) = source.position(start)?;
+    let width = decoded(&text[start..end.min(line_end).max(start)])?
+        .chars()
+        .count()
+        .max(1);
+    Ok(format!(
+        "{path}:{line}:{column}: {message}\n{}\n{}{}\n",
+        decoded(&text[line_start..line_end])?,
+        " ".repeat(column - 1),
+        "^".repeat(width)
+    ))
+}
+
+/// `message` at `place`, then each of its callers, `called here` (`shown`).
+fn shown(path: &str, source: &Source<'_>, place: &Place, message: &str) -> Result<String, Raised> {
+    let mut written = render(path, source, place, message)?;
+    for &(start, end) in &place.callers {
+        let caller = Place {
+            start,
+            end,
+            what: String::new(),
+            callers: Vec::new(),
+        };
+        written.push_str(&render(path, source, &caller, "called here")?);
+    }
+    Ok(written)
+}
+
+/// `path:line:column` of `place` (`_at`).
+fn at(path: &str, source: &Source<'_>, place: &Place) -> Result<String, Raised> {
+    let (line, column, _, _) = source.position(place.start.min(source.text.len()))?;
+    Ok(format!("{path}:{line}:{column}"))
+}
+
+/// What holds each node and segment of the graph in the diagram, and those
+/// words in the index's order (`_holders`).
+fn holders(expanded: &Expanded) -> (HashMap<String, String>, Vec<String>) {
+    let mut by_node: HashMap<&str, Vec<String>> = HashMap::new();
+    let mut order: Vec<String> = Vec::new();
+    for frame in &expanded.frames {
+        let mut held: Vec<(String, Vec<&str>)> = frame
+            .tracks
+            .iter()
+            .map(|track| {
+                (
+                    format!("the track `{}`", track.label),
+                    track
+                        .wires
+                        .iter()
+                        .flat_map(|wire| wire.stops.iter().map(String::as_str))
+                        .collect(),
+                )
+            })
+            .collect();
+        held.extend(frame.columns.iter().map(|column| {
+            (
+                format!("the column `{}`", column.label),
+                column.nodes.iter().map(String::as_str).collect(),
+            )
+        }));
+        for (words, nodes) in held {
+            order.push(words.clone());
+            for node in nodes {
+                by_node.entry(node).or_default().push(words.clone());
+            }
+        }
+    }
+    let mut holder: HashMap<String, String> = by_node
+        .iter()
+        .map(|(node, words)| (node.to_string(), words[0].clone()))
+        .collect();
+    let segments = expanded
+        .graph
+        .as_option()
+        .map(|graph| graph.segments.as_slice())
+        .unwrap_or_default();
+    let none: Vec<String> = Vec::new();
+    for segment in segments {
+        let start = by_node.get(segment.start.as_str()).unwrap_or(&none);
+        let end = by_node.get(segment.end.as_str()).unwrap_or(&none);
+        let both: Vec<&String> = start.iter().filter(|words| end.contains(words)).collect();
+        let either = both
+            .first()
+            .copied()
+            .or_else(|| start.first())
+            .or_else(|| end.first());
+        if let Some(words) = either {
+            holder.insert(segment.name.clone(), words.clone());
+        }
+    }
+    (holder, order)
+}
+
+const UNHELD: &str = "what no track or column holds";
+
+/// The pairs whose order a pass left open, grouped by the diagram's tracks
+/// and columns that hold their two items, the most pairs first (`_pairs`):
+/// the IndexError of a pair of no items, as `held[0]` raised it.
+fn pairs<'o>(
+    open: &'o OpenChoices,
+    expanded: &Expanded,
+) -> Result<Vec<(String, Vec<&'o OpenPair>)>, Raised> {
+    let (holder, order) = holders(expanded);
+    let rank: HashMap<&str, usize> = order
+        .iter()
+        .enumerate()
+        .map(|(k, words)| (words.as_str(), k))
+        .collect();
+    let mut keys: Vec<(String, String)> = Vec::new();
+    let mut groups: HashMap<(String, String), Vec<&OpenPair>> = HashMap::new();
+    for pair in &open.pairs {
+        let mut held: Vec<String> = pair
+            .items
+            .iter()
+            .take(2)
+            .map(|item| {
+                holder
+                    .get(item)
+                    .cloned()
+                    .unwrap_or_else(|| UNHELD.to_string())
+            })
+            .collect();
+        held.sort_by_key(|words| rank.get(words.as_str()).copied().unwrap_or(rank.len()));
+        let (Some(first), Some(last)) = (held.first(), held.last()) else {
+            return Err(Raised {
+                class: "IndexError",
+                words: "list index out of range".to_string(),
+            });
+        };
+        let key = (first.clone(), last.clone());
+        if !groups.contains_key(&key) {
+            keys.push(key.clone());
+        }
+        groups.entry(key).or_default().push(pair);
+    }
+    let mut found: Vec<((String, String), Vec<&OpenPair>)> = keys
+        .into_iter()
+        .map(|key| {
+            let pairs = groups.remove(&key).unwrap_or_default();
+            (key, pairs)
+        })
+        .collect();
+    found.sort_by_key(|(_, pairs)| std::cmp::Reverse(pairs.len()));
+    Ok(found
+        .into_iter()
+        .map(|((first, second), pairs)| {
+            let words = if first != second {
+                format!("between {first} and {second}")
+            } else if first == UNHELD {
+                "between things that no track or column holds".to_string()
+            } else {
+                format!("within {first}")
+            };
+            (words, pairs)
+        })
+        .collect())
+}
+
+/// What a work limit's pass left open, in the diagram's names, as notes
+/// (`_left_open`).
+fn left_open_notes(
+    open: &OpenChoices,
+    expanded: &Expanded,
+    locate: &dyn Fn(&str) -> String,
+) -> Vec<String> {
+    let mut notes = Vec::new();
+    // `_named` grouped them already, and found none of no items.
+    let grouped = pairs(open, expanded).unwrap_or_default();
+    if !grouped.is_empty() {
+        let mut lines = vec![
+            "The pairs whose order it left open, by the tracks and the columns of the diagram \
+             that hold their items, the most pairs first:"
+                .to_string(),
+        ];
+        for (words, pairs) in &grouped {
+            lines.push(format!(
+                "  {words}, {}:",
+                counted(pairs.len() as i64, "pair", "pairs")
+            ));
+            for pair in pairs {
+                let items: Vec<String> = pair.items.iter().map(|item| locate(item)).collect();
+                lines.push(format!("    {}", items.join(" and ")));
+            }
+        }
+        notes.push(lines.join("\n"));
+    }
+    let rooms: Vec<String> = open.rooms.iter().map(|room| locate(room)).collect();
+    if let Some((last, rest)) = rooms.split_last() {
+        let listed = format!(
+            "{}{}{last}",
+            rest.join(", "),
+            if rooms.len() > 1 { " and " } else { "" }
+        );
+        notes.push(format!(
+            "The choices of vias' cuts that it left open, each named by the first via of its \
+             group, which stands for the vias that choose their cuts with it: {listed}."
+        ));
+    }
+    notes
+}
+
+/// Of an unproven separation of more than one pair, each pair (`_lacks`).
+fn lacks_notes(error: &Unproven, locate: &dyn Fn(&str) -> String) -> Vec<String> {
+    if error.lacks.len() < 2 {
+        return Vec::new();
+    }
+    let mut lines =
+        vec!["The pairs of shapes that the proof lacks a separation between:".to_string()];
+    for lack in &error.lacks {
+        let shapes: Vec<String> = [
+            (&lack.first, &lack.first_layer, &lack.first_fill),
+            (&lack.second, &lack.second_layer, &lack.second_fill),
+        ]
+        .into_iter()
+        .map(|(owner, layer, fill)| {
+            let by = if fill.is_empty() {
+                String::new()
+            } else {
+                format!(", the fill {}", locate(fill))
+            };
+            format!("{} ({layer}{by})", locate(owner))
+        })
+        .collect();
+        lines.push(format!("  {}", shapes.join(" and ")));
+    }
+    vec![lines.join("\n")]
+}
+
+/// The names of the failure's records that `found` places, each once, in
+/// the order first named (`_named`).
+fn named(
+    failure: &Failure,
+    expanded: &Expanded,
+    found: &HashMap<String, Place>,
+) -> Result<Vec<String>, Raised> {
+    let labelled: HashSet<&str> = expanded
+        .graph
+        .as_option()
+        .map(|graph| {
+            graph
+                .orders
+                .iter()
+                .filter(|order| !order.label.is_empty())
+                .map(|order| order.name.as_str())
+                .collect()
+        })
+        .unwrap_or_default();
+    let rows_names = |conflict: &Conflict| -> Vec<String> {
+        conflict
+            .rows
+            .iter()
+            .flat_map(|row| {
+                row.names
+                    .iter()
+                    .cloned()
+                    .chain(std::iter::once(row.source.clone()))
+            })
+            .collect()
+    };
+    let names: Vec<String> = match failure {
+        Failure::Constraint(error) => error.conflict.as_ref().map(rows_names).unwrap_or_default(),
+        Failure::Unproven(error) => {
+            let (first, second) = owners(&error.lacking);
+            let mut names = vec![first.to_string(), second.to_string()];
+            if let Some(ruled_out) = &error.ruled_out {
+                for ruled in &ruled_out.relations {
+                    names.extend(ruled.order.items.iter().cloned());
+                    names.extend(rows_names(&ruled.conflict));
+                }
+            }
+            for lack in &error.lacks {
+                names.extend([
+                    lack.first.clone(),
+                    lack.first_fill.clone(),
+                    lack.second.clone(),
+                    lack.second_fill.clone(),
+                ]);
+            }
+            names
+        }
+        Failure::Unanchored(listed) | Failure::BoxDependent(listed) => listed
+            .iter()
+            .map(|name| point_of(name).0.to_string())
+            .collect(),
+        Failure::WorkLimit {
+            open: Some(open), ..
+        } => {
+            let mut names: Vec<String> = pairs(open, expanded)?
+                .into_iter()
+                .flat_map(|(_, pairs)| {
+                    pairs
+                        .into_iter()
+                        .flat_map(|pair| pair.items.iter().cloned())
+                })
+                .collect();
+            names.extend(open.rooms.iter().cloned());
+            names
+        }
+        _ => Vec::new(),
+    };
+    // Each once, in the order first named: the names kept, and a set of
+    // them.
+    let mut found_names: Vec<String> = Vec::new();
+    let mut kept: HashSet<Kept> = HashSet::new();
+    for name in names {
+        if found.contains_key(&name)
+            && !labelled.contains(name.as_str())
+            && kept.insert(Kept(name.clone()))
+        {
+            found_names.push(name);
+        }
+    }
+    Ok(found_names)
+}
+
+#[cfg(test)]
+thread_local! {
+    /// The names that the deduplication compared on this thread, which a
+    /// test counts.
+    static COMPARED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// A name kept by `named`'s deduplication, found by its hash, compared only
+/// with a name of its hash.
+#[derive(Debug)]
+struct Kept(String);
+
+impl PartialEq for Kept {
+    fn eq(&self, other: &Kept) -> bool {
+        #[cfg(test)]
+        COMPARED.with(|compared| compared.set(compared.get() + 1));
+        self.0 == other.0
+    }
+}
+
+impl Eq for Kept {}
+
+impl std::hash::Hash for Kept {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.0.hash(state);
+    }
+}
+
+/// The failure, a lowering's on the graph of `expanded`, as a drawing of
+/// the diagram or script of `text`, named `name`, written by its `writer`,
+/// writes it (diagram.py's `located`): each name of the diagram's in its
+/// records by its place, and after its text each of those places; as its
+/// text where it names nothing placed, or is of a class that `located`
+/// leaves (a refusal, a work limit that left nothing open). Refused as the
+/// Python raised (`Raised`): a UnicodeDecodeError where the text's bytes at
+/// a place aren't UTF-8, an IndexError of an open pair of no items.
+pub fn located(
+    failure: &Failure,
+    expanded: &Expanded,
+    text: &[u8],
+    name: &str,
+    writer: &str,
+) -> Result<String, Raised> {
+    let mut found = variables(expanded);
+    found.extend(places(expanded));
+    let names = named(failure, expanded, &found)?;
+    if names.is_empty() {
+        return Ok(self::text(failure));
+    }
+    let source = Source::new(text);
+    // Each name's place, as `locate` asks it: a decoding's first refusal
+    // kept, as the Python raised it, and the name as it is meanwhile.
+    let refused: std::cell::RefCell<Option<Raised>> = std::cell::RefCell::new(None);
+    let at_of = |named: &str| -> Option<String> {
+        let place = found.get(named)?;
+        match at(name, &source, place) {
+            Ok(at) => Some(at),
+            Err(words) => {
+                refused.borrow_mut().get_or_insert(words);
+                None
+            }
+        }
+    };
+    let locate = |named: &str| -> String {
+        at_of(named).map_or_else(|| named.to_string(), |at| format!("{named} ({at})"))
+    };
+    let mut written = String::new();
+    for named in &names {
+        let place = &found[named];
+        written.push_str(&shown(
+            name,
+            &source,
+            place,
+            &format!("{named}: {}", place.what),
+        )?);
+    }
+    let where_ = format!(
+        "Where the {writer} writes them:\n{}",
+        written.trim_end_matches(is_space)
+    );
+    let joined = |parts: Vec<String>| parts.join("\n");
+    let said = match failure {
+        Failure::Constraint(error) => {
+            // Located, its notes kept before the places.
+            let mut parts = vec![constraint(error, Some(&locate), &[])];
+            parts.extend(error.notes.iter().cloned());
+            parts.push(where_);
+            joined(parts)
+        }
+        Failure::Unproven(error) => {
+            // The lacks' notes first, as the Python made them before the
+            // error that they follow, so that a place's refusal is the
+            // first that it met.
+            let lacks = lacks_notes(error, &locate);
+            let mut parts = vec![unproven(error, Some(&locate))];
+            parts.extend(lacks);
+            parts.push(where_);
+            joined(parts)
+        }
+        Failure::Unanchored(listed) | Failure::BoxDependent(listed) => {
+            let variable = |variable: &str| -> String {
+                at_of(point_of(variable).0)
+                    .map_or_else(|| variable.to_string(), |at| format!("{variable} ({at})"))
+            };
+            let said = if matches!(failure, Failure::Unanchored(_)) {
+                unanchored(listed, Some(&variable))
+            } else {
+                box_dependent(listed, Some(&variable))
+            };
+            joined(vec![said, where_])
+        }
+        Failure::WorkLimit {
+            pass,
+            limited,
+            open: Some(open),
+        } => {
+            let mut parts = vec![work_limit(*pass, limited, Some(open))];
+            parts.extend(left_open_notes(open, expanded, &locate));
+            parts.push(where_);
+            joined(parts)
+        }
+        _ => self::text(failure),
+    };
+    match refused.into_inner() {
+        Some(words) => Err(words),
+        None => Ok(said),
+    }
+}

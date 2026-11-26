@@ -670,7 +670,10 @@ These depend on no other step, start at once, and run beside Part A.
    (`cell_tree`), and `--read` writes what it read, which draw_test.py holds to
    the Python's reading of the same command line; 6b, the rows placed on step
    5's state; 6c, the lowering; 6d, `finish` and the files written; 6e, a
-   failure in the diagram's names; 6f, the subcells.
+   failure in the diagram's names: 6e-1, each failure's text and `located` of
+   it, of every failure that needs no room, done (`failure_words`, held to the
+   Python on seeded failures of every class and on the build's own diagrams'
+   expansions), and 6e-2, a conflict's room, after 6c; 6f, the subcells.
 
 7. **Compare, then swap.** A target per block, tagged manual, that the build
    rule makes, draws with both programs and compares every output. Run over

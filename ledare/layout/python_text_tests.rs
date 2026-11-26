@@ -152,3 +152,18 @@ fn paths_are_pathlibs() {
         assert_eq!(name(OsStr::new(given)), OsStr::new(last), "{given:?}");
     }
 }
+
+#[test]
+fn word_characters_are_pythons_137936() {
+    let words = (0..=0x10ffff)
+        .filter_map(char::from_u32)
+        .filter(|&c| is_word(c))
+        .count();
+    assert_eq!(words, 137_936);
+    for c in ['a', 'Z', '0', '_', 'é', 'ß', '\u{663}', '\u{b2}'] {
+        assert!(is_word(c), "{c:?}");
+    }
+    for c in ['.', '-', '+', '$', ' ', '\'', '"', '\u{301}'] {
+        assert!(!is_word(c), "{c:?}");
+    }
+}

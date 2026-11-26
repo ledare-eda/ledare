@@ -3016,7 +3016,9 @@ rust_library(
     ],
     crate_name = "messages",
     crate_root = "messages.rs",
-    visibility = ["//visibility:private"],
+    # And the drawing program, which writes the lowering's failures as its
+    # Python caller did (draw/failure_words.rs).
+    visibility = ["//ledare/layout/draw:__pkg__"],
     deps = [
         ":conflicts_rust",
         ":exact_rust",
@@ -3194,7 +3196,9 @@ rust_library(
         "conflicts_tests.rs",
     ],
     crate_name = "conflicts",
-    visibility = ["//visibility:private"],
+    # And the drawing program, which writes the lowering's failures as its
+    # Python caller did (draw/failure_words.rs).
+    visibility = ["//ledare/layout/draw:__pkg__"],
     deps = ["@crates//:num-bigint"],
 )
 
@@ -3221,7 +3225,9 @@ rust_library(
         "work_tests.rs",
     ],
     crate_name = "work",
-    visibility = ["//visibility:private"],
+    # And the drawing program, which writes the lowering's failures as its
+    # Python caller did (draw/failure_words.rs).
+    visibility = ["//ledare/layout/draw:__pkg__"],
 )
 
 # What a record of a metric's work holds of its calls.
@@ -3247,7 +3253,9 @@ rust_library(
     ],
     crate_name = "failures",
     crate_root = "failures.rs",
-    visibility = ["//visibility:private"],
+    # And the drawing program, which writes the lowering's failures as its
+    # Python caller did (draw/failure_words.rs).
+    visibility = ["//ledare/layout/draw:__pkg__"],
     deps = [
         ":conflicts_rust",
         ":results_rust",

@@ -5,6 +5,7 @@ load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
+load("//tools/pyo3:defs.bzl", "pyo3_module")
 
 # `Layout` and the drawing program, for diagrams and scripts
 # (proposals/layout_in_rust.md, steps 5 and 6, and "The directory
@@ -255,5 +256,67 @@ py_binary(
     deps = [
         ":draw_compare",
         "@rules_python//python/runfiles",
+    ],
+)
+
+# The lowering's failures' texts, plain and in a diagram's names, as the
+# Python caller of the lowering wrote them (failures.py, metric.py,
+# results.py and diagram.py's `located`): the crate `failure_words`.
+rust_library(
+    name = "failure_words_rust",
+    srcs = [
+        "failure_words.rs",
+        "failure_words_tests.rs",
+    ],
+    crate_name = "failure_words",
+    deps = [
+        "//ledare/layout:python_format_rust",
+        "//ledare/layout:python_text_rust",
+        "//ledare/layout/routing:graph_rust_proto",
+        "//ledare/layout/routing/lowering:conflicts_rust",
+        "//ledare/layout/routing/lowering:failures_rust",
+        "//ledare/layout/routing/lowering:work_rust",
+        "//ledare/layout/stick/expansion:expansion_rust_proto",
+        "@crates//:num-bigint",
+    ],
+)
+
+rust_test(
+    name = "failure_words_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":failure_words_rust",
+)
+
+pyo3_module(
+    name = "failure_words_testing_extension",
+    testonly = True,
+    srcs = ["failure_words_testing.rs"],
+    module = "_failure_words_testing",
+    # And scratch code's probes of the build's own diagrams.
+    visibility = ["//scratch:__pkg__"],
+    deps = [
+        ":failure_words_rust",
+        "//ledare/layout:python_text_rust",
+        "//ledare/layout/routing/lowering:failures_rust",
+        "//ledare/layout/routing/lowering:lowering_rust_proto",
+        "//ledare/layout/routing/lowering:messages_rust",
+        "//ledare/layout/stick/expansion:expansion_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+# The crate against the Python, on seeded failures of every class, plain
+# and in a made diagram's names, and python_text's `\w` against Python's.
+py_test(
+    name = "failure_words_test",
+    size = "small",
+    srcs = ["failure_words_test.py"],
+    deps = [
+        ":failure_words_testing_extension",
+        "//ledare/layout/routing/lowering",
+        "//ledare/layout/stick:diagram",
     ],
 )
