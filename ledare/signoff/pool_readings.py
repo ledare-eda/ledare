@@ -10,13 +10,15 @@ block's readings action, `:<block>_<pdk>_electromigration_readings`
         --parameters-file=<path> --requirements-file=<path>]
         --pool-answers=<path> [--child=<field>|<target>|<module:function>|<path> ...]
         --simulation-manifest=<path> --simulation-results=<path> ...
+        --channel-manifest=<path> --channel-results=<path> ...
         --readings=<check>=<path> ...
 
 It builds the block's spec from its generator, parameters and requirements
 (ledare/block_spec.py), finds the conditions of its use at the limits that
 the pool's planning reads (`--pool-answers`), as the planning does, and
 reads the pool there, once for every check, as `prepared` and `voltages`
-read it (signoff/electromigration/simulation.py). A sweep and a test
+read it (signoff/electromigration/simulation.py), and the hot carrier
+check's pool of channels (`--channel-...`, signoff/channels.py). A sweep and a test
 build a check's readings in process by the same functions (`of_spec`),
 the pool read only where the check reads it. Each check's file holds what
 it reads (`READERS`), so that an edit that leaves a check's file the same
@@ -28,6 +30,7 @@ from __future__ import annotations
 import argparse
 import dataclasses
 import sys
+import tempfile
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -40,17 +43,23 @@ from ledare.circuit import circuit_pb2
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
 from ledare.schematic.schematic import Block
-from ledare.signoff import pool, pool_measuring, pool_simulations
+from ledare.signoff import channels, pool, pool_measuring, pool_simulations
+from ledare.signoff.channel_values import Channels
 from ledare.signoff.electromigration.at import At
 from ledare.signoff.electromigration.entering import Measured, Waveforms
 from ledare.signoff.electromigration.simulation import (
+    catalog,
     conditions_of,
     prepared,
-    simulated,
-    simulated_voltages,
     use_of,
     voltages,
 )
+from ledare.signoff.hot_carriers.channel_readings import (
+    ChannelReadings,
+    channels_part,
+)
+from ledare.signoff.hot_carriers.channel_readings import recorded as channel_failure
+from ledare.signoff.hot_carriers.channel_readings_pb2 import HotCarriersReadings
 from ledare.signoff.readings import (
     FAILURES,
     Readings,
@@ -60,6 +69,7 @@ from ledare.signoff.readings import (
     voltages_part,
 )
 from ledare.signoff.readings_pb2 import PoolReadings
+from ledare.spec import preparation, preparation_pb2
 from ledare.spec.conditions import Condition
 from ledare.spec.spec import (
     Spec,
@@ -78,14 +88,15 @@ class Reads:
     """What a check reads of the pool and of the spec, beside what the spec
     declares and the conditions of its use: the currents (`currents`), the
     terminals' voltages (`voltages`), either of the DC states alone or of
-    the activities' periods too (`periods`); the spec's block under test
-    (`dut`); which states and activities hold an input above its mirror
-    image, and why none does (`steering`); and the children of a parent
-    (`children`)."""
+    the activities' periods too (`periods`); the channels of its own pool
+    (`channels`); the spec's block under test (`dut`); which states and
+    activities hold an input above its mirror image, and why none does
+    (`steering`); and the children of a parent (`children`)."""
 
     currents: bool
     voltages: bool
     periods: bool = True
+    channels: bool = False
     dut: bool = False
     steering: bool = False
     children: bool = False
@@ -99,6 +110,11 @@ READERS: Mapping[str, Reads] = {
         currents=True, voltages=False, steering=True, children=True
     ),
     "high_voltage_wells": Reads(currents=False, voltages=True, dut=True),
+    # Each DC state's currents and voltages, and each activity's channels
+    # (hot_carriers_main.py's `_states`, signoff/channels.py).
+    "hot_carriers": Reads(
+        currents=True, voltages=True, periods=False, channels=True, dut=True
+    ),
     # The DC states' currents alone, as the poly checks hold no activity's
     # (poly_currents.py's `measure_target`).
     "narrow_poly": Reads(currents=True, voltages=False, periods=False),
@@ -224,6 +240,31 @@ def _part(
     return found
 
 
+def _channels_part(
+    found: PoolReadings, channels_read: Callable[[], Mapping[At, Channels]]
+) -> HotCarriersReadings:
+    """The hot carrier check's readings: `found`, its readings of the
+    electromigration check's pool, and the channels that `channels_read`
+    gives, which load its own pool, read only where the DC states were and
+    raised nothing, as the check reads them after the DC states. What
+    channel_readings.py's `FAILURES` names that reading them raises, as a
+    manifest or a result that doesn't parse, is its `failure`, of its
+    class, which fails the check's action where it reads the channels, and
+    no other check's; anything else fails the readings action."""
+    whole = HotCarriersReadings(pool=found)
+    if not found.read or found.error or found.failure:
+        return whole
+    try:
+        whole.channels.extend(channels_part(channels_read()))
+    except Exception as error:  # noqa: BLE001 - raised where the check reads.
+        recorded = channel_failure(error)
+        if recorded is None:
+            raise
+        del whole.channels[:]
+        whole.failure_type, whole.failure = recorded
+    return whole
+
+
 def _recorded(error: Exception) -> tuple[str, str] | None:
     """`error`'s class, by its name in readings.py's `FAILURES`, and the
     words that raise it again of that class as they raised it, where it is
@@ -262,10 +303,13 @@ def _kept(
 
 
 # What a check reads of the pool at the conditions that it gives: the
-# currents (`prepared`, `simulated`) or the voltages (`voltages`,
-# `simulated_voltages`), of a reader of `pool_simulations.reader`.
+# currents (`prepared`, `simulated`), the voltages (`voltages`,
+# `simulated_voltages`), of a reader of `pool_simulations.reader`, or the
+# channels of the hot carrier check's own pool (signoff/channels.py's
+# `bound` and `simulated`).
 CurrentsRead = Callable[[Spec[Any, Any], Sequence[Condition]], Mapping[At, Measured]]
 VoltagesRead = Callable[[Spec[Any, Any], Sequence[Condition]], VoltageReadings]
+ChannelsRead = Callable[[Spec[Any, Any], Sequence[Condition]], Mapping[At, Channels]]
 
 
 def of_spec(
@@ -275,17 +319,18 @@ def of_spec(
     check: str,
     currents: CurrentsRead | None = None,
     voltages: VoltagesRead | None = None,
+    channels: ChannelsRead | None = None,
     children: Sequence[Child] = (),
 ) -> Readings:
     """`check`'s readings of `spec`, `target`'s on `pdk`, in process, as a
     sweep and a test build them: what `base` gives, and the pool's part
-    the first time that the check reads it, of what `currents` or
-    `voltages`, whichever the check reads, gives at the conditions of the
-    use, what reading them raises raised where the check reads them, as
-    the check raised it when it read them itself."""
+    the first time that the check reads it, of what `currents`, `voltages`
+    and `channels`, those that the check reads, give at the conditions of
+    the use, what reading them raises raised where the check reads them,
+    as the check raised it when it read them itself."""
     reads = _reads(check)
     found = base(spec, target, pdk, check, children)
-    given = {"currents": currents, "voltages": voltages}
+    given = {"currents": currents, "voltages": voltages, "channels": channels}
     missing = [
         name for name, read in given.items() if getattr(reads, name) and not read
     ]
@@ -295,24 +340,98 @@ def of_spec(
             "aren't given"
         )
 
-    def part() -> PoolReadings:
+    def conditions() -> list[Condition]:
         assert spec is not None and found.HasField("use")
-        conditions = stated_conditions(found.use, spec.pdk)
+        return stated_conditions(found.use, spec.pdk)
+
+    def part() -> PoolReadings:
+        assert spec is not None
+        at = conditions()
         kept = PoolReadings(read=True)
         _kept(
             kept,
             reads,
-            lambda: _given(currents)(spec, conditions),
-            lambda: _given(voltages)(spec, conditions),
+            lambda: _given(currents)(spec, at),
+            lambda: _given(voltages)(spec, at),
         )
         return kept
 
-    return Readings(found, part)
+    if not reads.channels:
+        return Readings(found, part)
+
+    def of_channels() -> Mapping[At, Channels]:
+        assert spec is not None
+        return _given(channels)(spec, conditions())
+
+    return ChannelReadings(HotCarriersReadings(pool=found), part, of_channels)
 
 
 def _given(read: T | None) -> T:
     """`read`, which the check reads, as `of_spec` found it given."""
     assert read is not None
+    return read
+
+
+def _simulated_once() -> tuple[CurrentsRead, VoltagesRead]:
+    """What a check reads of the DC states and the activities at the
+    conditions that it gives, simulated in process once for both its
+    currents and its voltages, as `simulated` and `simulated_voltages`
+    give them, the results kept while either reads them."""
+    kept: list[tuple[tempfile.TemporaryDirectory[str], Sequence[object]]] = []
+
+    def benches(
+        spec: Spec[Any, Any], conditions: Sequence[Condition]
+    ) -> Sequence[object]:
+        if not kept:
+            found = catalog(spec, conditions)
+            directory = tempfile.TemporaryDirectory(prefix="ledare-readings-")
+            bound: Sequence[object] = []
+            if found.entries:
+                planned, results = preparation.local(found, Path(directory.name))
+                bound = found.bind(("bench", 0), planned, results)
+            kept.append((directory, bound))
+        return kept[0][1]
+
+    return (
+        lambda spec, conditions: prepared(spec, benches(spec, conditions)),
+        lambda spec, conditions: voltages(spec, benches(spec, conditions)),
+    )
+
+
+def _bound_once(simulations: pool.Simulations) -> tuple[CurrentsRead, VoltagesRead]:
+    """What a check reads of the pool, `simulations`, at the conditions
+    that it gives: its benches bound to its results once for both its
+    currents and its voltages, as `prepared` and `voltages` read them, as
+    the readings action binds it once for every check."""
+    kept: list[Sequence[object]] = []
+
+    def benches(
+        spec: Spec[Any, Any], conditions: Sequence[Condition]
+    ) -> Sequence[object]:
+        if not kept:
+            kept.append(pool_simulations.bound(simulations, spec, conditions))
+        return kept[0]
+
+    return (
+        lambda spec, conditions: prepared(spec, benches(spec, conditions)),
+        lambda spec, conditions: voltages(spec, benches(spec, conditions)),
+    )
+
+
+def channel_reader(simulations: pool.Simulations | None) -> ChannelsRead:
+    """The channels of the hot carrier check's own pool, `simulations`,
+    bound to its results, or, given none, simulated in process
+    (signoff/channels.py's `bound` and `simulated`)."""
+
+    def read(
+        spec: Spec[Any, Any], conditions: Sequence[Condition]
+    ) -> Mapping[At, Channels]:
+        if simulations is None:
+            return channels.simulated(spec, conditions)
+        return channels.bound(
+            simulations.planned, simulations.results, spec, conditions
+        )
+
     return read
 
 
@@ -322,17 +441,26 @@ def in_process(
     pdk: str,
     check: str,
     simulations: pool.Simulations | None,
+    channel_simulations: pool.Simulations | None = None,
 ) -> Readings:
     """`check`'s readings of `spec`, `target`'s on `pdk`, as a sweep reads
     them (`of_spec`): of the pool, `simulations`, which a variant
-    simulated, or, given none, simulated in process (`pool_simulations.reader`)."""
+    simulated, or, given none, simulated in process, once for the currents
+    and the voltages (`_simulated_once`); and of the hot carrier check, the
+    channels of its own pool, `channel_simulations`, or, given none,
+    simulated in process (`channel_reader`)."""
+    if simulations is None:
+        currents, held = _simulated_once()
+    else:
+        currents, held = _bound_once(simulations)
     return of_spec(
         spec,
         target,
         pdk,
         check,
-        currents=pool_simulations.reader(simulations, prepared, simulated),
-        voltages=pool_simulations.reader(simulations, voltages, simulated_voltages),
+        currents=currents,
+        voltages=held,
+        channels=channel_reader(channel_simulations),
     )
 
 
@@ -344,21 +472,24 @@ def written(
     checks: Sequence[str],
     simulations: pool.Simulations,
     children: Sequence[Child] = (),
-) -> dict[str, PoolReadings]:
+    channel_simulations: Callable[[], pool.Simulations] | None = None,
+) -> dict[str, PoolReadings | HotCarriersReadings]:
     """Each of `checks`' readings of `spec`, `target`'s on `pdk` (None for
     a block without one), from the pool, `simulations`, read once for all
-    of them, as the readings action writes them: none of the pool's where
+    of them, and, of the hot carrier check, from its own pool of channels,
+    which `channel_simulations` loads where it reads them, as the readings
+    action writes them: none of the pool's where
     the spec declares no DC state and no activity, or the conditions of its
     use can't be known at `tech`'s limits, the pool's planning's, which
     then planned nothing (`conditions_of` raised one of
     `pool_measuring.ERRORS`)."""
     found = {check: base(spec, target, pdk.name, check, children) for check in checks}
     if spec is None or not any(m.HasField("use") for m in found.values()):
-        return found
+        return _whole(found, None)
     try:
         conditions = conditions_of(spec, tech, target)
     except pool_measuring.ERRORS:
-        return found
+        return _whole(found, None)
     # The pool bound and read once, where a check reads it: what fails to
     # bind or to read it is each check's that reads it (`_part`).
     bound: list[Sequence[object]] = []
@@ -380,6 +511,16 @@ def written(
             held.append(voltages(spec, benches()))
         return held[0]
 
+    def of_channels() -> Mapping[At, Channels]:
+        if channel_simulations is None:
+            raise ValueError(
+                "the hot carrier check reads the channels of its own pool, "
+                "which isn't given (--channel-manifest)"
+            )
+        assert spec is not None
+        own = channel_simulations()
+        return channels.bound(own.planned, own.results, spec, conditions)
+
     parts: dict[Reads, PoolReadings] = {}
     for check, message in found.items():
         reads = dataclasses.replace(
@@ -388,7 +529,25 @@ def written(
         if reads not in parts:
             parts[reads] = _part(reads, currents, terminals)
         message.MergeFrom(parts[reads])
-    return found
+    return _whole(found, of_channels)
+
+
+def _whole(
+    found: dict[str, PoolReadings],
+    channels_read: Callable[[], Mapping[At, Channels]] | None,
+) -> dict[str, PoolReadings | HotCarriersReadings]:
+    """`found`, each check's readings, the hot carrier check's with its
+    channels that `channels_read` gives (`_channels_part`), none where
+    nothing reads the pool."""
+    whole: dict[str, PoolReadings | HotCarriersReadings] = dict(found)
+    for check, message in found.items():
+        if _reads(check).channels:
+            whole[check] = (
+                _channels_part(message, channels_read)
+                if channels_read is not None
+                else HotCarriersReadings(pool=message)
+            )
+    return whole
 
 
 def _paths(arguments: Sequence[str]) -> dict[str, Path]:
@@ -401,6 +560,28 @@ def _paths(arguments: Sequence[str]) -> dict[str, Path]:
         _reads(check)
         found[check] = Path(path)
     return found
+
+
+def _channel_simulations(
+    args: argparse.Namespace,
+) -> Callable[[], pool.Simulations] | None:
+    """What loads the hot carrier check's pool of channels that the action
+    names, its plan and its results, where the check reads its channels, so
+    that what fails to load it is that check's (`_channels_part`); None
+    where it names none."""
+    if not args.channel_manifest:
+        return None
+
+    def loaded() -> pool.Simulations:
+        planned = preparation_pb2.Preparation.FromString(
+            Path(args.channel_manifest).read_bytes()
+        )
+        results = preparation.Results(
+            [Path(path) for path in args.channel_results], [], planned.combined
+        )
+        return pool.Simulations(planned, results)
+
+    return loaded
 
 
 def main(argv: Sequence[str]) -> int:
@@ -423,6 +604,9 @@ def main(argv: Sequence[str]) -> int:
     parser.add_argument("--simulation-manifest", required=True)
     parser.add_argument("--simulation-results", action="append", default=[])
     parser.add_argument("--simulation-mismatch-results", action="append", default=[])
+    # The hot carrier check's own pool of channels.
+    parser.add_argument("--channel-manifest")
+    parser.add_argument("--channel-results", action="append", default=[])
     parser.add_argument("--readings", action="append", default=[], required=True)
     args = arguments.parse(parser, argv)
     paths = _paths(args.readings)
@@ -439,6 +623,7 @@ def main(argv: Sequence[str]) -> int:
         list(paths),
         simulations,
         [child_lib.parse(argument) for argument in args.child],
+        _channel_simulations(args),
     )
     for check, path in paths.items():
         path.write_bytes(found[check].SerializeToString(deterministic=True))

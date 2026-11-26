@@ -261,7 +261,7 @@ def measure_target(
     network can't carry as drawn) is the report's `error`."""
     report = _Report(cell=package.top, pdk=pdk.name)
     answer = getattr(answers.answers, hazard)
-    pool_measuring.declare_read(report, readings)
+    pool_measuring.declare(report, readings)
     report.poly_shapes = poly_shapes(cell)
     report.unchecked = pool_measuring.unchecked(
         report, readings.given, pdk.name, answer, target, report.poly_shapes

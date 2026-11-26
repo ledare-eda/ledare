@@ -50,7 +50,7 @@ def measuring(
     ) -> resistor_currents_report_pb2.ResistorCurrentsReport:
         answer = getattr(signoff_lib.load(given.pdk), hazard)
         return measure_target(
-            given.package, given.pdk, hazard, answer, given.read(), given.target
+            given.package, given.pdk, hazard, answer, given.readings, given.target
         )
 
     return measure

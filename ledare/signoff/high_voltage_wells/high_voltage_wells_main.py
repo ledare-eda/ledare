@@ -38,7 +38,7 @@ def measure(given: pool.Given) -> high_voltage_wells_report_pb2.HighVoltageWells
     """The check's report of the block's wells' nets."""
     answer = signoff_lib.load(given.pdk).high_voltage_wells
     return measure_target(
-        given.drawn(), given.package, given.pdk, answer, given.read(), given.target
+        given.drawn(), given.package, given.pdk, answer, given.readings, given.target
     )
 
 

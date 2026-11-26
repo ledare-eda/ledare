@@ -2,60 +2,42 @@
 `:<block>_<pdk>_hot_carriers_report` action (ledare/ledare.bzl):
 
     hot_carriers report --circuit=<path> --pdk=gf180mcuD --block=<label>
-        --generator=module:function [--spec=module:Class
-        --parameters-file=<path> --requirements-file=<path>]
-        [--simulation-manifest=<path> --simulation-results=<path> ...]
-        [--channel-manifest=<path> --channel-results=<path> ...]
-        --pool-answers=<path> --answers=<path> --report=<path>
+        --readings=<path> --pool-answers=<path> --answers=<path>
+        --report=<path>
 
 `report` reads the circuit that the block's layout action drew, the PDK's
 answer to the hazard, `hot_carriers`, filled from Ledare's estimates of
 its figures that the PDK leaves out, as the PDK's answers file of the
-check gives the catalogue (`--answers`, ledare/pdk/signoff_answers.py), each
-terminal's current and voltage at the block's DC states from the
+check gives the catalogue (`--answers`, ledare/pdk/signoff_answers.py), and
+as its readings give them (`--readings`, signoff/pool_readings.py), each
+terminal's current and voltage at the block's DC states in the
 electromigration check's pool, `:<block>_<pdk>_electromigration_simulations`,
-and each MOSFET's channel current over its activities' periods from the
-check's own (`--channel-...`; signoff/channels.py), planning neither
-(given no
-pool, as tests, scratch code and a sweep run it, it simulates them
-itself), and writes its HotCarriersReport, binary, whether or not the
-block passes, without what the target lists, as every program of a check
-that only reads the pool does (signoff/pool.py's `main`): the report of
-`measure`,
-the check's function of what it measures from, which a sweep calls too.
-Its test, `:<block>_<pdk>_hot_carriers`, is ledare/signoff/reading.py's
+and each MOSFET's channel current over its activities' periods in the
+check's own, `:<block>_<pdk>_hot_carriers_simulations` (signoff/channels.py),
+which a program of its own plans (hot_carriers_plan.py), so that the check
+simulates nothing of its own, and writes its HotCarriersReport, binary,
+whether or not the block passes, without what the target lists, as every
+program of a check that only reads the pool does (signoff/pool.py's
+`main`): the report of `measure`, the check's function of what it
+measures from, which a sweep calls too. Its test,
+`:<block>_<pdk>_hot_carriers`, is ledare/signoff/reading.py's
 `hot_carriers`, with hot_carriers_reading.py's verdict, which this program
-doesn't contain. The pool of channels, `:<block>_<pdk>_hot_carriers_simulations`,
-is planned by a program of its own (hot_carriers_plan.py).
+doesn't contain.
 """
 
 from __future__ import annotations
 
-import argparse
 import sys
-import tempfile
-from collections.abc import Callable, Sequence
-from pathlib import Path
-from typing import Any
+from collections.abc import Sequence
 
 from ledare.pdk import check_estimates, estimates_pb2, signoff_answers
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
 from ledare.pdk.hot_carriers_estimates_listing import ESTIMATES
-from ledare.signoff import channels, pool, pool_simulations
-from ledare.signoff.channels import Channels
-from ledare.signoff.electromigration.at import At
-from ledare.signoff.electromigration.entering import Waveforms
-from ledare.signoff.electromigration.simulation import catalog as dc_catalog
-from ledare.signoff.electromigration.simulation import prepared, voltages
+from ledare.signoff import pool
 from ledare.signoff.hot_carriers import hot_carriers_report_pb2
-from ledare.signoff.hot_carriers.hot_carriers import Readings, measure_target
-from ledare.spec import preparation, preparation_pb2
-from ledare.spec.conditions import Condition
-from ledare.spec.spec import Spec
-
-# What the check reads of its pool of channels at its conditions.
-ReadChannels = Callable[[Spec[Any, Any], Sequence[Condition]], dict[At, Channels]]
+from ledare.signoff.hot_carriers.channel_readings import ChannelReadings
+from ledare.signoff.hot_carriers.hot_carriers import measure_target
 
 
 def estimated(pdk: pdk_lib.Pdk) -> list[estimates_pb2.PdkEstimate]:
@@ -64,115 +46,34 @@ def estimated(pdk: pdk_lib.Pdk) -> list[estimates_pb2.PdkEstimate]:
     return check_estimates.load(pdk, ESTIMATES, estimates_pb2.PdkEstimate)
 
 
-# Each DC state's currents into each terminal, and its terminals' voltages.
-_States = tuple[dict[At, Any], dict[At, Any]]
-
-
-def _states(spec: Spec[Any, Any], benches: Sequence[object]) -> _States:
-    """Each DC state's currents and voltages at each condition, from the
-    electromigration check's benches, bound to its results."""
-    currents = {
-        at: found
-        for at, found in prepared(spec, benches).items()
-        if not isinstance(found, Waveforms)
-    }
-    return currents, dict(voltages(spec, benches).states)
-
-
-def _simulated_states(spec: Spec[Any, Any], conditions: Sequence[Condition]) -> _States:
-    """Each DC state's currents and voltages at each of `conditions`,
-    simulated in process, once for both."""
-    found = dc_catalog(spec, conditions)
-    if not found.entries:
-        return {}, {}
-    with tempfile.TemporaryDirectory(prefix="ledare-hot-carriers-") as directory:
-        planned, results = preparation.local(found, Path(directory))
-        return _states(spec, found.bind(("bench", 0), planned, results))
-
-
-def channel_reader(simulations: pool.Simulations | None) -> ReadChannels:
-    """What the check reads of its pool of channels, `simulations`, bound
-    to its results, or, given none, simulated in process
-    (signoff/channels.py's `bound` and `simulated`)."""
-
-    def read(
-        spec: Spec[Any, Any], conditions: Sequence[Condition]
-    ) -> dict[At, Channels]:
-        if simulations is None:
-            return channels.simulated(spec, conditions)
-        return channels.bound(
-            simulations.planned, simulations.results, spec, conditions
-        )
-
-    return read
-
-
-def measuring(
-    own: pool.Simulations | None,
-) -> Callable[[pool.Given], hot_carriers_report_pb2.HotCarriersReport]:
-    """The check's function of what it measures from, given its pool of
-    channels, `own`: the report of the block's MOSFETs at their least
-    lengths, against the PDK's answer filled from Ledare's estimates: as
-    the PDK's answers file of the check keeps the catalogue
-    (`given.answers`, ledare/pdk/signoff_answers.py), as its action reads
-    it, or, where a sweep or a test gives none, filled here
+def measure(given: pool.Given) -> hot_carriers_report_pb2.HotCarriersReport:
+    """The check's function of what it measures from: the report of the
+    block's MOSFETs at their least lengths, against the PDK's answer filled
+    from Ledare's estimates: as the PDK's answers file of the check keeps
+    the catalogue (`given.answers`, ledare/pdk/signoff_answers.py), as its
+    action reads it, or, where a sweep or a test gives none, filled here
     (`check_estimates.filled`)."""
-
-    def measure(given: pool.Given) -> hot_carriers_report_pb2.HotCarriersReport:
-        filled = (
-            signoff_answers.read(given.answers)
-            if given.answers is not None
-            else check_estimates.filled(
-                signoff_lib.load(given.pdk), estimated(given.pdk)
-            )
-        )
-        states = pool_simulations.reader(given.simulations, _states, _simulated_states)
-        of_channels = channel_reader(own)
-
-        def read(spec: Spec[Any, Any], conditions: Sequence[Condition]) -> Readings:
-            currents, volts = states(spec, conditions)
-            return Readings(currents, volts, of_channels(spec, conditions))
-
-        return measure_target(
-            given.package, given.pdk, filled, given.spec, given.target, read
-        )
-
-    return measure
-
-
-# The check's function of what it measures from, which a sweep calls too,
-# simulating the channels in process.
-measure = measuring(None)
-
-
-def _channel_pool(argv: Sequence[str]) -> tuple[list[str], pool.Simulations | None]:
-    """`argv` without the arguments that name the pool of channels, and
-    that pool, None where they name none."""
-    parser = argparse.ArgumentParser(add_help=False)
-    parser.add_argument("--channel-manifest")
-    parser.add_argument("--channel-results", action="append", default=[])
-    found, rest = parser.parse_known_args(argv)
-    if not found.channel_manifest:
-        return rest, None
-    planned = preparation_pb2.Preparation.FromString(
-        Path(found.channel_manifest).read_bytes()
+    filled = (
+        signoff_answers.read(given.answers)
+        if given.answers is not None
+        else check_estimates.filled(signoff_lib.load(given.pdk), estimated(given.pdk))
     )
-    results = preparation.Results(
-        [Path(path) for path in found.channel_results], [], planned.combined
-    )
-    return rest, pool.Simulations(planned, results)
+    readings = given.readings
+    if not isinstance(readings, ChannelReadings):
+        raise ValueError(
+            f"the hot carrier check of {given.target} reads its channels, which "
+            "its readings don't give"
+        )
+    return measure_target(given.package, given.pdk, filled, readings, given.target)
 
 
 def main(argv: Sequence[str]) -> int:
-    rest, own = _channel_pool(argv)
     return pool.main(
-        rest,
+        argv,
         "Checks a block's MOSFETs at their least lengths for hot carriers.",
-        measuring(own),
+        measure,
         reads_answers=True,
-        # It reads the spec and the pool itself, until the readings give it
-        # its channels too (proposals/layout_in_rust.md, step 16c).
-        reads_spec=True,
+        read=ChannelReadings.read,
     )
 
 

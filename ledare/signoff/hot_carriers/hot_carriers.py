@@ -62,9 +62,8 @@ action's program contains; the action's program is hot_carriers_main.py.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
+from collections.abc import Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any
 
 import numpy as np
 import numpy.typing as npt
@@ -76,17 +75,15 @@ from ledare.pdk import check_estimates, figures, pdk_pb2, signoff_pb2
 from ledare.pdk.pdk import Pdk
 from ledare.quantity import quantity
 from ledare.signoff import holding, items, pool_measuring
-from ledare.signoff.channels import Channels
+from ledare.signoff.channel_values import Channels
 from ledare.signoff.electromigration.at import At
-from ledare.signoff.electromigration.entering import Currents
-from ledare.signoff.electromigration.simulation import Voltages, conditions_of
+from ledare.signoff.electromigration.entering import Currents, Waveforms
 from ledare.signoff.holding import VOLTS, tolerance
 from ledare.signoff.hot_carriers import hot_carriers_report_pb2
-from ledare.signoff.readings import described
+from ledare.signoff.hot_carriers.channel_readings import ChannelReadings
+from ledare.signoff.readings import Voltages, described
 from ledare.signoff.symmetry import operating_point
 from ledare.sim.tolerances import STATIC_RELTOL, TRANSIENT_RELTOL
-from ledare.spec.conditions import Condition
-from ledare.spec.spec import Spec, activities, dc_states
 
 # The hazard, its field of `Signoff`, which names the check in
 # `known_violations` and `unchecked` too.
@@ -137,10 +134,6 @@ class Readings:
     currents: Mapping[At, Currents]
     voltages: Mapping[At, Voltages]
     channels: Mapping[At, Channels]
-
-
-# What the check reads of the pool at the conditions that it gives.
-Read = Callable[[Spec[Any, Any], Sequence[Condition]], Readings]
 
 
 def squares(mosfet: circuit_pb2.Mosfet) -> float:
@@ -492,16 +485,17 @@ def measure_target(
     package: circuit_pb2.Package,
     pdk: Pdk,
     filled: check_estimates.Filled[signoff_pb2.Signoff],
-    spec: Spec[Any, Any] | None,
+    readings: ChannelReadings,
     target: str,
-    read: Read,
 ) -> hot_carriers_report_pb2.HotCarriersReport:
     """The report that `target`'s action writes of the circuit `package`,
-    whose spec is `spec` (None for a block without one), on `pdk`, whose
-    answers, filled from Ledare's estimates, are `filled`: how many MOSFETs
-    it has, at every level, and each at its class's least length, at the
-    DC states and over the activities' periods that the spec declares,
-    which `read` gives at each condition (`conditions_of`); without what
+    whose spec and pools it reads in `readings` (channel_readings.py), on
+    `pdk`, whose answers, filled from Ledare's estimates, are `filled`: how
+    many MOSFETs it has, at every level, and each at its class's least
+    length, at the DC states and over the activities' periods that the
+    spec declares, which `readings` give at each condition (`conditions`),
+    the DC states' currents and voltages first, then the activities'
+    channels; without what
     the target lists, which its test reads. Reported as unchecked: a PDK
     that answers the hazard unchecked, and, of a block with a MOSFET, a
     block without a spec or a spec that declares no DC state and no
@@ -511,12 +505,11 @@ def measure_target(
     without a class's least length or most V_DS) is the report's
     `error`."""
     report = hot_carriers_report_pb2.HotCarriersReport(cell=package.top, pdk=pdk.name)
-    spec_class = type(spec) if spec is not None else None
-    pool_measuring.declare(report, spec_class)
+    pool_measuring.declare(report, readings)
     answer = filled.answers.hot_carriers
     report.mosfets = pool_measuring.count(package, (MOSFET,))
     report.unchecked = pool_measuring.unchecked(
-        report, spec is not None, pdk.name, answer, target, report.mosfets
+        report, readings.given, pdk.name, answer, target, report.mosfets
     )
     if report.unchecked:
         return report
@@ -533,18 +526,26 @@ def measure_target(
             # Nothing at risk, and so nothing to read or simulate, once the
             # answer is one that the check can hold.
             return report
-        assert spec is not None and spec_class is not None
-        report.states.extend(state.name for state in dc_states(spec_class))
-        report.activities.extend(found.name for found in activities(spec_class))
-        devices = operating_point.flat_devices(spec.dut)
+        report.states.extend(readings.states)
+        report.activities.extend(readings.activities)
+        devices = operating_point.flat_devices(readings.dut)
         named = stated(package, package.top)
         report.aging_critical.extend(
             item for _, item, _ in mosfets(devices) if item in named
         )
-        conditions = conditions_of(spec, Tech(pdk), target)
+        conditions = readings.conditions(Tech(pdk), target)
         report.conditions = described(conditions)
+        read = Readings(
+            {
+                at: values
+                for at, values in readings.currents().items()
+                if not isinstance(values, Waveforms)
+            },
+            readings.voltages().states,
+            readings.channels(),
+        )
         found, report.longer = device_findings(
-            pdk, limits, devices, read(spec, conditions), report.states, named
+            pdk, limits, devices, read, report.states, named
         )
         report.devices.extend(found)
         for fill in filled.of(HAZARD):

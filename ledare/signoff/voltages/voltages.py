@@ -1003,7 +1003,7 @@ def measure_target(
     supplies is, and the report names each estimate that held a device
     (`estimated`)."""
     report = voltages_report_pb2.VoltagesReport(cell=package.top, pdk=pdk.name)
-    pool_measuring.declare_read(report, readings)
+    pool_measuring.declare(report, readings)
     own = pdk.descriptor.signoff.voltages
     answer = own if filled is None else filled.answers.voltages
     report.device_count = pool_measuring.count(package, DEVICES)

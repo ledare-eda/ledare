@@ -43,14 +43,14 @@ from __future__ import annotations
 import dataclasses
 import re
 import tempfile
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 import numpy as np
-import numpy.typing as npt
 
+from ledare.signoff.channel_values import Channels, ChannelsError, Series
 from ledare.signoff.channels_pb2 import ActivityChannels
 from ledare.signoff.electromigration.at import At
 from ledare.signoff.electromigration.entering import period
@@ -69,17 +69,10 @@ from ledare.spec.bench import (
 from ledare.spec.conditions import Condition
 from ledare.spec.spec import DeclaredActivity, Spec, activities
 
-# A device's current or a terminal's voltage at each time of a period.
-Series = npt.NDArray[np.float64]
-
 # What the deck gains: ngspice's option that saves each BSIM4 device's
 # currents, before its control section.
 _OPTION = ".options savecurrents_bsim4\n"
 _CONTROL = "\n.control\n"
-
-
-class ChannelsError(ValueError):
-    """A deck or a result that the channels' bench can't read."""
 
 
 def channel_deck(deck: str) -> str:
@@ -121,19 +114,6 @@ def channel_vector(names: Sequence[str], k: int) -> str:
             f"{', '.join(found) or 'none'}"
         )
     return found[0]
-
-
-@dataclass(frozen=True)
-class Channels:
-    """A period of an activity: at each of `times`, in seconds, which run
-    from the period's start to its end, each MOSFET's current through its
-    channel, positive from its drain to its source (`amperes`), and its
-    terminals' voltages (`volts`), by its name in the block's flat
-    netlist."""
-
-    times: Series
-    amperes: Mapping[str, Series]
-    volts: Mapping[str, Mapping[str, Series]]
 
 
 def channels_of(

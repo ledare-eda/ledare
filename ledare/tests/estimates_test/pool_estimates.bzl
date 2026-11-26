@@ -7,7 +7,7 @@ which read those files, as analysis tests read their arguments."""
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//ledare:ledare.bzl", "rules_for_tests")
 load("//ledare:users.bzl", "USERS")
-load("//ledare/spec:simulation.bzl", "electromigration_simulations")
+load("//ledare/spec:simulation.bzl", "channel_simulations", "electromigration_simulations")
 
 visibility(USERS)
 
@@ -64,14 +64,11 @@ _CHECKS = {
     "voltages": ("voltages_tool", "LedareVoltagesReport", "pool"),
 }
 
-# The checks that read the spec and the pool themselves, not the pool's
-# readings (`readings` in ledare.bzl's `_POOL_CHECKS`).
-_SPEC_READERS = ["hot_carriers"]
-
-# What no report that reads its readings is given: the pool, the block's
-# code and its spec, which the readings action reads in its place.
+# What no report is given: the pools, the block's code and its spec, which
+# the readings action reads in its place.
 _READ_ELSEWHERE = [
     "--simulation-",
+    "--channel-",
     "--generator=",
     "--spec=",
     "--parameters-file=",
@@ -90,12 +87,14 @@ def pool_estimates_tests(name, of, pdk, arguments, absent, declined_estimates = 
     label, so that `of`'s layout on `pdk` is its own. Its answers files of
     the pool's programs and of the electromigration check's report,
     `name_pool_answers` and `name_electromigration_answers`, its pool's
-    planning, `name_pool`, its readings, `name_readings`, and each check's
+    planning, `name_pool`, the hot carrier check's pool of channels,
+    `name_channels`, the pools' readings, `name_readings`, and each check's
     report, `name_<check>_report`, by `of`'s programs, then test that each
     answers action has `arguments`, the names and values of what it takes,
     that the planning, the readings and the reports read the block's own
-    file, that a report that reads its readings is given neither the pool
-    nor the block's code, and that no action has an argument with any of
+    file, that the readings read the pool of channels, that each report
+    reads its readings and is given neither a pool nor the block's code,
+    and that no action has an argument with any of
     `absent`, its reasons: `name_<answers>_answers_test`, `name_pool_test`,
     `name_readings_test` and `name_<check>_report_test`.
 
@@ -157,11 +156,24 @@ def pool_estimates_tests(name, of, pdk, arguments, absent, declined_estimates = 
         mnemonic = "LedarePlan",
         target_under_test = ":" + pool,
     )
+    channels = name + "_channels"
+    channel_simulations(
+        name = channels,
+        testonly = True,
+        answers = ":%s_pool_answers" % name,
+        block = ":" + name,
+        layout = layout,
+        runner = tools + "hot_carriers_plan_tool",
+        models = "//ledare/pdk:%s_models" % pdk,
+        mismatch_models = "//ledare/pdk:%s_mismatch_models" % pdk,
+        tags = ["manual"],
+    )
     readings = name + "_readings"
     rules_for_tests.pool_readings(
         name = readings,
         testonly = True,
         block = ":" + name,
+        channels = ":" + channels,
         layout = layout,
         pool_answers = ":%s_pool_answers" % name,
         prefix = name,
@@ -172,14 +184,17 @@ def pool_estimates_tests(name, of, pdk, arguments, absent, declined_estimates = 
     pool_actions_test(
         name = readings + "_test",
         absent = absent,
-        containing = ["%s_pool_answers.binpb" % name],
+        containing = [
+            "%s_pool_answers.binpb" % name,
+            "--channel-manifest=",
+            "--readings=hot_carriers=",
+        ],
         mnemonic = "LedarePoolReadings",
         target_under_test = ":" + readings,
     )
     for check, (tool, mnemonic, answers) in _CHECKS.items():
         report = "%s_%s_report" % (name, check)
         chosen = rules_for_tests.pool_check_answers(name, pdk, check)
-        reads = check not in _SPEC_READERS
         rules_for_tests.pool_report(
             name = report,
             testonly = True,
@@ -188,17 +203,17 @@ def pool_estimates_tests(name, of, pdk, arguments, absent, declined_estimates = 
             check = check,
             layout = layout,
             pool_answers = chosen.pool_answers,
-            readings = ":" + readings if reads else None,
+            readings = ":" + readings,
             runner = tools + tool,
-            simulations = None if reads else ":" + pool,
             tags = ["manual"],
         )
         pool_actions_test(
             name = report + "_test",
-            absent = absent + (_READ_ELSEWHERE if reads else []),
-            containing = ["%s_%s_answers.binpb" % (name, answers)] + (
-                ["%s_%s_readings.binpb" % (name, check)] if reads else []
-            ),
+            absent = absent + _READ_ELSEWHERE,
+            containing = [
+                "%s_%s_answers.binpb" % (name, answers),
+                "%s_%s_readings.binpb" % (name, check),
+            ],
             mnemonic = mnemonic,
             target_under_test = ":" + report,
         )

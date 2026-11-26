@@ -16,20 +16,13 @@ actions' programs alone."""
 from __future__ import annotations
 
 from collections.abc import Collection, MutableSequence
-from typing import Any, Protocol
+from typing import Protocol
 
 from ledare.circuit import circuit_pb2
 from ledare.layout.tech import TechError
 from ledare.requirements import RequirementError
 from ledare.signoff.electromigration.shapes import ElectromigrationError
-from ledare.signoff.readings import Readings, declared_names
-from ledare.spec.spec import (
-    Spec,
-    activities,
-    dc_states,
-    no_activity_reason,
-    no_operating_point_reason,
-)
+from ledare.signoff.readings import Readings
 
 # What the block's use (a use without a lifetime, or that the
 # electromigration check's limits don't cover, which then simulates
@@ -71,30 +64,12 @@ class Answer(Protocol):
     def unchecked(self) -> _Why: ...
 
 
-def declare(report: Declares, spec_class: type[Spec[Any, Any]] | None) -> None:
-    """Records in `report` what `spec_class` declares and refuses that the
-    check reads, as the electromigration check's report does, by which the
-    test holds the target's opt-out: its DC states and activities
-    (`declared`), and why it declares none of either; none for a block
-    without a spec. Of the hot carrier check, which reads the spec itself
-    (signoff/pool.py's `Given`); the others record their readings'
-    (`declare_read`)."""
-    if spec_class is None:
-        return
-    report.declared.extend(
-        declared_names(
-            [state.name for state in dc_states(spec_class)],
-            [found.name for found in activities(spec_class)],
-        )
-    )
-    report.no_operating_point = no_operating_point_reason(spec_class) or ""
-    report.no_activity = no_activity_reason(spec_class) or ""
-
-
-def declare_read(report: Declares, readings: Readings) -> None:
-    """Records in `report` what the block's spec declares and refuses, as
-    `readings` give it, as `declare` records a spec class's; none for a
-    block without a spec."""
+def declare(report: Declares, readings: Readings) -> None:
+    """Records in `report` what the block's spec declares and refuses that
+    the check reads, as `readings` give it, as the electromigration check's
+    report does, by which the test holds the target's opt-out: its DC
+    states and activities (`declared`), and why it declares none of either;
+    none for a block without a spec."""
     if not readings.given:
         return
     report.declared.extend(readings.declared)

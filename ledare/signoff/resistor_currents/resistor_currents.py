@@ -245,7 +245,7 @@ def measure_target(
     report = resistor_currents_report_pb2.ResistorCurrentsReport(
         cell=package.top, pdk=pdk.name
     )
-    pool_measuring.declare_read(report, readings)
+    pool_measuring.declare(report, readings)
     report.resistor_count = pool_measuring.count(package, (RESISTOR,))
     report.unchecked = pool_measuring.unchecked(
         report, readings.given, pdk.name, answer, target, report.resistor_count

@@ -42,7 +42,7 @@ def measure(given: pool.Given) -> diode_bias_report_pb2.DiodeBiasReport:
     answer = signoff_lib.load(given.pdk).diode_bias
     filled = pool.filled_descriptor(given, ESTIMATES)
     return measure_target(
-        given.package, given.pdk, answer, given.read(), given.target, filled
+        given.package, given.pdk, answer, given.readings, given.target, filled
     )
 
 

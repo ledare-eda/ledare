@@ -53,7 +53,6 @@ from ledare.signoff.electromigration.testing_pb2 import Use
 from ledare.signoff.high_voltage_wells import high_voltage_wells_report_pb2
 from ledare.signoff.hot_carriers import hot_carriers_report_pb2
 from ledare.signoff.pool import Given
-from ledare.signoff.pool_readings import READERS
 from ledare.signoff.resistor_currents import resistor_currents_report_pb2
 from ledare.signoff.voltages import voltages_report_pb2
 from ledare.signoff.well_bias import well_bias
@@ -1144,8 +1143,9 @@ class PoolChecksTest(unittest.TestCase):
         and the kernel counts what anything else simulates."""
         with (
             patch.object(kernel, "execute", side_effect=_counted),
-            patch.object(pool_readings, "simulated_voltages", side_effect=_not_again),
-            patch.object(pool_readings, "simulated", side_effect=_not_again),
+            patch.object(
+                pool_readings, "_simulated_once", side_effect=lambda: _not_again(0, 0)
+            ),
         ):
             yield
 
@@ -1185,7 +1185,13 @@ class PoolChecksTest(unittest.TestCase):
         manifest = files / "manifest.binpb"
         manifest.write_bytes(self.pool.simulations.planned.SerializeToString())
         results = self.pool.simulations.results
-        readings = {check: files / f"{check}_readings.binpb" for check in READERS}
+        # Of the checks here, and the electromigration check's; the hot
+        # carrier check's would read a pool of channels, which a variant
+        # simulates in process (`_LEFT_OUT`).
+        readings = {
+            check: files / f"{check}_readings.binpb"
+            for check in ["electromigration", *(c.check for c in _POOL_CHECKS)]
+        }
         report = sweep_pb2.VariantReport(name="v")
         with self.not_simulating():
             code = pool_readings.main(
