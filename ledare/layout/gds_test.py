@@ -1,10 +1,11 @@
 """Tests writing cells to GDS, by reading the files back with gdstk, and
 by what gdstk wrote of them, gds.py's writer before the crate `cell_gds`
-kept here as the oracle (`_gdstk_library`): of the cells below, of seeded
-random cells and of cells drawn elsewhere, the same bytes where no net has a
-relaxed strip, and where one has, the same labels and references and on
-each layer the same region, the crate's unions being polygons of their own
-form (`outlines`)."""
+kept here as the oracle (`_gdstk_library`): of the cells below and of seeded
+random cells, the same bytes where no net has a relaxed strip, and where one
+has, the same labels and references and on each layer the same region, the
+crate's unions being polygons of their own form (`outlines`); and of cells
+drawn elsewhere, seeded files of every unit among them, what each cell holds
+(`assert_same_content`), as gdstk held it."""
 
 from __future__ import annotations
 
@@ -445,6 +446,245 @@ def _external_gds(name: str, sub: str) -> bytes:
     return path.read_bytes()
 
 
+# GDS records, written by hand, for files of what gdstk didn't write: other
+# units, every kind of element, and what no file should hold.
+
+
+def _record(kind: int, data_type: int, payload: bytes = b"") -> bytes:
+    return struct.pack(">HBB", 4 + len(payload), kind, data_type) + payload
+
+
+def _real(value: float) -> bytes:
+    """The GDS real of `value`, exactly: a sign, a base-16 exponent and a
+    56-bit fraction, which holds a float's 53 bits."""
+    if value == 0:
+        return bytes(8)
+    sign, value, exponent = (0x80 if value < 0 else 0), abs(value), 64
+    while value >= 1:
+        value, exponent = value / 16, exponent + 1
+    while value < 1 / 16:
+        value, exponent = value * 16, exponent - 1
+    return bytes([sign | exponent]) + int(value * (1 << 56)).to_bytes(7, "big")
+
+
+def _real_value(real: bytes) -> float:
+    fraction = int.from_bytes(real[1:], "big")
+    value = float(fraction) * 2.0 ** (4 * ((real[0] & 0x7F) - 64) - 56)
+    return -value if real[0] & 0x80 else value
+
+
+def _string(kind: int, text: bytes) -> bytes:
+    return _record(kind, 6, text + b"\0" * (len(text) % 2))
+
+
+def _xy(*points: tuple[int, int]) -> bytes:
+    return _record(0x10, 3, b"".join(struct.pack(">ii", x, y) for x, y in points))
+
+
+def _gds_file(metres: bytes, structures: list[tuple[str, list[bytes]]]) -> bytes:
+    """A file of `structures`, each its name and its elements' records,
+    whose database unit is the real `metres`."""
+    dates = struct.pack(">12h", *([99, 1, 1, 0, 0, 0] * 2))
+    body = b"".join(
+        _record(0x05, 2, dates)
+        + _string(0x06, name.encode())
+        + b"".join(elements)
+        + _record(0x07, 0)
+        for name, elements in structures
+    )
+    header = _record(0x00, 2, struct.pack(">h", 600)) + _record(0x01, 2, dates)
+    units = _record(0x03, 5, _real(1e-3) + metres)
+    return header + _string(0x02, b"lib") + units + body + _record(0x04, 0)
+
+
+def _boundary(layer: int, *points: tuple[int, int], properties: bytes = b"") -> bytes:
+    return (
+        _record(0x08, 0)
+        + _record(0x0D, 2, struct.pack(">h", layer))
+        + _record(0x0E, 2, struct.pack(">h", 0))
+        + _xy(*points, points[0])
+        + properties
+        + _record(0x11, 0)
+    )
+
+
+def _sref(name: str, x: int, y: int) -> bytes:
+    return (
+        _record(0x0A, 0) + _string(0x12, name.encode()) + _xy((x, y)) + _record(0x11, 0)
+    )
+
+
+def _strans(rng: random.Random) -> bytes:
+    """A transform at random: its flags, absolute bits among them, a
+    magnification, one of a fraction of 56 bits too, and an angle."""
+    flags = rng.choice([0, 0x8000]) | rng.choice([0, 0, 0x0004, 0x0002, 0x0006])
+    out = _record(0x1A, 1, struct.pack(">H", flags))
+    if rng.random() < 0.5:
+        fraction = rng.randrange(1 << 52, 1 << 56).to_bytes(7, "big")
+        out += _record(
+            0x1B, 5, rng.choice([_real(2.5), _real(0.5), b"\x41" + fraction])
+        )
+    if rng.random() < 0.7:
+        angle = rng.choice(
+            [0.0, 90.0, 180.0, 270.0, 30.0, 45.0, rng.uniform(-360, 360)]
+        )
+        out += _record(0x1C, 5, _real(angle))
+    return out
+
+
+def _seeded_external(rng: random.Random, metres: bytes) -> bytes:
+    """A file of cell `ext`, which places `sub_a`, which places `sub_b`, and
+    of `unplaced`, at the database unit `metres`: polygons closed and not, of
+    up to 199 vertices, boxes, nodes, paths of every type, labels and
+    references of every transform, arrays along their axes and not, of
+    pitches of no whole unit too, properties, ELFLAGS, PLEX and STRCLASS,
+    and coordinates halfway between two nm."""
+    factor = _real_value(metres) / 1e-6 * 1000
+    reach = min(2**30, int(2**27 / factor))
+
+    def coordinate() -> int:
+        value = rng.randrange(-reach, reach)
+        # Halfway, where the unit is a decimal fraction of a nm.
+        return value - value % 5 if rng.random() < 0.5 else value
+
+    def point() -> tuple[int, int]:
+        return coordinate(), coordinate()
+
+    def element(kind: int, records: bytes) -> bytes:
+        flags = _record(0x26, 1, b"\0\1") if rng.random() < 0.2 else b""
+        plex = _record(0x2F, 3, struct.pack(">i", 7)) if rng.random() < 0.2 else b""
+        # Attributes given twice among them, of which gdstk held the last.
+        properties = b"".join(
+            _record(
+                0x2B,
+                2,
+                struct.pack(">h", rng.choice([1, 2, 61, rng.randrange(1, 128)])),
+            )
+            + _string(0x2C, rng.choice([b"a", b"ab", b"net", b"X12"]))
+            for _ in range(rng.randrange(0, 4))
+        )
+        return _record(kind, 0) + flags + plex + records + properties + _record(0x11, 0)
+
+    def layered(datatype_kind: int) -> bytes:
+        layer = _record(0x0D, 2, struct.pack(">h", rng.randrange(1, 4)))
+        return layer + _record(datatype_kind, 2, struct.pack(">h", rng.randrange(0, 3)))
+
+    def drawn() -> list[bytes]:
+        out: list[bytes] = []
+        for _ in range(rng.randrange(1, 8)):
+            count = rng.choice([3, 4, 7, rng.randrange(3, 200)])
+            x, y = point()
+            step = max(1, reach // 4000)
+            vertices = [
+                (
+                    x + int(step * 50 * math.cos(2 * math.pi * k / count)) + k % 3,
+                    y + int(step * 50 * math.sin(2 * math.pi * k / count)),
+                )
+                for k in range(count)
+            ]
+            closing = [vertices[0]] if rng.random() < 0.7 else []
+            out.append(element(0x08, layered(0x0E) + _xy(*vertices, *closing)))
+        for _ in range(rng.randrange(0, 3)):
+            (x, y), w, h = point(), rng.randrange(1, 900), rng.randrange(1, 900)
+            corners = [(x, y), (x + w, y), (x + w, y + h), (x, y + h), (x, y)]
+            out.append(element(0x2D, layered(0x2E) + _xy(*corners)))
+        for _ in range(rng.randrange(0, 2)):
+            out.append(element(0x15, layered(0x2A) + _xy(point())))
+        for _ in range(rng.randrange(0, 4)):
+            records = layered(0x0E)
+            # Type 3 and -1 among them, which gdstk read as 4's ends.
+            kind = rng.choice([None, 0, 1, 2, 3, 4, -1])
+            if kind is not None:
+                records += _record(0x21, 2, struct.pack(">h", kind))
+            # A WIDTH always, as gdstk gave a path without one the width of
+            # the path before it (`test_a_path_without_width_is_of_none`).
+            width = rng.randrange(0, 2000) * rng.choice([1, 1, -1])
+            records += _record(0x0F, 3, struct.pack(">i", width))
+            for extension in (0x30, 0x31):
+                if rng.random() < 0.5:
+                    records += _record(
+                        extension, 3, struct.pack(">i", rng.randrange(-900, 900))
+                    )
+            x, y = point()
+            spine = [(x, y)]
+            for _ in range(rng.randrange(1, 5)):
+                # Steps of a unit or two among them, which gdstk's tolerance
+                # may drop.
+                step = rng.choice([rng.randrange(-900, 900), 1, -1, 2])
+                x, y = (x + step, y) if rng.random() < 0.5 else (x, y + step)
+                spine.append((x, y))
+            out.append(element(0x09, records + _xy(*spine)))
+        for _ in range(rng.randrange(0, 4)):
+            records = layered(0x16)
+            if rng.random() < 0.8:
+                anchor = rng.choice([0, 1, 2, 4, 5, 6, 8, 9, 10])
+                records += _record(
+                    0x17, 1, struct.pack(">H", anchor | rng.choice([0, 0x10, 0x30]))
+                )
+            if rng.random() < 0.3:
+                records += _record(0x21, 2, struct.pack(">h", 1))
+                records += _record(0x0F, 3, struct.pack(">i", 50))
+            if rng.random() < 0.6:
+                records += _strans(rng)
+            text = rng.choice([b"a", b"vdd", b"net_with_a_longer_name"])
+            out.append(element(0x0C, records + _xy(point()) + _string(0x19, text)))
+        return out
+
+    def placing(name: str) -> list[bytes]:
+        out: list[bytes] = []
+        for _ in range(rng.randrange(1, 4)):
+            transform = _strans(rng) if rng.random() < 0.6 else b""
+            records = _string(0x12, name.encode()) + transform
+            out.append(element(0x0A, records + _xy(point())))
+        for _ in range(rng.randrange(1, 5)):
+            # Its vectors along the axes, which a quarter turn keeps, or along
+            # a diagonal, under a turn of 45°, or skewed.
+            angle = rng.choice([None, 0.0, 90.0, 180.0, 270.0, 45.0, 30.0])
+            flags = rng.choice([0, 0x8000])
+            transform = (
+                b""
+                if angle is None
+                else (
+                    _record(0x1A, 1, struct.pack(">H", flags))
+                    + _record(0x1C, 5, _real(angle))
+                )
+            )
+            columns, rows = rng.randrange(1, 5), rng.randrange(1, 5)
+            a, b = rng.randrange(-900, 900), rng.randrange(-900, 900)
+            shape = rng.choice(["axes", "axes", "diagonal", "skewed"])
+            if shape == "axes":
+                v1, v2 = ((a, 0), (0, b)) if rng.random() < 0.7 else ((0, a), (b, 0))
+            elif shape == "diagonal":
+                v1, v2 = (a, a), (-b, b)
+            else:
+                v1, v2 = (a, rng.randrange(-90, 90)), (rng.randrange(-90, 90), b)
+            x, y = point()
+            # A pitch of no whole unit, where the end isn't the count's.
+            extra = rng.choice([0, 0, 1, -2])
+            ends = (
+                (x + columns * v1[0] + extra, y + columns * v1[1]),
+                (x + rows * v2[0], y + rows * v2[1] + extra),
+            )
+            colrow = _record(0x13, 2, struct.pack(">hh", columns, rows))
+            records = _string(0x12, name.encode()) + transform + colrow
+            out.append(element(0x0B, records + _xy((x, y), *ends)))
+        return out
+
+    classed = _record(0x34, 1, b"\0\1")
+    file = _gds_file(
+        metres,
+        [
+            ("sub_b", drawn()),
+            ("unplaced", drawn()),
+            ("sub_a", [*drawn(), *placing("sub_b")]),
+            ("ext", [*drawn(), *placing("sub_a"), *placing("sub_b")]),
+        ],
+    )
+    # STRCLASS after `sub_a`'s name, which gdstk didn't keep.
+    named = _string(0x06, b"sub_a")
+    return file.replace(named, named + classed, 1)
+
+
 class RelaxedStripTest(unittest.TestCase):
     """Where G13 added metal to a net on a layer, its shapes there are one
     polygon each where they touch, so that a polygon deck sees the wider
@@ -555,6 +795,192 @@ class ExternalTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "two cells are named child"):
             gds.library(self.top(external, _child()), self.tech)
 
+    def refused(self, data: bytes, error: type[Exception], words: str) -> None:
+        """A cell drawn elsewhere of the GDS `data` refused in `words`, its
+        start, by `write`."""
+        top = self.top(Cell.from_gds("ext", data, []))
+        with self.assertRaises(error) as raised:
+            gds.write(top, self.tech, Path(tempfile.mkdtemp()) / "refused.gds")
+        self.assertTrue(str(raised.exception).startswith(words), str(raised.exception))
+
+    # Where gdstk kept what no file should hold, a refusal of the crate's.
+
+    def test_a_reference_to_a_missing_cell_is_refused(self) -> None:
+        # gdstk wrote it, a reference to no cell of the file.
+        data = _gds_file(_real(1e-9), [("ext", [_sref("gone", 0, 0)])])
+        self.refused(data, ValueError, "external cell ext refers to a missing cell")
+
+    def test_a_cell_that_places_itself_is_refused(self) -> None:
+        # gdstk crashed on it.
+        data = _gds_file(
+            _real(1e-9), [("ext", [_sref("sub", 0, 0)]), ("sub", [_sref("ext", 1, 1)])]
+        )
+        self.refused(
+            data,
+            ValueError,
+            "the GDS of external cell ext has a cell that places itself: ext",
+        )
+
+    def test_a_nul_inside_a_propertys_value_is_refused(self) -> None:
+        # gdstk kept the bytes; no GDS string holds a NUL but in its padding.
+        valued = _record(0x2B, 2, struct.pack(">h", 2)) + _string(0x2C, b"A\0B")
+        data = _gds_file(
+            _real(1e-9),
+            [("ext", [_boundary(1, (0, 0), (1, 0), (1, 1), properties=valued)])],
+        )
+        self.refused(
+            data,
+            ValueError,
+            "the GDS of external cell ext: not a GDS file: PROPVALUE of property 2 of a "
+            "BOUNDARY in structure `ext` has a NUL inside its text, which no GDS string "
+            "holds: a NUL pads a string after its text alone, at byte ",
+        )
+
+    def test_a_coordinate_scaled_past_32_bits_is_refused(self) -> None:
+        # gdstk wrote its low 32 bits: here 10 nm units of 2**31 - 1.
+        data = _gds_file(
+            _real(1e-8), [("ext", [_boundary(1, (0, 0), (2**31 - 1, 0), (0, 1))])]
+        )
+        self.refused(
+            data,
+            OverflowError,
+            "external cell ext: a polygon on GDS layer 1/0 at 21474836470 nm, past the 32 "
+            "bits that a GDS coordinate holds",
+        )
+
+    def test_a_polygon_of_more_than_199_vertices_is_refused_where_they_are_cut(
+        self,
+    ) -> None:
+        # gdstk cut it into pieces; `library`, which gdstk gave whole, has it
+        # whole.
+        ring = [(k, k * k % 97) for k in range(300)]
+        data = _gds_file(
+            _real(1e-9), [("sub", [_boundary(1, *ring)]), ("ext", [_sref("sub", 0, 0)])]
+        )
+        self.refused(
+            data,
+            ValueError,
+            "external cell ext's cell sub: its polygon on GDS layer 1/0 has 300 vertices, "
+            "more than the 199 that a polygon of the file has, and a cell drawn "
+            "elsewhere's polygons aren't cut into pieces",
+        )
+        top = self.top(Cell.from_gds("ext", data, []))
+        (polygon,) = _cells(gds.library(top, self.tech))["sub"].polygons
+        self.assertEqual(polygon.size, 300)
+        (theirs,) = _cells(_gdstk_library(top, self.tech))["sub"].polygons
+        self.assertEqual(theirs.size, 300)
+
+    def test_an_array_of_no_column_is_refused(self) -> None:
+        # gdstk divided by its count.
+        array = (
+            _record(0x0B, 0)
+            + _string(0x12, b"sub")
+            + _record(0x13, 2, struct.pack(">hh", 0, 2))
+            + _xy((0, 0), (0, 0), (0, 40))
+            + _record(0x11, 0)
+        )
+        data = _gds_file(_real(1e-9), [("sub", []), ("ext", [array])])
+        self.refused(
+            data,
+            ValueError,
+            "external cell ext: an array of 0 columns and 2 rows of sub, where an array "
+            "has one of each at least",
+        )
+
+    def test_a_unit_that_isnt_a_length_is_refused(self) -> None:
+        data = _gds_file(_real(0.0), [("ext", [])])
+        self.refused(
+            data,
+            ValueError,
+            "the GDS of external cell ext: its database unit, 0 m, isn't a length",
+        )
+
+    def test_the_first_collision_met_depth_first_is_named(self) -> None:
+        # gdstk's order was its hash map's, which named `top` here.
+        data = _gds_file(
+            _real(1e-9),
+            [
+                ("ext", [_sref("child", 0, 0), _sref("top", 0, 0)]),
+                ("child", []),
+                ("top", []),
+            ],
+        )
+        top = self.top(Cell.from_gds("ext", data, []), _child())
+        with self.assertRaisesRegex(ValueError, "^two cells are named child$"):
+            gds.write(top, self.tech, Path(tempfile.mkdtemp()) / "collides.gds")
+
+    def test_a_polygon_of_fewer_than_3_vertices_is_refused(self) -> None:
+        # gdstk dropped it.
+        data = _gds_file(_real(1e-9), [("ext", [_boundary(1, (0, 0), (5, 0))])])
+        self.refused(
+            data,
+            ValueError,
+            "external cell ext: its polygon on GDS layer 1/0 has 2 vertices, fewer than "
+            "the 3 that a polygon has",
+        )
+
+    def test_a_paths_width_of_the_least_int32_is_refused(self) -> None:
+        # gdstk negated it, which 32 bits don't hold.
+        records = (
+            _record(0x0D, 2, struct.pack(">h", 1))
+            + _record(0x0E, 2, struct.pack(">h", 0))
+            + _record(0x0F, 3, struct.pack(">i", -(2**31)))
+        )
+        path = _record(0x09, 0) + records + _xy((0, 0), (100, 100)) + _record(0x11, 0)
+        self.refused(
+            _gds_file(_real(1e-10), [("ext", [path])]),
+            ValueError,
+            "external cell ext: a path on GDS layer 1/0 of width -2147483648, whose "
+            "magnitude no width of 32 bits holds",
+        )
+
+    def test_an_array_past_the_files_budget_is_refused(self) -> None:
+        # gdstk wrote its billion placements.
+        array = (
+            _record(0x0B, 0)
+            + _string(0x12, b"sub")
+            + _record(0x13, 2, struct.pack(">hh", 32767, 32767))
+            + _xy((0, 0), (32767, 32767), (-32767, 32767))
+            + _record(0x11, 0)
+        )
+        self.refused(
+            _gds_file(_real(1e-9), [("sub", []), ("ext", [array])]),
+            ValueError,
+            "external cell ext: an array of 32767 columns and 32767 rows of sub, whose "
+            "vectors lie along neither axis of the cell that it places, would be written "
+            "as 1073676289 references of 30062936092 bytes, more than the 67108864 left",
+        )
+
+    def test_a_path_without_width_is_of_none(self) -> None:
+        """A path without WIDTH is of width 0, as the format reads it,
+        where gdstk gave it the width of the path that it read before it,
+        as an absolute width."""
+
+        def path(width: bytes, y: int) -> bytes:
+            layer = _record(0x0D, 2, struct.pack(">h", 1)) + _record(0x0E, 2, b"\0\0")
+            return (
+                _record(0x09, 0)
+                + layer
+                + width
+                + _xy((0, y), (100, y))
+                + _record(0x11, 0)
+            )
+
+        wide = path(_record(0x0F, 3, struct.pack(">i", 45)), 0)
+        data = _gds_file(_real(1e-9), [("ext", [wide, path(b"", 10)])])
+        top = self.top(Cell.from_gds("ext", data, []))
+
+        def widths(written: bytes) -> list[float]:
+            # A GDS's paths are read as FlexPaths.
+            paths = [cast(gdstk.FlexPath, p) for p in _read(written)["ext"].paths]
+            return [path.widths()[0][0] for path in paths]
+
+        self.assertEqual(widths(_bytes(top, self.tech)), [45, 0])
+        self.assertEqual(widths(_gdstk_bytes(top, self.tech)), [45, 45])
+
+    def test_a_file_that_isnt_a_gds_is_refused_in_the_crates_words(self) -> None:
+        self.refused(b"", ValueError, "the GDS of external cell ext: not a GDS file: ")
+
 
 def _random_cells(rng: random.Random, tech: Tech, relaxed: bool) -> Cell:
     """A top cell of shapes, pins and placements of random cells, two
@@ -613,9 +1039,96 @@ def _read(data: bytes) -> dict[str, gdstk.Cell]:
     return _cells(gdstk.read_gds(str(path), unit=1e-9))
 
 
+def _properties(element: Any) -> list[tuple[object, ...]]:
+    """`element`'s GDS properties, each its attribute and its value without
+    the NULs after its text, which pad it."""
+    return [
+        (number, value.rstrip(b"\0") if isinstance(value, bytes) else value)
+        for _, number, value in element.properties
+    ]
+
+
+def _placements(cell: gdstk.Cell) -> list[tuple[object, ...]]:
+    """What `cell`'s references place, an array's each: the cell placed,
+    its origin, rotation, magnification and reflection, and the
+    reference's properties."""
+    found: list[tuple[object, ...]] = []
+    for r in cell.references:
+        name = r.cell.name if isinstance(r.cell, gdstk.Cell) else r.cell
+        offsets = r.repetition.get_offsets() if r.repetition.size else [(0.0, 0.0)]
+        for dx, dy in offsets:
+            found.append(
+                (name, r.origin[0] + dx, r.origin[1] + dy)
+                + (r.rotation, r.magnification, r.x_reflection, *_properties(r))
+            )
+    return sorted(found, key=repr)
+
+
 class GdstkTest(unittest.TestCase):
     """The crate's file is the bytes that gdstk wrote of the same cells,
-    but the unions of relaxed strips, which cover what gdstk's covered."""
+    but the unions of relaxed strips, which cover what gdstk's covered, and
+    the cells drawn elsewhere, which hold what gdstk's held."""
+
+    def assert_same_content(self, new: bytes, old: bytes) -> None:
+        """The same cells, and in each what it holds: on each GDS layer, of
+        the polygons of each list of properties, the same region; the same
+        paths, each as gdstk reads it; the
+        same labels, each its text, layers, position, anchor, transform and
+        properties; and the same placements, an array's each. The proposal's
+        gate for a cell drawn elsewhere, whose bytes may differ: its records'
+        order, an array written as one or as its placements, a path's
+        records that hold what their absence would."""
+        mine, gdstks = _read(new), _read(old)
+        self.assertEqual(sorted(mine), sorted(gdstks))
+        for name, cell in mine.items():
+            theirs = gdstks[name]
+
+            def shapes(c: gdstk.Cell) -> dict[tuple[object, ...], list[gdstk.Polygon]]:
+                """Each region of polygons by its GDS layer and the
+                properties that its polygons carry, so that two polygons'
+                properties exchanged differ."""
+                found: dict[tuple[object, ...], list[gdstk.Polygon]] = {}
+                for p in c.polygons:
+                    key = (p.layer, p.datatype, *_properties(p))
+                    found.setdefault(key, []).append(p)
+                return found
+
+            def paths(c: gdstk.Cell) -> list[tuple[object, ...]]:
+                """Each path as gdstk reads it: its layers, its ends and
+                extensions, its spine, its widths, whether they scale, and
+                its properties; exactly, as a path's polygons, wide and of
+                short steps, can cross themselves, which a region's
+                comparison doesn't hold to itself."""
+                found = []
+                for path in c.paths:
+                    held = cast(gdstk.FlexPath, path)
+                    found.append(
+                        (tuple(held.layers), tuple(held.datatypes), held.ends)
+                        + (held.spine().tolist(), held.widths().tolist())
+                        + (held.scale_width, *_properties(held))
+                    )
+                return sorted(found, key=repr)
+
+            def labels(c: gdstk.Cell) -> list[tuple[object, ...]]:
+                return sorted(
+                    (
+                        (lb.text, lb.layer, lb.texttype, tuple(lb.origin), lb.anchor)
+                        + (lb.rotation, lb.magnification, lb.x_reflection)
+                        + tuple(_properties(lb))
+                        for lb in c.labels
+                    ),
+                    key=repr,
+                )
+
+            regions, others = shapes(cell), shapes(theirs)
+            self.assertEqual(sorted(regions, key=repr), sorted(others, key=repr), name)
+            for key, polygons in regions.items():
+                self.assertEqual(
+                    gdstk.boolean(polygons, others[key], "xor"), [], (name, key)
+                )
+            self.assertEqual(paths(cell), paths(theirs), name)
+            self.assertEqual(labels(cell), labels(theirs), name)
+            self.assertEqual(_placements(cell), _placements(theirs), name)
 
     def assert_alike(self, top: Cell, tech: Tech, new: bytes, old: bytes) -> None:
         """The same cells in the same order, and in each every record the
@@ -742,7 +1255,233 @@ class GdstkTest(unittest.TestCase):
         pin = Pin("p", "m1", Rect(0, 0, 500, 500))
         external = Cell.from_gds("ext", _external_gds("ext", "ext_sub"), [pin])
         top = ExternalTest.top(external, _child())
-        self.assertEqual(_bytes(top, tech), _gdstk_bytes(top, tech))
+        written = _bytes(top, tech)
+        self.assert_same_content(written, _gdstk_bytes(top, tech))
+        # The cells drawn elsewhere first, each before what it places.
+        self.assertEqual(list(_read(written)), ["ext", "ext_sub", "child", "top"])
+
+    def test_seeded_cells_drawn_elsewhere_in_every_unit(self) -> None:
+        """Seeded files of every kind of element (`_seeded_external`), at
+        1 nm, which gdstk kept, and at other units, which it scaled and
+        rounded: 0.1 nm, 10 nm, 5 nm, 0.25 nm, 1 um, and units of 56 bits
+        of fraction at random, near 1 nm and 0.1 nm."""
+        tech = Tech(pdk_lib.load("sky130A"))
+        rng = random.Random(23)
+        units = [_real(m) for m in (1e-9, 1e-10, 1e-8, 5e-9, 2.5e-10, 1e-6)]
+        cases = [(unit, seed) for unit in units for seed in range(30)]
+        for seed in range(60):
+            exponent = rng.choice([57, 58])
+            fraction = rng.randrange(1 << 52, 1 << 56).to_bytes(7, "big")
+            cases.append((bytes([exponent]) + fraction, seed))
+        for unit, seed in cases:
+            with self.subTest(unit=unit.hex(), seed=seed):
+                data = _seeded_external(random.Random(seed), unit)
+                top = ExternalTest.top(Cell.from_gds("ext", data, []))
+                self.assert_same_content(_bytes(top, tech), _gdstk_bytes(top, tech))
+
+    def test_an_arrays_points_are_rounded_as_gdstk_summed_them(self) -> None:
+        """An array along its axes, its end points gdstk's `origin + count *
+        pitch`, rounded, which differ from each end scaled alone by a nm in
+        these, at 0.1 nm and 0.25 nm."""
+        tech = Tech(pdk_lib.load("sky130A"))
+        cases = {
+            1e-10: [
+                (2, -38111, -15885, -1589),
+                (4, -15298, -2565, -256),
+                (2, 12656, -13945, -1394),
+            ],
+            2.5e-10: [
+                (3, -21219, 26650, 6662),
+                (3, 23207, -20138, -5034),
+                (4, -36956, 3770, 943),
+            ],
+        }
+        for metres, arrays in cases.items():
+            elements = [
+                _record(0x0B, 0)
+                + _string(0x12, b"sub")
+                + _record(0x13, 2, struct.pack(">hh", columns, 1))
+                + _xy((origin, 0), (end, 0), (origin, 100))
+                + _record(0x11, 0)
+                for columns, origin, end, _ in arrays
+            ]
+            data = _gds_file(
+                _real(metres),
+                [("sub", [_boundary(1, (0, 0), (9, 0), (9, 9))]), ("ext", elements)],
+            )
+            top = ExternalTest.top(Cell.from_gds("ext", data, []))
+            written = _bytes(top, tech)
+            self.assert_same_content(written, _gdstk_bytes(top, tech))
+            references = _read(written)["ext"].references
+            # An array of a GDS is read with its vectors (`v1`).
+            ends: list[int] = []
+            for r in references:
+                columns, v1 = r.repetition.columns, r.repetition.v1
+                assert columns is not None and v1 is not None
+                ends.append(round(r.origin[0] + columns * v1[0]))
+            self.assertEqual(ends, [end for *_, end in arrays], metres)
+
+    def test_paths_and_arrays_where_gdstk_wrote_them_otherwise(self) -> None:
+        """Paths of type 3, which gdstk read as 4's ends with their
+        extensions, and of a step of one database unit, which its tolerance
+        dropped; and an array at gdstk's cutoff of `|abs(dot) - 1| <
+        1e-12`, which it kept, beside one past it."""
+        tech = Tech(pdk_lib.load("sky130A"))
+
+        def path(kind: int, *spine: tuple[int, int]) -> bytes:
+            records = (
+                _record(0x0D, 2, struct.pack(">h", 1))
+                + _record(0x0E, 2, struct.pack(">h", 0))
+                + _record(0x21, 2, struct.pack(">h", kind))
+                + _record(0x0F, 3, struct.pack(">i", 10))
+                + _record(0x30, 3, struct.pack(">i", 5))
+                + _record(0x31, 3, struct.pack(">i", 7))
+            )
+            return _record(0x09, 0) + records + _xy(*spine) + _record(0x11, 0)
+
+        def array(end: int) -> bytes:
+            return (
+                _record(0x0B, 0)
+                + _string(0x12, b"sub")
+                + _record(0x13, 2, struct.pack(">hh", 7, 2))
+                + _xy((0, 0), (end, 10), (0, 100))
+                + _record(0x11, 0)
+            )
+
+        elements = [
+            path(3, (0, 0), (100, 100)),
+            path(0, (0, 9), (0, 10), (100, 10)),
+            array(7_070_640),
+            array(7_070_000),
+        ]
+        sub = _boundary(1, (0, 0), (9, 0), (9, 9))
+        data = _gds_file(_real(1e-9), [("sub", [sub]), ("ext", elements)])
+        top = ExternalTest.top(Cell.from_gds("ext", data, []))
+        written = _bytes(top, tech)
+        self.assert_same_content(written, _gdstk_bytes(top, tech))
+        ext = _read(written)["ext"]
+        self.assertEqual(
+            sorted(r.repetition.size for r in ext.references), [0] * 14 + [14]
+        )
+
+    def test_an_array_off_the_origin_is_as_the_format_places_it(self) -> None:
+        """An array whose column end's y is 0 and row end's x is 0, off
+        the origin: the format's vectors, ((100 - 10)/2, (0 - 20)/2) and
+        ((0 - 10)/2, (100 - 20)/2), its last placement at (50, 50), where
+        gdstk took them along the axes and put it at (55, 60)."""
+        tech = Tech(pdk_lib.load("sky130A"))
+        array = (
+            _record(0x0B, 0)
+            + _string(0x12, b"sub")
+            + _record(0x13, 2, struct.pack(">hh", 2, 2))
+            + _xy((10, 20), (100, 0), (0, 100))
+            + _record(0x11, 0)
+        )
+        sub = _boundary(1, (0, 0), (9, 0), (9, 9))
+        data = _gds_file(_real(1e-9), [("sub", [sub]), ("ext", [array])])
+        top = ExternalTest.top(Cell.from_gds("ext", data, []))
+
+        def origins(written: bytes) -> list[tuple[object, ...]]:
+            return sorted(p[1:3] for p in _placements(_read(written)["ext"]))
+
+        self.assertEqual(
+            origins(_bytes(top, tech)), [(5, 60), (10, 20), (50, 50), (55, 10)]
+        )
+        self.assertEqual(
+            origins(_gdstk_bytes(top, tech)), [(10, 20), (10, 60), (55, 20), (55, 60)]
+        )
+
+    def test_a_name_is_its_last_structures(self) -> None:
+        """Two structures of one name in a file: the last is the cell's, as
+        gdstk took it."""
+        tech = Tech(pdk_lib.load("sky130A"))
+        data = _gds_file(
+            _real(1e-9),
+            [
+                ("sub", [_boundary(1, (0, 0), (1, 0), (1, 1))]),
+                ("sub", [_boundary(2, (0, 0), (2, 0), (2, 2))]),
+                ("ext", [_sref("sub", 0, 0)]),
+            ],
+        )
+        top = ExternalTest.top(Cell.from_gds("ext", data, []))
+        written = _bytes(top, tech)
+        self.assert_same_content(written, _gdstk_bytes(top, tech))
+        self.assertEqual([p.layer for p in _read(written)["sub"].polygons], [2])
+
+    def test_the_content_is_compared(self) -> None:
+        """The comparison of cells drawn elsewhere passes the same content
+        in other bytes, gdstk's of the crate's file, and finds a moved
+        point, a property, a label's angle, a placement of an array and two
+        shapes' properties exchanged."""
+        tech = Tech(pdk_lib.load("sky130A"))
+        label = (
+            _record(0x0C, 0)
+            + _record(0x0D, 2, struct.pack(">h", 5))
+            + _record(0x16, 2, struct.pack(">h", 2))
+            + _record(0x1A, 1, struct.pack(">H", 0))
+            + _record(0x1C, 5, _real(30.0))
+            + _xy((15, 25))
+            + _string(0x19, b"a")
+            + _record(0x11, 0)
+        )
+        array = (
+            _record(0x0B, 0)
+            + _string(0x12, b"sub")
+            + _record(0x13, 2, struct.pack(">hh", 3, 2))
+            + _xy((5, 15), (36, 15), (5, 56))
+            + _record(0x11, 0)
+        )
+        square = _boundary(1, (0, 0), (100, 0), (100, 100), (0, 100))
+
+        def valued(x: int, value: bytes) -> bytes:
+            named = _record(0x2B, 2, struct.pack(">h", 7)) + _string(0x2C, value)
+            corners = (x, 500), (x + 100, 500), (x + 100, 600), (x, 600)
+            return _boundary(2, *corners, properties=named)
+
+        two = [valued(0, b"first"), valued(300, b"second")]
+        data = _gds_file(
+            _real(1e-10), [("sub", [square]), ("ext", [square, label, array, *two])]
+        )
+        top = ExternalTest.top(Cell.from_gds("ext", data, []))
+        written = _bytes(top, tech)
+
+        def edited(change: Any) -> bytes:
+            path = Path(tempfile.mkdtemp()) / "edited.gds"
+            path.write_bytes(written)
+            read = gdstk.read_gds(str(path), unit=1e-9)
+            change(_cells(read)["ext"])
+            read.write_gds(str(path), timestamp=gds.TIMESTAMP)
+            return path.read_bytes()
+
+        def moved(cell: gdstk.Cell) -> None:
+            cell.polygons[0].translate(1, 0)
+
+        def valued(cell: gdstk.Cell) -> None:
+            cell.polygons[0].set_gds_property(5, "x")
+
+        def turned(cell: gdstk.Cell) -> None:
+            cell.labels[0].rotation += 0.5
+
+        def placed(cell: gdstk.Cell) -> None:
+            (array,) = cell.references
+            array.repetition = gdstk.Repetition(3, 2, v1=(3.1, 0), v2=(0, 4.1))
+
+        def swapped(cell: gdstk.Cell) -> None:
+            # The two disjoint polygons on one layer, their properties
+            # exchanged: the same region, the same properties, but not of
+            # the same shapes.
+            first, second = (p for p in cell.polygons if p.layer == 2)
+            first.set_gds_property(7, "second")
+            second.set_gds_property(7, "first")
+
+        self.assert_same_content(written, edited(lambda cell: None))
+        self.assertNotEqual(written, edited(lambda cell: None))
+        for change in (moved, valued, turned, placed, swapped):
+            with (
+                self.subTest(change=change.__name__),
+                self.assertRaises(AssertionError),
+            ):
+                self.assert_same_content(written, edited(change))
 
     def test_a_union_of_many_vertices_is_cut_in_the_file(self) -> None:
         """A comb's union, of some 400 vertices: one polygon in `library`,
@@ -776,27 +1515,24 @@ class GdstkTest(unittest.TestCase):
         self.assertLessEqual(max(p.size for p in written), 199)
         self.assert_alike(comb, tech, _bytes(comb, tech), _gdstk_bytes(comb, tech))
 
-    def test_cells_drawn_elsewhere_as_gdstk_wrote_them(self) -> None:
-        """Each record as gdstk wrote it, though reading it into the gds
-        crate's values and writing them again would change it: a
-        property's value padded with two NULs, which its string ends
-        before, and one with a NUL inside, which no string holds."""
+    def test_a_propertys_padding_is_no_part_of_its_value(self) -> None:
+        """A property's value padded with two NULs, which gdstk kept as its
+        bytes, is its text: it is written without them, and compared so."""
         library = gdstk.Library(unit=1e-6, precision=1e-9)
         cell = library.new_cell("ext")
-        for value in (b"AB\0\0", b"A\0B"):
-            box = gdstk.rectangle((0, 0), (1, 2), layer=68, datatype=20)
-            box.set_gds_property(2, cast(Any, value))
-            cell.add(box)
+        box = gdstk.rectangle((0, 0), (1, 2), layer=68, datatype=20)
+        box.set_gds_property(2, cast(Any, b"AB\0\0"))
+        cell.add(box)
         path = Path(tempfile.mkdtemp()) / "nuls.gds"
         library.write_gds(str(path))
         data = path.read_bytes()
         self.assertIn(b"AB\0\0", data)
-        self.assertIn(b"A\0B", data)
         tech = Tech(pdk_lib.load("sky130A"))
         top = ExternalTest.top(Cell.from_gds("ext", data, []))
         written = _bytes(top, tech)
-        self.assertEqual(written, _gdstk_bytes(top, tech))
-        self.assertIn(b"AB\0\0", written)
+        self.assert_same_content(written, _gdstk_bytes(top, tech))
+        self.assertNotIn(b"AB\0\0", written)
+        self.assertEqual(_properties(_read(written)["ext"].polygons[0]), [(2, b"AB")])
 
     def test_a_coordinate_past_32_bits_is_refused(self) -> None:
         """A GDS at 1 nm holds coordinates of 32 bits: past them, a cell
@@ -896,11 +1632,8 @@ class GdstkTest(unittest.TestCase):
         data = library.SerializeToString()
         found: list[bytes] = []
 
-        def unasked() -> bytes:
-            raise AssertionError("asked")
-
         def run() -> None:
-            found.append(_core.gds_file(data, tech._core, unasked, True))
+            found.append(_core.gds_file(data, tech._core, True))
 
         previous = threading.stack_size(128 * 1024)
         try:
@@ -919,41 +1652,31 @@ class GdstkTest(unittest.TestCase):
         of other types than gds.py gives it."""
         tech = Tech(pdk_lib.load("sky130A"))
         cells = _child().library("sky130A")
-
-        def unasked() -> bytes:
-            raise AssertionError("asked")
-
         bad = cast(Any, bytearray(cells.SerializeToString()))
         with self.assertRaisesRegex(TypeError, "library must be bytes, not bytearray"):
-            _core.gds_file(bad, tech._core, unasked, True)
+            _core.gds_file(bad, tech._core, True)
         # The library first, then the rules.
         with self.assertRaisesRegex(TypeError, "library must be bytes, not bytearray"):
-            _core.gds_file(bad, cast(Any, None), unasked, True)
+            _core.gds_file(bad, cast(Any, None), True)
         with self.assertRaisesRegex(TypeError, "tech must be a _core.Tech, not Tech"):
-            _core.gds_file(cells.SerializeToString(), cast(Any, tech), unasked, True)
+            _core.gds_file(cells.SerializeToString(), cast(Any, tech), True)
         with self.assertRaisesRegex(TypeError, "fractured must be a bool, not int"):
-            _core.gds_file(cells.SerializeToString(), tech._core, unasked, cast(Any, 1))
+            _core.gds_file(cells.SerializeToString(), tech._core, cast(Any, 1))
         with self.assertRaisesRegex(ValueError, "the cells' Library"):
-            _core.gds_file(b"\xff", tech._core, unasked, True)
+            _core.gds_file(b"\xff", tech._core, True)
         # Of several bad arguments, the first in that order, and `fractured`
         # before the library's bytes are decoded.
         nothing = cast(Any, None)
         with self.assertRaisesRegex(TypeError, "library must be bytes, not bytearray"):
-            _core.gds_file(bad, nothing, unasked, nothing)
+            _core.gds_file(bad, nothing, nothing)
         with self.assertRaisesRegex(
             TypeError, "tech must be a _core.Tech, not NoneType"
         ):
-            _core.gds_file(cells.SerializeToString(), nothing, unasked, nothing)
+            _core.gds_file(cells.SerializeToString(), nothing, nothing)
         with self.assertRaisesRegex(
             TypeError, "fractured must be a bool, not NoneType"
         ):
-            _core.gds_file(b"\xff", tech._core, unasked, nothing)
-        external = Cell.from_gds("ext", _external_gds("ext", "ext_sub"), [])
-        placed = ExternalTest.top(external).library("sky130A").SerializeToString()
-        with self.assertRaisesRegex(TypeError, "externals' GDS must be bytes, not str"):
-            _core.gds_file(placed, tech._core, cast(Any, lambda: "gds"), True)
-        with self.assertRaisesRegex(ValueError, "the cells drawn elsewhere' GDS"):
-            _core.gds_file(placed, tech._core, lambda: b"", True)
+            _core.gds_file(b"\xff", tech._core, nothing)
 
 
 if __name__ == "__main__":

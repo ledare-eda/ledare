@@ -92,12 +92,8 @@ fn library(top: &str, cells: Vec<Cell>) -> Library {
     }
 }
 
-fn none() -> Result<Vec<u8>, String> {
-    panic!("not asked")
-}
-
 fn written(library: &Library) -> gds::Library {
-    let bytes = write(library, &Pdk, none, 199).expect("written");
+    let bytes = write(library, &Pdk, 199).expect("written");
     gds::read(&bytes).expect("a GDS")
 }
 
@@ -330,10 +326,41 @@ fn a_nets_relaxed_strips_are_one_union_where_its_first_shape_stood() {
 }
 
 #[test]
-fn the_cells_drawn_elsewhere_come_first_as_given() {
+fn the_cells_drawn_elsewhere_come_first() {
+    let given = gds::Library {
+        version: 600,
+        dates: DATES,
+        name: "library".to_owned(),
+        options: Vec::new(),
+        units: units(),
+        structures: [("ext_sub", vec![]), ("ext", vec!["ext_sub"])]
+            .map(|(name, placed)| Structure {
+                name: name.to_owned(),
+                dates: DATES,
+                class: None,
+                elements: placed
+                    .into_iter()
+                    .map(|placed: &str| {
+                        element(ElementKind::Reference(Reference {
+                            structure: placed.to_owned(),
+                            transform: None,
+                            origin: Point { x: 0, y: 0 },
+                            array: None,
+                        }))
+                    })
+                    .collect(),
+            })
+            .to_vec(),
+    };
     let external = Cell {
         name: "ext".to_owned(),
-        body: Some(cell::Body::ExternalGds(Box::default())),
+        body: Some(cell::Body::ExternalGds(Box::new(
+            cell_rust_proto::ledare::ExternalGds {
+                gds: given.write().expect("written"),
+                cell: "ext".to_owned(),
+                ..Default::default()
+            },
+        ))),
         ..Default::default()
     };
     let top = geometry_cell(
@@ -343,40 +370,13 @@ fn the_cells_drawn_elsewhere_come_first_as_given() {
             ..Default::default()
         },
     );
-    let given = gds::Library {
-        version: 600,
-        dates: DATES,
-        name: "library".to_owned(),
-        options: Vec::new(),
-        units: units(),
-        structures: ["ext_sub", "ext"]
-            .map(|name| Structure {
-                name: name.to_owned(),
-                dates: DATES,
-                class: None,
-                elements: Vec::new(),
-            })
-            .to_vec(),
-    };
-    let bytes = write(
-        &library("top", vec![external, top]),
-        &Pdk,
-        || Ok(given.write().expect("written")),
-        199,
-    )
-    .expect("written");
-    let file = gds::read(&bytes).expect("a GDS");
+    let file = written(&library("top", vec![external, top]));
     let names: Vec<&str> = file.structures.iter().map(|s| s.name.as_str()).collect();
-    assert_eq!(names, ["ext_sub", "ext", "top"]);
+    assert_eq!(names, ["ext", "ext_sub", "top"]);
 }
 
 fn refused(library: &Library) -> String {
-    match write(
-        library,
-        &Pdk,
-        || Err("asked of the externals".to_owned()),
-        199,
-    ) {
+    match write(library, &Pdk, 199) {
         Err(Refusal::Raised(words) | Refusal::Value(words) | Refusal::Overflow(words)) => words,
         Ok(_) => panic!("written"),
     }
@@ -396,12 +396,17 @@ fn refusals_in_gds_pys_order() {
         layer: "poly".to_owned(),
         ..Default::default()
     };
-    // A subcell's cell first, before the cells drawn elsewhere are asked.
+    // A subcell's cell first, before the cells drawn elsewhere are read.
     let mut subcell = with(vec![unknown.clone()], vec![], vec![]);
     subcell.subcell = true;
     let external = Cell {
         name: "ext".to_owned(),
-        body: Some(cell::Body::ExternalGds(Box::default())),
+        body: Some(cell::Body::ExternalGds(Box::new(
+            cell_rust_proto::ledare::ExternalGds {
+                cell: "ext".to_owned(),
+                ..Default::default()
+            },
+        ))),
         ..Default::default()
     };
     assert_eq!(
@@ -417,16 +422,16 @@ fn refusals_in_gds_pys_order() {
         "top: the subcell's cell a, b, a cut of its block, which no GDS holds: its placer \
          flattens it"
     );
-    // Then the caller's refusal of the cells drawn elsewhere.
-    assert_eq!(
+    // Then the cells drawn elsewhere, here one of no GDS.
+    assert!(
         refused(&library(
             "top",
             vec![
                 external,
                 geometry_cell("top", with(vec![unknown.clone()], vec![], vec![]))
             ]
-        )),
-        "asked of the externals"
+        ))
+        .starts_with("the GDS of external cell ext: not a GDS file: ")
     );
     // Then each cell's shapes, then its pins, then the cells it places.
     let top = |shapes, pins| {
@@ -565,7 +570,7 @@ fn a_union_of_more_than_199_vertices_is_cut() {
         )
     };
     let sizes = |most: usize| -> Vec<usize> {
-        let bytes = write(&comb(), &Pdk, none, most).expect("written");
+        let bytes = write(&comb(), &Pdk, most).expect("written");
         let file = gds::read(&bytes).expect("a GDS");
         file.structures[0]
             .elements

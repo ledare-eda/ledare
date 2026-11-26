@@ -1339,6 +1339,36 @@ fn a_nul_inside_a_string_is_refused() {
 }
 
 #[test]
+fn a_nul_inside_a_propertys_value_is_refused_by_its_element_and_attribute() {
+    let property = |value: &[u8]| [record(0x2B, 2, &int16s(&[3])), record(0x2C, 6, value)].concat();
+    let element = |kind: u8, value: &[u8]| {
+        [
+            none(kind),
+            record(0x12, 6, &text("top")),
+            record(0x10, 3, &int32s(&[0, 0])),
+            property(value),
+            none(0x11),
+        ]
+        .concat()
+    };
+    let mut square_with = square();
+    square_with.truncate(square_with.len() - 4);
+    square_with.extend(property(b"A\0B\0"));
+    square_with.extend(none(0x11));
+    assert_unreadable(
+        &file(&square_with),
+        &format!("PROPVALUE of property 3 of a BOUNDARY in structure `top` has {NUL_INSIDE}"),
+    );
+    assert_unreadable(
+        &file(&element(0x0A, b"A\0B\0")),
+        &format!("PROPVALUE of property 3 of an SREF in structure `top` has {NUL_INSIDE}"),
+    );
+    // NULs after the value's text pad it.
+    let library = read(&file(&element(0x0A, b"AB\0\0"))).expect("padded reads");
+    assert_eq!(library.structures[0].elements[0].properties[0].value, "AB");
+}
+
+#[test]
 fn writing_refuses_a_header_string_that_isnt_text() {
     // FONTS of the right length, four fields of 44 bytes, holding a byte
     // that no text has, which reading refuses.
@@ -1367,31 +1397,4 @@ fn a_real_outside_the_reals_range_is_refused() {
         assert!(Real::from_f64(value).is_err(), "{value}");
     }
     assert_eq!(Real::from_f64(0.0).expect("zero").bytes(), [0; 8]);
-}
-
-#[test]
-fn the_structures_span_from_the_first_bgnstr_to_the_endlib() {
-    let span = crate::structures_span(CELLS).expect("framed");
-    // A BGNSTR record, 28 bytes, opens the span; the ENDLIB closes it.
-    assert_eq!(&CELLS[span.start + 2..span.start + 4], &[0x05, 0x02]);
-    assert_eq!(&CELLS[span.end..span.end + 4], &[0x00, 0x04, 0x04, 0x00]);
-    // Written again, the same structures stand at the same span.
-    let written = cells().write().expect("written");
-    assert_eq!(crate::structures_span(&written).expect("framed"), span);
-    // A library of no structures: an empty span at its ENDLIB.
-    let mut empty = cells();
-    empty.structures.clear();
-    let bytes = empty.write().expect("written");
-    let span = crate::structures_span(&bytes).expect("framed");
-    assert!(span.is_empty());
-    assert_eq!(span.end, bytes.len() - 4);
-    // A record after the last ENDSTR, before the ENDLIB, isn't a
-    // structure's: the span ends at the ENDSTR.
-    let span = crate::structures_span(CELLS).expect("framed");
-    let mut trailing = CELLS[..span.end].to_vec();
-    trailing.extend(record(0x3e, 0x00, &[]));
-    trailing.extend_from_slice(&CELLS[span.end..]);
-    assert_eq!(crate::structures_span(&trailing).expect("framed"), span);
-    // Bytes that frame no records up to an ENDLIB.
-    assert!(crate::structures_span(&CELLS[..span.start + 2]).is_err());
 }

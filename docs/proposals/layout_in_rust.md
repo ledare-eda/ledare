@@ -599,8 +599,8 @@ These depend on no other step, start at once, and run beside Part A.
    deterministically and a child's cells written back as read, for step 6's
    program, while `_records` writes what Python draws until step 17; a cell as
    GDS, on `gds/` (step 0b), done: the crate `cell_gds` writes the cells'
-   message, its relaxed strips' unions the crate `outlines`', and only the cells
-   drawn elsewhere still gdstk's, a follow-up on `gds/` that no block needs yet.
+   message, its relaxed strips' unions the crate `outlines`', and the cells
+   drawn elsewhere, read on `gds/` and written as gdstk held them, done.
 
 3. **What `finish` runs,** in `finish/` and `devices/`, a crate each, each a
    function of plain data: connectivity; pinning; the rest of fingers, dummies,
@@ -686,10 +686,10 @@ These depend on no other step, start at once, and run beside Part A.
    decisions hold for it: its records are buffa's, as protobuf writes them
    deterministically, and a child's cells are written back as read (step 2's
    `cell_records`); the cells drawn elsewhere are read and written on `gds/`, as
-   gdstk rescaled and rounded them (step 2's follow-up); and it writes the drawn
-   circuit as data, a `.binpb`, whose SPICE an action of its own writes by
-   ledare/sim's `spice_writer.subcircuits`, so that one writer of SPICE remains,
-   which 6d records here and in step 7.
+   gdstk held them (step 2's, done); and it writes the drawn circuit as data, a
+   `.binpb`, whose SPICE an action of its own writes by ledare/sim's
+   `spice_writer.subcircuits`, so that one writer of SPICE remains, which 6d
+   records here and in step 7.
 
 7. **Compare, then swap.** A target per block, tagged manual, that the build
    rule makes, draws with both programs and compares every output. Run over
