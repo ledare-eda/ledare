@@ -1261,7 +1261,10 @@ Each MR's hand-in bar, for its review's findings:
       `matching_reading`), with matching_rules.py's rules, levels and names
       copied as the crate `matching_rules`, which matching.py's Python keeps
       until the check's program is Rust, a test holding the two alike; the
-      summary wrapped as `textwrap.fill` wraps it.
+      summary wrapped as `textwrap.fill` wraps it. 16i-4, done: the hot carrier
+      verdict (the crate `hot_carriers_reading`), its marks of the report events
+      in the Python's order, which the Python makes on its own message, so that
+      what the message refuses leaves it as the Python's did.
     - **16j. The tests move,** as 15j's do.
 
     Which checks are in 15 and which in 16 is settled: 15 has those that read
