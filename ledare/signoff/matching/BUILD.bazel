@@ -4,6 +4,7 @@ load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
 load("//ledare:threads.bzl", "threads_main")
+load("//tools/buffa:defs.bzl", "buffa_rust_library")
 load("//tools/pyo3:defs.bzl", "pyo3_module")
 
 package(default_visibility = ["//ledare:users"])
@@ -14,6 +15,7 @@ py_library(
     srcs = ["matching_reading.py"],
     tags = ["judges"],
     deps = [
+        ":matching_reading_extension",
         ":matching_rules",
         "//ledare:listing",
         "//ledare/signoff:verification_py_pb2",
@@ -21,15 +23,64 @@ py_library(
 )
 
 # What a target takes of Ledare's estimates that held its groups, as the
-# test's verdict reads it, on reports made up for it.
+# test's verdict reads it, on reports made up for it, and the crate's
+# rules held to matching_rules.py's.
 py_test(
     name = "matching_reading_test",
     size = "small",
     srcs = ["matching_reading_test.py"],
     deps = [
         ":matching_reading",
+        ":matching_reading_extension",
+        ":matching_rules",
         "//ledare:listing",
         "//ledare/signoff:verification_py_pb2",
+    ],
+)
+
+# The matching test's verdict in Rust, the crate `matching_reading`
+# (matching_reading.rs), a judge's (proposals/layout_in_rust.md, step 16i).
+rust_library(
+    name = "matching_reading_rust",
+    srcs = [
+        "matching_reading.rs",
+        "matching_reading_tests.rs",
+    ],
+    crate_name = "matching_reading",
+    crate_root = "matching_reading.rs",
+    tags = ["judges"],
+    deps = [
+        ":matching_report_rust_proto",
+        ":matching_rules_rust",
+        "//ledare:listing_rust",
+        "//ledare/layout:python_format_rust",
+        "//ledare/signoff:items_rust",
+    ],
+)
+
+rust_test(
+    name = "matching_reading_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":matching_reading_rust",
+)
+
+# The crate's binding for matching_reading.py, until the tests' program is
+# Rust (proposals/layout_in_rust.md, step 16i-15, where it goes).
+pyo3_module(
+    name = "matching_reading_extension",
+    srcs = ["matching_reading_extension.rs"],
+    module = "_matching_reading",
+    tags = ["judges"],
+    visibility = ["//ledare:__pkg__"],
+    deps = [
+        ":matching_reading_rust",
+        ":matching_report_rust_proto",
+        ":matching_rules_rust",
+        "//ledare:listing_rust",
+        "@crates//:buffa",
     ],
 )
 
@@ -38,6 +89,35 @@ py_test(
 py_library(
     name = "matching_rules",
     srcs = ["matching_rules.py"],
+)
+
+# matching_rules.py in Rust, the crate `matching_rules`
+# (matching_rules.rs), which the test's verdict reads; the check's program
+# keeps the Python, so that the crate reruns no action. matching_reading_test
+# holds the two alike.
+rust_library(
+    name = "matching_rules_rust",
+    srcs = [
+        "matching_rules.rs",
+        "matching_rules_tests.rs",
+    ],
+    crate_name = "matching_rules",
+    crate_root = "matching_rules.rs",
+    tags = ["judges"],
+    deps = [
+        "//ledare:listing_rust",
+        "//ledare/layout:python_format_rust",
+        "//ledare/signoff:items_rust",
+    ],
+)
+
+rust_test(
+    name = "matching_rules_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":matching_rules_rust",
 )
 
 proto_library(
@@ -49,6 +129,14 @@ proto_library(
 py_proto_library(
     name = "matching_report_py_pb2",
     deps = [":matching_report_proto"],
+)
+
+# The report in Rust, which the test's verdict reads
+# (matching_reading.rs).
+buffa_rust_library(
+    name = "matching_report_rust_proto",
+    proto = ":matching_report_proto",
+    deps = ["//ledare/pdk:estimated_figure_rust_proto"],
 )
 
 # The matching check's same wiring, each member's wiring to the nets that

@@ -1255,7 +1255,13 @@ Each MR's hand-in bar, for its review's findings:
       surrogate crosses whatever the filesystem's encoding; each refusal raised
       by the Python, of the binding's parts, so that its chain is Python's own;
       and the Python reading a report as it did, branch by branch, the crate
-      writing the words.
+      writing the words. 16i-2, done: the high-voltage wells', the resistor
+      currents' and the diode bias's verdicts, every str that their bindings
+      take its code points. 16i-3, done: the matching verdict (the crate
+      `matching_reading`), with matching_rules.py's rules, levels and names
+      copied as the crate `matching_rules`, which matching.py's Python keeps
+      until the check's program is Rust, a test holding the two alike; the
+      summary wrapped as `textwrap.fill` wraps it.
     - **16j. The tests move,** as 15j's do.
 
     Which checks are in 15 and which in 16 is settled: 15 has those that read
