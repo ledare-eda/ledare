@@ -1,7 +1,7 @@
 //! The guard rings' metal, contacts and refusals on shapes made up for
 //! them, and the work that a side of many feeds and a column of many rows
-//! cost. guard_rings_test holds the rest, through the binding, on cells
-//! that the rows draw.
+//! cost. guard_rings_fixtures_test holds the rest, on cells that the rows
+//! draw.
 
 use super::*;
 

@@ -6,8 +6,8 @@
 //! it.
 
 use buffa::Message;
-use cell_rust_proto::ledare::Library;
-use cell_tree::Tree;
+use cell_rust_proto::ledare::{Geometry, Library};
+use cell_tree::{Nets, Tree};
 use circuit_rust_proto::ledare::Package;
 use geometry::Rect;
 use model_bins_rust_proto::ledare::ModelBins;
@@ -73,6 +73,43 @@ pub fn flat(package: &str, fixture: &str) -> Vec<Shape> {
             }
         })
         .collect()
+}
+
+/// The shapes of the fixture `fixture`'s top cell flat, as `flat` gives
+/// them, each with the path of the placement that it stands in, "" of the
+/// top's own, and its net as the top cell names it (`Nets`): a placed
+/// block's port by the net that its instance joins it to, its other nets by
+/// their path, as the cell's `Nets` named them; a shape of no net of none.
+pub fn named(package: &str, fixture: &str) -> Vec<(String, Shape)> {
+    let tree = Tree::read(bytes(package, &format!("{fixture}.cells.binpb")))
+        .unwrap_or_else(|e| panic!("{fixture}'s cells can't be read: {e:?}"));
+    let nets = Nets::new(&tree, 0, &circuit(package, fixture));
+    tree.flat(0)
+        .map(|found| {
+            let found = found.unwrap_or_else(|e| panic!("{fixture}'s shapes: {e:?}"));
+            let message = found.message(&tree);
+            let net = if message.net.is_empty() {
+                String::new()
+            } else {
+                nets.net(&found.path, &message.net)
+            };
+            let shape = Shape {
+                layer: message.layer.clone(),
+                rect: found.rect,
+                net,
+            };
+            (found.path.to_string(), shape)
+        })
+        .collect()
+}
+
+/// What the fixture `fixture`'s top cell records of itself, as the sign-off
+/// program reads it: its rings, its tap rows and its flattened subcells
+/// among its shapes.
+pub fn geometry(package: &str, fixture: &str) -> Geometry {
+    let tree = Tree::read(bytes(package, &format!("{fixture}.cells.binpb")))
+        .unwrap_or_else(|e| panic!("{fixture}'s cells can't be read: {e:?}"));
+    tree.geometry(0).clone()
 }
 
 /// The top cell's own shapes of the fixture `fixture`, as `Cell.shapes`

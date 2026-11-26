@@ -17,18 +17,16 @@
 //! The checks of the taps (step 15b) are read of the cells' message, as
 //! the sign-off program reads them (`Cells`); their Python and the
 //! bindings that it called went with step 15j, which moved their tests to
-//! Rust, on their packages' fixtures.
+//! Rust, on their packages' fixtures. So did the guard rings' (step 15d),
+//! whose refusals `Cells`' errors still word (`ring_error`).
 
 #[pyo3::pymodule]
 mod _report {
-    use std::collections::HashMap;
-
     use buffa::{DecodeOptions, Message};
     use pyo3::exceptions::{
         PyAssertionError, PyIndexError, PyKeyError, PyOverflowError, PyRecursionError, PyTypeError,
         PyValueError, PyZeroDivisionError,
     };
-    use pyo3::intern;
     use pyo3::prelude::*;
     use pyo3::types::{PyBytes, PyType};
     use report_rust_proto::ledare::SignoffFinding;
@@ -186,110 +184,18 @@ mod _report {
         (r.x0, r.y0, r.x1, r.y1)
     }
 
-    // The guard rings (guard_rings.py).
-
-    /// A shape as guard_rings.py gives it: its layer, rectangle and net,
-    /// names as Python's "surrogatepass" bytes.
-    type RingShape = (Vec<u8>, Box4, Vec<u8>);
-
-    /// A ring as guard_rings.py gives it: its net, whether its taps are a
-    /// well's, its sides' taps, top, bottom, left and right, and its rows
-    /// of contacts.
-    type RingRead = (Vec<u8>, bool, Box4, Box4, Box4, Box4, i128);
-
-    fn ring_of((net, well, top, bottom, left, right, contact_rows): RingRead) -> guard_rings::Ring {
-        guard_rings::Ring {
-            net,
-            well,
-            top: rect(top),
-            bottom: rect(bottom),
-            left: rect(left),
-            right: rect(right),
-            contact_rows,
-        }
-    }
-
-    fn tap_rows(rows: Vec<(Box4, i128)>) -> Vec<guard_rings::TapRow> {
-        rows.into_iter()
-            .map(|(tap, rail_height)| guard_rings::TapRow {
-                tap: rect(tap),
-                rail_height,
-            })
-            .collect()
-    }
-
-    /// The PDK as guard_rings.py's `_Pdk` answers the crate, `rule` and
-    /// `fit`, each rule asked once and its answer, or its error, kept; the
-    /// error that it last refused with held for the caller.
-    struct RingPdk<'py> {
-        pdk: Bound<'py, PyAny>,
-        rules: HashMap<String, Result<Vec<i128>, PyErr>>,
-        failed: Option<PyErr>,
-    }
-
-    impl<'py> RingPdk<'py> {
-        fn new(pdk: Bound<'py, PyAny>) -> Self {
-            RingPdk {
-                pdk,
-                rules: HashMap::new(),
-                failed: None,
-            }
-        }
-
-        /// The error that the Python raised where the check refuses: the
-        /// PDK's own; a rectangle's, made again by Python's `Rect`, or
-        /// grown again, which raise their own; or one past 64 bits.
-        fn error(&mut self, refused: guard_rings::Error) -> PyErr {
-            ring_error(self.pdk.py(), self.failed.take(), refused)
-        }
-    }
-
-    impl guard_rings::Pdk for RingPdk<'_> {
-        fn rule(&mut self, name: &str) -> Result<Vec<i128>, guard_rings::Error> {
-            let py = self.pdk.py();
-            let pdk = &self.pdk;
-            let got = self.rules.entry(name.to_owned()).or_insert_with(|| {
-                pdk.call_method1(intern!(py, "rule"), (name,))
-                    .and_then(|v| v.extract::<Vec<i128>>())
-            });
-            match got {
-                Ok(values) => Ok(values.clone()),
-                Err(e) => {
-                    self.failed = Some(e.clone_ref(py));
-                    Err(guard_rings::Error::Raised)
-                }
-            }
-        }
-
-        fn fit(
-            &mut self,
-            region: &geometry::Rect,
-            space: Option<i128>,
-        ) -> Result<i128, guard_rings::Error> {
-            let py = self.pdk.py();
-            match self
-                .pdk
-                .call_method1(intern!(py, "fit"), (unrect(region), space))
-                .and_then(|v| v.extract::<i128>())
-            {
-                Ok(n) => Ok(n),
-                Err(e) => {
-                    self.failed = Some(e);
-                    Err(guard_rings::Error::Raised)
-                }
-            }
-        }
-    }
-
-    fn ring_error(py: Python<'_>, failed: Option<PyErr>, refused: guard_rings::Error) -> PyErr {
+    /// A refusal of the guard rings' crate as the Python raised it, which
+    /// `Cells`' errors map though no check that the binding binds refuses so
+    /// since step 15j deleted guard_rings.py: a rule's, unknown here; a
+    /// rectangle that Python's `Rect` refused, made or grown again so that it
+    /// raises its own; one past 64 bits.
+    fn ring_error(py: Python<'_>, refused: guard_rings::Error) -> PyErr {
         use guard_rings::Error;
         let made = || -> PyResult<Bound<'_, PyAny>> {
             py.import("ledare.layout.geometry")?.getattr("Rect")
         };
         let raised = match refused {
-            Error::Raised => {
-                return failed.unwrap_or_else(|| PyValueError::new_err("the PDK refused a rule"));
-            }
+            Error::Raised => return PyValueError::new_err("the PDK refused a rule"),
             Error::Made(edges) => {
                 made().and_then(|class| class.call1((edges[0], edges[1], edges[2], edges[3])))
             }
@@ -306,113 +212,6 @@ mod _report {
             Err(e) => e,
             Ok(_) => PyValueError::new_err("a rectangle that the check refused was made"),
         }
-    }
-
-    /// The cell's shapes in a frame of rings, the cell's own or a flattened
-    /// subcell's, with its extent and its tap rows, of which guard_rings.py
-    /// asks each check of each ring in turn, as the Python checked them.
-    #[pyclass(frozen, name = "GuardRingFrame", module = "ledare.signoff._report")]
-    struct GuardRingFrame {
-        shapes: Vec<guard_rings::Shape>,
-        bound: geometry::Rect,
-        tap_rows: Vec<guard_rings::TapRow>,
-    }
-
-    #[pymethods]
-    impl GuardRingFrame {
-        /// The frame of `shapes`, the cell's, each its layer, rectangle and
-        /// net, within `bound`, with the tap rows `rows`; a subcell's taken
-        /// back by the inverse of its placement, `placed`, (x, y, rotation,
-        /// mirror).
-        #[new]
-        #[pyo3(signature = (shapes, bound, rows, placed=None))]
-        fn new(
-            py: Python<'_>,
-            shapes: Vec<RingShape>,
-            bound: Box4,
-            rows: Vec<(Box4, i128)>,
-            placed: Option<(i64, i64, i32, bool)>,
-        ) -> PyResult<Self> {
-            let shapes: Vec<guard_rings::Shape> = shapes
-                .into_iter()
-                .map(|(layer, r, net)| guard_rings::Shape {
-                    layer,
-                    rect: rect(r),
-                    net,
-                })
-                .collect();
-            let placed = placed.map(|(x, y, rotation, mirror)| geometry::Transform {
-                x,
-                y,
-                rotation,
-                mirror,
-            });
-            let shapes = guard_rings::frame(shapes, placed).map_err(|e| ring_error(py, None, e))?;
-            Ok(GuardRingFrame {
-                shapes,
-                bound: rect(bound),
-                tap_rows: tap_rows(rows),
-            })
-        }
-
-        /// Each of `ring`'s sides with the contacts that it holds and those
-        /// that fit, of `pdk`.
-        fn contacts(
-            &self,
-            ring: RingRead,
-            pdk: Bound<'_, PyAny>,
-        ) -> PyResult<Vec<(&'static str, i128, i128)>> {
-            let mut pdk = RingPdk::new(pdk);
-            guard_rings::contacts(&mut pdk, &ring_of(ring), &self.shapes).map_err(|e| pdk.error(e))
-        }
-
-        /// Whether `ring`'s m1 on its net is closed around it.
-        fn closed(&self, py: Python<'_>, ring: RingRead) -> PyResult<bool> {
-            guard_rings::closed(&ring_of(ring), &self.shapes).map_err(|e| ring_error(py, None, e))
-        }
-
-        /// Each of `ring`'s sides with room beside its metal, of `pdk`.
-        fn widths(
-            &self,
-            ring: RingRead,
-            pdk: Bound<'_, PyAny>,
-        ) -> PyResult<Vec<(&'static str, String)>> {
-            let mut pdk = RingPdk::new(pdk);
-            guard_rings::widths(
-                &mut pdk,
-                &ring_of(ring),
-                &self.shapes,
-                &self.bound,
-                &self.tap_rows,
-            )
-            .map_err(|e| pdk.error(e))
-        }
-
-        /// Each of `ring`'s sides with room beside it for another row of
-        /// contacts, of `pdk`.
-        fn rooms(
-            &self,
-            ring: RingRead,
-            pdk: Bound<'_, PyAny>,
-        ) -> PyResult<Vec<(&'static str, &'static str)>> {
-            let mut pdk = RingPdk::new(pdk);
-            guard_rings::rooms(&mut pdk, &ring_of(ring), &self.shapes, &self.bound)
-                .map_err(|e| pdk.error(e))
-        }
-    }
-
-    /// A ring side's metal, its bands along `tap`, of the ring's net's m1,
-    /// `own`, but along it `outside`; None where a stretch has none.
-    #[pyfunction]
-    fn guard_ring_metal(
-        tap: Box4,
-        horizontal: bool,
-        own: Vec<Box4>,
-        outside: Vec<(i128, i128)>,
-    ) -> Option<Vec<Box4>> {
-        let own: Vec<geometry::Rect> = own.into_iter().map(rect).collect();
-        guard_rings::metal(&rect(tap), horizontal, &own, &outside)
-            .map(|bands| bands.iter().map(unrect).collect())
     }
 
     // The source's taps (source_taps.py).
@@ -819,7 +618,7 @@ mod _report {
             Failure::Area => PyOverflowError::new_err("an area past 128 bits"),
             Failure::Key(key) => PyKeyError::new_err(key),
             Failure::Drawn(failure) => drawn_error(error, failure),
-            Failure::Rings(refused) => ring_error(py, None, refused),
+            Failure::Rings(refused) => ring_error(py, refused),
             Failure::Bias(refused) => match refused {
                 well_bias::Error::Bias(words) => raised_with(
                     py,
@@ -1114,28 +913,6 @@ mod _report {
                 .iter()
                 .map(|s| PyBytes::new(py, &s.encode_to_vec()))
                 .collect())
-        }
-
-        /// The guard rings' findings by `hazard`, exactly a `GuardRings`'
-        /// bytes (guard_rings.py's `findings`).
-        fn guard_rings<'py>(
-            &self,
-            py: Python<'py>,
-            hazard: &Bound<'py, PyAny>,
-        ) -> PyResult<Vec<Bound<'py, PyBytes>>> {
-            let hazard: signoff_rust_proto::ledare::GuardRings =
-                decoded(exact_bytes(hazard, "hazard")?, "an answer")?;
-            let found = self
-                .cells
-                .guard_rings(&hazard)
-                .map_err(|f| self.failed(py, f))?;
-            Ok(findings(py, &found))
-        }
-
-        /// How many rings of the block the guard rings hold
-        /// (guard_rings.py's `held`).
-        fn guard_rings_held(&self) -> usize {
-            self.cells.guard_rings_held()
         }
 
         /// The source's distance to its taps' findings by `hazard`, exactly

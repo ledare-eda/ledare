@@ -225,7 +225,7 @@ CHECKS = {
     # than fit, whose metal isn't closed, or beside whose side the finished
     # cell leaves room for another row of contacts, a hazard of the
     # catalogue that Ledare's check answers by the PDK's rules, which state
-    # no figure (ledare/signoff/guard_rings/guard_rings.py, GF180MCU's 14.3.4
+    # no figure (the crate ledare/signoff/guard_rings, GF180MCU's 14.3.4
     # items 4 and 5): an item is a ring and what of it falls short,
     # "pair_ring: left contacts". A cell without a ring has nothing to hold,
     # which no opt-out needs to say. A guideline, so a listed shortfall is a

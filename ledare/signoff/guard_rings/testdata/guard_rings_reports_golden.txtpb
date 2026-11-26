@@ -1,0 +1,3313 @@
+# proto-file: ledare/signoff/report_golden.proto
+# proto-message: ledare.ReportGoldens
+#
+# The part of the sign-off reports of the fixtures of
+#   //ledare/signoff/guard_rings:guard_rings_reports_golden_test
+# that its checks write, as the sign-off program wrote them. After a change
+# that is meant to change them, update this file with
+#   bazel run //ledare/signoff/guard_rings:guard_rings_reports_golden_test -- --update
+reports {
+  name: "down_gf180mcuD"
+  report {
+    cell: "guarded_2_bc2a6ed675dc"
+    pdk: "gf180mcuD"
+    findings {
+      hazard: "guard_rings"
+      item: "pring: bottom width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its bottom side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: left width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its left side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: right width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its right side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: top width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its top side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: left width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its left side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: right width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its right side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    checked: "guard_rings"
+  }
+}
+reports {
+  name: "down_sky130A"
+  report {
+    cell: "guarded_2_a55bbaf969d3"
+    pdk: "sky130A"
+    findings {
+      hazard: "guard_rings"
+      item: "pring: left width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its left side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: right width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its right side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: left width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its left side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: right width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its right side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    checked: "guard_rings"
+  }
+}
+reports {
+  name: "down_short_gf180mcuD"
+  report {
+    cell: "guarded_2_bc2a6ed675dc"
+    pdk: "gf180mcuD"
+    findings {
+      hazard: "guard_rings"
+      item: "pring: top contacts"
+      value: 6.0
+      limit: 7.0
+      ratio: 1.1666666666666667
+      unit: "contacts"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "its top side holds 6 contacts where 7 fit; 14.3.4 item 4 asks for as many as fit"
+      at_least: true
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: bottom contacts"
+      value: 6.0
+      limit: 7.0
+      ratio: 1.1666666666666667
+      unit: "contacts"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "its bottom side holds 6 contacts where 7 fit; 14.3.4 item 4 asks for as many as fit"
+      at_least: true
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: left contacts"
+      value: 2.0
+      limit: 3.0
+      ratio: 1.5
+      unit: "contacts"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "its left side holds 2 contacts where 3 fit; 14.3.4 item 4 asks for as many as fit"
+      at_least: true
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: right contacts"
+      value: 2.0
+      limit: 3.0
+      ratio: 1.5
+      unit: "contacts"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "its right side holds 2 contacts where 3 fit; 14.3.4 item 4 asks for as many as fit"
+      at_least: true
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: bottom width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its bottom side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: left width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its left side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: right width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its right side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: top contacts"
+      value: 6.0
+      limit: 7.0
+      ratio: 1.1666666666666667
+      unit: "contacts"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "its top side holds 6 contacts where 7 fit; 14.3.4 item 4 asks for as many as fit"
+      at_least: true
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: bottom contacts"
+      value: 6.0
+      limit: 7.0
+      ratio: 1.1666666666666667
+      unit: "contacts"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "its bottom side holds 6 contacts where 7 fit; 14.3.4 item 4 asks for as many as fit"
+      at_least: true
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: left contacts"
+      value: 2.0
+      limit: 3.0
+      ratio: 1.5
+      unit: "contacts"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "its left side holds 2 contacts where 3 fit; 14.3.4 item 4 asks for as many as fit"
+      at_least: true
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: right contacts"
+      value: 2.0
+      limit: 3.0
+      ratio: 1.5
+      unit: "contacts"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "its right side holds 2 contacts where 3 fit; 14.3.4 item 4 asks for as many as fit"
+      at_least: true
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: top width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its top side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: left width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its left side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: right width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its right side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    checked: "guard_rings"
+  }
+}
+reports {
+  name: "down_short_sky130A"
+  report {
+    cell: "guarded_2_a55bbaf969d3"
+    pdk: "sky130A"
+    findings {
+      hazard: "guard_rings"
+      item: "pring: top contacts"
+      value: 4.0
+      limit: 5.0
+      ratio: 1.25
+      unit: "contacts"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "its top side holds 4 contacts where 5 fit; 14.3.4 item 4 asks for as many as fit"
+      at_least: true
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: bottom contacts"
+      value: 4.0
+      limit: 5.0
+      ratio: 1.25
+      unit: "contacts"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "its bottom side holds 4 contacts where 5 fit; 14.3.4 item 4 asks for as many as fit"
+      at_least: true
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: left contacts"
+      value: 5.0
+      limit: 6.0
+      ratio: 1.2
+      unit: "contacts"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "its left side holds 5 contacts where 6 fit; 14.3.4 item 4 asks for as many as fit"
+      at_least: true
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: right contacts"
+      value: 5.0
+      limit: 6.0
+      ratio: 1.2
+      unit: "contacts"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "its right side holds 5 contacts where 6 fit; 14.3.4 item 4 asks for as many as fit"
+      at_least: true
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: left width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its left side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: right width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its right side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: top contacts"
+      value: 4.0
+      limit: 5.0
+      ratio: 1.25
+      unit: "contacts"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "its top side holds 4 contacts where 5 fit; 14.3.4 item 4 asks for as many as fit"
+      at_least: true
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: bottom contacts"
+      value: 4.0
+      limit: 5.0
+      ratio: 1.25
+      unit: "contacts"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "its bottom side holds 4 contacts where 5 fit; 14.3.4 item 4 asks for as many as fit"
+      at_least: true
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: left contacts"
+      value: 5.0
+      limit: 6.0
+      ratio: 1.2
+      unit: "contacts"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "its left side holds 5 contacts where 6 fit; 14.3.4 item 4 asks for as many as fit"
+      at_least: true
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: right contacts"
+      value: 5.0
+      limit: 6.0
+      ratio: 1.2
+      unit: "contacts"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "its right side holds 5 contacts where 6 fit; 14.3.4 item 4 asks for as many as fit"
+      at_least: true
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: left width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its left side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: right width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its right side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    checked: "guard_rings"
+  }
+}
+reports {
+  name: "down_taken_gf180mcuD"
+  report {
+    cell: "guarded_2_bc2a6ed675dc"
+    pdk: "gf180mcuD"
+    checked: "guard_rings"
+  }
+}
+reports {
+  name: "down_taken_sky130A"
+  report {
+    cell: "guarded_2_a55bbaf969d3"
+    pdk: "sky130A"
+    checked: "guard_rings"
+  }
+}
+reports {
+  name: "feed_gf180mcuD"
+  report {
+    cell: "guarded_2_bc2a6ed675dc"
+    pdk: "gf180mcuD"
+    findings {
+      hazard: "guard_rings"
+      item: "pring: top width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its top side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: left width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its left side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: right width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its right side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: top width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its top side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: bottom width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its bottom side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: left width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its left side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: right width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its right side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: top room"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its top side for another row of contacts; 14.3.4 item 5 asks for a ring widened where the layout leaves room"
+    }
+    checked: "guard_rings"
+  }
+}
+reports {
+  name: "feed_sky130A"
+  report {
+    cell: "guarded_2_a55bbaf969d3"
+    pdk: "sky130A"
+    findings {
+      hazard: "guard_rings"
+      item: "pring: left width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its left side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: right width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its right side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: top width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its top side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: left width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its left side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: right width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its right side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: top room"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its top side for another row of contacts; 14.3.4 item 5 asks for a ring widened where the layout leaves room"
+    }
+    checked: "guard_rings"
+  }
+}
+reports {
+  name: "flat180_gf180mcuD"
+  report {
+    cell: "guarded_2_bc2a6ed675dc"
+    pdk: "gf180mcuD"
+    findings {
+      hazard: "guard_rings"
+      item: "first/pring: top width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its top side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "first/pring: left width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its left side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "first/pring: right width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its right side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "first/nring: bottom width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its bottom side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "first/nring: left width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its left side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "first/nring: right width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its right side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    checked: "guard_rings"
+  }
+}
+reports {
+  name: "flat180_sky130A"
+  report {
+    cell: "guarded_2_a55bbaf969d3"
+    pdk: "sky130A"
+    findings {
+      hazard: "guard_rings"
+      item: "first/pring: left width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its left side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "first/pring: right width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its right side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "first/nring: left width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its left side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "first/nring: right width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its right side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    checked: "guard_rings"
+  }
+}
+reports {
+  name: "flat180_short_gf180mcuD"
+  report {
+    cell: "guarded_2_bc2a6ed675dc"
+    pdk: "gf180mcuD"
+    findings {
+      hazard: "guard_rings"
+      item: "first/pring: top width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its top side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "first/pring: left width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its left side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "first/pring: right width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its right side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "first/nring: left contacts"
+      value: 2.0
+      limit: 3.0
+      ratio: 1.5
+      unit: "contacts"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "its left side holds 2 contacts where 3 fit; 14.3.4 item 4 asks for as many as fit"
+      at_least: true
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "first/nring: bottom width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its bottom side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "first/nring: left width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its left side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "first/nring: right width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its right side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    checked: "guard_rings"
+  }
+}
+reports {
+  name: "flat180_short_sky130A"
+  report {
+    cell: "guarded_2_a55bbaf969d3"
+    pdk: "sky130A"
+    findings {
+      hazard: "guard_rings"
+      item: "first/pring: left width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its left side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "first/pring: right width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its right side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "first/nring: left contacts"
+      value: 5.0
+      limit: 6.0
+      ratio: 1.2
+      unit: "contacts"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "its left side holds 5 contacts where 6 fit; 14.3.4 item 4 asks for as many as fit"
+      at_least: true
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "first/nring: left width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its left side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "first/nring: right width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its right side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    checked: "guard_rings"
+  }
+}
+reports {
+  name: "flatmirror_gf180mcuD"
+  report {
+    cell: "guarded_2_bc2a6ed675dc"
+    pdk: "gf180mcuD"
+    findings {
+      hazard: "guard_rings"
+      item: "first/pring: top width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its top side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "first/pring: left width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its left side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "first/pring: right width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its right side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "first/nring: bottom width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its bottom side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "first/nring: left width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its left side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "first/nring: right width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its right side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    checked: "guard_rings"
+  }
+}
+reports {
+  name: "flatmirror_sky130A"
+  report {
+    cell: "guarded_2_a55bbaf969d3"
+    pdk: "sky130A"
+    findings {
+      hazard: "guard_rings"
+      item: "first/pring: left width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its left side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "first/pring: right width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its right side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "first/nring: left width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its left side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "first/nring: right width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its right side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    checked: "guard_rings"
+  }
+}
+reports {
+  name: "flatmirror_short_gf180mcuD"
+  report {
+    cell: "guarded_2_bc2a6ed675dc"
+    pdk: "gf180mcuD"
+    findings {
+      hazard: "guard_rings"
+      item: "first/pring: top width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its top side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "first/pring: left width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its left side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "first/pring: right width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its right side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "first/nring: left contacts"
+      value: 2.0
+      limit: 3.0
+      ratio: 1.5
+      unit: "contacts"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "its left side holds 2 contacts where 3 fit; 14.3.4 item 4 asks for as many as fit"
+      at_least: true
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "first/nring: bottom width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its bottom side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "first/nring: left width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its left side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "first/nring: right width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its right side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    checked: "guard_rings"
+  }
+}
+reports {
+  name: "flatmirror_short_sky130A"
+  report {
+    cell: "guarded_2_a55bbaf969d3"
+    pdk: "sky130A"
+    findings {
+      hazard: "guard_rings"
+      item: "first/pring: left width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its left side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "first/pring: right width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its right side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "first/nring: left contacts"
+      value: 5.0
+      limit: 6.0
+      ratio: 1.2
+      unit: "contacts"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "its left side holds 5 contacts where 6 fit; 14.3.4 item 4 asks for as many as fit"
+      at_least: true
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "first/nring: left width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its left side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "first/nring: right width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its right side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    checked: "guard_rings"
+  }
+}
+reports {
+  name: "jogged_gf180mcuD"
+  report {
+    cell: "guarded_2_bc2a6ed675dc"
+    pdk: "gf180mcuD"
+    findings {
+      hazard: "guard_rings"
+      item: "pring: top width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its top side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: bottom width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its bottom side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: left width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its left side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: right width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its right side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: top width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its top side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: bottom width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its bottom side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: left width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its left side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: right width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its right side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    checked: "guard_rings"
+  }
+}
+reports {
+  name: "jogged_sky130A"
+  report {
+    cell: "guarded_2_a55bbaf969d3"
+    pdk: "sky130A"
+    findings {
+      hazard: "guard_rings"
+      item: "pring: top width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its top side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: bottom width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its bottom side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: left width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its left side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: right width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its right side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: top width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its top side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: bottom width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its bottom side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: left width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its left side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: right width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its right side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    checked: "guard_rings"
+  }
+}
+reports {
+  name: "jogged_gone_gf180mcuD"
+  report {
+    cell: "guarded_2_bc2a6ed675dc"
+    pdk: "gf180mcuD"
+    findings {
+      hazard: "guard_rings"
+      item: "pring: top width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its top side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: bottom width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its bottom side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: left width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its left side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: right width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its right side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: metal"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "its m1 on vss isn\'t closed around its rows; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: top width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "its top side\'s m1 doesn\'t run over its tap along its whole span, so its width can\'t be held; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: bottom width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its bottom side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: left width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its left side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: right width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its right side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    checked: "guard_rings"
+  }
+}
+reports {
+  name: "jogged_gone_sky130A"
+  report {
+    cell: "guarded_2_a55bbaf969d3"
+    pdk: "sky130A"
+    findings {
+      hazard: "guard_rings"
+      item: "pring: top width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its top side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: bottom width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its bottom side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: left width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its left side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: right width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its right side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: metal"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "its m1 on vss isn\'t closed around its rows; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: top width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "its top side\'s m1 doesn\'t run over its tap along its whole span, so its width can\'t be held; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: bottom width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its bottom side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: left width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its left side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: right width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its right side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    checked: "guard_rings"
+  }
+}
+reports {
+  name: "long_gf180mcuD"
+  report {
+    cell: "guarded_16_6881bbe73395"
+    pdk: "gf180mcuD"
+    findings {
+      hazard: "guard_rings"
+      item: "pring: top width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its top side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: bottom width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its bottom side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: left width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its left side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: right width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its right side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: top width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its top side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: bottom width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its bottom side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: left width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond its left side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: right width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its right side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    checked: "guard_rings"
+  }
+}
+reports {
+  name: "long_sky130A"
+  report {
+    cell: "guarded_16_f58a49ce3b7e"
+    pdk: "sky130A"
+    findings {
+      hazard: "guard_rings"
+      item: "pring: top width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its top side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: bottom width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its bottom side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: left width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its left side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: right width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its right side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: top width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its top side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: bottom width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its bottom side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: left width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond its left side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: right width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its right side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    checked: "guard_rings"
+  }
+}
+reports {
+  name: "rows2_gf180mcuD"
+  report {
+    cell: "guarded_2_bc2a6ed675dc"
+    pdk: "gf180mcuD"
+    findings {
+      hazard: "guard_rings"
+      item: "pring: top width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its top side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: bottom width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its bottom side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: left width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its left side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: right width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its right side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: top width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its top side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: bottom width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its bottom side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: left width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its left side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: right width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its right side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    checked: "guard_rings"
+  }
+}
+reports {
+  name: "rows2_sky130A"
+  report {
+    cell: "guarded_2_a55bbaf969d3"
+    pdk: "sky130A"
+    findings {
+      hazard: "guard_rings"
+      item: "pring: top width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its top side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: bottom width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its bottom side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: left width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its left side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: right width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its right side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: top width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its top side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: bottom width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its bottom side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: left width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its left side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: right width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its right side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    checked: "guard_rings"
+  }
+}
+reports {
+  name: "rows2_short_gf180mcuD"
+  report {
+    cell: "guarded_2_bc2a6ed675dc"
+    pdk: "gf180mcuD"
+    findings {
+      hazard: "guard_rings"
+      item: "pring: top contacts"
+      value: 17.0
+      limit: 18.0
+      ratio: 1.0588235294117647
+      unit: "contacts"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "its top side holds 17 contacts where 18 fit; 14.3.4 item 4 asks for as many as fit"
+      at_least: true
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: bottom contacts"
+      value: 17.0
+      limit: 18.0
+      ratio: 1.0588235294117647
+      unit: "contacts"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "its bottom side holds 17 contacts where 18 fit; 14.3.4 item 4 asks for as many as fit"
+      at_least: true
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: left contacts"
+      value: 7.0
+      limit: 8.0
+      ratio: 1.1428571428571428
+      unit: "contacts"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "its left side holds 7 contacts where 8 fit; 14.3.4 item 4 asks for as many as fit"
+      at_least: true
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: right contacts"
+      value: 7.0
+      limit: 8.0
+      ratio: 1.1428571428571428
+      unit: "contacts"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "its right side holds 7 contacts where 8 fit; 14.3.4 item 4 asks for as many as fit"
+      at_least: true
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: top width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its top side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: bottom width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its bottom side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: left width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its left side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: right width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its right side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: top contacts"
+      value: 17.0
+      limit: 18.0
+      ratio: 1.0588235294117647
+      unit: "contacts"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "its top side holds 17 contacts where 18 fit; 14.3.4 item 4 asks for as many as fit"
+      at_least: true
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: bottom contacts"
+      value: 17.0
+      limit: 18.0
+      ratio: 1.0588235294117647
+      unit: "contacts"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "its bottom side holds 17 contacts where 18 fit; 14.3.4 item 4 asks for as many as fit"
+      at_least: true
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: left contacts"
+      value: 7.0
+      limit: 8.0
+      ratio: 1.1428571428571428
+      unit: "contacts"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "its left side holds 7 contacts where 8 fit; 14.3.4 item 4 asks for as many as fit"
+      at_least: true
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: right contacts"
+      value: 7.0
+      limit: 8.0
+      ratio: 1.1428571428571428
+      unit: "contacts"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "its right side holds 7 contacts where 8 fit; 14.3.4 item 4 asks for as many as fit"
+      at_least: true
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: top width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its top side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: bottom width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its bottom side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: left width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its left side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: right width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its right side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    checked: "guard_rings"
+  }
+}
+reports {
+  name: "rows2_short_sky130A"
+  report {
+    cell: "guarded_2_a55bbaf969d3"
+    pdk: "sky130A"
+    findings {
+      hazard: "guard_rings"
+      item: "pring: top contacts"
+      value: 13.0
+      limit: 14.0
+      ratio: 1.0769230769230769
+      unit: "contacts"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "its top side holds 13 contacts where 14 fit; 14.3.4 item 4 asks for as many as fit"
+      at_least: true
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: bottom contacts"
+      value: 13.0
+      limit: 14.0
+      ratio: 1.0769230769230769
+      unit: "contacts"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "its bottom side holds 13 contacts where 14 fit; 14.3.4 item 4 asks for as many as fit"
+      at_least: true
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: left contacts"
+      value: 11.0
+      limit: 12.0
+      ratio: 1.0909090909090908
+      unit: "contacts"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "its left side holds 11 contacts where 12 fit; 14.3.4 item 4 asks for as many as fit"
+      at_least: true
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: right contacts"
+      value: 11.0
+      limit: 12.0
+      ratio: 1.0909090909090908
+      unit: "contacts"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "its right side holds 11 contacts where 12 fit; 14.3.4 item 4 asks for as many as fit"
+      at_least: true
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: top width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its top side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: bottom width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its bottom side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: left width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its left side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: right width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its right side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: top contacts"
+      value: 13.0
+      limit: 14.0
+      ratio: 1.0769230769230769
+      unit: "contacts"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "its top side holds 13 contacts where 14 fit; 14.3.4 item 4 asks for as many as fit"
+      at_least: true
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: bottom contacts"
+      value: 13.0
+      limit: 14.0
+      ratio: 1.0769230769230769
+      unit: "contacts"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "its bottom side holds 13 contacts where 14 fit; 14.3.4 item 4 asks for as many as fit"
+      at_least: true
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: left contacts"
+      value: 11.0
+      limit: 12.0
+      ratio: 1.0909090909090908
+      unit: "contacts"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "its left side holds 11 contacts where 12 fit; 14.3.4 item 4 asks for as many as fit"
+      at_least: true
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: right contacts"
+      value: 11.0
+      limit: 12.0
+      ratio: 1.0909090909090908
+      unit: "contacts"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "its right side holds 11 contacts where 12 fit; 14.3.4 item 4 asks for as many as fit"
+      at_least: true
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: top width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its top side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: bottom width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its bottom side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: left width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its left side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: right width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its right side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    checked: "guard_rings"
+  }
+}
+reports {
+  name: "rows2_taken_gf180mcuD"
+  report {
+    cell: "guarded_2_bc2a6ed675dc"
+    pdk: "gf180mcuD"
+    checked: "guard_rings"
+  }
+}
+reports {
+  name: "rows2_taken_sky130A"
+  report {
+    cell: "guarded_2_a55bbaf969d3"
+    pdk: "sky130A"
+    checked: "guard_rings"
+  }
+}
+reports {
+  name: "rows4_gf180mcuD"
+  report {
+    cell: "guarded_2_bc2a6ed675dc"
+    pdk: "gf180mcuD"
+    findings {
+      hazard: "guard_rings"
+      item: "pring: top width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its top side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: bottom width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its bottom side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: left width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its left side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: right width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its right side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: top width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its top side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: bottom width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its bottom side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: left width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its left side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: right width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its right side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    checked: "guard_rings"
+  }
+}
+reports {
+  name: "rows4_sky130A"
+  report {
+    cell: "guarded_2_a55bbaf969d3"
+    pdk: "sky130A"
+    findings {
+      hazard: "guard_rings"
+      item: "pring: top width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its top side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: bottom width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its bottom side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: left width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its left side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: right width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its right side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: top width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its top side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: bottom width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its bottom side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: left width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its left side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: right width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its right side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    checked: "guard_rings"
+  }
+}
+reports {
+  name: "rows4_16_gf180mcuD"
+  report {
+    cell: "guarded_16_6881bbe73395"
+    pdk: "gf180mcuD"
+    findings {
+      hazard: "guard_rings"
+      item: "pring: top width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its top side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: bottom width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its bottom side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: left width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its left side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: right width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its right side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: top width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its top side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: bottom width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its bottom side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: left width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its left side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: right width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its right side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    checked: "guard_rings"
+  }
+}
+reports {
+  name: "rows4_16_sky130A"
+  report {
+    cell: "guarded_16_f58a49ce3b7e"
+    pdk: "sky130A"
+    findings {
+      hazard: "guard_rings"
+      item: "pring: top width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its top side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: bottom width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its bottom side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: left width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its left side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: right width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its right side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: top width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its top side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: bottom width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its bottom side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: left width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its left side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: right width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its right side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    checked: "guard_rings"
+  }
+}
+reports {
+  name: "rows4_short_gf180mcuD"
+  report {
+    cell: "guarded_2_bc2a6ed675dc"
+    pdk: "gf180mcuD"
+    findings {
+      hazard: "guard_rings"
+      item: "pring: top contacts"
+      value: 51.0
+      limit: 52.0
+      ratio: 1.0196078431372548
+      unit: "contacts"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "its top side holds 51 contacts where 52 fit; 14.3.4 item 4 asks for as many as fit"
+      at_least: true
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: bottom contacts"
+      value: 51.0
+      limit: 52.0
+      ratio: 1.0196078431372548
+      unit: "contacts"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "its bottom side holds 51 contacts where 52 fit; 14.3.4 item 4 asks for as many as fit"
+      at_least: true
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: left contacts"
+      value: 11.0
+      limit: 12.0
+      ratio: 1.0909090909090908
+      unit: "contacts"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "its left side holds 11 contacts where 12 fit; 14.3.4 item 4 asks for as many as fit"
+      at_least: true
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: right contacts"
+      value: 11.0
+      limit: 12.0
+      ratio: 1.0909090909090908
+      unit: "contacts"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "its right side holds 11 contacts where 12 fit; 14.3.4 item 4 asks for as many as fit"
+      at_least: true
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: top width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its top side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: bottom width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its bottom side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: left width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its left side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: right width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its right side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: top contacts"
+      value: 51.0
+      limit: 52.0
+      ratio: 1.0196078431372548
+      unit: "contacts"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "its top side holds 51 contacts where 52 fit; 14.3.4 item 4 asks for as many as fit"
+      at_least: true
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: bottom contacts"
+      value: 51.0
+      limit: 52.0
+      ratio: 1.0196078431372548
+      unit: "contacts"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "its bottom side holds 51 contacts where 52 fit; 14.3.4 item 4 asks for as many as fit"
+      at_least: true
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: left contacts"
+      value: 11.0
+      limit: 12.0
+      ratio: 1.0909090909090908
+      unit: "contacts"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "its left side holds 11 contacts where 12 fit; 14.3.4 item 4 asks for as many as fit"
+      at_least: true
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: right contacts"
+      value: 11.0
+      limit: 12.0
+      ratio: 1.0909090909090908
+      unit: "contacts"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "its right side holds 11 contacts where 12 fit; 14.3.4 item 4 asks for as many as fit"
+      at_least: true
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: top width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its top side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: bottom width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its bottom side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: left width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its left side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: right width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its right side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    checked: "guard_rings"
+  }
+}
+reports {
+  name: "rows4_short_sky130A"
+  report {
+    cell: "guarded_2_a55bbaf969d3"
+    pdk: "sky130A"
+    findings {
+      hazard: "guard_rings"
+      item: "pring: top contacts"
+      value: 43.0
+      limit: 44.0
+      ratio: 1.0232558139534884
+      unit: "contacts"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "its top side holds 43 contacts where 44 fit; 14.3.4 item 4 asks for as many as fit"
+      at_least: true
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: bottom contacts"
+      value: 43.0
+      limit: 44.0
+      ratio: 1.0232558139534884
+      unit: "contacts"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "its bottom side holds 43 contacts where 44 fit; 14.3.4 item 4 asks for as many as fit"
+      at_least: true
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: left contacts"
+      value: 23.0
+      limit: 24.0
+      ratio: 1.0434782608695652
+      unit: "contacts"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "its left side holds 23 contacts where 24 fit; 14.3.4 item 4 asks for as many as fit"
+      at_least: true
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: right contacts"
+      value: 23.0
+      limit: 24.0
+      ratio: 1.0434782608695652
+      unit: "contacts"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "its right side holds 23 contacts where 24 fit; 14.3.4 item 4 asks for as many as fit"
+      at_least: true
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: top width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its top side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: bottom width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its bottom side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: left width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its left side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: right width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its right side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: top contacts"
+      value: 43.0
+      limit: 44.0
+      ratio: 1.0232558139534884
+      unit: "contacts"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "its top side holds 43 contacts where 44 fit; 14.3.4 item 4 asks for as many as fit"
+      at_least: true
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: bottom contacts"
+      value: 43.0
+      limit: 44.0
+      ratio: 1.0232558139534884
+      unit: "contacts"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "its bottom side holds 43 contacts where 44 fit; 14.3.4 item 4 asks for as many as fit"
+      at_least: true
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: left contacts"
+      value: 23.0
+      limit: 24.0
+      ratio: 1.0434782608695652
+      unit: "contacts"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "its left side holds 23 contacts where 24 fit; 14.3.4 item 4 asks for as many as fit"
+      at_least: true
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: right contacts"
+      value: 23.0
+      limit: 24.0
+      ratio: 1.0434782608695652
+      unit: "contacts"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "its right side holds 23 contacts where 24 fit; 14.3.4 item 4 asks for as many as fit"
+      at_least: true
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: top width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its top side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: bottom width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its bottom side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: left width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its left side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: right width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its right side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    checked: "guard_rings"
+  }
+}
+reports {
+  name: "rows4_taken_gf180mcuD"
+  report {
+    cell: "guarded_2_bc2a6ed675dc"
+    pdk: "gf180mcuD"
+    checked: "guard_rings"
+  }
+}
+reports {
+  name: "rows4_taken_sky130A"
+  report {
+    cell: "guarded_2_a55bbaf969d3"
+    pdk: "sky130A"
+    checked: "guard_rings"
+  }
+}
+reports {
+  name: "up_gf180mcuD"
+  report {
+    cell: "guarded_2_bc2a6ed675dc"
+    pdk: "gf180mcuD"
+    findings {
+      hazard: "guard_rings"
+      item: "pring: top width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its top side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: left width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its left side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: right width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its right side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: bottom width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its bottom side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: left width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its left side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: right width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its right side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    checked: "guard_rings"
+  }
+}
+reports {
+  name: "up_sky130A"
+  report {
+    cell: "guarded_2_a55bbaf969d3"
+    pdk: "sky130A"
+    findings {
+      hazard: "guard_rings"
+      item: "pring: left width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its left side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: right width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its right side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: left width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its left side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: right width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its right side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    checked: "guard_rings"
+  }
+}
+reports {
+  name: "up_short_gf180mcuD"
+  report {
+    cell: "guarded_2_bc2a6ed675dc"
+    pdk: "gf180mcuD"
+    findings {
+      hazard: "guard_rings"
+      item: "pring: top contacts"
+      value: 6.0
+      limit: 7.0
+      ratio: 1.1666666666666667
+      unit: "contacts"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "its top side holds 6 contacts where 7 fit; 14.3.4 item 4 asks for as many as fit"
+      at_least: true
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: bottom contacts"
+      value: 6.0
+      limit: 7.0
+      ratio: 1.1666666666666667
+      unit: "contacts"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "its bottom side holds 6 contacts where 7 fit; 14.3.4 item 4 asks for as many as fit"
+      at_least: true
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: left contacts"
+      value: 2.0
+      limit: 3.0
+      ratio: 1.5
+      unit: "contacts"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "its left side holds 2 contacts where 3 fit; 14.3.4 item 4 asks for as many as fit"
+      at_least: true
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: right contacts"
+      value: 2.0
+      limit: 3.0
+      ratio: 1.5
+      unit: "contacts"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "its right side holds 2 contacts where 3 fit; 14.3.4 item 4 asks for as many as fit"
+      at_least: true
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: top width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its top side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: left width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its left side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: right width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its right side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: top contacts"
+      value: 6.0
+      limit: 7.0
+      ratio: 1.1666666666666667
+      unit: "contacts"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "its top side holds 6 contacts where 7 fit; 14.3.4 item 4 asks for as many as fit"
+      at_least: true
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: bottom contacts"
+      value: 6.0
+      limit: 7.0
+      ratio: 1.1666666666666667
+      unit: "contacts"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "its bottom side holds 6 contacts where 7 fit; 14.3.4 item 4 asks for as many as fit"
+      at_least: true
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: left contacts"
+      value: 2.0
+      limit: 3.0
+      ratio: 1.5
+      unit: "contacts"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "its left side holds 2 contacts where 3 fit; 14.3.4 item 4 asks for as many as fit"
+      at_least: true
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: right contacts"
+      value: 2.0
+      limit: 3.0
+      ratio: 1.5
+      unit: "contacts"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "its right side holds 2 contacts where 3 fit; 14.3.4 item 4 asks for as many as fit"
+      at_least: true
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: bottom width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its bottom side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: left width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its left side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: right width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its right side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    checked: "guard_rings"
+  }
+}
+reports {
+  name: "up_short_sky130A"
+  report {
+    cell: "guarded_2_a55bbaf969d3"
+    pdk: "sky130A"
+    findings {
+      hazard: "guard_rings"
+      item: "pring: top contacts"
+      value: 4.0
+      limit: 5.0
+      ratio: 1.25
+      unit: "contacts"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "its top side holds 4 contacts where 5 fit; 14.3.4 item 4 asks for as many as fit"
+      at_least: true
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: bottom contacts"
+      value: 4.0
+      limit: 5.0
+      ratio: 1.25
+      unit: "contacts"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "its bottom side holds 4 contacts where 5 fit; 14.3.4 item 4 asks for as many as fit"
+      at_least: true
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: left contacts"
+      value: 5.0
+      limit: 6.0
+      ratio: 1.2
+      unit: "contacts"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "its left side holds 5 contacts where 6 fit; 14.3.4 item 4 asks for as many as fit"
+      at_least: true
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: right contacts"
+      value: 5.0
+      limit: 6.0
+      ratio: 1.2
+      unit: "contacts"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "its right side holds 5 contacts where 6 fit; 14.3.4 item 4 asks for as many as fit"
+      at_least: true
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: left width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its left side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: right width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its right side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: top contacts"
+      value: 4.0
+      limit: 5.0
+      ratio: 1.25
+      unit: "contacts"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "its top side holds 4 contacts where 5 fit; 14.3.4 item 4 asks for as many as fit"
+      at_least: true
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: bottom contacts"
+      value: 4.0
+      limit: 5.0
+      ratio: 1.25
+      unit: "contacts"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "its bottom side holds 4 contacts where 5 fit; 14.3.4 item 4 asks for as many as fit"
+      at_least: true
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: left contacts"
+      value: 5.0
+      limit: 6.0
+      ratio: 1.2
+      unit: "contacts"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "its left side holds 5 contacts where 6 fit; 14.3.4 item 4 asks for as many as fit"
+      at_least: true
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: right contacts"
+      value: 5.0
+      limit: 6.0
+      ratio: 1.2
+      unit: "contacts"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "its right side holds 5 contacts where 6 fit; 14.3.4 item 4 asks for as many as fit"
+      at_least: true
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: left width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its left side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: right width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its right side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    checked: "guard_rings"
+  }
+}
+reports {
+  name: "up_taken_gf180mcuD"
+  report {
+    cell: "guarded_2_bc2a6ed675dc"
+    pdk: "gf180mcuD"
+    checked: "guard_rings"
+  }
+}
+reports {
+  name: "up_taken_sky130A"
+  report {
+    cell: "guarded_2_a55bbaf969d3"
+    pdk: "sky130A"
+    checked: "guard_rings"
+  }
+}
+reports {
+  name: "widening_gf180mcuD"
+  report {
+    cell: "guarded_16_6881bbe73395"
+    pdk: "gf180mcuD"
+    findings {
+      hazard: "guard_rings"
+      item: "pring: top width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its top side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: bottom width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its bottom side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: left width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its left side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: right width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its right side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: top width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its top side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: bottom width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its bottom side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: left width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond its left side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: right width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond its right side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    checked: "guard_rings"
+  }
+}
+reports {
+  name: "widening_sky130A"
+  report {
+    cell: "guarded_16_f58a49ce3b7e"
+    pdk: "sky130A"
+    findings {
+      hazard: "guard_rings"
+      item: "pring: top width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its top side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: bottom width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its bottom side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: left width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its left side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: right width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its right side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: top width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its top side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: bottom width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its bottom side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: left width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond its left side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: right width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond its right side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    checked: "guard_rings"
+  }
+}
+reports {
+  name: "without_contact_gf180mcuD"
+  report {
+    cell: "guarded_2_bc2a6ed675dc"
+    pdk: "gf180mcuD"
+    findings {
+      hazard: "guard_rings"
+      item: "pring: top width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its top side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: left width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its left side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: right width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its right side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: left contacts"
+      value: 2.0
+      limit: 3.0
+      ratio: 1.5
+      unit: "contacts"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "its left side holds 2 contacts where 3 fit; 14.3.4 item 4 asks for as many as fit"
+      at_least: true
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: bottom width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its bottom side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: left width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its left side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: right width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its right side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    checked: "guard_rings"
+  }
+}
+reports {
+  name: "without_contact_sky130A"
+  report {
+    cell: "guarded_2_a55bbaf969d3"
+    pdk: "sky130A"
+    findings {
+      hazard: "guard_rings"
+      item: "pring: left width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its left side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: right width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its right side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: left contacts"
+      value: 5.0
+      limit: 6.0
+      ratio: 1.2
+      unit: "contacts"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "its left side holds 5 contacts where 6 fit; 14.3.4 item 4 asks for as many as fit"
+      at_least: true
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: left width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its left side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: right width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its right side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    checked: "guard_rings"
+  }
+}
+reports {
+  name: "without_m1_gf180mcuD"
+  report {
+    cell: "guarded_2_bc2a6ed675dc"
+    pdk: "gf180mcuD"
+    findings {
+      hazard: "guard_rings"
+      item: "pring: top width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its top side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: left width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its left side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: right width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its right side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: metal"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "its m1 on vss isn\'t closed around its rows; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: bottom width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its bottom side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: left width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its left side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: right width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "its right side\'s m1 doesn\'t run over its tap along its whole span, so its width can\'t be held; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    checked: "guard_rings"
+  }
+}
+reports {
+  name: "without_m1_sky130A"
+  report {
+    cell: "guarded_2_a55bbaf969d3"
+    pdk: "sky130A"
+    findings {
+      hazard: "guard_rings"
+      item: "pring: left width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its left side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: right width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its right side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: metal"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "its m1 on vss isn\'t closed around its rows; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: left width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its left side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: right width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "its right side\'s m1 doesn\'t run over its tap along its whole span, so its width can\'t be held; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    checked: "guard_rings"
+  }
+}
+reports {
+  name: "gap_gf180mcuD"
+  report {
+    cell: "guarded_2_bc2a6ed675dc"
+    pdk: "gf180mcuD"
+    findings {
+      hazard: "guard_rings"
+      item: "pring: top width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its top side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: left width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its left side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: right width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its right side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: top width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its top side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: bottom width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its bottom side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: left width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its left side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: right width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its right side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: top room"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its top side for another row of contacts; 14.3.4 item 5 asks for a ring widened where the layout leaves room"
+    }
+    checked: "guard_rings"
+  }
+}
+reports {
+  name: "gap_sky130A"
+  report {
+    cell: "guarded_2_a55bbaf969d3"
+    pdk: "sky130A"
+    unchecked {
+      hazard: "guard_rings"
+      reason: "SkyWater publishes no guideline on a guard ring\'s contacts or width: its rules name guard rings only for its BJTs, and its latch-up rules beyond the tap distance are under NDA (known_issues, \"Latchup and soft design rules\")"
+    }
+  }
+}
+reports {
+  name: "room_sky130A"
+  report {
+    cell: "guarded_2_a55bbaf969d3"
+    pdk: "sky130A"
+    findings {
+      hazard: "guard_rings"
+      item: "pring: left width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its left side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: right width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its right side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: top width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its top side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: left width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its left side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: right width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its right side\'s m1 for a strip of m1\'s least width, 0.14 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: top room"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its top side for another row of contacts; 14.3.4 item 5 asks for a ring widened where the layout leaves room"
+    }
+    checked: "guard_rings"
+  }
+}
+reports {
+  name: "placed_vss_gf180mcuD"
+  report {
+    cell: "guarded_parent_vss_ba47d34987a3"
+    pdk: "gf180mcuD"
+    findings {
+      hazard: "guard_rings"
+      item: "pring: top width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its top side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: left width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its left side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: right width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its right side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: top width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its top side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: bottom width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its bottom side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: left width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its left side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: right width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its right side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: top room"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its top side for another row of contacts; 14.3.4 item 5 asks for a ring widened where the layout leaves room"
+    }
+    checked: "guard_rings"
+  }
+}
+reports {
+  name: "placed_vssa_gf180mcuD"
+  report {
+    cell: "guarded_parent_vssa_4a454f74112d"
+    pdk: "gf180mcuD"
+    findings {
+      hazard: "guard_rings"
+      item: "pring: top width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its top side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: left width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its left side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "pring: right width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its right side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: bottom width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room within its bottom side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: left width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its left side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    findings {
+      hazard: "guard_rings"
+      item: "nring: right width"
+      source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+      guideline: true
+      context: "the cell leaves room beyond and within its right side\'s m1 for a strip of m1\'s least width, 0.23 um; 14.3.4 item 4 asks for its metal at its widest"
+    }
+    checked: "guard_rings"
+  }
+}
+reports {
+  name: "ringless_gf180mcuD"
+  report {
+    cell: "guarded_2_bc2a6ed675dc"
+    pdk: "gf180mcuD"
+    checked: "guard_rings"
+  }
+}

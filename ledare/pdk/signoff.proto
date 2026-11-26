@@ -652,9 +652,9 @@ message ButtedTapRules {
 }
 
 // What a stated guard ring holds, which Ledare's check reads from the
-// drawn cell and the statement that it records
-// (ledare/signoff/guard_rings/guard_rings.py). Only that check and the tests
-// read it, in the PDK's sign-off file.
+// drawn cell and the statement that it records (the crate
+// ledare/signoff/guard_rings, through signoff/cells/rings.rs). Only that
+// check and the tests read it, in the PDK's sign-off file.
 message GuardRings {
   oneof answer {
     GuardRingRules limits = 1;

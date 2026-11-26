@@ -255,7 +255,7 @@ py_test(
 # direction alone, the expansion's `mirror_x` listing `first`'s turned pins
 # of n and g without images, and on gf180mcuD the guard rings' check
 # reading `ringed`'s ring in its scope's frame. Small: it reads the build's
-# outputs.
+# outputs, and runs the sign-off program on two cells.
 py_test(
     name = "cut_turned_test",
     size = "small",
@@ -283,9 +283,9 @@ py_test(
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:gf180mcuD_signoff",
-        "//ledare/pdk:signoff",
         "//ledare/pdk:sky130A_descriptor",
-        "//ledare/signoff/guard_rings",
+        "//ledare/signoff:estimated",
+        "//ledare/signoff:measuring",
         "//ledare/signoff/matching:matching_report_py_pb2",
         "//ledare/signoff/source_taps",
         "@rules_python//python/runfiles",
