@@ -717,18 +717,24 @@ These depend on no other step, start at once, and run beside Part A.
    cells: each instance that they place, its block's cells or a subcell's,
    placed where the placement put it, and the cell as placed, its shapes named
    as `_flat` names the layout's nets, and its box (`draw_rows::row_cells`); 6c,
-   the lowering; 6d, `finish` and the files written; 6e, a failure in the
-   diagram's names: 6e-1, each failure's text and `located` of it, of every
-   failure that needs no room, done (`failure_words`, held to the Python on
-   seeded failures of every class and on the build's own diagrams' expansions),
-   and 6e-2, a conflict's room, after 6c; 6f, the subcells. Four decisions hold
-   for it: it draws into the cells file's message, buffa's `Geometry`
-   (layout_library.md, "The drawing program draws into the cells file's message,
-   ...", 6b-1's); its records are buffa's, as protobuf writes them
-   deterministically, and a child's cells are written back as read (step 2's
-   `cell_records`); the cells drawn elsewhere are read and written on `gds/`, as
-   gdstk held them (step 2's, done); and it writes the drawn circuit as data, a
-   `.binpb`, whose SPICE an action of its own writes by ledare/sim's
+   the lowering: 6c-1, done, the request and its result (`draw_lowering`), the
+   cell's edges, pins and the expansion's statements stated, each request built
+   of step 5's state as lowered.py builds it, byte for byte, handed to the
+   lowering's program, found in the program's runfiles, and the rows placed
+   again at a first request's decision; a conflict whose words ask for its room
+   is refused as not drawn yet until 6e-2; and 6c-2, `apply` and what
+   diagram.py's `draw` does after it before `finish`; 6d, `finish` and the files
+   written; 6e, a failure in the diagram's names: 6e-1, each failure's text and
+   `located` of it, of every failure that needs no room, done (`failure_words`,
+   held to the Python on seeded failures of every class and on the build's own
+   diagrams' expansions), and 6e-2, a conflict's room, after 6c; 6f, the
+   subcells. Four decisions hold for it: it draws into the cells file's message,
+   buffa's `Geometry` (layout_library.md, "The drawing program draws into the
+   cells file's message, ...", 6b-1's); its records are buffa's, as protobuf
+   writes them deterministically, and a child's cells are written back as read
+   (step 2's `cell_records`); the cells drawn elsewhere are read and written on
+   `gds/`, as gdstk held them (step 2's, done); and it writes the drawn circuit
+   as data, a `.binpb`, whose SPICE an action of its own writes by ledare/sim's
    `spice_writer.subcircuits`, so that one writer of SPICE remains, which 6d
    records here and in step 7.
 
@@ -1190,6 +1196,24 @@ is an MR of its own, at the point that it names.
 - **The rows' result message serialized at each placing again**
   (`Layout._place_again`, about 2.8 ms a draw on buck_stage, !1266): gone with
   step 8, as the program makes the message itself.
+- **The rows' placement of a long row of cells** (`rows/instances.rs`'s
+  `abutted`), which clones the shapes of every cell placed before each that it
+  places (`others`), so that a row's placement grows as the square of its cells.
+  The rows step, the Python's drawing step and the drawing program call it
+  alike; !1292's re-check placed rows of 2,500, 5,000 and 10,000 cells, the
+  program's own work to the lowering 33, 52 and 87 ms once its names were
+  indexed, the whole draw superlinear in the placement's. Alone, rerunning the
+  rows step: the earlier cells' shapes borrowed, or held once as they grow,
+  which changes no result.
+- **The rows' flattening of a deep cell** (`rows/instances.rs`'s `flat`), which
+  recurses a frame a level and overflows the stack of a cell of cells nested
+  about 100,000 deep (!1283, by gdb's backtrace), where 1,100 levels place. The
+  rows step, the Python's drawing step and the drawing program call it alike,
+  before the program's walk of a row's cell refuses from 300 levels
+  (`draw_rows::row_cells::LEVELS`); no block nests past one. Alone, rerunning
+  the rows step: a walk on a stack of its own, which changes no result, or the
+  walk's bound of 300, which refuses from 300 levels in the rows step too, a
+  departure to state.
 
 ## What stays Python
 

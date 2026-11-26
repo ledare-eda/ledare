@@ -1,0 +1,1154 @@
+//! The routing lowering of the drawing program (proposals/layout_in_rust.md,
+//! step 6c): what diagram.py's `draw` does once the rows are placed, up to
+//! applying what the lowering drew. The cell's edges that abut and its
+//! pins' places are stated, as `Layout.abut` and `Layout.pins_at` state
+//! them, those of the parameters first held to the expansion's; the
+//! expansion's statements stated, as `Layout.state` states them; and the
+//! expansion's graph lowered on a snapshot of the drawing, as routing/
+//! lowered.py's `lower` lowers it: each request (`request`) handed to the
+//! lowering's program as a process of its own, found in the program's
+//! runfiles, its result read as `result_of` and `_lowered` read it; where
+//! the first request's solve moves the rows, the rows placed again at its
+//! decision, as `Snapshot.widened` places them, and the drawing request
+//! drawn on them. A failure is said as the Python's step said it: a
+//! refusal in its words, the lowering's own located in the diagram's names
+//! (`failure_words`), and what the Python didn't catch as its traceback.
+//!
+//! The room of a conflict, which its words may ask for, is a request of
+//! its own, 6e-2's, which the program doesn't make yet: such a conflict is
+//! refused as not drawn yet. So are statements that change the nets whose
+//! rows' heads keep single cuts once the rows are placed, which place the
+//! rows again where they stand, as `apply` places them (6c-2).
+
+#[path = "lowering_request.rs"]
+pub mod request;
+
+use std::collections::HashMap;
+use std::ffi::OsStr;
+use std::io::Write;
+use std::path::PathBuf;
+use std::process::{Command, Stdio};
+
+use buffa::{Enumeration, Message, MessageField};
+use cell_rust_proto::ledare::{Placement as PlacementMessage, Rect as RectMessage, Shape};
+use circuit_rust_proto::ledare::{Module, port};
+use draw_inputs::{Failure, Inputs};
+use draw_rows::{Drawing, Object};
+use draw_state::{Edge, Named, Record};
+use expansion_rust_proto::ledare::stick::Expanded;
+use geometry::{Rect, Transform};
+use lowering_rust_proto::ledare::lowering::{
+    Drawing as DrawingRequest, LoweringRequest, Result as Outcome, failure, lowering_request,
+    result,
+};
+use placed_rust_proto::ledare::rows::{Gap, gap};
+use placement_rust_proto::ledare::rows::{
+    Again, At, Declarations, DeclaredFrame, DeclaredRow, FramesApart, Gaps, PlaceRequest, Placed,
+    StatedGap, place_result, stated_gap,
+};
+use request::Snapshot;
+use statements::Stated;
+use statements::{Row as StateRow, RowKind};
+
+/// The lowering's program, by its place in the runfiles, as Python finds
+/// it (lowered.py's `_PROGRAM`).
+const PROGRAM: &str = "_main/ledare/layout/routing/lowering/program/lower";
+
+/// What a malformed request's refusal starts with, the request read from
+/// stdin (lower.rs).
+const REFUSES: &str = "lower: - is malformed: ";
+
+/// What the lowering drew, as its program's last result gave it: the
+/// result's bytes; and the rows that it drew on, the placement's result,
+/// placed again where the first request's decision moved them, else None.
+pub struct Lowered {
+    pub result: Vec<u8>,
+    pub moved: Option<Placed>,
+}
+
+/// Where the step's failure is said: the block, the diagram's or script's
+/// file, as its errors name it (`Diagram.name`) and as its text is read
+/// (`Diagram.path`), whether it is a script's, and the module's name,
+/// which the layout's own refusals name.
+pub struct Said<'a> {
+    pub block: &'a str,
+    pub name: &'a str,
+    pub path: &'a OsStr,
+    pub script: bool,
+}
+
+impl Said<'_> {
+    fn kind(&self) -> &'static str {
+        if self.script {
+            "procedural layout"
+        } else {
+            "stick diagram"
+        }
+    }
+
+    fn writer(&self) -> &'static str {
+        if self.script { "script" } else { "diagram" }
+    }
+}
+
+/// The graph of `expanded` lowered on `drawing`, as diagram.py's `draw`
+/// lowers it, its cell's edges, pins and statements stated first: what the
+/// lowering drew, or the failure that the Python's step said.
+pub fn lowered(
+    drawing: &mut Drawing,
+    inputs: &Inputs,
+    expanded: &Expanded,
+    said: &Said<'_>,
+) -> Result<Lowered, Failure> {
+    let module = top(inputs)?;
+    stated_pins(inputs, expanded, said)?;
+    // The graph as graph_messages.py's `graph_of_message` reads it, before
+    // the cell's edges, as diagram.py's `draw` reads it, and as its
+    // `message_of` writes it again: of the fields that graph.proto knows.
+    let graph = expanded.graph.as_option().cloned().unwrap_or_default();
+    messages::graph_messages::check_graph(&graph).map_err(Failure::Refused)?;
+    let graph = request::known(graph);
+    abut(drawing, expanded)?;
+    pins_at(drawing, inputs, module, expanded, said)?;
+    state(drawing, inputs, module, expanded)?;
+    let placed = placed(drawing)?;
+    let snapshot = snapshot(drawing, inputs, module, &placed);
+    withins(&graph)?;
+    let first = request::first(&snapshot, &graph);
+    let (bytes, outcome) = run(LoweringRequest {
+        request: Some(lowering_request::Request::First(Box::new(first.clone()))),
+        ..Default::default()
+    })?;
+    match read(&outcome)? {
+        Read::Drawn => Ok(Lowered {
+            result: bytes,
+            moved: None,
+        }),
+        Read::Decision(decision) => {
+            let moved = again(
+                drawing,
+                inputs,
+                module,
+                &placed,
+                &decision.gaps,
+                &decision.apart,
+            )?;
+            let (shapes, extent, cells) = moved_drawing(drawing, &moved);
+            let drawing_request = DrawingRequest {
+                first: MessageField::some(first),
+                // Written again of its values, as `_decision_message` writes
+                // the decision that it read.
+                decision: MessageField::some(decision.message),
+                native_rows: MessageField::some(request::request_rows(&moved, &cells)),
+                shapes: shapes.iter().map(request::shape_message).collect(),
+                extent: extent.map_or_else(MessageField::none, MessageField::some),
+                ..Default::default()
+            };
+            let (bytes, outcome) = run(LoweringRequest {
+                request: Some(lowering_request::Request::Drawing(Box::new(
+                    drawing_request,
+                ))),
+                ..Default::default()
+            })?;
+            match read(&outcome)? {
+                Read::Drawn => Ok(Lowered {
+                    result: bytes,
+                    moved: Some(moved),
+                }),
+                Read::Failure(found) => Err(failed(&found, expanded, said)),
+                other => Err(program_error(format!(
+                    "the drawing request gave {}",
+                    other.kind()
+                ))),
+            }
+        }
+        Read::Failure(found) => Err(failed(&found, expanded, said)),
+        other => Err(program_error(format!(
+            "the first request gave {}",
+            other.kind()
+        ))),
+    }
+}
+
+/// The graph's withins as graph_messages.py's `_within_message` writes
+/// them into the first request, refused where one holds its item's points
+/// at an end or on layers, which the lowering's reading refuses, a
+/// LayoutError in its words at the within's label, before the request is
+/// set.
+fn withins(graph: &graph_rust_proto::ledare::routing::Graph) -> Result<(), Failure> {
+    use graph_rust_proto::ledare::routing::within::End;
+    for within in graph.withins.iter().filter(|w| w.points) {
+        let label = if within.label.is_empty() {
+            format!("within {}", within.name)
+        } else {
+            within.label.clone()
+        };
+        let end = match within.end.as_known() {
+            Some(End::LEFT) => "left",
+            Some(End::RIGHT) => "right",
+            _ => "neither",
+        };
+        if end != "neither" {
+            return Err(Failure::Refused(format!(
+                "{label}: a within by its points takes no end, {end}, as a point flush with \
+                 {}'s {end} edge would put half of {} past it",
+                within.object, within.item
+            )));
+        }
+        if !within.layers.is_empty() {
+            return Err(Failure::Refused(format!(
+                "{label}: a within by its points names no layers, {}, as it holds no shape \
+                 whose layer they would choose",
+                within.layers.join(", ")
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// What a result held, read as `_lowered` reads it: a drawing, a decision,
+/// a room, none, or a failure.
+enum Read {
+    Drawn,
+    Decision(Box<Decided>),
+    Room,
+    NoRoom,
+    Failure(Box<lowering_rust_proto::ledare::lowering::Failure>),
+}
+
+impl Read {
+    /// What it is, as `_kind` names it.
+    fn kind(&self) -> &'static str {
+        match self {
+            Read::Drawn => "a Drawn",
+            Read::Decision(_) => "a Decision",
+            Read::Room => "a Room",
+            Read::NoRoom | Read::Failure(_) => "no room",
+        }
+    }
+}
+
+/// A first request's decision as it was read: the gaps at which it places
+/// the rows and those between the frames, and its message written again of
+/// its values, as `_decision_message` writes the decision that it read.
+struct Decided {
+    gaps: Vec<i64>,
+    apart: Vec<i64>,
+    message: lowering_rust_proto::ledare::lowering::Decision,
+}
+
+/// What `outcome` holds, read in the message's order as `_lowered` reads
+/// it, as the messages refuse the first that they meet: what it holds,
+/// each read as messages.py reads it, then its limits; a ProgramError where
+/// the messages refuse it, or where it holds nothing.
+fn read(outcome: &Outcome) -> Result<Read, Failure> {
+    let refused = |words: String| {
+        program_error(format!(
+            "the lowering wrote a result that its messages refuse: {words}"
+        ))
+    };
+    let found = match &outcome.result {
+        Some(result::Result::Drawn(drawn)) => {
+            messages::drawn_of_message(drawn).map_err(refused)?;
+            Read::Drawn
+        }
+        Some(result::Result::Decision(decision)) => {
+            let decision = messages::decision_of_message(decision).map_err(refused)?;
+            Read::Decision(Box::new(Decided {
+                message: messages::decision_message(&decision),
+                gaps: decision.gaps,
+                apart: decision.apart,
+            }))
+        }
+        Some(result::Result::Room(room)) => {
+            messages::room_of_message(room).map_err(refused)?;
+            Read::Room
+        }
+        Some(result::Result::Failure(failure)) => {
+            messages::error_of_message(failure).map_err(refused)?;
+            Read::Failure(failure.clone())
+        }
+        Some(result::Result::NoRoom(_)) => Read::NoRoom,
+        None => {
+            return Err(program_error(
+                "the lowering wrote a result of no kind".to_string(),
+            ));
+        }
+    };
+    let Some(limits) = outcome.limits.as_option() else {
+        return Err(refused("result.limits: unset".to_string()));
+    };
+    if limits.workers < 0 {
+        return Err(refused(format!(
+            "limits.workers: {} is negative",
+            limits.workers
+        )));
+    }
+    Ok(found)
+}
+
+/// The block's module, the circuit's top, which the step read.
+fn top(inputs: &Inputs) -> Result<&Module, Failure> {
+    let package = &inputs.package;
+    package
+        .modules
+        .iter()
+        .find(|m| m.name == package.top)
+        .ok_or_else(|| Failure::Unread(format!("the circuit has no module {}", package.top)))
+}
+
+/// A pin's place as diagram.py's `_pin` reads it: its port and its place
+/// in nm, as the decimal of Python's int, None where it states none.
+type Placed_ = (String, Option<String>);
+
+/// The expansion's pins' places held to those that the parameters state,
+/// where they state any (diagram.py's `draw`): the same ports in the same
+/// order at the same places, refused in its words otherwise. A subcell's
+/// own drawing reads none of the block's.
+fn stated_pins(inputs: &Inputs, expanded: &Expanded, said: &Said<'_>) -> Result<(), Failure> {
+    if inputs.part.is_some() {
+        return Ok(());
+    }
+    let stated =
+        stated_parameters::pins(&inputs.parameters, said.block).map_err(
+            |refused| match refused {
+                stated_parameters::PinsRefused::Refused(words) => Failure::Refused(words),
+                stated_parameters::PinsRefused::Raised(class, words) => {
+                    Failure::Unread(format!("{}: {class}: {words}", said.block))
+                }
+            },
+        )?;
+    if stated.is_empty() {
+        return Ok(());
+    }
+    let mut given: Vec<Placed_> = Vec::new();
+    for pin in &expanded.pins_at {
+        let at = match pin.at.as_option() {
+            Some(at) => Some(nm_text(length_nm(at, said.block)?)),
+            None => None,
+        };
+        given.push((pin.port.clone(), at));
+    }
+    if given == stated {
+        return Ok(());
+    }
+    Err(Failure::Refused(format!(
+        "{}: the parameters state where its pins stand, but its {}, {}, doesn't place them \
+         there (`pins_at`): give the parameters' pins to the {}'s `pins_at`",
+        said.block,
+        said.kind(),
+        said.name,
+        said.writer()
+    )))
+}
+
+/// A length in nm as Python's int holds it: within 64 bits, or past them,
+/// the integral value of the double that `round` rounded.
+enum Nm {
+    Whole(i64),
+    Beyond(f64),
+}
+
+/// `nm` as the decimal of Python's int.
+fn nm_text(nm: Nm) -> String {
+    match nm {
+        Nm::Whole(nm) => nm.to_string(),
+        Nm::Beyond(nm) => format!("{nm:.0}"),
+    }
+}
+
+/// `length` in nm, as `units.length_nm` reads it: refused in its words
+/// where it is unset or no whole number of nm, and where `round` refused
+/// it, NaN in its ValueError's words, an infinity as its OverflowError,
+/// which the step didn't catch, a traceback naming `block`.
+fn length_nm(length: &units_rust_proto::ledare::Length, block: &str) -> Result<Nm, Failure> {
+    use units_rust_proto::ledare::length::Value;
+    // 2^63, the least magnitude past a 64-bit integer, which a double
+    // holds exactly.
+    const BEYOND: f64 = 9_223_372_036_854_775_808.0;
+    match length.value {
+        Some(Value::Nm(nm)) => Ok(Nm::Whole(nm)),
+        Some(Value::Um(um)) => {
+            let scaled = um * 1000.0;
+            if scaled.is_nan() {
+                return Err(Failure::Refused(
+                    "cannot convert float NaN to integer".to_string(),
+                ));
+            }
+            if scaled.is_infinite() {
+                return Err(Failure::Unread(format!(
+                    "{block}: OverflowError: cannot convert float infinity to integer"
+                )));
+            }
+            let rounded = round_half_even(scaled);
+            if (scaled - rounded).abs() > 1e-6 {
+                return Err(Failure::Refused(format!(
+                    "{} um is not a whole number of nanometers",
+                    python_format::float_repr(um)
+                )));
+            }
+            Ok(if (-BEYOND..BEYOND).contains(&rounded) {
+                Nm::Whole(rounded as i64)
+            } else {
+                Nm::Beyond(rounded)
+            })
+        }
+        None => Err(Failure::Refused("length is unset".to_string())),
+    }
+}
+
+/// `x` rounded as Python's `round` rounds a float: half to even.
+fn round_half_even(x: f64) -> f64 {
+    let rounded = x.round();
+    if (x - x.trunc()).abs() == 0.5 && rounded % 2.0 != 0.0 {
+        rounded - x.signum()
+    } else {
+        rounded
+    }
+}
+
+/// The edges at which the expansion says that the cell abuts, stated as
+/// `Layout.abut` states them, a word of no edge refused as diagram.py's
+/// `_edges` refuses it.
+fn abut(drawing: &mut Drawing, expanded: &Expanded) -> Result<(), Failure> {
+    let mut edges = Vec::new();
+    for word in &expanded.abut {
+        let Some(edge) = Edge::named(word) else {
+            return Err(Failure::Refused(format!(
+                "{} is no edge of a cell",
+                python_format::repr(word)
+            )));
+        };
+        edges.push(edge);
+    }
+    drawing.own.abutting.extend(edges);
+    Ok(())
+}
+
+/// The places of the pins that the expansion places, stated as
+/// `Layout.pins_at` states them: refused in a subcell's drawing, and each
+/// as the statements' crate's checks refuse it.
+fn pins_at(
+    drawing: &mut Drawing,
+    inputs: &Inputs,
+    module: &Module,
+    expanded: &Expanded,
+    said: &Said<'_>,
+) -> Result<(), Failure> {
+    if expanded.pins_at.is_empty() {
+        return Ok(());
+    }
+    if let Some(part) = &inputs.part {
+        return Err(Failure::Refused(format!(
+            "{}: pins_at in a subcell's drawing: a subcell's pins are its placer's to join, at \
+             no edge of the block's",
+            part.name
+        )));
+    }
+    let mut positions = Named::default();
+    let mut placed: Vec<String> = Vec::new();
+    for pin in &expanded.pins_at {
+        let at = pin.at.as_option();
+        if let Some(wrong) =
+            statements::pin_problem(module, &module.name, &pin.port, &placed, at.is_some())
+        {
+            return Err(Failure::Refused(wrong));
+        }
+        let nm = match at.map(|at| length_nm(at, said.block)).transpose()? {
+            Some(Nm::Whole(nm)) => nm,
+            // Python's int past 64 bits, which the statements' crate's
+            // check took as its 64-bit integer.
+            Some(Nm::Beyond(_)) => {
+                return Err(Failure::Unread(format!(
+                    "{}: OverflowError: Python int too large to convert to C long",
+                    said.block
+                )));
+            }
+            None => 0,
+        };
+        if let Some(wrong) = statements::pin_grid_problem(&pin.port, nm, inputs.tech.grid()) {
+            return Err(Failure::Refused(wrong));
+        }
+        placed.push(pin.port.clone());
+        positions.insert(pin.port.clone(), nm);
+    }
+    drawing.own.positions = positions;
+    Ok(())
+}
+
+/// The statements that the expansion states, stated as `Layout.state`
+/// states them on the placed rows, refused in its check's words. Those that
+/// change the nets whose rows' heads keep single cuts would place the rows
+/// again, which the program doesn't yet.
+fn state(
+    drawing: &mut Drawing,
+    inputs: &Inputs,
+    module: &Module,
+    expanded: &Expanded,
+) -> Result<(), Failure> {
+    if expanded.statements.is_empty() {
+        return Ok(());
+    }
+    let mut call = Vec::new();
+    for message in &expanded.statements {
+        call.push(statements::from_message(message).map_err(Failure::Refused)?);
+    }
+    let before = stated(drawing);
+    let rows = state_rows(drawing)?;
+    let layout = statements::Layout {
+        package: &inputs.package,
+        module,
+        tech: &inputs.tech,
+        frozen: false,
+        rows: Some(&rows),
+        bare: drawing.cell.shapes.is_empty() && drawing.cell.placements.is_empty(),
+        lowerings: usize::try_from(drawing.own.lowerings).unwrap_or(usize::MAX),
+        cut: inputs.part.is_some(),
+    };
+    let single = statements::single_nets(&before);
+    let count = before.len();
+    let now = match statements::stating(&layout, before, call) {
+        Ok(Ok(now)) => now,
+        Ok(Err(words)) => return Err(Failure::Refused(words)),
+        Err(raised) => {
+            return Err(Failure::Unread(format!(
+                "{}: the statements' check failed: {raised:?}",
+                module.name
+            )));
+        }
+    };
+    if statements::single_nets(&now) != single {
+        return Err(Failure::NotYet(format!(
+            "{}: statements that change the nets whose rows' heads keep single cuts, once \
+             the rows are placed (6c-2)",
+            module.name
+        )));
+    }
+    for statement in now.into_iter().skip(count) {
+        let key = draw_rows::key_of(&statement);
+        drawing.statements.push(Record {
+            object: Object::Stated(statement),
+            key,
+        });
+    }
+    Ok(())
+}
+
+/// The statements stated, in their order.
+fn stated(drawing: &Drawing) -> Vec<Stated> {
+    drawing
+        .statements
+        .records()
+        .iter()
+        .filter_map(|record| match &record.object {
+            Object::Stated(statement) => Some(statement.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The declarations that the rows were placed of.
+fn declarations(drawing: &Drawing) -> Declarations {
+    match drawing.rows.native.as_ref().map(|native| &native.rows) {
+        Some(Object::Rows(declarations)) => (**declarations).clone(),
+        _ => Declarations::default(),
+    }
+}
+
+/// The placement's result, as the state holds its bytes.
+fn placed(drawing: &Drawing) -> Result<Placed, Failure> {
+    let native = drawing
+        .rows
+        .native
+        .as_ref()
+        .ok_or_else(|| Failure::Unread("no rows placed".to_string()))?;
+    native
+        .placed()
+        .unwrap_or(Ok(Placed::default()))
+        .map_err(|error| Failure::Unread(format!("the rows placed: {error}")))
+}
+
+/// The declared rows of `declarations`' frames by their names, each
+/// read once, the first of a name's.
+fn declared_rows(declarations: &Declarations) -> HashMap<String, &DeclaredRow> {
+    let mut found = HashMap::new();
+    for row in declarations.frames.iter().flat_map(|frame| &frame.rows) {
+        if let rows::text::Value::Str(name) = rows::messages::native_of(row).name_value() {
+            found.entry(name).or_insert(row);
+        }
+    }
+    found
+}
+
+/// The rows as placed, as the statements' checks read them: each its
+/// name, its frame's and its kind (techniques.py's `row_kind`).
+fn state_rows(drawing: &Drawing) -> Result<Vec<StateRow>, Failure> {
+    use placement_rust_proto::ledare::rows::declared_row::Row as R;
+    let placed = placed(drawing)?;
+    let declarations = declarations(drawing);
+    let declared = declared_rows(&declarations);
+    let rows = placed
+        .rows
+        .as_option()
+        .map(|r| r.rows.as_slice())
+        .unwrap_or_default();
+    Ok(rows
+        .iter()
+        .map(|r| {
+            let kind = match declared.get(&r.name).and_then(|row| row.row.as_ref()) {
+                Some(R::Transistors(_)) => RowKind::Transistors,
+                Some(R::Resistors(_)) => RowKind::Resistors,
+                Some(R::Capacitors(_) | R::CapacitorUnits(_)) => RowKind::Capacitors,
+                Some(R::Diodes(_)) => RowKind::Diodes,
+                _ => RowKind::Taps,
+            };
+            StateRow {
+                name: r.name.clone(),
+                frame: r.frame.clone(),
+                kind,
+            }
+        })
+        .collect())
+}
+
+/// The cell's placement of `name`'s transform.
+fn transform_of(placement: &PlacementMessage) -> Transform {
+    Transform {
+        x: placement.x,
+        y: placement.y,
+        rotation: placement.rotation,
+        mirror: placement.mirror,
+    }
+}
+
+/// `rect` as a shape's message holds it.
+fn rect_message(rect: &Rect) -> RectMessage {
+    RectMessage {
+        x0: rect.x0,
+        y0: rect.y0,
+        x1: rect.x1,
+        y1: rect.y1,
+        ..Default::default()
+    }
+}
+
+/// `shape` moved by `transform`.
+fn moved_shape(shape: &Shape, transform: &Transform) -> Shape {
+    let rect = cell_tree::rect(shape.rect.as_option());
+    let moved = transform.rect(&rect);
+    Shape {
+        rect: MessageField::some(rect_message(&moved)),
+        ..shape.clone()
+    }
+}
+
+/// The cells that the rows of cells placed, as placed, by their
+/// instances' names.
+fn row_cells(drawing: &Drawing) -> Vec<&draw_rows::row_cells::RowCell> {
+    drawing
+        .rows
+        .row_cells
+        .iter()
+        .filter_map(|o| match o {
+            Object::RowCell(cell) => Some(&**cell),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Every shape drawn, where it stands, with its nets named as the cell
+/// names them (`Layout._drawn_shapes`): `own`, the cell's, then each cell
+/// that a row of cells placed, where `at` puts it, its row's name with each
+/// of its shapes (`Snapshot.cell_shapes`); and their extent, of `own`, the
+/// boxes `more` and the placed cells' boxes, None where there is none.
+fn drawn(
+    drawing: &Drawing,
+    own: &[Shape],
+    more: Vec<Rect>,
+    at: &dyn Fn(&str) -> Option<Transform>,
+) -> (Vec<Shape>, Option<RectMessage>, Vec<(Shape, String)>) {
+    let mut shapes = own.to_vec();
+    let mut cells = Vec::new();
+    let mut boxes: Vec<Rect> = own
+        .iter()
+        .map(|s| cell_tree::rect(s.rect.as_option()))
+        .collect();
+    boxes.extend(more);
+    for cell in row_cells(drawing) {
+        let Some(transform) = at(&cell.name) else {
+            continue;
+        };
+        for shape in &cell.shapes {
+            let moved = moved_shape(shape, &transform);
+            cells.push((moved.clone(), cell.row.clone()));
+            shapes.push(moved);
+        }
+        boxes.push(transform.rect(&cell.bbox));
+    }
+    let extent = Rect::bounding(boxes).map(|r| rect_message(&r));
+    (shapes, extent, cells)
+}
+
+/// The drawing as a snapshot holds it for the first request.
+fn snapshot<'a>(
+    drawing: &'a Drawing,
+    inputs: &'a Inputs,
+    module: &'a Module,
+    placed: &'a Placed,
+) -> Snapshot<'a> {
+    let placements: HashMap<&str, Transform> = drawing
+        .cell
+        .placements
+        .iter()
+        .map(|p| (p.name.as_str(), transform_of(p)))
+        .collect();
+    let at = |name: &str| placements.get(name).copied();
+    // The cell's box, of its shapes, its pins and its cells, and the pads
+    // of the rooms that the lowerings kept (`_extent`, `_held`).
+    let more = drawing
+        .cell
+        .pins
+        .iter()
+        .map(|p| cell_tree::rect(p.rect.as_option()))
+        .chain(drawing.own.reserved_pads.iter().cloned())
+        .collect();
+    let (shapes, extent, cells) = drawn(drawing, &drawing.cell.shapes, more, &at);
+    let mut abutting: Vec<i32> = drawing
+        .own
+        .abutting
+        .iter()
+        .map(|e| edge_number(*e))
+        .collect();
+    abutting.sort_unstable();
+    Snapshot {
+        rules: inputs.tech.pdk(),
+        name: &inputs.package.top,
+        module,
+        edges: module
+            .ports
+            .iter()
+            .filter_map(|p| match p.edge.as_known() {
+                Some(
+                    e @ (port::Edge::TOP
+                    | port::Edge::BOTTOM
+                    | port::Edge::LEFT
+                    | port::Edge::RIGHT),
+                ) => Some((p.name.clone(), e.to_i32())),
+                _ => None,
+            })
+            .collect(),
+        ports: inputs.part.as_ref().map(|part| part.ports.as_slice()),
+        stated: stated(drawing).iter().map(statements::to_message).collect(),
+        shapes,
+        extent,
+        abutting,
+        positions: drawing
+            .own
+            .positions
+            .entries()
+            .iter()
+            .map(|(port, at)| (port.clone(), *at))
+            .collect(),
+        placed: Some(placed),
+        cells,
+    }
+}
+
+/// `edge`'s number as the schematic's port writes it.
+fn edge_number(edge: Edge) -> i32 {
+    match edge {
+        Edge::Top => port::Edge::TOP,
+        Edge::Bottom => port::Edge::BOTTOM,
+        Edge::Left => port::Edge::LEFT,
+        Edge::Right => port::Edge::RIGHT,
+    }
+    .to_i32()
+}
+
+/// The rows placed again at `gaps`, and where frames stand side by side
+/// `apart`, as `_Again.placed` places them, refused as it refuses: where
+/// something other than the rows is drawn, where `apart` gives gaps
+/// between frames that aren't there, or gaps of another count than the
+/// rows', where the rows can't be placed so, and where they would draw
+/// other shapes.
+fn again(
+    drawing: &Drawing,
+    inputs: &Inputs,
+    module: &Module,
+    placed: &Placed,
+    gaps: &[i64],
+    apart: &[i64],
+) -> Result<Placed, Failure> {
+    let name = &module.name;
+    let refused = |words: String| Failure::Refused(words);
+    let rows_state = &drawing.rows;
+    let counts = vec![
+        drawing.cell.shapes.len(),
+        drawing.cell.pins.len(),
+        drawing.cell.placements.len(),
+    ];
+    let alone = counts == rows_state.after_rows && rows_state.before_rows.iter().all(|&n| n == 0);
+    if !alone {
+        return Err(refused(format!(
+            "{name}: the routing needs the rows further apart, but shapes, pins, blocks or \
+             passives drawn before the routing would no longer stand where the rows are: draw \
+             them after it, or pin the gaps (place_rows's gaps as numbers, or place_frames's \
+             and its frames')"
+        )));
+    }
+    let none = placed_rust_proto::ledare::rows::Rows::default();
+    let rows = placed.rows.as_option().unwrap_or(&none);
+    if !apart.is_empty() && rows.frames.is_empty() {
+        return Err(refused(format!("{name}: no frames to place again apart")));
+    }
+    let original = declarations(drawing);
+    let by_name = declared_rows(&original);
+    let declared = |row: &str| by_name.get(row).map(|r| (*r).clone()).unwrap_or_default();
+    let stated_of = |g: &Gap| StatedGap {
+        gap: match &g.gap {
+            Some(gap::Gap::AtLeast(nm)) => Some(stated_gap::Gap::AtLeast(*nm)),
+            Some(gap::Gap::Nm(nm)) => Some(stated_gap::Gap::Nm(*nm)),
+            None => Some(stated_gap::Gap::Nm(0)),
+        },
+        ..Default::default()
+    };
+    let mut declarations = Declarations::default();
+    let mut at = At::default();
+    if rows.frames.is_empty() {
+        declarations.frames.push(DeclaredFrame {
+            rows: rows.rows.iter().map(|r| declared(&r.name)).collect(),
+            gaps: rows.stated.iter().map(stated_of).collect(),
+            ..Default::default()
+        });
+        at.frames.push(Gaps {
+            nm: gaps.to_vec(),
+            ..Default::default()
+        });
+    } else {
+        let adjacent: usize = rows
+            .frames
+            .iter()
+            .map(|f| f.rows.len().saturating_sub(1))
+            .sum();
+        if gaps.len() != adjacent {
+            return Err(refused(format!(
+                "{name}: the rows are placed again with {} gaps, where they have {adjacent}",
+                gaps.len()
+            )));
+        }
+        if apart.len() != rows.frame_gaps.len() {
+            return Err(refused(format!(
+                "{name}: the frames are placed again with {} gaps between them, where they \
+                 have {}",
+                apart.len(),
+                rows.frame_gaps.len()
+            )));
+        }
+        let mut k = 0;
+        for frame in &rows.frames {
+            let n = frame.rows.len().saturating_sub(1);
+            declarations.frames.push(DeclaredFrame {
+                name: frame.name.clone(),
+                rows: frame.rows.iter().map(|r| declared(r)).collect(),
+                gaps: rows.stated[k.min(rows.stated.len())..(k + n).min(rows.stated.len())]
+                    .iter()
+                    .map(stated_of)
+                    .collect(),
+                ..Default::default()
+            });
+            at.frames.push(Gaps {
+                nm: gaps[k..k + n].to_vec(),
+                ..Default::default()
+            });
+            k += n;
+        }
+        declarations.gaps = rows.frame_gaps.iter().map(stated_of).collect();
+        declarations.align = original.align.clone();
+    }
+    declarations.meets = original.meets.clone();
+    declarations.fill_groups = original.fill_groups.clone();
+    let (own, between) = &rows_state.gap_sources;
+    for (frame, sources) in declarations.frames.iter_mut().zip(own) {
+        for (gap, source) in frame.gaps.iter_mut().zip(sources) {
+            gap.source = source.clone();
+        }
+    }
+    for (gap, source) in declarations.gaps.iter_mut().zip(between) {
+        gap.source = source.clone();
+    }
+    let stated = stated(drawing);
+    let mut request: PlaceRequest =
+        rows_inputs::request(inputs.tech.pdk(), &declarations, module, &stated);
+    request.again = MessageField::some(Again {
+        at: MessageField::some(at),
+        apart: if rows.frames.is_empty() {
+            MessageField::none()
+        } else {
+            MessageField::some(FramesApart {
+                nm: apart.to_vec(),
+                ..Default::default()
+            })
+        },
+        ..Default::default()
+    });
+    request.cells = decoded(&rows_state.libraries)?;
+    request.modules = decoded(&rows_state.modules)?;
+    request.subcells = decoded(&rows_state.subcells)?;
+    let moved = match rows::messages::place(&request).result {
+        Some(place_result::Result::Placed(found)) => *found,
+        Some(place_result::Result::Problems(problems)) => {
+            let words = if problems.problems.is_empty() {
+                problems
+                    .failure
+                    .as_option()
+                    .map(|f| f.words.clone())
+                    .unwrap_or_default()
+            } else {
+                rows::messages::rendered(&problems, &declarations)
+            };
+            return Err(refused(format!("{name}: {words}")));
+        }
+        None => {
+            return Err(Failure::Unread(
+                "the rows' placement gave no result".to_string(),
+            ));
+        }
+    };
+    let start = rows_state.native_at[0];
+    let count = rows_state.native_at[1] - start;
+    let shapes = moved.rows.as_option().map_or(0, |r| r.shapes.len());
+    if shapes != count && moved.rings.is_empty() {
+        return Err(refused(format!(
+            "{name}: the rows placed again draw other shapes"
+        )));
+    }
+    Ok(moved)
+}
+
+/// Each message of `held`, decoded.
+fn decoded<M: Message + Default>(held: &[draw_state::Held<Object, M>]) -> Result<Vec<M>, Failure> {
+    held.iter()
+        .map(|h| {
+            h.decoded()
+                .map_err(|e| Failure::Unread(format!("the rows' inputs: {e}")))
+        })
+        .collect()
+}
+
+/// The drawing as a snapshot holds it once its rows are placed again as
+/// `moved` (`Snapshot._moved`): the rows' own shapes, each Ledare's, then
+/// the cells that their rows of cells placed, where the rows placed again
+/// put them; their extent; and those cells' shapes with their rows.
+fn moved_drawing(
+    drawing: &Drawing,
+    moved: &Placed,
+) -> (Vec<Shape>, Option<RectMessage>, Vec<(Shape, String)>) {
+    let own: Vec<Shape> = moved
+        .rows
+        .as_option()
+        .map(|rows| rows.shapes.as_slice())
+        .unwrap_or_default()
+        .iter()
+        .map(|s| Shape {
+            layer: s.layer.clone(),
+            net: s.net.clone(),
+            rect: s.rect.clone(),
+            source: cell_rust_proto::ledare::shape::Source::GENERATED.into(),
+            ..Default::default()
+        })
+        .collect();
+    let placements: HashMap<&str, Transform> = moved
+        .placed_rows
+        .iter()
+        .flat_map(|r| &r.placements)
+        .map(|p| (p.name.as_str(), transform_of(p)))
+        .collect();
+    let at = |name: &str| placements.get(name).copied();
+    // A drawing whose rows can be placed again holds nothing but them.
+    drawn(drawing, &own, Vec::new(), &at)
+}
+
+/// The lowering's program, found in the runfiles as Python finds it
+/// (lowered.py's `_program`).
+fn program() -> Result<PathBuf, Failure> {
+    let found = runfiles::Runfiles::create()
+        .ok()
+        .and_then(|files| runfiles::rlocation!(files, PROGRAM));
+    match found {
+        Some(path) if path.exists() => Ok(path),
+        _ => Err(program_error(format!(
+            "the lowering's program ({PROGRAM}) is not in the runfiles; depend on \
+             //ledare/layout/routing"
+        ))),
+    }
+}
+
+/// A ProgramError of `words`, which the Python didn't catch, ending the
+/// step in its traceback.
+fn program_error(words: String) -> Failure {
+    Failure::Unread(format!("{PROGRAM}: ProgramError: {words}"))
+}
+
+/// The program's result of `request`, run as a process of its own, the
+/// request on its stdin and the result on its stdout, given no flag, so at
+/// a build's limits (lowered.py's `result_of` and `result_of_ran`): the
+/// result's bytes and the result; where it wrote none, a request that it
+/// refused as malformed a refusal in its words, its own I/O that failed an
+/// OSError, and anything else a ProgramError with what it said, as bytes
+/// that don't decode as a result and a result of no kind are.
+fn run(request: LoweringRequest) -> Result<(Vec<u8>, Outcome), Failure> {
+    let program = program()?;
+    let bytes = request.encode_to_vec();
+    let mut child = Command::new(&program)
+        .args(["-", "-"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|error| Failure::Unread(format!("{}: OSError: {error}", program.display())))?;
+    let mut stdin = child.stdin.take().expect("its stdin is piped");
+    // Written on a thread of its own, as `subprocess.run` writes its input
+    // while it reads the outputs, so that neither pipe fills.
+    let writer = std::thread::spawn(move || {
+        let _ = stdin.write_all(&bytes);
+    });
+    let ran = child
+        .wait_with_output()
+        .map_err(|error| Failure::Unread(format!("{}: OSError: {error}", program.display())))?;
+    let _ = writer.join();
+    let said = String::from_utf8_lossy(&ran.stderr);
+    let said = said.strip_suffix('\n').unwrap_or(&said).to_string();
+    let Some(code) = ran.status.code() else {
+        use std::os::unix::process::ExitStatusExt;
+        let signal = ran.status.signal().unwrap_or_default();
+        return Err(program_error(format!(
+            "the lowering was stopped by {}: {said}",
+            signal_name(signal)
+        )));
+    };
+    let last = said.rsplit('\n').next().unwrap_or_default();
+    if code == 1
+        && let Some(words) = last.strip_prefix(REFUSES)
+    {
+        return Err(Failure::Refused(words.to_string()));
+    }
+    if code == 4 {
+        return Err(Failure::Unread(format!("{PROGRAM}: OSError: {said}")));
+    }
+    if code != 0 {
+        return Err(program_error(if said.is_empty() {
+            format!("the lowering exited {code}")
+        } else {
+            said
+        }));
+    }
+    let outcome = Outcome::decode_from_slice(&ran.stdout).map_err(|_| {
+        program_error(
+            "the lowering wrote a result that doesn't decode: Error parsing message with type \
+             'ledare.lowering.Result'"
+                .to_string(),
+        )
+    })?;
+    if outcome.result.is_none() {
+        return Err(program_error(
+            "the lowering wrote a result of no kind".to_string(),
+        ));
+    }
+    Ok((ran.stdout, outcome))
+}
+
+/// The name of signal `number`, as Python's `signal.Signals` names it on
+/// Linux: each number's first name, and "signal N" of a number of none, as
+/// a real-time signal's between the least and the most.
+fn signal_name(number: i32) -> String {
+    const NAMES: [&str; 31] = [
+        "SIGHUP",
+        "SIGINT",
+        "SIGQUIT",
+        "SIGILL",
+        "SIGTRAP",
+        "SIGABRT",
+        "SIGBUS",
+        "SIGFPE",
+        "SIGKILL",
+        "SIGUSR1",
+        "SIGSEGV",
+        "SIGUSR2",
+        "SIGPIPE",
+        "SIGALRM",
+        "SIGTERM",
+        "SIGSTKFLT",
+        "SIGCHLD",
+        "SIGCONT",
+        "SIGSTOP",
+        "SIGTSTP",
+        "SIGTTIN",
+        "SIGTTOU",
+        "SIGURG",
+        "SIGXCPU",
+        "SIGXFSZ",
+        "SIGVTALRM",
+        "SIGPROF",
+        "SIGWINCH",
+        "SIGIO",
+        "SIGPWR",
+        "SIGSYS",
+    ];
+    match number {
+        1..=31 => NAMES[(number - 1) as usize].to_string(),
+        34 => "SIGRTMIN".to_string(),
+        64 => "SIGRTMAX".to_string(),
+        _ => format!("signal {number}"),
+    }
+}
+
+/// The lowering's failure `found`, as the Python's step said it: of a
+/// conflict between native rows whose room its words may ask for, not
+/// drawn yet (6e-2); else located in the diagram's names
+/// (`failure_words::located`), or as the Python raised what locating it
+/// raised.
+fn failed(
+    found: &lowering_rust_proto::ledare::lowering::Failure,
+    expanded: &Expanded,
+    said: &Said<'_>,
+) -> Failure {
+    if let Some(failure::Failure::Conflict(conflict)) = &found.failure
+        && conflict.conflict.is_set()
+        && conflict.crossings.is_set()
+    {
+        return Failure::NotYet(format!(
+            "{}: a conflict between the rows, whose room is 6e-2's",
+            said.block
+        ));
+    }
+    let failure = match messages::error_of_message(found) {
+        Ok(failure) => failure,
+        Err(words) => {
+            return program_error(format!(
+                "the lowering wrote a result that its messages refuse: {words}"
+            ));
+        }
+    };
+    let text = match std::fs::read(python_text::path(said.path)) {
+        Ok(text) => text,
+        Err(error) => {
+            return Failure::Unread(format!(
+                "{}: OSError: {error}",
+                python_text::printed_os(said.path)
+            ));
+        }
+    };
+    match failure_words::located(&failure, expanded, &text, said.name, said.writer()) {
+        Ok(words) => Failure::Refused(words),
+        Err(raised) => Failure::Unread(format!(
+            "{}: {}: {}",
+            python_text::printed_os(said.path),
+            raised.class,
+            raised.words
+        )),
+    }
+}
+
+#[cfg(test)]
+#[path = "lowering_tests.rs"]
+mod tests;

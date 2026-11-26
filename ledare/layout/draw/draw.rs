@@ -10,15 +10,22 @@
 //! (`cell_tree`) kept as `ChildCells` kept them (`child_cells`); and it
 //! places the rows on step 5's state, as the Python's step placed them in
 //! its `Layout`, and checks them against the rows that the build placed
-//! (`draw_rows`), the cells that its rows of cells place among them. It
-//! draws nothing else yet.
+//! (`draw_rows`), the cells that its rows of cells place among them; and
+//! it lowers the expansion's graph on them as diagram.py's `draw` lowers
+//! it, each request handed to the lowering's program, found in its
+//! runfiles, as Python's lowered.py hands it (`draw_lowering`). It draws
+//! nothing of what the lowering drew yet.
 //!
-//! Two flags of its own write what it holds, which draw_test.py and
+//! Three flags of its own write what it holds, which draw_test.py and
 //! draw_comparison.py hold to the Python's on the same command line:
 //! `--read=<path>` what it read (read.proto), after which it stops, as the
 //! reading's comparison stops the Python where it would place the rows;
-//! and `--placed=<path>` the drawing's state once its rows are placed
-//! (placed.proto).
+//! `--placed=<path>` the drawing's state once its rows are placed
+//! (placed.proto); and `--lowered=<path>` the last result that the
+//! lowering's program gave it, as its bytes, where the comparison stops
+//! the Python as it would apply what the lowering drew. A conflict whose
+//! words ask for its room, a request of its own, it refuses as not drawn
+//! yet, exit status 3 (`draw: not yet: ...`), until step 6e-2.
 //!
 //! A failure is printed as `stick_layout` printed it, exit status 1: a
 //! `SystemExit`'s words alone; a ValueError or a LayoutError after the
@@ -38,6 +45,7 @@ use draw_placed_rust_proto::ledare::draw::{Count, Placed, RowCell, Sources};
 use draw_rows::row_cells::RowCell as RowCell_;
 use draw_rows::{Drawing, Object};
 use draw_state::Held;
+use expansion_rust_proto::ledare::stick::Expanded;
 use python_text::printed_os;
 use read_rust_proto::ledare::draw::{Read, read};
 use std::ffi::{OsStr, OsString};
@@ -67,7 +75,7 @@ fn main() -> ExitCode {
     }
     let block = arguments.printed("--block");
     let rows = arguments.get("--rows").unwrap_or_default();
-    let drawing = match draw_rows::placed(&block, rows, &mut inputs) {
+    let mut drawing = match draw_rows::placed(&block, rows, &mut inputs) {
         Ok(drawing) => drawing,
         Err(failure) => return failed(&arguments, failure),
     };
@@ -79,6 +87,31 @@ fn main() -> ExitCode {
                 ExitCode::from(1)
             }
         };
+    }
+    // The expansion, read once the rows are checked, as both forms read it.
+    let expanded: Expanded =
+        match draw_inputs::decoded(arguments.get("--expanded").unwrap_or_default()) {
+            Ok(expanded) => expanded,
+            Err(failure) => return failed(&arguments, failure),
+        };
+    // What the step's errors name: a subcell's own drawing by its def's or
+    // its function's name, else the diagram's or script's file.
+    let name = inputs
+        .part
+        .as_ref()
+        .map_or_else(|| inputs.source.name(), |part| part.name.clone());
+    let said = draw_lowering::Said {
+        block: &block,
+        name: &name,
+        path: inputs.source.path().as_os_str(),
+        script: matches!(inputs.source, Source::Script(_)),
+    };
+    let lowered = match draw_lowering::lowered(&mut drawing, &inputs, &expanded, &said) {
+        Ok(lowered) => lowered,
+        Err(failure) => return failed(&arguments, failure),
+    };
+    if let Some(path) = arguments.get("--lowered") {
+        return written(path, &lowered.result);
     }
     ExitCode::SUCCESS
 }
@@ -108,6 +141,10 @@ fn failed(arguments: &Arguments, failure: Failure) -> ExitCode {
         Failure::Unread(words) => {
             eprintln!("draw: {words}");
             ExitCode::from(1)
+        }
+        Failure::NotYet(words) => {
+            eprintln!("draw: not yet: {words}");
+            ExitCode::from(3)
         }
     }
 }

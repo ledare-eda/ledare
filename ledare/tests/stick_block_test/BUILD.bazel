@@ -24,6 +24,7 @@ py_proto_library(
     name = "drawn_py_pb2",
     visibility = [
         "//ledare/layout:__pkg__",
+        "//ledare/layout/draw:__pkg__",
         "//ledare/layout/stick:__pkg__",
     ],
     deps = [":drawn_proto"],
@@ -56,6 +57,7 @@ ledare_block(
     ),
     visibility = [
         "//framework_tests:__pkg__",
+        "//ledare/layout/draw:__pkg__",
         "//ledare/layout/stick:__pkg__",
         "//ledare/sweep:__pkg__",
     ],

@@ -271,6 +271,57 @@ rust_library(
     ],
 )
 
+# The drawing program's routing lowering (proposals/layout_in_rust.md, step
+# 6c): what diagram.py's `draw` does once the rows are placed, up to
+# applying what the lowering drew, each request handed to the lowering's
+# program, found in the runfiles, as lowered.py hands it.
+rust_library(
+    name = "draw_lowering_rust",
+    srcs = [
+        "lowering.rs",
+        "lowering_request.rs",
+        "lowering_request_tests.rs",
+        "lowering_tests.rs",
+    ],
+    crate_name = "draw_lowering",
+    crate_root = "lowering.rs",
+    deps = [
+        ":draw_inputs_rust",
+        ":draw_rows_rust",
+        ":draw_state_rust",
+        ":failure_words_rust",
+        "//ledare:units_rust_proto",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout:geometry_rust",
+        "//ledare/layout:python_format_rust",
+        "//ledare/layout:python_text_rust",
+        "//ledare/layout:statements_rust",
+        "//ledare/layout:statements_rust_proto",
+        "//ledare/layout/model:cell_tree_rust",
+        "//ledare/layout/routing:graph_rust_proto",
+        "//ledare/layout/routing/lowering:lowering_rust_proto",
+        "//ledare/layout/routing/lowering/values:messages_rust",
+        "//ledare/layout/rows:placed_rust_proto",
+        "//ledare/layout/rows:placement_rust_proto",
+        "//ledare/layout/rows:rows_inputs_rust",
+        "//ledare/layout/rows:rows_rust",
+        "//ledare/layout/rows:stated_parameters",
+        "//ledare/layout/stick/expansion:expansion_rust_proto",
+        "//ledare/pdk:pdk_rust_proto",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+# The lowering's own words and the requests' rows, as the Python's
+# `NativeRows` read them; draw_test.py holds each request to the Python's.
+rust_test(
+    name = "draw_lowering_rust_test",
+    size = "small",
+    crate = ":draw_lowering_rust",
+)
+
 # The state that a placement's result fills, the rows checked against the
 # build's and the statements' keys; draw_test.py holds the state to the
 # Python's on the same command lines.
@@ -321,9 +372,13 @@ py_proto_library(
 rust_binary(
     name = "draw",
     srcs = ["draw.rs"],
+    # The lowering's program, which the drawing runs as Python's does,
+    # found in the runfiles (lowering.rs).
+    data = ["//ledare/layout/routing/lowering/program:lower"],
     deps = [
         ":draw_arguments_rust",
         ":draw_inputs_rust",
+        ":draw_lowering_rust",
         ":draw_placed_rust_proto",
         ":draw_rows_rust",
         ":draw_state_rust",
@@ -332,6 +387,7 @@ rust_binary(
         "//ledare/layout:python_text_rust",
         "//ledare/layout:statements_rust",
         "//ledare/layout/model:part_rust_proto",
+        "//ledare/layout/stick/expansion:expansion_rust_proto",
         "@crates//:buffa",
     ],
 )
@@ -350,6 +406,8 @@ py_library(
         "//ledare/layout:cell_py_pb2",
         "//ledare/layout:statements",
         "//ledare/layout/procedural:script",
+        "//ledare/layout/routing",
+        "//ledare/layout/routing/lowering:lowering_py_pb2",
         "//ledare/layout/stick:diagram",
         "//ledare/layout/stick:stick_layout_lib",
         "//ledare/schematic",
@@ -370,29 +428,50 @@ py_test(
         ":draw",
         "//ledare/layout/rows:testdata/cells.binpb",
         "//ledare/layout/rows:testdata/cells_circuit.binpb",
+        "//ledare/layout/stick:drawn_descriptors",
+        "//ledare/layout/stick:fixtures",
+        "//ledare/layout/stick:stated_descriptors",
+        "//ledare/layout/stick:stick_declarations",
+        "//ledare/layout/stick:stick_expand",
+        "//ledare/layout/stick/frontend:pdk_descriptors",
         "//ledare/pdk:sky130A_descriptor_binpb",
     ],
     env = {
         "CELLS": "$(rlocationpath //ledare/layout/rows:testdata/cells.binpb)",
         "CELLS_CIRCUIT": "$(rlocationpath //ledare/layout/rows:testdata/cells_circuit.binpb)",
         "DRAW": "$(rlocationpath :draw)",
+        "DRAWN_DESCRIPTORS": "$(rlocationpath //ledare/layout/stick:drawn_descriptors)",
         "PDK": "$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)",
+        "PDK_DESCRIPTORS": "$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
+        "STATED_DESCRIPTORS": "$(rlocationpath //ledare/layout/stick:stated_descriptors)",
+        "STICK_DECLARATIONS": "$(rlocationpath //ledare/layout/stick:stick_declarations)",
+        "STICK_EXPAND": "$(rlocationpath //ledare/layout/stick:stick_expand)",
+        "STICK_FIXTURES": "$(rlocationpaths //ledare/layout/stick:fixtures)",
     },
     deps = [
         ":draw_compare",
+        "//ledare:parameters_py_pb2",
+        "//ledare:units",
+        "//ledare:units_py_pb2",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout",
         "//ledare/layout:cell_py_pb2",
+        "//ledare/layout:layout_test_py_pb2",
         "//ledare/layout:statements_py_pb2",
         "//ledare/layout/model:part_py_pb2",
         "//ledare/layout/procedural:script",
+        "//ledare/layout/routing:graph_py_pb2",
+        "//ledare/layout/routing/lowering:lowering_py_pb2",
         "//ledare/layout/rows:placement",
         "//ledare/layout/rows:placement_py_pb2",
         "//ledare/layout/rows:testing",
         "//ledare/layout/stick:diagram",
         "//ledare/layout/stick:stick_layout_lib",
+        "//ledare/layout/stick/expansion:expansion_py_pb2",
         "//ledare/pdk",
         "//ledare/schematic",
+        "//ledare/tests/stick_block_test:drawn",
+        "//ledare/tests/stick_block_test:drawn_py_pb2",
         "//tools/python:protobuf",
         "@rules_python//python/runfiles",
     ],
@@ -419,6 +498,7 @@ py_library(
     srcs = ["draw_comparison.py"],
     deps = [
         ":draw_compare",
+        "//ledare/layout/routing/lowering:lowering_py_pb2",
         "@rules_python//python/runfiles",
     ],
 )

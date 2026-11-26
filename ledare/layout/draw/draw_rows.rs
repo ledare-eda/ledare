@@ -313,7 +313,7 @@ const KEYED_DEPTH: usize = 4;
 /// The key of `statement`, as `DrawState` keys a statement stated: its kind
 /// and its values', as the crate writes them (`statements::written`), where
 /// each of its values has one.
-fn key_of(statement: &Stated) -> Option<StatementKey> {
+pub fn key_of(statement: &Stated) -> Option<StatementKey> {
     let written = statements::written(statement);
     let values = written
         .values()
