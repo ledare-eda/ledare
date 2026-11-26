@@ -63,7 +63,7 @@ from ledare.schematic.schematic import (
 )
 from ledare.signoff import (
     answers_reading,
-    fixtures,
+    hazard_fixtures,
     programs,
     reading,
     verification_pb2,
@@ -671,7 +671,7 @@ class CheckTest(unittest.TestCase):
         """SKY130's own Table Ig output belongs to the antenna hazard."""
         if self.pdk.name != "sky130A":
             self.skipTest("this fixture checks SKY130's Table Ig answer")
-        cell = fixtures.antenna(self.pdk)
+        cell = hazard_fixtures.antenna(self.pdk)
         report, files = self._drc_action(self._write(cell, "antenna.gds"), "antenna")
         written = verification_pb2.DrcReport.FromString(report.read_bytes())
         (deck,) = [deck for deck in written.decks if deck.kind == pdk_pb2.DeckRules.OWN]

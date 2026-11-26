@@ -1086,7 +1086,12 @@ Each MR's hand-in bar, for its review's findings:
       records read the program's, the end pads' and gaps' tests running it as a
       process through measuring.py, the passed pins' reading the build's report;
       the report's tests are its crate's, and the tests of what the binding took
-      went with it.
+      went with it. The eighth moved the conformance suite's cases of the
+      hazards that the program checks to fixtures: its layouts a library of
+      their own that judges nothing (signoff/hazard_fixtures.py), drawn by the
+      suite's generator (conformance_fixtures.py), and the suite reading the
+      program's reports of them; the cases of the decks still draw their layouts
+      and run DRC in the test.
 
 16. **The checks that read simulations.** The pool's planning, its benches and
     the reading of its results stay ledare/spec's and ledare/sim's Python

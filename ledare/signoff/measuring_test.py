@@ -24,7 +24,7 @@ from ledare.pdk import estimates_pb2, pdk_pb2, signoff_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
 from ledare.pdk.check_estimates import FillError
-from ledare.signoff import fixtures, measuring, programs
+from ledare.signoff import hazard_fixtures, measuring, programs
 
 GF180 = pdk_lib.load("gf180mcuD")
 
@@ -67,7 +67,7 @@ class MeasuringTest(unittest.TestCase):
     def test_an_error_crosses_as_main_py_raised_it(self) -> None:
         """A circuit of another top than the cells': the ValueError that
         main.py raised, in its words."""
-        fixture = fixtures.FIXTURES["tap_distance"](GF180)
+        fixture = hazard_fixtures.FIXTURES["tap_distance"](GF180)
         other = circuit_pb2.Package()
         other.CopyFrom(fixture.circuit)
         other.top = "another"
@@ -83,7 +83,7 @@ class MeasuringTest(unittest.TestCase):
         """Bad cells and bad answers both: the cells' refusal, as main.py
         compared the tops and read the cells before it filled the answers;
         the fill's error where the cells are good."""
-        fixture = fixtures.FIXTURES["tap_distance"](GF180)
+        fixture = hazard_fixtures.FIXTURES["tap_distance"](GF180)
         library = fixture.cell.library(GF180.name)
         other = circuit_pb2.Package()
         other.CopyFrom(fixture.circuit)
@@ -144,7 +144,7 @@ class MeasuringTest(unittest.TestCase):
         the speed-critical fanout, which runs, its KeyError after the checks; and
         with the models' bins a directory, their IsADirectoryError, which
         the checks meet first."""
-        parent = fixtures.repaired_antenna(GF180, in_child=True)
+        parent = hazard_fixtures.repaired_antenna(GF180, in_child=True)
         library = parent.cell.library(GF180.name)
 
         def unrecorded(
@@ -201,7 +201,7 @@ class MeasuringTest(unittest.TestCase):
         descriptor.CopyFrom(GF180.descriptor)
         descriptor.name = "custom\0name"
         found = measuring.measure_circuit(
-            fixtures.device_sizes(GF180).circuit,
+            hazard_fixtures.device_sizes(GF180).circuit,
             pdk_lib.Pdk(descriptor),
             signoff_pb2.Signoff(),
         )
@@ -240,7 +240,7 @@ class MeasuringTest(unittest.TestCase):
         self.assertEqual(str(program.exception), str(layout.exception))
 
     def test_answers_filled_and_given_are_refused(self) -> None:
-        fixture = fixtures.FIXTURES["tap_distance"](GF180)
+        fixture = hazard_fixtures.FIXTURES["tap_distance"](GF180)
         filled = measuring.checked_answers(GF180)
         with self.assertRaisesRegex(ValueError, "filled already"):
             measuring.measure(
@@ -256,7 +256,7 @@ class MeasuringTest(unittest.TestCase):
     ) -> None:
         where = Path(os.environ["TEST_TMPDIR"])
         before = set(where.iterdir())
-        fixture = fixtures.FIXTURES["well_bias"](GF180)
+        fixture = hazard_fixtures.FIXTURES["well_bias"](GF180)
         found = measuring.measure_circuit(fixture.circuit, GF180)
         self.assertEqual(found.pdk, GF180.name)
         self.assertEqual(set(where.iterdir()), before)

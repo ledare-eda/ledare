@@ -37,7 +37,7 @@ from ledare.pdk.pdk import Pdk
 from ledare.schematic.schematic import Block, Generator, Netlist, inout
 from ledare.signoff import (
     diagrams,
-    fixtures,
+    hazard_fixtures,
     pool_readings,
     programs,
     report_pb2,
@@ -1652,7 +1652,7 @@ class SignoffTest(unittest.TestCase):
         for name, cut in (("gf180mcuD", "contact"), ("sky130A", "mcon")):
             with self.subTest(pdk=name):
                 pdk = pdk_lib.load(name)
-                fixture = fixtures.matched_cuts(pdk)
+                fixture = hazard_fixtures.matched_cuts(pdk)
                 found = sweep.signoff(fixture.cell, fixture.circuit, pdk)
                 self.assertEqual(list(found.errors), [])
                 matched = sorted(

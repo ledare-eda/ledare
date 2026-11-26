@@ -639,9 +639,11 @@ must be one that the deck checks, and the deck must report one of them, or any
 violation of a deck of the hazard alone, and no other rule.** A deck's answer is
 a claim that nothing else checks: that the rules it names catch the hazard.
 `ledare/signoff/conformance_test.py`, a target for each PDK of pdks.bzl
-(`conformance_<pdk>`) with the tools that the layout tests get, runs each
-fixture of `fixtures.FIXTURES` through DRC's code (`drc_check.drc_report`) and
-the sign-off report, and checks it as the PDK answers its hazard:
+(`conformance_<pdk>`) with the tools that the layout tests get, checks each
+fixture of `hazard_fixtures.FIXTURES` as the PDK answers its hazard, by DRC's
+code (`drc_check.drc_report`) on the fixture drawn in the test, or by the
+sign-off program's report of it, which the build writes
+(`conformance_fixture_files`, step 15j of proposals/layout_in_rust.md):
 
 - by a deck: that each rule that the answer names is one of the deck's, among
   every category of a KLayout deck's `drc.lyrdb`, violated or not; that the deck
@@ -649,8 +651,8 @@ the sign-off report, and checks it as the PDK answers its hazard:
   of the hazard alone; and no other rule, so that it is the hazard that the rule
   caught;
 - by Ledare's check: a finding of the hazard that falls short, in the sign-off
-  report as the sign-off checks' action writes it (`main.measure`), to which the
-  step that builds a check adds its own, as 5a's tap distance;
+  report as the sign-off checks' action writes it, to which the step that builds
+  a check adds its own, as 5a's tap distance;
 - as unchecked: the hazard in the report as unchecked, with its reason.
 
 A hazard that a deck answers must have a fixture. So a PDK update that renames

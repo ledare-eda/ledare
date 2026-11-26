@@ -3,8 +3,8 @@
 `unheld` gives a copy of a PDK whose descriptor answers the matched cuts as
 unchecked, so that the rows draw a matched device's cuts as any other's, and a
 statement that declines them declines nothing. The conformance suite's
-fixtures (signoff/fixtures.py), the matched cuts' fixtures' generator and the
-layout's tests draw by it, one transform for them all."""
+layouts (signoff/hazard_fixtures.py), the matched cuts' fixtures' generator
+and the layout's tests draw by it, one transform for them all."""
 
 from __future__ import annotations
 

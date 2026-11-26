@@ -11,6 +11,7 @@ load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/pdk:pdks.bzl", "PDKS")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 load("//tools/pyo3:defs.bzl", "pyo3_module")
+load(":check_fixtures.bzl", "check_fixtures")
 load(":heavy.bzl", "HEAVY", "MEASURING")
 
 package(default_visibility = ["//ledare:users"])
@@ -1563,7 +1564,7 @@ py_test(
     srcs = ["measuring_test.py"],
     deps = [
         ":estimated",
-        ":fixtures",
+        ":hazard_fixtures",
         ":measuring",
         ":programs",
         "//ledare/circuit:circuit_py_pb2",
@@ -1838,17 +1839,18 @@ py_test(
     ],
 )
 
-# The conformance suite's fixtures: a layout per hazard that breaks it,
-# drawn from a PDK's rules, and the voltage check's devices, DC states and
-# activities' periods beyond its descriptor's figures.
+# The conformance suite's layouts, a layout per hazard that breaks it,
+# drawn from a PDK's rules, in a library of their own that judges nothing,
+# so that the suite's generator (`conformance_fixtures`), an action's
+# program, may draw them.
 py_library(
-    name = "fixtures",
+    name = "hazard_fixtures",
     testonly = True,
-    srcs = ["fixtures.py"],
+    srcs = ["hazard_fixtures.py"],
     deps = [
         ":diagrams",
         "//ledare:units",
-        "//ledare/circuit",
+        "//ledare:units_py_pb2",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout",
         "//ledare/layout:cell_py_pb2",
@@ -1857,8 +1859,100 @@ py_library(
         "//ledare/layout/rows:matched_cuts_testing",
         "//ledare/layout/rows/taps:tap_distance_testing",
         "//ledare/pdk",
-        "//ledare/pdk:high_voltage_well_rule_py_pb2",
         "//ledare/pdk:model_bins",
+        "//ledare/schematic",
+        "//ledare/schematic:parts",
+    ] + ["//ledare/pdk:" + pdk + "_model_bins" for pdk in PDKS],
+)
+
+# The conformance suite's fixtures of the hazards that the sign-off program
+# checks, and the program's reports of them, which the suite reads
+# (conformance_fixtures.py; proposals/layout_in_rust.md, step 15j).
+py_binary(
+    name = "conformance_fixtures",
+    testonly = True,
+    srcs = ["conformance_fixtures.py"],
+    visibility = ["//visibility:private"],
+    deps = [
+        ":fixture_files",
+        ":hazard_fixtures",
+        "//ledare/layout",
+        "//ledare/layout:cells",
+        "//ledare/pdk",
+    ],
+)
+
+# The hazards whose fixtures the program checks: the suite's but the
+# antenna's, which a deck answers on every PDK.
+_CONFORMANCE_HAZARDS = [
+    "contact_coverage",
+    "device_sizes",
+    "matched_cuts",
+    "mos_capacitor_area",
+    "redundant_cuts",
+    "routing_over_resistors",
+    "speed_critical_fanout",
+    "tap_contacts",
+    "tap_distance",
+    "well_bias",
+]
+
+# The fixtures that the program reports: the hazards', the antenna's among
+# them, whose report the suite reads so that the program's failure on it
+# fails the suite, though a deck answers its hazard; and the variants.
+_CONFORMANCE_CASES = _CONFORMANCE_HAZARDS + [
+    "antenna",
+    "matched_cuts_unmatched",
+    "redundant_cuts_stated",
+    "redundant_cuts_two",
+    "repaired_in_cell",
+    "repaired_in_child",
+]
+
+check_fixtures(
+    name = "conformance_fixture_files",
+    # Each PDK's catalogue filled from Ledare's estimates, which the reports
+    # are written by.
+    answers = PDKS,
+    check = "conformance",
+    drawn = {case: PDKS for case in _CONFORMANCE_CASES},
+    generator = ":conformance_fixtures",
+    hazards = _CONFORMANCE_HAZARDS,
+    # The records of the checks that the fixtures hold: the redundant cuts'
+    # statements, and the matched cuts' statements and judgements.
+    records = [
+        "matched_cut_guidelines",
+        "stated",
+        "stated_matched_cuts",
+    ],
+    # Every fixture's report, by its PDK's whole catalogue with Ledare's
+    # estimates, as the sign-off checks' action writes it.
+    reports = [
+        "%s_%s" % (case, pdk)
+        for case in _CONFORMANCE_CASES
+        for pdk in PDKS
+    ],
+)
+
+# The fixtures of the suite's checks that read simulations: the voltage
+# check's devices, DC states and activities' periods beyond its
+# descriptor's figures, and the resistor currents', the high-voltage
+# wells', electromigration's, the poly checks' and the diode bias's.
+py_library(
+    name = "fixtures",
+    testonly = True,
+    srcs = ["fixtures.py"],
+    deps = [
+        ":diagrams",
+        ":hazard_fixtures",
+        "//ledare:units",
+        "//ledare/circuit",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout",
+        "//ledare/layout:cells",
+        "//ledare/layout/devices",
+        "//ledare/pdk",
+        "//ledare/pdk:high_voltage_well_rule_py_pb2",
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:signoff_py_pb2",
         "//ledare/quantity",
@@ -1872,7 +1966,7 @@ py_library(
         "//ledare/signoff/symmetry:operating_point",
         "//ledare/signoff/voltages",
         "@pypi//numpy",
-    ] + ["//ledare/pdk:" + pdk + "_model_bins" for pdk in PDKS],
+    ],
 )
 
 # Whether each PDK's answers to the hazards catch what they claim to: each
@@ -1880,22 +1974,28 @@ py_library(
 # names, which must check every rule that the answer names and report one
 # of them, by Ledare's check, or as unchecked. One target for each PDK of
 # pdks.bzl, with the tools that the layout tests get: one DRC of each
-# fixture that a deck's answer claims, and the sign-off checks of each.
-# Medium: they took 38.9 s on gf180mcuD and 21.2 s on sky130A in a run of
-# 4,224 tests at 16 jobs, other builds alongside (2026-11-22).
+# fixture that a deck's answer claims, and the program's reports of the
+# others, which the build writes (`conformance_fixture_files`).
+# Medium, as they run DRC: they took 7.9 s on gf180mcuD and 4.9 s on sky130A
+# at 7 jobs (2026-11-26), and 38.9 s and 21.2 s in a run of 4,224 tests at 16
+# jobs (2026-11-22), when they measured the fixtures themselves.
 [
     py_test(
         name = "conformance_" + pdk,
         size = "medium",
         srcs = ["conformance_test.py"],
         args = [pdk],
+        data = ["fixtures/%s.answers.binpb" % pdk] + [
+            "fixtures/%s_%s.report.binpb" % (case, pdk)
+            for case in _CONFORMANCE_CASES
+        ],
         main = "conformance_test.py",
         deps = [
             ":answers_reading",
             ":catalogue",
             ":fixtures",
+            ":hazard_fixtures",
             ":hazards",
-            ":measuring",
             ":report_py_pb2",
             ":signoff",
             ":verification_py_pb2",
@@ -1933,6 +2033,7 @@ py_library(
             "//ledare/pdk:signoff_estimates_listed",
             "//ledare/pdk:signoff_py_pb2",
             "//ledare/pdk:voltages_estimates_listed",
+            "@rules_python//python/runfiles",
         ] + [
             # Ledare's estimates of the checks' figures that the PDK leaves
             # out, which the checks hold, and so the fixtures.
