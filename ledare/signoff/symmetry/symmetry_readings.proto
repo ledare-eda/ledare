@@ -1,0 +1,100 @@
+// What the symmetry check reads of the block's spec, of its extracted
+// netlist and of its own pool, its readings (symmetry_readings.py), apart
+// from the other checks' (ledare/signoff/readings.proto), which the
+// electromigration check's planner carries, so that what changes of them
+// reruns no planning but the symmetry check's own.
+syntax = "proto3";
+
+package ledare;
+
+// What the symmetry check reads of the block's spec, of the netlist
+// extracted from its layout and of its own pool, the calibration
+// (signoff/symmetry/calibration.py), which the pool's readings action
+// writes (signoff/symmetry/read.py) and the check's report reads in place
+// of them (signoff/symmetry/symmetry_readings.py), as the electromigration
+// check's pool's readers read `PoolReadings` (proposals/layout_in_rust.md,
+// step 16c).
+message SymmetryReadings {
+  // Whether the block has a spec (`spec_class is not None`).
+  bool spec = 1;
+
+  // `typical_state(spec_class).name`, absent where it is None.
+  optional string typical_state = 2;
+
+  // `no_operating_point_reason(spec_class)`, absent where it is None.
+  optional string no_operating_point = 3;
+
+  // The extracted netlist as `external_spice.parse` gives it, a `Spice`
+  // (ledare/circuit/external_spice.py), with the PDK's vocabulary.
+  Netlist netlist = 4;
+
+  // Whether the pool's calibration was measured: its catalog bound a bench
+  // (check.py's `measure_symmetry`), as of a block whose groups ask for the
+  // drops at its typical DC state or for its passive units; false where it
+  // asks for neither, the operating point and the units then absent.
+  bool calibrated = 5;
+
+  // What `calibration.collect` reduced the calibration's measurement to:
+  // whether the typical DC state was measured (`has_operating_point`,
+  // `Calibrated.operating` not None), each device's current into each
+  // terminal at it (`OperatingPoint.currents`) and each terminal's voltage
+  // (`OperatingPoint.voltages`), in the plan's order, each MOSFET unit's
+  // spread at a current (`OperatingPoint.unit_sigma`'s values) and each
+  // passive unit's (`Calibrated.units`' values).
+  bool has_operating_point = 6;
+  repeated Terminals currents = 7;
+  repeated Terminals voltages = 8;
+  repeated Sigma sigmas = 9;
+  repeated Unit units = 10;
+
+  // `Spice`'s fields, in their order.
+  message Netlist {
+    repeated string head = 1;
+    string subckt = 2;
+    repeated string pins = 3;
+    repeated uint32 widths = 4;
+    repeated Item body = 5;
+    repeated string ends = 6;
+    repeated string tail = 7;
+  }
+
+  // An item of `Spice.body`: a `Card` or a comment line.
+  message Item {
+    oneof item {
+      Card card = 1;
+      string comment = 2;
+    }
+  }
+
+  // `Card`'s fields.
+  message Card {
+    repeated string words = 1;
+    uint32 line = 2;
+    string comment = 3;
+  }
+
+  // A device's value at each of its terminals, by its name in the flat
+  // netlist, in the mapping's order.
+  message Terminals {
+    string device = 1;
+    repeated string terminals = 2;
+    repeated double values = 3;
+  }
+
+  // `OperatingPoint.unit_sigma(unit, amperes)`: `unit`, a Mosfet, by its
+  // deterministic serialization, as `collect` keys it.
+  message Sigma {
+    bytes unit = 1;
+    double amperes = 2;
+    double sigma = 3;
+  }
+
+  // `Calibrated.units(device)`: `device`, a Device, by its deterministic
+  // serialization, as `collect` keys it, and its `PassiveUnit`.
+  message Unit {
+    bytes device = 1;
+    double spread = 2;
+    double value = 3;
+    string resting = 4;
+  }
+}

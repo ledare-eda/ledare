@@ -1087,17 +1087,16 @@ spec_simulations_test(
 # tables) alone: an edit of an exceptions file reruns extraction and the
 # tests reading changed check binaries, never these report actions.
 layout_action_test(
-    name = "mismatched_symmetry_report_test",
+    name = "mismatched_symmetry_readings_test",
     absent = [
         "--listed",
     ],
     arguments = [
-        "symmetry-report",
         "--pdk=gf180mcuD",
         "--generator=ledare.tests.known_failure_test.mismatched:mismatched",
     ],
     environment = SINGLE_CPU_ENV,
-    executable = "ledare/tests/known_failure_test/mismatched_gf180mcuD_symmetry_tool",
+    executable = "ledare/tests/known_failure_test/mismatched_gf180mcuD_symmetry_readings_tool",
     files = [
         "--simulation-mismatch-results=ledare/tests/known_failure_test/mismatched_gf180mcuD_symmetry_simulations/mismatch_results_0",
         "--simulation-mismatch-results=ledare/tests/known_failure_test/mismatched_gf180mcuD_symmetry_simulations/mismatch_results_1",
@@ -1113,9 +1112,43 @@ layout_action_test(
         "--requirements-file": "ledare/tests/known_failure_test/mismatched_gf180mcuD_requirements.txtpb",
         "--simulation-manifest": "ledare/tests/known_failure_test/mismatched_gf180mcuD_symmetry_simulations/stage_3.binpb",
     },
+    mnemonic = "LedareSymmetryReadings",
+    outputs = {"--readings": "ledare/tests/known_failure_test/mismatched_gf180mcuD_symmetry_readings.binpb"},
+    spec_hooks = "ledare/tests/known_failure_test/mismatched_hooks_spec.binpb",
+    target_under_test = ":mismatched_gf180mcuD_symmetry_readings",
+)
+
+# The symmetry check's readings, a build action of the block's code that
+# reads the extracted netlist, the spec and the calibration's pool, and its
+# report, which reads the readings alone (proposals/layout_in_rust.md, step
+# 16c).
+layout_action_test(
+    name = "mismatched_symmetry_report_test",
+    absent = [
+        "--declined-estimate",
+        "--estimate-override",
+        "--extracted",
+        "--generator",
+        "--listed",
+        "--parameters-file",
+        "--requirements-file",
+        "--simulation-manifest",
+        "--simulation-mismatch-results",
+        "--simulation-results",
+        "--spec",
+    ],
+    arguments = [
+        "symmetry-report",
+        "--pdk=gf180mcuD",
+    ],
+    environment = SINGLE_CPU_ENV,
+    executable = "ledare/tests/known_failure_test/mismatched_gf180mcuD_symmetry_tool",
+    inputs = {
+        "--circuit": "ledare/tests/known_failure_test/mismatched_gf180mcuD_circuit.binpb",
+        "--readings": "ledare/tests/known_failure_test/mismatched_gf180mcuD_symmetry_readings.binpb",
+    },
     mnemonic = "LedareSymmetryReport",
     outputs = {"--report": "ledare/tests/known_failure_test/mismatched_gf180mcuD_symmetry_report.binpb"},
-    spec_hooks = "ledare/tests/known_failure_test/mismatched_hooks_spec.binpb",
     target_under_test = ":mismatched_gf180mcuD_symmetry_report",
 )
 

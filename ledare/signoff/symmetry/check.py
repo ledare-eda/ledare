@@ -1,12 +1,10 @@
 """The symmetry check of a block's layout: the program of its report
-action, whose pool a program of its own plans (plan.py).
+action, which reads the block's spec, its extracted netlist and its pool,
+which a program of its own plans (plan.py), through its readings, which
+another writes (read.py; symmetry_readings.py).
 
-    check symmetry-report --extracted=<path> --circuit=<path> --pdk=gf180mcuD
-                          [--generator=module:function --spec=module:Class
-                          --parameters-file=<path> [--requirements-file=<path>]]
-                          [--declined-estimate=<estimate> ...]
-                          [--estimate-override=<estimate>|<value> ...]
-                          [--simulation-manifest=<path> ...] --report=<path>
+    check symmetry-report --circuit=<path> --pdk=gf180mcuD --readings=<path>
+                          --report=<path>
 
 Each check of a layout is a build action that writes its report whether or
 not the layout passes, and a test that reads it, whose program is another
@@ -17,40 +15,39 @@ ledare/signoff/lvs/lvs.py, programs of their own, without this one's code.
 with those of their mirror images, by the schematic's symmetric and
 mirrored pairs (`--circuit`, a binary Package; see mirror.py), and the
 members of its matched groups by the parasitic rules of their levels, the
-drops at the typical DC state that the block's spec declares, from its
-pool of simulations (plan.py; see operating_point.py and
-calibration.py), or, given no pool, as tests and scratch code run it, that
-it simulates itself, writing a binary SymmetryReport, with what the spec
-declares of that state, without what the block lists. A group of
-resistors or capacitors is held to the spread of two of its units, whose
-samples deal Ledare's estimates of a mismatch, which the program loads
-where such a group needs them (ledare/pdk/mismatch_estimates.py),
-but those that the block declines, by its own figures where it gives
-them, as the spec checks' do. The actions name
-their files by their paths, as Bazel's actions do. The function that
-measures, `symmetry_report`, is a sweep's too.
+drops at the typical DC state that the block's spec declares, as the
+pool's calibration measured it (calibration.py), writing a binary
+SymmetryReport, with what the spec declares of that state, without what
+the block lists. A group of resistors or capacitors is held to the spread
+of two of its units, whose samples dealt Ledare's estimates of a mismatch
+as the block takes them. Its readings give the extracted netlist as
+`external_spice.parse` read it, what the spec says of its typical state
+and the calibration's operating point and units, so that the program
+carries none of the block's code nor the calibration's benches. The
+actions name their files by their paths, as Bazel's actions do. The
+function that measures of an extracted netlist's text, `symmetry_report`,
+is a sweep's and the tests', its operating point and units theirs, by the
+readings that `report_of` reads.
 """
 
 from __future__ import annotations
 
 import argparse
 import sys
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from pathlib import Path
 
-from ledare import arguments, block_spec
+from ledare import arguments
 from ledare.circuit import circuit_pb2, external_spice
-from ledare.layout import eda, extracted_marks
+from ledare.layout import eda
 from ledare.pdk import pdk as pdk_lib
-from ledare.signoff.symmetry import (
-    calibration,
-    mirror,
-    operating_point,
-    symmetry_report_pb2,
-    taken,
+from ledare.signoff.symmetry import mirror, symmetry_report_pb2
+from ledare.signoff.symmetry.symmetry_readings import (
+    SymmetryReadings,
+    Units,
+    in_process,
 )
-from ledare.spec import preparation, preparation_pb2
-from ledare.spec.spec import Spec, no_operating_point_reason, typical_state
+from ledare.spec.spec import Spec
 
 
 def symmetry_report(
@@ -60,31 +57,46 @@ def symmetry_report(
     operating: mirror.OperatingPoint | None = None,
     *,
     spec_class: type[Spec] | None,
-    units: Callable[[circuit_pb2.Device], mirror.PassiveUnit] | None = None,
+    units: Units | None = None,
 ) -> symmetry_report_pb2.SymmetryReport:
-    """Compares the parasitics of the nets of the extracted netlist of
-    `schematic`'s top module with those of their mirror images, and the
-    members of its matched groups by the explicit electrical intents,
-    the drops at `operating`, or, without it, not, for the reason that
-    `spec_class`, the block's spec's class (None for a block without one),
-    gives (`operating_point.unchecked_drops`; see `mirror.compare_groups`);
-    and records what the spec says of the DC state at which the drops are
-    taken, its typical state (`typical_state`) or why it declares none
-    (`no_operating_point`), so that the test holds the target's opt-out of
-    the drops by the report alone, needing none of the block's code: what
-    the check's action measures, without what the block lists, which its
-    test reads (ledare/signoff/reading.py)."""
-    report = symmetry_report_pb2.SymmetryReport(
-        cell=schematic.top, pdk=pdk.name, symmetric=mirror.symmetric(schematic)
-    )
-    if spec_class is not None:
-        state = typical_state(spec_class)
-        report.typical_state = f"the DC state {state.name}" if state else ""
-        report.no_operating_point = no_operating_point_reason(spec_class) or ""
-    cells = eda.extracted_cells(pdk)
+    """The report of `spice`, the extracted netlist of `schematic`'s top
+    module on `pdk`, at `operating`, the operating point, its passive units'
+    spreads `units`, as a sweep and a test measure it: of its readings
+    built in process (symmetry_readings.py's `in_process`), the netlist
+    parsed with the PDK's vocabulary, `spec_class` the block's spec's class
+    (None for a block without one), as the action's are read
+    (`report_of`). Refuses the symmetry intents before it parses the
+    netlist, as the readings' program does (read.py)."""
+    mirror.symmetric(schematic)
     parsed = external_spice.parse(
         schematic.top, spice, external_spice.vocabulary(pdk.descriptor)
     )
+    return report_of(pdk, schematic, in_process(parsed, spec_class, operating, units))
+
+
+def report_of(
+    pdk: pdk_lib.Pdk, schematic: circuit_pb2.Package, readings: SymmetryReadings
+) -> symmetry_report_pb2.SymmetryReport:
+    """Compares the parasitics of the nets of the extracted netlist of
+    `schematic`'s top module, as its `readings` give it, with those of
+    their mirror images, and the members of its matched groups by the
+    explicit electrical intents, the drops at the readings' operating
+    point, or, without one, not, for the reason that the readings give
+    (`without`; see `mirror.compare_groups`); and records what the spec
+    says of the DC state at which the drops are taken, its typical state or
+    why it declares none (`no_operating_point`), so that the test holds the
+    target's opt-out of the drops by the report alone, needing none of the
+    block's code: what the check's action measures, without what the block
+    lists, which its test reads (ledare/signoff/reading.py)."""
+    report = symmetry_report_pb2.SymmetryReport(
+        cell=schematic.top, pdk=pdk.name, symmetric=mirror.symmetric(schematic)
+    )
+    if readings.given:
+        state = readings.typical_state
+        report.typical_state = f"the DC state {state}" if state is not None else ""
+        report.no_operating_point = readings.no_operating_point or ""
+    cells = eda.extracted_cells(pdk)
+    parsed = readings.spice
     if report.symmetric:
         comparison = mirror.compare(parsed, schematic, cells)
         report.compared = comparison.compared
@@ -106,9 +118,13 @@ def symmetry_report(
                 unit=compared.unit,
                 limit=compared.limit,
             )
-    without = operating_point.unchecked_drops(spec_class)
     for group in mirror.compare_groups(
-        parsed, schematic, cells, operating, without=without, units=units
+        parsed,
+        schematic,
+        cells,
+        readings.operating,
+        without=readings.without,
+        units=readings.units,
     ):
         entry = report.groups.add(
             group=group.group, level=group.level, not_checked=group.not_checked
@@ -148,68 +164,12 @@ def _member_comparison(
 
 
 def measure_symmetry(args: argparse.Namespace) -> symmetry_report_pb2.SymmetryReport:
-    """The symmetry check's report, as its action measures it: from the
-    extracted netlist and the circuit, at the typical DC state that the
-    pool's calibration simulated (or, given no pool, as tests and scratch
-    code run it, that it simulates itself), with what the spec declares of
-    that state, without what the block lists, which its test reads. Raises ValueError for an extracted netlist that
-    doesn't name its nets as the schematic does, which has no mirror images
-    to find, as its planning does."""
+    """The symmetry check's report, as its action measures it: of the
+    circuit, by its readings (`--readings`), without what the block lists,
+    which its test reads."""
     pdk = pdk_lib.load(args.pdk)
-    spice = Path(args.extracted).read_text()
-    problem = extracted_marks.naming_error(spice)
-    if problem is not None:
-        raise ValueError(
-            f"The extracted netlist doesn't name its nets as the schematic does: {problem}"
-        )
     package = circuit_pb2.Package.FromString(Path(args.circuit).read_bytes())
-    operating = None
-    units = None
-    instance = (
-        block_spec.from_arguments(args, pdk, package, spec_first=True)
-        if mirror.needs_operating_point(package)
-        else None
-    )
-    estimated, declined, overrides = taken.estimates(args, pdk, package)
-    if args.simulation_manifest:
-        catalog = calibration.catalog(
-            pdk,
-            package,
-            spice,
-            instance,
-            estimated=estimated,
-            declined=declined,
-            overrides=overrides,
-        )
-        planned = preparation_pb2.Preparation.FromString(
-            Path(args.simulation_manifest).read_bytes()
-        )
-        results = preparation.Results(
-            [Path(path) for path in args.simulation_results],
-            [Path(path) for path in args.simulation_mismatch_results],
-            planned.combined,
-        )
-        catalog.validate(planned, complete=True)
-        arguments = catalog.bind(("bench", 0), planned, results)
-        if arguments:
-            assert isinstance(arguments[0], calibration._CalibrationBench)
-            calibrated = calibration.collected(
-                arguments[0].calibrated(), pdk, package, spice
-            )
-            operating, units = calibrated.operating, calibrated.units
-    else:
-        if instance is not None:
-            operating = operating_point.measure(instance)
-        if mirror.needs_units(package):
-            units = operating_point.passive_units(pdk, estimated, declined, overrides)
-    return symmetry_report(
-        pdk,
-        spice,
-        package,
-        operating,
-        spec_class=block_spec.spec_class(args.spec) if args.spec else None,
-        units=units,
-    )
+    return report_of(pdk, package, SymmetryReadings.read(Path(args.readings)))
 
 
 def report_symmetry(args: argparse.Namespace) -> bool:
@@ -224,25 +184,11 @@ def main(argv: Sequence[str]) -> int:
     parser = argparse.ArgumentParser()
     commands = parser.add_subparsers(dest="command", required=True)
     measuring = commands.add_parser("symmetry-report")
-    for command in (measuring,):
-        command.add_argument("--pdk", required=True)
-        command.add_argument("--extracted", required=True)
-        command.add_argument("--circuit", required=True)
-        # The block's generator, spec, parameters and requirements, for the
-        # typical DC state that its spec declares.
-        command.add_argument("--generator")
-        command.add_argument("--spec")
-        command.add_argument("--parameters-file")
-        command.add_argument("--requirements-file")
-        command.add_argument("--simulation-results", action="append", default=[])
-        command.add_argument(
-            "--simulation-mismatch-results", action="append", default=[]
-        )
-        # What the block takes of Ledare's estimates of a mismatch, which
-        # the units of its groups of resistors and capacitors deal.
-        command.add_argument("--declined-estimate", action="append", default=[])
-        command.add_argument("--estimate-override", action="append", default=[])
-    measuring.add_argument("--simulation-manifest")
+    measuring.add_argument("--pdk", required=True)
+    measuring.add_argument("--circuit", required=True)
+    # What the check reads of the block's spec, its extracted netlist and
+    # its pool (read.py).
+    measuring.add_argument("--readings", required=True)
     measuring.add_argument("--report", required=True)
     args = arguments.parse(parser, argv)
     return 0 if report_symmetry(args) else 1

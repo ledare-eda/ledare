@@ -258,6 +258,8 @@ py_test(
         "//ledare/pdk:gf180mcuD",
         "//ledare/signoff:channel_values",
         "//ledare/signoff:channels",
+        "//ledare/signoff:channels_py_pb2",
+        "//ledare/signoff:fresh_processes",
         "//ledare/signoff:pool",
         "//ledare/signoff:pool_readings",
         "//ledare/signoff:pool_simulations",

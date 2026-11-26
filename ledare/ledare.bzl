@@ -4438,7 +4438,7 @@ def _layout_targets(name, block, pdk, unfinished_exceptions = "", spec = True, u
         deps = ["//ledare/signoff:reading"],
     )
 
-def _symmetry_report_impl(ctx):
+def _symmetry_readings_impl(ctx):
     info = ctx.attr.block[LedareBlockInfo]
     layout = ctx.attr.layout[LedareLayoutInfo]
     pdk = layout_process(ctx.label, info, layout)
@@ -4448,7 +4448,7 @@ def _symmetry_report_impl(ctx):
         layout.circuit,
         info.parameters_files[pdk],
     ] + ([info.requirements_files[pdk]] if info.spec else [])
-    report = ctx.actions.declare_file(ctx.label.name + ".binpb")
+    readings = ctx.actions.declare_file(ctx.label.name + ".binpb")
 
     # A block without a spec declares no DC state and has no requirements;
     # the check, given no --spec, says so of the drops. A spec of data's
@@ -4458,7 +4458,6 @@ def _symmetry_report_impl(ctx):
         ctx,
         runner = ctx.attr.runner[DefaultInfo].files_to_run,
         args = [
-                   "symmetry-report",
                    "--extracted=" + files[0].path,
                    "--circuit=" + files[1].path,
                    "--pdk=" + pdk,
@@ -4477,8 +4476,58 @@ def _symmetry_report_impl(ctx):
         ] + [
             "--simulation-mismatch-results=" + result.path
             for result in simulations.mismatch_results
-        ] + ["--report=" + report.path],
+        ] + ["--readings=" + readings.path],
         inputs = files + spec.files + [simulations.manifest] + simulations.results + simulations.mismatch_results,
+        outputs = [readings],
+        mnemonic = "LedareSymmetryReadings",
+        progress_message = "Reading the calibration of %{label}",
+    )
+    return [DefaultInfo(files = depset([readings]))]
+
+# The symmetry check's readings, `<name>.binpb` (ledare/signoff/readings.proto's
+# `SymmetryReadings`), a build action (ledare/signoff/symmetry/read.py,
+# `runner`, a binary with the block's code) that reads the netlist extracted
+# from the layout, from its extraction's LedareExtractionInfo, which must be
+# of the layout, and the layout's circuit and process, from its
+# LedareLayoutInfo; with the block's generator, spec, parameters and
+# requirements on the process, from its LedareBlockInfo, and the
+# calibration's simulations, from the pool; and writes what the report
+# reads of them: the netlist parsed, what the spec says of its typical DC
+# state, and the calibration reduced. Bazel keys the report on its bytes
+# alone of what the spec, the netlist and the pool give, so that an edit
+# of the block's code, its spec or the calibration's benches that leaves
+# them the same reruns no report (proposals/layout_in_rust.md, step 16c).
+_symmetry_readings = rule(
+    implementation = _symmetry_readings_impl,
+    attrs = {
+        "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
+        # The layout's `name_<pdk>_extraction`.
+        "extraction": attr.label(mandatory = True, providers = [LedareExtractionInfo]),
+        # The block's `name_<pdk>_layout`.
+        "layout": attr.label(mandatory = True, providers = [LedareLayoutInfo]),
+        # ledare/signoff/symmetry/read.py as a binary that imports the
+        # block's code without its layout's (`name_schematic`) and its
+        # PDK's descriptor.
+        "runner": attr.label(executable = True, cfg = "exec", mandatory = True),
+        "simulations": attr.label(mandatory = True, providers = [SimulationsInfo]),
+    },
+)
+
+def _symmetry_report_impl(ctx):
+    layout = ctx.attr.layout[LedareLayoutInfo]
+    report = ctx.actions.declare_file(ctx.label.name + ".binpb")
+    readings = ctx.file.readings
+    single_cpu_action(
+        ctx,
+        runner = ctx.attr.runner[DefaultInfo].files_to_run,
+        args = [
+            "symmetry-report",
+            "--circuit=" + layout.circuit.path,
+            "--pdk=" + layout.pdk,
+            "--readings=" + readings.path,
+            "--report=" + report.path,
+        ],
+        inputs = [layout.circuit, readings],
         outputs = [report],
         mnemonic = "LedareSymmetryReport",
         progress_message = "Comparing the parasitics of %{label}",
@@ -4487,26 +4536,20 @@ def _symmetry_report_impl(ctx):
 
 # The symmetry check's report, `<name>.binpb`, a build action that writes
 # it whether or not the layout passes (`symmetry-report` of
-# ledare/signoff/symmetry/check.py, its pool's planner): of the netlist extracted
-# from the layout, from its extraction's LedareExtractionInfo, which must be
-# of the layout, and the layout's circuit and process, from its
-# LedareLayoutInfo; with the block's generator, spec, parameters and
-# requirements on the process, from its LedareBlockInfo, and the
-# calibration's simulations, from the pool; not what the block lists, which
-# its test reads.
+# ledare/signoff/symmetry/check.py, a binary with its PDK's descriptor and
+# none of the block's code): of the layout's circuit and process, from its
+# LedareLayoutInfo, and of its readings (`_symmetry_readings`); not what the
+# block lists, which its test reads.
 _symmetry_report = rule(
     implementation = _symmetry_report_impl,
     attrs = {
-        "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
-        # The layout's `name_<pdk>_extraction`.
-        "extraction": attr.label(mandatory = True, providers = [LedareExtractionInfo]),
         # The block's `name_<pdk>_layout`.
         "layout": attr.label(mandatory = True, providers = [LedareLayoutInfo]),
-        # The check's program, ledare/signoff/symmetry/check.py as a binary that
-        # imports the block's code without its layout's (`name_schematic`)
-        # and its PDK's descriptor: the one that plans `simulations`.
+        # The block's `name_<pdk>_symmetry_readings`.
+        "readings": attr.label(mandatory = True, allow_single_file = [".binpb"]),
+        # ledare/signoff/symmetry/check.py as a binary with its PDK's
+        # descriptor.
         "runner": attr.label(executable = True, cfg = "exec", mandatory = True),
-        "simulations": attr.label(mandatory = True, providers = [SimulationsInfo]),
     },
 )
 
@@ -5535,8 +5578,9 @@ def _layout_checks(name, block, schematic, pdk, spec_libraries = []):
     # draws nothing: the pool runs the planner, the report the other.
     symmetry = name + "_symmetry"
     planner = symmetry + "_plan_tool"
+    reader = symmetry + "_readings_tool"
     reporter = symmetry + "_tool"
-    for tool, program in ((planner, "plan_run"), (reporter, "check_run")):
+    for tool, program in ((planner, "plan_run"), (reader, "read_run")):
         py_binary(
             name = tool,
             testonly = True,
@@ -5552,6 +5596,20 @@ def _layout_checks(name, block, schematic, pdk, spec_libraries = []):
             tags = ["manual"],
             visibility = private,
         )
+
+    # The report's program reads its readings, and carries none of the
+    # block's code (`_symmetry_readings`).
+    py_binary(
+        name = reporter,
+        testonly = True,
+        main_module = "ledare.signoff.symmetry.check_run",
+        deps = [
+            "//ledare/signoff/symmetry:check_run",
+            "//ledare/pdk:" + pdk + "_descriptor",
+        ],
+        tags = ["manual"],
+        visibility = private,
+    )
     pool = symmetry + "_simulations"
     symmetry_simulations(
         name = pool,
@@ -5565,14 +5623,23 @@ def _layout_checks(name, block, schematic, pdk, spec_libraries = []):
         tags = ["manual"],
         visibility = private,
     )
-    _symmetry_report(
-        name = symmetry + "_report",
+    _symmetry_readings(
+        name = symmetry + "_readings",
         testonly = True,
         block = block,
         layout = layout,
         extraction = extraction,
-        runner = ":" + reporter,
+        runner = ":" + reader,
         simulations = ":" + pool,
+        tags = ["manual"],
+        visibility = private,
+    )
+    _symmetry_report(
+        name = symmetry + "_report",
+        testonly = True,
+        layout = layout,
+        readings = ":" + symmetry + "_readings",
+        runner = ":" + reporter,
         tags = ["manual"],
         visibility = private,
     )
@@ -6473,13 +6540,21 @@ def _block_checks(
             for check, traits in _POOL_CHECKS.items()
             for binary in ["tool"] + (["plan_tool"] if traits.planner else [])
         ]
-        programs += [":%s_%s_symmetry_%s" % (name, pdk, binary) for binary in ("plan_tool", "tool")]
+
+        # And the programs of the pools' readings actions, the symmetry
+        # check's and the electromigration pool's, which every check that
+        # reads that pool reads.
+        readers = [
+            ":%s_%s_symmetry_readings_tool" % (name, pdk),
+            ":%s_%s_electromigration_readings_tool" % (name, pdk),
+        ]
+        programs += [":%s_%s_symmetry_%s" % (name, pdk, binary) for binary in ("plan_tool", "tool")] + readers
         programs += [
             ":%s_%s_%s_%s" % (name, pdk, check, binary)
             for check, traits, binary in pooled
             if not traits.signoff or binary == "plan_tool"
         ]
-        checking += [":%s_%s_symmetry_%s" % (name, pdk, binary) for binary in ("plan_tool", "tool")]
+        checking += [":%s_%s_symmetry_%s" % (name, pdk, binary) for binary in ("plan_tool", "tool")] + readers
         checking += [
             ":%s_%s_%s_%s" % (name, pdk, check, binary)
             for check, traits, binary in pooled
