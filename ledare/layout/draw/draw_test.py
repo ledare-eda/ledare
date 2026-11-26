@@ -162,7 +162,7 @@ class DrawTest(unittest.TestCase):
         if block:
             argv += [
                 f"--gds={self.at('out.gds')}",
-                f"--spice={self.at('out.spice')}",
+                f"--drawn-circuit={self.at('out_drawn_circuit.binpb')}",
                 f"--circuit={self.at('out_circuit.binpb')}",
             ]
         return _words(*argv, *more)
@@ -1438,7 +1438,7 @@ class LoweringTest(unittest.TestCase):
             f"--gds={work / 'out.gds'}",
             f"--cells={work / 'out_cells.binpb'}",
             f"--drawing={work / 'out_drawing.binpb'}",
-            f"--spice={work / 'out.spice'}",
+            f"--drawn-circuit={work / 'out_drawn_circuit.binpb'}",
             f"--circuit={work / 'out_circuit.binpb'}",
         ]
         return [os.fsencode(word) for word in words]
@@ -1498,7 +1498,7 @@ class LoweringTest(unittest.TestCase):
             f"--gds={work / 'out.gds'}",
             f"--cells={work / 'out_cells.binpb'}",
             f"--drawing={work / 'out_drawing.binpb'}",
-            f"--spice={work / 'out.spice'}",
+            f"--drawn-circuit={work / 'out_drawn_circuit.binpb'}",
             f"--circuit={work / 'out_circuit.binpb'}",
         ]
         return [os.fsencode(word) for word in words], work / "level_1_cells"
@@ -1650,7 +1650,7 @@ class LoweringTest(unittest.TestCase):
             *children,
             *(
                 f"--{name}={work / ('out-' + name)}"
-                for name in ("gds", "cells", "drawing", "spice", "circuit")
+                for name in ("gds", "cells", "drawing", "drawn-circuit", "circuit")
             ),
         ]
         return [os.fsencode(word) for word in words], placed

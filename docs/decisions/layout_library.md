@@ -400,6 +400,21 @@ cell generic over the extension's `CellBase` and the message (a trait that every
 reader of a cell's lists goes through, kept for the extension's sake, which step
 8 deletes with the Python drivers).
 
+**A layout's reference netlist, the SPICE that LVS reads, is written by an
+action of its own, of the circuit as the drawing drew it, so that one writer of
+SPICE writes it, whichever program drew the layout.** The drawing step writes
+the circuit as drawn (`<block>_<pdk>_drawn_circuit.binpb`, `dummies.drawn`: the
+schematic's package with each cell's dummies and the capacitors that it turns a
+quarter), and `LedareReferenceNetlist` (ledare/sim/reference_netlist.py) writes
+it by `spice_writer.subcircuits`, as `dummies.netlist` writes it in a test's or
+a tool's process, the sweep's LVS among them. The SPICE is the layout's `spice`
+at the place where it stood, byte for byte, so that LVS and every reader of it
+read what they read (proposals/layout_in_rust.md, step 6d-4a). *Rejected:* the
+drawing program writing SPICE itself (a second writer of SPICE, in Rust, each of
+whose rules spice_writer.py's would hold, which the simulations' netlister
+shares); the program running Python's writer (the Python dependency that the
+program exists to drop).
+
 **A ported piece's Python holds its Rust value and keeps its API: the Rust value
 holds what the PDK's descriptor decides, a layout's own option goes with each
 call that reads it, a message of the descriptor comes back by its index, and an

@@ -109,16 +109,17 @@ ledare_block(
 
 # What the build wrote of the fixture's blocks on each process, which
 # testing.py reads: each layout action's cells, circuit and Drawing, the
-# filled GDS and the schematic's circuit.
+# filled GDS, LVS's netlist and the schematic's circuit.
 _BUILT = [
     "%s_%s_%s" % (block, pdk, output)
     for block in ("chain", "stage", "stage_x2")
     for pdk in _PDKS
     for output in ("cells.binpb", "circuit.binpb", "drawing.binpb", "schematic_circuit.binpb")
 ] + [
-    "%s_%s.gds" % (block, pdk)
+    "%s_%s.%s" % (block, pdk, suffix)
     for block in ("chain", "stage", "stage_x2")
     for pdk in _PDKS
+    for suffix in ("gds", "spice")
 ]
 
 # The arguments that the build writes for the chain's and the stage's

@@ -311,7 +311,7 @@ class DiagnosticsTest(unittest.TestCase):
                                 "gds",
                                 "cells",
                                 "drawing",
-                                "spice",
+                                "drawn-circuit",
                                 "circuit",
                             )
                         ),

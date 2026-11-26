@@ -223,7 +223,10 @@ whole beside the Python, compared with it on every request, then switched to,
 and the Python deleted. The drawing step is such a piece. Its action reads files
 (the declarations, the statements, the expansion, the circuit, the descriptor,
 the children's cells, the parameters) and writes files (the cells, the Drawing,
-LVS's netlist, the circuit, the GDS, the choices). Steps 6 to 8 move it so.
+the circuit as drawn, the circuit, the GDS, the choices); LVS's netlist is
+written of the circuit as drawn by an action of its own, ledare/sim's
+`reference_netlist`, whichever program drew it (step 6d-4a). Steps 6 to 8 move
+it so.
 
 **The gates**, for every step:
 
@@ -739,19 +742,23 @@ These depend on no other step, start at once, and run beside Part A.
    `_Finishing`'s last steps written into the cell as the Python's `_records`
    writes them, the subcells' flatten among them, its moves the crate
    `flatten`'s, held to the Python's field by field (`--checked` runs through
-   them); 6d-4, the files that `draw` writes; 6e, a failure in the diagram's
-   names: 6e-1, each failure's text and `located` of it, of every failure that
-   needs no room, done (`failure_words`, held to the Python on seeded failures
-   of every class and on the build's own diagrams' expansions), and 6e-2, a
-   conflict's room, after 6c; 6f, the subcells. Four decisions hold for it: it
-   draws into the cells file's message, buffa's `Geometry` (layout_library.md,
-   "The drawing program draws into the cells file's message, ...", 6b-1's); its
-   records are buffa's, as protobuf writes them deterministically, and a child's
-   cells are written back as read (step 2's `cell_records`); the cells drawn
-   elsewhere are read and written on `gds/`, as gdstk held them (step 2's,
-   done); and it writes the drawn circuit as data, a `.binpb`, whose SPICE an
-   action of its own writes by ledare/sim's `spice_writer.subcircuits`, so that
-   one writer of SPICE remains, which 6d records here and in step 7.
+   them); 6d-4, the files that `draw` writes: 6d-4a, done, LVS's netlist written
+   by an action of its own of the circuit as drawn, which the drawing step
+   writes (layout_library.md, "A layout's reference netlist ..."), 6d-4b, the
+   program's files, and 6d-4c, the GDS, where 6d-4b grows large; 6e, a failure
+   in the diagram's names: 6e-1, each failure's text and `located` of it, of
+   every failure that needs no room, done (`failure_words`, held to the Python
+   on seeded failures of every class and on the build's own diagrams'
+   expansions), and 6e-2, a conflict's room, after 6c; 6f, the subcells. Four
+   decisions hold for it: it draws into the cells file's message, buffa's
+   `Geometry` (layout_library.md, "The drawing program draws into the cells
+   file's message, ...", 6b-1's); its records are buffa's, as protobuf writes
+   them deterministically, and a child's cells are written back as read (step
+   2's `cell_records`); the cells drawn elsewhere are read and written on
+   `gds/`, as gdstk held them (step 2's, done); and it writes the drawn circuit
+   as data, a `.binpb`, whose SPICE an action of its own writes by ledare/sim's
+   `spice_writer.subcircuits`, so that one writer of SPICE remains, which 6d
+   records here and in step 7.
 
 7. **Compare, then swap.** A target per block, tagged manual, that the build
    rule makes, draws with both programs and compares every output. Run over

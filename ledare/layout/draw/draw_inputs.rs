@@ -226,7 +226,7 @@ pub fn read(arguments: &Arguments) -> Result<Inputs, Failure> {
             "--gds",
             "--cells",
             "--drawing",
-            "--spice",
+            "--drawn-circuit",
             "--circuit",
         ])?;
     }
@@ -269,7 +269,7 @@ fn read_script(arguments: &Arguments) -> Result<Inputs, Failure> {
         "--drawing",
     ])?;
     if part.is_none() {
-        arguments.required(&["--gds", "--spice", "--circuit"])?;
+        arguments.required(&["--gds", "--drawn-circuit", "--circuit"])?;
     }
     let children = children_of(arguments.child_cells())?;
     let subcells = subcells_given(arguments, part.as_ref())?;
