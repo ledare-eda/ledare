@@ -21,7 +21,7 @@ use crate::checks::{RowsView, Stack, spacing_shapes};
 use crate::{Finishing, Stop, intents, um};
 
 /// A shape as the stated metal's checks read it, its names read.
-fn metal(s: &Flat) -> Metal<'_> {
+pub(crate) fn metal(s: &Flat) -> Metal<'_> {
     Metal {
         layer: &s.layer,
         rect: s.rect,
@@ -63,6 +63,9 @@ pub(crate) fn bool_of(value: &rows::text::Value) -> bool {
         _ => false,
     }
 }
+
+/// The shapes that may reach a side, each its layer, rectangle and net.
+pub(crate) type Reaching = Vec<(String, Rect, String)>;
 
 /// The sides of an abutting cell, in abutment.py's order.
 const SIDES: [(&str, Side); 4] = [
@@ -124,7 +127,7 @@ impl Finishing<'_, '_> {
     }
 
     /// A techniques check's refusal as the Python raised it.
-    fn techniques_refused(&self, refusal: techniques::Refusal<Stop>) -> Stop {
+    pub(crate) fn techniques_refused(&self, refusal: techniques::Refusal<Stop>) -> Stop {
         use techniques::Refusal as R;
         match refusal {
             R::Empty(empty) => Stop::Failed(Failure::Refused(empty.to_string())),
@@ -229,17 +232,29 @@ impl Finishing<'_, '_> {
 
     /// The rows' figures that the statements keep at the PDK's least
     /// (`Tech.least_rows`, which `state` widens).
-    fn least_rows(&self) -> tech::LeastRows {
+    pub(crate) fn least_rows(&self) -> tech::LeastRows {
         let stated: Vec<Stated> = self.stated().cloned().collect();
         let names = rows_inputs::least_rows(&stated);
         tech::LeastRows::of(names.iter().map(String::as_str))
     }
 
-    /// The shapes of the abutting cell nearer an edge where it abuts than
-    /// their margins (`abutment.crowded`), but those allowed there.
-    fn abutment(&self) -> Result<Vec<String>, Stop> {
+    /// The shapes that may reach each side, in abutment.py's order of the
+    /// sides (`abutment.edge_shapes`): the wires that the routing ended
+    /// there to meet a neighbour's, then the pins of the ports that the
+    /// schematic joins at an edge, each its layer, rectangle and net.
+    pub(crate) fn edge_shapes(&self) -> Result<Vec<(Side, Reaching)>, Stop> {
+        let allowed = self.allowed_shapes()?;
+        Ok(SIDES
+            .iter()
+            .zip(allowed)
+            .map(|((_, side), shapes)| (*side, shapes))
+            .collect())
+    }
+
+    /// The shapes that may reach each side, by the sides' places in `SIDES`.
+    fn allowed_shapes(&self) -> Result<Vec<Reaching>, Stop> {
         let edges: HashMap<String, &'static str> = self.edges().into_iter().collect();
-        let mut allowed: Vec<Vec<(String, Rect, String)>> = vec![Vec::new(); 4];
+        let mut allowed: Vec<Reaching> = vec![Vec::new(); 4];
         let at = |word: &str| SIDES.iter().position(|(w, _)| *w == word);
         for object in &self.drawing.own.meeting {
             let Object::Lowered(bytes) = object else {
@@ -272,6 +287,13 @@ impl Finishing<'_, '_> {
                 ));
             }
         }
+        Ok(allowed)
+    }
+
+    /// The shapes of the abutting cell nearer an edge where it abuts than
+    /// their margins (`abutment.crowded`), but those allowed there.
+    fn abutment(&self) -> Result<Vec<String>, Stop> {
+        let allowed = self.allowed_shapes()?;
         let flat = self.flat()?;
         let shapes = spacing_shapes(&flat);
         let kept = margins::margins(&self.inputs.tech, &shapes, self.least_rows())
@@ -854,7 +876,7 @@ impl Finishing<'_, '_> {
     /// The shapes of each drawing of the layout's own in the cell
     /// (`_drawings`): its own, then each subcell's that it places, in the
     /// order of their paths, and each that one flattened, by its scope.
-    fn drawings(&self) -> Result<Vec<Vec<Flat>>, Stop> {
+    pub(crate) fn drawings(&self) -> Result<Vec<Vec<Flat>>, Stop> {
         let mut found: Vec<(String, Vec<Flat>)> = Vec::new();
         let mut put = |scope: String, shape: Flat| match found.iter_mut().find(|(s, _)| *s == scope)
         {
@@ -963,6 +985,25 @@ impl Finishing<'_, '_> {
         .map_err(|r| self.techniques_refused(r))
     }
 
+    /// The matched groups of the blocks that the layout places, sorted by
+    /// name (`PlacedGroups.groups`): the rows' records, as every block that
+    /// the program places a row of cells places.
+    pub(crate) fn placed_groups(
+        &self,
+    ) -> Result<Vec<placed_rust_proto::ledare::rows::MatchedGroup>, Stop> {
+        let Some(view) = RowsView::of(self)? else {
+            return Ok(Vec::new());
+        };
+        let mut groups: Vec<placed_rust_proto::ledare::rows::MatchedGroup> = view
+            .placed
+            .rows
+            .as_option()
+            .map(|r| r.matched_groups.clone())
+            .unwrap_or_default();
+        groups.sort_by(|a, b| a.group.cmp(&b.group));
+        Ok(groups)
+    }
+
     /// Each MOSFET member of the matched groups of the blocks that the
     /// layout places, by its path, with its gates and its fingers
     /// (`PlacedGroups.gates`): the rows' records, as the rows finally
@@ -970,19 +1011,10 @@ impl Finishing<'_, '_> {
     /// of its channels, the last of a path's. Every block that the program
     /// places a row of cells places, whose records the rows hold; none is
     /// placed by `Cell.place`, which `placed_gates` recognises in its cell.
-    fn placed_gates(&self) -> Result<Vec<techniques::matched_gates::Placed>, Stop> {
-        let Some(view) = RowsView::of(self)? else {
-            return Ok(Vec::new());
-        };
-        let mut groups: Vec<&placed_rust_proto::ledare::rows::MatchedGroup> = view
-            .placed
-            .rows
-            .as_option()
-            .map(|r| r.matched_groups.iter().collect())
-            .unwrap_or_default();
-        groups.sort_by(|a, b| a.group.cmp(&b.group));
+    pub(crate) fn placed_gates(&self) -> Result<Vec<techniques::matched_gates::Placed>, Stop> {
+        let groups = self.placed_groups()?;
         let mut found: Vec<techniques::matched_gates::Placed> = Vec::new();
-        for group in groups {
+        for group in &groups {
             for m in &group.held {
                 let channels: Vec<Rect> = m
                     .channels

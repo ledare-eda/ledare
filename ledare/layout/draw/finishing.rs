@@ -8,11 +8,11 @@
 //! (step 3); what this holds is the Python's glue around them, each step's
 //! reading of the layout and its words.
 //!
-//! So far it runs the checks, not the records: where a check finds a
-//! problem, the layout refused in `finish`'s words; else the problems that
-//! each found, none, and where the records would begin it stops (6d-3). G13's
-//! finishing (`relax`), on a PDK that relaxes least-width lines, it refuses
-//! as not drawn yet (6d-2).
+//! So far it runs the checks, G13's finishing (`relax`) among them on a PDK
+//! that relaxes least-width lines (`relaxed`), not the records: where a
+//! check finds a problem, the layout refused in `finish`'s words; else the
+//! problems that each found, none, and where the records would begin it
+//! stops (6d-3).
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
@@ -31,6 +31,8 @@ use statements::Stated;
 pub mod cells;
 #[path = "finishing_checks.rs"]
 mod checks;
+#[path = "finishing_relaxed.rs"]
+mod relaxed;
 #[path = "finishing_techniques.rs"]
 mod techniques_checks;
 
@@ -45,7 +47,7 @@ pub use cells::{Flat, PinAt};
 /// and the step at which they stopped: the first record, where every check
 /// passed; "refuse", where the checks refused the layout; or the check
 /// that failed at once, as the Python's raised, or that the program
-/// doesn't draw yet, G13's finishing (`relax`), until 6d-2.
+/// doesn't draw yet, which no check is now.
 #[derive(Debug, Default, PartialEq)]
 pub struct Checked {
     pub steps: Vec<(&'static str, Vec<String>)>,
@@ -479,12 +481,7 @@ impl Finishing<'_, '_> {
             "unfound_names" => self.unfound_names(),
             "short_of_edges" => self.short_of_edges()?,
             "coincident_cuts" => self.coincident_cuts()?,
-            "relax" => {
-                return Err(Stop::Failed(Failure::NotYet(format!(
-                    "{}: G13's finishing of the cell (proposals/layout_in_rust.md, 6d-2)",
-                    self.name
-                ))));
-            }
+            "relax" => self.relax()?,
             other => self.checked(other)?,
         })
     }

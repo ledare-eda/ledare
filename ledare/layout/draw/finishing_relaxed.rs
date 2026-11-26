@@ -1,0 +1,1157 @@
+//! G13's finishing of the drawn cell (layout.py's `Layout._relax`), on a PDK
+//! whose descriptor gives its figure, `finish`'s step `relax`: the cell's
+//! least-width lines widened (`relaxed_widths`), the relaxed enclosures of
+//! its cuts and its end pads at the ends of narrow lines (`relaxed_pads`),
+//! each with the same-net fill that closes the notches that it would leave,
+//! its gates' longer end caps (`relaxed_caps`), and what G13's check finds
+//! of the finished cell, each recorded in the cell. The passes are step
+//! 4's crates; this is relaxed_rules.py's and `_relax`'s glue, each room
+//! made of the program's state as `Room` read the Python's.
+
+use std::collections::{BTreeSet, HashMap, HashSet};
+
+use cell_rust_proto::ledare::{EndPadOutcome, G13Line, G13Outcome, shape::Source};
+use draw_inputs::Failure;
+use draw_rows::Object;
+use geometry::{Rect, Side};
+use relaxed_room::{KeepOff, Kept, Room};
+use statements::{Relaxation, Relaxed, Stated};
+
+use crate::cells::{self, Flat};
+use crate::techniques_checks::metal;
+use crate::{Finishing, Stop, devices, intents};
+
+/// relaxed_rules.py's words that the records carry.
+const STATED: &str = "least_widths";
+const OUTCOME: &str = "outcome";
+const STATED_PADS: &str = "no_end_pads";
+const STATED_ENCLOSURES: &str = "least_enclosures";
+const STATED_FILL: &str = "no_notch_fill";
+
+/// Each net's mirror image, by net.
+type Images = HashMap<String, String>;
+
+/// A shape as the room keeps it.
+fn kept(s: &Flat) -> Kept {
+    Kept {
+        layer: s.layer.clone(),
+        rect: s.rect,
+        net: s.net.clone(),
+        relaxed_strip: s.relaxed_strip,
+    }
+}
+
+/// A shape as the rounds read it: kept, with its scope and its source.
+fn scoped(s: &Flat) -> relaxed_pads::Scoped {
+    relaxed_pads::Scoped {
+        shape: kept(s),
+        scope: s.scope.clone(),
+        source: s.source,
+    }
+}
+
+/// A shape as the width pass reads it.
+fn drawn_of(s: &Flat) -> relaxed_widths::Drawn {
+    relaxed_widths::Drawn {
+        shape: joined::Shape {
+            layer: s.layer.clone(),
+            rect: s.rect,
+            net: s.net.clone(),
+            relaxed_strip: s.relaxed_strip,
+        },
+        source: s.source,
+        scope: s.scope.clone(),
+    }
+}
+
+/// `shapes` in relaxed_rules.py's canonical order (`_in_order`): by layer,
+/// rectangle and net, a drawn one before a relaxed strip, then by source;
+/// a stable sort.
+pub(crate) fn in_order(shapes: &[Flat]) -> Vec<Flat> {
+    let mut sorted = shapes.to_vec();
+    sorted.sort_by(|a, b| {
+        (
+            &a.layer,
+            a.rect.x0,
+            a.rect.y0,
+            a.rect.x1,
+            a.rect.y1,
+            &a.net,
+            a.relaxed_strip,
+            a.source,
+        )
+            .cmp(&(
+                &b.layer,
+                b.rect.x0,
+                b.rect.y0,
+                b.rect.x1,
+                b.rect.y1,
+                &b.net,
+                b.relaxed_strip,
+                b.source,
+            ))
+    });
+    sorted
+}
+
+/// A shape's message, of its layer, net and rectangle, as the records
+/// write a line, a cut or a gate.
+fn shape_message(
+    layer: &str,
+    net: &str,
+    rect: &Rect,
+    scope: &str,
+) -> cell_rust_proto::ledare::Shape {
+    cell_rust_proto::ledare::Shape {
+        layer: layer.to_string(),
+        net: net.to_string(),
+        rect: rect_message(rect),
+        scope: scope.to_string(),
+        ..Default::default()
+    }
+}
+
+fn rect_message(
+    r: &Rect,
+) -> buffa::MessageField<cell_rust_proto::ledare::Rect, buffa::Inline<cell_rust_proto::ledare::Rect>>
+{
+    buffa::MessageField::some(cell_rust_proto::ledare::Rect {
+        x0: r.x0,
+        y0: r.y0,
+        x1: r.x1,
+        y1: r.y1,
+        ..Default::default()
+    })
+}
+
+/// The nets of `device` that a matched member's routing may take alone
+/// (`_matched_nets`): a transistor's drain, gate and source, a resistor's
+/// ends; none of another device.
+pub(crate) fn matched_nets_of(device: &circuit_rust_proto::ledare::Device) -> Vec<String> {
+    use circuit_rust_proto::ledare::device::Kind;
+    // Every kind named, so that a new one is decided here.
+    match &device.kind {
+        Some(Kind::Mosfet(m)) => vec![m.d.clone(), m.g.clone(), m.s.clone()],
+        Some(Kind::PdkResistor(r)) => vec![r.a.clone(), r.b.clone()],
+        Some(
+            Kind::PdkCapacitor(_)
+            | Kind::PdkDiode(_)
+            | Kind::IdealResistor(_)
+            | Kind::IdealCapacitor(_)
+            | Kind::IdealInductor(_)
+            | Kind::VoltageSource(_)
+            | Kind::CurrentSource(_)
+            | Kind::Vcvs(_)
+            | Kind::Vccs(_),
+        )
+        | None => Vec::new(),
+    }
+}
+
+/// The cuts that G13 pads, in the order first recorded, a cut recorded
+/// again in its place, as a dict of the Python's holds them: by layer,
+/// net and rectangle.
+#[derive(Default)]
+pub(crate) struct Recorded {
+    pub(crate) cuts: Vec<Flat>,
+    at: HashMap<(String, String, Rect), usize>,
+}
+
+impl Recorded {
+    pub(crate) fn put(&mut self, cut: &Flat) {
+        let key = (cut.layer.clone(), cut.net.clone(), cut.rect);
+        match self.at.get(&key) {
+            Some(&at) => self.cuts[at] = cut.clone(),
+            None => {
+                self.at.insert(key, self.cuts.len());
+                self.cuts.push(cut.clone());
+            }
+        }
+    }
+
+    pub(crate) fn holds(&self, cut: &Flat) -> bool {
+        self.at
+            .contains_key(&(cut.layer.clone(), cut.net.clone(), cut.rect))
+    }
+}
+
+/// What the rooms of a finishing share: the pins, the abutting sides with what may meet
+/// them, the spacing statements' separations, the gates kept off, the
+/// least rows and the `least_spaces` statements.
+struct Shared {
+    pins: Vec<Kept>,
+    abutting: Vec<Side>,
+    allowed: Vec<(Side, Vec<Kept>)>,
+    separations: Vec<((String, String, String), i128)>,
+    keep_off: Vec<KeepOff>,
+    least: tech::LeastRows,
+    spaces: Vec<Relaxation>,
+}
+
+impl Finishing<'_, '_> {
+    /// A rooms' failure as relaxed_rules.py raised it.
+    fn room_failed(&self, failure: relaxed_room::Failure) -> Stop {
+        match failure {
+            relaxed_room::Failure::Tech(error) => self.rules_failed(error),
+            relaxed_room::Failure::Empty(empty) => {
+                Stop::Failed(Failure::Refused(empty.to_string()))
+            }
+            relaxed_room::Failure::Past64Bits => self.raised(
+                "OverflowError",
+                "a coordinate past the 64 bits that a Rect or a Transform holds",
+            ),
+            relaxed_room::Failure::Edge(value) => self.raised(
+                "OverflowError",
+                &format!("{value}: an edge past the 64 bits that a Rect holds"),
+            ),
+            relaxed_room::Failure::TooLarge => {
+                self.raised("OverflowError", "Python int too large to convert to C long")
+            }
+        }
+    }
+
+    /// The rounds' stop as relaxed_rules.py raised it.
+    fn pads_failed(&self, stop: relaxed_pads::Stop<std::convert::Infallible>) -> Stop {
+        use connectivity::Refusal;
+        match stop {
+            relaxed_pads::Stop::Room(failure) => self.room_failed(failure),
+            relaxed_pads::Stop::Notches(refusal) => match refusal {
+                Refusal::Rules(error) => self.rules_failed(error),
+                Refusal::Grown => self.raised(
+                    "OverflowError",
+                    "a coordinate past the 64 bits that a Rect or a Transform holds",
+                ),
+                Refusal::Emptied(empty) => Stop::Failed(Failure::Refused(empty.to_string())),
+                Refusal::Edge(value) => self.raised(
+                    "OverflowError",
+                    &format!("{value}: an edge past the 64 bits that a Rect holds"),
+                ),
+                Refusal::KLayout(words) => self.raised("TypeError", &words),
+                Refusal::Asked(never) => match never {},
+            },
+            relaxed_pads::Stop::Caller(never) => match never {},
+        }
+    }
+
+    /// The statements of `kind`, as the passes read them.
+    fn relaxations(&self, kind: Relaxed) -> Vec<Relaxation> {
+        self.stated()
+            .filter_map(|s| match s {
+                Stated::Relaxation(r) if r.kind == kind => Some(r.clone()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Each net's mirror image, and those by which the finishing pairs pads
+    /// and caps (`_finishing_images`): none where the symmetry is no
+    /// symmetry, and the second none where the module states no symmetric
+    /// or mirrored pairs.
+    fn finishing_images(&self) -> Result<(Images, Images), Stop> {
+        use circuit::symmetry;
+        let package = &self.inputs.package;
+        let modules = circuit::modules::Modules::of(package);
+        let found = (|| {
+            let images = symmetry::partial(&modules, &self.module.name)?;
+            let stated = !symmetry::pairs(self.module)?.is_empty()
+                || !symmetry::mirrored(self.module)?.is_empty();
+            Ok::<_, symmetry::Failure>((images, stated))
+        })();
+        match found {
+            Ok((images, stated)) => {
+                let images: HashMap<String, String> = images.into_iter().collect();
+                let pads = if stated {
+                    images.clone()
+                } else {
+                    HashMap::new()
+                };
+                Ok((images, pads))
+            }
+            Err(symmetry::Failure::Symmetry(_)) => Ok((HashMap::new(), HashMap::new())),
+            Err(other) => Err(self.raised("KeyError", &format!("{other:?}"))),
+        }
+    }
+
+    /// The gates that G13 adds no metal over (`_kept_off_gates`): each
+    /// member's of a statement of the same metal, of any net, by the gates
+    /// recognised in the cell's own drawings or, of members named by their
+    /// paths, the placed blocks' records; each of a matched group that asks
+    /// for no unrelated conductors, of other nets than its own, but of a
+    /// group that the layout's own waiver names whole.
+    fn kept_off_gates(&self) -> Result<Vec<KeepOff>, Stop> {
+        let drawings = self.drawings()?;
+        let views: Vec<Vec<techniques::stated_metal::Metal<'_>>> = drawings
+            .iter()
+            .map(|d| d.iter().map(metal).collect())
+            .collect();
+        let mosfets = self.mosfets();
+        let groups = self.placed_groups()?;
+        let gates = self.placed_gates()?;
+        let mut found = Vec::new();
+        for s in self.stated() {
+            let Stated::SameMetal(statement) = s else {
+                continue;
+            };
+            if statement.members.iter().any(|m| statements::by_path(m)) {
+                for member in &statement.members {
+                    let gates = gates
+                        .iter()
+                        .find(|(m, _)| m == member)
+                        .map(|(_, (rects, _))| rects.clone())
+                        .unwrap_or_default();
+                    for rect in gates {
+                        found.push(KeepOff {
+                            rect,
+                            nets: Vec::new(),
+                        });
+                    }
+                }
+                continue;
+            }
+            let stated = techniques::matched_gates::Stated {
+                members: statement.members.clone(),
+                coverage: match statement.coverage {
+                    statements::Coverage::Nothing => "none".to_string(),
+                    statements::Coverage::Equal => "equal".to_string(),
+                },
+            };
+            let mut checked = || -> Result<(), Stop> { Ok(()) };
+            let places =
+                techniques::matched_gates::drawn_gates(&views, &stated, &mosfets, &mut checked)
+                    .map_err(|r| self.techniques_refused(r))?;
+            for (_, at) in places {
+                for (d, i) in at {
+                    found.push(KeepOff {
+                        rect: drawings[d][i].rect,
+                        nets: Vec::new(),
+                    });
+                }
+            }
+        }
+        let waived: Vec<BTreeSet<String>> = self
+            .stated()
+            .filter_map(|s| match s {
+                Stated::AllowUnrelatedConductors(a) => Some(a.members.iter().cloned().collect()),
+                _ => None,
+            })
+            .collect();
+        // The block's own transistors' gates of a group that asks for no
+        // unrelated conductors (`_unrelated_metal_gates`).
+        let unrelated =
+            circuit_rust_proto::ledare::match_group::Geometry::NO_UNRELATED_CONDUCTORS as i32;
+        let mut members: Vec<(String, circuit_rust_proto::ledare::Mosfet)> = Vec::new();
+        for intent in intents(self.module) {
+            let Some(circuit_rust_proto::ledare::intent::Kind::Match(group)) = &intent.kind else {
+                continue;
+            };
+            let set: BTreeSet<String> = group.members.iter().cloned().collect();
+            if !group.geometry.iter().any(|g| g.to_i32() == unrelated) || waived.contains(&set) {
+                continue;
+            }
+            for member in &group.members {
+                if let Some((_, m)) = mosfets.iter().rev().find(|(n, _)| n == member) {
+                    match members.iter_mut().find(|(n, _)| n == member) {
+                        Some(held) => held.1 = m.clone(),
+                        None => members.push((member.clone(), m.clone())),
+                    }
+                }
+            }
+        }
+        if !members.is_empty() {
+            for shapes in &drawings {
+                let viewed: Vec<spacing::Shape<'_>> = crate::checks::spacing_shapes(shapes);
+                for (device, channel) in fingers::channels(&viewed, &mosfets) {
+                    if let Some((_, m)) = members.iter().find(|(n, _)| *n == device) {
+                        let mut nets: Vec<String> =
+                            [&m.d, &m.g, &m.s, &m.b].into_iter().cloned().collect();
+                        nets.sort();
+                        nets.dedup();
+                        found.push(KeepOff {
+                            rect: channel,
+                            nets,
+                        });
+                    }
+                }
+            }
+        }
+        // Each placed block's group's members, of a group that asks for no
+        // unrelated conductors that no waiver names whole.
+        for group in &groups {
+            let set: BTreeSet<String> = group.members.iter().cloned().collect();
+            if !group.no_unrelated_conductors || waived.contains(&set) {
+                continue;
+            }
+            for member in &group.held {
+                for channel in &member.channels {
+                    let mut nets = member.nets.clone();
+                    nets.sort();
+                    nets.dedup();
+                    found.push(KeepOff {
+                        rect: cell_tree::rect(Some(channel)),
+                        nets,
+                    });
+                }
+            }
+        }
+        Ok(found)
+    }
+
+    /// A room of `shapes`, of what the rooms share, its capacitors' bottom
+    /// plates' larger spaces and its MIM plates as their decks grow them
+    /// (`Room`, `capacitor_spacing`, `grown_plates`).
+    fn room_of(&self, shared: &Shared, box_: Rect, shapes: &[Flat]) -> Result<Room, Stop> {
+        let tech = &self.inputs.tech;
+        let rules = self.rules();
+        // capacitor_spacing: each bottom plate under a top plate, its
+        // capacitor's space, the largest of a plate's.
+        let mut bases: Vec<((String, Rect), i64)> = Vec::new();
+        for capacitor in &rules.capacitors {
+            let plates: Vec<Rect> = shapes
+                .iter()
+                .filter(|s| s.layer == capacitor.plate)
+                .map(|s| s.rect)
+                .collect();
+            for s in shapes {
+                if s.layer == capacitor.bottom && plates.iter().any(|p| s.rect.overlaps(p)) {
+                    let key = (s.layer.clone(), s.rect);
+                    match bases.iter_mut().find(|(k, _)| *k == key) {
+                        Some(held) => held.1 = held.1.max(capacitor.space_nm),
+                        None => bases.push((key, capacitor.space_nm)),
+                    }
+                }
+            }
+        }
+        // grown_plates: the plates, and the metal within their space of a
+        // reach.
+        let viewed = crate::checks::spacing_shapes(shapes);
+        let plates: Vec<relaxed_room::Plate> = spacing::deck_plates(tech, &viewed)
+            .into_iter()
+            .map(|p| relaxed_room::Plate {
+                layer: p.layer.to_string(),
+                space: p.space,
+                parts: p
+                    .parts
+                    .iter()
+                    .map(|(_, part, reach)| (*part, *reach))
+                    .collect(),
+            })
+            .collect();
+        let mut reaches: Vec<(String, Rect)> = Vec::new();
+        for plate in &plates {
+            let mut seen: Vec<Rect> = Vec::new();
+            for (_, reach) in &plate.parts {
+                if seen.contains(reach) {
+                    continue;
+                }
+                seen.push(*reach);
+                let grown = reach
+                    .checked_grown(plate.space, plate.space)
+                    .ok_or_else(|| {
+                        self.raised(
+                            "OverflowError",
+                            "a coordinate past the 64 bits that a Rect or a Transform holds",
+                        )
+                    })?
+                    .map_err(|empty| Stop::Failed(Failure::Refused(empty.to_string())))?;
+                reaches.push((plate.layer.clone(), grown));
+            }
+        }
+        let plate_metal: Vec<Kept> = shapes
+            .iter()
+            .filter(|s| {
+                reaches
+                    .iter()
+                    .any(|(l, r)| s.layer == *l && s.rect.overlaps(r))
+            })
+            .map(kept)
+            .collect();
+        // The separations, each to 64 bits, as `RelaxedRoom` reads them.
+        let mut separations = Vec::with_capacity(shared.separations.len());
+        for (key, nm) in &shared.separations {
+            let held = i64::try_from(*nm).map_err(|_| {
+                self.raised(
+                    "OverflowError",
+                    &format!("a separation is {nm}, past the 64 bits of a length in nm"),
+                )
+            })?;
+            separations.push((key.clone(), held));
+        }
+        Ok(Room {
+            bbox: box_,
+            least: shared.least,
+            pins: shared.pins.clone(),
+            abutting: shared.abutting.clone(),
+            allowed: shared.allowed.clone(),
+            separations,
+            keep_off: shared.keep_off.clone(),
+            capacitor_bases: relaxed_room::Bases::new(bases),
+            least_spaces: shared.spaces.clone(),
+            deck_plates: plates,
+            plate_metal,
+        })
+    }
+
+    /// `shape` drawn as Ledare's, a relaxed strip, as `_add_generated`
+    /// draws it: refused in `generated_problem`'s words.
+    fn add_strip(&mut self, layer: &str, rect: &Rect, net: &str) -> Result<(), Stop> {
+        let checked = spacing::Shape {
+            layer,
+            rect: *rect,
+            net,
+        };
+        if let Some(problem) =
+            statements::generated_problem(&self.inputs.tech, self.module, &self.name, &checked)
+        {
+            return Err(Stop::Failed(Failure::Refused(problem)));
+        }
+        self.drawing
+            .cell
+            .shapes
+            .push(cell_rust_proto::ledare::Shape {
+                layer: layer.to_string(),
+                net: net.to_string(),
+                rect: rect_message(rect),
+                source: Source::GENERATED.into(),
+                relaxed_strip: true,
+                ..Default::default()
+            });
+        Ok(())
+    }
+
+    /// G13's finishing of the cell (`Layout._relax`).
+    pub(crate) fn relax(&mut self) -> Result<Vec<String>, Stop> {
+        let tech = &self.inputs.tech;
+        let (images, pad_images) = self.finishing_images()?;
+        // A matched member's nets that no other member uses: its private
+        // ones, which the widths pair; and each group's, by member.
+        let matched = circuit::intents::matched_members(self.module);
+        let mut uses: HashMap<String, usize> = HashMap::new();
+        for device in devices(self.module) {
+            if matched.contains(device.name.as_str()) {
+                for net in matched_nets_of(device) {
+                    *uses.entry(net).or_default() += 1;
+                }
+            }
+        }
+        let matched_nets: HashSet<String> = uses
+            .iter()
+            .filter(|(_, n)| **n == 1)
+            .map(|(net, _)| net.clone())
+            .collect();
+        let by_name: HashMap<&str, &circuit_rust_proto::ledare::Device> = devices(self.module)
+            .iter()
+            .map(|d| (d.name.as_str(), d))
+            .collect();
+        let matched_groups: Vec<Vec<HashSet<String>>> = intents(self.module)
+            .iter()
+            .filter_map(|intent| match &intent.kind {
+                Some(circuit_rust_proto::ledare::intent::Kind::Match(group)) => Some(
+                    group
+                        .members
+                        .iter()
+                        .filter_map(|m| by_name.get(m.as_str()))
+                        .map(|d| {
+                            matched_nets_of(d)
+                                .into_iter()
+                                .filter(|n| matched_nets.contains(n))
+                                .collect()
+                        })
+                        .collect(),
+                ),
+                _ => None,
+            })
+            .collect();
+        // The shapes that may reach each side (`abutment.edge_shapes`).
+        let allowed = self.edge_shapes()?;
+        let allowed: Vec<(Side, Vec<Kept>)> = allowed
+            .into_iter()
+            .map(|(side, shapes)| {
+                (
+                    side,
+                    shapes
+                        .into_iter()
+                        .map(|(layer, rect, net)| Kept {
+                            layer,
+                            rect,
+                            net,
+                            relaxed_strip: false,
+                        })
+                        .collect(),
+                )
+            })
+            .collect();
+        // The spacing statements' separations.
+        let metals: Vec<String> = tech
+            .pdk()
+            .layout
+            .as_option()
+            .map(|l| l.metals.iter().skip(1).cloned().collect())
+            .unwrap_or_default();
+        // Each exact, as Python's ints hold them, the largest of a key's
+        // and none below 0; held to 64 bits where a room reads them.
+        let mut separations: Vec<((String, String, String), i128)> = Vec::new();
+        let mut separation_at: HashMap<(String, String, String), usize> = HashMap::new();
+        for s in self.stated() {
+            let Stated::Spaced(spaced) = s else { continue };
+            for a in &spaced.a {
+                for b in &spaced.b {
+                    let (x, y) = if a <= b { (a, b) } else { (b, a) };
+                    for layer in &metals {
+                        let space = tech.space(layer, None).map_err(|e| self.rules_failed(e))?;
+                        let nm = i128::from(spaced.times) * i128::from(space);
+                        let key = (x.clone(), y.clone(), layer.clone());
+                        match separation_at.get(&key) {
+                            Some(&at) => separations[at].1 = separations[at].1.max(nm),
+                            None => {
+                                separation_at.insert(key.clone(), separations.len());
+                                separations.push((key, nm.max(0)));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        let keep_off = self.kept_off_gates()?;
+        let widths = self.relaxations(Relaxed::LeastWidths);
+        let pads = self.relaxations(Relaxed::NoEndPads);
+        let unfilled = self.relaxations(Relaxed::NoNotchFill);
+        let spaces = self.relaxations(Relaxed::LeastSpaces);
+        let enclosed = self.relaxations(Relaxed::LeastEnclosures);
+        let capped = self.relaxations(Relaxed::LeastEndCaps);
+        // The routing's vias' cuts that statements name.
+        let mut cut_vias: HashMap<(String, Rect), String> = HashMap::new();
+        for named in &self.drawing.own.named_cuts {
+            let Object::Lowered(bytes) = named else {
+                continue;
+            };
+            use buffa::Message;
+            let cut = cell_rust_proto::ledare::NamedCut::decode_from_slice(bytes)
+                .map_err(|error| Failure::Unread(format!("a named cut: {error}")))?;
+            if let Some(shape) = cut.cut.as_option() {
+                cut_vias.insert(
+                    (shape.layer.clone(), cell_tree::rect(shape.rect.as_option())),
+                    cut.via.clone(),
+                );
+            }
+        }
+        let own = self.own_shapes();
+        let viewed: Vec<joined::Shape> = own.iter().map(|s| drawn_of(s).shape).collect();
+        let lines: Vec<Flat> = relaxed_widths::least_width_lines(tech, &viewed)
+            .map_err(|f| self.room_failed(f))?
+            .into_iter()
+            .map(|i| own[i].clone())
+            .collect();
+        let bbox = self.bbox()?;
+        let box_ = Rect::bounding(
+            std::iter::once(bbox).chain(self.drawing.own.reserved_pads.iter().copied()),
+        )
+        .unwrap_or(bbox);
+        let pins: Vec<Kept> = self
+            .drawing
+            .cell
+            .pins
+            .iter()
+            .map(|p| Kept {
+                layer: p.layer.clone(),
+                rect: cell_tree::rect(p.rect.as_option()),
+                net: p.net.clone(),
+                relaxed_strip: false,
+            })
+            .collect();
+        let mut abutting: Vec<Side> = Vec::new();
+        for edge in &self.drawing.own.abutting {
+            let side = match edge.name() {
+                "top" => Side::Top,
+                "bottom" => Side::Bottom,
+                "left" => Side::Left,
+                _ => Side::Right,
+            };
+            if !abutting.contains(&side) {
+                abutting.push(side);
+            }
+        }
+        let shared = Shared {
+            pins,
+            abutting,
+            allowed,
+            separations,
+            keep_off,
+            least: self.least_rows(),
+            spaces,
+        };
+        // The width pass, on the cell's own lines among its shapes and its
+        // children's, in the canonical order; its room the cell's own box.
+        let mut widenings: Vec<(Flat, i64, bool)> = Vec::new();
+        let mut width_outcomes: Vec<(Flat, String)> = Vec::new();
+        if self.rules().relaxed_line_width_percent.is_some() {
+            let obstacles = in_order(&self.flat()?);
+            let originals = in_order(&own);
+            let room = self.room_of(&shared, bbox, &obstacles)?;
+            let drawn: Vec<relaxed_widths::Drawn> = originals.iter().map(drawn_of).collect();
+            let obstacles_kept: Vec<Kept> = obstacles.iter().map(kept).collect();
+            let images_set: HashMap<String, String> = images.clone();
+            let found = relaxed_widths::widen_lines(
+                tech,
+                &room,
+                &drawn,
+                &obstacles_kept,
+                &images_set,
+                &matched_nets,
+                &widths,
+            )
+            .map_err(|f| self.room_failed(f))?;
+            for w in found.widened {
+                let line = &originals[w.line];
+                for strip in &w.strips {
+                    self.drawing
+                        .cell
+                        .shapes
+                        .push(cell_rust_proto::ledare::Shape {
+                            layer: line.layer.clone(),
+                            net: line.net.clone(),
+                            rect: rect_message(strip),
+                            source: buffa::EnumValue::from(line.source),
+                            relaxed_strip: true,
+                            ..Default::default()
+                        });
+                }
+                widenings.push((line.clone(), w.nm, w.partial));
+            }
+            for (number, why) in found.outcomes {
+                width_outcomes.push((originals[number].clone(), why));
+            }
+        }
+        self.drawing.cell.g13_outcomes = width_outcomes
+            .iter()
+            .map(|(line, reason)| G13Outcome {
+                line: buffa::MessageField::some(shape_message(
+                    &line.layer,
+                    &line.net,
+                    &line.rect,
+                    "",
+                )),
+                reason: reason.clone(),
+                ..Default::default()
+            })
+            .collect();
+        // The cuts that the cell's G13 pads: its own, Ledare's, and each
+        // other drawing's that its own metal lands on.
+        let current = self.flattened(true)?.shapes;
+        // In the order first recorded, a cut recorded again in its place,
+        // as a dict of the Python's holds them.
+        let mut recorded = Recorded::default();
+        let generated = Source::GENERATED as i32;
+        for cut in self.own_shapes() {
+            if cut.source == generated && tech.is_cut(&cut.layer) {
+                recorded.put(&cut);
+            }
+        }
+        let metals = metals_all(tech);
+        let own_metal: Vec<Flat> = self
+            .own_shapes()
+            .into_iter()
+            .filter(|s| metals.contains(&s.layer))
+            .collect();
+        for cut in &current {
+            if cut.source != generated || !tech.is_cut(&cut.layer) {
+                continue;
+            }
+            if recorded.holds(cut) {
+                continue;
+            }
+            let joins = tech
+                .connects(&cut.layer)
+                .map_err(|e| self.rules_failed(e))?;
+            if own_metal.iter().any(|m| {
+                m.net == cut.net && joins.contains(&m.layer.as_str()) && m.rect.overlaps(&cut.rect)
+            }) {
+                recorded.put(cut);
+            }
+        }
+        let cuts: Vec<Flat> = recorded.cuts;
+        let cuts_scoped: Vec<relaxed_pads::Scoped> = cuts.iter().map(scoped).collect();
+        // The metal of the cell and of what it places, by drawing.
+        let blocks = cells::blocks_of(&self.inputs.package);
+        let by_instance =
+            cells::flat_by_instance(&self.drawing.cell, &self.placed, self.module, &blocks)
+                .map_err(|u| self.unwalked(u))?;
+        let mut drawn = relaxed_fill::Drawn::new();
+        for (path, shape) in &by_instance {
+            if !tech.is_cut(&shape.layer) && !path.is_empty() {
+                drawn.push(&shape.layer, &shape.net, path.clone(), shape.rect);
+            }
+        }
+        let directed = self.part().is_some() || self.placed.iter().any(|p| p.subcell());
+        // The relaxed enclosures, then the end pads: each room of the
+        // shapes as flattened, each pass's obstacles in the canonical order.
+        let current = self.flattened(true)?.shapes;
+        let room = self.room_of(&shared, box_, &current)?;
+        let current = in_order(&current);
+        let mut reading = relaxed_pads::Landings {
+            reading: relaxed_fill::Reading::Enclosures,
+            drawn: &drawn,
+            directed: false,
+        };
+        let pad_images_map = pad_images.clone();
+        let options = relaxed_pads::Options {
+            images: &pad_images_map,
+            matched_groups: &matched_groups,
+            no_end_pads: &enclosed,
+            no_notch_fill: &unfilled,
+            stated_why: STATED_ENCLOSURES,
+            keep_pins: true,
+            match_pads: true,
+            cut_vias: None,
+        };
+        let obstacles: Vec<relaxed_pads::Scoped> = current.iter().map(scoped).collect();
+        let enclosures = relaxed_pads::end_pads::<std::convert::Infallible>(
+            tech,
+            tech,
+            &room,
+            &cuts_scoped,
+            &obstacles,
+            &options,
+            &mut reading,
+        )
+        .map_err(|s| self.pads_failed(s))?;
+        let mut filled: HashSet<Kept> = HashSet::new();
+        for outcome in &enclosures {
+            if let Some(pad) = &outcome.pad {
+                self.add_strip(&pad.shape.layer, &pad.shape.rect, &pad.shape.net)?;
+            }
+            for fill in &outcome.fills {
+                if filled.insert(fill.clone()) {
+                    self.add_strip(&fill.layer, &fill.rect, &fill.net)?;
+                }
+            }
+        }
+        let current = self.flattened(true)?.shapes;
+        let room = self.room_of(&shared, box_, &current)?;
+        let current = in_order(&current);
+        let mut reading = relaxed_pads::Landings {
+            reading: relaxed_fill::Reading::EndPads,
+            drawn: &drawn,
+            directed: true,
+        };
+        let options = relaxed_pads::Options {
+            images: &pad_images_map,
+            matched_groups: &matched_groups,
+            no_end_pads: &pads,
+            no_notch_fill: &unfilled,
+            stated_why: STATED_PADS,
+            keep_pins: false,
+            match_pads: false,
+            cut_vias: Some(&cut_vias),
+        };
+        let obstacles: Vec<relaxed_pads::Scoped> = current.iter().map(scoped).collect();
+        let end_pads = relaxed_pads::end_pads::<std::convert::Infallible>(
+            tech,
+            tech,
+            &room,
+            &cuts_scoped,
+            &obstacles,
+            &options,
+            &mut reading,
+        )
+        .map_err(|s| self.pads_failed(s))?;
+        for outcome in &end_pads {
+            if let Some(pad) = &outcome.pad {
+                self.add_strip(&pad.shape.layer, &pad.shape.rect, &pad.shape.net)?;
+            }
+            for fill in &outcome.fills {
+                if filled.insert(fill.clone()) {
+                    self.add_strip(&fill.layer, &fill.rect, &fill.net)?;
+                }
+            }
+        }
+        let stated_why = |cut: &relaxed_pads::Scoped,
+                          line: &relaxed_pads::Scoped,
+                          statements: &[Relaxation]|
+         -> String {
+            statements
+                .iter()
+                .find(|s| relaxed_pads::covers(s, line, Some(cut), Some(&cut_vias)))
+                .map(|s| s.why.clone())
+                .unwrap_or_default()
+        };
+        let mut ends: HashMap<(String, Rect, String), usize> = HashMap::new();
+        for outcome in &end_pads {
+            let cut = &cuts_scoped[outcome.cut].shape;
+            *ends
+                .entry((
+                    cut.layer.clone(),
+                    cut.rect,
+                    outcome.line.shape.layer.clone(),
+                ))
+                .or_default() += 1;
+        }
+        self.drawing.cell.end_pad_outcomes = end_pads
+            .iter()
+            .map(|outcome| {
+                let cut = &cuts_scoped[outcome.cut];
+                let line = &outcome.line;
+                let r = line.shape.rect;
+                let along = if directed
+                    || !line.scope.is_empty()
+                    || ends[&(
+                        cut.shape.layer.clone(),
+                        cut.shape.rect,
+                        line.shape.layer.clone(),
+                    )] > 1
+                {
+                    if r.height() > r.width() { "y" } else { "x" }
+                } else {
+                    ""
+                };
+                EndPadOutcome {
+                    cut: buffa::MessageField::some(shape_message(
+                        &cut.shape.layer,
+                        &cut.shape.net,
+                        &cut.shape.rect,
+                        "",
+                    )),
+                    metal: line.shape.layer.clone(),
+                    drawn: outcome.pad.is_some(),
+                    blocker: if outcome.why == STATED_PADS {
+                        String::new()
+                    } else {
+                        outcome.why.clone()
+                    },
+                    statement_why: if outcome.why == STATED_PADS {
+                        stated_why(cut, line, &pads)
+                    } else if outcome.why == STATED_FILL {
+                        stated_why(cut, line, &unfilled)
+                    } else {
+                        String::new()
+                    },
+                    along: along.to_string(),
+                    ..Default::default()
+                }
+            })
+            .collect();
+        // The gates' end caps, a matched group's alike.
+        let gates: Vec<Flat> = self
+            .own_shapes()
+            .into_iter()
+            .filter(|s| s.layer == "poly" && s.source == generated && !s.relaxed_strip)
+            .collect();
+        let mosfets = self.mosfets();
+        let own_now = self.own_shapes();
+        let viewed_now = crate::checks::spacing_shapes(&own_now);
+        let channels = fingers::channels(&viewed_now, &mosfets);
+        let matched_channels: Vec<Vec<Rect>> = intents(self.module)
+            .iter()
+            .filter_map(|intent| match &intent.kind {
+                Some(circuit_rust_proto::ledare::intent::Kind::Match(group)) => {
+                    let mut found: Vec<Rect> = Vec::new();
+                    for (device, channel) in &channels {
+                        if group.members.contains(device) && !found.contains(channel) {
+                            found.push(*channel);
+                        }
+                    }
+                    Some(found)
+                }
+                _ => None,
+            })
+            .filter(|c| !c.is_empty())
+            .collect();
+        let current = self.flat()?;
+        let room = self.room_of(&shared, box_, &current)?;
+        let current = in_order(&current);
+        let gates_kept: Vec<Kept> = gates.iter().map(kept).collect();
+        let current_kept: Vec<Kept> = current.iter().map(kept).collect();
+        let caps = relaxed_caps::end_caps(
+            tech,
+            tech,
+            &room,
+            &gates_kept,
+            &current_kept,
+            &pad_images_map,
+            &matched_channels,
+            &capped,
+        )
+        .map_err(|f| self.room_failed(f))?;
+        for cap in &caps {
+            if let Some(strip) = &cap.strip {
+                self.add_strip(&strip.layer, &strip.rect, &strip.net)?;
+            }
+        }
+        // What G13's check finds of the finished cell.
+        let finished = self.flat()?;
+        let room = self.room_of(&shared, box_, &finished)?;
+        let finished = in_order(&finished);
+        let finished_kept: Vec<Kept> = finished.iter().map(kept).collect();
+        let mut near = relaxed_room::Near::new();
+        for s in &finished_kept {
+            near.add(s.clone());
+        }
+        let lines_drawn: Vec<relaxed_widths::Drawn> = lines.iter().map(drawn_of).collect();
+        let widened: Vec<(joined::Shape, i64, bool)> = widenings
+            .iter()
+            .map(|(line, nm, partial)| (drawn_of(line).shape, *nm, *partial))
+            .collect();
+        let answers: Vec<(relaxed_widths::Drawn, String)> = width_outcomes
+            .iter()
+            .map(|(line, why)| (drawn_of(line), why.clone()))
+            .collect();
+        let mut g13: Vec<G13Line> = Vec::new();
+        for f in relaxed_widths::room_findings(
+            tech,
+            tech,
+            &room,
+            &lines_drawn,
+            &widened,
+            &answers,
+            &near,
+            &widths,
+        )
+        .map_err(|f| self.room_failed(f))?
+        {
+            let line = &lines[f.line];
+            let (statement, why) = match f.explained {
+                relaxed_widths::Explained::Unexplained => ("", String::new()),
+                relaxed_widths::Explained::Stated(why) => (STATED, why),
+                relaxed_widths::Explained::Outcome(why) => (OUTCOME, why),
+            };
+            g13.push(G13Line {
+                line: buffa::MessageField::some(shape_message(
+                    &line.layer,
+                    &line.net,
+                    &line.rect,
+                    &line.scope,
+                )),
+                target_width_nm: f.target,
+                drawn_width_nm: f.drawn,
+                statement: statement.to_string(),
+                why,
+                ..Default::default()
+            });
+        }
+        let pad_outcomes: Vec<(Kept, String, String)> = enclosures
+            .iter()
+            .map(|o| {
+                (
+                    cuts_scoped[o.cut].shape.clone(),
+                    o.line.shape.layer.clone(),
+                    o.why.clone(),
+                )
+            })
+            .collect();
+        let finished_scoped: Vec<relaxed_pads::Scoped> = finished.iter().map(scoped).collect();
+        let mut reading = relaxed_pads::Landings {
+            reading: relaxed_fill::Reading::Enclosures,
+            drawn: &drawn,
+            directed: false,
+        };
+        let found = relaxed_pads::enclosure_findings::<std::convert::Infallible>(
+            tech,
+            tech,
+            &room,
+            &cuts_scoped,
+            &finished_scoped,
+            &pad_outcomes,
+            &enclosed,
+            &mut reading,
+        )
+        .map_err(|unread| match unread {
+            relaxed_pads::Unread::Stop(stop) => self.pads_failed(stop),
+            relaxed_pads::Unread::NoFigure => self.raised("AssertionError", ""),
+        })?;
+        for f in found {
+            g13.push(G13Line {
+                line: buffa::MessageField::some(shape_message(
+                    &f.line.layer,
+                    &f.line.net,
+                    &f.line.rect,
+                    "",
+                )),
+                target_width_nm: f.target,
+                drawn_width_nm: i64::try_from(f.drawn).map_err(|_| {
+                    self.raised("OverflowError", "a width past the 64 bits of a record")
+                })?,
+                statement: f.statement.to_string(),
+                why: f.why,
+                kind: "enclosure".to_string(),
+                ..Default::default()
+            });
+        }
+        let cap_outcomes: Vec<(Kept, String, String)> = caps
+            .iter()
+            .map(|c| (gates_kept[c.gate].clone(), c.end.to_string(), c.why.clone()))
+            .collect();
+        for f in relaxed_caps::end_cap_findings(
+            tech,
+            tech,
+            &room,
+            &gates_kept,
+            &finished_kept,
+            &cap_outcomes,
+            &capped,
+        )
+        .map_err(|f| self.room_failed(f))?
+        {
+            let gate = &gates[f.shape];
+            g13.push(G13Line {
+                line: buffa::MessageField::some(shape_message(
+                    &gate.layer,
+                    &gate.net,
+                    &gate.rect,
+                    &gate.scope,
+                )),
+                target_width_nm: f.target,
+                drawn_width_nm: i64::try_from(f.drawn).map_err(|_| {
+                    self.raised("OverflowError", "a width past the 64 bits of a record")
+                })?,
+                statement: f.statement.to_string(),
+                why: f.why,
+                kind: "end_cap".to_string(),
+                ..Default::default()
+            });
+        }
+        let by_instance =
+            cells::flat_by_instance(&self.drawing.cell, &self.placed, self.module, &blocks)
+                .map_err(|u| self.unwalked(u))?;
+        let placed_shapes: Vec<relaxed_caps::Placed> = by_instance
+            .iter()
+            .enumerate()
+            .map(|(k, (path, shape))| relaxed_caps::Placed {
+                path: path.clone(),
+                shape: kept(shape),
+                source: shape.source,
+                object: k,
+            })
+            .collect();
+        for f in relaxed_caps::space_findings(tech, &room, &placed_shapes)
+            .map_err(|f| self.room_failed(f))?
+        {
+            let (_, shape) = &by_instance[f.shape];
+            g13.push(G13Line {
+                line: buffa::MessageField::some(shape_message(
+                    &shape.layer,
+                    &shape.net,
+                    &shape.rect,
+                    &shape.scope,
+                )),
+                target_width_nm: f.target,
+                drawn_width_nm: i64::try_from(f.drawn).map_err(|_| {
+                    self.raised("OverflowError", "a width past the 64 bits of a record")
+                })?,
+                statement: f.statement.to_string(),
+                why: f.why,
+                kind: "space".to_string(),
+                ..Default::default()
+            });
+        }
+        self.drawing.cell.g13_lines = g13;
+        Ok(Vec::new())
+    }
+}
+
+/// The PDK's metals, by name.
+fn metals_all(tech: &tech::Tech) -> Vec<String> {
+    tech.pdk()
+        .layout
+        .as_option()
+        .map(|l| l.metals.clone())
+        .unwrap_or_default()
+}

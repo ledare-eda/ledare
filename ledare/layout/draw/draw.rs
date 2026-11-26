@@ -33,8 +33,7 @@
 //! checks ran, with what each found and the refusal's words, where the
 //! comparison stops the Python as its records would begin. A conflict
 //! whose words ask for its room, a request of its own, it refuses as not
-//! drawn yet, exit status 3 (`draw: not yet: ...`), until step 6e-2, and
-//! G13's finishing, on a PDK that relaxes least-width lines, until 6d-2.
+//! drawn yet, exit status 3 (`draw: not yet: ...`), until step 6e-2.
 //!
 //! A failure is printed as `stick_layout` printed it, exit status 1: a
 //! `SystemExit`'s words alone; a ValueError or a LayoutError after the
