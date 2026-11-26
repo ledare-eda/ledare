@@ -971,7 +971,9 @@ Each MR's hand-in bar, for its review's findings:
       fields, the units, the conductors by layer, the diffusion and the
       contacts), which 16g's reading builds in that builder's place. In two MRs:
       the transistors' rules, then the passives', which share the rules that
-      read places alone, the Python's until then.
+      read places alone; the second deletes the Python's copy of those, so that
+      the cell crosses once and nothing of it is kept in Python, each cell
+      carrying what its groups' rules read alone.
     - **15i. The DRC report's adapter,** drc_check.py's reading of the DRC
       package's structured report (its `Report`) with the cells, a program of an
       action of its own, split from the run of the package's decks, which stays

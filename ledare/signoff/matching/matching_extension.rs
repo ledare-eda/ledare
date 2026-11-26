@@ -1,11 +1,12 @@
 //! `ledare.signoff.matching._matching`: the matching check's rules of a
-//! group of transistors, of the crate `matching_measures`, which
-//! matching_measures.py's `measure` calls, an extension of matching's own,
+//! group of transistors, resistors or capacitors, of the crate
+//! `matching_measures`, which matching_measures.py's and
+//! matching_passives.py's `measure` call, an extension of matching's own,
 //! so that the check's program links it and no test's judging code does
 //! (decisions/verification.md, "No action's program contains a test's
 //! judging code"). A cell crosses once (`Measured`), as plain data that
 //! matching_measures.py reads of its `Measured`, each element as it is
-//! read: each finger's fields, each passive unit's that compactness reads,
+//! read: each finger's fields, each passive unit's,
 //! the metal and the conductors under it by layer, the diffusion and the
 //! contacts, a rectangle as (x0, y0, x1, y1) and a name as a str of UTF-8,
 //! as the other sign-off crates take them. A rule's result crosses back as
@@ -27,7 +28,7 @@ mod _matching {
     use std::collections::{HashMap, HashSet};
 
     use matching_measures::{
-        Axis, Edge, Finger, Kind, Member, Outcome, Part, Raised, Shape, Sizes, Unit,
+        Axis, Devices, Edge, Finger, Kind, Member, Outcome, Part, Raised, Shape, Sizes, Unit,
     };
     use pyo3::exceptions::{
         PyAssertionError, PyIndexError, PyKeyError, PyOverflowError, PyValueError,
@@ -88,8 +89,29 @@ mod _matching {
     );
 
     /// A unit as matching_measures.py gives it: its path, device, kind,
-    /// body, strip's direction and whether it is a dummy.
-    type UnitRead = (String, String, String, Box4, Option<String>, bool);
+    /// body, strip's direction, terminal a's side, each head's cuts, how
+    /// it lies against the n-wells and in which, the layers over a top
+    /// plate (None over a strip), and whether it is a dummy.
+    type UnitRead = (
+        String,
+        String,
+        String,
+        Box4,
+        Option<String>,
+        Option<String>,
+        Vec<i64>,
+        (String, Option<i64>),
+        Option<Vec<String>>,
+        bool,
+    );
+
+    fn kind(name: &str) -> Option<Kind> {
+        match name {
+            "resistor" => Some(Kind::Resistor),
+            "capacitor" => Some(Kind::Capacitor),
+            _ => None,
+        }
+    }
 
     fn finger(read: FingerRead) -> PyResult<Finger> {
         let (path, device, channel, direction, source, diffusion, (well, region), wells, dummy) =
@@ -111,18 +133,21 @@ mod _matching {
     }
 
     fn unit(read: UnitRead) -> PyResult<Unit> {
-        let (path, device, kind, body, direction, dummy) = read;
-        let kind = match kind.as_str() {
-            "resistor" => Kind::Resistor,
-            "capacitor" => Kind::Capacitor,
-            _ => return Err(PyValueError::new_err(format!("no kind {kind:?}"))),
-        };
+        let (path, device, named, body, direction, a_side, contacts, (well, region), over, dummy) =
+            read;
+        let kind =
+            kind(&named).ok_or_else(|| PyValueError::new_err(format!("no kind {named:?}")))?;
         Ok(Unit {
             path,
             device,
             kind,
             body: rect(body),
             direction: direction.as_deref().map(axis).transpose()?,
+            a_side: a_side.as_deref().map(side).transpose()?,
+            contacts,
+            well: within(&well)?,
+            region,
+            over,
             dummy,
         })
     }
@@ -186,6 +211,7 @@ mod _matching {
             Raised::Index(words) => PyIndexError::new_err(words),
             Raised::Rule(rule) => PyKeyError::new_err((rule,)),
             Raised::Sizes(class, polarity) => PyKeyError::new_err(((class, polarity),)),
+            Raised::PassiveSizes(kind, class) => PyKeyError::new_err(((kind, class),)),
             Raised::Assertion => PyAssertionError::new_err(()),
             Raised::NotAnInt(part) => match py
                 .import("builtins")
@@ -197,9 +223,10 @@ mod _matching {
         }
     }
 
-    /// A rule's result: `make_rule`'s fields, its crossings, each a
-    /// drawing and its percentage, and its own quantities where it has
-    /// some, by name, an int where the Python's was one.
+    /// A rule's result: `make_rule`'s fields, why it doesn't apply ("" where
+    /// it does), its crossings, each a drawing and its percentage, and its
+    /// own quantities where it has some, by name, an int where the
+    /// Python's was one.
     type RuleRead<'py> = (
         &'static str,
         f64,
@@ -207,9 +234,20 @@ mod _matching {
         &'static str,
         bool,
         String,
+        &'static str,
         Vec<(String, f64)>,
         Option<Bound<'py, PyDict>>,
     );
+
+    /// The rules that don't apply to a group of resistors or of
+    /// capacitors, `kind`, which the crate holds it to as passed, saying
+    /// why: what the cell's reading needn't hand across for them.
+    #[pyfunction]
+    fn inapplicable(kind_of: &str) -> PyResult<Vec<&'static str>> {
+        let kind =
+            kind(kind_of).ok_or_else(|| PyValueError::new_err(format!("no kind {kind_of:?}")))?;
+        Ok(matching_measures::inapplicable_rules(kind))
+    }
 
     /// A cell as the rules see it, handed across once
     /// (matching_measures.py's `Measured.crossed`).
@@ -305,16 +343,28 @@ mod _matching {
         /// rule's result in order, None for the same wiring, up to the one
         /// that raised, with its error, and whether it was raised before
         /// every rule.
-        #[allow(clippy::type_complexity)]
+        #[allow(clippy::type_complexity, clippy::too_many_arguments)]
         fn measure<'py>(
             &self,
             py: Python<'py>,
             path: &str,
+            kind_of: &str,
             members: Vec<(String, Vec<String>, String, i64)>,
             rules: Vec<String>,
             related: HashSet<String>,
-            sizes: Option<(f64, Vec<((String, i64), (i64, i64))>)>,
+            sizes: Option<(
+                f64,
+                Vec<((String, i64), (i64, i64))>,
+                Vec<((String, String), (i64, i64))>,
+            )>,
         ) -> PyResult<(Vec<Option<RuleRead<'py>>>, bool, Option<PyErr>)> {
+            let devices = match kind_of {
+                "mosfet" => Devices::Mosfets,
+                other => Devices::Passives(
+                    kind(other)
+                        .ok_or_else(|| PyValueError::new_err(format!("no kind {other:?}")))?,
+                ),
+            };
             let members: Vec<Member> = (members.into_iter())
                 .map(|(name, own, class, polarity)| Member {
                     name,
@@ -323,9 +373,14 @@ mod _matching {
                     polarity,
                 })
                 .collect();
-            let sizes = sizes.map(|(multiple, least)| Sizes {
+            // A passive class of another kind than a resistor's or a
+            // capacitor's is never looked up, as the Python's never was.
+            let sizes = sizes.map(|(multiple, least, passive)| Sizes {
                 multiple,
                 least: least.into_iter().collect::<HashMap<_, _>>(),
+                passive: (passive.into_iter())
+                    .filter_map(|((named, class), least)| Some(((kind(&named)?, class), least)))
+                    .collect(),
             });
             let digits = PythonDigits {
                 py,
@@ -334,6 +389,7 @@ mod _matching {
             let found = matching_measures::measure(
                 &self.measured,
                 path,
+                devices,
                 &members,
                 &rules,
                 &related,
@@ -368,6 +424,7 @@ mod _matching {
                             r.unit,
                             r.passed,
                             r.detail,
+                            r.inapplicable,
                             r.crossings,
                             parts,
                         ))

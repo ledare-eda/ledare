@@ -188,7 +188,7 @@ pub fn three_digits(value: f64) -> String {
     }
 }
 
-/// matching_measures.py's `um`: nm as um, to three digits.
+/// nm as um, to three digits, as the Python's rules wrote them.
 pub fn um(nm: Num) -> String {
     format!("{} um", three_digits(nm.thousandth()))
 }

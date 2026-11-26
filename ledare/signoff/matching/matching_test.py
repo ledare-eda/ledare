@@ -53,7 +53,6 @@ from ledare.schematic.testing import fragment
 from ledare.signoff import diagrams, reading, verification_pb2
 from ledare.signoff.matching import (
     matching,
-    matching_copies_testing,
     matching_measures,
     matching_reading,
     matching_rules,
@@ -1397,31 +1396,6 @@ class ShapesTest(unittest.TestCase):
                     [*ma, *(("MB", c, c + 40 * (k % 2)) for k in range(4))],
                 )[_SAME]
                 self.assertTrue(rule.passed, rule.detail)
-
-    def test_same_well_counts_the_units_that_lie_unlike_most(self) -> None:
-        """Its value is the units that don't lie where most do. Every unit
-        across an edge: none lies in a well or out, so all count. As many in
-        as out: one side's count. Three in one well, two in another, one in
-        none: the three are most."""
-        across = ("across", None)
-        rule = matching_measures.same_well([("MA", [across]), ("MB", [across])])
-        self.assertFalse(rule.passed)
-        self.assertEqual(rule.value, 2)
-        self.assertEqual(
-            rule.detail, "fingers across an n-well's edge: 1 of MA and 1 of MB"
-        )
-        a, out = ("in", 0), ("out", None)
-        tie = matching_measures.same_well([("MA", [a, out]), ("MB", [out, a])])
-        self.assertFalse(tie.passed)
-        self.assertEqual(tie.value, 2)
-        b = ("in", 5)
-        rule = matching_measures.same_well([("MA", [b, b, a]), ("MB", [b, a, out])])
-        self.assertEqual(rule.value, 3)
-        self.assertEqual(
-            rule.detail,
-            "fingers in 2 n-wells: 3 in one (2 of MA and 1 of MB), 2 in another "
-            "(1 of MA and 1 of MB); in no n-well: 1 of MB",
-        )
 
     def test_a_level_left_without_any_rule_isnt_met(self) -> None:
         """A moderate group without minimal's five rules asks nothing of
@@ -2889,12 +2863,6 @@ class AllowedTest(unittest.TestCase):
         waivers = {w.drawing: w.why for w in group.waivers}
         self.assertEqual(waivers, {"X1": "its strips", "X1/first/inner": "its columns"})
         self.assertEqual(sorted(shares.keys() - waivers.keys()), ["", "X1/first"])
-
-
-def setUpModule() -> None:
-    """Both copies of the place rules measure every group of transistors
-    here while both are (matching_copies_testing.py)."""
-    matching_copies_testing.hold_equal()
 
 
 if __name__ == "__main__":

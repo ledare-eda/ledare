@@ -54,6 +54,7 @@ fn measured_rules(measured: &Measured, names: &[&str], rules: &[&str]) -> Measur
     measure(
         measured,
         "",
+        Devices::Mosfets,
         &members,
         &rules,
         &HashSet::new(),
@@ -199,11 +200,13 @@ fn the_non_minimum_size_reads_the_class_s_least() {
     let sizes = |least: (i64, i64)| Sizes {
         multiple: 2.0,
         least: HashMap::from([(("nfet".to_string(), 1), least)]),
+        ..Sizes::default()
     };
     let held = |sizes: &Sizes| {
         measure(
             &measured,
             "",
+            Devices::Mosfets,
             &members,
             &rules,
             &HashSet::new(),
@@ -227,6 +230,7 @@ fn the_non_minimum_size_reads_the_class_s_least() {
     let found = measure(
         &measured,
         "",
+        Devices::Mosfets,
         &members,
         &rules,
         &HashSet::new(),
@@ -236,7 +240,7 @@ fn the_non_minimum_size_reads_the_class_s_least() {
     assert_eq!(found.failed.map(|f| f.error), Some(Raised::Assertion));
     let other = Sizes {
         multiple: 2.0,
-        least: HashMap::new(),
+        ..Sizes::default()
     };
     assert_eq!(
         held(&other).failed.map(|f| f.error),
@@ -283,4 +287,187 @@ fn three_digits_as_matching_rules_writes_them() {
     assert_eq!(in_words::<&str>(&[]), "");
     assert_eq!(in_words(&["a"]), "a");
     assert_eq!(in_words(&["a", "b", "c"]), "a, b and c");
+}
+
+/// The same well's value is the units that don't lie where most do. Every
+/// unit across an edge: none lies in a well or out, so all count. As many
+/// in as out: one side's count. Three in one well, two in another, one in
+/// none: the three are most.
+/// Members, each its name and where its fingers lie.
+type Lying<'a> = &'a [(&'a str, &'a [(Within, Option<i64>)])];
+
+#[test]
+fn same_well_counts_the_units_that_lie_unlike_most() {
+    let lying = |members: Lying| {
+        let mut fingers = Vec::new();
+        let mut x = 0;
+        for (name, places) in members {
+            for &(well, region) in *places {
+                let mut f = finger(
+                    name,
+                    rect(x, 0, x + 100, 1000),
+                    rect(x - 100, 0, x + 200, 1000),
+                    None,
+                );
+                (f.well, f.region) = (well, region);
+                fingers.push(f);
+                x += 1000;
+            }
+        }
+        let measured = Measured::new(fingers, vec![], vec![], vec![], vec![], vec![], vec![]);
+        let names: Vec<&str> = members.iter().map(|(name, _)| *name).collect();
+        only(&measured_rules(&measured, &names, &[SAME_WELL])).clone()
+    };
+    let across = (Within::Across, None);
+    let rule = lying(&[("MA", &[across]), ("MB", &[across])]);
+    assert_eq!((rule.passed, rule.value), (false, 2.0));
+    assert_eq!(
+        rule.detail,
+        "fingers across an n-well's edge: 1 of MA and 1 of MB"
+    );
+    let (a, out) = ((Within::In, Some(0)), (Within::Out, None));
+    let tie = lying(&[("MA", &[a, out]), ("MB", &[out, a])]);
+    assert_eq!((tie.passed, tie.value), (false, 2.0));
+    let b = (Within::In, Some(5));
+    let rule = lying(&[("MA", &[b, b, a]), ("MB", &[b, a, out])]);
+    assert_eq!(rule.value, 3.0);
+    assert_eq!(
+        rule.detail,
+        "fingers in 2 n-wells: 3 in one (2 of MA and 1 of MB), 2 in another (1 of MA and 1 of \
+         MB); in no n-well: 1 of MB"
+    );
+}
+
+/// A plate over which no metal layer lies measures no layer of the same
+/// metal: Python's `parts[0]` of none raised an IndexError.
+#[test]
+fn the_same_metal_of_no_layer_raises_as_the_python() {
+    let plate = |device: &str, x: i64| Unit {
+        path: String::new(),
+        device: device.to_string(),
+        kind: Kind::Capacitor,
+        body: rect(x, 0, x + 1000, 1000),
+        direction: None,
+        a_side: None,
+        contacts: Vec::new(),
+        well: Within::Out,
+        region: None,
+        over: Some(Vec::new()),
+        dummy: false,
+    };
+    let measured = Measured::new(
+        Vec::new(),
+        vec![plate("C1", 0), plate("C2", 2000)],
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+    );
+    let members = [member("C1"), member("C2")];
+    let found = measure(
+        &measured,
+        "",
+        Devices::Passives(Kind::Capacitor),
+        &members,
+        &[SAME_METAL.to_string()],
+        &HashSet::new(),
+        None,
+        &Ascii,
+    );
+    assert_eq!(
+        found.failed.map(|f| f.error),
+        Some(Raised::Index("list index out of range"))
+    );
+}
+
+/// Fingers at `xs`, by device, each a channel 500 nm long and 1 um wide
+/// from (x, 0), 200 nm of diffusion each side; with `metal`, (layer,
+/// rectangle, net) each, of the drawing "".
+fn placed(xs: &[(&str, i64)], metal: &[(&str, Rect, &str)]) -> Measured {
+    let fingers = (xs.iter())
+        .map(|&(device, x)| {
+            finger(
+                device,
+                rect(x, 0, x + 500, 1000),
+                rect(x - 200, 0, x + 700, 1000),
+                Some(Side::Left),
+            )
+        })
+        .collect();
+    let mut names = vec![String::new()];
+    let mut layers: Vec<(String, Vec<Shape>)> = Vec::new();
+    for &(layer, r, net) in metal {
+        names.push(net.to_string());
+        let shape = Shape {
+            rect: r,
+            net: (names.len() - 1) as u32,
+            scope: 0,
+        };
+        match layers.iter_mut().find(|(l, _)| l == layer) {
+            Some((_, shapes)) => shapes.push(shape),
+            None => layers.push((layer.to_string(), vec![shape])),
+        }
+    }
+    Measured::new(
+        fingers,
+        Vec::new(),
+        layers,
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+        names,
+    )
+}
+
+/// The verdict of `rule` of the group of M1 and M2 in `measured`.
+fn verdict(measured: &Measured, rule: &str) -> bool {
+    let found = measured_rules(measured, &["M1", "M2"], &[rule]);
+    only(&found).passed
+}
+
+/// Each rule's limit holds, a nanometre either side: the distance's 20 um,
+/// the common centroid's 10 nm, the interdigitation's 0.4 of the extent,
+/// the compactness's 5 um gap, and the same metal's and the no unrelated
+/// conductors' 1 % of the gate area.
+#[test]
+fn the_shared_rules_at_their_limits() {
+    let distance: Vec<bool> = [19_999, 20_000, 20_001]
+        .iter()
+        .map(|gap| verdict(&placed(&[("M1", 0), ("M2", 500 + gap)], &[]), DISTANCE))
+        .collect();
+    assert_eq!(distance, [true, true, false]);
+    let centroid: Vec<bool> = [-11, -10, 9, 10, 11]
+        .iter()
+        .map(|apart| {
+            let found = placed(&[("M1", 0), ("M1", 3000), ("M2", 1500 + apart)], &[]);
+            verdict(&found, COMMON_CENTROID)
+        })
+        .collect();
+    assert_eq!(centroid, [false, true, true, true, false]);
+    // M1's centroid at 5,250 nm, M2's 4 um from it, of an extent of 10 um.
+    let interdigitated: Vec<bool> = [-1, 0, 1]
+        .iter()
+        .map(|step| {
+            let found = placed(&[("M1", 0), ("M1", 10_000), ("M2", 9000 + step)], &[]);
+            verdict(&found, INTERDIGITATION_RULE)
+        })
+        .collect();
+    assert_eq!(interdigitated, [true, true, false]);
+    let compact: Vec<bool> = [-1, 0, 1]
+        .iter()
+        .map(|step| verdict(&placed(&[("M1", 0), ("M2", 5500 + step)], &[]), COMPACTNESS))
+        .collect();
+    assert_eq!(compact, [true, true, false]);
+    // Metal over M1's channel, 500 nm long: 5 nm of it is 1 %.
+    for (layer, rule) in [("m1", SAME_METAL), ("m2", NO_UNRELATED)] {
+        let found: Vec<bool> = [4, 5, 6]
+            .iter()
+            .map(|&width| {
+                let metal = [(layer, rect(0, -100, width, 1100), "x")];
+                verdict(&placed(&[("M1", 0), ("M2", 1000)], &metal), rule)
+            })
+            .collect();
+        assert_eq!(found, [true, true, false], "{rule}");
+    }
 }
