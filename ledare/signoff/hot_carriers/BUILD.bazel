@@ -2,8 +2,11 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
 load("//ledare:dependency_test.bzl", "no_dependency_test")
 load("//ledare:threads.bzl", "threads_main")
+load("//tools/buffa:defs.bzl", "buffa_rust_library")
+load("//tools/pyo3:defs.bzl", "pyo3_module")
 
 package(default_visibility = ["//ledare:users"])
 
@@ -20,34 +23,113 @@ py_proto_library(
     deps = [":hot_carriers_report_proto"],
 )
 
+buffa_rust_library(
+    name = "hot_carriers_report_rust_proto",
+    proto = ":hot_carriers_report_proto",
+    deps = ["//ledare/pdk:estimated_figure_rust_proto"],
+)
+
+buffa_rust_library(
+    name = "channel_readings_rust_proto",
+    proto = ":channel_readings_proto",
+    deps = ["//ledare/signoff:readings_rust_proto"],
+)
+
+# The check's measuring in Rust, the crate `signoff_hot_carriers`
+# (hot_carriers.rs, channels.rs, its readings' channels, and nd.rs, a
+# period's arrays as NumPy's), which its
+# extension binds for hot_carriers.py.
+rust_library(
+    name = "hot_carriers_rust",
+    srcs = [
+        "channels.rs",
+        "hot_carriers.rs",
+        "hot_carriers_tests.rs",
+        "nd.rs",
+    ],
+    crate_name = "signoff_hot_carriers",
+    crate_root = "hot_carriers.rs",
+    visibility = ["//visibility:private"],
+    deps = [
+        ":channel_readings_rust_proto",
+        ":hot_carriers_report_rust_proto",
+        "//ledare/circuit:circuit_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:python_format_rust",
+        "//ledare/layout:tech_rust",
+        "//ledare/pdk:estimated_figure_rust_proto",
+        "//ledare/pdk:figures_rust",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/pdk:signoff_rust_proto",
+        "//ledare/quantity:quantity_rust",
+        "//ledare/quantity:quantity_rust_proto",
+        "//ledare/signoff:holding_rust",
+        "//ledare/signoff:items_rust",
+        "//ledare/signoff:python_int_rust",
+        "//ledare/signoff:readings_rust",
+        "//ledare/signoff:readings_rust_proto",
+        "//ledare/signoff/voltages:devices_rust",
+        "@crates//:buffa",
+    ],
+)
+
+rust_test(
+    name = "hot_carriers_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":hot_carriers_rust",
+)
+
 # Each MOSFET at its class's least length against Ledare's figures of
 # GF180MCU's 14.1.4.1 a and e, a guideline, at the DC states and over the
 # activities that the electromigration check's pool simulates. A library
 # of its own, as the resistor current check is.
+# `ledare.signoff.hot_carriers._hot_carriers`, the crate's binding for
+# hot_carriers.py.
+pyo3_module(
+    name = "hot_carriers_extension",
+    srcs = ["hot_carriers_extension.rs"],
+    module = "_hot_carriers",
+    visibility = ["//visibility:private"],
+    deps = [
+        ":channel_readings_rust_proto",
+        ":hot_carriers_report_rust_proto",
+        ":hot_carriers_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/pdk:estimated_figure_rust_proto",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/pdk:signoff_rust_proto",
+        "//ledare/signoff:readings_rust",
+        "//ledare/signoff:readings_rust_proto",
+        "//ledare/signoff/voltages:devices_rust",
+        "@crates//:buffa",
+    ],
+)
+
 py_library(
     name = "hot_carriers",
     srcs = ["hot_carriers.py"],
     deps = [
         ":channel_readings",
+        ":channel_readings_py_pb2",
+        ":hot_carriers_extension",
         ":hot_carriers_report_py_pb2",
-        "//ledare/circuit",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk",
         "//ledare/pdk:check_estimates",
-        "//ledare/pdk:figures",
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:signoff_py_pb2",
-        "//ledare/quantity",
         "//ledare/signoff:channel_values",
-        "//ledare/signoff:holding",
-        "//ledare/signoff:items",
+        # The errors that the check reports of reading its pools in
+        # process, which its extension takes as the Python did.
         "//ledare/signoff:pool_measuring",
         "//ledare/signoff:readings",
+        "//ledare/signoff:readings_py_pb2",
         "//ledare/signoff/electromigration:at",
         "//ledare/signoff/electromigration:entering",
-        "//ledare/signoff/symmetry:operating_point",
-        "//ledare/sim:tolerances",
-        "//ledare/spec",
+        "//ledare/signoff/voltages",
         "@pypi//numpy",
     ],
 )

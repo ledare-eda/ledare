@@ -58,32 +58,39 @@ figure that is Ledare's estimate (`estimated`); and what the spec
 declares and refuses, which the test holds the target's opt-out to. The
 test's verdict is hot_carriers_reading.py's, a library apart, which no
 action's program contains; the action's program is hot_carriers_main.py.
+
+The measuring is Rust's, the crate `signoff_hot_carriers`
+(hot_carriers.rs; proposals/layout_in_rust.md, step 16f), which reads the
+readings' currents and voltages as the other checks of the pool read them,
+the channels as channel_readings.py reads them, and the block's devices as
+the voltage check's crate walks them, and which this module calls through
+the check's extension, `ledare.signoff.hot_carriers._hot_carriers`: each of
+its functions here takes and gives what the Python's did, its messages
+crossing as their bytes, and raises what the Python raised, of its class and
+words; each report the bytes that this module's Python gave.
 """
 
 from __future__ import annotations
 
-from collections.abc import Collection, Iterator, Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 
 import numpy as np
 import numpy.typing as npt
 
 from ledare.circuit import circuit_pb2
-from ledare.circuit import intents as circuit_intents
-from ledare.layout.tech import Tech
-from ledare.pdk import check_estimates, figures, pdk_pb2, signoff_pb2
+from ledare.pdk import check_estimates, pdk_pb2, signoff_pb2
 from ledare.pdk.pdk import Pdk
-from ledare.quantity import quantity
-from ledare.signoff import holding, items, pool_measuring
+from ledare.signoff import readings as signoff_readings
 from ledare.signoff.channel_values import Channels
 from ledare.signoff.electromigration.at import At
-from ledare.signoff.electromigration.entering import Currents, Waveforms
-from ledare.signoff.holding import VOLTS, tolerance
-from ledare.signoff.hot_carriers import hot_carriers_report_pb2
+from ledare.signoff.electromigration.entering import Currents
+from ledare.signoff.hot_carriers import _hot_carriers, hot_carriers_report_pb2
 from ledare.signoff.hot_carriers.channel_readings import ChannelReadings
-from ledare.signoff.readings import Voltages, described
-from ledare.signoff.symmetry import operating_point
-from ledare.sim.tolerances import STATIC_RELTOL, TRANSIENT_RELTOL
+from ledare.signoff.hot_carriers.channel_readings_pb2 import HotCarriersReadings
+from ledare.signoff.readings import Voltages
+from ledare.signoff.readings_pb2 import PoolReadings
+from ledare.signoff.voltages.voltages import dut_of, from_file, head_of, pool_of
 
 # The hazard, its field of `Signoff`, which names the check in
 # `known_violations` and `unchecked` too.
@@ -103,13 +110,6 @@ AGING_CRITICAL = "aging-critical"
 FRACTION = "drain"
 CURRENT = "current"
 
-# Each finding's field of `HotCarrierDevice`.
-_FIELDS = {
-    DRAIN: "drain",
-    BIDIRECTIONAL: "bidirectional",
-    AGING_CRITICAL: "aging_critical",
-}
-
 _Device = hot_carriers_report_pb2.HotCarrierDevice
 _Finding = hot_carriers_report_pb2.HotCarrierFinding
 _Point = hot_carriers_report_pb2.HotCarrierPoint
@@ -117,6 +117,24 @@ _Point = hot_carriers_report_pb2.HotCarrierPoint
 # A terminal's current or voltage at each time of a period; at a DC state,
 # a series of one time.
 Series = npt.NDArray[np.float64]
+
+# A device of the block's flat netlist, by its name there, the instances
+# that place it and the device (operating_point.py's `flat_devices`).
+_Flat = tuple[str, Sequence[str], circuit_pb2.Device]
+
+# An activity's channels as they cross to the extension: where, its times,
+# each MOSFET's current and each one's terminals' voltages, each an array
+# that the extension reads of its buffer.
+# A series as the extension takes it (`_array`).
+_Series = npt.NDArray[np.float64] | np.float64
+
+_ChannelTuple = tuple[
+    str,
+    str,
+    _Series,
+    list[tuple[str, _Series]],
+    list[tuple[str, list[tuple[str, _Series]]]],
+]
 
 
 class HotCarriersError(ValueError):
@@ -136,30 +154,38 @@ class Readings:
     channels: Mapping[At, Channels]
 
 
+def _array(series: npt.ArrayLike) -> _Series:
+    """An array as the extension reads it of its buffer: of doubles, of its
+    own shape, which the extension reads as NumPy did; NumPy's scalar a
+    scalar, which NumPy indexes in other words than an array of no
+    dimensions."""
+    found = np.asarray(series, dtype=np.float64)
+    return np.float64(found) if isinstance(series, np.generic) else found
+
+
+def _values(series: npt.ArrayLike) -> tuple[list[float], list[int]]:
+    """An array as the extension takes it, few: its values in C order and
+    its shape."""
+    found = np.asarray(series, dtype=np.float64)
+    return found.ravel().tolist(), list(found.shape)
+
+
 def squares(mosfet: circuit_pb2.Mosfet) -> float:
     """A MOSFET's channel's squares, its width, every finger's and
     multiple's, over its length."""
-    width = mosfet.finger_width_nm * max(mosfet.fingers, 1) * max(mosfet.multiplier, 1)
-    return width / mosfet.length_nm
+    return _hot_carriers.squares(mosfet.SerializeToString())
 
 
 def kind(mosfet: circuit_pb2.Mosfet) -> str:
     """ "nmos" or "pmos"."""
-    return "nmos" if mosfet.polarity == circuit_pb2.NMOS else "pmos"
+    return _hot_carriers.kind(mosfet.SerializeToString())
 
 
 def least_nm(pdk: Pdk, mosfet: circuit_pb2.Mosfet) -> int:
     """The least channel length of `mosfet`'s class and polarity, the
     descriptor's. Raises HotCarriersError where it gives none."""
-    for found in pdk.descriptor.device_classes:
-        if found.name == mosfet.device_class:
-            cell = getattr(found, kind(mosfet))
-            if cell.min_length_nm > 0:
-                return cell.min_length_nm
-            break
-    raise HotCarriersError(
-        f"the descriptor gives no least length of class {mosfet.device_class}'s "
-        f"{kind(mosfet)}"
+    return _hot_carriers.least_nm(
+        pdk.descriptor.SerializeToString(), mosfet.SerializeToString()
     )
 
 
@@ -168,23 +194,12 @@ def drain_figure(
 ) -> pdk_pb2.VoltageFigure | pdk_pb2.Unchecked:
     """The most |V_DS| of `mosfet`'s class and polarity, the descriptor's
     voltage figure, or why it gives none."""
-    answer = pdk.descriptor.signoff.voltages
-    if answer.WhichOneof("answer") == "unchecked":
-        return answer.unchecked
-    for mosfets in answer.limits.mosfets:
-        if mosfets.device_class == mosfet.device_class and mosfets.HasField(
-            kind(mosfet)
-        ):
-            figure = getattr(mosfets, kind(mosfet)).drain_source
-            if figure.WhichOneof("figure") == "unchecked":
-                return figure.unchecked
-            if figure.HasField("at_most"):
-                return figure
-            break
-    raise HotCarriersError(
-        f"the descriptor gives no most V_DS of class {mosfet.device_class}'s "
-        f"{kind(mosfet)}, nor why (signoff.voltages)"
+    figure, found = _hot_carriers.drain_figure(
+        pdk.descriptor.SerializeToString(), mosfet.SerializeToString()
     )
+    if figure:
+        return pdk_pb2.VoltageFigure.FromString(found)
+    return pdk_pb2.Unchecked.FromString(found)
 
 
 def through(drain: Series, source: Series) -> Series:
@@ -194,11 +209,8 @@ def through(drain: Series, source: Series) -> Series:
     0 where both enter or both leave. At a DC state no charge flows, so it
     is the channel's, within the junctions' and the gate's leakage; over a
     period a capacitance's current would count (signoff/channels.py)."""
-    return np.where(
-        drain * source < 0,
-        np.sign(drain) * np.minimum(np.abs(drain), np.abs(source)),
-        0.0,
-    )
+    values, shape = _hot_carriers.through(_values(drain), _values(source))
+    return np.array(values, dtype=np.float64).reshape(shape)
 
 
 @dataclass(frozen=True)
@@ -216,132 +228,57 @@ class _Period:
     reltol: float
 
 
-def _periods(
-    flat: str, item: str, readings: Readings, states: Sequence[str]
-) -> list[_Period]:
-    """The device `flat` at each DC state of `states` and over each
-    activity's period, at each condition, as `readings` give it. Raises
-    HotCarriersError where they give none of it."""
-    found: list[_Period] = []
-    for at, measured in readings.currents.items():
-        if at.state not in states:
-            continue
-        held = readings.voltages.get(at)
-        if held is None:
-            raise HotCarriersError(
-                f"{at.describe()} gives the currents of {item} but not its voltages"
-            )
-        currents, volts = measured.get(flat), held.get(flat)
-        if currents is None or volts is None:
-            raise HotCarriersError(f"{at.describe()} gives no terminals of {item}")
-        found.append(
-            _Period(
-                at,
-                np.zeros(1),
-                through(np.array([currents["d"]]), np.array([currents["s"]])),
-                np.array([volts["d"]]),
-                np.array([volts["s"]]),
-                STATIC_RELTOL,
-            )
-        )
-    for at, channels in readings.channels.items():
-        current, volts = channels.amperes.get(flat), channels.volts.get(flat)
-        if current is None or volts is None:
-            raise HotCarriersError(f"{at.describe()} gives no channel of {item}")
-        found.append(
-            _Period(
-                at,
-                channels.times - channels.times[0],
-                current,
-                volts["d"],
-                volts["s"],
-                TRANSIENT_RELTOL,
-            )
-        )
-    return found
-
-
 def frontier(periods: Sequence[_Period], sign: float) -> list[_Point]:
     """The times at which a device conducts one way, from its drain to its
     source (`sign` 1) or back (-1), in the direction of its V_DS beyond
     its tolerance, each the most |V_DS| beyond its tolerance of all those
     at its current or more: the current falling and the |V_DS| rising from
     one to the next, the earliest where several are as far."""
-    points: list[tuple[float, float, float, At, float]] = []
-    for period in periods:
-        current = sign * period.current
-        vds = sign * (period.drain_v - period.source_v)
-        within = tolerance(period.reltol, VOLTS, period.drain_v, period.source_v)
-        for k in np.flatnonzero((current > 0) & (vds > within)):
-            points.append(
+    return [
+        _Point.FromString(found)
+        for found in _hot_carriers.frontier(
+            [
                 (
-                    float(current[k]),
-                    float(vds[k]),
-                    float(vds[k] - within[k]),
-                    period.at,
-                    float(period.times[k]),
+                    period.at.state,
+                    period.at.condition,
+                    _values(period.times),
+                    _values(period.current),
+                    _values(period.drain_v),
+                    _values(period.source_v),
+                    period.reltol,
                 )
-            )
-    points.sort(key=lambda point: -point[0])
-    found: list[_Point] = []
-    most = -np.inf
-    for amperes, volts, beyond, at, time_s in points:
-        if beyond > most:
-            most = beyond
-            found.append(
-                _Point(
-                    current_ua=amperes * 1e6,
-                    volts=volts,
-                    beyond_v=beyond,
-                    state=at.state,
-                    condition=at.condition,
-                    time_s=time_s,
-                )
-            )
-    return found
+                for period in periods
+            ],
+            sign,
+        )
+    ]
 
 
 def worst(way: Sequence[_Point], floor_ua: float) -> _Point | None:
     """Of a way's frontier, the most |V_DS| beyond its tolerance at which
     the device conducts at `floor_ua` or above: the last of its points
     there; None where it doesn't conduct so."""
-    conducting = [point for point in way if point.current_ua >= floor_ua]
-    return conducting[-1] if conducting else None
+    k = _hot_carriers.worst([point.SerializeToString() for point in way], floor_ua)
+    return None if k is None else way[k]
 
 
 def held(item: str, point: _Point | None, limit_v: float) -> _Finding:
     """A finding of `item` at `point`, its |V_DS| held to `limit_v`
     (`holding.held`); 0 where there is none."""
-    found = _Finding(item=item, limit=limit_v)
-    if point is None:
-        return found
-    holds = holding.held(point.volts, limit_v, point.beyond_v)
-    found.value = point.volts
-    found.beyond_v = point.beyond_v
-    found.ratio = holds.ratio
-    found.over = holds.over
-    found.current_ua = point.current_ua
-    found.state = point.state
-    found.condition = point.condition
-    found.time_s = point.time_s
-    return found
+    return _Finding.FromString(
+        _hot_carriers.held(
+            item, None if point is None else point.SerializeToString(), limit_v
+        )
+    )
 
 
 def drain_finding(device: _Device, limit_v: float, item: str) -> _Finding:
     """14.1.4.1 a's finding of `device`: the most |V_DS| beyond its
     tolerance at which it conducts, at its floor or above, either way,
     held to `limit_v`."""
-    found = [
-        point
-        for point in (
-            worst(device.forward, device.floor_ua),
-            worst(device.reverse, device.floor_ua),
-        )
-        if point is not None
-    ]
-    if not found:
-        return held(item, None, limit_v)
-    return held(item, max(found, key=lambda point: point.beyond_v), limit_v)
+    return _Finding.FromString(
+        _hot_carriers.drain_finding(device.SerializeToString(), limit_v, item)
+    )
 
 
 def bidirectional_finding(device: _Device, limit_v: float, item: str) -> _Finding:
@@ -349,23 +286,28 @@ def bidirectional_finding(device: _Device, limit_v: float, item: str) -> _Findin
     its tolerance at which it conducts each way, at its floor or above,
     the lesser, held to `limit_v`, so that it is over where it conducts at
     a high V_DS each way; 0 where it conducts one way alone."""
-    forward = worst(device.forward, device.floor_ua)
-    reverse = worst(device.reverse, device.floor_ua)
-    if forward is None or reverse is None:
-        return held(item, None, limit_v)
-    return held(item, min(forward, reverse, key=lambda p: p.beyond_v), limit_v)
+    return _Finding.FromString(
+        _hot_carriers.bidirectional_finding(device.SerializeToString(), limit_v, item)
+    )
+
+
+def _crossing(devices: Sequence[_Flat]) -> list[tuple[str, list[str], bytes]]:
+    """`devices` as the extension takes them."""
+    return [
+        (flat, list(instances), device.SerializeToString())
+        for flat, instances, device in devices
+    ]
 
 
 def mosfets(
-    dut_devices: Sequence[tuple[str, Sequence[str], circuit_pb2.Device]],
+    dut_devices: Sequence[_Flat],
 ) -> list[tuple[str, str, circuit_pb2.Mosfet]]:
     """The MOSFETs of `dut_devices` (`operating_point.flat_devices`), each
     by its name in the block's flat netlist and as an item names it, "M3",
     "X1:M3" (`items.device`), in their order."""
     return [
-        (flat, items.device(instances, placed.name), placed.mosfet)
-        for flat, instances, placed in dut_devices
-        if placed.WhichOneof("kind") == "mosfet"
+        (dut_devices[k][0], item, dut_devices[k][2].mosfet)
+        for k, item in _hot_carriers.mosfets(_crossing(dut_devices))
     ]
 
 
@@ -376,35 +318,39 @@ def stated(package: circuit_pb2.Package, top: str) -> frozenset[str]:
     child's statement stays its own, as a child's intents do
     (decisions/schematics.md, "Coupling classifications use the typed
     intents API ..."), and holds wherever it is placed."""
-    modules = {module.name: module for module in package.modules}
-
-    def walk(module: circuit_pb2.Module, path: tuple[str, ...]) -> Iterator[str]:
-        if module.WhichOneof("body") != "netlist":
-            # SPICE text states nothing.
-            return
-        for device in circuit_intents.aging_critical(module):
-            yield items.device(path, device)
-        for instance in module.netlist.instances:
-            yield from walk(modules[instance.module], (*path, instance.name))
-
-    return frozenset(walk(modules[top], ()))
+    return frozenset(_hot_carriers.stated(package.SerializeToString(), top))
 
 
-def _figure(limits: signoff_pb2.HotCarrierFigures, field: str) -> float | str:
-    """`field`'s figure of `limits`, or why the source gives none: the
-    drain's fraction, or the current per square in nA."""
-    figure = getattr(limits, field)
-    which = figure.WhichOneof("figure")
-    if which == "unchecked":
-        return figure.unchecked.reason
-    expected = "fraction" if field == FRACTION else "per_square"
-    if which != expected:
-        raise HotCarriersError(
-            f"the PDK's answer gives no {field} figure, nor why (signoff.{HAZARD})"
+def _states(
+    values: Mapping[At, Mapping[str, Mapping[str, float]]], which: str
+) -> bytes:
+    """`values`, of the DC states, as the readings record them in their
+    part `which`, "currents" or "voltages"."""
+    found = PoolReadings()
+    for at, held_values in values.items():
+        getattr(found, which).add(
+            state=at.state,
+            condition=at.condition,
+            held=signoff_readings.held(held_values),
         )
-    if field == FRACTION:
-        return float(figure.fraction)
-    return quantity.value_in(figure.per_square, "nA")
+    return found.SerializeToString()
+
+
+def _channel_values(found: Mapping[At, Channels]) -> list[_ChannelTuple]:
+    """`found`, the channels, as the extension takes them."""
+    return [
+        (
+            at.state,
+            at.condition,
+            _array(period.times),
+            [(device, _array(values)) for device, values in period.amperes.items()],
+            [
+                (device, [(t, _array(v)) for t, v in terminals.items()])
+                for device, terminals in period.volts.items()
+            ],
+        )
+        for at, period in found.items()
+    ]
 
 
 def device_findings(
@@ -420,65 +366,39 @@ def device_findings(
     and over the activities' periods, in the order of `devices`, those
     that `aging_critical` names, as an item names a device, with b's too;
     and how many are longer."""
-    fraction = _figure(limits, FRACTION)
-    per_square = _figure(limits, CURRENT)
-    found: list[_Device] = []
-    longer = 0
-    for flat, item, mosfet in mosfets(devices):
-        if mosfet.length_nm > least_nm(pdk, mosfet):
-            longer += 1
-            continue
-        device = _Device(
-            device=item,
-            device_class=mosfet.device_class,
-            kind=kind(mosfet),
-            length_um=mosfet.length_nm / 1000,
-            width_um=squares(mosfet) * mosfet.length_nm / 1000,
-        )
-        periods = _periods(flat, item, readings, states)
-        device.forward.extend(frontier(periods, 1.0))
-        device.reverse.extend(frontier(periods, -1.0))
-        drain = drain_figure(pdk, mosfet)
-        reasons = [
-            reason
-            for reason in (
-                drain.reason if isinstance(drain, pdk_pb2.Unchecked) else None,
-                fraction if isinstance(fraction, str) else None,
-                per_square if isinstance(per_square, str) else None,
-            )
-            if reason is not None
-        ]
-        findings = [(DRAIN, drain_finding)]
-        if device.kind == "nmos":
-            findings.append((BIDIRECTIONAL, bidirectional_finding))
-        if item in aging_critical:
-            # b's measure is a's, of the devices that the block states.
-            findings.append((AGING_CRITICAL, drain_finding))
-        for name, finding in findings:
-            named = f"{item}: {name}"
-            if reasons:
-                getattr(device, _FIELDS[name]).CopyFrom(
-                    _Finding(item=named, unchecked="; ".join(reasons))
-                )
-                continue
-            assert isinstance(drain, pdk_pb2.VoltageFigure)
-            assert isinstance(fraction, float) and isinstance(per_square, float)
-            device.floor_ua = per_square * 1e-3 * squares(mosfet)
-            getattr(device, _FIELDS[name]).CopyFrom(
-                finding(device, fraction * quantity.value_in(drain.at_most, "V"), named)
-            )
-        found.append(device)
-    return found, longer
+    found, longer = _hot_carriers.device_findings(
+        pdk.descriptor.SerializeToString(),
+        limits.SerializeToString(),
+        _crossing(devices),
+        _states(readings.currents, "currents"),
+        _states(readings.voltages, "voltages"),
+        _channel_values(readings.channels),
+        list(states),
+        list(aging_critical),
+    )
+    return [_Device.FromString(device) for device in found], longer
 
 
 def held_by(device: _Device) -> list[_Finding]:
     """The findings of `device` that the figures hold, each both: a's, of
     an NMOS, e's, and, of a stated device, b's."""
-    found = [device.drain]
-    for name in ("bidirectional", "aging_critical"):
-        if device.HasField(name):
-            found.append(getattr(device, name))
-    return [finding for finding in found if not finding.unchecked]
+    return [
+        getattr(device, name)
+        for name in _hot_carriers.held_by(device.SerializeToString())
+    ]
+
+
+def _channels_of(
+    readings: ChannelReadings,
+) -> tuple[HotCarriersReadings | None, list[_ChannelTuple]]:
+    """The channels of `readings` as the extension reads them: of a
+    file's, their message, which holds the channels or what reading them
+    failed with, which the extension reads a period at a time; of readings
+    built in process, the channels, read now, as
+    `ChannelReadings.channels` read them."""
+    if readings._channels is None:
+        return readings.channel_message, []
+    return None, _channel_values(dict(readings._channels()))
 
 
 def measure_target(
@@ -503,61 +423,21 @@ def measure_target(
     measuring (a use without a lifetime, or that the electromigration
     check's limits don't cover, which then simulates nothing; a descriptor
     without a class's least length or most V_DS) is the report's
-    `error`."""
-    report = hot_carriers_report_pb2.HotCarriersReport(cell=package.top, pdk=pdk.name)
-    pool_measuring.declare(report, readings)
-    answer = filled.answers.hot_carriers
-    report.mosfets = pool_measuring.count(package, (MOSFET,))
-    report.unchecked = pool_measuring.unchecked(
-        report, readings.given, pdk.name, answer, target, report.mosfets
+    `error`. The pool's part and the channels are read only where the check
+    reads them, and each fill's record where the check puts it in
+    words."""
+    return hot_carriers_report_pb2.HotCarriersReport.FromString(
+        _hot_carriers.measure(
+            package.SerializeToString(),
+            pdk.descriptor.SerializeToString(),
+            filled.answers.SerializeToString(),
+            [fill.hazard for fill in filled.fills],
+            lambda k: filled.fills[k].record.SerializeToString(),
+            head_of(readings),
+            lambda: pool_of(readings),
+            from_file(readings),
+            lambda: _channels_of(readings),
+            target,
+            None if from_file(readings) else lambda: dut_of(readings),
+        )
     )
-    if report.unchecked:
-        return report
-    limits = answer.limits
-    report.source = answer.source
-    report.guideline = answer.guideline
-    try:
-        figures.required(answer, HAZARD, pdk=pdk.name, error=HotCarriersError)
-        for field, kept in ((FRACTION, "fraction"), (CURRENT, "na_per_square")):
-            figure = _figure(limits, field)
-            if isinstance(figure, float):
-                setattr(report, kept, figure)
-        if not report.mosfets:
-            # Nothing at risk, and so nothing to read or simulate, once the
-            # answer is one that the check can hold.
-            return report
-        report.states.extend(readings.states)
-        report.activities.extend(readings.activities)
-        devices = operating_point.flat_devices(readings.dut)
-        named = stated(package, package.top)
-        report.aging_critical.extend(
-            item for _, item, _ in mosfets(devices) if item in named
-        )
-        conditions = readings.conditions(Tech(pdk), target)
-        report.conditions = described(conditions)
-        read = Readings(
-            {
-                at: values
-                for at, values in readings.currents().items()
-                if not isinstance(values, Waveforms)
-            },
-            readings.voltages().states,
-            readings.channels(),
-        )
-        found, report.longer = device_findings(
-            pdk, limits, devices, read, report.states, named
-        )
-        report.devices.extend(found)
-        for fill in filled.of(HAZARD):
-            rest = [finding for device in report.devices for finding in held_by(device)]
-            words = fill.words(len(rest))
-            report.estimated.append(words)
-            for finding in rest:
-                finding.estimates.append(words.estimate)
-    except (*pool_measuring.ERRORS, HotCarriersError) as error:
-        # What the block's use, its circuit or the PDK's answer gives the
-        # check that it can't take (`pool_measuring.ERRORS`).
-        del report.devices[:]
-        del report.estimated[:]
-        report.error = str(error)
-    return report

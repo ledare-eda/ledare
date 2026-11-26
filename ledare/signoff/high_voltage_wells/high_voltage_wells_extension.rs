@@ -53,6 +53,7 @@ mod _high_voltage_wells {
             Class::ValueError => PyValueError::new_err(words),
             Class::KeyError => PyKeyError::new_err(words),
             Class::IndexError => PyIndexError::new_err(words),
+            Class::TypeError => pyo3::exceptions::PyTypeError::new_err(words),
             Class::ZeroDivisionError => PyZeroDivisionError::new_err(words),
             Class::OverflowError => PyOverflowError::new_err(words),
             Class::RecursionError => PyRecursionError::new_err(words),
@@ -63,6 +64,8 @@ mod _high_voltage_wells {
             Class::PdkError => of("ledare.pdk.pdk", "PdkError"),
             Class::QuantityError => of("ledare.quantity.quantity", "QuantityError"),
             Class::CellError => of("ledare.layout.cell", "CellError"),
+            Class::ChannelsError => of("ledare.signoff.channel_values", "ChannelsError"),
+            Class::RawFileError => of("ledare.sim.rawfile", "RawFileError"),
         }
     }
 

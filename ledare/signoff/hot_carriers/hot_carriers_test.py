@@ -178,6 +178,77 @@ class PartsTest(unittest.TestCase):
             hot_carriers.squares(_mosfet(multiplier=3).mosfet), 3000 / 280
         )
 
+    def test_arrays_of_two_dimensions_as_numpy_broadcast_them(self) -> None:
+        found = hot_carriers.through(np.array([[2.0], [-3.0]]), np.array([-1.0, 4.0]))
+        np.testing.assert_array_equal(found, np.array([[1.0, 0.0], [0.0, -3.0]]))
+
+    def test_a_report_of_channels_of_two_dimensions(self) -> None:
+        """Channels read in process whose times are of two dimensions, as
+        the Python read them: of two samples a row, its TypeError where it
+        made a time a float, not read flat; of one, the report of one."""
+
+        def shaped(
+            shape: tuple[int, ...], samples: int
+        ) -> Callable[[Spec[Any, Any], Sequence[Condition]], Readings]:
+            def read(spec: Spec[Any, Any], conditions: Sequence[Condition]) -> Readings:
+                made = _made_up(spec, conditions)
+                return Readings(
+                    made.currents,
+                    made.voltages,
+                    {
+                        at: Channels(
+                            c.times[:samples].reshape(shape),
+                            {d: v[:samples] for d, v in c.amperes.items()},
+                            {
+                                d: {t: v[:samples] for t, v in each.items()}
+                                for d, each in c.volts.items()
+                            },
+                        )
+                        for at, c in made.channels.items()
+                    },
+                )
+
+            return read
+
+        spec = inverter_spec(cls=LogicSpec)
+
+        def report(
+            read: Callable[[Spec[Any, Any], Sequence[Condition]], Readings],
+        ) -> report_pb2.HotCarriersReport:
+            return hot_carriers.measure_target(
+                spec.dut.package, GF180, _filled(GF180), _read(spec, "//t", read), "//t"
+            )
+
+        with self.assertRaisesRegex(TypeError, "only length-1 arrays"):
+            report(shaped((1, 2), 2))
+        self.assertEqual(
+            report(shaped((1, 1), 1)).SerializeToString(),
+            report(shaped((1,), 1)).SerializeToString(),
+        )
+
+        # Times of NumPy's scalar, which NumPy indexes in its own words, and
+        # of an array of no dimensions, in an array's.
+        def scalar(
+            made: Any,
+        ) -> Callable[[Spec[Any, Any], Sequence[Condition]], Readings]:
+            def read(spec: Spec[Any, Any], conditions: Sequence[Condition]) -> Readings:
+                found = _made_up(spec, conditions)
+                return Readings(
+                    found.currents,
+                    found.voltages,
+                    {
+                        at: Channels(made, c.amperes, c.volts)
+                        for at, c in found.channels.items()
+                    },
+                )
+
+            return read
+
+        with self.assertRaisesRegex(IndexError, "^invalid index to scalar variable"):
+            report(scalar(np.float64(0.0)))
+        with self.assertRaisesRegex(IndexError, "^too many indices for array"):
+            report(scalar(np.array(0.0)))
+
     def test_each_pdks_figures_are_ledares(self) -> None:
         """Half of each class's most V_DS and 100 nA a square, Ledare's rough
         estimates on both PDKs, a guideline of GF180MCU's: gf180mcuD answers
