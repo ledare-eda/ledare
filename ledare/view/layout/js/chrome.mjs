@@ -138,11 +138,17 @@ export function buildInspectorModel(view) {
       ];
       if (d.devices.length > 0) tags.push(`${d.devices.length} devices`);
       if (d.nets.length > 0) tags.push(`${d.nets.length} nets`);
+      // No hint: the tabs beside the mask say what can be pointed at.
+      return { ...empty, title, tags };
+    }
+    // Mask draws no frames, columns or tracks, and says nothing of them:
+    // its counts are of what its tabs list. The hint is of Logical's and
+    // Proportional's column headers, tracks and row badges.
+    if (view.mode === "mask") {
       return {
         ...empty,
         title,
-        tags,
-        desc: "Hover or click any layer, device, or net in the sidebar to highlight it on the mask. Click a device's net chip to jump to that net.",
+        tags: [`${d.devices.length} devices`, `${d.nets.length} nets`],
       };
     }
     return {
