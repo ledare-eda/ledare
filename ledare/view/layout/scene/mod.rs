@@ -16,7 +16,7 @@ mod types;
 pub use mask::{MaskInputs, build_mask_scene};
 pub use types::{
     AxisItem, ColHeaderItem, DeviceItem, EntityItem, FrameBox, GapLabelItem, Inputs, LabelItem,
-    MorphRect, NetItem, OverlayKind, RowGroupItem, RowHeaderItem, Scene, StatementItem,
+    MorphRect, NetItem, OverlayKind, RangeAxes, RowGroupItem, RowHeaderItem, Scene, StatementItem,
     SummaryStats, TrackHeaderItem, UnionPoly, ViaGlyphItem,
 };
 
@@ -324,7 +324,6 @@ pub fn build(inputs: &Inputs<'_>) -> Result<Scene, String> {
     overlays::attach_constraint_overlays(
         &ctx.logical,
         &ctx.prop_points,
-        &ctx.prop_row_by_name,
         &ctx.prop_obj_rect,
         &routing_out.track_prop_y,
         &routing_out.col_prop_x,

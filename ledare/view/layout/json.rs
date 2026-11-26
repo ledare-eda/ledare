@@ -12,8 +12,8 @@ use view_common::json::{finite, finite_pair, finite_rect};
 
 use crate::scene::{
     AxisItem, ColHeaderItem, DeviceItem, EntityItem, FrameBox, GapLabelItem, LabelItem, MorphRect,
-    NetItem, OverlayKind, RowGroupItem, RowHeaderItem, Scene, StatementItem, TrackHeaderItem,
-    UnionPoly, ViaGlyphItem,
+    NetItem, OverlayKind, RangeAxes, RowGroupItem, RowHeaderItem, Scene, StatementItem,
+    TrackHeaderItem, UnionPoly, ViaGlyphItem,
 };
 
 /// Serializes `scene` (with optional embedded `gds_view` Mask JSON and
@@ -532,6 +532,8 @@ enum OverlayOut<'a> {
     Range {
         l: [f64; 4],
         p: [f64; 4],
+        /// "x", "y" or "xy": the directions in which the item is free.
+        axes: &'static str,
         #[serde(rename = "hardL", skip_serializing_if = "Option::is_none")]
         hard_l: Option<[f64; 4]>,
         #[serde(rename = "hardP", skip_serializing_if = "Option::is_none")]
@@ -585,6 +587,7 @@ impl<'a> From<&'a OverlayKind> for OverlayOut<'a> {
             OverlayKind::RangeBand {
                 l,
                 p,
+                axes,
                 hard_l,
                 hard_p,
             } => {
@@ -595,6 +598,11 @@ impl<'a> From<&'a OverlayKind> for OverlayOut<'a> {
                 Self::Range {
                     l: finite_rect(*l),
                     p: finite_rect(*p),
+                    axes: match axes {
+                        RangeAxes::Across => "x",
+                        RangeAxes::UpDown => "y",
+                        RangeAxes::Both => "xy",
+                    },
                     hard_l,
                     hard_p,
                 }

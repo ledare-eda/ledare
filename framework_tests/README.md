@@ -118,6 +118,10 @@ every report private to its block's package: `buck_stage_forward_bias_test`
 holds the buck stage's voltage report, with the block's statement of a
 forward-biased junction, without it and with a stale one added.
 
+Every block's layout view, `name_<pdk>_view`, is visible to this package, as the
+macro declares it: `layout_view_regions_test` reads them all, and holds each
+free item, as the lowering placed it, within the region drawn for it.
+
 A test here that reads a block's parameters or requirements depends on the
 block's parameters library, `//blocks/<block>:<block>_parameters` (a variant's
 is its own, such as `//blocks/current_mirror:current_mirror_ratio1_parameters`),

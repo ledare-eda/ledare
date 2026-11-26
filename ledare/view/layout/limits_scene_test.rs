@@ -2,7 +2,8 @@
 //! that the view marks as its order-only neighbours, the overlays that it
 //! draws for each limit, and where in Proportional they reach
 //! (docs/decisions/layout_library.md, "The layout view calls a free item's
-//! nearest limit ...").
+//! nearest limit ..."), and the region drawn where it may stand ("The layout
+//! view draws where a free item may stand ...").
 
 use std::path::Path;
 
@@ -12,9 +13,9 @@ use expansion_rust_proto::ledare::stick::{Expanded, FrameIndex, TrackIndex, Wire
 use graph_rust_proto::ledare::routing::{
     Graph, Node, Segment, SpatialOrder, Via, node, segment, spatial_order,
 };
-use layout_view::scene::{EntityItem, OverlayKind, Scene};
+use layout_view::scene::{EntityItem, OverlayKind, RangeAxes, Scene};
 use lowering_rust_proto::ledare::lowering::{Drawn, DrawnPoint};
-use placed_rust_proto::ledare::rows::{Gap, Row, Rows, gap};
+use placed_rust_proto::ledare::rows::{Gap, Object, Row, Rows, gap};
 
 fn via(name: &str) -> Node {
     Node {
@@ -320,4 +321,135 @@ fn a_solo_lane_is_named_by_its_via_which_the_view_marks_and_reaches() {
         "{:?}",
         t.left_open
     );
+}
+
+/// An entity's range overlays: each one's L and P boxes and its directions.
+fn ranges(e: &EntityItem) -> Vec<([f64; 4], [f64; 4], RangeAxes)> {
+    e.overlays
+        .iter()
+        .filter_map(|ov| match ov {
+            OverlayKind::RangeBand { l, p, axes, .. } => Some((*l, *p, *axes)),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn a_node_fixed_across_gets_one_range_up_and_down_as_wide_as_itself() {
+    let (expanded, rows) = layout_view_testing::minimal_expanded_and_rows();
+    let out = render(&expanded, &rows, &Drawn::default());
+    let (_, v) = entity(&out.scene, "x@t0", "via");
+    let r = ranges(v);
+    assert_eq!(r.len(), 1, "{r:?}");
+    let (l, p, axes) = r[0];
+    assert_eq!(axes, RangeAxes::UpDown);
+    // Across, the via's own extent, no pad: an edge that means nothing.
+    assert_eq!([l[0], l[2]], [v.l_box[0], v.l_box[2]], "{l:?}");
+    assert_eq!([p[0], p[2]], [v.p_box[0], v.p_box[2]], "{p:?}");
+    // Up and down, its limits: the cell's edges, to which it is open.
+    assert_eq!([l[1], l[3]], [out.scene.cell_l[1], out.scene.cell_l[3]]);
+    // A fixed direction draws nothing across, and the inspector says what
+    // fixes it.
+    assert!(
+        !v.overlays.iter().any(|ov| matches!(
+            ov,
+            OverlayKind::OrderArrow { l, .. } if l[1] == l[3]
+        )),
+        "no arrow across: {:?}",
+        v.overlays
+    );
+    assert!(
+        v.held_by
+            .iter()
+            .any(|h| h == "Across: Stands on `pair.x.sd.0`, placed by the rows."),
+        "{:?}",
+        v.held_by
+    );
+}
+
+#[test]
+fn a_node_free_both_ways_gets_one_rectangle_whose_edges_are_its_limits() {
+    let rows = rows(&[("upper", 2000), ("lower", 0)], &[gap::Gap::AtLeast(0)]);
+    let out = render(
+        &track_ordered(&["row.upper", "v", "row.lower"]),
+        &rows,
+        &Drawn::default(),
+    );
+    let (_, v) = entity(&out.scene, "v", "via");
+    let r = ranges(v);
+    assert_eq!(r.len(), 1, "one rectangle, never two crossing bands: {r:?}");
+    let (l, p, axes) = r[0];
+    assert_eq!(axes, RangeAxes::Both);
+    // Up and down, the rows' edges, where its arrows end: the lower's top
+    // and the upper's bottom.
+    let (arrows, _) = limits(v);
+    assert!(arrows.contains(&("↑ row upper (order only)".to_owned(), 2000.0)));
+    assert!(arrows.contains(&("↓ row lower (order only)".to_owned(), 1200.0)));
+    assert_eq!([p[1], p[3]], [1200.0, 2000.0], "{p:?}");
+    // Across, the cell's edges, to which it is open on both sides.
+    assert_eq!([l[0], l[2]], [out.scene.cell_l[0], out.scene.cell_l[2]]);
+
+    // Its track, free up and down only, is drawn exactly as long as itself:
+    // its one wire runs at its via, at x 0, no pad past it nor short of it.
+    let (_, t) = entity(&out.scene, "t", "track");
+    let r = ranges(t);
+    assert_eq!(r.len(), 1, "{r:?}");
+    let (l, _, axes) = r[0];
+    assert_eq!(axes, RangeAxes::UpDown);
+    let vx = (v.l_box[0] + v.l_box[2]) * 0.5;
+    assert_eq!([l[0], l[2]], [vx, vx], "{l:?}");
+}
+
+#[test]
+fn a_rows_limit_is_its_bound_and_a_node_stands_within_its_region_as_placed() {
+    // Each row's bound, which the lowering orders a track's wire against,
+    // stands 100 nm within its envelope, top and bottom.
+    let mut rows = rows(&[("upper", 2000), ("lower", 0)], &[gap::Gap::AtLeast(0)]);
+    for (name, y0) in [("upper", 2000), ("lower", 0)] {
+        rows.objects.push(Object {
+            name: format!("row.{name}"),
+            rect: MessageField::some(Rect {
+                x0: 0,
+                y0: y0 + 100,
+                x1: 1000,
+                y1: y0 + 1100,
+                ..Default::default()
+            }),
+            ..Default::default()
+        });
+    }
+    // The via, lowered between them, nearer the lower row's bound than its
+    // envelope: below the envelope's top (1200), above the bound's (1100).
+    let drawn = Drawn {
+        points: vec![DrawnPoint {
+            name: "v".to_owned(),
+            x: 500,
+            y: 1150,
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let out = render(
+        &track_ordered(&["row.upper", "v", "row.lower"]),
+        &rows,
+        &drawn,
+    );
+    let (_, v) = entity(&out.scene, "v", "via");
+    let (arrows, _) = limits(v);
+    assert!(
+        arrows.contains(&("↑ row upper (order only)".to_owned(), 2100.0)),
+        "{arrows:?}"
+    );
+    assert!(
+        arrows.contains(&("↓ row lower (order only)".to_owned(), 1100.0)),
+        "{arrows:?}"
+    );
+    let r = ranges(v);
+    assert_eq!(r.len(), 1, "{r:?}");
+    let (_, p, _) = r[0];
+    assert_eq!([p[1], p[3]], [1100.0, 2100.0], "{p:?}");
+    // It stands within its region as placed.
+    let cy = (v.p_box[1] + v.p_box[3]) * 0.5;
+    assert_eq!(cy, 1150.0, "{:?}", v.p_box);
+    assert!(p[1] <= cy && cy <= p[3], "{cy} in {p:?}");
 }

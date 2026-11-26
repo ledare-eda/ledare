@@ -171,6 +171,7 @@ rust_test(
     args = ["--test-threads=1"],
     deps = [
         ":layout_view_library",
+        ":layout_view_testing",
         "//ledare/layout:cell_rust_proto",
         "//ledare/layout/routing:graph_rust_proto",
         "//ledare/layout/routing/lowering:lowering_rust_proto",

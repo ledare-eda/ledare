@@ -89,12 +89,15 @@ pub struct NetItem {
 /// interactive entity.
 #[derive(Debug, Clone)]
 pub enum OverlayKind {
-    /// Translucent feasible range band (plus optional wider envelope of the
+    /// Where a free item may stand, as far as its nearest limits say: in each
+    /// direction in which it is free, from one limit to the other; in the
+    /// other, its own extent (plus an optional wider envelope across, to the
     /// nearest hard limits that the order reaches, when an immediate limit is
     /// order only).
     RangeBand {
         l: [f64; 4],
         p: [f64; 4],
+        axes: RangeAxes,
         hard_l: Option<[f64; 4]>,
         hard_p: Option<[f64; 4]>,
     },
@@ -260,6 +263,15 @@ pub struct TrackHeaderItem {
     pub frame_lx: f64,
     pub frame_px: f64,
     pub net: Option<usize>,
+}
+
+/// The directions in which a range overlay's item is free: the region is a
+/// strip along one, capped at its limits, or a rectangle for both.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RangeAxes {
+    Across,
+    UpDown,
+    Both,
 }
 
 /// Row margin label with colored polarity/kind badge, in the right margin for

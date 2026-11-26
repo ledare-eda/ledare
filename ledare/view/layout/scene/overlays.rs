@@ -6,14 +6,13 @@
 
 use std::collections::BTreeMap;
 
-use super::types::{EntityItem, OverlayKind};
+use super::types::{EntityItem, OverlayKind, RangeAxes};
 use crate::logical::{AxisBounds, BoundKind, BoundSide, LogicalLayout};
 
 #[allow(clippy::too_many_arguments)]
 pub(super) fn attach_constraint_overlays(
     logical: &LogicalLayout,
     prop_points: &BTreeMap<String, (f64, f64)>,
-    prop_row_by_name: &BTreeMap<&str, &placed_rust_proto::ledare::rows::Row>,
     prop_obj_rect: &BTreeMap<String, [f64; 4]>,
     track_prop_y: &BTreeMap<String, f64>,
     col_prop_x: &BTreeMap<String, f64>,
@@ -56,18 +55,17 @@ pub(super) fn attach_constraint_overlays(
         if pref == "cell:y1" {
             return cell_p[3];
         }
+        // A row's limit is its bound, the object `row.<name>` that the
+        // lowering orders a track's wire against: its active rectangle, not
+        // its envelope, which reaches further (the scene takes the envelope
+        // only for a row whose rows give no bound).
         if let Some(rest) = pref.strip_prefix("row:") {
-            if let Some(rname) = rest.strip_suffix(":y0")
-                && let Some(r) = prop_row_by_name.get(rname)
-                && let Some(e) = r.envelope.as_option()
-            {
-                return e.y0 as f64;
-            }
-            if let Some(rname) = rest.strip_suffix(":y1")
-                && let Some(r) = prop_row_by_name.get(rname)
-                && let Some(e) = r.envelope.as_option()
-            {
-                return e.y1 as f64;
+            for (suffix, top) in [(":y0", false), (":y1", true)] {
+                if let Some(rname) = rest.strip_suffix(suffix)
+                    && let Some(r) = prop_obj_rect.get(&format!("row.{rname}"))
+                {
+                    return if top { r[3] } else { r[1] };
+                }
             }
         }
         if let Some(tname) = pref.strip_prefix("track:")
@@ -83,154 +81,124 @@ pub(super) fn attach_constraint_overlays(
         fallback
     };
 
-    let push_x_bounds = |ei: usize,
-                         self_lx: f64,
-                         self_px: f64,
-                         l_y0: f64,
-                         l_y1: f64,
-                         p_y0: f64,
-                         p_y1: f64,
-                         xb: &AxisBounds,
-                         entities: &mut [EntityItem]| {
+    // A free item's range in one direction: its two nearest limits, in L
+    // and P, and across, the wider span to the hard limits beyond an order-
+    // only neighbour.
+    let x_span = |self_px: f64, xb: &AxisBounds| -> Span {
         let p_lo = resolve_prop_x(&xb.lo.prop_ref, self_px - 600.0);
         let p_hi = resolve_prop_x(&xb.hi.prop_ref, self_px + 600.0);
-        let hard_l = match (&xb.hard_lo, &xb.hard_hi) {
-            (Some(hlo), Some(hhi))
-                if xb.lo.kind == BoundKind::OrderOnly || xb.hi.kind == BoundKind::OrderOnly =>
-            {
-                Some([
-                    hlo.l_coord.min(hhi.l_coord),
-                    l_y0,
-                    hlo.l_coord.max(hhi.l_coord),
-                    l_y1,
-                ])
-            }
-            _ => None,
-        };
-        let hard_p = match (&xb.hard_lo, &xb.hard_hi) {
+        let hard = match (&xb.hard_lo, &xb.hard_hi) {
             (Some(hlo), Some(hhi))
                 if xb.lo.kind == BoundKind::OrderOnly || xb.hi.kind == BoundKind::OrderOnly =>
             {
                 let ph0 = resolve_prop_x(&hlo.prop_ref, p_lo);
                 let ph1 = resolve_prop_x(&hhi.prop_ref, p_hi);
-                Some([ph0.min(ph1), p_y0, ph0.max(ph1), p_y1])
+                Some((ordered(hlo.l_coord, hhi.l_coord), ordered(ph0, ph1)))
             }
             _ => None,
         };
+        Span {
+            l: ordered(xb.lo.l_coord, xb.hi.l_coord),
+            p: ordered(p_lo, p_hi),
+            p_lo,
+            p_hi,
+            hard,
+        }
+    };
+    let y_span = |self_py: f64, yb: &AxisBounds| -> Span {
+        let p_lo = resolve_prop_y(&yb.lo.prop_ref, self_py - 500.0);
+        let p_hi = resolve_prop_y(&yb.hi.prop_ref, self_py + 500.0);
+        Span {
+            l: ordered(yb.lo.l_coord, yb.hi.l_coord),
+            p: ordered(p_lo, p_hi),
+            p_lo,
+            p_hi,
+            hard: None,
+        }
+    };
 
-        entities[ei].overlays.push(OverlayKind::RangeBand {
-            l: [
-                xb.lo.l_coord.min(xb.hi.l_coord),
-                l_y0,
-                xb.lo.l_coord.max(xb.hi.l_coord),
-                l_y1,
-            ],
-            p: [p_lo.min(p_hi), p_y0, p_lo.max(p_hi), p_y1],
-            hard_l,
-            hard_p,
-        });
-
+    // The limits across of an item, its walls spanning `wall` up and down,
+    // and its arrows placed within `arrows` (L's y0, y1, then P's).
+    let push_x_sides = |ei: usize,
+                        self_lx: f64,
+                        self_px: f64,
+                        xb: &AxisBounds,
+                        span: &Span,
+                        wall: [f64; 4],
+                        arrows: [f64; 4],
+                        entities: &mut [EntityItem]| {
+        let [l_y0, l_y1, p_y0, p_y1] = arrows;
         let l_ymid = (l_y0 + l_y1) * 0.5;
         let p_ymid = (p_y0 + p_y1) * 0.5;
         let arrow_sep_l = ((l_y1 - l_y0) * 0.14).clamp(4.0, 10.0);
         let arrow_sep_p = ((p_y1 - p_y0) * 0.14).clamp(120.0, 320.0);
-
-        add_x_bound_side(
-            ei,
-            &xb.lo,
-            self_lx,
-            self_px,
-            p_lo,
-            l_y0,
-            l_y1,
-            p_y0,
-            p_y1,
-            l_ymid + arrow_sep_l,
-            p_ymid + arrow_sep_p,
-            -1,
-            entity_by_name,
-            entities,
-        );
-        add_x_bound_side(
-            ei,
-            &xb.hi,
-            self_lx,
-            self_px,
-            p_hi,
-            l_y0,
-            l_y1,
-            p_y0,
-            p_y1,
-            l_ymid - arrow_sep_l,
-            p_ymid - arrow_sep_p,
-            1,
-            entity_by_name,
-            entities,
-        );
+        for (bs, p_coord, arrow_l, arrow_p, side) in [
+            (
+                &xb.lo,
+                span.p_lo,
+                l_ymid + arrow_sep_l,
+                p_ymid + arrow_sep_p,
+                -1,
+            ),
+            (
+                &xb.hi,
+                span.p_hi,
+                l_ymid - arrow_sep_l,
+                p_ymid - arrow_sep_p,
+                1,
+            ),
+        ] {
+            add_x_bound_side(
+                ei,
+                bs,
+                self_lx,
+                self_px,
+                p_coord,
+                wall,
+                arrow_l,
+                arrow_p,
+                side,
+                entity_by_name,
+                entities,
+            );
+        }
     };
 
-    let push_y_bounds = |ei: usize,
-                         self_ly: f64,
-                         self_py: f64,
-                         l_x0: f64,
-                         l_x1: f64,
-                         p_x0: f64,
-                         p_x1: f64,
-                         yb: &AxisBounds,
-                         entities: &mut [EntityItem]| {
-        let p_lo = resolve_prop_y(&yb.lo.prop_ref, self_py - 500.0);
-        let p_hi = resolve_prop_y(&yb.hi.prop_ref, self_py + 500.0);
-        entities[ei].overlays.push(OverlayKind::RangeBand {
-            l: [
-                l_x0,
-                yb.lo.l_coord.min(yb.hi.l_coord),
-                l_x1,
-                yb.lo.l_coord.max(yb.hi.l_coord),
-            ],
-            p: [p_x0, p_lo.min(p_hi), p_x1, p_lo.max(p_hi)],
-            hard_l: None,
-            hard_p: None,
-        });
-
+    // The limits up and down of an item, its walls spanning `wall` across
+    // and its arrows placed within `arrows` (L's x0, x1, then P's).
+    let push_y_sides = |ei: usize,
+                        self_ly: f64,
+                        self_py: f64,
+                        yb: &AxisBounds,
+                        span: &Span,
+                        wall: [f64; 4],
+                        arrows: [f64; 4],
+                        entities: &mut [EntityItem]| {
+        let [l_x0, l_x1, p_x0, p_x1] = arrows;
         let l_xmid = (l_x0 + l_x1) * 0.5;
         let p_xmid = (p_x0 + p_x1) * 0.5;
         let sep_l = ((l_x1 - l_x0) * 0.14).clamp(6.0, 20.0);
         let sep_p = ((p_x1 - p_x0) * 0.14).clamp(180.0, 600.0);
-
         // In Y-up world coordinates: `hi` is ABOVE (screen top -> `side = -1`),
         // `lo` is BELOW (screen bottom -> `side = 1`).
-        add_y_bound_side(
-            ei,
-            &yb.hi,
-            self_ly,
-            self_py,
-            p_hi,
-            l_x0,
-            l_x1,
-            p_x0,
-            p_x1,
-            l_xmid - sep_l,
-            p_xmid - sep_p,
-            -1,
-            entity_by_name,
-            entities,
-        );
-        add_y_bound_side(
-            ei,
-            &yb.lo,
-            self_ly,
-            self_py,
-            p_lo,
-            l_x0,
-            l_x1,
-            p_x0,
-            p_x1,
-            l_xmid + sep_l,
-            p_xmid + sep_p,
-            1,
-            entity_by_name,
-            entities,
-        );
+        for (bs, p_coord, arrow_l, arrow_p, side) in [
+            (&yb.hi, span.p_hi, l_xmid - sep_l, p_xmid - sep_p, -1),
+            (&yb.lo, span.p_lo, l_xmid + sep_l, p_xmid + sep_p, 1),
+        ] {
+            add_y_bound_side(
+                ei,
+                bs,
+                self_ly,
+                self_py,
+                p_coord,
+                wall,
+                arrow_l,
+                arrow_p,
+                side,
+                entity_by_name,
+                entities,
+            );
+        }
     };
 
     // 1. Columns.
@@ -242,13 +210,27 @@ pub(super) fn attach_constraint_overlays(
             .get(cname)
             .copied()
             .unwrap_or((entities[ei].p_box[0] + entities[ei].p_box[2]) * 0.5);
+        // Its walls and arrows span the column and a little more, as before;
+        // its range is the column's own height.
         let p_y0 = (entities[ei].p_box[1] - 180.0).max(cell_p[1]);
         let p_y1 = (entities[ei].p_box[3] + 180.0).min(cell_p[3]);
         let l_y0 = (lcol.y0 - 4.0).max(cell_l[1]);
         let l_y1 = (lcol.y1 + 4.0).min(cell_l[3]);
 
         if let Some(xb) = &lcol.x_bounds {
-            push_x_bounds(ei, lcol.x, p_cx, l_y0, l_y1, p_y0, p_y1, xb, entities);
+            let span = x_span(p_cx, xb);
+            let ext = [l_y0, l_y1, p_y0, p_y1];
+            push_x_sides(ei, lcol.x, p_cx, xb, &span, ext, ext, entities);
+            let own_l = [lcol.y0, lcol.y1];
+            let own_p = [entities[ei].p_box[1], entities[ei].p_box[3]];
+            entities[ei].overlays.push(range_region(
+                Some(&span),
+                None,
+                [0.0; 2],
+                [0.0; 2],
+                own_l,
+                own_p,
+            ));
         }
         if let Some((mname, tr)) = &lcol.sym_mate
             && let Some(&mei) = entity_by_name.get(mname)
@@ -291,12 +273,26 @@ pub(super) fn attach_constraint_overlays(
             .get(tname)
             .copied()
             .unwrap_or((entities[ei].p_box[1] + entities[ei].p_box[3]) * 0.5);
+        // Its walls and arrows span the track and a little more, as before;
+        // its range is the track's own length.
         let l_x0 = (lt.x0 - 8.0).max(cell_l[0]);
         let l_x1 = (lt.x1 + 8.0).min(cell_l[2]);
         let p_x0 = (entities[ei].p_box[0] - 200.0).max(cell_p[0]);
         let p_x1 = (entities[ei].p_box[2] + 200.0).min(cell_p[2]);
         if let Some(yb) = &lt.y_bounds {
-            push_y_bounds(ei, lt.y, p_cy, l_x0, l_x1, p_x0, p_x1, yb, entities);
+            let span = y_span(p_cy, yb);
+            let ext = [l_x0, l_x1, p_x0, p_x1];
+            push_y_sides(ei, lt.y, p_cy, yb, &span, ext, ext, entities);
+            let own_l = [lt.x0, lt.x1];
+            let own_p = [entities[ei].p_box[0], entities[ei].p_box[2]];
+            entities[ei].overlays.push(range_region(
+                None,
+                Some(&span),
+                own_l,
+                own_p,
+                [0.0; 2],
+                [0.0; 2],
+            ));
         }
     }
 
@@ -323,31 +319,45 @@ pub(super) fn attach_constraint_overlays(
             continue;
         };
         let (px, py) = prop_points.get(nname).copied().unwrap_or((lx, ly));
-        if let Some(xb) = &na.x_bounds {
-            push_x_bounds(
-                ei,
-                lx,
-                px,
-                (ly - 18.0).max(cell_l[1]),
-                (ly + 18.0).min(cell_l[3]),
-                (py - 480.0).max(cell_p[1]),
-                (py + 480.0).min(cell_p[3]),
-                xb,
-                entities,
-            );
+        let xs = na.x_bounds.as_ref().map(|xb| x_span(px, xb));
+        let ys = na.y_bounds.as_ref().map(|yb| y_span(py, yb));
+        // Arrows stand off the node by a fixed pad, as before; a wall spans
+        // the other direction's range where the node has one, the edge of
+        // the region that it bounds, else the same pad.
+        let x_arrows = [
+            (ly - 18.0).max(cell_l[1]),
+            (ly + 18.0).min(cell_l[3]),
+            (py - 480.0).max(cell_p[1]),
+            (py + 480.0).min(cell_p[3]),
+        ];
+        let y_arrows = [
+            (lx - 24.0).max(cell_l[0]),
+            (lx + 24.0).min(cell_l[2]),
+            (px - 650.0).max(cell_p[0]),
+            (px + 650.0).min(cell_p[2]),
+        ];
+        if let (Some(xb), Some(span)) = (&na.x_bounds, &xs) {
+            let wall = ys
+                .as_ref()
+                .map_or(x_arrows, |y| [y.l[0], y.l[1], y.p[0], y.p[1]]);
+            push_x_sides(ei, lx, px, xb, span, wall, x_arrows, entities);
         }
-        if let Some(yb) = &na.y_bounds {
-            push_y_bounds(
-                ei,
-                ly,
-                py,
-                (lx - 24.0).max(cell_l[0]),
-                (lx + 24.0).min(cell_l[2]),
-                (px - 650.0).max(cell_p[0]),
-                (px + 650.0).min(cell_p[2]),
-                yb,
-                entities,
-            );
+        if let (Some(yb), Some(span)) = (&na.y_bounds, &ys) {
+            let wall = xs
+                .as_ref()
+                .map_or(y_arrows, |x| [x.l[0], x.l[1], x.p[0], x.p[1]]);
+            push_y_sides(ei, ly, py, yb, span, wall, y_arrows, entities);
+        }
+        if xs.is_some() || ys.is_some() {
+            let own = (entities[ei].l_box, entities[ei].p_box);
+            entities[ei].overlays.push(range_region(
+                xs.as_ref(),
+                ys.as_ref(),
+                [own.0[0], own.0[2]],
+                [own.1[0], own.1[2]],
+                [own.0[1], own.0[3]],
+                [own.1[1], own.1[3]],
+            ));
         }
         if let Some((mname, tr)) = &na.sym_mate
             && let Some(&(mlx, mly)) = logical.nodes.get(mname)
@@ -378,16 +388,14 @@ fn add_x_bound_side(
     self_lx: f64,
     self_px: f64,
     p_coord: f64,
-    l_y0: f64,
-    l_y1: f64,
-    p_y0: f64,
-    p_y1: f64,
+    wall: [f64; 4],
     arrow_ly: f64,
     arrow_py: f64,
     side: i8,
     entity_by_name: &BTreeMap<String, usize>,
     entities: &mut [EntityItem],
 ) {
+    let [l_y0, l_y1, p_y0, p_y1] = wall;
     match bs.kind {
         BoundKind::HardLimit => {
             entities[ei].overlays.push(OverlayKind::HardLimit {
@@ -423,16 +431,14 @@ fn add_y_bound_side(
     self_ly: f64,
     self_py: f64,
     p_coord: f64,
-    l_x0: f64,
-    l_x1: f64,
-    p_x0: f64,
-    p_x1: f64,
+    wall: [f64; 4],
     arrow_lx: f64,
     arrow_px: f64,
     side: i8,
     entity_by_name: &BTreeMap<String, usize>,
     entities: &mut [EntityItem],
 ) {
+    let [l_x0, l_x1, p_x0, p_x1] = wall;
     match bs.kind {
         BoundKind::HardLimit => {
             entities[ei].overlays.push(OverlayKind::HardLimit {
@@ -458,5 +464,115 @@ fn add_y_bound_side(
             }
         }
         BoundKind::Open => {}
+    }
+}
+
+/// A free item's range in one direction: its two nearest limits, low first,
+/// in L and P; P's limits as resolved (`p_lo`, `p_hi`); and the span to the
+/// hard limits beyond an order-only neighbour, where there is one.
+struct Span {
+    l: [f64; 2],
+    p: [f64; 2],
+    p_lo: f64,
+    p_hi: f64,
+    hard: Option<([f64; 2], [f64; 2])>,
+}
+
+fn ordered(a: f64, b: f64) -> [f64; 2] {
+    [a.min(b), a.max(b)]
+}
+
+/// Where an item may stand, as far as its nearest limits say: in a direction
+/// in which it is free, its two limits; in the other, its own extent
+/// (`own_*`, used only for a direction without a span), so that no edge of
+/// the region means nothing. The hard limits' span across takes the region's
+/// extent up and down.
+fn range_region(
+    x: Option<&Span>,
+    y: Option<&Span>,
+    own_lx: [f64; 2],
+    own_px: [f64; 2],
+    own_ly: [f64; 2],
+    own_py: [f64; 2],
+) -> OverlayKind {
+    let (lx, px) = x.map_or((own_lx, own_px), |s| (s.l, s.p));
+    let (ly, py) = y.map_or((own_ly, own_py), |s| (s.l, s.p));
+    let axes = match (x.is_some(), y.is_some()) {
+        (true, true) => RangeAxes::Both,
+        (true, false) => RangeAxes::Across,
+        _ => RangeAxes::UpDown,
+    };
+    let (hard_l, hard_p) = match x.and_then(|s| s.hard) {
+        Some((hl, hp)) => (
+            Some([hl[0], ly[0], hl[1], ly[1]]),
+            Some([hp[0], py[0], hp[1], py[1]]),
+        ),
+        None => (None, None),
+    };
+    OverlayKind::RangeBand {
+        l: [lx[0], ly[0], lx[1], ly[1]],
+        p: [px[0], py[0], px[1], py[1]],
+        axes,
+        hard_l,
+        hard_p,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{OverlayKind, RangeAxes, Span, range_region};
+
+    fn span(l: [f64; 2], p: [f64; 2], hard: Option<([f64; 2], [f64; 2])>) -> Span {
+        Span {
+            l,
+            p,
+            p_lo: p[0],
+            p_hi: p[1],
+            hard,
+        }
+    }
+
+    #[test]
+    fn the_hard_limits_span_takes_the_regions_extent_up_and_down() {
+        let own = ([0.0, 10.0], [0.0, 300.0]);
+        // Free across only: the envelope is as tall as the item.
+        let x = span(
+            [-50.0, 50.0],
+            [-900.0, 900.0],
+            Some(([-80.0, 80.0], [-1500.0, 1500.0])),
+        );
+        let OverlayKind::RangeBand {
+            l,
+            axes,
+            hard_l,
+            hard_p,
+            ..
+        } = range_region(Some(&x), None, own.0, own.1, [20.0, 30.0], [600.0, 900.0])
+        else {
+            panic!("a range");
+        };
+        assert_eq!(axes, RangeAxes::Across);
+        assert_eq!(l, [-50.0, 20.0, 50.0, 30.0]);
+        assert_eq!(hard_l, Some([-80.0, 20.0, 80.0, 30.0]));
+        assert_eq!(hard_p, Some([-1500.0, 600.0, 1500.0, 900.0]));
+
+        // Free both ways: over the range up and down.
+        let y = span([0.0, 100.0], [0.0, 3000.0], None);
+        let OverlayKind::RangeBand {
+            l, axes, hard_l, ..
+        } = range_region(
+            Some(&x),
+            Some(&y),
+            own.0,
+            own.1,
+            [20.0, 30.0],
+            [600.0, 900.0],
+        )
+        else {
+            panic!("a range");
+        };
+        assert_eq!(axes, RangeAxes::Both);
+        assert_eq!(l, [-50.0, 0.0, 50.0, 100.0]);
+        assert_eq!(hard_l, Some([-80.0, 0.0, 80.0, 100.0]));
     }
 }
