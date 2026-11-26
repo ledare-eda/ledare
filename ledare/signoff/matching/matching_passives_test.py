@@ -23,7 +23,12 @@ from ledare.schematic import parts
 from ledare.schematic.intents import minimal_match, moderate_match, precise_match
 from ledare.schematic.schematic import Block, Netlist, ground, inout, inp
 from ledare.signoff import diagrams, verification_pb2
-from ledare.signoff.matching import matching, matching_measures, matching_reading
+from ledare.signoff.matching import (
+    matching,
+    matching_copies_testing,
+    matching_measures,
+    matching_reading,
+)
 from ledare.signoff.matching.matching_wiring import SAME_WIRING
 
 # The strips' width and length, and the space between them: twice
@@ -1093,6 +1098,12 @@ class PlacedTest(unittest.TestCase):
         for rule in ("dummies", "interdigitation"):
             self.assertFalse(rules[rule].passed)
             self.assertTrue(rules[rule].inner)
+
+
+def setUpModule() -> None:
+    """Both copies of the place rules measure every group of transistors
+    here while both are (matching_copies_testing.py)."""
+    matching_copies_testing.hold_equal()
 
 
 if __name__ == "__main__":

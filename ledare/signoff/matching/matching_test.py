@@ -14,6 +14,7 @@ import unittest
 from collections.abc import Collection, Mapping, Sequence
 from pathlib import Path
 from typing import Literal
+from unittest import mock
 
 from ledare import exceptions_pb2, units
 from ledare.child import Other
@@ -52,6 +53,7 @@ from ledare.schematic.testing import fragment
 from ledare.signoff import diagrams, reading, verification_pb2
 from ledare.signoff.matching import (
     matching,
+    matching_copies_testing,
     matching_measures,
     matching_reading,
     matching_rules,
@@ -1622,6 +1624,25 @@ class PlacedTest(unittest.TestCase):
             ],
         )
 
+    def test_a_cell_crosses_to_the_crate_once(self) -> None:
+        """Each cell measured crosses to the crate once, however many
+        groups are measured in it (`Measured.crossed`): the parent, whose
+        two groups are measured there, and X1's and X2's cells, in which
+        each group's shortfalls are measured again by themselves."""
+        parent, cell = _parent("parent", [(self.child, self.cell)] * 2, OVER_MA)
+        crossing = mock.patch.object(
+            matching_measures._matching,
+            "Measured",
+            wraps=matching_measures._matching.Measured,
+        )
+        measuring = mock.patch.object(
+            matching_measures, "measure", wraps=matching_measures.measure
+        )
+        with crossing as crossed, measuring as measured:
+            _report(cell, parent.package, "gf180mcuD", tested=[self.cell])
+        self.assertEqual(measured.call_count, 4)
+        self.assertEqual(crossed.call_count, 3)
+
     def _beside_another(self) -> tuple[Block, Block, Cell]:
         """X1, the cell that the child's own test checks, and X2, a moderate
         pair's that no test draws: that pair, and the parent and its
@@ -2868,6 +2889,12 @@ class AllowedTest(unittest.TestCase):
         waivers = {w.drawing: w.why for w in group.waivers}
         self.assertEqual(waivers, {"X1": "its strips", "X1/first/inner": "its columns"})
         self.assertEqual(sorted(shares.keys() - waivers.keys()), ["", "X1/first"])
+
+
+def setUpModule() -> None:
+    """Both copies of the place rules measure every group of transistors
+    here while both are (matching_copies_testing.py)."""
+    matching_copies_testing.hold_equal()
 
 
 if __name__ == "__main__":

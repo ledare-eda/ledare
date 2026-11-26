@@ -602,15 +602,46 @@ def report(
     contacts = frozenset(
         c.name for c in (layout.cuts if layout else ()) if measures.DIFFUSION in c.below
     )
+
+    # What each cell's groups read: of a group of transistors, its rules,
+    # whose geometry crosses to the crate; and whether a group of passives
+    # is measured there, which the Python's rules read until they are the
+    # crate's. The cell's own measures all the checked groups, and each
+    # placed cell that its block's test checks those that it holds.
+    def reads(groups: Sequence[Group]) -> tuple[frozenset[str], bool]:
+        transistors = [g for g in groups if _kind(g) not in ("resistor", "capacitor")]
+        return (
+            frozenset(rule for g in transistors for rule in g.rules),
+            len(transistors) < len(groups),
+        )
+
     measured: dict[str, Measured] = {}
     try:
         if checked:
+            asked, places = reads(checked)
             measured[""] = Measured(
-                cell, package, recognised, wired, poly, contacts=contacts
+                cell,
+                package,
+                recognised,
+                wired,
+                poly,
+                contacts=contacts,
+                reads=asked,
+                places=places,
             )
         for head in own:
+            asked, places = reads(
+                [g for g in checked if g.path.partition("/")[0] == head]
+            )
             measured[head] = Measured(
-                children[head], package, recognised, wired, poly, contacts=contacts
+                children[head],
+                package,
+                recognised,
+                wired,
+                poly,
+                contacts=contacts,
+                reads=asked,
+                places=places,
             )
     except (
         fingers_lib.FingerError,
@@ -620,6 +651,11 @@ def report(
         out.error = str(error)
         return out
     holders = {path: held for path, held, _ in _placed(cell, modules_of(package))}
+    # Each cell's last group, after which what it read is released.
+    last = {"": checked[-1] if checked else None} | {
+        head: [g for g in checked if g.path.partition("/")[0] == head][-1]
+        for head in own
+    }
     for group in every:
         entry = out.groups.add(
             name=group.name,
@@ -661,6 +697,9 @@ def report(
                 )
         entry.rules.extend(results[rule] for rule in rules)
         entry.meets = _meets(entry.rules, group.level, () if sizes else (NON_MINIMUM,))
+        for at, its_last in last.items():
+            if its_last is group:
+                measured[at].release()
     held = sum(
         any(rule.rule == NON_MINIMUM for rule in group.rules) for group in out.groups
     )

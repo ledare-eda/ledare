@@ -932,7 +932,17 @@ Each MR's hand-in bar, for its review's findings:
       matching_wiring.py's `same_wiring` reads, and take back the rule and the
       parts that it gives. Gate: every block's matching report the same bytes,
       and the judging import tests, matching's judge's among them, unchanged;
-      reruns the matching reports and their tests alone.
+      reruns the matching reports and their tests alone. The cell's reading
+      stays Python until 16g too: its `Measured` reads the fingers, the
+      passives' units and the nets through the layout's extension, whose values
+      matching's own can read only as Python's attributes, and the program reads
+      the cell's message only from 16g, when the wiring needs it, so that a
+      reading in Rust now would be written twice. The crates take plain data
+      instead, handed across once per cell (`Measured.crossed`: each finger's
+      fields, the units, the conductors by layer, the diffusion and the
+      contacts), which 16g's reading builds in that builder's place. In two MRs:
+      the transistors' rules, then the passives', which share the rules that
+      read places alone, the Python's until then.
     - **15i. The DRC report's adapter,** drc_check.py's reading of the DRC
       package's structured report (its `Report`) with the cells, a program of an
       action of its own, split from the run of the package's decks, which stays
