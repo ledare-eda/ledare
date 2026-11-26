@@ -732,7 +732,10 @@ These depend on no other step, start at once, and run beside Part A.
    drawn cell and the trees of the cells that it places, the checks' logic
    `finish/`'s crates', what each check finds and the refusal in `finish`'s
    words held to the Python's (`--checked`), G13's finishing refused as not
-   drawn yet until 6d-2; 6d-3, the records, the subcells' flatten among them;
+   drawn yet until 6d-2; 6d-2, done, G13's finishing (`relaxed`),
+   `Layout._relax` over step 5's state, its passes step 4's crates, its strips,
+   pads, fills and caps drawn and its records written as the Python's, held to
+   them field by field; 6d-3, the records, the subcells' flatten among them;
    6d-4, the files that `draw` writes; 6e, a failure in the diagram's names:
    6e-1, each failure's text and `located` of it, of every failure that needs no
    room, done (`failure_words`, held to the Python on seeded failures of every

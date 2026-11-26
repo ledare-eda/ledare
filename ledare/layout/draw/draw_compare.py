@@ -296,16 +296,12 @@ class _Checking:
     """`finish`'s steps (`_Finishing`), as `_core.finish` runs them, each
     check's problems kept in `found`, and the step at which they stopped:
     where the records would begin, or where the checks refuse the layout,
-    its words kept; a check that fails at once, which fails the step as it
-    fails it; or `stop_at`, a check that the program doesn't draw yet, where
-    it stops too."""
+    its words kept; or a check that fails at once, which fails the step as
+    it fails it."""
 
-    def __init__(
-        self, steps: object, found: placed_pb2.Placed, stop_at: str | None
-    ) -> None:
+    def __init__(self, steps: object, found: placed_pb2.Placed) -> None:
         self._steps = steps
         self._found = found
-        self._stop_at = stop_at
 
     def __getattr__(self, name: str) -> Callable[..., Any]:
         method = getattr(self._steps, name)
@@ -320,7 +316,7 @@ class _Checking:
                 raise _Stop
 
             return refused
-        if name in _RECORDS or name == self._stop_at:
+        if name in _RECORDS:
 
             def stopped() -> None:
                 found.terminal = name
@@ -337,16 +333,14 @@ class _Checking:
         return run
 
 
-def python_checked(
-    argv: list[bytes], runs: dict[bytes, Ran], *, stop_at: str | None = None
-) -> Outcome:
+def python_checked(argv: list[bytes], runs: dict[bytes, Ran]) -> Outcome:
     """`python_lowered`, its `Layout` run on through `finish`'s checks
     (`_core.finish` with `_Finishing`), stopped where the records would
-    begin, where the checks refuse the layout, or at `stop_at`: its state
+    begin, or where the checks refuse the layout: its state
     then, with each check's problems, the refusal's words and the step at
     which they stopped; or, where a check failed at once, its failure, with
     that state then."""
-    return python_lowered(argv, runs, checked=True, stop_at=stop_at)
+    return python_lowered(argv, runs, checked=True)
 
 
 def python_lowered(
@@ -354,7 +348,6 @@ def python_lowered(
     runs: dict[bytes, Ran],
     *,
     checked: bool = False,
-    stop_at: str | None = None,
 ) -> Outcome:
     """`stick_layout.main` of `argv`, each word as Python's str of its
     bytes, stopped where it would finish the cell (`Layout.finish`), once
@@ -413,7 +406,7 @@ def python_lowered(
     def checking(name: str, steps: Any) -> None:
         layouts.append(steps._layout)  # noqa: SLF001
         try:
-            finish(name, _Checking(steps, found, stop_at))
+            finish(name, _Checking(steps, found))
         except _Stop:
             raise
         except BaseException:
@@ -832,42 +825,6 @@ def _lowered_differences(expected: Outcome, found: Outcome) -> list[str]:
             f"{lines[0][first : first + 1]}, the program {lines[1][first : first + 1]}"
         )
     return apart
-
-
-# The step of `finish`'s that the program doesn't draw yet, and the one
-# PDK on which it reaches it: G13's finishing, on a PDK that relaxes
-# least-width lines (6d-2).
-_DEFERRED = ("relax", "gf180mcuD")
-
-
-def deferred_differences(
-    argv: list[bytes], found: Outcome, python: Callable[[str], Outcome]
-) -> list[str]:
-    """How the program's outcome `found` on `argv`, a step of `finish`'s
-    that it doesn't draw yet (exit status 3), differs from the one that it
-    may defer: G13's finishing on gf180mcuD, whatever its words say, as
-    its `--checked` names it (`terminal`), the checks before it alike with
-    the Python's stopped at the same step, `python` of that step, which
-    reaches it (Sol's re-check of !1310). Anything else is apart."""
-    step, pdk = _DEFERRED
-    given = next(
-        (os.fsdecode(w).partition("=")[2] for w in argv if w.startswith(b"--pdk=")),
-        None,
-    )
-    if given != pdk:
-        return [f"the program deferred a step of finish's on {given}, where none waits"]
-    terminal = found.placed.terminal if found.placed is not None else None
-    if terminal != step:
-        return [f"the program deferred {terminal!r}, where only {step!r} waits"]
-    expected = python(step)
-    if (
-        expected.status != 0
-        or expected.placed is None
-        or expected.placed.terminal != step
-    ):
-        return [f"Python didn't reach {step!r}: {expected}"]
-    assert found.placed is not None
-    return placed_differences(expected.placed, found.placed)
 
 
 def not_yet_alike(expected: Outcome, found: Outcome) -> bool:

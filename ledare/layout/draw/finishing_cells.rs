@@ -385,6 +385,243 @@ pub fn flattened(
     Ok(out)
 }
 
+/// A subcell's drawing that `_flat_by_instance`'s walk is in: the made
+/// cell, the next of its instances, where its shapes begin in the walk's
+/// list, the transform that places it, its depth, and the path of a shape
+/// in it of each scope (`Scoping`).
+struct Frame<'t> {
+    at: usize,
+    next: usize,
+    start: usize,
+    transform: &'t Transform,
+    depth: usize,
+    scoping: Scoping,
+}
+
+/// The path within the cell of a shape of scope `s` in a subcell placed
+/// within subcells, `within(i1, within(i2, ... within(ik, s)))` of their
+/// names, each built once: `prefix/s`, `prefix` the names joined, and
+/// `empty`, the path of no scope, apart, as `within` writes no "/" before
+/// an empty one.
+struct Scoping {
+    prefix: String,
+    empty: String,
+}
+
+impl Scoping {
+    fn of(name: &str) -> Scoping {
+        Scoping {
+            prefix: name.to_string(),
+            empty: name.to_string(),
+        }
+    }
+
+    /// The scoping of a subcell named `name` placed in this one.
+    fn within(&self, name: &str) -> Scoping {
+        let prefix = format!("{}/{name}", self.prefix);
+        let empty = if name.is_empty() {
+            self.empty.clone()
+        } else {
+            prefix.clone()
+        };
+        Scoping { prefix, empty }
+    }
+
+    fn path(&self, scope: &str) -> String {
+        if scope.is_empty() {
+            self.empty.clone()
+        } else {
+            format!("{}/{scope}", self.prefix)
+        }
+    }
+}
+
+impl Walking<'_> {
+    /// `_flat_by_instance` of a subcell's own drawing, the top of `tree`,
+    /// placed in the cell of the block `block` as `name` by `transform`,
+    /// into `out`: its own shapes, each with its scope, then each block that
+    /// it places, each shape with its instance's name, and each subcell
+    /// that it places, in turn, each path within the cell and each shape
+    /// where it stands in it. A walk of a stack, as the Python's recursion
+    /// walks, each subcell's shapes moved as it ends, each transform in
+    /// turn, and each path built once (Sol's review of !1317).
+    #[allow(clippy::too_many_arguments)]
+    fn subcell_by_instance<'t>(
+        &self,
+        tree: &'t Tree,
+        name: &str,
+        transform: &'t Transform,
+        children: &Children<'_>,
+        joined: &HashMap<String, HashMap<String, String>>,
+        out: &mut Vec<(String, Flat)>,
+    ) -> Result<(), Unwalked> {
+        let enter = |at: usize,
+                     transform: &'t Transform,
+                     depth: usize,
+                     scoping: Scoping,
+                     out: &mut Vec<(String, Flat)>|
+         -> Result<Frame<'t>, Unwalked> {
+            if depth >= LEVELS {
+                return Err(Unwalked::Recursion);
+            }
+            let start = out.len();
+            let made = &tree.cells()[at];
+            for (shape, rect) in tree.geometry(at).shapes.iter().zip(&made.rects) {
+                out.push((
+                    scoping.path(&shape.scope),
+                    Flat {
+                        layer: shape.layer.clone(),
+                        rect: *rect,
+                        net: shape.net.clone(),
+                        source: shape.source.to_i32(),
+                        relaxed_strip: shape.relaxed_strip,
+                        scope: shape.scope.clone(),
+                    },
+                ));
+            }
+            Ok(Frame {
+                at,
+                next: 0,
+                start,
+                transform,
+                depth,
+                scoping,
+            })
+        };
+        let mut stack = vec![enter(0, transform, 1, Scoping::of(name), out)?];
+        while let Some(frame) = stack.last_mut() {
+            let made = &tree.cells()[frame.at];
+            let Some(instance) = made.instances.get(frame.next) else {
+                let ended = stack.pop().expect("a frame stands");
+                for (_, shape) in &mut out[ended.start..] {
+                    shape.rect = ended
+                        .transform
+                        .checked_rect(&shape.rect)
+                        .ok_or(Unwalked::Overflow)?;
+                }
+                continue;
+            };
+            frame.next += 1;
+            let depth = frame.depth + 1;
+            if tree.geometry(instance.cell).subcell {
+                let scoping = frame.scoping.within(&instance.name);
+                let entered = enter(instance.cell, &instance.transform, depth, scoping, out)?;
+                stack.push(entered);
+                continue;
+            }
+            let path = frame.scoping.path(&instance.name);
+            let module = children.child(&instance.name, self.blocks)?;
+            let outer = joined.get(&instance.name).cloned().unwrap_or_default();
+            let mut flat = Flattened::default();
+            self.tree(
+                tree,
+                instance.cell,
+                module,
+                &format!("{}/", instance.name),
+                &outer,
+                false,
+                &mut flat,
+                depth,
+            )?;
+            for mut shape in flat.shapes {
+                shape.rect = instance
+                    .transform
+                    .checked_rect(&shape.rect)
+                    .ok_or(Unwalked::Overflow)?;
+                out.push((path.clone(), shape));
+            }
+        }
+        Ok(())
+    }
+}
+
+/// The connections of `block`'s instances, by name, each port's net as the
+/// netlist names it (`_flat_by_instance`'s `connections`), read once a
+/// walk of the block: the last instance of a name's, as a dict of them
+/// kept.
+fn raw_connections(block: &Module) -> HashMap<String, HashMap<String, String>> {
+    instances(block)
+        .iter()
+        .map(|i| {
+            let ports = i
+                .connections
+                .iter()
+                .map(|c| (c.port.clone(), c.net.clone()))
+                .collect();
+            (i.name.clone(), ports)
+        })
+        .collect()
+}
+
+/// `_flat_by_instance` of the drawn cell, `geometry`, of the block `block`:
+/// each of its own shapes with its scope, each placed block's shapes,
+/// `_flat`'s, with the instance's name, and each subcell's with its paths
+/// within it, where they stand in the cell.
+pub fn flat_by_instance(
+    geometry: &Geometry,
+    placed: &[Placed<'_>],
+    block: &Module,
+    blocks: &HashMap<&str, &Module>,
+) -> Result<Vec<(String, Flat)>, Unwalked> {
+    let walking = Walking {
+        blocks,
+        scoped: false,
+    };
+    let mut out: Vec<(String, Flat)> = geometry
+        .shapes
+        .iter()
+        .map(|shape| {
+            (
+                shape.scope.clone(),
+                Flat {
+                    layer: shape.layer.clone(),
+                    rect: cell_tree::rect(shape.rect.as_option()),
+                    net: shape.net.clone(),
+                    source: shape.source.to_i32(),
+                    relaxed_strip: shape.relaxed_strip,
+                    scope: shape.scope.clone(),
+                },
+            )
+        })
+        .collect();
+    let children = Children::of(block);
+    let joined = raw_connections(block);
+    for p in placed {
+        if p.subcell() {
+            walking.subcell_by_instance(
+                p.tree,
+                &p.name,
+                &p.transform,
+                &children,
+                &joined,
+                &mut out,
+            )?;
+            continue;
+        }
+        let module = children.child(&p.name, blocks)?;
+        let outer = joined.get(&p.name).cloned().unwrap_or_default();
+        let mut flat = Flattened::default();
+        walking.tree(
+            p.tree,
+            0,
+            module,
+            &format!("{}/", p.name),
+            &outer,
+            false,
+            &mut flat,
+            1,
+        )?;
+        for mut shape in flat.shapes {
+            shape.rect = p
+                .transform
+                .checked_rect(&shape.rect)
+                .ok_or(Unwalked::Overflow)?;
+            out.push((p.name.clone(), shape));
+        }
+    }
+    Ok(out)
+}
+
 /// A shape of `Cell.flat`: its instance's path ("" for the cell's own),
 /// its layer, its rectangle where it stands and its net as its cell names
 /// it.

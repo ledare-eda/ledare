@@ -1844,9 +1844,7 @@ class LoweringTest(unittest.TestCase):
         self, argv: Argv, change: Callable[[lowering_pb2.Result], None]
     ) -> tuple[Outcome, Outcome]:
         """`argv` drawn through `finish`'s checks by both, its last result
-        changed by `change`, the Python stopped where the program stopped
-        at a step that it doesn't draw yet: the Python's outcome and the
-        program's."""
+        changed by `change`: the Python's outcome and the program's."""
         runs: dict[bytes, draw_compare.Ran] = {}
         first = draw_compare.python_lowered(argv, runs)
         request = first.requests[-1]
@@ -1855,74 +1853,23 @@ class LoweringTest(unittest.TestCase):
         change(result)
         runs[request] = (status, result.SerializeToString(), said)
         found = draw_compare.rust_checked(_runfile("DRAW"), argv, self.work, runs)
-        stop = None
-        if found.status == 3 and found.placed is not None:
-            stop = found.placed.terminal
-        expected = draw_compare.python_checked(argv, runs, stop_at=stop)
+        expected = draw_compare.python_checked(argv, runs)
         return expected, found
 
-    def test_the_checks_before_a_step_not_drawn_yet_are_alike(self) -> None:
-        # transistor.stk on gf180mcuD, whose G13's finishing the program
-        # doesn't draw yet: its checks before it, written as it stops,
-        # alike with the Python's stopped there; two markers of the fill
-        # exclusion 10 um apart, `crowded`'s finding among them (Sol's
-        # review of !1310).
+    def test_a_crowded_fill_exclusion_is_found_alike(self) -> None:
+        # transistor.stk on gf180mcuD, two markers of the fill exclusion
+        # 10 um apart: `crowded`'s finding, G13's finishing after it and the
+        # refusal, alike (Sol's review of !1310, where the program stopped
+        # at G13 before 6d-2).
         expected, found = self.checked_alike(
             self.line("transistor"), self.ndmy(100_000, 120_000)
         )
-        self.assertEqual(found.status, 3, found)
-        assert expected.placed is not None and found.placed is not None
-        self.assertEqual(found.placed.terminal, "relax")
-        self.assertEqual(
-            draw_compare.placed_differences(expected.placed, found.placed), []
-        )
-        self.assertEqual(
-            draw_compare.deferred_differences(
-                self.line("transistor"), found, lambda _: expected
-            ),
-            [],
-        )
-        crowded = {c.step: list(c.problems) for c in found.placed.checked}["crowded"]
-        self.assertTrue(crowded, found.placed.checked)
-
-    def test_only_g13s_finishing_on_gf180mcud_may_wait(self) -> None:
-        # An outcome of exit 3 that says G13's words is alike only where its
-        # PDK is gf180mcuD, the step at which it stopped `relax`, and the
-        # Python reaches the same stop (Sol's re-check of !1310): one that
-        # stopped at `cells` is apart, the Python not asked; one on sky130A
-        # too; and one whose Python failed before `relax`.
-        said = b"draw: not yet: drawn: G13's finishing of the cell (6d-2)\n"
-
-        def deferred(terminal: str) -> Outcome:
-            return Outcome(3, b"", said, placed=placed_pb2.Placed(terminal=terminal))
-
-        def unasked(step: str) -> Outcome:
-            raise AssertionError(f"the Python was asked to stop at {step}")
-
-        gf180 = [b"draw", b"--pdk=gf180mcuD"]
-        self.assertNotEqual(
-            draw_compare.deferred_differences(gf180, deferred("cells"), unasked), []
-        )
-        self.assertNotEqual(
-            draw_compare.deferred_differences(
-                [b"draw", b"--pdk=sky130A"], deferred("relax"), unasked
-            ),
-            [],
-        )
-        failed = Outcome(1, b"", b"refused\n")
-        self.assertNotEqual(
-            draw_compare.deferred_differences(
-                gf180, deferred("relax"), lambda _: failed
-            ),
-            [],
-        )
-        reached = Outcome(0, b"", b"", placed=placed_pb2.Placed(terminal="relax"))
-        self.assertEqual(
-            draw_compare.deferred_differences(
-                gf180, deferred("relax"), lambda _: reached
-            ),
-            [],
-        )
+        self.assertEqual(draw_compare.differences(expected, found), [])
+        assert found.placed is not None, found
+        self.assertEqual(found.placed.terminal, "refuse")
+        steps = {c.step: list(c.problems) for c in found.placed.checked}
+        self.assertTrue(steps["crowded"], found.placed.checked)
+        self.assertIn("relax", steps)
 
     def test_a_check_that_fails_at_once_ends_alike(self) -> None:
         # transistor.stk on gf180mcuD, a marker of the fill exclusion out
@@ -1950,6 +1897,89 @@ class LoweringTest(unittest.TestCase):
         found = {c.step: list(c.problems) for c in expected.placed.checked}
         self.assertEqual(found["ports_pinned"], [b"lone \xed\xa0\x80"])
         self.assertIn(b"lone \xed\xa0\x80", expected.placed.refusal)
+
+    def test_g13s_finishing_is_drawn_alike(self) -> None:
+        # transistor.stk and conflict.stk on gf180mcuD, which relaxes
+        # least-width lines: G13's finishing, its strips, pads and caps and
+        # its records, and the checks after it, alike.
+        # Each drawn and compared in turn, as `line` writes the inputs of
+        # each where the other's stood, the first failure ending the test
+        # (Sol's reviews of !1317).
+        text = _fixture("conflict").read_text()
+        free = text.replace("        exact_gap(ground, m1, 0),\n", "")
+        drawn = []
+        for fixture, written in (("transistor", None), ("widened", free)):
+            expected = self.assertCheckedAlike(self.line(fixture, written))
+            self.assertEqual(expected.status, 0, (fixture, expected))
+            assert expected.placed is not None, (fixture, expected)
+            steps = [c.step for c in expected.placed.checked]
+            self.assertIn("relax", steps, fixture)
+            drawn.append(expected.placed.cell)
+        self.assertNotEqual(drawn[0], drawn[1])
+
+    def drawn_m1(
+        self, *shapes: tuple[str, tuple[int, int, int, int]]
+    ) -> Callable[[lowering_pb2.Result], None]:
+        """A change of a result: m1 drawn of each net and rectangle of
+        `shapes`."""
+
+        def drawn(result: lowering_pb2.Result) -> None:
+            for net, (x0, y0, x1, y1) in shapes:
+                added = result.drawn.shapes.add(owner="x").shape
+                added.layer, added.net = "m1", net
+                added.rect.x0, added.rect.y0 = x0, y0
+                added.rect.x1, added.rect.y1 = x1, y1
+
+        return drawn
+
+    def test_a_line_between_another_nets_is_widened_alike(self) -> None:
+        # transistor.stk on gf180mcuD, a 230 nm line of net d's flanked by
+        # wider bars of net g's 255 nm from it: the width pass reads them
+        # as obstacles, which leave it room for no strips, and records its
+        # outcome, alike (Sol's review of !1317, where a pass that left net
+        # g's m1 out of its obstacles passed every test).
+        expected = self.assertCheckedAlike(
+            self.line("transistor"),
+            self.drawn_m1(
+                ("d", (10_000, 4_000, 16_000, 4_230)),
+                ("g", (10_000, 3_300, 16_000, 3_745)),
+                ("g", (10_000, 4_485, 16_000, 5_000)),
+            ),
+        )
+        assert expected.placed is not None, expected
+        cell = expected.placed.cell
+        line = [o for o in cell.g13_outcomes if o.line.rect.y0 == 4_000]
+        self.assertTrue(line, cell.g13_outcomes)
+        strips = [
+            s
+            for s in cell.shapes
+            if s.relaxed_strip and s.net == "d" and 3_745 <= s.rect.y0 < 4_485
+        ]
+        self.assertEqual(strips, [])
+
+    def test_a_separation_past_64_bits_ends_alike(self) -> None:
+        # transistor.stk on gf180mcuD, its nets d and g spaced 2**63 - 1
+        # times: the separation, exact, past the 64 bits that the room
+        # reads, ends both, in its words and the state then (Sol's review
+        # of !1317).
+        argv = self.line("transistor")
+
+        def spaced(expanded: Any) -> None:
+            added = expanded.statements.add().spaced
+            added.a.append("d")
+            added.b.append("g")
+            added.times = (1 << 63) - 1
+
+        self.expansion(spaced)
+        expected = self.assertCheckedAlike(argv)
+        self.assertEqual(expected.status, 1, expected)
+        assert expected.placed is not None, expected
+        self.assertEqual(expected.placed.terminal, "relax")
+        self.assertIn(
+            "a separation is 2582544170319337225960, past the 64 bits of a "
+            "length in nm",
+            expected.said or "",
+        )
 
     def test_finishs_checks_find_problems_alike(self) -> None:
         # transistor.stk on sky130A, what its lowering drew changed so that
