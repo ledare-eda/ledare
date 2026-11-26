@@ -1,8 +1,8 @@
 //! The U-shaped diffusion's Us, holes and items on shapes made up for
 //! them, its words, its arithmetic at the edges of 64 bits, and the work
 //! and memory that a piece of many rectangles and many pieces cost.
-//! u_shaped_diffusion_test holds the rest, through the binding, on cells
-//! that the layout draws.
+//! u_shaped_diffusion_fixtures_test holds the rest, on cells that the rows
+//! and a test's hand draw.
 
 use signoff_rust_proto::ledare::UShapedDiffusionRule;
 

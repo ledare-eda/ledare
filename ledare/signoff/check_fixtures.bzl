@@ -23,6 +23,7 @@ def check_fixtures(
         catalogues = [],
         bins = [],
         descriptors = [],
+        answers = [],
         hazards = None,
         records = []):
     """A check's fixtures, with their generator's test and their reports'.
@@ -53,6 +54,8 @@ def check_fixtures(
         `fixtures/<pdk>.bins.binpb`.
       descriptors: the PDKs whose descriptors are written,
         `fixtures/<pdk>.pdk.binpb`.
+      answers: the PDKs whose catalogues filled from Ledare's estimates are
+        written, `fixtures/<pdk>.answers.binpb`.
       hazards: the hazards of the package's checks, by their fields of
         `Signoff`, whose part of each report the golden test holds; by
         default `check`.
@@ -67,6 +70,7 @@ def check_fixtures(
     outs += ["fixtures/%s.signoff.binpb" % pdk for pdk in catalogues]
     outs += ["fixtures/%s.bins.binpb" % pdk for pdk in bins]
     outs += ["fixtures/%s.pdk.binpb" % pdk for pdk in descriptors]
+    outs += ["fixtures/%s.answers.binpb" % pdk for pdk in answers]
     native.genrule(
         name = name,
         testonly = True,

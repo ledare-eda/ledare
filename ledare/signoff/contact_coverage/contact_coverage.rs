@@ -1,30 +1,72 @@
-//! The contact coverage's check of a finished cell, as contact_coverage.py
-//! holds it (proposals/layout_in_rust.md, step 15d): of each net's shapes
-//! on a layer, the widest run that no cut reaches, which
-//! contact_coverage.py calls through the sign-off report's extension,
-//! `ledare.signoff._report`, a layer at a time, and ranks against the PDK's
-//! figure and words as its Python did.
+//! The contact coverage's check of a finished cell: how far a source or a
+//! drain, and a conductor that the PDK names, run without a contact, in the
+//! sign-off report's findings (docs/proposals/done/signoff.md, "Guidelines with
+//! a figure"). The sign-off program runs it on a cell's shapes (signoff/cells,
+//! `Cells::contact_coverage`); its tests of cells read this package's fixtures
+//! (contact_coverage_fixtures_test.rs; proposals/layout_in_rust.md, step 15j).
 //!
-//! contact_coverage.py gives each layer that it holds (`Layer`): its items,
-//! each a net and the layer as the cell's `Nets` name it, with its shapes,
-//! the layer's cuts, and, of the sources and drains, the channels, whose
-//! sides say a shape's axis. The cuts over each shape and the channels
-//! beside a source or drain are found by the crate `meeting`'s sweep, once
-//! a layer, each shape's cuts merged as they come, and the shapes that
-//! touch by a sweep of each item's alone, so that a layer of many shapes,
-//! nets and cuts costs their counts and the pairs that meet within a net,
-//! not their product (`each_shape_reads_the_cuts_over_it`,
-//! `nets_apart_are_swept_apart`). A run's widest stretch is the longest of
-//! its shortest paths, from each of its nodes, as the Python found it, each
+//! SKY130's licon.12 bounds a source or drain's width without a licon, 5.7 um,
+//! and li.2 a stretch of li without a licon or an mcon, 10 times its width,
+//! guidelines that no deck checks (NC). The check reads the cell flat, its
+//! children's shapes with its own, each net's shapes on a layer as runs
+//! (`runs`): a stretch of a shape along its axis that no cut reaches, between
+//! two cuts or from an end to the nearest, goes on into each shape of the net
+//! that touches it where no cut reaches the touch, so that a chain of shapes,
+//! an L of li, say, is measured from its nearest cut, through every shape of it
+//! without one; a run's figure is its longest path:
+//!
+//! - a source or drain is a `diff` shape with a net, as a channel is one
+//!   without (cell.proto), its axis along its gate, the axis of its side that a
+//!   channel touches, or its longer side where none does, and its cuts those to
+//!   diffusion (a cut whose `below` names `diff`); its run's length counts;
+//! - a conductor's shape's axis is its longer side, and its cuts those to it
+//!   from below or from above; its run's squares count, each piece's length
+//!   over its shape's shorter side.
+//!
+//! So a shape that no cut reaches is wholly a run, with those that it touches.
+//! An item is a net and a layer, the net as the cell names it, a placed block's
+//! port by the net that its instance joins it to and its other nets by their
+//! path (`cell.Nets`), as the electromigration check names its items ("vdd:
+//! diff", "X1/mid: li"), each the worst of its shapes on the layer. Each item
+//! that falls short is a finding, worst first, or, where none does, the one
+//! that comes nearest, of each of the figures; or, where the figures are
+//! Ledare's estimate, every item, so that a block's own figure in its place
+//! holds each. The descriptor's answer says what it holds them to: its figures
+//! (`limits`), the sources' and drains', and each conductor's that it names,
+//! none in Ledare's estimate for a PDK without local interconnect; a hazard
+//! that a deck answers is DRC's, and one that is unchecked the report lists
+//! without a finding.
+//!
+//! GF180MCU's DMF.4, a guideline that no deck checks, ranks a column of
+//! contacts across a source or drain region best and a contact at its corner
+//! worst, and its DFM.10 warns that a corner contact raises a drain's
+//! resistance, without a figure; Ledare estimates one in DMF.4's form, the
+//! sources' and drains' alone (ledare/pdk/gf180mcuD_estimates.txtpb), which the
+//! sign-off checks' action fills the answer from
+//! (ledare/pdk/check_estimates.py).
+//!
+//! The caller, the sign-off program's cells (`signoff_cells::Cells`,
+//! signoff/cells/cells.rs), gives each layer that it holds (`Layer`), read of
+//! the cells' message: its items, each a net and the layer as the cells' tree's
+//! `Nets` name it, with its shapes, the layer's cuts, and, of the sources and
+//! drains, the channels, whose sides say a shape's axis. The cuts over each
+//! shape and the channels beside a source or drain are found by the crate
+//! `meeting`'s sweep, once a layer, each shape's cuts merged as they come, and
+//! the shapes that touch by a sweep of each item's alone, so that a layer of
+//! many shapes, nets and cuts costs their counts and the pairs that meet within
+//! a net, not their product (`each_shape_reads_the_cuts_over_it`,
+//! `nets_apart_are_swept_apart`). A run's widest stretch is the longest of its
+//! shortest paths, from each of its nodes, as the Python found it, each
 //! search's storage its run's (`a_searchs_storage_is_its_runs`).
 //!
-//! The arithmetic is Python's, which mixed its ints and floats: a place
-//! along a shape is a coordinate, an int, or a midpoint, a float, each a
-//! half-integer, which `Num` holds as Python held it and compares exactly
-//! by its doubled value; a difference of two ints is an int, and of any
-//! other a float, as Python subtracted them. Names cross as Python's text
-//! as "surrogatepass" writes it, ordered as their bytes, which order as
-//! Python's code points do.
+//! The arithmetic is Python's, which mixed its ints and floats: a place along a
+//! shape is a coordinate, an int, or a midpoint, a float, each a half-integer,
+//! which `Num` holds as Python held it and compares exactly by its doubled
+//! value; a difference of two ints is an int, and of any other a float, as
+//! Python subtracted them. Names are the message's text, ordered as their UTF-8
+//! bytes, which order as their code points do. (Before step 15j the Python
+//! called the crate too, its text crossing as "surrogatepass" wrote it, which
+//! is why names are bytes.)
 
 use std::cmp::{Ordering, Reverse};
 use std::collections::{BTreeMap, BinaryHeap, HashMap};
@@ -35,7 +77,8 @@ use python_format::true_divide_wide;
 /// The hazard's field in the catalogue.
 pub const HAZARD: &str = "contact_coverage";
 
-/// A name, an item's, as Python's text as "surrogatepass" writes it.
+/// A name, an item's, as its bytes, which the program's cells give as the
+/// message's text, protobuf's UTF-8.
 pub type Text = Vec<u8>;
 
 /// A number as Python held it: an int, or a float.
@@ -89,7 +132,7 @@ impl Num {
 
 /// The widest stretch of a run of touching shapes of one net and layer
 /// that no cut reaches, along their axes, in nm and in squares, and where
-/// its middle is (contact_coverage.py's `Run`).
+/// its middle is (the contact coverage's Python's `Run`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Run {
     pub length: f64,
@@ -98,7 +141,7 @@ pub struct Run {
     pub y: f64,
 }
 
-/// A layer that the check holds, as contact_coverage.py gives it: its
+/// A layer that the check holds, as the cells give it: its
 /// items, each with its shapes, in their order; its cuts; the channels,
 /// for the sources and drains, whose sides give a shape's axis, else None,
 /// a shape's axis its longer side's; and whether a run counts squares,
@@ -203,7 +246,7 @@ fn merge(spans: &mut Vec<(i128, i128)>) {
 }
 
 /// Each run of `shapes`, one net's on one layer, that no cut reaches, as
-/// contact_coverage.py's `runs` holds them: `spans` the stretches that the
+/// the contact coverage's Python's `runs` holds them: `spans` the stretches that the
 /// cuts reach, `along_y` each shape's axis. The shapes that touch are found
 /// by the sweep, of these shapes alone, and each join kept as it is found,
 /// where no cut reaches it, then taken in the Python's order.
@@ -426,7 +469,7 @@ fn farthest(
 }
 
 /// Each run of `shapes`, one net's on one layer, that no cut of `cuts`
-/// reaches, along each shape's axis, `along_y`: contact_coverage.py's
+/// reaches, along each shape's axis, `along_y`: the contact coverage's Python's
 /// `runs`.
 pub fn runs(shapes: &[Rect], cuts: &[Rect], along_y: &[bool], by_squares: bool) -> Vec<Run> {
     let spans = spans_of(shapes, cuts, along_y);
@@ -435,7 +478,7 @@ pub fn runs(shapes: &[Rect], cuts: &[Rect], along_y: &[bool], by_squares: bool) 
 
 /// Each item of `layer`, in their order, that has a run, with its widest,
 /// the first of the widest, and its value, the run's length in um or its
-/// squares, as contact_coverage.py's `_measure` measured them, which its
+/// squares, as the contact coverage's Python's `_measure` measured them, which its
 /// `_ranked` ranks. The cuts over the layer's shapes and the channels
 /// beside them are found in one sweep each; the shapes that touch, an
 /// item's alone.

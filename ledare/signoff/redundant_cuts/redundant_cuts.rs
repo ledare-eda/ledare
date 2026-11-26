@@ -1,20 +1,60 @@
-//! The redundant cuts' check of a finished cell, as redundant_cuts.py holds
-//! it (proposals/layout_in_rust.md, step 15c): each connection by one cut
-//! of a held layer, by net and layer, and, apart, those on nets that their
-//! cells state keep single cuts, which redundant_cuts.py calls through the
-//! sign-off report's extension, `ledare.signoff._report`.
+//! The redundant cuts' check of a finished cell: each connection by one cut, in
+//! the sign-off report's findings, but on the nets that the block states keep
+//! single cuts, shortfalls that it accepts, which the report lists apart
+//! (docs/decisions/verification.md, "The redundant cuts hold every connection
+//! to two cuts ..."). The sign-off program runs it on a cell's shapes
+//! (signoff/cells, `Cells::redundant_cuts`); its tests of cells read this
+//! package's fixtures (redundant_cuts_fixtures_test.rs;
+//! proposals/layout_in_rust.md, step 15j).
 //!
-//! redundant_cuts.py gives each held cut layer's cuts and the conductors
-//! below and above it (`Layer`), each net as the cell's `Nets` name it, and
-//! what the cells state of single cuts (`Statements`), which it reads of
-//! the cells' records, in Python until the Rust cell tree reads them. The
-//! connections are the crate `cut_connections`'.
+//! SKY130's x.18, flagged RR, "Recommended rule at any IP level", reads: "Use
+//! redundant mcon, via, via2, via3 and via4"; "Locations where additional
+//! vias/contacts can be added to existing single vias/contacts will be
+//! identified by this rule"; "Single via under areaid.core and areaid.standarc
+//! are excluded from the single via check", markers that Ledare draws neither
+//! of. GF180MCU's contact and via pages advise the same without a rule, 7.12's
+//! note 2, "For better yield and reliability try to avoid single contacts on
+//! any layer", and 7.14's note 3, of vias. Neither states a figure. Ledare
+//! holds every connection to two cuts, as the user decided (2026-10-31), so the
+//! check reads the cell flat, its children's shapes with its own, for each cut
+//! that the PDK's answer names (`RedundantCutRules.cuts`):
 //!
-//! Names cross as Python's text as "surrogatepass" writes it, compared and
-//! ordered as their bytes, which order as Python's code points do, so that
-//! no name that the Python read is refused: `cut_connections` reads a net
-//! by an id of its own. A finding and a stated shortfall come back as
-//! their fields, of which the Python makes their messages.
+//! - a connection is a piece of the cut's conductor below and one of its
+//!   conductor above, each the shapes of the layer and of one net that touch,
+//!   with the cuts of the layer between the two (`cut_connections.connections`,
+//!   by which the lowering finds the vias that make one alone); one by a single
+//!   cut breaks the rule, whether or not a second would fit;
+//! - a single cut on a net that the cell that holds it states keeps single cuts
+//!   (`Layout.single_cuts`, `Cell.single_cuts`) is the block's stated
+//!   technique. Its `guideline_declines` entry pins the item and count; the
+//!   report lists the statement's reason, as the sign-off table names it. Of a
+//!   statement that names the routing's vias that keep one cut (`at`), only a
+//!   cut that one of those vias drew, as the cell records them
+//!   (`Cell.named_cuts`), which the report lists with its via's name, and any
+//!   other single cut on its nets breaks the rule;
+//! - an item is the cut's net and its layer, "vdd: mcon", the net as the cell
+//!   names it, a placed block's port by its parent's net (`cell.Nets`), as the
+//!   contact coverage names its items, at the item's first such connection from
+//!   the bottom left, with how many it has; a finding has no value, as every
+//!   one breaks the rule.
+//!
+//! The descriptor's answer says what it holds: the cuts (`limits`); a hazard
+//! that a deck answers is DRC's, and one that is unchecked the report lists
+//! without a finding.
+//!
+//! The caller, the sign-off program's cells (`signoff_cells::Cells`,
+//! signoff/cells/cells.rs), gives each held cut layer's cuts and the conductors
+//! below and above it (`Layer`), each net as the cells' tree's `Nets` name it,
+//! and what the cells state of single cuts (`Statements`), which it reads of
+//! the cells' records, all of the cells' message. The connections are the crate
+//! `cut_connections`'.
+//!
+//! Names are the message's text, compared and ordered as their UTF-8 bytes,
+//! which order as their code points do: `cut_connections` reads a net by an id
+//! of its own. A finding and a stated shortfall come back as their fields, of
+//! which the caller makes the report's. (Before step 15j the Python called the
+//! crate too, its text crossing as "surrogatepass" wrote it, so that no name
+//! that the Python read was refused, which is why names are bytes.)
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -23,8 +63,8 @@ use geometry::Rect;
 /// The hazard's field in the catalogue.
 pub const HAZARD: &str = "redundant_cuts";
 
-/// A name, a net's, a path's, a via's or a reason, as Python's text as
-/// "surrogatepass" writes it.
+/// A name, a net's, a path's, a via's or a reason, as its bytes, which the
+/// program's cells give as the message's text, protobuf's UTF-8.
 pub type Text = Vec<u8>;
 
 /// A cut of a held layer: the path of the cell that holds it, the scope

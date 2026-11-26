@@ -5,7 +5,7 @@
 //! rules that `Cells` holds, where the Python first asked for them; the well
 //! bias's second rings (`well_bias::ring_findings` and `second_rings`),
 //! of what each cell records of its rings; and the U-shaped diffusion
-//! (u_shaped_diffusion.py), of the top's own COMP and fingers.
+//! (the crate `u_shaped_diffusion`), of the top's own COMP and fingers.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -640,13 +640,13 @@ impl Cells {
     }
 
     /// How many pieces of the top's own COMP the U-shaped diffusion holds
-    /// (u_shaped_diffusion.py's `held`).
+    /// (the U-shaped diffusion's Python's `held`).
     pub fn u_shaped_held(&self) -> usize {
         let comp: Vec<Rect> = self.own_comp().into_iter().map(|(r, _)| r).collect();
         u_shaped_diffusion::held(&comp)
     }
 
-    /// The U-shaped diffusion's findings (u_shaped_diffusion.py's
+    /// The U-shaped diffusion's findings (the U-shaped diffusion's Python's
     /// `findings`) by `hazard`, of the top's own COMP and its own fingers'
     /// channels; none where the PDK doesn't answer the hazard by its rule.
     pub fn u_shaped_diffusion(

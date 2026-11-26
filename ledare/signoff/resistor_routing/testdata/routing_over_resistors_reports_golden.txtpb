@@ -1,0 +1,101 @@
+# proto-file: ledare/signoff/report_golden.proto
+# proto-message: ledare.ReportGoldens
+#
+# The part of the sign-off reports of the fixtures of
+#   //ledare/signoff/resistor_routing:routing_over_resistors_reports_golden_test
+# that its checks write, as the sign-off program wrote them. After a change
+# that is meant to change them, update this file with
+#   bazel run //ledare/signoff/resistor_routing:routing_over_resistors_reports_golden_test -- --update
+reports {
+  name: "m3_x_gf180mcuD"
+  report {
+    cell: "resistor_75db44a9671c"
+    pdk: "gf180mcuD"
+    findings {
+      hazard: "routing_over_resistors"
+      item: "R"
+      x_um: 0.5
+      y_um: 5.0
+      source: "a test\'s"
+      guideline: true
+      context: "20 % of a strip\'s body under m3 of x"
+    }
+    checked: "routing_over_resistors"
+  }
+}
+reports {
+  name: "m3_x_sky130A"
+  report {
+    cell: "resistor_d2c72011d84e"
+    pdk: "sky130A"
+    findings {
+      hazard: "routing_over_resistors"
+      item: "R"
+      x_um: 0.175
+      y_um: 5.0
+      source: "SkyWater\'s rules on parasitic extraction, rcx.rst"
+      guideline: true
+      context: "20 % of a strip\'s body under m3 of x"
+    }
+    checked: "routing_over_resistors"
+  }
+}
+reports {
+  name: "m3_a_m2_vss_sky130A"
+  report {
+    cell: "resistor_d2c72011d84e"
+    pdk: "sky130A"
+    checked: "routing_over_resistors"
+  }
+}
+reports {
+  name: "shorted_m3_x_gf180mcuD"
+  report {
+    cell: "resistor_39f3dbd8c6e9"
+    pdk: "gf180mcuD"
+    findings {
+      hazard: "routing_over_resistors"
+      item: "R"
+      x_um: 0.5
+      y_um: 5.0
+      source: "a test\'s"
+      guideline: true
+      context: "20 % of a strip\'s body under m3 of x"
+    }
+    checked: "routing_over_resistors"
+  }
+}
+reports {
+  name: "shorted_m3_x_sky130A"
+  report {
+    cell: "resistor_8b29dca45ae4"
+    pdk: "sky130A"
+    findings {
+      hazard: "routing_over_resistors"
+      item: "R"
+      x_um: 0.175
+      y_um: 5.0
+      source: "SkyWater\'s rules on parasitic extraction, rcx.rst"
+      guideline: true
+      context: "20 % of a strip\'s body under m3 of x"
+    }
+    checked: "routing_over_resistors"
+  }
+}
+reports {
+  name: "diff_x_m4_y_sky130A"
+  report {
+    cell: "resistor_d2c72011d84e"
+    pdk: "sky130A"
+    findings {
+      hazard: "routing_over_resistors"
+      item: "R"
+      x_um: 0.175
+      y_um: 5.0
+      source: "SkyWater\'s rules on parasitic extraction, rcx.rst"
+      guideline: true
+      context: "20 % of a strip\'s body under m4 of y and over diff of x"
+    }
+    checked: "routing_over_resistors"
+  }
+}

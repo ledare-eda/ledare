@@ -392,7 +392,7 @@ message TapContactArea {
 // Source and drain diffusion and a conductor that no contact reaches within
 // a distance (SKY130's licon.12 and li.2; Ledare's estimate of GF180MCU's
 // DMF.4, in gf180mcuD_estimates.txtpb), which Ledare's check reads from
-// the drawn cell (ledare/signoff/contact_coverage/contact_coverage.py). Only that
+// the drawn cell (ledare/signoff/contact_coverage/contact_coverage.rs). Only that
 // check and the tests read it, in the PDK's sign-off file.
 message ContactCoverage {
   oneof answer {
@@ -437,7 +437,7 @@ message ConductorSquares {
 // A connection by one cut where its two conductors have room for two
 // (SKY130's x.18; GF180MCU's 7.12 note 2 and 7.14 note 3), which Ledare's
 // check reads from the drawn cell (ledare/signoff/
-// redundant_cuts/redundant_cuts.py). Only that check and the tests read it, in the PDK's
+// redundant_cuts/redundant_cuts.rs). Only that check and the tests read it, in the PDK's
 // sign-off file.
 message RedundantCuts {
   oneof answer {
@@ -543,7 +543,7 @@ message MosCapacitorArea {
 
 // Another net's conductor over or under the body of a resistor of the
 // classes that the PDK names, which Ledare's check reads from the drawn
-// cell (ledare/signoff/resistor_routing/resistor_routing.py). Only that check and
+// cell (ledare/signoff/resistor_routing/resistor_routing.rs). Only that check and
 // the tests read it, in the PDK's sign-off file.
 message RoutingOverResistors {
   oneof answer {
@@ -680,7 +680,7 @@ message GuardRingRules {
 }
 
 // Which Us of diffusion a block draws, which Ledare's check reads from the
-// drawn cell (ledare/signoff/u_shaped_diffusion/u_shaped_diffusion.py). Only that
+// drawn cell (ledare/signoff/u_shaped_diffusion/u_shaped_diffusion.rs). Only that
 // check and the tests read it, in the PDK's sign-off file.
 message UShapedDiffusion {
   oneof answer {

@@ -1,26 +1,57 @@
-//! The U-shaped diffusion's check of a finished cell, as
-//! u_shaped_diffusion.py holds it (proposals/layout_in_rust.md, step 15c):
-//! each U of the outline of the cell's own COMP, a floor between two
-//! concave corners, which u_shaped_diffusion.py calls through the sign-off
-//! report's extension, `ledare.signoff._report`.
+//! The U-shaped diffusion's check of a finished cell: each U of the block's own
+//! diffusion and taps, in the sign-off report's findings. The sign-off program
+//! runs it on a cell's shapes (signoff/cells, `Cells::u_shaped_diffusion`); its
+//! tests of cells read this package's fixtures
+//! (u_shaped_diffusion_fixtures_test.rs; proposals/layout_in_rust.md, step
+//! 15j).
 //!
-//! A piece's outline is found on the grid of its rectangles' edges, each
-//! cell of it covered or not, as the Python found it, a column at a time:
-//! a column's cells are counted from a running difference of the
-//! rectangles that start and end there, so that a piece costs its grid,
-//! not its grid times its rectangles, as the Python's did
-//! (`a_pieces_cells_are_marked_once`), and holds three columns and their
-//! rows' differences, each a buffer of the grid's rows, not the grid
-//! (`a_pieces_buffers_are_its_rows`). Its loops are walked as the Python's,
-//! turning left where two parts meet at a point; a turn is read
-//! of its edges' directions, and a loop's way round of its area, exactly,
-//! as Python's ints held them at any size. A floor's item is found among
-//! the channels and the COMP that meet it (the crate `meeting`'s sweep).
+//! GF180MCU's SH.6 asks for "No U-shaped COMP, especially when X <1.0um and/or
+//! Y<0.5um", a guideline. The DRC package's guideline deck reports a U whose
+//! walls are at least as deep as its mouth is wide, so that a U whose widths
+//! differ by less than its mouth passes unreported, a shallow one, which the
+//! guideline counts as especially bad. The check reports every U: wherever the
+//! outline of a piece of the cell's COMP, its `diff` and `tap` merged, steps in
+//! at two concave corners joined by an edge, the U's floor, its walls of any
+//! depth. The rows draw one wherever a group of fingers narrower than its
+//! neighbours has a "~" on both sides (decisions/rows.md, "A mark between two
+//! neighbours in a row's string states their diffusion: ..."); a block's own
+//! `Layout.add` may draw one too. A hole's outline, a ring's inside, is no U's,
+//! as a ring is SH.7's, which the deck checks; the outline of a piece around it
+//! is held as any other's.
 //!
-//! Names cross as Python's text as "surrogatepass" writes it, compared and
-//! ordered as their bytes, which order as Python's code points do, so that
-//! no name that the Python read is refused; a finding comes back as its
-//! item, value and words, of which the Python makes its message.
+//! It holds the block's own shapes, as a placed block's are its own layout's,
+//! which its own sign-off holds. Its item is the devices whose gates stand on
+//! the U's floor, joined by "/" in order of their names, "MD1", "M7/MD7", as
+//! `fingers` finds them; or, where no gate stands there, the nets of the
+//! diffusion on the floor, "vss". The rule states no figure, so a finding has
+//! limit and ratio 0, and every one falls short; its value is how many Us its
+//! item names, which a decline pins as their exact count, as the redundant
+//! cuts' decline pins its single cuts', so that a U more under a declined item
+//! fails the decline; its `context` gives each U's mouth and walls. The
+//! descriptor's answer says whether it runs: by its rule (`limits`); a hazard
+//! that a deck answers is DRC's, and one that is unchecked the report lists
+//! without a finding.
+//!
+//! A piece's outline is found on the grid of its rectangles' edges, each cell
+//! of it covered or not, as the Python found it, a column at a time: a column's
+//! cells are counted from a running difference of the rectangles that start and
+//! end there, so that a piece costs its grid, not its grid times its
+//! rectangles, as the Python's did (`a_pieces_cells_are_marked_once`), and
+//! holds three columns and their rows' differences, each a buffer of the grid's
+//! rows, not the grid (`a_pieces_buffers_are_its_rows`). Its loops are walked
+//! as the Python's, turning left where two parts meet at a point; a turn is
+//! read of its edges' directions, and a loop's way round of its area, exactly,
+//! as Python's ints held them at any size. A floor's item is found among the
+//! channels and the COMP that meet it (the crate `meeting`'s sweep).
+//!
+//! The caller, the sign-off program's cells (`signoff_cells::Cells`,
+//! signoff/cells/rings.rs), gives the top's own COMP and its own fingers'
+//! channels, read of the cells' message. Names are the message's text, compared
+//! and ordered as their UTF-8 bytes, which order as their code points do; a
+//! finding comes back as its item, value and words, of which the caller makes
+//! the report's finding. (Before step 15j the Python called the crate too, its
+//! text crossing as "surrogatepass" wrote it, so that no name that the Python
+//! read was refused, which is why names are bytes.)
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -35,8 +66,8 @@ pub const HAZARD: &str = "u_shaped_diffusion";
 
 type Point = (i64, i64);
 
-/// A name, a net's or a device's, as Python's text as "surrogatepass"
-/// writes it.
+/// A name, a net's or a device's, as its bytes, which the program's cells
+/// give as the message's text, protobuf's UTF-8.
 pub type Text = Vec<u8>;
 
 /// A U of a piece of diffusion: its floor, from `start` to `end` along the

@@ -31,7 +31,7 @@
 //! and instances as cell_tree.py's `indexed` gave them to the tap
 //! distance; the top's own taps as butted_taps.py's `_taps` gave them; and
 //! the cells' statements of single cuts, and the cuts that their named vias
-//! drew, as redundant_cuts.py's `_stated` walked them.
+//! drew, as the redundant cuts' Python's `_stated` walked them.
 
 use std::collections::{HashMap, HashSet};
 use std::fmt;
@@ -787,7 +787,7 @@ struct Ranking<'h> {
 }
 
 /// The findings of `measured`, each item's widest stretch and its value,
-/// against `ranking`'s limit (contact_coverage.py's `_ranked`): those that
+/// against `ranking`'s limit (the contact coverage's Python's `_ranked`): those that
 /// fall short, worst first, or the one that comes nearest, or, with
 /// `every`, each, worst first. A limit of 0 is the Python's float division
 /// by zero, where an item is measured. Ranked by ratio, the greatest first,
@@ -841,7 +841,7 @@ fn ranked(
 }
 
 /// What the cells' drawings state of single cuts, as the crate
-/// `redundant_cuts` reads it (redundant_cuts.py's `_stated`).
+/// `redundant_cuts` reads it (the redundant cuts' Python's `_stated`).
 type Said = redundant_cuts::Statements;
 
 /// A visit of the statements' walk: its cell, the instance that placed it,
@@ -944,7 +944,7 @@ impl Reading<'_> {
 
     /// Each net's shapes of `shapes`, places among the flat shapes, on
     /// `layer`, by the net and the layer as an item names them, in the order
-    /// of their first (contact_coverage.py's `_items`).
+    /// of their first (the contact coverage's Python's `_items`).
     fn items(
         &self,
         layer: &str,
@@ -968,7 +968,7 @@ impl Reading<'_> {
     }
 
     /// What the crate `redundant_cuts` reads of each cut layer of `held`
-    /// (redundant_cuts.py's `_layers`): its name, the layers that it joins
+    /// (the redundant cuts' Python's `_layers`): its name, the layers that it joins
     /// below and above, its cuts, each by its path, its drawing's scope, its
     /// rectangle and its net as its cell names it and as the nets name it,
     /// and, where any is drawn, the conductors of each layer below and
@@ -1074,7 +1074,7 @@ impl Cells {
 }
 
 impl Cells {
-    /// The contact coverage's findings (contact_coverage.py's `findings`)
+    /// The contact coverage's findings (the contact coverage's Python's `findings`)
     /// by `hazard`, on the descriptor's cuts: of the sources and drains,
     /// then of each conductor that the figures name; of every item with
     /// `every`.
@@ -1153,7 +1153,7 @@ impl Cells {
         Ok(found)
     }
 
-    /// What the cells' drawings state of single cuts (redundant_cuts.py's
+    /// What the cells' drawings state of single cuts (the redundant cuts' Python's
     /// `_stated`): by each cell's path and each drawing's scope, the nets
     /// that the drawing states keep single cuts at every connection, each
     /// with the statement's reason; and the cuts that the vias that its
@@ -1318,7 +1318,7 @@ impl Cells {
         Ok(())
     }
 
-    /// The redundant cuts' findings (redundant_cuts.py's `findings`) by
+    /// The redundant cuts' findings (the redundant cuts' Python's `findings`) by
     /// `hazard`, read as the Python read them, the nets, the statements, then
     /// the shapes: each net and cut layer with a connection by one cut, and
     /// apart, the items whose single cuts their cells state keep them.

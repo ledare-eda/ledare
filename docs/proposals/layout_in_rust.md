@@ -1047,7 +1047,11 @@ Each MR's hand-in bar, for its review's findings:
       second, the circuit's checks' (the speed-critical fanout, the MOS
       capacitors, the device sizes and the well bias), added fixtures of a
       circuit alone and the reports of it, and the PDKs' models' bins and
-      descriptors, which the generators write too.
+      descriptors, which the generators write too. The third, the conductors'
+      (the routing over resistors, the U-shaped diffusion, the redundant cuts
+      and the contact coverage), added each PDK's catalogue filled from Ledare's
+      estimates; the rows' test of a ring's taps reads the U-shaped diffusion
+      from the program's report.
 
 16. **The checks that read simulations.** The pool's planning, its benches and
     the reading of its results stay ledare/spec's and ledare/sim's Python
@@ -1233,12 +1237,15 @@ is an MR of its own, at the point that it names.
   every block's layout, so the next MR that edits it, or core_extension.rs'
   `tap_limit` and `tap_describe_space`, removes them with their bindings, the
   tests of `limit` moving to the crate `taps`.
-- **The comments that name the circuit's checks' deleted Python** (15j's second
-  MR): ledare/layout/cell.proto's `GuardRing` names
-  signoff/well_bias/well_bias.py, and ledare/schematic/intents.py's
-  `SpeedCritical` signoff/speed_critical_fanout/speed_critical_fanout.py. An
-  edit of either reruns every block's layout, so the next MR that edits it names
-  the crate in their place.
+- **The comments that name the sign-off checks' deleted Python** (15j's second
+  and third MRs): ledare/layout/cell.proto's `GuardRing` names
+  signoff/well_bias/well_bias.py; ledare/schematic/intents.py's `SpeedCritical`
+  signoff/speed_critical_fanout/speed_critical_fanout.py; and
+  ledare/layout/cut_connections.py, cut_connections.rs, its tests and
+  ledare/layout/BUILD.bazel's comment on them
+  signoff/redundant_cuts/redundant_cuts.py and its test. An edit of any reruns
+  every block's layout, so the next MR that edits it names the crate in their
+  place.
 - **The rows' result message serialized at each placing again**
   (`Layout._place_again`, about 2.8 ms a draw on buck_stage, !1266): gone with
   step 8, as the program makes the message itself.
