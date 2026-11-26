@@ -1,0 +1,26 @@
+syntax = "proto3";
+
+package ledare.view.code;
+
+// Maps file names or suffixes to a GUI badge label and Arborium grammar name.
+message FileFormat {
+  // Human-readable badge shown in the viewer header (e.g. "Stick Diagram").
+  string label = 1;
+
+  // Canonical Arborium grammar name used to highlight matching files (e.g.
+  // "python", "rust", "starlark"). Empty means plain text with no syntax
+  // highlighting.
+  string grammar = 2;
+
+  // Exact file base names that match this format (case-sensitive, e.g. "BUILD").
+  repeated string exact_names = 3;
+
+  // File base name suffixes that match this format (ASCII case-insensitive,
+  // e.g. ".schi.star", ".stk"). The longest matching suffix wins.
+  repeated string suffixes = 4;
+}
+
+// Table of file formats recognized by `code_view`.
+message Formats {
+  repeated FileFormat formats = 1;
+}

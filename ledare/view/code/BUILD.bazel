@@ -1,0 +1,127 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_binary.bzl", "py_binary")
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//tools/buffa:defs.bzl", "buffa_rust_library")
+load("//tools/proto:binary_proto.bzl", "binary_proto")
+
+package(default_visibility = ["//ledare:users"])
+
+exports_files(
+    ["formats.txtpb"],
+    visibility = ["//visibility:private"],
+)
+
+proto_library(
+    name = "formats_proto",
+    srcs = ["formats.proto"],
+)
+
+py_proto_library(
+    name = "formats_py_pb2",
+    deps = [":formats_proto"],
+)
+
+buffa_rust_library(
+    name = "formats_rust_proto",
+    proto = ":formats_proto",
+)
+
+py_binary(
+    name = "formats_compiler",
+    srcs = ["//tools/proto:binary_proto.py"],
+    main = "//tools/proto:binary_proto.py",
+    visibility = ["//visibility:private"],
+    deps = [
+        ":formats_py_pb2",
+        "//tools/python:protobuf",
+    ],
+)
+
+# Compiles `formats.txtpb` (the suffix/name -> badge + grammar table) to its
+# binary serialization for `code_view` and tests.
+binary_proto(
+    name = "formats_binpb",
+    src = "formats.txtpb",
+    out = "formats.binpb",
+    compiler = ":formats_compiler",
+    message = "ledare.view.code.formats_pb2.Formats",
+)
+
+# The crate `code_view`: a syntax-highlighted source file as a self-contained
+# HTML page or fragment, highlighted with Arborium and styled from the host's
+# theme CSS variables (with `light-dark()` fallbacks for standalone viewing).
+rust_library(
+    name = "code_view_library",
+    srcs = [
+        "highlight.rs",
+        "highlight_tests.rs",
+        "html.rs",
+        "html_tests.rs",
+        "lib.rs",
+    ],
+    compile_data = ["code_view.css"],
+    crate_name = "code_view",
+    deps = [
+        ":formats_rust_proto",
+        "//ledare/view/common:view_common",
+        "@arborium_crates//:arborium",
+        "@crates//:buffa",
+        "@view_crates//:maud",
+    ],
+)
+
+# Writes a syntax-highlighted view of a source file, a whole page or with
+# `--fragment` the view alone (lib.rs, `USAGE`):
+#   bazel run //ledare/view/code:code_view -- <file> --output=<view.html>
+# Passes the compiled default formats table via `data` + `--default-formats`
+# so `bazel run` gets Ledare's table automatically while keeping explicit
+# `--formats` strictly caller-relative and keeping the binary free of Bazel
+# runfiles APIs. Direct and action invocations do not receive `args` and must
+# pass `--formats=<formats.binpb>` (or `--language=<grammar>`) or get plain text.
+rust_binary(
+    name = "code_view",
+    srcs = ["code_view.rs"],
+    args = ["--default-formats=$(rootpath :formats_binpb)"],
+    data = [":formats_binpb"],
+    deps = [
+        ":code_view_library",
+        "@crates//:libc",
+    ],
+)
+
+rust_test(
+    name = "code_view_library_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":code_view_library",
+    data = [":formats_binpb"],
+    env = {"FORMATS_BINPB": "$(rootpath :formats_binpb)"},
+)
+
+rust_test(
+    name = "code_view_bin_test",
+    size = "small",
+    args = ["--test-threads=1"],
+    crate = ":code_view",
+)
+
+rust_test(
+    name = "code_view_cli_test",
+    size = "small",
+    srcs = ["cli_test.rs"],
+    args = ["--test-threads=1"],
+    data = [
+        "BUILD.bazel",
+        ":code_view",
+        ":formats_binpb",
+    ],
+    env = {
+        "CODE_VIEW_BIN": "$(rootpath :code_view)",
+        "FORMATS_BINPB": "$(rootpath :formats_binpb)",
+        "SAMPLE_BUILD": "$(rootpath BUILD.bazel)",
+    },
+    deps = ["@crates//:libc"],
+)

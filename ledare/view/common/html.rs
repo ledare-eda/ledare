@@ -162,6 +162,51 @@ pub fn shadow_fragment(
     .into_string()
 }
 
+/// Wraps a script-free viewer's shadow markup and extra CSS into a
+/// self-contained Declarative Shadow DOM fragment.
+///
+/// Emits `<div id="..." class="ledare-view <view_class>"
+/// data-language="..." style="display:block[;height:<px>px]">` with an open
+/// Declarative Shadow Root holding [`CHROME_CSS`], `extra_css`, and a
+/// `.shell` flex container, and no `<script>` elements. When `height` is
+/// `None`, the fragment sizes naturally to its content.
+#[must_use]
+pub fn static_shadow_fragment(
+    id: &str,
+    view_class: &str,
+    data_language: Option<&str>,
+    height: Option<u32>,
+    extra_css: &str,
+    shadow_body: Markup,
+) -> String {
+    debug_assert!(
+        !extra_css.to_ascii_lowercase().contains("</style"),
+        "CSS would end its style element"
+    );
+    let classes = format!("ledare-view {view_class}");
+    let host_style = match height {
+        Some(px) => format!("display:block;height:{px}px"),
+        None => "display:block".to_owned(),
+    };
+    html! {
+        div id=(id) class=(classes) data-language=[data_language] style=(host_style) {
+            template shadowrootmode="open" {
+                style {
+                    (PreEscaped(CHROME_CSS))
+                    @if !extra_css.is_empty() {
+                        "\n"
+                        (PreEscaped(extra_css))
+                    }
+                }
+                div.shell {
+                    (shadow_body)
+                }
+            }
+        }
+    }
+    .into_string()
+}
+
 /// Wraps `fragment` in a standalone HTML5 page that respects `light dark`
 /// system themes when opened outside a host theme.
 #[must_use]
@@ -176,11 +221,40 @@ pub fn page_with_alpine(title: &str, fragment: &str) -> String {
     page_inner(title, fragment, true)
 }
 
+/// Escapes HTML text/RCDATA content (including `<title>`), replacing literal
+/// NUL bytes with `U+FFFD` and additionally encoding backticks, quotes, and
+/// `url(` openings as numeric entities so host asset scanners (such as T3
+/// Code's local-image inliner) never misread literal text as an image path.
+#[must_use]
+pub fn escape_safe_text(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for character in text.chars() {
+        match character {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&#39;"),
+            '`' => out.push_str("&#96;"),
+            '(' if ends_with_ascii_url(&out) => out.push_str("&#40;"),
+            '\0' => out.push('\u{FFFD}'),
+            other => out.push(other),
+        }
+    }
+    out
+}
+
+fn ends_with_ascii_url(text: &str) -> bool {
+    let bytes = text.as_bytes();
+    bytes.len() >= 3 && bytes[bytes.len() - 3..].eq_ignore_ascii_case(b"url")
+}
+
 fn page_inner(title: &str, fragment: &str, include_alpine: bool) -> String {
     debug_assert!(
         !include_alpine || !ALPINE.contains("</script"),
         "Alpine would end its script"
     );
+    let safe_title = escape_safe_text(title);
     html! {
         (DOCTYPE)
         html lang="en" {
@@ -188,7 +262,7 @@ fn page_inner(title: &str, fragment: &str, include_alpine: bool) -> String {
                 meta charset="utf-8";
                 meta name="viewport" content="width=device-width, initial-scale=1";
                 meta name="color-scheme" content="light dark";
-                title { (title) }
+                title { (PreEscaped(safe_title)) }
                 style { (PreEscaped(
                     ":root{color-scheme:light dark}\
                      body{margin:8px;background:var(--background,Canvas);\
@@ -272,6 +346,40 @@ mod tests {
     }
 
     #[test]
+    fn static_shadow_fragment_encapsulates_styles_without_scripts() {
+        let sized = static_shadow_fragment(
+            "code-1",
+            "code-view",
+            Some("rust"),
+            Some(320),
+            ".code{color:inherit}",
+            html! { div.frame { "ok" } },
+        );
+        assert!(sized.starts_with(
+            r#"<div id="code-1" class="ledare-view code-view" data-language="rust" style="display:block;height:320px"><template shadowrootmode="open"><style>"#
+        ));
+        assert!(sized.contains(".code{color:inherit}"));
+        assert!(sized.ends_with(
+            r#"</style><div class="shell"><div class="frame">ok</div></div></template></div>"#
+        ));
+        assert!(!sized.contains("<script"));
+
+        let natural = static_shadow_fragment(
+            "code-2",
+            "code-view",
+            None,
+            None,
+            "",
+            html! { div.frame {} },
+        );
+        assert!(natural.starts_with(
+            r#"<div id="code-2" class="ledare-view code-view" style="display:block"><template shadowrootmode="open"><style>"#
+        ));
+        assert!(!natural.contains("data-language"));
+        assert!(!natural.contains("<script"));
+    }
+
+    #[test]
     fn page_with_alpine_places_alpine_once_after_fragment() {
         let frag = shadow_fragment(
             "v1",
@@ -300,5 +408,16 @@ mod tests {
             .find("Alpine has already been initialized")
             .unwrap();
         assert!(at_frag < at_alpine);
+
+        let tricky = page(
+            "`/assets/a.svg` URL( /assets/b.svg ) file\0name",
+            "<div>ok</div>",
+        );
+        assert!(!tricky.contains('\0'));
+        assert!(!tricky.contains("`/assets/a.svg`"));
+        assert!(!tricky.to_ascii_lowercase().contains("url("));
+        assert!(tricky.contains(
+            "<title>&#96;/assets/a.svg&#96; URL&#40; /assets/b.svg ) file\u{FFFD}name</title>"
+        ));
     }
 }
