@@ -1,10 +1,14 @@
 // The drawing's state once its rows are placed (`draw --placed=<path>`),
-// which draw_test.py and draw_comparison.py hold to the state of
+// or once what its lowering drew is applied and the expansion's sayings of
+// the drawn cell and its rows of cells done (`--lowered=<path>`), which
+// draw_test.py and draw_comparison.py hold to the state of
 // stick_layout.py's `Layout` on the same command line, where it placed
 // them (diagram.py's `place`, script_layout.py's `placed`) and checked them
-// against the rows that the build placed: step 5's state, the statements
-// stated, the fingers drawn of each device and the rows as placed, with
-// what placing them again needs; and the cell as drawn.
+// against the rows that the build placed, or where it would finish the
+// cell: step 5's state, the statements stated, the fingers drawn of each
+// device and the rows as placed, with what placing them again needs; what
+// the layout states of itself and what its lowerings brought; and the cell
+// as drawn.
 
 syntax = "proto3";
 
@@ -13,6 +17,7 @@ package ledare.draw;
 import "ledare/circuit/circuit.proto";
 import "ledare/layout/cell.proto";
 import "ledare/layout/rows/declarations.proto";
+import "ledare/layout/routing/lowering/lowering.proto";
 import "ledare/layout/rows/placement.proto";
 import "ledare/layout/statements.proto";
 
@@ -58,6 +63,41 @@ message Placed {
   repeated ledare.Placement instances = 17;
   // The cells that rows of cells placed, as placed (`_row_cells`).
   repeated RowCell row_cells = 18;
+  // The edges at which the cell abuts, by name, sorted (`_abutting`).
+  repeated string abutting = 19;
+  // Where its pins stand along their edges, nm, by port, in their order
+  // (`_positions`).
+  repeated Count positions = 20;
+  // How many lowerings drew (`_lowerings`).
+  int64 lowerings = 21;
+  // Why they kept vias at one cut, by group, in their order (`_cuts_kept`).
+  repeated ledare.lowering.CutKept cuts_kept = 22;
+  // The vias that statements of single cuts name that they found, sorted
+  // (`_vias_found`).
+  repeated string vias_found = 23;
+  // The cuts that those vias drew (`_named_cuts`).
+  repeated ledare.NamedCut named_cuts = 24;
+  // The wires that they ended at the cell's edge, and those that may meet
+  // a neighbour's (`_to_edges`, `_meeting`).
+  repeated ledare.lowering.ToEdge to_edges = 25;
+  repeated ledare.lowering.Meeting meeting = 26;
+  // The pads of the rooms that they kept for G13's end pads
+  // (`_reserved_pads`).
+  repeated ledare.Rect reserved_pads = 27;
+  // The orders stated that their graphs held, each by its bytes, sorted, as
+  // a set holds them (`_orders_found`).
+  repeated ledare.Statement orders_found = 28;
+  // Each lowering's open choices' values (`lowered_choices`).
+  repeated ledare.lowering.Choices choices = 29;
+  // The areas stated fill-sensitive (`_fill_exclusions`).
+  repeated FillExclusion fill_exclusions = 30;
+}
+
+// An area stated fill-sensitive (`Layout.exclude_fill`): its members and its
+// reason.
+message FillExclusion {
+  repeated string members = 1;
+  string why = 2;
 }
 
 // A cell that a row of cells placed (layout.py's `_RowCell`): its instance's

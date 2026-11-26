@@ -448,6 +448,7 @@ exports_files(
         "testdata/latch.txtpb",
     ],
     visibility = [
+        "//ledare/layout/draw:__pkg__",
         "//ledare/layout/procedural:__pkg__",
         "//ledare/layout/stick:__pkg__",
         "//ledare/layout/stick/expansion:__pkg__",

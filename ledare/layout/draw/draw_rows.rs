@@ -43,7 +43,9 @@ use row_cells::{RowCell, Unplaced};
 /// at the gaps that a lowering found (`_Again.place`); or a message that
 /// the state holds as its bytes (`Held`), which the program reads decoded;
 /// an instance that a row of cells placed, by its place among the cell's
-/// placements, which placing the rows again moves; or a cell as placed.
+/// placements, which placing the rows again moves; a cell as placed; or a
+/// record of what a lowering drew, a wire, a meeting or a named cut, as
+/// its message's bytes.
 #[derive(Clone, Debug)]
 pub enum Object {
     Stated(Stated),
@@ -51,19 +53,27 @@ pub enum Object {
     Message,
     Instance(usize),
     RowCell(Box<RowCell>),
+    Lowered(Vec<u8>),
 }
 
 /// The drawing as the program holds it: step 5's state, the statements
-/// stated, what the layout states of itself and the rows as placed, each
-/// of the program's objects; and the cell's geometry, as the cells file's
-/// message holds it, which the crates that read the cell are given at
-/// their call, as sign-off's checks are given the cell tree's.
+/// stated, the orders that its lowerings found stated, what the layout
+/// states of itself and the rows as placed, each of the program's objects;
+/// the cell's geometry, as the cells file's message holds it, which the
+/// crates that read the cell are given at their call, as sign-off's checks
+/// are given the cell tree's; each lowering's open choices' values, its
+/// `Choices` message's bytes (`Layout.lowered_choices`); and the areas
+/// stated fill-sensitive, each its members and its reason
+/// (`Layout.exclude_fill`).
 #[derive(Debug, Default)]
 pub struct Drawing {
     pub statements: Statements<Object>,
+    pub orders: Statements<Object>,
     pub own: Own<Object>,
     pub rows: Rows<Object>,
     pub cell: Geometry,
+    pub choices: Vec<Vec<u8>>,
+    pub fill_exclusions: Vec<(Vec<String>, String)>,
 }
 
 /// The rows that `inputs` declare placed on a drawing of nothing drawn

@@ -1,0 +1,1210 @@
+//! What a lowering drew applied to the drawing program's state, and what
+//! diagram.py's `draw` does after it before `finish` (proposals/
+//! layout_in_rust.md, step 6c-2): `Layout.apply`'s twelve steps, in the
+//! order of step 5's `apply`, the cell's writes into the cells file's
+//! `Geometry` message (`CellWriter`, the program's `CellWrites`); then
+//! `mark`, what the expansion says of the drawn cell, and `cells`, what it
+//! says of its rows of cells, each `meet` checked on the drawn cell (`met`).
+
+use std::collections::HashMap;
+
+use buffa::Message;
+use cell_rust_proto::ledare::{Geometry, OpenLayers, Pin, Shape, cell, shape::Source};
+use circuit_rust_proto::ledare::{Module, module, port};
+use draw_inputs::{Failure, Inputs};
+use draw_rows::{Drawing, Object};
+use draw_state::Record;
+use draw_state::apply::{Apply, CellWrites};
+use expansion_rust_proto::ledare::stick::Expanded;
+use geometry::{Rect, Transform};
+use lowering_rust_proto::ledare::lowering::{Drawn, Result as Outcome, result};
+use placed_rust_proto::ledare::rows::{Contact, Rows};
+use placement_rust_proto::ledare::rows::Placed;
+use statements::Stated;
+
+use crate::Said;
+
+/// The drawing program's cell, its cells file's `Geometry` message, as
+/// `apply` writes it, by `CellWrites`' contract: every write refused on a
+/// finished cell; each shape written as Ledare's, drawn by Ledare with no
+/// relaxed strip and no scope, whatever the value given holds; a shape
+/// added refused first where its layer is none of the PDK's or its net none
+/// of the schematic's, in `generated_problem`'s words, the check that
+/// Python's `_add_generated` makes; a pin of no scope. A refused write
+/// writes nothing.
+pub struct CellWriter<'a> {
+    pub geometry: &'a mut Geometry,
+    pub frozen: bool,
+    pub tech: &'a tech::Tech,
+    pub module: &'a Module,
+    pub name: &'a str,
+}
+
+/// Why the cell refused a write: finished, an instance that it doesn't
+/// place, shapes that it doesn't hold, or a shape's problem, in
+/// `generated_problem`'s words.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Refused {
+    Finished,
+    NoInstance(String),
+    NoShapes,
+    Problem(String),
+}
+
+impl CellWriter<'_> {
+    fn open(&self) -> Result<(), Refused> {
+        if self.frozen {
+            Err(Refused::Finished)
+        } else {
+            Ok(())
+        }
+    }
+
+    /// The instance `name` moved to `transform`, as `move_instance` moves
+    /// it, found at `at` among the placements, where the rows' state holds
+    /// it, as `_place_again` moved the instance that it held: a lookup, not
+    /// a search of the placements for each of a row's instances.
+    fn move_at(&mut self, at: usize, name: &str, transform: Transform) -> Result<(), Refused> {
+        self.open()?;
+        let placed = self
+            .geometry
+            .placements
+            .get_mut(at)
+            .filter(|p| p.name == name)
+            .ok_or_else(|| Refused::NoInstance(name.into()))?;
+        placed.x = transform.x;
+        placed.y = transform.y;
+        placed.rotation = transform.rotation;
+        placed.mirror = transform.mirror;
+        Ok(())
+    }
+}
+
+/// `shape` as Ledare writes it, as `Shape(layer, rect, net, GENERATED)`
+/// makes it: its source Ledare's, no relaxed strip, no scope.
+fn generated(mut shape: Shape) -> Shape {
+    shape.source = Source::GENERATED.into();
+    shape.relaxed_strip = false;
+    shape.scope = String::new();
+    shape
+}
+
+impl CellWrites for CellWriter<'_> {
+    type Shape = Shape;
+    type Transform = Transform;
+    type Error = Refused;
+
+    fn replace_shapes(
+        &mut self,
+        start: usize,
+        end: usize,
+        shapes: Vec<Shape>,
+    ) -> Result<(), Refused> {
+        self.open()?;
+        if start > end || end > self.geometry.shapes.len() {
+            return Err(Refused::NoShapes);
+        }
+        self.geometry
+            .shapes
+            .splice(start..end, shapes.into_iter().map(generated));
+        Ok(())
+    }
+
+    fn move_instance(&mut self, name: &str, transform: Transform) -> Result<(), Refused> {
+        self.open()?;
+        let placed = self
+            .geometry
+            .placements
+            .iter_mut()
+            .find(|p| p.name == name)
+            .ok_or_else(|| Refused::NoInstance(name.into()))?;
+        placed.x = transform.x;
+        placed.y = transform.y;
+        placed.rotation = transform.rotation;
+        placed.mirror = transform.mirror;
+        Ok(())
+    }
+
+    fn add_shape(&mut self, shape: Shape) -> Result<(), Refused> {
+        self.open()?;
+        let r = shape.rect.as_option().cloned().unwrap_or_default();
+        let checked = spacing::Shape {
+            layer: &shape.layer,
+            rect: Rect::new(r.x0, r.y0, r.x1, r.y1),
+            net: &shape.net,
+        };
+        if let Some(problem) =
+            statements::generated_problem(self.tech, self.module, self.name, &checked)
+        {
+            return Err(Refused::Problem(problem));
+        }
+        self.geometry.shapes.push(generated(shape));
+        Ok(())
+    }
+
+    fn add_pin(&mut self, net: &str, shape: Shape) -> Result<(), Refused> {
+        self.open()?;
+        self.geometry.pins.push(Pin {
+            net: net.into(),
+            layer: shape.layer,
+            rect: shape.rect,
+            scope: String::new(),
+            ..Default::default()
+        });
+        Ok(())
+    }
+}
+
+impl From<Refused> for Failure {
+    /// A refused write as the Python's `Layout` raised it: its problem's
+    /// words; and what no write of `apply`'s meets, a fault of Ledare's.
+    fn from(refused: Refused) -> Failure {
+        match refused {
+            Refused::Problem(words) => Failure::Refused(words),
+            other => Failure::Unread(format!("the cell refused a write: {other:?}")),
+        }
+    }
+}
+
+/// What a lowering drew, its result's `Drawn`, applied to the drawing in
+/// `apply`'s steps (`Layout.apply`, `_Applying`), the rows that it drew on
+/// `moved` where the first request's decision placed them again.
+struct Applying<'a> {
+    drawing: &'a mut Drawing,
+    tech: &'a tech::Tech,
+    module: &'a Module,
+    name: &'a str,
+    drawn: &'a Drawn,
+    moved: Option<Placed>,
+    choices: &'a lowering_rust_proto::ledare::lowering::Choices,
+}
+
+impl Applying<'_> {
+    fn cell(&mut self) -> CellWriter<'_> {
+        CellWriter {
+            geometry: &mut self.drawing.cell,
+            frozen: false,
+            tech: self.tech,
+            module: self.module,
+            name: self.name,
+        }
+    }
+}
+
+/// Each of `statements` stated where none stated is it or equals it, in
+/// its order, as the state's `add` states them.
+fn added(records: &mut draw_state::Statements<Object>, statements: Vec<Stated>) {
+    for statement in statements {
+        let stated = records
+            .records()
+            .iter()
+            .any(|r| matches!(&r.object, Object::Stated(s) if *s == statement));
+        if !stated {
+            let key = draw_rows::key_of(&statement);
+            records.push(Record {
+                object: Object::Stated(statement),
+                key,
+            });
+        }
+    }
+}
+
+/// The statements of `messages`, as the lowering's messages read them.
+fn read(messages: &[statements_rust_proto::ledare::Statement]) -> Result<Vec<Stated>, Failure> {
+    messages
+        .iter()
+        .map(|m| {
+            statements::from_message(m)
+                .map_err(|words| Failure::Unread(format!("a lowering's statement: {words}")))
+        })
+        .collect()
+}
+
+/// A record of what a lowering drew, as its message's bytes.
+fn record<M: Message>(message: &M) -> Object {
+    Object::Lowered(message.encode_to_vec())
+}
+
+/// The placements that `placed`'s rows of cells make, by instance.
+fn placements(placed: &Placed) -> HashMap<&str, Transform> {
+    placed
+        .placed_rows
+        .iter()
+        .flat_map(|r| &r.placements)
+        .map(|p| {
+            (
+                p.name.as_str(),
+                Transform {
+                    x: p.x,
+                    y: p.y,
+                    rotation: p.rotation,
+                    mirror: p.mirror,
+                },
+            )
+        })
+        .collect()
+}
+
+impl Apply for Applying<'_> {
+    type Error = Failure;
+
+    /// The program draws nothing between its snapshot and `apply`, so the
+    /// drawing is the state that the snapshot read.
+    fn unchanged(&mut self) -> Result<(), Failure> {
+        Ok(())
+    }
+
+    /// The program states nothing of its snapshot (`Snapshot.state`).
+    fn staged(&mut self) -> Result<(), Failure> {
+        Ok(())
+    }
+
+    /// Its snapshot's rules are the drawing's own.
+    fn least_rows(&mut self) -> Result<(), Failure> {
+        Ok(())
+    }
+
+    /// The rows placed again in place of those that the placement drew,
+    /// as `Layout._place_again` places them: their shapes, each Ledare's,
+    /// the cells that their rows of cells placed moved where they put
+    /// them, and the rows' state, described anew.
+    fn rows_again(&mut self) -> Result<(), Failure> {
+        let Some(moved) = self.moved.take() else {
+            return Ok(());
+        };
+        placed_again(self.drawing, self.tech, self.module, moved)
+    }
+
+    fn shapes(&mut self) -> Result<(), Failure> {
+        for owned in &self.drawn.shapes {
+            let shape = owned.shape.as_option().cloned().unwrap_or_default();
+            self.cell().add_shape(shape)?;
+        }
+        Ok(())
+    }
+
+    fn pins(&mut self) -> Result<(), Failure> {
+        for pin in &self.drawn.pins {
+            let shape = pin.shape.as_option().cloned().unwrap_or_default();
+            let net = pin.net.clone();
+            self.cell().add_pin(&net, shape)?;
+        }
+        Ok(())
+    }
+
+    fn wires(&mut self) -> Result<(), Failure> {
+        let to_edges = self.drawn.to_edges.iter().map(record).collect();
+        let meeting = self.drawn.meeting.iter().map(record).collect();
+        self.drawing.own.took_wires(to_edges, meeting);
+        Ok(())
+    }
+
+    fn kept(&mut self) -> Result<(), Failure> {
+        let kept = read(&self.drawn.kept)?;
+        added(&mut self.drawing.statements, kept);
+        Ok(())
+    }
+
+    fn cuts_kept(&mut self) -> Result<(), Failure> {
+        let kept = self
+            .drawn
+            .cuts_kept
+            .iter()
+            .map(|k| (k.choice.clone(), k.why.clone()))
+            .collect();
+        self.drawing.own.took_cuts(kept);
+        Ok(())
+    }
+
+    /// Its choices' values, written as the Python's values of them are
+    /// (`Lowered.choices`), each via's cuts sorted.
+    fn choices(&mut self) -> Result<(), Failure> {
+        self.drawing.choices.push(self.choices.encode_to_vec());
+        Ok(())
+    }
+
+    /// Its count among the lowerings, the vias that it found, the orders
+    /// stated that its graph held, each where none found is it or equals
+    /// it, and the cuts that its named vias drew, in turn, as `took_found`.
+    fn found(&mut self) -> Result<(), Failure> {
+        self.drawing.own.count_lowering().map_err(|_| {
+            Failure::Unread(format!(
+                "{}: OverflowError: lowerings past 64 bits",
+                self.name
+            ))
+        })?;
+        self.drawing
+            .own
+            .vias_found
+            .extend(self.drawn.vias_found.iter().cloned());
+        let orders = read(&self.drawn.orders_found)?;
+        added(&mut self.drawing.orders, orders);
+        let named = self.drawn.named_cuts.iter().map(record).collect::<Vec<_>>();
+        self.drawing.own.named_cuts.extend(named);
+        Ok(())
+    }
+
+    /// Each room that it kept for G13's end pads, less what it keeps for a
+    /// line that G13 widens toward the pad (`Tech.end_room_growth`).
+    fn reserved_pads(&mut self) -> Result<(), Failure> {
+        for room in &self.drawn.end_rooms {
+            let shape = room.shape.as_option().cloned().unwrap_or_default();
+            let by = self
+                .tech
+                .end_room_growth(&shape.layer)
+                .map_err(|error| tech_failure(self.name, error))?;
+            let r = cell_tree::rect(shape.rect.as_option());
+            // Python's ints, which a `Rect` refuses past 64 bits, the first
+            // edge past them in its words.
+            let by = i128::from(by);
+            let edges = [
+                i128::from(r.x0) + by,
+                i128::from(r.y0) + by,
+                i128::from(r.x1) - by,
+                i128::from(r.y1) - by,
+            ];
+            if let Some(past) = edges.iter().find(|e| i64::try_from(**e).is_err()) {
+                return Err(Failure::Unread(format!(
+                    "{}: OverflowError: {past}: an edge past the 64 bits that a Rect holds",
+                    self.name
+                )));
+            }
+            let [x0, y0, x1, y1] = edges.map(|e| e as i64);
+            let pad = Rect::checked(x0, y0, x1, y1)
+                .map_err(|empty| Failure::Refused(empty.to_string()))?;
+            self.drawing.own.reserve_pad(pad);
+        }
+        Ok(())
+    }
+}
+
+/// The rules' failure `error` as the Python's `Tech` raised it: a rule or a
+/// layer that the descriptor lacks its TechError, a ValueError, which the
+/// step says; else what the step didn't catch, a traceback naming `name`.
+fn tech_failure(name: &str, error: tech::Error) -> Failure {
+    match error {
+        tech::Error::Rules(words) => Failure::Refused(words),
+        tech::Error::NoGrid => {
+            Failure::Unread(format!("{name}: ZeroDivisionError: integer modulo by zero"))
+        }
+        other => Failure::Unread(format!("{name}: OverflowError: {other:?}")),
+    }
+}
+
+/// A cell placed past the 64 bits of a coordinate, as the Python's
+/// `Shape.transformed` and `Cell.bbox` raised it (`cell_tree::Overflow`), a
+/// traceback naming `name`.
+fn overflow(name: &str) -> Failure {
+    Failure::Unread(format!("{name}: OverflowError: {}", cell_tree::Overflow))
+}
+
+/// The rows placed again as `moved` in the drawing in place of those that
+/// the placement drew (`Layout._place_again`): their shapes, each Ledare's,
+/// the cells that their rows of cells placed moved where they put them,
+/// the counts after the rows, and the rows' state, described anew.
+pub fn placed_again(
+    drawing: &mut Drawing,
+    tech: &tech::Tech,
+    module: &Module,
+    moved: Placed,
+) -> Result<(), Failure> {
+    let [start, end, description] = drawing.rows.native_at;
+    let shapes: Vec<Shape> = moved
+        .rows
+        .as_option()
+        .map(|rows| rows.shapes.clone())
+        .unwrap_or_default();
+    let count = shapes.len();
+    let mut cell = CellWriter {
+        geometry: &mut drawing.cell,
+        frozen: false,
+        tech,
+        module,
+        name: &module.name,
+    };
+    cell.replace_shapes(start, end, shapes)?;
+    let at = placements(&moved);
+    for (name, held) in drawing.rows.instances.entries() {
+        let transform = at.get(name.as_str()).copied().ok_or_else(|| {
+            Failure::Unread(format!("{name}: the rows placed again place it nowhere"))
+        })?;
+        match held {
+            Object::Instance(index) => cell.move_at(*index, name, transform)?,
+            _ => cell.move_instance(name, transform)?,
+        }
+    }
+    let rows = &mut drawing.rows;
+    rows.native_at = [start, start + count, description];
+    let geometry = &drawing.cell;
+    rows.after_rows = vec![
+        geometry.shapes.len(),
+        geometry.pins.len(),
+        geometry.placements.len(),
+    ];
+    if let Some(said) = rows.descriptions.get_mut(description) {
+        *said = moved.description.clone();
+    }
+    if let Some(native) = rows.native.as_mut() {
+        native.placed = Some(moved.encode_to_vec().into());
+    }
+    Ok(())
+}
+
+/// What the lowering drew, `result` (its program's last result) on the
+/// rows `moved` where a decision placed them again, applied to `drawing`
+/// as `Layout.apply` applies it, its choices' values `choices`, as the
+/// Python's state holds them (`Lowered.choices`). A step that fails
+/// leaves those before it written, as the Python's `apply` leaves its
+/// copy of the layout (`Layout.transaction`).
+pub fn applied(
+    drawing: &mut Drawing,
+    inputs: &Inputs,
+    result: &[u8],
+    moved: Option<Placed>,
+    choices: &lowering_rust_proto::ledare::lowering::Choices,
+) -> Result<(), Failure> {
+    let module = crate::top(inputs)?;
+    let outcome = Outcome::decode_from_slice(result)
+        .map_err(|error| Failure::Unread(format!("the lowering's result: {error}")))?;
+    let Some(result::Result::Drawn(drawn)) = &outcome.result else {
+        return Err(Failure::Unread("the lowering drew nothing".to_string()));
+    };
+    let mut steps = Applying {
+        drawing,
+        tech: &inputs.tech,
+        module,
+        name: &module.name,
+        drawn,
+        moved,
+        choices,
+    };
+    draw_state::apply::apply(&mut steps)
+}
+
+/// What the expansion says of the drawn cell and of its rows of cells once
+/// what the lowering drew is applied (diagram.py's `mark` and `cells`).
+pub fn said(
+    drawing: &mut Drawing,
+    inputs: &Inputs,
+    expanded: &Expanded,
+    said: &Said<'_>,
+) -> Result<(), Failure> {
+    let module = crate::top(inputs)?;
+    mark(drawing, inputs, module, expanded)?;
+    cells(drawing, inputs, module, expanded, said)
+}
+
+/// What the expansion says of the drawn cell beside its graph (diagram.py's
+/// `mark`): a drawing that is its own image top to bottom marks the cell
+/// so, and the layers that it leaves open are stated, one call each, as
+/// `Layout.leave_open` states them.
+fn mark(
+    drawing: &mut Drawing,
+    inputs: &Inputs,
+    module: &Module,
+    expanded: &Expanded,
+) -> Result<(), Failure> {
+    if expanded.top_to_bottom {
+        drawing.cell.top_to_bottom = true;
+    }
+    for opened in &expanded.open_layers {
+        leave_open(drawing, inputs, module, &opened.layers, &opened.why)?;
+    }
+    Ok(())
+}
+
+/// `layers` left open for `why`, as `Layout.leave_open` leaves them,
+/// refused in its words: each layer once and drawn by the PDK, and a
+/// reason; and with them each layer whose fill a mark of the PDK's keeps
+/// out with one of them, in the PDK's order of its layers.
+fn leave_open(
+    drawing: &mut Drawing,
+    inputs: &Inputs,
+    module: &Module,
+    layers: &[String],
+    why: &str,
+) -> Result<(), Failure> {
+    let name = &module.name;
+    let pdk = inputs.tech.pdk();
+    let ordered: Vec<&str> = pdk
+        .layout
+        .as_option()
+        .map(|l| l.layers.iter().map(|layer| layer.name.as_str()).collect())
+        .unwrap_or_default();
+    let unique: std::collections::BTreeSet<&str> = layers.iter().map(String::as_str).collect();
+    if layers.is_empty() || unique.len() != layers.len() {
+        return Err(Failure::Refused(format!(
+            "{name}: leave_open: name each layer once"
+        )));
+    }
+    let unknown: Vec<&str> = unique
+        .iter()
+        .copied()
+        .filter(|l| !ordered.contains(l))
+        .collect();
+    if !unknown.is_empty() {
+        return Err(Failure::Refused(format!(
+            "{name}: leave_open: {} draws no {}",
+            pdk.name,
+            unknown.join(", ")
+        )));
+    }
+    if why.trim_matches(python_format::is_space).is_empty() {
+        return Err(Failure::Refused(format!(
+            "{name}: leave_open({}): say why the layers stay open (why=...)",
+            layers.join(", ")
+        )));
+    }
+    let marks: Vec<&[String]> = pdk
+        .verification
+        .as_option()
+        .and_then(|v| v.fill.as_option())
+        .map(|f| f.marks.iter().map(|m| m.keeps.as_slice()).collect())
+        .unwrap_or_default();
+    let mut opened: std::collections::BTreeSet<String> = layers.iter().cloned().collect();
+    loop {
+        let more: std::collections::BTreeSet<String> = marks
+            .iter()
+            .filter(|keeps| keeps.iter().any(|k| opened.contains(k)))
+            .flat_map(|keeps| keeps.iter().cloned())
+            .collect();
+        if more.is_subset(&opened) {
+            break;
+        }
+        opened.extend(more);
+    }
+    let mut sorted: Vec<String> = opened.into_iter().collect();
+    sorted.sort_by_key(|l| ordered.iter().position(|o| o == l).unwrap_or(usize::MAX));
+    drawing.cell.open_layers.push(OpenLayers {
+        layers: sorted,
+        why: why.to_string(),
+        ..Default::default()
+    });
+    Ok(())
+}
+
+/// The rows as placed now, the placement's result as the state holds it.
+fn placed(drawing: &Drawing) -> Result<Placed, Failure> {
+    let native = drawing
+        .rows
+        .native
+        .as_ref()
+        .ok_or_else(|| Failure::Unread("no rows placed".to_string()))?;
+    native
+        .placed()
+        .unwrap_or(Ok(Placed::default()))
+        .map_err(|error| Failure::Unread(format!("the rows placed: {error}")))
+}
+
+/// The contact named `name` of the rows, of a row's contacts or its rail,
+/// its shape its pin's (`NativeRows.contact`).
+fn contact<'a>(rows: &'a Rows, name: &str) -> Option<&'a Contact> {
+    rows.rows.iter().find_map(|row| {
+        row.contacts
+            .iter()
+            .chain(row.rail.as_option())
+            .find(|c| c.name == name)
+    })
+}
+
+/// The rows' pins by name, each its shape, the last of a name's.
+fn pins(rows: &Rows) -> HashMap<&str, &Shape> {
+    rows.pins
+        .iter()
+        .filter_map(|p| Some((p.name.as_str(), p.shape.as_option()?)))
+        .collect()
+}
+
+/// The box of the drawn cell (`Cell.bbox`): its shapes, its pins and the
+/// cells that it places, where they are.
+fn bbox(drawing: &Drawing, name: &str) -> Result<Option<Rect>, Failure> {
+    let cell = &drawing.cell;
+    let placed = cell_placements(cell);
+    let mut boxes: Vec<Rect> = cell
+        .shapes
+        .iter()
+        .map(|s| cell_tree::rect(s.rect.as_option()))
+        .chain(
+            cell.pins
+                .iter()
+                .map(|p| cell_tree::rect(p.rect.as_option())),
+        )
+        .collect();
+    for row_cell in row_cells(drawing) {
+        if let Some(at) = placed.get(row_cell.name.as_str()) {
+            boxes.push(
+                at.checked_rect(&row_cell.bbox)
+                    .ok_or_else(|| overflow(name))?,
+            );
+        }
+    }
+    Ok(Rect::bounding(boxes))
+}
+
+/// The cell's placements by their instances' names.
+fn cell_placements(cell: &Geometry) -> HashMap<&str, Transform> {
+    cell.placements
+        .iter()
+        .map(|p| (p.name.as_str(), transform_of(p)))
+        .collect()
+}
+
+fn transform_of(p: &cell_rust_proto::ledare::Placement) -> Transform {
+    Transform {
+        x: p.x,
+        y: p.y,
+        rotation: p.rotation,
+        mirror: p.mirror,
+    }
+}
+
+fn row_cells(drawing: &Drawing) -> Vec<&draw_rows::row_cells::RowCell> {
+    drawing
+        .rows
+        .row_cells
+        .iter()
+        .filter_map(|o| match o {
+            Object::RowCell(cell) => Some(&**cell),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Every shape of the cell and of the cells placed in it, where it is in
+/// the cell, on the cell's nets (`Layout.flat_shapes`).
+fn flat_shapes(drawing: &Drawing, name: &str) -> Result<Vec<(String, Rect, String)>, Failure> {
+    let cell = &drawing.cell;
+    let placed = cell_placements(cell);
+    let mut found: Vec<(String, Rect, String)> = cell
+        .shapes
+        .iter()
+        .map(|s| {
+            (
+                s.layer.clone(),
+                cell_tree::rect(s.rect.as_option()),
+                s.net.clone(),
+            )
+        })
+        .collect();
+    for row_cell in row_cells(drawing) {
+        if let Some(transform) = placed.get(row_cell.name.as_str()) {
+            for s in &row_cell.shapes {
+                let rect = transform
+                    .checked_rect(&cell_tree::rect(s.rect.as_option()))
+                    .ok_or_else(|| overflow(name))?;
+                found.push((s.layer.clone(), rect, s.net.clone()));
+            }
+        }
+    }
+    Ok(found)
+}
+
+/// Whether `rect` reaches the edge `edge` of `bbox` (`_at_edge`).
+fn at_edge(rect: &Rect, bbox: &Rect, edge: port::Edge) -> bool {
+    match edge {
+        port::Edge::TOP => rect.y1 >= bbox.y1,
+        port::Edge::BOTTOM => rect.y0 <= bbox.y0,
+        port::Edge::RIGHT => rect.x1 >= bbox.x1,
+        _ => rect.x0 <= bbox.x0,
+    }
+}
+
+/// What the expansion says of the diagram's rows of cells, done once its
+/// graph is lowered, where the rows stand then (diagram.py's `cells`):
+/// each pin that a `pass_through` passes drawn and pinned as the port's
+/// own, of a port that the schematic places at an edge the pins that reach
+/// that edge of the cell drawn so far alone, where one does; each `meet`
+/// checked on the drawn cell (`met`); and each `exclude_fill` stated.
+fn cells(
+    drawing: &mut Drawing,
+    inputs: &Inputs,
+    module: &Module,
+    expanded: &Expanded,
+    said: &Said<'_>,
+) -> Result<(), Failure> {
+    let placed = placed(drawing)?;
+    let none = Rows::default();
+    let rows = placed.rows.as_option().unwrap_or(&none);
+    let box_ = if expanded.passed.is_empty() {
+        None
+    } else {
+        bbox(drawing, &module.name)?
+    };
+    // The contacts that each port's statements pass, in their order, each
+    // once (`_by_port`).
+    let mut by_port: Vec<(String, Vec<String>)> = Vec::new();
+    for passed in &expanded.passed {
+        let at = match by_port.iter().position(|(p, _)| *p == passed.port) {
+            Some(at) => at,
+            None => {
+                by_port.push((passed.port.clone(), Vec::new()));
+                by_port.len() - 1
+            }
+        };
+        for c in &passed.contacts {
+            if !by_port[at].1.contains(c) {
+                by_port[at].1.push(c.clone());
+            }
+        }
+    }
+    let pins_of = pins(rows);
+    let scopes = subcell_scopes(drawing)?;
+    for (port, contacts) in by_port {
+        let mut passed: Vec<(String, Shape, String)> = Vec::new();
+        for name in &contacts {
+            let instance = rows
+                .rows
+                .iter()
+                .zip(&placed.placed_rows)
+                .find_map(|(row, extra)| {
+                    extra
+                        .placements
+                        .iter()
+                        .find(|p| name.starts_with(&format!("{}.{}.", row.name, p.name)))
+                        .map(|p| p.name.clone())
+                })
+                .ok_or_else(|| Failure::Unread(format!("StopIteration: {name}")))?;
+            // `NativeRows.contact`'s RowsError, a ValueError, which the
+            // step says after its banner.
+            let found = contact(rows, name).ok_or_else(|| {
+                Failure::Refused(format!(
+                    "no row of this placement has contact {}",
+                    python_format::repr(name)
+                ))
+            })?;
+            let shape = pins_of
+                .get(name.as_str())
+                .map(|s| (*s).clone())
+                .unwrap_or_default();
+            passed.push((instance, shape, found.scope.clone()));
+        }
+        let edge = module
+            .ports
+            .iter()
+            .find(|p| p.name == port)
+            .and_then(|p| p.edge.as_known())
+            .filter(|e| {
+                matches!(
+                    e,
+                    port::Edge::TOP | port::Edge::BOTTOM | port::Edge::LEFT | port::Edge::RIGHT
+                )
+            });
+        if let (Some(edge), Some(bbox)) = (edge, box_) {
+            let reaching: Vec<(String, Shape, String)> = passed
+                .iter()
+                .filter(|(_, s, _)| at_edge(&cell_tree::rect(s.rect.as_option()), &bbox, edge))
+                .cloned()
+                .collect();
+            if !reaching.is_empty() {
+                passed = reaching;
+            }
+        }
+        for (instance, shape, scope) in passed {
+            let drawer = drawer(&scopes, &instance, &scope);
+            pass_pin(drawing, inputs, module, &shape, drawer, &port)?;
+        }
+    }
+    met(drawing, inputs, expanded, said, rows)?;
+    for excluded in &expanded.fill_exclusions {
+        exclude_fill(drawing, module, &excluded.members, &excluded.why)?;
+    }
+    Ok(())
+}
+
+/// The pin `pin` of the cell placed as `instance`, drawn by the drawing at
+/// `scope` in it, passed as port `port`'s own (`Layout.pass_pin`): a copy
+/// of its metal on the port's net, Ledare's, of the drawing that drew the
+/// pin, and the port's pin on it, as `_add_generated` and `_pin` refuse
+/// them.
+fn pass_pin(
+    drawing: &mut Drawing,
+    inputs: &Inputs,
+    module: &Module,
+    pin: &Shape,
+    drawer: String,
+    port: &str,
+) -> Result<(), Failure> {
+    let r = pin.rect.as_option().cloned().unwrap_or_default();
+    let checked = spacing::Shape {
+        layer: &pin.layer,
+        rect: Rect::new(r.x0, r.y0, r.x1, r.y1),
+        net: port,
+    };
+    if let Some(problem) =
+        statements::generated_problem(&inputs.tech, module, &module.name, &checked)
+    {
+        return Err(Failure::Refused(problem));
+    }
+    drawing.cell.shapes.push(Shape {
+        layer: pin.layer.clone(),
+        net: port.to_string(),
+        rect: pin.rect.clone(),
+        source: Source::GENERATED.into(),
+        scope: drawer.clone(),
+        ..Default::default()
+    });
+    let ports: Vec<&str> = match &inputs.part {
+        Some(part) => part.ports.iter().map(String::as_str).collect(),
+        None => module.ports.iter().map(|p| p.name.as_str()).collect(),
+    };
+    if !ports.contains(&port) {
+        return Err(Failure::Refused(format!(
+            "{} has no port {}",
+            module.name,
+            python_format::repr(port)
+        )));
+    }
+    let pin_layer = inputs
+        .tech
+        .pdk()
+        .layout
+        .as_option()
+        .and_then(|l| l.layers.iter().find(|layer| layer.name == pin.layer))
+        .is_some_and(|layer| layer.pin.is_set());
+    if !pin_layer {
+        return Err(Failure::Refused(format!(
+            "{} has no pin layer for {}",
+            inputs.tech.pdk().name,
+            python_format::repr(&pin.layer)
+        )));
+    }
+    drawing.cell.pins.push(Pin {
+        net: port.to_string(),
+        layer: pin.layer.clone(),
+        rect: pin.rect.clone(),
+        scope: drawer,
+        ..Default::default()
+    });
+    Ok(())
+}
+
+/// The instances that each subcell's own cell places, by the subcell's
+/// instance's name, its part's, read once of the rows' subcells, for
+/// `drawer`.
+fn subcell_scopes(drawing: &Drawing) -> Result<HashMap<String, Vec<String>>, Failure> {
+    let mut found = HashMap::new();
+    for held in &drawing.rows.subcells {
+        let subcell = held
+            .decoded()
+            .map_err(|error| Failure::Unread(format!("the subcells: {error}")))?;
+        let Some(part) = subcell.part.as_option() else {
+            continue;
+        };
+        let cells = subcell.cells.as_option();
+        let places: Vec<String> = cells
+            .and_then(|lib| lib.cells.iter().rev().find(|c| c.name == lib.top))
+            .and_then(|c| match &c.body {
+                Some(cell::Body::Geometry(g)) => Some(&g.placements),
+                _ => None,
+            })
+            .map(|p| p.iter().map(|i| i.name.clone()).collect())
+            .unwrap_or_default();
+        // The first subcell of a name, as a search of them found it.
+        found.entry(part.name.clone()).or_insert(places);
+    }
+    Ok(found)
+}
+
+/// The path in the cell of the drawing at path `scope` in the cell placed
+/// as `instance` (`Layout._drawer`): within the instance's path, but for a
+/// block that the instance places where the instance is a subcell, which
+/// stands at its own path once the subcell is flattened; `scopes` the
+/// instances that each subcell places (`subcell_scopes`).
+fn drawer(scopes: &HashMap<String, Vec<String>>, instance: &str, scope: &str) -> String {
+    let first = scope.split('/').next().unwrap_or_default();
+    if scopes
+        .get(instance)
+        .is_some_and(|places| places.iter().any(|name| name == first))
+    {
+        return scope.to_string();
+    }
+    if scope.is_empty() {
+        instance.to_string()
+    } else {
+        format!("{instance}/{scope}")
+    }
+}
+
+/// Each `meet` of the expansion checked on the drawn cell, where its rows
+/// stand (diagram.py's `met`): its two sets' pins on the meet's net, each
+/// touching a pin of the other on its layer, and the drawn metal of the
+/// meet's net on that layer, merged, crossing the seam over stretches each
+/// at least the layer's least width (`necks`); refused at the meet's place
+/// in its words.
+fn met(
+    drawing: &Drawing,
+    inputs: &Inputs,
+    expanded: &Expanded,
+    said: &Said<'_>,
+    rows: &Rows,
+) -> Result<(), Failure> {
+    if expanded.meets.is_empty() {
+        return Ok(());
+    }
+    let text = std::fs::read(python_text::path(said.path)).map_err(|error| {
+        Failure::Unread(format!(
+            "{}: OSError: {error}",
+            python_text::printed_os(said.path)
+        ))
+    })?;
+    let flat = flat_shapes(drawing, said.block)?;
+    let pins_of = pins(rows);
+    for meet in &expanded.meets {
+        let pin_of = |name: &String| -> Result<(String, Shape), Failure> {
+            pins_of
+                .get(name.as_str())
+                .map(|s| (name.clone(), (*s).clone()))
+                .ok_or_else(|| {
+                    Failure::Unread(format!(
+                        "{}: KeyError: {}",
+                        said.block,
+                        python_format::repr(name)
+                    ))
+                })
+        };
+        let a: Vec<(String, Shape)> = meet.a.iter().map(pin_of).collect::<Result<_, _>>()?;
+        let b: Vec<(String, Shape)> = meet.b.iter().map(pin_of).collect::<Result<_, _>>()?;
+        let rect = |s: &Shape| cell_tree::rect(s.rect.as_option());
+        let mut wrong: Vec<String> = a
+            .iter()
+            .chain(&b)
+            .filter(|(_, pin)| pin.net != meet.net)
+            .map(|(name, pin)| format!("{name} is on {}", python_format::repr(&pin.net)))
+            .collect();
+        for (these, those) in [(&a, &b), (&b, &a)] {
+            for (name, pin) in these.iter() {
+                if !those
+                    .iter()
+                    .any(|(_, p)| p.layer == pin.layer && rect(p).touches(&rect(pin)))
+                {
+                    wrong.push(format!("{name} touches no pin of the other set"));
+                }
+            }
+        }
+        let place = || -> Result<String, Failure> {
+            failure_words::located_at(said.name, &text, meet.start as usize).map_err(|raised| {
+                Failure::Unread(format!(
+                    "{}: {}: {}",
+                    python_text::printed_os(said.path),
+                    raised.class,
+                    raised.words
+                ))
+            })
+        };
+        if !wrong.is_empty() {
+            return Err(Failure::Refused(format!(
+                "{}: {}: {}: its pins don't meet on {} in the drawn cell: {}",
+                said.block,
+                place()?,
+                meet.name,
+                python_format::repr(&meet.net),
+                wrong.join("; ")
+            )));
+        }
+        let mut narrow: Vec<String> = Vec::new();
+        for (name, pin) in &a {
+            for (other, there) in &b {
+                let (p, t) = (rect(pin), rect(there));
+                if there.layer != pin.layer || !p.touches(&t) {
+                    continue;
+                }
+                let seam = if p.y0 == t.y1 {
+                    p.y0
+                } else if p.y1 == t.y0 {
+                    p.y1
+                } else {
+                    continue;
+                };
+                let on: Vec<Rect> = flat
+                    .iter()
+                    .filter(|(layer, _, net)| *layer == pin.layer && *net == meet.net)
+                    .map(|(_, r, _)| *r)
+                    .collect();
+                let width = inputs
+                    .tech
+                    .layer(&pin.layer)
+                    .map(|l| l.min_width_nm)
+                    .unwrap_or_default();
+                let reach = (p.x0.min(t.x0), p.x1.max(t.x1));
+                for (x0, x1) in necks(&on, seam, width) {
+                    if x0 < reach.1 && reach.0 < x1 {
+                        narrow.push(format!(
+                            "{name} and {other} meet on {} only from x = {x0} to {x1} nm at y = \
+                             {seam} nm, {} nm, under its least width of {width} nm",
+                            pin.layer,
+                            span(x0, x1)
+                        ));
+                    }
+                }
+            }
+        }
+        if !narrow.is_empty() {
+            narrow.sort();
+            narrow.dedup();
+            return Err(Failure::Refused(format!(
+                "{}: {}: {}: its pins' metal joins in a neck in the drawn cell: {}",
+                said.block,
+                place()?,
+                meet.name,
+                narrow.join("; ")
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// Where the merged metal of `rects` crosses the line y = `seam` over a
+/// stretch shorter than `width`, each stretch from x to x (diagram.py's
+/// `necks`): the stretches that the merged metal below the seam and the
+/// merged metal above it share, each two sorted stretches of one side apart
+/// from each other, so that a walk of both in turn meets each that they
+/// share, in their order; each stretch's length in 128 bits, as Python's
+/// ints hold the difference of two edges at the ends of 64 bits.
+pub fn necks(rects: &[Rect], seam: i64, width: i64) -> Vec<(i64, i64)> {
+    fn merged(mut spans: Vec<(i64, i64)>) -> Vec<(i64, i64)> {
+        spans.sort_unstable();
+        let mut found: Vec<(i64, i64)> = Vec::new();
+        for (x0, x1) in spans {
+            match found.last_mut() {
+                Some(last) if x0 <= last.1 => last.1 = last.1.max(x1),
+                _ => found.push((x0, x1)),
+            }
+        }
+        found
+    }
+    let below = merged(
+        rects
+            .iter()
+            .filter(|r| r.y0 < seam && seam <= r.y1)
+            .map(|r| (r.x0, r.x1))
+            .collect(),
+    );
+    let above = merged(
+        rects
+            .iter()
+            .filter(|r| r.y0 <= seam && seam < r.y1)
+            .map(|r| (r.x0, r.x1))
+            .collect(),
+    );
+    let mut shared: Vec<(i64, i64)> = Vec::new();
+    let (mut i, mut j) = (0, 0);
+    while let (Some(&(a0, a1)), Some(&(b0, b1))) = (below.get(i), above.get(j)) {
+        let (x0, x1) = (a0.max(b0), a1.min(b1));
+        if x0 < x1 {
+            shared.push((x0, x1));
+        }
+        if a1 < b1 {
+            i += 1;
+        } else {
+            j += 1;
+        }
+    }
+    merged(shared)
+        .into_iter()
+        .filter(|&(x0, x1)| span(x0, x1) < i128::from(width))
+        .collect()
+}
+
+/// The length from `x0` to `x1`, in 128 bits, as Python's ints hold it.
+pub fn span(x0: i64, x1: i64) -> i128 {
+    i128::from(x1) - i128::from(x0)
+}
+
+/// `exclude_fill(members, why=why)` as fill_exclusion.py's `__str__` writes
+/// it.
+fn exclusion_words(members: &[String], why: &str) -> String {
+    let names: Vec<String> = members.iter().map(|m| format!("\"{m}\"")).collect();
+    format!(
+        "exclude_fill({}, why={})",
+        names.join(", "),
+        python_format::repr(why)
+    )
+}
+
+/// The area of `members` stated fill-sensitive for `why`, as
+/// `Layout.exclude_fill` states it, refused in its words: no member, a
+/// member that isn't a name or is named twice, no reason, a member that is
+/// no resistor, capacitor or block of the schematic's, or a member of
+/// another statement.
+fn exclude_fill(
+    drawing: &mut Drawing,
+    module: &Module,
+    members: &[String],
+    why: &str,
+) -> Result<(), Failure> {
+    let name = &module.name;
+    let words = exclusion_words(members, why);
+    if members.is_empty()
+        || members
+            .iter()
+            .any(|m| m.is_empty() || m.chars().all(python_format::is_space))
+    {
+        return Err(Failure::Refused(format!(
+            "{name}: {words}: name the devices or blocks whose area keeps the fill out"
+        )));
+    }
+    let mut twice: Vec<&String> = members
+        .iter()
+        .filter(|m| members.iter().filter(|n| n == m).count() > 1)
+        .collect();
+    twice.sort();
+    twice.dedup();
+    if !twice.is_empty() {
+        let names: Vec<&str> = twice.iter().map(|s| s.as_str()).collect();
+        return Err(Failure::Refused(format!(
+            "{name}: {words}: names {} twice",
+            names.join(" and ")
+        )));
+    }
+    if why.trim_matches(python_format::is_space).is_empty() {
+        return Err(Failure::Refused(format!(
+            "{name}: {words}: say why the area keeps the fill out (why=...), as fill is kept \
+             out only where it is needed"
+        )));
+    }
+    let (devices, instances) = match &module.body {
+        Some(module::Body::Netlist(n)) => (n.devices.as_slice(), n.instances.as_slice()),
+        _ => (&[][..], &[][..]),
+    };
+    let mut blocks: Vec<String> = instances.iter().map(|i| i.name.clone()).collect();
+    for subcell in &drawing.rows.subcells {
+        if let Ok(subcell) = subcell.decoded()
+            && let Some(part) = subcell.part.as_option()
+        {
+            blocks.push(part.name.clone());
+        }
+    }
+    for member in members {
+        let sensitive = devices
+            .iter()
+            .rev()
+            .find(|d| d.name == *member)
+            .is_some_and(|d| {
+                use circuit_rust_proto::ledare::device::Kind;
+                matches!(d.kind, Some(Kind::PdkResistor(_) | Kind::PdkCapacitor(_)))
+            });
+        if !blocks.contains(member) && !sensitive {
+            return Err(Failure::Refused(format!(
+                "{name}: {words}: {member} is not a resistor, capacitor or block of {name}"
+            )));
+        }
+        if let Some((other, why)) = drawing
+            .fill_exclusions
+            .iter()
+            .find(|(m, _)| m.contains(member))
+        {
+            return Err(Failure::Refused(format!(
+                "{name}: {words}: {member} is in {}'s area already",
+                exclusion_words(other, why)
+            )));
+        }
+    }
+    drawing
+        .fill_exclusions
+        .push((members.to_vec(), why.to_string()));
+    Ok(())
+}
+
+#[cfg(test)]
+#[path = "applied_tests.rs"]
+mod tests;

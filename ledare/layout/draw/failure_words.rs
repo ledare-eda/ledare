@@ -1247,6 +1247,18 @@ fn shown(path: &str, source: &Source<'_>, place: &Place, message: &str) -> Resul
     Ok(written)
 }
 
+/// `path:line:column` of the byte `start` of `text`, as diagram.py's `_at`
+/// gives a place's: a meet's, which `met` names.
+pub fn located_at(path: &str, text: &[u8], start: usize) -> Result<String, Raised> {
+    let place = Place {
+        start,
+        end: start,
+        what: String::new(),
+        callers: Vec::new(),
+    };
+    at(path, &Source::new(text), &place)
+}
+
 /// `path:line:column` of `place` (`_at`).
 fn at(path: &str, source: &Source<'_>, place: &Place) -> Result<String, Raised> {
     let (line, column, _, _) = source.position(place.start.min(source.text.len()))?;

@@ -205,7 +205,7 @@ def main(argv: list[str]) -> int:
                 counts["lowering not yet"] += 1
                 continue
             apart = draw_compare.differences(expected, outcome)
-            if not apart and expected.lowered is None:
+            if not apart and expected.placed is None:
                 counts["lowering refused alike"] += 1
                 continue
             if apart:

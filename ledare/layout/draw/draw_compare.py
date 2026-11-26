@@ -50,7 +50,8 @@ from ledare.layout.draw import placed_pb2, read_pb2
 from ledare.layout.layout import Layout
 from ledare.layout.procedural import script_layout
 from ledare.layout.routing import lowered as lowering
-from ledare.layout.routing.lowering import lowering_pb2
+from ledare.layout.routing.lowering import lowering_pb2, rows_messages
+from ledare.layout.routing.lowering import messages as lowering_messages
 from ledare.layout.stick import diagram, stick_layout
 from ledare.schematic.schematic import Block
 
@@ -98,9 +99,8 @@ class Outcome:
     # A traceback's words, as its error's `str()` gave them.
     said: str | None = None
     # Each request that it handed the lowering's program, in its order, as
-    # its bytes; and the last result, where it lowered.
+    # its bytes.
     requests: tuple[bytes, ...] = ()
-    lowered: bytes | None = None
 
 
 def printed(text: str) -> str:
@@ -262,15 +262,18 @@ Ran = tuple[int, bytes, bytes]
 
 def python_lowered(argv: list[bytes], runs: dict[bytes, Ran]) -> Outcome:
     """`stick_layout.main` of `argv`, each word as Python's str of its
-    bytes, stopped where it would apply what its lowering drew
-    (`Layout.apply`): each request that it handed the lowering's program,
-    in its order, and the last result, each request's run recorded in
-    `runs` by the request's bytes, so that the program's runs of the same
-    requests are these (`rust_lowered`); a request that `runs` holds
-    already replayed, so that a test may give both the same result."""
+    bytes, stopped where it would finish the cell (`Layout.finish`), once
+    what its lowering drew is applied and the expansion's sayings of the
+    drawn cell and of its rows of cells are done: its `Layout`'s state then
+    (`placed_of`), or where `apply` failed the state that its steps before
+    the failing one wrote; and each request that it handed the lowering's program,
+    in its order, each request's run recorded in `runs` by the request's
+    bytes, so that the program's runs of the same requests are these
+    (`rust_lowered`); a request that `runs` holds already replayed, so that
+    a test may give both the same result."""
     words = [os.fsdecode(word) for word in argv]
     requests: list[bytes] = []
-    last: list[bytes] = []
+    layouts: list[Layout] = []
 
     def recorded(request: lowering_pb2.LoweringRequest) -> lowering_pb2.Result:
         data = request.SerializeToString()
@@ -286,22 +289,36 @@ def python_lowered(argv: list[bytes], runs: dict[bytes, Ran]) -> Outcome:
                 check=False,
             )
             runs[data] = (ran.returncode, ran.stdout, ran.stderr)
-        last[:] = [ran.stdout]
         return lowering.result_of_ran(ran)
 
-    def stopped(_layout: Any, _routed: Any) -> None:
+    def stopped(layout: Layout) -> None:
+        layouts.append(layout)
         raise _Stop
+
+    # The state that `apply`'s steps before a failing one wrote, on the
+    # copy of the layout that the drawing's transaction then drops, which
+    # the program writes as it ends (`--lowered`).
+    unapplied: list[placed_pb2.Placed] = []
+    apply = Layout.apply
+
+    def applying(layout: Layout, routed: Any) -> None:
+        try:
+            apply(layout, routed)
+        except Exception:
+            unapplied.append(placed_of(layout))
+            raise
 
     with (
         mock.patch.object(lowering, "result_of", recorded),
-        mock.patch.object(Layout, "apply", stopped),
+        mock.patch.object(Layout, "finish", stopped),
+        mock.patch.object(Layout, "apply", applying),
     ):
         outcome = _run(
             words,
-            lambda out, errors: Outcome(
-                0, out, errors, lowered=last[0] if last else None
-            ),
+            lambda out, errors: Outcome(0, out, errors, placed=placed_of(layouts[-1])),
         )
+    if outcome.placed is None and unapplied:
+        outcome = replace(outcome, placed=unapplied[-1])
     return replace(outcome, requests=tuple(requests))
 
 
@@ -380,8 +397,10 @@ def rust_lowered(
         requests = tuple(
             p.read_bytes() for p in sorted(asked.iterdir(), key=lambda p: int(p.name))
         )
-    lowered = written.read_bytes() if written.exists() else None
-    return replace(_outcome(ran), requests=requests, lowered=lowered)
+    placed = (
+        placed_pb2.Placed.FromString(written.read_bytes()) if written.exists() else None
+    )
+    return replace(_outcome(ran, placed=placed), requests=requests)
 
 
 def _rect(rect: Any) -> cell_pb2.Rect:
@@ -450,7 +469,57 @@ def placed_of(layout: Layout) -> placed_pb2.Placed:
     native = state._native_rows  # noqa: SLF001
     if native is not None and native.placed is not None:
         found.rows.CopyFrom(native.placed)
+    _lowerings_of(state, found)
     return found
+
+
+def _lowerings_of(state: Any, found: placed_pb2.Placed) -> None:
+    """What `state`, a `Layout`, states of itself and what its routing
+    lowerings brought, into `found`, as the program's state writes them:
+    the sets sorted, each record as the lowering's messages write it."""
+    shape = rows_messages.shape_message
+    edges = lowering_messages._EDGES  # noqa: SLF001
+    found.abutting.extend(sorted(state._abutting))  # noqa: SLF001
+    found.positions.extend(
+        placed_pb2.Count(name=p, count=at)
+        for p, at in state._positions.items()  # noqa: SLF001
+    )
+    found.lowerings = state._lowerings  # noqa: SLF001
+    found.cuts_kept.extend(
+        lowering_pb2.CutKept(choice=c, why=w)
+        for c, w in state._cuts_kept.items()  # noqa: SLF001
+    )
+    found.vias_found.extend(sorted(state._vias_found))  # noqa: SLF001
+    found.named_cuts.extend(
+        cell_pb2.NamedCut(via=c.via, cut=shape(c.cut))
+        for c in state._named_cuts  # noqa: SLF001
+    )
+    found.to_edges.extend(
+        lowering_pb2.ToEdge(segment=g, side=edges[side], shape=shape(s))
+        for g, side, s in state._to_edges  # noqa: SLF001
+    )
+    found.meeting.extend(
+        lowering_pb2.Meeting(side=edges[side], shape=shape(s))
+        for side, s in state._meeting  # noqa: SLF001
+    )
+    found.reserved_pads.extend(_rect(r) for r in state._reserved_pads)  # noqa: SLF001
+    found.orders_found.extend(
+        sorted(
+            (
+                statements_messages.message_of(o)
+                for o in state._orders_found  # noqa: SLF001
+            ),
+            key=lambda m: m.SerializeToString(),
+        )
+    )
+    found.choices.extend(
+        lowering_messages.choices_message(c)
+        for c in state._choices  # noqa: SLF001
+    )
+    found.fill_exclusions.extend(
+        placed_pb2.FillExclusion(members=list(e.members), why=e.why)
+        for e in state._fill_exclusions  # noqa: SLF001
+    )
 
 
 def _bytes(written: io.StringIO) -> bytes:
@@ -572,6 +641,14 @@ def differences(
             found_differs.append(
                 f"Python said {expected.said!r}, the program {found.said!r}"
             )
+        # The state that a failed `apply` left, where either holds one.
+        if expected.placed is None or found.placed is None:
+            if expected.placed is not found.placed:
+                found_differs.append(
+                    f"Python left {expected.placed}, the program {found.placed}"
+                )
+        else:
+            found_differs += placed_differences(expected.placed, found.placed)
         return found_differs
     if (expected.status, expected.stdout, expected.stderr, expected.read) != (
         found.status,
@@ -613,12 +690,6 @@ def _lowered_differences(expected: Outcome, found: Outcome) -> list[str]:
         apart.append(
             f"request {at} differs at line {first}: Python "
             f"{lines[0][first : first + 1]}, the program {lines[1][first : first + 1]}"
-        )
-    if expected.lowered != found.lowered:
-        apart.append(
-            "the last result differs: the Python's "
-            f"{None if expected.lowered is None else len(expected.lowered)} bytes, the "
-            f"program's {None if found.lowered is None else len(found.lowered)}"
         )
     return apart
 
