@@ -26,8 +26,9 @@ from ledare.pdk import pdk as pdk_lib
 from ledare.schematic.schematic import Netlist, generator, ground, inp, out, supply
 from ledare.signoff import verification_pb2
 from ledare.signoff.electromigration.at import At
-from ledare.signoff.electromigration.entering import Entering, Waveforms, inlets
+from ledare.signoff.electromigration.entering import Entering, Waveforms
 from ledare.signoff.electromigration.figures import over_period
+from ledare.signoff.electromigration.inlets import inlets
 from ledare.signoff.electromigration.measure import (
     Units,
     _by_region,

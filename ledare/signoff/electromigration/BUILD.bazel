@@ -37,6 +37,8 @@ py_proto_library(
 rust_library(
     name = "network_rust",
     srcs = [
+        "entering.rs",
+        "entering_tests.rs",
         "mesh.rs",
         "network.rs",
         "network_tests.rs",
@@ -46,10 +48,15 @@ rust_library(
     crate_root = "network.rs",
     visibility = ["//visibility:private"],
     deps = [
+        "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout:geometry_rust",
         "//ledare/layout:python_format_rust",
         "//ledare/layout:python_hypot_rust",
+        "//ledare/layout/devices:passive_shapes_rust",
+        "//ledare/layout/model:cell_tree_rust",
+        "//ledare/pdk:pdk_rust_proto",
         "//ledare/signoff/sparse",
+        "@crates//:buffa",
     ],
 )
 
@@ -71,7 +78,10 @@ pyo3_module(
     visibility = ["//visibility:private"],
     deps = [
         ":network_rust",
+        "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout:geometry_rust",
+        "//ledare/pdk:pdk_rust_proto",
+        "@crates//:buffa",
     ],
 )
 
@@ -103,13 +113,17 @@ py_library(
 py_library(
     name = "network",
     srcs = [
+        "inlets.py",
         "mesh.py",
         "network.py",
     ],
     deps = [
         ":entering",
         ":network_extension",
+        "//ledare/circuit",
+        "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout:cells",
+        "//ledare/layout:fingers",
         "//ledare/signoff:cell_tree",
         "@pypi//numpy",
         "@pypi//scipy",

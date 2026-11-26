@@ -25,7 +25,6 @@ from ledare.signoff.electromigration.entering import (
     Amperes,
     Entering,
     Measured,
-    inlets_of,
 )
 from ledare.signoff.electromigration.figures import (
     FIGURES,
@@ -33,6 +32,7 @@ from ledare.signoff.electromigration.figures import (
     over_periods,
     period_carried,
 )
+from ledare.signoff.electromigration.inlets import inlets_of
 from ledare.signoff.electromigration.mesh import MESH_ASPECT, MESH_SIZE
 from ledare.signoff.electromigration.network import Exit, Network, networks
 from ledare.signoff.electromigration.shapes import Flat

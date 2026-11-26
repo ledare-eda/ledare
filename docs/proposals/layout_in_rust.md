@@ -1291,6 +1291,14 @@ is an MR of its own, at the point that it names.
   finishing.rs, 6d-1, as Sol's review of !1310 found). A spatial index within
   each group, its candidates given to `rects_cover` in the cell's order, with
   step 3's `finish/` or alone, in both.
+- **The fingers' runs read against every diffusion of the cell** (fingers.rs's
+  `recognised`): each finger's run is found among every diffusion shape of the
+  flat cell, of its own drawing and of every other cell's, so that recognising
+  the fingers is quadratic in them: 3.9 s for 10,000 fingers and 88 s for
+  40,000, in placed cells of a thousand each, as base's was, and base slower
+  (!1319's review). The electromigration check's inlets read the fingers where
+  base did. A spatial index of the diffusion, its candidates given to `run` in
+  the cell's order; with 16g's next MR or alone.
 - **The layout's taps.py after the taps' checks' Python** (15j's first MR):
   `measure`, `limit` and `Measured` have no caller but tests (taps_test.py,
   tap_checks_test.py), and its docstrings name the deleted
