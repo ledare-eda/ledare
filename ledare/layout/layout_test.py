@@ -10,6 +10,7 @@ cells directly, a wire's and a via's as routing's."""
 
 from __future__ import annotations
 
+import collections
 import dataclasses
 import inspect
 import itertools
@@ -22,6 +23,7 @@ from typing import Any, Protocol, cast
 from ledare import units, units_pb2
 from ledare.circuit import circuit_pb2
 from ledare.layout import (
+    _core,
     cell_pb2,
     golden,
     inverter_case,
@@ -31,6 +33,7 @@ from ledare.layout import (
 )
 from ledare.layout.cell import (
     GapsAlikeStatement,
+    NamedCut,
     RelaxationStatement,
     SingleCutsStatement,
 )
@@ -921,6 +924,19 @@ class WideStubsTest(unittest.TestCase):
         far.finish(pdk_lib.load("sky130A"), "cell")
 
 
+class _Counting:
+    """The layout's own state (`_core.DrawState`), the calls of each of its
+    methods counted."""
+
+    def __init__(self, state: Any) -> None:
+        self.state = state
+        self.calls: collections.Counter[str] = collections.Counter()
+
+    def __getattr__(self, name: str) -> Any:
+        self.calls[name] += 1
+        return getattr(self.state, name)
+
+
 class FinishTest(unittest.TestCase):
     """What `finish` checks, each on a layout that is wrong in one way."""
 
@@ -950,6 +966,30 @@ class FinishTest(unittest.TestCase):
                     sorted({pin.net for pin in cell.pins}), ["a", "vdd", "vss", "y"]
                 )
                 self.assertEqual(cell.instances, [])
+
+    def test_its_checks_read_each_collection_once(self) -> None:
+        """The checks of the routing's names and of the devices drawn read
+        each collection of the layout's own state once, not once a
+        statement, a name or a device, as each read is a value made anew
+        (!1239's review: checking 500, 1,000 and 2,000 orders took 20, 81 and
+        328 ms, making the orders found again at each)."""
+        case_drawing.rows(
+            self.layout, "nmos.stk", text=case_drawing.picture("MN\ntap vss", sd="down")
+        )
+        self.layout._stated = [Ordered(f"a{i}", f"b{i}", "above") for i in range(500)]
+        self.layout._draw.took_found(frozenset({"v"}), (), ())
+        counting = _Counting(self.layout._draw)
+        layout: Any = self.layout
+        layout._draw = counting
+        self.assertEqual(len(self.layout._unfound_names()), 500)
+        # The statements twice, its own read and `single_cuts`'; the rest
+        # once each, however many orders.
+        reads = {"stated": 2, "orders_found": 1, "vias_found": 1, "lowerings": 1}
+        for name, count in reads.items():
+            self.assertEqual(counting.calls[name], count, name)
+        counting.calls.clear()
+        self._fails("port")
+        self.assertEqual(counting.calls["drawn"], 1)
 
     def test_every_device_and_port(self) -> None:
         case_drawing.rows(
@@ -2337,6 +2377,44 @@ class TransactionTest(unittest.TestCase):
         self.assertEqual(child.shapes, shapes)
         self.assertEqual(layout_state.state(self.layout), before)
 
+    def test_a_failure_after_a_lowering_leaves_none_of_its_records(self) -> None:
+        """A step that applies what a lowering drew, with records of every
+        kind (wires to the edges and meeting, cuts kept, vias, named cuts,
+        orders and a reserved pad), then fails: the copy holds the records, and the layout holds
+        none of them, every field as it was (!1239's review)."""
+        before = layout_state.state(self.layout)
+        wire = Shape("m2", Rect(0, 0, 1000, 280), "a")
+        room = Shape("m2", Rect(0, 0, 600, 600), "a")
+        by = self.layout.tech.end_room_growth("m2")
+        with (
+            self.assertRaisesRegex(LayoutError, "refused"),
+            self.layout.transaction() as drawing,
+        ):
+            drawing.apply(
+                Routed(
+                    drawing.snapshot(),
+                    (wire,),
+                    to_edges=(("w", "top", wire),),
+                    meeting=(("top", wire),),
+                    cuts_kept=(("v", "no room"),),
+                    vias_found=frozenset({"v"}),
+                    named_cuts=(NamedCut("v", wire),),
+                    orders_found=(Ordered("a", "y", "above"),),
+                    end_rooms=(room,),
+                )
+            )
+            self.assertEqual(drawing._lowerings, 1)
+            self.assertEqual(drawing._to_edges, [("w", "top", wire)])
+            self.assertEqual(drawing._meeting, [("top", wire)])
+            self.assertEqual(drawing._cuts_kept, {"v": "no room"})
+            self.assertEqual(drawing._vias_found, {"v"})
+            self.assertEqual(drawing._named_cuts, [NamedCut("v", wire)])
+            self.assertEqual(drawing._orders_found, {Ordered("a", "y", "above")})
+            self.assertEqual(drawing._reserved_pads, [Rect(by, by, 600 - by, 600 - by)])
+            raise LayoutError("refused")
+        self.assertEqual(layout_state.state(self.layout), before)
+        self.assertEqual(self.layout._lowerings, 0)
+
     def test_a_failure_reaches_no_cell_that_the_children_made(self) -> None:
         # The copy's children find the copy's own cell of X1, the one that
         # it places; a write to it, before the step fails, reaches neither
@@ -2562,6 +2640,55 @@ class NativeRowsTest(unittest.TestCase):
         self.layout.apply(Routed(self.layout.snapshot(), (), choices=second))
         self.assertEqual(self.layout.lowered_choices, (first, second))
 
+    def test_a_failed_apply_leaves_the_writes_before_it(self) -> None:
+        """An end room on a layer that the PDK doesn't know fails `apply`
+        after it has written the shapes, the wire to the edge, the cut kept,
+        the choices, the count and the via found, which a caller that
+        applies directly (`lowered`) then sees, as the fields that held them
+        were written; no pad is reserved (!1239's review)."""
+        self.layout.place_rows(*self.rows)
+        wire = Shape("m2", Rect(0, 0, 1000, 280), "d")
+        routed = Routed(
+            self.layout.snapshot(),
+            (wire,),
+            to_edges=(("w", "top", wire),),
+            cuts_kept=(("v", "no room"),),
+            vias_found=frozenset({"v"}),
+            end_rooms=(Shape("no layer", Rect(0, 0, 500, 500), "d"),),
+        )
+        count = len(self.layout.cell.shapes)
+        with self.assertRaises(Exception):  # noqa: B017
+            self.layout.apply(routed)
+        self.assertEqual(self.layout.cell.shapes[count:], [wire])
+        self.assertEqual(self.layout._to_edges, [("w", "top", wire)])
+        self.assertEqual(self.layout._cuts_kept, {"v": "no room"})
+        self.assertEqual(self.layout._vias_found, {"v"})
+        self.assertEqual(self.layout._lowerings, 1)
+        self.assertEqual(len(self.layout.lowered_choices), 1)
+        self.assertEqual(self.layout._reserved_pads, [])
+
+    def test_a_failed_order_leaves_the_writes_before_it(self) -> None:
+        """An order whose layers are an unhashable list, after a valid one,
+        fails `apply` as the set of orders found failed: after the count, the
+        via found and the first order are written, which a direct caller then
+        sees, and before the named cuts (!1239's re-check)."""
+        self.layout.place_rows(*self.rows)
+        cut = Shape("via1", Rect(0, 0, 260, 260), "d")
+        first = Ordered("a", "b", "above")
+        routed = Routed(
+            self.layout.snapshot(),
+            (),
+            vias_found=frozenset({"v"}),
+            orders_found=(first, Ordered("c", "d", "above", cast(Any, ["m2"]))),
+            named_cuts=(NamedCut("v", cut),),
+        )
+        with self.assertRaises(TypeError):
+            self.layout.apply(routed)
+        self.assertEqual(self.layout._lowerings, 1)
+        self.assertEqual(self.layout._vias_found, {"v"})
+        self.assertEqual(self.layout._orders_found, {first})
+        self.assertEqual(self.layout._named_cuts, [])
+
     def test_apply_refuses_a_result_once_a_block_has_moved(self) -> None:
         """Moving what was drawn keeps how much is drawn, but the lowering
         read where it stood: a block placed in the cell, moved after the
@@ -2587,6 +2714,19 @@ class NativeRowsTest(unittest.TestCase):
         with self.assertRaisesRegex(LayoutError, "changed since the snapshot"):
             mine.apply(Routed(snapshot, ()))
         other.apply(Routed(snapshot, ()))
+
+    def test_apply_takes_its_own_result_after_many_layouts(self) -> None:
+        """The layout's identity is a number of its state's, compared by
+        value: after 300 states made, past the ints that Python keeps one of
+        each, a layout still takes what was drawn on its own snapshot, and
+        refuses another's."""
+        made = [_core.DrawState() for _ in range(300)]
+        self.assertGreater(made[-1].identity(), 256)
+        mine = Layout(nfet(NoParameters(), self.pdk), self.pdk)
+        other = Layout(nfet(NoParameters(), self.pdk), self.pdk)
+        mine.apply(Routed(mine.snapshot(), ()))
+        with self.assertRaisesRegex(LayoutError, "changed since the snapshot"):
+            mine.apply(Routed(other.snapshot(), ()))
 
     def test_a_snapshot_keeps_the_layouts_options_as_they_stood(self) -> None:
         """The rows' least figures (`least_spaces`), the layout's own option,

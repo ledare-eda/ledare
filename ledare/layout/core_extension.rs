@@ -14705,69 +14705,81 @@ mod _core {
     /// `Layout`'s own state (the crate `draw_state`;
     /// proposals/layout_in_rust.md, step 5), which Python's `Layout` holds:
     /// the statements stated, in their order, each once as Python's list
-    /// and its `in` kept them, each the object stated with its key. Its
-    /// state is behind a lock that no Python code runs under: a statement's
-    /// `==`, a finalizer and a copy run with it let go of, so that they may
-    /// read or change the state, and it is sendable, as `Layout` is. A
-    /// scaffold (Decided 6): it gives Python no more than `Layout` and its
-    /// tests call. Each statement given is exactly of one of statements.py's
-    /// classes, which are final, the whole of a call's checked before any is
-    /// read further, a TypeError otherwise.
+    /// and its `in` kept them, each the object stated with its key; the
+    /// orders that its lowerings found, statements too, each once as the
+    /// set kept them; what the layout states of itself and what its
+    /// lowerings brought (`draw_state::Own`); and its identity, which a
+    /// snapshot keeps for `apply` to compare. Its state is behind a lock
+    /// that no Python code runs under: a statement's `==`, a finalizer and a
+    /// copy run with it let go of, so that they may read or change the
+    /// state, and it is sendable, as `Layout` is. A scaffold (Decided 6): it
+    /// gives Python no more than `Layout` and its tests call. Each value
+    /// given is read by its exact type before anything else is read of it:
+    /// a statement exactly of one of statements.py's classes, which are
+    /// final, the whole of a call's checked before any is read further, a
+    /// TypeError otherwise.
     #[pyclass(frozen, name = "DrawState", module = "ledare.layout._core")]
     struct DrawState {
-        statements: std::sync::Mutex<::draw_state::Statements<Py<PyAny>>>,
+        held: std::sync::Mutex<DrawHeld>,
+    }
+
+    /// What a `DrawState` holds, behind its lock.
+    struct DrawHeld {
+        statements: ::draw_state::Statements<Py<PyAny>>,
+        orders: ::draw_state::Statements<Py<PyAny>>,
+        own: ::draw_state::Own<Py<PyAny>>,
+        identity: u64,
+    }
+
+    /// The identities that states have taken: each new state's, and each
+    /// copy's, is the next, as `object()` gave each layout and each copy
+    /// its own.
+    static DRAW_IDENTITIES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+    impl DrawHeld {
+        fn new() -> DrawHeld {
+            DrawHeld {
+                statements: ::draw_state::Statements::default(),
+                orders: ::draw_state::Statements::default(),
+                own: ::draw_state::Own::default(),
+                identity: DRAW_IDENTITIES.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
+            }
+        }
     }
 
     impl DrawState {
         /// The state, locked for what calls no Python code.
-        fn locked(&self) -> std::sync::MutexGuard<'_, ::draw_state::Statements<Py<PyAny>>> {
-            self.statements
+        fn locked(&self) -> std::sync::MutexGuard<'_, DrawHeld> {
+            self.held
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
         }
-    }
 
-    #[pymethods]
-    impl DrawState {
-        #[new]
-        fn new() -> Self {
-            DrawState {
-                statements: std::sync::Mutex::new(::draw_state::Statements::default()),
-            }
-        }
-
-        /// The statements stated, in their order, each the object stated.
-        fn stated<'py>(&self, py: Python<'py>) -> Vec<Bound<'py, PyAny>> {
-            let state = self.locked();
-            state
-                .records()
-                .iter()
-                .map(|record| record.object.bind(py).clone())
-                .collect()
-        }
-
-        /// States each of `statements`, a list or a tuple, in its order,
-        /// where no statement stated is it or equals it, as `if statement
-        /// not in stated: stated.append(statement)` did: each compared by
-        /// `is`, then `==`, with the stated that Python's `in` compared, one
-        /// at a time, the state read again before each, as `in` read the
-        /// list as it stood (`draw_state::Statements::next`), and of a key,
-        /// ending at the first stated of it, which is equal. What a
+        /// Adds each of `records` to the statements that `pick` takes of
+        /// the state, in its order, where none of them is it or equals it,
+        /// as `if statement not in stated: stated.append(statement)` did:
+        /// each compared by `is`, then `==`, with those that Python's `in`
+        /// compared, one at a time, the state read again before each, as
+        /// `in` read the list as it stood (`draw_state::Statements::next`),
+        /// and of a key, ending at the first of it, which is equal. What a
         /// comparison states is read by the steps after it, and a statement
         /// is appended under the lock that found the end, so that it is
         /// appended where Python's list would have taken it. What a
-        /// comparison raises raises, leaving those stated before.
-        fn add(&self, statements: &Bound<'_, PyAny>) -> PyResult<()> {
-            let py = statements.py();
-            let given = listed(statements, "statements")?;
-            let records = draw_state_reading::records(&given)?;
+        /// comparison raises raises, leaving those added before.
+        fn added(
+            &self,
+            py: Python<'_>,
+            records: Vec<::draw_state::Record<Py<PyAny>>>,
+            pick: fn(&mut DrawHeld) -> &mut ::draw_state::Statements<Py<PyAny>>,
+        ) -> PyResult<()> {
             for record in records {
                 let statement = record.object.clone_ref(py).into_bound(py);
                 let mut from = 0;
                 let mut record = Some(record);
                 loop {
                     let stated = {
-                        let mut state = self.locked();
+                        let mut held = self.locked();
+                        let state = pick(&mut held);
                         match state.next(record.as_ref().and_then(|r| r.key.as_ref()), from) {
                             ::draw_state::Next::Compare(place) => {
                                 from = place + 1;
@@ -14790,6 +14802,34 @@ mod _core {
             }
             Ok(())
         }
+    }
+
+    #[pymethods]
+    impl DrawState {
+        #[new]
+        fn new() -> Self {
+            DrawState {
+                held: std::sync::Mutex::new(DrawHeld::new()),
+            }
+        }
+
+        /// The statements stated, in their order, each the object stated.
+        fn stated<'py>(&self, py: Python<'py>) -> Vec<Bound<'py, PyAny>> {
+            let held = self.locked();
+            held.statements
+                .records()
+                .iter()
+                .map(|record| record.object.bind(py).clone())
+                .collect()
+        }
+
+        /// States each of `statements`, a list or a tuple, in its order,
+        /// where no statement stated is it or equals it (`added`).
+        fn add(&self, statements: &Bound<'_, PyAny>) -> PyResult<()> {
+            let given = listed(statements, "statements")?;
+            let records = draw_state_reading::records(&given)?;
+            self.added(statements.py(), records, |held| &mut held.statements)
+        }
 
         /// `statements`, a list or a tuple, as those stated, in its order,
         /// each as given, as a list assigned whole keeps them, once or more;
@@ -14798,10 +14838,10 @@ mod _core {
             let given = listed(statements, "statements")?;
             let records = draw_state_reading::records(&given)?;
             let removed = {
-                let mut state = self.locked();
-                let removed = state.clear();
+                let mut held = self.locked();
+                let removed = held.statements.clear();
                 for record in records {
-                    state.push(record);
+                    held.statements.push(record);
                 }
                 removed
             };
@@ -14811,31 +14851,291 @@ mod _core {
 
         /// How many statements are stated.
         fn count(&self) -> usize {
-            self.locked().len()
+            self.locked().statements.len()
         }
 
         /// The statements stated before the `count`th, as a call whose
         /// statements failed leaves them (`Layout.state`), those after it
         /// dropped with the state let go of.
         fn truncate(&self, count: usize) {
-            let removed = self.locked().truncate(count);
+            let removed = self.locked().statements.truncate(count);
             drop(removed);
         }
 
-        /// Every field, as `layout_state.state` reads a layout's: the
-        /// statements stated.
-        fn fields<'py>(&self, py: Python<'py>) -> Vec<Bound<'py, PyAny>> {
-            self.stated(py)
+        /// The layout's identity, its own and each copy's its own.
+        fn identity(&self) -> u64 {
+            self.locked().identity
         }
 
-        /// A copy, as `Layout._fork` copies the layout: each statement
+        /// The edges at which the cell abuts its neighbours, by name.
+        fn abutting<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, pyo3::types::PyFrozenSet>> {
+            let names: Vec<&'static str> = self
+                .locked()
+                .own
+                .abutting
+                .iter()
+                .map(|edge| edge.name())
+                .collect();
+            pyo3::types::PyFrozenSet::new(py, names)
+        }
+
+        /// `sides`, a list or a tuple of edges' names, as those at which the
+        /// cell abuts its neighbours (`Layout.abut`, which names the edges
+        /// first), a ValueError naming one that is no edge.
+        fn abut(&self, sides: &Bound<'_, PyAny>) -> PyResult<()> {
+            let mut edges = std::collections::BTreeSet::new();
+            for side in listed(sides, "sides")? {
+                let name = exact_text(&side, "a side")?;
+                let edge = ::draw_state::Edge::named(&name)
+                    .ok_or_else(|| PyValueError::new_err(format!("{name:?} is no edge")))?;
+                edges.insert(edge);
+            }
+            self.locked().own.abutting = edges;
+            Ok(())
+        }
+
+        /// Where the pins of ports stand along their edges, by port, in the
+        /// order stated (`Layout.pins_at`).
+        fn positions<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
+            draw_state_reading::dict_of(py, self.locked().own.positions.entries())
+        }
+
+        /// `positions`, a dict of ports to ints, as where the pins stand.
+        fn set_positions(&self, positions: &Bound<'_, PyAny>) -> PyResult<()> {
+            let read = draw_state_reading::named_ints(positions, "positions")?;
+            self.locked().own.positions = read;
+            Ok(())
+        }
+
+        /// The fingers drawn of each device, in the order first drawn.
+        fn drawn<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
+            draw_state_reading::dict_of(py, self.locked().own.drawn.entries())
+        }
+
+        /// Adds `fingers` to those drawn of `device`; an OverflowError past
+        /// 64 bits, nothing changed.
+        fn add_drawn(&self, device: &Bound<'_, PyAny>, fingers: &Bound<'_, PyAny>) -> PyResult<()> {
+            let device = exact_text(device, "a device")?;
+            let fingers = draw_state_reading::exact_int(fingers, "fingers")?;
+            self.locked()
+                .own
+                .add_drawn(device, fingers)
+                .map_err(|_| PyOverflowError::new_err("fingers past 64 bits"))
+        }
+
+        /// `fingers` as those drawn of `device`, whatever was drawn before:
+        /// for the tests that count a device drawn otherwise.
+        fn set_drawn(&self, device: &Bound<'_, PyAny>, fingers: &Bound<'_, PyAny>) -> PyResult<()> {
+            let device = exact_text(device, "a device")?;
+            let fingers = draw_state_reading::exact_int(fingers, "fingers")?;
+            self.locked().own.drawn.insert(device, fingers);
+            Ok(())
+        }
+
+        /// How many routing lowerings drew.
+        fn lowerings(&self) -> u64 {
+            self.locked().own.lowerings
+        }
+
+        /// Why the lowerings kept vias at one cut, by group, in the order
+        /// first kept.
+        fn cuts_kept<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
+            draw_state_reading::dict_of(py, self.locked().own.cuts_kept.entries())
+        }
+
+        /// The vias that statements of single cuts name that the lowerings
+        /// found, a set.
+        fn vias_found<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, pyo3::types::PySet>> {
+            let names: Vec<String> = self.locked().own.vias_found.iter().cloned().collect();
+            pyo3::types::PySet::new(py, names)
+        }
+
+        /// The statements of orders whose two objects the lowerings' graphs
+        /// held, a set.
+        fn orders_found<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, pyo3::types::PySet>> {
+            let orders: Vec<Py<PyAny>> = {
+                let held = self.locked();
+                held.orders
+                    .records()
+                    .iter()
+                    .map(|record| record.object.clone_ref(py))
+                    .collect()
+            };
+            pyo3::types::PySet::new(py, orders)
+        }
+
+        /// The cuts that the vias that statements name drew, the wires that
+        /// the lowerings ended at the cell's edge and those of them that may
+        /// meet a neighbour's, each a list in the order drawn, each item as
+        /// given.
+        fn named_cuts(&self, py: Python<'_>) -> Vec<Py<PyAny>> {
+            let held = self.locked();
+            held.own
+                .named_cuts
+                .iter()
+                .map(|o| o.clone_ref(py))
+                .collect()
+        }
+
+        fn to_edges(&self, py: Python<'_>) -> Vec<Py<PyAny>> {
+            let held = self.locked();
+            held.own.to_edges.iter().map(|o| o.clone_ref(py)).collect()
+        }
+
+        fn meeting(&self, py: Python<'_>) -> Vec<Py<PyAny>> {
+            let held = self.locked();
+            held.own.meeting.iter().map(|o| o.clone_ref(py)).collect()
+        }
+
+        /// The pads of the rooms that the lowerings kept for G13's end
+        /// pads, in the order kept.
+        fn reserved_pads(&self, py: Python<'_>) -> PyResult<Vec<Py<PyRect>>> {
+            let pads = self.locked().own.reserved_pads.clone();
+            pads.into_iter()
+                .map(|pad| Py::new(py, PyRect::value(py, pad)?))
+                .collect()
+        }
+
+        /// What `Layout.apply` takes of a routing lowering's result, in the
+        /// order that it wrote it, so that one that fails leaves what it
+        /// left: first the wires that the lowering ended at the cell's edge
+        /// and those that may meet a neighbour's, lists or tuples, each item
+        /// held as given.
+        fn took_wires(
+            &self,
+            to_edges: &Bound<'_, PyAny>,
+            meeting: &Bound<'_, PyAny>,
+        ) -> PyResult<()> {
+            let objects = |value: &Bound<'_, PyAny>, what: &str| -> PyResult<Vec<Py<PyAny>>> {
+                Ok(listed(value, what)?
+                    .into_iter()
+                    .map(Bound::unbind)
+                    .collect())
+            };
+            let (to_edges, meeting) =
+                (objects(to_edges, "to_edges")?, objects(meeting, "meeting")?);
+            self.locked().own.took_wires(to_edges, meeting);
+            Ok(())
+        }
+
+        /// Then why it kept vias at one cut: pairs of a group and why, a
+        /// later reason replacing one before, as `dict.update` did.
+        fn took_cuts(&self, cuts_kept: &Bound<'_, PyAny>) -> PyResult<()> {
+            const KEPT: &str = "cuts_kept must hold tuples of a group and why";
+            let cuts_kept = listed(cuts_kept, "cuts_kept")?
+                .iter()
+                .map(|pair| {
+                    let fields = exact_tuple(pair, 2, KEPT)?;
+                    Ok((
+                        exact_text(&fields[0], "a group")?,
+                        exact_text(&fields[1], "why")?,
+                    ))
+                })
+                .collect::<PyResult<Vec<_>>>()?;
+            self.locked().own.took_cuts(cuts_kept);
+            Ok(())
+        }
+
+        /// Then the lowering counted among those that drew; the vias that it
+        /// found, a set or a frozenset of names; each order whose objects
+        /// its graph held, a statement exactly of `Ordered`, each field of
+        /// its type, kept once by `==`; and the cuts that its named vias
+        /// drew, held as given. Each written in turn, as `apply` wrote the
+        /// Python fields, so that one that fails leaves what was written
+        /// before it, as they did: the count before the vias, the vias
+        /// before the orders, each order before the next, the orders before
+        /// the cuts (!1239's re-check). Each value is read by its exact type
+        /// before anything of it is hashed, compared or written, a
+        /// TypeError naming the type otherwise, so that none of the
+        /// caller's code runs; an OverflowError where the count would pass
+        /// 64 bits.
+        fn took_found(
+            &self,
+            vias_found: &Bound<'_, PyAny>,
+            orders_found: &Bound<'_, PyAny>,
+            named_cuts: &Bound<'_, PyAny>,
+        ) -> PyResult<()> {
+            let py = vias_found.py();
+            self.locked()
+                .own
+                .count_lowering()
+                .map_err(|_| PyOverflowError::new_err("lowerings past 64 bits"))?;
+            let vias_found = draw_state_reading::name_set(vias_found, "vias_found")?;
+            self.locked().own.vias_found.extend(vias_found);
+            for order in listed(orders_found, "orders_found")? {
+                if draw_state_reading::exact(&order)? != statements::Kind::Ordered {
+                    return Err(PyTypeError::new_err(format!(
+                        "orders_found must hold Ordered statements, not {}",
+                        type_name(&order)?
+                    )));
+                }
+                // Each field exactly of its type, a str, or a tuple or a list
+                // of strs, read as the dataclass holds it, which runs none of
+                // the caller's code; then the statement's own check of the
+                // values; then hashed, as the set that held them hashed
+                // each, which the fields' types make Python's own: a
+                // TypeError where one isn't hashable.
+                draw_state_reading::exact_order(&order)?;
+                typed(&order)?;
+                order.hash()?;
+                let records = draw_state_reading::records(std::slice::from_ref(&order))?;
+                self.added(py, records, |held| &mut held.orders)?;
+            }
+            let named_cuts: Vec<Py<PyAny>> = listed(named_cuts, "named_cuts")?
+                .into_iter()
+                .map(Bound::unbind)
+                .collect();
+            self.locked().own.named_cuts.extend(named_cuts);
+            Ok(())
+        }
+
+        /// Then a pad of a room that it kept for G13's end pads, a `Rect`,
+        /// as `apply` computes each.
+        fn reserve_pad(&self, pad: &Bound<'_, PyAny>) -> PyResult<()> {
+            let pad = exact_rect(pad, "a reserved pad")?;
+            self.locked().own.reserve_pad(pad);
+            Ok(())
+        }
+
+        /// Every field, as `layout_state.state` reads a layout's: the
+        /// statements stated, the orders found, what the layout states of
+        /// itself and what its lowerings brought, and its identity.
+        fn fields<'py>(&self, py: Python<'py>) -> PyResult<Vec<Bound<'py, PyAny>>> {
+            let orders: Vec<Py<PyAny>> = {
+                let held = self.locked();
+                held.orders
+                    .records()
+                    .iter()
+                    .map(|record| record.object.clone_ref(py))
+                    .collect()
+            };
+            Ok(vec![
+                self.stated(py).into_pyobject(py)?.into_any(),
+                orders.into_pyobject(py)?.into_any(),
+                self.abutting(py)?.into_any(),
+                self.positions(py)?.into_any(),
+                self.drawn(py)?.into_any(),
+                self.lowerings().into_pyobject(py)?.into_any(),
+                self.cuts_kept(py)?.into_any(),
+                self.vias_found(py)?.into_any(),
+                self.named_cuts(py).into_pyobject(py)?.into_any(),
+                self.to_edges(py).into_pyobject(py)?.into_any(),
+                self.meeting(py).into_pyobject(py)?.into_any(),
+                self.reserved_pads(py)?.into_pyobject(py)?.into_any(),
+                self.identity().into_pyobject(py)?.into_any(),
+            ])
+        }
+
+        /// A copy, as `Layout._fork` copies the layout, an identity of its
+        /// own: each statement, each order and each object that it holds
         /// copied deeply with `memo`, as Python's `deepcopy` copied the
-        /// list's, in its order. The copy is in `memo` before any statement
-        /// is copied, as `deepcopy` holds a list before its items, so that a
-        /// statement that reaches the state again reaches the copy; and each
-        /// copy keeps its statement's key, as a copy of an exact str, int,
-        /// bool or tuple of them is the value itself, so that no copy's
-        /// field is read while a cycle may leave it half made.
+        /// lists, in their order, and its values copied. The copy is in
+        /// `memo` before any object is copied, as `deepcopy` holds a list
+        /// before its items, so that an object that reaches the state again
+        /// reaches the copy; and each statement's copy keeps its key, as a
+        /// copy of an exact str, int, bool or tuple of them is the value
+        /// itself, so that no copy's field is read while a cycle may leave
+        /// it half made.
         fn __deepcopy__<'py>(
             slf: &Bound<'py, Self>,
             memo: &Bound<'py, PyAny>,
@@ -14844,49 +15144,113 @@ mod _core {
             let copy = Bound::new(py, DrawState::new())?;
             memo.set_item(slf.as_ptr() as usize, &copy)?;
             let deepcopy = py.import("copy")?.getattr("deepcopy")?;
-            let held: Vec<(Py<PyAny>, Option<::draw_state::StatementKey>)> = slf
-                .get()
-                .locked()
-                .records()
-                .iter()
-                .map(|record| (record.object.clone_ref(py), record.key.clone()))
-                .collect();
-            let mut copies = Vec::with_capacity(held.len());
-            for (object, key) in held {
-                let object = deepcopy.call1((object, memo))?;
-                draw_state_reading::exact(&object)?;
-                copies.push(::draw_state::Record {
-                    object: object.unbind(),
-                    key,
-                });
+            type Keyed = Vec<(Py<PyAny>, Option<::draw_state::StatementKey>)>;
+            let keyed = |state: &::draw_state::Statements<Py<PyAny>>| -> Keyed {
+                state
+                    .records()
+                    .iter()
+                    .map(|record| (record.object.clone_ref(py), record.key.clone()))
+                    .collect()
+            };
+            let (statements, orders, mut own) = {
+                let held = slf.get().locked();
+                let had = &held.own;
+                let own: ::draw_state::Own<Py<PyAny>> = ::draw_state::Own {
+                    abutting: had.abutting.clone(),
+                    positions: had.positions.clone(),
+                    drawn: had.drawn.clone(),
+                    lowerings: had.lowerings,
+                    cuts_kept: had.cuts_kept.clone(),
+                    vias_found: had.vias_found.clone(),
+                    named_cuts: Vec::new(),
+                    to_edges: Vec::new(),
+                    meeting: Vec::new(),
+                    reserved_pads: had.reserved_pads.clone(),
+                };
+                (keyed(&held.statements), keyed(&held.orders), own)
+            };
+            let (named_cuts, to_edges, meeting) = {
+                let held = slf.get().locked();
+                let objects = |of: &[Py<PyAny>]| -> Vec<Py<PyAny>> {
+                    of.iter().map(|o| o.clone_ref(py)).collect()
+                };
+                (
+                    objects(&held.own.named_cuts),
+                    objects(&held.own.to_edges),
+                    objects(&held.own.meeting),
+                )
+            };
+            let copied = |keyed: Keyed| -> PyResult<Vec<::draw_state::Record<Py<PyAny>>>> {
+                keyed
+                    .into_iter()
+                    .map(|(object, key)| {
+                        let object = deepcopy.call1((object, memo))?;
+                        draw_state_reading::exact(&object)?;
+                        Ok(::draw_state::Record {
+                            object: object.unbind(),
+                            key,
+                        })
+                    })
+                    .collect()
+            };
+            let statements = copied(statements)?;
+            let orders = copied(orders)?;
+            let objects = |of: Vec<Py<PyAny>>| -> PyResult<Vec<Py<PyAny>>> {
+                of.into_iter()
+                    .map(|object| Ok(deepcopy.call1((object, memo))?.unbind()))
+                    .collect()
+            };
+            own.named_cuts = objects(named_cuts)?;
+            own.to_edges = objects(to_edges)?;
+            own.meeting = objects(meeting)?;
+            let mut held = copy.get().locked();
+            for record in statements {
+                held.statements.push(record);
             }
-            let mut state = copy.get().locked();
-            for record in copies {
-                state.push(record);
+            for record in orders {
+                held.orders.push(record);
             }
-            drop(state);
+            held.own = own;
+            drop(held);
             Ok(copy)
         }
 
-        /// The statements' objects, for the collector to find cycles
+        /// The objects that it holds, for the collector to find cycles
         /// through them; none where the state is locked, which the
         /// collector must not wait for.
         fn __traverse__(&self, visit: pyo3::PyVisit<'_>) -> Result<(), pyo3::PyTraverseError> {
-            let state = match self.statements.try_lock() {
-                Ok(state) => state,
+            let held = match self.held.try_lock() {
+                Ok(held) => held,
                 Err(std::sync::TryLockError::Poisoned(poisoned)) => poisoned.into_inner(),
                 Err(std::sync::TryLockError::WouldBlock) => return Ok(()),
             };
-            for record in state.records() {
+            let records = held
+                .statements
+                .records()
+                .iter()
+                .chain(held.orders.records());
+            for record in records {
                 visit.call(&record.object)?;
+            }
+            for object in held.own.objects() {
+                visit.call(object)?;
             }
             Ok(())
         }
 
-        /// Every statement dropped, as the collector breaks a cycle, with
-        /// the state let go of.
+        /// Every object that it holds dropped, as the collector breaks a
+        /// cycle, with the state let go of.
         fn __clear__(&self) {
-            let removed = self.locked().clear();
+            let removed = {
+                let mut held = self.locked();
+                let own = &mut held.own;
+                let objects = [
+                    std::mem::take(&mut own.named_cuts),
+                    std::mem::take(&mut own.to_edges),
+                    std::mem::take(&mut own.meeting),
+                ];
+                (held.statements.clear(), held.orders.clear(), objects)
+            };
             drop(removed);
         }
 
@@ -14905,7 +15269,92 @@ mod _core {
     /// typed record made a statement.
     mod draw_state_reading {
         use super::*;
-        use ::draw_state::{Key, Record, StatementKey};
+        use ::draw_state::{Key, Named, Record, StatementKey};
+
+        /// A dict of `entries`, in their order.
+        pub(super) fn dict_of<'py, V: Clone + for<'a> IntoPyObject<'a>>(
+            py: Python<'py>,
+            entries: &[(String, V)],
+        ) -> PyResult<Bound<'py, PyDict>> {
+            let found = PyDict::new(py);
+            for (name, value) in entries {
+                found.set_item(name, value.clone())?;
+            }
+            Ok(found)
+        }
+
+        /// `value`, exactly a dict of exact strs to ints within 64 bits, as
+        /// values by name in its order.
+        pub(super) fn named_ints(value: &Bound<'_, PyAny>, what: &str) -> PyResult<Named<i64>> {
+            if !value.is_exact_instance_of::<PyDict>() {
+                return Err(PyTypeError::new_err(format!(
+                    "{what} must be a dict of strs to ints, not {}",
+                    type_name(value)?
+                )));
+            }
+            let mut found = Named::default();
+            for (name, number) in value.cast::<PyDict>()?.iter() {
+                let name = exact_text(&name, what)?;
+                if !number.is_exact_instance_of::<pyo3::types::PyInt>() {
+                    return Err(PyTypeError::new_err(format!(
+                        "{what}' values must be ints, not {}",
+                        type_name(&number)?
+                    )));
+                }
+                found.insert(name, number.extract::<i64>()?);
+            }
+            Ok(found)
+        }
+
+        /// `value`, exactly an int, within 64 bits: a TypeError naming its
+        /// type before anything of it is read, an OverflowError past them.
+        pub(super) fn exact_int(value: &Bound<'_, PyAny>, what: &str) -> PyResult<i64> {
+            if !value.is_exact_instance_of::<pyo3::types::PyInt>() {
+                return Err(PyTypeError::new_err(format!(
+                    "{what} must be an int, not {}",
+                    type_name(value)?
+                )));
+            }
+            value.extract::<i64>()
+        }
+
+        /// `order`, exactly an `Ordered`: each of its names exactly a str and
+        /// its layers exactly a tuple or a list of exact strs, a TypeError
+        /// naming the type otherwise, read from the instance's own fields.
+        pub(super) fn exact_order(order: &Bound<'_, PyAny>) -> PyResult<()> {
+            for name in ["first", "second", "relation"] {
+                exact_text(&order.getattr(name)?, "an order's field")?;
+            }
+            let layers = order.getattr("layers")?;
+            if !(layers.is_exact_instance_of::<PyTuple>()
+                || layers.is_exact_instance_of::<PyList>())
+            {
+                return Err(PyTypeError::new_err(format!(
+                    "an order's layers must be a tuple of strs, not {}",
+                    type_name(&layers)?
+                )));
+            }
+            for layer in layers.try_iter()? {
+                exact_text(&layer?, "an order's layer")?;
+            }
+            Ok(())
+        }
+
+        /// `value`, exactly a set or a frozenset of exact strs, as names.
+        pub(super) fn name_set(value: &Bound<'_, PyAny>, what: &str) -> PyResult<Vec<String>> {
+            use pyo3::types::{PyFrozenSet, PySet};
+            let items: Vec<Bound<'_, PyAny>> = if value.is_exact_instance_of::<PyFrozenSet>() {
+                value.cast::<PyFrozenSet>()?.iter().collect()
+            } else if value.is_exact_instance_of::<PySet>() {
+                value.cast::<PySet>()?.iter().collect()
+            } else {
+                return Err(PyTypeError::new_err(format!(
+                    "{what} must be a set of strs, not {}",
+                    type_name(value)?
+                )));
+            };
+            items.iter().map(|item| exact_text(item, what)).collect()
+        }
 
         /// How deep in tuples a value has a key: deeper, it has none, so that
         /// a value of any depth is read in no deeper a recursion, and

@@ -159,3 +159,57 @@ fn taking_back_visits_one_entry_each() {
         assert_eq!(steps(&found, None), [Next::End]);
     }
 }
+
+/// Values by name keep the order in which each name was first given, as a
+/// Python dict: a name given again keeps its place, its value replaced.
+#[test]
+fn named_values_keep_a_dicts_order() {
+    let mut named: Named<i64> = [("b".to_string(), 1), ("a".to_string(), 2)]
+        .into_iter()
+        .collect();
+    named.insert("b".into(), 3);
+    named.insert("c".into(), 4);
+    assert_eq!(
+        named.entries(),
+        [("b".into(), 3), ("a".into(), 2), ("c".into(), 4)]
+    );
+    assert_eq!(named.get("a"), Some(&2));
+    assert_eq!(named.get("d"), None);
+}
+
+/// The edges by name, and only the four.
+#[test]
+fn edges_by_name() {
+    for edge in [Edge::Top, Edge::Bottom, Edge::Left, Edge::Right] {
+        assert_eq!(Edge::named(edge.name()), Some(edge));
+    }
+    assert_eq!(Edge::named("Top"), None);
+}
+
+/// Fingers add up by device in the order first drawn, refused past 64
+/// bits with nothing changed; what a lowering brought adds after what came
+/// before, a cut's later reason replacing one before, each via once.
+#[test]
+fn what_is_drawn_and_brought_adds_up() {
+    let mut own: Own<usize> = Own::default();
+    own.add_drawn("M2".into(), 2).expect("within 64 bits");
+    own.add_drawn("M1".into(), 1).expect("within 64 bits");
+    own.add_drawn("M2".into(), 3).expect("within 64 bits");
+    assert_eq!(own.drawn.entries(), [("M2".into(), 5), ("M1".into(), 1)]);
+    assert_eq!(own.add_drawn("M1".into(), i64::MAX), Err(Past64Bits));
+    assert_eq!(own.drawn.get("M1"), Some(&1));
+    for (why, object) in [("no room", 1), ("matched", 2)] {
+        own.took_wires(vec![object], vec![]);
+        own.took_cuts(vec![("g".into(), why.into())]);
+        own.count_lowering().expect("a lowering");
+        own.vias_found.insert("v1".into());
+        own.named_cuts.push(object);
+        own.reserve_pad(Rect::new(0, 0, 1, 1));
+    }
+    assert_eq!(own.lowerings, 2);
+    assert_eq!(own.cuts_kept.entries(), [("g".into(), "matched".into())]);
+    assert_eq!(own.vias_found.iter().collect::<Vec<_>>(), ["v1"]);
+    assert_eq!(own.named_cuts, [1, 2]);
+    assert_eq!(own.objects().count(), 4);
+    assert_eq!(own.reserved_pads.len(), 2);
+}
