@@ -4,7 +4,7 @@
 
 use lowering_rust_proto::ledare::lowering;
 
-#[path = "testing/request_testing.rs"]
+#[path = "../testing/request_testing.rs"]
 mod request_testing;
 
 #[path = "cuts_contact_tests.rs"]
