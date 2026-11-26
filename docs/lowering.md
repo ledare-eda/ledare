@@ -1291,14 +1291,15 @@ other's pad at its far station as the line, and pads past it. The room less its
 growth can then fall short of G13's pad by up to about 120 nm on each side, on
 gf180mcuD where G13's width pass can't widen the via's pad: a 280 nm m4 pad
 under two cuts is padded 400, then 520, then 640 nm about the cut, its room 430.
-A room that reads again as G13 does (the branch `t3/end-room-rereading-wip`)
-moved ten gf180mcuD blocks' layout goldens and left the folded cascode's decide
-pass past CP-SAT's work limit, so it waits for a decision of its own. Meanwhile
-G13 keeps the drawing sound: it draws no pad that the finished cell has no room
-for, skipping it with the reason that its outcome records, as beside a MIM
-capacitor's bottom plate as its decks grow it ("the MIM plate's space", !1133;
-decisions/layout_library.md, "A finished cell draws G13's wider metal lines
-..."), and the deck's DMF.5 rating reports the end left without its pad.
+A room that reads again as G13 does moved ten gf180mcuD blocks' layout goldens,
+in a first sketch, and left the folded cascode's decide pass past CP-SAT's work
+limit, so it waits for an MR of its own, after the drawing's port
+([proposals/layout_in_rust.md, Follow-ups](proposals/layout_in_rust.md#follow-ups)).
+Meanwhile G13 keeps the drawing sound: it draws no pad that the finished cell
+has no room for, skipping it with the reason that its outcome records, as beside
+a MIM capacitor's bottom plate as its decks grow it ("the MIM plate's space",
+!1133; decisions/layout_library.md, "A finished cell draws G13's wider metal
+lines ..."), and the deck's DMF.5 rating reports the end left without its pad.
 
 A limit that a client meets: beside a row of cells the lowering offers a wire's
 side against the whole row alone, left, right, above or below it, so a wire

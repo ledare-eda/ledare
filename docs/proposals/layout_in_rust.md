@@ -1072,6 +1072,40 @@ Each MR's hand-in bar, for its review's findings:
 19. **`compat/` emptied**: the mirrored value types' check, and each helper that
     reproduces Python once no Python value crosses.
 
+### Follow-ups
+
+What the port found that its gates leave as they are, as each step's outputs are
+base's: a change of what a block draws, or a worst case that base shares. Each
+is an MR of its own, at the point that it names.
+
+- **The end pads' room read as G13 reads it,** after step 8, when one program
+  draws, so that the layouts that it moves move once. Neither the via rooms nor
+  G13's end pads are a step of this port, both being Rust already. The room that
+  the lowering keeps for a via's end pad (`passes/via_rows.rs`'s `end_room`)
+  reads the line's end once, where G13 reads it up to four times among the pads
+  that it drew (ledare/layout/end_pads.rs, `finish/`'s `relaxed_pads`), so that
+  on gf180mcuD the room can fall short by about 120 nm a side, and G13 skips the
+  pad with its reason (lowering.md, "A limit of the end pads' rooms"). The MR
+  first counts, from every block's sign-off report, the end pads that G13 skips
+  for want of the room, by block and PDK, to say what it costs; then reads the
+  room again as G13 does, to where it holds. Its gate: the folded cascode's
+  decide pass within CP-SAT's work limit, which the first sketch of it
+  (2026-11-23) went past, with 333 orders left open; the goldens of the blocks
+  that it moves, ten gf180mcuD blocks then, updated in the MR; and every block's
+  DRC as clean as before.
+- **The contact arrays past 64 bits** (`devices/primitives.rs`'s `cuts`): its
+  arithmetic panics past 64 bits, and it draws a cut at every pitch of a region
+  that holds in 64 bits but is very wide, as base did (!1269). With the next MR
+  that changes the crate, or alone.
+- **The rows' crate's sums past 64 bits** (`rows/rings.rs`'s `standing`, and
+  `Rect::grown` in the redraw), which panic at the 64-bit edges, as base's did
+  (!1271). Alone, rerunning the rows step.
+- **The matched cuts measured twice** in `signoff_cells`, for their findings and
+  for their judgements, as base measured them (!1277): once, with 15j or before.
+- **The rows' result message serialized at each placing again**
+  (`Layout._place_again`, about 2.8 ms a draw on buck_stage, !1266): gone with
+  step 8, as the program makes the message itself.
+
 ## What stays Python
 
 Not this proposal's, each a later one: `ledare/spec` (47 files, 6,600 lines),
