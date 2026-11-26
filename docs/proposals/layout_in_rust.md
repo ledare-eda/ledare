@@ -363,13 +363,13 @@ of each module's docstring.
 | Directory | From the root, unless said |
 | -- | -- |
 | `gds/` | new: nothing of today's moves here |
-| `model/` | geometry, cell (with cell.proto), child_cells, tech, spacing, indexing, errors, abutment, gds; part.proto, from `stick/frontend`, and `cuts/` (step 9) |
+| `model/` | geometry, cell (with cell.proto), child_cells, tech, spacing, indexing, errors, abutment, gds; part.proto, from `stick/frontend`, and `cuts/` (step 9); end_pads, cut_connections, margins and cornered (step 9) |
 | `devices/` | its own files; fingers, dummies, reported_dummies, passive_shapes, turned |
 | `statements/` | statements (with statements.proto), state, statements_messages, choices; its Python-visible protos (statements.proto) wait for statements.py's port, as `ledare.layout.statements` is that module until then |
 | `rows/` | its own files; `taps/`, intervening_rows |
 | `subcells/` | subcells; the flatten |
 | `routing/graph/` | graph, graph_messages, orders, transforms, straight_runs, assistance, from `routing/` |
-| `finish/` | connectivity, pinning, techniques, latchup, relaxed_rules, joined, end_pads, cornered, margins, cut_connections, placed_gates; fill_exclusion, from `fill/` |
+| `finish/` | connectivity, pinning, techniques, latchup, relaxed_rules, joined, placed_gates; fill_exclusion, from `fill/` |
 | `draw/` | layout, layout_state, generate, references, native_ports; diagram, stick_layout and diagram_choices, from `stick/`; script_layout, from `procedural/`; lowered, from `routing/` |
 | `extraction/` | extraction, extract, extracted, extracted_marks, extraction_rules (with its proto), parasitics, floating, verified, eda, names |
 | `golden/` | golden (with golden.proto), golden_update, block_golden, cornered_answers, cornered_update, corner_cases |
@@ -387,7 +387,11 @@ which stands at the package root until its port (step 9). The crate `cuts`, the
 rules that hold a block's subcell call tree together, a crate of its own with no
 dependencies, is in `model/` beside it, for the same reason: its readers, the
 statements, Stick's front end and the procedural host, all come before
-`subcells/`.
+`subcells/`. So are four crates of finish's checks that the lowering reads too,
+end_pads, cut_connections, margins and cornered: the lowering's passes and rules
+come before `finish/`, which none of `routing/` may depend on, and sign-off
+reads end_pads and cut_connections, so `model/` is visible to it. cornered moves
+once its licence is settled.
 
 **The lowering's directories**, settled when their moves were taken (step 9),
 each a package under the lowering's, in this order (routing/lowering's
@@ -1344,12 +1348,12 @@ is an MR of its own, at the point that it names.
   G13's end pads are a step of this port, both being Rust already. The room that
   the lowering keeps for a via's end pad (`passes/via_rows.rs`'s `end_room`)
   reads the line's end once, where G13 reads it up to four times among the pads
-  that it drew (ledare/layout/end_pads.rs, `finish/`'s `relaxed_pads`), so that
-  on gf180mcuD the room can fall short by about 120 nm a side, and G13 skips the
-  pad with its reason (lowering.md, "A limit of the end pads' rooms"). The MR
-  first counts, from every block's sign-off report, the end pads that G13 skips
-  for want of the room, by block and PDK, to say what it costs; then reads the
-  room again as G13 does, to where it holds. Its gate: the folded cascode's
+  that it drew (ledare/layout/model/end_pads.rs, `finish/`'s `relaxed_pads`), so
+  that on gf180mcuD the room can fall short by about 120 nm a side, and G13
+  skips the pad with its reason (lowering.md, "A limit of the end pads' rooms").
+  The MR first counts, from every block's sign-off report, the end pads that G13
+  skips for want of the room, by block and PDK, to say what it costs; then reads
+  the room again as G13 does, to where it holds. Its gate: the folded cascode's
   decide pass within CP-SAT's work limit, which the first sketch of it
   (2026-11-23) went past, with 333 orders left open; the goldens of the blocks
   that it moves, ten gf180mcuD blocks then, updated in the MR; and every block's

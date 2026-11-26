@@ -363,10 +363,10 @@ rust_library(
     rustc_flags = ["-Coverflow-checks=on"],
     deps = [
         ":relaxed_room_rust",
-        "//ledare/layout:end_pads_rust",
         "//ledare/layout:geometry_rust",
         "//ledare/layout:joined_rust",
         "//ledare/layout:tech_rust",
+        "//ledare/layout/model:end_pads_rust",
         "//ledare/layout/model:meeting_rust",
     ],
 )

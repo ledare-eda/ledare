@@ -363,6 +363,51 @@ rust_test(
     crate = ":cuts_rust",
 )
 
+# G13's reading of the PDK's end-pad guideline at a cut, the crate
+# `end_pads`: one definition, which relaxed_rules.py calls through `_core` and
+# the routing lowering's rooms of the end pads call (decisions/
+# routing.md, "The lowering keeps the room of the end pad ...").
+rust_library(
+    name = "end_pads_rust",
+    srcs = [
+        "end_pads.rs",
+        "end_pads_tests.rs",
+    ],
+    crate_name = "end_pads",
+    # Overflow checks, as Python's ints don't wrap: a length past 64 bits
+    # panics rather than wraps.
+    rustc_flags = ["-Coverflow-checks=on"],
+    # Sign-off, which the proposal places below the layout, reads it in the
+    # records' check alone, so it alone of model/'s targets is visible there.
+    visibility = [
+        ":users",
+        "//ledare/signoff/records:__pkg__",
+    ],
+    deps = [
+        ":meeting_rust",
+        "//ledare/layout:geometry_rust",
+        "//ledare/layout:tech_rust",
+    ],
+)
+
+# The reading's spans, components and candidates on gf180mcuD's via1, which
+# relaxed_rules_test.py tests through Python too.
+rust_test(
+    name = "end_pads_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":end_pads_rust",
+    data = ["//ledare/pdk:gf180mcuD_descriptor_binpb"],
+    env = {"GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)"},
+    deps = [
+        "//ledare/pdk:pdk_rust_proto",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
 # Every dependency of model/'s crates, each a crate of this package
 # (`existing_rules`, so that a crate added is queried too), which
 # `dependencies_test` holds to the proposal's order. `existing_rules` sees
