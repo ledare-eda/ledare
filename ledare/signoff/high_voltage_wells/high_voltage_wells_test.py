@@ -1,18 +1,24 @@
-"""Tests high_voltage_wells.py: a cell's wells and the nets that their
-shapes carry, which `Layout.finish` gives an n-well from the taps in it,
-whether a marker covers them, each net's voltage from the
-devices' terminals at a DC state and over an activity's period, each net
-against the rule, and the report of a target, with voltages made up for it
-and with an activity simulated in process; and the action's program
-(high_voltage_wells_report.rs, through programs.py), on the inverter of
-Ledare's electromigration tests on sky130A, simulated in process, and on
-the cells of another top."""
+"""Tests high_voltage_wells.py, the check through its extension, of what
+Python gives it: the wells of cells that Ledare draws, the inverter of
+Ledare's electromigration tests on sky130A and the fixture's, on the net
+that `Layout.finish` gives an n-well from the taps in it, and a finished
+well that no tap ties though its drawing named a net; the inverter's well
+counted, and a live cell of two cells of one name; the markers pulled of a
+Python iterator, as the crate pulls them; each net's voltage at a DC
+state and its peak over a period, its time with it, as `net_voltages` and
+`net_peaks` pass them on; the report of a target
+(`measure_target`), with voltages made up for it and with an activity
+simulated in process; and the action's program
+(high_voltage_wells_report.rs, through programs.py), on that inverter,
+simulated in process, and on the cells of another top. The crate's
+measuring on plain data, of cells built as their message's tree, a rule,
+wells, markers and readings, is its own tests' (high_voltage_wells_tests.rs)."""
 
 from __future__ import annotations
 
 import unittest
 import unittest.mock
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from typing import Any
 
 import numpy as np
@@ -96,24 +102,6 @@ class WellsTest(unittest.TestCase):
         (well,) = high_voltage_wells.wells(fixture.cell, fixture.package, "nwell")
         self.assertEqual(well.net, "w")
 
-    def test_a_well_without_a_tap_is_an_error(self) -> None:
-        """A well whose shapes carry no net, which `finish` gives none that
-        no tap ties; the check reads the well's net, never the taps, so a
-        tap in a well that carries none ties nothing here."""
-        for tapped in (False, True):
-            with self.subTest(tapped=tapped):
-                cell = Cell("t")
-                cell.add("nwell", Rect(0, 0, 1000, 1000))
-                if tapped:
-                    cell.add("tap", Rect(100, 100, 200, 200), "a")
-                with self.assertRaisesRegex(
-                    high_voltage_wells.HighVoltageWellsError,
-                    r"t's nwell at \(0, 0\) um has no tap",
-                ):
-                    high_voltage_wells.wells(
-                        cell, circuit_pb2.Package(top="t"), "nwell"
-                    )
-
     def test_a_finished_well_whose_drawing_named_a_net_has_no_tap(self) -> None:
         """A well that no tap ties is the check's error though its drawing
         named w's net for it, a net that a tap of the cell ties another well
@@ -131,70 +119,10 @@ class WellsTest(unittest.TestCase):
         ):
             high_voltage_wells.wells(cell, layout.schematic.package, RULE.well)
 
-    def test_touching_shapes_are_one_well(self) -> None:
-        """Each well on the net that its shapes carry, one of them at least,
-        as `finish` gives an n-well its taps' net."""
-        cell = Cell("t")
-        cell.add("nwell", Rect(0, 0, 1000, 1000), "a")
-        cell.add("nwell", Rect(1000, 0, 2000, 500))
-        cell.add("nwell", Rect(3000, 0, 4000, 500), "b")
-        found = high_voltage_wells.wells(cell, circuit_pb2.Package(top="t"), "nwell")
-        self.assertEqual([(len(w.rects), w.net) for w in found], [(2, "a"), (1, "b")])
-
-    def test_a_well_on_two_nets_is_an_error(self) -> None:
-        cell = Cell("t")
-        cell.add("nwell", Rect(0, 0, 1000, 1000), "a")
-        cell.add("nwell", Rect(1000, 0, 2000, 500), "b")
-        with self.assertRaisesRegex(
-            high_voltage_wells.HighVoltageWellsError,
-            r"t's nwell at \(0, 0\) um has taps of a, b",
-        ):
-            high_voltage_wells.wells(cell, circuit_pb2.Package(top="t"), "nwell")
-
-    def test_a_placed_blocks_well_as_the_cell_names_it(self) -> None:
-        """A placed block's well on its net as the cell names it (`Nets`):
-        a port by the net that its instance joins it to, another net by its
-        path; and a well of the cell's own that touches one of the block's,
-        one well, on the net that both carry."""
-        child = Cell("child")
-        child.add("nwell", Rect(0, 0, 1000, 1000), "vdd")
-        child.add("nwell", Rect(3000, 0, 4000, 1000), "body")
-        child.freeze()
-        top = Cell("t")
-        top.place("X1", child)
-        top.add("nwell", Rect(-1000, 0, 0, 1000), "vdda")
-        top.freeze()
-        joined = circuit_pb2.Instance(
-            name="X1",
-            module="child",
-            connections=[circuit_pb2.Connection(port="vdd", net="vdda")],
-        )
-        package = circuit_pb2.Package(
-            top="t",
-            modules=[
-                circuit_pb2.Module(
-                    name="t", netlist=circuit_pb2.Netlist(instances=[joined])
-                ),
-                circuit_pb2.Module(name="child", netlist=circuit_pb2.Netlist()),
-            ],
-        )
-        found = high_voltage_wells.wells(top, package, "nwell")
-        self.assertEqual(
-            [(len(w.rects), w.net) for w in found], [(2, "vdda"), (1, "X1/body")]
-        )
-
-    def test_every_well_that_the_check_counts(self) -> None:
-        """Each well, of touching shapes one, tied by a tap or not, so that
-        a well that no tap ties is the check's to find."""
-        cell = Cell("t")
-        self.assertEqual(high_voltage_wells.well_count(cell), 0)
-        cell.add("nwell", Rect(0, 0, 1000, 1000))
-        self.assertEqual(high_voltage_wells.well_count(cell), 1)
-        cell.add("nwell", Rect(1000, 0, 2000, 500))
-        self.assertEqual(high_voltage_wells.well_count(cell), 1)
-        cell.add("nwell", Rect(3000, 0, 4000, 500))
-        cell.add("tap", Rect(3100, 100, 3200, 200), "b")
-        self.assertEqual(high_voltage_wells.well_count(cell), 2)
+    def test_the_drawn_inverters_well_counted(self) -> None:
+        """The inverter's one well, its PMOS's, counted of the cell that
+        Ledare draws; the count of cells built by hand is
+        high_voltage_wells_tests.rs's `every_well_that_the_check_counts`."""
         inverter, _ = _inverter()
         self.assertEqual(high_voltage_wells.well_count(inverter), 1)
 
@@ -219,22 +147,12 @@ class AtScaleTest(unittest.TestCase):
 
 
 class CoveredTest(unittest.TestCase):
-    def test_a_well_is_covered_where_the_markers_cover_every_shape(self) -> None:
-        well = high_voltage_wells.Well(
-            (Rect(0, 0, 1000, 1000), Rect(1000, 0, 2000, 500)), "w"
-        )
-        self.assertTrue(high_voltage_wells.covered(well, [Rect(-10, -10, 2010, 1010)]))
-        self.assertTrue(
-            high_voltage_wells.covered(
-                well, [Rect(0, 0, 1500, 1000), Rect(1400, 0, 2000, 500)]
-            )
-        )
-        self.assertFalse(high_voltage_wells.covered(well, [Rect(0, 0, 1990, 1000)]))
-        self.assertFalse(high_voltage_wells.covered(well, []))
-
     def test_markers_pulled_until_the_well_is_covered(self) -> None:
         """No marker is pulled once the well is covered, as the Python's
-        loop returned first: one that would raise is never reached."""
+        loop returned first: one that would raise is never reached. The
+        binding's half, which pulls each marker of a Python iterator where
+        the crate pulls it; the crate's is high_voltage_wells_tests.rs's
+        case of this name."""
         well = high_voltage_wells.Well((Rect(0, 0, 20, 20),), "w")
 
         def markers() -> Iterator[Rect]:
@@ -266,84 +184,18 @@ class CoveredTest(unittest.TestCase):
         self.assertEqual(len(calls), 1)
 
 
-def _at_nets(volts: Mapping[str, float]) -> dict[At, dict[str, float]]:
-    return {At("midway", "tt"): dict(volts)}
-
-
-class FindingsTest(unittest.TestCase):
-    WELL = high_voltage_wells.Well((Rect(0, 0, 1000, 1000),), "w")
-
-    def test_a_net_above_the_rule_without_the_marker_falls_short(self) -> None:
-        (found,) = high_voltage_wells.findings(
-            RULE, [self.WELL], [], _at_nets({"w": 3.3}), {}
-        )
-        self.assertEqual((found.item, found.wells, found.marked), ("w", 1, 0))
-        self.assertTrue(found.high and found.falls_short)
-        self.assertEqual((found.x_um, found.y_um, found.state), (0, 0, "midway"))
-
-    def test_with_the_marker_or_within_the_rule_it_doesnt(self) -> None:
-        (marked,) = high_voltage_wells.findings(
-            RULE, [self.WELL], [Rect(0, 0, 1000, 1000)], _at_nets({"w": 3.3}), {}
-        )
-        self.assertTrue(marked.high)
-        self.assertFalse(marked.falls_short)
-        self.assertEqual(marked.marked, 1)
-        # A 1.8 V well at the nominal supply, at the rule's voltage within
-        # the operating point's tolerance.
-        (within,) = high_voltage_wells.findings(
-            RULE, [self.WELL], [], _at_nets({"w": 1.8 * (1 + 5e-7)}), {}
-        )
-        self.assertFalse(within.high or within.falls_short)
-        self.assertFalse(within.HasField("time_s"))
-
-    def test_over_a_period_its_highest_within_the_transients_tolerance(
-        self,
-    ) -> None:
-        """A period's peak above a DC state's is the net's highest, with how
-        far into the period it is; within the transient's reltol of the
-        rule's voltage it is within the rule, as no DC state would be."""
-        peak = high_voltage_wells.Peak(1.8 * (1 + 5e-4), 2e-9)
-        (found,) = high_voltage_wells.findings(
-            RULE,
-            [self.WELL],
-            [],
-            _at_nets({"w": 1.7}),
-            {At("cycling", "tt"): {"w": peak}},
-        )
-        self.assertEqual((found.state, found.time_s), ("cycling", 2e-9))
-        self.assertAlmostEqual(found.volts, peak.volts)
-        self.assertFalse(found.high or found.falls_short)
-        (above,) = high_voltage_wells.findings(
-            RULE,
-            [self.WELL],
-            [],
-            {},
-            {At("cycling", "tt"): {"w": high_voltage_wells.Peak(2.0, 1e-9)}},
-        )
-        self.assertTrue(above.high and above.falls_short)
-
-    def test_a_net_that_no_state_gives_is_an_error(self) -> None:
-        with self.assertRaisesRegex(
-            high_voltage_wells.HighVoltageWellsError, "no voltage of w"
-        ):
-            high_voltage_wells.findings(RULE, [self.WELL], [], _at_nets({"v": 1.0}), {})
-        with self.assertRaisesRegex(
-            high_voltage_wells.HighVoltageWellsError, "no voltage of w"
-        ):
-            high_voltage_wells.findings(
-                RULE,
-                [self.WELL],
-                [],
-                {},
-                {At("cycling", "tt"): {"v": high_voltage_wells.Peak(1.0, 0.0)}},
-            )
-
-
 class NetVoltagesTest(unittest.TestCase):
+    """Each net's voltage through the Python API, high_voltage_wells.py's
+    `net_voltages` and `net_peaks`. The crate's are
+    high_voltage_wells_tests.rs's cases of these names; these stay while
+    the wrappers wrap the crate, as no other test reads what they pass on:
+    the reports' voltages are the crate's own, of no wrapper."""
+
     def test_each_net_from_a_terminal_on_it(self) -> None:
+        """At a DC state, y and a at 0.9 V, vdd at 1.8 V and vss at 0 V,
+        each net in `net_voltages`'s dictionary, none more."""
         cell, package = _inverter()
-        spec = _sky130_spec()
-        devices = operating_point.flat_devices(spec.dut)
+        devices = operating_point.flat_devices(_sky130_spec().dut)
         volts: Voltages = {
             "MP": {"d": 0.9, "g": 0.9, "s": 1.8, "b": 1.8},
             "MN": {"d": 0.9, "g": 0.9, "s": 0.0, "b": 0.0},
@@ -352,6 +204,9 @@ class NetVoltagesTest(unittest.TestCase):
         self.assertEqual(found, {"y": 0.9, "a": 0.9, "vdd": 1.8, "vss": 0.0})
 
     def test_each_nets_highest_over_a_period(self) -> None:
+        """Each net's highest over a period: y's 2 V half a nanosecond in,
+        vdd's 1.8 V at its start, the time of each peak that `net_peaks`
+        passes on (`Peak.into_s`) as well as its volts."""
         cell, package = _inverter()
         devices = operating_point.flat_devices(_sky130_spec().dut)
         times = np.array([1e-9, 1.5e-9, 2e-9])

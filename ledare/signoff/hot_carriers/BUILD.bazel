@@ -92,6 +92,10 @@ rust_library(
     ],
 )
 
+# The crate's parts, and its measuring on plain data, each MOSFET's
+# findings against both PDKs' descriptors and their figures filled from
+# Ledare's estimates, as the check's program reads them (`--answers`), as
+# the build compiles and fills them.
 rust_test(
     name = "hot_carriers_rust_test",
     size = "small",
@@ -99,6 +103,22 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":hot_carriers_rust",
+    data = [
+        "//ledare/pdk:gf180mcuD_descriptor_binpb",
+        "//ledare/pdk:gf180mcuD_hot_carriers_answers",
+        "//ledare/pdk:sky130A_descriptor_binpb",
+        "//ledare/pdk:sky130A_hot_carriers_answers",
+    ],
+    env = {
+        "GF180MCUD_ANSWERS": "$(rlocationpath //ledare/pdk:gf180mcuD_hot_carriers_answers)",
+        "GF180MCUD_DESCRIPTOR": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
+        "SKY130A_ANSWERS": "$(rlocationpath //ledare/pdk:sky130A_hot_carriers_answers)",
+        "SKY130A_DESCRIPTOR": "$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)",
+    },
+    deps = [
+        "//ledare/pdk:signoff_answers_rust_proto",
+        "@rules_rust//rust/runfiles",
+    ],
 )
 
 # Each MOSFET at its class's least length against Ledare's figures of
@@ -298,10 +318,11 @@ pyo3_module(
     ],
 )
 
-# The hot carrier check's parts against Ledare's estimates on both PDKs,
-# on devices with currents and voltages made up for them, and the action's
-# program on the inverter of Ledare's electromigration tests, simulated in
-# process. Small: a few seconds.
+# The hot carrier check through its extension: Ledare's estimates on both
+# PDKs, a child's statement where it is placed, and the report of a target
+# with currents and voltages made up for it; and the action's program on
+# the inverter of Ledare's electromigration tests, simulated in process.
+# Small: a few seconds.
 py_test(
     name = "hot_carriers_test",
     size = "small",
@@ -313,7 +334,6 @@ py_test(
         ":hot_carriers_report_py_pb2",
         "//ledare:units",
         "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout",
         "//ledare/pdk",
         "//ledare/pdk:answers_files",
         "//ledare/pdk:check_estimates",
@@ -331,21 +351,14 @@ py_test(
         "//ledare/quantity",
         "//ledare/schematic",
         "//ledare/signoff:channel_values",
-        "//ledare/signoff:channels",
-        "//ledare/signoff:channels_py_pb2",
         "//ledare/signoff:pool_program",
         "//ledare/signoff:pool_readings",
         "//ledare/signoff:readings",
         "//ledare/signoff:readings_py_pb2",
         "//ledare/signoff/electromigration:at",
-        "//ledare/signoff/electromigration:simulation",
-        "//ledare/signoff/electromigration:simulation_py_pb2",
         "//ledare/signoff/electromigration:testing",
         "//ledare/signoff/symmetry:operating_point",
-        "//ledare/sim:rawfile",
-        "//ledare/sim:simulator",
         "//ledare/spec",
-        "//ledare/spec:preparation",
         "//tools/python:protobuf",
         "@pypi//numpy",
     ],

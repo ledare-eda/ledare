@@ -1,22 +1,40 @@
-//! The hot carriers' Rust, of what hot_carriers_test.py, which holds the
-//! check through its extension, reaches only with care: squares rounded
-//! once past 2^53 and a length of 0; NumPy's `where`, `sign` and `minimum`
-//! of NaNs and zeros; NumPy's broadcasting and indexing errors of a
-//! period's arrays; the frontier's order; Python's `max` and `min` of ties;
-//! the stated walk's refusals; and the channels of a file, their failures
-//! and a device without its current.
+//! The hot carrier check's measuring on plain data, of each PDK's
+//! descriptor as the build compiles it and of its figures filled from
+//! Ledare's estimates as the check's program reads them: a channel's
+//! squares, of its fingers and its multiples, and its current at a DC
+//! state, what enters at one terminal and leaves at the other; each MOSFET
+//! at its class's least length against the figures of 14.1.4.1 a and e on
+//! both PDKs (`device_findings`), over an activity's period and at a DC
+//! state, named by its instances, a longer one not held, a multiple's
+//! floor, either way of a PMOS, each way of an NMOS, and the frontier of
+//! the most V_DS at each current; b's of a device that a module states
+//! aging-critical, at its floor to the last double; and the inverter's
+//! channels where its terminals' currents mislead, as signoff/channels.py
+//! gives them (channels_test.py reads them). And what hot_carriers_test.py,
+//! which holds the check through its extension, reached only with care:
+//! squares rounded once past 2^53 and a length of 0; NumPy's `where`,
+//! `sign` and `minimum` of NaNs and zeros; NumPy's broadcasting and
+//! indexing errors of a period's arrays; the frontier's order; Python's
+//! `max` and `min` of ties; the stated walk's refusals; and the channels of
+//! a file, their failures and a device without its current.
 
 use super::*;
 
+use buffa::{EnumValue, Message};
 use channel_readings_rust_proto::ledare::HotCarriersReadings;
 use channels_part_rust_proto::ledare::ChannelsPart;
 use channels_part_rust_proto::ledare::channels_part::{
     Array as ChannelsArray, Device as ChannelsDevice, Named, Period as ChannelsPeriod,
 };
 use circuit_rust_proto::ledare::module::Body;
-use circuit_rust_proto::ledare::{AgingCritical, Instance, Intent, Module, Netlist, intent};
+use circuit_rust_proto::ledare::{
+    AgingCritical, Device, Instance, Intent, Module, Netlist, intent,
+};
 use readings_rust_proto::ledare::pool_readings::reading::Measured;
-use readings_rust_proto::ledare::pool_readings::{Cycled, CycledDevice, CycledTerminal, Reading};
+use readings_rust_proto::ledare::pool_readings::{
+    Cycled, CycledDevice, CycledTerminal, Held, HeldDevice, Reading,
+};
+use signoff_answers_rust_proto::ledare::SignoffAnswers;
 
 fn mosfet(finger_width_nm: i64, fingers: i32, length_nm: i64) -> Mosfet {
     Mosfet {
@@ -45,8 +63,35 @@ fn squares_rounded_once_and_a_length_of_none() {
     );
 }
 
+/// A channel's squares, its width over its length, count its fingers and
+/// its multiples: two fingers of 0.5 um at 0.28 um, and three multiples of
+/// them.
+#[test]
+fn a_channels_squares_count_its_fingers_and_multiples() {
+    almost_equal(
+        squares(mosfet_of(&m1(Polarity::NMOS, 280, 1))).unwrap(),
+        1000.0 / 280.0,
+    );
+    almost_equal(
+        squares(mosfet_of(&m1(Polarity::NMOS, 280, 3))).unwrap(),
+        3000.0 / 280.0,
+    );
+}
+
+/// A DC state's channel current, what enters at one terminal and leaves
+/// at the other, the lesser of the two, positive from the drain to the
+/// source, none where both enter; of NaNs and zeros as NumPy's `where`,
+/// `sign` and `minimum` give it; NumPy's error of shapes that don't
+/// broadcast; and arrays of two dimensions broadcast as NumPy broadcasts
+/// them.
 #[test]
 fn through_as_numpy_computes_it() {
+    // The source's the lesser, then the drain's, and both entering.
+    let found = through(&line(&[5e-5, -2e-5, 3e-5]), &line(&[-4e-5, 3e-5, 1e-5])).unwrap();
+    assert_eq!(
+        (found.values, found.shape),
+        (vec![4e-5, -2e-5, 0.0], vec![3])
+    );
     let found = through(
         &line(&[2e-6, -2e-6, 1e-5, 0.0, -0.0, f64::NAN]),
         &line(&[-1e-6, 3e-6, 2e-6, 1.0, -1.0, 1.0]),
@@ -770,4 +815,726 @@ fn the_channels_apart_each_array_of_its_shape() {
     })
     .unwrap_err();
     assert_eq!(refused.class, Class::ValueError);
+}
+
+/// The message of the build's file whose path in the runfiles the
+/// environment's `variable` gives (BUILD.bazel's `env`).
+fn read<M: Message>(variable: &str) -> M {
+    let runfiles = runfiles::Runfiles::create().expect("the test's runfiles");
+    let path = std::env::var(variable)
+        .unwrap_or_else(|_| panic!("{variable}, a file's path in the runfiles"));
+    let file = runfiles
+        .rlocation(&path)
+        .unwrap_or_else(|| panic!("{path} is not in the runfiles"));
+    let bytes = std::fs::read(file).unwrap_or_else(|e| panic!("{path} can't be read: {e}"));
+    M::decode_from_slice(&bytes).unwrap_or_else(|e| panic!("{path} doesn't decode: {e}"))
+}
+
+/// `pdk`'s descriptor, as pdk.py's `load` gives it.
+fn descriptor(pdk: &str) -> Pdk {
+    read(&format!("{}_DESCRIPTOR", pdk.to_uppercase()))
+}
+
+/// `pdk`'s figures of the hazard, its answer filled from Ledare's
+/// estimates, as the check's program reads them (`--answers`,
+/// ledare/pdk/answers.bzl's "hot_carriers"), which ledare/pdk/answers_test.py
+/// holds to the fill that hot_carriers_test.py made in process
+/// (`check_estimates.filled` of `hot_carriers_program.estimated`, its
+/// `_filled(pdk).answers.hot_carriers.limits`).
+fn limits(pdk: &str) -> HotCarrierFigures {
+    let answers: SignoffAnswers = read(&format!("{}_ANSWERS", pdk.to_uppercase()));
+    match &answers.answers.hot_carriers.answer {
+        Some(Answer::Limits(limits)) => (**limits).clone(),
+        other => panic!("{pdk}'s figures, not {other:?}"),
+    }
+}
+
+/// Python's `assertAlmostEqual`: `found` is `expected`, or their
+/// difference rounds to 0 at 7 decimal places (`round(abs(a - b), 7)`).
+#[track_caller]
+fn almost_equal(found: f64, expected: f64) {
+    assert!(
+        found == expected || round_to((found - expected).abs(), 7) == 0.0,
+        "{found} != {expected} within 7 places"
+    );
+}
+
+/// Python's `round(value, places)`: correctly rounded from the double's
+/// exact value, an exact tie to even, as CPython's `float.__round__`
+/// formats it (dtoa's mode 3) and parses it back. Rust's formatting at a
+/// precision rounds so too, where scaling by a power of ten first can make
+/// a tie of what was below one, or round a tie away from zero.
+fn round_to(value: f64, places: usize) -> f64 {
+    format!("{value:.places$}")
+        .parse()
+        .expect("a formatted double parses")
+}
+
+/// Rounded as Python rounds them: 50.0000005, whose double is below the
+/// half, to 50.0, where scaling it by 1e6 makes a tie that rounds up; 2.675,
+/// below the half too; exact ties to even; and the values that
+/// `float.__round__` returns as they are.
+#[test]
+fn round_to_rounds_as_python_does() {
+    for (value, places, rounded) in [
+        (50.0000005, 6, 50.0),
+        (2.675, 2, 2.67),
+        (0.125, 2, 0.12),
+        (0.375, 2, 0.38),
+        (2.5, 0, 2.0),
+        (3.5, 0, 4.0),
+        (-2.5, 0, -2.0),
+        (5e-8, 7, 0.0),
+        (1e300, 7, 1e300),
+        (f64::INFINITY, 7, f64::INFINITY),
+    ] {
+        assert_eq!(round_to(value, places), rounded, "{value} at {places}");
+    }
+    assert!(round_to(f64::NAN, 7).is_nan());
+    // As `assertAlmostEqual(5e-8, 0.0)` passes, where 5e-8 by 1e7 is 0.5.
+    almost_equal(5e-8, 0.0);
+}
+
+/// M1, a core MOSFET of `polarity` on the nets d, g, s and b, 1 um wide a
+/// multiple, in two fingers, at `length_nm`, `multiplier` multiples.
+fn m1(polarity: Polarity, length_nm: i64, multiplier: i32) -> Device {
+    Device {
+        name: "M1".to_string(),
+        kind: Some(device::Kind::Mosfet(Box::new(Mosfet {
+            d: "d".to_string(),
+            g: "g".to_string(),
+            s: "s".to_string(),
+            b: "b".to_string(),
+            device_class: "core".to_string(),
+            polarity: EnumValue::from(polarity),
+            finger_width_nm: 500,
+            length_nm,
+            fingers: 2,
+            multiplier,
+            ..Default::default()
+        }))),
+        ..Default::default()
+    }
+}
+
+/// M1, a core NMOS at 0.28 um, gf180mcuD's least length, one multiple.
+fn nmos() -> Device {
+    m1(Polarity::NMOS, 280, 1)
+}
+
+/// The MOSFET of `device`, one.
+fn mosfet_of(device: &Device) -> &Mosfet {
+    match &device.kind {
+        Some(device::Kind::Mosfet(found)) => found,
+        other => panic!("a MOSFET, not {other:?}"),
+    }
+}
+
+/// What the check reads, held (hot_carriers.py's `Readings`): each DC
+/// state's currents into each terminal (`currents`) and its terminals'
+/// voltages (`voltages`), as the readings record them and the binding
+/// reads them (`Voltages::of`), and each activity's channels over its
+/// period (`channels`).
+#[derive(Default)]
+struct Made {
+    currents: Dict<At, Voltages>,
+    voltages: Dict<At, Voltages>,
+    channels: Dict<At, Channels>,
+}
+
+/// A DC state's values of each terminal of each device, by the device's
+/// name and each terminal in its order, as readings.py's `held` records
+/// them.
+fn dc_state(devices: &[(&str, &[(&str, f64)])]) -> Voltages {
+    Voltages::of(&Held {
+        devices: devices
+            .iter()
+            .map(|(name, values)| HeldDevice {
+                name: name.to_string(),
+                terminals: values.iter().map(|(t, _)| t.to_string()).collect(),
+                values: values.iter().map(|&(_, v)| v).collect(),
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
+    })
+    .expect("as many values as terminals")
+}
+
+/// An activity's period, "cycling" at tt, at one time 1 ns apart for each
+/// of `vds`: of each device of `devices`, by its name in the block's flat
+/// netlist, its channel's current, positive from its drain to its source,
+/// and its drain's voltage, its source at 0 V.
+fn period_of(devices: &[(&str, &[f64], &[f64])]) -> Made {
+    let count = devices.first().map_or(0, |(_, _, vds)| vds.len());
+    let times: Vec<f64> = (0..count).map(|k| k as f64 * 1e-9).collect();
+    let mut amperes = Dict::new();
+    let mut volts = Dict::new();
+    for &(flat, current_a, vds) in devices {
+        amperes.insert(flat.to_string(), Values::Owned(line(current_a)));
+        let mut terminals = Dict::new();
+        terminals.insert("d".to_string(), Values::Owned(line(vds)));
+        terminals.insert(
+            "s".to_string(),
+            Values::Owned(Nd::line(vec![0.0; vds.len()])),
+        );
+        volts.insert(flat.to_string(), terminals);
+    }
+    let mut channels = Dict::new();
+    channels.insert(
+        at("cycling"),
+        Channels {
+            times: Values::Owned(line(&times)),
+            amperes,
+            volts,
+        },
+    );
+    Made {
+        channels,
+        ..Default::default()
+    }
+}
+
+/// An activity's period, "cycling" at tt, in which device `flat`'s channel
+/// carries `current_a`, positive from its drain to its source, at a V_DS of
+/// `vds`, its source at 0 V, one time each, 1 ns apart.
+fn readings(flat: &str, current_a: &[f64], vds: &[f64]) -> Made {
+    period_of(&[(flat, current_a, vds)])
+}
+
+/// Where `found_as` places a device and what it holds it to: the PDK,
+/// whose descriptor and figures hold it; the device's name in the block's
+/// flat netlist, its own where empty, and the instances that place it; the
+/// DC states read; and the devices that the block states aging-critical,
+/// as an item names them.
+struct Placing<'a> {
+    pdk: &'a str,
+    flat: &'a str,
+    instances: &'a [&'a str],
+    states: &'a [&'a str],
+    aging_critical: &'a [&'a str],
+}
+
+impl Default for Placing<'_> {
+    /// gf180mcuD's, of the block's own module, of no DC state, none
+    /// stated.
+    fn default() -> Self {
+        Placing {
+            pdk: "gf180mcuD",
+            flat: "",
+            instances: &[],
+            states: &[],
+            aging_critical: &[],
+        }
+    }
+}
+
+/// `device_findings` of `devices` on `pdk`'s descriptor and its figures
+/// filled from Ledare's estimates, of `made`, at the DC states `states`,
+/// those that `aging_critical` names stated.
+fn findings(
+    pdk: &str,
+    devices: &[Placed],
+    made: &Made,
+    states: &[&str],
+    aging_critical: &[&str],
+) -> (Vec<HotCarrierDevice>, i32) {
+    let hot = HotReadings {
+        currents: made.currents.iter().collect(),
+        voltages: &made.voltages,
+        channels: &made.channels,
+        fetch: &none,
+    };
+    let states: Vec<String> = states.iter().map(|s| s.to_string()).collect();
+    let named: HashSet<String> = aging_critical.iter().map(|s| s.to_string()).collect();
+    device_findings(
+        &descriptor(pdk),
+        &limits(pdk),
+        devices,
+        &hot,
+        &states,
+        &named,
+    )
+    .unwrap()
+}
+
+/// The findings of `device`, placed and held as `placing` says, of `made`,
+/// and how many devices are longer than their class's least length.
+fn found_as(device: Device, made: &Made, placing: &Placing<'_>) -> (Vec<HotCarrierDevice>, i32) {
+    let flat = if placing.flat.is_empty() {
+        device.name.clone()
+    } else {
+        placing.flat.to_string()
+    };
+    let placed = Placed {
+        flat,
+        instances: placing.instances.iter().map(|i| i.to_string()).collect(),
+        device,
+        nets: Dict::new(),
+    };
+    findings(
+        placing.pdk,
+        &[placed],
+        made,
+        placing.states,
+        placing.aging_critical,
+    )
+}
+
+/// The findings of `device`, of the block's own module on gf180mcuD, of
+/// `made`, none stated.
+fn found(device: Device, made: &Made) -> (Vec<HotCarrierDevice>, i32) {
+    found_as(device, made, &Placing::default())
+}
+
+/// The one device of `found`, as Python's `(device,), _ = found` unpacks
+/// it.
+#[track_caller]
+fn one((found, _): (Vec<HotCarrierDevice>, i32)) -> HotCarrierDevice {
+    let count = found.len();
+    let [device]: [HotCarrierDevice; 1] = found
+        .try_into()
+        .unwrap_or_else(|_| panic!("one device, not {count}"));
+    device
+}
+
+/// 50 uA, over its floor of 0.36 uA, at 3 V, over half of 3.63 V: held at
+/// the activity's time, at its condition.
+#[test]
+fn a_least_length_device_above_both_figures_is_over() {
+    let (devices, longer) = found(nmos(), &readings("M1", &[5e-5, 0.0], &[3.0, 0.0]));
+    assert_eq!(longer, 0);
+    let device = one((devices, longer));
+    assert_eq!(device.device, "M1");
+    almost_equal(device.floor_ua, 100e-3 * 1000.0 / 280.0);
+    let drain = &*device.drain;
+    assert_eq!((drain.item.as_str(), drain.over), ("M1: V_DS", true));
+    almost_equal(drain.limit, 1.815);
+    almost_equal(drain.ratio, 3.0 / 1.815);
+    almost_equal(drain.current_ua, 50.0);
+    assert_eq!(
+        (drain.state.as_str(), drain.condition.as_str()),
+        ("cycling", "tt")
+    );
+}
+
+/// At 1.5 V, below the fraction; and at 3 V, but with 0.2 uA, below its
+/// floor, while its 50 uA run at 0.2 V, which is its worst.
+#[test]
+fn a_device_below_either_figure_isnt() {
+    for (current, vds, value) in [
+        ([5e-5, 0.0], [1.5, 0.0], 1.5),
+        ([2e-7, 5e-5], [3.0, 0.2], 0.2),
+    ] {
+        let device = one(found(nmos(), &readings("M1", &current, &vds)));
+        assert!(!device.drain.over, "{vds:?}");
+        almost_equal(device.drain.value, value);
+    }
+}
+
+/// A current against its V_DS is none: no finding, and neither way a
+/// point.
+#[test]
+fn a_current_against_its_v_ds_is_none() {
+    let device = one(found(nmos(), &readings("M1", &[-5e-5, 0.0], &[3.0, 0.0])));
+    assert_eq!((device.drain.value, device.drain.over), (0.0, false));
+    assert!(device.forward.is_empty() && device.reverse.is_empty());
+}
+
+/// Three multiples conduct at 1.07 uA: 1 uA at 3 V is below it, and above
+/// one multiple's 0.36 uA.
+#[test]
+fn a_multiples_floor_is_its_multiples() {
+    let device = one(found(
+        m1(Polarity::NMOS, 280, 3),
+        &readings("M1", &[1e-6, 0.0], &[3.0, 0.0]),
+    ));
+    almost_equal(device.floor_ua, 0.3 * 1000.0 / 280.0);
+    almost_equal(device.width_um, 3.0);
+    assert!(!device.drain.over);
+    let device = one(found(nmos(), &readings("M1", &[1e-6, 0.0], &[3.0, 0.0])));
+    assert!(device.drain.over);
+}
+
+/// A device longer than its class's least length isn't held, only
+/// counted.
+#[test]
+fn a_longer_device_isnt_held() {
+    let longer = found(
+        m1(Polarity::NMOS, 560, 1),
+        &readings("M1", &[5e-5, 0.0], &[3.0, 0.0]),
+    );
+    assert_eq!(longer, (Vec::new(), 1));
+}
+
+/// 50 uA into the drain and out of the source at 3 V, at a DC state of the
+/// electromigration check's pool, where no charge flows.
+#[test]
+fn a_dc_state_is_held_by_its_terminals_current() {
+    let mut made = Made::default();
+    made.currents.insert(
+        at("midway"),
+        dc_state(&[("M1", &[("d", 5e-5), ("s", -5e-5), ("g", 0.0), ("b", 0.0)])]),
+    );
+    made.voltages.insert(
+        at("midway"),
+        dc_state(&[("M1", &[("d", 3.0), ("s", 0.0), ("g", 1.0), ("b", 0.0)])]),
+    );
+    let device = one(found_as(
+        nmos(),
+        &made,
+        &Placing {
+            states: &["midway"],
+            ..Placing::default()
+        },
+    ));
+    assert!(device.drain.over);
+    assert_eq!(
+        (device.drain.state.as_str(), device.drain.time_s),
+        ("midway", 0.0)
+    );
+    almost_equal(device.drain.current_ua, 50.0);
+}
+
+/// A nested child's device, read by its name in the block's flat netlist,
+/// is named by the path of the instances that place it.
+#[test]
+fn a_nested_childs_device_is_named_by_its_path() {
+    let device = one(found_as(
+        nmos(),
+        &readings("XX1.XX3.M1", &[5e-5, 0.0], &[3.0, 0.0]),
+        &Placing {
+            flat: "XX1.XX3.M1",
+            instances: &["X1", "X3"],
+            ..Placing::default()
+        },
+    ));
+    assert_eq!(device.device, "X1/X3:M1");
+    assert_eq!(device.drain.item, "X1/X3:M1: V_DS");
+    assert!(device.drain.over);
+}
+
+/// 50 uA at 3 V from its drain to its source, and 40 uA at 2.5 V back, the
+/// weaker way's.
+#[test]
+fn an_nmos_that_conducts_each_way_at_a_high_v_ds_is_bidirectional() {
+    let device = one(found(
+        nmos(),
+        &readings("M1", &[5e-5, -4e-5, 0.0], &[3.0, -2.5, 0.0]),
+    ));
+    let finding = &*device.bidirectional;
+    assert_eq!(
+        (finding.item.as_str(), finding.over),
+        ("M1: bidirectional", true)
+    );
+    almost_equal(finding.value, 2.5);
+    almost_equal(finding.current_ua, 40.0);
+    almost_equal(finding.time_s, 1e-9);
+    assert!(device.drain.over);
+    almost_equal(device.drain.value, 3.0);
+}
+
+/// One way alone; and back at 0.05 V, as a node kicked past a rail
+/// reverses a channel's current, below the fraction.
+#[test]
+fn an_nmos_whose_current_runs_one_way_isnt() {
+    for (current, vds, value) in [
+        ([5e-5, 0.0], [3.0, 0.0], 0.0),
+        ([5e-5, -4e-5], [3.0, -0.05], 0.05),
+    ] {
+        let device = one(found(nmos(), &readings("M1", &current, &vds)));
+        let finding = &*device.bidirectional;
+        assert!(!finding.over, "{vds:?}");
+        almost_equal(finding.value, value);
+        assert!(device.drain.over);
+    }
+}
+
+/// A PMOS's channel from its source to its drain, as it conducts; and from
+/// its drain to its source, its drain above its source, in reverse: each
+/// at 3 V, a point of its way, and no bidirectional finding.
+#[test]
+fn a_pmos_is_held_either_way_and_has_no_bidirectional_finding() {
+    for (current, vds) in [([-5e-5, 0.0], [-3.0, 0.0]), ([5e-5, 0.0], [3.0, 0.0])] {
+        let device = one(found(
+            m1(Polarity::PMOS, 280, 1),
+            &readings("M1", &current, &vds),
+        ));
+        assert!(device.drain.over, "{vds:?}");
+        almost_equal(device.drain.value, 3.0);
+        assert!(!device.bidirectional.is_set());
+        let way = if vds[0] > 0.0 {
+            &device.forward
+        } else {
+            &device.reverse
+        };
+        assert_eq!(way.len(), 1);
+    }
+}
+
+/// Falling current, rising V_DS: 50 uA at 1 V, then 1 uA at 3 V; 20 uA at
+/// 0.5 V is below 50 uA's V_DS, so isn't a point.
+#[test]
+fn the_frontier_keeps_the_most_v_ds_at_each_current() {
+    let device = one(found(
+        nmos(),
+        &readings("M1", &[5e-5, 2e-5, 1e-6], &[1.0, 0.5, 3.0]),
+    ));
+    let points: Vec<(f64, f64)> = device
+        .forward
+        .iter()
+        .map(|p| (round_to(p.current_ua, 6), p.volts))
+        .collect();
+    assert_eq!(points, vec![(50.0, 1.0), (1.0, 3.0)]);
+}
+
+/// At 0.15 um, half of SKY130's 1.95 V for its 1.8 V devices.
+#[test]
+fn sky130a_holds_its_own_classes_figure() {
+    let device = one(found_as(
+        m1(Polarity::NMOS, 150, 1),
+        &readings("M1", &[5e-5, 0.0], &[1.5, 0.0]),
+        &Placing {
+            pdk: "sky130A",
+            ..Placing::default()
+        },
+    ));
+    almost_equal(device.drain.limit, 0.975);
+    assert!(device.drain.over);
+}
+
+/// 14.1.4.1 b: a device that a module states aging-critical, held as a's.
+/// 50 uA at 3 V, over half of 3.63 V: b's finding is a's.
+#[test]
+fn a_stated_least_length_device_above_the_figure_is_over() {
+    let device = one(found_as(
+        nmos(),
+        &readings("M1", &[5e-5, 0.0], &[3.0, 0.0]),
+        &Placing {
+            aging_critical: &["M1"],
+            ..Placing::default()
+        },
+    ));
+    let finding = &*device.aging_critical;
+    assert_eq!(
+        (finding.item.as_str(), finding.over),
+        ("M1: aging-critical", true)
+    );
+    almost_equal(finding.ratio, 3.0 / 1.815);
+    assert_eq!(finding.ratio, device.drain.ratio);
+    assert_eq!(finding.state, "cycling");
+}
+
+/// A stated NMOS, 1 um wide at 0.28 um, its floor 0.357 uA, that carries
+/// 10 uA at 0.1 V in its linear use and 0.1 uA at 3.3 V in another phase:
+/// at 3.3 V its current is below the estimated floor, so the screen leaves
+/// that time out, and b, as a, holds 0.1 V.
+#[test]
+fn a_high_v_ds_below_the_floor_isnt_bs() {
+    let device = one(found_as(
+        nmos(),
+        &readings("M1", &[1e-5, 1e-7], &[0.1, 3.3]),
+        &Placing {
+            aging_critical: &["M1"],
+            ..Placing::default()
+        },
+    ));
+    for finding in [&*device.drain, &*device.aging_critical] {
+        assert!(!finding.over, "{}", finding.item);
+        almost_equal(finding.value, 0.1);
+    }
+}
+
+/// At 3 V, above the figure, a current exactly at the device's floor
+/// conducts, so b falls short; a float below it doesn't, the control.
+#[test]
+fn a_stated_device_at_its_floor_counts() {
+    let floor_ua = 100.0 * 1e-3 * squares(mosfet_of(&nmos())).unwrap();
+    let mut exact = floor_ua * 1e-6;
+    while exact * 1e6 < floor_ua {
+        exact = exact.next_up();
+    }
+    while exact * 1e6 > floor_ua {
+        exact = exact.next_down();
+    }
+    assert_eq!(exact * 1e6, floor_ua);
+    // `nextafter(exact, 0.0)`, of a current above 0.
+    assert!(exact > 0.0);
+    let below = exact.next_down();
+    for (current, over) in [(exact, true), (below, false)] {
+        let device = one(found_as(
+            nmos(),
+            &readings("M1", &[current, 0.0], &[3.0, 0.0]),
+            &Placing {
+                aging_critical: &["M1"],
+                ..Placing::default()
+            },
+        ));
+        assert_eq!(device.floor_ua, floor_ua, "{current}");
+        assert_eq!(device.aging_critical.over, over, "{current}");
+    }
+}
+
+/// At 1.5 V, below the fraction.
+#[test]
+fn a_stated_device_below_the_figure_isnt() {
+    let device = one(found_as(
+        nmos(),
+        &readings("M1", &[5e-5, 0.0], &[1.5, 0.0]),
+        &Placing {
+            aging_critical: &["M1"],
+            ..Placing::default()
+        },
+    ));
+    assert!(!device.aging_critical.over);
+    almost_equal(device.aging_critical.value, 1.5);
+}
+
+/// A stated device longer than its class's least length passes: it isn't
+/// held, only counted.
+#[test]
+fn a_stated_longer_device_passes() {
+    let longer = found_as(
+        m1(Polarity::NMOS, 560, 1),
+        &readings("M1", &[5e-5, 0.0], &[3.0, 0.0]),
+        &Placing {
+            aging_critical: &["M1"],
+            ..Placing::default()
+        },
+    );
+    assert_eq!(longer, (Vec::new(), 1));
+}
+
+/// A device that the block doesn't state has no b finding, its a finding
+/// over all the same.
+#[test]
+fn an_unstated_device_has_no_such_finding() {
+    let device = one(found(nmos(), &readings("M1", &[5e-5, 0.0], &[3.0, 0.0])));
+    assert!(!device.aging_critical.is_set());
+    assert!(device.drain.over);
+}
+
+/// The statement is the block's; b's figure holds it whatever its
+/// polarity.
+#[test]
+fn a_stated_pmos_is_held_too() {
+    let device = one(found_as(
+        m1(Polarity::PMOS, 280, 1),
+        &readings("M1", &[-5e-5, 0.0], &[-3.0, 0.0]),
+        &Placing {
+            aging_critical: &["M1"],
+            ..Placing::default()
+        },
+    ));
+    assert!(device.aging_critical.over);
+    assert!(!device.bidirectional.is_set());
+}
+
+/// A child's statement held where it is placed: X1's M1, stated as
+/// `stated` names it, read by its name in the block's flat netlist, has b's
+/// finding of its item, over. Where `stated` finds each statement is
+/// `the_stated_devices_where_each_is_placed`'s.
+#[test]
+fn a_childs_statement_is_its_own_where_it_is_placed() {
+    let device = one(found_as(
+        nmos(),
+        &readings("XX1.M1", &[5e-5, 0.0], &[3.0, 0.0]),
+        &Placing {
+            flat: "XX1.M1",
+            instances: &["X1"],
+            aging_critical: &["X1:M1"],
+            ..Placing::default()
+        },
+    ));
+    assert_eq!(device.aging_critical.item, "X1:M1: aging-critical");
+    assert!(device.aging_critical.over);
+}
+
+/// The inverter of Ledare's electromigration tests on gf180mcuD, 1 um
+/// wide, as `operating_point.flat_devices` gives its devices: MP, a core
+/// PMOS 2 um wide, then MN, a core NMOS 1 um wide, each of one finger at
+/// the class's least length, 0.28 um (electromigration/testing.py's
+/// `inverter`).
+fn inverter() -> Vec<Placed> {
+    let placed = |name: &str, polarity: Polarity, cell: &str, width_nm: i64, rail: &str| Placed {
+        flat: name.to_string(),
+        instances: Vec::new(),
+        device: Device {
+            name: name.to_string(),
+            kind: Some(device::Kind::Mosfet(Box::new(Mosfet {
+                d: "y".to_string(),
+                g: "a".to_string(),
+                s: rail.to_string(),
+                b: rail.to_string(),
+                cell: cell.to_string(),
+                device_class: "core".to_string(),
+                polarity: EnumValue::from(polarity),
+                finger_width_nm: width_nm,
+                length_nm: 280,
+                fingers: 1,
+                multiplier: 1,
+                ..Default::default()
+            }))),
+            ..Default::default()
+        },
+        nets: Dict::new(),
+    };
+    vec![
+        placed("MP", Polarity::PMOS, "pfet_03v3", 2000, "vdd"),
+        placed("MN", Polarity::NMOS, "nfet_03v3", 1000, "vss"),
+    ]
+}
+
+/// The inverter's findings over a made-up transient's period, at 0, 1 and
+/// 2 ns, of its channels as signoff/channels.py reads them (`channels_of`)
+/// and gives them to the check (`channels_from`), of the transient that
+/// channels_test.py's `ChannelsTest` reads: MN and MP alike, each at 3 V of
+/// its polarity's sign at the second time, 0 V at the others, its source at
+/// 0 V, its static drain current `static_a` there, signed by its V_DS, by
+/// device in the order of their names. These very numbers, times, voltages
+/// and currents, are what its `_assert_as_handed` holds that reading to.
+fn inverter_findings(static_a: f64) -> Vec<HotCarrierDevice> {
+    let made = period_of(&[
+        ("MN", &[0.0, static_a, 0.0], &[0.0, 3.0, 0.0]),
+        ("MP", &[0.0, -static_a, 0.0], &[0.0, -3.0, 0.0]),
+    ]);
+    let (found, _) = findings("gf180mcuD", &inverter(), &made, &[], &[]);
+    found
+}
+
+/// An off device, of each polarity, 2 uA into its drain and out of its
+/// source, which the terminals' reading would take for its channel's,
+/// above its floor of 0.36 uA, at 3 V, above half of 3.63 V; its static
+/// drain current is none, which isn't held.
+#[test]
+fn an_off_device_whose_terminals_carry_its_capacitances_isnt_held() {
+    almost_equal(
+        through(&line(&[2e-6]), &line(&[-2e-6])).unwrap().values[0],
+        2e-6,
+    );
+    let found = inverter_findings(0.0);
+    assert_eq!(found.len(), 2);
+    for device in &found {
+        assert!(!device.drain.over, "{}", device.device);
+        assert_eq!(device.drain.value, 0.0, "{}", device.device);
+    }
+}
+
+/// A conducting device, of each polarity, 20 uA through its channel and
+/// 30 uA into its source's capacitance, so that 20 uA enters its drain and
+/// 10 uA its source, which the terminals' reading would take for none; its
+/// static drain current, 20 uA, signed by its V_DS, is held at 3 V.
+#[test]
+fn a_conducting_device_whose_source_charges_a_capacitance_is_held() {
+    assert_eq!(
+        through(&line(&[2e-5]), &line(&[1e-5])).unwrap().values[0],
+        0.0
+    );
+    let found = inverter_findings(2e-5);
+    assert_eq!(found.len(), 2);
+    for device in &found {
+        assert!(device.drain.over, "{}", device.device);
+        almost_equal(device.drain.value, 3.0);
+        almost_equal(device.drain.current_ua, 20.0);
+    }
 }
