@@ -7,8 +7,10 @@
 //! solves them.
 //! Each refusal is Python's, by its class and its words (`Raised`).
 
+pub mod calibration;
 pub mod cards;
 pub mod compare;
+pub mod groups;
 pub mod names;
 pub mod networks;
 pub mod parasitics;

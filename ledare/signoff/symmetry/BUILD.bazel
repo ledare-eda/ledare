@@ -106,9 +106,12 @@ buffa_rust_library(
 rust_library(
     name = "symmetry_rust",
     srcs = [
+        "calibration.rs",
         "cards.rs",
         "compare.rs",
         "compare_tests.rs",
+        "groups.rs",
+        "groups_tests.rs",
         "names.rs",
         "networks.rs",
         "networks_fixture.rs",
@@ -126,8 +129,21 @@ rust_library(
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout:python_format_rust",
         "//ledare/signoff:items_rust",
+        "//ledare/signoff:numpy_rust",
         "//ledare/signoff/sparse",
         "@crates//:buffa",
+    ],
+)
+
+# The messages whose encoding keys the crate's calibration, held to the
+# fields whose bytes its test checks (unit_keys_test.py).
+py_test(
+    name = "unit_keys_test",
+    size = "small",
+    srcs = ["unit_keys_test.py"],
+    deps = [
+        "//ledare/circuit:circuit_py_pb2",
+        "//tools/python:protobuf",
     ],
 )
 
@@ -157,7 +173,8 @@ py_library(
 
 # The symmetry check's gate (gate.py), a tool run by hand: `signoff_symmetry`
 # (gate.rs) held to mirror.py on every block's readings, with the check's
-# least margin. Its invocation is gate.py's docstring; it has no test.
+# least margins. Its invocation is gate.py's docstring; its test holds how
+# it compares the two's lines (gate_test.py).
 rust_binary(
     name = "gate_rust",
     srcs = ["gate.rs"],
@@ -170,15 +187,9 @@ rust_binary(
     ],
 )
 
-py_binary(
-    name = "gate",
+py_library(
+    name = "gate_library",
     srcs = ["gate.py"],
-    data = [
-        ":gate_rust",
-        "//ledare/pdk:gf180mcuD_descriptor_binpb",
-        "//ledare/pdk:sky130A_descriptor_binpb",
-    ],
-    tags = ["manual"],
     deps = [
         ":mirror",
         ":symmetry_readings",
@@ -188,6 +199,25 @@ py_binary(
         "//ledare/pdk",
         "@rules_python//python/runfiles",
     ],
+)
+
+py_binary(
+    name = "gate",
+    data = [
+        ":gate_rust",
+        "//ledare/pdk:gf180mcuD_descriptor_binpb",
+        "//ledare/pdk:sky130A_descriptor_binpb",
+    ],
+    main_module = "ledare.signoff.symmetry.gate",
+    tags = ["manual"],
+    deps = [":gate_library"],
+)
+
+py_test(
+    name = "gate_test",
+    size = "small",
+    srcs = ["gate_test.py"],
+    deps = [":gate_library"],
 )
 
 # The program of a block's symmetry readings action (read.py), which
