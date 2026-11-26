@@ -84,8 +84,8 @@ from ledare.layout.layout_test_pb2 import (
 from ledare.layout.routing import graph_texts
 from ledare.layout.rows import inputs, testing
 from ledare.layout.rows.declarations import RowsError
+from ledare.layout.rows.taps import taps as distance
 from ledare.layout.stick.cases import case_drawing, fixture_goldens
-from ledare.layout.taps import taps as distance
 from ledare.parameters_pb2 import NoParameters
 from ledare.parameters_pb2 import SingleCuts as ParametersSingleCuts
 from ledare.pdk import pdk as pdk_lib

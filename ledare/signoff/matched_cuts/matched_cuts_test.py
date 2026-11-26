@@ -23,7 +23,7 @@ from ledare.layout import fingers as fingers_lib
 from ledare.layout.cell import Cell, Shape
 from ledare.layout.geometry import Rect
 from ledare.layout.layout import Layout, LayoutError, no_matched_enclosures
-from ledare.layout.taps.tap_distance_testing import fixture_pdk
+from ledare.layout.rows.taps.tap_distance_testing import fixture_pdk
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib

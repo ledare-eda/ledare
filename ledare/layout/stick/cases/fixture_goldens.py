@@ -40,6 +40,7 @@ from ledare.layout.routing.graph import Graph
 from ledare.layout.routing.graph_messages import graph_of_message
 from ledare.layout.routing.renaming import Drawn
 from ledare.layout.rows.declarations_pb2 import Declarations
+from ledare.layout.rows.taps.tap_distance_testing import fixture_pdk
 from ledare.layout.statements_messages import statement_of_message
 from ledare.layout.statements_pb2 import Statements
 from ledare.layout.stick import diagram
@@ -57,7 +58,6 @@ from ledare.layout.stick.cases import (
 )
 from ledare.layout.stick.cases.cases_pb2 import CaseParameters
 from ledare.layout.stick.expansion import expansion_pb2
-from ledare.layout.taps.tap_distance_testing import fixture_pdk
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
 from ledare.schematic.schematic import Block, Generator

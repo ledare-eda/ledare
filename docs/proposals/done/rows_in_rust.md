@@ -115,7 +115,7 @@ Each piece moves to Rust once, and every Python caller calls it there:
 | The spacing | spacing.py | the lowering's proofs, orders and sides; abutment.py; `Layout` |
 | Geometry's algorithms over many rectangles | geometry.py's `encloses`, `union_area`, `covered`, `within`, `regions`, `Region`, `joined` | the devices' drawing, the tap distance and the rows; the lowering, connectivity, extraction, the fill, latchup.py and the checks |
 | The devices' drawing | primitives.py, mos.py, passives.py | the lowering's vias' pads (the crates `devices` and `graph_footprints`); `Layout`'s resistors, capacitors, capacitor units, diodes and substrate taps (`mos.tap_row`); techniques.py's and sign-off's fixtures' `mos.dimensions`; sign-off's `source_taps`, which draws rows and taps again (`mos.tap_row`, `mos.Row`, `mos.Group`) |
-| The tap distance | taps/taps.py | sign-off's tap distance, tap contacts, `source_taps` and its main; latchup.py's `near_taps`, in `finish` |
+| The tap distance | rows/taps/taps.py | sign-off's tap distance, tap contacts, `source_taps` and its main; latchup.py's `near_taps`, in `finish` |
 | The rows' gaps, reaches, steps and facing (`rows:placed`) | placed.py, facing.py | the lowering, which moves the rows in its solve (the crates `row_places` and `rows`) |
 | The declarations' checks and the rows' patterns | rows/declarations.py, and the constructors in rows/native.py | the declarations' API (`row`, `tap`, `ring`, `frame`, `resistors`, `capacitors`); the Stick crate, which parses patterns itself today (stick/resolve.rs) |
 | The placement's stages | rows/checking, mirroring, planning, building, stacking, rings, taps and native, and native_ports.py's `vertical_window`, a pin's landing window | `Layout.place_rows`, `place_frames` and their re-placing; `source_taps` (`building.build_mos`, `shifted`, `turned`, `planning.MosRow`, `rings.Columns`, `stacking.least_gap`); latchup.py, which reads the rows' declarations; fingers_test.py (`planning.plan`) |
@@ -312,7 +312,7 @@ Each step is an MR, or a few, and moves no layout.
 07. **The devices' drawing,** in `ledare/layout/devices/`: primitives.py, mos.py
     and passives.py move there, and the Rust crate `devices` stands beside them;
     every drawing that `Layout` and sign-off ask of them calls it.
-08. **The tap distance,** the crate `taps` beside taps/taps.py.
+08. **The tap distance,** the crate `taps` beside rows/taps/taps.py.
 09. **The declarations' checks and patterns, the rows' checks and the
     mirroring,** in the crate `rows`. The Stick crate reads patterns and checks
     declarations with it, and its own parsing goes.

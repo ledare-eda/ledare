@@ -21,7 +21,7 @@ import numpy as np
 from ledare.layout.cell import Shape
 from ledare.layout.devices import mos
 from ledare.layout.geometry import Rect
-from ledare.layout.taps import taps
+from ledare.layout.rows.taps import taps
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2

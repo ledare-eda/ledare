@@ -2,7 +2,7 @@
 //! once the rows are placed, that each transistor row is within the PDK's
 //! latch-up distance of its taps ([`check_distances`]), by the tap
 //! distance that the sign-off check holds a finished cell to, the crate
-//! `taps` (ledare/layout/taps/taps.py calls it), so that the rows draw
+//! `taps` (ledare/layout/rows/taps/taps.py calls it), so that the rows draw
 //! their taps by the rule that the check holds them to; how far apart the
 //! rows may move before a row isn't held ([`holds`]), and at each step of
 //! its limit ([`limits`]).

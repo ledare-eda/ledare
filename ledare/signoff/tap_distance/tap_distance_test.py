@@ -23,8 +23,8 @@ from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2
 from ledare.layout.cell import Cell
 from ledare.layout.geometry import Rect
-from ledare.layout.taps import taps
-from ledare.layout.taps.tap_distance_testing import at_tap_distance
+from ledare.layout.rows.taps import taps
+from ledare.layout.rows.taps.tap_distance_testing import at_tap_distance
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2
@@ -115,7 +115,7 @@ class FindingsTest(unittest.TestCase):
                 )
 
     def test_a_figure_is_the_module_s(self) -> None:
-        """Each finding is what layout/taps/taps.py measures of the
+        """Each finding is what layout/rows/taps/taps.py measures of the
         device's diffusion
         in the flat cell."""
         pdk = pdk_lib.load("sky130A")

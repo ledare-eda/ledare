@@ -41,8 +41,8 @@ from ledare.layout.routing.lowering.metric import ConstraintError, Room
 from ledare.layout.routing.lowering.request import Request, RoomRequest
 from ledare.layout.routing.lowering.results import Decision, Drawn
 from ledare.layout.routing.orders import SpatialOrder, left_to_right
+from ledare.layout.rows.taps.tap_distance_testing import fixture_pdk
 from ledare.layout.stick.cases import case_drawing
-from ledare.layout.taps.tap_distance_testing import fixture_pdk
 from ledare.pdk import pdk as pdks
 from ledare.schematic.intents import (
     minimal_match,

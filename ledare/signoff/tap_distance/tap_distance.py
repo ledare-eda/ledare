@@ -1,6 +1,6 @@
 """The tap distance's check of a finished cell: each transistor's diffusion
 held to what the PDK's rules allow it at its space to an n-well, as
-layout/taps/taps.py
+layout/rows/taps/taps.py
 measures it, in the sign-off report's findings (docs/proposals/done/
 signoff.md, "Latch-up: the tap distance by its context").
 
@@ -32,7 +32,7 @@ from ledare.circuit import circuit_pb2
 from ledare.layout import fingers as fingers_lib
 from ledare.layout.cell import Cell
 from ledare.layout.geometry import Rect
-from ledare.layout.taps import taps
+from ledare.layout.rows.taps import taps
 from ledare.layout.tech import Tech
 from ledare.signoff import _report, cell_tree, items, report_pb2
 from ledare.signoff.messages import serialized

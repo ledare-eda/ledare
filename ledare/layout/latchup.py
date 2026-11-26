@@ -104,5 +104,5 @@ def near_taps(shapes: Shapes, layer: str, figures: pdk_pb2.SecondRing) -> list[s
     figure's reach of it, PMOS in an n-well near NMOS (IO.1 b), NMOS outside
     n-wells near PMOS (IO.3 b), at its furthest point within its distance
     of its region's taps' contacts, as the tap distance measures
-    (layout/taps/taps.py), around n-wells."""
+    (layout/rows/taps/taps.py), around n-wells."""
     return _core.latchup_near_taps(shapes, layer, figures)

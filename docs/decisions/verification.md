@@ -5590,8 +5590,8 @@ places); a Guidelines line (no PDK asks for it).
 **The tap distance is the furthest point's: each point of a transistor's
 diffusion to the nearest contact of a tap of its region, Euclidean, around
 n-wells, held to the least that the PDK's rules allow at its space to an
-n-well.** ledare/layout/taps/taps.py measures it, the module that the rows call
-as they place taps (rows.md, "A row's taps hold it within its devices' tap
+n-well.** ledare/layout/rows/taps/taps.py measures it, the module that the rows
+call as they place taps (rows.md, "A row's taps hold it within its devices' tap
 distance ...") and the sign-off check holds a finished cell to, so that both
 hold one rule (proposals/done/signoff.md, "Latch-up: the tap distance by its
 context"):
@@ -5937,9 +5937,9 @@ sign-off checks' action ("The sign-off checks that read the cell or the circuit
 are one action a layout, ..."), reads the cell flat, as the tap distance does,
 so that every tap counts, its children's too:
 
-- a region and the contacts on its taps are layout/taps/taps.py's (`Drawing`,
-  `Distances.region`), so that the two checks of the taps read them one way; a
-  channel is a finger's (`fingers.Finger.channel`);
+- a region and the contacts on its taps are layout/rows/taps/taps.py's
+  (`Drawing`, `Distances.region`), so that the two checks of the taps read them
+  one way; a channel is a finger's (`fingers.Finger.channel`);
 - the current that a region's channels generate is collected by its own taps: a
   PMOS's in its n-well by the well's taps, an NMOS's in the substrate by the
   substrate's, so a region is held to its own;
@@ -6463,76 +6463,76 @@ the second as:
   finger, with the distance as its value, that source's least as its limit and
   their ratio, declined in its exceptions file (`guideline_decline`) with the
   block's reason. So the check holds what the rows can draw and the block chose,
-  as the tap distance shares the rows' module of taps (layout/taps/taps.py):
-  source_taps_test's NMOS and PMOS, their sources off their bodies, beside their
-  tap rows at the stacking's gap, turned up and down, a row of fingers of two
-  widths, a mirrored row of two gate nets, `MA MB | MB MA`, whose devices' rows
-  alone stand the tap 0.455 um nearer on gf180mcuD, and two frames' rows turned
-  opposite ways whose diffusion shares a band, a butted row, `MS / MH`, whose
-  butted tap is MH's source's nearest, and a placed block's tap row or butted
-  tap that is, pass on both PDKs, each source at exactly the least that the rows
-  stack it; and fall short with 2 um asked for between each row and its taps,
-  with a wire on the tap's net from a gate's head to the tap, as narrow as the
-  head or as wide as the tap is long, an unmatched device's gates' head 20 nm
-  further from its tap than the rows stack it with a wire on its gate's net
-  leaving the head towards the tap, a tap of four rows of contacts taller than
-  its row is long 20 nm further, a frame's row 20 nm further than its own row
-  stacks beside the other frame's, and, through the sign-off action, a finger 2
-  um wide 5 nm further than the rows stack it with poly to diffusion at the
-  PDK's least as its block states, and the placed block's tap row or butted tap
-  20 nm further; and a row whose contact the cell lost, whose recorded plan is
-  turned over, or whose head's pad or strap the cell drew 10 nm short, a tap row
-  whose rail the cell records 2 um taller than it drew it, a drain whose
-  diffusion the block draws on 300 nm towards the tap, joined along an edge, a
-  butted tap drawn 20 nm off its row, and rows without their records, are the
-  check's error, naming the row or the tap. sky130A answers it unchecked:
-  SkyWater's latch-up rules beyond the tap distance are under NDA. *Rejected:*
-  each device's row alone where the cell records the row's plan (a mirrored
-  row's heads, or neighbours' on other gate nets, reach further: the folded
-  cascode's cascodes were held to 1.03 um where the rows stack 1.385 um); the
-  rows' figures, the descriptor's, whatever the block states (a block that keeps
-  poly to diffusion at the PDK's least stacks a heads' side 10 nm nearer on
-  gf180mcuD, which a source 5 nm further then hid in); a tap's way along by its
-  longer side (a tap row of four rows of contacts over one finger is taller than
-  long, and drawn the other way its array of contacts asked 0.235 um more); the
-  rows by the bands that their fingers' channels share, before the rows that the
-  cell records (two frames' rows that share a band were held to each other's
-  plans, and neither to its own, the miller OTA's pair to 1.315 um where its row
-  stacks 0.635 um); a row that the cell records no plan of held to its devices'
-  rows (an estimate, short of the row's own where its heads reach further, and
-  past it where separate rows share a band, so another row's limit); a source's
-  place within its row by the diffusion that the cell draws joined to it (a
-  drain that a block's `Layout.add` drew on towards the tap gave the source as
-  much more allowance); the row's diffusion held exactly within its bound alone
-  (diffusion drawn against the row, joined along an edge, escaped it); a butted
-  tap as a tap that the rows didn't draw (a butted row's source nearest its own
-  butted tap was an error that no decline lifts, though the rows drew it); a row
-  or a tap drawn again unchecked, or checked on its diffusion and contacts alone
-  (an unchecked reconstruction can silently supply another geometry's limit: a
-  rail recorded taller than drawn, or a pad larger, raised it past a gap
-  unseen); the PDK's least space between diffusion and a tap of the other
-  implant (every row's gate poly, heads and straps stand between a source and a
-  tap row beside it, so every source would fall short); the least over both
-  sides of the row (a tap on its heads' side would fall short where only turning
-  the row, a choice of its routing, puts one nearer); the furthest point of the
-  source, as the tap distance measures (LU.3's and LU.4's bound, which
-  `tap_distance` holds; item 3 asks for the least distance between two active
-  regions); every source, on its body or off it (LU.8's butted taps hold the
-  former); a figure of Ledare's for the distance (the guideline states none, and
-  Ledare chooses no figure that a PDK doesn't publish); the rows' own record of
-  the gap that they stacked (a tap row beyond another row, or a row that
-  `Layout.add` or a child's taps stand beside, would go unheld); the drawn
-  shapes of the row and the tap, each conductor over their contacts whole
-  (routing that runs on from a strap or a pad, or joins the row to its tap,
-  would grow the least by as far as it runs and pass any gap, and did: the
-  current DAC's bit-b switches read 1.905 um where they read 0.975 um), or with
-  the routing clipped out by windows of what the rows draw (each window left a
-  shape in: a feed as wide as the tap is long entered its rail whole, 3.645 um
-  where the rows stack 1.255 um on gf180mcuD, and a wire leaving an unmatched
-  head filled the matched pad's enclosure that the window allowed every device,
-  1.255 um for 1.14 um); the row's diffusion edge as every finger's (a narrower
-  finger's source stands further from it by the widths' difference, which no tap
-  row beside the row could close).
+  as the tap distance shares the rows' module of taps
+  (layout/rows/taps/taps.py): source_taps_test's NMOS and PMOS, their sources
+  off their bodies, beside their tap rows at the stacking's gap, turned up and
+  down, a row of fingers of two widths, a mirrored row of two gate nets,
+  `MA MB | MB MA`, whose devices' rows alone stand the tap 0.455 um nearer on
+  gf180mcuD, and two frames' rows turned opposite ways whose diffusion shares a
+  band, a butted row, `MS / MH`, whose butted tap is MH's source's nearest, and
+  a placed block's tap row or butted tap that is, pass on both PDKs, each source
+  at exactly the least that the rows stack it; and fall short with 2 um asked
+  for between each row and its taps, with a wire on the tap's net from a gate's
+  head to the tap, as narrow as the head or as wide as the tap is long, an
+  unmatched device's gates' head 20 nm further from its tap than the rows stack
+  it with a wire on its gate's net leaving the head towards the tap, a tap of
+  four rows of contacts taller than its row is long 20 nm further, a frame's row
+  20 nm further than its own row stacks beside the other frame's, and, through
+  the sign-off action, a finger 2 um wide 5 nm further than the rows stack it
+  with poly to diffusion at the PDK's least as its block states, and the placed
+  block's tap row or butted tap 20 nm further; and a row whose contact the cell
+  lost, whose recorded plan is turned over, or whose head's pad or strap the
+  cell drew 10 nm short, a tap row whose rail the cell records 2 um taller than
+  it drew it, a drain whose diffusion the block draws on 300 nm towards the tap,
+  joined along an edge, a butted tap drawn 20 nm off its row, and rows without
+  their records, are the check's error, naming the row or the tap. sky130A
+  answers it unchecked: SkyWater's latch-up rules beyond the tap distance are
+  under NDA. *Rejected:* each device's row alone where the cell records the
+  row's plan (a mirrored row's heads, or neighbours' on other gate nets, reach
+  further: the folded cascode's cascodes were held to 1.03 um where the rows
+  stack 1.385 um); the rows' figures, the descriptor's, whatever the block
+  states (a block that keeps poly to diffusion at the PDK's least stacks a
+  heads' side 10 nm nearer on gf180mcuD, which a source 5 nm further then hid
+  in); a tap's way along by its longer side (a tap row of four rows of contacts
+  over one finger is taller than long, and drawn the other way its array of
+  contacts asked 0.235 um more); the rows by the bands that their fingers'
+  channels share, before the rows that the cell records (two frames' rows that
+  share a band were held to each other's plans, and neither to its own, the
+  miller OTA's pair to 1.315 um where its row stacks 0.635 um); a row that the
+  cell records no plan of held to its devices' rows (an estimate, short of the
+  row's own where its heads reach further, and past it where separate rows share
+  a band, so another row's limit); a source's place within its row by the
+  diffusion that the cell draws joined to it (a drain that a block's
+  `Layout.add` drew on towards the tap gave the source as much more allowance);
+  the row's diffusion held exactly within its bound alone (diffusion drawn
+  against the row, joined along an edge, escaped it); a butted tap as a tap that
+  the rows didn't draw (a butted row's source nearest its own butted tap was an
+  error that no decline lifts, though the rows drew it); a row or a tap drawn
+  again unchecked, or checked on its diffusion and contacts alone (an unchecked
+  reconstruction can silently supply another geometry's limit: a rail recorded
+  taller than drawn, or a pad larger, raised it past a gap unseen); the PDK's
+  least space between diffusion and a tap of the other implant (every row's gate
+  poly, heads and straps stand between a source and a tap row beside it, so
+  every source would fall short); the least over both sides of the row (a tap on
+  its heads' side would fall short where only turning the row, a choice of its
+  routing, puts one nearer); the furthest point of the source, as the tap
+  distance measures (LU.3's and LU.4's bound, which `tap_distance` holds; item 3
+  asks for the least distance between two active regions); every source, on its
+  body or off it (LU.8's butted taps hold the former); a figure of Ledare's for
+  the distance (the guideline states none, and Ledare chooses no figure that a
+  PDK doesn't publish); the rows' own record of the gap that they stacked (a tap
+  row beyond another row, or a row that `Layout.add` or a child's taps stand
+  beside, would go unheld); the drawn shapes of the row and the tap, each
+  conductor over their contacts whole (routing that runs on from a strap or a
+  pad, or joins the row to its tap, would grow the least by as far as it runs
+  and pass any gap, and did: the current DAC's bit-b switches read 1.905 um
+  where they read 0.975 um), or with the routing clipped out by windows of what
+  the rows draw (each window left a shape in: a feed as wide as the tap is long
+  entered its rail whole, 3.645 um where the rows stack 1.255 um on gf180mcuD,
+  and a wire leaving an unmatched head filled the matched pad's enclosure that
+  the window allowed every device, 1.255 um for 1.14 um); the row's diffusion
+  edge as every finger's (a narrower finger's source stands further from it by
+  the widths' difference, which no tap row beside the row could close).
 
 ## The guard rings
 
@@ -6714,14 +6714,14 @@ n-well is a PMOS's, outside one an NMOS's.
   distance to NCOMP outside Nwell", which one reading serves: the furthest point
   of each run of diffusion within the near figure's reach of a marked run, a
   rectangle's distance, from the contacts of its region's taps, around n-wells
-  (layout/taps/taps.py, "The latch-up tap distance"). So a PMOS row within 15 um
-  of a marked NMOS holds every point within 2 um of an n-well tap's contacts,
-  and a row of wide fingers needs a tap on both sides, which `finish`'s message
-  says: latchup_test's PMOS of a finger 2 um wide beside its second ring, whose
-  top tap was its only one, stood 3.36 um from it, and passed with a tap row
-  above it too. The buck stage is the first block to meet it: its MP stands
-  above the marked MN beyond the 15 um, MN's drains' track between them
-  (blocks.md, "Buck stage"). latchup_test holds the rows' second ring at
+  (layout/rows/taps/taps.py, "The latch-up tap distance"). So a PMOS row within
+  15 um of a marked NMOS holds every point within 2 um of an n-well tap's
+  contacts, and a row of wide fingers needs a tap on both sides, which
+  `finish`'s message says: latchup_test's PMOS of a finger 2 um wide beside its
+  second ring, whose top tap was its only one, stood 3.36 um from it, and passed
+  with a tap row above it too. The buck stage is the first block to meet it: its
+  MP stands above the marked MN beyond the 15 um, MN's drains' track between
+  them (blocks.md, "Buck stage"). latchup_test holds the rows' second ring at
   gf180mcuD's figures, and each figure that it falls short of, a ring in no
   second ring, a device split across two rings of which one stands in a second
   ring, the PMOS beside it, and, through `finish`, a marked child beside an

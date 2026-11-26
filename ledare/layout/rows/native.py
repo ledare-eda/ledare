@@ -95,7 +95,7 @@ from ledare.layout.rows.placed import aligned as _aligned
 from ledare.layout.rows.placed import at_least as at_least
 from ledare.layout.rows.placed import auto as auto
 from ledare.layout.rows.placed import free as _free
-from ledare.layout.taps.taps import Furthest
+from ledare.layout.rows.taps.taps import Furthest
 from ledare.layout.tech import Tech, TechError
 
 

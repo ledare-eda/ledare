@@ -26,7 +26,7 @@ from ledare.layout.rows.declarations import (
     row,
     tap,
 )
-from ledare.layout.taps import taps as distance
+from ledare.layout.rows.taps import taps as distance
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2

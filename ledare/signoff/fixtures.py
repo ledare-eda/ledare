@@ -52,7 +52,7 @@ from ledare.layout.cell import Cell, OpenLayersStatement, Shape
 from ledare.layout.devices import mos, passives, primitives
 from ledare.layout.geometry import Rect, Transform
 from ledare.layout.layout import Layout, NativeRows
-from ledare.layout.taps.tap_distance_testing import fixture_pdk
+from ledare.layout.rows.taps.tap_distance_testing import fixture_pdk
 from ledare.layout.tech import Tech
 from ledare.pdk import high_voltage_well_rule_pb2, model_bins, pdk_pb2, signoff_pb2
 from ledare.pdk.pdk import Pdk

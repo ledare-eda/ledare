@@ -24,8 +24,8 @@ from ledare.layout.cell import Cell, Instance, Shape
 from ledare.layout.geometry import Rect
 from ledare.layout.layout import Layout
 from ledare.layout.rows.placed import MatchedGroup, MatchedMember
+from ledare.layout.rows.taps.tap_distance_testing import fixture_pdk
 from ledare.layout.stick.cases import case_drawing, fixture_goldens
-from ledare.layout.taps.tap_distance_testing import fixture_pdk
 from ledare.pdk import pdk as pdk_lib
 from ledare.schematic.intents import minimal_match, precise_match
 from ledare.schematic.schematic import Block, Netlist, ground, inout

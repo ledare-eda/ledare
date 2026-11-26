@@ -964,10 +964,10 @@ contacts of the nearest tap rows that reach it, around wells, within what the
 PDK's rules allow at its space to an n-well.** The latch-up distance is a hazard
 of the descriptor's catalogue (`Pdk.signoff.tap_distance`; pdks_and_tools.md, "A
 PDK's tap distance is per device class, ..."), and the rows call
-ledare/layout/taps/taps.py (verification.md, "The tap distance is the furthest
-point's, ..."), which the sign-off test holds the finished cell to, on the rows
-as placed: the wells that `stacking` draws, the tap rows' contacts and the NMOS
-rows' diffusion, n-type outside wells (rows/taps.rs's `drawing`). Its
+ledare/layout/rows/taps/taps.py (verification.md, "The tap distance is the
+furthest point's, ..."), which the sign-off test holds the finished cell to, on
+the rows as placed: the wells that `stacking` draws, the tap rows' contacts and
+the NMOS rows' diffusion, n-type outside wells (rows/taps.rs's `drawing`). Its
 `check_distances` measures a transistor row from the nearest tap row that
 reaches it below it and above it (`reaching`), alone, and for feasibility from
 both together where neither holds it alone. Separately, a `Held`'s `actual`
@@ -1065,9 +1065,9 @@ a widened gap and back, as one beside the row whose arm the path climbs over
 does, would lengthen it by up to twice that gap's widening, a gap that needn't
 be between the row and the tap row at all; the rows draw none
 (rows/taps_tests.rs widens random gaps of rows in wells and outside them, and
-layout/taps/taps_test.py draws such a well). If the premise ever failed, the
-rows placed again, which `check_distances` measures again, or the sign-off test,
-which measures the finished cell, would find the row beyond its distance.
+layout/rows/taps/taps_test.py draws such a well). If the premise ever failed,
+the rows placed again, which `check_distances` measures again, or the sign-off
+test, which measures the finished cell, would find the row beyond its distance.
 *Rejected:* the measures of the rows as placed, with their statements (a
 statement changes what the discovery reads, and pinning a gap at its solved
 value the tap row that holds a row: room_test's upper row, which the lower tap
@@ -1122,8 +1122,8 @@ diffusion), `building` (each row's shapes in its own coordinates, a mirrored
 row's halves `axis_clearance` from the axis where their diffusion doesn't meet),
 `stacking` (the rows' y, implants and wells), `rings`, `taps` (the tap rows that
 reach a row, and the latch-up distance once the rows are placed, by shared tap
-geometry, ledare/layout/taps/taps.py), `instances` (a row of cells: the cells
-that the children's own layouts drew, which the request carries, mirrored,
+geometry, ledare/layout/rows/taps/taps.py), `instances` (a row of cells: the
+cells that the children's own layouts drew, which the request carries, mirrored,
 turned and side by side; routing.md, "A row of cells places the schematic's
 instances ..."), `seams` (the spaces across a seam between two cells;
 routing.md, "At a seam between two cells, ...") and `native` (the assembly: the
@@ -1175,7 +1175,7 @@ The crates, each a `rust_library` with its tests beside it:
   reaches and steps (placed.py), the frames' facing (facing.py) and a pin's
   landing window (native_ports.py's `vertical_window`);
 - `devices` (devices/): primitives, `mos` and `passives`;
-- `taps` (taps/): the tap distance;
+- `taps` (rows/taps/): the tap distance;
 - `tech`, `spacing`, `geometry` and `joined` (the layout package's): the rules
   from the PDK's descriptor, the spacing, geometry's algorithms over many
   rectangles, and relaxed_rules.py's joined pieces; and `figures` (ledare/pdk),
@@ -1329,18 +1329,18 @@ length, where the float's square root rounds to a length that it is short of
 from 2^26 nm (67 mm, spacing_test.py); a ceiling square root is `math.isqrt` and
 a correction; a ratio that a search ranks is a whole number over a denominator
 that the search shares (rows/planning.rs's `scale`), not a `Fraction`. The tap
-distance (taps/taps.py, computed by taps.rs) sums lengths that are no whole nm:
-a length is the square root of the sum of the squares, as is `Rect.distance`; no
-array of floats is summed in an order that a library chooses, as NumPy's was; a
-selection orders its ties by index, as Dijkstra's queue does; and the whole nm
-that the rows take of a distance is its floor. The rows' words are Python's too:
-the crate writes a str as Python's repr does, splits a row's string at
-`str.split`'s whitespace and reads a frame's name by `\w` as Python's regular
-expressions do, by tables of the hermetic interpreter's Unicode that
-placement_extension_test holds to it over every character; and where Python's
-placement iterated a set of ints, a row's widths, whose order says the first too
-narrow for its contacts, the crate takes the order of CPython's set
-(`text::set_order`, its hashes, probes and growth), which
+distance (rows/taps/taps.py, computed by taps.rs) sums lengths that are no whole
+nm: a length is the square root of the sum of the squares, as is
+`Rect.distance`; no array of floats is summed in an order that a library
+chooses, as NumPy's was; a selection orders its ties by index, as Dijkstra's
+queue does; and the whole nm that the rows take of a distance is its floor. The
+rows' words are Python's too: the crate writes a str as Python's repr does,
+splits a row's string at `str.split`'s whitespace and reads a frame's name by
+`\w` as Python's regular expressions do, by tables of the hermetic interpreter's
+Unicode that placement_extension_test holds to it over every character; and
+where Python's placement iterated a set of ints, a row's widths, whose order
+says the first too narrow for its contacts, the crate takes the order of
+CPython's set (`text::set_order`, its hashes, probes and growth), which
 placement_extension_test holds to the interpreter's sets. *Rejected:*
 `math.hypot` and `np.hypot` (libm's and Python's own algorithms, which round
 otherwise); `** 0.5` (libm's pow, which needn't round correctly); `Fraction` (no
@@ -1525,25 +1525,25 @@ don't hold within it ("A row's taps hold it within its devices' tap distance
 and checks, the lowering, the pictures' crossings, widths and statements,
 hierarchy and matching, and a tap row that 6 um asked of one would change what
 it tests, for a hazard that isn't its subject. So a fixture that 6 um refuses
-takes its PDK from `fixture_pdk` (ledare/layout/taps/tap_distance_testing.py, a
-test-only library that only Ledare's packages see), case by case, or by family
-where a seed draws the cases (the random pictures), which gives sky130A at 15 um
-from a tap, as Magic's drc(full) codes LU.2 and LU.3 for every diffusion, its
-reading of SkyWater's "15um between taps" where a chip marks areaid.ld: the rule
-rests on Magic's DRC passing what such a fixture draws, which the check tests
-among them run. A fixture that 6 um draws keeps the descriptor, so that it draws
-what sky130A draws; !300 lists the fixtures that 6 um refused. A fixture whose
-subject is the tap distance, the reaches of rows/taps_tests.rs,
-rows/native_test.py's `TapDistanceTest` and the conformance suite's, is held to
-6 um. A layout generator caches a copy's cells apart from the descriptor's
-(layout_library.md, "A layout generator caches a cell by its parameters and the
-`Pdk` object that drew it, ..."), so a test may draw at both. *Rejected:* tap
-rows or narrower devices in every fixture that 6 um refuses (each would be
-another fixture, whose figures its tests pin, for a hazard that isn't their
-subject, and the random pictures would need a tap row beside every row); every
-fixture that 6 um refuses at 15 um, the reaches' too (the reach would be tested
-only at a figure that no block draws at, where it was at 6 um that the
-low-offset OTA needed its tap rows to move further apart than 5a let them, "As a
-lowering spreads the rows, ..."); every fixture of Ledare's at 15 um, those that
-6 um draws too (41 test files, which would stop drawing what sky130A draws where
-they can).
+takes its PDK from `fixture_pdk`
+(ledare/layout/rows/taps/tap_distance_testing.py, a test-only library that only
+Ledare's packages see), case by case, or by family where a seed draws the cases
+(the random pictures), which gives sky130A at 15 um from a tap, as Magic's
+drc(full) codes LU.2 and LU.3 for every diffusion, its reading of SkyWater's
+"15um between taps" where a chip marks areaid.ld: the rule rests on Magic's DRC
+passing what such a fixture draws, which the check tests among them run. A
+fixture that 6 um draws keeps the descriptor, so that it draws what sky130A
+draws; !300 lists the fixtures that 6 um refused. A fixture whose subject is the
+tap distance, the reaches of rows/taps_tests.rs, rows/native_test.py's
+`TapDistanceTest` and the conformance suite's, is held to 6 um. A layout
+generator caches a copy's cells apart from the descriptor's (layout_library.md,
+"A layout generator caches a cell by its parameters and the `Pdk` object that
+drew it, ..."), so a test may draw at both. *Rejected:* tap rows or narrower
+devices in every fixture that 6 um refuses (each would be another fixture, whose
+figures its tests pin, for a hazard that isn't their subject, and the random
+pictures would need a tap row beside every row); every fixture that 6 um refuses
+at 15 um, the reaches' too (the reach would be tested only at a figure that no
+block draws at, where it was at 6 um that the low-offset OTA needed its tap rows
+to move further apart than 5a let them, "As a lowering spreads the rows, ...");
+every fixture of Ledare's at 15 um, those that 6 um draws too (41 test files,
+which would stop drawing what sky130A draws where they can).

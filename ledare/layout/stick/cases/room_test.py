@@ -54,6 +54,7 @@ from ledare.layout.routing.lowering.results import Limits
 from ledare.layout.routing.orders import SpatialOrder
 from ledare.layout.rows.declarations_pb2 import Declarations
 from ledare.layout.rows.native import NativeRow
+from ledare.layout.rows.taps import taps as tap_distance
 from ledare.layout.statements_messages import message_of
 from ledare.layout.stick import diagram, stick_layout
 from ledare.layout.stick.cases import fixture_goldens
@@ -68,7 +69,6 @@ from ledare.layout.stick.cases.case_drawing import (
 )
 from ledare.layout.stick.cases.cases_pb2 import CaseParameters
 from ledare.layout.stick.expansion import expansion_pb2
-from ledare.layout.taps import taps as tap_distance
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdks
 from ledare.schematic.schematic import Netlist, generator, ground, inout

@@ -41,7 +41,7 @@ fn overlapped(rects: &[Rect], over: &[Rect]) -> Vec<bool> {
 }
 
 /// The taps of `taps`, by their places, as the tap distance reads them
-/// (layout/taps/taps.py): under `pplus` and in no `nwell`, or under
+/// (layout/rows/taps/taps.py): under `pplus` and in no `nwell`, or under
 /// `nplus` and in an `nwell` (source_taps.py's `_taps`).
 pub fn taps_of(taps: &[Rect], pplus: &[Rect], nplus: &[Rect], nwell: &[Rect]) -> Vec<usize> {
     let (p, n, well) = (
