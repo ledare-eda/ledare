@@ -428,15 +428,6 @@ rust_test(
     ],
 )
 
-# The sweep's old label, which `meeting` had here before it moved to model/
-# (!1211): an alias, there only so that an MR in flight that names the old
-# label still builds, with the visibility the crate had here. Remove it once
-# nothing names it.
-alias(
-    name = "meeting_rust",
-    actual = "//ledare/layout/model:meeting_rust",
-)
-
 # The checks of the techniques that a cell's rows state, of techniques.py,
 # which `Layout.finish` runs on every cell with rows: the rows' dummies,
 # butted taps and marks, found by their bands of diffusion and taps; and
