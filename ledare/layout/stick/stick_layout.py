@@ -105,6 +105,7 @@ from ledare.layout import cell_pb2, generate
 from ledare.layout.child_cells import ChildCell, ChildCells
 from ledare.layout.errors import LayoutError
 from ledare.layout.layout import Layout
+from ledare.layout.model import part_pb2
 from ledare.layout.procedural import script_layout
 from ledare.layout.routing.lowering import messages as lowering_messages
 from ledare.layout.routing.lowering.metric import ConstraintError
@@ -114,7 +115,6 @@ from ledare.layout.rows.native import NativeRows
 from ledare.layout.statements_pb2 import Statements
 from ledare.layout.stick import diagram, diagram_choices
 from ledare.layout.stick.expansion import expansion_pb2
-from ledare.layout.stick.frontend import part_pb2
 from ledare.pdk import pdk_pb2
 from ledare.pdk.pdk import Pdk
 from ledare.schematic.schematic import Block

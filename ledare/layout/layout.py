@@ -129,6 +129,7 @@ from ledare.layout.errors import LayoutError
 from ledare.layout.fill import fill_exclusion
 from ledare.layout.geometry import Rect, Transform
 from ledare.layout.geometry import covered as rects_cover
+from ledare.layout.model import part_pb2
 from ledare.layout.rows import declarations_pb2 as rows_declarations_pb2
 from ledare.layout.rows import from_message as rows_from_message
 from ledare.layout.rows import inputs as rows_inputs
@@ -176,7 +177,6 @@ from ledare.layout.statements import by_path
 from ledare.layout.statements import generated_problem as _generated_problem
 from ledare.layout.statements import mosfets as _mosfets
 from ledare.layout.statements import single_nets as _single_nets
-from ledare.layout.stick.frontend import part_pb2
 from ledare.layout.tech import Tech, TechError
 from ledare.layout.techniques import (
     Alike,

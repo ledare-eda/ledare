@@ -63,6 +63,7 @@ from ledare.layout.cell import Cell
 from ledare.layout.child_cells import ChildCells
 from ledare.layout.errors import LayoutError
 from ledare.layout.layout import Layout, NativeRows
+from ledare.layout.model import part_pb2
 from ledare.layout.routing.lowered import DrawnGraph
 from ledare.layout.rows import placement_pb2
 from ledare.layout.rows.declarations_pb2 import Declarations
@@ -71,7 +72,6 @@ from ledare.layout.statements_messages import statement_of_message
 from ledare.layout.statements_pb2 import Statements
 from ledare.layout.stick import diagram
 from ledare.layout.stick.expansion import expansion_pb2
-from ledare.layout.stick.frontend import part_pb2
 from ledare.pdk import pdk_pb2
 from ledare.pdk.pdk import Pdk
 from ledare.schematic.schematic import Block, Generator

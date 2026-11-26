@@ -25,10 +25,10 @@ from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2
 from ledare.layout.draw import draw_compare
 from ledare.layout.draw.draw_compare import Outcome, held
+from ledare.layout.model import part_pb2
 from ledare.layout.rows.declarations_pb2 import Declarations
 from ledare.layout.statements_pb2 import Statements
 from ledare.layout.stick import stick_layout
-from ledare.layout.stick.frontend import part_pb2
 
 
 def _runfile(variable: str) -> str:

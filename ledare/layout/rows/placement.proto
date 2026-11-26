@@ -12,7 +12,7 @@ import "ledare/circuit/circuit.proto";
 import "ledare/layout/cell.proto";
 import "ledare/layout/rows/declarations.proto";
 import "ledare/layout/rows/placed.proto";
-import "ledare/layout/stick/frontend/part.proto";
+import "ledare/layout/model/part.proto";
 import "ledare/pdk/pdk.proto";
 
 message PlaceRequest {

@@ -96,6 +96,7 @@ from ledare.layout.layout import (
     parameters_pins_field,
     parameters_single_cuts,
 )
+from ledare.layout.model import part_pb2
 from ledare.layout.routing.graph_messages import graph_of_message
 from ledare.layout.routing.lowered import DrawnGraph, apply_lowering, objects_of
 from ledare.layout.routing.lowering.failures import OpenChoices, OpenPair
@@ -118,7 +119,6 @@ from ledare.layout.statements_messages import statement_of_message
 from ledare.layout.statements_pb2 import Statements
 from ledare.layout.stick import choices_pb2, diagram_choices
 from ledare.layout.stick.expansion import expansion_pb2
-from ledare.layout.stick.frontend import part_pb2
 from ledare.pdk.pdk import Pdk
 from ledare.schematic.schematic import Block, Generator
 from ledare.schematic_circuit import images

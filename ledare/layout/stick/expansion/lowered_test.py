@@ -338,6 +338,7 @@ from ledare.layout.child_cells import ChildCell, ChildCells
 from ledare.layout.fill import fill_exclusion
 from ledare.layout.geometry import Rect, Transform
 from ledare.layout.layout import Layout, NativeRows, _gaps_alike
+from ledare.layout.model import part_pb2
 from ledare.layout.routing.graph import Graph, Pin, Via
 from ledare.layout.routing.graph_messages import graph_of_message
 from ledare.layout.routing.lowered import DrawnGraph, apply_lowering, objects_of, room
@@ -361,7 +362,6 @@ from ledare.layout.statements import (
 from ledare.layout.statements_messages import statement_of_message
 from ledare.layout.stick import diagram
 from ledare.layout.stick.expansion import expansion_pb2
-from ledare.layout.stick.frontend import part_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.schematic.intents import Mirrored, Symmetric
 from ledare.schematic.schematic import (
