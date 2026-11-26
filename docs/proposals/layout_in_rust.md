@@ -377,16 +377,23 @@ Moving part.proto to `subcells/` removes the cycle between `rows` and Stick's
 front end, and moving the drivers to `draw/` the one between `stick` and
 `procedural`.
 
-**The lowering's directories**, a first cut from its crates' dependency graph,
-to settle when its move is taken:
+**The lowering's directories**, settled when their moves were taken (step 9),
+each a package under the lowering's, in this order (routing/lowering's
+directories.bzl):
 
 | Directory | Crates |
 | -- | -- |
+| `testing/` | the tests' helpers, request_testing.rs and graph_testing.rs, compiled into the tests that name them; py_random |
 | `values/` | exact, shapes, routing_ir, work, conflicts, certificates, results, request, lowered_rows, placing, failures, messages |
-| `solve/` | cpsat, metric, differences, constraints, traces |
-| `rules/` | spacings, widths, raster, cut_room, cuts, via_choices, array_rule |
-| `passes/` | graph_order, graph_rows, graph_footprints, open_orders, keep_off, least_gaps, row_places, sides, via_rows, proofs, reading |
-| `program/` | realization, assembly, passes, the binaries |
+| `solve/` | cpsat (its C++ too), metric, differences, constraints, traces; the replay and metric_expectations_update tools |
+| `rules/` | spacings, raster, cut_room, cuts, via_choices |
+| `passes/` | graph_order, graph_rows, graph_footprints, open_orders, keep_off, least_gaps, row_places, sides, via_rows, proofs, reading, widths, array_rule |
+| `program/` | realization, assembly, passes, and the binaries `lower` and `array_conformance` |
+
+`widths` and `array_rule`, which the first cut put in `rules/`, read
+`graph_rows`, and `array_rule` `proofs` too, so they are passes. The lowering's
+own package keeps its formats (its protos), its Python and its Python tests,
+above every directory: a directory depends on it for its protos alone.
 
 ### What the moves cost
 

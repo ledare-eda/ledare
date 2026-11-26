@@ -13,7 +13,7 @@
 //! (rows/native.rs), none of which is read here. The one name that it
 //! spells is a contact's support's, `native.{contact}`, which the rows'
 //! crate writes and the lowering reads by that spelling (`Contact::obstacle`
-//! in rows/native.rs and in routing/lowering/lowered_rows.rs).
+//! in rows/native.rs and in routing/lowering/values/lowered_rows.rs).
 
 use std::collections::BTreeMap;
 

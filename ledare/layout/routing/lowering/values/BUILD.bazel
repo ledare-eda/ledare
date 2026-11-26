@@ -1,0 +1,446 @@
+load("//ledare/layout/routing/lowering:directories.bzl", "lowering_directory")
+load("//ledare/layout/routing/lowering:rust.bzl", "rust_library", "rust_test")
+
+# The lowering's values, second of its directories (directories.bzl;
+# proposals/layout_in_rust.md, step 9): its exact arithmetic and order, the
+# shapes, the routing IR, the work and its conflicts, the certificates, the
+# results, the request, the rows lowered, the placing, the failures, and the
+# messages, which the solves, the rules, the passes and the program read.
+package(default_visibility = [":users"])
+
+# The lowering's exact arithmetic and order, the crate `exact`, which every
+# crate of the lowering reads (proposals/done/lowering_in_rust.md,
+# "Exactness"): division and remainder that round down (floor), so that a
+# coordinate rounds the same way on both sides of the origin; the greatest
+# common divisor; a quotient of integers past 64 bits as the nearest float;
+# and an insertion-ordered map, as the order in which the lowering meets
+# things reaches its models, its ties and its words, which no hash's order
+# may decide (decisions.md, "Results are reproducible, ...").
+rust_library(
+    name = "exact_rust",
+    srcs = [
+        "exact.rs",
+        "exact_tests.rs",
+    ],
+    crate_name = "exact",
+    # Overflow checks (rust.bzl): a quotient past 64 bits panics rather than
+    # wraps.
+)
+
+# The division, remainder and greatest common divisor at every sign and at
+# the ends of 64 bits, the true division past them, and the ordered map's
+# order.
+rust_test(
+    name = "exact_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":exact_rust",
+    deps = ["//ledare/layout:python_format_rust"],
+)
+
+# The metric's exact algebra: a conflict's certificate, the factors by
+# which its rows add up to a contradiction, and the elimination of its
+# variables within the box, in arbitrary precision, as a certificate's
+# factors grow with its rows' count past any fixed width
+# (proposals/done/lowering_in_rust.md, "Exactness"), the crate
+# `certificates`, which the crate `metric` reads.
+rust_library(
+    name = "certificates_rust",
+    srcs = [
+        "certificates.rs",
+        "certificates_tests.rs",
+    ],
+    crate_name = "certificates",
+    # Overflow checks (rust.bzl): a count past 64 bits panics rather than
+    # wraps.
+    deps = [
+        "@crates//:num-bigint",
+        "@crates//:num-integer",
+        "@crates//:num-rational",
+        "@crates//:num-traits",
+    ],
+)
+
+# Recorded certificates of conflicts that the routing's and the pictures'
+# tests meet, a chain whose factors pass 128 bits, the elimination's cap,
+# and each function's own cases.
+rust_test(
+    name = "certificates_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":certificates_rust",
+)
+
+# The lowering's shape: cell.py's `Shape` with its source, comparing and
+# hashing without it, as cell.py's does and as the lowering's messages say
+# (decisions/routing.md, "The lowering's requests and its
+# results, ... are messages ..."), the crate `shapes`, which the lowering's
+# crates hold shapes as.
+rust_library(
+    name = "shapes_rust",
+    srcs = [
+        "shapes.rs",
+        "shapes_tests.rs",
+    ],
+    crate_name = "shapes",
+    deps = ["//ledare/layout:geometry_rust"],
+)
+
+# Two shapes that differ only in their source equal and hashing alike, and a
+# set keeping the first with its source.
+rust_test(
+    name = "shapes_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":shapes_rust",
+)
+
+# What the lowering's solve places: footprints, shapes whose edges are
+# variables of the solve plus offsets, a wire's width and the solve's
+# extent, and how far two rectangles face each other, exact (`facing_gap`),
+# the crate `placing`.
+rust_library(
+    name = "placing_rust",
+    srcs = [
+        "placing.rs",
+        "placing_tests.rs",
+    ],
+    crate_name = "placing",
+    # Overflow checks (rust.bzl): an overflow panics rather than wraps.
+    deps = [
+        ":exact_rust",
+        ":shapes_rust",
+        "//ledare/layout:geometry_rust",
+        "//ledare/layout:python_format_rust",
+        "//ledare/layout:tech_rust",
+    ],
+)
+
+# Footprints at points, fixed and moving with their rows and frames, a
+# segment's width on both PDKs, the solve's extent and a footprint's
+# narrowest fixed size.
+rust_test(
+    name = "placing_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":placing_rust",
+    data = [
+        "//ledare/pdk:gf180mcuD_descriptor_binpb",
+        "//ledare/pdk:sky130A_descriptor_binpb",
+    ],
+    env = {
+        "GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
+        "SKY130A": "$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)",
+    },
+    deps = [
+        "//ledare/pdk:pdk_rust_proto",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+# The native rows as the lowering reads them, in Rust: rows.py's records
+# and what they say of their pins, gaps and frames, the crate
+# `lowered_rows`.
+rust_library(
+    name = "lowered_rows_rust",
+    srcs = [
+        "lowered_rows.rs",
+        "lowered_rows_tests.rs",
+    ],
+    crate_name = "lowered_rows",
+    deps = [
+        ":exact_rust",
+        ":shapes_rust",
+        "//ledare/layout:geometry_rust",
+        "//ledare/layout:python_format_rust",
+        "//ledare/layout/rows:placed_rust",
+    ],
+)
+
+# The matched pins, the free gaps, the frames' aligned rows and each gap's
+# rows.
+rust_test(
+    name = "lowered_rows_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":lowered_rows_rust",
+)
+
+# The routing IR's own small methods that the lowering's crates read: a
+# segment's direction (`horizontal`), and those copied as
+# proposals/done/lowering_in_rust.md's Decided 03 allows (orders.py's
+# `SpatialOrder.axis`, `edges` and `labelled`, transforms.py's
+# `transformed_side`), the crate `routing_ir`, of its own so that any of the
+# lowering's crates may read them.
+rust_library(
+    name = "routing_ir_rust",
+    srcs = [
+        "routing_ir.rs",
+        "routing_ir_tests.rs",
+    ],
+    crate_name = "routing_ir",
+    crate_root = "routing_ir.rs",
+    deps = ["//ledare/layout/routing:graph_rust_proto"],
+)
+
+# Each method on every value of what it reads.
+rust_test(
+    name = "routing_ir_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":routing_ir_rust",
+    deps = ["@crates//:buffa"],
+)
+
+# The lowering's decision as values: results.py's `Decision`, `Clusters`,
+# `CutChoice`, `Crossing` and `Discovery`, with a choice's ways (`way`,
+# `every_way`), the crate `results`.
+rust_library(
+    name = "results_rust",
+    srcs = [
+        "results.rs",
+        "results_tests.rs",
+    ],
+    crate_name = "results",
+    deps = [
+        ":conflicts_rust",
+        ":exact_rust",
+        ":placing_rust",
+        ":shapes_rust",
+        ":work_rust",
+        "//ledare/layout:statements_rust",
+        "//ledare/layout/routing:graph_rust_proto",
+        "//ledare/layout/rows:placed_rust",
+    ],
+)
+
+# The arrays' rule's gaps, a choice held at its one option, a choice's
+# every way, a discovery's passes and a pair ruled out found by its objects.
+rust_test(
+    name = "results_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":results_rust",
+)
+
+# The lowering's first request and its drawing request as values:
+# request.py's `Circuit`, `Placed`, `Request` and `Drawing`, the crate
+# `request`.
+rust_library(
+    name = "request_rust",
+    srcs = ["request.rs"],
+    crate_name = "request",
+    deps = [
+        ":conflicts_rust",
+        ":exact_rust",
+        ":lowered_rows_rust",
+        ":results_rust",
+        ":shapes_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:geometry_rust",
+        "//ledare/layout:statements_rust",
+        "//ledare/layout/routing:graph_rust_proto",
+        "//ledare/pdk:pdk_rust_proto",
+    ],
+)
+
+# The lowering's requests and results from their messages, as messages.py
+# decodes them (`request_of_message`, `drawing_of_message`,
+# `decision_of_message` and the rest), with the native rows' decoding and
+# the graph's refusals, each refusal naming its field; and the results to
+# their messages (the module `encoding`), which messages.py decodes; the
+# crate `messages`.
+rust_library(
+    name = "messages_rust",
+    srcs = [
+        "encoding.rs",
+        "encoding_tests.rs",
+        "graph_messages.rs",
+        "messages.rs",
+        "messages_tests.rs",
+        "rows_messages.rs",
+    ],
+    crate_name = "messages",
+    crate_root = "messages.rs",
+    # And the drawing program, which writes the lowering's failures as its
+    # Python caller did (draw/failure_words.rs).
+    visibility = [
+        ":users",
+        "//ledare/layout/draw:__pkg__",
+    ],
+    deps = [
+        ":conflicts_rust",
+        ":exact_rust",
+        ":failures_rust",
+        ":lowered_rows_rust",
+        ":request_rust",
+        ":results_rust",
+        ":shapes_rust",
+        ":work_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout:geometry_rust",
+        "//ledare/layout:python_format_rust",
+        "//ledare/layout:statements_rust",
+        "//ledare/layout:statements_rust_proto",
+        "//ledare/layout/routing:graph_rust_proto",
+        "//ledare/layout/routing/lowering:lowering_rust_proto",
+        "//ledare/layout/rows:placed_rust",
+        "//ledare/layout/rows:placed_rust_proto",
+        "@crates//:buffa",
+        "@crates//:num-bigint",
+    ],
+)
+
+# The decoders' own cases, each refusal's words written in the test, of the
+# hand-written drawing request, rows, room's request, room, drawing's result
+# and failure, edited into each kind of refusal, and what they take and give;
+# and the encoders' own, the written results written again as they are.
+rust_test(
+    name = "messages_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":messages_rust",
+    data = [
+        "//ledare/layout/routing/lowering:drawing_binpb",
+        "//ledare/layout/routing/lowering:drawn_binpb",
+        "//ledare/layout/routing/lowering:failure_binpb",
+        "//ledare/layout/routing/lowering:room_binpb",
+        "//ledare/layout/routing/lowering:room_request_binpb",
+        "//ledare/layout/routing/lowering:rows_binpb",
+    ],
+    env = {
+        "DRAWING": "$(rlocationpath //ledare/layout/routing/lowering:drawing_binpb)",
+        "DRAWN": "$(rlocationpath //ledare/layout/routing/lowering:drawn_binpb)",
+        "FAILURE": "$(rlocationpath //ledare/layout/routing/lowering:failure_binpb)",
+        "ROOM": "$(rlocationpath //ledare/layout/routing/lowering:room_binpb)",
+        "ROOM_REQUEST": "$(rlocationpath //ledare/layout/routing/lowering:room_request_binpb)",
+        "ROWS": "$(rlocationpath //ledare/layout/routing/lowering:rows_binpb)",
+    },
+    deps = ["@rules_rust//rust/runfiles"],
+)
+
+# The metric's conflict as plain data: metric.py's `Row` and `Conflict` and
+# failures.py's `Held`, the crate `conflicts`, which `metric` re-exports and
+# which links no OR-Tools.
+rust_library(
+    name = "conflicts_rust",
+    srcs = [
+        "conflicts.rs",
+        "conflicts_tests.rs",
+    ],
+    crate_name = "conflicts",
+    # And the drawing program, which writes the lowering's failures as its
+    # Python caller did (draw/failure_words.rs).
+    visibility = [
+        ":users",
+        "//ledare/layout/draw:__pkg__",
+    ],
+    deps = ["@crates//:num-bigint"],
+)
+
+# A row's variables read as points and as the cell's edges, and what a
+# conflict's text reads of it.
+rust_test(
+    name = "conflicts_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":conflicts_rust",
+)
+
+# The work of the lowering's metric solves as plain data: a lowering's
+# passes, the kinds of a metric's calls of the native solver, what each kind
+# spent and a metric solve that met a limit on its work, the crate `work`,
+# which `metric` adds up its calls' work in, as the recorder of a request's
+# solves adds up its passes', and which links no OR-Tools.
+rust_library(
+    name = "work_rust",
+    srcs = [
+        "work.rs",
+        "work_tests.rs",
+    ],
+    crate_name = "work",
+    # And the drawing program, which writes the lowering's failures as its
+    # Python caller did (draw/failure_words.rs).
+    visibility = [
+        ":users",
+        "//ledare/layout/draw:__pkg__",
+    ],
+)
+
+# What a record of a metric's work holds of its calls.
+rust_test(
+    name = "work_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":work_rust",
+)
+
+# The lowering's failures as values: what a request's result holds where
+# the lowering failed, as records what its passes composed as words, which
+# failures.py renders, and as text what it carries from where it was made
+# (decisions/routing.md, "A lowering's failure holds as records
+# what its passes composed as words, ..."), the crate `failures`.
+rust_library(
+    name = "failures_rust",
+    srcs = [
+        "failures.rs",
+        "failures_tests.rs",
+    ],
+    crate_name = "failures",
+    crate_root = "failures.rs",
+    # And the drawing program, which writes the lowering's failures as its
+    # Python caller did (draw/failure_words.rs).
+    visibility = [
+        ":users",
+        "//ledare/layout/draw:__pkg__",
+    ],
+    deps = [
+        ":conflicts_rust",
+        ":results_rust",
+        ":work_rust",
+        "//ledare/layout/routing:graph_rust_proto",
+    ],
+)
+
+# What a failure at a limit names of what its pass left open: the kinds of
+# an order's items, and its pairs grouped by them.
+rust_test(
+    name = "failures_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":failures_rust",
+)
+
+# The lowering's fixtures that the messages' tests read.
+lowering_directory(allow = [
+    "//ledare/layout/routing/lowering:drawing_binpb",
+    "//ledare/layout/routing/lowering:drawn_binpb",
+    "//ledare/layout/routing/lowering:failure_binpb",
+    "//ledare/layout/routing/lowering:room_binpb",
+    "//ledare/layout/routing/lowering:room_request_binpb",
+    "//ledare/layout/routing/lowering:rows_binpb",
+])

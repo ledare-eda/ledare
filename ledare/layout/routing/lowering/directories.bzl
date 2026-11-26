@@ -13,12 +13,13 @@ package holds those, the Python and the tests above every directory.
 `lowering_directory()`, the last statement of each directory's BUILD file,
 says so: who may depend on the directory (its `users`, the directories
 after it, the lowering's package, and the framework's tests and scratch
-code, with `outside` for the program's binaries), and what the directory
-depends on (`dependencies_test`, on a query of its crates' and binaries'
-dependencies, and of its tests' own: no directory after it, nothing of the
+code; an executable that callers beyond the lowering run says so in its
+own visibility), and what the directory depends on (`dependencies_test`, on
+a query of its crates' and binaries' dependencies, and of its tests' own,
+through the directory's own targets: no directory after it, nothing of the
 lowering's package but its formats, nor the layout's drawing or a directory
-that the proposal's order places after `routing/`, but for the labels that
-`allow` names, each a fixture that a test reads)."""
+that the proposal's order places after `routing/`, but for the fixtures
+that `allow` names and a test's own `edges`)."""
 
 load("@rules_python//python:py_test.bzl", "py_test")
 
@@ -54,7 +55,9 @@ AFTER_ROUTING = [
     "ledare/layout/fill",
     "ledare/layout/finish",
     "ledare/layout/golden",
-    "ledare/layout/view",
+    # What people and agents look at, the layout's viewer among them
+    # (!1214), which the proposal's `view/` became.
+    "ledare/view",
 ]
 DRAWING = ["//ledare/layout:layout", "//ledare/layout:core_extension"]
 
@@ -62,11 +65,13 @@ DRAWING = ["//ledare/layout:layout", "//ledare/layout:core_extension"]
 # crates, the binaries and CP-SAT's C++ libraries.
 KINDS = ["rust_library", "rust_binary", "cc_library"]
 
-# The kinds of test whose own dependencies the query reads, one step: what
-# a test names beyond its crate, which the crates' check doesn't see.
+# The kinds of test whose own dependencies the query reads: what a test
+# names beyond its crate, which the crates' check doesn't see, through the
+# directory's own targets (a filegroup that forwards a fixture, say) to the
+# first target beyond the package, where `allow` names the fixtures.
 TEST_KINDS = ["rust_test", "native_test"]
 
-def lowering_directory(name = "dependencies_test", outside = [], allow = []):
+def lowering_directory(name = "dependencies_test", allow = [], edges = {}):
     """The directory's `users` and its `dependencies_test`.
 
     Of the rules declared above the call, which ends its BUILD file, as the
@@ -74,11 +79,12 @@ def lowering_directory(name = "dependencies_test", outside = [], allow = []):
 
     Args:
       name: the test's name.
-      outside: the packages beyond the lowering that may depend on the
-        directory.
       allow: the labels that the directory's tests may name though the
-        order forbids them, each a fixture of the lowering's package or a
-        later directory that a test reads.
+        order forbids them, each a fixture of the lowering's package that a
+        test reads.
+      edges: of a test of the directory, by name, the labels that it alone
+        may name though the order forbids them: no other target of the
+        directory may.
     """
     here = native.package_name().removeprefix(LOWERING + "/")
     after = ORDER[ORDER.index(here) + 1:]
@@ -88,9 +94,10 @@ def lowering_directory(name = "dependencies_test", outside = [], allow = []):
             "//" + LOWERING,
             "//framework_tests/...",
             "//scratch/...",
-        ] + ["//%s/%s" % (LOWERING, d) for d in after] + outside,
+        ] + ["//%s/%s" % (LOWERING, d) for d in after],
     )
     rules = native.existing_rules().values()
+    local = sorted(["//%s:%s" % (native.package_name(), rule["name"]) for rule in rules])
     roots = sorted([
         "//%s:%s" % (native.package_name(), rule["name"])
         for rule in rules
@@ -103,12 +110,27 @@ def lowering_directory(name = "dependencies_test", outside = [], allow = []):
     ])
     expression = "deps(set(%s))" % " ".join(roots)
     if tests:
-        expression += " + deps(set(%s), 1)" % " ".join(tests)
+        # The directory's own targets that its tests reach, and what each
+        # names, one step, beyond them.
+        reached = "deps(set(%s)) intersect set(%s)" % (" ".join(tests), " ".join(local))
+        excepted = ["//%s:%s" % (native.package_name(), t) for t in sorted(edges)]
+        if excepted:
+            reached = "(%s) except set(%s)" % (reached, " ".join(excepted))
+        expression += " + deps(%s, 1)" % reached
+
+        # A test's own edges, but for those that `edges` gives it.
+        for test in sorted(edges):
+            expression += " + (deps(//%s:%s, 1) except set(%s))" % (
+                native.package_name(),
+                test,
+                " ".join(edges[test]),
+            )
     native.genquery(
         name = "dependencies",
         testonly = True,
         expression = expression,
-        scope = roots + tests,
+        # Every rule of the package, which the expression names.
+        scope = local,
     )
     arguments = ["--forbid=%s/%s" % (LOWERING, d) for d in after]
     arguments += ["--forbid=" + p for p in AFTER_ROUTING]

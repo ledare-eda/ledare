@@ -721,9 +721,9 @@ the same use made, and writes them into the graph in the order of its calls
   `right_of` ("exchange the names"), so `Design`'s `"bottom_to_top"` order is
   `above` of its items reversed, which the lowering reads alike: its `edges`
   reverse a top-to-bottom order's items into the same pairs in the same order
-  (routing/lowering/routing_ir.rs). An order is named `name`, or else by its
-  text, the word and its items' names, as Stick names one. Its things are nodes,
-  segments and bounds.
+  (routing/lowering/values/routing_ir.rs). An order is named `name`, or else by
+  its text, the word and its items' names, as Stick names one. Its things are
+  nodes, segments and bounds.
 - **`export`** is `Design.export`, without the name that no message held.
 
 What `Design` and its helpers had that no word has: `path` and its `Leg`s, and
