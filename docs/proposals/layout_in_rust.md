@@ -1161,7 +1161,16 @@ Each MR's hand-in bar, for its review's findings:
       walk refuses a hierarchy 300 levels deep, as the drawing program does,
       where Python's recursion refused one of 495: a band of 301 to 494 levels
       that Python walked, which no circuit nests; and it walks a module that
-      gave no devices once.
+      gave no devices once. 16h-2, done: the networks of the readings' R cards
+      and mirror.py's resistances and potentials, solved by 16a's crate's LU.
+      The MR's tolerance, under Decided 8: each figure within 1e-7 of the
+      largest figure of its kind in its call, or no farther from the exact
+      figure, by fractions, than mirror.py's, where the network is so
+      ill-conditioned that mirror.py's own error passes 1e-7 (every block's
+      within 1.1e-10). Each refusal is mirror.py's, but where a conductance
+      isn't finite, which the grammar never gives; a current that isn't finite
+      leaves NaN in its piece of the network, where SciPy left NaN or an
+      infinity by its factor's shape.
     - **16i. The judges.** Each check's verdict library (the `*_reading.py`,
       electromigration's report.py, pool_reading.py, catalogue.py,
       guidelines.py, report_files.py) a crate, then reading.py and

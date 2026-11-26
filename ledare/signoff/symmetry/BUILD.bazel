@@ -99,12 +99,17 @@ buffa_rust_library(
 # The symmetry check in Rust (symmetry.rs, proposals/layout_in_rust.md, step
 # 16h), of its readings: the extracted netlist's cards, the schematic's
 # names in them and the nets' capacitances, as mirror.py reads them through
-# ledare/layout's names.py and parasitics.py.
+# ledare/layout's names.py and parasitics.py; and the nets' resistor
+# networks, solved on sign-off's sparse factorization, as mirror.py solves
+# them.
 rust_library(
     name = "symmetry_rust",
     srcs = [
         "cards.rs",
         "names.rs",
+        "networks.rs",
+        "networks_fixture.rs",
+        "networks_tests.rs",
         "parasitics.rs",
         "symmetry.rs",
         "symmetry_tests.rs",
@@ -118,6 +123,7 @@ rust_library(
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout:python_format_rust",
         "//ledare/signoff:items_rust",
+        "//ledare/signoff/sparse",
         "@crates//:buffa",
     ],
 )
