@@ -4949,7 +4949,7 @@ proposals/done/signoff.md's steps build them (5a, 8a, 8b's guidelines of the
 drawn cell), and what its sign-off table reads (2e) beside the reports of the
 checks that read simulations (below): every `SignoffFinding`, and each hazard
 that the descriptor answers as unchecked, with its reason (`UncheckedHazard`,
-from the descriptor alone: `ledare/signoff/report.py`). A finding is what "The
+from the descriptor alone: `ledare/signoff/report.rs`). A finding is what "The
 generic checks" lists: the hazard, the item as a block would list it
 (`M3: V_GS`, `vdd: m3`), its place in the cell where the check reads one, the
 worst value, the figure that holds it and their ratio, the state and the
@@ -5933,9 +5933,9 @@ sizes, which read the circuit alone, each device whose sizes its class doesn't
 allow ("A device's sizes are held to what its class allows, ..."). Its program
 is Ledare's, the same for every block, with every PDK's descriptor, as DRC's
 package runner carries every PDK's configuration; it holds no judging code, not
-the catalogue that the DRC test judges by: signoff/report.py and
-signoff/catalogue.py both find the hazards through a library of their own,
-`:hazards`. The test, signoff/answers_reading.py's `signoff`, reads each
+the catalogue that the DRC test judges by: the program's report.rs and
+signoff/catalogue.py both find the hazards through a crate of their own,
+`signoff_hazards`. The test, signoff/answers_reading.py's `signoff`, reads each
 hazard's extracted exceptions binary under its key:
 
 - an item of the tap distance or the well bias is a device as the failure prints

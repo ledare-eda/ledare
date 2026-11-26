@@ -10,9 +10,7 @@
 //! (matched.rs, step 15g4). The sign-off program calls them
 //! (signoff/program), and reads the fingers here for the other checks too,
 //! so that a report finds them once; the checks' tests read their packages'
-//! fixtures through it (step 15j), or call it through the sign-off report's
-//! extension, `ledare.signoff._report`'s `Cells`, where their modules keep
-//! their Python inputs, until step 15j moves their tests.
+//! fixtures through it (step 15j).
 //!
 //! `Cells` reads what main.py's `measure`, the Python program that step
 //! 15g6b deleted, read where it read it: the cells

@@ -7,8 +7,7 @@
 //! pass, and the ends of each such cut among the metal of the cell that it
 //! is recorded under (`records`). They were signoff/main.py's, which step
 //! 15g6b deleted, whose names each function's doc gives. The sign-off
-//! program calls them (signoff/program); records.py calls them through the
-//! sign-off report's extension, `ledare.signoff._report`, for its tests.
+//! program calls them (signoff/program).
 //!
 //! Each is recorded as main.py recorded it, in its order and each once
 //! where it was once, and refused as it refused: a placement whose
@@ -77,15 +76,12 @@ fn counted(steps: usize) {
 /// Why the records weren't read, as the Python raised it: a coordinate past
 /// 64 bits (OverflowError), one of the rules' errors (`tech::Error`, a
 /// missing rule the Python's TechError), or an empty rectangle
-/// (ValueError), which no record reaches; or, of `read`, a library or a
-/// descriptor that isn't read, in its words (ValueError), which the
-/// Python's `from_library` and `Tech` read before the records.
+/// (ValueError), which no record reaches.
 #[derive(Debug, PartialEq)]
 pub enum Failure {
     Overflow,
     Tech(tech::Error),
     Empty(Empty),
-    Unread(String),
 }
 
 impl From<Overflow> for Failure {
@@ -197,21 +193,6 @@ impl Drop for Placement {
 /// bits the overflow, after which there are no more.
 fn placements(tree: &Tree) -> impl Iterator<Item = Result<Placement, Overflow>> + '_ {
     tree.placed(0, "").map(|placed| placed.map(Placement::new))
-}
-
-/// The cells' records of `library`, the bytes of a `Library`, on the rules
-/// of `descriptor`, the bytes of a `Pdk` (`records`). The tree refuses no
-/// library that `from_library` made but one that buffa reads apart from
-/// protobuf (`Tree::read`): a field of a known number in another wire
-/// type, and a varint of ten bytes whose last holds bits past 64, which
-/// protobuf keeps of an unknown field and writes back.
-pub fn read(library: Vec<u8>, descriptor: &[u8]) -> Result<SignoffReport, Failure> {
-    use buffa::Message;
-    let tree =
-        Tree::read(library).map_err(|refusal| Failure::Unread(format!("the cells: {refusal}")))?;
-    let pdk = pdk_rust_proto::ledare::Pdk::decode_from_slice(descriptor)
-        .map_err(|e| Failure::Unread(format!("the descriptor doesn't decode: {e}")))?;
-    records(&tree, &Tech::new(pdk)?)
 }
 
 /// The cells' records of `tree` on `tech`'s rules, as main.py recorded

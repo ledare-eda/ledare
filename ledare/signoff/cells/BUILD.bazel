@@ -3,9 +3,9 @@ load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
 package(default_visibility = ["//ledare:users"])
 
 # The sign-off checks read of the cells' message as a tree (cells.rs): the
-# taps' checks on their crates, which the sign-off program calls, and the
-# checks' tests through the sign-off report's extension
-# (proposals/layout_in_rust.md, step 15g2).
+# checks on their crates, which the sign-off program calls, and the checks'
+# tests read of their packages' fixtures (proposals/layout_in_rust.md, steps
+# 15g2 and 15j).
 rust_library(
     name = "cells_rust",
     srcs = [

@@ -12,6 +12,7 @@ from dataclasses import dataclass
 
 from drc import report_pb2 as package_report_pb2
 from ledare import units, units_pb2
+from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2, subcells
 from ledare.layout.cell import (
     Cell,
@@ -34,12 +35,43 @@ from ledare.schematic.schematic import (
 )
 from ledare.signoff import diagrams, measuring, report_pb2, table
 from ledare.signoff.guidelines import guidelines
-from ledare.signoff.records import records
 
 # Why the gaps are alike, as Stick's expansion states it of a diagram's
 # symmetry statements (ledare/layout/stick/expansion/symmetry.rs).
 WHY = "the diagram's symmetry statements keep the gaps each other's images"
 PORTS = [inp("a"), out("y"), supply("vdd"), ground("vss")]
+
+
+# What the sign-off program records of a layout's cells, the fields of its
+# report that records.py recorded until step 15j deleted it.
+_RECORDS = (
+    "stated_least_rows",
+    "stated_gaps_alike",
+    "g13_lines",
+    "stated_least_widths",
+    "unstated_least_widths",
+    "stated_no_end_pads",
+    "end_pad_landings",
+    "end_pads",
+)
+
+
+def _record(
+    found: report_pb2.SignoffReport, pdk: pdk_lib.Pdk, library: cell_pb2.Library
+) -> None:
+    """Records in `found` what the sign-off program records of the cells of
+    `library` on `pdk`'s rules: its report's records alone, the program run
+    on the cells (`measuring.measure`) with a circuit of their modules
+    alone, each placing the others as the cells do."""
+    package = circuit_pb2.Package(top=library.top)
+    for cell in library.cells:
+        netlist = package.modules.add(name=cell.name).netlist
+        netlist.SetInParent()
+        for placement in cell.geometry.placements:
+            netlist.instances.add(name=placement.name, module=placement.cell)
+    measured = measuring.measure(library, package, pdk)
+    for field in _RECORDS:
+        getattr(found, field).extend(getattr(measured, field))
 
 
 @generator(parameters=units_pb2.Length, ports=PORTS)
@@ -256,7 +288,7 @@ class EachDrawingTest(unittest.TestCase):
         """A subcell `first` that states its m1 least widths draws a line of
         n; the cell continues it with a line of n of its own, and draws a
         line of m beside it, neither of which it states. The sign-off
-        gives each line with its drawing (`records.record`): the
+        gives each line with its drawing (the program's records): the
         subcell's stated, the cell's unstated. A DFM.2 marker on the
         subcell's line alone is waived by its statement; one that meets
         the cell's continuation, or its line beside, isn't, as the cell
@@ -288,7 +320,7 @@ class EachDrawingTest(unittest.TestCase):
                 ]
                 top.freeze()
                 found = report_pb2.SignoffReport(cell="top", pdk="gf180mcuD")
-                records.record(found, tech, top.library("gf180mcuD"))
+                _record(found, tech.pdk, top.library("gf180mcuD"))
                 self.assertEqual(
                     [
                         (Rect.of(x.line), x.why)
@@ -336,7 +368,7 @@ class EachDrawingTest(unittest.TestCase):
         top.place("X1", block).transform = Transform(0, 3000)
         top.freeze()
         found = report_pb2.SignoffReport(cell="top", pdk="gf180mcuD")
-        records.record(found, tech, top.library("gf180mcuD"))
+        _record(found, tech.pdk, top.library("gf180mcuD"))
         self.assertEqual(
             [(x.cell, Rect.of(x.line), x.scope) for x in found.unstated_least_widths],
             [("block", Rect(0, 0, w, 3000), ""), ("top", Rect(0, 3000, w, 6000), "X1")],

@@ -156,7 +156,7 @@ fn fields_of(bytes: &[u8]) -> Option<Vec<(u32, u64, &[u8])>> {
 
 /// What the unchecked report reads of each hazard of `catalogue`, a
 /// `Signoff`'s bytes as protobuf's serializer wrote them, in the
-/// catalogue's order (report.py's `answered`).
+/// catalogue's order, as report.py's `answered` read them until step 15j.
 ///
 /// The bytes must be a `Signoff` that a caller decoded and encoded again,
 /// as the program does (`Filled::read`): this reads them as their fields

@@ -1,8 +1,8 @@
 //! A failure of the cells' checks as the Python raised it, with no Python:
 //! the error's class, by the name that Python's traceback gives it, and its
-//! words, `str` of the error, as the binding raises them
-//! (report_extension.rs's `cells_error`), for the sign-off program, which
-//! reports them so (signoff/program, step 15g6).
+//! words, `str` of the error, as the sign-off report's extension raised
+//! them until step 15j deleted it, for the sign-off program, which reports
+//! them so (signoff/program, step 15g6).
 
 use geometry::Rect;
 
@@ -59,9 +59,9 @@ pub fn rows_error(failure: &rows::Error) -> (&'static str, String) {
     }
 }
 
-/// The error of Python's `Rect` made of `edges`, as the binding made it
-/// again (report_extension.rs's `ring_error`): an edge past 64 bits, the
-/// first, else an empty one.
+/// The error of Python's `Rect` made of `edges`, as the report's extension
+/// made it again until step 15j: an edge past 64 bits, the first, else an
+/// empty one.
 fn made_error(edges: &[i128; 4]) -> (&'static str, String) {
     for edge in edges {
         if i64::try_from(*edge).is_err() {
