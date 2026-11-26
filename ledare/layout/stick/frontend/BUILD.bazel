@@ -38,7 +38,7 @@ rust_library(
         "//ledare/file_format/prose",
         # The rules that hold a diagram's call tree together, over the
         # summary that parts.rs fills.
-        "//ledare/layout/cuts",
+        "//ledare/layout/model:cuts_rust",
         "//ledare/layout/rows:rows_rust",
         "@crates//:buffa",
         "@crates//:buffa-descriptor",

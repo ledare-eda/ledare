@@ -875,7 +875,7 @@ Two choices of the thread that built Phase 3, which the user didn't overrule:
 | -- | -- |
 | P0, !1056 | The form: the host calls `layout()` once the top level has run, and refuses a word that declares, states or routes at the top level, naming `layout()`. All 165 scripts moved into it, and no drawing changed. |
 | P1, !1059 | `most_gap` and `no_end_pads`, by nets or by vias (`at`), as Stick's expansion writes them. No `unordered`: a script orders only what it states. |
-| P3a, !1064 | The rules that hold a call tree of subcells together moved into a crate of their own, `//ledare/layout/cuts`, over a neutral summary of each cut that Stick's front end and the host both fill. A refactor: every front-end golden unchanged. |
+| P3a, !1064 | The rules that hold a call tree of subcells together moved into a crate of their own, `//ledare/layout/model:cuts_rust`, over a neutral summary of each cut that Stick's front end and the host both fill. A refactor: every front-end golden unchanged. |
 | P2, !1060 | Children: `cells` and its statements, `contact_set`, `left`, `right`, `meet` and `exclude_fill`; a cell's pin a terminal, which `land` lands on; `export` of one for `pass_through`; a cell's rail continued. The build gives a script's actions the children's cells. |
 | P5, !1068 | `same_metal` and `allow_unrelated_conductors` name a placed block's matched group by its members' paths (`"X1/M1"`), as a diagram's do. |
 | P7, !1070 | The holds that Stick's expansion writes of columns, straps and symmetry statements: `within`, `rail_bound`, `support`, an order's `own` and `label`, `top_to_bottom` and `alike`; each placed row's objects traced to its row's word. |

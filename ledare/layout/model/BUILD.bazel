@@ -325,6 +325,36 @@ py_proto_library(
     deps = [":part_proto"],
 )
 
+# The crate `cuts`: the rules that hold a block's call tree of subcells
+# together, over a neutral summary of each cut, which Stick's front end
+# fills from a diagram's parse (frontend/parts.rs) and a procedural
+# layout's host is to fill from its script (decisions/routing.md, "The
+# rules that hold a call tree of subcells together are one crate's, ...").
+# It depends on neither front end, nor on any syntax tree, so that the
+# host, which may depend on neither Stick's front end nor its expansion,
+# shares one implementation of the rules. Here, beside a subcell's part
+# (part.proto), before every reader: the statements, Stick's front end and
+# the procedural host (proposals/layout_in_rust.md, step 9).
+rust_library(
+    name = "cuts_rust",
+    srcs = [
+        "cuts.rs",
+        "cuts_tests.rs",
+    ],
+    crate_name = "cuts",
+)
+
+# Each rule over hand-built summaries: each refusal, its place and its
+# words, and the order of the rules.
+rust_test(
+    name = "cuts_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":cuts_rust",
+)
+
 # Every dependency of model/'s crates, each a crate of this package
 # (`existing_rules`, so that a crate added is queried too), which
 # `dependencies_test` holds to the proposal's order. `existing_rules` sees

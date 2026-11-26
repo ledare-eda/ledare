@@ -7893,12 +7893,12 @@ names (it would excuse the parent's geometry over the subcell's gates, which the
 subcell never saw).
 
 **The rules that hold a call tree of subcells together are one crate's, `cuts`
-(ledare/layout/cuts), over a neutral summary of each cut that each front end
-fills, with the ports as it found them and each item at its place; the rules
-read no front end's syntax tree.** Stick's front end fills the summary from a
-diagram's parse (frontend/parts.rs, `summary`), and a procedural layout's host
-fills it from its plan of the script's cuts (procedural/plan.rs), so that the
-two share one implementation (Phase 3 of
+(ledare/layout/model/cuts.rs), over a neutral summary of each cut that each
+front end fills, with the ports as it found them and each item at its place; the
+rules read no front end's syntax tree.** Stick's front end fills the summary
+from a diagram's parse (frontend/parts.rs, `summary`), and a procedural layout's
+host fills it from its plan of the script's cuts (procedural/plan.rs), so that
+the two share one implementation (Phase 3 of
 [proposals/done/stick_hierarchy.md](../proposals/done/stick_hierarchy.md) as
 near-IR, the user's decision of 2026-11-22). The plan runs each cut's function
 only up to its rows, so it knows no cut's exports, `pins_at` or waivers: the
