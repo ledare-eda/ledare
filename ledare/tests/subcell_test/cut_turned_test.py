@@ -42,8 +42,7 @@ from ledare.layout.cell import Cell, SubcellScope, from_library
 from ledare.layout.geometry import Transform
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
-from ledare.pdk import signoff
-from ledare.signoff.guard_rings import guard_rings
+from ledare.signoff import measuring
 from ledare.signoff.matching import matching_report_pb2
 from ledare.signoff.source_taps import source_taps
 
@@ -182,11 +181,14 @@ class CutTurnedTest(unittest.TestCase):
     def test_the_guard_ring_is_read_in_its_scopes_frame(self) -> None:
         d = self.drawn["gf180mcuD"]
         pdk = pdk_lib.load("gf180mcuD")
-        hazard = signoff.load(pdk).guard_rings
-        tech = Tech(pdk)
 
         def items(cell: Cell) -> set[str]:
-            return {f.item for f in guard_rings.findings(cell, d.package, tech, hazard)}
+            # The guard rings as the sign-off program reports them, by
+            # gf180mcuD's own answer, which runs them.
+            found = measuring.measure(cell.library(pdk.name), d.package, pdk)
+            self.assertIn("guard_rings", found.checked)
+            self.assertNotIn("guard_rings", [e.hazard for e in found.errors])
+            return {f.item for f in found.findings if f.hazard == "guard_rings"}
 
         # cut's upright `ringed` falls short of these, which its BUILD
         # declines alike.

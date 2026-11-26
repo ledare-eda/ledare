@@ -6805,10 +6805,11 @@ rings' check reads the rings that the cell records, a guideline of gf180mcuD's
 GF180MCU's 14.3.4 item 4, "Maximize the number of contacts and metal width in
 all guard rings", and item 5, "Widen the widths of guard rings if found emptier
 space after the complete block layout", are guidelines without a figure, which
-its deck doesn't code (drm_16). ledare/signoff/guard_rings/guard_rings.py, in
-the sign-off checks' action, reads them from the rings that `finish` records in
-the cell (cell.proto's `GuardRing`), as the action reads the cell, not the rows,
-as the redundant cuts' check reads the single cuts that a block states:
+its deck doesn't code (drm_16). The guard rings' check (the crate
+ledare/signoff/guard_rings), in the sign-off checks' action, reads them from the
+rings that `finish` records in the cell (cell.proto's `GuardRing`), as the
+action reads the cell, not the rows, as the redundant cuts' check reads the
+single cuts that a block states:
 
 - item 4: each side holds as many contacts as the descriptor's largest array
   fits in it (`primitives.cuts`), a tap row's within its tap's enclosure, a
@@ -6859,15 +6860,15 @@ as the redundant cuts' check reads the single cuts that a block states:
   without a ring is no finding, G6's reading of it, which the user kept
   (2026-11-06). sky130A answers it unchecked: SkyWater's rules name guard rings
   only for its BJTs, which the descriptor doesn't have, and its latch-up rules
-  are under NDA. guard_rings_test's rings, as the rows draw them on both PDKs,
-  fall short of their metal's width alone, and of nothing where another net's
-  metal takes that room, even with a feed of the ring's net over a rail past the
-  ring, other nets' metal beside its ends; and fall short with a column's
-  contact taken out, a piece of its metal taken out, a gap within a ring 2 um
-  wide, a closed rail of two sections at different heights joined by a jog, with
-  room beside them, a closed rail of a low section, a high one and between them
-  one along half the tap across both heights, the room beside it alone, a rail
-  of m1's least width either side of a square widening three times as wide, the
+  are under NDA. The tests' rings, as the rows draw them on both PDKs, fall
+  short of their metal's width alone, and of nothing where another net's metal
+  takes that room, even with a feed of the ring's net over a rail past the ring,
+  other nets' metal beside its ends; and fall short with a column's contact
+  taken out, a piece of its metal taken out, a gap within a ring 2 um wide, a
+  closed rail of two sections at different heights joined by a jog, with room
+  beside them, a closed rail of a low section, a high one and between them one
+  along half the tap across both heights, the room beside it alone, a rail of
+  m1's least width either side of a square widening three times as wide, the
   room beside the widening alone, and a rail off its tap along half its span,
   closed above it. *Rejected:* holding every device to a ring (every block would
   decline it, as G3's butted taps, for a ring that no spec rewards); widening a

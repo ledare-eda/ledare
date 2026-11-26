@@ -1,11 +1,12 @@
-//! The checks of what the cells draw of their own and record of their
-//! rings, on their crates, read of the cells' tree (proposals/layout_in_rust.md,
-//! step 15g5): the guard rings (guard_rings.py), each ring's checks asked in
-//! turn of the cell's shapes flat, each net as `Nets` names it, and of the
-//! rules that `Cells` holds, where the Python first asked for them; the well
-//! bias's second rings (`well_bias::ring_findings` and `second_rings`),
-//! of what each cell records of its rings; and the U-shaped diffusion
-//! (the crate `u_shaped_diffusion`), of the top's own COMP and fingers.
+//! The checks of what the cells draw of their own and record of their rings, on
+//! their crates, read of the cells' tree (proposals/layout_in_rust.md, step
+//! 15g5): the guard rings (the crate `guard_rings`; its Python, guard_rings.py,
+//! deleted with step 15j), each ring's checks asked in turn of the cell's
+//! shapes flat, each net as `Nets` names it, and of the rules that `Cells`
+//! holds, where the Python first asked for them; the well bias's second rings
+//! (`well_bias::ring_findings` and `second_rings`), of what each cell records
+//! of its rings; and the U-shaped diffusion (the crate `u_shaped_diffusion`),
+//! of the top's own COMP and fingers.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -33,11 +34,11 @@ const READ: [&str; 6] = ["tap", "contact", "m1", "diff", "poly", "nwell"];
 /// The layers of COMP, which merge into one piece where they touch.
 const COMP: [&str; 2] = ["diff", "tap"];
 
-/// The PDK as the guard rings ask it, of the cells' rules: a rule's values
-/// by its name, as guard_rings.py's `_Pdk.rule` read them of `Tech`, each
-/// asked once and its answer kept, and how many contacts fit in a region,
-/// as its `_fit` counted `primitives.cuts`; the failure that it last
-/// refused with held for the check's caller.
+/// The PDK as the guard rings ask it, of the cells' rules: a rule's values by
+/// its name, as the guard rings' Python's `_Pdk.rule` read them of `Tech`, each
+/// asked once and its answer kept, and how many contacts fit in a region, as
+/// its `_fit` counted `primitives.cuts`; the failure that it last refused with
+/// held for the check's caller.
 struct Rules<'t> {
     tech: &'t Tech,
     asked: HashMap<String, Result<Vec<i128>, Failure>>,
@@ -90,12 +91,12 @@ impl guard_rings::Pdk for Rules<'_> {
     }
 }
 
-/// A rule's values by its name, as guard_rings.py's `_Pdk.rule` read them:
-/// a tap's enclosure of a contact, its ends then its sides; a contact's size
-/// and space; a ring's column's contacts' space, none where they keep their
-/// own, and their gap from its tap rows', of its rows of contacts; m1's
-/// width and space; a layer's enclosure of another, on its sides; and the
-/// space between two layers (`space`).
+/// A rule's values by its name, as the guard rings' Python's `_Pdk.rule` read
+/// them: a tap's enclosure of a contact, its ends then its sides; a contact's
+/// size and space; a ring's column's contacts' space, none where they keep
+/// their own, and their gap from its tap rows', of its rows of contacts; m1's
+/// width and space; a layer's enclosure of another, on its sides; and the space
+/// between two layers (`space`).
 fn rule(tech: &Tech, name: &str) -> Result<Vec<i128>, Failure> {
     let wide = i128::from;
     let rows = |count: &str| -> Result<i64, Failure> {
@@ -132,9 +133,9 @@ fn rule(tech: &Tech, name: &str) -> Result<Vec<i128>, Failure> {
     }
 }
 
-/// The space that the PDK keeps between layers `a` and `b`, either way
-/// round, of one layer its least space; 0 where it states none, a rule's
-/// error (TechError) read as none, as guard_rings.py's `_space` caught it.
+/// The space that the PDK keeps between layers `a` and `b`, either way round,
+/// of one layer its least space; 0 where it states none, a rule's error
+/// (TechError) read as none, as the guard rings' Python's `_space` caught it.
 fn space(tech: &Tech, a: &str, b: &str) -> Result<i64, Failure> {
     if a == b {
         return Ok(tech.layer(a)?.min_space_nm);
@@ -149,9 +150,9 @@ fn space(tech: &Tech, a: &str, b: &str) -> Result<i64, Failure> {
     Ok(0)
 }
 
-/// How many contacts fit in `region`, as guard_rings.py's `_fit` counted
-/// them: the region made as Python's `Rect` made it, refused where empty;
-/// none where it has no width or height; else the descriptor's largest
+/// How many contacts fit in `region`, as the guard rings' Python's `_fit`
+/// counted them: the region made as Python's `Rect` made it, refused where
+/// empty; none where it has no width or height; else the descriptor's largest
 /// array, or, given `space`, the most that keep it both ways.
 fn fit(tech: &Tech, region: &Rect, space: Option<i128>) -> Result<i128, Failure> {
     let region =
@@ -273,9 +274,9 @@ fn tap_rows(rows: &[TapRow]) -> Vec<guard_rings::TapRow> {
         .collect()
 }
 
-/// A guard ring's finding (guard_rings.py's `_finding`): of a side's
-/// contacts, those that it holds as its value and those that fit as its
-/// least; of another, no figure.
+/// A guard ring's finding (the guard rings' Python's `_finding`): of a side's
+/// contacts, those that it holds as its value and those that fit as its least;
+/// of another, no figure.
 fn ring_finding(
     hazard: &GuardRings,
     item: String,
@@ -307,8 +308,8 @@ fn ring_finding(
 }
 
 impl Cells {
-    /// How many rings of the block the guard rings hold (guard_rings.py's
-    /// `held`): its own, and those of the subcells that its drawing
+    /// How many rings of the block the guard rings hold (the guard rings'
+    /// Python's `held`): its own, and those of the subcells that its drawing
     /// flattened.
     pub fn guard_rings_held(&self) -> usize {
         let geometry = self.tree.geometry(0);
@@ -320,13 +321,21 @@ impl Cells {
                 .sum::<usize>()
     }
 
-    /// The guard rings' findings (guard_rings.py's `findings`) by `hazard`:
-    /// each stated ring's sides short of the contacts that fit, its metal
-    /// open, and its sides with room for wider metal or another row of
-    /// contacts, the cell's own rings in its frame, within its bounding box,
-    /// by its tap rows, then each flattened subcell's in its own, named by
-    /// its path; none where the PDK doesn't answer the hazard by its rules
-    /// or the block states no ring.
+    /// The PDK as the guard rings ask it, of the cells' rules: what the check
+    /// counts a ring's contacts by (`guard_rings::contacts`), for the tests
+    /// that count a side's contacts and those that fit, which no finding
+    /// gives where they are as many.
+    pub fn guard_ring_rules(&self) -> impl guard_rings::Pdk + '_ {
+        Rules::new(&self.tech)
+    }
+
+    /// The guard rings' findings (the guard rings' Python's `findings`) by
+    /// `hazard`: each stated ring's sides short of the contacts that fit, its
+    /// metal open, and its sides with room for wider metal or another row of
+    /// contacts, the cell's own rings in its frame, within its bounding box, by
+    /// its tap rows, then each flattened subcell's in its own, named by its
+    /// path; none where the PDK doesn't answer the hazard by its rules or the
+    /// block states no ring.
     pub fn guard_rings(&self, hazard: &GuardRings) -> Result<Vec<SignoffFinding>, Failure> {
         use signoff_rust_proto::ledare::guard_rings::Answer;
         if !matches!(hazard.answer, Some(Answer::Limits(_))) || self.guard_rings_held() == 0 {
@@ -416,10 +425,10 @@ impl Cells {
         Ok(found)
     }
 
-    /// The findings of `rings`, of `shapes` in their frame within `bound`,
-    /// by the frame's tap rows `rows`, each named after `prefix`, each
-    /// ring's checks asked in turn and worded as guard_rings.py's
-    /// `_findings` worded them.
+    /// The findings of `rings`, of `shapes` in their frame within `bound`, by
+    /// the frame's tap rows `rows`, each named after `prefix`, each ring's
+    /// checks asked in turn and worded as the guard rings' Python's `_findings`
+    /// worded them.
     #[allow(clippy::too_many_arguments)]
     fn ring_findings(
         &self,

@@ -680,7 +680,6 @@ py_library(
         "//ledare/pdk:model_bins_py_pb2",
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:signoff_py_pb2",
-        "//ledare/signoff/guard_rings",
         "//ledare/signoff/matched_cuts",
         "//ledare/signoff/source_taps",
     ],

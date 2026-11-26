@@ -1,18 +1,19 @@
-//! The guard rings' check of a finished cell, as guard_rings.py holds it
-//! (proposals/layout_in_rust.md, step 15d): of each ring that a block
-//! states, the contacts of its sides against those that fit, whether its
-//! metal is closed, and the room beside its sides for wider metal and
-//! another row of contacts, which guard_rings.py calls through the sign-off
-//! report's extension, `ledare.signoff._report`, and words.
+//! The guard rings' check of a finished cell (proposals/layout_in_rust.md,
+//! step 15d): of each ring that a block states, the contacts of its sides
+//! against those that fit, whether its metal is closed, and the room beside
+//! its sides for wider metal and another row of contacts, which the sign-off
+//! program's cells (`signoff_cells::Cells`, signoff/cells/rings.rs) ask of
+//! each ring in turn and word.
 //!
-//! guard_rings.py gives the cell's shapes, flat, each net as the cell's
-//! `Nets` name it, and each frame of rings (`Frame`): the cell's own, and
-//! each flattened subcell's, with its placement, whose inverse takes the
-//! shapes into its frame (`frame`). The PDK's rules, and how many contacts
-//! fit in a region, are asked of the caller where the Python first asked
-//! for them (`Pdk`), which asks the Python's `Tech` and `primitives.cuts`,
-//! so that each is read, and refused, as the Python read it; the caller
-//! words each ring's findings as each check gives them. A side's metal is read by a sweep
+//! The caller gives the cell's shapes, flat, each net as the cells' tree's
+//! `Nets` name it, read of the cells' message, for each frame of rings: the
+//! cell's own, and each flattened subcell's, with its placement, whose
+//! inverse takes the shapes into its frame (`frame`). The PDK's rules, and
+//! how many contacts fit in a region, are asked of the caller where the
+//! Python first asked for them (`Pdk`), which reads them of the descriptor's
+//! rules as the Python's `Tech` and `primitives.cuts` read them, so that each
+//! is read, and refused, as the Python read it; the caller words each ring's
+//! findings as each check gives them. A side's metal is read by a sweep
 //! along it, its stretches' bands of the shapes that cover each
 //! (`a_sides_stops_read_their_own_metal`); a column's tap rows' contacts by
 //! their centres' height (`a_columns_rows_read_their_own_contacts`); and a
@@ -20,10 +21,13 @@
 //! `meeting`'s sweep. Each ring reads the frame's shapes in a few passes,
 //! as the Python did.
 //!
-//! Names cross as Python's text as "surrogatepass" writes it, compared as
-//! their bytes. A rectangle that the Python made and refused, empty or past
-//! 64 bits, is given back as its edges for the Python to make again, so
-//! that it raises its own error.
+//! Names are bytes, which the caller gives as the message's text, protobuf's
+//! UTF-8, compared as their bytes. A rectangle that the Python made and
+//! refused, empty or past 64 bits, is given back as its edges, of which the
+//! caller words the error that Python's `Rect` raised. (Before step 15j the
+//! Python, guard_rings.py, called the crate too, its text crossing as
+//! "surrogatepass" wrote it, and made such a rectangle again so that it
+//! raised its own error; which is why names are bytes.)
 
 use std::collections::BTreeMap;
 
@@ -36,8 +40,8 @@ pub const HAZARD: &str = "guard_rings";
 /// span, in place of where the room is.
 pub const MISSING: &str = "missing";
 
-/// A name, a layer's or a net's, as Python's text as "surrogatepass"
-/// writes it.
+/// A name, a layer's or a net's, as its bytes, which the program's cells
+/// give as the message's text, protobuf's UTF-8.
 pub type Text = Vec<u8>;
 
 /// A shape of the cell, flat, in the top cell's frame.
@@ -86,7 +90,7 @@ pub struct TapRow {
 }
 
 /// What the check asks of the PDK where the Python asked it: a rule's
-/// values by its name, as guard_rings.py's `_rule` reads them of `Tech`,
+/// values by its name, as the Python's `_rule` read them of `Tech`,
 /// and how many contacts fit in a region, as its `_fit` counts
 /// `primitives.cuts`; either refused as the Python refused it
 /// (`Error::Raised`), the caller holding the error.
@@ -280,7 +284,7 @@ pub fn footprints(ring: &Ring, side: &str, tap_rows: &[TapRow]) -> Vec<(i128, i1
         .map(|row| {
             let tap = &row.tap;
             // Python's -(-h // 2), the ceiling of half, of a height that
-            // guard_rings.py holds within 2^100 for it.
+            // the Python held within 2^100 for it.
             let h = row.rail_height;
             let half = h.div_euclid(2) + h.rem_euclid(2);
             let middle = (i128::from(tap.y0) + i128::from(tap.y1)).div_euclid(2);
@@ -335,7 +339,7 @@ pub fn metal(
 /// along it: at each stretch between two stops, the metal that covers it
 /// whole is held by where it lies across, so that its bands are their
 /// union, and the band is the widest that overlaps the tap, the first of
-/// the widest (guard_rings.py's `_sections` and `_widest`).
+/// the widest (the Python's `_sections` and `_widest`).
 fn sections(
     tap: &Rect,
     horizontal: bool,

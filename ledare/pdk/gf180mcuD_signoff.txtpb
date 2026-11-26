@@ -392,7 +392,7 @@ diode_bias {
 # contacts as fit in its tap and the ring's metal closed (14.3.4 item 4),
 # and no side beside which the finished cell leaves room for another row of
 # contacts (item 5), guidelines without a figure, which the deck doesn't
-# code (ledare/signoff/guard_rings/guard_rings.py). A block's rows without a
+# code (the crate ledare/signoff/guard_rings). A block's rows without a
 # ring aren't held: DFM.9 ranks a ring best of a device's taps, and avoids
 # only a single tap, which the rows' tap rows never draw.
 guard_rings {

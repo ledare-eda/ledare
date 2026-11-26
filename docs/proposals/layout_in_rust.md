@@ -1060,7 +1060,10 @@ Each MR's hand-in bar, for its review's findings:
       (the routing over resistors, the U-shaped diffusion, the redundant cuts
       and the contact coverage), added each PDK's catalogue filled from Ledare's
       estimates; the rows' test of a ring's taps reads the U-shaped diffusion
-      from the program's report.
+      from the program's report. The fourth, the guard rings', reads a cell's
+      recorded rings and its nets as its parent names them (fixture_reading.rs's
+      `geometry` and `named`); the tests of turned and flattened children read
+      the guard rings from the program's report.
 
 16. **The checks that read simulations.** The pool's planning, its benches and
     the reading of its results stay ledare/spec's and ledare/sim's Python
@@ -1282,8 +1285,9 @@ is an MR of its own, at the point that it names.
   `tap_limit` and `tap_describe_space`, removes them with their bindings, the
   tests of `limit` moving to the crate `taps`.
 - **The comments that name the sign-off checks' deleted Python** (15j's second
-  and third MRs): ledare/layout/cell.proto's `GuardRing` names
-  signoff/well_bias/well_bias.py; ledare/schematic/intents.py's `SpeedCritical`
+  to fourth MRs): ledare/layout/cell.proto's `GuardRing` names
+  signoff/well_bias/well_bias.py and signoff/guard_rings/guard_rings.py;
+  ledare/schematic/intents.py's `SpeedCritical`
   signoff/speed_critical_fanout/speed_critical_fanout.py; and
   ledare/layout/cut_connections.py, cut_connections.rs, its tests and
   ledare/layout/BUILD.bazel's comment on them

@@ -953,7 +953,8 @@ fn the_matched_cuts_rank_by_ratio_then_by_the_items_natural_order() {
 
 /// A cell of a shape and a pin that places a child, of a shape, twice, one
 /// moved and one turned: its box bounds them all where they stand, as
-/// `Cell.bbox` bounds them (guard_rings.py's frame of the cell's rings).
+/// `Cell.bbox` bounds them (the guard rings' Python's frame of the cell's
+/// rings).
 #[test]
 fn a_cell_s_box_bounds_its_shapes_pins_and_placed_cells() {
     use cell_rust_proto::ledare::Pin;
