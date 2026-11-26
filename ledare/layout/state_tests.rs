@@ -1313,3 +1313,52 @@ fn stating_adds_each_statement_of_the_call_not_stated_already() {
         Err(format!("blk: {unknown}: zz is not a net of blk"))
     );
 }
+
+#[test]
+fn what_the_check_raises_is_said_as_the_python_raised_it() {
+    // Each of `Raised`'s, as the extension raises it (`raising`) and the
+    // drawing step says it: a ValueError after its banner, the rules'
+    // TechError among them; another class in a traceback, a KeyError's
+    // words its key's repr (Sol's re-check of !1317).
+    use crate::{Failure, Raised, Said};
+    let said = |raised: Raised| raised.raising().said();
+    let traceback = |class: &'static str, words: &str| Said::Traceback(class, words.to_string());
+    assert_eq!(
+        said(Raised::Missing(circuit::Missing("part 'M9'".into()))),
+        traceback("KeyError", "\"part 'M9'\"")
+    );
+    assert_eq!(
+        said(Raised::Unsupported(circuit::Unsupported(
+            "device 'X9' has no kind".into()
+        ))),
+        Said::Refused("device 'X9' has no kind".into())
+    );
+    assert_eq!(
+        said(Raised::Index("list index out of range")),
+        traceback("IndexError", "list index out of range")
+    );
+    assert_eq!(
+        said(Raised::Value(Failure::Type("t".into()))),
+        traceback("TypeError", "t")
+    );
+    assert_eq!(
+        said(Raised::Value(Failure::Value("v".into()))),
+        Said::Refused("v".into())
+    );
+    assert_eq!(
+        said(Raised::Value(Failure::Raised(Box::new(0)))),
+        traceback("RuntimeError", "an exception of no Python's")
+    );
+    assert_eq!(
+        said(Raised::Rules(tech::Error::Rules("no m9".into()))),
+        Said::Refused("no m9".into())
+    );
+    for (error, class) in [
+        (tech::Error::NoGrid, "ZeroDivisionError"),
+        (tech::Error::Overflow, "OverflowError"),
+        (tech::Error::NoStep, "IndexError"),
+    ] {
+        let words = error.to_string();
+        assert_eq!(said(Raised::Rules(error)), traceback(class, &words));
+    }
+}

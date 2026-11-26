@@ -183,11 +183,9 @@ impl Finishing<'_, '_> {
     /// which the step says after its banner; else what the step didn't
     /// catch, a traceback.
     pub(crate) fn rules_failed(&self, error: tech::Error) -> Stop {
-        match error {
-            tech::Error::Rules(words) => Stop::Failed(Failure::Refused(words)),
-            tech::Error::NoGrid => self.raised("ZeroDivisionError", &error.to_string()),
-            tech::Error::Overflow => self.raised("OverflowError", &error.to_string()),
-            tech::Error::NoStep => self.raised("IndexError", &error.to_string()),
+        match error.class() {
+            tech::Class::TechError => Stop::Failed(Failure::Refused(error.to_string())),
+            class => self.raised(class.name(), &error.to_string()),
         }
     }
 

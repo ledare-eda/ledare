@@ -95,6 +95,43 @@ impl fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
+/// The Python class that `Tech` raises an [`Error`] as ([`Error::class`]),
+/// which each caller raises or words its own way: a rule or a layer that
+/// the descriptor lacks the caller's `TechError`, a ValueError; the others
+/// Python's own, of the operation that the Python failed in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Class {
+    TechError,
+    ZeroDivisionError,
+    OverflowError,
+    IndexError,
+}
+
+impl Class {
+    /// The class's name, as a traceback's last line names it.
+    pub fn name(self) -> &'static str {
+        match self {
+            Class::TechError => "TechError",
+            Class::ZeroDivisionError => "ZeroDivisionError",
+            Class::OverflowError => "OverflowError",
+            Class::IndexError => "IndexError",
+        }
+    }
+}
+
+impl Error {
+    /// The Python class that `Tech` raises this as; its words are its own
+    /// (`Display`).
+    pub fn class(&self) -> Class {
+        match self {
+            Error::Rules(_) => Class::TechError,
+            Error::NoGrid => Class::ZeroDivisionError,
+            Error::Overflow => Class::OverflowError,
+            Error::NoStep => Class::IndexError,
+        }
+    }
+}
+
 /// A rule's error, or the error of the well space that a tap distance's
 /// caller measures.
 #[derive(Debug, PartialEq)]

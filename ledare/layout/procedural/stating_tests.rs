@@ -246,3 +246,50 @@ fn the_checks_after_the_run_give_their_failures_in_the_order_of_the_text() {
         "{shown}"
     );
 }
+
+#[test]
+fn what_the_statements_check_raises_is_said_at_its_call_as_python_names_it() {
+    // The fixtures' circuit of M1 alone, which mirrors as a whole, and its
+    // mirror of M1 with M9, a part that it lacks: the statements for which
+    // the check reads the circuit's symmetry, the parameters' single cuts
+    // the first, refused where they are stated in the class and words of
+    // the KeyError that `Layout.state` raised (`Raising::python`; Sol's
+    // review of !1329, where the host said its Debug form).
+    use circuit_rust_proto::ledare::{Intent, MirroredPair, intent, module};
+    let mut package = crate::testing::package();
+    let top = package.top.clone();
+    let block = (package.modules.iter_mut())
+        .find(|m| m.name == top)
+        .expect("the block's module");
+    let Some(module::Body::Netlist(netlist)) = &mut block.body else {
+        panic!("the block's netlist");
+    };
+    netlist.devices.retain(|d| d.name == "M1");
+    netlist.intents.clear();
+    netlist.intents.push(Intent {
+        kind: Some(intent::Kind::Mirrored(Box::new(MirroredPair {
+            a: "M1".into(),
+            b: "M9".into(),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    });
+    let text = program(
+        "rows = place_rows([rail(\"ground\", \"vss\"), row(\"pair\", \"M1\", sd = \"up\")])\n\
+         no_end_pads(nets = [\"outn\"], why = \"w\")\n",
+    );
+    let inputs = crate::Inputs::new(
+        crate::testing::NAME,
+        text.clone(),
+        crate::testing::parameters(),
+        package,
+        crate::testing::pdk(),
+    )
+    .expect("the inputs");
+    let shown = crate::testing::rendered(&text, &inputs);
+    assert_eq!(
+        shown.lines().next(),
+        Some("test.stk.star: the parameters' `single_cuts`: KeyError: \"part 'M9'\""),
+        "{shown}"
+    );
+}

@@ -220,7 +220,7 @@ pub(crate) fn units_outcome(text: &str) -> String {
 }
 
 /// What `text` gives with `inputs`, as `outcome` gives it.
-fn rendered(text: &str, inputs: &Inputs) -> String {
+pub(crate) fn rendered(text: &str, inputs: &Inputs) -> String {
     match run(inputs) {
         Ok(outputs) => describe(&outputs, NAME, text),
         Err(diagnostics) => diagnostics

@@ -73,8 +73,8 @@ use tech::{Error, Tech};
 mod state;
 
 pub use state::{
-    Given, Kind, Layout, NoRows, Raised, Row, RowKind, Typed, cleared_rows, images_problem,
-    state_problem, state_problem_but_images, stating, stating_but_images,
+    Given, Kind, Layout, NoRows, Raised, Raising, Row, RowKind, Said, Typed, cleared_rows,
+    images_problem, state_problem, state_problem_but_images, stating, stating_but_images,
 };
 
 /// The conductors over a gate that the matching test's same metal reads,

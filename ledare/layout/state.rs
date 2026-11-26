@@ -299,6 +299,81 @@ impl From<Failure> for Raised {
     }
 }
 
+/// The Python exception that a [`Raised`] is, as the extension raises it
+/// and the drawing program words it ([`Raised::raising`]): a TypeError, a
+/// ValueError, a KeyError of its key, an IndexError, the rules' own, which
+/// `Tech` raises as it raises them, or what an object's operation raised,
+/// raised again.
+pub enum Raising {
+    Type(String),
+    Value(String),
+    Key(String),
+    Index(String),
+    Rules(tech::Error),
+    Again(Box<dyn std::any::Any>),
+}
+
+/// What the drawing step says where a [`Raising`] ended it
+/// ([`Raising::said`]): a ValueError's words, the rules' TechError's among
+/// them, which `stick_layout` says after its banner; or another class's
+/// name and its words, as its `str()` gives them, a KeyError's its key's
+/// repr, which ended it in a traceback.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Said {
+    Refused(String),
+    Traceback(&'static str, String),
+}
+
+impl Raising {
+    /// Its Python class's name and its words, as its `str()` gives them, a
+    /// KeyError's its key's repr: what a traceback's last line says. The
+    /// rules' failures as `Tech` raises them (`tech::Class`); an object's
+    /// operation, which no statement of a message's or a script's has, as
+    /// the extension raises one that isn't Python's.
+    pub fn python(self) -> (&'static str, String) {
+        match self {
+            Raising::Type(words) => ("TypeError", words),
+            Raising::Value(words) => ("ValueError", words),
+            Raising::Key(key) => ("KeyError", python_format::repr(&key)),
+            Raising::Index(words) => ("IndexError", words),
+            Raising::Rules(error) => (error.class().name(), error.to_string()),
+            Raising::Again(_) => ("RuntimeError", "an exception of no Python's".to_string()),
+        }
+    }
+
+    /// What the drawing step says of it: a ValueError's words, the rules'
+    /// TechError's among them, after its banner; another in a traceback.
+    pub fn said(self) -> Said {
+        let refused = match &self {
+            Raising::Value(_) => true,
+            Raising::Rules(error) => error.class() == tech::Class::TechError,
+            _ => false,
+        };
+        match self.python() {
+            (_, words) if refused => Said::Refused(words),
+            (class, words) => Said::Traceback(class, words),
+        }
+    }
+}
+
+impl Raised {
+    /// The Python exception that this is: a statement's value's failure
+    /// its own; the circuit's lookup of a part or a module that the
+    /// package lacks a KeyError, and of a circuit that no caller gives a
+    /// ValueError.
+    pub fn raising(self) -> Raising {
+        match self {
+            Raised::Value(Failure::Type(words)) => Raising::Type(words),
+            Raised::Value(Failure::Value(words)) => Raising::Value(words),
+            Raised::Value(Failure::Raised(error)) => Raising::Again(error),
+            Raised::Rules(error) => Raising::Rules(error),
+            Raised::Index(words) => Raising::Index(words.to_string()),
+            Raised::Missing(missing) => Raising::Key(missing.0),
+            Raised::Unsupported(unsupported) => Raising::Value(unsupported.0),
+        }
+    }
+}
+
 /// That a statement of rows kept clear names none, where `cleared_rows`
 /// read its first: Python's `IndexError`, in its words (`WORDS`), which
 /// no statement that its own check passes reaches.
