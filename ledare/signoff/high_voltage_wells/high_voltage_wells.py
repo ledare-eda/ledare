@@ -38,33 +38,50 @@ well is on, by its name in
 what the spec declares and refuses, which the test holds the target's
 opt-out to. The test's verdict is high_voltage_wells_reading.py's, a
 library apart, which no action's program contains; the action's program is
-high_voltage_wells_main.py.
+high_voltage_wells_report.rs, the crate's, which a sweep runs as a process
+(high_voltage_wells_program.py); this module calls the crate in process.
+
+The measuring is Rust's, the crate `signoff_high_voltage_wells`
+(high_voltage_wells.rs; proposals/layout_in_rust.md, step 16e), which reads
+the live cell as plain flat data, its shapes of the layers that the check
+reads as `Cell.flat` gives them and its nets as `Nets` keeps them, which
+the program reads of the layout action's library instead, the readings'
+voltages and the block's devices
+as the voltage check's crate reads them, and which this module calls
+through the check's extension,
+`ledare.signoff.high_voltage_wells._high_voltage_wells`: each of its
+functions here takes and gives what the Python's did, its messages and its
+cells crossing as their bytes, and raises what the Python raised, of its
+class and words; each report the bytes that this module's Python gave.
 """
 
 from __future__ import annotations
 
-import math
-from collections.abc import Iterable, Iterator, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
-import numpy as np
-
-from ledare.circuit import circuit_pb2, devices
+from ledare.circuit import circuit_pb2
 from ledare.layout import connectivity
 from ledare.layout.cell import Cell, Nets
-from ledare.layout.geometry import Rect, regions
-from ledare.layout.tech import Tech
-from ledare.pdk import figures, high_voltage_well_rule_pb2, signoff_pb2
+from ledare.layout.geometry import Rect
+from ledare.pdk import high_voltage_well_rule_pb2, signoff_pb2
 from ledare.pdk.pdk import Pdk
-from ledare.quantity import quantity
-from ledare.signoff import pool_measuring
 from ledare.signoff.electromigration.at import At
-from ledare.signoff.high_voltage_wells import high_voltage_wells_report_pb2
-from ledare.signoff.holding import VOLTS, tolerance
-from ledare.signoff.readings import Readings, Voltages, VoltageWaveforms, described
-from ledare.signoff.symmetry import operating_point
-from ledare.sim.tolerances import STATIC_RELTOL, TRANSIENT_RELTOL
+from ledare.signoff.high_voltage_wells import (
+    _high_voltage_wells,
+    high_voltage_wells_report_pb2,
+)
+from ledare.signoff.readings import Readings, Voltages, VoltageWaveforms, cycled, held
+from ledare.signoff.readings_pb2 import PoolReadings
+from ledare.signoff.voltages.voltages import dut_of, from_file, head_of, pool_of
 from ledare.spec.conditions import Condition
+
+# A device of the block's flat netlist, by its name there, the instances
+# that place it and the device (operating_point.py's `flat_devices`).
+_Flat = tuple[str, Sequence[str], circuit_pb2.Device]
+
+# A rectangle as it crosses to the extension, its edges.
+_Edges = tuple[int, int, int, int]
 
 
 class HighVoltageWellsError(ValueError):
@@ -90,6 +107,49 @@ class Peak:
     into_s: float
 
 
+# A shape of the live cell, flat, as it crosses to the extension: its
+# layer, its rectangle's edges, the path of the cell that it is in and its
+# net.
+_Shape = tuple[str, _Edges, str, str]
+
+
+def _edges(rect: Rect) -> _Edges:
+    return (rect.x0, rect.y0, rect.x1, rect.y1)
+
+
+def _flat(cell: Cell, layers: Collection[str]) -> tuple[str, list[_Shape]]:
+    """`cell`'s name and its shapes, flat, of `layers`, in `Cell.flat`'s
+    order, as the extension reads them: every shape walked, as `Cell.flat`
+    walks them, so that one placed past 64 bits raises its OverflowError,
+    of any layer."""
+    return cell.name, [
+        (shape.layer, _edges(shape.rect), path, shape.net)
+        for path, shape in cell.flat()
+        if shape.layer in layers
+    ]
+
+
+def _names(
+    cell: Cell, package: circuit_pb2.Package
+) -> list[tuple[str, list[tuple[str, str]], str]]:
+    """The nets of `cell`, the layout of `package`'s top module, as `Nets`
+    keeps them, each placed cell's ports and the prefix of its other nets
+    by its path, as the extension reads them."""
+    nets = Nets(cell, package)
+    return [
+        (path, list(outer.items()), prefix)
+        for path, (outer, prefix) in nets._names.items()
+    ]
+
+
+def _crossing(devices: Sequence[_Flat]) -> list[tuple[str, list[str], bytes]]:
+    """`devices` as the extension takes them."""
+    return [
+        (flat, list(instances), device.SerializeToString())
+        for flat, instances, device in devices
+    ]
+
+
 def wells(cell: Cell, package: circuit_pb2.Package, layer: str) -> list[Well]:
     """The wells of `cell`, the layout of `package`'s top module, on
     `layer`: its touching shapes and its placed cells', flat, each on the
@@ -98,77 +158,24 @@ def wells(cell: Cell, package: circuit_pb2.Package, layer: str) -> list[Well]:
     (`connectivity.well_nets`), in the order of their first shape in
     `Cell.flat`. Raises HighVoltageWellsError for a well that no tap ties,
     whose shapes carry no net, or that taps tie to two nets."""
-    nets = Nets(cell, package)
-    flat = [(path, shape) for path, shape in cell.flat() if shape.layer == layer]
-    rects = [shape.rect for _, shape in flat]
-    found: list[Well] = []
-    for group in regions(rects):
-        shapes = tuple(rects[i] for i in group)
-        tied = sorted(
-            {nets.net(flat[i][0], flat[i][1].net) for i in group if flat[i][1].net}
-        )
-        corner = Rect.bounding(shapes)
-        where = f"({corner.x0 / 1000:g}, {corner.y0 / 1000:g}) um"
-        if not tied:
-            raise HighVoltageWellsError(
-                f"{cell.name}'s {layer} at {where} has no tap, which would tie "
-                "it to a net"
-            )
-        if len(tied) > 1:
-            raise HighVoltageWellsError(
-                f"{cell.name}'s {layer} at {where} has taps of {', '.join(tied)}"
-            )
-        found.append(Well(shapes, tied[0]))
-    return found
-
-
-def _minus(rect: Rect, cut: Rect) -> list[Rect]:
-    """What of `rect` `cut` leaves, as up to four rectangles."""
-    if not rect.overlaps(cut):
-        return [rect]
-    left: list[Rect] = []
-    if rect.x0 < cut.x0:
-        left.append(Rect(rect.x0, rect.y0, cut.x0, rect.y1))
-    if cut.x1 < rect.x1:
-        left.append(Rect(cut.x1, rect.y0, rect.x1, rect.y1))
-    x0, x1 = max(rect.x0, cut.x0), min(rect.x1, cut.x1)
-    if rect.y0 < cut.y0:
-        left.append(Rect(x0, rect.y0, x1, cut.y0))
-    if cut.y1 < rect.y1:
-        left.append(Rect(x0, cut.y1, x1, rect.y1))
-    return left
+    names = _names(cell, package)
+    name, shapes = _flat(cell, (layer,))
+    return [
+        Well(tuple(Rect(*edges) for edges in rects), net)
+        for rects, net in _high_voltage_wells.wells(name, shapes, names, layer)
+    ]
 
 
 def covered(well: Well, markers: Iterable[Rect]) -> bool:
     """Whether `markers`, the marker's shapes, cover every shape of
-    `well`."""
-    left = list(well.rects)
-    for marker in markers:
-        left = [piece for rect in left for piece in _minus(rect, marker)]
-        if not left:
-            return True
-    return not left
-
-
-def _on_nets(
-    package: circuit_pb2.Package,
-    devices_of: Sequence[tuple[str, Sequence[str], circuit_pb2.Device]],
-    cell: Cell,
-) -> Iterator[tuple[str, str, str]]:
-    """Each terminal of `devices_of`, the devices of `package`'s top module
-    by their names in its flat netlist (`operating_point.flat_devices`), as
-    the net that `cell`, its layout, names it on (`Nets`), the device's
-    flat name and the terminal."""
-    nets = Nets(cell, package)
-    for flat, instances, placed in devices_of:
-        path = "/".join(instances)
-        for terminal, net in devices.terminals(placed):
-            yield nets.net(path, net), flat, terminal
+    `well`, each pulled of `markers` where it is subtracted, none once the
+    well is covered."""
+    return _high_voltage_wells.covered([_edges(r) for r in well.rects], markers)
 
 
 def net_voltages(
     package: circuit_pb2.Package,
-    devices_of: Sequence[tuple[str, Sequence[str], circuit_pb2.Device]],
+    devices_of: Sequence[_Flat],
     cell: Cell,
     volts: Voltages,
 ) -> dict[str, float]:
@@ -178,55 +185,34 @@ def net_voltages(
     netlist (`operating_point.flat_devices`, `devices_of`) and terminal: a
     net is any terminal's that is on it, as every terminal on a net of the
     held devices is at its voltage."""
-    found: dict[str, float] = {}
-    for net, flat, terminal in _on_nets(package, devices_of, cell):
-        terminals = volts.get(flat)
-        if terminals is not None and terminal in terminals:
-            found.setdefault(net, terminals[terminal])
-    return found
+    names = _names(cell, package)
+    state = PoolReadings()
+    state.voltages.add(held=held(volts))
+    return dict(
+        _high_voltage_wells.net_voltages(
+            names, _crossing(devices_of), state.SerializeToString()
+        )
+    )
 
 
 def net_peaks(
     package: circuit_pb2.Package,
-    devices_of: Sequence[tuple[str, Sequence[str], circuit_pb2.Device]],
+    devices_of: Sequence[_Flat],
     cell: Cell,
     period: VoltageWaveforms,
 ) -> dict[str, Peak]:
     """Each net's highest voltage over `period`, its devices' terminals'
     voltages over an activity's period at a condition, as `net_voltages`
     names and reads a net, at the earliest time where it is highest."""
-    found: dict[str, Peak] = {}
-    for net, flat, terminal in _on_nets(package, devices_of, cell):
-        terminals = period.volts.get(flat)
-        if net in found or terminals is None or terminal not in terminals:
-            continue
-        values = terminals[terminal]
-        k = int(np.argmax(values))
-        found[net] = Peak(float(values[k]), float(period.times[k] - period.times[0]))
-    return found
-
-
-def _readings(
-    net: str,
-    states: Mapping[At, Mapping[str, float]],
-    periods: Mapping[At, Mapping[str, Peak]],
-) -> Iterator[tuple[At, float, float, float | None]]:
-    """`net`'s voltage at each DC state and condition of `states`, then its
-    highest over each period of `periods`, each with the reltol of the
-    analysis that gave it and, over a period, how far into it. Raises
-    HighVoltageWellsError for a state or a period that doesn't give it."""
-    for at, volts in states.items():
-        if net not in volts:
-            raise HighVoltageWellsError(
-                f"{at.describe()} gives no voltage of {net}, which a well is on"
-            )
-        yield at, volts[net], STATIC_RELTOL, None
-    for at, peaks in periods.items():
-        if net not in peaks:
-            raise HighVoltageWellsError(
-                f"{at.describe()} gives no voltage of {net}, which a well is on"
-            )
-        yield at, peaks[net].volts, TRANSIENT_RELTOL, peaks[net].into_s
+    names = _names(cell, package)
+    found = PoolReadings()
+    found.voltages.add(cycled=cycled(period.times, period.volts))
+    return {
+        net: Peak(volts, into_s)
+        for net, volts, into_s in _high_voltage_wells.net_peaks(
+            names, _crossing(devices_of), found.SerializeToString()
+        )
+    }
 
 
 def findings(
@@ -245,45 +231,38 @@ def findings(
     (`holding.tolerance`), and whether `markers`, the marker's
     shapes, cover its wells. Raises HighVoltageWellsError for a net that a
     state or a period doesn't give."""
-    above = quantity.value_in(rule.above, "V")
-    by_net: dict[str, list[Well]] = {}
-    for well in found_wells:
-        by_net.setdefault(well.net, []).append(well)
-    found: list[high_voltage_wells_report_pb2.WellFinding] = []
-    for net, on in by_net.items():
-        finding = high_voltage_wells_report_pb2.WellFinding(
-            item=net,
-            wells=len(on),
-            marked=sum(covered(well, markers) for well in on),
-            above_v=above,
+    return [
+        high_voltage_wells_report_pb2.WellFinding.FromString(found)
+        for found in _high_voltage_wells.findings(
+            rule.SerializeToString(),
+            [([_edges(r) for r in w.rects], w.net) for w in found_wells],
+            [_edges(r) for r in markers],
+            [
+                (at.state, at.condition, list(volts.items()))
+                for at, volts in states.items()
+            ],
+            [
+                (
+                    at.state,
+                    at.condition,
+                    [(net, peak.volts, peak.into_s) for net, peak in peaks.items()],
+                )
+                for at, peaks in periods.items()
+            ],
         )
-        worst: tuple[float, At, float | None] | None = None
-        beyond = -math.inf
-        for at, volts, reltol, into_s in _readings(net, states, periods):
-            if worst is None or volts > worst[0]:
-                worst = (volts, at, into_s)
-            beyond = max(beyond, volts - tolerance(reltol, VOLTS, volts))
-        if worst is not None:
-            finding.volts, at, into_s = worst
-            finding.state, finding.condition = at.state, at.condition
-            if into_s is not None:
-                finding.time_s = into_s
-            finding.high = beyond > above
-        unmarked = [well for well in on if not covered(well, markers)]
-        if finding.high and unmarked:
-            finding.falls_short = True
-            corner = Rect.bounding(unmarked[0].rects)
-            finding.x_um, finding.y_um = corner.x0 / 1000, corner.y0 / 1000
-        found.append(finding)
-    return found
+    ]
 
 
 def at_scale(conditions: Sequence[Condition], scale: float) -> list[Condition]:
     """Those of `conditions` at `scale` of the use's nominal supplies."""
+    if not conditions:
+        # No scale read, as Python's comprehension of none read none.
+        return []
     return [
-        condition
-        for condition in conditions
-        if math.isclose(condition.supply_scale, scale, rel_tol=1e-9)
+        conditions[k]
+        for k in _high_voltage_wells.at_scale(
+            [condition.supply_scale for condition in conditions], scale
+        )
     ]
 
 
@@ -293,15 +272,7 @@ def well_count(cell: Cell) -> int:
     `Layout.finish` gives the net of its taps (`connectivity.NWELL`), tied
     by a tap or not, so that a well that no tap ties is the check's to find
     (`wells`), not a cell without a well, which has nothing at risk."""
-    return len(
-        regions(
-            [
-                shape.rect
-                for _, shape in cell.flat()
-                if shape.layer == connectivity.NWELL
-            ]
-        )
-    )
+    return _high_voltage_wells.well_count(*_flat(cell, (connectivity.NWELL,)))
 
 
 def measure_target(
@@ -329,68 +300,23 @@ def measure_target(
     it from measuring (a use without a lifetime or the rule's supply, or
     that the electromigration check's limits don't cover, which then
     simulates nothing; a rule without a supply; a well that no tap ties)
-    is the report's `error`."""
-    report = high_voltage_wells_report_pb2.HighVoltageWellsReport(
-        cell=package.top, pdk=pdk.name
-    )
-    pool_measuring.declare(report, readings)
-    report.well_count = well_count(cell)
-    report.unchecked = pool_measuring.unchecked(
-        report, readings.given, pdk.name, answer, target, report.well_count
-    )
-    if report.unchecked:
-        return report
-    report.rule.CopyFrom(answer.limits)
-    report.source = answer.source
-    try:
-        figures.required(
-            answer, "high_voltage_wells", pdk=pdk.name, error=HighVoltageWellsError
+    is the report's `error`. The pool's part of `readings` is read only
+    where the check reads it, and each device's voltages of it where the
+    check reads that device's (voltages.py's `pool_of`)."""
+    rule = answer.limits
+    name, shapes = _flat(cell, {connectivity.NWELL, rule.well, rule.marker})
+    return high_voltage_wells_report_pb2.HighVoltageWellsReport.FromString(
+        _high_voltage_wells.measure(
+            name,
+            shapes,
+            lambda: _names(cell, package),
+            package.SerializeToString(),
+            pdk.descriptor.SerializeToString(),
+            answer.SerializeToString(),
+            head_of(readings),
+            lambda: pool_of(readings),
+            from_file(readings),
+            target,
+            None if from_file(readings) else lambda: dut_of(readings),
         )
-        rule = answer.limits
-        if rule.supply_scale <= 0:
-            raise HighVoltageWellsError(
-                f"{pdk.name}'s high-voltage wells' rule states no supply at "
-                "which to read a well's net (HighVoltageWellRule.supply_scale)"
-            )
-        if not report.well_count:
-            # Nothing at risk, and so nothing to read or simulate, once the
-            # rule is one that the check can hold.
-            return report
-        report.states.extend(readings.states)
-        report.activities.extend(readings.activities)
-        found_wells = wells(cell, package, rule.well)
-        markers = [s.rect for _, s in cell.flat() if s.layer == rule.marker]
-        states: dict[At, dict[str, float]] = {}
-        periods: dict[At, dict[str, Peak]] = {}
-        if found_wells:
-            # The pool's every condition, as it was planned, of which the
-            # check reads those of the rule's supply.
-            conditions = readings.conditions(Tech(pdk), target)
-            at_supply = at_scale(conditions, rule.supply_scale)
-            if not at_supply:
-                raise HighVoltageWellsError(
-                    f"{target}'s use states no supply at {rule.supply_scale:g} "
-                    f"of its nominal, at which {pdk.name}'s rule reads its "
-                    "wells' nets"
-                )
-            report.conditions = described(at_supply)
-            read_at = {condition.describe() for condition in at_supply}
-            devices_of = operating_point.flat_devices(readings.dut)
-            read = readings.voltages()
-            states = {
-                at: net_voltages(package, devices_of, cell, volts)
-                for at, volts in read.states.items()
-                if at.condition in read_at
-            }
-            periods = {
-                at: net_peaks(package, devices_of, cell, period)
-                for at, period in read.periods.items()
-                if at.condition in read_at
-            }
-        report.wells.extend(findings(rule, found_wells, markers, states, periods))
-    except (*pool_measuring.ERRORS, HighVoltageWellsError) as error:
-        # What the block's use, its layout or the PDK's answer gives the
-        # check that it can't take (`pool_measuring.ERRORS`).
-        del report.wells[:]
-        report.error = str(error)
-    return report
+    )

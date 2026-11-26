@@ -21,6 +21,7 @@ fn conditions_in_words() {
         corner: corner.to_string(),
         passive_corner: passives.to_string(),
         temperature_c: t,
+        supply_scale: 1.0,
         vdd,
         described: describe(corner, passives, t, vdd),
     };

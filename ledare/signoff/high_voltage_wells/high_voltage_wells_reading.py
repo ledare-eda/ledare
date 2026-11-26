@@ -9,7 +9,7 @@ doesn't list for the check, and an entry that no longer falls short or names
 no net that a well is on (`known_problems`), each item as `known_violations`
 names it, the net, "vdd" or "X1/mid" (ledare/listing.py); and the report for
 people (`summary`). The check holds a rule, not a figure, so an entry states
-no `at_most`. Apart from the action's program, high_voltage_wells_main.py,
+no `at_most`. Apart from the action's program, high_voltage_wells_report.rs,
 so that an edit of how the test judges reruns no action
 (decisions/verification.md, "No action's program contains a test's judging
 code")."""

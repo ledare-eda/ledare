@@ -1084,22 +1084,26 @@ Each MR's hand-in bar, for its review's findings:
       first without the pool's part, and exits 3 where its check reads the pool
       (signoff/pool_program.py), so that the pool is read where the Python read
       it alone, and a sweep writes a variant's readings once for the checks that
-      read the same. A resistor's width and a cell's coordinate in um are ints
-      divided as Python divided them, rounded once (python_int.rs), which a
-      double's quotient isn't past 2^53. The voltage check's integral of a
-      waveform keeps NumPy's order, which a test of waveforms that expose
-      rounding holds: NumPy 1.26.4's on x86-64 with AVX-512, as the crate
-      `signoff_numpy` (ledare/signoff/numpy.rs) reproduces it, a sum pairwise
-      within the ufunc's buffer of 8192 elements, of two NaNs the one that its
-      compiled adds keep, `np.maximum`'s second operand of two equal zeros, and
-      `np.max`'s eight lanes, which give a zero's sign and a NaN's bits, the
-      same on every CPU; numpy_test.py holds it to NumPy itself where NumPy
-      dispatches those kernels, and fails on another version. NumPy's error
-      policy the crates take as its default, which warns of an invalid
-      operation, `inf - inf`, and goes on: a caller's
-      `np.errstate(invalid="raise")`, or warnings made errors, which no test
-      sets around the checks, raises nothing in them. pool.py's `main` stays for
-      the poly programs. Gate: each report the same bytes.
+      read the same, and the part apart (`--pool`), which stands for the
+      readings' own whole, as readings.py's `_pool_part` read a part of `_pool`.
+      A check that reads the cells is given their library, as the layout action
+      writes it, which its crate reads as a tree (`cell_tree`). A resistor's
+      width and a cell's coordinate in um are ints divided as Python divided
+      them, rounded once (python_int.rs), which a double's quotient isn't past
+      2^53. The voltage check's integral of a waveform keeps NumPy's order,
+      which a test of waveforms that expose rounding holds: NumPy 1.26.4's on
+      x86-64 with AVX-512, as the crate `signoff_numpy`
+      (ledare/signoff/numpy.rs) reproduces it, a sum pairwise within the ufunc's
+      buffer of 8192 elements, of two NaNs the one that its compiled adds keep,
+      `np.maximum`'s second operand of two equal zeros, and `np.max`'s eight
+      lanes, which give a zero's sign and a NaN's bits, the same on every CPU;
+      numpy_test.py holds it to NumPy itself where NumPy dispatches those
+      kernels, and fails on another version. NumPy's error policy the crates
+      take as its default, which warns of an invalid operation, `inf - inf`, and
+      goes on: a caller's `np.errstate(invalid="raise")`, or warnings made
+      errors, which no test sets around the checks, raises nothing in them.
+      pool.py's `main` stays for the poly programs. Gate: each report the same
+      bytes.
     - **16g. The electromigration check,** in MRs that one train may carry, each
       gated alone: the mesh and the network, integer geometry, the same bytes,
       the crate `em_network` through electromigration's own extension, the cell

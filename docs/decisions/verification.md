@@ -148,12 +148,12 @@ signoff/electromigration/main.py, the voltage check's
 signoff/voltages/voltages_report.rs, the resistor current check's and its
 guideline's signoff/resistor_currents/resistor_currents_report.rs, each of its
 hazard, and the high-voltage wells'
-signoff/high_voltage_wells/high_voltage_wells_main.py, which hold what measures
-and none of what judges, and the action's report records what a verdict needs of
-the check's code, or a library that both share and that judges nothing holds it,
-as signoff/matching/matching_rules.py holds the matching check's rules and the
-names of its groups. So an edit of how a test judges, or of how it reads a
-listing, reruns its tests alone, as an edit of what the block lists does ("A
+signoff/high_voltage_wells/high_voltage_wells_report.rs, which hold what
+measures and none of what judges, and the action's report records what a verdict
+needs of the check's code, or a library that both share and that judges nothing
+holds it, as signoff/matching/matching_rules.py holds the matching check's rules
+and the names of its groups. So an edit of how a test judges, or of how it reads
+a listing, reruns its tests alone, as an edit of what the block lists does ("A
 check's action measures, and its test judges by what the block lists"), where
 the steps that move the listings to `known_violations` and add hazards
 (proposals/done/signoff.md, 2d to 8) would otherwise rerun every check's action.
@@ -336,14 +336,14 @@ the electromigration check's its package's signoff/electromigration/main.py, the
 voltage check's signoff/voltages/voltages_report.rs, the resistor current
 check's and its guideline's
 signoff/resistor_currents/resistor_currents_report.rs, each of its hazard, the
-high-voltage wells' signoff/high_voltage_wells/high_voltage_wells_main.py, the
+high-voltage wells' signoff/high_voltage_wells/high_voltage_wells_report.rs, the
 poly current check's signoff/poly_currents/poly_currents_main.py, which narrow
 poly's runs, and the hot carrier check's
 signoff/hot_carriers/hot_carriers_main.py, and each imports its own report's
-module; the last five share signoff/pool.py, which holds their command line,
-what they measure from and the pool's binding, and no check's code. The voltage
-check reads the electromigration check's pool, through the pool's library alone,
-the electromigration package's `:simulation`
+module; the last two share signoff/pool.py, which holds their command line, what
+they measure from and the pool's binding, and no check's code. The voltage check
+reads the electromigration check's pool, through the pool's library alone, the
+electromigration package's `:simulation`
 (signoff/electromigration/simulation.py, with the modules that it imports,
 signoff/electromigration/entering.py and signoff/electromigration/shapes.py),
 apart from the rest of that check, whose report it doesn't load ("The voltage
@@ -4422,7 +4422,7 @@ increase); MP.9's 3 (its upper end, where the matching test reads its lower).
 activities' periods at the supply that the PDK's rule states, is covered by the
 PDK's marker.** Its action, `:<block>_<pdk>_high_voltage_wells_report`
 (ledare/signoff/high_voltage_wells/high_voltage_wells.py; its program
-signoff/high_voltage_wells/high_voltage_wells_main.py), with its test,
+signoff/high_voltage_wells/high_voltage_wells_report.rs), with its test,
 `:<block>_<pdk>_high_voltage_wells`, reads the cells and the circuit that the
 layout action drew, the PDK's rule (pdks_and_tools.md, "A PDK's high-voltage
 wells' rule is a well layer, a voltage, a marker, ...") and the pool's results:

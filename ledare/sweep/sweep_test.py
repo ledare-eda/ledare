@@ -1079,7 +1079,12 @@ class SharedSessionsTest(unittest.TestCase):
 
 # The checks whose Rust programs read the PDK's sign-off file, which their
 # actions give them (`signoff` of ledare.bzl's _POOL_CHECKS).
-_READS_SIGNOFF = ("diode_bias", "preferred_resistor_currents", "resistor_currents")
+_READS_SIGNOFF = (
+    "diode_bias",
+    "high_voltage_wells",
+    "preferred_resistor_currents",
+    "resistor_currents",
+)
 
 _LEFT_OUT = {"hot_carriers": "it simulates its own pool of channels"}
 _POOL_CHECKS = tuple(

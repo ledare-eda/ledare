@@ -79,6 +79,7 @@ mod _voltages {
             Class::DecodeError => of("google.protobuf.message", "DecodeError"),
             Class::PdkError => of("ledare.pdk.pdk", "PdkError"),
             Class::QuantityError => of("ledare.quantity.quantity", "QuantityError"),
+            Class::CellError => of("ledare.layout.cell", "CellError"),
         }
     }
 
