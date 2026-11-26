@@ -8,11 +8,10 @@
 //! (step 3); what this holds is the Python's glue around them, each step's
 //! reading of the layout and its words.
 //!
-//! So far it runs the checks, G13's finishing (`relax`) among them on a PDK
-//! that relaxes least-width lines (`relaxed`), not the records: where a
-//! check finds a problem, the layout refused in `finish`'s words; else the
-//! problems that each found, none, and where the records would begin it
-//! stops (6d-3).
+//! It runs the checks, G13's finishing (`relax`) among them on a PDK that
+//! relaxes least-width lines (`relaxed`): where a check finds a problem,
+//! the layout refused in `finish`'s words; else the records (`records`),
+//! the subcells' flatten among them, after which the cell is finished.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
@@ -31,6 +30,8 @@ use statements::Stated;
 pub mod cells;
 #[path = "finishing_checks.rs"]
 mod checks;
+#[path = "finishing_records.rs"]
+mod records;
 #[path = "finishing_relaxed.rs"]
 mod relaxed;
 #[path = "finishing_techniques.rs"]
@@ -42,12 +43,12 @@ mod tests;
 
 pub use cells::{Flat, PinAt};
 
-/// What `finish`'s checks found: each check that ran, in its order, with
-/// the problems that it found; the refusal's words where any found one;
-/// and the step at which they stopped: the first record, where every check
-/// passed; "refuse", where the checks refused the layout; or the check
-/// that failed at once, as the Python's raised, or that the program
-/// doesn't draw yet, which no check is now.
+/// What `finish` found: each check that ran, in its order, with the
+/// problems that it found; the refusal's words where any found one; and
+/// the step at which it stopped: the last record, `freeze`, where every
+/// check passed and the cell is finished; "refuse", where the checks
+/// refused the layout; or the check or record that failed, as the
+/// Python's raised.
 #[derive(Debug, Default, PartialEq)]
 pub struct Checked {
     pub steps: Vec<(&'static str, Vec<String>)>,
@@ -56,14 +57,12 @@ pub struct Checked {
 }
 
 /// Why `finish`'s steps stopped: a step that failed, as the Python's
-/// raised, a check's refusal of the cell at once among them; the checks
-/// refused the layout, with its words; or the records, where the program
-/// stops so far.
+/// raised, a check's refusal of the cell at once among them; or the checks
+/// refused the layout, with its words.
 #[derive(Debug)]
 pub enum Stop {
     Failed(Failure),
     Refused(String),
-    Records,
 }
 
 impl From<Failure> for Stop {
@@ -130,11 +129,11 @@ pub fn transform_of(p: &Placement) -> Transform {
     }
 }
 
-/// `finish`'s checks run over `drawing`, the drawn cell of `inputs`, in
-/// `finish_order`'s order, each `_Finishing`'s step: what they found,
-/// the refusal's words where they found a problem, and where they stopped;
-/// and the failure of a step that failed as the Python's raised, or that
-/// the program doesn't draw yet, after which no step ran.
+/// `finish` run over `drawing`, the drawn cell of `inputs`, in
+/// `finish_order`'s order, each `_Finishing`'s step, its checks and, where
+/// they passed, its records: what the checks found, the refusal's words
+/// where they found a problem, and where it stopped; and the failure of a
+/// step that failed as the Python's raised, after which no step ran.
 pub fn checked(drawing: &mut Drawing, inputs: &mut Inputs) -> (Checked, Option<Failure>) {
     match checking(drawing, inputs) {
         Ok(checked) => checked,
@@ -238,7 +237,7 @@ fn checking(
         terminal: steps.at,
     };
     Ok(match ended {
-        Ok(()) | Err(Stop::Records) => (checked, None),
+        Ok(()) => (checked, None),
         Err(Stop::Refused(words)) => {
             checked.refusal = Some(words);
             checked.terminal = "refuse";
@@ -446,7 +445,8 @@ impl Finish for Finishing<'_, '_> {
     fn run(&mut self, step: Step) -> Result<Vec<Vec<u8>>, Stop> {
         self.at = step.0;
         if finish_order::RECORDS.contains(&step) {
-            return Err(Stop::Records);
+            self.record(step.0)?;
+            return Ok(Vec::new());
         }
         let found = self.check(step.0)?;
         let name = finish_order::CHECKS
@@ -918,11 +918,7 @@ impl Finishing<'_, '_> {
     /// A cell placed past the 64 bits of a coordinate, as the Python's
     /// `Shape.transformed` raised it.
     pub fn overflow(&self) -> Stop {
-        Stop::Failed(Failure::Unread(format!(
-            "{}: OverflowError: {}",
-            self.name,
-            cell_tree::Overflow
-        )))
+        overflow_in(&self.name)
     }
 
     /// The cell's box (`Cell.bbox`): its shapes, its pins and the cells
@@ -955,6 +951,15 @@ impl Finishing<'_, '_> {
             )))
         })
     }
+}
+
+/// A cell placed past the 64 bits of a coordinate in the layout `name`, as
+/// the Python's `Shape.transformed` raised it.
+pub(crate) fn overflow_in(name: &str) -> Stop {
+    Stop::Failed(Failure::Unread(format!(
+        "{name}: OverflowError: {}",
+        cell_tree::Overflow
+    )))
 }
 
 /// How many fingers of `device` a layout draws (`_fingers`); for a resistor

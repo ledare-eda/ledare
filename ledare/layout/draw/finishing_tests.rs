@@ -271,3 +271,364 @@ fn a_cut_recorded_again_keeps_its_place_and_takes_the_last_value() {
         .collect();
     assert_eq!(held, [("a", 0, "again"), ("b", 0, ""), ("a", 500, "")]);
 }
+
+#[test]
+fn a_cells_box_is_found_as_cell_bbox_finds_it() {
+    // Its shapes' and its children's boxes where they stand; a cell placed
+    // past 64 bits refused; and a cell that draws nothing refused by its
+    // own name, though another places it, as `CellError` refuses it.
+    use cell_rust_proto::ledare::{Cell, Library};
+    use records::{Boxless, cell_box};
+    assert_eq!(cell_box(&chain(3, 0), 0), Ok(Rect::new(0, 0, 12, 10)));
+    assert_eq!(
+        cell_box(&chain(2, i64::MAX - 10), 0),
+        Err(Boxless::Overflow)
+    );
+    let top = Cell {
+        name: "a".into(),
+        body: Some(cell::Body::Geometry(Box::new(Geometry {
+            placements: vec![Placement {
+                name: "X1".into(),
+                cell: "b".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let empty = Cell {
+        name: "b".into(),
+        body: Some(cell::Body::Geometry(Box::default())),
+        ..Default::default()
+    };
+    let library = Library {
+        cells: vec![top, empty],
+        top: "a".into(),
+        ..Default::default()
+    };
+    let tree = Tree::read(library.encode_to_vec()).expect("a tree");
+    assert_eq!(cell_box(&tree, 0), Err(Boxless::Empty("b".into())));
+}
+
+#[test]
+fn a_dummys_key_is_its_mosfet_but_its_fingers() {
+    // As subcells.py's `_key`: two dummies of one size and nets, of other
+    // fingers, one; of another width, two.
+    use circuit_rust_proto::ledare::Mosfet;
+    let dummy = |fingers: i32, w: i64| Device {
+        name: "dummy1".into(),
+        kind: Some(device::Kind::Mosfet(Box::new(Mosfet {
+            d: "a".into(),
+            fingers,
+            finger_width_nm: w,
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    assert_eq!(
+        records::dummy_key(&dummy(2, 500)),
+        records::dummy_key(&dummy(7, 500))
+    );
+    assert_ne!(
+        records::dummy_key(&dummy(2, 500)),
+        records::dummy_key(&dummy(2, 600))
+    );
+}
+
+#[test]
+fn a_row_instance_takes_its_placements_new_place_or_keeps_a_flattened_one() {
+    // Four placements, the second a subcell's that the flatten took out:
+    // an instance of the first keeps its place, of the fourth takes the
+    // third, and of the second keeps its placement as it stood (Opus's
+    // review of !1334).
+    use draw_rows::Object;
+    let placement = |name: &str| Placement {
+        name: name.into(),
+        ..Default::default()
+    };
+    let old = vec![
+        placement("A"),
+        placement("S"),
+        placement("B"),
+        placement("C"),
+    ];
+    let instances = vec![
+        ("a".to_string(), Object::Instance(0)),
+        ("s".to_string(), Object::Instance(1)),
+        ("c".to_string(), Object::Instance(3)),
+    ];
+    let removed = HashSet::from([1]);
+    let moved = records::instances_moved(&instances, &old, &removed);
+    let read: Vec<(&str, String)> = moved
+        .iter()
+        .map(|(name, object)| {
+            (
+                name.as_str(),
+                match object {
+                    Object::Instance(at) => format!("at {at}"),
+                    Object::Flattened(p) => format!("flattened {}", p.name),
+                    _ => "other".to_string(),
+                },
+            )
+        })
+        .collect();
+    assert_eq!(
+        read,
+        [
+            ("a", "at 0".to_string()),
+            ("s", "flattened S".to_string()),
+            ("c", "at 2".to_string())
+        ]
+    );
+}
+
+#[test]
+fn a_subcells_records_are_written_again_as_cell_py_writes_them() {
+    // What the Python drops of a record it reads from a subcell's library
+    // drops, and a statement's `why` of parameters.proto is written, "" where
+    // it was left out; a scope's turn of none of the four refused (Opus's
+    // review of !1334).
+    use cell_rust_proto::ledare::{EndPadOutcome, G13Line, G13Outcome, Shape, SubcellScope, shape};
+    use parameters_rust_proto::ledare::{NoMatchedEnclosures, SingleCuts};
+    let scoped = Shape {
+        layer: "m1".into(),
+        net: "a".into(),
+        scope: "X1".into(),
+        source: buffa::EnumValue::from(shape::Source::GENERATED),
+        ..Default::default()
+    };
+    let sub = Geometry {
+        no_matched_enclosures: vec![NoMatchedEnclosures {
+            devices: vec!["M1".into()],
+            why: None,
+            ..Default::default()
+        }],
+        single_cuts: vec![SingleCuts {
+            nets: vec!["d".into()],
+            why: None,
+            ..Default::default()
+        }],
+        g13_lines: vec![G13Line {
+            line: buffa::MessageField::some(scoped.clone()),
+            ..Default::default()
+        }],
+        g13_outcomes: vec![G13Outcome {
+            line: buffa::MessageField::some(scoped.clone()),
+            ..Default::default()
+        }],
+        end_pad_outcomes: vec![EndPadOutcome {
+            cut: buffa::MessageField::some(scoped.clone()),
+            scope: "X1".into(),
+            ..Default::default()
+        }],
+        subcells: vec![SubcellScope {
+            single_cuts: vec![SingleCuts::default()],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let again = records::as_python_writes(&sub).expect("written again");
+    assert_eq!(again.no_matched_enclosures[0].why.as_deref(), Some(""));
+    assert_eq!(again.single_cuts[0].why.as_deref(), Some(""));
+    assert_eq!(again.subcells[0].single_cuts[0].why.as_deref(), Some(""));
+    let line = again.g13_lines[0].line.as_option().expect("a line");
+    assert_eq!((line.scope.as_str(), line.source.to_i32()), ("X1", 0));
+    let outcome = again.g13_outcomes[0].line.as_option().expect("a line");
+    assert_eq!((outcome.scope.as_str(), outcome.source.to_i32()), ("", 0));
+    let cut = again.end_pad_outcomes[0].cut.as_option().expect("a cut");
+    assert_eq!((cut.scope.as_str(), cut.source.to_i32()), ("", 0));
+    assert_eq!(again.end_pad_outcomes[0].scope, "X1");
+    let turned = Geometry {
+        subcells: vec![SubcellScope {
+            rotation: 1,
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    assert_eq!(
+        records::as_python_writes(&turned)
+            .err()
+            .map(|e| e.to_string()),
+        Some("rotation must be a multiple of 90, not 1".to_string())
+    );
+}
+
+#[test]
+fn a_subcells_turns_stand_where_its_placement_turns_them() {
+    // A quarter turn kept in any placer, a half turn only in a placer that
+    // is a subcell itself, whose own placer composes it again; its plates
+    // where the placement puts them; a turn of none of the four refused
+    // (Opus's review of !1334).
+    use cell_rust_proto::ledare::TurnedDevice;
+    let record = |device: &str, rotation: i32| TurnedDevice {
+        device: device.into(),
+        rotation,
+        plates: vec![cell_rust_proto::ledare::Rect {
+            x0: 0,
+            y0: 0,
+            x1: 10,
+            y1: 20,
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let t = Transform {
+        x: 100,
+        y: 0,
+        rotation: 0,
+        mirror: false,
+    };
+    let records = [record("C1", 90), record("C2", 180)];
+    let kept = |subcell: bool| -> Vec<(String, i32)> {
+        records::turned_moved(&records, &t, subcell)
+            .expect("moved")
+            .iter()
+            .map(|r| (r.device.clone(), r.rotation))
+            .collect()
+    };
+    assert_eq!(kept(false), [("C1".to_string(), 90)]);
+    assert_eq!(
+        kept(true),
+        [("C1".to_string(), 90), ("C2".to_string(), 180)]
+    );
+    let moved = records::turned_moved(&records, &t, false).expect("moved");
+    assert_eq!(moved[0].plates[0].x0, 100);
+    assert_eq!(
+        records::turned_moved(&[record("C3", 1)], &t, false),
+        Err(records::Unmoved::Unturned(geometry::Unturned(1)))
+    );
+}
+
+#[test]
+fn an_end_pads_direction_turns_with_a_quarter_turned_subcell() {
+    // Its direction as the placer reads it, its cut where the placement
+    // puts it, its scope the placer's name of it (`_end_pad_outcome`).
+    use cell_rust_proto::ledare::{EndPadOutcome, Shape};
+    let outcome = EndPadOutcome {
+        cut: buffa::MessageField::some(Shape {
+            layer: "via1".into(),
+            rect: buffa::MessageField::some(cell_rust_proto::ledare::Rect {
+                x0: 0,
+                y0: 0,
+                x1: 10,
+                y1: 10,
+                ..Default::default()
+            }),
+            ..Default::default()
+        }),
+        along: "x".into(),
+        scope: "inner".into(),
+        ..Default::default()
+    };
+    let turned = Transform {
+        x: 0,
+        y: 0,
+        rotation: 90,
+        mirror: false,
+    };
+    let moved = records::end_pad_moved(&outcome, &turned, "S1").expect("moved");
+    assert_eq!(
+        (moved.along.as_str(), moved.scope.as_str()),
+        ("y", "S1/inner")
+    );
+    let upright = Transform {
+        rotation: 180,
+        ..turned
+    };
+    let moved = records::end_pad_moved(&outcome, &upright, "S1").expect("moved");
+    assert_eq!(moved.along, "x");
+}
+
+#[test]
+fn a_scopes_blocks_are_sorted_and_an_n_well_takes_its_taps_net() {
+    // The blocks that a subcell places, by name, as Python sorts them; an
+    // n-well on the net that its taps tie it to, none where none does,
+    // whatever its drawing gave it, and another shape as drawn.
+    assert_eq!(
+        records::sorted_names(["XB", "XA", "Xa"].into_iter()),
+        ["XA", "XB", "Xa"]
+    );
+    use cell_rust_proto::ledare::Shape;
+    let shape = |layer: &str, x0: i64, net: &str| Shape {
+        layer: layer.into(),
+        net: net.into(),
+        rect: buffa::MessageField::some(cell_rust_proto::ledare::Rect {
+            x0,
+            y0: 0,
+            x1: x0 + 10,
+            y1: 10,
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut shapes = vec![
+        shape("nwell", 0, "drawn"),
+        shape("nwell", 20, "drawn"),
+        shape("m1", 0, "drawn"),
+    ];
+    records::wells_named(&mut shapes, &[(Rect::new(0, 0, 10, 10), "vdd".into())]);
+    let nets: Vec<&str> = shapes.iter().map(|s| s.net.as_str()).collect();
+    assert_eq!(nets, ["vdd", "", "drawn"]);
+}
+
+#[test]
+fn a_subcells_partial_same_metal_takes_its_path() {
+    // Of the subcell's own drawing, its path; of a subcell that it
+    // flattened, both paths (Opus's review of !1334).
+    use cell_rust_proto::ledare::PartialSameMetal;
+    let partial = |scope: &str| PartialSameMetal {
+        members: vec!["M1".into()],
+        scope: scope.into(),
+        ..Default::default()
+    };
+    let moved = records::partials_moved(&[partial(""), partial("inner")], "S1");
+    let scopes: Vec<&str> = moved.iter().map(|s| s.scope.as_str()).collect();
+    assert_eq!(scopes, ["S1", "S1/inner"]);
+}
+
+#[test]
+fn the_rows_dummies_are_named_by_the_numbers_that_no_device_has() {
+    // `dummy1`, `dummy2`, ..., skipping the module's devices' and
+    // instances' names (`_named_dummies`; Opus's review of !1334).
+    let taken = HashSet::from(["M1", "dummy2"]);
+    assert_eq!(
+        records::dummy_names(&taken, 3),
+        ["dummy1", "dummy3", "dummy4"]
+    );
+    let taken = HashSet::from(["dummy1", "M1", "dummy3"]);
+    assert_eq!(
+        records::dummy_names(&taken, 3),
+        ["dummy2", "dummy4", "dummy5"]
+    );
+    assert!(records::dummy_names(&taken, 0).is_empty());
+}
+
+#[test]
+fn a_nested_scope_stands_where_its_transform_and_then_the_placement_put_it() {
+    // A scope turned a quarter at (10, 0), in a subcell placed at (100, 0):
+    // its transform followed by the placement's, at (110, 0), turned a
+    // quarter; its path within the subcell's (Opus's review of !1334).
+    use cell_rust_proto::ledare::SubcellScope;
+    let scope = SubcellScope {
+        path: "inner".into(),
+        x: 10,
+        rotation: 90,
+        ..Default::default()
+    };
+    let t = Transform {
+        x: 100,
+        y: 0,
+        rotation: 0,
+        mirror: false,
+    };
+    let moved = records::scopes_moved(&[scope], &t, "S1").expect("moved");
+    assert_eq!(
+        (
+            moved[0].path.as_str(),
+            moved[0].x,
+            moved[0].y,
+            moved[0].rotation
+        ),
+        ("S1/inner", 110, 0, 90)
+    );
+}

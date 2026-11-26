@@ -735,20 +735,23 @@ These depend on no other step, start at once, and run beside Part A.
    drawn yet until 6d-2; 6d-2, done, G13's finishing (`relaxed`),
    `Layout._relax` over step 5's state, its passes step 4's crates, its strips,
    pads, fills and caps drawn and its records written as the Python's, held to
-   them field by field; 6d-3, the records, the subcells' flatten among them;
-   6d-4, the files that `draw` writes; 6e, a failure in the diagram's names:
-   6e-1, each failure's text and `located` of it, of every failure that needs no
-   room, done (`failure_words`, held to the Python on seeded failures of every
-   class and on the build's own diagrams' expansions), and 6e-2, a conflict's
-   room, after 6c; 6f, the subcells. Four decisions hold for it: it draws into
-   the cells file's message, buffa's `Geometry` (layout_library.md, "The drawing
-   program draws into the cells file's message, ...", 6b-1's); its records are
-   buffa's, as protobuf writes them deterministically, and a child's cells are
-   written back as read (step 2's `cell_records`); the cells drawn elsewhere are
-   read and written on `gds/`, as gdstk held them (step 2's, done); and it
-   writes the drawn circuit as data, a `.binpb`, whose SPICE an action of its
-   own writes by ledare/sim's `spice_writer.subcircuits`, so that one writer of
-   SPICE remains, which 6d records here and in step 7.
+   them field by field; 6d-3, done, the records (`records`), each of
+   `_Finishing`'s last steps written into the cell as the Python's `_records`
+   writes them, the subcells' flatten among them, its moves the crate
+   `flatten`'s, held to the Python's field by field (`--checked` runs through
+   them); 6d-4, the files that `draw` writes; 6e, a failure in the diagram's
+   names: 6e-1, each failure's text and `located` of it, of every failure that
+   needs no room, done (`failure_words`, held to the Python on seeded failures
+   of every class and on the build's own diagrams' expansions), and 6e-2, a
+   conflict's room, after 6c; 6f, the subcells. Four decisions hold for it: it
+   draws into the cells file's message, buffa's `Geometry` (layout_library.md,
+   "The drawing program draws into the cells file's message, ...", 6b-1's); its
+   records are buffa's, as protobuf writes them deterministically, and a child's
+   cells are written back as read (step 2's `cell_records`); the cells drawn
+   elsewhere are read and written on `gds/`, as gdstk held them (step 2's,
+   done); and it writes the drawn circuit as data, a `.binpb`, whose SPICE an
+   action of its own writes by ledare/sim's `spice_writer.subcircuits`, so that
+   one writer of SPICE remains, which 6d records here and in step 7.
 
 7. **Compare, then swap.** A target per block, tagged manual, that the build
    rule makes, draws with both programs and compares every output. Run over

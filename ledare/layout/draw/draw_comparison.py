@@ -230,7 +230,8 @@ def main(argv: list[str]) -> int:
                 == "drawing"
                 for r in expected.requests
             )
-            # `finish`'s checks, on the same runs of the lowering.
+            # `finish`, its checks and, where they pass, its records, on the
+            # same runs of the lowering.
             outcome = draw_compare.rust_checked(program, words, Path(work), runs)
             expected = draw_compare.python_checked(words, runs)
             apart = draw_compare.differences(expected, outcome)

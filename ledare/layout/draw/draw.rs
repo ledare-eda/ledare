@@ -16,9 +16,10 @@
 //! runfiles, as Python's lowered.py hands it (`draw_lowering`); then it
 //! applies what the lowering drew to step 5's state, as `Layout.apply`
 //! applies it, and does what the expansion says of the drawn cell and of
-//! its rows of cells (`draw_lowering::applied`); then it runs `finish`'s
-//! checks, refusing the layout in `finish`'s words where one finds a
-//! problem (`draw_finishing`). It records nothing yet, and writes no file.
+//! its rows of cells (`draw_lowering::applied`); then it runs `finish`,
+//! refusing the layout in `finish`'s words where a check finds a problem,
+//! and else writing its records into the cell, its subcells flattened into
+//! it (`draw_finishing`). It writes no file yet.
 //!
 //! Four flags of its own write what it holds, which draw_test.py and
 //! draw_comparison.py hold to the Python's on the same command line:
@@ -29,9 +30,10 @@
 //! lowering drew is applied and the expansion's sayings done (placed.proto
 //! too), where the comparison stops the Python as it would finish the
 //! cell, or, where `apply` failed, the state that its steps before the
-//! failing one wrote; and `--checked=<path>` the state once `finish`'s
-//! checks ran, with what each found and the refusal's words, where the
-//! comparison stops the Python as its records would begin. A conflict
+//! failing one wrote; and `--checked=<path>` the state once `finish` ran,
+//! its checks and, where they passed, its records, with what each check
+//! found and the refusal's words, where the comparison stops the Python
+//! before it writes its files. A conflict
 //! whose words ask for its room, a request of its own, it refuses as not
 //! drawn yet, exit status 3 (`draw: not yet: ...`), until step 6e-2.
 //!
@@ -151,9 +153,9 @@ fn main() -> ExitCode {
     }
     let (checked, failure) = draw_finishing::checked(&mut drawing, &mut inputs);
     if let Some(path) = arguments.get("--checked") {
-        // The state where the checks stopped, what each found and the step
-        // at which they stopped; then the failure of a step that failed, or
-        // that the program doesn't draw yet, as the program ends with it.
+        // The state where `finish` stopped, what each check found and the
+        // step at which it stopped; then the failure of a step that failed,
+        // as the program ends with it.
         let wrote = match placed_of(drawing) {
             Ok(mut placed) => {
                 placed.checked = checked
@@ -395,6 +397,7 @@ fn placed_of(drawing: Drawing) -> Result<Placed, buffa::DecodeError> {
             .iter()
             .filter_map(|(_, object)| match object {
                 Object::Instance(at) => cell.placements.get(*at).cloned(),
+                Object::Flattened(placement) => Some((**placement).clone()),
                 _ => None,
             })
             .collect(),
