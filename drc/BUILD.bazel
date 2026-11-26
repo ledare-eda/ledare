@@ -6,6 +6,7 @@ load("@rules_python//python:py_test.bzl", "py_test")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 load("//tools/proto:binary_proto.bzl", "binary_proto")
 load(":defs.bzl", "drc_check")
+load(":defs_test.bzl", "top_test")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -426,6 +427,71 @@ py_test(
     deps = [
         ":report_py_pb2",
         ":resources",
+    ],
+)
+
+# The action without its top, the GDS's one top cell checked.
+drc_check(
+    name = "action_report_of_its_top",
+    testonly = True,
+    gds = ":action_gds",
+    pdk = "sky130A",
+)
+
+py_test(
+    name = "action_of_its_top_test",
+    size = "small",
+    srcs = ["action_test.py"],
+    args = ["$(rlocationpath :action_report_of_its_top)"],
+    data = [":action_report_of_its_top"],
+    main = "action_test.py",
+    deps = [
+        ":report_py_pb2",
+        ":resources",
+    ],
+)
+
+# A named top passed as given, "" too, which the program refuses, as its
+# rule's callers named it before `top` was optional; and none where it names
+# none. Manual, as its run fails.
+drc_check(
+    name = "action_report_of_an_empty_top",
+    testonly = True,
+    gds = ":action_gds",
+    pdk = "sky130A",
+    tags = ["manual"],
+    top = "",
+)
+
+top_test(
+    name = "named_top_test",
+    target_under_test = ":action_report",
+    tops = ["metal"],
+)
+
+top_test(
+    name = "empty_top_test",
+    target_under_test = ":action_report_of_an_empty_top",
+    tops = [""],
+)
+
+top_test(
+    name = "inferred_top_test",
+    target_under_test = ":action_report_of_its_top",
+    tops = [],
+)
+
+# The command line's cell: the GDS's one top cell where none is named, the
+# decks' run stood in for; and a GDS of none or several refused, a named top
+# among several by the runner itself.
+py_test(
+    name = "check_test",
+    size = "small",
+    srcs = ["check_test.py"],
+    deps = [
+        ":check",
+        ":report_py_pb2",
+        "@pypi//gdstk",
     ],
 )
 

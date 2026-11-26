@@ -13,12 +13,15 @@ timeout -k 60 -s INT 3600 bazel run //drc:check -- \
   --report=/path/to/report.binpb --files=/path/to/native_reports
 ```
 
-`--files` is optional. It keeps each KLayout deck's native `.lyrdb` report,
-named by the deck's configuration ID. Paths on the command line are relative to
-the calling directory. A completed check exits with 0, including on violations;
-a tool or input failure exits with 2. Read each reported output's kind and
-purposes to distinguish mandatory-rule findings from guidelines. The CLI prints
-rule violations and guideline findings as separate totals.
+`--top` is optional: without it, the program checks the GDS's one top cell, and
+refuses a GDS of none or of several, exiting with 2 before any deck runs. The
+decks check a GDS of one top cell, whichever `--top` names. `--files` is
+optional. It keeps each KLayout deck's native `.lyrdb` report, named by the
+deck's configuration ID. Paths on the command line are relative to the calling
+directory. A completed check exits with 0, including on violations; a tool or
+input failure exits with 2. Read each reported output's kind and purposes to
+distinguish mandatory-rule findings from guidelines. The CLI prints rule
+violations and guideline findings as separate totals.
 
 On either PDK, `--decks=rules` runs the pinned PDK decks and the package's
 rule-gap deck, while `--decks=guidelines` runs only the package's guideline
@@ -340,9 +343,10 @@ findings and retirement records, keeping comment edits from rerunning
 physical-library scans.
 
 Load `drc_check` from `//drc:defs.bzl` to make a report as a build action. Its
-attributes are `gds`, `pdk` and `top`. The default output is `<name>.binpb`; the
-`native_reports` output group holds KLayout reports. The action succeeds on
-violations so a separate test can judge them.
+attributes are `gds`, `pdk` and `top`, which is optional, as the program's
+`--top` is. The default output is `<name>.binpb`; the `native_reports` output
+group holds KLayout reports. The action succeeds on violations so a separate
+test can judge them.
 
 Run the package's tests with:
 
