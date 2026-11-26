@@ -4,6 +4,11 @@
 //! spec framework's alike. A crate of its own, beside `python_format`, so
 //! that only those that compute a length link it, and a change to it reruns
 //! no program that doesn't.
+//!
+//! Derived from CPython 3.12's Modules/mathmodule.c (`math_hypot`,
+//! `vector_norm`), Copyright (c) 2001 Python Software Foundation; All Rights
+//! Reserved; under the PSF License Agreement, as third_party/licenses/README.md
+//! says.
 
 /// The length of the vector of `coordinates`, as CPython 3.12's `math.hypot`
 /// computes it (Modules/mathmodule.c, `math_hypot` and `vector_norm`), its own

@@ -3,6 +3,11 @@
 //! (`Num`), its `sum` of floats, a float squared by the C library, a value
 //! to three digits (matching_rules.py's `three_digits`) and a list in words
 //! (`in_words`).
+//!
+//! `builtin_sum` is derived from CPython 3.12's Python/bltinmodule.c
+//! (`builtin_sum_impl`), Copyright (c) 2001 Python Software Foundation; All
+//! Rights Reserved; under the PSF License Agreement, as
+//! third_party/licenses/README.md says.
 
 use std::cmp::Ordering;
 

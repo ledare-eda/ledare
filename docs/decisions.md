@@ -83,6 +83,18 @@ protobuf, ..." and "Block parameters and requirements use protobuf editions,
 ..."; [compiled](decisions/pdks_and_tools.md#pdks);
 [stick diagrams](decisions/routing.md#stick-diagrams).
 
+**Code that translates another project's code keeps its notice.** A port of
+another project's code, as of CPython's or NumPy's so that Ledare's figures and
+words are the Python's, names its upstream file, copyright and licence in a
+notice at its head, with what the licence asks a copy to carry, and has a row in
+[third_party/licenses/README.md](../third_party/licenses/README.md), which holds
+each licence's text once and says what each translation changed. The notice sits
+at the source, as the licences ask of a copy of the code, and stays with it
+wherever it moves; the text sits once, rather than in every file. An inventory
+alone was rejected: a file copied or moved out of the repository would lose its
+notice. Code that gives another's results by its own method lists itself there
+too, as no translation.
+
 **C and C++ follow Google's C++ Style Guide,** which the pinned LLVM's
 clang-format formats and its clang-tidy checks in `--config=lint`; errors are
 `absl::Status`, never exceptions. Code that uses OR-Tools builds in its own

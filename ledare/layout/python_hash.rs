@@ -7,6 +7,12 @@
 //! layout_library.md, "A value type's data may be in both languages, ...").
 //! A str's hash is Python's own, by its object, which this combines
 //! (`tuple`).
+//!
+//! Derived from CPython 3.12's Objects/longobject.c (`long_hash`),
+//! Objects/tupleobject.c (`tuplehash`) and Objects/setobject.c
+//! (`set_add_entry`, `set_insert_clean`, `set_table_resize`), Copyright (c)
+//! 2001 Python Software Foundation; All Rights Reserved; under the PSF
+//! License Agreement, as third_party/licenses/README.md says.
 
 /// Python's modulus of an int's hash, the Mersenne prime 2^61 - 1.
 pub const MODULUS: u64 = (1 << 61) - 1;

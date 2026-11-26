@@ -12,6 +12,11 @@
 //! Every name, count, order, limit's expression and refusal is mirror.py's;
 //! the potentials are solved (`networks`), within 16h-2's tolerance of
 //! mirror.py's, and their means are NumPy's (`signoff_numpy::sum`).
+//!
+//! `builtin_sum` is derived from CPython 3.12's Python/bltinmodule.c
+//! (`builtin_sum_impl`), Copyright (c) 2001 Python Software Foundation; All
+//! Rights Reserved; under the PSF License Agreement, as
+//! third_party/licenses/README.md says.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
