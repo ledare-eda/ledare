@@ -1,0 +1,1103 @@
+//! `finish`'s checks that call the crates of `finish/`, each `_Finishing`'s
+//! step, its reading of the layout and its words, the crate's views built of
+//! the program's state as the extension built them of the Python's.
+
+use std::collections::HashMap;
+
+use cell_tree::Tree;
+use draw_inputs::Failure;
+use draw_rows::Object;
+use geometry::{Rect, Transform};
+use placement_rust_proto::ledare::rows::{DeclaredRow, Placed as PlacedRows, declared_row};
+
+use crate::cells::{self, Flat, Unwalked};
+use crate::{Finishing, Stop};
+
+/// An area that the block states fill-sensitive (`FillExclusion`): its
+/// members and its reason.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Exclusion {
+    pub members: Vec<String>,
+    pub why: String,
+}
+
+impl std::fmt::Display for Exclusion {
+    /// As fill_exclusion.py's `FillExclusion.__str__` writes it.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let names: Vec<String> = self.members.iter().map(|m| format!("\"{m}\"")).collect();
+        write!(
+            f,
+            "exclude_fill({}, why={})",
+            names.join(", "),
+            python_format::repr(&self.why)
+        )
+    }
+}
+
+/// A stack of the rows' techniques' checks: the rows of transistors and
+/// taps of a frame, or of the rows, their own shapes, their box, their
+/// indices among the frame's rows, and the frame's place.
+#[derive(Clone, Debug)]
+pub struct Stack {
+    pub rows: Vec<String>,
+    pub shapes: Vec<Flat>,
+    pub bbox: Rect,
+    pub indices: Vec<usize>,
+    pub frame: Option<usize>,
+}
+
+/// A row as placed, as `NativeRow` holds what the checks read: its name,
+/// its declaration, its active region, its frame and the cells that a row
+/// of cells places, by their instances' names.
+#[derive(Clone, Debug)]
+pub struct RowView {
+    pub name: String,
+    pub declaration: Option<DeclaredRow>,
+    pub active: Rect,
+    pub frame: String,
+    pub placements: Vec<String>,
+}
+
+/// The rows as placed, as `NativeRows` holds what the checks read, of the
+/// placement's result: its rows, its own shapes, each shape's row, as a
+/// dict of the shapes keeps them (`owners`), its frames and its message.
+#[derive(Clone, Debug, Default)]
+pub struct RowsView {
+    pub rows: Vec<RowView>,
+    pub shapes: Vec<(String, Rect, String)>,
+    pub owners: Vec<(usize, String)>,
+    pub frames: Vec<(String, Rect, usize, usize)>,
+    pub placed: PlacedRows,
+}
+
+impl RowsView {
+    /// The rows of the drawing, None where it places none.
+    pub fn of(finishing: &Finishing<'_, '_>) -> Result<Option<RowsView>, Stop> {
+        let Some(native) = finishing.drawing.rows.native.as_ref() else {
+            return Ok(None);
+        };
+        let placed = native
+            .placed()
+            .unwrap_or(Ok(PlacedRows::default()))
+            .map_err(|error| Failure::Unread(format!("the rows placed: {error}")))?;
+        let declarations = match &native.rows {
+            Object::Rows(declarations) => (**declarations).clone(),
+            _ => Default::default(),
+        };
+        let mut declared: HashMap<String, DeclaredRow> = HashMap::new();
+        for row in declarations.frames.iter().flat_map(|frame| &frame.rows) {
+            if let rows::text::Value::Str(name) = rows::messages::native_of(row).name_value() {
+                declared.entry(name).or_insert_with(|| row.clone());
+            }
+        }
+        let none = placed_rust_proto::ledare::rows::Rows::default();
+        let rows = placed.rows.as_option().unwrap_or(&none);
+        let rect = |r: Option<&cell_rust_proto::ledare::Rect>| cell_tree::rect(r);
+        let shapes: Vec<(String, Rect, String)> = rows
+            .shapes
+            .iter()
+            .map(|s| (s.layer.clone(), rect(s.rect.as_option()), s.net.clone()))
+            .collect();
+        let mut view_rows = Vec::new();
+        for (r, extra) in rows.rows.iter().zip(&placed.placed_rows) {
+            view_rows.push(RowView {
+                name: r.name.clone(),
+                declaration: declared.get(&r.name).cloned(),
+                active: rect(extra.active.as_option()),
+                frame: r.frame.clone(),
+                placements: extra.placements.iter().map(|p| p.name.clone()).collect(),
+            });
+        }
+        // Each shape's row, a dict of the shapes: by the first of each
+        // shape's value, its last row.
+        let mut owners: Vec<(usize, String)> = Vec::new();
+        let mut at: HashMap<(String, Rect, String), usize> = HashMap::new();
+        for o in &rows.owners {
+            let Some(shape) = usize::try_from(o.shape).ok().and_then(|k| shapes.get(k)) else {
+                return Err(Stop::Failed(Failure::Unread(format!(
+                    "the rows' owners: IndexError: {}",
+                    o.shape
+                ))));
+            };
+            match at.get(shape) {
+                Some(&k) => owners[k].1 = o.row.clone(),
+                None => {
+                    at.insert(shape.clone(), owners.len());
+                    owners.push((o.shape as usize, o.row.clone()));
+                }
+            }
+        }
+        let mut frames = Vec::new();
+        let mut start = 0;
+        for f in &rows.frames {
+            let end = start + f.shapes.len();
+            frames.push((f.name.clone(), rect(f.envelope.as_option()), start, end));
+            start = end;
+        }
+        Ok(Some(RowsView {
+            rows: view_rows,
+            shapes,
+            owners,
+            frames,
+            placed: placed.clone(),
+        }))
+    }
+}
+
+/// The names of a passive row's devices (`PassiveRow.names`), None of
+/// another row.
+fn passive_names(row: &DeclaredRow) -> Option<Vec<String>> {
+    use declared_row::Row as R;
+    let native = rows::messages::native_of(row);
+    match (&row.row, native) {
+        (Some(R::Resistors(_)), rows::native::Native::Resistors(r)) => Some(r.names()),
+        (Some(R::Capacitors(c)), _) => Some(c.names.clone()),
+        (Some(R::Diodes(d)), _) => Some(d.names.clone()),
+        (Some(R::CapacitorUnits(_)), rows::native::Native::CapacitorUnits(u)) => Some(u.names()),
+        _ => None,
+    }
+}
+
+/// A block that the cell, assembled with its subcells, places: its
+/// instance's name, its cell, the made cell at `at` of `tree`, and where it
+/// stands.
+#[derive(Clone, Copy)]
+pub struct Block<'t> {
+    pub name: &'t str,
+    pub tree: &'t Tree,
+    pub at: usize,
+    pub transform: Transform,
+}
+
+/// The cell assembled with the subcells that it places (`_assembled`): its
+/// own shapes and each subcell's where it stands, each with whether it is a
+/// relaxed strip, and its own blocks and those that its subcells place.
+pub struct Assembled<'t> {
+    pub shapes: Vec<(String, Rect, String, bool)>,
+    pub blocks: Vec<Block<'t>>,
+}
+
+impl Finishing<'_, '_> {
+    /// The rules' failure `error` as the Python's `Tech` raised it: a rule
+    /// or a layer that the descriptor lacks its TechError, a ValueError,
+    /// which the step says after its banner; else what the step didn't
+    /// catch, a traceback.
+    pub(crate) fn rules_failed(&self, error: tech::Error) -> Stop {
+        match error {
+            tech::Error::Rules(words) => Stop::Failed(Failure::Refused(words)),
+            tech::Error::NoGrid => self.raised("ZeroDivisionError", &error.to_string()),
+            tech::Error::Overflow => self.raised("OverflowError", &error.to_string()),
+            tech::Error::NoStep => self.raised("IndexError", &error.to_string()),
+        }
+    }
+
+    /// An error of `class` that the step didn't catch, a traceback naming
+    /// the layout, with `words`.
+    pub(crate) fn raised(&self, class: &str, words: &str) -> Stop {
+        Stop::Failed(Failure::Unread(format!("{}: {class}: {words}", self.name)))
+    }
+
+    /// A walk of the cells that stopped, as the Python's stopped.
+    pub(crate) fn unwalked(&self, unwalked: Unwalked) -> Stop {
+        match unwalked {
+            Unwalked::Overflow => self.overflow(),
+            Unwalked::Recursion => {
+                self.raised("RecursionError", "maximum recursion depth exceeded")
+            }
+            Unwalked::NoInstance(block, name) => {
+                Stop::Failed(Failure::Refused(format!("{block} has no instance {name}")))
+            }
+        }
+    }
+
+    /// `_flattened` of the drawn cell.
+    pub(crate) fn flattened(&self, scoped: bool) -> Result<cells::Flattened, Stop> {
+        let blocks = cells::blocks_of(&self.inputs.package);
+        cells::flattened(
+            &self.drawing.cell,
+            &self.placed,
+            self.module,
+            &blocks,
+            scoped,
+        )
+        .map_err(|u| self.unwalked(u))
+    }
+
+    /// `_flat` of the drawn cell: `_flattened`'s shapes.
+    pub(crate) fn flat(&self) -> Result<Vec<Flat>, Stop> {
+        Ok(self.flattened(false)?.shapes)
+    }
+
+    /// The cell's own shapes as `Flat`s, in their order.
+    pub(crate) fn own_shapes(&self) -> Vec<Flat> {
+        self.drawing
+            .cell
+            .shapes
+            .iter()
+            .map(|s| Flat {
+                layer: s.layer.clone(),
+                rect: cell_tree::rect(s.rect.as_option()),
+                net: s.net.clone(),
+                source: s.source.to_i32(),
+                relaxed_strip: s.relaxed_strip,
+                scope: s.scope.clone(),
+            })
+            .collect()
+    }
+
+    /// The cell's pins, each its net and its rectangle.
+    fn pins_of_cell(&self) -> Vec<(String, Rect)> {
+        self.drawing
+            .cell
+            .pins
+            .iter()
+            .map(|p| (p.net.clone(), cell_tree::rect(p.rect.as_option())))
+            .collect()
+    }
+
+    /// The check `step` of those that call `finish/`'s crates.
+    pub(crate) fn checked(&mut self, step: &str) -> Result<Vec<String>, Stop> {
+        match step {
+            "excluded_areas" => self.excluded_areas(),
+            "crowded" => self.crowded(),
+            "unexcluded" => self.unexcluded(),
+            "blocks_fill" => self.blocks_fill(),
+            "plates" => {
+                let flat = self.flat()?;
+                let shapes = spacing_shapes(&flat);
+                Ok(spacing::plate_problems(&self.inputs.tech, &shapes))
+            }
+            "wide_stubs" => {
+                let flat = self.flat()?;
+                let shapes = spacing_shapes(&flat);
+                spacing::wide_stub_problems(&self.inputs.tech, &shapes)
+                    .map_err(|e| self.rules_failed(e))
+            }
+            "unreached" => {
+                let pins = self.pins_of_cell();
+                let pins: Vec<(&str, Rect)> = pins.iter().map(|(n, r)| (n.as_str(), *r)).collect();
+                let edges = self.edges();
+                let edges: Vec<(&str, &str)> =
+                    edges.iter().map(|(p, w)| (p.as_str(), *w)).collect();
+                Ok(pinning::unreached(&pins, &self.bbox()?, &edges))
+            }
+            "misplaced" => {
+                let pins = self.pins_of_cell();
+                let pins: Vec<(&str, Rect)> = pins.iter().map(|(n, r)| (n.as_str(), *r)).collect();
+                let edges = self.edges();
+                let edges: Vec<(&str, &str)> =
+                    edges.iter().map(|(p, w)| (p.as_str(), *w)).collect();
+                let positions: Vec<(&str, i64)> = self
+                    .drawing
+                    .own
+                    .positions
+                    .entries()
+                    .iter()
+                    .map(|(p, nm)| (p.as_str(), *nm))
+                    .collect();
+                let bbox = self.bbox()?;
+                pinning::misplaced(&pins, &bbox, &edges, &positions).map_err(
+                    |pinning::UnknownEdge(word)| {
+                        self.raised("KeyError", &python_format::repr(&word))
+                    },
+                )
+            }
+            "connectivity" => self.connectivity(),
+            "unringed_junctions" => {
+                let stated = self.stated_junctions().to_vec();
+                let native = self.latchup_native()?;
+                Ok(latchup::unringed(native.as_ref(), &stated))
+            }
+            "latchup_marks" => self.latchup_marks(),
+            "second_rings" => {
+                let stated = self.stated_junctions().to_vec();
+                let native = self.latchup_native()?;
+                let own = self.own_shapes();
+                let shapes = spacing_shapes(&own);
+                let mosfets = self.mosfets();
+                let figures = self
+                    .rules()
+                    .second_ring
+                    .as_option()
+                    .cloned()
+                    .unwrap_or_default();
+                latchup::second_rings(&shapes, native.as_ref(), &mosfets, &stated, &figures)
+                    .map_err(|refusal| self.latchup_refused(refusal))
+            }
+            "near_taps" => {
+                let flat = self.flat()?;
+                let shapes = spacing_shapes(&flat);
+                let rules = self.rules();
+                let figures = rules.second_ring.as_option().cloned().unwrap_or_default();
+                Ok(latchup::near_taps(&shapes, &rules.latchup_mark, &figures))
+            }
+            other => self.technique(other),
+        }
+    }
+
+    /// The rows as latch-up's checks read them (`native_view`): each row's
+    /// name, its active region and a row of transistors' devices, and the
+    /// guard rings; None where no rows are placed.
+    fn latchup_native(&self) -> Result<Option<latchup::Native>, Stop> {
+        let Some(view) = RowsView::of(self)? else {
+            return Ok(None);
+        };
+        let rows = view
+            .rows
+            .iter()
+            .map(|r| latchup::Row {
+                name: r.name.clone(),
+                active: r.active,
+                devices: match r.declaration.as_ref().and_then(|d| d.row.as_ref()) {
+                    Some(declared_row::Row::Transistors(t)) => {
+                        let mut devices = t.left.clone();
+                        if let Some(right) = t.right.as_option() {
+                            devices.extend(right.names.iter().cloned());
+                        }
+                        Some(devices)
+                    }
+                    _ => None,
+                },
+            })
+            .collect();
+        let rings = view
+            .placed
+            .rings
+            .iter()
+            .map(|g| latchup::Ring {
+                name: g.name.clone(),
+                net: g.net.clone(),
+                taps: vec![g.top.clone(), g.bottom.clone()],
+                rows: g.rows.clone(),
+                columns: vec![
+                    cell_tree::rect(g.left.as_option()),
+                    cell_tree::rect(g.right.as_option()),
+                ],
+                around: g.around.clone(),
+            })
+            .collect();
+        Ok(Some(latchup::Native { rows, rings }))
+    }
+
+    /// A latch-up check's refusal as latchup.py raised it.
+    fn latchup_refused(&self, refusal: latchup::Refusal) -> Stop {
+        match refusal {
+            latchup::Refusal::NoRow(name) => self.raised("KeyError", &python_format::repr(&name)),
+            latchup::Refusal::NoBound => {
+                Stop::Failed(Failure::Refused("no rectangles to bound".to_string()))
+            }
+            latchup::Refusal::Emptied(empty) => Stop::Failed(Failure::Refused(empty.to_string())),
+            latchup::Refusal::Edge(value) => self.raised(
+                "OverflowError",
+                &format!("{value}: an edge past the 64 bits that a Rect holds"),
+            ),
+            latchup::Refusal::Area => self.raised("OverflowError", "an area past 128 bits"),
+        }
+    }
+
+    /// The PDK's marker over the forward-biased junctions' diffusion
+    /// (`latchup_marks`), drawn in the cell, Ledare's.
+    fn latchup_marks(&mut self) -> Result<Vec<String>, Stop> {
+        let stated: std::collections::HashSet<String> =
+            self.stated_junctions().iter().cloned().collect();
+        let own = self.own_shapes();
+        let shapes = spacing_shapes(&own);
+        let mosfets = self.mosfets();
+        let layer = self.rules().latchup_mark.clone();
+        let marks = latchup::marks(&shapes, &mosfets, &stated);
+        for rect in marks {
+            self.drawing
+                .cell
+                .shapes
+                .push(cell_rust_proto::ledare::Shape {
+                    layer: layer.clone(),
+                    rect: buffa::MessageField::some(cell_rust_proto::ledare::Rect {
+                        x0: rect.x0,
+                        y0: rect.y0,
+                        x1: rect.x1,
+                        y1: rect.y1,
+                        ..Default::default()
+                    }),
+                    source: cell_rust_proto::ledare::shape::Source::GENERATED.into(),
+                    ..Default::default()
+                });
+        }
+        Ok(Vec::new())
+    }
+
+    /// The fill exclusions over the stated areas (`_excluded_areas`), drawn
+    /// in the cell, and what is wrong with a statement whose members aren't
+    /// drawn so.
+    fn excluded_areas(&mut self) -> Result<Vec<String>, Stop> {
+        let rules = self.rules().clone();
+        let mut drawn: Vec<(Vec<String>, Rect)> = Vec::new();
+        if let Some(view) = RowsView::of(self)? {
+            for r in &view.rows {
+                let Some(names) = r.declaration.as_ref().and_then(passive_names) else {
+                    continue;
+                };
+                let owned: Vec<Rect> = view
+                    .owners
+                    .iter()
+                    .filter(|(_, owner)| *owner == r.name)
+                    .map(|(k, _)| view.shapes[*k].1)
+                    .collect();
+                let bound = Rect::bounding(owned).ok_or_else(|| {
+                    Stop::Failed(Failure::Refused("no rectangles to bound".to_string()))
+                })?;
+                drawn.push((names, bound));
+            }
+        }
+        let mut blocks: HashMap<String, Vec<Rect>> = HashMap::new();
+        for p in &self.placed {
+            let stated = self.stated_areas(p.tree, 0, &p.transform, &rules)?;
+            blocks.insert(p.name.clone(), stated);
+        }
+        let exclusion = rules.fill_exclusion.clone();
+        let space = if exclusion.is_empty() {
+            0
+        } else {
+            self.inputs
+                .tech
+                .layer(&exclusion)
+                .map_err(|e| self.rules_failed(e))?
+                .min_space_nm
+        };
+        let mut areas: Vec<(Exclusion, Rect)> = Vec::new();
+        let mut problems = Vec::new();
+        let statements: Vec<Exclusion> = self
+            .drawing
+            .fill_exclusions
+            .iter()
+            .map(|(members, why)| Exclusion {
+                members: members.clone(),
+                why: why.clone(),
+            })
+            .collect();
+        for statement in statements {
+            if statement
+                .members
+                .iter()
+                .all(|m| blocks.get(m).is_some_and(|a| !a.is_empty()))
+            {
+                let stated: Vec<Rect> = statement
+                    .members
+                    .iter()
+                    .flat_map(|m| blocks[m].iter().copied())
+                    .collect();
+                for bridge in fill_exclusion::bridges(&stated, space) {
+                    areas.push((statement.clone(), bridge));
+                }
+                continue;
+            }
+            let mut rects: Vec<Rect> = Vec::new();
+            for member in &statement.members {
+                if let Some(stated) = blocks.get(member) {
+                    if stated.is_empty() {
+                        problems.push(format!(
+                            "{statement}: {member} states no area of its own, which the \
+                             statement would merge with the others'"
+                        ));
+                    }
+                    rects.extend(stated.iter().copied());
+                    continue;
+                }
+                let parts: Vec<&(Vec<String>, Rect)> = drawn
+                    .iter()
+                    .filter(|(names, _)| names.contains(member))
+                    .collect();
+                if parts.is_empty() {
+                    problems.push(format!(
+                        "{statement}: {member} isn't drawn by a passive row"
+                    ));
+                }
+                for (names, rect) in parts {
+                    let mut others: Vec<&String> = names
+                        .iter()
+                        .filter(|n| !statement.members.contains(n))
+                        .collect();
+                    others.sort();
+                    others.dedup();
+                    if !others.is_empty() {
+                        let named: Vec<&str> = others.iter().map(|s| s.as_str()).collect();
+                        problems.push(format!(
+                            "{statement}: {member} is drawn with {}, in one area: name {} too",
+                            named.join(" and "),
+                            if others.len() == 1 { "it" } else { "them" }
+                        ));
+                    }
+                    rects.push(*rect);
+                }
+            }
+            if let Some(area) = Rect::bounding(rects) {
+                areas.push((statement, area));
+            }
+        }
+        for (_, area) in &areas {
+            let layers =
+                std::iter::once(&rules.fill_exclusion).chain(&rules.stated_fill_exclusions);
+            for layer in layers {
+                if !layer.is_empty() {
+                    self.drawing
+                        .cell
+                        .shapes
+                        .push(cell_rust_proto::ledare::Shape {
+                            layer: layer.clone(),
+                            net: String::new(),
+                            rect: buffa::MessageField::some(cell_rust_proto::ledare::Rect {
+                                x0: area.x0,
+                                y0: area.y0,
+                                x1: area.x1,
+                                y1: area.y1,
+                                ..Default::default()
+                            }),
+                            source: cell_rust_proto::ledare::shape::Source::GENERATED.into(),
+                            ..Default::default()
+                        });
+                }
+            }
+        }
+        self.areas = areas;
+        Ok(problems)
+    }
+
+    /// The areas that the block placed as the made cell `at` of `tree` at
+    /// `transform` states fill-sensitive (`fill_exclusion.stated_areas`):
+    /// its shapes, at any depth, of the PDK's first layer that covers only
+    /// stated areas, where they stand.
+    fn stated_areas(
+        &self,
+        tree: &Tree,
+        at: usize,
+        transform: &Transform,
+        rules: &pdk_rust_proto::ledare::LayoutRules,
+    ) -> Result<Vec<Rect>, Stop> {
+        let Some(layer) = rules.stated_fill_exclusions.first() else {
+            return Ok(Vec::new());
+        };
+        let mut found = Vec::new();
+        for item in tree.flat(at) {
+            let item = item.map_err(|_| self.overflow())?;
+            if item.message(tree).layer == *layer {
+                found.push(
+                    transform
+                        .checked_rect(&item.rect)
+                        .ok_or_else(|| self.overflow())?,
+                );
+            }
+        }
+        Ok(found)
+    }
+
+    /// The stated areas, as the fill's crate reads them: each its
+    /// statement's words and its rectangle.
+    fn area_words(&self) -> Vec<(String, Rect)> {
+        self.areas
+            .iter()
+            .map(|(statement, rect)| (statement.to_string(), *rect))
+            .collect()
+    }
+
+    /// What breaks the fill exclusion's space in the finished cell
+    /// (`fill_exclusion.crowded`), on `Cell.flat`'s shapes.
+    fn crowded(&self) -> Result<Vec<String>, Stop> {
+        let rules = self.rules();
+        let layer = rules.fill_exclusion.clone();
+        let space = rules
+            .layers
+            .iter()
+            .find(|l| l.name == layer)
+            .map_or(0, |l| l.min_space_nm);
+        let flat =
+            cells::cell_flat(&self.drawing.cell, &self.placed).map_err(|u| self.unwalked(u))?;
+        if layer.is_empty() || space == 0 {
+            return Ok(Vec::new());
+        }
+        for s in flat.iter().filter(|s| s.layer == layer) {
+            let r = s.rect;
+            for (k, (side, name)) in [
+                (r.x0, "left"),
+                (r.y0, "bottom"),
+                (r.x1, "right"),
+                (r.y1, "top"),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                if i32::try_from(side).is_err() {
+                    let (bound, limit) = if side < 0 {
+                        ("min", i32::MIN)
+                    } else {
+                        ("max", i32::MAX)
+                    };
+                    return Err(self.raised(
+                        "TypeError",
+                        &format!(
+                            "Value out of range: {side}, {bound} value is {limit} for argument \
+                             #{} ('{name}') in Box.__init__",
+                            k + 1
+                        ),
+                    ));
+                }
+            }
+        }
+        let corner = klayout_distance(space).map_err(|words| self.raised("TypeError", &words))?;
+        let areas = self.area_words();
+        let areas: Vec<fill_exclusion::Area<'_>> = areas
+            .iter()
+            .map(|(statement, rect)| fill_exclusion::Area {
+                statement,
+                rect: *rect,
+            })
+            .collect();
+        let shapes: Vec<fill_exclusion::Flat<'_>> = flat
+            .iter()
+            .map(|s| fill_exclusion::Flat {
+                path: &s.path,
+                layer: &s.layer,
+                rect: s.rect,
+            })
+            .collect();
+        Ok(fill_exclusion::crowded(
+            &shapes, &areas, &layer, space, corner,
+        ))
+    }
+
+    /// What is wrong with the fill exclusions of the cell's own shapes
+    /// (`fill_exclusion.unexcluded`): each MIM capacitor's bottom plate
+    /// that encloses its top plate among them, of the PDK's capacitor
+    /// layouts.
+    fn unexcluded(&self) -> Result<Vec<String>, Stop> {
+        let rules = self.rules();
+        let own = self.own_shapes();
+        let viewed: Vec<passive_shapes::Shape<'_>> = own
+            .iter()
+            .map(|s| passive_shapes::Shape {
+                layer: &s.layer,
+                rect: s.rect,
+                net: &s.net,
+            })
+            .collect();
+        let capacitors: Vec<(&str, &str)> = rules
+            .capacitors
+            .iter()
+            .map(|c| (c.plate.as_str(), c.bottom.as_str()))
+            .collect();
+        let (found, _) = passive_shapes::plates(&viewed, &capacitors);
+        let mut under: Vec<usize> = Vec::new();
+        for plate in &found {
+            let top = own[plate.top].rect;
+            under.extend(
+                plate
+                    .bottoms
+                    .iter()
+                    .copied()
+                    .filter(|&k| own[k].rect.contains(&top)),
+            );
+        }
+        under.sort_unstable();
+        under.dedup();
+        let plates: Vec<Rect> = under.iter().map(|&k| own[k].rect).collect();
+        let shapes: Vec<(&str, Rect)> = own.iter().map(|s| (s.layer.as_str(), s.rect)).collect();
+        let stated: Vec<&str> = rules
+            .stated_fill_exclusions
+            .iter()
+            .map(String::as_str)
+            .collect();
+        let areas = self.area_words();
+        let areas: Vec<fill_exclusion::Area<'_>> = areas
+            .iter()
+            .map(|(statement, rect)| fill_exclusion::Area {
+                statement,
+                rect: *rect,
+            })
+            .collect();
+        Ok(fill_exclusion::unexcluded(
+            &shapes,
+            &rules.fill_exclusion,
+            &stated,
+            &plates,
+            &areas,
+        ))
+    }
+
+    /// The cell assembled with the subcells that it places (`_assembled`).
+    pub(crate) fn assembled(&self) -> Result<Assembled<'_>, Stop> {
+        let mut shapes: Vec<(String, Rect, String, bool)> = self
+            .drawing
+            .cell
+            .shapes
+            .iter()
+            .map(|s| {
+                (
+                    s.layer.clone(),
+                    cell_tree::rect(s.rect.as_option()),
+                    s.net.clone(),
+                    s.relaxed_strip,
+                )
+            })
+            .collect();
+        let mut blocks = Vec::new();
+        for p in &self.placed {
+            if !p.subcell() {
+                blocks.push(Block {
+                    name: &p.name,
+                    tree: p.tree,
+                    at: 0,
+                    transform: p.transform,
+                });
+                continue;
+            }
+            let made = &p.tree.cells()[0];
+            let geometry = p.tree.geometry(0);
+            for (s, rect) in geometry.shapes.iter().zip(&made.rects) {
+                let moved = p
+                    .transform
+                    .checked_rect(rect)
+                    .ok_or_else(|| self.overflow())?;
+                shapes.push((s.layer.clone(), moved, s.net.clone(), s.relaxed_strip));
+            }
+            for child in &made.instances {
+                let transform = child
+                    .transform
+                    .checked_then(&p.transform)
+                    .ok_or_else(|| self.overflow())?;
+                blocks.push(Block {
+                    name: &child.name,
+                    tree: p.tree,
+                    at: child.cell,
+                    transform,
+                });
+            }
+        }
+        Ok(Assembled { shapes, blocks })
+    }
+
+    /// A block's box where it stands (`Instance.bbox`).
+    fn block_box(&self, block: &Block<'_>) -> Result<Rect, Stop> {
+        let inner = cells::bounds(block.tree, block.at)
+            .map_err(|u| self.unwalked(u))?
+            .ok_or_else(|| {
+                Stop::Failed(Failure::Refused(format!(
+                    "{} is empty",
+                    block.tree.name(block.at)
+                )))
+            })?;
+        block
+            .transform
+            .checked_rect(&inner)
+            .ok_or_else(|| self.overflow())
+    }
+
+    /// The fill's checks of the blocks placed, over the cell assembled with
+    /// its subcells (`blocks_fill`).
+    fn blocks_fill(&self) -> Result<Vec<String>, Stop> {
+        let rules = self.rules().clone();
+        // The PDK's fill's rings, by layer, as a dict of them keeps them.
+        let mut rings: Vec<(String, i64)> = Vec::new();
+        if let Some(fill) = self
+            .inputs
+            .tech
+            .pdk()
+            .verification
+            .as_option()
+            .and_then(|v| v.fill.as_option())
+        {
+            for f in &fill.layers {
+                match rings.iter_mut().find(|(l, _)| *l == f.layer) {
+                    Some(held) => held.1 = f.edge_nm,
+                    None => rings.push((f.layer.clone(), f.edge_nm)),
+                }
+            }
+        }
+        let rings: Vec<(&str, i64)> = rings.iter().map(|(l, n)| (l.as_str(), *n)).collect();
+        let assembled = self.assembled()?;
+        let mut problems = Vec::new();
+        // over_reserved: each block's box, its open layers, its transform,
+        // its cell's shapes, flat, in its cell, and its pins where they are.
+        let mut boxes = Vec::new();
+        let mut opened = Vec::new();
+        let mut flats: Vec<Vec<(String, Rect)>> = Vec::new();
+        let mut pins: Vec<Vec<(String, Rect)>> = Vec::new();
+        for b in &assembled.blocks {
+            boxes.push(self.block_box(b)?);
+            opened.push(cells::opened(b.tree, b.at));
+            let mut flat = Vec::new();
+            for item in b.tree.flat(b.at) {
+                let item = item.map_err(|_| self.overflow())?;
+                flat.push((item.message(b.tree).layer.clone(), item.rect));
+            }
+            flats.push(flat);
+            let mut placed = Vec::new();
+            for pin in cells::pins(b.tree, b.at) {
+                let rect = b
+                    .transform
+                    .checked_rect(&cell_tree::rect(pin.rect.as_option()))
+                    .ok_or_else(|| self.overflow())?;
+                placed.push((pin.layer.clone(), rect));
+            }
+            pins.push(placed);
+        }
+        let opened_ref: Vec<Vec<&str>> = opened
+            .iter()
+            .map(|o| o.iter().map(String::as_str).collect())
+            .collect();
+        let flats_ref: Vec<Vec<(&str, Rect)>> = flats
+            .iter()
+            .map(|f| f.iter().map(|(l, r)| (l.as_str(), *r)).collect())
+            .collect();
+        let pins_ref: Vec<Vec<(&str, Rect)>> = pins
+            .iter()
+            .map(|f| f.iter().map(|(l, r)| (l.as_str(), *r)).collect())
+            .collect();
+        let names: Vec<&str> = assembled.blocks.iter().map(|b| b.tree.name(b.at)).collect();
+        let blocks: Vec<fill_exclusion::Block<'_>> = assembled
+            .blocks
+            .iter()
+            .enumerate()
+            .map(|(k, b)| fill_exclusion::Block {
+                name: b.name,
+                cell: names[k],
+                opened: &opened_ref[k],
+            })
+            .collect();
+        let reserving: Vec<fill_exclusion::Reserving<'_>> = (0..blocks.len())
+            .map(|k| fill_exclusion::Reserving {
+                block: blocks[k],
+                bbox: boxes[k],
+                transform: assembled.blocks[k].transform,
+                shapes: &flats_ref[k],
+                pins: &pins_ref[k],
+            })
+            .collect();
+        let cell: Vec<fill_exclusion::Shape<'_>> = assembled
+            .shapes
+            .iter()
+            .map(|(layer, rect, _, strip)| fill_exclusion::Shape {
+                layer,
+                rect: *rect,
+                relaxed_strip: *strip,
+            })
+            .collect();
+        problems.extend(
+            fill_exclusion::over_reserved(&cell, &reserving, &rings).map_err(|o| match o {
+                fill_exclusion::Overflow::Negated => {
+                    self.raised("OverflowError", "Python int too large to convert to C long")
+                }
+                fill_exclusion::Overflow::Grown => self.raised(
+                    "OverflowError",
+                    "a coordinate past the 64 bits that a Rect or a Transform holds",
+                ),
+            })?,
+        );
+        let open = cells::opened_of(&self.drawing.cell.open_layers);
+        let open: Vec<&str> = open.iter().map(String::as_str).collect();
+        let filled: Vec<&str> = rings.iter().map(|(l, _)| *l).collect();
+        problems.extend(fill_exclusion::open_over_blocks(&open, &blocks, &filled));
+        let areas = self.area_words();
+        let mut stated: Vec<Vec<Rect>> = Vec::new();
+        if !areas.is_empty() {
+            for b in &assembled.blocks {
+                stated.push(self.stated_areas(b.tree, b.at, &b.transform, &rules)?);
+            }
+        }
+        let reaching: Vec<fill_exclusion::Reaching<'_>> = if areas.is_empty() {
+            Vec::new()
+        } else {
+            (0..blocks.len())
+                .map(|k| fill_exclusion::Reaching {
+                    block: blocks[k],
+                    bbox: boxes[k],
+                    stated: &stated[k],
+                })
+                .collect()
+        };
+        let areas: Vec<fill_exclusion::Area<'_>> = areas
+            .iter()
+            .map(|(statement, rect)| fill_exclusion::Area {
+                statement,
+                rect: *rect,
+            })
+            .collect();
+        problems.extend(fill_exclusion::reaching_fill(&areas, &reaching, &rings));
+        Ok(problems)
+    }
+
+    /// The shapes' connectivity (`connectivity`): the n-wells' nets, which
+    /// the records give the cell's own n-wells, the shorts, opens and
+    /// stray cuts, the floating pieces, one net's notches, and the placed
+    /// blocks' n-wells tied from outside them.
+    fn connectivity(&mut self) -> Result<Vec<String>, Stop> {
+        let tech = &self.inputs.tech;
+        let flat = self.flattened(false)?;
+        let shapes = spacing_shapes(&flat.shapes);
+        // The n-wells' nets by rectangle, as a dict of them keeps them: by
+        // the first of a rectangle's place, its last net; found by an index,
+        // not a scan (Sol's review of !1310).
+        let wells: Vec<(Rect, String)> = {
+            let mut found: Vec<(Rect, String)> = Vec::new();
+            let mut at: HashMap<Rect, usize> = HashMap::new();
+            for (k, net) in connectivity::well_nets(&shapes) {
+                let rect = shapes[k].rect;
+                match at.get(&rect) {
+                    Some(&i) => found[i].1 = net.to_string(),
+                    None => {
+                        at.insert(rect, found.len());
+                        found.push((rect, net.to_string()));
+                    }
+                }
+            }
+            found
+        };
+        let own_pins: Vec<(String, Rect, String)> = self
+            .drawing
+            .cell
+            .pins
+            .iter()
+            .map(|p| {
+                (
+                    p.layer.clone(),
+                    cell_tree::rect(p.rect.as_option()),
+                    p.net.clone(),
+                )
+            })
+            .collect();
+        let pins: Vec<spacing::Shape<'_>> = own_pins
+            .iter()
+            .map(|(layer, rect, net)| spacing::Shape {
+                layer,
+                rect: *rect,
+                net,
+            })
+            .collect();
+        let exports: &[spacing::Shape<'_>] = if self.part().is_some() { &pins } else { &[] };
+        let mut problems: Vec<String> = connectivity::check(&shapes, tech, exports)
+            .map_err(|e| self.rules_failed(e))?
+            .into_iter()
+            .map(|p| p.message)
+            .collect();
+        let placed: Vec<connectivity::PlacedPin<'_>> = flat
+            .pins
+            .iter()
+            .map(|p| connectivity::PlacedPin {
+                instance: &p.path,
+                port: &p.port,
+                pin: spacing::Shape {
+                    layer: &p.layer,
+                    rect: p.rect,
+                    net: &p.net,
+                },
+                elsewhere: p.external,
+            })
+            .collect();
+        problems.extend(
+            connectivity::floating(&shapes, tech, &pins, &placed)
+                .map_err(|e| self.rules_failed(e))?
+                .into_iter()
+                .map(|p| p.message),
+        );
+        let sites = connectivity::notch_sites::<std::convert::Infallible>(&shapes, tech, None)
+            .map_err(|refusal| match refusal {
+                connectivity::Refusal::Rules(error) => self.rules_failed(error),
+                connectivity::Refusal::Grown => self.raised(
+                    "OverflowError",
+                    "a coordinate past the 64 bits that a Rect or a Transform holds",
+                ),
+                connectivity::Refusal::Emptied(empty) => {
+                    Stop::Failed(Failure::Refused(empty.to_string()))
+                }
+                connectivity::Refusal::Edge(value) => self.raised(
+                    "OverflowError",
+                    &format!("{value}: an edge past the 64 bits that a Rect holds"),
+                ),
+                connectivity::Refusal::KLayout(words) => self.raised("TypeError", &words),
+                connectivity::Refusal::Asked(never) => match never {},
+            })?;
+        problems.extend(sites.into_iter().map(|s| s.problem.message));
+        problems.extend(self.outside_tied_wells(&wells)?);
+        self.well_nets = wells;
+        Ok(problems)
+    }
+
+    /// What is wrong with the placed blocks' n-wells (`outside_tied_wells`):
+    /// one that only the cell's taps tie.
+    fn outside_tied_wells(&self, wells: &[(Rect, String)]) -> Result<Vec<String>, Stop> {
+        let by_rect: HashMap<&Rect, &String> = wells.iter().map(|(r, net)| (r, net)).collect();
+        let mut problems = Vec::new();
+        for (path, rect, net) in self.placed_wells()? {
+            if !net.is_empty() {
+                continue;
+            }
+            if let Some(tied) = by_rect.get(&rect) {
+                problems.push(format!(
+                    "{path}'s n-well at {rect} is tied to {tied} by taps outside its block \
+                     alone: a placed block ties its n-wells with taps of its own, whose net \
+                     they carry"
+                ));
+            }
+        }
+        Ok(problems)
+    }
+
+    /// The n-wells of the blocks that the cell places, at any depth, its
+    /// subcells' blocks among them, where they stand, each with its block's
+    /// path and its net in the block's cell (`_placed_wells`).
+    fn placed_wells(&self) -> Result<Vec<(String, Rect, String)>, Stop> {
+        let mut found = Vec::new();
+        for p in &self.placed {
+            let mut blocks: Vec<(String, usize, Transform)> = Vec::new();
+            if p.subcell() {
+                for child in &p.tree.cells()[0].instances {
+                    let t = child
+                        .transform
+                        .checked_then(&p.transform)
+                        .ok_or_else(|| self.overflow())?;
+                    blocks.push((child.name.clone(), child.cell, t));
+                }
+            } else {
+                blocks.push((p.name.clone(), 0, p.transform));
+            }
+            for (name, at, transform) in blocks {
+                for item in p.tree.flat(at) {
+                    let item = item.map_err(|_| self.overflow())?;
+                    let message = item.message(p.tree);
+                    if message.layer != connectivity::NWELL {
+                        continue;
+                    }
+                    let path = cells::within(&name, &item.path);
+                    let rect = transform
+                        .checked_rect(&item.rect)
+                        .ok_or_else(|| self.overflow())?;
+                    found.push((path, rect, message.net.clone()));
+                }
+            }
+        }
+        Ok(found)
+    }
+}
+
+/// `shapes` as the spacing crate's, which connectivity reads too.
+pub fn spacing_shapes(shapes: &[Flat]) -> Vec<spacing::Shape<'_>> {
+    shapes
+        .iter()
+        .map(|s| spacing::Shape {
+            layer: &s.layer,
+            rect: s.rect,
+            net: &s.net,
+        })
+        .collect()
+}
+
+/// A distance as KLayout's `Region.space_check` reads an int argument
+/// (`klayout_distance`): its low 64 bits, refused past 32.
+pub(crate) fn klayout_distance(value: i64) -> Result<i64, String> {
+    let read = value as u64;
+    if read > u64::from(u32::MAX) {
+        return Err(format!(
+            "Value out of range: {read}, max value is {} for argument #1 ('d') in \
+             Region.space_check",
+            u32::MAX
+        ));
+    }
+    Ok(read as i64)
+}

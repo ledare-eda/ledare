@@ -1,0 +1,986 @@
+//! The drawing program's `finish` (proposals/layout_in_rust.md, step 6d):
+//! `Layout.finish`'s checks over step 5's state, in the order of its crate
+//! (`finish_order`), each the Python's `_Finishing`'s step, its own code
+//! for it, on the drawn cell and the cells that it places, as the program
+//! holds them: the cell's `Geometry`, and each placed cell's tree, of its
+//! block's cells or its subcell's (`Hierarchy`). The checks' logic is the
+//! crates' of `finish/` that the Python calls through its extension
+//! (step 3); what this holds is the Python's glue around them, each step's
+//! reading of the layout and its words.
+//!
+//! So far it runs the checks, not the records: where a check finds a
+//! problem, the layout refused in `finish`'s words; else the problems that
+//! each found, none, and where the records would begin it stops (6d-3). G13's
+//! finishing (`relax`), on a PDK that relaxes least-width lines, it refuses
+//! as not drawn yet (6d-2).
+
+use std::collections::{BTreeSet, HashMap, HashSet};
+
+use buffa::Message;
+use cell_rust_proto::ledare::{Geometry, Placement, cell};
+use cell_tree::Tree;
+use circuit_rust_proto::ledare::{Device, Module, device, intent, module, port};
+use draw_inputs::{Failure, Inputs};
+use draw_rows::{Drawing, Object};
+use finish_order::{Fact, Finish, Step};
+use geometry::{Rect, Transform};
+use part_rust_proto::ledare::stick::Part;
+use statements::Stated;
+
+#[path = "finishing_cells.rs"]
+pub mod cells;
+#[path = "finishing_checks.rs"]
+mod checks;
+#[path = "finishing_techniques.rs"]
+mod techniques_checks;
+
+#[cfg(test)]
+#[path = "finishing_tests.rs"]
+mod tests;
+
+pub use cells::{Flat, PinAt};
+
+/// What `finish`'s checks found: each check that ran, in its order, with
+/// the problems that it found; the refusal's words where any found one;
+/// and the step at which they stopped: the first record, where every check
+/// passed; "refuse", where the checks refused the layout; or the check
+/// that failed at once, as the Python's raised, or that the program
+/// doesn't draw yet, G13's finishing (`relax`), until 6d-2.
+#[derive(Debug, Default, PartialEq)]
+pub struct Checked {
+    pub steps: Vec<(&'static str, Vec<String>)>,
+    pub refusal: Option<String>,
+    pub terminal: &'static str,
+}
+
+/// Why `finish`'s steps stopped: a step that failed, as the Python's
+/// raised, a check's refusal of the cell at once among them; the checks
+/// refused the layout, with its words; or the records, where the program
+/// stops so far.
+#[derive(Debug)]
+pub enum Stop {
+    Failed(Failure),
+    Refused(String),
+    Records,
+}
+
+impl From<Failure> for Stop {
+    fn from(failure: Failure) -> Stop {
+        Stop::Failed(failure)
+    }
+}
+
+/// A cell that the drawn cell places: its instance's name, where it stands,
+/// its cell's tree, whose top, 0, is the cell, and the part of the subcell
+/// whose own drawing drew it, None for a block's cells.
+pub struct Placed<'t> {
+    pub name: String,
+    pub transform: Transform,
+    pub tree: &'t Tree,
+    pub part: Option<&'t Part>,
+}
+
+impl Placed<'_> {
+    /// Whether the cell is a subcell's own drawing's (`Cell.subcell`).
+    pub fn subcell(&self) -> bool {
+        self.part.is_some()
+    }
+}
+
+/// The block's module, the circuit's top.
+fn top(inputs: &Inputs) -> Result<&Module, Failure> {
+    let package = &inputs.package;
+    package
+        .modules
+        .iter()
+        .find(|m| m.name == package.top)
+        .ok_or_else(|| Failure::Unread(format!("the circuit has no module {}", package.top)))
+}
+
+/// The netlist's devices, instances and intents of `module`, none where its
+/// body is another.
+pub fn netlist(module: &Module) -> Option<&circuit_rust_proto::ledare::Netlist> {
+    match &module.body {
+        Some(module::Body::Netlist(netlist)) => Some(netlist),
+        _ => None,
+    }
+}
+
+pub fn devices(module: &Module) -> &[Device] {
+    netlist(module).map_or(&[], |n| n.devices.as_slice())
+}
+
+pub fn instances(module: &Module) -> &[circuit_rust_proto::ledare::Instance] {
+    netlist(module).map_or(&[], |n| n.instances.as_slice())
+}
+
+pub fn intents(module: &Module) -> &[circuit_rust_proto::ledare::Intent] {
+    netlist(module).map_or(&[], |n| n.intents.as_slice())
+}
+
+/// A placement's transform.
+pub fn transform_of(p: &Placement) -> Transform {
+    Transform {
+        x: p.x,
+        y: p.y,
+        rotation: p.rotation,
+        mirror: p.mirror,
+    }
+}
+
+/// `finish`'s checks run over `drawing`, the drawn cell of `inputs`, in
+/// `finish_order`'s order, each `_Finishing`'s step: what they found,
+/// the refusal's words where they found a problem, and where they stopped;
+/// and the failure of a step that failed as the Python's raised, or that
+/// the program doesn't draw yet, after which no step ran.
+pub fn checked(drawing: &mut Drawing, inputs: &mut Inputs) -> (Checked, Option<Failure>) {
+    match checking(drawing, inputs) {
+        Ok(checked) => checked,
+        Err(failure) => (Checked::default(), Some(failure)),
+    }
+}
+
+/// `checked`, a failure before the first step the error.
+fn checking(
+    drawing: &mut Drawing,
+    inputs: &mut Inputs,
+) -> Result<(Checked, Option<Failure>), Failure> {
+    let module = top(inputs)?.clone();
+    let pdk = inputs.tech.pdk().name.clone();
+    // The trees of the cells that the drawn cell places, a block's of its
+    // module's among the children, made first; a subcell's of its cells.
+    let mut children: Vec<Option<usize>> = Vec::new();
+    let mut owned: Vec<(usize, Tree)> = Vec::new();
+    let modules: HashMap<&str, &str> = instances(&module)
+        .iter()
+        .map(|i| (i.name.as_str(), i.module.as_str()))
+        .collect();
+    for (k, p) in drawing.cell.placements.iter().enumerate() {
+        let subcell = inputs
+            .subcells
+            .iter()
+            .find(|s| s.part.as_option().is_some_and(|part| part.name == p.name));
+        match subcell {
+            Some(subcell) => {
+                let library = subcell.cells.as_option().cloned().unwrap_or_default();
+                let tree = Tree::read(library.encode_to_vec())
+                    .map_err(|refusal| Failure::Unread(format!("{}: {refusal}", p.name)))?;
+                owned.push((k, tree));
+                children.push(None);
+            }
+            None => {
+                let of = modules.get(p.name.as_str()).copied().unwrap_or_default();
+                let at = inputs
+                    .children
+                    .of_module(&p.name, of, &pdk)
+                    .map_err(Failure::Refused)?;
+                inputs
+                    .children
+                    .tree(at)
+                    .map_err(|refusal| Failure::Unread(format!("{}: {refusal}", p.name)))?;
+                children.push(Some(at));
+            }
+        }
+    }
+    let inputs: &Inputs = inputs;
+    let mut placed = Vec::new();
+    for (k, p) in drawing.cell.placements.iter().enumerate() {
+        let (tree, part) = match children[k] {
+            Some(at) => (
+                inputs
+                    .children
+                    .made(at)
+                    .ok_or_else(|| Failure::Unread(format!("{}: no cells", p.name)))?,
+                None,
+            ),
+            None => {
+                let tree = owned
+                    .iter()
+                    .find(|(at, _)| *at == k)
+                    .map(|(_, tree)| tree)
+                    .ok_or_else(|| Failure::Unread(format!("{}: no cells", p.name)))?;
+                let part = inputs
+                    .subcells
+                    .iter()
+                    .filter_map(|s| s.part.as_option())
+                    .find(|part| part.name == p.name);
+                (tree, part)
+            }
+        };
+        placed.push(Placed {
+            name: p.name.clone(),
+            transform: transform_of(p),
+            tree,
+            part,
+        });
+    }
+    let name = module.name.clone();
+    let mut steps = Finishing {
+        drawing,
+        inputs,
+        module: &module,
+        name: name.clone(),
+        placed,
+        found: Vec::new(),
+        at: "",
+        elsewhere: HashMap::new(),
+        areas: Vec::new(),
+        junctions: None,
+        stacks: Vec::new(),
+        well_nets: Vec::new(),
+    };
+    let ended = finish_order::finish(name.as_bytes(), &mut steps);
+    let mut checked = Checked {
+        steps: steps.found,
+        refusal: None,
+        terminal: steps.at,
+    };
+    Ok(match ended {
+        Ok(()) | Err(Stop::Records) => (checked, None),
+        Err(Stop::Refused(words)) => {
+            checked.refusal = Some(words);
+            checked.terminal = "refuse";
+            (checked, None)
+        }
+        Err(Stop::Failed(failure)) => (checked, Some(failure)),
+    })
+}
+
+/// `finish`'s steps over the drawing (`_Finishing`), and what later steps
+/// read of earlier ones: what the subcells own, the areas excluded from
+/// fill, the junctions stated forward-biased, the cell assembled with its
+/// subcells, the rows' stacks and the n-wells' nets.
+pub struct Finishing<'a, 't> {
+    pub drawing: &'a mut Drawing,
+    pub inputs: &'t Inputs,
+    pub module: &'a Module,
+    pub name: String,
+    pub placed: Vec<Placed<'t>>,
+    /// Each check run, with what it found.
+    found: Vec<(&'static str, Vec<String>)>,
+    /// The step that runs, or the last that ran.
+    at: &'static str,
+    /// Each device and instance that a subcell that the cell places owns,
+    /// with the subcell's instance.
+    elsewhere: HashMap<String, String>,
+    /// The areas stated fill-sensitive, each with its statement, its members
+    /// and its reason.
+    areas: Vec<(checks::Exclusion, Rect)>,
+    junctions: Option<Vec<String>>,
+    stacks: Vec<checks::Stack>,
+    well_nets: Vec<(Rect, String)>,
+}
+
+impl Finishing<'_, '_> {
+    /// The PDK's layout rules (`Tech.rules`).
+    pub fn rules(&self) -> &pdk_rust_proto::ledare::LayoutRules {
+        use buffa::DefaultInstance;
+        self.inputs
+            .tech
+            .pdk()
+            .layout
+            .as_option()
+            .unwrap_or_else(|| pdk_rust_proto::ledare::LayoutRules::default_instance())
+    }
+
+    /// The part of the subcell whose own drawing this is, if it is one.
+    pub fn part(&self) -> Option<&Part> {
+        self.inputs.part.as_ref()
+    }
+
+    /// Whether the layout draws or places the device or instance `name`
+    /// (`Layout._owns`): every one, but in a subcell's own drawing those
+    /// that its part owns.
+    pub fn owns(&self, name: &str) -> bool {
+        match self.part() {
+            None => true,
+            Some(part) => {
+                part.devices.iter().any(|d| d == name) || part.instances.iter().any(|i| i == name)
+            }
+        }
+    }
+
+    /// The cell's name (`Cell.name`): the block's, or of a subcell's own
+    /// drawing the block's and the subcell's.
+    pub fn cell_name(&self) -> String {
+        match self.part() {
+            None => self.name.clone(),
+            Some(part) => format!("{}/{}", self.name, part.name),
+        }
+    }
+
+    /// The statements stated, in their order.
+    pub fn stated(&self) -> impl Iterator<Item = &Stated> {
+        self.drawing
+            .statements
+            .records()
+            .iter()
+            .filter_map(|r| match &r.object {
+                Object::Stated(s) => Some(s),
+                _ => None,
+            })
+    }
+
+    /// The edges that the block's ports declare, by port, as their words:
+    /// none in a subcell's own drawing (`Layout.edges`).
+    pub fn edges(&self) -> Vec<(String, &'static str)> {
+        if self.part().is_some() {
+            return Vec::new();
+        }
+        self.module
+            .ports
+            .iter()
+            .filter_map(|p| {
+                let word = match p.edge.as_known()? {
+                    port::Edge::TOP => "top",
+                    port::Edge::BOTTOM => "bottom",
+                    port::Edge::LEFT => "left",
+                    port::Edge::RIGHT => "right",
+                    _ => return None,
+                };
+                Some((p.name.clone(), word))
+            })
+            .collect()
+    }
+
+    /// The ports that the layout pins (`Layout._ports`): the module's, or a
+    /// subcell's part's.
+    pub fn ports(&self) -> Vec<String> {
+        match self.part() {
+            None => self.module.ports.iter().map(|p| p.name.clone()).collect(),
+            Some(part) => part.ports.clone(),
+        }
+    }
+
+    /// The schematic's MOSFETs, by name, the last of a name's.
+    pub fn mosfets(&self) -> Vec<(String, circuit_rust_proto::ledare::Mosfet)> {
+        let mut found: Vec<(String, circuit_rust_proto::ledare::Mosfet)> = Vec::new();
+        for d in devices(self.module) {
+            if let Some(device::Kind::Mosfet(m)) = &d.kind {
+                match found.iter_mut().find(|(name, _)| *name == d.name) {
+                    Some(held) => held.1 = (**m).clone(),
+                    None => found.push((d.name.clone(), (**m).clone())),
+                }
+            }
+        }
+        found
+    }
+
+    /// The junctions that the block states forward-biased, of those that
+    /// the cell owns and no subcell does, read once (`_stated_junctions`).
+    pub(crate) fn stated_junctions(&mut self) -> &[String] {
+        if self.junctions.is_none() {
+            let mut found: Vec<String> = Vec::new();
+            for intent in intents(self.module) {
+                if let Some(intent::Kind::ForwardBiased(f)) = &intent.kind
+                    && !self.elsewhere.contains_key(&f.device)
+                    && self.owns(&f.device)
+                    && !found.contains(&f.device)
+                {
+                    found.push(f.device.clone());
+                }
+            }
+            found.sort();
+            self.junctions = Some(found);
+        }
+        self.junctions.as_deref().unwrap_or_default()
+    }
+
+    /// The dummy switches that the schematic states, of a subcell's own
+    /// drawing those whose dummy and switch it both owns.
+    fn switches(&self) -> Vec<circuit_rust_proto::ledare::DummySwitch> {
+        intents(self.module)
+            .iter()
+            .filter_map(|intent| match &intent.kind {
+                Some(intent::Kind::DummySwitch(s))
+                    if self.owns(&s.dummy) && self.owns(&s.switch) =>
+                {
+                    Some((**s).clone())
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Whether the cell or a cell placed in it, at any depth, draws a shape
+    /// on `layer` (`_draws`).
+    fn draws(&self, layer: &str) -> bool {
+        self.drawing.cell.shapes.iter().any(|s| s.layer == layer)
+            || self.placed.iter().any(|p| cells::draws(p.tree, 0, layer))
+    }
+}
+
+impl Finish for Finishing<'_, '_> {
+    type Error = Stop;
+
+    fn holds(&mut self, fact: Fact) -> Result<bool, Stop> {
+        let rules = self.rules();
+        Ok(match fact {
+            Fact::ForwardBiased => !self.stated_junctions().is_empty(),
+            Fact::LatchupMark => !rules.latchup_mark.is_empty(),
+            Fact::SecondRing => rules.second_ring.is_set(),
+            Fact::DrawsMark => {
+                let layer = rules.latchup_mark.clone();
+                self.draws(&layer)
+            }
+            Fact::Relaxed => rules.relaxed_line_width_percent.is_some(),
+            Fact::Intervening => rules
+                .intervening_rows
+                .as_option()
+                .is_some_and(|r| !r.markers.is_empty()),
+            Fact::NoStraddle => rules.capacitors.iter().any(|c| !c.no_straddle.is_empty()),
+            Fact::WideStubs => rules.layers.iter().any(|l| l.wide_stubs.to_i32() != 0),
+            Fact::Block => self.part().is_none(),
+            Fact::Abutting => !self.drawing.own.abutting.is_empty(),
+            Fact::NativeRows => self.drawing.rows.native.is_some(),
+            Fact::Stated => self.stated().next().is_some(),
+            Fact::Spaced => self.stated().any(|s| matches!(s, Stated::Spaced(_))),
+            Fact::Widened => self.stated().any(|s| matches!(s, Stated::Widened(_))),
+            Fact::SameMetal => self.stated().any(|s| matches!(s, Stated::SameMetal(_))),
+            Fact::Switches => !self.switches().is_empty(),
+        })
+    }
+
+    fn run(&mut self, step: Step) -> Result<Vec<Vec<u8>>, Stop> {
+        self.at = step.0;
+        if finish_order::RECORDS.contains(&step) {
+            return Err(Stop::Records);
+        }
+        let found = self.check(step.0)?;
+        let name = finish_order::CHECKS
+            .iter()
+            .map(|(s, _)| s.0)
+            .find(|s| *s == step.0)
+            .unwrap_or("");
+        self.found.push((name, found.clone()));
+        Ok(found.into_iter().map(String::into_bytes).collect())
+    }
+
+    fn description(&mut self) -> Result<Vec<u8>, Stop> {
+        Ok(self.drawing.rows.descriptions.join("\n").into_bytes())
+    }
+
+    fn refuse(&mut self, text: Vec<u8>) -> Stop {
+        Stop::Refused(String::from_utf8_lossy(&text).into_owned())
+    }
+}
+
+impl Finishing<'_, '_> {
+    /// The check `step`, `_Finishing`'s method of its name.
+    fn check(&mut self, step: &str) -> Result<Vec<String>, Stop> {
+        Ok(match step {
+            "owned" => self.owned(),
+            "cells" => self.cells()?,
+            "ports_pinned" => self.ports_pinned(),
+            "instances_placed" => self.instances_placed(),
+            "fingers" => self.fingers(),
+            "pins_on_metal" => self.pins_on_metal(),
+            "off_grid" => self.off_grid()?,
+            "unfound_names" => self.unfound_names(),
+            "short_of_edges" => self.short_of_edges()?,
+            "coincident_cuts" => self.coincident_cuts()?,
+            "relax" => {
+                return Err(Stop::Failed(Failure::NotYet(format!(
+                    "{}: G13's finishing of the cell (proposals/layout_in_rust.md, 6d-2)",
+                    self.name
+                ))));
+            }
+            other => self.checked(other)?,
+        })
+    }
+
+    /// What the subcells that the cell places own (`_owned_by_subcells`),
+    /// which later checks read.
+    fn owned(&mut self) -> Vec<String> {
+        let mut found = HashMap::new();
+        for p in &self.placed {
+            let Some(part) = p.part else { continue };
+            for owned in part.devices.iter().chain(&part.instances) {
+                found.insert(owned.clone(), p.name.clone());
+            }
+        }
+        self.elsewhere = found;
+        Vec::new()
+    }
+
+    /// The hierarchy's cells, each name's one (`Cell.cells`): two different
+    /// cells of one name refused, in `finish`'s words.
+    fn cells(&mut self) -> Result<Vec<String>, Stop> {
+        let top = self.cell_name();
+        let geometry = self.drawing.cell.clone();
+        let placed: Vec<(&Tree, String)> = self
+            .placed
+            .iter()
+            .map(|p| (p.tree, p.name.clone()))
+            .collect();
+        match cells::different(&top, &geometry, &placed) {
+            Ok(None) => Ok(Vec::new()),
+            Ok(Some(name)) => Err(Stop::Failed(Failure::Refused(format!(
+                "{}: two different cells are named {name}",
+                self.name
+            )))),
+            Err(words) => Err(Stop::Failed(Failure::Unread(format!(
+                "{}: {words}",
+                self.name
+            )))),
+        }
+    }
+
+    fn ports_pinned(&self) -> Vec<String> {
+        let pinned: HashSet<&str> = self
+            .drawing
+            .cell
+            .pins
+            .iter()
+            .map(|p| p.net.as_str())
+            .collect();
+        let missing: Vec<String> = self
+            .ports()
+            .into_iter()
+            .filter(|p| !pinned.contains(p.as_str()))
+            .collect();
+        if missing.is_empty() {
+            Vec::new()
+        } else {
+            vec![format!("port {} has no pin", missing.join(", "))]
+        }
+    }
+
+    fn instances_placed(&self) -> Vec<String> {
+        let mut problems = Vec::new();
+        let direct: BTreeSet<&str> = self
+            .placed
+            .iter()
+            .filter(|p| !p.subcell())
+            .map(|p| p.name.as_str())
+            .collect();
+        let twice: Vec<&str> = direct
+            .iter()
+            .copied()
+            .filter(|n| self.elsewhere.contains_key(*n))
+            .collect();
+        if !twice.is_empty() {
+            let owners: BTreeSet<&str> =
+                twice.iter().map(|n| self.elsewhere[*n].as_str()).collect();
+            problems.push(format!(
+                "instance {} is placed both by the cell and by the subcell {}, whose part owns it",
+                twice.join(", "),
+                owners.into_iter().collect::<Vec<_>>().join(", ")
+            ));
+        }
+        let unowned: Vec<&str> = direct.iter().copied().filter(|n| !self.owns(n)).collect();
+        if !unowned.is_empty() {
+            problems.push(format!(
+                "instance {} is placed, but the part of the subcell {} doesn't own it",
+                unowned.join(", "),
+                self.cell_name()
+            ));
+        }
+        let unplaced: BTreeSet<&str> = instances(self.module)
+            .iter()
+            .map(|i| i.name.as_str())
+            .filter(|n| self.owns(n) && !direct.contains(n) && !self.elsewhere.contains_key(*n))
+            .collect();
+        if !unplaced.is_empty() {
+            problems.push(format!(
+                "instance {} is not placed (in a row of cells, or Cell.place)",
+                unplaced.into_iter().collect::<Vec<_>>().join(", ")
+            ));
+        }
+        problems
+    }
+
+    fn fingers(&self) -> Vec<String> {
+        let mut problems = Vec::new();
+        let drawn_of = &self.drawing.own.drawn;
+        for device in devices(self.module) {
+            let mut drawn = drawn_of.get(&device.name).copied().unwrap_or(0);
+            if !self.owns(&device.name) {
+                if drawn != 0 {
+                    problems.push(format!(
+                        "{} is drawn, but the part of the subcell {} doesn't own it",
+                        device.name,
+                        self.cell_name()
+                    ));
+                }
+                continue;
+            }
+            let expected = fingers_of(device);
+            if self.elsewhere.contains_key(&device.name) {
+                drawn += expected;
+            }
+            if drawn != expected {
+                let what = if matches!(device.kind, Some(device::Kind::Mosfet(_))) {
+                    "fingers"
+                } else {
+                    "devices"
+                };
+                problems.push(format!(
+                    "{} has {expected} {what} in the schematic but {drawn} in the layout",
+                    device.name
+                ));
+            }
+        }
+        problems
+    }
+
+    fn pins_on_metal(&self) -> Vec<String> {
+        let cell = &self.drawing.cell;
+        let mut metal: HashMap<(&str, &str), Vec<Rect>> = HashMap::new();
+        for s in &cell.shapes {
+            metal
+                .entry((s.layer.as_str(), s.net.as_str()))
+                .or_default()
+                .push(cell_tree::rect(s.rect.as_option()));
+        }
+        let mut problems = Vec::new();
+        for pin in &cell.pins {
+            let rect = cell_tree::rect(pin.rect.as_option());
+            let over: Vec<Rect> = metal
+                .get(&(pin.layer.as_str(), pin.net.as_str()))
+                .map(|rects| {
+                    rects
+                        .iter()
+                        .copied()
+                        .filter(|r| r.overlaps(&rect))
+                        .collect()
+                })
+                .unwrap_or_default();
+            let covered = geometry::covered::<()>(&rect, over.into_iter().map(Ok)).unwrap_or(false);
+            if !covered {
+                problems.push(format!(
+                    "pin {} at {} {rect} is not on a shape of its net",
+                    pin.net, pin.layer
+                ));
+            }
+        }
+        problems
+    }
+
+    /// The cell's shapes, pins and placements off the PDK's grid
+    /// (`Layout._off_grid`).
+    fn off_grid(&self) -> Result<Vec<String>, Stop> {
+        let grid = self.inputs.tech.grid();
+        if grid == 0 {
+            return Err(Stop::Failed(Failure::Unread(format!(
+                "{}: ZeroDivisionError: integer modulo by zero",
+                self.name
+            ))));
+        }
+        let off = |values: &[i64]| values.iter().any(|v| v.rem_euclid(grid) != 0);
+        let cell = &self.drawing.cell;
+        let mut found: Vec<String> = Vec::new();
+        for s in &cell.shapes {
+            let r = cell_tree::rect(s.rect.as_option());
+            if off(&[r.x0, r.y0, r.x1, r.y1]) {
+                found.push(format!("{} {r} ({})", s.layer, s.net));
+            }
+        }
+        for p in &cell.pins {
+            let r = cell_tree::rect(p.rect.as_option());
+            if off(&[r.x0, r.y0, r.x1, r.y1]) {
+                found.push(format!("pin {} at {} {r}", p.net, p.layer));
+            }
+        }
+        for p in &cell.placements {
+            if off(&[p.x, p.y]) {
+                found.push(format!("{} at ({}, {}) um", p.name, um(p.x), um(p.y)));
+            }
+        }
+        if found.is_empty() {
+            return Ok(Vec::new());
+        }
+        let more = if found.len() > 4 {
+            format!("; and {} more", found.len() - 4)
+        } else {
+            String::new()
+        };
+        Ok(vec![format!(
+            "off the {grid} nm grid: {}{more}",
+            found[..found.len().min(4)].join("; ")
+        )])
+    }
+
+    /// The statements that name a routing object that no lowering held
+    /// (`Layout._unfound_names`).
+    fn unfound_names(&self) -> Vec<String> {
+        let mut problems = Vec::new();
+        let orders: Vec<&Stated> = self
+            .drawing
+            .orders
+            .records()
+            .iter()
+            .filter_map(|r| match &r.object {
+                Object::Stated(s) => Some(s),
+                _ => None,
+            })
+            .collect();
+        let vias = &self.drawing.own.vias_found;
+        let lowerings = self.drawing.own.lowerings;
+        let missing_words = |missing: &[&String]| -> (String, &'static str) {
+            let names: Vec<&str> = missing.iter().map(|s| s.as_str()).collect();
+            (
+                names.join(" and "),
+                if missing.len() == 1 { "is" } else { "are" },
+            )
+        };
+        for s in self.stated() {
+            if let Stated::Ordered(_) = s
+                && !orders.contains(&s)
+            {
+                problems.push(format!(
+                    "{s}: no routing lowering of the layout held both objects that it names \
+                     when it was stated: name them as the routing names them, and state it \
+                     before the lowering that draws them"
+                ));
+            }
+        }
+        for s in self.stated() {
+            let Stated::SingleCuts(statement) = s else {
+                continue;
+            };
+            if statement.at.is_empty() {
+                continue;
+            }
+            if lowerings == 0 {
+                problems.push(format!(
+                    "{s} names vias, but the layout lowers no routing, whose vias at names: a \
+                     layout drawn directly states its nets' single cuts whole"
+                ));
+                continue;
+            }
+            let missing: Vec<&String> =
+                statement.at.iter().filter(|v| !vias.contains(*v)).collect();
+            if !missing.is_empty() {
+                let (names, verb) = missing_words(&missing);
+                problems.push(format!(
+                    "{s}: {names} {verb} no routing object of the layout: name the vias as its \
+                     routing names them, and again after an edit renames them"
+                ));
+            }
+        }
+        for s in self.stated() {
+            let Stated::TwoCuts(two) = s else { continue };
+            let missing: Vec<&String> = two.at.iter().filter(|v| !vias.contains(*v)).collect();
+            if !missing.is_empty() {
+                let (names, verb) = missing_words(&missing);
+                problems.push(format!(
+                    "{s}: {names} {verb} no via of the layout's routing: name the vias as its \
+                     routing names them, and again after an edit renames them"
+                ));
+            }
+        }
+        for s in self.stated() {
+            let Stated::Relaxation(pads) = s else {
+                continue;
+            };
+            if pads.kind != statements::Relaxed::NoEndPads {
+                continue;
+            }
+            let missing: Vec<&String> = pads.at.iter().filter(|v| !vias.contains(*v)).collect();
+            if !missing.is_empty() {
+                let (names, verb) = missing_words(&missing);
+                problems.push(format!(
+                    "{s}: {names} {verb} no via of the layout's routing: name the vias as its \
+                     routing names them, and again after an edit renames them"
+                ));
+            }
+        }
+        for s in self.stated() {
+            let Stated::Sided(side) = s else { continue };
+            if !vias.contains(&side.via) {
+                problems.push(format!(
+                    "{s}: {} is no via of the layout's routing: name the via as its routing \
+                     names it, and again after an edit renames it",
+                    side.via
+                ));
+            }
+        }
+        problems
+    }
+
+    /// The wires that routing ended at the cell's edge but that no longer
+    /// reach it (`Layout._short_of_edges`).
+    fn short_of_edges(&self) -> Result<Vec<String>, Stop> {
+        let mut problems = Vec::new();
+        if self.drawing.own.to_edges.is_empty() {
+            return Ok(problems);
+        }
+        let bbox = self.bbox()?;
+        for object in &self.drawing.own.to_edges {
+            let Object::Lowered(bytes) = object else {
+                continue;
+            };
+            let edge = lowering_rust_proto::ledare::lowering::ToEdge::decode_from_slice(bytes)
+                .map_err(|error| Failure::Unread(format!("a wire to an edge: {error}")))?;
+            let Some(shape) = edge.shape.as_option() else {
+                continue;
+            };
+            let r = cell_tree::rect(shape.rect.as_option());
+            // The side as the lowering's messages read it, which refuse an
+            // edge of none of the four before.
+            let Some(side) = edge.side.as_known() else {
+                continue;
+            };
+            let (side, axis, reached, at) = match side {
+                port::Edge::TOP => ("top", "y", r.y1, bbox.y1),
+                port::Edge::BOTTOM => ("bottom", "y", r.y0, bbox.y0),
+                port::Edge::LEFT => ("left", "x", r.x0, bbox.x0),
+                port::Edge::RIGHT => ("right", "x", r.x1, bbox.x1),
+                _ => continue,
+            };
+            if reached != at {
+                problems.push(format!(
+                    "{} ({}, {}) was routed to the cell's {side} edge, at {axis} = {} um, but \
+                     the cell now ends at {axis} = {} um: draw what extends it before the \
+                     routing",
+                    edge.segment,
+                    shape.layer,
+                    shape.net,
+                    um(reached),
+                    um(at)
+                ));
+            }
+        }
+        Ok(problems)
+    }
+
+    /// Each cut that two drawings draw at one place on one layer
+    /// (`Layout._coincident_cuts`), which refuses the cell.
+    fn coincident_cuts(&self) -> Result<Vec<String>, Stop> {
+        let tech = &self.inputs.tech;
+        let mut drawings: Vec<(String, Vec<(String, Rect)>)> = vec![(
+            "the cell's own".to_string(),
+            self.drawing
+                .cell
+                .shapes
+                .iter()
+                .map(|s| (s.layer.clone(), cell_tree::rect(s.rect.as_option())))
+                .collect(),
+        )];
+        let mut subcells: Vec<&Placed> = self.placed.iter().filter(|p| p.subcell()).collect();
+        subcells.sort_by(|a, b| a.name.cmp(&b.name));
+        for p in subcells {
+            let made = &p.tree.cells()[0];
+            let geometry = p.tree.geometry(0);
+            let mut shapes = Vec::new();
+            for (s, rect) in geometry.shapes.iter().zip(&made.rects) {
+                let moved = p
+                    .transform
+                    .checked_rect(rect)
+                    .ok_or_else(|| self.overflow())?;
+                shapes.push((s.layer.clone(), moved));
+            }
+            drawings.push((format!("the subcell {}'s", p.name), shapes));
+        }
+        let mut owners: HashMap<(String, Rect), String> = HashMap::new();
+        let mut found: Vec<((String, Rect), Vec<String>)> = Vec::new();
+        for (who, shapes) in &drawings {
+            for (layer, rect) in shapes {
+                if !tech.is_cut(layer) {
+                    continue;
+                }
+                let key = (layer.clone(), *rect);
+                let first = owners
+                    .entry(key.clone())
+                    .or_insert_with(|| who.clone())
+                    .clone();
+                if first != *who {
+                    match found.iter_mut().find(|(k, _)| *k == key) {
+                        Some((_, whos)) => {
+                            if !whos.contains(who) {
+                                whos.push(who.clone());
+                            }
+                        }
+                        None => found.push((key, vec![first, who.clone()])),
+                    }
+                }
+            }
+        }
+        let coincident: Vec<String> = found
+            .iter()
+            .map(|((layer, rect), whos)| {
+                format!(
+                    "{} {layer} cuts coincide at {rect}, one cut that each drawing would claim: \
+                     draw it in one of them, where the other lands its metal on it",
+                    whos.join(" and ")
+                )
+            })
+            .collect();
+        if coincident.is_empty() {
+            Ok(Vec::new())
+        } else {
+            Err(Stop::Failed(Failure::Refused(format!(
+                "{}: {}",
+                self.name,
+                coincident.join("; ")
+            ))))
+        }
+    }
+
+    /// A cell placed past the 64 bits of a coordinate, as the Python's
+    /// `Shape.transformed` raised it.
+    pub fn overflow(&self) -> Stop {
+        Stop::Failed(Failure::Unread(format!(
+            "{}: OverflowError: {}",
+            self.name,
+            cell_tree::Overflow
+        )))
+    }
+
+    /// The cell's box (`Cell.bbox`): its shapes, its pins and the cells
+    /// that it places, where they stand.
+    pub fn bbox(&self) -> Result<Rect, Stop> {
+        let cell = &self.drawing.cell;
+        let mut boxes: Vec<Rect> = cell
+            .shapes
+            .iter()
+            .map(|s| cell_tree::rect(s.rect.as_option()))
+            .chain(
+                cell.pins
+                    .iter()
+                    .map(|p| cell_tree::rect(p.rect.as_option())),
+            )
+            .collect();
+        for p in &self.placed {
+            if let Some(b) = cells::bounds(p.tree, 0).map_err(|_| self.overflow())? {
+                boxes.push(
+                    p.transform
+                        .checked_rect(&b)
+                        .ok_or_else(|| self.overflow())?,
+                );
+            }
+        }
+        Rect::bounding(boxes).ok_or_else(|| {
+            Stop::Failed(Failure::Unread(format!(
+                "{}: ValueError: an empty cell has no box",
+                self.name
+            )))
+        })
+    }
+}
+
+/// How many fingers of `device` a layout draws (`_fingers`); for a resistor
+/// or capacitor, its multiplier; one of any other.
+pub fn fingers_of(device: &Device) -> i64 {
+    match &device.kind {
+        Some(device::Kind::Mosfet(m)) => i64::from(m.fingers) * i64::from(m.multiplier),
+        Some(device::Kind::PdkResistor(r)) => i64::from(r.multiplier),
+        Some(device::Kind::PdkCapacitor(c)) => i64::from(c.multiplier),
+        _ => 1,
+    }
+}
+
+/// `nm` in um, as Python's `f"{nm / 1000:g}"` writes it.
+pub fn um(nm: i64) -> String {
+    python_format::format_g(python_format::true_divide(nm, 1000))
+}
+
+/// The drawn cell's message, of `name`, as its `Cell` would write it.
+pub fn cell_message(name: &str, geometry: &Geometry) -> cell_rust_proto::ledare::Cell {
+    cell_rust_proto::ledare::Cell {
+        name: name.to_string(),
+        body: Some(cell::Body::Geometry(Box::new(geometry.clone()))),
+        ..Default::default()
+    }
+}

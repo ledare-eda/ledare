@@ -36,6 +36,7 @@ build's tools are (`bazel run -c opt`), each solve takes the build's time."""
 from __future__ import annotations
 
 import argparse
+import collections
 import json
 import os
 import shutil
@@ -169,12 +170,21 @@ def main(argv: list[str]) -> int:
         "lowered apart": 0,
         "lowering refused alike": 0,
         "lowering not yet": 0,
+        "checked alike": 0,
+        "checked apart": 0,
+        "checks refused alike": 0,
+        # Where the program doesn't draw a step yet: the checks before it,
+        # compared with the Python's stopped there.
+        "checks not yet, alike before": 0,
+        "checks not yet, apart before": 0,
         "not given": 0,
         # The requests that the lowerings alike made, and those of them
         # that drew on rows placed again at a first request's decision.
         "requests": 0,
         "drawing requests": 0,
     }
+    # What the program doesn't draw yet, by its words, and how often.
+    waiting: collections.Counter[str] = collections.Counter()
     # Where the requests of a command line lowered apart are kept, each
     # line's in a directory of its own, for reading.
     kept = Path(tempfile.mkdtemp(prefix="draw_comparison_requests_"))
@@ -205,7 +215,10 @@ def main(argv: list[str]) -> int:
                 counts["lowering not yet"] += 1
                 continue
             apart = draw_compare.differences(expected, outcome)
-            if not apart and expected.placed is None:
+            # A failure before `finish` that both agree on, the state that
+            # a failed `apply` left among it, ends the line here (Sol's
+            # review of !1310).
+            if not apart and (expected.placed is None or expected.status != 0):
                 counts["lowering refused alike"] += 1
                 continue
             if apart:
@@ -216,15 +229,51 @@ def main(argv: list[str]) -> int:
                     (at / "python" / str(n)).write_bytes(request)
                 apart.append(f"requests kept in {at}")
             _count(counts, "lowered", line, apart)
-            if not apart:
-                counts["requests"] += len(expected.requests)
-                counts["drawing requests"] += sum(
-                    lowering_pb2.LoweringRequest.FromString(r).WhichOneof("request")
-                    == "drawing"
-                    for r in expected.requests
+            if apart:
+                continue
+            counts["requests"] += len(expected.requests)
+            counts["drawing requests"] += sum(
+                lowering_pb2.LoweringRequest.FromString(r).WhichOneof("request")
+                == "drawing"
+                for r in expected.requests
+            )
+            # `finish`'s checks, on the same runs of the lowering.
+            outcome = draw_compare.rust_checked(program, words, Path(work), runs)
+            if outcome.status == 3 and outcome.stderr.startswith(b"draw: not yet: "):
+                # What isn't drawn yet, without the block's name; and the
+                # checks before it, held to the Python's stopped at the same
+                # step (Sol's review of !1310).
+                said = outcome.stderr.decode(errors="replace")
+                said = said.removeprefix("draw: not yet: ").partition(": ")[2]
+                waiting[said.strip()] += 1
+                apart = draw_compare.deferred_differences(
+                    words,
+                    outcome,
+                    lambda step: draw_compare.python_checked(words, runs, stop_at=step),
                 )
+                what = "checks not yet, " + (
+                    "apart before" if apart else "alike before"
+                )
+                counts[what] += 1
+                if apart:
+                    print("APART", what, " ".join(line), *apart, sep="\n  ")
+                continue
+            expected = draw_compare.python_checked(words, runs)
+            apart = draw_compare.differences(expected, outcome)
+            if not apart and (expected.placed is None or expected.status != 0):
+                counts["checks refused alike"] += 1
+                continue
+            _count(counts, "checked", line, apart)
     print(counts)
-    apart = ("read apart", "placed apart", "lowered apart")
+    for what, count in waiting.most_common():
+        print(f"not yet, {count}: {what}")
+    apart = (
+        "read apart",
+        "placed apart",
+        "lowered apart",
+        "checked apart",
+        "checks not yet, apart before",
+    )
     return 1 if any(counts[k] for k in apart) else 0
 
 
