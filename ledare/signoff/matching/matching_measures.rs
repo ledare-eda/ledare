@@ -1,6 +1,8 @@
-//! The matching check's rules of a group of transistors, by its fingers
-//! (matching_measures.py's `measure`, which the extension
-//! `ledare.signoff.matching._matching` gives it): each rule's value, limit,
+//! The matching check's rules of a group of transistors, by its fingers,
+//! and of a group of resistors or capacitors, by their strips and plates
+//! (passives.rs), which matching_measures.py's and matching_passives.py's
+//! `measure` call through the extension `ledare.signoff.matching._matching`,
+//! as their Python measured them: each rule's value, limit,
 //! verdict and detail, and the quantities that its verdict depends on, as
 //! the Python computed and wrote them, its ints exact and its floats to
 //! the bit (python_numbers.rs). A cell crosses as plain data (`Measured`),
@@ -19,6 +21,9 @@ use num_bigint::BigUint;
 use num_traits::Zero;
 use signoff_items::{Digits, NamePart, NotAnInt};
 
+mod passives;
+
+pub use passives::inapplicable_rules;
 pub mod python_numbers;
 
 use python_numbers::{
@@ -28,8 +33,7 @@ use python_numbers::{
 
 // The tolerances, from proposals/done/matching.md's measurements: each between
 // what the arrangements that do what its rule is for measure and what those
-// that don't measure. Those of the rules that the passives' groups share are
-// matching_measures.py's too, until its rules are the crate's.
+// that don't measure.
 /// Members whose nearest fingers are this far apart are joined: a default
 /// that catches members drawn apart by mistake, not derived from a gradient.
 pub const DISTANCE_NM: i64 = 20_000;
@@ -106,8 +110,8 @@ impl Axis {
     }
 }
 
-/// A side of a channel, fingers.py's `Side`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// A side of a channel, fingers.py's `Side`, or of a unit.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Side {
     Left,
     Right,
@@ -126,7 +130,8 @@ pub struct Edge {
 
 /// A MOSFET's finger, as fingers.py's `Finger` has it, of the fields that
 /// the rules read, with whether its device is a dummy, the schematic's or
-/// one that the cell reports (matching_measures.py's `Measured.dummies`).
+/// one that the cell reports, as matching_measures.py's `Measured` reads
+/// them.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Finger {
     pub path: String,
@@ -196,24 +201,86 @@ impl Finger {
 }
 
 /// A passive's kind, passive_units.py's `Kind`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Kind {
     Resistor,
     Capacitor,
 }
 
 impl Kind {
-    /// How a detail names its units (matching_measures.py's `WORDS`).
-    fn noun(self) -> &'static str {
+    pub fn name(self) -> &'static str {
         match self {
-            Kind::Resistor => "strip",
-            Kind::Capacitor => "plate",
+            Kind::Resistor => "resistor",
+            Kind::Capacitor => "capacitor",
+        }
+    }
+
+    fn words(self) -> &'static Words {
+        match self {
+            Kind::Resistor => &STRIPS,
+            Kind::Capacitor => &PLATES,
         }
     }
 }
 
-/// A resistor's strip or a capacitor's plate, passive_units.py's `Unit`,
-/// of the fields that a group of transistors' compactness reads.
+/// The kind of a group's members: transistors, measured by their fingers,
+/// or resistors or capacitors, by their units.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Devices {
+    Mosfets,
+    Passives(Kind),
+}
+
+/// How a rule's detail names a group's units, their area and what runs one
+/// way in each: a finger's gate, a strip's current, as the Python's rules
+/// named them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Words {
+    pub unit: &'static str,
+    pub over: &'static str,
+    pub area: &'static str,
+    pub runs: &'static str,
+    pub runs_plural: &'static str,
+}
+
+pub const FINGERS: Words = Words {
+    unit: "finger",
+    over: "the gates",
+    area: "gate area",
+    runs: "gate",
+    runs_plural: "gates",
+};
+
+pub const STRIPS: Words = Words {
+    unit: "strip",
+    over: "the strips",
+    area: "area",
+    runs: "strip's current",
+    runs_plural: "currents",
+};
+
+pub const PLATES: Words = Words {
+    unit: "plate",
+    over: "the plates",
+    area: "area",
+    runs: "plate",
+    runs_plural: "plates",
+};
+
+impl Devices {
+    fn words(self) -> &'static Words {
+        match self {
+            Devices::Mosfets => &FINGERS,
+            Devices::Passives(kind) => kind.words(),
+        }
+    }
+}
+
+/// A resistor's strip or a capacitor's top plate, passive_units.py's
+/// `Unit`, of the fields that the rules read: its strip's direction,
+/// terminal a's side and each head's cuts; how it lies against the n-wells
+/// and in which; the layers that lie over a top plate, None over a strip,
+/// which every one lies over; and whether its two ends are one net.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Unit {
     pub path: String,
@@ -221,6 +288,11 @@ pub struct Unit {
     pub kind: Kind,
     pub body: Rect,
     pub direction: Option<Axis>,
+    pub a_side: Option<Side>,
+    pub contacts: Vec<i64>,
+    pub well: Within,
+    pub region: Option<i64>,
+    pub over: Option<Vec<String>>,
     pub dummy: bool,
 }
 
@@ -230,6 +302,26 @@ impl Unit {
             self.device.clone()
         } else {
             format!("{}/{}", self.path, self.device)
+        }
+    }
+
+    /// A strip's length, along its current; a plate's extent along y.
+    pub fn length(&self) -> i128 {
+        let (width, height) = self.body.spans();
+        if self.direction == Some(Axis::X) {
+            width
+        } else {
+            height
+        }
+    }
+
+    /// A strip's width, across its current; a plate's extent along x.
+    pub fn width(&self) -> i128 {
+        let (width, height) = self.body.spans();
+        if self.direction == Some(Axis::X) {
+            height
+        } else {
+            width
         }
     }
 }
@@ -263,6 +355,36 @@ pub struct Measured {
     by_device: HashMap<String, HashMap<String, Vec<usize>>>,
     /// Each name's index in `names`.
     ids: HashMap<String, u32>,
+    /// Each device's units' indices, by its path and its name.
+    units_of: HashMap<String, HashMap<String, Vec<usize>>>,
+}
+
+/// The indices of `items` by their path and their device.
+fn by_path<T>(
+    items: &[T],
+    key: impl Fn(&T) -> (&str, &str),
+) -> HashMap<String, HashMap<String, Vec<usize>>> {
+    let mut found: HashMap<String, HashMap<String, Vec<usize>>> = HashMap::new();
+    for (i, item) in items.iter().enumerate() {
+        let (path, device) = key(item);
+        found
+            .entry(path.to_string())
+            .or_default()
+            .entry(device.to_string())
+            .or_default()
+            .push(i);
+    }
+    found
+}
+
+fn of_path<'m>(
+    map: &'m HashMap<String, HashMap<String, Vec<usize>>>,
+    path: &str,
+    device: &str,
+) -> &'m [usize] {
+    map.get(path)
+        .and_then(|devices| devices.get(device))
+        .map_or(&[], Vec::as_slice)
 }
 
 impl Measured {
@@ -275,15 +397,8 @@ impl Measured {
         contacts: Vec<Rect>,
         names: Vec<String>,
     ) -> Measured {
-        let mut by_device: HashMap<String, HashMap<String, Vec<usize>>> = HashMap::new();
-        for (i, f) in fingers.iter().enumerate() {
-            by_device
-                .entry(f.path.clone())
-                .or_default()
-                .entry(f.device.clone())
-                .or_default()
-                .push(i);
-        }
+        let by_device = by_path(&fingers, |f| (&f.path, &f.device));
+        let units_of = by_path(&units, |u| (&u.path, &u.device));
         Measured {
             fingers,
             units,
@@ -296,24 +411,18 @@ impl Measured {
                 .collect(),
             names,
             by_device,
+            units_of,
         }
     }
 
     fn name(&self, id: u32) -> &str {
         &self.names[id as usize]
     }
-
-    fn of_device(&self, path: &str, device: &str) -> &[usize] {
-        self.by_device
-            .get(path)
-            .and_then(|devices| devices.get(device))
-            .map_or(&[], Vec::as_slice)
-    }
 }
 
 /// A member of a group: its device's name, the nets of its terminals as
-/// the cell names them, and its device class and polarity, which the
-/// non-minimum size reads.
+/// the cell names them, and its device class, with a transistor's
+/// polarity, which the non-minimum size reads.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Member {
     pub name: String,
@@ -322,13 +431,14 @@ pub struct Member {
     pub polarity: i64,
 }
 
-/// What the non-minimum size holds a group's fingers to, matching_measures.py's
-/// `Sizes` of transistors: the multiple, and each class's and polarity's
-/// least width and length.
-#[derive(Clone, Debug, PartialEq)]
+/// What the non-minimum size holds a group's units to, matching_measures.py's
+/// `Sizes`: the multiple; each transistor class's and polarity's least
+/// width and length; and each resistor or capacitor class's, by its kind.
+#[derive(Clone, Debug, PartialEq, Default)]
 pub struct Sizes {
     pub multiple: f64,
     pub least: HashMap<(String, i64), (i64, i64)>,
+    pub passive: HashMap<(Kind, String), (i64, i64)>,
 }
 
 /// A rule's result, `MatchingRule`'s fields that matching_measures.py's
@@ -342,6 +452,9 @@ pub struct Rule {
     pub passed: bool,
     pub detail: String,
     pub crossings: Vec<(String, f64)>,
+    /// Why the rule doesn't apply to the group's kind, "" where it does
+    /// (`MatchingRule.inapplicable`).
+    pub inapplicable: &'static str,
 }
 
 /// A quantity that a rule's verdict depends on, an int where the Python's
@@ -371,8 +484,11 @@ pub enum Raised {
     Index(&'static str),
     /// A KeyError of a rule that no rule is.
     Rule(String),
-    /// A KeyError of a device class and polarity that the sizes lack.
+    /// A KeyError of a transistor class and polarity that the sizes lack.
     Sizes(String, i64),
+    /// A KeyError of a resistor's or capacitor's kind and class that the
+    /// sizes lack.
+    PassiveSizes(&'static str, String),
     /// An AssertionError: the non-minimum size of a group without fingers.
     Assertion,
     /// What Python's `int` raises of a name's part that the natural order
@@ -465,8 +581,9 @@ impl<K: Clone + Eq + Hash, V> Ordered<K, V> {
     }
 }
 
-/// A member as the rules read it (matching_measures.py's `Member`): its
-/// fingers, their indices among the cell's, their channels and their area.
+/// A member as the rules read it: a
+/// transistor's fingers or a passive's units, their indices among the
+/// cell's, their channels or bodies and their area.
 struct Held<'a> {
     name: &'a str,
     own: &'a HashSet<String>,
@@ -474,15 +591,23 @@ struct Held<'a> {
     polarity: i64,
     indices: &'a [usize],
     fingers: Vec<&'a Finger>,
+    unit_indices: &'a [usize],
+    units: Vec<&'a Unit>,
     rects: Vec<Rect>,
     area: BigUint,
 }
 
 impl<'a> Held<'a> {
-    fn new(measured: &'a Measured, path: &str, member: &'a Member) -> Held<'a> {
-        let indices = measured.of_device(path, &member.name);
+    fn new(measured: &'a Measured, path: &str, member: &'a Member, devices: Devices) -> Held<'a> {
+        let (indices, unit_indices) = match devices {
+            Devices::Mosfets => (of_path(&measured.by_device, path, &member.name), &[][..]),
+            Devices::Passives(_) => (&[][..], of_path(&measured.units_of, path, &member.name)),
+        };
         let fingers: Vec<&Finger> = indices.iter().map(|&i| &measured.fingers[i]).collect();
-        let rects: Vec<Rect> = fingers.iter().map(|f| f.channel).collect();
+        let units: Vec<&Unit> = unit_indices.iter().map(|&i| &measured.units[i]).collect();
+        let rects: Vec<Rect> = (fingers.iter().map(|f| f.channel))
+            .chain(units.iter().map(|u| u.body))
+            .collect();
         let area = area(&rects);
         Held {
             name: &member.name,
@@ -491,8 +616,35 @@ impl<'a> Held<'a> {
             polarity: member.polarity,
             indices,
             fingers,
+            unit_indices,
+            units,
             rects,
             area,
+        }
+    }
+
+    /// The way each of its units runs: a finger's gate, a strip's current,
+    /// none of a plate.
+    fn directions(&self) -> Vec<Option<Axis>> {
+        (self.fingers.iter().map(|f| Some(f.direction)))
+            .chain(self.units.iter().map(|u| u.direction))
+            .collect()
+    }
+
+    /// How each of its units lies against the n-wells.
+    fn lying(&self) -> Vec<Lying> {
+        (self.fingers.iter().map(|f| lying(f.well, f.region)))
+            .chain(self.units.iter().map(|u| lying(u.well, u.region)))
+            .collect()
+    }
+
+    /// Whether a conductor on `layer` lies above its units (`_above`):
+    /// every one but diffusion and taps above a channel or a strip, and
+    /// those above a top plate above a plate.
+    fn above(&self, layer: &str) -> bool {
+        match self.units.iter().find_map(|u| u.over.as_ref()) {
+            Some(over) => over.iter().any(|l| l == layer),
+            None => layer != "diff" && layer != "tap",
         }
     }
 }
@@ -505,7 +657,7 @@ fn area<'r>(rects: impl IntoIterator<Item = &'r Rect>) -> BigUint {
         .sum()
 }
 
-/// A rectangle's centre, matching_measures.py's `centre`: each sum of two
+/// A rectangle's centre, as the Python's rules computed it: each sum of two
 /// edges halved as Python divides an int, which is the sum's nearest float
 /// halved.
 fn centre(r: &Rect) -> (f64, f64) {
@@ -557,6 +709,7 @@ fn rule(
         passed,
         detail,
         crossings: Vec::new(),
+        inapplicable: "",
     }
 }
 
@@ -565,14 +718,19 @@ fn natural(name: &str, digits: &impl Digits) -> Result<Vec<NamePart>, Raised> {
     signoff_items::natural(name, digits).map_err(|NotAnInt(part)| Raised::NotAnInt(part))
 }
 
-/// `of_units`: counts of members' fingers, (count, member, fingers) each.
-fn of_units(counts: &[(usize, &str, usize)]) -> String {
+/// `of_units`: counts of members' units, (count, member, units) each,
+/// the units named `noun`.
+fn of_units(counts: &[(usize, &str, usize)], noun: &str) -> String {
     let mut parts: Vec<String> = counts
         .iter()
         .map(|(n, name, total)| format!("{n} of {name}'s {total}"))
         .collect();
     if let (Some(first), Some(&(_, _, total))) = (parts.first_mut(), counts.first()) {
-        first.push_str(if total == 1 { " finger" } else { " fingers" });
+        first.push_str(&if total == 1 {
+            format!(" {noun}")
+        } else {
+            format!(" {noun}s")
+        });
     }
     in_words(&parts)
 }
@@ -639,15 +797,21 @@ fn unit_devices(members: &[Held]) -> Result<Rule, Raised> {
     ))
 }
 
-fn gate_direction(members: &[Held]) -> Result<Rule, Raised> {
-    let mut counts: Ordered<Axis, Ordered<&str, usize>> = Ordered::new();
+/// A way a unit runs as a detail names it, "" for a plate's, which runs
+/// none, in their order as strs.
+fn way(direction: Option<Axis>) -> &'static str {
+    direction.map_or("", Axis::name)
+}
+
+fn gate_direction(members: &[Held], words: &Words) -> Result<Rule, Raised> {
+    let mut counts: Ordered<Option<Axis>, Ordered<&str, usize>> = Ordered::new();
     for m in members {
-        for f in &m.fingers {
-            *counts.entry(f.direction, Ordered::new).entry(m.name, || 0) += 1;
+        for direction in m.directions() {
+            *counts.entry(direction, Ordered::new).entry(m.name, || 0) += 1;
         }
     }
     if counts.len() == 1 {
-        let detail = format!("every gate along {}", counts.keys[0].name());
+        let detail = format!("every {} along {}", words.runs, way(counts.keys[0]));
         return Ok(rule(GATE_DIRECTION, 0.0, 0.0, "", true, detail));
     }
     let fewer = counts
@@ -664,34 +828,35 @@ fn gate_direction(members: &[Held]) -> Result<Rule, Raised> {
                 .iter()
                 .map(|(name, n)| format!("{n} of {name}"))
                 .collect();
-            format!("along {}: {}", counts.keys[i].name(), in_words(&named))
+            format!("along {}: {}", way(counts.keys[i]), in_words(&named))
         })
         .collect();
-    let detail = format!("gates {}", described.join("; "));
+    let detail = format!("{} {}", words.runs_plural, described.join("; "));
     Ok(rule(GATE_DIRECTION, fewer as f64, 0.0, "", false, detail))
 }
 
-/// Where a finger lies against the n-wells, `(Finger.well, Finger.region)`.
+/// Where a unit lies against the n-wells, `(Finger.well, Finger.region)`
+/// or a strip's or a plate's.
 type Lying = (u8, Option<i64>);
 
 const IN: u8 = 0;
 const OUT: u8 = 1;
 const ACROSS: u8 = 2;
 
-fn lying(f: &Finger) -> Lying {
-    let within = match f.well {
+fn lying(well: Within, region: Option<i64>) -> Lying {
+    let within = match well {
         Within::In => IN,
         Within::Out => OUT,
         Within::Across => ACROSS,
     };
-    (within, f.region)
+    (within, region)
 }
 
-fn same_well(members: &[Held]) -> Rule {
+fn same_well(members: &[Held], words: &Words) -> Rule {
     let mut counts: Ordered<Lying, Ordered<&str, usize>> = Ordered::new();
     for m in members {
-        for f in &m.fingers {
-            *counts.entry(lying(f), Ordered::new).entry(m.name, || 0) += 1;
+        for where_ in m.lying() {
+            *counts.entry(where_, Ordered::new).entry(m.name, || 0) += 1;
         }
     }
     let size = |key: &Lying| counts.get(key).map_or(0, |c| c.values().sum::<usize>());
@@ -716,7 +881,7 @@ fn same_well(members: &[Held]) -> Rule {
             0.0,
             "",
             true,
-            format!("every finger {held}"),
+            format!("every {} {held}", words.unit),
         );
     }
     let total: usize = counts.keys.iter().map(size).sum();
@@ -753,7 +918,7 @@ fn same_well(members: &[Held]) -> Rule {
             described.push(format!("{label}: {}", counted(&key)));
         }
     }
-    let detail = format!("fingers {}", described.join("; "));
+    let detail = format!("{}s {}", words.unit, described.join("; "));
     rule(SAME_WELL, (total - most) as f64, 0.0, "", false, detail)
 }
 
@@ -1070,7 +1235,7 @@ fn same_contact_positions(
     ))
 }
 
-fn distance_rule(members: &[Held]) -> Result<Rule, Raised> {
+fn distance_rule(members: &[Held], words: &Words) -> Result<Rule, Raised> {
     let mut gaps: Ordered<(&str, &str), f64> = Ordered::new();
     for (i, a) in members.iter().enumerate() {
         for b in &members[i + 1..] {
@@ -1106,10 +1271,15 @@ fn distance_rule(members: &[Held]) -> Result<Rule, Raised> {
         joined.extend([a, b]);
     }
     let detail = if members.len() == 2 {
-        format!("their nearest fingers {} apart", um(Num::Float(link)))
+        format!(
+            "their nearest {}s {} apart",
+            words.unit,
+            um(Num::Float(link))
+        )
     } else {
         format!(
-            "linked by nearest fingers at most {} apart ({} and {})",
+            "linked by nearest {}s at most {} apart ({} and {})",
+            words.unit,
             um(Num::Float(link)),
             linked.0,
             linked.1
@@ -1154,7 +1324,7 @@ fn current_direction(members: &[Held]) -> Rule {
     } else {
         format!(
             "sources {side}: {}, {} % apart",
-            of_units(&counts),
+            of_units(&counts, "finger"),
             three_digits(spread * 100.0)
         )
     };
@@ -1285,7 +1455,7 @@ fn dummies(members: &[Held], measured: &Measured) -> Result<Rule, Raised> {
             })
             .filter(|c| c.0 != 0)
             .collect();
-        format!("at a diffusion's end: {}", of_units(&counts))
+        format!("at a diffusion's end: {}", of_units(&counts, "finger"))
     };
     Ok(rule(DUMMIES, count as f64, 0.0, "", count == 0, detail))
 }
@@ -1411,12 +1581,19 @@ fn ranked<'a>(fractions: &Ordered<&'a str, f64>) -> Vec<(&'a str, f64)> {
     ranked
 }
 
-fn same_metal(members: &[Held], metal: &Layers) -> Result<(Rule, Parts), Raised> {
+/// The same metal, on `layers`, and how far apart the members' fractions
+/// are on each.
+fn same_metal(
+    members: &[Held],
+    metal: &Layers,
+    words: &Words,
+    layers: &[&'static str],
+) -> Result<(Rule, Parts), Raised> {
     let mut worst = (-1.0, -1.0);
     let mut layer_of = "";
     let mut fractions: Ordered<&str, f64> = Ordered::new();
     let mut spreads: Parts = Vec::new();
-    for layer in METALS {
+    for &layer in layers {
         let (over, most) = fractions_of(members, on_layer(metal, layer))?;
         let least = min_float(over.values().copied()).ok_or(EMPTY_MIN)?;
         let key = (most - least, most);
@@ -1427,14 +1604,19 @@ fn same_metal(members: &[Held], metal: &Layers) -> Result<(Rule, Parts), Raised>
     }
     let (spread, most) = worst;
     if most == 0.0 {
-        let detail = "no metal over the gates".to_string();
+        let detail = format!("no metal over {}", words.over);
         let rule = rule(SAME_METAL, 0.0, METAL * 100.0, "%", true, detail);
         return Ok((rule, spreads));
     }
     let mut parts: Vec<String> = (ranked(&fractions).iter())
         .map(|(name, v)| format!("{} % of {name}'s", three_digits(v * 100.0)))
         .collect();
-    parts[0].push_str(" gate area");
+    // No layer measured, as a plate over which no metal lies: Python's
+    // `parts[0]` of none.
+    let first = parts
+        .first_mut()
+        .ok_or(Raised::Index("list index out of range"))?;
+    first.push_str(&format!(" {}", words.area));
     let detail = format!("{layer_of} over {}", in_words(&parts));
     let passed = spread <= METAL + 1e-12;
     let rule = rule(
@@ -1448,16 +1630,16 @@ fn same_metal(members: &[Held], metal: &Layers) -> Result<(Rule, Parts), Raised>
     Ok((rule, spreads))
 }
 
-fn no_mim(members: &[Held], metal: &Layers) -> Result<(Rule, Parts), Raised> {
+fn no_mim(members: &[Held], metal: &Layers, words: &Words) -> Result<(Rule, Parts), Raised> {
     let (under, worst) = fractions_of(members, on_layer(metal, MIM))?;
     let detail = if worst == 0.0 {
-        "no MIM over the gates".to_string()
+        format!("no MIM over {}", words.over)
     } else {
         let mut parts: Vec<String> = (ranked(&under).iter())
             .filter(|(_, v)| *v != 0.0)
             .map(|(name, v)| format!("{} % of {name}'s", three_digits(v * 100.0)))
             .collect();
-        parts[0].push_str(" gate area");
+        parts[0].push_str(&format!(" {}", words.area));
         format!("a MIM's top plate ({MIM}) over {}", in_words(&parts))
     };
     let rule = rule(NO_MIM, worst * 100.0, 0.0, "%", worst == 0.0, detail);
@@ -1467,16 +1649,30 @@ fn no_mim(members: &[Held], metal: &Layers) -> Result<(Rule, Parts), Raised> {
     Ok((rule, parts))
 }
 
-fn non_minimum(members: &[Held], sizes: &Sizes, digits: &impl Digits) -> Result<Rule, Raised> {
+/// The non-minimum size: every unit's width and length against the
+/// multiple of its class's least, a transistor's by its class and polarity
+/// and a passive's by its kind and class.
+fn non_minimum(
+    members: &[Held],
+    devices: Devices,
+    sizes: &Sizes,
+    digits: &impl Digits,
+) -> Result<Rule, Raised> {
     type Short<'s> = (f64, &'s str, i128, i64);
     let mut worst: Option<(f64, &str, &str, i128, i64)> = None;
     let mut short: Ordered<&str, Short> = Ordered::new();
     for m in members {
-        let key = (m.class.to_string(), m.polarity);
-        let &(least_w, least_l) = (sizes.least.get(&key))
-            .ok_or_else(|| Raised::Sizes(m.class.to_string(), m.polarity))?;
-        for f in &m.fingers {
-            for (what, size, least) in [("L", f.length(), least_l), ("W", f.width(), least_w)] {
+        let found = match devices {
+            Devices::Mosfets => (sizes.least.get(&(m.class.to_string(), m.polarity)))
+                .ok_or_else(|| Raised::Sizes(m.class.to_string(), m.polarity)),
+            Devices::Passives(kind) => (sizes.passive.get(&(kind, m.class.to_string())))
+                .ok_or_else(|| Raised::PassiveSizes(kind.name(), m.class.to_string())),
+        };
+        let &(least_w, least_l) = found?;
+        let dimensions = (m.fingers.iter().map(|f| (f.length(), f.width())))
+            .chain(m.units.iter().map(|u| (u.length(), u.width())));
+        for (length, width) in dimensions {
+            for (what, size, least) in [("L", length, least_l), ("W", width, least_w)] {
                 if least == 0 {
                     return Err(INT_DIVISION);
                 }
@@ -1494,8 +1690,9 @@ fn non_minimum(members: &[Held], sizes: &Sizes, digits: &impl Digits) -> Result<
     let multiple = python_format::format_g(sizes.multiple);
     let detail = if short.is_empty() {
         format!(
-            "every finger's L and W at least {multiple} times its class's least: the nearest, \
+            "every {}'s L and W at least {multiple} times its class's least: the nearest, \
              {name}'s {what} {}, {} times {}",
+            devices.words().unit,
             um(Num::Int(size)),
             python_format::format_fixed(ratio, 2),
             um(Num::Int(least.into()))
@@ -1669,7 +1866,7 @@ fn compactness(
     let mut others: Ordered<&str, (Vec<String>, HashSet<String>)> = Ordered::new();
     for u in &measured.units {
         if inside(&u.body) && !ours(&u.path, &u.device) && !u.dummy {
-            let (names, seen) = others.entry(u.kind.noun(), Default::default);
+            let (names, seen) = others.entry(u.kind.words().unit, Default::default);
             let name = u.name();
             if seen.insert(name.clone()) {
                 names.push(name);
@@ -1802,6 +1999,7 @@ fn conductors_at<'a>(members: &[Held], measured: &'a Measured) -> Result<Layers<
 fn unrelated_conductors<'a>(
     members: &[Held],
     conductors: &Layers,
+    words: &Words,
     measured: &'a Measured,
 ) -> Result<(Rule, Parts), Raised> {
     let mut fractions: Ordered<&str, f64> = Ordered::new();
@@ -1835,7 +2033,7 @@ fn unrelated_conductors<'a>(
     }
     let worst = max_float(fractions.values().copied()).ok_or(EMPTY_MAX)?;
     let detail = if worst == 0.0 {
-        "no other nets' conductors over or under the gates".to_string()
+        format!("no other nets' conductors over or under {}", words.over)
     } else {
         let fraction = |m: &Held| fractions.get(&m.name).copied().unwrap_or(0.0);
         let mut order: Vec<(&Held, &HashSet<u32>)> = members.iter().zip(&owns).collect();
@@ -1857,9 +2055,7 @@ fn unrelated_conductors<'a>(
                     }
                 }
             }
-            // A conductor on every layer but diffusion and taps lies
-            // above a finger's channel (`_above`).
-            let above = |layer: &str| layer != "diff" && layer != "tap";
+            let above = |layer: &str| m.above(layer);
             let sides: Vec<String> = [("under", true), ("over", false)]
                 .iter()
                 .filter(|(_, side)| nets.keys.iter().any(|layer| above(layer) == *side))
@@ -1874,7 +2070,11 @@ fn unrelated_conductors<'a>(
                     format!("{word} {}", in_words(&on))
                 })
                 .collect();
-            let area = if parts.is_empty() { " gate area" } else { "" };
+            let area = if parts.is_empty() {
+                format!(" {}", words.area)
+            } else {
+                String::new()
+            };
             let share = three_digits(fraction(m) * 100.0);
             parts.push(format!(
                 "{share} % of {}'s{area} {}",
@@ -1908,30 +2108,47 @@ fn unrelated_conductors<'a>(
     Ok((rule, parts))
 }
 
-/// `rules` of the group of transistors `members` of the cell placed at
-/// `path` in `measured`, in their order, as matching_measures.py's
-/// `measure` measured them; the non-minimum size by `sizes`, which a group
-/// that asks for it has; `related` the members of the groups that share a
-/// member with it; the natural order of names read with `digits`. The same
+/// `rules` of the group `members`, of the kind `devices`, of the cell
+/// placed at `path` in `measured`, in their order, as matching_measures.py's
+/// and matching_passives.py's `measure` measured them; the non-minimum size
+/// by `sizes`, which a group that asks for it has; `related` the members of
+/// the groups that share a member with it; the natural order of names read
+/// with `digits`. A group of resistors or capacitors is measured by its
+/// units, the same metal and no MIM above on the layers above them alone:
+/// every metal over a strip, those over its top plate over a plate. A rule
+/// that guards against what the kind lacks holds it, saying why. The same
 /// wiring is the Python's, marked in its place.
+#[allow(clippy::too_many_arguments)]
 pub fn measure(
     measured: &Measured,
     path: &str,
+    devices: Devices,
     members: &[Member],
     rules: &[String],
     related: &HashSet<String>,
     sizes: Option<&Sizes>,
     digits: &impl Digits,
 ) -> Measures {
-    let held: Vec<Held> = members
-        .iter()
-        .map(|m| Held::new(measured, path, m))
+    let held: Vec<Held> = (members.iter())
+        .map(|m| Held::new(measured, path, m, devices))
         .collect();
+    let words = devices.words();
     let mut outcomes = Vec::new();
     let failed = |before, error| Some(Failure { before, error });
+    // The first unit's layers over it, as the Python read them.
+    let over = (held.iter().flat_map(|m| m.units.iter()).next()).and_then(|u| u.over.as_ref());
+    let layers: Vec<&'static str> = match over {
+        None => METALS.to_vec(),
+        Some(over) => (METALS.iter().copied())
+            .filter(|metal| over.iter().any(|layer| layer == metal))
+            .collect(),
+    };
     let metal = if rules.iter().any(|r| r == SAME_METAL || r == NO_MIM) {
         match metal_over(&held, measured) {
-            Ok(metal) => metal,
+            Ok(mut metal) => {
+                metal.retain(|(layer, _)| layers.contains(layer));
+                metal
+            }
             Err(error) => {
                 return Measures {
                     outcomes,
@@ -1949,29 +2166,42 @@ pub fn measure(
     let with =
         |found: Result<(Rule, Parts), Raised>| found.map(|(r, p)| Outcome::Measured(r, Some(p)));
     for name in rules {
-        let found = match name.as_str() {
-            UNIT_DEVICES => alone(unit_devices(&held)),
-            GATE_DIRECTION => alone(gate_direction(&held)),
-            DISTANCE => alone(distance_rule(&held)),
-            SAME_WELL => alone(Ok(same_well(&held))),
-            SAME_CONTACTS => alone(same_contact_positions(&held, measured, digits)),
-            CURRENT_DIRECTION => alone(Ok(current_direction(&held))),
-            INTERDIGITATION_RULE => alone(interdigitation(&held)),
-            DUMMIES => alone(dummies(&held, measured)),
-            SAME_DIFFUSION_LENGTHS => alone(diffusion_lengths(&held)),
-            SAME_METAL => with(same_metal(&held, &metal)),
-            NO_MIM => with(no_mim(&held, &metal)),
-            NON_MINIMUM => match sizes {
-                Some(sizes) => alone(non_minimum(&held, sizes, digits)),
+        let kind = match devices {
+            Devices::Passives(kind) => Some(kind),
+            Devices::Mosfets => None,
+        };
+        if let Some(found) = kind.and_then(|kind| passives::inapplicable(kind, name)) {
+            outcomes.push(Outcome::Measured(found, None));
+            continue;
+        }
+        let found = match (name.as_str(), kind) {
+            (UNIT_DEVICES, None) => alone(unit_devices(&held)),
+            (UNIT_DEVICES, Some(kind)) => alone(Ok(passives::unit_devices(kind, &held))),
+            (GATE_DIRECTION, _) => alone(gate_direction(&held, words)),
+            (DISTANCE, _) => alone(distance_rule(&held, words)),
+            (SAME_WELL, _) => alone(Ok(same_well(&held, words))),
+            (SAME_CONTACTS, None) => alone(same_contact_positions(&held, measured, digits)),
+            (CURRENT_DIRECTION, None) => alone(Ok(current_direction(&held))),
+            (CURRENT_DIRECTION, Some(_)) => alone(Ok(passives::current_direction(&held))),
+            (INTERDIGITATION_RULE, _) => alone(interdigitation(&held)),
+            (DUMMIES, None) => alone(dummies(&held, measured)),
+            (DUMMIES, Some(kind)) => alone(Ok(passives::dummies(kind, &held, measured))),
+            (SAME_DIFFUSION_LENGTHS, None) => alone(diffusion_lengths(&held)),
+            (SAME_METAL, _) => with(same_metal(&held, &metal, words, &layers)),
+            (NO_MIM, _) => with(no_mim(&held, &metal, words)),
+            (NON_MINIMUM, _) => match sizes {
+                Some(sizes) => alone(non_minimum(&held, devices, sizes, digits)),
                 None => Err(Raised::Assertion),
             },
-            COMMON_CENTROID => alone(common_centroid(&held)),
-            DISPERSION_RULE => alone(dispersion(&held)),
-            COMPACTNESS => with(compactness(path, &held, &allowed, measured, digits)),
-            SAME_WELL_EDGES => alone(well_edges(&held)),
-            NO_UNRELATED => conductors_at(&held, measured)
-                .and_then(|at| with(unrelated_conductors(&held, &at, measured))),
-            SAME_WIRING => Ok(Outcome::Wiring),
+            (COMMON_CENTROID, _) => alone(common_centroid(&held)),
+            (DISPERSION_RULE, _) => alone(dispersion(&held)),
+            (COMPACTNESS, _) => with(compactness(path, &held, &allowed, measured, digits)),
+            (SAME_WELL_EDGES, None) => alone(well_edges(&held)),
+            (NO_UNRELATED, _) => conductors_at(&held, measured)
+                .and_then(|at| with(unrelated_conductors(&held, &at, words, measured))),
+            (SAME_WIRING, _) => Ok(Outcome::Wiring),
+            // The Python's passives measured no rule of a channel, nor
+            // any that isn't a rule: `out[rule]` raised.
             _ => Err(Raised::Rule(name.clone())),
         };
         match found {

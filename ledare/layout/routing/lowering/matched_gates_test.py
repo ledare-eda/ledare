@@ -372,14 +372,15 @@ class EqualTest(unittest.TestCase):
         # The matching test's own measure agrees, and fails the plain one.
         for layout, held in ((plain, False), (equal, True)):
             measured = matching_measures.Measured(layout.cell, layout.schematic.package)
-            members = [
-                matching_measures.Member(m, measured.by_device[("", m)], frozenset())
-                for m in ("M1", "M2")
-            ]
-            rule, _ = matching_measures.same_metal(
-                members, matching_measures.metal_over(members, measured)
+            out, _ = matching_measures.measure(
+                measured,
+                "",
+                layout.schematic.module,
+                ["M1", "M2"],
+                ["same metal"],
+                frozenset(),
             )
-            self.assertEqual(rule.passed, held)
+            self.assertEqual(out["same metal"].passed, held)
 
     # The columns' ends, windows at absolute places below the pair's row and
     # above it, a's over M1's side and b's over M2's, and wide across, so

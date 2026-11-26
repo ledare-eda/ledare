@@ -603,22 +603,24 @@ def report(
         c.name for c in (layout.cuts if layout else ()) if measures.DIFFUSION in c.below
     )
 
-    # What each cell's groups read: of a group of transistors, its rules,
-    # whose geometry crosses to the crate; and whether a group of passives
-    # is measured there, which the Python's rules read until they are the
-    # crate's. The cell's own measures all the checked groups, and each
-    # placed cell that its block's test checks those that it holds.
-    def reads(groups: Sequence[Group]) -> tuple[frozenset[str], bool]:
-        transistors = [g for g in groups if _kind(g) not in ("resistor", "capacitor")]
-        return (
-            frozenset(rule for g in transistors for rule in g.rules),
-            len(transistors) < len(groups),
-        )
+    # The groups that each cell's measures hold, whose geometry crosses to
+    # the crate, each by its path in that cell: the cell's own all the
+    # checked groups, and each placed cell that its block's test checks
+    # those that it holds.
+    def asked(groups: Sequence[Group], placed: bool) -> list[measures.Asked]:
+        return [
+            (
+                g.path.partition("/")[2] if placed else g.path,
+                _kind(g),
+                g.members,
+                g.rules,
+            )
+            for g in groups
+        ]
 
     measured: dict[str, Measured] = {}
     try:
         if checked:
-            asked, places = reads(checked)
             measured[""] = Measured(
                 cell,
                 package,
@@ -626,13 +628,10 @@ def report(
                 wired,
                 poly,
                 contacts=contacts,
-                reads=asked,
-                places=places,
+                groups=asked(checked, False),
             )
         for head in own:
-            asked, places = reads(
-                [g for g in checked if g.path.partition("/")[0] == head]
-            )
+            mine = [g for g in checked if g.path.partition("/")[0] == head]
             measured[head] = Measured(
                 children[head],
                 package,
@@ -640,8 +639,7 @@ def report(
                 wired,
                 poly,
                 contacts=contacts,
-                reads=asked,
-                places=places,
+                groups=asked(mine, True),
             )
     except (
         fingers_lib.FingerError,
@@ -651,7 +649,8 @@ def report(
         out.error = str(error)
         return out
     holders = {path: held for path, held, _ in _placed(cell, modules_of(package))}
-    # Each cell's last group, after which what it read is released.
+    # Each cell's last group, after which the cell is dropped, its crate's
+    # copy, its nets and its wiring with it.
     last = {"": checked[-1] if checked else None} | {
         head: [g for g in checked if g.path.partition("/")[0] == head][-1]
         for head in own
@@ -699,7 +698,7 @@ def report(
         entry.meets = _meets(entry.rules, group.level, () if sizes else (NON_MINIMUM,))
         for at, its_last in last.items():
             if its_last is group:
-                measured[at].release()
+                del measured[at]
     held = sum(
         any(rule.rule == NON_MINIMUM for rule in group.rules) for group in out.groups
     )
