@@ -6059,9 +6059,9 @@ net's single cuts are where its shapes hold more, at no area: a statement gives
 a via one cut's room, what is chosen, and these cuts are its realization. Where
 two don't fit, the one cut stays where it was. The places follow the rule by
 which `cut_room::fits` reads room for a second cut
-(`routing/lowering/cut_room.rs`): the more of the largest array that fits in one
-pair of shapes, centred, half a grid step towards the via's one cut where the
-slack is odd, and cuts placed from that cut outward; and where neither holds
+(`routing/lowering/rules/cut_room.rs`): the more of the largest array that fits
+in one pair of shapes, centred, half a grid step towards the via's one cut where
+the slack is odd, and cuts placed from that cut outward; and where neither holds
 two, the two free places furthest apart. Mirror images of the shapes give mirror
 images of the cuts, but for a via whose shapes are their own mirror image where
 no two such cuts fit, which takes cuts that aren't, up to a pitch from their

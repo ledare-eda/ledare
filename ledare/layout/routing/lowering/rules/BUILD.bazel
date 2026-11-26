@@ -1,0 +1,266 @@
+load("//ledare/layout/routing/lowering:directories.bzl", "lowering_directory")
+load("//ledare/layout/routing/lowering:rust.bzl", "rust_library", "rust_test")
+load("//ledare/layout/routing/lowering/testing:request_testing.bzl", "REQUEST_TESTING_DATA", "REQUEST_TESTING_DEPS", "REQUEST_TESTING_ENV")
+load("//third_party/ortools:native.bzl", "NATIVE", "native_clippy", "native_test")
+
+# The lowering's rules, fourth of its directories (directories.bzl;
+# proposals/layout_in_rust.md, step 9): the spacings, the raster, the
+# cuts' room, the cuts and the vias' choices, which the passes and the
+# program read.
+package(default_visibility = [":users"])
+
+# Where cuts fit within the shapes that a cut lands on, by a PDK's
+# enclosures and spaces, the crate `cut_room`, on geometry's `Rect`, which
+# the realization's cuts read (the crate `cuts`).
+rust_library(
+    name = "cut_room_rust",
+    srcs = [
+        "cut_room.rs",
+        "cut_room_tests.rs",
+    ],
+    crate_name = "cut_room",
+    # Overflow checks (rust.bzl): a coordinate past 128 bits, which none of
+    # 64 reaches, panics rather than wraps.
+    deps = [
+        "//ledare/layout:geometry_rust",
+        "//ledare/layout:python_format_rust",
+        "//ledare/layout/routing/lowering/values:exact_rust",
+    ],
+)
+
+# Where cuts fit on GF180MCU's via1, in cases chosen by hand and in random
+# ones drawn from seeds (`py_random`), each checked against what it must
+# hold; the ranges on an access's head, and two accesses' cuts on one head
+# clear of a via drawn before; and what those miss: no shapes, touching and
+# overlapping ones, the refusals' words, bounds, and negative coordinates.
+rust_test(
+    name = "cut_room_rust_test",
+    # Medium: 18.2 s in the review of !1026's run of 146 tests, and 30.4 s
+    # in a run of 1,155 at a load of 34 to 40 on 32 cores (2026-11-22),
+    # over small's 15 s by the rule of the longest time in a run of many
+    # tests (CLAUDE.md); most of it the mirror test's 21,003 cases with
+    # their two mirror images each.
+    size = "medium",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":cut_room_rust",
+    deps = ["//ledare/layout/routing/lowering/testing:py_random_rust"],
+)
+
+# A technique, the spacings (decisions/routing.md, "A spacing
+# keeps two sets of nets a whole number of each layer's least spacing
+# apart, ..."): the distances that spacings ask, the drawn space, and the
+# spacings as statements for `finish` to check, on graph.proto's messages,
+# the crate `spacings`.
+rust_library(
+    name = "spacings_rust",
+    srcs = [
+        "spacings.rs",
+        "spacings_tests.rs",
+        "//ledare/layout/routing/lowering/testing:graph_testing.rs",
+    ],
+    crate_name = "spacings",
+    crate_root = "spacings.rs",
+    deps = [
+        "//ledare/layout:python_format_rust",
+        "//ledare/layout:statements_rust",
+        "//ledare/layout:tech_rust",
+        "//ledare/layout/routing:graph_rust_proto",
+        "//ledare/layout/routing/lowering/values:exact_rust",
+        "//ledare/layout/routing/lowering/values:placing_rust",
+        "//ledare/layout/routing/lowering/values:shapes_rust",
+    ],
+)
+
+# What two spacings ask on both PDKs, the drawn space with and without a
+# least_spaces statement, and the spacings' refusals in their words.
+rust_test(
+    name = "spacings_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":spacings_rust",
+    data = [
+        "//ledare/pdk:gf180mcuD_descriptor_binpb",
+        "//ledare/pdk:sky130A_descriptor_binpb",
+    ],
+    env = {
+        "GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
+        "SKY130A": "$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)",
+    },
+    deps = [
+        "//ledare/layout:geometry_rust",
+        "//ledare/pdk:pdk_rust_proto",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+# An open choice, the vias' rooms, before the solve
+# (decisions/routing.md, "The lowering makes room for a second cut
+# at every via that would make a connection by one, ..."): the vias whose
+# cut a connection has alone, their groups, the choices of their cuts in the
+# kind's modes and ways, and the statements of one and of two cuts, the
+# crate `via_choices`.
+rust_library(
+    name = "via_choices_rust",
+    srcs = [
+        "via_choices.rs",
+        "via_choices_tests.rs",
+        "//ledare/layout/routing/lowering/testing:request_testing.rs",
+    ],
+    crate_name = "via_choices",
+    crate_root = "via_choices.rs",
+    deps = [
+        "//ledare/layout:cut_connections_rust",
+        "//ledare/layout:geometry_rust",
+        "//ledare/layout:statements_rust",
+        "//ledare/layout:tech_rust",
+        "//ledare/layout/devices:devices_rust",
+        "//ledare/layout/routing:graph_rust_proto",
+        "//ledare/layout/routing/lowering/values:exact_rust",
+        "//ledare/layout/routing/lowering/values:request_rust",
+        "//ledare/layout/routing/lowering/values:results_rust",
+        "//ledare/layout/routing/lowering/values:routing_ir_rust",
+        "//ledare/layout/routing/lowering/values:shapes_rust",
+    ],
+)
+
+# The vias' rooms' targets, groups, choices and statements on the
+# hand-written request's edits.
+rust_test(
+    name = "via_choices_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":via_choices_rust",
+    data = REQUEST_TESTING_DATA,
+    env = REQUEST_TESTING_ENV,
+    deps = REQUEST_TESTING_DEPS + [
+        "//ledare:parameters_rust_proto",
+        "//ledare/layout:python_format_rust",
+    ],
+)
+
+# The realization's cuts: the first vias above a matched device's metal and
+# how their first cut's conductors enclose it (`matched_vias`), which the
+# assembly reads; and each via's first cut, as many as fit, after the
+# solve, mirror images that a correspondence pairs as many as each keeps,
+# with the metal that encloses a matched via's cuts by the PDK's figure
+# (`contact_cuts`; decisions/routing.md, "A matched device's first vias,
+# ..."), the crate `cuts`.
+rust_library(
+    name = "cuts_rust",
+    srcs = [
+        "cuts.rs",
+        "cuts_contact_tests.rs",
+        "cuts_tests.rs",
+        "//ledare/layout/routing/lowering/testing:request_testing.rs",
+    ],
+    crate_name = "cuts",
+    crate_root = "cuts.rs",
+    deps = [
+        ":cut_room_rust",
+        ":spacings_rust",
+        ":via_choices_rust",
+        "//ledare/layout:geometry_rust",
+        "//ledare/layout:python_format_rust",
+        "//ledare/layout:spacing_rust",
+        "//ledare/layout:statements_rust",
+        "//ledare/layout:tech_rust",
+        "//ledare/layout/devices:devices_rust",
+        "//ledare/layout/routing:graph_rust_proto",
+        "//ledare/layout/routing/lowering/values:exact_rust",
+        "//ledare/layout/routing/lowering/values:placing_rust",
+        "//ledare/layout/routing/lowering/values:request_rust",
+        "//ledare/layout/routing/lowering/values:shapes_rust",
+        "//ledare/pdk:pdk_rust_proto",
+    ],
+)
+
+# Reasoned contact geometry, including the entry's proof-to-contact spacing.
+# The entry links the solver, so run this test in OR-Tools' configuration.
+rust_test(
+    name = "cuts_rust_unit_test",
+    size = "small",
+    crate = ":cuts_rust",
+    data = REQUEST_TESTING_DATA,
+    env = REQUEST_TESTING_ENV,
+    tags = ["manual"],
+    target_compatible_with = NATIVE,
+    deps = REQUEST_TESTING_DEPS + [
+        "//ledare/layout/routing/lowering:passes_rust",
+        "//ledare/layout/routing/lowering/solve:metric_rust",
+        "//ledare/layout/routing/lowering/solve:traces_rust",
+        "//ledare/layout/routing/lowering/values:failures_rust",
+        "//ledare/layout/routing/lowering/values:lowered_rows_rust",
+        "//ledare/layout/routing/lowering/values:results_rust",
+    ],
+)
+
+native_test(
+    name = "cuts_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more.
+    args = ["--test-threads=1"],
+    test = ":cuts_rust_unit_test",
+)
+
+native_clippy(
+    name = "cuts_rust_unit_test_clippy",
+    testonly = True,
+    crate = ":cuts_rust_unit_test",
+)
+
+# The array rule's raster: the closing of cuts on the grid that they
+# share, as the PDK's decks close them, its filters and its clusters'
+# labels, the narrow parts and the cores, the crate `raster`, which the
+# crate `array_rule` reads.
+rust_library(
+    name = "raster_rust",
+    srcs = [
+        "raster.rs",
+        "raster_tests.rs",
+    ],
+    crate_name = "raster",
+    # Overflow checks (rust.bzl): a length past 64 bits panics rather than
+    # wraps.
+    deps = [
+        "//ledare/layout:geometry_rust",
+        "//ledare/layout/routing/lowering/values:exact_rust",
+    ],
+)
+
+# The filters against every window, the clusters' labels and their order,
+# and the closings, narrow parts and cores on small cases; and on masks and
+# arrays of cuts drawn from seeds (`py_random`), the labels and the filters
+# held to their definitions, the closings to what a closing holds, and the
+# narrow parts and cores to their definitions, reaching each outcome.
+rust_test(
+    name = "raster_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":raster_rust",
+    deps = ["//ledare/layout/routing/lowering/testing:py_random_rust"],
+)
+
+# The lowering's fixtures that the requests' tests read (request_testing.bzl);
+# and the passes, which cuts' own unit tests lower whole requests with
+# (cuts_tests.rs), that test's edge alone.
+lowering_directory(
+    allow = [
+        "//ledare/layout/routing/lowering:cells_binpb",
+        "//ledare/layout/routing/lowering:drawing_binpb",
+        "//ledare/layout/routing/lowering:mim_cells_binpb",
+        "//ledare/layout/routing/lowering:room_request_binpb",
+        "//ledare/layout/routing/lowering:rows_binpb",
+    ],
+    edges = {
+        "cuts_rust_unit_test": ["//ledare/layout/routing/lowering:passes_rust"],
+    },
+)

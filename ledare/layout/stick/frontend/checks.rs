@@ -2786,7 +2786,7 @@ impl<'a> Checker<'a> {
                     // maybe share none. Where they share one maybe and none
                     // for certain, a pin's layer decides, which the front end
                     // doesn't know: it leaves the spacing to the lowering
-                    // (routing/lowering/spacings.rs), which counts each via
+                    // (routing/lowering/rules/spacings.rs), which counts each via
                     // stack's metal, keeps the two apart on each layer that
                     // they share, and refuses the spacing where the drawn
                     // metal shares no layer, as `Layout.finish` does.
