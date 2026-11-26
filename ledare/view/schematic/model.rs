@@ -602,3 +602,7 @@ fn groups(intents: &[IntentView]) -> Vec<Group> {
     }
     groups
 }
+
+#[cfg(test)]
+#[path = "model_tests.rs"]
+mod tests;

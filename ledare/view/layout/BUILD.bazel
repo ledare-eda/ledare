@@ -22,7 +22,6 @@ rust_library(
         "scene.rs",
         "summary.rs",
         "svg.rs",
-        "tests.rs",
         "union.rs",
     ],
     compile_data = [
@@ -82,11 +81,101 @@ rust_test(
     # One thread, as every test uses one CPU unless it declares more
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
+    crate = ":layout_view_library",
+)
+
+rust_library(
+    name = "layout_view_testing",
+    testonly = True,
+    srcs = ["testing.rs"],
+    crate_name = "layout_view_testing",
+    visibility = ["//visibility:private"],
+    deps = [
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout/routing:graph_rust_proto",
+        "//ledare/layout/rows:placed_rust_proto",
+        "//ledare/layout/stick/expansion:expansion_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+rust_test(
+    name = "full_pipeline_test",
+    size = "small",
+    srcs = ["full_pipeline_test.rs"],
+    args = ["--test-threads=1"],
+    compile_data = [
+        "//ledare/view/layout/gds:testdata/square.gds",
+    ],
+    deps = [
+        ":layout_view_library",
+        ":layout_view_testing",
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout:statements_rust_proto",
+        "//ledare/layout/routing:graph_rust_proto",
+        "//ledare/layout/routing/lowering:lowering_rust_proto",
+        "//ledare/layout/rows:placed_rust_proto",
+        "//ledare/layout/rows:placement_rust_proto",
+        "//ledare/layout/stick/expansion:expansion_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+rust_test(
+    name = "proportional_scene_test",
+    size = "small",
+    srcs = ["proportional_scene_test.rs"],
+    args = ["--test-threads=1"],
+    deps = [
+        ":layout_view_library",
+        ":layout_view_testing",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout/routing:graph_rust_proto",
+        "//ledare/layout/routing/lowering:lowering_rust_proto",
+        "//ledare/layout/rows:placed_rust_proto",
+        "//ledare/layout/rows:placement_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+rust_test(
+    name = "mask_fragment_test",
+    size = "small",
+    srcs = ["mask_fragment_test.rs"],
+    args = ["--test-threads=1"],
     compile_data = [
         "//ledare/view/layout/gds:testdata/hierarchy.gds",
         "//ledare/view/layout/gds:testdata/square.gds",
     ],
-    crate = ":layout_view_library",
+    deps = [
+        ":layout_view_library",
+        ":layout_view_testing",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/view/layout/gds:gds_view_library",
+        "@crates//:buffa",
+    ],
+)
+
+rust_test(
+    name = "mask_passives_test",
+    size = "small",
+    srcs = ["mask_passives_test.rs"],
+    args = ["--test-threads=1"],
+    deps = [
+        ":layout_view_library",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout/routing:graph_rust_proto",
+        "//ledare/layout/routing/lowering:lowering_rust_proto",
+        "//ledare/layout/rows:placed_rust_proto",
+        "//ledare/layout/rows:placement_rust_proto",
+        "//ledare/layout/stick/expansion:expansion_rust_proto",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/view/layout/gds:gds_view_library",
+        "@crates//:buffa",
+    ],
 )
 
 # The script, which layout_view puts inline in its page, as a library so that

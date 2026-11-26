@@ -10,9 +10,11 @@ rust_library(
     name = "schematic_view_library",
     srcs = [
         "html.rs",
+        "html_tests.rs",
         "lib.rs",
         "model.rs",
-        "tests.rs",
+        "model_tests.rs",
+        "testing.rs",
     ],
     compile_data = [
         "schematic_view.css",

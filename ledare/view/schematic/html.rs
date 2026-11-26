@@ -448,3 +448,7 @@ pub fn json(model: &Model) -> String {
     };
     view_common::json::to_script_json(&payload)
 }
+
+#[cfg(test)]
+#[path = "html_tests.rs"]
+mod tests;

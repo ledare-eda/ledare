@@ -32,11 +32,13 @@ rust_library(
     name = "gds_view_library",
     srcs = [
         "data.rs",
+        "data_tests.rs",
         "html.rs",
         "json.rs",
+        "json_tests.rs",
         "lib.rs",
         "lyp.rs",
-        "tests.rs",
+        "lyp_tests.rs",
     ],
     compile_data = [
         "gds_render.js",

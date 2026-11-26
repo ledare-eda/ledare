@@ -1,25 +1,24 @@
-//! The page's data, its JSON and its HTML, on the files in testdata/, which
-//! write_testdata.py writes: hierarchy.gds, a leaf placed as it is, turned
-//! and as an array, a path, labels and a second top, and square.gds, two
-//! squares and a label.
+//! Unit tests for [`crate::data`].
 
 use std::collections::BTreeSet;
 
-use std::path::Path;
-
-use crate::data::{Bounds, Data, Fill, Label, Lattice, data};
-use crate::html::{self, Options};
-use crate::{Arguments, json, lyp, parse};
+use super::{Bounds, Data, Fill, Label, Lattice, Structure, data, show};
+use crate::{PdkLayers, lyp};
 
 const HIERARCHY: &[u8] = include_bytes!("testdata/hierarchy.gds");
 const SQUARE: &[u8] = include_bytes!("testdata/square.gds");
+const SQUARE_LYP: &str = include_str!("testdata/square.lyp");
 
 fn hierarchy() -> Data {
     data(&gds::read(HIERARCHY).unwrap(), None).unwrap()
 }
 
+fn data_of(bytes: &[u8]) -> Data {
+    data(&gds::read(bytes).unwrap(), None).unwrap()
+}
+
 /// The structure of the data named `name`.
-fn structure<'data>(data: &'data Data, name: &str) -> &'data crate::data::Structure {
+fn structure<'data>(data: &'data Data, name: &str) -> &'data Structure {
     data.structures
         .iter()
         .find(|structure| structure.name == name)
@@ -55,10 +54,6 @@ fn layers_in_their_numbers_order_each_with_a_colour_by_its_number() {
     // By its number, the same in every file.
     let square = data_of(SQUARE);
     assert_eq!(square.layers[0].fill, data.layers[0].fill);
-}
-
-fn data_of(bytes: &[u8]) -> Data {
-    data(&gds::read(bytes).unwrap(), None).unwrap()
 }
 
 #[test]
@@ -252,164 +247,6 @@ fn a_reference_to_no_structure_or_to_itself_has_no_view() {
 }
 
 #[test]
-fn json_holds_the_data_compactly() {
-    let json = json::json(&hierarchy(), "klayout");
-    assert!(
-        json.starts_with("{\"unit\":0.001,\"style\":\"klayout\","),
-        "{json}"
-    );
-    assert!(
-        json.contains("\"layers\":[[1,0,\"1/0\",\"#"),
-        "a layer: its numbers, name and colours: {json}"
-    );
-    // A placement that only moves, one turned, and an array.
-    assert!(json.contains("[0,0,1000]"), "{json}");
-    assert!(json.contains("[0,6000,0,0,1,-1,0]"), "{json}");
-    assert!(
-        json.contains("[0,0,4000,1,0,0,1,2,3,2000,0,0,3000]"),
-        "{json}"
-    );
-    // The leaf: its bounds, its layers, its rectangle and its triangle.
-    assert!(
-        json.contains(
-            "[\"leaf\",[0,0,1000,2000],[0,1],1,[[0,[0,0,1000,500],[]],[1,[],[[0,1000,1000,1000,0,2000]]]],[],[[2,500,250,\"a\",1,1]]]"
-        ),
-        "{json}"
-    );
-    assert!(json.ends_with(",\"tops\":[1,2]}"), "{json}");
-}
-
-#[test]
-fn json_writes_each_rectangle_from_the_one_before_by_least_y_then_x() {
-    let mut library = gds::read(SQUARE).unwrap();
-    let square = library.structures[0].elements[0].clone();
-    for (x0, y0, x1, y1) in [(20000, 30000, 21000, 30500), (5000, -2000, 6000, -1000)] {
-        let mut element = square.clone();
-        if let gds::ElementKind::Boundary(boundary) = &mut element.kind {
-            boundary.points = [(x0, y0), (x1, y0), (x1, y1), (x0, y1), (x0, y0)]
-                .into_iter()
-                .map(|(x, y)| gds::Point { x, y })
-                .collect();
-        }
-        library.structures[0].elements.push(element);
-    }
-    let json = json::json(&data(&library, None).unwrap(), "klayout");
-    assert!(
-        json.contains(
-            "[[0,[5000,-2000,1000,1000,-5000,2000,10000,10000,20000,30000,1000,500],[]],"
-        ),
-        "{json}"
-    );
-}
-
-#[test]
-fn json_writes_no_tag_into_its_element() {
-    let mut library = gds::read(SQUARE).unwrap();
-    library.structures[0].name = "</script><b>\"\\".to_owned();
-    let json = json::json(&data(&library, None).unwrap(), "klayout");
-    assert!(!json.contains('<'), "{json}");
-    let escaped = "\"\\u003c/script>\\u003cb>\\\"\\\\\"";
-    assert!(json.contains(escaped), "{escaped} in {json}");
-}
-
-#[test]
-fn render_script_cannot_close_inline_script_element() {
-    assert!(
-        !html::RENDER_SCRIPT
-            .to_ascii_lowercase()
-            .contains("</script")
-    );
-    assert!(!html::RENDER_SCRIPT.contains("<!--"));
-    let composed = html::compose_script("(function(r){return r;})");
-    assert!(composed.contains(html::RENDER_SCRIPT.trim().trim_end_matches(';')));
-}
-
-#[test]
-fn page_wraps_fragment_and_escapes_title() {
-    let page = html::page("square.gds", "<div id=\"v\"></div>");
-    assert!(page.starts_with("<!DOCTYPE html><html lang=\"en\">"));
-    assert!(page.contains("<title>square.gds</title>"));
-    assert!(page.contains("<body><div id=\"v\"></div></body></html>"));
-    // The title is escaped as HTML text.
-    let escaped = html::page("a < b & \"c\"", "");
-    assert!(
-        escaped.contains("<title>a &lt; b &amp; &quot;c&quot;</title>"),
-        "{escaped}"
-    );
-}
-
-#[test]
-fn ids_by_the_file_and_a_hash_unless_given() {
-    assert_eq!(
-        html::default_id(
-            Path::new("bazel-bin/blocks/ota/ota_sky130A.gds"),
-            "0123456789abcdef"
-        ),
-        "gds-view-ota_sky130A-01234567"
-    );
-    assert_eq!(
-        html::default_id(Path::new("a b.c.gds"), "fedcba98"),
-        "gds-view-a-b-c-fedcba98"
-    );
-    assert_eq!(html::digest(&[b"a", b"bc"]).len(), 64);
-    assert_ne!(html::digest(&[b"a", b"bc"]), html::digest(&[b"ab", b"c"]));
-    assert!(html::valid_id("view-1_a"));
-    for invalid in ["", "1view", "a b", "a:b", "-a"] {
-        assert!(!html::valid_id(invalid), "{invalid}");
-    }
-}
-
-fn arguments(values: &[&str]) -> Result<Arguments, String> {
-    parse(values.iter().map(|&value| value.to_owned()))
-}
-
-#[test]
-fn arguments_read_as_the_usage_says() {
-    let read = arguments(&["in/ota.gds", "--output=out.html"]).unwrap();
-    assert_eq!(read.input, Path::new("in/ota.gds"));
-    assert_eq!(read.output, Path::new("out.html"));
-    assert!(!read.fragment);
-    assert_eq!(
-        read.options,
-        Options {
-            id: None,
-            height: 600,
-            style: "klayout".to_owned(),
-        }
-    );
-    let read = arguments(&[
-        "--fragment",
-        "--id=mine",
-        "--height=400",
-        "--style=klayout",
-        "--output=o.html",
-        "a.gds",
-    ])
-    .unwrap();
-    assert!(read.fragment);
-    assert_eq!(
-        read.options,
-        Options {
-            id: Some("mine".to_owned()),
-            height: 400,
-            style: "klayout".to_owned(),
-        }
-    );
-    for wrong in [
-        &["a.gds"][..],
-        &["--output=o.html"],
-        &["a.gds", "b.gds", "--output=o.html"],
-        &["a.gds", "--output=o.html", "--id=1"],
-        &["a.gds", "--output=o.html", "--height=0"],
-        &["a.gds", "--output=o.html", "--height=1.5"],
-        &["a.gds", "--output=o.html", "--style=smooth"],
-        &["a.gds", "--output=o.html", "--zoom"],
-    ] {
-        assert!(arguments(wrong).is_err(), "{wrong:?}");
-    }
-}
-
-#[test]
 fn a_path_of_absolute_width_keeps_it_under_a_magnified_placement() {
     let mut library = gds::read(HIERARCHY).unwrap();
     let leaf = library
@@ -460,7 +297,7 @@ fn a_path_of_absolute_width_keeps_it_under_a_magnified_placement() {
     // level.
     assert_eq!(leaf.margin, 20.0);
     assert_eq!(structure(&data, "top").margin, 20.0);
-    let json = json::json(&data, "klayout");
+    let json = crate::json::json(&data, "klayout");
     assert!(json.contains(",[[10,10,10,0,0,0,1,100,0,0,1]]]"), "{json}");
     assert!(json.contains("[\"leaf\",[0,0,1000,2000,20],"), "{json}");
 }
@@ -581,181 +418,6 @@ fn a_negative_extension_draws_a_path_short_of_its_end() {
     assert_eq!((absolute.begin, absolute.end), (-10.0, 5.0));
     // The bounds' margin by the extensions' size.
     assert_eq!(leaf.margin, 20.0);
-}
-
-const SQUARE_LYP: &str = include_str!("testdata/square.lyp");
-
-#[test]
-fn a_lyp_reads_into_its_entries_in_order_with_groups_and_patterns() {
-    // testdata/square.lyp, as KLayout's LayoutView 0.30.12 saved it: a group
-    // of two, each member its own <group-members>, a layer twice.
-    let properties = lyp::read(SQUARE_LYP).unwrap();
-    // Each entry's source, layer, name and group.
-    type Row<'a> = (
-        &'a str,
-        Option<(i32, i32)>,
-        Option<&'a str>,
-        Option<&'a str>,
-    );
-    let entries: Vec<Row> = properties
-        .entries
-        .iter()
-        .map(|entry| {
-            (
-                entry.source.as_str(),
-                entry.selection.exact(),
-                entry.name.as_deref(),
-                entry.group.as_deref(),
-            )
-        })
-        .collect();
-    assert_eq!(
-        entries,
-        [
-            ("1/0@1", Some((1, 0)), Some("outer"), Some("squares")),
-            ("2/0@1", Some((2, 0)), Some("inner"), Some("squares")),
-            ("pins 3/0@1", Some((3, 0)), None, None),
-            ("1/0@1", Some((1, 0)), Some("outer again"), None),
-            ("9/9@1", Some((9, 9)), Some("absent"), None),
-        ]
-    );
-    let inner = &properties.entries[1];
-    assert_eq!(inner.fill, Some(lyp::Colour(0, 255, 0)));
-    assert_eq!((inner.fill_brightness, inner.frame_brightness), (128, -128));
-    assert_eq!(inner.stipple, Some(lyp::Reference::BuiltIn(9)));
-    assert_eq!(inner.width, Some(2));
-    assert!(!inner.visible && inner.transparent && inner.xfill && inner.valid);
-    assert!(!properties.entries[2].valid);
-    assert_eq!(
-        properties.stipple(lyp::Reference::Custom(0)).unwrap().rows,
-        ["..*.", "*..."]
-    );
-    assert_eq!(
-        properties.line_style(lyp::Reference::Custom(0)).unwrap(),
-        "**.."
-    );
-    assert_eq!(
-        properties.entries[3].line_style,
-        Some(lyp::Reference::BuiltIn(1))
-    );
-    assert!(
-        properties
-            .stipple(lyp::Reference::BuiltIn(1))
-            .unwrap()
-            .is_hollow()
-    );
-}
-
-#[test]
-fn a_hidden_group_hides_its_members_and_groups_nest() {
-    let text = r#"<layer-properties>
- <properties><name>outer</name><visible>false</visible>
-  <group-members><name>a</name><source>1/0@1</source></group-members>
-  <group-members><name>inner</name><visible>true</visible>
-   <group-members><name>b</name><source>2/0@1</source></group-members>
-  </group-members>
- </properties>
-</layer-properties>"#;
-    let properties = lyp::read(text).unwrap();
-    let entries: Vec<(&str, bool, Option<&str>)> = properties
-        .entries
-        .iter()
-        .map(|entry| {
-            (
-                entry.name.as_deref().unwrap(),
-                entry.visible,
-                entry.group.as_deref(),
-            )
-        })
-        .collect();
-    assert_eq!(
-        entries,
-        [("a", false, Some("outer")), ("b", false, Some("inner"))]
-    );
-}
-
-#[test]
-fn sources_select_as_klayout_selects_or_are_refused() {
-    let select = |source: &str| lyp::Selection::parse(source).unwrap();
-    // Every layer of the first layout, and of any.
-    for source in ["*/*@1", "*/*@*", "*/*"] {
-        assert!(
-            select(source).matches((1, 0)) && select(source).matches((235, 4)),
-            "{source}"
-        );
-    }
-    // Another layout's, which a page of one file hasn't.
-    assert!(!select("1/0@2").matches((1, 0)));
-    // A range, a layer's name before its numbers, and a name alone.
-    assert!(select("10-20/0").matches((15, 0)) && !select("10-20/0").matches((21, 0)));
-    assert!(select("COMP 22/0@1").matches((22, 0)));
-    assert_eq!(select("COMP"), lyp::Selection::Nothing);
-    assert_eq!(select("68/20@1").exact(), Some((68, 20)));
-    assert_eq!(select("*/20").exact(), None);
-    // KLayout's other selectors, which the view doesn't apply.
-    for source in ["1/0@1#1", "1/0@1 (r90)", "1/0@1 [prop]", "1/0,2/0", "1"] {
-        let error = lyp::Selection::parse(source).unwrap_err().to_string();
-        assert!(
-            error.contains("that the view doesn't apply"),
-            "{source}: {error}"
-        );
-    }
-    // And a .lyp with one is refused.
-    let refused = lyp::read(
-        "<layer-properties><properties><source>1/0@1#1</source></properties></layer-properties>",
-    );
-    assert!(refused.is_err());
-}
-#[test]
-fn a_pattern_that_the_file_or_the_view_hasnt_is_refused() {
-    let properties = lyp::read(SQUARE_LYP).unwrap();
-    assert_eq!(
-        properties
-            .stipple(lyp::Reference::Custom(1))
-            .unwrap_err()
-            .to_string(),
-        "C1: no stipple of order 2 in the file"
-    );
-    assert_eq!(
-        properties
-            .stipple(lyp::Reference::BuiltIn(7))
-            .unwrap_err()
-            .to_string(),
-        "I7: a stipple of KLayout's that the view doesn't hold"
-    );
-    assert!(lyp::read("<svg/>").is_err());
-    assert!(lyp::read("not xml").is_err());
-    assert!(lyp::read("<layer-properties><properties><fill-color>red</fill-color></properties></layer-properties>").is_err());
-}
-
-#[test]
-fn brightness_as_klayout_draws_it() {
-    // What KLayout's LayoutView 0.30.12 drew of a solid layer of each colour
-    // at each brightness.
-    for (colour, brightness, drawn) in [
-        (0x804020, -128, 0x402010),
-        (0x804020, -64, 0x5a2d16),
-        (0x804020, -32, 0x6b351a),
-        (0x804020, 32, 0x955f44),
-        (0x804020, 64, 0xa67862),
-        (0x804020, 128, 0xc0a090),
-        (0x804020, 200, 0xd4bfb4),
-        (0x20c0f0, -128, 0x106078),
-        (0x20c0f0, -64, 0x1687a9),
-        (0x20c0f0, -32, 0x1aa1c9),
-        (0x20c0f0, 32, 0x44cbf3),
-        (0x20c0f0, 64, 0x62d3f5),
-        (0x20c0f0, 128, 0x90e0f8),
-        (0x20c0f0, 200, 0xb4eafa),
-    ] {
-        let [_, r, g, b] = u32::to_be_bytes(colour);
-        let [_, dr, dg, db] = u32::to_be_bytes(drawn);
-        assert_eq!(
-            lyp::Colour(r, g, b).brightened(brightness),
-            lyp::Colour(dr, dg, db),
-            "#{colour:06x} at {brightness}"
-        );
-    }
 }
 
 #[test]
@@ -891,20 +553,6 @@ fn layers_take_the_lyp_look_in_its_order_and_others_follow_by_number() {
             .collect::<Vec<_>>(),
         [1, 2, 3, 4, 0]
     );
-
-    let json = json::json(&data, "klayout");
-    assert!(
-        json.contains("\"layers\":[[1,0,\"outer\",\"#ff0000\",\"#800000\",1,0,1,\"**..\",0,0,0,[0],1],[2,0,\"inner\",\"#80ff80\",\"#004000\",0,1,2,\"\",1,1,0,[1],2],[3,0,\"pins 3/0\",\"#0000ff\",\"#0000ff\",1,-1,1,\"\",0,0,null,[2],3],[1,0,\"outer again\",\"#ffff00\",\"#ffff00\",1,2,2,\"*.\",0,0,null,[0],4],[7,0,\"7/0\","),
-        "{json}"
-    );
-    assert!(
-        json.contains(",null,[3],0]],\"stipples\":[[\"..*.\",\"*...\"],[\"*.......\","),
-        "{json}"
-    );
-    assert!(
-        json.contains("],\"groups\":[\"squares\"],\"structures\":"),
-        "{json}"
-    );
 }
 
 #[test]
@@ -921,28 +569,12 @@ fn a_wildcard_entry_draws_every_layer_that_it_selects() {
         "<layer-properties><properties><source>1/0@2</source></properties></layer-properties>",
     )
     .unwrap();
-    let data = crate::data::data(&gds::read(SQUARE).unwrap(), Some(&other_layout)).unwrap();
+    let data = super::data(&gds::read(SQUARE).unwrap(), Some(&other_layout)).unwrap();
     // It selects nothing, so every layer is one that it doesn't list, hidden.
     assert!(
         data.layers
             .iter()
             .all(|layer| !layer.visible && layer.listed.is_none())
-    );
-}
-#[test]
-fn layer_properties_are_an_argument() {
-    assert_eq!(
-        arguments(&["a.gds", "--output=o.html"])
-            .unwrap()
-            .layer_properties,
-        None
-    );
-    assert_eq!(
-        arguments(&["a.gds", "--output=o.html", "--layer-properties=pdk/x.lyp"])
-            .unwrap()
-            .layer_properties
-            .as_deref(),
-        Some(Path::new("pdk/x.lyp"))
     );
 }
 
@@ -958,12 +590,12 @@ fn a_pdks_pins_start_shown_and_its_fill_marks_hidden_as_the_render_does() {
     let mut data = data(&library, Some(&properties)).unwrap();
     // 2/0 a pin, 1/0 a fill mark, 3/0 both, and 7/0, which the .lyp
     // doesn't list, a pin.
-    let pdk = crate::PdkLayers {
+    let pdk = PdkLayers {
         pins: [(2, 0), (3, 0), (7, 0)].into(),
         fill_marks: [(1, 0), (3, 0)].into(),
-        ..crate::PdkLayers::default()
+        ..PdkLayers::default()
     };
-    crate::data::show(&mut data, &pdk.pins, &pdk.fill_marks);
+    show(&mut data, &pdk.pins, &pdk.fill_marks);
     let visible: Vec<(&str, bool)> = data
         .layers
         .iter()
@@ -984,31 +616,6 @@ fn a_pdks_pins_start_shown_and_its_fill_marks_hidden_as_the_render_does() {
 }
 
 #[test]
-fn a_groups_source_completes_its_members_as_klayout_resolves_it() {
-    // KLayout's own example: 10/* in a group of */5 is 10/5.
-    let properties = lyp::read(
-        "<layer-properties><properties><name>g</name><source>*/5</source>\
-         <group-members><name>m</name><source>10/*</source></group-members>\
-         <group-members><name>n</name><source>*/*@2</source></group-members>\
-         </properties></layer-properties>",
-    )
-    .unwrap();
-    let m = properties.entries[0].selection;
-    assert_eq!(m.exact(), Some((10, 5)));
-    assert!(m.matches((10, 5)) && !m.matches((10, 6)) && !m.matches((11, 5)));
-    // The member's own layout, the second, selects nothing.
-    assert_eq!(properties.entries[1].selection, lyp::Selection::Nothing);
-    // And a group's layout reaches its members.
-    let other = lyp::read(
-        "<layer-properties><properties><source>*/*@2</source>\
-         <group-members><source>1/0</source></group-members>\
-         </properties></layer-properties>",
-    )
-    .unwrap();
-    assert_eq!(other.entries[0].selection, lyp::Selection::Nothing);
-}
-
-#[test]
 fn an_override_reaches_an_entry_that_names_a_layer_through_its_group() {
     // 2/* in a group of */0, hidden: it names 2/0 alone, a pin.
     let properties = lyp::read(
@@ -1021,22 +628,6 @@ fn an_override_reaches_an_entry_that_names_a_layer_through_its_group() {
     assert_eq!(data.layers[0].listed, Some((2, 0)));
     assert_eq!(data.layers[0].sources, [1]);
     assert!(!data.layers[0].visible);
-    crate::data::show(&mut data, &[(2, 0)].into(), &BTreeSet::new());
+    show(&mut data, &[(2, 0)].into(), &BTreeSet::new());
     assert!(data.layers[0].visible);
-}
-
-#[test]
-fn non_finite_gds_geometry_serializes_as_zero_never_null() {
-    let mut data = data(&gds::read(SQUARE).unwrap(), None).unwrap();
-    data.extent = Some(Bounds {
-        x0: f64::NEG_INFINITY,
-        y0: f64::NAN,
-        x1: f64::INFINITY,
-        y1: 10.0,
-    });
-    let out = json::json(&data, "klayout");
-    assert!(
-        out.contains(r#""extent":[0,0,0,10]"#),
-        "non-finite extent must serialize as 0, got: {out}"
-    );
 }

@@ -16,7 +16,7 @@ pub mod html;
 pub mod model;
 
 #[cfg(test)]
-mod tests;
+mod testing;
 
 use std::path::PathBuf;
 
@@ -177,4 +177,51 @@ pub fn render(
         )
     };
     Ok(html::page(&title, &view))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse;
+
+    #[test]
+    fn arguments_parse_and_reject_invalid_flags() {
+        let parsed = parse(
+            [
+                "--scene=s.binpb",
+                "--declarations=d.binpb",
+                "--schematic=b.schi",
+                "--output=o.html",
+                "--fragment",
+                "--id=v",
+                "--height=300",
+                "--pdk=sky130A",
+            ]
+            .map(String::from),
+        )
+        .unwrap();
+        assert!(parsed.fragment);
+        assert_eq!(parsed.options.id.as_deref(), Some("v"));
+        assert_eq!(parsed.options.height, 300);
+        assert_eq!(parsed.pdk, "sky130A");
+        for bad in [
+            vec!["--scene=s"],
+            vec![
+                "--scene=s",
+                "--declarations=d",
+                "--schematic=b",
+                "--output=o",
+                "--height=0",
+            ],
+            vec![
+                "--scene=s",
+                "--declarations=d",
+                "--schematic=b",
+                "--output=o",
+                "--id=1",
+            ],
+            vec!["--nope"],
+        ] {
+            assert!(parse(bad.into_iter().map(String::from)).is_err());
+        }
+    }
 }

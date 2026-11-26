@@ -279,3 +279,7 @@ impl Serialize for LabelOut<'_> {
             .serialize(serializer)
     }
 }
+
+#[cfg(test)]
+#[path = "json_tests.rs"]
+mod tests;

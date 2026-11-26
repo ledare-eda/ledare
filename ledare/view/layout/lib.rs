@@ -13,9 +13,6 @@ pub mod summary;
 pub mod svg;
 pub mod union;
 
-#[cfg(test)]
-mod tests;
-
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -408,4 +405,67 @@ pub fn render(
     options: &html::Options,
 ) -> Result<String, String> {
     Ok(render_all(raw, path_hint, fragment, options)?.html)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use super::parse;
+
+    #[test]
+    fn parse_validates_required_and_optional_flags() {
+        assert!(parse(std::iter::empty()).is_err());
+        let parsed = parse([
+            "--expanded=a.binpb".to_owned(),
+            "--rows=b.binpb".to_owned(),
+            "--output=out.html".to_owned(),
+            "--summary=out.txt".to_owned(),
+            "--svg=out.svg".to_owned(),
+            "--svg-mode=prop".to_owned(),
+            "--gds=filled.gds".to_owned(),
+            "--fragment".to_owned(),
+            "--id=view_1".to_owned(),
+            "--height=480".to_owned(),
+        ])
+        .expect("valid args");
+        assert!(parsed.fragment);
+        assert!(parsed.svg_proportional);
+        assert_eq!(parsed.options.height, 480);
+        assert_eq!(parsed.options.id.as_deref(), Some("view_1"));
+        assert_eq!(parsed.gds.as_deref(), Some(Path::new("filled.gds")));
+        assert_eq!(parsed.summary.as_deref(), Some(Path::new("out.txt")));
+        assert_eq!(parsed.svg.as_deref(), Some(Path::new("out.svg")));
+    }
+
+    #[test]
+    fn parse_supports_mask_only_and_bare_gds() {
+        let bare = parse([
+            "--gds=filled.gds".to_owned(),
+            "--output=out.html".to_owned(),
+        ])
+        .expect("bare --gds parses");
+        assert!(bare.expanded.is_none());
+        assert!(bare.rows.is_none());
+        assert!(!bare.mask_only);
+        assert_eq!(bare.gds.as_deref(), Some(Path::new("filled.gds")));
+
+        let forced = parse([
+            "--mask-only".to_owned(),
+            "--gds=filled.gds".to_owned(),
+            "--output=out.html".to_owned(),
+        ])
+        .expect("--mask-only parses");
+        assert!(forced.mask_only);
+
+        // Invalid combinations are rejected clearly.
+        assert!(parse(["--mask-only".to_owned(), "--output=out.html".to_owned()]).is_err());
+        assert!(
+            parse([
+                "--expanded=a.binpb".to_owned(),
+                "--output=out.html".to_owned()
+            ])
+            .is_err()
+        );
+    }
 }

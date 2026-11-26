@@ -295,3 +295,81 @@ fn simplify_loop(ring: &mut Loop) {
         *ring = next;
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{Loop, union_rects};
+
+    fn signed_area(ring: &Loop) -> i64 {
+        let n = ring.len();
+        let mut sum: i64 = 0;
+        for i in 0..n {
+            let (x0, y0) = ring[i];
+            let (x1, y1) = ring[(i + 1) % n];
+            sum += x0 * y1 - x1 * y0;
+        }
+        sum / 2
+    }
+
+    #[test]
+    fn union_merges_abutting_rectangles_with_zero_interior_seams() {
+        // Two horizontal abutting rectangles [0,0,10,5] and [10,0,20,5] merge into
+        // one 4-vertex rectangle [0,0,20,5].
+        let loops = union_rects(&[[0, 0, 10, 5], [10, 0, 20, 5]]);
+        assert_eq!(loops.len(), 1);
+        assert_eq!(loops[0].len(), 4);
+        assert_eq!(signed_area(&loops[0]), 100);
+
+        // Two vertical abutting rectangles merge into one 4-vertex rectangle.
+        let vloops = union_rects(&[[0, 0, 5, 10], [0, 10, 5, 25]]);
+        assert_eq!(vloops.len(), 1);
+        assert_eq!(vloops[0].len(), 4);
+        assert_eq!(signed_area(&vloops[0]), 125);
+    }
+
+    #[test]
+    fn union_produces_clean_l_and_t_shapes() {
+        // L-shape: 6 vertices, area = 20*10 + 10*10 = 300.
+        let l = union_rects(&[[0, 0, 20, 10], [0, 10, 10, 20]]);
+        assert_eq!(l.len(), 1);
+        assert_eq!(l[0].len(), 6);
+        assert_eq!(signed_area(&l[0]), 300);
+
+        // T-shape: 8 vertices, area = 30*10 + 10*10 = 400.
+        let t = union_rects(&[[0, 10, 30, 20], [10, 0, 20, 15]]);
+        assert_eq!(t.len(), 1);
+        assert_eq!(t[0].len(), 8);
+        assert_eq!(signed_area(&t[0]), 400);
+    }
+
+    #[test]
+    fn union_handles_hole_with_opposite_winding() {
+        // Frame around [10,10,20,20]: outer area = 900 (+), hole area = -100 (-).
+        let frame = union_rects(&[
+            [0, 0, 30, 10],
+            [0, 20, 30, 30],
+            [0, 10, 10, 20],
+            [20, 10, 30, 20],
+        ]);
+        assert_eq!(frame.len(), 2);
+        let mut areas: Vec<i64> = frame.iter().map(signed_area).collect();
+        areas.sort_unstable();
+        assert_eq!(areas, vec![-100, 900]);
+    }
+
+    #[test]
+    fn union_separates_corner_touching_checkerboard_squares() {
+        let loops = union_rects(&[[0, 0, 10, 10], [10, 10, 20, 20]]);
+        assert_eq!(loops.len(), 2);
+        for ring in &loops {
+            assert_eq!(ring.len(), 4);
+            assert_eq!(signed_area(ring), 100);
+        }
+    }
+
+    #[test]
+    fn union_ignores_empty_and_degenerate_inputs() {
+        assert!(union_rects(&[]).is_empty());
+        assert!(union_rects(&[[5, 5, 5, 10], [10, 0, 5, 5]]).is_empty());
+    }
+}
