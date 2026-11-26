@@ -1093,6 +1093,112 @@ mod _report {
             .collect()
     }
 
+    // The source's taps (source_taps.py).
+
+    fn rects(given: Vec<Box4>) -> Vec<geometry::Rect> {
+        given.into_iter().map(rect).collect()
+    }
+
+    /// The taps of `taps`, by their places, under `pplus` and in no `nwell`,
+    /// or under `nplus` and in an `nwell`.
+    #[pyfunction]
+    fn source_taps_taps(
+        taps: Vec<Box4>,
+        pplus: Vec<Box4>,
+        nplus: Vec<Box4>,
+        nwell: Vec<Box4>,
+    ) -> Vec<usize> {
+        source_taps::taps_of(&rects(taps), &rects(pplus), &rects(nplus), &rects(nwell))
+    }
+
+    /// Of each query, a region and its group of taps, the nearest's place
+    /// in the group.
+    #[pyfunction]
+    fn source_taps_nearest(
+        queries: Vec<(Box4, usize)>,
+        groups: Vec<Vec<Box4>>,
+    ) -> PyResult<Vec<usize>> {
+        let groups: Vec<Vec<geometry::Rect>> = groups.into_iter().map(rects).collect();
+        if queries.iter().any(|q| q.1 >= groups.len()) {
+            return Err(PyValueError::new_err(
+                "a query's group isn't among the groups",
+            ));
+        }
+        let queries: Vec<(geometry::Rect, usize)> =
+            queries.into_iter().map(|(r, g)| (rect(r), g)).collect();
+        Ok(source_taps::nearest(&queries, &groups))
+    }
+
+    /// Each finger's source's region's edges, of one row's `fingers`, each
+    /// its channel, its run, whether its gate runs along y and whether its
+    /// source is on its low side.
+    #[pyfunction]
+    fn source_taps_regions(fingers: Vec<(Box4, Box4, bool, bool)>) -> Vec<[i64; 4]> {
+        let fingers: Vec<source_taps::Finger> = fingers
+            .into_iter()
+            .map(|(c, r, along_y, low)| (rect(c), rect(r), along_y, low))
+            .collect();
+        source_taps::source_edges(&fingers)
+    }
+
+    /// Of `channels`, those that each of `actives` holds, by their places,
+    /// and those that none holds.
+    #[pyfunction]
+    fn source_taps_partitioned(
+        actives: Vec<Box4>,
+        channels: Vec<Box4>,
+    ) -> (Vec<Vec<usize>>, Vec<usize>) {
+        source_taps::partitioned(&rects(actives), &rects(channels))
+    }
+
+    /// What a part of the drawing drew, its own shapes by layer, to hold a
+    /// row or a tap drawn again to it.
+    #[pyclass(frozen, name = "SourceTapsDrawing", module = "ledare.signoff._report")]
+    struct SourceTapsDrawing {
+        drawing: source_taps::Drawing,
+    }
+
+    /// A way that a row or a tap drawn again isn't the cell's: its layer,
+    /// and of a shape not all drawn, its rectangle.
+    type WrongRead<'py> = (Bound<'py, PyBytes>, Option<Box4>);
+
+    #[pymethods]
+    impl SourceTapsDrawing {
+        #[new]
+        fn new(drawn: Vec<(Vec<u8>, Vec<Box4>)>) -> Self {
+            SourceTapsDrawing {
+                drawing: source_taps::Drawing::new(
+                    drawn
+                        .into_iter()
+                        .map(|(layer, r)| (layer, rects(r)))
+                        .collect(),
+                ),
+            }
+        }
+
+        /// Each way that `shapes`, each its layer and rectangle, aren't the
+        /// drawing's, of the layers `exact` held exactly.
+        fn held<'py>(
+            &self,
+            py: Python<'py>,
+            shapes: Vec<(Vec<u8>, Box4)>,
+            exact: Vec<Vec<u8>>,
+        ) -> Vec<WrongRead<'py>> {
+            let shapes: Vec<(Vec<u8>, geometry::Rect)> =
+                shapes.into_iter().map(|(l, r)| (l, rect(r))).collect();
+            self.drawing
+                .held(&shapes, &exact)
+                .into_iter()
+                .map(|w| match w {
+                    source_taps::Wrong::Exact(layer) => (PyBytes::new(py, &layer), None),
+                    source_taps::Wrong::Undrawn(layer, r) => {
+                        (PyBytes::new(py, &layer), Some(unrect(&r)))
+                    }
+                })
+                .collect()
+        }
+    }
+
     // The matched cuts (matched_cuts.py).
 
     /// A shape that a device's cuts land on, as matched_cuts.py gives it:

@@ -57,7 +57,16 @@ value, the source's least as its limit, their ratio above 1. Its item is
 the device, "M3"; a placed block's fingers are its own layout's, which its
 own sign-off holds. The descriptor's answer says whether it runs: by its
 rule (`limits`); one that is unchecked the report lists without a
-finding."""
+finding.
+
+The geometry of what the check reads is the crate `source_taps`'
+(source_taps.rs), which this module calls through the sign-off report's
+extension, `ledare.signoff._report` (proposals/layout_in_rust.md, step
+15f): the taps under their implants and wells, each source's region and
+nearest tap, the fingers of each recorded row, and whether a row or a tap
+drawn again is the cell's. The rows and the taps are drawn again through
+the rows' crate as before (`redrawing`, `mos.tap_row`), and each source's
+region made, and refused, in the order that the Python made it."""
 
 from __future__ import annotations
 
@@ -77,14 +86,23 @@ from ledare.layout.cell import (
     TransistorRowRecord,
 )
 from ledare.layout.devices import mos
-from ledare.layout.geometry import Rect, Transform, covered
+from ledare.layout.geometry import Rect, Transform
 from ledare.layout.rows import native, redrawing
 from ledare.layout.taps import taps as taps_lib
 from ledare.layout.tech import Tech
 from ledare.pdk import signoff_pb2
-from ledare.signoff import report_pb2
+from ledare.signoff import _report, report_pb2
+from ledare.signoff.cell_tree import rect as box
 
 HAZARD = "source_tap_distance"
+
+
+def _text(name: str) -> bytes:
+    return name.encode("utf-8", "surrogatepass")
+
+
+def _words(text: bytes) -> str:
+    return text.decode("utf-8", "surrogatepass")
 
 
 @dataclass(frozen=True)
@@ -158,45 +176,115 @@ def sources(
             f"the fingers of {', '.join(stray)} stand in no transistor row "
             "that the cell records, so their rows can't be drawn again"
         )
-    out: list[Source] = []
+    # Each held finger's source's region, as its edges, of its row, and the
+    # taps of its channel's region; then each one's nearest, at once, a
+    # region that its edges don't make left to be refused at its turn.
+    asked: list[
+        tuple[
+            _Part,
+            TransistorRowRecord,
+            fingers_lib.Finger,
+            Rect | None,
+            list[Rect],
+            Sequence[int],
+        ]
+    ] = []
     for part, record, row in recorded:
-        leasts: dict[tuple[Rect, str], int] = {}
-        for finger in row:
+        edges = _report.source_taps_regions(
+            [
+                (
+                    box(f.channel),
+                    box(f.diffusion),
+                    f.direction == "y",
+                    _low_side(f),
+                )
+                for f in row
+            ]
+        )
+        for finger, edge in zip(row, edges, strict=True):
             mosfet = held.get(finger.device)
             if finger.dummy or mosfet is None or finger.source is None:
                 continue
-            region = _source_region(finger, row)
-            candidates = by_region.get(distances.region(finger.channel), [])
-            if not candidates:
-                out.append(
-                    Source(
-                        finger.device, mosfet.s, mosfet.b, region, None, math.inf, 0, ""
-                    )
-                )
-                continue
-            tap = min(candidates, key=region.distance)
-            side = _side(finger, region, tap)
-            if (tap, side) not in leasts:
-                leasts[tap, side] = rows.least(
-                    part, record, tap, side, finger.region is not None
-                )
-            # The least from the row's edge facing the tap, and on from it
-            # to the source, as far as the source stands within the row as
-            # it is drawn again, whose diffusion is the cell's.
-            least = leasts[tap, side] + rows.within(part, record, region, side)
-            out.append(
-                Source(
-                    finger.device,
-                    mosfet.s,
-                    mosfet.b,
-                    region,
-                    tap,
-                    region.distance(tap),
-                    least,
-                    side,
-                )
+            region = _made(edge)
+            candidates = (
+                by_region.get(distances.region(finger.channel), [])
+                if region is not None
+                else []
             )
+            asked.append((part, record, finger, region, candidates, edge))
+    groups: list[list[Rect]] = []
+    group_of: dict[int, int] = {}
+    queries: list[tuple[tuple[int, int, int, int], int]] = []
+    places: list[int] = []
+    for k, (_, _, _, region, candidates, _) in enumerate(asked):
+        if region is None or not candidates:
+            continue
+        if id(candidates) not in group_of:
+            group_of[id(candidates)] = len(groups)
+            groups.append(candidates)
+        queries.append((box(region), group_of[id(candidates)]))
+        places.append(k)
+    nearest = dict(
+        zip(
+            places,
+            _report.source_taps_nearest(queries, [[box(t) for t in g] for g in groups]),
+            strict=True,
+        )
+    )
+    out: list[Source] = []
+    leasts: dict[tuple[int, int, Rect, str], int] = {}
+    for k, (part, record, finger, region, candidates, edge) in enumerate(asked):
+        mosfet = held[finger.device]
+        if region is None:
+            Rect(*edge)
+            raise AssertionError("a region that its edges don't make is refused")
+        if not candidates:
+            out.append(
+                Source(finger.device, mosfet.s, mosfet.b, region, None, math.inf, 0, "")
+            )
+            continue
+        tap = candidates[nearest[k]]
+        side = _side(finger, region, tap)
+        # A part's own, as the Python kept them a part's row at a time: two
+        # flattened subcells share their records' objects.
+        key = (id(part), id(record), tap, side)
+        if key not in leasts:
+            leasts[key] = rows.least(part, record, tap, side, finger.region is not None)
+        # The least from the row's edge facing the tap, and on from it to
+        # the source, as far as the source stands within the row as it is
+        # drawn again, whose diffusion is the cell's.
+        least = leasts[key] + rows.within(part, record, region, side)
+        out.append(
+            Source(
+                finger.device,
+                mosfet.s,
+                mosfet.b,
+                region,
+                tap,
+                region.distance(tap),
+                least,
+                side,
+            )
+        )
     return out
+
+
+def _low_side(finger: fingers_lib.Finger) -> bool:
+    """Whether `finger`'s source is on its low side, as `_source_region`
+    reads it: left of a gate along y, below one along x; any other, the
+    high side's."""
+    if finger.direction == "y":
+        return finger.source == "left"
+    return finger.source == "bottom"
+
+
+def _made(edges: Sequence[int]) -> Rect | None:
+    """The region of `edges`, or None where the Python's `Rect` refuses
+    them, which its turn makes again so that it raises."""
+    x0, y0, x1, y1 = edges
+    if x0 < x1 and y0 < y1 and all(-(1 << 63) <= e < 1 << 63 for e in edges):
+        return Rect(x0, y0, x1, y1)
+    return None
 
 
 class RebuildError(ValueError):
@@ -224,16 +312,14 @@ def _taps(shapes: Sequence[Shape]) -> list[Rect]:
     by_layer: dict[str, list[Rect]] = {}
     for shape in shapes:
         by_layer.setdefault(shape.layer, []).append(shape.rect)
-
-    def under(rect: Rect, layer: str) -> bool:
-        return any(rect.overlaps(r) for r in by_layer.get(layer, []))
-
-    return [
-        t
-        for t in by_layer.get("tap", [])
-        if (under(t, "pplus") and not under(t, "nwell"))
-        or (under(t, "nplus") and under(t, "nwell"))
-    ]
+    taps = by_layer.get("tap", [])
+    found = _report.source_taps_taps(
+        *(
+            [box(r) for r in by_layer.get(layer, [])]
+            for layer in ("tap", "pplus", "nplus", "nwell")
+        )
+    )
+    return [taps[i] for i in found]
 
 
 def _source_region(
@@ -242,19 +328,18 @@ def _source_region(
     """`finger`'s source's region of diffusion: across its channel's width,
     from its gate to the nearest gate of `row` in its run on its source's
     side, or to the run's end."""
-    channel, run = finger.channel, finger.diffusion
-    others = [f.channel for f in row if f is not finger and f.channel.overlaps(run)]
-    if finger.direction == "y":
-        if finger.source == "left":
-            edge = max((c.x1 for c in others if c.x1 <= channel.x0), default=run.x0)
-            return Rect(edge, channel.y0, channel.x0, channel.y1)
-        edge = min((c.x0 for c in others if c.x0 >= channel.x1), default=run.x1)
-        return Rect(channel.x1, channel.y0, edge, channel.y1)
-    if finger.source == "bottom":
-        edge = max((c.y1 for c in others if c.y1 <= channel.y0), default=run.y0)
-        return Rect(channel.x0, edge, channel.x1, channel.y0)
-    edge = min((c.y0 for c in others if c.y0 >= channel.y1), default=run.y1)
-    return Rect(channel.x0, channel.y1, channel.x1, edge)
+    edges = _report.source_taps_regions(
+        [
+            (
+                box(f.channel),
+                box(f.diffusion),
+                f.direction == "y",
+                _low_side(f),
+            )
+            for f in [finger, *(f for f in row if f is not finger)]
+        ]
+    )
+    return Rect(*edges[0])
 
 
 def _side(finger: fingers_lib.Finger, region: Rect, tap: Rect) -> str:
@@ -333,7 +418,8 @@ class _Part:
     mosfets: dict[str, circuit_pb2.Mosfet]
     single: frozenset[str]
     transform: Transform
-    drawn: dict[str, tuple[Rect, ...]]
+    drawn: _report.SourceTapsDrawing
+    tap_records: dict[Rect, TapRowRecord]
     again: dict[Rect, _Again] = field(default_factory=dict)
 
     @staticmethod
@@ -358,7 +444,13 @@ class _Part:
             mosfets,
             frozenset(net for s in cell.single_cuts if not s.at for net in s.nets),
             transform,
-            {layer: tuple(rects) for layer, rects in drawn.items()},
+            _report.SourceTapsDrawing(
+                [
+                    (_text(layer), [box(r) for r in rects])
+                    for layer, rects in drawn.items()
+                ]
+            ),
+            {r.tap: r for r in cell.tap_rows},
         )
 
     def row(self, record: TransistorRowRecord) -> _Again:
@@ -420,7 +512,7 @@ class _Part:
         stack as they stack the row; any other tap, one that the rows didn't
         draw, a RebuildError, as the check can't draw it again."""
         kind = "ntap" if in_well else "ptap"
-        record = {r.tap: r for r in self.cell.tap_rows}.get(tap)
+        record = self.tap_records.get(tap)
         ring = next(
             (
                 r
@@ -540,34 +632,15 @@ class _Part:
         drew on its layer, as a larger shape could only raise the limit,
         and a smaller one errs towards a finding. A RebuildError, naming
         `what`, where they aren't."""
-        wrong: list[str] = []
-        for layer in exact:
-            ours = [s.rect for s in shapes if s.layer == layer]
-            if not ours:
-                continue
-            bound = Rect.bounding(ours)
-            theirs = [
-                r
-                for r in self.drawn.get(layer, ())
-                if (
-                    any(r.touches(o) for o in ours)
-                    if layer == "diff"
-                    else bound.contains(r)
-                )
-            ]
-            if not (
-                all(covered(r, theirs) for r in ours)
-                and all(covered(r, ours) for r in theirs)
-            ):
-                wrong.append(f"its {layer} isn't the cell's")
-        for shape in shapes:
-            if shape.layer in exact:
-                continue
-            theirs = [
-                r for r in self.drawn.get(shape.layer, ()) if r.overlaps(shape.rect)
-            ]
-            if not covered(shape.rect, theirs):
-                wrong.append(f"its {shape.layer} at {shape.rect} isn't all drawn")
+        wrong = [
+            f"its {_words(layer)} isn't the cell's"
+            if at is None
+            else f"its {_words(layer)} at {Rect(*at)} isn't all drawn"
+            for layer, at in self.drawn.held(
+                [(_text(s.layer), box(s.rect)) for s in shapes],
+                [_text(layer) for layer in exact],
+            )
+        ]
         if wrong:
             raise RebuildError(
                 f"{what}, drawn again as the rows draw it, isn't the cell's: "
@@ -641,16 +714,19 @@ class _Rows:
         and the subcells that its drawing flattened record, whose diffusion
         holds their channels where it stands in the top, each with the part
         that records it, along each, and those that none holds."""
-        out: list[tuple[_Part, TransistorRowRecord, list[fingers_lib.Finger]]] = []
-        left = list(found)
-        for part in self.own:
-            for record in part.cell.transistor_rows:
-                active = part.transform.rect(record.active)
-                held = [f for f in left if active.contains(f.channel)]
-                if held:
-                    out.append((part, record, sorted(held, key=lambda f: f.channel.x0)))
-                    left = [f for f in left if f not in held]
-        return out, left
+        records = [
+            (part, record) for part in self.own for record in part.cell.transistor_rows
+        ]
+        rows, left = _report.source_taps_partitioned(
+            [box(part.transform.rect(record.active)) for part, record in records],
+            [box(f.channel) for f in found],
+        )
+        out = [
+            (part, record, sorted((found[f] for f in held), key=lambda f: f.channel.x0))
+            for (part, record), held in zip(records, rows, strict=True)
+            if held
+        ]
+        return out, [found[f] for f in left]
 
     def least(
         self,

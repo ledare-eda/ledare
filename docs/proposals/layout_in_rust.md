@@ -836,7 +836,12 @@ Each MR's hand-in bar, for its review's findings:
       Python keeps the circuit's part, the matched devices, their items and
       order, the statements and the findings' words.
     - **15f. The source's taps,** which redraw the rows from what the cell
-      records, through the crate `rows`.
+      records, through the crate `rows`. Done: the crate `source_taps`, of the
+      geometry that the check reads, the taps under their implants and wells,
+      each source's region and nearest tap, the fingers of each recorded row,
+      and whether a row or a tap drawn again is the cell's; the rows and the
+      taps drawn again through the rows' crate as its Python calls it, until the
+      Rust program calls it.
     - **15g. The program:** main.py's own part (the G13 records, the excepted
       end pads), then `signoff report` a Rust program that reads the cells'
       message, the circuit, the PDK's files and its answers' file and writes the

@@ -16,8 +16,10 @@ hold, not held; and the check's run by the PDK's answer."""
 from __future__ import annotations
 
 import dataclasses
+import types
 import unittest
 from collections.abc import Sequence
+from typing import cast
 
 from ledare.layout import fingers as fingers_lib
 from ledare.layout import layout as layout_module
@@ -465,6 +467,88 @@ def _gates(pdk: pdk_lib.Pdk, names: str, fingers: int) -> tuple[Block, Cell]:
     _recorded(layout, native)
     layout.cell.freeze()
     return block, layout.cell
+
+
+def _placed_twice(
+    pdk: pdk_lib.Pdk, placements: Sequence[Transform]
+) -> tuple[Block, Cell, Cell]:
+    """One subcell of MN's and MS's rows between a tap row of its own placed
+    by each of `placements` above a far tap row of the cell's, flattened, as
+    a placer's finish does, which shares the subcell's records between its
+    scopes; and the same cell with each scope's records objects of its own."""
+    core = pdk.device_class("core")
+    two = core.nmos(w=2000, l=core.min_length_nm, fingers=2)
+    netlist = Netlist()
+    netlist.add("MN", two, d="z", g="g", s="s", b="vss")
+    netlist.add("MS", two, d="y", g="h", s="vss", b="vss")
+    nets = [*(inout(n) for n in ("s", "z", "g", "y", "h")), ground("vss")]
+    block = netlist.build("source_taps_apart", nets)
+    many = core.nmos(
+        w=2000 * len(placements),
+        l=core.min_length_nm,
+        fingers=2 * len(placements),
+    )
+    whole = Netlist()
+    whole.add("MN", many, d="z", g="g", s="s", b="vss")
+    whole.add("MS", many, d="y", g="h", s="vss", b="vss")
+    top_block = whole.build("source_taps_whole", nets)
+    scratch, native = diagrams.rows(
+        block,
+        "far.stk",
+        pdk,
+        diagrams.frame_of('far := rail("vss")', 'ms := row("MS", sd = "up")'),
+    )
+    (record,) = [
+        r
+        for r in layout_module._tap_rows(scratch.tech, native)
+        if any(
+            owner == "far" and s.layer == "tap" and s.rect == r.tap
+            for s, owner in native.owners.items()
+        )
+    ]
+    far = record.tap
+    drawing, rows = diagrams.rows(
+        block,
+        "own.stk",
+        pdk,
+        diagrams.frame_of(
+            'mn := row("MN", sd = "up")',
+            'own := rail("vss")',
+            'ms := row("MS", sd = "up")',
+        ),
+    )
+    _recorded(drawing, rows)
+    (own,) = (r.tap for r in drawing.cell.tap_rows)
+    rise = far.y1 + 3000 + rows.rows[0].active.y1
+    drawing.cell.freeze()
+    drawing.cell.subcell = True
+    tops = []
+    for apart in (False, True):
+        top = Cell(top_block.name)
+        top.shapes = [s for s, owner in native.owners.items() if owner == "far"] + [
+            s
+            for s in scratch.cell.shapes
+            if s.layer == "pplus" and s.rect.overlaps(far)
+        ]
+        top.tap_rows = [record]
+        for k, p in enumerate(placements):
+            placed = Transform(p.x, rise + p.y, p.rotation, p.mirror)
+            top.add("nwell", placed.rect(own))
+            top.place(f"p{k}", drawing.cell).transform = placed
+        subcells.flatten(top, top_block.module)
+        if apart:
+            top.subcells = [
+                dataclasses.replace(
+                    scope,
+                    transistor_rows=tuple(
+                        dataclasses.replace(r) for r in scope.transistor_rows
+                    ),
+                )
+                for scope in top.subcells
+            ]
+        top.freeze()
+        tops.append(top)
+    return top_block, tops[0], tops[1]
 
 
 class FindingsTest(unittest.TestCase):
@@ -1203,6 +1287,46 @@ class FindingsTest(unittest.TestCase):
                     self.assertGreater(finding.ratio, 1)
                     self.assertIn("off its body's", finding.context)
                     self.assertIn("14.3.4 item 3", finding.context)
+
+    def test_a_subcell_placed_twice_holds_each_placements_rows(self) -> None:
+        """One subcell placed twice, turned apart, whose scopes share its
+        records' objects: each placement's sources measure to its own row
+        as placed, as where each scope's records are its own."""
+        for name in PDKS:
+            pdk = pdk_lib.load(name)
+            placements = [
+                Transform(1000, 0, 0, False),
+                Transform(-1000, 4000, 180, False),
+            ]
+            with self.subTest(name):
+                block, shared, apart = _placed_twice(pdk, placements)
+                tech = Tech(pdk)
+                found = source_taps.sources(shared, block.package, tech)
+                self.assertTrue(found)
+                self.assertEqual(found, source_taps.sources(apart, block.package, tech))
+
+    def test_a_source_s_side_by_its_gate_s_axis(self) -> None:
+        """A source's side is read along its gate's axis: left or right of
+        one along y, below or above one along x; a side of the other axis is
+        the high side's, as the Python read it."""
+        run_y, run_x = Rect(0, 0, 1000, 100), Rect(0, 0, 100, 1000)
+        cases = [
+            ("y", "left", Rect(400, 0, 450, 100), run_y, Rect(0, 0, 400, 100)),
+            ("y", "right", Rect(400, 0, 450, 100), run_y, Rect(450, 0, 1000, 100)),
+            ("y", "bottom", Rect(400, 0, 450, 100), run_y, Rect(450, 0, 1000, 100)),
+            ("x", "bottom", Rect(0, 400, 100, 450), run_x, Rect(0, 0, 100, 400)),
+            ("x", "top", Rect(0, 400, 100, 450), run_x, Rect(0, 450, 100, 1000)),
+            ("x", "left", Rect(0, 400, 100, 450), run_x, Rect(0, 450, 100, 1000)),
+        ]
+        for direction, side, channel, run, region in cases:
+            with self.subTest(direction=direction, side=side):
+                finger = cast(
+                    fingers_lib.Finger,
+                    types.SimpleNamespace(
+                        channel=channel, diffusion=run, direction=direction, source=side
+                    ),
+                )
+                self.assertEqual(source_taps._source_region(finger, [finger]), region)
 
     def test_fingers_found_once_are_read(self) -> None:
         block, cell = _drawn(GF180, gap=2000)
