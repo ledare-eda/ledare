@@ -582,6 +582,7 @@ rust_library(
     srcs = [
         "python_text.rs",
         "python_text_tests.rs",
+        "python_words.rs",
     ],
     crate_name = "python_text",
     visibility = ["//ledare/layout:__subpackages__"],

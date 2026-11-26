@@ -15,6 +15,15 @@ use std::os::unix::ffi::{OsStrExt, OsStringExt};
 #[path = "python_text_tests.rs"]
 mod tests;
 
+#[path = "python_words.rs"]
+mod words;
+
+/// Whether a regular expression's `\w` matches `c` in Python, a str's
+/// pattern's: a character that `str.isalnum` counts, or `_`.
+pub fn is_word(c: char) -> bool {
+    words::word(c)
+}
+
 /// `text` written as Python writes the str of its bytes to stderr: each
 /// byte of no UTF-8, a lone surrogate to Python, as "backslashreplace"
 /// writes it, `\udcXX`; the rest as it is.
