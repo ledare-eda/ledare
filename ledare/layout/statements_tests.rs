@@ -482,6 +482,36 @@ fn each_statement_is_written_typed_or_refused() {
 }
 
 #[test]
+fn a_relaxations_vias_are_read_of_a_no_end_pads_alone() {
+    // statements_messages.py reads `at` of a no_end_pads, and none of the
+    // other relaxations, whose classes hold no vias: a least_widths with
+    // vias is the least_widths without them.
+    let relaxed = |at: &[&str]| cell_rust_proto::ledare::RelaxationStatement {
+        nets: v(&["y"]),
+        layers: v(&["m1"]),
+        why: "DFM".into(),
+        at: v(at),
+        ..Default::default()
+    };
+    let read = |kind: statement::Kind| {
+        from_message(&messages::Statement {
+            kind: Some(kind),
+            ..Default::default()
+        })
+        .expect("a statement")
+    };
+    assert_eq!(
+        read(statement::Kind::LeastWidths(Box::new(relaxed(&["v1"])))),
+        read(statement::Kind::LeastWidths(Box::new(relaxed(&[]))))
+    );
+    let Stated::Relaxation(pads) = read(statement::Kind::NoEndPads(Box::new(relaxed(&["v1"]))))
+    else {
+        panic!("a relaxation");
+    };
+    assert_eq!(pads.at, v(&["v1"]));
+}
+
+#[test]
 fn a_message_that_no_statement_holds_is_refused_naming_its_field() {
     // statements_messages_test.py's refusals: a kind unset, and each
     // enum unspecified or of a value that the file doesn't know.

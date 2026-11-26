@@ -4,12 +4,21 @@
 //! beside the Python and called by nothing but its tests until step 7's
 //! comparison swaps them.
 //!
-//! So far it reads: its command line, refused as `stick_layout`'s parser
+//! So far it reads its command line, refused as `stick_layout`'s parser
 //! and its `run` refused it (`draw_arguments`), then each input, in the
 //! Python's order and words (`draw_inputs`), the children's cells as trees
-//! (`cell_tree`) kept as `ChildCells` kept them (`child_cells`). It draws
-//! nothing yet. `--read=<path>` writes what it read (read.proto), which
-//! draw_test.py holds to the Python's reading of the same command line.
+//! (`cell_tree`) kept as `ChildCells` kept them (`child_cells`); and it
+//! places the rows on step 5's state, as the Python's step placed them in
+//! its `Layout`, and checks them against the rows that the build placed
+//! (`draw_rows`). It draws nothing else yet, and places no rows of cells,
+//! which it refuses as what it doesn't draw yet, exit status 3.
+//!
+//! Two flags of its own write what it holds, which draw_test.py and
+//! draw_comparison.py hold to the Python's on the same command line:
+//! `--read=<path>` what it read (read.proto), after which it stops, as the
+//! reading's comparison stops the Python where it would place the rows;
+//! and `--placed=<path>` the drawing's state once its rows are placed
+//! (placed.proto).
 //!
 //! A failure is printed as `stick_layout` printed it, exit status 1: a
 //! `SystemExit`'s words alone; a ValueError or a LayoutError after the
@@ -22,12 +31,15 @@
 //! bytes, and each word printed as Python printed it to stderr, a byte of
 //! no UTF-8 as its lone surrogate (`python_text`).
 
-use buffa::Message;
+use buffa::{Message, MessageField};
 use draw_arguments::Arguments;
 use draw_inputs::{Failure, Inputs, Source, diagram_of};
+use draw_placed_rust_proto::ledare::draw::{Count, Placed, Sources};
+use draw_rows::{Drawing, Object};
+use draw_state::Held;
 use python_text::printed_os;
 use read_rust_proto::ledare::draw::{Read, read};
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::io::Write;
 use std::process::ExitCode;
 
@@ -45,28 +57,60 @@ fn main() -> ExitCode {
             return ExitCode::from(refused.status());
         }
     };
-    match draw_inputs::read(&arguments) {
-        Ok(inputs) => {
-            if let Some(path) = arguments.get("--read")
-                && let Err(error) =
-                    std::fs::write(path, read_of(&arguments, &inputs).encode_to_vec())
-            {
-                eprintln!("draw: {}: {error}", printed_os(path));
-                return ExitCode::from(1);
+    let inputs = match draw_inputs::read(&arguments) {
+        Ok(inputs) => inputs,
+        Err(failure) => return failed(&arguments, failure),
+    };
+    if let Some(path) = arguments.get("--read") {
+        return written(path, &read_of(&arguments, &inputs).encode_to_vec());
+    }
+    let block = arguments.printed("--block");
+    let rows = arguments.get("--rows").unwrap_or_default();
+    let drawing = match draw_rows::placed(&block, rows, &inputs) {
+        Ok(drawing) => drawing,
+        Err(failure) => return failed(&arguments, failure),
+    };
+    if let Some(path) = arguments.get("--placed") {
+        return match placed_of(drawing) {
+            Ok(placed) => written(path, &placed.encode_to_vec()),
+            Err(error) => {
+                eprintln!("draw: the drawing's state: {error}");
+                ExitCode::from(1)
             }
-            ExitCode::SUCCESS
+        };
+    }
+    ExitCode::SUCCESS
+}
+
+/// `bytes` written to the file `path`, which the program's own flag names.
+fn written(path: &OsStr, bytes: &[u8]) -> ExitCode {
+    match std::fs::write(path, bytes) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("draw: {}: {error}", printed_os(path));
+            ExitCode::from(1)
         }
-        Err(Failure::Exit(words)) => {
+    }
+}
+
+/// `failure` printed as the Python's step printed it, and its status.
+fn failed(arguments: &Arguments, failure: Failure) -> ExitCode {
+    match failure {
+        Failure::Exit(words) => {
             eprintln!("{words}");
             ExitCode::from(1)
         }
-        Err(Failure::Refused(words)) => {
-            eprintln!("{}", banner(&arguments, &words));
+        Failure::Refused(words) => {
+            eprintln!("{}", banner(arguments, &words));
             ExitCode::from(1)
         }
-        Err(Failure::Unread(words)) => {
+        Failure::Unread(words) => {
             eprintln!("draw: {words}");
             ExitCode::from(1)
+        }
+        Failure::NotYet(words) => {
+            eprintln!("draw: not yet: {words}");
+            ExitCode::from(3)
         }
     }
 }
@@ -150,4 +194,67 @@ fn read_of(arguments: &Arguments, inputs: &Inputs) -> Read {
             .collect(),
         ..Default::default()
     }
+}
+
+/// Each message of `held`, decoded.
+fn decoded<M: Message>(held: &[Held<Object, M>]) -> Result<Vec<M>, buffa::DecodeError> {
+    held.iter().map(Held::decoded).collect()
+}
+
+/// The drawing's state once its rows are placed, as placed.proto holds it:
+/// each message that the state holds as its bytes decoded, and the cell
+/// moved into it.
+fn placed_of(drawing: Drawing) -> Result<Placed, buffa::DecodeError> {
+    let Drawing {
+        statements,
+        own,
+        rows,
+        cell,
+    } = drawing;
+    let count = |n: usize| n as i64;
+    let (frames, between) = &rows.gap_sources;
+    Ok(Placed {
+        stated: statements
+            .records()
+            .iter()
+            .filter_map(|record| match &record.object {
+                Object::Stated(stated) => Some(statements::to_message(stated)),
+                _ => None,
+            })
+            .collect(),
+        drawn: own
+            .drawn
+            .entries()
+            .iter()
+            .map(|(name, count)| Count {
+                name: name.clone(),
+                count: *count,
+                ..Default::default()
+            })
+            .collect(),
+        rows: match rows.native.as_ref().and_then(|native| native.placed()) {
+            Some(placed) => MessageField::some(placed?),
+            None => MessageField::none(),
+        },
+        native_at: rows.native_at.iter().copied().map(count).collect(),
+        before_rows: rows.before_rows.iter().copied().map(count).collect(),
+        after_rows: rows.after_rows.iter().copied().map(count).collect(),
+        descriptions: rows.descriptions.clone(),
+        dummies: decoded(&rows.dummies)?,
+        libraries: decoded(&rows.libraries)?,
+        modules: decoded(&rows.modules)?,
+        subcells: decoded(&rows.subcells)?,
+        meets: decoded(&rows.meets)?,
+        fill_groups: decoded(&rows.fill_groups)?,
+        frame_gap_sources: frames
+            .iter()
+            .map(|sources| Sources {
+                sources: sources.clone(),
+                ..Default::default()
+            })
+            .collect(),
+        gap_sources: between.clone(),
+        cell: MessageField::some(cell),
+        ..Default::default()
+    })
 }

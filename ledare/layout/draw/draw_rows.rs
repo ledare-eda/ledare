@@ -1,0 +1,290 @@
+//! The rows placed by the drawing program (proposals/layout_in_rust.md,
+//! step 6b), on step 5's state (`draw_state`), as stick_layout.py's `draw`
+//! step placed them in its `Layout`: of a diagram, `diagram.place`, of a
+//! script, `script_layout.placed`, each through `Layout.place_declarations`
+//! and `_draw_native`, then checked against the rows that the build placed
+//! (`_same_rows`, `drawn_on`).
+//!
+//! The rows are placed by the rows' crate, called directly
+//! (`rows_placing`), as the rows step places them, each refusal in the
+//! drawing step's words. The state holds what the Python's `Layout` held:
+//! the statements stated, in their order, each once, with its key; the
+//! fingers drawn of each device; the rows as placed, the placement's result
+//! message as its bytes, with what placing them again needs; and the cell
+//! as drawn, the cells file's `Geometry` (decisions/layout_library.md, "The
+//! drawing program draws into the cells file's message, ..."), its shapes
+//! the rows' shapes, each `GENERATED`, as `_draw_native` added them.
+//!
+//! Rows of cells, which place the children's cells and the subcells as
+//! instances, are placed from step 6b-2 on: the program refuses them as
+//! what it doesn't draw yet (`Failure::NotYet`).
+
+use buffa::Message;
+use cell_rust_proto::ledare::{Geometry, Shape, shape};
+use draw_inputs::{Failure, Inputs, Source, read_bytes, unread};
+use draw_state::{Held, Key, Named, Native, Own, Record, Rows, StatementKey, Statements};
+use placement_rust_proto::ledare::rows::{Count, Declarations, Placed, declared_row};
+use python_text::{path as python_path, printed_os};
+use rows_placing::{Carried, Failed, Form, Placement, place, read};
+use statements::{Stated, Value};
+use std::ffi::OsStr;
+
+/// An object of the program's, which step 5's state holds where Python's
+/// `Layout` held a Python object (`draw_state`'s `O`): a statement stated,
+/// as the statements' crate holds it; the rows as placed, by the
+/// declarations that they were placed of, which placing them again places
+/// at the gaps that a lowering found (`_Again.place`); or a message that
+/// the state holds as its bytes (`Held`), which the program reads decoded.
+#[derive(Clone, Debug)]
+pub enum Object {
+    Stated(Stated),
+    Rows(Box<Declarations>),
+    Message,
+}
+
+/// The drawing as the program holds it: step 5's state, the statements
+/// stated, what the layout states of itself and the rows as placed, each
+/// of the program's objects; and the cell's geometry, as the cells file's
+/// message holds it, which the crates that read the cell are given at
+/// their call, as sign-off's checks are given the cell tree's.
+#[derive(Debug, Default)]
+pub struct Drawing {
+    pub statements: Statements<Object>,
+    pub own: Own<Object>,
+    pub rows: Rows<Object>,
+    pub cell: Geometry,
+}
+
+/// The rows that `inputs` declare placed on a drawing of nothing drawn
+/// yet, as the drawing step placed them, refused in its words of the block
+/// `block`, as its command line gives it, then checked against the rows
+/// that the build placed, the file `rows` (`--rows`): the drawing as the
+/// Python's `Layout` held it then, its cell a subcell's own drawing's where
+/// it is one (`Cell.subcell`). Rows of cells, which are read before they
+/// are refused, so that what refused the statements or the declarations
+/// first still does, aren't drawn yet.
+pub fn placed(block: &str, rows: &OsStr, inputs: &Inputs) -> Result<Drawing, Failure> {
+    let form = match inputs.source {
+        Source::Diagram(_) => Form::Diagram,
+        Source::Script(_) => Form::Script,
+    };
+    let given = rows_placing::Inputs {
+        block,
+        parameters: &inputs.parameters,
+        package: &inputs.package,
+        tech: &inputs.tech,
+        declarations: &inputs.declarations,
+        statements: &inputs.statements,
+        part: inputs.part.as_ref(),
+        form,
+    };
+    let failure = |failed: Failed| match failed {
+        Failed::Refused(words) => Failure::Refused(words),
+        Failed::Unreadable(words) => Failure::Unread(words),
+        Failed::Raised(class, words) => Failure::Unread(format!("{block}: {class}: {words}")),
+    };
+    let read = read(&given).map_err(failure)?;
+    if cells_declared(&read.declarations) {
+        return Err(Failure::NotYet(format!(
+            "{block}: its rows of cells, which the program places from \
+             proposals/layout_in_rust.md's step 6b-2 on"
+        )));
+    }
+    // No row of cells places a cell, so the request carries none, nor the
+    // modules below the schematic's, nor the subcells (`_row_children`).
+    let found = place(&given, read, Carried::default()).map_err(failure)?;
+    same_rows(form, block, rows, &found.placed)?;
+    let mut drawing = drawing(found)?;
+    drawing.cell.subcell = inputs.part.is_some();
+    Ok(drawing)
+}
+
+/// Whether `declarations` declare a row of cells.
+fn cells_declared(declarations: &Declarations) -> bool {
+    declarations
+        .frames
+        .iter()
+        .flat_map(|frame| &frame.rows)
+        .any(|row| matches!(row.row, Some(declared_row::Row::Instances(_))))
+}
+
+/// Fails as the Python's step failed, where the rows that `placed` holds
+/// aren't the bytes of the file `given`, the rows that the build placed:
+/// a RuntimeError in the words of the diagram's step (`_same_rows`), which
+/// names the file as given, or of the script's (`drawn_on`), which names
+/// it as `pathlib` holds it.
+fn same_rows(form: Form, block: &str, given: &OsStr, placed: &Placed) -> Result<(), Failure> {
+    let rows = placed
+        .rows
+        .as_option()
+        .map(Message::encode_to_vec)
+        .unwrap_or_default();
+    if rows == read_bytes(given)? {
+        return Ok(());
+    }
+    let words = match form {
+        Form::Diagram => format!(
+            "{block}: its rows placed again differ from those that place_rows placed and \
+             Stick's expansion read ({}): the two place them through the same Rust, so this \
+             is a fault of Ledare's",
+            printed_os(given)
+        ),
+        Form::Script => format!(
+            "{block}: the rows that the host placed ({}) differ from those placed again: the \
+             two place them through the same Rust, so this is a fault of Ledare's",
+            printed_os(&python_path(given))
+        ),
+    };
+    Err(unread(given, "RuntimeError", words))
+}
+
+/// The drawing of the rows that `found` placed, of its declarations as
+/// Python made them of their message: its statements stated; and the rows drawn in a cell of nothing drawn
+/// before them, as `_draw_native` drew them, their shapes, the fingers,
+/// strips, plates and diodes drawn of each device, their dummies and their
+/// description, with the meets, the fill groups and where statements state
+/// the gaps, which placing them again needs, as `_placed_rows` kept them.
+fn drawing(found: Placement) -> Result<Drawing, Failure> {
+    let Placement {
+        request,
+        placed,
+        stated,
+    } = found;
+    let declarations = request.declarations.into_option().unwrap_or_default();
+    let mut drawing = Drawing::default();
+    for statement in stated {
+        let key = key_of(&statement);
+        drawing.statements.push(Record {
+            object: Object::Stated(statement),
+            key,
+        });
+    }
+    let bytes = placed.encode_to_vec();
+    let Placed {
+        rows,
+        fingers,
+        strips,
+        plates,
+        dummies,
+        description,
+        diodes,
+        ..
+    } = placed;
+    let cell = &mut drawing.cell;
+    let state = &mut drawing.rows;
+    state.before_rows = counts(cell);
+    let start = cell.shapes.len();
+    for drawn in rows
+        .into_option()
+        .map(|rows| rows.shapes)
+        .unwrap_or_default()
+    {
+        cell.shapes.push(Shape {
+            layer: drawn.layer,
+            net: drawn.net,
+            rect: drawn.rect,
+            source: shape::Source::GENERATED.into(),
+            ..Default::default()
+        });
+    }
+    for counted in [&fingers, &strips, &plates, &diodes] {
+        for (device, count) in by_name(counted).entries() {
+            drawing
+                .own
+                .add_drawn(device.clone(), *count)
+                .map_err(|_| Failure::Unread(format!("{device}: drawn past 64 bits")))?;
+        }
+    }
+    state.dummies = dummies
+        .iter()
+        .map(|dummy| Held::new(Object::Message, dummy.encode_to_vec()))
+        .collect();
+    state.native_at = [start, cell.shapes.len(), state.descriptions.len()];
+    state.descriptions.push(description);
+    state.after_rows = counts(cell);
+    state.meets = declarations
+        .meets
+        .iter()
+        .map(|meet| Held::new(Object::Message, meet.encode_to_vec()))
+        .collect();
+    state.fill_groups = declarations
+        .fill_groups
+        .iter()
+        .map(|group| Held::new(Object::Message, group.encode_to_vec()))
+        .collect();
+    let source = |gap: &placement_rust_proto::ledare::rows::StatedGap| gap.source.clone();
+    state.gap_sources = (
+        declarations
+            .frames
+            .iter()
+            .map(|frame| frame.gaps.iter().map(source).collect())
+            .collect(),
+        declarations.gaps.iter().map(source).collect(),
+    );
+    state.native = Some(native(declarations, bytes));
+    Ok(drawing)
+}
+
+/// The rows as placed, of `declarations`, their placement's result message
+/// `placed`.
+fn native(declarations: Declarations, placed: Vec<u8>) -> Native<Object> {
+    Native {
+        rows: Object::Rows(Box::new(declarations)),
+        placed: Some(placed.into()),
+    }
+}
+
+/// How many shapes, pins and instances `cell` holds (`_drawn_counts`).
+fn counts(cell: &Geometry) -> Vec<usize> {
+    vec![cell.shapes.len(), cell.pins.len(), cell.placements.len()]
+}
+
+/// `counts` by name, as a dict of them kept them: a name counted again
+/// keeps its place, its count the later.
+fn by_name(counts: &[Count]) -> Named<i64> {
+    counts
+        .iter()
+        .map(|count| (count.name.clone(), count.count))
+        .collect()
+}
+
+/// How deep in tuples a value has a key, as `DrawState`'s binding reads a
+/// statement's values (`KEYED_DEPTH`): deeper, none.
+const KEYED_DEPTH: usize = 4;
+
+/// The key of `statement`, as `DrawState` keys a statement stated: its kind
+/// and its values', as the crate writes them (`statements::written`), where
+/// each of its values has one.
+fn key_of(statement: &Stated) -> Option<StatementKey> {
+    let written = statements::written(statement);
+    let values = written
+        .values()
+        .into_iter()
+        .map(|value| value.map_or(Some(None), |value| key(value, 0).map(Some)))
+        .collect::<Option<Vec<_>>>()?;
+    Some(StatementKey {
+        kind: written.kind(),
+        values,
+    })
+}
+
+/// `value`'s key, as Python's `==` tells values apart: a str by its text,
+/// an int and a bool by their number, a tuple, `depth` deep within the
+/// field, by its items'; None for any other.
+fn key(value: &Value, depth: usize) -> Option<Key> {
+    match value {
+        Value::Str(text) => Some(Key::Str(text.text.clone())),
+        Value::Int(number) => Some(Key::Int(*number)),
+        Value::Bool(truth) => Some(Key::Int(i64::from(*truth))),
+        Value::Tuple(items) if depth < KEYED_DEPTH => items
+            .iter()
+            .map(|item| key(item, depth + 1))
+            .collect::<Option<Vec<_>>>()
+            .map(Key::Tuple),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+#[path = "draw_rows_tests.rs"]
+mod tests;

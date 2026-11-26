@@ -105,11 +105,11 @@ const FLAGS: [&str; 37] = [
     "--subcell-depth",
 ];
 
-/// The program's own flag, which no `stick_layout` step takes: where it
-/// writes what it read, for the test that holds it to the Python's. Given
-/// whole alone: no abbreviation matches it, as none matched it in the
-/// Python's parser.
-const READ: &str = "--read";
+/// The program's own flags, which no `stick_layout` step takes: where it
+/// writes what it read, and the drawing's state once its rows are placed,
+/// for the tests that hold them to the Python's. Each given whole alone: no
+/// abbreviation matches it, as none matched it in the Python's parser.
+const OWN: [&str; 2] = ["--read", "--placed"];
 
 /// The step's choices, in the parser's order.
 const STEPS: [&str; 3] = ["declarations", "expand", "draw"];
@@ -256,7 +256,7 @@ fn whole<'a>(given: &[u8], value: Option<&'a [u8]>) -> Option<Word<'a>> {
     }
     FLAGS
         .iter()
-        .chain(std::iter::once(&READ))
+        .chain(OWN.iter())
         .copied()
         .find(|flag| flag.as_bytes() == given)
         .map(|flag| Word::Flag(flag, value))

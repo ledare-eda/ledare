@@ -250,7 +250,10 @@ py_test(
 py_library(
     name = "testing",
     testonly = True,
-    srcs = ["testing.py"],
+    srcs = [
+        "declared_messages.py",
+        "testing.py",
+    ],
     deps = [
         ":placement",
         ":placement_extension",
@@ -802,7 +805,9 @@ rust_binary(
         ":stated_parameters",
         "//ledare/layout:cell_rust_proto",
         "//ledare/layout:python_format_rust",
+        "//ledare/layout:tech_rust",
         "//ledare/layout/model:part_rust_proto",
+        "//ledare/pdk:pdk_rust_proto",
         "@crates//:buffa",
         "@crates//:buffa-descriptor",
     ],
@@ -849,9 +854,10 @@ py_test(
     ],
 )
 
-# The rows of a stick diagram placed as the drawing step places them
-# (placing.rs): the rows step's placement, which the drawing program
-# places again, each refusal in the drawing step's words.
+# The rows that a block's drawing declares placed as the drawing step
+# places them (placing.rs), a stick diagram's or a procedural layout's: the
+# rows step's placement, which the drawing program places again, each
+# refusal in the drawing step's words.
 rust_library(
     name = "rows_placing_rust",
     srcs = [
