@@ -139,6 +139,30 @@ class JudgeTest(unittest.TestCase):
         )
 
 
+class SurrogateTest(unittest.TestCase):
+    """A str that the test's Python gives crosses to the binding as its
+    code points, a lone surrogate among them, so that none raises in
+    crossing: a check that is neither of the two is a KeyError of itself,
+    as `NAMES[check]` raised it."""
+
+    def test_a_check_that_is_neither(self) -> None:
+        with self.assertRaises(KeyError) as raised:
+            resistor_currents_reading.summary(_report(), "\ud800")
+        self.assertEqual(raised.exception.args, ("\ud800",))
+        report = _report()
+        report.resistor_count = 0
+        del report.resistors[:]
+        self.assertEqual(
+            resistor_currents_reading.judge(
+                report, TARGET, "\ud800", {"R\udc80": listing.Entry("\ud800", None)}
+            ),
+            [
+                "the target lists R\udc80 for resistor_currents, but block has no "
+                "resistor on sky130A: remove it"
+            ],
+        )
+
+
 class SummaryTest(unittest.TestCase):
     def test_what_it_says(self) -> None:
         report = _report()

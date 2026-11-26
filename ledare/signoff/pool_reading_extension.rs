@@ -5,9 +5,9 @@
 //! (decisions/verification.md, "No action's program contains a test's
 //! judging code"). pool_reading.py keeps the verdicts' order of what they
 //! read of a report, which may be a message of its own; the binding writes
-//! each problem's words. The target and a listed item are given as
-//! `str.encode("utf-8", "surrogatepass")` writes them, and each problem's
-//! words come back decoded so.
+//! each problem's words. Every str is given as `str.encode("utf-8",
+//! "surrogatepass")` writes it, so that none raises in crossing, and each
+//! problem's words come back decoded so.
 
 #[pyo3::pymodule]
 mod _pool_reading {
@@ -24,10 +24,10 @@ mod _pool_reading {
     fn declared_problem<'py>(
         py: Python<'py>,
         target: &[u8],
-        check: &str,
-        reads: &str,
-        no_check: &str,
-        hooks: Vec<String>,
+        check: &[u8],
+        reads: &[u8],
+        no_check: &[u8],
+        hooks: Vec<Vec<u8>>,
     ) -> PyResult<Bound<'py, PyAny>> {
         text(
             py,
@@ -40,10 +40,10 @@ mod _pool_reading {
     fn undeclared_problem<'py>(
         py: Python<'py>,
         target: &[u8],
-        check: &str,
-        refused: Option<(String, String)>,
+        check: &[u8],
+        refused: Option<(Vec<u8>, Vec<u8>)>,
     ) -> PyResult<Bound<'py, PyAny>> {
-        let refused = refused.as_ref().map(|(a, b)| (a.as_str(), b.as_str()));
+        let refused = refused.as_ref().map(|(a, b)| (a.as_slice(), b.as_slice()));
         text(
             py,
             &pool_reading::undeclared_problem(target, check, refused),
@@ -55,10 +55,10 @@ mod _pool_reading {
     fn absent_problem<'py>(
         py: Python<'py>,
         item: &[u8],
-        check: &str,
-        cell: &str,
-        absent: &str,
-        pdk: &str,
+        check: &[u8],
+        cell: &[u8],
+        absent: &[u8],
+        pdk: &[u8],
     ) -> PyResult<Bound<'py, PyAny>> {
         text(
             py,
@@ -71,8 +71,8 @@ mod _pool_reading {
     fn unmeasured_problem<'py>(
         py: Python<'py>,
         item: &[u8],
-        pdk: &str,
-        unchecked: &str,
+        pdk: &[u8],
+        unchecked: &[u8],
     ) -> PyResult<Bound<'py, PyAny>> {
         text(py, &pool_reading::unmeasured_problem(item, pdk, unchecked))
     }

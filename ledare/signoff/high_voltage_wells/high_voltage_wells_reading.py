@@ -12,7 +12,13 @@ people (`summary`). The check holds a rule, not a figure, so an entry states
 no `at_most`. Apart from the action's program, high_voltage_wells_report.rs,
 so that an edit of how the test judges reruns no action
 (decisions/verification.md, "No action's program contains a test's judging
-code")."""
+code").
+
+The verdict is the crate `high_voltage_wells_reading`'s (high_voltage_wells_reading.rs), through its binding,
+`ledare.signoff.high_voltage_wells._high_voltage_wells_reading`, which this module gives until the tests' program is Rust
+(proposals/layout_in_rust.md, step 16i-15): the report goes to it as its
+bytes, and the marks of the verdict come back, which `judge` sets on the
+report as the Python's verdict set them."""
 
 from __future__ import annotations
 
@@ -20,8 +26,10 @@ from collections.abc import Mapping
 
 from ledare import listing
 from ledare.quantity import quantity
-from ledare.signoff import pool_reading
-from ledare.signoff.high_voltage_wells import high_voltage_wells_report_pb2
+from ledare.signoff.high_voltage_wells import (
+    _high_voltage_wells_reading,
+    high_voltage_wells_report_pb2,
+)
 
 # The key that names the check in `known_violations` and `unchecked`
 # (ledare/listing.bzl, `CHECKS`), the hazard's field of `Signoff`.
@@ -36,61 +44,10 @@ READS = "its wells' nets"
 # (signoff/pool_reading.py's `opt_out_problem`).
 SUBJECT = "n-well"
 
-_Finding = high_voltage_wells_report_pb2.WellFinding
 
-
-def describe(finding: _Finding) -> str:
-    """A net's wells against the rule, for people."""
-    text = (
-        f"{finding.item}, {finding.wells} well{'' if finding.wells == 1 else 's'}"
-        f" ({finding.marked} marked), {finding.volts:.4g} V"
-    )
-    text += (
-        f", above {finding.above_v:g} V"
-        if finding.high
-        else f", within {finding.above_v:g} V"
-    )
-    if finding.state:
-        text += f"; {finding.state} at {finding.condition}"
-    if finding.HasField("time_s"):
-        text += f", {finding.time_s * 1e9:.4g} ns into its period"
-    if finding.falls_short:
-        text += f"; unmarked at ({finding.x_um:g}, {finding.y_um:g}) um"
-    return text
-
-
-def known_problems(
-    report: high_voltage_wells_report_pb2.HighVoltageWellsReport,
-    known: Mapping[str, listing.Entry],
-) -> list[str]:
-    """What fails `report` by what `known` lists, by item: a net that falls
-    short and that it doesn't list; and an entry of a net that no longer
-    falls short, or that no well is on. Marks each listed net in `report`
-    with its entry."""
-    problems: list[str] = []
-    found = {f.item: f for f in report.wells}
-    for listed, entry in sorted(known.items()):
-        finding = found.get(listed)
-        if finding is None:
-            problems.append(
-                f"known_violations lists {listed}, which no well that the check "
-                f"measures is on in {report.cell} on {report.pdk}"
-            )
-            continue
-        finding.known = entry.why
-        if not finding.falls_short:
-            problems.append(
-                f"known_violations lists {listed}, which no longer falls short: "
-                f"{describe(finding)}; remove it from the list"
-            )
-    for finding in report.wells:
-        if finding.falls_short and finding.item not in known:
-            problems.append(
-                f"{finding.item}'s wells are above {finding.above_v:g} V without "
-                f"{report.rule.marker} over them, which known_violations doesn't "
-                f"list on {report.pdk}: {describe(finding)}"
-            )
-    return problems
+def _code(text: str) -> bytes:
+    """`text`'s code points, as the binding takes a str."""
+    return text.encode("utf-8", "surrogatepass")
 
 
 def judge(
@@ -107,59 +64,34 @@ def judge(
     whatever was measured, and a listed net is stale where the check
     measures nothing (`pool_reading.opt_out_verdict`); what kept the check
     from measuring (`error`); and a shortfall must be what `known` lists,
-    the target's entries of `known_violations` for the check
-    (`known_problems`). It marks `report` as the target sees it: unchecked
-    for the opt-out's reason, and each listed net with its entry."""
-    verdict = pool_reading.opt_out_verdict(
-        report,
-        CHECK,
-        READS,
-        target=target,
-        no_check=no_check,
-        listed=sorted(known),
-        absent="" if report.well_count else SUBJECT,
-        unanswered=report.unanswered,
+    the target's entries of `known_violations` for the check. It marks
+    `report` as the target sees it: unchecked for the opt-out's reason, and
+    each listed net with its entry."""
+    verdict, unchecked, marks = _high_voltage_wells_reading.judge(
+        report.SerializeToString(),
+        _code(target),
+        _code(no_check),
+        [
+            (_code(name), _code(entry.why), entry.at_most)
+            for name, entry in known.items()
+        ],
     )
-    if verdict is not None:
-        return verdict
-    if report.error:
-        return [report.error]
-    return known_problems(report, known)
+    if unchecked is not None:
+        report.unchecked = unchecked
+    for at, why in marks:
+        report.wells[at].known = why
+    return verdict
 
 
 def summary(report: high_voltage_wells_report_pb2.HighVoltageWellsReport) -> str:
     """What `report` says, for people: each net that a well is on, its
     highest voltage at the rule's supply against the rule, and every one
     that falls short."""
-    head = f"High-voltage wells of {report.cell} on {report.pdk}"
-    if report.unchecked:
-        return f"{head}: unchecked: {report.unchecked}"
-    if report.error:
-        return f"{head}: not measured: {report.error}"
-    rule = report.rule
-    lines = [
-        f"{head}, held to {report.source}: every {rule.well} on a net above "
-        f"{quantity.value_in(rule.above, 'V'):g} V covered by {rule.marker}"
-    ]
-    read = " and ".join(
-        f"{what} {', '.join(names)}"
-        for what, names in (
-            ("at the DC states", report.states),
-            ("over the periods of the activities", report.activities),
-        )
-        if names
-    )
-    if not report.wells:
-        lines.append(f"  No {rule.well}")
-    else:
-        lines.append(
-            f"  {read[:1].upper()}{read[1:]}, at {report.conditions}, each "
-            "net's highest:"
-        )
-        lines += [f"    {describe(finding)}" for finding in report.wells]
-        short = [f for f in report.wells if f.falls_short]
-        lines.append(f"  {len(short)} net{'' if len(short) == 1 else 's'} short")
-        for finding in short:
-            accepted = f"; known: {finding.known}" if finding.known else ""
-            lines.append(f"    {describe(finding)}{accepted}")
-    return "\n".join(lines)
+    text, refused = _high_voltage_wells_reading.summary(report.SerializeToString())
+    if refused is not None:
+        # The rule's voltage doesn't convert: quantity.py's own refusal of
+        # it, with its own context, as the Python's summary raised it.
+        quantity.value_in(report.rule.above, "V")
+        raise quantity.QuantityError(refused)
+    assert text is not None
+    return text

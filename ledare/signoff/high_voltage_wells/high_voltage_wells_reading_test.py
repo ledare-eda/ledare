@@ -9,7 +9,7 @@ import unittest
 
 from ledare import listing
 from ledare.pdk import high_voltage_well_rule_pb2
-from ledare.quantity.quantity import Quantity
+from ledare.quantity.quantity import Quantity, QuantityError
 from ledare.signoff.high_voltage_wells import (
     high_voltage_wells_reading,
     high_voltage_wells_report_pb2,
@@ -117,7 +117,46 @@ class JudgeTest(unittest.TestCase):
         )
 
 
+class SurrogateTest(unittest.TestCase):
+    """A str that the test's Python gives crosses to the binding as its
+    code points, a lone surrogate among them, so that none raises in
+    crossing and each reaches the words as the Python's did."""
+
+    def test_an_opt_out_and_an_entry(self) -> None:
+        report = _report()
+        report.well_count = 0
+        del report.wells[:]
+        self.assertEqual(
+            high_voltage_wells_reading.judge(
+                report, TARGET, "\ud800", {"n\udc80": listing.Entry("\ud800", None)}
+            ),
+            [
+                "the target lists n\udc80 for high_voltage_wells, but block has no "
+                "n-well on sky130A: remove it"
+            ],
+        )
+        (refused,) = high_voltage_wells_reading.judge(_report(), TARGET, "\ud800", {})
+        self.assertIn("unchecked names electromigration ('\\ud800')", refused)
+
+
 class SummaryTest(unittest.TestCase):
+    def test_a_rule_s_voltage_that_doesnt_convert(self) -> None:
+        """quantity.py's own refusal, with its own context: a ValueError,
+        suppressed, of a unit of another dimension, and none of a quantity
+        without its value."""
+        report = _report()
+        report.rule.above.unit = "A"
+        with self.assertRaises(QuantityError) as raised:
+            high_voltage_wells_reading.summary(report)
+        self.assertIsInstance(raised.exception.__context__, ValueError)
+        self.assertTrue(raised.exception.__suppress_context__)
+        report.rule.above.ClearField("value")
+        with self.assertRaises(QuantityError) as raised:
+            high_voltage_wells_reading.summary(report)
+        self.assertEqual(str(raised.exception), "a quantity without its value")
+        self.assertIsNone(raised.exception.__context__)
+        self.assertFalse(raised.exception.__suppress_context__)
+
     def test_what_it_says(self) -> None:
         lines = high_voltage_wells_reading.summary(_report()).splitlines()
         self.assertEqual(

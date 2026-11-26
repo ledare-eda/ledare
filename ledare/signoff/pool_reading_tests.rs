@@ -18,7 +18,7 @@ fn report(declared: &[&str], no_operating_point: &str, unchecked: &str) -> Decla
 fn given<'a>(no_check: &'a str, absent: &'a str, unanswered: bool) -> OptOut<'a> {
     OptOut {
         target: b"//t:block",
-        no_check,
+        no_check: no_check.as_bytes(),
         absent,
         unanswered,
     }
@@ -34,8 +34,8 @@ fn an_opt_out_is_refused_where_the_spec_declares_a_hook() {
     assert_eq!(
         words(opt_out_problem(
             &declaring,
-            "voltages",
-            "its devices' terminals",
+            b"voltages",
+            b"its devices' terminals",
             given("logic", "", false)
         )),
         Some(
@@ -49,12 +49,45 @@ fn an_opt_out_is_refused_where_the_spec_declares_a_hook() {
     assert_eq!(
         words(opt_out_problem(
             &declaring,
-            "voltages",
-            "x",
+            b"voltages",
+            b"x",
             given("", "", false)
         )),
         None
     );
+}
+
+/// A str that a test's Python gives crosses as its code points, a lone
+/// surrogate among them, and reaches the words as Python's did: in a repr,
+/// escaped, and elsewhere as it is.
+#[test]
+fn a_lone_surrogate_reaches_the_words() {
+    let surrogate = b"\xed\xa0\x80";
+    let opted = OptOut {
+        no_check: surrogate,
+        ..given("", "", false)
+    };
+    let found = opt_out_problem(&report(&["typical"], "", ""), b"voltages", b"x", opted).unwrap();
+    assert!(
+        String::from_utf8_lossy(&found).contains("names electromigration ('\\ud800')"),
+        "{found:?}"
+    );
+    let (verdict, unchecked) = opt_out_verdict(
+        &report(&[], "", ""),
+        b"voltages",
+        b"x",
+        opted,
+        &[b"M\xed\xb2\x80"],
+    );
+    assert_eq!(
+        verdict,
+        Some(vec![
+            b"known_violations lists M\xed\xb2\x80, which the check doesn't measure on \
+              gf180mcuD: \xed\xa0\x80"
+                .to_vec()
+        ])
+    );
+    assert_eq!(unchecked.as_deref(), Some(&surrogate[..]));
 }
 
 #[test]
@@ -62,8 +95,8 @@ fn an_opt_out_is_required_where_nothing_is_declared() {
     assert_eq!(
         words(opt_out_problem(
             &report(&[], "", ""),
-            OPT_OUT,
-            "x",
+            OPT_OUT.as_bytes(),
+            b"x",
             given("", "", false)
         )),
         Some(
@@ -76,8 +109,8 @@ fn an_opt_out_is_required_where_nothing_is_declared() {
     let refusing = report(&[], "a test block", "");
     let found = words(opt_out_problem(
         &refusing,
-        "voltages",
-        "x",
+        b"voltages",
+        b"x",
         given("", "", false),
     ))
     .unwrap();
@@ -93,8 +126,8 @@ fn an_opt_out_is_required_where_nothing_is_declared() {
     assert_eq!(
         words(opt_out_problem(
             &refusing,
-            "voltages",
-            "x",
+            b"voltages",
+            b"x",
             given("", "", true)
         )),
         None
@@ -102,8 +135,8 @@ fn an_opt_out_is_required_where_nothing_is_declared() {
     assert_eq!(
         words(opt_out_problem(
             &refusing,
-            "voltages",
-            "x",
+            b"voltages",
+            b"x",
             given("", "MOSFET", false)
         )),
         None
@@ -113,7 +146,7 @@ fn an_opt_out_is_required_where_nothing_is_declared() {
         target: b"//pkg/t",
         ..given("", "", false)
     };
-    let found = words(opt_out_problem(&refusing, OPT_OUT, "x", bare)).unwrap();
+    let found = words(opt_out_problem(&refusing, OPT_OUT.as_bytes(), b"x", bare)).unwrap();
     assert!(found.ends_with("target: \"t\" why: \"<why>\" }"), "{found}");
 }
 
@@ -122,10 +155,10 @@ fn the_verdict_where_the_opt_out_decides_it() {
     let bare = report(&[], "a test block", "");
     let (verdict, unchecked) = opt_out_verdict(
         &bare,
-        "voltages",
-        "x",
+        b"voltages",
+        b"x",
         given("a test block", "", false),
-        &["M1: V_GS"],
+        &[b"M1: V_GS"],
     );
     assert_eq!(
         verdict.map(|v| v.into_iter().map(|w| String::from_utf8(w).unwrap()).collect::<Vec<_>>()),
@@ -134,13 +167,13 @@ fn the_verdict_where_the_opt_out_decides_it() {
                 .to_string()
         ])
     );
-    assert_eq!(unchecked.as_deref(), Some("a test block"));
+    assert_eq!(unchecked.as_deref(), Some(&b"a test block"[..]));
     let (verdict, unchecked) = opt_out_verdict(
         &bare,
-        "voltages",
-        "x",
+        b"voltages",
+        b"x",
         given("", "MOSFET", false),
-        &["M1: V_GS"],
+        &[b"M1: V_GS"],
     );
     assert_eq!(
         verdict.map(|v| String::from_utf8(v[0].clone()).unwrap()),
@@ -149,11 +182,11 @@ fn the_verdict_where_the_opt_out_decides_it() {
     assert_eq!(unchecked, None);
     let declaring = report(&["the DC state typical"], "", "");
     assert_eq!(
-        opt_out_verdict(&declaring, "voltages", "x", given("", "", false), &["a"]),
+        opt_out_verdict(&declaring, b"voltages", b"x", given("", "", false), &[b"a"]),
         (None, None)
     );
     let marked = report(&["the DC state typical"], "", "found nothing");
-    let (verdict, _) = opt_out_verdict(&marked, "voltages", "x", given("", "", false), &[]);
+    let (verdict, _) = opt_out_verdict(&marked, b"voltages", b"x", given("", "", false), &[]);
     assert_eq!(verdict, Some(Vec::new()));
 }
 
