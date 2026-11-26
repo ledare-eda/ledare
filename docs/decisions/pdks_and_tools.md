@@ -1999,7 +1999,11 @@ does (layout_library.md, step 2), for what only a corrupted file holds: it
 refuses a field of a number that the schema knows in another wire type, which
 protobuf keeps as unknown, and a varint of ten bytes whose last holds bits past
 64, which protobuf drops, and it reads a tag of more than five bytes, which
-protobuf refuses. Two of its answers aren't what the descriptor declares: a
+protobuf refuses. And where it writes again a message that it read, it writes an
+unknown field that the file held in more bytes than its value needs, a varint, a
+length or a tag padded with bytes of no value, in the fewest bytes, where
+protobuf keeps the bytes that it read, though neither protobuf's writers nor
+buffa pad them. Two of its answers aren't what the descriptor declares: a
 singular message field marked `LEGACY_REQUIRED` has `Explicit` presence, and an
 unset scalar reads zero, not its `[default = ...]`. A reader that needs what is
 declared reads the raw `FileDescriptorProto`, and tools/buffa/buffa_test.rs pins
@@ -2015,9 +2019,10 @@ action's key (netlists_and_simulation.md, "A solver action runs the kernel
 alone, ..." and "Merging is a Rust program, ..."), so that no upgrade of buffa
 reruns a simulation. The crate `cell_library` (layout_library.md, step 2) writes
 the drawing of a cell's message, `Geometry`'s first fields, and reads it back,
-by hand, as protobuf writes and reads proto3: the records after it stay bytes
-that only protobuf writes and reads, cell.py's, which a buffa message of the
-whole cell would decode and write again by a second writer. *Rejected:* prost
+by hand, as protobuf writes and reads proto3: the records after it are
+cell.py's, protobuf's while Python draws, and the drawing program's, buffa's
+(`cell_records`), as protobuf writes them deterministically; the program writes
+a child's cells back as read, never decoded and written again. *Rejected:* prost
 for all of Ledare's Rust (prost-build, 0.13.1 in rules_rust_prost and on its
 master, fails on edition 2023 with "unknown syntax: editions", and
 prost-reflect, 0.16.5, panics while it builds that error); the schemas moved to

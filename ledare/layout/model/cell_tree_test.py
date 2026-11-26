@@ -1109,6 +1109,115 @@ class ChildrenTest(unittest.TestCase):
         self.assertGreaterEqual(len(met), 5, met)
 
 
+# The fields of a cell's drawing, before every record (cell.proto).
+_DRAWING = ("shapes", "placements", "pins")
+
+
+def _records(geometry: cell_pb2.Geometry) -> bytes:
+    """`geometry`'s records, as cell.py's `_records` writes them: its
+    fields after its drawing, as protobuf writes them deterministically."""
+    records = cell_pb2.Geometry()
+    records.CopyFrom(geometry)
+    for field in _DRAWING:
+        records.ClearField(field)
+    return records.SerializeToString(deterministic=True)
+
+
+def _kinds(geometry: cell_pb2.Geometry) -> set[int]:
+    """The numbers of `geometry`'s records that it sets."""
+    return {
+        field.number for field, _ in geometry.ListFields() if field.name not in _DRAWING
+    }
+
+
+class RecordsTest(unittest.TestCase):
+    """`cell_records` against protobuf's deterministic writing, of every
+    record kind, on every cells file and on seeded records; and a tree's
+    cells written back as read, against cell.py's writing of the cells that
+    `from_library` made of them."""
+
+    def test_every_record_kind_is_written_as_protobuf_writes_it(self) -> None:
+        descriptor = cell_pb2.Geometry.DESCRIPTOR
+        assert descriptor is not None
+        records = [
+            field.number for field in descriptor.fields if field.name not in _DRAWING
+        ]
+        met: set[int] = set()
+        for path in FILES:
+            for cell in cell_pb2.Library.FromString(path.read_bytes()).cells:
+                if not cell.HasField("geometry"):
+                    continue
+                with self.subTest(file=path.name, cell=cell.name):
+                    found = _cell_tree_testing.records(
+                        cell.geometry.SerializeToString()
+                    )
+                    self.assertEqual(found, _records(cell.geometry))
+                met |= _kinds(cell.geometry)
+        rng = random.Random(1717)
+        for at in range(600):
+            geometry = cell_pb2.Geometry()
+            _fill(geometry, rng, 3, 0.1)
+            # A double of each kind of bits, each a dummy's of its own: -0.0,
+            # 0.0, a NaN, the infinities and 1e-300.
+            for ohms in (-0.0, 0.0, math.nan, math.inf, -math.inf, 1e-300):
+                geometry.dummies.add().ideal_resistor.ohms = ohms
+            with self.subTest(seed=at):
+                found = _cell_tree_testing.records(
+                    geometry.SerializeToString(deterministic=True)
+                )
+                self.assertEqual(found, _records(geometry))
+            met |= _kinds(geometry)
+        self.assertEqual(sorted(met), sorted(records))
+
+    def test_records_that_the_seeds_miss_are_written_as_protobuf_writes_them(
+        self,
+    ) -> None:
+        # Enums of negative values that the schema doesn't name, where the
+        # seeds' are 5 to 8.
+        negative = cell_pb2.Geometry()
+        negative.dummies.add().mosfet.polarity = cast(Any, -1)
+        negative.g13_lines.add().line.source = cast(Any, -(2**31))
+        # Each of a source's waveforms, deeper than the seeds reach.
+        waveforms = cell_pb2.Geometry()
+        pulse = waveforms.dummies.add().voltage_source.value.pulse
+        pulse.period_s, pulse.rise_s = -0.0, 1e-12
+        sine = waveforms.dummies.add().current_source.value.sine
+        sine.offset, sine.damping_per_s = math.nan, -0.0
+        pwl = waveforms.dummies.add().voltage_source.value.pwl
+        pwl.points.add(time_s=-0.0, value=math.inf)
+        pwl.points.add()
+        pwl.points.add(time_s=5e-324)
+        # A record holding a field that its schema doesn't, field 50, and
+        # the geometry one of its own, field 99.
+        unknown = cell_pb2.Geometry()
+        unknown.open_layers.add(why="x").MergeFromString(b"\x90\x03\x01")
+        unknown.MergeFromString(b"\x98\x06\x07")
+        cases = {"negative": negative, "waveforms": waveforms, "unknown": unknown}
+        for name, geometry in cases.items():
+            with self.subTest(case=name):
+                found = _cell_tree_testing.records(
+                    geometry.SerializeToString(deterministic=True)
+                )
+                self.assertEqual(found, _records(geometry))
+        self.assertIn(b"\x90\x03\x01", _records(unknown))
+        self.assertIn(b"\x98\x06\x07", _records(unknown))
+
+    def test_a_childs_cells_are_written_back_as_read(self) -> None:
+        for path in FILES:
+            with self.subTest(file=path.name):
+                data = path.read_bytes()
+                cells, written = _cell_tree_testing.written_back(data)
+                held, _ = _made(from_library(cell_pb2.Library.FromString(data)))
+                # Each as read, the bytes that cell.py writes of the cell
+                # that `from_library` made of it.
+                self.assertEqual(
+                    cells,
+                    [(cell.name, cell._proto_bytes()) for cell in held],  # noqa: SLF001
+                )
+                # Sorted by name, as cell.py writes a library: the file.
+                self.assertEqual(written, data)
+
+
 class UpbTest(unittest.TestCase):
     """What Python's protobuf compares of two libraries, which
     library_key.rs keys as it does (decisions/layout_library.md, step 2),

@@ -594,10 +594,13 @@ These depend on no other step, start at once, and run beside Part A.
    `Cell.flat`, cell.py's `Nets`, the walk's placements and `flat_name`, which
    sign-off's checks (15) and step 6's program read, while child_cells.py's
    lookup by a Python generator, its arguments and its drawing in one process
-   move with step 6; a cell as GDS, on `gds/` (step 0b), done: the crate
-   `cell_gds` writes the cells' message, its relaxed strips' unions the crate
-   `outlines`', and only the cells drawn elsewhere still gdstk's, a follow-up on
-   `gds/` that no block needs yet.
+   move with step 6; the records written in Rust, done: the crate
+   `cell_records`, a cell's records by buffa as protobuf writes them
+   deterministically and a child's cells written back as read, for step 6's
+   program, while `_records` writes what Python draws until step 17; a cell as
+   GDS, on `gds/` (step 0b), done: the crate `cell_gds` writes the cells'
+   message, its relaxed strips' unions the crate `outlines`', and only the cells
+   drawn elsewhere still gdstk's, a follow-up on `gds/` that no block needs yet.
 
 3. **What `finish` runs,** in `finish/` and `devices/`, a crate each, each a
    function of plain data: connectivity; pinning; the rest of fingers, dummies,
@@ -679,7 +682,14 @@ These depend on no other step, start at once, and run beside Part A.
    failure in the diagram's names: 6e-1, each failure's text and `located` of
    it, of every failure that needs no room, done (`failure_words`, held to the
    Python on seeded failures of every class and on the build's own diagrams'
-   expansions), and 6e-2, a conflict's room, after 6c; 6f, the subcells.
+   expansions), and 6e-2, a conflict's room, after 6c; 6f, the subcells. Three
+   decisions hold for it: its records are buffa's, as protobuf writes them
+   deterministically, and a child's cells are written back as read (step 2's
+   `cell_records`); the cells drawn elsewhere are read and written on `gds/`, as
+   gdstk rescaled and rounded them (step 2's follow-up); and it writes the drawn
+   circuit as data, a `.binpb`, whose SPICE an action of its own writes by
+   ledare/sim's `spice_writer.subcircuits`, so that one writer of SPICE remains,
+   which 6d records here and in step 7.
 
 7. **Compare, then swap.** A target per block, tagged manual, that the build
    rule makes, draws with both programs and compares every output. Run over
