@@ -54,8 +54,7 @@ mod tests;
 /// failed, the error's class and its words. Each exits 1. Or what the
 /// program doesn't draw yet, which the Python drew (`NotYet`): a conflict
 /// whose words ask for its room, until proposals/layout_in_rust.md's step
-/// 6e-2, and the rows placed again once single cuts are stated after
-/// them, until 6c-2.
+/// 6e-2.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Failure {
     Exit(String),

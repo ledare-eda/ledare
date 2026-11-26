@@ -722,21 +722,24 @@ These depend on no other step, start at once, and run beside Part A.
    of step 5's state as lowered.py builds it, byte for byte, handed to the
    lowering's program, found in the program's runfiles, and the rows placed
    again at a first request's decision; a conflict whose words ask for its room
-   is refused as not drawn yet until 6e-2; and 6c-2, `apply` and what
-   diagram.py's `draw` does after it before `finish`; 6d, `finish` and the files
-   written; 6e, a failure in the diagram's names: 6e-1, each failure's text and
-   `located` of it, of every failure that needs no room, done (`failure_words`,
-   held to the Python on seeded failures of every class and on the build's own
-   diagrams' expansions), and 6e-2, a conflict's room, after 6c; 6f, the
-   subcells. Four decisions hold for it: it draws into the cells file's message,
-   buffa's `Geometry` (layout_library.md, "The drawing program draws into the
-   cells file's message, ...", 6b-1's); its records are buffa's, as protobuf
-   writes them deterministically, and a child's cells are written back as read
-   (step 2's `cell_records`); the cells drawn elsewhere are read and written on
-   `gds/`, as gdstk held them (step 2's, done); and it writes the drawn circuit
-   as data, a `.binpb`, whose SPICE an action of its own writes by ledare/sim's
-   `spice_writer.subcircuits`, so that one writer of SPICE remains, which 6d
-   records here and in step 7.
+   is refused as not drawn yet until 6e-2; and 6c-2, done, `apply` and what
+   diagram.py's `draw` does after it before `finish` (`draw_lowering::applied`):
+   `Layout.apply`'s twelve steps over step 5's state, the cell's writes the
+   program's `CellWrites` for its `Geometry`, and `mark`, and `cells` with
+   `met`, the state held to the Python's field by field; 6d, `finish` and the
+   files written; 6e, a failure in the diagram's names: 6e-1, each failure's
+   text and `located` of it, of every failure that needs no room, done
+   (`failure_words`, held to the Python on seeded failures of every class and on
+   the build's own diagrams' expansions), and 6e-2, a conflict's room, after 6c;
+   6f, the subcells. Four decisions hold for it: it draws into the cells file's
+   message, buffa's `Geometry` (layout_library.md, "The drawing program draws
+   into the cells file's message, ...", 6b-1's); its records are buffa's, as
+   protobuf writes them deterministically, and a child's cells are written back
+   as read (step 2's `cell_records`); the cells drawn elsewhere are read and
+   written on `gds/`, as gdstk held them (step 2's, done); and it writes the
+   drawn circuit as data, a `.binpb`, whose SPICE an action of its own writes by
+   ledare/sim's `spice_writer.subcircuits`, so that one writer of SPICE remains,
+   which 6d records here and in step 7.
 
 7. **Compare, then swap.** A target per block, tagged manual, that the build
    rule makes, draws with both programs and compares every output. Run over

@@ -28,7 +28,7 @@ fn a_signal_is_named_as_python_names_it() {
 #[test]
 fn a_result_is_named_by_its_kind() {
     assert_eq!(Read::NoRoom.kind(), "no room");
-    assert_eq!(Read::Drawn.kind(), "a Drawn");
+    assert_eq!(Read::Drawn(Box::default()).kind(), "a Drawn");
     assert_eq!(Read::Room.kind(), "a Room");
 }
 

@@ -28,7 +28,8 @@ from python.runfiles import runfiles
 from ledare import parameters_pb2, units_pb2
 from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2, layout_test_pb2
-from ledare.layout.draw import draw_compare
+from ledare.layout.child_cells import ChildCell, ChildCells
+from ledare.layout.draw import draw_compare, placed_pb2
 from ledare.layout.draw.draw_compare import Outcome, held
 from ledare.layout.layout import Layout
 from ledare.layout.model import part_pb2
@@ -1321,6 +1322,31 @@ class DrawTest(unittest.TestCase):
 # fixtures' diagrams draw.
 _DRAWN = DrawnParameters(w=nm(560))
 
+# The rows' fixture's DAC, as stick/expansion/cells_drawn_test.py draws it:
+# a comparator, latch.txtpb's cell, over two arrays, half.txtpb's, its
+# meets and its pass-through between them.
+_DAC = """layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(comparator, arrays),
+                right_end(comparator, arrays),
+            ],
+            rows = [
+                comparator := cells("XC"),
+                arrays := cells("XP | XN", mirrored = ["XP"]),
+            ],
+        ),
+    ],
+    statements = [
+        exact_gap(comparator, arrays, 0),
+        meet(contact_set(comparator, "topp"), contact_set(left(arrays), "topp")),
+        meet(contact_set(comparator, "topn"), contact_set(right(arrays), "topn")),
+        pass_through(comparator, arrays),
+    ],
+)
+"""
+
 
 def _fixture(name: str) -> Path:
     """ledare/layout/stick's fixtures/<name>.stk, in the runfiles."""
@@ -1414,6 +1440,95 @@ class LoweringTest(unittest.TestCase):
         ]
         return [os.fsencode(word) for word in words]
 
+    def dac_line(self) -> tuple[Argv, Any]:
+        """The `draw` step's command line of the rows' fixture's DAC
+        (`_DAC`), its blocks each of its module alone and its children's
+        cells latch.txtpb's and half.txtpb's, given as the children's, on
+        gf180mcuD, its inputs as the build's steps write them before
+        `draw`; and its rows as placed."""
+        work = self.work
+        package = circuit_pb2.Package.FromString(
+            Path(_runfile("CELLS_CIRCUIT")).read_bytes()
+        )
+        modules = {m.name: m for m in package.modules}
+
+        def alone(name: str) -> Block:
+            return Block(circuit_pb2.Package(top=name, modules=[modules[name]]))
+
+        block = Block(
+            circuit_pb2.Package(top="dac", modules=package.modules),
+            _blocks={i.name: alone(i.module) for i in modules["dac"].netlist.instances},
+        )
+        libraries = []
+        for key in ("LATCH", "HALF"):
+            library = text_format.Parse(
+                Path(_runfile(key)).read_text(), cell_pb2.Library()
+            )
+            library.pdk = "gf180mcuD"
+            libraries.append(library)
+        pdk = pdk_lib.load("gf180mcuD")
+        descriptors = Path(_runfile("DRAWN_DESCRIPTORS"))
+        programs = diagram.Programs(
+            Path(_runfile("STICK_DECLARATIONS")),
+            Path(_runfile("STICK_EXPAND")),
+            Path(_runfile("PDK_DESCRIPTORS")),
+        )
+        variant = diagram.variant_files(block, pdk, _DRAWN, work, "dac")
+        path = work / "dac.stk"
+        path.write_text(_DAC)
+        diagram_ = diagram.Diagram(path, descriptors, ("gf180mcuD",), "//test:dac")
+        declared, stated = work / "declarations.binpb", work / "statements.binpb"
+        diagram.declarations(programs, diagram_, variant, declared, stated)
+        children = []
+        for library in libraries:
+            cells = work / f"{library.top}.cells"
+            cells.write_bytes(library.SerializeToString())
+            children.append(f"--child-cells=//test:{library.top}|{cells}")
+        given = ChildCells(
+            ChildCell.of_library(lib, f"//test:{lib.top}") for lib in libraries
+        )
+        placed = diagram.place(
+            Layout(block, pdk, given),
+            _DRAWN,
+            Declarations.FromString(declared.read_bytes()),
+            Statements.FromString(stated.read_bytes()),
+            diagram_.block,
+        )
+        rows = work / "rows.binpb"
+        rows.write_bytes(diagram.rows_of(placed))
+        expanded = work / "expanded.binpb"
+        diagram.expand(programs, diagram_, variant, rows, expanded)
+        text = work / "parameters.txtpb"
+        text.write_text(
+            f"# proto-message: {variant.message}\n"
+            + text_format.MessageToString(_DRAWN)
+        )
+        words = [
+            "draw",
+            "--block=//test:dac",
+            "--variant=dac",
+            "--pdk=gf180mcuD",
+            "--pdks=gf180mcuD",
+            f"--descriptors={descriptors}",
+            f"--parameters-text={text}",
+            f"--parameters={variant.parameters}",
+            f"--circuit-in={variant.circuit}",
+            f"--pdk-descriptor={variant.descriptor}",
+            f"--diagram={path}",
+            f"--pdk-descriptors={programs.pdk_descriptors}",
+            f"--images={variant.images}",
+            f"--declarations={declared}",
+            f"--statements={stated}",
+            f"--rows={rows}",
+            f"--expanded={expanded}",
+            *children,
+            *(
+                f"--{name}={work / ('out-' + name)}"
+                for name in ("gds", "cells", "drawing", "spice", "circuit")
+            ),
+        ]
+        return [os.fsencode(word) for word in words], placed
+
     def assertLoweredAlike(self, argv: Argv) -> Outcome:  # noqa: N802
         """`argv` lowered alike, each request byte for byte, or refused
         alike; the Python's outcome."""
@@ -1424,17 +1539,22 @@ class LoweringTest(unittest.TestCase):
         return expected
 
     def test_a_diagram_is_lowered_alike(self) -> None:
-        # transistor.stk: each request alike and the result as the Python
-        # read it; and once with the lowering's program itself, which the
-        # program finds in its runfiles and runs as `result_of` runs it.
+        # transistor.stk: each request alike, and the drawing's state once
+        # what it drew is applied, field by field; and once with the
+        # lowering's program itself, which the program finds in its
+        # runfiles and runs as `result_of` runs it, its state alike too.
         argv = self.line("transistor")
         expected = self.assertLoweredAlike(argv)
         self.assertEqual(expected.status, 0, expected)
         self.assertTrue(expected.requests)
-        self.assertIsNotNone(expected.lowered)
+        assert expected.placed is not None, expected
+        self.assertEqual(expected.placed.lowerings, 1)
         real = draw_compare.rust_lowered(_runfile("DRAW"), argv, self.work, None)
         self.assertEqual((real.status, real.stderr), (0, b""), real)
-        self.assertEqual(real.lowered, expected.lowered)
+        assert real.placed is not None, real
+        self.assertEqual(
+            draw_compare.placed_differences(expected.placed, real.placed), []
+        )
 
     def test_rows_placed_again_at_a_decision_are_drawn_on_alike(self) -> None:
         # conflict.stk with its gap free: the first request's solve moves
@@ -1637,13 +1757,182 @@ class LoweringTest(unittest.TestCase):
                     ("OverflowError", "cannot convert float infinity to integer"),
                 )
 
+    def test_an_apply_that_fails_partway_ends_alike(self) -> None:
+        # What the lowering drew applied step by step, each as the Python's
+        # `_Applying` writes it, the first that fails stopping the rest:
+        # a shape of a net that the schematic lacks after those it has; a
+        # shape on no layer of the PDK's before an end room on none, whose
+        # refusal wins; and an end room on no layer of the PDK's alone.
+        def shape_of_no_net(result: lowering_pb2.Result) -> None:
+            added = result.drawn.shapes.add(owner="x")
+            added.shape.CopyFrom(result.drawn.shapes[0].shape)
+            added.shape.net = "zz"
+
+        def shape_before_room(result: lowering_pb2.Result) -> None:
+            added = result.drawn.shapes.add(owner="x")
+            added.shape.CopyFrom(result.drawn.shapes[0].shape)
+            added.shape.layer = "m9"
+            room = result.drawn.end_rooms.add(owner="x")
+            room.shape.CopyFrom(result.drawn.shapes[0].shape)
+            room.shape.layer = "m8"
+
+        def room_alone(result: lowering_pb2.Result) -> None:
+            room = result.drawn.end_rooms.add(owner="x")
+            room.shape.CopyFrom(result.drawn.shapes[0].shape)
+            room.shape.layer = "m8"
+
+        argv = self.line("transistor")
+        for change, words in (
+            (shape_of_no_net, b"has no net 'zz'"),
+            (shape_before_room, b"no layer 'm9'"),
+            (room_alone, b"m8"),
+        ):
+            with self.subTest(change.__name__):
+                expected, found = self.changed(argv, change, at=-1)
+                self.assertEqual(draw_compare.differences(expected, found), [])
+                self.assertEqual(expected.status, 1, expected)
+                self.assertIn(words, expected.stderr)
+                # The state that the steps before the failing one wrote, on
+                # the copy that the Python's transaction drops, compared
+                # field by field: the shapes before the refused one among
+                # them.
+                assert expected.placed is not None, expected
+                self.assertTrue(expected.placed.cell.shapes)
+
+    def test_a_meets_seam_crossed_across_every_coordinate_is_no_neck(self) -> None:
+        # The DAC's first meet, its net's metal on its layer drawn across
+        # the seam from the least x to the greatest: a stretch of 2^64 - 1
+        # nm, no neck, accepted alike (Sol's review of !1300: its length
+        # wrapped in 64 bits).
+        argv, placed = self.dac_line()
+        expanded = expansion_pb2.Expanded.FromString(
+            (self.work / "expanded.binpb").read_bytes()
+        )
+        meet = expanded.meets[0]
+        pin, other = placed.pins[meet.a[0]], placed.pins[meet.b[0]]
+        seam = pin.rect.y0 if pin.rect.y0 == other.rect.y1 else pin.rect.y1
+
+        def wide(result: lowering_pb2.Result) -> None:
+            shape = result.drawn.shapes.add(owner="wide").shape
+            shape.net = meet.net
+            shape.layer = pin.layer
+            shape.rect.x0 = -(1 << 63)
+            shape.rect.x1 = (1 << 63) - 1
+            shape.rect.y0 = seam - 500
+            shape.rect.y1 = seam + 500
+
+        expected, found = self.changed(argv, wide, at=-1)
+        self.assertEqual(draw_compare.differences(expected, found), [])
+        self.assertEqual(expected.status, 0, expected)
+
+    def test_a_pass_through_of_no_contact_is_refused_alike(self) -> None:
+        # The DAC's pass-through of a contact that no row has: refused after
+        # the drawing's banner in `NativeRows.contact`'s words, alike.
+        argv, _ = self.dac_line()
+        self.expansion(
+            lambda e: e.passed.add(port="topp", contacts=["comparator.XC.missing"])
+        )
+        expected = self.assertLoweredAlike(argv)
+        self.assertEqual(expected.status, 1, expected)
+        self.assertIn(
+            b"no row of this placement has contact 'comparator.XC.missing'",
+            expected.stderr,
+        )
+
+    def test_a_meet_on_another_net_is_refused_where_it_stands(self) -> None:
+        # A meet of the first request's first pin with itself on a net that
+        # isn't the pin's: the drawn cell refuses it at its place, alike
+        # (Sol's review of !1300: no test missed `met` gone).
+        argv = self.line("transistor")
+        runs: dict[bytes, draw_compare.Ran] = {}
+        first = draw_compare.python_lowered(argv, runs)
+        pin = lowering_pb2.LoweringRequest.FromString(first.requests[0]).first.pins[0]
+        self.expansion(
+            lambda e: e.meets.add(a=[pin.name], b=[pin.name], net="wrong", name="probe")
+        )
+        expected = draw_compare.python_lowered(argv, runs)
+        found = draw_compare.rust_lowered(_runfile("DRAW"), argv, self.work, runs)
+        self.assertEqual(draw_compare.differences(expected, found), [])
+        self.assertEqual(expected.status, 1, expected)
+        self.assertIn(b"probe: its pins don't meet on 'wrong'", expected.stderr)
+
+    def test_a_choice_of_cuts_out_of_order_is_held_as_python_holds_it(self) -> None:
+        # A room's via whose cuts the result gives out of order: held sorted,
+        # as `_choices_message` writes the values that the Python read
+        # (Sol's review of !1300).
+        def unsorted(result: lowering_pb2.Result) -> None:
+            room = result.drawn.choices.rooms.add(choice="probe", way=1, mode=1)
+            room.vias.add(via="probe", net="g", cuts=["z", "a"])
+
+        expected, found = self.changed(self.line("transistor"), unsorted, at=-1)
+        self.assertEqual(draw_compare.differences(expected, found), [])
+        assert expected.placed is not None, expected
+        self.assertEqual(
+            list(expected.placed.choices[-1].rooms[-1].vias[0].cuts), ["a", "z"]
+        )
+
+    def test_a_coordinate_near_64_bits_is_applied_alike(self) -> None:
+        # A drawn shape at the far right, written as it is; and an end room
+        # there on each metal, whose pad, less its growth where the PDK
+        # relaxes the layer's width, the Python's `Rect` held or refused
+        # past 64 bits: alike, and at least one refused so.
+        far = (1 << 63) - 1
+
+        def drawn_far(result: lowering_pb2.Result) -> None:
+            added = result.drawn.shapes.add(owner="x")
+            added.shape.CopyFrom(result.drawn.shapes[0].shape)
+            added.shape.rect.x0 = far - 1000
+            added.shape.rect.x1 = far
+
+        argv = self.line("transistor")
+        expected, found = self.changed(argv, drawn_far, at=-1)
+        self.assertEqual(draw_compare.differences(expected, found), [])
+        self.assertEqual(expected.status, 0, expected)
+        overflowed = []
+        for layer in ("m1", "m2", "m3", "m4", "m5"):
+
+            def room_far(result: lowering_pb2.Result, layer: str = layer) -> None:
+                room = result.drawn.end_rooms.add(owner="x")
+                room.shape.CopyFrom(result.drawn.shapes[0].shape)
+                room.shape.layer = layer
+                # Its right edge one past the least of 64 bits, which its
+                # growth takes below it.
+                room.shape.rect.x0 = -far - 1
+                room.shape.rect.x1 = -far
+
+            with self.subTest(layer=layer):
+                expected, found = self.changed(argv, room_far, at=-1)
+                self.assertEqual(draw_compare.differences(expected, found), [])
+                if expected.failed and expected.failed[0] == "OverflowError":
+                    overflowed.append(layer)
+        self.assertTrue(overflowed)
+
+    def test_single_cuts_stated_after_the_rows_place_them_again_alike(self) -> None:
+        # The expansion's statement of g's single cuts, which the front end
+        # didn't state before the rows were placed: the rows placed again
+        # where they stand, their heads on g drawing one cut, the first
+        # request alike, byte for byte. diagram.py's `draw` gives the
+        # lowering the pins and objects of the rows as first placed, which
+        # it refuses where the rows placed again moved them, alike.
+        argv = self.line("transistor")
+
+        def stated(expanded: Any) -> None:
+            added = expanded.statements.add()
+            added.single_cuts.nets.append("g")
+            added.single_cuts.why = "a test's"
+
+        self.expansion(stated)
+        expected = self.assertLoweredAlike(argv)
+        self.assertEqual(len(expected.requests), 1)
+        self.assertIn(b"before a lowering placed the rows again", expected.stderr)
+
     def test_a_result_left_unwritten_or_a_room_unasked_is_apart(self) -> None:
         # A successful outcome that lacks its result differs; and a refusal
         # as not drawn yet is alike only where the Python asked for the
         # room after the same requests.
-        written = Outcome(0, b"", b"", lowered=b"drawn")
+        written = Outcome(0, b"", b"", placed=placed_pb2.Placed())
         self.assertNotEqual(
-            draw_compare.differences(written, replace(written, lowered=None)), []
+            draw_compare.differences(written, replace(written, placed=None)), []
         )
         room = lowering_pb2.LoweringRequest(room=lowering_pb2.RoomRequest())
         first = lowering_pb2.LoweringRequest(first=lowering_pb2.Request())

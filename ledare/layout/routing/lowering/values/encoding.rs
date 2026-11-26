@@ -466,8 +466,10 @@ pub fn drawn_message(drawn: &Drawn) -> lowering::Drawn {
 /// A drawing's choices' values as their message (`_choices_message`): each
 /// room's vias in its order, each via's cuts sorted, each order as `order`
 /// states it, each side's relation as an order's statement numbers it, and
-/// each gap's statement as the rows' message holds one.
-fn choices_message(choices: &Choices) -> lowering::Choices {
+/// each gap's statement as the rows' message holds one. The drawing program
+/// writes a result's choices so, as the Python's `Layout` holds their
+/// values (draw/lowering.rs).
+pub fn choices_message(choices: &Choices) -> lowering::Choices {
     use lowering::room_taken::Mode as M;
     lowering::Choices {
         rooms: choices

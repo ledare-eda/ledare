@@ -16,12 +16,17 @@
 //!
 //! The room of a conflict, which its words may ask for, is a request of
 //! its own, 6e-2's, which the program doesn't make yet: such a conflict is
-//! refused as not drawn yet. So are statements that change the nets whose
-//! rows' heads keep single cuts once the rows are placed, which place the
-//! rows again where they stand, as `apply` places them (6c-2).
+//! refused as not drawn yet. Statements that change the nets whose rows'
+//! heads keep single cuts, once the rows are placed, place them again where
+//! they stand (`Layout._replaced`), as `apply` places rows again
+//! (`applied::placed_again`); the lowering is given the pins and objects of
+//! the rows as first placed, as diagram.py's `draw` gives them.
 
 #[path = "lowering_request.rs"]
 pub mod request;
+
+#[path = "applied.rs"]
+pub mod applied;
 
 use std::collections::HashMap;
 use std::ffi::OsStr;
@@ -64,6 +69,9 @@ const REFUSES: &str = "lower: - is malformed: ";
 pub struct Lowered {
     pub result: Vec<u8>,
     pub moved: Option<Placed>,
+    /// Its choices' values written again, as `_choices_message` writes
+    /// those that the Python read, each via's cuts sorted.
+    pub choices: lowering_rust_proto::ledare::lowering::Choices,
 }
 
 /// Where the step's failure is said: the block, the diagram's or script's
@@ -108,11 +116,15 @@ pub fn lowered(
     let graph = expanded.graph.as_option().cloned().unwrap_or_default();
     messages::graph_messages::check_graph(&graph).map_err(Failure::Refused)?;
     let graph = request::known(graph);
+    // The rows as the placement placed them, whose pins and objects
+    // diagram.py's `draw` gives the lowering, as they were before its
+    // statements of single cuts place them again.
+    let given = placed(drawing)?;
     abut(drawing, expanded)?;
     pins_at(drawing, inputs, module, expanded, said)?;
     state(drawing, inputs, module, expanded)?;
     let placed = placed(drawing)?;
-    let snapshot = snapshot(drawing, inputs, module, &placed);
+    let snapshot = snapshot(drawing, inputs, module, &placed, &given)?;
     withins(&graph)?;
     let first = request::first(&snapshot, &graph);
     let (bytes, outcome) = run(LoweringRequest {
@@ -120,9 +132,10 @@ pub fn lowered(
         ..Default::default()
     })?;
     match read(&outcome)? {
-        Read::Drawn => Ok(Lowered {
+        Read::Drawn(choices) => Ok(Lowered {
             result: bytes,
             moved: None,
+            choices: *choices,
         }),
         Read::Decision(decision) => {
             let moved = again(
@@ -133,7 +146,7 @@ pub fn lowered(
                 &decision.gaps,
                 &decision.apart,
             )?;
-            let (shapes, extent, cells) = moved_drawing(drawing, &moved);
+            let (shapes, extent, cells) = moved_drawing(drawing, &module.name, &moved)?;
             let drawing_request = DrawingRequest {
                 first: MessageField::some(first),
                 // Written again of its values, as `_decision_message` writes
@@ -151,9 +164,10 @@ pub fn lowered(
                 ..Default::default()
             })?;
             match read(&outcome)? {
-                Read::Drawn => Ok(Lowered {
+                Read::Drawn(choices) => Ok(Lowered {
                     result: bytes,
                     moved: Some(moved),
+                    choices: *choices,
                 }),
                 Read::Failure(found) => Err(failed(&found, expanded, said)),
                 other => Err(program_error(format!(
@@ -209,7 +223,7 @@ fn withins(graph: &graph_rust_proto::ledare::routing::Graph) -> Result<(), Failu
 /// What a result held, read as `_lowered` reads it: a drawing, a decision,
 /// a room, none, or a failure.
 enum Read {
-    Drawn,
+    Drawn(Box<lowering_rust_proto::ledare::lowering::Choices>),
     Decision(Box<Decided>),
     Room,
     NoRoom,
@@ -220,7 +234,7 @@ impl Read {
     /// What it is, as `_kind` names it.
     fn kind(&self) -> &'static str {
         match self {
-            Read::Drawn => "a Drawn",
+            Read::Drawn(_) => "a Drawn",
             Read::Decision(_) => "a Decision",
             Read::Room => "a Room",
             Read::NoRoom | Read::Failure(_) => "no room",
@@ -249,8 +263,10 @@ fn read(outcome: &Outcome) -> Result<Read, Failure> {
     };
     let found = match &outcome.result {
         Some(result::Result::Drawn(drawn)) => {
-            messages::drawn_of_message(drawn).map_err(refused)?;
-            Read::Drawn
+            let drawn = messages::drawn_of_message(drawn).map_err(refused)?;
+            Read::Drawn(Box::new(messages::encoding::choices_message(
+                &drawn.choices,
+            )))
         }
         Some(result::Result::Decision(decision)) => {
             let decision = messages::decision_of_message(decision).map_err(refused)?;
@@ -517,19 +533,17 @@ fn state(
             )));
         }
     };
-    if statements::single_nets(&now) != single {
-        return Err(Failure::NotYet(format!(
-            "{}: statements that change the nets whose rows' heads keep single cuts, once \
-             the rows are placed (6c-2)",
-            module.name
-        )));
-    }
+    let changed = statements::single_nets(&now) != single;
     for statement in now.into_iter().skip(count) {
         let key = draw_rows::key_of(&statement);
         drawing.statements.push(Record {
             object: Object::Stated(statement),
             key,
         });
+    }
+    if changed {
+        // The rows' heads on the stated nets keep one cut.
+        replaced(drawing, inputs, module)?;
     }
     Ok(())
 }
@@ -632,14 +646,21 @@ fn rect_message(rect: &Rect) -> RectMessage {
     }
 }
 
-/// `shape` moved by `transform`.
-fn moved_shape(shape: &Shape, transform: &Transform) -> Shape {
+/// `shape` moved by `transform`, None past 64 bits.
+fn moved_shape(shape: &Shape, transform: &Transform) -> Option<Shape> {
     let rect = cell_tree::rect(shape.rect.as_option());
-    let moved = transform.rect(&rect);
-    Shape {
+    let moved = transform.checked_rect(&rect)?;
+    Some(Shape {
         rect: MessageField::some(rect_message(&moved)),
         ..shape.clone()
-    }
+    })
+}
+
+/// A cell placed past the 64 bits of a coordinate, as the Python's
+/// `Shape.transformed` and `Cell.bbox` raised it (`cell_tree::Overflow`),
+/// a traceback naming `name`.
+fn overflow(name: &str) -> Failure {
+    Failure::Unread(format!("{name}: OverflowError: {}", cell_tree::Overflow))
 }
 
 /// The cells that the rows of cells placed, as placed, by their
@@ -660,13 +681,15 @@ fn row_cells(drawing: &Drawing) -> Vec<&draw_rows::row_cells::RowCell> {
 /// names them (`Layout._drawn_shapes`): `own`, the cell's, then each cell
 /// that a row of cells placed, where `at` puts it, its row's name with each
 /// of its shapes (`Snapshot.cell_shapes`); and their extent, of `own`, the
-/// boxes `more` and the placed cells' boxes, None where there is none.
+/// boxes `more` and the placed cells' boxes, None where there is none;
+/// refused where a cell stands past 64 bits, as the Python raised it.
 fn drawn(
     drawing: &Drawing,
+    name: &str,
     own: &[Shape],
     more: Vec<Rect>,
     at: &dyn Fn(&str) -> Option<Transform>,
-) -> (Vec<Shape>, Option<RectMessage>, Vec<(Shape, String)>) {
+) -> Result<Drawn_, Failure> {
     let mut shapes = own.to_vec();
     let mut cells = Vec::new();
     let mut boxes: Vec<Rect> = own
@@ -679,15 +702,23 @@ fn drawn(
             continue;
         };
         for shape in &cell.shapes {
-            let moved = moved_shape(shape, &transform);
+            let moved = moved_shape(shape, &transform).ok_or_else(|| overflow(name))?;
             cells.push((moved.clone(), cell.row.clone()));
             shapes.push(moved);
         }
-        boxes.push(transform.rect(&cell.bbox));
+        boxes.push(
+            transform
+                .checked_rect(&cell.bbox)
+                .ok_or_else(|| overflow(name))?,
+        );
     }
     let extent = Rect::bounding(boxes).map(|r| rect_message(&r));
-    (shapes, extent, cells)
+    Ok((shapes, extent, cells))
 }
+
+/// Every shape drawn, their extent, and the placed cells' shapes with their
+/// rows (`drawn`).
+type Drawn_ = (Vec<Shape>, Option<RectMessage>, Vec<(Shape, String)>);
 
 /// The drawing as a snapshot holds it for the first request.
 fn snapshot<'a>(
@@ -695,7 +726,8 @@ fn snapshot<'a>(
     inputs: &'a Inputs,
     module: &'a Module,
     placed: &'a Placed,
-) -> Snapshot<'a> {
+    given: &'a Placed,
+) -> Result<Snapshot<'a>, Failure> {
     let placements: HashMap<&str, Transform> = drawing
         .cell
         .placements
@@ -712,7 +744,7 @@ fn snapshot<'a>(
         .map(|p| cell_tree::rect(p.rect.as_option()))
         .chain(drawing.own.reserved_pads.iter().cloned())
         .collect();
-    let (shapes, extent, cells) = drawn(drawing, &drawing.cell.shapes, more, &at);
+    let (shapes, extent, cells) = drawn(drawing, &module.name, &drawing.cell.shapes, more, &at)?;
     let mut abutting: Vec<i32> = drawing
         .own
         .abutting
@@ -720,7 +752,7 @@ fn snapshot<'a>(
         .map(|e| edge_number(*e))
         .collect();
     abutting.sort_unstable();
-    Snapshot {
+    Ok(Snapshot {
         rules: inputs.tech.pdk(),
         name: &inputs.package.top,
         module,
@@ -750,8 +782,9 @@ fn snapshot<'a>(
             .map(|(port, at)| (port.clone(), *at))
             .collect(),
         placed: Some(placed),
+        given: Some(given),
         cells,
-    }
+    })
 }
 
 /// `edge`'s number as the schematic's port writes it.
@@ -801,6 +834,38 @@ fn again(
     if !apart.is_empty() && rows.frames.is_empty() {
         return Err(refused(format!("{name}: no frames to place again apart")));
     }
+    let moved = place_again(drawing, inputs, module, placed, gaps, apart)?;
+    let start = rows_state.native_at[0];
+    let count = rows_state.native_at[1] - start;
+    let shapes = moved.rows.as_option().map_or(0, |r| r.shapes.len());
+    if shapes != count && moved.rings.is_empty() {
+        return Err(refused(format!(
+            "{name}: the rows placed again draw other shapes"
+        )));
+    }
+    Ok(moved)
+}
+
+/// The rows placed again at `gaps`, each frame's in turn, and where frames
+/// stand side by side `apart`, as `_Again.place` places them, with the
+/// statements as they stand: the same declarations, their stated gaps
+/// those of the rows as placed, with the meets, the fill groups, where
+/// statements state the gaps and what the rows of cells place; refused
+/// where the gaps are of another count than the rows', and where the rows
+/// can't be placed so, in the rows' words after the module's name.
+fn place_again(
+    drawing: &Drawing,
+    inputs: &Inputs,
+    module: &Module,
+    placed: &Placed,
+    gaps: &[i64],
+    apart: &[i64],
+) -> Result<Placed, Failure> {
+    let name = &module.name;
+    let refused = |words: String| Failure::Refused(words);
+    let rows_state = &drawing.rows;
+    let none = placed_rust_proto::ledare::rows::Rows::default();
+    let rows = placed.rows.as_option().unwrap_or(&none);
     let original = declarations(drawing);
     let by_name = declared_rows(&original);
     let declared = |row: &str| by_name.get(row).map(|r| (*r).clone()).unwrap_or_default();
@@ -914,15 +979,43 @@ fn again(
             ));
         }
     };
-    let start = rows_state.native_at[0];
-    let count = rows_state.native_at[1] - start;
-    let shapes = moved.rows.as_option().map_or(0, |r| r.shapes.len());
-    if shapes != count && moved.rings.is_empty() {
-        return Err(refused(format!(
-            "{name}: the rows placed again draw other shapes"
+    Ok(moved)
+}
+
+/// The rows placed again where they stand, at the gaps between them as
+/// placed, their heads drawn again for the nets that keep single cuts as
+/// the statements now stand, in place of those placed before
+/// (`Layout._replaced`): refused once anything but the rows is drawn, in
+/// its words, and as the placement again refuses.
+fn replaced(drawing: &mut Drawing, inputs: &Inputs, module: &Module) -> Result<(), Failure> {
+    let name = &module.name;
+    let rows_state = &drawing.rows;
+    let counts = vec![
+        drawing.cell.shapes.len(),
+        drawing.cell.pins.len(),
+        drawing.cell.placements.len(),
+    ];
+    if counts != rows_state.after_rows || rows_state.before_rows.iter().any(|&n| n != 0) {
+        return Err(Failure::Refused(format!(
+            "{name}: state single_cuts before drawing anything but the rows, whose heads it \
+             draws again"
         )));
     }
-    Ok(moved)
+    let placed = placed(drawing)?;
+    let none = placed_rust_proto::ledare::rows::Rows::default();
+    let rows = placed.rows.as_option().unwrap_or(&none);
+    let envelope = |at: usize| cell_tree::rect(rows.rows[at].envelope.as_option());
+    // Each two neighbours of one frame, top to bottom (`NativeRows.adjacent`).
+    let gaps: Vec<i64> = (1..rows.rows.len())
+        .filter(|&at| rows.rows[at - 1].frame == rows.rows[at].frame)
+        .map(|at| envelope(at - 1).y0 - envelope(at).y1)
+        .collect();
+    let frame = |at: usize| cell_tree::rect(rows.frames[at].envelope.as_option());
+    let apart: Vec<i64> = (1..rows.frames.len())
+        .map(|at| frame(at).x0 - frame(at - 1).x1)
+        .collect();
+    let moved = place_again(drawing, inputs, module, &placed, &gaps, &apart)?;
+    applied::placed_again(drawing, &inputs.tech, module, moved)
 }
 
 /// Each message of `held`, decoded.
@@ -939,10 +1032,7 @@ fn decoded<M: Message + Default>(held: &[draw_state::Held<Object, M>]) -> Result
 /// `moved` (`Snapshot._moved`): the rows' own shapes, each Ledare's, then
 /// the cells that their rows of cells placed, where the rows placed again
 /// put them; their extent; and those cells' shapes with their rows.
-fn moved_drawing(
-    drawing: &Drawing,
-    moved: &Placed,
-) -> (Vec<Shape>, Option<RectMessage>, Vec<(Shape, String)>) {
+fn moved_drawing(drawing: &Drawing, name: &str, moved: &Placed) -> Result<Drawn_, Failure> {
     let own: Vec<Shape> = moved
         .rows
         .as_option()
@@ -965,7 +1055,7 @@ fn moved_drawing(
         .collect();
     let at = |name: &str| placements.get(name).copied();
     // A drawing whose rows can be placed again holds nothing but them.
-    drawn(drawing, &own, Vec::new(), &at)
+    drawn(drawing, name, &own, Vec::new(), &at)
 }
 
 /// The lowering's program, found in the runfiles as Python finds it

@@ -13,17 +13,20 @@
 //! (`draw_rows`), the cells that its rows of cells place among them; and
 //! it lowers the expansion's graph on them as diagram.py's `draw` lowers
 //! it, each request handed to the lowering's program, found in its
-//! runfiles, as Python's lowered.py hands it (`draw_lowering`). It draws
-//! nothing of what the lowering drew yet.
+//! runfiles, as Python's lowered.py hands it (`draw_lowering`); then it
+//! applies what the lowering drew to step 5's state, as `Layout.apply`
+//! applies it, and does what the expansion says of the drawn cell and of
+//! its rows of cells (`draw_lowering::applied`). It finishes nothing yet.
 //!
 //! Three flags of its own write what it holds, which draw_test.py and
 //! draw_comparison.py hold to the Python's on the same command line:
 //! `--read=<path>` what it read (read.proto), after which it stops, as the
 //! reading's comparison stops the Python where it would place the rows;
 //! `--placed=<path>` the drawing's state once its rows are placed
-//! (placed.proto); and `--lowered=<path>` the last result that the
-//! lowering's program gave it, as its bytes, where the comparison stops
-//! the Python as it would apply what the lowering drew. A conflict whose
+//! (placed.proto); and `--lowered=<path>` the drawing's state once what its
+//! lowering drew is applied and the expansion's sayings done (placed.proto
+//! too), where the comparison stops the Python as it would finish the
+//! cell. A conflict whose
 //! words ask for its room, a request of its own, it refuses as not drawn
 //! yet, exit status 3 (`draw: not yet: ...`), until step 6e-2.
 //!
@@ -41,7 +44,7 @@
 use buffa::{Message, MessageField};
 use draw_arguments::Arguments;
 use draw_inputs::{Failure, Inputs, Source, diagram_of};
-use draw_placed_rust_proto::ledare::draw::{Count, Placed, RowCell, Sources};
+use draw_placed_rust_proto::ledare::draw::{Count, FillExclusion, Placed, RowCell, Sources};
 use draw_rows::row_cells::RowCell as RowCell_;
 use draw_rows::{Drawing, Object};
 use draw_state::Held;
@@ -110,8 +113,34 @@ fn main() -> ExitCode {
         Ok(lowered) => lowered,
         Err(failure) => return failed(&arguments, failure),
     };
+    let applied = draw_lowering::applied::applied(
+        &mut drawing,
+        &inputs,
+        &lowered.result,
+        lowered.moved,
+        &lowered.choices,
+    );
+    if let Err(failure) = applied {
+        // The state that the steps before the failing one wrote, as the
+        // Python's copy of the layout holds it when its `apply` fails.
+        if let Some(path) = arguments.get("--lowered")
+            && let Ok(placed) = placed_of(drawing)
+        {
+            written(path, &placed.encode_to_vec());
+        }
+        return failed(&arguments, failure);
+    }
+    if let Err(failure) = draw_lowering::applied::said(&mut drawing, &inputs, &expanded, &said) {
+        return failed(&arguments, failure);
+    }
     if let Some(path) = arguments.get("--lowered") {
-        return written(path, &lowered.result);
+        return match placed_of(drawing) {
+            Ok(placed) => written(path, &placed.encode_to_vec()),
+            Err(error) => {
+                eprintln!("draw: the drawing's state: {error}");
+                ExitCode::from(1)
+            }
+        };
     }
     ExitCode::SUCCESS
 }
@@ -241,10 +270,39 @@ fn decoded<M: Message>(held: &[Held<Object, M>]) -> Result<Vec<M>, buffa::Decode
 fn placed_of(drawing: Drawing) -> Result<Placed, buffa::DecodeError> {
     let Drawing {
         statements,
+        orders,
         own,
         rows,
         cell,
+        choices,
+        fill_exclusions,
     } = drawing;
+    fn lowered(objects: &[Object]) -> Vec<&[u8]> {
+        objects
+            .iter()
+            .filter_map(|o| match o {
+                Object::Lowered(bytes) => Some(bytes.as_slice()),
+                _ => None,
+            })
+            .collect()
+    }
+    fn decode<M: Message + Default>(bytes: &[u8]) -> Result<M, buffa::DecodeError> {
+        M::decode_from_slice(bytes)
+    }
+    let mut orders_found: Vec<statements_rust_proto::ledare::Statement> = orders
+        .records()
+        .iter()
+        .filter_map(|record| match &record.object {
+            Object::Stated(stated) => Some(statements::to_message(stated)),
+            _ => None,
+        })
+        .collect();
+    // As a set holds them, in no order of its own: by their bytes.
+    orders_found.sort_by_key(Message::encode_to_vec);
+    let mut abutting: Vec<String> = own.abutting.iter().map(|e| e.name().to_string()).collect();
+    abutting.sort();
+    let mut vias_found: Vec<String> = own.vias_found.iter().cloned().collect();
+    vias_found.sort();
     let count = |n: usize| n as i64;
     let (frames, between) = &rows.gap_sources;
     Ok(Placed {
@@ -326,6 +384,67 @@ fn placed_of(drawing: Drawing) -> Result<Placed, buffa::DecodeError> {
             })
             .collect(),
         cell: MessageField::some(cell),
+        abutting,
+        positions: own
+            .positions
+            .entries()
+            .iter()
+            .map(|(name, count)| Count {
+                name: name.clone(),
+                count: *count,
+                ..Default::default()
+            })
+            .collect(),
+        lowerings: own.lowerings as i64,
+        cuts_kept: own
+            .cuts_kept
+            .entries()
+            .iter()
+            .map(
+                |(choice, why)| lowering_rust_proto::ledare::lowering::CutKept {
+                    choice: choice.clone(),
+                    why: why.clone(),
+                    ..Default::default()
+                },
+            )
+            .collect(),
+        vias_found,
+        named_cuts: lowered(&own.named_cuts)
+            .into_iter()
+            .map(decode)
+            .collect::<Result<_, _>>()?,
+        to_edges: lowered(&own.to_edges)
+            .into_iter()
+            .map(decode)
+            .collect::<Result<_, _>>()?,
+        meeting: lowered(&own.meeting)
+            .into_iter()
+            .map(decode)
+            .collect::<Result<_, _>>()?,
+        reserved_pads: own
+            .reserved_pads
+            .iter()
+            .map(|r| cell_rust_proto::ledare::Rect {
+                x0: r.x0,
+                y0: r.y0,
+                x1: r.x1,
+                y1: r.y1,
+                ..Default::default()
+            })
+            .collect(),
+        orders_found,
+        choices: choices
+            .iter()
+            .map(|bytes| decode(bytes))
+            .collect::<Result<_, _>>()?,
+        fill_exclusions: fill_exclusions
+            .into_iter()
+            .map(|(members, why)| FillExclusion {
+                members,
+                why,
+                ..Default::default()
+            })
+            .collect(),
         ..Default::default()
     })
 }
