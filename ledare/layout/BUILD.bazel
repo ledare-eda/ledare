@@ -1340,13 +1340,15 @@ rust_test(
 # The crate `cell_gds`: a layout's cells, their `Library` message, as the
 # GDS file that gds.py writes through `_core`, as gdstk wrote it but for the
 # relaxed strips' unions, the crate `outlines`', and with the cells drawn
-# elsewhere spliced in as gdstk wrote them for gds.py. Beside gds/, which
-# knows nothing of Ledare's cells (proposals/layout_in_rust.md, step 2, "a
-# cell as GDS").
+# elsewhere read on gds/ and written as gdstk held them (cell_gds_externals.rs).
+# Beside gds/, which knows nothing of Ledare's cells
+# (proposals/layout_in_rust.md, step 2, "a cell as GDS").
 rust_library(
     name = "cell_gds_rust",
     srcs = [
         "cell_gds.rs",
+        "cell_gds_externals.rs",
+        "cell_gds_externals_tests.rs",
         "cell_gds_tests.rs",
     ],
     crate_name = "cell_gds",
@@ -1361,7 +1363,9 @@ rust_library(
 
 # The units, coordinates, order and refusals as gds.py's, the unions where
 # their first shapes stood and cut past 199 vertices, a hierarchy of any
-# depth; gds_test.py holds whole files to gdstk's, the unions by region.
+# depth, the cells drawn elsewhere scaled, rounded and refused as gdstk's
+# held them; gds_test.py holds whole files to gdstk's, the unions by region
+# and the cells drawn elsewhere by what they hold.
 rust_test(
     name = "cell_gds_rust_test",
     size = "small",

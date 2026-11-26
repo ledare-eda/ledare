@@ -7,18 +7,17 @@
 //! strip), its placements and its pins, whether it is a subcell's, and of
 //! the PDK each layer's GDS layers ([`Rules`]).
 //!
-//! The cells drawn elsewhere (`external_gds`) are the caller's, as bytes of
-//! a GDS that gdstk wrote: gdstk read them and wrote them again as it
-//! holds them. They are spliced in as gdstk wrote them, each record's bytes
-//! as they were, which reading and writing them again needn't keep (a
-//! property's NULs).
+//! The cells drawn elsewhere (`external_gds`) are read from their GDS by
+//! the crate `gds` and written as gdstk held them, with the cells that
+//! they place, what they hold as gdstk's but not its bytes (the module
+//! `externals`).
 //!
 //! The file, as gdstk wrote it:
 //! - the library's header: GDS version 600, written at
 //!   ledare/layout/gds.py's fixed time, 2000-01-01, named "library", in
 //!   units of 1 nm, as 0.001 µm and 1e-9 m;
 //! - the cells drawn elsewhere, with the cells that they place, first, as
-//!   the caller's bytes give them;
+//!   the module `externals` gives them;
 //! - then each of Ledare's cells after the cells that it places, from the
 //!   top, depth first, in the order placed, each once;
 //! - in a cell, its polygons, then its labels, then its references, each
@@ -48,6 +47,9 @@ use gds::{
 };
 use python_format::true_divide;
 use std::collections::{HashMap, HashSet};
+
+#[path = "cell_gds_externals.rs"]
+mod externals;
 
 /// gdstk's user unit, 1 µm, and its database unit, 1 nm, in metres, as
 /// ledare/layout/gds.py's `UNIT` and `PRECISION`.
@@ -99,10 +101,11 @@ pub trait Rules {
     fn snap_down(&self, value: i64) -> Result<i64, Self::Error>;
 }
 
-/// Why the cells have no file: the caller's error, of its rules or of its
-/// gdstk; or a refusal in ledare/layout/gds.py's words, which it raised a
-/// ValueError of, or of cells or bytes that it was never given, which its
-/// own code makes none of.
+/// Why the cells have no file: the caller's error, of its rules; or a
+/// refusal in ledare/layout/gds.py's words, which it raised a ValueError
+/// of, or of cells or bytes that it was never given, which its own code
+/// makes none of, or of a cell drawn elsewhere that gdstk wrote though no
+/// file should hold it (the module `externals`).
 #[derive(Debug)]
 pub enum Refusal<E> {
     Raised(E),
@@ -138,27 +141,25 @@ pub fn read(library: &[u8]) -> Result<Library, buffa::DecodeError> {
 }
 
 /// The GDS file of `library`'s cells, as ledare/layout/gds.py wrote it.
-/// `externals` gives the bytes of a GDS that gdstk wrote of the cells
-/// drawn elsewhere, with the cells that they place, in the order to write
-/// them; it is asked once, where the library has such a cell, after the
-/// library's subcells are refused and before any of Ledare's cells is
-/// read. A union of more than `most` vertices is cut into pieces of at most
-/// `most` (`outlines::fractured`), as a GDS of the classic format holds;
-/// `most` 0 for none cut.
+/// The cells drawn elsewhere, with the cells that they place, are read
+/// after the library's subcells are refused and before any of Ledare's
+/// cells is. A union of more than `most` vertices is cut into pieces of at
+/// most `most` (`outlines::fractured`), as a GDS of the classic format
+/// holds, and a cell drawn elsewhere with a polygon of more is refused;
+/// `most` 0 for none cut nor refused.
 ///
 /// # Errors
 ///
 /// As ledare/layout/gds.py raised them, in its order: a subcell's cell,
-/// which no GDS holds; the callers' own errors; a layer that the PDK
-/// doesn't have, a pin on a layer without pin layers, in the order that
-/// its `make` read the cells, depth first from the top. And of what its
-/// callers never give: a placement of a cell that the library doesn't
-/// hold, or of a turn that isn't a quarter's, a cell of no body, bytes of
-/// no GDS.
+/// which no GDS holds; a cell drawn elsewhere, as the module `externals`
+/// refuses it; a layer that the PDK doesn't have, a pin on a layer without
+/// pin layers, in the order that its `make` read the cells, depth first
+/// from the top. And of what its callers never give: a placement of a cell
+/// that the library doesn't hold, or of a turn that isn't a quarter's, a
+/// cell of no body.
 pub fn write<R: Rules>(
     library: &Library,
     rules: &R,
-    externals: impl FnOnce() -> Result<Vec<u8>, R::Error>,
     most: usize,
 ) -> Result<Vec<u8>, Refusal<R::Error>> {
     let cells: HashMap<&str, &Cell> = library.cells.iter().map(|c| (c.name.as_str(), c)).collect();
@@ -180,19 +181,8 @@ pub fn write<R: Rules>(
             subcells.join(", ")
         )));
     }
-    let mut structures: Vec<Structure> = Vec::new();
-    // The bytes of the cells drawn elsewhere, and their structures' span.
-    let mut elsewhere: Option<(Vec<u8>, std::ops::Range<usize>)> = None;
-    if library
-        .cells
-        .iter()
-        .any(|c| matches!(c.body, Some(cell::Body::ExternalGds(_))))
-    {
-        let bytes = externals().map_err(Refusal::Raised)?;
-        let span = gds::structures_span(&bytes)
-            .map_err(|error| Refusal::Value(format!("the cells drawn elsewhere' GDS: {error}")))?;
-        elsewhere = Some((bytes, span));
-    }
+    // The cells drawn elsewhere first, before Ledare's.
+    let mut structures: Vec<Structure> = externals::structures(library, most)?;
     let mut writer = Writer {
         cells: &cells,
         rules,
@@ -250,21 +240,8 @@ pub fn write<R: Rules>(
         units: units(),
         structures,
     };
-    let written = file
-        .write()
-        .map_err(|error| Refusal::Value(error.to_string()))?;
-    let Some((bytes, span)) = elsewhere else {
-        return Ok(written);
-    };
-    // The cells drawn elsewhere first, before Ledare's.
-    let at = gds::structures_span(&written)
-        .map_err(|error| Refusal::Value(error.to_string()))?
-        .start;
-    let mut spliced = Vec::with_capacity(written.len() + span.len());
-    spliced.extend_from_slice(&written[..at]);
-    spliced.extend_from_slice(&bytes[span]);
-    spliced.extend_from_slice(&written[at..]);
-    Ok(spliced)
+    file.write()
+        .map_err(|error| Refusal::Value(error.to_string()))
 }
 
 /// The library's units, as gdstk writes them: the database unit in user

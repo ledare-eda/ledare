@@ -146,12 +146,11 @@ a list's changes as the walk goes). Then a cell as GDS (step 2): the crate
 file of a cell's `Library` message (`Cell.library`), which gds.py gives it
 through `_core`, as gdstk wrote it, to the byte, but the union of a net's shapes
 on a layer where G13 added a relaxed strip, which the crate `outlines` makes ("A
-union of rectangles is written as a polygon of each region, ..."); gds.py keeps
-what gdstk alone does, and gives it to the crate as GDS that gdstk wrote: the
-cells drawn elsewhere, read and written again as gdstk holds them (no block has
-one). Then the cells' message read with no Python (step 2's children's cells):
-the crate `cell_tree` of `model/` makes a library's bytes into its cells as
-`from_library` makes them, in its order and words, its records' refusals
+union of rectangles is written as a polygon of each region, ..."), and the cells
+drawn elsewhere, read on `gds/` ("Cells drawn elsewhere are read and written on
+gds/, ..."). Then the cells' message read with no Python (step 2's children's
+cells): the crate `cell_tree` of `model/` makes a library's bytes into its cells
+as `from_library` makes them, in its order and words, its records' refusals
 `Cell._read_records`', and gives `Cell.walk`'s and `Cell.flat`'s items of them,
 on `cell_flat`'s walk, and names.py's `flat_name`; what reads a drawn cell
 without drawing it reads it so, sign-off's checks and step 6's program, which
@@ -1996,14 +1995,15 @@ in `cell.proto` is either geometry or `ExternalGds`: a GDS file's contents, the
 cell in it, named after the module so that LVS pairs it with its subcircuit, and
 its pins, which are all a parent needs to connect to it. It is for blocks drawn
 by hand or by another tool, as `ExternalSpice` is for extracted netlists, in the
-strict grammar that the netlister reads (netlists_and_simulation.md). `gds.py`
-writes such a cell as it is, with its subcells, and refuses names that clash
-with other cells; `finish` checks a parent's connections to its pins. Block code
-can't read files, so a block can't provide its GDS yet (see "More for blocks of
-blocks" under Deferred, below). *Rejected:* reading a GDS into geometry (its
-shapes have no nets, which every shape of Ledare's cells has); leaving it out of
-the format until a block needs one (it is small and tested, and the format's
-readers already handle both kinds).
+strict grammar that the netlister reads (netlists_and_simulation.md). The GDS
+writer writes such a cell as it holds, with its subcells, and refuses names that
+clash with other cells ("Cells drawn elsewhere are read and written on gds/,
+..."); `finish` checks a parent's connections to its pins. Block code can't read
+files, so a block can't provide its GDS yet (see "More for blocks of blocks"
+under Deferred, below). *Rejected:* reading a GDS into geometry (its shapes have
+no nets, which every shape of Ledare's cells has); leaving it out of the format
+until a block needs one (it is small and tested, and the format's readers
+already handle both kinds).
 
 **Pins are the ports of a block's cell, on its edges' reach.** A pin is a
 rectangle of a port's net on a conductor; the cell's pins are what a block
@@ -2370,6 +2370,83 @@ for a start vertex that no tool reads); writing a polygon of any size whole (a
 boundary past the classic format's 200 points, which a foundry's tool may refuse
 at tape-out); cutting a region into rectangles alone (many polygons where one
 conductor was the point).
+
+**Cells drawn elsewhere are read and written on gds/, holding what gdstk held of
+them where it read the format as the format means, the format where it misread
+it, and what no file should hold is refused.** Blocks will supply GDS of their
+own (proposals/layout_in_rust.md, Decided 10), so `cell_gds` reads each one's
+GDS with the crate `gds` and writes its structure, with the cells that it
+places, before Ledare's cells, after gds.py's checks in its words: a GDS named
+otherwise than its cell, a file without the cell, a cell that it places named
+like another. What each holds is what gdstk 0.9.62 held, reading the file at 1
+µm and writing it at 1 nm, as its source computes it (cell_gds_externals.rs):
+
+- a coordinate, a width or an extension of
+  `raw * (metres / 1e-6) * (1e-6 / 1e-9)` nm rounded half away from zero, which
+  at 1 nm is the raw number;
+- a box a polygon on its box type, a node nothing; a label without its font, its
+  path type or its width; a transform without its absolute bits, its angle
+  turned into radians and back;
+- a path's type 0, 1 or 2 as it is and any other 4, with its extensions; its
+  points but each a step shorter than a database unit from the last kept, in
+  gdstk's floats, which its writer dropped;
+- an array one where its vectors lie along the placed cell's axes as gdstk
+  judged them, each normalized and its dot with an axis within 1e-12 of ±1, one
+  of no length along both, its points rounded each; otherwise each of its
+  placements a reference, its position rounded;
+- an element's properties one for each attribute, its last value, in the reverse
+  of the file's order; no ELFLAGS, PLEX nor STRCLASS.
+
+gds_test.py holds seeded files of every kind of element, at six units and at
+units of 56 bits of fraction at random, to gdstk's by what each cell holds: on
+each layer, the region of its polygons of each list of properties; its paths,
+labels and placements, with their properties. Where gdstk misread the format,
+the format is followed, each a test of gds_test.py's:
+
+- a path without WIDTH is of width 0, where gdstk gave it the width of the path
+  before it, as an absolute width;
+- an array's vectors are its file's points',
+  `((x2 - x)/columns, (y2 - y)/columns)` and `((x3 - x)/rows, (y3 - y)/rows)`,
+  where gdstk, the array unturned and unreflected, took a column end of y2 = 0
+  and a row end of x3 = 0 as along the axes whatever the origin,
+  `((x2 - x)/columns, 0)` and `(0, (y3 - y)/rows)`: of 2 by 2 from (10, 20) to
+  (100, 0) and (0, 100), the last placement at (50, 50), where gdstk put it at
+  (55, 60);
+- of a file's cells that collide with others, the first met is named, walking
+  the cell's references depth first in the file's order, where gdstk named the
+  first in its hash map's order.
+
+Where gdstk kept what no file should hold, wrote what isn't there, or crashed,
+the file is refused, each in words of its own that gds_test.py holds:
+
+- a string with a NUL inside, a property's value among them, whose bytes gdstk
+  kept, by gds/'s reading, which names the structure and the property; and any
+  other file that gds/ refuses;
+- a reference to a cell that the file lacks, which gdstk wrote, dangling, in
+  gds.py's words, "refers to a missing cell";
+- a cell that places itself, on which gdstk crashed;
+- a coordinate past 32 bits at 1 nm, of which gdstk wrote the low 32, an
+  OverflowError as for Ledare's cells;
+- a polygon of fewer than 3 vertices, which gdstk dropped, and in `write`'s file
+  one of more than 199, which gdstk cut into pieces (see "Cutting a cell drawn
+  elsewhere's polygons" under Deferred);
+- a path's width of -2^31, whose magnitude 32 bits don't hold, which gdstk
+  negated;
+- an array of no column or row, by which gdstk divided; and the placements of
+  arrays written each as a reference past 64 MiB of the file, some 2 million,
+  where gdstk wrote any count;
+- a unit that isn't a length.
+
+*Rejected:* gdstk's bytes (the proposal's gate compares a GDS by content, and
+gdstk's records' order, its arrays written as references and a path's records
+that hold what their absence would are no content); gdstk's misreadings (a file
+read otherwise than the format means, which no other tool reads so); gdstk's
+hash map's order for a collision's name (its hash, probing and resizing kept for
+an error's tie-break, which no block meets); each structure's records copied as
+the file had them (what gdstk dropped kept, and other units unscaled); gdstk
+kept for these cells (a Python callback in every GDS that Rust writes, and the
+reading that blocks' GDS will need left in Python); refusing these cells (a
+recorded feature).
 
 **GDS's records are framed, and its reals converted, by the gdsii crate, from
 crates.io, which only ledare/layout/gds's module `stream` names, so that another
@@ -2982,6 +3059,12 @@ normal form; decisions.md, "Routing is authored on placed terminals, ...").
   block. Simulating a parent with its blocks' extracted netlists is deferred in
   netlists_and_simulation.md, and extracting large hierarchies cell by cell in
   verification.md.
+
+- **Cutting a cell drawn elsewhere's polygons.** `write` refuses a cell drawn
+  elsewhere with a polygon of more than 199 vertices, which gdstk cut into
+  pieces ("Cells drawn elsewhere are read and written on gds/, ..."): none of
+  the tests' has one, and no block supplies GDS yet. When one does, cut such a
+  polygon as `outlines` cuts a union, or as gdstk did.
 
 - **Pinning the layout test cases.** No golden test draws the layouts of the
   layout package's tests: what `rows_check_test`, `layout_test`,

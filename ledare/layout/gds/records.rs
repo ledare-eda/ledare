@@ -391,6 +391,13 @@ const NUL_INSIDE: &str =
 /// A string's characters: its payload without the NULs that pad it, which
 /// must be the only NULs that it has.
 fn text_of(record: Framed<'_>) -> Result<String, Error> {
+    text_where(record, String::new)
+}
+
+/// `text_of`, its refusal of a NUL naming the record's place, which `place`
+/// gives only then, as " of property 3 of a BOUNDARY in structure `top`",
+/// after its type.
+fn text_where(record: Framed<'_>, place: impl FnOnce() -> String) -> Result<String, Error> {
     let payload = record.payload;
     let trimmed = payload
         .iter()
@@ -399,7 +406,7 @@ fn text_of(record: Framed<'_>) -> Result<String, Error> {
     if trimmed.contains(&0) {
         return Err(unreadable(
             record.offset,
-            format!("{} has {NUL_INSIDE}", name(record.record_type)),
+            format!("{}{} has {NUL_INSIDE}", name(record.record_type), place()),
         ));
     }
     String::from_utf8(trimmed.to_vec()).map_err(|_| {
@@ -736,9 +743,16 @@ impl<'a> Reader<'a> {
         let mut properties = Vec::new();
         while let Some(attribute) = self.optional(PROPATTR) {
             let value = self.expect(PROPVALUE, context)?;
+            let attribute = i16_at(attribute.payload, 0);
+            let article = if matches!(record_type, SREF | AREF) {
+                "an"
+            } else {
+                "a"
+            };
+            let place = || format!(" of property {attribute} of {article} {context}");
             properties.push(Property {
-                attribute: i16_at(attribute.payload, 0),
-                value: text_of(value)?,
+                attribute,
+                value: text_where(value, place)?,
             });
         }
         self.expect(ENDEL, context)?;

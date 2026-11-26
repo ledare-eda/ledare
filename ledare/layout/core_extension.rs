@@ -16109,23 +16109,22 @@ mod _core {
     }
 
     // The GDS file of a layout's cells, of the crate `cell_gds`, which
-    // gds.py calls with its `Tech` and with gdstk's own work.
+    // gds.py calls with its `Tech`.
 
     /// The cells' `Library`, its bytes, as the GDS file that gds.py writes
-    /// (`cell_gds::write`): `externals`, gds.py's, gives gdstk's GDS of the
-    /// cells drawn elsewhere; `fractured`, whether a relaxed strips' union
-    /// of more than 199 vertices is cut into pieces, as `write`'s file has
-    /// them, or whole, as `library` gives it. `library` must be exactly
-    /// bytes, then `tech` a `Tech`, then `fractured` exactly a bool, read in
-    /// that order, and what `externals` gives exactly bytes, any other a
-    /// TypeError that names its type; the rules' refusals are the `Tech`'s,
-    /// gds.py's ValueErrors, and a coordinate past 32 bits an OverflowError.
+    /// (`cell_gds::write`): `fractured`, whether a relaxed strips' union of
+    /// more than 199 vertices is cut into pieces, and a cell drawn
+    /// elsewhere with a polygon of more refused, as `write`'s file has
+    /// them, or each whole, as `library` gives it. `library` must be
+    /// exactly bytes, then `tech` a `Tech`, then `fractured` exactly a
+    /// bool, read in that order, any other a TypeError that names its type;
+    /// the rules' refusals are the `Tech`'s, gds.py's ValueErrors, and a
+    /// coordinate past 32 bits an OverflowError.
     #[pyfunction]
     fn gds_file<'py>(
         py: Python<'py>,
         library: &Bound<'py, PyAny>,
         tech: &Bound<'py, PyAny>,
-        externals: &Bound<'py, PyAny>,
         fractured: &Bound<'py, PyAny>,
     ) -> PyResult<Bound<'py, pyo3::types::PyBytes>> {
         let library = cell_gds_reading::bytes(library, "library")?;
@@ -16150,17 +16149,12 @@ mod _core {
             py,
             tech: tech.get(),
         };
-        let written = ::cell_gds::write(
-            &library,
-            &rules,
-            || cell_gds_reading::bytes(&externals.call0()?, "externals' GDS"),
-            most,
-        )
-        .map_err(|refusal| match refusal {
-            ::cell_gds::Refusal::Raised(error) => error,
-            ::cell_gds::Refusal::Value(words) => PyValueError::new_err(words),
-            ::cell_gds::Refusal::Overflow(words) => PyOverflowError::new_err(words),
-        })?;
+        let written =
+            ::cell_gds::write(&library, &rules, most).map_err(|refusal| match refusal {
+                ::cell_gds::Refusal::Raised(error) => error,
+                ::cell_gds::Refusal::Value(words) => PyValueError::new_err(words),
+                ::cell_gds::Refusal::Overflow(words) => PyOverflowError::new_err(words),
+            })?;
         Ok(pyo3::types::PyBytes::new(py, &written))
     }
 
