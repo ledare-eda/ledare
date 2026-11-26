@@ -21,7 +21,6 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-from google.protobuf import text_format
 
 from ledare import listing, units, units_pb2
 from ledare.layout.tech import Tech
@@ -36,7 +35,7 @@ from ledare.pdk import (
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
 from ledare.schematic.schematic import Block
-from ledare.signoff import fixtures
+from ledare.signoff import fixtures, pool_readings
 from ledare.signoff.diode_bias import (
     diode_bias,
     diode_bias_main,
@@ -59,6 +58,7 @@ from ledare.signoff.electromigration.testing import (
     toggling,
 )
 from ledare.signoff.electromigration.testing_pb2 import Use
+from ledare.signoff.readings import Readings
 from ledare.signoff.voltages import voltages, voltages_reading
 from ledare.spec import spec as spec_lib
 from ledare.spec.conditions import Condition
@@ -68,6 +68,23 @@ GF180 = pdk_lib.load("gf180mcuD")
 SKY130 = pdk_lib.load("sky130A")
 TARGET = "//t:protected"
 NONE_TAKEN = listing.Taken({}, {}, {})
+
+
+def _read(
+    spec: Spec[Any, Any] | None,
+    target: str,
+    read: Callable[[Spec[Any, Any], Sequence[Condition]], VoltageReadings],
+) -> Readings:
+    """The check's readings of `spec`, `target`'s, the pool's part what
+    `read` gives, as a test builds them in process
+    (signoff/pool_readings.py's `of_spec`)."""
+    return pool_readings.of_spec(
+        spec,
+        target,
+        spec.pdk.name if spec is not None else "",
+        "diode_bias",
+        voltages=read,
+    )
 
 
 class BothSpec(
@@ -178,9 +195,8 @@ def _measure(
         (spec or _spec(pdk)).dut.package,
         pdk,
         signoff_lib.load(pdk).diode_bias,
-        spec or _spec(pdk),
+        _read(spec or _spec(pdk), TARGET, read),
         TARGET,
-        read,
         _filled(pdk),
     )
 
@@ -442,7 +458,7 @@ class OverrideTest(unittest.TestCase):
         without the diodes counted, as it was, unless `diodes_counted`."""
         read = _readings(_midway)
         found = voltages.measure_target(
-            spec.dut.package, GF180, spec, TARGET, read, _filled(GF180)
+            spec.dut.package, GF180, _read(spec, TARGET, read), TARGET, _filled(GF180)
         )
         self.assertEqual(found.error, "")
         if not diodes_counted:
@@ -508,9 +524,8 @@ class ErrorTest(unittest.TestCase):
             spec.dut.package,
             unjoined,
             answer,
-            spec,
+            _read(spec, TARGET, _readings(_midway)),
             TARGET,
-            _readings(_midway),
             _filled(GF180),
         )
         self.assertEqual(
@@ -522,7 +537,11 @@ class ErrorTest(unittest.TestCase):
         answer = signoff_pb2.DiodeBias()
         answer.unchecked.reason = "no rule"
         unchecked = diode_bias.measure_target(
-            spec.dut.package, GF180, answer, spec, TARGET, _readings(_midway)
+            spec.dut.package,
+            GF180,
+            answer,
+            _read(spec, TARGET, _readings(_midway)),
+            TARGET,
         )
         self.assertEqual(unchecked.unchecked, "gf180mcuD answers it unchecked: no rule")
 
@@ -569,10 +588,14 @@ class MainTest(unittest.TestCase):
             root = Path(directory)
             circuit = root / "circuit.binpb"
             circuit.write_bytes(spec.dut.package.SerializeToString())
-            parameters = root / "parameters.txtpb"
-            parameters.write_text(text_format.MessageToString(spec.parameters))
-            requirements = root / "requirements.txtpb"
-            requirements.write_text(text_format.MessageToString(spec.requirements))
+            # Its readings, simulated in process, as a sweep reads them,
+            # written where its action would read them.
+            readings = root / "readings.binpb"
+            readings.write_bytes(
+                pool_readings.in_process(spec, TARGET, "gf180mcuD", "diode_bias", None)
+                .complete()
+                .SerializeToString(deterministic=True)
+            )
             out = root / "report.binpb"
             self.assertEqual(
                 diode_bias_main.main(
@@ -581,10 +604,7 @@ class MainTest(unittest.TestCase):
                         f"--circuit={circuit}",
                         "--pdk=gf180mcuD",
                         f"--block={TARGET}",
-                        "--generator=ledare.signoff.fixtures:protected_inverter",
-                        "--spec=ledare.signoff.electromigration.testing:BiasedSpec",
-                        f"--parameters-file={parameters}",
-                        f"--requirements-file={requirements}",
+                        f"--readings={readings}",
                         f"--pool-answers={answers_files.path('gf180mcuD', 'pool')}",
                         f"--answers={answers_files.path('gf180mcuD', 'voltages')}",
                         f"--report={out}",

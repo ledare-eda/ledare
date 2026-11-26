@@ -392,9 +392,31 @@ its own beside it (`channels` in `_POOL_CHECKS`). Their actions and tests are
 one pair of rules, `_pool_report` and `_pool_arguments`, by the check's key, and
 `_POOL_CHECKS` (ledare.bzl) holds what differs: each one's report's program, of
 one that plans a pool its planner (`planner`), a program apart, and what it
-reads beside the circuit, the block's spec and the pool. The seven that read the
-pool beside the electromigration check each define `measure`, their function of
-what they measure from (signoff/pool.py's `Given`), which their command line,
+reads beside the circuit, the block's spec and the pool. Each but the hot
+carrier check reads the spec and the pool through its readings
+(signoff/readings.proto; proposals/layout_in_rust.md, step 16c): one action of
+the pool's, `name_<pdk>_electromigration_readings` (`_pool_readings`;
+signoff/pool_readings.py, a program with the block's code), reads the pool once,
+at the conditions that its planning finds, and writes each check's file of what
+it reads: what the spec declares and refuses, the conditions of the use apart
+from the PDK's limits, which each check holds to its own as `conditions_of`
+does, the spec's block under test where the check reads its devices, the DC
+states' currents or the terminals' voltages, of the DC states alone of a check
+that holds no activity, as the poly checks, and, of the electromigration check,
+its steered states and the children's targets. What fails to bind or read the
+pool is each reader's, raised where it reads the pool, as its own reading failed
+it, so that a check that reads nothing there, of a block without what it holds,
+still reports; what a check reports (pool_measuring.py's `ERRORS`) stays its
+report's error. The report's program carries none of the block's code nor the
+pool's benches (`reports_read_no_benches_test`; the limits that the reports hold
+are signoff/electromigration/limits.py, apart) and reads its file in place of
+the spec and the pool, so that Bazel keys the report on the file's bytes, and an
+edit of the block's code, its spec or the pool's benches that leaves a check's
+file the same reruns nothing of that check. A sweep and a test build the same
+readings in process by the same functions (`of_spec`), the pool's part read only
+where the check reads it. The seven that read the pool beside the
+electromigration check each define `measure`, their function of what they
+measure from (signoff/pool.py's `Given`), which their command line,
 signoff/pool.py's `main`, calls with what it loads from the action's files and a
 sweep with its variant's, and share signoff/pool_measuring.py's steps of
 measuring and signoff/holding.py's rule of tolerance; the eight tests share
@@ -494,19 +516,22 @@ has two sign-off columns, ..."). *Rejected:* each check its own copy, as 6c left
 the voltage check's (four copies of the opt-out's verdict, two of the program
 and two pairs of rules, which differed only in their names); the
 electromigration check's program on signoff/pool.py (it reads what no other
-reader does, the block's children and its own set of answers, and, until step
-16b of proposals/layout_in_rust.md, it planned the pool too, so that an edit of
-how a reader reads the pool would have rerun every block's planning); its
-measuring on signoff/pool_measuring.py (its `declare` records the steered states
-too, every PDK gives its limits, its errors include `FingerError`, and its
-figures hold no tolerance); one skeleton of `measure_target` (the checks differ
-in what they read before the pool and in what stops them early: a skeleton would
-take a hook for each); one skeleton of the tests' verdicts beyond the opt-out
-(the electromigration test's steered states, a report that measured nothing, its
-children); a name for people beside the key in the opt-out's failure (two names
-for one check, where the key is what the target writes); the tolerance in one
-module with the measuring steps (the voltage test, which holds a node within its
-tolerance, would load the checks' measuring).
+reader does, its own set of answers, and, until step 16b of
+proposals/layout_in_rust.md, it planned the pool too, so that an edit of how a
+reader reads the pool would have rerun every block's planning); one readings
+file for every check (an edit of what one check reads, a voltage or the
+steering, would rerun every check's report), or a readings action for each (the
+pool bound and read eight times); its measuring on signoff/pool_measuring.py
+(its `declare` records the steered states too, every PDK gives its limits, its
+errors include `FingerError`, and its figures hold no tolerance); one skeleton
+of `measure_target` (the checks differ in what they read before the pool and in
+what stops them early: a skeleton would take a hook for each); one skeleton of
+the tests' verdicts beyond the opt-out (the electromigration test's steered
+states, a report that measured nothing, its children); a name for people beside
+the key in the opt-out's failure (two names for one check, where the key is what
+the target writes); the tolerance in one module with the measuring steps (the
+voltage test, which holds a node within its tolerance, would load the checks'
+measuring).
 
 **A check's accepted shortfalls and opt-outs live in the target's exceptions
 file; no check adds an attribute of its own for either (decided by the user:

@@ -8,7 +8,8 @@ how its pair splits its current at them."""
 from __future__ import annotations
 
 import unittest
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
+from typing import Any
 from unittest import mock
 
 from ledare import units, units_pb2
@@ -21,7 +22,7 @@ from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2
 from ledare.schematic.intents import Mirrored, Symmetric
 from ledare.schematic.schematic import Block, Netlist, generator, ground, inp, out
-from ledare.signoff import verification_pb2
+from ledare.signoff import pool_readings, verification_pb2
 from ledare.signoff.electromigration.at import At
 from ledare.signoff.electromigration.check import (
     declare,
@@ -32,8 +33,9 @@ from ledare.signoff.electromigration.check import (
     steering_problem,
 )
 from ledare.signoff.electromigration.entering import Measured
+from ledare.signoff.electromigration.limits import limits_of
 from ledare.signoff.electromigration.report import Known, judge, summary
-from ledare.signoff.electromigration.simulation import conditions_of, limits_of
+from ledare.signoff.electromigration.simulation import conditions_of
 from ledare.signoff.electromigration.testing import (
     GF180,
     MA,
@@ -57,8 +59,34 @@ from ledare.signoff.electromigration.testing import (
     through_inverter,
 )
 from ledare.signoff.electromigration.testing_pb2 import Use
+from ledare.signoff.readings import Readings
+from ledare.signoff.readings_pb2 import PoolReadings
 from ledare.spec.conditions import Condition
 from ledare.spec.spec import Activity, Spec, activity, operating_point
+
+
+def _read(
+    spec: Spec[Any, Any] | None,
+    simulate: Callable[[Spec[Any, Any], Sequence[Condition]], Mapping[At, Measured]],
+    target: str = "//t:inverter",
+) -> Readings:
+    """The electromigration check's readings of `spec`, `target`'s on
+    gf180mcuD, its currents those that `simulate` gives, as a test builds
+    them in process."""
+    return pool_readings.of_spec(
+        spec, target, "gf180mcuD", "electromigration", currents=simulate
+    )
+
+
+def _declared(spec_class: type[Spec[Any, Any]]) -> Readings:
+    """What `spec_class` declares and refuses, as the electromigration
+    check's readings give it, the conditions of its use and its pool's
+    part without."""
+    return Readings(
+        PoolReadings(
+            spec=True, declared=pool_readings.declared_part(spec_class, steering=True)
+        )
+    )
 
 
 def _chained() -> tuple[Cell, circuit_pb2.Package]:
@@ -275,9 +303,8 @@ class CheckTest(unittest.TestCase):
             cell,
             package,
             Tech(filled.pdk),
-            inverter_spec(celsius=150, scales=(1.0,)),
+            _read(inverter_spec(celsius=150, scales=(1.0,)), simulate),
             "//t:inverter",
-            simulate,
             limits=filled,
         )
         self.assertEqual(problems, [])
@@ -297,9 +324,8 @@ class CheckTest(unittest.TestCase):
             cell,
             package,
             Tech(filled.pdk),
-            inverter_spec(scales=(1.0,)),
+            _read(inverter_spec(scales=(1.0,)), simulate),
             "//t:inverter",
-            simulate,
             limits=filled,
         )
         self.assertEqual(report.limits_c, 125)
@@ -320,9 +346,8 @@ class CheckTest(unittest.TestCase):
             cell,
             package,
             Tech(declined.pdk),
-            inverter_spec(celsius=150, scales=(1.0,)),
+            _read(inverter_spec(celsius=150, scales=(1.0,)), simulate),
             "//t:inverter",
-            simulate,
             limits=declined,
         )
         self.assertIn("no source covers gf180mcuD at 150 °C", uncovered.error)
@@ -499,7 +524,12 @@ class OptOutTest(unittest.TestCase):
         ):
             with self.subTest(why=why):
                 report, problems = measure_layout(
-                    cell, package, TECH, spec, "//t:inverter", _unsimulated, no_check
+                    cell,
+                    package,
+                    TECH,
+                    _read(spec, _unsimulated),
+                    "//t:inverter",
+                    no_check,
                 )
                 self.assertEqual((report.unchecked, problems), (why, []))
                 self.assertEqual((report.cell, report.pdk), (cell.name, "gf180mcuD"))
@@ -705,15 +735,17 @@ class SteeringTest(unittest.TestCase):
         m2.mosfet.finger_width_nm += 10
         self.assertIn(
             "//t:pair's schematic's pairs can't say which inputs are a pair: ",
-            steering_problem(_Steered, broken, "//t:pair") or "",
+            steering_problem(_declared(_Steered), broken, "//t:pair") or "",
         )
 
     def test_each_input_held_high_or_a_reason(self) -> None:
         for spec in (_Steered, _Slewing, _Balanced):
             with self.subTest(spec=spec.__name__):
-                self.assertIsNone(steering_problem(spec, self.pair, "//t:pair"))
+                self.assertIsNone(
+                    steering_problem(_declared(spec), self.pair, "//t:pair")
+                )
         self.assertEqual(
-            steering_problem(_OneWay, self.pair, "//t:pair"),
+            steering_problem(_declared(_OneWay), self.pair, "//t:pair"),
             "//t:pair's schematic has a differential pair at its inputs (inn and "
             "inp), but its spec declares no DC state or activity that holds inn "
             "above inp, as wear follows the most current that each side carries: "
@@ -725,20 +757,22 @@ class SteeringTest(unittest.TestCase):
         )
         self.assertIn(
             "holds inn above inp, inp above inn,",
-            steering_problem(BiasedSpec, self.pair, "//t:pair") or "",
+            steering_problem(_declared(BiasedSpec), self.pair, "//t:pair") or "",
         )
 
     def test_a_block_without_a_pair_needs_neither(self) -> None:
-        self.assertIsNone(steering_problem(BiasedSpec, self.inverter, "//t:inv"))
+        self.assertIsNone(
+            steering_problem(_declared(BiasedSpec), self.inverter, "//t:inv")
+        )
         self.assertEqual(
-            steering_problem(_Balanced, self.inverter, "//t:inv"),
+            steering_problem(_declared(_Balanced), self.inverter, "//t:inv"),
             "//t:inv's spec says no_steering='a follower of a DC level', but its "
             "schematic has no differential pair at its inputs, two input ports "
             "that its symmetric or mirrored pairs map to each other, on the gates "
             "of a source-coupled pair: remove it from the spec's class statement",
         )
         self.assertEqual(
-            steering_problem(_Steered, self.inverter, "//t:inv"),
+            steering_problem(_declared(_Steered), self.inverter, "//t:inv"),
             "//t:inv's spec marks high_inn's 'inn', high_inp's 'inp' steered, but "
             "no differential pair of its schematic has such an input (its pairs "
             "of inputs: none): a steered hook names an input port that the "
@@ -751,7 +785,7 @@ class SteeringTest(unittest.TestCase):
         self.assertIn(
             "marks held_high's 'tail' steered, but no differential pair of its "
             "schematic has such an input (its pairs of inputs: inn and inp)",
-            steering_problem(_Wrong, self.pair, "//t:pair") or "",
+            steering_problem(_declared(_Wrong), self.pair, "//t:pair") or "",
         )
 
     def test_the_test_fails_on_it_whatever_was_measured(self) -> None:
@@ -761,14 +795,14 @@ class SteeringTest(unittest.TestCase):
         measured = verification_pb2.ElectromigrationReport(
             cell="inv", pdk="gf180mcuD", states=["midway"], error="no way out"
         )
-        declare(measured, _Balanced, self.inverter, "//t:inv")
+        declare(measured, _declared(_Balanced), self.inverter, "//t:inv")
         self.assertIn("says no_steering='a follower of a DC level'", measured.steering)
         problems = judge(measured, "//t:inv", "", {})
         self.assertEqual(problems, [measured.steering])
         unchecked = verification_pb2.ElectromigrationReport(
             cell="pair", pdk="gf180mcuD", unchecked="its spec declares neither"
         )
-        declare(unchecked, IdleSpec, self.pair, "//t:pair")
+        declare(unchecked, _declared(IdleSpec), self.pair, "//t:pair")
         self.assertEqual(unchecked.steering, "")
         problems = judge(unchecked, "//t:pair", "logic", {})
         self.assertEqual((unchecked.unchecked, problems), ("logic", []))
@@ -797,7 +831,7 @@ class SteeringTest(unittest.TestCase):
             At("high_inn", "tt"): pair(0.0, 0.1 * MA),
             At("balanced", "tt"): pair(50e-6, 50e-6),
         }
-        found = steered_splits(_Steered, self.pair, currents)
+        found = steered_splits(_declared(_Steered), self.pair, currents)
         self.assertEqual(
             [
                 (
@@ -819,7 +853,7 @@ class SteeringTest(unittest.TestCase):
         )
         self.assertAlmostEqual(found[1].amperes, 100e-6)
         placed = steered_splits(
-            _Steered,
+            _declared(_Steered),
             placed_pair(units.um(2), GF180).package,
             {
                 At("high_inp", "tt"): {
@@ -874,7 +908,7 @@ class SteeringTest(unittest.TestCase):
             return_value=(measured, []),
         ):
             report, problems = measure_layout(
-                cell, self.pair, TECH, spec, "//t:pair", simulate
+                cell, self.pair, TECH, _read(spec, simulate, "//t:pair"), "//t:pair"
             )
         self.assertEqual(problems, [])
         self.assertEqual(

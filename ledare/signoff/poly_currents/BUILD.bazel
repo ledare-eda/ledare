@@ -41,9 +41,9 @@ py_library(
         "//ledare/quantity",
         "//ledare/signoff:holding",
         "//ledare/signoff:pool_measuring",
+        "//ledare/signoff:readings",
         "//ledare/signoff/electromigration:at",
         "//ledare/signoff/electromigration:poly",
-        "//ledare/signoff/electromigration:simulation",
         "//ledare/sim:tolerances",
         "//ledare/spec",
     ],
@@ -65,7 +65,6 @@ py_library(
         "//ledare/pdk:signoff",
         "//ledare/pdk:signoff_answers",
         "//ledare/signoff:pool",
-        "//ledare/signoff/electromigration:simulation",
     ],
 )
 
@@ -129,6 +128,8 @@ py_test(
         "//ledare/schematic",
         "//ledare/schematic:parts",
         "//ledare/signoff:narrow_poly_main",
+        "//ledare/signoff:pool_readings",
+        "//ledare/signoff:readings",
         "//ledare/signoff/electromigration:at",
         "//ledare/signoff/electromigration:poly",
         "//ledare/signoff/electromigration:simulation",

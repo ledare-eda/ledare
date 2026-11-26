@@ -49,8 +49,7 @@ signoff/narrow_poly_main.py.
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Callable, Mapping, Sequence
-from typing import Any
+from collections.abc import Sequence
 
 from ledare.circuit import circuit_pb2
 from ledare.layout.cell import Cell
@@ -60,16 +59,13 @@ from ledare.pdk import check_estimates, figures, pdk_pb2, signoff_pb2
 from ledare.pdk.pdk import Pdk
 from ledare.quantity import quantity
 from ledare.signoff import holding, pool_measuring
-from ledare.signoff.electromigration.at import At
-from ledare.signoff.electromigration.entering import Measured, Waveforms
+from ledare.signoff.electromigration.entering import Waveforms
 from ledare.signoff.electromigration.poly import POLY, Run, measure_poly
 from ledare.signoff.electromigration.shapes import Flat
-from ledare.signoff.electromigration.simulation import conditions_of, described
 from ledare.signoff.holding import MA_PER_UM, tolerance
 from ledare.signoff.poly_currents import poly_currents_report_pb2
+from ledare.signoff.readings import Readings, described
 from ledare.sim.tolerances import STATIC_RELTOL
-from ledare.spec.conditions import Condition
-from ledare.spec.spec import Spec, activities, dc_states
 
 # The hazards, their fields of `Signoff`, which name the checks in
 # `known_violations` and `unchecked` too, each with its figure's field of
@@ -241,19 +237,19 @@ def measure_target(
     pdk: Pdk,
     hazard: str,
     answers: check_estimates.Filled[signoff_pb2.Signoff],
-    spec: Spec[Any, Any] | None,
+    readings: Readings,
     target: str,
-    read: Callable[[Spec[Any, Any], Sequence[Condition]], Mapping[At, Measured]],
 ) -> _Report:
     """The report that `target`'s action writes of `cell`, the cells that the
-    layout of `package`'s top module drew, whose spec is `spec` (None for a
-    block without one), on `pdk`, which answers `hazard`, the field of
+    layout of `package`'s top module drew, whose spec and pool it reads in
+    `readings` (signoff/readings.py), on `pdk`, which answers `hazard`, the
+    field of
     `Signoff` that the action holds, `poly_currents` or `narrow_poly`, in
     `answers`, its catalogue filled from Ledare's estimates of the check's
     figures (`check_estimates.filled`): how many shapes of poly the cell
     has (`poly_shapes`), and each net's runs of poly that carry a DC
-    current at the DC states that the spec declares, which `read` gives at
-    each condition (`conditions_of`), against the hazard's figures;
+    current at the DC states that the spec declares, which `readings` give
+    at each condition (`conditions`), against the hazard's figures;
     without what the target lists, which its test reads. Reported as
     unchecked: a PDK that answers the hazard unchecked; of a cell with
     poly, a block without a spec or a spec that declares no DC state and no
@@ -265,11 +261,10 @@ def measure_target(
     network can't carry as drawn) is the report's `error`."""
     report = _Report(cell=package.top, pdk=pdk.name)
     answer = getattr(answers.answers, hazard)
-    spec_class = type(spec) if spec is not None else None
-    pool_measuring.declare(report, spec_class)
+    pool_measuring.declare_read(report, readings)
     report.poly_shapes = poly_shapes(cell)
     report.unchecked = pool_measuring.unchecked(
-        report, spec, pdk.name, answer, target, report.poly_shapes
+        report, readings.given, pdk.name, answer, target, report.poly_shapes
     )
     if report.unchecked:
         return report
@@ -294,9 +289,8 @@ def measure_target(
             # Nothing at risk, and so nothing to read or simulate, once the
             # answer is one that the check can hold.
             return report
-        assert spec is not None and spec_class is not None
-        report.states.extend(state.name for state in dc_states(spec_class))
-        report.activities.extend(found.name for found in activities(spec_class))
+        report.states.extend(readings.states)
+        report.activities.extend(readings.activities)
         if report.activities:
             report.activities_unchecked = ACTIVITIES_UNCHECKED
         if not report.states:
@@ -306,9 +300,9 @@ def measure_target(
         least_um = tech.layer(POLY).min_width_nm / 1000 if hazard == NARROW else 0.0
         report.least_um = least_um
         report.drop_limit_mv = drop[0] if drop else 0.0
-        conditions = conditions_of(spec, tech, target)
+        conditions = readings.conditions(tech, target)
         report.conditions = described(conditions)
-        measured = read(spec, conditions)
+        measured = readings.currents()
         states = {
             at: found
             for at, found in measured.items()

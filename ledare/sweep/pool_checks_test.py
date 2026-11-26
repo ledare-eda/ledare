@@ -20,12 +20,10 @@ import unittest
 from collections.abc import Sequence
 from pathlib import Path
 
-from google.protobuf import text_format
-
 from ledare import arguments, units
 from ledare.pdk import answers_files
 from ledare.pdk import pdk as pdk_lib
-from ledare.signoff import fixtures
+from ledare.signoff import fixtures, pool_readings
 from ledare.signoff.electromigration.testing import BiasedSpec, lifetime
 from ledare.signoff.electromigration.testing_pb2 import Use
 from ledare.signoff.pool import Given, planned_limits
@@ -106,10 +104,6 @@ class AnswersTest(unittest.TestCase):
             root = Path(directory)
             circuit = root / "circuit.binpb"
             circuit.write_bytes(spec.dut.package.SerializeToString())
-            parameters = root / "parameters.txtpb"
-            parameters.write_text(text_format.MessageToString(spec.parameters))
-            requirements = root / "requirements.txtpb"
-            requirements.write_text(text_format.MessageToString(spec.requirements))
             for name in _ESTIMATED:
                 with self.subTest(check=name):
                     check = checks[name]
@@ -117,16 +111,22 @@ class AnswersTest(unittest.TestCase):
                     own = pool_checks_listing.ANSWERS[name]
                     self.assertTrue(own)
                     out = root / f"{name}.binpb"
+                    # Its readings, simulated in process, as a sweep's,
+                    # written where its action would read them.
+                    readings = pool_readings.in_process(
+                        spec, "//t:protected", "gf180mcuD", name, None
+                    )
+                    read = root / f"{name}_readings.binpb"
+                    read.write_bytes(
+                        readings.complete().SerializeToString(deterministic=True)
+                    )
                     code = importlib.import_module(check.program).main(
                         [
                             "report",
                             f"--circuit={circuit}",
                             "--pdk=gf180mcuD",
                             "--block=//t:protected",
-                            "--generator=ledare.signoff.fixtures:protected_inverter",
-                            "--spec=ledare.signoff.electromigration.testing:BiasedSpec",
-                            f"--parameters-file={parameters}",
-                            f"--requirements-file={requirements}",
+                            f"--readings={read}",
                             f"--pool-answers={pool}",
                             f"--answers={answers_files.path('gf180mcuD', own)}",
                             f"--report={out}",
@@ -139,7 +139,8 @@ class AnswersTest(unittest.TestCase):
                             pdk=limited.pdk,
                             package=spec.dut.package,
                             cell=None,
-                            spec=spec,
+                            readings=readings,
+                            spec=None,
                             simulations=None,
                             answers=None,
                         )

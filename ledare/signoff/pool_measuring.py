@@ -22,8 +22,14 @@ from ledare.circuit import circuit_pb2
 from ledare.layout.tech import TechError
 from ledare.requirements import RequirementError
 from ledare.signoff.electromigration.shapes import ElectromigrationError
-from ledare.signoff.electromigration.simulation import declared
-from ledare.spec.spec import Spec, no_activity_reason, no_operating_point_reason
+from ledare.signoff.readings import Readings, declared_names
+from ledare.spec.spec import (
+    Spec,
+    activities,
+    dc_states,
+    no_activity_reason,
+    no_operating_point_reason,
+)
 
 # What the block's use (a use without a lifetime, or that the
 # electromigration check's limits don't cover, which then simulates
@@ -70,12 +76,30 @@ def declare(report: Declares, spec_class: type[Spec[Any, Any]] | None) -> None:
     check reads, as the electromigration check's report does, by which the
     test holds the target's opt-out: its DC states and activities
     (`declared`), and why it declares none of either; none for a block
-    without a spec."""
+    without a spec. Of the hot carrier check, which reads the spec itself
+    (signoff/pool.py's `Given`); the others record their readings'
+    (`declare_read`)."""
     if spec_class is None:
         return
-    report.declared.extend(declared(spec_class))
+    report.declared.extend(
+        declared_names(
+            [state.name for state in dc_states(spec_class)],
+            [found.name for found in activities(spec_class)],
+        )
+    )
     report.no_operating_point = no_operating_point_reason(spec_class) or ""
     report.no_activity = no_activity_reason(spec_class) or ""
+
+
+def declare_read(report: Declares, readings: Readings) -> None:
+    """Records in `report` what the block's spec declares and refuses, as
+    `readings` give it, as `declare` records a spec class's; none for a
+    block without a spec."""
+    if not readings.given:
+        return
+    report.declared.extend(readings.declared)
+    report.no_operating_point = readings.no_operating_point or ""
+    report.no_activity = readings.no_activity or ""
 
 
 def count(package: circuit_pb2.Package, kinds: Collection[str]) -> int:
@@ -94,7 +118,7 @@ def count(package: circuit_pb2.Package, kinds: Collection[str]) -> int:
 
 def unchecked(
     report: Declares,
-    spec: Spec[Any, Any] | None,
+    given: bool,
     pdk: str,
     answer: Answer,
     target: str,
@@ -102,7 +126,7 @@ def unchecked(
 ) -> str:
     """Why `target`'s check has nothing to measure, or "": of a block that
     has what the check holds (`held`, how many of it the report counts), a
-    block without a spec (`spec` None) or a spec that declares no DC state
+    block without a spec (`given` false) or a spec that declares no DC state
     and no activity, as `report` records it (`declare`); and `pdk`, whose
     answer to the hazard is `answer`, answering it unchecked, which it
     records in `report` (`unanswered`), by which the test waives the
@@ -112,7 +136,7 @@ def unchecked(
     check's, which each check of the pool follows and which isn't the
     check's own concern then (pool_reading.py's `opt_out_problem`)."""
     report.unanswered = answer.WhichOneof("answer") == "unchecked"
-    if held and spec is None:
+    if held and not given:
         return f"{target} has no spec"
     if held and not report.declared:
         return (

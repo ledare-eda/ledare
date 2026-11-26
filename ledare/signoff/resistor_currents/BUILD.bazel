@@ -38,8 +38,8 @@ py_library(
         "//ledare/signoff:holding",
         "//ledare/signoff:items",
         "//ledare/signoff:pool_measuring",
+        "//ledare/signoff:readings",
         "//ledare/signoff/electromigration:at",
-        "//ledare/signoff/electromigration:simulation",
         "//ledare/signoff/symmetry:operating_point",
         "//ledare/sim:tolerances",
         "//ledare/spec",
@@ -57,7 +57,6 @@ py_library(
         ":resistor_currents_report_py_pb2",
         "//ledare/pdk:signoff",
         "//ledare/signoff:pool",
-        "//ledare/signoff/electromigration:simulation",
     ],
 )
 
@@ -128,6 +127,8 @@ py_test(
         "//ledare/quantity",
         "//ledare/signoff:estimated",
         "//ledare/signoff:items",
+        "//ledare/signoff:pool_readings",
+        "//ledare/signoff:readings",
         "//ledare/signoff:testing",
         "//ledare/signoff/electromigration:at",
         "//ledare/signoff/electromigration:simulation",

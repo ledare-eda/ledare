@@ -74,8 +74,8 @@ from ledare.schematic.testing import fragment
 from ledare.signoff import diagrams
 from ledare.signoff.electromigration.at import At
 from ledare.signoff.electromigration.entering import Currents, Entering
-from ledare.signoff.electromigration.simulation import Voltages, VoltageWaveforms
 from ledare.signoff.electromigration.testing import inverter_layout, through_inverter
+from ledare.signoff.readings import Voltages, VoltageWaveforms
 from ledare.signoff.resistor_currents import resistor_currents
 from ledare.signoff.symmetry import operating_point
 from ledare.signoff.voltages import voltages

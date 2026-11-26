@@ -2,19 +2,16 @@
 block's `:<block>_<pdk>_electromigration_report` action (ledare/ledare.bzl):
 
     electromigration report --cells=<path> --circuit=<path>
-        --pdk=gf180mcuD --block=<label> --generator=module:function
-        [--spec=module:Class --parameters-file=<path>
-        --requirements-file=<path>] --answers=<path>
-        [--child=<field>|<target>|<module:function>|<path> ...]
-        [--simulation-manifest=<path> --simulation-results=<path> ...]
+        --pdk=gf180mcuD --block=<label> --answers=<path> --readings=<path>
         --report=<path>
 
 `report` is the check's action, which reads the cells and the circuit that
 the block's layout action drew, and its DC states' and activities'
-currents from its pool of simulations, which a program of its own plans
-from the circuit alone (plan.py; given no pool, as tests and scratch code
-run it, it simulates them itself), and writes its ElectromigrationReport,
-binary, whether or not the layout passes, without what the target lists.
+currents in its pool of simulations, which a program of its own plans from
+the circuit alone (plan.py), as its readings give them, with what the
+block's spec declares and its children's targets (`--readings`,
+signoff/pool_readings.py), and writes its ElectromigrationReport, binary,
+whether or not the layout passes, without what the target lists.
 It holds the PDK's limits filled from Ledare's estimates as the check's
 answers file gives them (`--answers`, ledare/pdk/answers.bzl), every one
 of the limits, as the block takes those that the pool's planning reads,
@@ -32,31 +29,19 @@ from __future__ import annotations
 
 import argparse
 import sys
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from pathlib import Path
-from typing import Any
 
-from ledare import arguments, block_spec
-from ledare import child as child_lib
+from ledare import arguments
 from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2
 from ledare.layout.cell import from_library
 from ledare.layout.tech import Tech
 from ledare.pdk import descriptor_answers
 from ledare.pdk import pdk as pdk_lib
-from ledare.signoff.electromigration.at import At
 from ledare.signoff.electromigration.check import measure_target
-from ledare.signoff.electromigration.entering import Measured
-from ledare.signoff.electromigration.simulation import (
-    Limits,
-    catalog,
-    limited,
-    prepared,
-    simulated,
-)
-from ledare.spec import preparation, preparation_pb2
-from ledare.spec.conditions import Condition
-from ledare.spec.spec import Spec
+from ledare.signoff.electromigration.limits import Limits, limited
+from ledare.signoff.readings import Readings
 
 
 def limits(args: argparse.Namespace, pdk: pdk_lib.Pdk) -> Limits:
@@ -80,34 +65,12 @@ def run_report(args: argparse.Namespace) -> bool:
         raise ValueError(
             f"{args.cells} has the cells of {library.top}, not of {package.top}"
         )
-    cell = from_library(library)
-    spec = block_spec.from_arguments(args, pdk, package)
-
-    def simulate(
-        spec: Spec[Any, Any], conditions: Sequence[Condition]
-    ) -> Mapping[At, Measured]:
-        if not args.simulation_manifest:
-            return simulated(spec, conditions)
-        found = catalog(spec, conditions)
-        planned = preparation_pb2.Preparation.FromString(
-            Path(args.simulation_manifest).read_bytes()
-        )
-        results = preparation.Results(
-            [Path(path) for path in args.simulation_results],
-            [Path(path) for path in args.simulation_mismatch_results],
-            planned.combined,
-        )
-        found.validate(planned, complete=True)
-        return prepared(spec, found.bind(("bench", 0), planned, results))
-
     report = measure_target(
-        cell,
+        from_library(library),
         package,
         tech,
-        spec,
+        Readings.read(Path(args.readings)),
         args.block,
-        simulate,
-        [child_lib.parse(argument) for argument in args.child],
         filled,
     )
     Path(args.report).write_bytes(report.SerializeToString(deterministic=True))
@@ -124,24 +87,14 @@ def main(argv: Sequence[str]) -> int:
     # The target, as errors name it.
     measuring.add_argument("--block", required=True)
     measuring.add_argument("--circuit", required=True)
-    measuring.add_argument("--spec")
     measuring.add_argument("--pdk", required=True)
-    measuring.add_argument("--generator", required=True)
-    measuring.add_argument("--parameters-file")
-    measuring.add_argument("--requirements-file")
-    measuring.add_argument("--simulation-results", action="append", default=[])
-    measuring.add_argument("--simulation-mismatch-results", action="append", default=[])
     # The PDK's electromigration limits filled from Ledare's estimates, as
     # the block takes those that the pool's planning reads: the check's own
     # answers file (ledare/pdk/answers.bzl).
     measuring.add_argument("--answers", required=True)
-    measuring.add_argument(
-        "--child",
-        action="append",
-        default=[],
-        help="<field>|<target>|<module:function>|<parameters>",
-    )
-    measuring.add_argument("--simulation-manifest")
+    # What the check reads of the block's spec and its pool
+    # (signoff/pool_readings.py).
+    measuring.add_argument("--readings", required=True)
     measuring.add_argument("--report", required=True)
     args = arguments.parse(parser, argv)
     return 0 if run_report(args) else 1

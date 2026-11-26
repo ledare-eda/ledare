@@ -1,0 +1,193 @@
+// What a check that reads the electromigration check's pool reads of it and
+// of the block's spec, which the pool's readings action writes, one file for
+// each check (ledare/signoff/pool_readings.py), and the check reads in place
+// of the pool and the spec (ledare/signoff/readings.py), as a sweep builds it
+// in process (proposals/layout_in_rust.md, step 16c). Each field names the
+// Python function whose result it holds; a check's file holds the fields that
+// it reads, the others empty. Every double is the value that the function
+// gives, written exactly.
+syntax = "proto3";
+
+package ledare;
+
+import "ledare/circuit/circuit.proto";
+
+message PoolReadings {
+  // Whether the block has a spec (`spec is not None`). Without one, every
+  // other field is empty.
+  bool spec = 1;
+
+  // What the spec's class declares and refuses of what the check reads.
+  Declared declared = 2;
+
+  // The conditions of the block's use, as `conditions_of` finds them apart
+  // from the PDK's limits (`use_of` in signoff/electromigration/
+  // simulation.py), which each check holds to its own (`held_conditions` in
+  // readings.py); absent where the spec declares no DC state and no
+  // activity.
+  Use use = 3;
+
+  // The spec's block under test, `spec.dut.package`, of the checks that read
+  // its devices (`operating_point.flat_devices`, voltages.py's `placed` and
+  // `forward_biased`).
+  Package dut = 4;
+
+  // Whether the action read the pool: false where the spec declares no DC
+  // state and no activity, or the pool's planning, at the limits that it
+  // reads, found the use's conditions unknown (`conditions_of` raised one of
+  // pool_measuring.py's `ERRORS`), as it then planned nothing.
+  bool read = 5;
+
+  // Each DC state's currents and each activity's at each condition, in the
+  // order of `prepared`'s mapping (signoff/electromigration/simulation.py),
+  // of a check that reads the currents.
+  repeated Reading currents = 6;
+
+  // Each DC state's terminals' voltages and each activity's over its period
+  // at each condition, of a check that reads them: `voltages`' `states`, in
+  // their order, and then its `periods`, in theirs.
+  repeated Reading voltages = 7;
+
+  // The words of the error that the check reports that `prepared` or
+  // `voltages` raised, one of pool_measuring.py's `ERRORS`, as where two
+  // benches of a kind are at one condition (`_once`), which the check raises
+  // where it reads them, an ElectromigrationError; "" where neither did.
+  string error = 8;
+
+  // The words of what else binding the pool's benches to its results, or
+  // reading them, raised, as of a result that the pool lacks or can't
+  // parse, which fails the check's action where it reads the pool, raised
+  // again of its class (`failure_type`), as the check's own reading of the
+  // pool failed it, and no other's; "" where nothing did. Only what
+  // readings.py's `FAILURES` names is recorded so; anything else fails the
+  // readings action.
+  string failure = 10;
+
+  // The class of `failure`, by its name in readings.py's `FAILURES`:
+  // "ValueError", "KeyError", "IndexError" or "DecodeError", protobuf's.
+  string failure_type = 11;
+
+  // Of the electromigration check: the child that each instance of the
+  // block's own module places, by its target, as the check's `--child`
+  // arguments name them, where one is the block that the instance places,
+  // by its generator and its parameters (check.py's `mark_children`).
+  map<string, string> children = 9;
+
+  message Declared {
+    // `dc_states(spec_class)`, in their order.
+    repeated State states = 1;
+    // `activities(spec_class)`, in their order.
+    repeated Activity activities = 2;
+    // `no_operating_point_reason(spec_class)`, absent where it is None.
+    optional string no_operating_point = 3;
+    // `no_activity_reason(spec_class)`, absent where it is None.
+    optional string no_activity = 4;
+    // `no_steering_reason(spec_class)`, absent where it is None, of the
+    // electromigration check.
+    optional string no_steering = 5;
+  }
+
+  message State {
+    // `DcState.name`.
+    string name = 1;
+    // `DcState.steered`, absent where it is None, of the electromigration
+    // check.
+    optional string steered = 2;
+  }
+
+  message Activity {
+    // `DeclaredActivity.name`.
+    string name = 1;
+    // `DeclaredActivity.steered`, of the electromigration check.
+    repeated string steered = 2;
+  }
+
+  message Use {
+    // The words of the RequirementError that `requirements.lifetime` raised
+    // for the use, absent where it states a lifetime.
+    optional string lifetime_error = 1;
+    // The use's junction temperature, `quantity.value_in(use.temperature,
+    // "degC")`, which `Tech.limit_column` takes.
+    double temperature_c = 2;
+    // The conditions that `conditions_of` returns, in its order, past the
+    // PDK's limits: each of `corners() * passive_corners() *
+    // temperatures(...) * use_supplies(...)` as `Conditions.resolve` gives
+    // it.
+    repeated Condition conditions = 3;
+  }
+
+  message Condition {
+    // `Condition.corner`.
+    string corner = 1;
+    // `Condition.passive_corner`.
+    string passive_corner = 2;
+    // `Condition.temperature_c`.
+    double temperature_c = 3;
+    // `Condition.supply_scale`.
+    double supply_scale = 4;
+    // `Condition.supply_class`.
+    string supply_class = 5;
+    // `Condition.vdd`, in volts.
+    double vdd = 6;
+    // `Condition.describe()`, by which a reading names it.
+    string described = 7;
+  }
+
+  // A DC state's or an activity's reading at a condition.
+  message Reading {
+    // `At.state`, the name of the spec's method.
+    string state = 1;
+    // `At.condition`, `Condition.describe()`.
+    string condition = 2;
+    oneof measured {
+      // A DC state's: `Currents` (signoff/electromigration/entering.py) or
+      // `Voltages` (simulation.py).
+      Held held = 3;
+      // An activity's period: `Waveforms` or `VoltageWaveforms`.
+      Cycled cycled = 4;
+    }
+  }
+
+  // A DC state's values: of `currents`, `dc_currents`' mapping
+  // (simulation.py), of `voltages`, `dc_voltages`', each in its order.
+  message Held {
+    // The mapping's keys, the devices by their names in the block's flat
+    // netlist, each with its terminals.
+    repeated HeldDevice devices = 1;
+  }
+
+  message HeldDevice {
+    // The device's key of the mapping.
+    string name = 1;
+    // The keys of its mapping, its terminals, "d", "g", "s", "b" as the
+    // mapping orders them.
+    repeated string terminals = 2;
+    // The mapping's value of each of `terminals`, in amperes into it of
+    // `currents`, in volts of `voltages`.
+    repeated double values = 3;
+  }
+
+  // An activity's period: of `currents`, a `Waveforms` (entering.py), of
+  // `voltages`, a `VoltageWaveforms` (readings.py).
+  message Cycled {
+    // `Waveforms.times` or `VoltageWaveforms.times`, in seconds.
+    repeated double times = 1;
+    // `Waveforms.currents` or `VoltageWaveforms.volts`, in their order.
+    repeated CycledDevice devices = 2;
+  }
+
+  message CycledDevice {
+    // The device's key of `Waveforms.currents` or `VoltageWaveforms.volts`.
+    string name = 1;
+    // Its terminals, in the order of its mapping.
+    repeated CycledTerminal terminals = 2;
+  }
+
+  message CycledTerminal {
+    // The terminal's key of the device's mapping.
+    string name = 1;
+    // The terminal's series at each of `times`, in amperes of `Waveforms`,
+    // in volts of `VoltageWaveforms`.
+    repeated double values = 2;
+  }
+}

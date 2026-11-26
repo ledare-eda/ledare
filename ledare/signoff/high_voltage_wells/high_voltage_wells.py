@@ -44,9 +44,8 @@ high_voltage_wells_main.py.
 from __future__ import annotations
 
 import math
-from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any
 
 import numpy as np
 
@@ -60,19 +59,12 @@ from ledare.pdk.pdk import Pdk
 from ledare.quantity import quantity
 from ledare.signoff import pool_measuring
 from ledare.signoff.electromigration.at import At
-from ledare.signoff.electromigration.simulation import (
-    VoltageReadings,
-    Voltages,
-    VoltageWaveforms,
-    conditions_of,
-    described,
-)
 from ledare.signoff.high_voltage_wells import high_voltage_wells_report_pb2
 from ledare.signoff.holding import VOLTS, tolerance
+from ledare.signoff.readings import Readings, Voltages, VoltageWaveforms, described
 from ledare.signoff.symmetry import operating_point
 from ledare.sim.tolerances import STATIC_RELTOL, TRANSIENT_RELTOL
 from ledare.spec.conditions import Condition
-from ledare.spec.spec import Spec, activities, dc_states
 
 
 class HighVoltageWellsError(ValueError):
@@ -317,17 +309,17 @@ def measure_target(
     package: circuit_pb2.Package,
     pdk: Pdk,
     answer: signoff_pb2.HighVoltageWells,
-    spec: Spec[Any, Any] | None,
+    readings: Readings,
     target: str,
-    read: Callable[[Spec[Any, Any], Sequence[Condition]], VoltageReadings],
 ) -> high_voltage_wells_report_pb2.HighVoltageWellsReport:
     """The report that `target`'s action writes of `cell`, the layout of
-    `package`'s top module, whose spec is `spec` (None for a block without
-    one), on `pdk`, which answers the hazard by `answer` (`signoff.load`):
+    `package`'s top module, whose spec and pool it reads in `readings`
+    (signoff/readings.py), on `pdk`, which answers the hazard by `answer`
+    (`signoff.load`):
     how many n-wells the cell has (`well_count`), and each net
     that a well is on, its highest voltage at the DC states and over the
-    activities' periods that the spec declares, which `read` gives at each
-    condition of the pool (`conditions_of`), at those of the supply that
+    activities' periods that the spec declares, which `readings` give at
+    each condition of the pool (`conditions`), at those of the supply that
     the rule states, against the rule, and whether the marker covers its
     wells;
     without what the target lists, which its test reads. Reported as
@@ -341,11 +333,10 @@ def measure_target(
     report = high_voltage_wells_report_pb2.HighVoltageWellsReport(
         cell=package.top, pdk=pdk.name
     )
-    spec_class = type(spec) if spec is not None else None
-    pool_measuring.declare(report, spec_class)
+    pool_measuring.declare_read(report, readings)
     report.well_count = well_count(cell)
     report.unchecked = pool_measuring.unchecked(
-        report, spec, pdk.name, answer, target, report.well_count
+        report, readings.given, pdk.name, answer, target, report.well_count
     )
     if report.unchecked:
         return report
@@ -365,9 +356,8 @@ def measure_target(
             # Nothing at risk, and so nothing to read or simulate, once the
             # rule is one that the check can hold.
             return report
-        assert spec is not None and spec_class is not None
-        report.states.extend(state.name for state in dc_states(spec_class))
-        report.activities.extend(found.name for found in activities(spec_class))
+        report.states.extend(readings.states)
+        report.activities.extend(readings.activities)
         found_wells = wells(cell, package, rule.well)
         markers = [s.rect for _, s in cell.flat() if s.layer == rule.marker]
         states: dict[At, dict[str, float]] = {}
@@ -375,7 +365,7 @@ def measure_target(
         if found_wells:
             # The pool's every condition, as it was planned, of which the
             # check reads those of the rule's supply.
-            conditions = conditions_of(spec, Tech(pdk), target)
+            conditions = readings.conditions(Tech(pdk), target)
             at_supply = at_scale(conditions, rule.supply_scale)
             if not at_supply:
                 raise HighVoltageWellsError(
@@ -385,16 +375,16 @@ def measure_target(
                 )
             report.conditions = described(at_supply)
             read_at = {condition.describe() for condition in at_supply}
-            devices_of = operating_point.flat_devices(spec.dut)
-            readings = read(spec, conditions)
+            devices_of = operating_point.flat_devices(readings.dut)
+            read = readings.voltages()
             states = {
                 at: net_voltages(package, devices_of, cell, volts)
-                for at, volts in readings.states.items()
+                for at, volts in read.states.items()
                 if at.condition in read_at
             }
             periods = {
                 at: net_peaks(package, devices_of, cell, period)
-                for at, period in readings.periods.items()
+                for at, period in read.periods.items()
                 if at.condition in read_at
             }
         report.wells.extend(findings(rule, found_wells, markers, states, periods))

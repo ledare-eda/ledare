@@ -10,12 +10,11 @@ from __future__ import annotations
 import math
 import tempfile
 import unittest
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
 import numpy as np
-from google.protobuf import text_format
 
 from ledare.circuit import circuit_pb2
 from ledare.circuit import devices as circuit_devices
@@ -31,7 +30,7 @@ from ledare.pdk import pdk as pdk_lib
 from ledare.quantity.quantity import Quantity, value_in
 from ledare.schematic.intents import ForwardBiased
 from ledare.schematic.schematic import Block, Netlist, ground, inp, out
-from ledare.signoff import items
+from ledare.signoff import items, pool_readings
 from ledare.signoff.electromigration.at import At
 from ledare.signoff.electromigration.simulation import (
     VoltageReadings,
@@ -46,6 +45,7 @@ from ledare.signoff.electromigration.testing import (
     inverter_spec,
 )
 from ledare.signoff.electromigration.testing_pb2 import Use
+from ledare.signoff.readings import Readings
 from ledare.signoff.voltages import voltages, voltages_main, voltages_report_pb2
 from ledare.sim.tolerances import STATIC_RELTOL, TRANSIENT_RELTOL
 from ledare.spec.conditions import SUPPLY_CLASS, Condition, supply_cap
@@ -53,6 +53,23 @@ from ledare.spec.spec import Spec
 
 GF180 = pdk_lib.load("gf180mcuD")
 SKY130 = pdk_lib.load("sky130A")
+
+
+def _read(
+    spec: Spec[Any, Any] | None,
+    target: str,
+    read: Callable[[Spec[Any, Any], Sequence[Condition]], VoltageReadings],
+) -> Readings:
+    """The check's readings of `spec`, `target`'s, the pool's part what
+    `read` gives, as a test builds them in process
+    (signoff/pool_readings.py's `of_spec`)."""
+    return pool_readings.of_spec(
+        spec,
+        target,
+        spec.pdk.name if spec is not None else "",
+        "voltages",
+        voltages=read,
+    )
 
 
 def _mosfet(
@@ -894,7 +911,10 @@ class MeasureTargetTest(unittest.TestCase):
         junctions' unchecked."""
         spec = inverter_spec()
         report = voltages.measure_target(
-            spec.dut.package, GF180, spec, "//t:inverter", _midway
+            spec.dut.package,
+            GF180,
+            _read(spec, "//t:inverter", _midway),
+            "//t:inverter",
         )
         self.assertEqual((report.error, report.unchecked), ("", ""))
         self.assertEqual(list(report.declared), ["the DC state midway"])
@@ -923,7 +943,10 @@ class MeasureTargetTest(unittest.TestCase):
         reach; the gate to body is unchecked."""
         spec = inverter_spec(celsius=90, pdk=SKY130)
         report = voltages.measure_target(
-            spec.dut.package, SKY130, spec, "//t:inverter", _midway
+            spec.dut.package,
+            SKY130,
+            _read(spec, "//t:inverter", _midway),
+            "//t:inverter",
         )
         (core,) = report.supplies
         self.assertTrue(core.over)
@@ -939,7 +962,9 @@ class MeasureTargetTest(unittest.TestCase):
         )
         filled = check_estimates.filled(GF180.descriptor.signoff, estimated)
         package = inverter_spec(pdk=GF180).dut.package
-        report = voltages.measure_target(package, GF180, None, "//t", _midway, filled)
+        report = voltages.measure_target(
+            package, GF180, _read(None, "//t", _midway), "//t", filled
+        )
         self.assertTrue(report.unchecked)
         self.assertTrue(report.estimated)
         self.assertTrue(
@@ -968,7 +993,11 @@ class MeasureTargetTest(unittest.TestCase):
         filled = check_estimates.filled(SKY130.descriptor.signoff, [part])
         spec = inverter_spec(celsius=90, pdk=SKY130)
         report = voltages.measure_target(
-            spec.dut.package, SKY130, spec, "//t:inverter", _midway, filled
+            spec.dut.package,
+            SKY130,
+            _read(spec, "//t:inverter", _midway),
+            "//t:inverter",
+            filled,
         )
         self.assertEqual(report.error, "")
         (supply,) = report.supplies
@@ -1033,7 +1062,11 @@ class MeasureTargetTest(unittest.TestCase):
 
         spec = inverter_spec()
         report = voltages.measure_target(
-            spec.dut.package, GF180, spec, "//t:inverter", kicked, filled
+            spec.dut.package,
+            GF180,
+            _read(spec, "//t:inverter", kicked),
+            "//t:inverter",
+            filled,
         )
         self.assertEqual(report.error, "")
         found = {f.item: f for f in report.terminals}
@@ -1103,7 +1136,10 @@ class MeasureTargetTest(unittest.TestCase):
 
         logic = inverter_spec(cls=LogicSpec)
         report = voltages.measure_target(
-            logic.dut.package, GF180, logic, "//t:inverter", kicked
+            logic.dut.package,
+            GF180,
+            _read(logic, "//t:inverter", kicked),
+            "//t:inverter",
         )
         self.assertEqual(report.error, "")
         self.assertEqual(list(report.activities), ["cycling"])
@@ -1155,7 +1191,9 @@ class MeasureTargetTest(unittest.TestCase):
             top="t", modules=[circuit_pb2.Module(name="t", netlist={})]
         )
         for spec in (None, inverter_spec()):
-            report = voltages.measure_target(bare, GF180, spec, "//t", nothing)
+            report = voltages.measure_target(
+                bare, GF180, _read(spec, "//t", nothing), "//t"
+            )
             self.assertEqual(
                 (report.device_count, report.unchecked, report.error), (0, "", "")
             )
@@ -1163,7 +1201,9 @@ class MeasureTargetTest(unittest.TestCase):
         unset = pdk_pb2.Pdk()
         unset.CopyFrom(GF180.descriptor)
         unset.signoff.voltages.Clear()
-        report = voltages.measure_target(bare, pdk_lib.Pdk(unset), None, "//t", nothing)
+        report = voltages.measure_target(
+            bare, pdk_lib.Pdk(unset), _read(None, "//t", nothing), "//t"
+        )
         self.assertIn("signoff.voltages) is unanswered", report.error)
 
     def test_a_class_without_figures_fails_before_the_pool_is_read(self) -> None:
@@ -1188,7 +1228,10 @@ class MeasureTargetTest(unittest.TestCase):
 
         spec = inverter_spec()
         report = voltages.measure_target(
-            spec.dut.package, pdk_lib.Pdk(classless), spec, "//t:inverter", reading
+            spec.dut.package,
+            pdk_lib.Pdk(classless),
+            _read(spec, "//t:inverter", reading),
+            "//t:inverter",
         )
         self.assertEqual(
             report.error,
@@ -1206,7 +1249,10 @@ class MeasureTargetTest(unittest.TestCase):
             inverter_spec().dut, GF180, inverter_spec().parameters, requirements=Use()
         )
         report = voltages.measure_target(
-            lifeless.dut.package, GF180, lifeless, "//t:inverter", _midway
+            lifeless.dut.package,
+            GF180,
+            _read(lifeless, "//t:inverter", _midway),
+            "//t:inverter",
         )
         self.assertIn("lifetime", report.error)
         self.assertEqual((list(report.supplies), list(report.terminals)), ([], []))
@@ -1215,14 +1261,20 @@ class MeasureTargetTest(unittest.TestCase):
         bare.signoff.voltages.unchecked.reason = "no figures"
         spec = inverter_spec()
         unanswered = voltages.measure_target(
-            spec.dut.package, pdk_lib.Pdk(bare), spec, "//t:inverter", _midway
+            spec.dut.package,
+            pdk_lib.Pdk(bare),
+            _read(spec, "//t:inverter", _midway),
+            "//t:inverter",
         )
         self.assertEqual(
             unanswered.unchecked, "gf180mcuD answers it unchecked: no figures"
         )
         bare.signoff.voltages.Clear()
         unset = voltages.measure_target(
-            spec.dut.package, pdk_lib.Pdk(bare), spec, "//t:inverter", _midway
+            spec.dut.package,
+            pdk_lib.Pdk(bare),
+            _read(spec, "//t:inverter", _midway),
+            "//t:inverter",
         )
         self.assertIn("signoff.voltages) is unanswered", unset.error)
         self.assertEqual(list(unset.supplies), [])
@@ -1238,7 +1290,7 @@ class MeasureTargetTest(unittest.TestCase):
             return simulated_voltages(spec, conditions)
 
         report = voltages.measure_target(
-            spec.dut.package, GF180, spec, "//t:inverter", two
+            spec.dut.package, GF180, _read(spec, "//t:inverter", two), "//t:inverter"
         )
         self.assertEqual(report.error, "")
         found = {f.item: f for f in report.transients}
@@ -1259,7 +1311,7 @@ class MeasureTargetTest(unittest.TestCase):
             return simulated_voltages(spec, conditions)
 
         report = voltages.measure_target(
-            spec.dut.package, GF180, spec, "//t:inverter", two
+            spec.dut.package, GF180, _read(spec, "//t:inverter", two), "//t:inverter"
         )
         found = {f.item: f for f in report.terminals}
         self.assertAlmostEqual(found["MN: V_GS"].volts, 3.3 / 2, delta=1e-6)
@@ -1276,10 +1328,16 @@ class MainTest(unittest.TestCase):
             root = Path(directory)
             circuit = root / "circuit.binpb"
             circuit.write_bytes(spec.dut.package.SerializeToString())
-            parameters = root / "parameters.txtpb"
-            parameters.write_text(text_format.MessageToString(spec.parameters))
-            requirements = root / "requirements.txtpb"
-            requirements.write_text(text_format.MessageToString(spec.requirements))
+            # Its readings, simulated in process, as a sweep reads them,
+            # written where its action would read them.
+            readings = root / "readings.binpb"
+            readings.write_bytes(
+                pool_readings.in_process(
+                    spec, "//t:inverter", "gf180mcuD", "voltages", None
+                )
+                .complete()
+                .SerializeToString(deterministic=True)
+            )
             out = root / "report.binpb"
             self.assertEqual(
                 voltages_main.main(
@@ -1288,10 +1346,7 @@ class MainTest(unittest.TestCase):
                         f"--circuit={circuit}",
                         "--pdk=gf180mcuD",
                         "--block=//t:inverter",
-                        "--generator=ledare.signoff.electromigration.testing:inverter",
-                        "--spec=ledare.signoff.electromigration.testing:BiasedSpec",
-                        f"--parameters-file={parameters}",
-                        f"--requirements-file={requirements}",
+                        f"--readings={readings}",
                         f"--pool-answers={answers_files.path('gf180mcuD', 'pool')}",
                         f"--answers={answers_files.path('gf180mcuD', 'voltages')}",
                         f"--report={out}",

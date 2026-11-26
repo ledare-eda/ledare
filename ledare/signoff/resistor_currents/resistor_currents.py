@@ -40,8 +40,7 @@ resistor_currents_main.py.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
-from typing import Any
+from collections.abc import Mapping, Sequence
 
 from ledare.circuit import circuit_pb2
 from ledare.layout.tech import Tech
@@ -50,14 +49,12 @@ from ledare.pdk.pdk import Pdk
 from ledare.quantity import quantity
 from ledare.signoff import holding, items, pool_measuring
 from ledare.signoff.electromigration.at import At
-from ledare.signoff.electromigration.entering import Measured, Waveforms
-from ledare.signoff.electromigration.simulation import conditions_of, described
+from ledare.signoff.electromigration.entering import Waveforms
 from ledare.signoff.holding import MA_PER_UM, tolerance
+from ledare.signoff.readings import Readings, described
 from ledare.signoff.resistor_currents import resistor_currents_report_pb2
 from ledare.signoff.symmetry import operating_point
 from ledare.sim.tolerances import STATIC_RELTOL
-from ledare.spec.conditions import Condition
-from ledare.spec.spec import Spec, activities, dc_states
 
 # Why no figure holds the activities' currents, which the report gives
 # unchecked.
@@ -225,18 +222,18 @@ def measure_target(
     pdk: Pdk,
     hazard: str,
     answer: signoff_pb2.ResistorCurrents,
-    spec: Spec[Any, Any] | None,
+    readings: Readings,
     target: str,
-    read: Callable[[Spec[Any, Any], Sequence[Condition]], Mapping[At, Measured]],
 ) -> resistor_currents_report_pb2.ResistorCurrentsReport:
     """The report that `target`'s action writes of the circuit `package`,
-    whose spec is `spec` (None for a block without one), on `pdk`, which
+    whose spec and pool it reads in `readings` (signoff/readings.py), on
+    `pdk`, which
     answers `hazard`, the field of `Signoff` that the action holds,
     `resistor_currents` or `preferred_resistor_currents`, by `answer`
     (`signoff.load`), and whether it is a guideline: how many resistors it
     has, at every level, and each one's worst current per um at the DC
     states that the spec declares, and its peak over the activities'
-    periods, which `read` gives at each condition (`conditions_of`);
+    periods, which `readings` give at each condition (`conditions`);
     without what the target lists, which its test reads. Reported as
     unchecked: a PDK that answers the hazard unchecked, and, of a block
     with a resistor, a block without a spec or a spec that declares no DC
@@ -248,11 +245,10 @@ def measure_target(
     report = resistor_currents_report_pb2.ResistorCurrentsReport(
         cell=package.top, pdk=pdk.name
     )
-    spec_class = type(spec) if spec is not None else None
-    pool_measuring.declare(report, spec_class)
+    pool_measuring.declare_read(report, readings)
     report.resistor_count = pool_measuring.count(package, (RESISTOR,))
     report.unchecked = pool_measuring.unchecked(
-        report, spec, pdk.name, answer, target, report.resistor_count
+        report, readings.given, pdk.name, answer, target, report.resistor_count
     )
     if report.unchecked:
         return report
@@ -266,15 +262,14 @@ def measure_target(
             # Nothing at risk, and so nothing to read or simulate, once the
             # answer is one that the check can hold.
             return report
-        assert spec is not None and spec_class is not None
-        report.states.extend(state.name for state in dc_states(spec_class))
-        report.activities.extend(found.name for found in activities(spec_class))
+        report.states.extend(readings.states)
+        report.activities.extend(readings.activities)
         if report.activities:
             report.transients_unchecked = TRANSIENTS_UNCHECKED
-        devices = operating_point.flat_devices(spec.dut)
-        conditions = conditions_of(spec, Tech(pdk), target)
+        devices = operating_point.flat_devices(readings.dut)
+        conditions = readings.conditions(Tech(pdk), target)
         report.conditions = described(conditions)
-        measured = read(spec, conditions)
+        measured = readings.currents()
         states = {
             at: found for at, found in measured.items() if at.state in report.states
         }

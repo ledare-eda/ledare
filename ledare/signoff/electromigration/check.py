@@ -10,10 +10,9 @@ action's program contains."""
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
-from typing import Any, NamedTuple
+from collections.abc import Mapping
+from typing import NamedTuple
 
-from ledare.child import Child
 from ledare.circuit import circuit_pb2, symmetry
 from ledare.layout import names
 from ledare.layout.cell import Cell
@@ -21,28 +20,13 @@ from ledare.layout.fingers import FingerError
 from ledare.layout.tech import Tech, TechError
 from ledare.pdk import check_estimates
 from ledare.requirements import RequirementError
-from ledare.schematic.schematic import Block
 from ledare.signoff.electromigration import electromigration_report_pb2
 from ledare.signoff.electromigration.at import At
 from ledare.signoff.electromigration.entering import FLOOR, Measured, Waveforms
+from ledare.signoff.electromigration.limits import Limits, uncovered
 from ledare.signoff.electromigration.measure import measure
 from ledare.signoff.electromigration.shapes import ElectromigrationError
-from ledare.signoff.electromigration.simulation import (
-    Limits,
-    conditions_of,
-    declared,
-    described,
-    uncovered,
-)
-from ledare.spec.conditions import Condition
-from ledare.spec.spec import (
-    Spec,
-    activities,
-    dc_states,
-    no_activity_reason,
-    no_operating_point_reason,
-    no_steering_reason,
-)
+from ledare.signoff.readings import Readings, described
 
 _STEERING_RULE = (
     'decisions/specs.md, "A block with a differential pair at its inputs '
@@ -154,29 +138,12 @@ def differential_inputs(package: circuit_pb2.Package) -> list[DifferentialInput]
     return found
 
 
-def _steered_hooks(spec_class: type[Spec[Any, Any]]) -> dict[str, tuple[str, ...]]:
-    """The DC states and the activities of `spec_class` that hold inputs
-    above their mirror images, by their methods' names, with those
-    inputs."""
-    return {
-        **{
-            state.name: (state.steered,)
-            for state in dc_states(spec_class)
-            if state.steered is not None
-        },
-        **{
-            found.name: found.steered
-            for found in activities(spec_class)
-            if found.steered
-        },
-    }
-
-
 def steering_problem(
-    spec_class: type[Spec[Any, Any]], package: circuit_pb2.Package, target: str
+    readings: Readings, package: circuit_pb2.Package, target: str
 ) -> str | None:
-    """What is wrong with what `spec_class`, `target`'s spec, says of its
-    steered states, given its circuit, `package`: where the schematic has a
+    """What is wrong with what `target`'s spec says of its steered states,
+    as its `readings` give them (`Readings.steered_hooks`, `no_steering`),
+    given its circuit, `package`: where the schematic has a
     differential pair at its inputs (`differential_inputs`), the spec holds
     each input above the other in a state or an activity that it marks
     `steered`, or says why its use holds neither, `no_steering="why"`; it
@@ -189,8 +156,8 @@ def steering_problem(
             f"{target}'s schematic's pairs can't say which inputs are a pair: {error}"
         )
     images = {p.input: p.image for p in pairs} | {p.image: p.input for p in pairs}
-    hooks = _steered_hooks(spec_class)
-    refusal = no_steering_reason(spec_class)
+    hooks = readings.steered_hooks
+    refusal = readings.no_steering
     named = ", ".join(f"{p.input} and {p.image}" for p in pairs) or "none"
     wrong = sorted(
         f"{hook}'s {name!r}"
@@ -234,12 +201,13 @@ def steering_problem(
 
 
 def steered_splits(
-    spec_class: type[Spec[Any, Any]],
+    readings: Readings,
     package: circuit_pb2.Package,
     currents: Mapping[At, Measured],
 ) -> list[electromigration_report_pb2.SteeredSplit]:
-    """How the pair splits its current at each DC state of `spec_class`
-    that holds an input above its mirror image: of the current through the
+    """How the pair splits its current at each DC state that the spec
+    declares, as its `readings` give them, that holds an input above its
+    mirror image: of the current through the
     drains of the pair's MOSFETs (`differential_inputs`), in a block on the
     axis too, the share through those on the input held high, at the
     condition of `currents` where it is the most even, for people."""
@@ -249,16 +217,16 @@ def steered_splits(
         for name in (pair.input, pair.image)
     }
     found = []
-    for state in dc_states(spec_class):
-        if state.steered is None or state.steered not in pairs:
+    for state, steered in readings.steered_states.items():
+        if steered is None or steered not in pairs:
             continue
-        pair, first = pairs[state.steered]
+        pair, first = pairs[steered]
         high, low = (
             (pair.on_input, pair.on_image) if first else (pair.on_image, pair.on_input)
         )
         best: tuple[float, float, float, str] | None = None
         for at, measured in currents.items():
-            if at.state != state.name or isinstance(measured, Waveforms):
+            if at.state != state or isinstance(measured, Waveforms):
                 continue
             through = sum(abs(measured[name][end]) for name, end in high)
             total = through + sum(abs(measured[name][end]) for name, end in low)
@@ -272,8 +240,8 @@ def steered_splits(
             continue
         found.append(
             electromigration_report_pb2.SteeredSplit(
-                state=state.name,
-                input=state.steered,
+                state=state,
+                input=steered,
                 image=pair.image if first else pair.input,
                 input_devices=[name for name, _ in high],
                 image_devices=[name for name, _ in low],
@@ -287,25 +255,26 @@ def steered_splits(
 
 def declare(
     report: electromigration_report_pb2.ElectromigrationReport,
-    spec_class: type[Spec[Any, Any]] | None,
+    readings: Readings,
     package: circuit_pb2.Package,
     target: str,
 ) -> None:
-    """Records in `report` what `spec_class`, the spec of `target`'s block
-    (None for a block without one), whose circuit is `package`, says of what
-    the check reads, so that its test judges it from the report alone: the
+    """Records in `report` what the spec of `target`'s block, as its
+    `readings` give it (none for a block without one), whose circuit is
+    `package`, says of what the check reads, so that its test judges it
+    from the report alone: the
     DC states and the activities that it declares (`declared`), why it
     declares none of either (`no_operating_point`, `no_activity`), and,
     where it declares either, what is wrong with what it says of its
     steered states (`steering`; `steering_problem`)."""
-    if spec_class is None:
+    if not readings.given:
         return
     del report.declared[:]
-    report.declared.extend(declared(spec_class))
-    report.no_operating_point = no_operating_point_reason(spec_class) or ""
-    report.no_activity = no_activity_reason(spec_class) or ""
+    report.declared.extend(readings.declared)
+    report.no_operating_point = readings.no_operating_point or ""
+    report.no_activity = readings.no_activity or ""
     if report.declared:
-        report.steering = steering_problem(spec_class, package, target) or ""
+        report.steering = steering_problem(readings, package, target) or ""
 
 
 def mark_estimates(
@@ -346,16 +315,16 @@ def measure_layout(
     cell: Cell,
     package: circuit_pb2.Package,
     tech: Tech,
-    spec: Spec[Any, Any] | None,
+    readings: Readings,
     target: str,
-    simulate: Callable[[Spec[Any, Any], Sequence[Condition]], Mapping[At, Measured]],
     no_check: str = "",
     limits: Limits | None = None,
 ) -> tuple[electromigration_report_pb2.ElectromigrationReport, list[str]]:
     """The current in the wires and cuts of `cell`, the layout of `package`,
-    by `target`, whose block's spec is `spec` (None for a block without
-    one), on `tech`'s PDK, at every state and over every activity's period
-    at every condition (`conditions_of`), whose currents `simulate` gives,
+    by `target`, whose block's spec and pool it reads in `readings`
+    (signoff/readings.py), on `tech`'s PDK, at every state and over every
+    activity's period at every condition (`conditions`), whose currents
+    the readings give,
     a cell that places others with the cells that it places, flat (`Flat`),
     their wires carrying its currents; and what the network can't carry as
     drawn (`measure_entering`), which the report's `error` says too; and
@@ -370,22 +339,20 @@ def measure_layout(
     report = electromigration_report_pb2.ElectromigrationReport(
         cell=cell.name, pdk=tech.name
     )
-    spec_class = type(spec) if spec is not None else None
     if no_check:
         report.unchecked = no_check
-    elif spec is None:
+    elif not readings.given:
         report.unchecked = f"{target} has no spec"
-    elif not declared(type(spec)):
+    elif not readings.declared:
         report.unchecked = (
             "its spec declares no DC state and no activity: "
-            f"{no_operating_point_reason(type(spec))}; {no_activity_reason(type(spec))}"
+            f"{readings.no_operating_point}; {readings.no_activity}"
         )
     if report.unchecked:
-        declare(report, spec_class, package, target)
+        declare(report, readings, package, target)
         return report, []
-    assert spec is not None
-    conditions = conditions_of(spec, tech, target)
-    currents = simulate(spec, conditions)
+    conditions = readings.conditions(tech, target)
+    currents = readings.currents()
     measured, problems = measure(
         cell,
         package,
@@ -394,9 +361,9 @@ def measure_layout(
         currents,
     )
     measured.conditions = described(conditions)
-    measured.steered.extend(steered_splits(type(spec), package, currents))
+    measured.steered.extend(steered_splits(readings, package, currents))
     measured.error = "\n".join(problems)
-    declare(measured, spec_class, package, target)
+    declare(measured, readings, package, target)
     if limits is not None:
         mark_estimates(measured, limits)
     return measured, problems
@@ -406,27 +373,26 @@ def measure_target(
     cell: Cell,
     package: circuit_pb2.Package,
     tech: Tech,
-    spec: Spec[Any, Any] | None,
+    readings: Readings,
     target: str,
-    simulate: Callable[[Spec[Any, Any], Sequence[Condition]], Mapping[At, Measured]],
-    children: Sequence[Child] = (),
     limits: Limits | None = None,
 ) -> electromigration_report_pb2.ElectromigrationReport:
     """The report that `target`'s check action writes of `cell`, the layout
-    of `package`, whose block's spec is `spec` (None for a block without
-    one), on `tech`'s PDK: what it measures (`measure_layout`), without what
+    of `package`, whose block's spec and pool it reads in `readings`
+    (signoff/readings.py), on `tech`'s PDK: what it measures
+    (`measure_layout`), without what
     the target lists, which its test reads (`judge`); what kept it from
     measuring (a PDK without limits, a use that states no lifetime, or that
     no limits cover, a layout or a circuit that it can't measure) as its
     `error`, which fails the test, naming the column above the PDK's
     hottest that the block declines where that leaves the use uncovered
     (`uncovered`); each wire over its limit in a cell
-    that one of `children` draws named by the child's target
-    (`mark_children`); and whose each limit is, where `limits` gives them
-    (`mark_estimates`)."""
+    that one of the parent's children draws named by the child's target,
+    as the readings give them (`mark_children`); and whose each limit is,
+    where `limits` gives them (`mark_estimates`)."""
     try:
         measured, _ = measure_layout(
-            cell, package, tech, spec, target, simulate, limits=limits
+            cell, package, tech, readings, target, limits=limits
         )
     except (ElectromigrationError, FingerError, RequirementError, TechError) as error:
         # What the block's use, layout or circuit, or the PDK's descriptor,
@@ -438,42 +404,29 @@ def measure_target(
         report = electromigration_report_pb2.ElectromigrationReport(
             cell=cell.name, pdk=tech.name, error=uncovered(str(error), limits)
         )
-        declare(report, type(spec) if spec is not None else None, package, target)
+        declare(report, readings, package, target)
         return report
-    if spec is not None and not measured.unchecked:
-        mark_children(measured, spec.dut, children)
+    if readings.given and not measured.unchecked:
+        mark_children(measured, readings.children)
     return measured
 
 
 def mark_children(
     report: electromigration_report_pb2.ElectromigrationReport,
-    schematic: Block,
-    children: Sequence[Child],
+    children: Mapping[str, str],
 ) -> None:
     """Names, in each wire and cut over its limit in `report` that the cell
     of an instance one level down holds whole (`instance`), the target of
-    the child that `schematic`, the parent's, places there as one of
-    `children`, by the child's generator at its parameters
-    (`WireCurrent.child`): whose own test measures that cell, at its own
-    use. It doesn't check that the cell placed is the one that the child's
-    own test measures, which the matching test checks ("A cell placed that
-    another block's code made is one that a block's own test draws,
-    ...")."""
+    the child that the parent places there, of `children`, by instance, as
+    signoff/pool_readings.py's `children_of` finds them by the child's
+    generator at its parameters (`WireCurrent.child`): whose own test
+    measures that cell, at its own use. It doesn't check that the cell
+    placed is the one that the child's own test measures, which the
+    matching test checks ("A cell placed that another block's code made is
+    one that a block's own test draws, ...")."""
     for net in report.nets:
         for measured in net.layers:
             for wire in measured.over:
-                placed = schematic.blocks.get(wire.instance) if wire.instance else None
-                origin = placed.origin if placed is not None else None
-                if origin is None:
-                    continue
-                child = next(
-                    (
-                        c
-                        for c in children
-                        if c.generator is origin.generator
-                        and c.parameters == origin.parameters
-                    ),
-                    None,
-                )
-                if child is not None:
-                    wire.child = child.target
+                target = children.get(wire.instance) if wire.instance else None
+                if target is not None:
+                    wire.child = target

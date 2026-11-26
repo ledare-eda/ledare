@@ -39,8 +39,8 @@ py_library(
         "//ledare/quantity",
         "//ledare/signoff:holding",
         "//ledare/signoff:pool_measuring",
+        "//ledare/signoff:readings",
         "//ledare/signoff/electromigration:at",
-        "//ledare/signoff/electromigration:simulation",
         "//ledare/signoff/symmetry:operating_point",
         "//ledare/sim:tolerances",
         "//ledare/spec",
@@ -58,7 +58,6 @@ py_library(
         ":high_voltage_wells_report_py_pb2",
         "//ledare/pdk:signoff",
         "//ledare/signoff:pool",
-        "//ledare/signoff/electromigration:simulation",
     ],
 )
 
@@ -116,6 +115,8 @@ py_test(
         "//ledare/signoff:estimated",
         "//ledare/signoff:fixtures",
         "//ledare/signoff:planned",
+        "//ledare/signoff:pool_readings",
+        "//ledare/signoff:readings",
         "//ledare/signoff/electromigration:at",
         "//ledare/signoff/electromigration:simulation",
         "//ledare/signoff/electromigration:testing",

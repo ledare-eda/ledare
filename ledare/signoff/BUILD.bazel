@@ -841,6 +841,151 @@ pyo3_module(
     deps = [":holding_rust"],
 )
 
+# What a check that reads the electromigration check's pool reads of it and
+# of the block's spec, which the pool's readings action writes, one file for
+# each check (proposals/layout_in_rust.md, step 16c).
+proto_library(
+    name = "readings_proto",
+    srcs = ["readings.proto"],
+    deps = ["//ledare/circuit:circuit_proto"],
+)
+
+py_proto_library(
+    name = "readings_py_pb2",
+    deps = [":readings_proto"],
+)
+
+# The readings as a check reads them, from its file or built in process,
+# with no spec and no bench (readings.py).
+py_library(
+    name = "readings",
+    srcs = ["readings.py"],
+    deps = [
+        ":readings_py_pb2",
+        "//ledare:requirements",
+        "//ledare/layout:cells",
+        "//ledare/pdk",
+        "//ledare/schematic",
+        "//ledare/signoff/electromigration:at",
+        "//ledare/signoff/electromigration:network",
+        "//ledare/spec",
+        "//tools/python:protobuf",
+        "@pypi//numpy",
+    ],
+)
+
+# The readings of each check that reads the pool, from the block's spec and
+# its pool, as the readings action writes them and a sweep and a test build
+# them in process (pool_readings.py), and the action's program, which
+# blocks' `<block>_<pdk>_pool_readings_tool` runs with the block's code.
+py_library(
+    name = "pool_readings",
+    srcs = ["pool_readings.py"],
+    deps = [
+        ":pool",
+        ":pool_measuring",
+        ":pool_simulations",
+        ":readings",
+        ":readings_py_pb2",
+        "//ledare:arguments",
+        "//ledare:block_spec",
+        "//ledare:child",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout:cells",
+        "//ledare/pdk",
+        "//ledare/schematic",
+        "//ledare/signoff/electromigration:at",
+        "//ledare/signoff/electromigration:network",
+        "//ledare/signoff/electromigration:simulation",
+        "//ledare/spec",
+    ],
+)
+
+threads_main(
+    name = "pool_readings_run",
+    module = "ledare.signoff.pool_readings",
+    program = ":pool_readings",
+)
+
+# The programs of the reports that read their readings carry none of the
+# pool's benches (electromigration/simulation.py) nor the hot carrier
+# check's (channels.py), which the readings action alone runs, so that Bazel
+# keys each report on its readings and an edit of the benches that leaves
+# them the same reruns no report (proposals/layout_in_rust.md, step 16c);
+# and the readings action's program does carry them, so that the test can
+# tell.
+_READING_REPORTS = [
+    "//ledare/signoff:narrow_poly_main_run",
+    "//ledare/signoff/diode_bias:diode_bias_main_run",
+    "//ledare/signoff/electromigration:main_run",
+    "//ledare/signoff/high_voltage_wells:high_voltage_wells_main_run",
+    "//ledare/signoff/poly_currents:poly_currents_main_run",
+    "//ledare/signoff/resistor_currents:preferred_resistor_currents_main_run",
+    "//ledare/signoff/resistor_currents:resistor_currents_main_run",
+    "//ledare/signoff/voltages:voltages_main_run",
+]
+
+_BENCHES = [
+    "ledare/signoff/electromigration/simulation.py",
+    "ledare/signoff/channels.py",
+]
+
+no_dependency_test(
+    name = "reports_read_no_benches_test",
+    size = "small",
+    forbidden = _BENCHES,
+    programs = _READING_REPORTS,
+    why = "A report reads its readings, which the pool's readings action writes, and no bench (proposals/layout_in_rust.md, step 16c)",
+)
+
+no_dependency_test(
+    name = "reports_read_no_benches_found_test",
+    size = "small",
+    expected = True,
+    forbidden = ["ledare/signoff/electromigration/simulation.py"],
+    programs = [":pool_readings_run"],
+)
+
+# The readings: a block's round-tripped through their file, the empty
+# pool's, a refused hook's, the conditions as the planning holds them, and
+# the pool's part read only where a check reads it (readings_test.py).
+py_test(
+    name = "readings_test",
+    size = "small",
+    srcs = ["readings_test.py"],
+    deps = [
+        ":pool",
+        ":pool_readings",
+        ":pool_simulations",
+        ":readings",
+        ":readings_py_pb2",
+        "//ledare:child",
+        "//ledare:requirements",
+        "//ledare:units",
+        "//ledare:units_py_pb2",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout:cells",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD",
+        "//ledare/pdk:gf180mcuD_signoff",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/pdk:signoff",
+        "//ledare/schematic",
+        "//ledare/signoff/diode_bias",
+        "//ledare/signoff/electromigration:at",
+        "//ledare/signoff/electromigration:network",
+        "//ledare/signoff/electromigration:simulation",
+        "//ledare/signoff/electromigration:testing",
+        "//ledare/signoff/electromigration:testing_py_pb2",
+        "//ledare/signoff/voltages",
+        "//ledare/spec",
+        "//ledare/spec:preparation",
+        "//ledare/spec:preparation_py_pb2",
+        "//tools/python:protobuf",
+        "@pypi//numpy",
+    ],
+)
+
 # What the checks that read the electromigration check's pool beside it
 # share of how they measure: what the spec declares, why a check has nothing
 # to measure, and the errors that a report records. In the actions'
@@ -849,10 +994,10 @@ py_library(
     name = "pool_measuring",
     srcs = ["pool_measuring.py"],
     deps = [
+        ":readings",
         "//ledare:requirements",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout:cells",
-        "//ledare/signoff/electromigration:simulation",
         "//ledare/spec",
     ],
 )
@@ -866,6 +1011,7 @@ py_library(
     name = "pool",
     srcs = ["pool.py"],
     deps = [
+        ":readings",
         "//ledare:arguments",
         "//ledare:block_spec",
         "//ledare/circuit:circuit_py_pb2",
@@ -876,11 +1022,24 @@ py_library(
         "//ledare/pdk:descriptor_answers",
         "//ledare/pdk:estimate_part_py_pb2",
         "//ledare/pdk:pdk_py_pb2",
-        "//ledare/signoff/electromigration:simulation",
+        "//ledare/signoff/electromigration:limits",
         "//ledare/spec",
         "//ledare/spec:preparation",
         "//ledare/spec:preparation_py_pb2",
         "//tools/python:protobuf",
+    ],
+)
+
+# What reads the pool in process, its benches bound to its results, apart
+# from the reports' command line (pool_simulations.py): the readings
+# action's, a sweep's and the hot carrier check's.
+py_library(
+    name = "pool_simulations",
+    srcs = ["pool_simulations.py"],
+    deps = [
+        ":pool",
+        "//ledare/signoff/electromigration:simulation",
+        "//ledare/spec",
     ],
 )
 
@@ -1291,8 +1450,8 @@ py_library(
         "//ledare/schematic",
         "//ledare/schematic:parts",
         "//ledare/schematic:testing",
+        "//ledare/signoff:readings",
         "//ledare/signoff/electromigration:at",
-        "//ledare/signoff/electromigration:simulation",
         "//ledare/signoff/electromigration:testing",
         "//ledare/signoff/resistor_currents",
         "//ledare/signoff/symmetry:operating_point",
@@ -1334,6 +1493,7 @@ py_library(
             "//ledare/signoff/drc:drc_check",
             "//ledare/signoff/drc:klayout_report",
             "//ledare/signoff/electromigration",
+            "//ledare/signoff/electromigration:limits",
             "//ledare/signoff/electromigration:poly",
             "//ledare/signoff/high_voltage_wells",
             "//ledare/signoff/lvs:lvs_check",

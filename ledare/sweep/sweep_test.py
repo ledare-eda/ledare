@@ -34,9 +34,14 @@ from ledare.pdk import answers_files, estimate_part_pb2, estimated_figure_pb2, p
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk.pdk import Pdk
 from ledare.schematic.schematic import Block, Generator, Netlist, inout
-from ledare.signoff import diagrams, fixtures, report_pb2, verification_pb2
-from ledare.signoff.diode_bias import diode_bias_main
-from ledare.signoff.electromigration.simulation import limits_of
+from ledare.signoff import (
+    diagrams,
+    fixtures,
+    pool_readings,
+    report_pb2,
+    verification_pb2,
+)
+from ledare.signoff.electromigration.limits import limits_of
 from ledare.signoff.electromigration.testing import (
     BiasedSpec,
     IdleSpec,
@@ -45,18 +50,12 @@ from ledare.signoff.electromigration.testing import (
     without_pins,
 )
 from ledare.signoff.electromigration.testing_pb2 import Use
-from ledare.signoff.high_voltage_wells import (
-    high_voltage_wells_main,
-    high_voltage_wells_report_pb2,
-)
+from ledare.signoff.high_voltage_wells import high_voltage_wells_report_pb2
 from ledare.signoff.hot_carriers import hot_carriers_report_pb2
-from ledare.signoff.poly_currents import poly_currents_main
 from ledare.signoff.pool import Given
-from ledare.signoff.resistor_currents import (
-    resistor_currents_main,
-    resistor_currents_report_pb2,
-)
-from ledare.signoff.voltages import voltages_main, voltages_report_pb2
+from ledare.signoff.pool_readings import READERS
+from ledare.signoff.resistor_currents import resistor_currents_report_pb2
+from ledare.signoff.voltages import voltages_report_pb2
 from ledare.signoff.well_bias import well_bias
 from ledare.sim import kernel, session_cache, session_pb2
 from ledare.spec import data_spec, measurement_pb2, preparation, spec_report_pb2
@@ -1145,13 +1144,8 @@ class PoolChecksTest(unittest.TestCase):
         and the kernel counts what anything else simulates."""
         with (
             patch.object(kernel, "execute", side_effect=_counted),
-            patch.object(voltages_main, "simulated_voltages", side_effect=_not_again),
-            patch.object(diode_bias_main, "simulated_voltages", side_effect=_not_again),
-            patch.object(resistor_currents_main, "simulated", side_effect=_not_again),
-            patch.object(poly_currents_main, "simulated", side_effect=_not_again),
-            patch.object(
-                high_voltage_wells_main, "simulated_voltages", side_effect=_not_again
-            ),
+            patch.object(pool_readings, "simulated_voltages", side_effect=_not_again),
+            patch.object(pool_readings, "simulated", side_effect=_not_again),
         ):
             yield
 
@@ -1173,10 +1167,14 @@ class PoolChecksTest(unittest.TestCase):
         return report
 
     def written(self) -> sweep_pb2.VariantReport:
-        """The reports that the checks' programs write, each given on its
-        command line the variant's cells, circuit, parameters, requirements
-        and pool, and the PDK's answers of the pool's readers and of its
-        own, in files, as its action is, simulating nothing."""
+        """The reports that the checks' programs write, as their actions
+        do, simulating nothing: the readings' program given on its command
+        line the variant's circuit, parameters, requirements and pool and
+        the PDK's answers of the pool's programs, in files, which writes
+        each check's readings, the same bytes as the sweep's readings in
+        process; then each check's, given the variant's cells and circuit,
+        its readings and the PDK's answers of the pool's programs and of
+        its own."""
         assert self.pool.simulations is not None
         pdk = self.pdk.name
         files = Path(tempfile.mkdtemp())
@@ -1187,8 +1185,44 @@ class PoolChecksTest(unittest.TestCase):
         manifest = files / "manifest.binpb"
         manifest.write_bytes(self.pool.simulations.planned.SerializeToString())
         results = self.pool.simulations.results
+        readings = {check: files / f"{check}_readings.binpb" for check in READERS}
         report = sweep_pb2.VariantReport(name="v")
         with self.not_simulating():
+            code = pool_readings.main(
+                [
+                    f"--circuit={circuit}",
+                    f"--pdk={pdk}",
+                    f"--block={self.block.label}",
+                    f"--generator={self.block.generator}",
+                    f"--spec={self.block.spec}",
+                    f"--parameters-file={self.block.parameters_files[pdk]}",
+                    f"--requirements-file={self.block.requirements_files[pdk]}",
+                    f"--pool-answers={answers_files.path(pdk, 'pool')}",
+                    f"--simulation-manifest={manifest}",
+                    *(f"--simulation-results={found}" for found in results.directories),
+                    *(
+                        f"--simulation-mismatch-results={found}"
+                        for found in results.mismatch_directories
+                    ),
+                    *(f"--readings={check}={path}" for check, path in readings.items()),
+                ]
+            )
+            self.assertEqual(code, 0)
+            for check, path in readings.items():
+                with self.subTest(readings=check):
+                    # The sweep's readings in process, the pool's part read,
+                    # are the action's file's bytes.
+                    found = pool_readings.in_process(
+                        self.instance,
+                        self.block.label,
+                        pdk,
+                        check,
+                        self.pool.simulations,
+                    )
+                    self.assertEqual(
+                        found.complete().SerializeToString(deterministic=True),
+                        path.read_bytes(),
+                    )
             for pooled in _POOL_CHECKS:
                 out = files / f"{pooled.check}.binpb"
                 own = pool_checks_listing.ANSWERS[pooled.check]
@@ -1199,19 +1233,7 @@ class PoolChecksTest(unittest.TestCase):
                         f"--circuit={circuit}",
                         f"--pdk={pdk}",
                         f"--block={self.block.label}",
-                        f"--generator={self.block.generator}",
-                        f"--spec={self.block.spec}",
-                        f"--parameters-file={self.block.parameters_files[pdk]}",
-                        f"--requirements-file={self.block.requirements_files[pdk]}",
-                        f"--simulation-manifest={manifest}",
-                        *(
-                            f"--simulation-results={found}"
-                            for found in results.directories
-                        ),
-                        *(
-                            f"--simulation-mismatch-results={found}"
-                            for found in results.mismatch_directories
-                        ),
+                        f"--readings={readings[pooled.check]}",
                         f"--pool-answers={answers_files.path(pdk, 'pool')}",
                         *([f"--answers={answers_files.path(pdk, own)}"] if own else []),
                         f"--report={out}",

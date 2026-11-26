@@ -65,7 +65,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable, Mapping, Sequence
-from typing import Any, NamedTuple, assert_never
+from typing import NamedTuple, assert_never
 
 import numpy as np
 import numpy.typing as npt
@@ -81,19 +81,18 @@ from ledare.quantity.quantity import Quantity, value_in
 from ledare.schematic.schematic import Block
 from ledare.signoff import holding, items, pool_measuring
 from ledare.signoff.electromigration.at import At
-from ledare.signoff.electromigration.simulation import (
+from ledare.signoff.holding import VOLTS, tolerance
+from ledare.signoff.readings import (
+    Readings,
     VoltageReadings,
     Voltages,
     VoltageWaveforms,
-    conditions_of,
     described,
 )
-from ledare.signoff.holding import VOLTS, tolerance
 from ledare.signoff.symmetry import operating_point
 from ledare.signoff.voltages import voltages_report_pb2
 from ledare.sim.tolerances import STATIC_RELTOL, TRANSIENT_RELTOL
-from ledare.spec.conditions import SUPPLY_BOUNDED, Condition
-from ledare.spec.spec import Spec, activities, dc_states
+from ledare.spec.conditions import SUPPLY_BOUNDED
 
 # A MOSFET's quantities, in the order that the report lists them, each with
 # the figure of its class's polarity (`TerminalVoltages`) that holds it: the
@@ -901,11 +900,6 @@ def measure_devices(
     )
 
 
-# What the check reads of the pool at its conditions: each DC state's
-# voltages, and each activity's over its period.
-Read = Callable[[Spec[Any, Any], Sequence[Condition]], VoltageReadings]
-
-
 # The polarity of the MOSFET whose source and drain junction with its body
 # a diode's junction is: an NMOS's are N+ in the substrate, a PMOS's P+ in
 # an n-well; either way the diode's anode is the P side, so that its
@@ -985,17 +979,17 @@ def _holds(
 def measure_target(
     package: circuit_pb2.Package,
     pdk: Pdk,
-    spec: Spec[Any, Any] | None,
+    readings: Readings,
     target: str,
-    read: Read,
     filled: check_estimates.Filled[pdk_pb2.DescriptorSignoff] | None = None,
 ) -> voltages_report_pb2.VoltagesReport:
     """The report that `target`'s action writes of the circuit `package`,
-    whose spec is `spec` (None for a block without one), on `pdk`: how many
+    whose spec and pool it reads in `readings` (signoff/readings.py), on
+    `pdk`: how many
     of the PDK's devices it has, at every level, the use's highest supply
     against each class of them, and each device's terminals at each DC
     state and over each activity's period that the spec declares, which
-    `read` gives at each condition (`conditions_of`); without what the
+    `readings` give at each condition (`conditions`); without what the
     target lists, which its test reads. Reported as unchecked: a PDK that
     answers the hazard unchecked, and, of a block with a device, a block
     without a spec or a spec that declares no DC state and no activity. A
@@ -1009,8 +1003,7 @@ def measure_target(
     supplies is, and the report names each estimate that held a device
     (`estimated`)."""
     report = voltages_report_pb2.VoltagesReport(cell=package.top, pdk=pdk.name)
-    spec_class = type(spec) if spec is not None else None
-    pool_measuring.declare(report, spec_class)
+    pool_measuring.declare_read(report, readings)
     own = pdk.descriptor.signoff.voltages
     answer = own if filled is None else filled.answers.voltages
     report.device_count = pool_measuring.count(package, DEVICES)
@@ -1019,7 +1012,7 @@ def measure_target(
     fills = filled.of(HAZARD) if filled is not None else []
     report.estimated.extend(fill.words(0) for fill in fills)
     report.unchecked = pool_measuring.unchecked(
-        report, spec, pdk.name, answer, target, report.device_count
+        report, readings.given, pdk.name, answer, target, report.device_count
     )
     if report.unchecked:
         return report
@@ -1032,19 +1025,17 @@ def measure_target(
             # Nothing at risk, and so nothing to read or simulate, once the
             # answer is one that the check can hold.
             return report
-        assert spec is not None and spec_class is not None
-        report.activities.extend(found.name for found in activities(spec_class))
-        conditions = conditions_of(spec, Tech(pdk), target)
+        report.activities.extend(readings.activities)
+        conditions = readings.conditions(Tech(pdk), target)
         report.conditions = described(conditions)
         report.supply_v = max(condition.vdd for condition in conditions)
-        devices = placed(spec.dut)
-        declared = spec
+        devices = placed(readings.dut)
 
         def pool() -> VoltageReadings:
             """The pool's readings, the DC states read recorded first, once
             the use's supply is held against each class of the devices."""
-            report.states.extend(state.name for state in dc_states(type(declared)))
-            return read(declared, conditions)
+            report.states.extend(readings.states)
+            return readings.voltages()
 
         found = measure_devices(
             own.limits,
@@ -1067,7 +1058,7 @@ def measure_target(
             report.latchup_marked = True
             report.forward_biased.extend(
                 voltages_report_pb2.ForwardBiasStatement(item=name, why=why)
-                for name, why in sorted(forward_biased(spec.dut).items())
+                for name, why in sorted(forward_biased(readings.dut).items())
             )
         diodes = junction_diodes(pdk, devices)
         for fill, words in zip(fills, report.estimated, strict=True):

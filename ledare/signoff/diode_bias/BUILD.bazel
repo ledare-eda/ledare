@@ -44,8 +44,8 @@ py_library(
         "//ledare/signoff:holding",
         "//ledare/signoff:items",
         "//ledare/signoff:pool_measuring",
+        "//ledare/signoff:readings",
         "//ledare/signoff/electromigration:at",
-        "//ledare/signoff/electromigration:simulation",
         "//ledare/signoff/voltages",
         "//ledare/sim:tolerances",
         "//ledare/spec",
@@ -66,7 +66,6 @@ py_library(
         "//ledare/pdk:estimate_part_py_pb2",
         "//ledare/pdk:signoff",
         "//ledare/signoff:pool",
-        "//ledare/signoff/electromigration:simulation",
     ],
 )
 
@@ -123,6 +122,8 @@ py_test(
         "//ledare/pdk:sky130A_signoff",
         "//ledare/schematic",
         "//ledare/signoff:fixtures",
+        "//ledare/signoff:pool_readings",
+        "//ledare/signoff:readings",
         "//ledare/signoff/electromigration:at",
         "//ledare/signoff/electromigration:simulation",
         "//ledare/signoff/electromigration:testing",

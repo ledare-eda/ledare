@@ -17,7 +17,6 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-from google.protobuf import text_format
 
 from ledare import units, units_pb2
 from ledare.circuit import circuit_pb2
@@ -37,7 +36,7 @@ from ledare.schematic.schematic import (
     ground,
     supply,
 )
-from ledare.signoff import narrow_poly_main
+from ledare.signoff import narrow_poly_main, pool_readings
 from ledare.signoff.electromigration.at import At
 from ledare.signoff.electromigration.entering import Measured, Waveforms
 from ledare.signoff.electromigration.poly import Run
@@ -53,6 +52,7 @@ from ledare.signoff.poly_currents import (
     poly_currents_report_pb2,
 )
 from ledare.signoff.poly_currents.poly_currents import CURRENTS, NARROW
+from ledare.signoff.readings import Readings
 from ledare.spec import spec as spec_lib
 from ledare.spec.conditions import Condition
 from ledare.spec.spec import Activity, Spec
@@ -62,6 +62,23 @@ SKY130 = pdk_lib.load("sky130A")
 
 # The current that the made-up states put through the resistor.
 THROUGH_A = 3e-4
+
+
+def _read(
+    spec: Spec[Any, Any] | None,
+    target: str,
+    read: Callable[[Spec[Any, Any], Sequence[Condition]], Mapping[At, Measured]],
+) -> Readings:
+    """The check's readings of `spec`, `target`'s, the pool's part what
+    `read` gives, as a test builds them in process
+    (signoff/pool_readings.py's `of_spec`)."""
+    return pool_readings.of_spec(
+        spec,
+        target,
+        spec.pdk.name if spec is not None else "",
+        "poly_currents",
+        currents=read,
+    )
 
 
 @generator(parameters=units_pb2.Length, ports=[supply("vdd"), ground("vss")])
@@ -185,9 +202,8 @@ def _measured(
         pdk,
         hazard,
         answers or _answers(pdk),
-        spec,
+        _read(spec, "//t", read or _made_up()),
         "//t",
-        read or _made_up(),
     )
 
 
@@ -343,9 +359,8 @@ class MeasureTargetTest(unittest.TestCase):
                         GF180,
                         hazard,
                         _answers(GF180),
-                        given,
+                        _read(given, "//t", nothing),
                         "//t",
-                        nothing,
                     )
                     self.assertEqual(
                         (report.poly_shapes, report.unchecked, report.error),
@@ -476,10 +491,14 @@ def _run(
         cells.write_bytes(drawn.cell.library("gf180mcuD").SerializeToString())
         circuit = root / "circuit.binpb"
         circuit.write_bytes(spec.dut.package.SerializeToString())
-        parameters = root / "parameters.txtpb"
-        parameters.write_text(text_format.MessageToString(spec.parameters))
-        requirements = root / "requirements.txtpb"
-        requirements.write_text(text_format.MessageToString(spec.requirements))
+        # Its readings, simulated in process, as a sweep reads them,
+        # written where its action would read them.
+        readings = root / "readings.binpb"
+        readings.write_bytes(
+            pool_readings.in_process(spec, "//t", "gf180mcuD", answers, None)
+            .complete()
+            .SerializeToString(deterministic=True)
+        )
         out = root / "report.binpb"
         code = main(
             [
@@ -488,10 +507,7 @@ def _run(
                 f"--circuit={circuit}",
                 "--pdk=gf180mcuD",
                 "--block=//t",
-                "--generator=ledare.signoff.electromigration.testing:inverter",
-                "--spec=ledare.signoff.electromigration.testing:BiasedSpec",
-                f"--parameters-file={parameters}",
-                f"--requirements-file={requirements}",
+                f"--readings={readings}",
                 f"--pool-answers={answers_files.path('gf180mcuD', 'pool')}",
                 f"--answers={answers_files.path('gf180mcuD', answers)}",
                 f"--report={out}",

@@ -2,21 +2,19 @@
 `:<block>_<pdk>_poly_currents_report` action (ledare/ledare.bzl):
 
     poly_currents report --cells=<path> --circuit=<path> --pdk=<pdk>
-        --block=<label> --generator=module:function [--spec=module:Class
-        --parameters-file=<path> --requirements-file=<path>]
-        [--simulation-manifest=<path> --simulation-results=<path> ...]
-        --pool-answers=<path> --answers=<path> --report=<path>
+        --block=<label> --readings=<path> --pool-answers=<path>
+        --answers=<path> --report=<path>
 
 `report` reads the cells and the circuit that the block's layout action
 drew, the PDK's answer to the hazard, `poly_currents`, filled from
 Ledare's estimates of its figure that the PDK leaves out, as the PDK's
 answers file of the check gives the catalogue (`--answers`,
 ledare/pdk/signoff_answers.py), and
-the currents of its DC states from the
+the currents of its DC states in the
 electromigration check's pool, `:<block>_<pdk>_electromigration_simulations`,
-which it plans none of, so that the check simulates nothing of its own
-(given no pool, as tests and scratch code run it, it simulates them
-itself), and writes its PolyCurrentsReport, binary, whether or not the
+which it plans none of, as its readings give them (`--readings`,
+signoff/pool_readings.py), so that the check simulates nothing of its own,
+and writes its PolyCurrentsReport, binary, whether or not the
 block passes, without what the target lists, as every program of a check
 that only reads the pool does (signoff/pool.py's `main`): the report of
 `measure`,
@@ -39,7 +37,6 @@ from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
 from ledare.pdk.poly_currents_estimates_listing import ESTIMATES
 from ledare.signoff import pool
-from ledare.signoff.electromigration.simulation import prepared, simulated
 from ledare.signoff.poly_currents import poly_currents_report_pb2
 from ledare.signoff.poly_currents.poly_currents import CURRENTS, measure_target
 
@@ -71,16 +68,14 @@ def measuring(
                 signoff_lib.load(given.pdk), estimated(given.pdk)
             )
         )
-        read = pool.reader(given.simulations, prepared, simulated)
         return measure_target(
             given.drawn(),
             given.package,
             given.pdk,
             hazard,
             answers,
-            given.spec,
+            given.read(),
             given.target,
-            read,
         )
 
     return measure
