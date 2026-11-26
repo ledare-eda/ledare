@@ -191,6 +191,15 @@ descriptor_set(
     deps = ["//ledare/layout:layout_test_proto"],
 )
 
+# The fixtures' diagrams, which draw_test.py draws through the build's steps
+# and lowers with both drawing programs.
+filegroup(
+    name = "fixtures",
+    testonly = True,
+    srcs = glob(["fixtures/*.stk"]),
+    visibility = ["//ledare/layout/draw:__pkg__"],
+)
+
 # The steps run in the test's process, as a tool runs them, on the
 # schematic of Ledare's own block drawn from its diagram, fixtures/
 # transistor.stk a copy of its diagram: the failing fixtures' messages at

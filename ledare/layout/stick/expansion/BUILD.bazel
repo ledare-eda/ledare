@@ -55,9 +55,12 @@ proto_library(
 py_proto_library(
     name = "expansion_py_pb2",
     # And the test that holds a script's `Expanded` to its diagram twin's
-    # (stick_block_test's over_precise_script_test).
+    # (stick_block_test's over_precise_script_test), and draw_test.py,
+    # which changes an expansion to hold the drawing program's reading of
+    # it to the Python's.
     visibility = [
         ":users",
+        "//ledare/layout/draw:__pkg__",
         "//ledare/layout/procedural:__pkg__",
         "//ledare/tests/stick_block_test:__pkg__",
     ],

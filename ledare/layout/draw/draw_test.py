@@ -17,28 +17,37 @@ import sys
 import tempfile
 import unicodedata
 import unittest
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
-from google.protobuf import descriptor_pb2, message_factory
+from google.protobuf import descriptor_pb2, message_factory, text_format
 from python.runfiles import runfiles
 
+from ledare import parameters_pb2, units_pb2
 from ledare.circuit import circuit_pb2
-from ledare.layout import cell_pb2
+from ledare.layout import cell_pb2, layout_test_pb2
 from ledare.layout.draw import draw_compare
 from ledare.layout.draw.draw_compare import Outcome, held
 from ledare.layout.layout import Layout
 from ledare.layout.model import part_pb2
 from ledare.layout.procedural import script_layout
+from ledare.layout.routing import graph_pb2
+from ledare.layout.routing.lowering import lowering_pb2
 from ledare.layout.rows import declared_messages, native
 from ledare.layout.rows import testing as rows_testing
 from ledare.layout.rows.declarations_pb2 import Declarations
 from ledare.layout.statements_pb2 import Statement, Statements
 from ledare.layout.stick import diagram, stick_layout
+from ledare.layout.stick.expansion import expansion_pb2
+from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2
 from ledare.pdk.pdk import Pdk
 from ledare.schematic.schematic import Block
+from ledare.tests.stick_block_test.drawn import drawn
+from ledare.tests.stick_block_test.drawn_pb2 import DrawnParameters
+from ledare.units import nm
 
 
 def _runfile(variable: str) -> str:
@@ -1306,6 +1315,369 @@ class DrawTest(unittest.TestCase):
             expected, _ = self.assertPlacedAlike(argv)
             met["placed" if expected.placed is not None else "refused"] += 1
         self.assertGreater(min(met.values()), 5, met)
+
+
+# The drawn block's parameters on gf180mcuD, which ledare/layout/stick's
+# fixtures' diagrams draw.
+_DRAWN = DrawnParameters(w=nm(560))
+
+
+def _fixture(name: str) -> Path:
+    """ledare/layout/stick's fixtures/<name>.stk, in the runfiles."""
+    found = runfiles.Create()
+    assert found is not None
+    for given in os.environ["STICK_FIXTURES"].split():
+        if given.endswith(f"/fixtures/{name}.stk"):
+            path = found.Rlocation(given)
+            assert path is not None
+            return Path(path)
+    raise FileNotFoundError(name)
+
+
+class LoweringTest(unittest.TestCase):
+    """The program's lowering against the Python's on the `draw` step's
+    command lines of ledare/layout/stick's fixtures' diagrams, each drawn
+    through the build's steps before `draw`: each request that each hands
+    the lowering's program, byte for byte, the program's from a stand-in
+    that replays the Python's runs of them (draw_compare.py's
+    `rust_lowered`), and its outcome."""
+
+    def setUp(self) -> None:
+        self.work = Path(tempfile.mkdtemp(dir=os.environ.get("TEST_TMPDIR")))
+
+    def line(self, fixture: str, written: str | None = None) -> Argv:
+        """The `draw` step's command line of fixtures/<fixture>.stk, or of
+        the diagram `written`, as the diagram of the drawn block at its
+        parameters on gf180mcuD, and its inputs as the build's steps write
+        them before `draw`: the variant's files, the front end's
+        declarations and statements, the rows that `place_rows` placed and
+        the expansion."""
+        work = self.work
+        pdk = pdk_lib.load("gf180mcuD")
+        block = drawn(_DRAWN, pdk)
+        descriptors = Path(_runfile("DRAWN_DESCRIPTORS"))
+        if written is None:
+            path = _fixture(fixture)
+        else:
+            path = work / f"{fixture}.stk"
+            path.write_text(written)
+        diagram_ = diagram.Diagram(
+            path, descriptors, ("gf180mcuD",), "//ledare/tests/stick_block_test:drawn"
+        )
+        programs = diagram.Programs(
+            Path(_runfile("STICK_DECLARATIONS")),
+            Path(_runfile("STICK_EXPAND")),
+            Path(_runfile("PDK_DESCRIPTORS")),
+        )
+        variant = diagram.variant_files(block, pdk, _DRAWN, work, drawn.name)
+        text = work / "parameters.txtpb"
+        text.write_text(
+            f"# proto-message: {variant.message}\n"
+            + text_format.MessageToString(_DRAWN)
+        )
+        declared, stated = work / "declarations.binpb", work / "statements.binpb"
+        diagram.declarations(programs, diagram_, variant, declared, stated)
+        placed = diagram.place(
+            Layout(block, pdk),
+            _DRAWN,
+            Declarations.FromString(declared.read_bytes()),
+            Statements.FromString(stated.read_bytes()),
+            diagram_.block,
+        )
+        rows = work / "rows.binpb"
+        rows.write_bytes(diagram.rows_of(placed))
+        expanded = work / "expanded.binpb"
+        diagram.expand(programs, diagram_, variant, rows, expanded)
+        words = [
+            "draw",
+            f"--block={diagram_.block}",
+            f"--variant={drawn.name}",
+            "--pdk=gf180mcuD",
+            f"--descriptors={descriptors}",
+            "--pdks=gf180mcuD",
+            f"--parameters-text={text}",
+            f"--parameters={variant.parameters}",
+            f"--circuit-in={variant.circuit}",
+            f"--pdk-descriptor={variant.descriptor}",
+            f"--diagram={path}",
+            f"--pdk-descriptors={programs.pdk_descriptors}",
+            f"--images={variant.images}",
+            f"--declarations={declared}",
+            f"--statements={stated}",
+            f"--rows={rows}",
+            f"--expanded={expanded}",
+            f"--gds={work / 'out.gds'}",
+            f"--cells={work / 'out_cells.binpb'}",
+            f"--drawing={work / 'out_drawing.binpb'}",
+            f"--spice={work / 'out.spice'}",
+            f"--circuit={work / 'out_circuit.binpb'}",
+        ]
+        return [os.fsencode(word) for word in words]
+
+    def assertLoweredAlike(self, argv: Argv) -> Outcome:  # noqa: N802
+        """`argv` lowered alike, each request byte for byte, or refused
+        alike; the Python's outcome."""
+        runs: dict[bytes, draw_compare.Ran] = {}
+        expected = draw_compare.python_lowered(argv, runs)
+        found = draw_compare.rust_lowered(_runfile("DRAW"), argv, self.work, runs)
+        self.assertEqual(draw_compare.differences(expected, found), [], expected)
+        return expected
+
+    def test_a_diagram_is_lowered_alike(self) -> None:
+        # transistor.stk: each request alike and the result as the Python
+        # read it; and once with the lowering's program itself, which the
+        # program finds in its runfiles and runs as `result_of` runs it.
+        argv = self.line("transistor")
+        expected = self.assertLoweredAlike(argv)
+        self.assertEqual(expected.status, 0, expected)
+        self.assertTrue(expected.requests)
+        self.assertIsNotNone(expected.lowered)
+        real = draw_compare.rust_lowered(_runfile("DRAW"), argv, self.work, None)
+        self.assertEqual((real.status, real.stderr), (0, b""), real)
+        self.assertEqual(real.lowered, expected.lowered)
+
+    def test_rows_placed_again_at_a_decision_are_drawn_on_alike(self) -> None:
+        # conflict.stk with its gap free: the first request's solve moves
+        # the rows apart, its decision, and the rows placed again there are
+        # drawn on, the drawing request alike too.
+        text = _fixture("conflict").read_text()
+        free = text.replace("        exact_gap(ground, m1, 0),\n", "")
+        self.assertNotEqual(free, text)
+        expected = self.assertLoweredAlike(self.line("widened", free))
+        self.assertEqual(expected.status, 0, expected)
+        kinds = [
+            lowering_pb2.LoweringRequest.FromString(r).WhichOneof("request")
+            for r in expected.requests
+        ]
+        self.assertEqual(kinds, ["first", "drawing"])
+
+    def test_the_expansions_statements_are_stated_alike(self) -> None:
+        # conflict_stated.stk with its gap free: its `no_end_pads`, which
+        # the drawing states, stated before the lowering, which its first
+        # request carries, alike.
+        text = _fixture("conflict_stated").read_text()
+        free = text.replace("        exact_gap(ground, m1, 0),\n", "")
+        self.assertNotEqual(free, text)
+        expected = self.assertLoweredAlike(self.line("stated", free))
+        self.assertEqual(expected.status, 0, expected)
+        first = lowering_pb2.LoweringRequest.FromString(expected.requests[0]).first
+        self.assertEqual(
+            [m.WhichOneof("kind") for m in first.stated].count("no_end_pads"), 1
+        )
+
+    def changed(
+        self,
+        argv: Argv,
+        change: Callable[[lowering_pb2.Result], None],
+        at: int = 0,
+    ) -> tuple[Outcome, Outcome]:
+        """`argv` lowered once, then again by both with the result of its
+        `at`th request changed by `change`: the Python's outcome and the
+        program's, each given the same results."""
+        runs: dict[bytes, draw_compare.Ran] = {}
+        first = draw_compare.python_lowered(argv, runs)
+        request = first.requests[at]
+        status, out, said = runs[request]
+        result = lowering_pb2.Result.FromString(out)
+        change(result)
+        runs[request] = (status, result.SerializeToString(), said)
+        expected = draw_compare.python_lowered(argv, runs)
+        found = draw_compare.rust_lowered(_runfile("DRAW"), argv, self.work, runs)
+        return expected, found
+
+    def test_a_result_that_the_messages_refuse_is_refused_alike(self) -> None:
+        # A drawing of nothing, a result that names no limits, and a
+        # conflict between the rows that its messages refuse, which the
+        # Python refuses before it asks for its room: each a ProgramError
+        # in the messages' words, alike, none taken as not drawn yet.
+        def nothing(result: lowering_pb2.Result) -> None:
+            result.drawn.CopyFrom(lowering_pb2.Drawn())
+
+        def unlimited(result: lowering_pb2.Result) -> None:
+            result.ClearField("limits")
+
+        def conflict(result: lowering_pb2.Result) -> None:
+            failed = result.failure.conflict
+            failed.conflict.SetInParent()
+            failed.crossings.SetInParent()
+
+        argv = self.line("transistor")
+        for change in (nothing, unlimited, conflict):
+            with self.subTest(change.__name__):
+                expected, found = self.changed(argv, change)
+                self.assertEqual(draw_compare.differences(expected, found), [])
+                self.assertEqual(expected.failed and expected.failed[0], "ProgramError")
+                self.assertNotEqual(found.status, 3, found)
+
+    def test_a_decision_is_written_again_as_python_writes_it(self) -> None:
+        # A decision's `stated` out of order, which the drawing request
+        # carries sorted, as `_decision_message` writes the decision that it
+        # read: its drawing request alike.
+        text = _fixture("conflict").read_text()
+        free = text.replace("        exact_gap(ground, m1, 0),\n", "")
+
+        def unsorted(result: lowering_pb2.Result) -> None:
+            result.decision.stated[:] = ["zz", "aa"]
+
+        expected, found = self.changed(self.line("widened", free), unsorted)
+        self.assertEqual(draw_compare.differences(expected, found), [])
+        self.assertEqual(len(expected.requests), 2)
+
+    def expansion(self, change: Callable[[Any], None]) -> None:
+        """The test's expansion, changed by `change`."""
+        path = self.work / "expanded.binpb"
+        expanded = expansion_pb2.Expanded.FromString(path.read_bytes())
+        change(expanded)
+        path.write_bytes(expanded.SerializeToString())
+
+    def test_the_graph_is_read_as_python_reads_it(self) -> None:
+        # Before the cell's edges: a node of no kind and an edge of no
+        # cell's, the node's refusal alike; and a field that graph.proto
+        # doesn't know, which the request leaves out, as graph_messages.py
+        # writes the graph that it read.
+        argv = self.line("transistor")
+
+        def unkind(expanded: Any) -> None:
+            expanded.graph.nodes[0].ClearField("kind")
+            expanded.abut[:] = ["diagonal"]
+
+        self.expansion(unkind)
+        expected = self.assertLoweredAlike(argv)
+        self.assertIn(b"graph.nodes[0]", expected.stderr)
+        argv = self.line("transistor")
+        self.expansion(lambda e: e.graph.MergeFromString(b"\x98\x06\x01"))
+        expected = self.assertLoweredAlike(argv)
+        self.assertEqual(expected.status, 0, expected)
+
+    def test_a_pins_length_is_read_as_python_reads_it(self) -> None:
+        # d's pin at the top edge, its place unset, or no whole number of
+        # nm: refused alike, before the lowering is asked.
+        for at, words in (
+            (units_pb2.Length(), b"length is unset"),
+            (units_pb2.Length(um=0.0001), b"0.0001 um is not a whole number of"),
+        ):
+            with self.subTest(at=str(at)):
+                argv = self.line("transistor")
+                circuit = self.work / "circuit.binpb"
+                package = circuit_pb2.Package.FromString(circuit.read_bytes())
+                top = next(m for m in package.modules if m.name == package.top)
+                next(p for p in top.ports if p.name == "d").edge = circuit_pb2.Port.TOP
+                circuit.write_bytes(package.SerializeToString())
+
+                def placed(expanded: Any, at: Any = at) -> None:
+                    del expanded.pins_at[:]
+                    expanded.pins_at.add(port="d").at.CopyFrom(at)
+
+                self.expansion(placed)
+                expected = self.assertLoweredAlike(argv)
+                self.assertEqual(expected.requests, ())
+                self.assertIn(words, expected.stderr)
+
+    def test_a_within_by_its_points_is_refused_before_the_request(self) -> None:
+        # A within that holds its item's points at an end, or on layers,
+        # which graph_messages.py's `_within_message` refuses as the first
+        # request is set, after the cell's edges, pins and statements:
+        # refused alike, before the lowering is asked.
+        def at_end(within: Any) -> None:
+            within.end = graph_pb2.Within.LEFT
+
+        def on_layers(within: Any) -> None:
+            within.layers.append("m1")
+
+        for change, words in (
+            (at_end, b"within w: a within by its points takes no end, left"),
+            (on_layers, b"within w: a within by its points names no layers, m1"),
+        ):
+            with self.subTest(change.__name__):
+                argv = self.line("transistor")
+
+                def added(expanded: Any, change: Any = change) -> None:
+                    within = expanded.graph.withins.add(
+                        name="w",
+                        item=expanded.graph.segments[0].name,
+                        object="row.m1",
+                        end=graph_pb2.Within.NEITHER,
+                        points=True,
+                    )
+                    change(within)
+
+                self.expansion(added)
+                expected = self.assertLoweredAlike(argv)
+                self.assertEqual(expected.requests, ())
+                self.assertIn(words, expected.stderr)
+
+    def test_an_infinite_stated_pin_ends_alike(self) -> None:
+        # The parameters' pin of d at infinite µm, or at µm whose nm overflow
+        # a double: `round`'s OverflowError, which ended the Python before
+        # it placed the rows, alike, class and words.
+        argv = self.line("transistor")
+        descriptors = _runfile("STATED_DESCRIPTORS")
+        for um in (float("inf"), float("-inf"), 1e306):
+            with self.subTest(um=um):
+                pinned = layout_test_pb2.Pinned(
+                    pins=[parameters_pb2.EdgePin(port="d", at=units_pb2.Length(um=um))]
+                )
+                binary = self.work / "pinned.binpb"
+                binary.write_bytes(pinned.SerializeToString())
+                text = self.work / "pinned.txtpb"
+                text.write_text("# proto-message: ledare.layout_test.Pinned\n")
+                words = [
+                    os.fsencode(f"--descriptors={descriptors}")
+                    if w.startswith(b"--descriptors=")
+                    else os.fsencode(f"--parameters-text={text}")
+                    if w.startswith(b"--parameters-text=")
+                    else os.fsencode(f"--parameters={binary}")
+                    if w.startswith(b"--parameters=")
+                    else w
+                    for w in argv
+                ]
+                expected = self.assertLoweredAlike(words)
+                self.assertEqual(
+                    (expected.failed and expected.failed[0], expected.said),
+                    ("OverflowError", "cannot convert float infinity to integer"),
+                )
+
+    def test_a_result_left_unwritten_or_a_room_unasked_is_apart(self) -> None:
+        # A successful outcome that lacks its result differs; and a refusal
+        # as not drawn yet is alike only where the Python asked for the
+        # room after the same requests.
+        written = Outcome(0, b"", b"", lowered=b"drawn")
+        self.assertNotEqual(
+            draw_compare.differences(written, replace(written, lowered=None)), []
+        )
+        room = lowering_pb2.LoweringRequest(room=lowering_pb2.RoomRequest())
+        first = lowering_pb2.LoweringRequest(first=lowering_pb2.Request())
+        asked = Outcome(
+            1, b"", b"", requests=(first.SerializeToString(), room.SerializeToString())
+        )
+        refused = Outcome(
+            3, b"", b"draw: not yet: x\n", requests=(first.SerializeToString(),)
+        )
+        self.assertTrue(draw_compare.not_yet_alike(asked, refused))
+        self.assertFalse(
+            draw_compare.not_yet_alike(
+                replace(asked, requests=asked.requests[:1]), refused
+            )
+        )
+        self.assertFalse(
+            draw_compare.not_yet_alike(asked, replace(refused, requests=(b"other",)))
+        )
+
+    def test_a_conflict_whose_words_ask_for_its_room_is_not_said_yet(self) -> None:
+        # conflict.stk: the lowering's ConstraintError between the rows,
+        # whose words the Python says with its room, a request of its own,
+        # which the program doesn't make yet (6e-2): the first request
+        # alike, then the program's refusal of what it doesn't draw yet.
+        argv = self.line("conflict")
+        runs: dict[bytes, draw_compare.Ran] = {}
+        expected = draw_compare.python_lowered(argv, runs)
+        self.assertEqual(expected.status, 1, expected)
+        found = draw_compare.rust_lowered(_runfile("DRAW"), argv, self.work, runs)
+        self.assertEqual(found.requests, expected.requests[:1])
+        room = lowering_pb2.LoweringRequest.FromString(expected.requests[1])
+        self.assertEqual(room.WhichOneof("request"), "room")
+        self.assertEqual(found.status, 3, found)
+        self.assertTrue(found.stderr.startswith(b"draw: not yet: "), found)
 
 
 if __name__ == "__main__":

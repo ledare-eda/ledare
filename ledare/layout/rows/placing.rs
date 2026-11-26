@@ -17,7 +17,9 @@ use placement_rust_proto::ledare::rows::{
     self as message, Declarations, PlaceRequest, Placed, place_result,
 };
 use python_format::{is_space, repr};
-use stated_parameters::{parameters_no_matched_enclosures, parameters_single_cuts, stated_pins};
+use stated_parameters::{
+    PinsRefused, parameters_no_matched_enclosures, parameters_single_cuts, stated_pins,
+};
 use statements::Stated;
 use statements_rust_proto::ledare::Statements;
 use tech::Tech;
@@ -164,7 +166,10 @@ pub fn read(inputs: &Inputs<'_>) -> Result<Read, Failed> {
     // The pins that the block's parameters state are the block's: a
     // subcell's are its part's ports, which its own rows pin.
     if inputs.part.is_none() {
-        stated_pins(parameters, block).map_err(Failed::Refused)?;
+        stated_pins(parameters, block).map_err(|refused| match refused {
+            PinsRefused::Refused(words) => Failed::Refused(words),
+            PinsRefused::Raised(class, words) => Failed::Raised(class, words),
+        })?;
     }
     let stated = match form {
         Form::Diagram => {

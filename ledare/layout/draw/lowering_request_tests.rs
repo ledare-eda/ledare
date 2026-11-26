@@ -1,0 +1,225 @@
+// Tests of lowering_request.rs: the rows that a request carries as the
+// Python's `NativeRows` read them and the lowering's messages wrote them
+// again. draw_test.py holds each request to the Python's, byte for byte.
+
+use super::*;
+use buffa::Enumeration;
+use placement_rust_proto::ledare::rows::{Metal, PlacedRow};
+
+type Inline = MessageField<RectMessage, buffa::Inline<RectMessage>>;
+
+fn rect(x0: i64, x1: i64) -> Inline {
+    MessageField::some(RectMessage {
+        x0,
+        y0: 0,
+        x1,
+        y1: 10,
+        ..Default::default()
+    })
+}
+
+/// A shape of `layer` and `net` over x0 to x1, of `source`.
+fn shape(
+    layer: &str,
+    net: &str,
+    x0: i64,
+    x1: i64,
+    source: cell_rust_proto::ledare::shape::Source,
+) -> Shape {
+    Shape {
+        layer: layer.to_string(),
+        net: net.to_string(),
+        rect: rect(x0, x1),
+        source: source.into(),
+        ..Default::default()
+    }
+}
+
+use cell_rust_proto::ledare::shape::Source;
+
+fn placed(rows: Rows) -> Placed {
+    Placed {
+        rows: MessageField::some(rows),
+        ..Default::default()
+    }
+}
+
+fn owner(shape: i32, row: &str) -> Owner {
+    Owner {
+        shape,
+        row: row.to_string(),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn a_duplicated_shape_is_owned_at_its_first_place() {
+    // Shapes 0 and 2 alike in value, whatever their sources: owned by the
+    // value of each, the later saying taking the first's place, as a dict
+    // keyed by `Shape` holds them, and named by the first of its value.
+    let a = shape("m1", "x", 0, 10, Source::GENERATED);
+    let b = shape("m1", "y", 20, 30, Source::BLOCK);
+    let again = shape("m1", "x", 0, 10, Source::BLOCK);
+    let rows = Rows {
+        shapes: vec![a, b, again],
+        owners: vec![owner(2, "later"), owner(1, "r1"), owner(0, "first")],
+        ..Default::default()
+    };
+    let found = request_rows(&placed(rows), &[]);
+    let owners: Vec<(i32, &str)> = found
+        .owners
+        .iter()
+        .map(|o| (o.shape, o.row.as_str()))
+        .collect();
+    assert_eq!(owners, [(0, "first"), (1, "r1")]);
+    // Each shape as `_shape` read it: no source, no relaxed strip.
+    assert!(
+        found
+            .shapes
+            .iter()
+            .all(|s| s.source.to_i32() == 0 && !s.relaxed_strip)
+    );
+    assert_eq!(found.shapes.len(), 3);
+}
+
+#[test]
+fn a_cells_shape_is_owned_where_none_of_its_value_is() {
+    // The cells' shapes join the rows', each owned by its row where no
+    // shape of its value is owned already, named by the first of its value
+    // and its source: a cell's, of a source of its own, its own place.
+    let rows = Rows {
+        shapes: vec![
+            shape("m1", "x", 0, 10, Source::UNKNOWN),
+            shape("m2", "z", 0, 10, Source::UNKNOWN),
+        ],
+        owners: vec![owner(0, "taps")],
+        ..Default::default()
+    };
+    let cells = vec![
+        (shape("m1", "x", 0, 10, Source::BLOCK), "cells".to_string()),
+        (shape("m2", "z", 0, 10, Source::BLOCK), "cells".to_string()),
+    ];
+    let found = request_rows(&placed(rows), &cells);
+    let owners: Vec<(i32, &str)> = found
+        .owners
+        .iter()
+        .map(|o| (o.shape, o.row.as_str()))
+        .collect();
+    assert_eq!(owners, [(0, "taps"), (3, "cells")]);
+    assert_eq!(found.shapes.len(), 4);
+    assert_eq!(found.shapes[3].source.to_i32(), Source::BLOCK.to_i32());
+}
+
+#[test]
+fn a_contacts_shape_is_its_pins_and_a_pin_given_again_keeps_its_place() {
+    let pin = |name: &str, x0: i64| Pin {
+        name: name.to_string(),
+        shape: MessageField::some(shape("m1", "x", x0, x0 + 10, Source::GENERATED)),
+        ..Default::default()
+    };
+    let rows = Rows {
+        rows: vec![Row {
+            name: "r".to_string(),
+            contacts: vec![Contact {
+                name: "c".to_string(),
+                shape: MessageField::some(shape("m9", "other", 0, 1, Source::BLOCK)),
+                scope: "inner".to_string(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        pins: vec![pin("c", 0), pin("d", 50), pin("c", 100)],
+        ..Default::default()
+    };
+    let found = request_rows(&placed(rows), &[]);
+    let pins: Vec<(&str, i64)> = found
+        .pins
+        .iter()
+        .map(|p| {
+            (
+                p.name.as_str(),
+                p.shape.as_option().unwrap().rect.as_option().unwrap().x0,
+            )
+        })
+        .collect();
+    assert_eq!(pins, [("c", 100), ("d", 50)]);
+    let contact = &found.rows[0].contacts[0];
+    let shape = contact.shape.as_option().unwrap();
+    assert_eq!(
+        (shape.layer.as_str(), shape.rect.as_option().unwrap().x0),
+        ("m1", 100)
+    );
+    assert_eq!(shape.source.to_i32(), 0);
+    assert!(contact.scope.is_empty());
+}
+
+#[test]
+fn the_objects_are_the_rows_sayings_of_them() {
+    // A row's bound, its rail, its contacts' supports and its metal, the
+    // later saying replacing one before, each its anchor's row; an object
+    // given again keeping its place and taking its last rect.
+    let object = |name: &str, x0: i64| Object {
+        name: name.to_string(),
+        rect: rect(x0, x0 + 10),
+        role: object::Role::METAL.into(),
+        net: "said".to_string(),
+        ..Default::default()
+    };
+    let rows = Rows {
+        rows: vec![Row {
+            name: "r".to_string(),
+            contacts: vec![Contact {
+                name: "c".to_string(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        pins: vec![Pin {
+            name: "c".to_string(),
+            shape: MessageField::some(shape("m1", "vdd", 0, 10, Source::GENERATED)),
+            ..Default::default()
+        }],
+        objects: vec![
+            object("row.r", 0),
+            object("native.c", 0),
+            object("m", 0),
+            object("row.r", 7),
+        ],
+        anchors: vec![Anchor {
+            name: "native.c".to_string(),
+            row: "r".to_string(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let mut found = placed(rows);
+    found.placed_rows = vec![PlacedRow {
+        metal: vec![Metal {
+            object: "m".to_string(),
+            net: "gnd".to_string(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    }];
+    let objects = objects_of(&found);
+    let said: Vec<(&str, i64, i32, &str, &str)> = objects
+        .iter()
+        .map(|o| {
+            (
+                o.name.as_str(),
+                o.rect.as_option().unwrap().x0,
+                o.role.to_i32(),
+                o.net.as_str(),
+                o.row.as_str(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        said,
+        [
+            ("row.r", 7, object::Role::BOUND.to_i32(), "", ""),
+            ("native.c", 0, object::Role::SUPPORT.to_i32(), "vdd", "r"),
+            ("m", 0, object::Role::METAL.to_i32(), "gnd", ""),
+        ]
+    );
+}

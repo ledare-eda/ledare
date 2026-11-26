@@ -91,17 +91,29 @@ fn items<M: Message + Default>(message: &DynamicMessage, number: u32) -> Result<
         .collect()
 }
 
+/// Why the pins' places that the parameters state are refused: in a
+/// ValueError's words, which the drawing step says (`Refused`), or as the
+/// Python raised an error of another class, which ended it (`Raised`), its
+/// class and its words: `round`'s OverflowError of a place whose nm are
+/// infinite.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PinsRefused {
+    Refused(String),
+    Raised(&'static str, String),
+}
+
 /// Checks the pins' places that `parameters` state, in their one top-level
 /// repeated `ledare.EdgePin` field: refused, naming `block`, where they
 /// have two such fields, and where a pin's place is no whole number of nm
 /// (diagram.py's `stated_pins`, which `place` reads before it places).
-pub fn stated_pins(parameters: &DynamicMessage, block: &str) -> Result<(), String> {
+pub fn stated_pins(parameters: &DynamicMessage, block: &str) -> Result<(), PinsRefused> {
     let field = stated_field(parameters, "ledare.EdgePin", |count, fields| {
         format!(
             "{block}: the parameters have {count} fields of stated pins ({fields}): a block \
              states where its pins stand in one top-level repeated ledare.EdgePin field"
         )
-    })?;
+    })
+    .map_err(PinsRefused::Refused)?;
     let Some((_, number)) = field else {
         return Ok(());
     };
@@ -123,30 +135,80 @@ pub fn stated_pins(parameters: &DynamicMessage, block: &str) -> Result<(), Strin
     Ok(())
 }
 
+/// The pins' places that `parameters` state (diagram.py's `stated_pins`),
+/// each its port and its place in nm as the decimal of Python's int, past
+/// 64 bits too, None where it states none, in their field's order; refused
+/// as [`stated_pins`] refuses them.
+pub fn pins(
+    parameters: &DynamicMessage,
+    block: &str,
+) -> Result<Vec<(String, Option<String>)>, PinsRefused> {
+    stated_pins(parameters, block)?;
+    let field = stated_field(parameters, "ledare.EdgePin", |_, _| String::new())
+        .map_err(PinsRefused::Refused)?;
+    let Some((_, number)) = field else {
+        return Ok(Vec::new());
+    };
+    let Some(Value::List(pins)) = parameters.field_by_number(number) else {
+        return Ok(Vec::new());
+    };
+    let mut found = Vec::new();
+    for pin in pins {
+        let Value::Message(pin) = pin else {
+            continue;
+        };
+        let field = |name: &str| {
+            pin.message_descriptor()
+                .field_by_name(name)
+                .and_then(|field| pin.field_by_number(field.number()))
+        };
+        let port = match field("port") {
+            Some(Value::String(port)) => port.to_string(),
+            _ => String::new(),
+        };
+        let at = match field("at") {
+            Some(Value::Message(at)) => Some(match file_format::length_nm(at) {
+                Ok(nm) => nm.to_string(),
+                // Past 64 bits, Python's int of the rounded double.
+                Err(file_format::LengthError::Beyond64Bits(um)) => {
+                    format!("{:.0}", (um * 1000.0).round())
+                }
+                // What `stated_pins` refused already.
+                Err(_) => String::new(),
+            }),
+            _ => None,
+        };
+        found.push((port, at));
+    }
+    Ok(found)
+}
+
 /// Whether `length`, a `ledare.Length`, is a whole number of nm, refused as
 /// Python's `units.length_nm` refuses it, which a pin's place is read by: a
-/// number of nm beyond a 64-bit integer, which Python's ints hold, is one,
-/// but not µm whose nm overflow a double, of which Python's `round` raised
-/// an `OverflowError`.
-fn length_nm(length: &DynamicMessage) -> Result<(), String> {
+/// number of nm beyond a 64-bit integer, which Python's ints hold, is one;
+/// but not µm whose nm are infinite, infinite µm or µm whose nm overflow a
+/// double, of which Python's `round` raised an OverflowError, nor NaN, of
+/// which it raised a ValueError.
+fn length_nm(length: &DynamicMessage) -> Result<(), PinsRefused> {
     use file_format::LengthError;
+    let infinite = || {
+        PinsRefused::Raised(
+            "OverflowError",
+            "cannot convert float infinity to integer".to_string(),
+        )
+    };
     match file_format::length_nm(length) {
-        Err(LengthError::Beyond64Bits(um)) if (um * 1000.0).is_infinite() => Err(format!(
-            "{} um is no length in nanometers: times 1000 it is beyond any double",
-            float_repr(um)
-        )),
+        Err(LengthError::Beyond64Bits(um)) if (um * 1000.0).is_infinite() => Err(infinite()),
         Ok(_) | Err(LengthError::Beyond64Bits(_)) => Ok(()),
-        Err(LengthError::NoValue) => Err("length is unset".to_string()),
-        Err(LengthError::NotWhole(um)) => Err(format!(
+        Err(LengthError::NoValue) => Err(PinsRefused::Refused("length is unset".to_string())),
+        Err(LengthError::NotWhole(um)) => Err(PinsRefused::Refused(format!(
             "{} um is not a whole number of nanometers",
             float_repr(um)
+        ))),
+        Err(LengthError::NotFinite(um)) if um.is_nan() => Err(PinsRefused::Refused(
+            "cannot convert float NaN to integer".to_string(),
         )),
-        Err(LengthError::NotFinite(um)) if um.is_nan() => {
-            Err("cannot convert float NaN to integer".to_string())
-        }
-        Err(LengthError::NotFinite(_)) => {
-            Err("cannot convert float infinity to integer".to_string())
-        }
+        Err(LengthError::NotFinite(_)) => Err(infinite()),
     }
 }
 

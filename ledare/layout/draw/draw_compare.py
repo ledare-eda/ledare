@@ -1,6 +1,6 @@
 """The drawing program (`draw`) against stick_layout.py's `draw` step on one
 command line, as draw_test.py and draw_comparison.py hold it: each run's
-outcome, compared whole, at two points of the step.
+outcome, compared whole, at three points of the step.
 
 The Python is run in the caller's process, as `stick_layout.main`. Its
 reading (`python`) is stopped where it has read every input and would
@@ -10,7 +10,16 @@ what it read (read.proto) and stops there (`rust`). Its placing
 (`python_placed`) is stopped where it has placed the rows and checked them
 against the rows that the build placed, and would read the expansion: the
 state of its `Layout` then is written as the program writes its own with
-`--placed` (placed.proto, `rust_placed`).
+`--placed` (placed.proto, `rust_placed`). Its lowering (`python_lowered`)
+is stopped where it would apply what the lowering drew (`Layout.apply`),
+each request that it handed the lowering's program recorded with the
+program's run of it; the program, run with `--lowered`, is given a
+stand-in for the lowering's program by its runfiles, a directory of them,
+as Bazel gives a program its runfiles, which replays each run by its
+request's bytes and keeps each request (`rust_lowered`): a request that
+the Python didn't make ends it. So each solve runs once, and each request
+is compared byte for byte; the program run with its own runfiles runs the
+lowering's program itself.
 
 Two outcomes are alike where their exit statuses, their stdout and their
 stderr are the same bytes, and what they read or placed the same; or,
@@ -24,11 +33,14 @@ the same words, as the error's `str()` gave them."""
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import io
 import os
+import shutil
 import subprocess
-from collections.abc import Callable
-from dataclasses import dataclass
+import sys
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 from unittest import mock
@@ -37,6 +49,8 @@ from ledare.layout import cell_pb2, statements_messages
 from ledare.layout.draw import placed_pb2, read_pb2
 from ledare.layout.layout import Layout
 from ledare.layout.procedural import script_layout
+from ledare.layout.routing import lowered as lowering
+from ledare.layout.routing.lowering import lowering_pb2
 from ledare.layout.stick import diagram, stick_layout
 from ledare.schematic.schematic import Block
 
@@ -53,6 +67,7 @@ CLASSES = (
     "OSError",
     "OverflowError",
     "PermissionError",
+    "ProgramError",
     "RecursionError",
     "RuntimeError",
     "StopIteration",
@@ -82,6 +97,10 @@ class Outcome:
     placed: placed_pb2.Placed | None = None
     # A traceback's words, as its error's `str()` gave them.
     said: str | None = None
+    # Each request that it handed the lowering's program, in its order, as
+    # its bytes; and the last result, where it lowered.
+    requests: tuple[bytes, ...] = ()
+    lowered: bytes | None = None
 
 
 def printed(text: str) -> str:
@@ -234,6 +253,135 @@ def python_placed(argv: list[bytes]) -> Outcome:
             words,
             lambda out, errors: Outcome(0, out, errors, placed=placed_of(layouts[-1])),
         )
+
+
+# A run of the lowering's program: its exit status, its stdout and its
+# stderr.
+Ran = tuple[int, bytes, bytes]
+
+
+def python_lowered(argv: list[bytes], runs: dict[bytes, Ran]) -> Outcome:
+    """`stick_layout.main` of `argv`, each word as Python's str of its
+    bytes, stopped where it would apply what its lowering drew
+    (`Layout.apply`): each request that it handed the lowering's program,
+    in its order, and the last result, each request's run recorded in
+    `runs` by the request's bytes, so that the program's runs of the same
+    requests are these (`rust_lowered`); a request that `runs` holds
+    already replayed, so that a test may give both the same result."""
+    words = [os.fsdecode(word) for word in argv]
+    requests: list[bytes] = []
+    last: list[bytes] = []
+
+    def recorded(request: lowering_pb2.LoweringRequest) -> lowering_pb2.Result:
+        data = request.SerializeToString()
+        requests.append(data)
+        given = runs.get(data)
+        if given is not None:
+            ran = subprocess.CompletedProcess([], *given)
+        else:
+            ran = subprocess.run(
+                [lowering.program(), "-", "-"],
+                input=data,
+                capture_output=True,
+                check=False,
+            )
+            runs[data] = (ran.returncode, ran.stdout, ran.stderr)
+        last[:] = [ran.stdout]
+        return lowering.result_of_ran(ran)
+
+    def stopped(_layout: Any, _routed: Any) -> None:
+        raise _Stop
+
+    with (
+        mock.patch.object(lowering, "result_of", recorded),
+        mock.patch.object(Layout, "apply", stopped),
+    ):
+        outcome = _run(
+            words,
+            lambda out, errors: Outcome(
+                0, out, errors, lowered=last[0] if last else None
+            ),
+        )
+    return replace(outcome, requests=tuple(requests))
+
+
+# The lowering's program as `rust_lowered` stands it in: each request
+# recorded, in its order, and the run of it that `runs` recorded replayed,
+# by the request's bytes; a request of none ends it, status 5, its bytes
+# kept among those recorded.
+_STAND_IN = """#!{python}
+import hashlib, os, sys
+root = {root!r}
+request = sys.stdin.buffer.read()
+asked = os.path.join(root, "requests")
+with open(os.path.join(asked, str(len(os.listdir(asked)))), "wb") as kept:
+    kept.write(request)
+ran = os.path.join(root, "runs", hashlib.sha256(request).hexdigest())
+if not os.path.exists(ran + ".status"):
+    sys.stderr.write("draw_compare: a request that the Python didn't make\\n")
+    sys.exit(5)
+with open(ran + ".stdout", "rb") as out:
+    sys.stdout.buffer.write(out.read())
+with open(ran + ".stderr", "rb") as said:
+    sys.stderr.buffer.write(said.read())
+sys.stdout.flush()
+sys.stderr.flush()
+with open(ran + ".status") as status:
+    code = int(status.read())
+if code < 0:
+    os.kill(os.getpid(), -code)
+sys.exit(code)
+"""
+
+# The lowering's program, by its place in the runfiles.
+_LOWER = "_main/ledare/layout/routing/lowering/program/lower"
+
+
+def rust_lowered(
+    program: str, argv: list[bytes], work: Path, runs: Mapping[bytes, Ran] | None
+) -> Outcome:
+    """The program run on `argv`, with `--lowered` into `work`, given
+    first: of `runs`, its lowering's program a stand-in that the runfiles
+    give it, a directory of `work`'s, as Bazel's runfiles give a program,
+    which replays each run by its request's bytes and records each request
+    that it is handed (`_STAND_IN`); of None, the program's own runfiles',
+    the lowering's program itself. A request that the Python didn't make
+    ends the stand-in, so the program, its bytes kept in `work`'s
+    `runfiles/requests`."""
+    written = work / "lowered.binpb"
+    written.unlink(missing_ok=True)
+    env = dict(os.environ)
+    files = work / "runfiles"
+    asked = files / "requests"
+    if runs is not None:
+        shutil.rmtree(files, ignore_errors=True)
+        lower = files / _LOWER
+        lower.parent.mkdir(parents=True)
+        asked.mkdir()
+        (files / "runs").mkdir()
+        for request, (status, out, said) in runs.items():
+            ran = files / "runs" / hashlib.sha256(request).hexdigest()
+            ran.with_suffix(".status").write_text(str(status))
+            ran.with_suffix(".stdout").write_bytes(out)
+            ran.with_suffix(".stderr").write_bytes(said)
+        lower.write_text(_STAND_IN.format(python=sys.executable, root=str(files)))
+        lower.chmod(0o755)
+        for name in ("RUNFILES_MANIFEST_FILE", "RUNFILES_MANIFEST_ONLY", "TEST_SRCDIR"):
+            env.pop(name, None)
+        env["RUNFILES_DIR"] = str(files)
+    ran = subprocess.run(
+        [program, b"--lowered=" + bytes(written), *argv],
+        capture_output=True,
+        check=False,
+        env=env,
+    )
+    requests: tuple[bytes, ...] = ()
+    if runs is not None:
+        requests = tuple(
+            p.read_bytes() for p in sorted(asked.iterdir(), key=lambda p: int(p.name))
+        )
+    lowered = written.read_bytes() if written.exists() else None
+    return replace(_outcome(ran), requests=requests, lowered=lowered)
 
 
 def _rect(rect: Any) -> cell_pb2.Rect:
@@ -394,6 +542,9 @@ def differences(
     error names it, or else where `failing` does; else in its status, its
     output and what it read or placed, each field of the state named where
     they differ (`placed_differences`)."""
+    apart = _lowered_differences(expected, found)
+    if apart:
+        return apart
     if expected.failed is not None:
         if found.failed is None:
             return [f"Python ended in a {expected.failed[0]}, the program: {found}"]
@@ -434,6 +585,60 @@ def differences(
             return [f"Python placed {expected.placed}, the program {found.placed}"]
         return []
     return placed_differences(expected.placed, found.placed)
+
+
+def _lowered_differences(expected: Outcome, found: Outcome) -> list[str]:
+    """How the requests that the program handed the lowering's program, and
+    the last result that it read, differ from the Python's: each request
+    by its place, the first line of its text where they differ."""
+    apart = []
+    for at in range(max(len(expected.requests), len(found.requests))):
+        wanted = expected.requests[at : at + 1]
+        given = found.requests[at : at + 1]
+        if wanted == given:
+            continue
+        if not wanted or not given:
+            apart.append(
+                f"request {at}: Python's {bool(wanted)}, the program's {bool(given)}"
+            )
+            continue
+        lines = [
+            str(lowering_pb2.LoweringRequest.FromString(r[0])).splitlines()
+            for r in (wanted, given)
+        ]
+        first = next(
+            (i for i, (a, b) in enumerate(zip(*lines, strict=False)) if a != b),
+            min(map(len, lines)),
+        )
+        apart.append(
+            f"request {at} differs at line {first}: Python "
+            f"{lines[0][first : first + 1]}, the program {lines[1][first : first + 1]}"
+        )
+    if expected.lowered != found.lowered:
+        apart.append(
+            "the last result differs: the Python's "
+            f"{None if expected.lowered is None else len(expected.lowered)} bytes, the "
+            f"program's {None if found.lowered is None else len(found.lowered)}"
+        )
+    return apart
+
+
+def not_yet_alike(expected: Outcome, found: Outcome) -> bool:
+    """Whether `found` is the program's refusal of a lowering's conflict
+    whose words ask for its room, as not drawn yet, where the Python asked
+    for it: the program's requests the Python's first, and the Python's
+    next request a room's."""
+    asked = len(found.requests)
+    return (
+        found.status == 3
+        and found.stderr.startswith(b"draw: not yet: ")
+        and found.requests == expected.requests[:asked]
+        and len(expected.requests) > asked
+        and lowering_pb2.LoweringRequest.FromString(
+            expected.requests[asked]
+        ).WhichOneof("request")
+        == "room"
+    )
 
 
 def placed_differences(

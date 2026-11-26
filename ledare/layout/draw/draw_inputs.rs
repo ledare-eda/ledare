@@ -51,12 +51,17 @@ mod tests;
 /// `SystemExit`, whose words it printed alone; a ValueError or a
 /// LayoutError, which its `main` printed after its banner; or an error that
 /// it didn't catch, which ended it with a traceback, here the input that
-/// failed, the error's class and its words. Each exits 1.
+/// failed, the error's class and its words. Each exits 1. Or what the
+/// program doesn't draw yet, which the Python drew (`NotYet`): a conflict
+/// whose words ask for its room, until proposals/layout_in_rust.md's step
+/// 6e-2, and the rows placed again once single cuts are stated after
+/// them, until 6c-2.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Failure {
     Exit(String),
     Refused(String),
     Unread(String),
+    NotYet(String),
 }
 
 impl From<Refused> for Failure {
@@ -183,7 +188,7 @@ fn decode<M: Message>(bytes: &[u8]) -> Result<M, buffa::DecodeError> {
 
 /// The message in the file `given`, `M.FromString(Path(given).read_bytes())`:
 /// refused in protobuf's DecodeError's words, of the message's type.
-fn decoded<M: Message + MessageName>(given: &OsStr) -> Result<M, Failure> {
+pub fn decoded<M: Message + MessageName>(given: &OsStr) -> Result<M, Failure> {
     decode(&read_bytes(given)?).map_err(|_| undecoded(given, M::FULL_NAME))
 }
 

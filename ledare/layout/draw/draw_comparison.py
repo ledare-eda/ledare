@@ -4,10 +4,15 @@ aquery or an execution log holds, a block's own layout's of a diagram or a
 script, with children's cells and subcells, and, from an execution log, a
 subcell's own drawing, which a level's action runs at execution and no
 aquery holds. Each is run by both in the execution root, where the build
-wrote its inputs, twice: what each reads (`--read`), and the drawing's
-state once each has placed the rows (`--placed`), field by field, each
-refused alike counted apart from those placed alike; one whose inputs
-aren't there is counted, not run.
+wrote its inputs, three times: what each reads (`--read`); the drawing's
+state once each has placed the rows (`--placed`), field by field; and,
+where they placed alike, each request that each hands the lowering's
+program, byte for byte, the program's lowering's program a stand-in that
+replays the Python's runs, so that each solve runs once
+(`draw_compare.rust_lowered`), with the requests and the decisions'
+drawing requests counted. Each refused alike is counted apart from those
+placed or lowered alike, and a lowering that the program doesn't draw
+yet apart too; one whose inputs aren't there is counted, not run.
 
     bazel aquery --output=jsonproto 'mnemonic("LedareLayout", deps(//blocks/...))' \\
         > /tmp/actions.json
@@ -23,14 +28,17 @@ A level's actions are logged where they run or the disk cache gives them,
 not where the action cache holds them, so the build changes their
 execution info, which runs them again; and the files that a command line
 reads are in the execution root only where the build writes every output.
-It prints each command line that the two read or refuse apart, and their
-counts, and exits 1 where any is."""
+It prints each command line that the two read, place or lower apart, and
+their counts, keeping the requests of a lowering apart in a directory of
+their own that it names, and exits 1 where any is. Optimized, as the
+build's tools are (`bazel run -c opt`), each solve takes the build's time."""
 
 from __future__ import annotations
 
 import argparse
 import json
 import os
+import shutil
 import sys
 import tempfile
 from pathlib import Path
@@ -38,6 +46,7 @@ from pathlib import Path
 from python.runfiles import runfiles
 
 from ledare.layout.draw import draw_compare
+from ledare.layout.routing.lowering import lowering_pb2
 
 # The flags whose values are files that a run reads, which must be there.
 _READ = (
@@ -156,8 +165,19 @@ def main(argv: list[str]) -> int:
         "placed alike": 0,
         "refused alike": 0,
         "placed apart": 0,
+        "lowered alike": 0,
+        "lowered apart": 0,
+        "lowering refused alike": 0,
+        "lowering not yet": 0,
         "not given": 0,
+        # The requests that the lowerings alike made, and those of them
+        # that drew on rows placed again at a first request's decision.
+        "requests": 0,
+        "drawing requests": 0,
     }
+    # Where the requests of a command line lowered apart are kept, each
+    # line's in a directory of its own, for reading.
+    kept = Path(tempfile.mkdtemp(prefix="draw_comparison_requests_"))
     with tempfile.TemporaryDirectory() as work:
         for line in unique:
             if not _given(line):
@@ -174,8 +194,38 @@ def main(argv: list[str]) -> int:
                 counts["refused alike"] += 1
                 continue
             _count(counts, "placed", line, apart)
+            if apart:
+                continue
+            # The lowering, each request the Python's, the program's
+            # lowering's program a stand-in that replays the Python's runs.
+            runs: dict[bytes, draw_compare.Ran] = {}
+            expected = draw_compare.python_lowered(words, runs)
+            outcome = draw_compare.rust_lowered(program, words, Path(work), runs)
+            if draw_compare.not_yet_alike(expected, outcome):
+                counts["lowering not yet"] += 1
+                continue
+            apart = draw_compare.differences(expected, outcome)
+            if not apart and expected.lowered is None:
+                counts["lowering refused alike"] += 1
+                continue
+            if apart:
+                at = kept / str(counts["lowered apart"])
+                shutil.copytree(Path(work) / "runfiles" / "requests", at / "program")
+                (at / "python").mkdir()
+                for n, request in enumerate(expected.requests):
+                    (at / "python" / str(n)).write_bytes(request)
+                apart.append(f"requests kept in {at}")
+            _count(counts, "lowered", line, apart)
+            if not apart:
+                counts["requests"] += len(expected.requests)
+                counts["drawing requests"] += sum(
+                    lowering_pb2.LoweringRequest.FromString(r).WhichOneof("request")
+                    == "drawing"
+                    for r in expected.requests
+                )
     print(counts)
-    return 1 if counts["read apart"] or counts["placed apart"] else 0
+    apart = ("read apart", "placed apart", "lowered apart")
+    return 1 if any(counts[k] for k in apart) else 0
 
 
 def _count(
