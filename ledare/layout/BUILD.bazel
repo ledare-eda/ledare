@@ -571,6 +571,24 @@ rust_test(
     crate = ":python_format_rust",
 )
 
+# The crate's formats of a float for python_format_test.py, which holds
+# them to Python's own on a seeded corpus.
+pyo3_module(
+    name = "python_format_extension",
+    testonly = True,
+    srcs = ["python_format_extension.rs"],
+    module = "_python_format",
+    visibility = ["//visibility:private"],
+    deps = [":python_format_rust"],
+)
+
+py_test(
+    name = "python_format_test",
+    size = "small",
+    srcs = ["python_format_test.py"],
+    deps = [":python_format_extension"],
+)
+
 # Python's text of a program's arguments and files, as a Rust program that
 # takes the place of a Python one reads and writes them: the crate
 # `python_text`, of an argument's bytes as Python's str of them, its repr and

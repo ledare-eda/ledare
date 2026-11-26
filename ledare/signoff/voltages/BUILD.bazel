@@ -2,8 +2,11 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
 load("//ledare:listing.bzl", "estimates_read_by")
 load("//ledare:threads.bzl", "threads_main")
+load("//tools/buffa:defs.bzl", "buffa_rust_library")
+load("//tools/pyo3:defs.bzl", "pyo3_module")
 
 package(default_visibility = ["//ledare:users"])
 
@@ -23,6 +26,74 @@ py_proto_library(
     deps = [":voltages_report_proto"],
 )
 
+# The report in Rust, which the check's crate writes (voltages.rs).
+buffa_rust_library(
+    name = "voltages_report_rust_proto",
+    proto = ":voltages_report_proto",
+    deps = [
+        "//ledare/pdk:estimated_figure_rust_proto",
+        "//ledare/pdk:pdk_rust_proto",
+    ],
+)
+
+# The voltage check's measuring in Rust, the crate `signoff_voltages`
+# (voltages.rs, series.rs), which its extension binds for voltages.py.
+rust_library(
+    name = "voltages_rust",
+    srcs = [
+        "series.rs",
+        "voltages.rs",
+        "voltages_tests.rs",
+    ],
+    crate_name = "signoff_voltages",
+    crate_root = "voltages.rs",
+    visibility = ["//visibility:private"],
+    deps = [
+        ":voltages_report_rust_proto",
+        "//ledare/circuit:circuit_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:python_format_rust",
+        "//ledare/layout:tech_rust",
+        "//ledare/pdk:estimated_figure_rust_proto",
+        "//ledare/pdk:figures_rust",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/quantity:quantity_rust",
+        "//ledare/quantity:quantity_rust_proto",
+        "//ledare/signoff:holding_rust",
+        "//ledare/signoff:items_rust",
+        "//ledare/signoff:numpy_rust",
+        "//ledare/signoff:readings_rust",
+        "@crates//:buffa",
+    ],
+)
+
+rust_test(
+    name = "voltages_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":voltages_rust",
+)
+
+# The crate's binding for voltages.py, `ledare.signoff.voltages._voltages`.
+pyo3_module(
+    name = "voltages_extension",
+    srcs = ["voltages_extension.rs"],
+    module = "_voltages",
+    visibility = ["//visibility:private"],
+    deps = [
+        ":voltages_report_rust_proto",
+        ":voltages_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/pdk:descriptor_answers_rust_proto",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/signoff:readings_rust",
+        "//ledare/signoff:readings_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
 # The voltages across each device's terminals against the PDK's figures, at
 # the use's supplies: the highest supply against each class, and each
 # device's terminals at the DC states and over the activities' periods that
@@ -35,25 +106,22 @@ py_library(
     name = "voltages",
     srcs = ["voltages.py"],
     deps = [
+        ":voltages_extension",
         ":voltages_report_py_pb2",
-        "//ledare:units",
         "//ledare/circuit",
         "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout:cells",
         "//ledare/pdk",
         "//ledare/pdk:check_estimates",
-        "//ledare/pdk:figures",
+        "//ledare/pdk:descriptor_answers_py_pb2",
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/quantity",
         "//ledare/schematic",
-        "//ledare/signoff:holding",
-        "//ledare/signoff:items",
+        # The errors that the check reports of reading its pool in process,
+        # which its extension takes as the Python did.
         "//ledare/signoff:pool_measuring",
         "//ledare/signoff:readings",
+        "//ledare/signoff:readings_py_pb2",
         "//ledare/signoff/electromigration:at",
-        "//ledare/signoff/symmetry:operating_point",
-        "//ledare/sim:tolerances",
-        "//ledare/spec",
         "@pypi//numpy",
     ],
 )
@@ -128,6 +196,7 @@ py_test(
         "//ledare/signoff:items",
         "//ledare/signoff:pool_readings",
         "//ledare/signoff:readings",
+        "//ledare/signoff:readings_py_pb2",
         "//ledare/signoff/electromigration:at",
         "//ledare/signoff/electromigration:simulation",
         "//ledare/signoff/electromigration:testing",

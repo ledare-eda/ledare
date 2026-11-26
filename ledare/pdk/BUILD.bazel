@@ -1573,6 +1573,18 @@ py_proto_library(
     deps = [":descriptor_answers_proto"],
 )
 
+# The descriptor's answers in Rust, which a check's Rust reads of its
+# answers file (signoff/voltages/voltages.rs).
+buffa_rust_library(
+    name = "descriptor_answers_rust_proto",
+    proto = ":descriptor_answers_proto",
+    deps = [
+        ":estimated_figure_rust_proto",
+        ":pdk_rust_proto",
+        "//ledare/quantity:quantity_rust_proto",
+    ],
+)
+
 # What the catalogue's readers read of their file.
 py_library(
     name = "signoff_answers",

@@ -7,7 +7,9 @@ electromigration tests, simulated in process; and the action's program
 
 from __future__ import annotations
 
+import importlib
 import math
+import struct
 import tempfile
 import unittest
 from collections.abc import Callable, Sequence
@@ -15,6 +17,7 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+from google.protobuf.message import DecodeError
 
 from ledare.circuit import circuit_pb2
 from ledare.circuit import devices as circuit_devices
@@ -27,11 +30,12 @@ from ledare.pdk import (
     voltages_estimates_listing,
 )
 from ledare.pdk import pdk as pdk_lib
-from ledare.quantity.quantity import Quantity, value_in
+from ledare.quantity.quantity import Quantity, QuantityError, value_in
 from ledare.schematic.intents import ForwardBiased
 from ledare.schematic.schematic import Block, Netlist, ground, inp, out
 from ledare.signoff import items, pool_readings
 from ledare.signoff.electromigration.at import At
+from ledare.signoff.electromigration.shapes import ElectromigrationError
 from ledare.signoff.electromigration.simulation import (
     VoltageReadings,
     Voltages,
@@ -46,7 +50,13 @@ from ledare.signoff.electromigration.testing import (
 )
 from ledare.signoff.electromigration.testing_pb2 import Use
 from ledare.signoff.readings import Readings
-from ledare.signoff.voltages import voltages, voltages_main, voltages_report_pb2
+from ledare.signoff.readings_pb2 import PoolReadings
+from ledare.signoff.voltages import (
+    _voltages,
+    voltages,
+    voltages_main,
+    voltages_report_pb2,
+)
 from ledare.sim.tolerances import STATIC_RELTOL, TRANSIENT_RELTOL
 from ledare.spec.conditions import SUPPLY_CLASS, Condition, supply_cap
 from ledare.spec.spec import Spec
@@ -1394,6 +1404,204 @@ class ForwardBiasedTest(unittest.TestCase):
                 "X1:M3: forward V_SB": "the child's",
             },
         )
+
+
+class RustTest(unittest.TestCase):
+    def test_the_crates_constants_are_pythons(self) -> None:
+        """The crate's reltols and vntol are tolerances.py's, its supply's
+        bounded figures conditions.py's, and its devices the circuit's
+        PDK devices, so that an edit of either side fails here."""
+        from ledare.signoff.voltages import _voltages
+        from ledare.sim import tolerances
+        from ledare.spec import conditions
+
+        self.assertEqual(_voltages.STATIC_RELTOL, tolerances.STATIC_RELTOL)
+        self.assertEqual(_voltages.TRANSIENT_RELTOL, tolerances.TRANSIENT_RELTOL)
+        self.assertEqual(_voltages.VNTOL, tolerances.VNTOL)
+        self.assertEqual(tuple(_voltages.SUPPLY_BOUNDED), conditions.SUPPLY_BOUNDED)
+        self.assertEqual(tuple(_voltages.DEVICES), voltages.DEVICES)
+
+    def test_a_negative_zero_as_upb_writes_it(self) -> None:
+        """A proto3 double that is -0.0 is written, its bits not 0, as the
+        crate's buffa writes it (voltages_tests.rs), and reads back."""
+        found = voltages_report_pb2.VoltageFinding(volts=-0.0)
+        written = found.SerializeToString()
+        self.assertEqual(written, b"\x31" + struct.pack("<d", -0.0))
+        read = voltages_report_pb2.VoltageFinding.FromString(written)
+        self.assertEqual(struct.pack("<d", read.volts), struct.pack("<d", -0.0))
+
+
+# Whether NumPy's sum, of two NaNs, keeps the one that the crate keeps here:
+# its code for AVX2 and AVX-512 (signoff/numpy_test.py).
+_AVX2 = bool(
+    importlib.import_module("numpy.core._multiarray_umath").__cpu_features__.get("AVX2")
+)
+
+
+def _poolless(device_count: int = 1) -> tuple[circuit_pb2.Package, PoolReadings]:
+    """A block of NMOSes and its readings as a file holds them, of a DC
+    state and an activity at one condition, with no reading yet."""
+    package = circuit_pb2.Package(top="top")
+    module = package.modules.add(name="top")
+    for k in range(device_count):
+        device = module.netlist.devices.add()
+        device.CopyFrom(NMOS)
+        device.name = f"M{k}"
+    condition = Condition(pdk=GF180, temperature_c=125)
+    message = PoolReadings(spec=True, read=True, dut=package)
+    message.declared.states.add(name="held")
+    message.declared.activities.add(name="period")
+    message.use.temperature_c = 125
+    message.use.conditions.add(
+        corner=condition.corner,
+        passive_corner=condition.passive_corner,
+        temperature_c=condition.temperature_c,
+        supply_scale=condition.supply_scale,
+        supply_class=condition.supply_class,
+        vdd=condition.vdd,
+        described=condition.describe(),
+    )
+    return package, message
+
+
+def _period(
+    message: PoolReadings, state: str, times: np.ndarray, gate: np.ndarray
+) -> None:
+    """A period of M0's, its gate at `gate`, its other terminals at 0 V."""
+    zero = np.zeros(len(times))
+    read = message.voltages.add(
+        state=state, condition=message.use.conditions[0].described
+    ).cycled
+    read.times.extend(times)
+    device = read.devices.add(name="M0")
+    for name, values in (("g", gate), ("d", zero), ("s", zero), ("b", zero)):
+        device.terminals.add(name=name).values.extend(values)
+
+
+def _base_time_past(times: np.ndarray, excess: np.ndarray) -> float:
+    """voltages.py's `time_past` as its Python computed it, of NumPy's."""
+    first, second = excess[:-1], excess[1:]
+    steps = np.diff(times)
+    within = (first > 0) & (second > 0)
+    crossing = (first > 0) != (second > 0)
+    span = np.abs(first) + np.abs(second)
+    share = np.divide(
+        np.maximum(first, second), span, out=np.zeros_like(span), where=crossing
+    )
+    whole = np.where(within, steps, 0.0)
+    return float(np.sum(whole + np.where(crossing, steps * share, 0.0)))
+
+
+class TakenAsBaseTest(unittest.TestCase):
+    """What the Python did that the crate's binding does too: what reading
+    the pool raises in process, a quantity of no device, what `held`
+    records before it raises, a report of two NaNs of other payloads, and
+    the two departures, a hierarchy deeper than Python's recursion and
+    bytes that don't decode."""
+
+    def test_a_refusal_in_process_reported(self) -> None:
+        """What reading the pool raises in process that the check reports,
+        an ElectromigrationError or a VoltagesError, is its report's error,
+        with the DC states read recorded first; anything else is raised
+        again."""
+        package, message = _poolless()
+        # In process, the readings hold no part of the pool until it's read.
+        message.read = False
+        # A part read in process that records the pool's error, which the
+        # check reports, though it says that it read nothing: readings.py's
+        # `_pool_part` holds a file's readings alone to that.
+        returned = Readings(message, lambda: PoolReadings(error="returned refusal"))
+        report = voltages.measure_target(package, GF180, returned, "//t:b")
+        self.assertEqual(report.error, "returned refusal")
+        self.assertEqual(list(report.states), ["held"])
+        for error in (ElectromigrationError, voltages.VoltagesError, ValueError):
+
+            def raising(error: type[Exception] = error) -> PoolReadings:
+                raise error("in-process refusal")
+
+            read = Readings(message, raising)
+            with self.subTest(error=error.__name__):
+                if error is ValueError:
+                    with self.assertRaisesRegex(ValueError, "^in-process refusal$"):
+                        voltages.measure_target(package, GF180, read, "//t:b")
+                    continue
+                report = voltages.measure_target(package, GF180, read, "//t:b")
+                self.assertEqual(report.error, "in-process refusal")
+                self.assertEqual(list(report.states), ["held"])
+
+    def test_a_quantity_of_no_device(self) -> None:
+        """A quantity that no device has raises the KeyError that the
+        Python's lookup raised."""
+        for quantity in ("supply", "unknown"):
+            with self.assertRaises(KeyError) as raised:
+                voltages.causing_terminals(quantity, {}, 3.3, 1e-3)
+            self.assertEqual(raised.exception.args, (quantity,))
+
+    def test_held_records_its_source_before_it_raises(self) -> None:
+        """A figure in amperes raises the QuantityError of its unit after
+        its source is recorded on the finding, as the Python's did."""
+        found = voltages_report_pb2.VoltageFinding()
+        figure = pdk_pb2.VoltageFigure(
+            at_most=Quantity(value=1, unit="A"), source="origin"
+        )
+        with self.assertRaises(QuantityError):
+            voltages.held(found, figure, "gate", 0.0)
+        self.assertEqual(list(found.sources), ["origin"])
+
+    def test_a_hierarchy_deeper_than_pythons_recursion(self) -> None:
+        """A block placed 1,100 deep, with no cycle, measures its devices,
+        where the Python raised a RecursionError: a departure that no
+        circuit nests so deep for."""
+        package = circuit_pb2.Package(top="m0")
+        for i in range(1100):
+            package.modules.add(name=f"m{i}").netlist.instances.add(
+                name="i", module=f"m{i + 1}"
+            )
+        package.modules.add(name="m1100").netlist.devices.add().CopyFrom(NMOS)
+        (found,) = voltages.placed(Block(package))
+        self.assertEqual(found.instances, ("i",) * 1100)
+
+    def test_bytes_that_dont_decode(self) -> None:
+        """Bytes that the binding can't decode raise protobuf's
+        DecodeError, in buffa's words: a departure that no caller meets,
+        as each writes its bytes of a message in the same process."""
+        with self.assertRaises(DecodeError):
+            _voltages.placed(bytes([10, 2, 1]))
+
+    @unittest.skipUnless(_AVX2, "NumPy's sum of two NaNs here isn't its AVX2 code's")
+    def test_a_report_of_two_nans(self) -> None:
+        """A gate's waveform of two NaNs of other payloads, of which a
+        period's time past its figure keeps one, is the report that the
+        Python wrote: the seconds of NumPy's sum, of 9, 8,191 and 8,193
+        samples, about the bounds of its orders."""
+        limit = value_in(
+            next(
+                m for m in _limits(GF180).mosfets if m.device_class == "core"
+            ).nmos.gate_source.at_most,
+            "V",
+        )
+        for n in (9, 8191, 8193):
+            times = np.arange(n, dtype=np.float64)
+            gate = np.full(n, 4.0)
+            gate[1::2] = 0.0
+            gate[::3] = -0.0
+            raw = gate.view(np.uint64)
+            raw[1] = 0x7FF8000000000123
+            raw[-2] = 0xFFF8000000000456
+            package, message = _poolless()
+            _period(message, "poisoned", times, gate)
+            _period(message, "clean", times, np.full(n, 4.0))
+            report = voltages.measure_target(package, GF180, Readings(message), "//t:b")
+            (gs,) = [f for f in report.transients if f.quantity == "V_GS"]
+            series = np.abs(gate - 0.0)
+            within = TRANSIENT_RELTOL * (0.0 + np.abs(gate) + 0.0) + 2 * 1e-6
+            with self.subTest(n=n):
+                with np.errstate(invalid="ignore"):
+                    expected = _base_time_past(times, series - within - limit)
+                self.assertEqual(
+                    struct.pack("<d", gs.past.seconds), struct.pack("<d", expected)
+                )
+                self.assertTrue(math.isnan(gs.past.seconds))
 
 
 if __name__ == "__main__":

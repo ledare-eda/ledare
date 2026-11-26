@@ -989,8 +989,15 @@ Each MR's hand-in bar, for its review's findings:
       then **16f. the hot carriers:** each check's measuring from the readings a
       crate behind its program's extension, then its `*_main.py` a Rust program.
       The voltage check's integral of a waveform keeps NumPy's order, which a
-      test of waveforms that expose rounding holds. pool.py's `main` stays for
-      the poly programs. Gate: each report the same bytes.
+      test of waveforms that expose rounding holds: NumPy 1.26.4's on x86-64
+      with AVX-512, as the crate `signoff_numpy` (ledare/signoff/numpy.rs)
+      reproduces it, a sum pairwise within the ufunc's buffer of 8192 elements,
+      of two NaNs the one that its compiled adds keep, `np.maximum`'s second
+      operand of two equal zeros, and `np.max`'s eight lanes, which give a
+      zero's sign and a NaN's bits, the same on every CPU; numpy_test.py holds
+      it to NumPy itself where NumPy dispatches those kernels, and fails on
+      another version. pool.py's `main` stays for the poly programs. Gate: each
+      report the same bytes.
     - **16g. The electromigration check,** in MRs that one train may carry, each
       gated alone: the mesh and the network, integer geometry, the same bytes;
       the solve, by 16a's crate, its figures within the tolerance that the MR
