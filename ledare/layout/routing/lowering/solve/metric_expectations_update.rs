@@ -5,7 +5,7 @@
 //! OR-Tools, cpsat.h or the corpus changes what the calls give:
 //!
 //! ```text
-//! bazel run //ledare/layout/routing/lowering:metric_expectations_update
+//! bazel run //ledare/layout/routing/lowering/solve:metric_expectations_update
 //! ```
 
 use std::ffi::c_int;

@@ -4,7 +4,7 @@
 //! calls replayed in their order, each result and each native call compared
 //! with the event that the trace holds.
 //!
-//!     bazel run //ledare/layout/routing/lowering:replay -- <trace or directory>...
+//!     bazel run //ledare/layout/routing/lowering/solve:replay -- <trace or directory>...
 //!
 //! It reads every `.binpb` under each directory, in order. A failure
 //! compares field by field, but a conflict's message, which the metric

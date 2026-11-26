@@ -1,0 +1,454 @@
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("//ledare/layout/routing/lowering:directories.bzl", "lowering_directory")
+load("//ledare/layout/routing/lowering:rust.bzl", "rust_binary", "rust_library", "rust_test")
+load("//third_party/ortools:native.bzl", "NATIVE", "native_binary", "native_clippy", "native_test")
+
+# The lowering's solves, third of its directories (directories.bzl;
+# proposals/layout_in_rust.md, step 9): CP-SAT, its C++ and its crate, the
+# metric solve, the differences, the constraints and the traces, and the
+# tools that replay a trace and update the metric's expectations, which the
+# passes and the program read.
+package(default_visibility = [":users"])
+
+# The metric solve's solver, CP-SAT behind a native boundary
+# (decisions/routing.md, "The metric solve runs CP-SAT, ..."): C++
+# that builds its models from arrays (cpsat.h), built as OR-Tools needs, in
+# a configuration of its own (third_party/ortools/native.bzl).
+cc_library(
+    name = "cpsat_library",
+    srcs = ["cpsat.cc"],
+    hdrs = ["cpsat.h"],
+    copts = ["-std=c++20"],
+    target_compatible_with = NATIVE,
+    # The package's own, which the crate `cpsat` links.
+    visibility = ["//visibility:private"],
+    deps = [
+        "@abseil-cpp//absl/container:flat_hash_map",
+        "@abseil-cpp//absl/numeric:int128",
+        "@abseil-cpp//absl/status",
+        "@abseil-cpp//absl/status:statusor",
+        "@abseil-cpp//absl/strings",
+        "@abseil-cpp//absl/types:span",
+        "@or-tools//ortools/sat:cp_model_cc_proto",
+        "@or-tools//ortools/sat:cp_model_checker",
+        "@or-tools//ortools/sat:cp_model_solver",
+        "@or-tools//ortools/sat:sat_parameters_cc_proto",
+    ],
+)
+
+# The solver behind a C ABI (cpsat_c.h), which the crate `cpsat` calls, in
+# OR-Tools' configuration as the solver is.
+cc_library(
+    name = "cpsat_c",
+    srcs = ["cpsat_c.cc"],
+    hdrs = ["cpsat_c.h"],
+    copts = ["-std=c++20"],
+    target_compatible_with = NATIVE,
+    # The package's own, which the crate `cpsat` links.
+    visibility = ["//visibility:private"],
+    deps = [
+        ":cpsat_library",
+        "@abseil-cpp//absl/status:statusor",
+        "@abseil-cpp//absl/types:span",
+    ],
+)
+
+# The crate `cpsat`: the solver's three calls in Rust, over the C ABI. What
+# links it builds in OR-Tools' configuration (native.bzl's `native_test`).
+rust_library(
+    name = "cpsat_rust",
+    srcs = [
+        "cpsat.rs",
+        "cpsat_tests.rs",
+    ],
+    crate_name = "cpsat",
+    link_deps = [":cpsat_c"],
+    target_compatible_with = NATIVE,
+)
+
+# The crate's tests, built in OR-Tools' configuration alone, which
+# `cpsat_rust_test` runs there and `cpsat_rust_unit_test_clippy` checks: the
+# solver's calls through the C ABI, their answers and failures, the
+# constants copied from cpsat.h, and metric_corpus.binpb's solves as
+# recorded. `manual`, as lint's own configuration can't check it
+# (native.bzl's `native_clippy`).
+rust_test(
+    name = "cpsat_rust_unit_test",
+    size = "small",
+    compile_data = ["metric_corpus.binpb"],
+    crate = ":cpsat_rust",
+    # Read through the runfiles, as a generated file among compile_data
+    # moves the crate's sources where its root isn't.
+    data = ["//ledare/layout/routing/lowering:metric_expectations_binpb"],
+    link_deps = [":cpsat_c_testing"],
+    rustc_env = {"METRIC_CORPUS": "$(execpath metric_corpus.binpb)"},
+    tags = ["manual"],
+    target_compatible_with = NATIVE,
+    deps = [
+        "//ledare/layout/routing/lowering:metric_corpus_rust_proto",
+        "//ledare/layout/routing/lowering:metric_expectations_rust_proto",
+        "@crates//:buffa",
+        "@crates//:sha2",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+# For the crate's tests alone: every form of the global operator new and
+# delete replaced, so that a test can make every allocation of the solver's
+# C++ through them fail while it calls the C ABI, which must catch what that
+# raises.
+cc_library(
+    name = "cpsat_c_testing",
+    testonly = True,
+    srcs = ["cpsat_c_testing.cc"],
+    copts = ["-std=c++20"],
+    target_compatible_with = NATIVE,
+    # The package's own: the crate `cpsat` links it, and no other package,
+    # as cpsat_c_testing replaces the global new and delete.
+    visibility = ["//visibility:private"],
+    alwayslink = True,
+)
+
+# Writes metric_expectations.txtpb from the crate `cpsat`'s calls on
+# metric_corpus.binpb, run with `bazel run` where OR-Tools, cpsat.h or the
+# corpus changes what they give; in OR-Tools' configuration, as what links
+# the crate is.
+rust_binary(
+    name = "metric_expectations_update_binary",
+    srcs = [
+        "metric_expectations_update.rs",
+        "metric_expectations_update_tests.rs",
+    ],
+    compile_data = ["metric_corpus.binpb"],
+    crate_name = "metric_expectations_update",
+    rustc_env = {"METRIC_CORPUS": "$(execpath metric_corpus.binpb)"},
+    tags = ["manual"],
+    target_compatible_with = NATIVE,
+    deps = [
+        ":cpsat_rust",
+        "//ledare/layout/routing/lowering:metric_corpus_rust_proto",
+        "@crates//:buffa",
+        "@crates//:sha2",
+    ],
+)
+
+native_binary(
+    name = "metric_expectations_update",
+    binary = ":metric_expectations_update_binary",
+)
+
+native_clippy(
+    name = "metric_expectations_update_clippy",
+    crate = ":metric_expectations_update_binary",
+)
+
+# The updater's write, whole or not at all: the expectations as they were
+# where it fails. `manual`, as lint's own configuration can't check it
+# (native.bzl's `native_clippy`).
+rust_test(
+    name = "metric_expectations_update_unit_test",
+    size = "small",
+    crate = ":metric_expectations_update_binary",
+    tags = ["manual"],
+    target_compatible_with = NATIVE,
+)
+
+native_test(
+    name = "metric_expectations_update_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    test = ":metric_expectations_update_unit_test",
+)
+
+native_clippy(
+    name = "metric_expectations_update_unit_test_clippy",
+    testonly = True,
+    crate = ":metric_expectations_update_unit_test",
+)
+
+native_test(
+    name = "cpsat_rust_test",
+    size = "small",
+    # Test cases run serially (--test-threads=1); multi-worker solver cases use
+    # up to 4 CP-SAT workers, so reserve 4 CPUs (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    tags = ["cpu:4"],
+    test = ":cpsat_rust_unit_test",
+)
+
+# Clippy's check of the crate's tests, in OR-Tools' configuration, which
+# `--config=lint` builds (native.bzl).
+native_clippy(
+    name = "cpsat_rust_unit_test_clippy",
+    testonly = True,
+    crate = ":cpsat_rust_unit_test",
+)
+
+# The lowering's differences, `after - before >= distance` between its
+# variables: their longest paths, the paths between the classes of
+# variables that equalities tie, the paths kept as differences are added,
+# and the check that no cycle of them adds up to more than nothing, the
+# crate `differences`, which the crates `constraints` and `keep_off` read.
+rust_library(
+    name = "differences_rust",
+    srcs = [
+        "differences.rs",
+        "differences_tests.rs",
+    ],
+    crate_name = "differences",
+    # Overflow checks (rust.bzl): a sum past 128 bits panics rather than
+    # wraps.
+    deps = ["//ledare/layout/routing/lowering/values:exact_rust"],
+)
+
+# The tied classes' paths, held to the longest paths along the edges
+# themselves; the paths kept, held to Floyd and Warshall's closure of every
+# edge added, on 400 seeded systems given in three parts; and the cycle
+# check held to Bellman-Ford's passes run to the end on 2,000 seeded
+# systems. Formula-built chains and competing cycles bound repeated-pass
+# discovery below N passes, a period-six ring below N/4, and redundant
+# period/multiple retries to at most one per interval before an
+# analytically derived margin transition.
+rust_test(
+    name = "differences_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":differences_rust",
+)
+
+# The metric solve (decisions/routing.md, "The metric solve runs
+# CP-SAT, ..."): `IntegerMetric`, its calls of the native solver through the
+# crate `cpsat` and its conflicts' certificates through `certificates`, the
+# crate `metric`. What links it builds in OR-Tools' configuration.
+rust_library(
+    name = "metric_rust",
+    srcs = [
+        "metric.rs",
+        "metric_tests.rs",
+    ],
+    crate_name = "metric",
+    # Overflow checks (rust.bzl): an overflow panics rather than wraps.
+    target_compatible_with = NATIVE,
+    deps = [
+        ":cpsat_rust",
+        "//ledare/layout:python_format_rust",
+        "//ledare/layout/routing/lowering/values:certificates_rust",
+        "//ledare/layout/routing/lowering/values:conflicts_rust",
+        "//ledare/layout/routing/lowering/values:work_rust",
+        "@crates//:num-bigint",
+        "@crates//:sha2",
+    ],
+)
+
+# The crate's tests, built in OR-Tools' configuration alone, which
+# `metric_rust_test` runs there and `metric_rust_unit_test_clippy` checks:
+# the metric's calls, their failures and work, some answered by a solver of
+# the test's own; the conflicts of a metric's own rows; and
+# metric_cases.txtpb's. `manual`, as lint's own configuration can't check
+# it (native.bzl's `native_clippy`).
+rust_test(
+    name = "metric_rust_unit_test",
+    size = "small",
+    crate = ":metric_rust",
+    data = ["//ledare/layout/routing/lowering:metric_cases_binpb"],
+    tags = ["manual"],
+    target_compatible_with = NATIVE,
+    deps = [
+        "//ledare/layout/routing/lowering:metric_cases_rust_proto",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+native_test(
+    name = "metric_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    test = ":metric_rust_unit_test",
+)
+
+native_clippy(
+    name = "metric_rust_unit_test_clippy",
+    testonly = True,
+    crate = ":metric_rust_unit_test",
+)
+
+# The metric replayed (proposals/done/lowering_in_rust.md, "Comparing"):
+# each model of a trace (`lower --trace`) built as the crate `metric` builds
+# it and its calls replayed, each result and native call compared with the
+# trace's, `bazel run` on traces or their directories (replay.rs), built in
+# OR-Tools' configuration.
+rust_binary(
+    name = "replay_rust",
+    srcs = [
+        "replay.rs",
+        "replay_tests.rs",
+    ],
+    crate_name = "replay",
+    tags = ["manual"],
+    target_compatible_with = NATIVE,
+    deps = [
+        ":cpsat_rust",
+        ":metric_rust",
+        "//ledare/layout/routing/lowering:trace_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+native_binary(
+    name = "replay",
+    binary = ":replay_rust",
+)
+
+# The replay's refusals of a path that doesn't exist and of a selection
+# without a trace, and its check of each row's axes and edges, built in
+# OR-Tools' configuration alone, which `replay_rust_test` runs there.
+rust_test(
+    name = "replay_rust_unit_test",
+    size = "small",
+    crate = ":replay_rust",
+    tags = ["manual"],
+    target_compatible_with = NATIVE,
+)
+
+native_test(
+    name = "replay_rust_test",
+    size = "small",
+    # Test cases run serially (--test-threads=1); the parallel trace replay
+    # case runs 2 CP-SAT workers, so reserve 2 CPUs
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    tags = ["cpu:2"],
+    test = ":replay_rust_unit_test",
+)
+
+native_clippy(
+    name = "replay_rust_unit_test_clippy",
+    testonly = True,
+    crate = ":replay_rust_unit_test",
+)
+
+native_clippy(
+    name = "replay_rust_clippy",
+    crate = ":replay_rust",
+)
+
+# The lowering's relations (`Constraints`): their differences, checked
+# through the crate `differences`, and their rows, solved through the crate
+# `metric`, the crate `constraints`. What links it builds in OR-Tools'
+# configuration.
+rust_library(
+    name = "constraints_rust",
+    srcs = [
+        "constraints.rs",
+        "constraints_tests.rs",
+    ],
+    crate_name = "constraints",
+    # Overflow checks (rust.bzl): an overflow panics rather than wraps.
+    target_compatible_with = NATIVE,
+    deps = [
+        ":cpsat_rust",
+        ":differences_rust",
+        ":metric_rust",
+        "//ledare/layout/routing/lowering/values:exact_rust",
+        "//ledare/layout/routing/lowering/values:placing_rust",
+        "@crates//:num-bigint",
+    ],
+)
+
+# The crate's tests, built in OR-Tools' configuration alone, which
+# `constraints_rust_test` runs there and `constraints_rust_unit_test_clippy`
+# checks: the relations, pinned variables, freed rows, reflections, sums,
+# tied paths, lowest values, choices and transient rows, and their
+# conflicts, each sum derived in the test. `manual`, as lint's own
+# configuration can't check it (native.bzl's `native_clippy`).
+rust_test(
+    name = "constraints_rust_unit_test",
+    size = "small",
+    crate = ":constraints_rust",
+    tags = ["manual"],
+    target_compatible_with = NATIVE,
+    deps = ["//ledare/layout/routing/lowering/values:work_rust"],
+)
+
+native_test(
+    name = "constraints_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    test = ":constraints_rust_unit_test",
+)
+
+native_clippy(
+    name = "constraints_rust_unit_test_clippy",
+    testonly = True,
+    crate = ":constraints_rust_unit_test",
+)
+
+# The lowering's trace (`lower --trace`; proposals/done/lowering_in_rust.md,
+# "Comparing"): where a request's events go, the lowering's values as
+# trace.proto's messages, and the solver that writes each metric's events
+# as they happen (`Recorder`), the crate `traces`. What links it builds in
+# OR-Tools' configuration, as it reads a Constraints.
+rust_library(
+    name = "traces_rust",
+    srcs = [
+        "traces.rs",
+        "traces_tests.rs",
+    ],
+    crate_name = "traces",
+    crate_root = "traces.rs",
+    target_compatible_with = NATIVE,
+    deps = [
+        ":constraints_rust",
+        ":cpsat_rust",
+        ":metric_rust",
+        "//ledare/layout/routing:graph_rust_proto",
+        "//ledare/layout/routing/lowering:trace_rust_proto",
+        "//ledare/layout/routing/lowering/values:placing_rust",
+        "//ledare/layout/routing/lowering/values:results_rust",
+        "//ledare/layout/routing/lowering/values:shapes_rust",
+        "//ledare/layout/routing/lowering/values:work_rust",
+        "@crates//:buffa",
+    ],
+)
+
+# A pass's assembled event and a recorder's events, each held to its
+# recorded bytes, and a crossing's band past 64 bits written in decimal,
+# built in OR-Tools' configuration alone, which `traces_rust_test` runs
+# there.
+rust_test(
+    name = "traces_rust_unit_test",
+    size = "small",
+    crate = ":traces_rust",
+    tags = ["manual"],
+    target_compatible_with = NATIVE,
+)
+
+native_test(
+    name = "traces_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    test = ":traces_rust_unit_test",
+)
+
+native_clippy(
+    name = "traces_rust_unit_test_clippy",
+    testonly = True,
+    crate = ":traces_rust_unit_test",
+)
+
+# The lowering's fixtures that the metric's and CP-SAT's tests read.
+lowering_directory(allow = [
+    "//ledare/layout/routing/lowering:metric_cases_binpb",
+    "//ledare/layout/routing/lowering:metric_expectations_binpb",
+])
