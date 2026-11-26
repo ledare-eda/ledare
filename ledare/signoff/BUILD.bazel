@@ -97,6 +97,23 @@ pyo3_module(
     ],
 )
 
+# The answers' binding through answers_reading.py: its constants, the marks'
+# order, what crosses, and its arguments' exact types.
+py_test(
+    name = "answers_reading_test",
+    size = "small",
+    srcs = ["answers_reading_test.py"],
+    deps = [
+        ":answers_reading",
+        ":answers_reading_extension",
+        ":report_py_pb2",
+        ":verification_py_pb2",
+        "//ledare:listing",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/pdk:signoff_py_pb2",
+    ],
+)
+
 # The catalogue's binding through catalogue.py: its decks, what crosses, and
 # its arguments' exact types.
 py_test(
@@ -134,6 +151,7 @@ py_library(
     srcs = ["answers_reading.py"],
     tags = ["judges"],
     deps = [
+        ":answers_reading_extension",
         ":catalogue",
         ":report_files",
         ":report_py_pb2",
@@ -148,6 +166,63 @@ py_library(
         "//ledare/pdk:signoff_py_pb2",
         "//ledare/signoff/drc:klayout_report",
         "//ledare/signoff/guidelines",
+    ],
+)
+
+# The verdicts and words of the tests whose verdicts read the PDK's sign-off
+# answers in Rust, the crate `answers_reading` (answers_reading.rs), a
+# judge's (proposals/layout_in_rust.md, step 16i).
+rust_library(
+    name = "answers_reading_rust",
+    srcs = [
+        "answers_reading.rs",
+        "answers_reading_tests.rs",
+    ],
+    crate_name = "answers_reading",
+    crate_root = "answers_reading.rs",
+    tags = ["judges"],
+    deps = [
+        ":catalogue_rust",
+        ":report_rust_proto",
+        "//ledare:listing_rust",
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout:python_format_rust",
+        "//ledare/pdk:estimated_figure_rust_proto",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/signoff/drc:drc_report_rust_proto",
+        # The catalogue's messages, by which its tests write a catalogue.
+        "//ledare/pdk:signoff_rust_proto",
+        "@crates//:buffa",
+        "@crates//:buffa-descriptor",
+    ],
+)
+
+rust_test(
+    name = "answers_reading_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":answers_reading_rust",
+)
+
+# The crate's binding for answers_reading.py, until the tests' program is
+# Rust (proposals/layout_in_rust.md, step 16i-15, where it goes).
+pyo3_module(
+    name = "answers_reading_extension",
+    srcs = ["answers_reading_extension.rs"],
+    module = "_answers_reading",
+    tags = ["judges"],
+    visibility = ["//ledare:__pkg__"],
+    deps = [
+        ":answers_reading_rust",
+        ":catalogue_rust",
+        ":report_rust_proto",
+        "//ledare:listing_rust",
+        "//ledare/pdk:estimated_figure_rust_proto",
+        "//ledare/signoff/drc:drc_report_rust_proto",
+        "@crates//:buffa",
+        "@crates//:buffa-descriptor",
     ],
 )
 

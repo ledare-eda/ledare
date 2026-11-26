@@ -1295,7 +1295,9 @@ Each MR's hand-in bar, for its review's findings:
       catalogue (7b); and answers_reading.py's verdicts and words (7c). 7a,
       done. 7b, done: catalogue.py's judging (the crate `catalogue`), its
       hazards found from the catalogue's descriptors, as `signoff_hazards` finds
-      them.
+      them. 7c, done: answers_reading.py's verdicts and words (the crate
+      `answers_reading`), its reading of the reports and its printing left in
+      Python.
     - **16j. The tests move,** as 15j's do. The tests of plain data moved into
       each check's crate first. The resistor currents' MR made the means of the
       fixtures of the checks that read the pool, which the others reuse

@@ -168,6 +168,17 @@ class ReviewTest(unittest.TestCase):
             with self.assertRaisesRegex(TypeError, "not (Rule|Kind)"):
                 catalogue.claims(answer, kind, rule)  # ty: ignore[invalid-argument-type]
 
+        class Name(str):
+            def __format__(self, spec: str) -> str:
+                raise RuntimeError("__format__ ran")
+
+        class Odd:
+            pass
+
+        Odd.__name__ = Name("Odd")
+        with self.assertRaisesRegex(TypeError, "not Odd"):
+            catalogue.claims(answer, pdk_pb2.DeckRules.KLAYOUT_DRC, Odd())  # ty: ignore[invalid-argument-type]
+
     def test_every_type_before_any_decoding(self) -> None:
         """The binding refuses an argument of another type before it
         decodes one that doesn't decode."""

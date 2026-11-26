@@ -44,9 +44,9 @@ UNNAMED = frozenset(_unnamed)
 
 
 def _named(value: object) -> str:
-    """The name of `value`'s type for a refusal's words, read through
-    `type`'s own descriptor, so that no hook of its metaclass runs."""
-    return type.__dict__["__name__"].__get__(type(value))
+    """The name of `value`'s type for a refusal's words, without a hook
+    (`listing.type_name`)."""
+    return listing.type_name(value)
 
 
 def _exactly(value: object, kind: type, what: str) -> None:

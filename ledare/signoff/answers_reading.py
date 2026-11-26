@@ -45,12 +45,20 @@ fails if the layout doesn't pass.
 
 The tests name their files and get their arguments as reading.py's do
 (report_files.py).
+
+The verdicts and their words are the crate `answers_reading`'s
+(answers_reading.rs), a judge's, which this gives through its binding,
+`_answers_reading`, until the tests' program is Rust
+(proposals/layout_in_rust.md, step 16i-15): a message crosses as the bytes
+of its known fields (`listing.known_fields`), a str as its code points,
+and what the target lists and takes as dicts of what they hold. What the
+crate marks of a report is made here on the caller's message, in the
+Python's order, and what the Python raised is raised here.
 """
 
 from __future__ import annotations
 
 import argparse
-import math
 import shutil
 import sys
 from collections.abc import Collection, Mapping, Sequence
@@ -58,11 +66,10 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from ledare import arguments, listing
-from ledare.layout import cell_pb2
 from ledare.pdk import estimated_figure_pb2, pdk_pb2, signoff_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
-from ledare.signoff import catalogue, report_pb2, verification_pb2
+from ledare.signoff import _answers_reading, catalogue, report_pb2, verification_pb2
 from ledare.signoff.drc import klayout_report
 from ledare.signoff.guidelines import guidelines
 from ledare.signoff.report_files import (
@@ -73,10 +80,107 @@ from ledare.signoff.report_files import (
 )
 
 
-def _corners(rect: cell_pb2.Rect) -> str:
+def _named(value: object) -> str:
+    """The name of `value`'s type for a refusal's words, without a hook
+    (`listing.type_name`)."""
+    return listing.type_name(value)
+
+
+def _exactly(value: object, kind: type, what: str) -> None:
+    """A TypeError of `value`, `what`, unless it is exactly of `kind`: a
+    message of another type would cross as its bytes, read as the other's,
+    and a subclass's hooks would run."""
+    if type(value) is not kind:
+        raise TypeError(f"{what} is a {kind.__name__}, not {_named(value)}")
+
+
+def _code(text: str, what: str = "a str") -> bytes:
+    """`text`'s code points, as the binding takes a str: a TypeError of
+    another type, a str's subclass among them."""
+    _exactly(text, str, what)
+    return text.encode("utf-8", "surrogatepass")
+
+
+_RAISED = {
+    "ValueError": ValueError,
+    "OverflowError": OverflowError,
+    "ZeroDivisionError": ZeroDivisionError,
+}
+
+
+def _raised(found: tuple) -> object:
+    """The binding's value, or the error that the Python raised, by its
+    class and words."""
+    value, raised = found
+    if raised is not None:
+        cls, words = raised
+        raise _RAISED[cls](words)
+    return value
+
+
+# The collections of names that the binding takes, as the callers give
+# them; any other, a str or an iterator among them, would be read otherwise
+# than the Python's `in` read it.
+_NAMES = (set, frozenset, tuple, list)
+
+
+def _names(names: Collection[str], what: str) -> list[bytes]:
+    """`names` as the binding takes them: a TypeError of a collection of
+    another type, or of a name that isn't a str."""
+    if not any(type(names) is kind for kind in _NAMES):
+        raise TypeError(
+            f"{what} are a set, a frozenset, a tuple or a list of strs, "
+            f"not {_named(names)}"
+        )
+    found = list(names)
+    if any(type(name) is not str for name in found):
+        raise TypeError(f"{what} are strs")
+    return [_code(name) for name in found]
+
+
+def _listed(
+    listed: Mapping[str, Mapping[str, listing.Entry]],
+) -> list[tuple[bytes, list[tuple[bytes, bytes, float | None]]]]:
+    """What a target lists, by key, then item, as the binding takes it: a
+    TypeError of a mapping that isn't a dict, at either level, or of an
+    entry's `at_most` that isn't a float (`listing.a_pin`)."""
+    _exactly(listed, dict, "what is listed")
+    found = []
+    for key, items in listed.items():
+        _exactly(items, dict, "a key's items")
+        entries = []
+        for item, entry in items.items():
+            _exactly(entry, listing.Entry, "an entry")
+            entries.append(
+                (_code(item), _code(entry.why), listing.a_pin(entry.at_most))
+            )
+        found.append((_code(key), entries))
+    return found
+
+
+def _taken(taken: listing.Taken) -> tuple[list, list, list]:
+    """What a target takes, as the binding takes it: its declines and
+    overrides, each `(name, why)`, and its figures, floats
+    (`listing.a_float`). A TypeError of a `Taken` that isn't exactly one, or
+    of its dicts that aren't."""
+    _exactly(taken, listing.Taken, "what is taken")
+    for held in (taken.declined, taken.overridden, taken.figures):
+        _exactly(held, dict, "what is taken of the estimates")
+    for given in taken.figures.values():
+        _exactly(given, dict, "an estimate's figures")
     return (
-        f"({rect.x0 / 1000:g}, {rect.y0 / 1000:g}) to "
-        f"({rect.x1 / 1000:g}, {rect.y1 / 1000:g}) um"
+        [(_code(name), _code(why)) for name, why in taken.declined.items()],
+        [(_code(name), _code(why)) for name, why in taken.overridden.items()],
+        [
+            (
+                _code(estimate),
+                [
+                    (_code(figure), listing.a_float(value, "a figure"))
+                    for figure, value in given.items()
+                ],
+            )
+            for estimate, given in taken.figures.items()
+        ],
     )
 
 
@@ -86,24 +190,22 @@ def describe_antenna(violation: verification_pb2.AntennaViolation) -> str:
     figure, and a rectangle of a gate and one of the antenna, in um: "X1:
     a gate at (-0.075, 0.44) to (0.075, 0.86) um, 3439.94 > 400, 8.6 of
     its limit, by metal1 at (...)"."""
-    return (
-        f"{violation.cell}: a gate at {_corners(violation.gate)}, "
-        f"{violation.ratio:g} > {violation.limit:g}, "
-        f"{violation.figure:.3g} of its limit, by {violation.plane} at "
-        f"{_corners(violation.antenna)}"
-    )
+    _exactly(violation, verification_pb2.AntennaViolation, "a violation")
+    return _answers_reading.describe_antenna(listing.known_fields(violation))
 
+
+_DRC, _COUNTED = _answers_reading.constants()
 
 # The key of DRC's own rules in `known_violations` (`CHECKS` in
 # ledare/listing.bzl): those of no hazard that a deck answers, each of
-# which has the key of its field of the catalogue (`antenna`).
-DRC = "drc"
+# which has the key of its field of the catalogue (`antenna`). The crate's.
+DRC = _DRC
 
 # The sign-off checks of a rule whose finding's value is how many of what
 # it counts its item names, by what that is, which a decline pins as their
 # exact count (`at_most`), as the redundant cuts' pins its stated single
-# cuts': the U-shaped diffusion's Us.
-COUNTED = {"u_shaped_diffusion": "U"}
+# cuts': the U-shaped diffusion's Us. The crate's.
+COUNTED = dict(_COUNTED)
 
 
 def drc_item(rule: verification_pb2.DrcRule) -> str:
@@ -111,14 +213,8 @@ def drc_item(rule: verification_pb2.DrcRule) -> str:
     prints it: its name in its deck's report, a KLayout deck's category
     ("M1.1", "ANT.16_i_ANT.2"), or, of a deck that names its rules by
     description alone, Magic's, the description ("Antenna violation
-    detected at plane metal1")."""
+    detected at plane metal1"). The crate's `drc_item`'s choice."""
     return rule.name or rule.description
-
-
-def _deck(deck: verification_pb2.DrcDeck) -> str:
-    """A deck that ran, for people: its kind and its file or style,
-    "klayout_drc gf180mcu.drc"."""
-    return f"{pdk_pb2.DeckRules.Deck.Name(deck.kind).lower()} {deck.deck}"
 
 
 @dataclass(frozen=True)
@@ -141,17 +237,22 @@ def drc_finding(
     answer by a deck in `answers`, the PDK's whole catalogue
     (`signoff.load`), claims it (`catalogue.claims`), or `drc`. Raises
     ValueError for a rule that two answers claim, which a descriptor's test
-    refuses (`catalogue.unanswered`)."""
-    keys = [
-        hazard
-        for hazard, answer in catalogue.decked(answers).items()
-        if catalogue.claims(answer, deck.kind, rule.name)
-    ]
-    if len(keys) > 1:
-        raise ValueError(
-            f"the answers to {' and '.join(keys)} each claim {drc_item(rule)}"
+    refuses (`catalogue.unanswered`), and of a deck of a kind that
+    `DeckRules.Deck` doesn't name."""
+    _exactly(answers, signoff_pb2.Signoff, "a catalogue")
+    _exactly(deck, verification_pb2.DrcDeck, "a deck")
+    _exactly(rule, verification_pb2.DrcRule, "a rule")
+    found = _raised(
+        _answers_reading.drc_finding(
+            listing.known_fields(answers),
+            deck.kind,
+            _code(deck.deck),
+            listing.known_fields(rule),
         )
-    return DrcFinding(keys[0] if keys else DRC, drc_item(rule), rule, _deck(deck))
+    )
+    assert isinstance(found, tuple)
+    key, item, words = found
+    return DrcFinding(key, item, rule, words)
 
 
 def drc_findings(
@@ -159,11 +260,17 @@ def drc_findings(
 ) -> list[DrcFinding]:
     """Each rule of `report` that found violations, by deck, under the key
     that lists it (`drc_finding`)."""
+    _exactly(report, verification_pb2.DrcReport, "a report")
+    _exactly(answers, signoff_pb2.Signoff, "a catalogue")
+    found = _raised(
+        _answers_reading.drc_findings(
+            listing.known_fields(report), listing.known_fields(answers)
+        )
+    )
+    assert isinstance(found, list)
     return [
-        drc_finding(answers, deck, rule)
-        for deck in report.decks
-        for rule in deck.rules
-        if rule.violations
+        DrcFinding(key, item, report.decks[d].rules[r], words)
+        for d, r, key, item, words in found
     ]
 
 
@@ -181,106 +288,26 @@ def drc_problems(
     (`drc_findings`), which says under which where the target lists it
     under another; and a listed one that doesn't fail: of a hazard that the
     PDK's whole catalogue, `answers`, answers by no deck, of another key,
-    that no longer
-    fails, or that names no rule of the decks. `checked` is every rule that
-    a deck checked, by name, where its report lists them (a KLayout deck's
-    categories), by which a rule that no longer fails is told from one
-    that names none; Magic names its rules by description, and only those
-    that fail; each the key's that lists it. A report whose decks' rules
-    don't count its violations is refused too, as DRC's (`DRC`)."""
-    decked = catalogue.decked(answers)
-    found = drc_findings(report, answers)
-    problems: dict[str, list[str]] = {}
-
-    def fails(key: str, problem: str) -> None:
-        problems.setdefault(key, []).append(problem)
-
-    counted = sum(finding.rule.violations for finding in found)
-    if counted != report.violations:
-        fails(
-            DRC,
-            f"the report counts {report.violations} violation(s), but its decks' "
-            f"rules {counted}",
+    that no longer fails, or that names no rule of the decks. `checked` is
+    every rule that a deck checked, by name, where its report lists them (a
+    KLayout deck's categories), by which a rule that no longer fails is
+    told from one that names none; Magic names its rules by description,
+    and only those that fail; each the key's that lists it. A report whose
+    decks' rules don't count its violations is refused too, as DRC's
+    (`DRC`). `listed` is a dict of dicts and `checked` a set, a tuple or a
+    list (a TypeError of another)."""
+    _exactly(report, verification_pb2.DrcReport, "a report")
+    _exactly(answers, signoff_pb2.Signoff, "a catalogue")
+    found = _raised(
+        _answers_reading.drc_problems(
+            listing.known_fields(report),
+            listing.known_fields(answers),
+            _listed(listed),
+            _names(checked, "the rules checked"),
         )
-    failing = {(finding.key, finding.item) for finding in found}
-    keys = {finding.item: finding.key for finding in found}
-
-    def whose(key: str) -> str:
-        if key == DRC:
-            return f"{DRC}'s, a rule of no hazard that a deck answers on {report.pdk}"
-        return f"{key}'s, as {report.pdk}'s answer to {key} claims it"
-
-    for finding in found:
-        if finding.item in listed.get(finding.key, {}):
-            continue
-        elsewhere = sorted(
-            key for key, items in listed.items() if finding.item in items
-        )
-        if elsewhere:
-            fails(
-                finding.key,
-                f"known_violations lists {finding.item} for {', '.join(elsewhere)}, "
-                f"but it is {whose(finding.key)}: list it under {finding.key}",
-            )
-        else:
-            fails(
-                finding.key,
-                f"{finding.item} fails, {finding.rule.violations} violation(s) of "
-                f"{finding.deck}, which known_violations doesn't list for "
-                f"{finding.key} on {report.pdk}",
-            )
-    # Of a rule that doesn't fail, the key that names it, where the PDK's
-    # answers name their rules (a KLayout deck's), and else DRC's, where a
-    # deck checked it.
-    named = {rule: hazard for hazard, answer in decked.items() for rule in answer.rules}
-    unnamed = any(
-        deck.kind in catalogue.UNNAMED | catalogue.WHOLE for deck in report.decks
     )
-    for key, items in sorted(listed.items()):
-        for item in sorted(items):
-            lists = f"known_violations lists {item} for {key}"
-            if (key, item) in failing:
-                continue
-            if item in keys and item not in listed.get(keys[item], {}):
-                # It fails under another key, which doesn't list it: the
-                # failing rule says where it belongs.
-                continue
-            owner = keys.get(item) or named.get(item, DRC if item in checked else None)
-            if key != DRC and key not in decked:
-                fails(
-                    key,
-                    f"{lists}, but {report.pdk} answers {key} by no deck that "
-                    "DRC's action runs, so the DRC test doesn't check it",
-                )
-            elif item in keys:
-                fails(
-                    key,
-                    f"{lists}, but it is {whose(keys[item])}, which lists it too: "
-                    f"remove it from {key}",
-                )
-            elif owner is not None and owner != key:
-                fails(
-                    key,
-                    f"{lists}, but it is {whose(owner)}, and it no longer fails: "
-                    "remove it from the list",
-                )
-            elif owner is not None:
-                fails(key, f"{lists}, which no longer fails: remove it from the list")
-            elif unnamed:
-                fails(
-                    key,
-                    f"{lists}, which no deck reports on {report.pdk}: it no longer "
-                    "fails, or names no rule of the decks, each by its name in its "
-                    "deck's report (\"M1.1\") or Magic's description of it, as this "
-                    "test prints it: remove it from the list",
-                )
-            else:
-                fails(
-                    key,
-                    f"{lists}, which names no rule of the decks that ran on "
-                    f"{report.pdk}: {'; '.join(_deck(deck) for deck in report.decks)}",
-                )
-    return problems
+    assert isinstance(found, list)
+    return dict(found)
 
 
 def describe_drc_rule(
@@ -291,16 +318,14 @@ def describe_drc_rule(
     it, its key where it is a hazard's, and why the target accepts it, if
     it does: "2  M1.1 : min. metal1 width : 0.23µm; known: why",
     "1  Antenna violation detected at plane metal1 (antenna)"."""
-    rule = finding.rule
-    text = f"{rule.violations:6d}  "
-    if rule.description.startswith(finding.item):
-        text += rule.description
-    else:
-        text += f"{finding.item}: {rule.description}"
-    if finding.key != DRC:
-        text += f" ({finding.key})"
-    entry = known.get(finding.key, {}).get(finding.item)
-    return text + (f"; known: {entry.why}" if entry is not None else "")
+    _exactly(finding, DrcFinding, "a finding")
+    _exactly(finding.rule, verification_pb2.DrcRule, "a rule")
+    return _answers_reading.describe_drc_rule(
+        _code(finding.key),
+        _code(finding.item),
+        listing.known_fields(finding.rule),
+        _listed(known),
+    )
 
 
 def check_drc(args: argparse.Namespace, outputs: Path) -> bool:
@@ -369,25 +394,8 @@ def describe_finding(finding: report_pb2.SignoffFinding) -> str:
     which an entry's `at_most` bounds it: "n-well of M7: 2.689 %, 0.90 of at
     least 3 %, the figure 1.12 of it". A check of a rule that states no
     figure has no value."""
-    f = finding
-    if not f.limit:
-        text = f"{f.item}: breaks the rule"
-    elif f.at_least:
-        text = (
-            f"{f.item}: {f.value:.3f} {f.unit}, {f.value / f.limit:.2f} of at least "
-            f"{f.limit:g} {f.unit}, the figure {f.ratio:.2f} of it"
-        )
-    else:
-        text = (
-            f"{f.item}: {f.value:.3f} {f.unit}, {f.ratio:.2f} of {f.limit:g} {f.unit}"
-        )
-    if f.HasField("x_um") and f.HasField("y_um"):
-        text += f", at ({f.x_um:.2f}, {f.y_um:.2f}) um"
-    if f.state or f.condition:
-        text += f", {' at '.join(x for x in (f.state, f.condition) if x)}"
-    if f.context:
-        text += f"; {f.context}"
-    return text
+    _exactly(finding, report_pb2.SignoffFinding, "a finding")
+    return _answers_reading.describe_finding(listing.known_fields(finding))
 
 
 def falls_short(finding: report_pb2.SignoffFinding) -> bool:
@@ -396,11 +404,8 @@ def falls_short(finding: report_pb2.SignoffFinding) -> bool:
     than 3%"), at it too, unless the value may be at it (`may_equal`,
     GF180MCU's CO.6iii: a "minimum" overlap); or, of a check of a rule that
     states none, any."""
-    if not finding.limit:
-        return True
-    if finding.at_least and not finding.may_equal:
-        return finding.ratio >= 1
-    return finding.ratio > 1
+    _exactly(finding, report_pb2.SignoffFinding, "a finding")
+    return _answers_reading.falls_short(listing.known_fields(finding))
 
 
 def signoff_problems(
@@ -412,81 +417,15 @@ def signoff_problems(
     cell fails it; so does a finding that falls short unless the target lists
     its item under its hazard, within its `at_most`, and an entry that names
     nothing that falls short, as the report holds what falls short and, of
-    a check that holds a figure where nothing does, its worst item alone."""
-    problems: list[str] = []
-    for error in report.errors:
-        problems.append(f"{error.hazard} couldn't measure the cell: {error.reason}")
-    short = {(f.hazard, f.item): f for f in report.findings if falls_short(f)}
-    stated: dict[tuple[str, str], int] = {}
-    for found in report.stated:
-        key = ("redundant_cuts", found.item)
-        stated[key] = stated.get(key, 0) + found.cuts
-    # A statement of a cell's matched devices' least enclosures that waives
-    # no cut, each statement on its own, is stale, as an entry that names
-    # nothing that falls short is (`matched_cuts.stated`).
-    for found in report.stated_matched_cuts:
-        if found.cuts:
-            continue
-        where = f" of {found.path}" if found.path else ""
-        devices = ", ".join(found.devices) or "no matched device"
-        problems.append(
-            f"matched_cuts: no_matched_enclosures{where} ({devices}) waives no "
-            "cut, as its devices' cuts meet the figure without it, or are "
-            "also a device's that keeps the guideline, or it names none: "
-            f"remove it ({found.why})"
-        )
-    for (_, item), count in stated.items():
-        entry = known.get("redundant_cuts", {}).get(item)
-        if entry is None:
-            problems.append(
-                f"redundant_cuts: {item} has {count} stated single cuts; "
-                "decline them with that count in the target's exceptions file: "
-                f'guideline_decline {{ check: "redundant_cuts" pdk: "{report.pdk}" '
-                'target: "<target>" why: "<why>" '
-                f'item {{ name: "{item}" at_most: {count} }} }}'
-            )
-        elif entry.at_most != count:
-            problems.append(
-                f"redundant_cuts: {item} has {count} stated single cuts, "
-                f"not the {entry.at_most} that its guideline_decline pins"
-            )
-    for (hazard, item), f in short.items():
-        entry = known.get(hazard, {}).get(item)
-        if entry is None:
-            attribute = (
-                "guideline_declines"
-                if hazard == "redundant_cuts"
-                else "known_violations"
-            )
-            problems.append(
-                f"{hazard}: {describe_finding(f)}, which {attribute} doesn't "
-                f"list on {report.pdk}"
-            )
-        elif hazard in COUNTED:
-            if entry.at_most != f.value:
-                count = round(f.value)
-                problems.append(
-                    f"{hazard}: {f.item} has {count} {COUNTED[hazard]}"
-                    f"{'' if count == 1 else 's'}, not the "
-                    f"{'none' if entry.at_most is None else round(entry.at_most)} "
-                    "that its guideline_decline pins"
-                )
-        elif entry.at_most is not None and f.ratio > entry.at_most:
-            problems.append(
-                f"{hazard}: {describe_finding(f)}, beyond the {entry.at_most:g} "
-                f"that {'guideline_declines' if hazard == 'redundant_cuts' else 'known_violations'} "
-                f"accepts on {report.pdk}"
-            )
-    for hazard, items in known.items():
-        for item in items:
-            if (hazard, item) not in short and (hazard, item) not in stated:
-                problems.append(
-                    f"{'guideline_declines' if hazard == 'redundant_cuts' else 'known_violations'} "
-                    f"lists {hazard}'s {item} on {report.pdk}, "
-                    "which doesn't fall short, or is nothing that the check "
-                    "measures: remove it"
-                )
-    return problems
+    a check that holds a figure where nothing does, its worst item alone.
+    Raises what `round` raises of a counted finding's value, or of its pin,
+    that isn't finite."""
+    _exactly(report, report_pb2.SignoffReport, "a report")
+    found = _raised(
+        _answers_reading.signoff_problems(listing.known_fields(report), _listed(known))
+    )
+    assert isinstance(found, list)
+    return found
 
 
 def as_taken(report: report_pb2.SignoffReport, taken: listing.Taken) -> list[str]:
@@ -497,30 +436,24 @@ def as_taken(report: report_pb2.SignoffReport, taken: listing.Taken) -> list[str
     figure, its ratio to it, as the action held it to the estimate's; and a
     decline or an override is refused where the check held nothing to the
     estimate, where it gives the estimate's own figure, or where no check of
-    the report held the estimate at all."""
-    held = {e.estimate: e.held for e in report.estimated}
-    problems = listing.stale(taken, held, "sign-off", report.pdk)
-    kept = []
-    for finding in report.findings:
-        if finding.estimate in taken.declined:
-            continue
-        figure = taken.figures.get(finding.estimate, {}).get("")
-        if figure is not None:
-            if math.isclose(figure, finding.limit, rel_tol=1e-9):
-                problems.append(
-                    f"the target gives {finding.estimate}'s own figure, {figure:g} "
-                    f"{finding.unit}, on {report.pdk}: a block overrides an estimate "
-                    "with a figure of its own, or takes it"
-                )
-            finding.limit = figure
-            if finding.at_least:
-                finding.ratio = figure / finding.value if finding.value else math.inf
-            else:
-                finding.ratio = finding.value / figure
-        kept.append(finding)
+    the report held the estimate at all. Raises ZeroDivisionError of a
+    figure of nought that a finding's value is divided by, with the
+    findings before it held."""
+    _exactly(report, report_pb2.SignoffReport, "a report")
+    problems, changes, kept, raised = _answers_reading.as_taken(
+        listing.known_fields(report), *_taken(taken)
+    )
+    for at, limit, ratio in changes:
+        finding = report.findings[at]
+        finding.limit = limit
+        if ratio is not None:
+            finding.ratio = ratio
+    _raised((None, raised))
+    assert kept is not None
+    findings = [report.findings[at] for at in kept]
     del report.findings[:]
-    report.findings.extend(kept)
-    return list(dict.fromkeys(problems))
+    report.findings.extend(findings)
+    return problems
 
 
 def _estimated(
@@ -528,22 +461,10 @@ def _estimated(
 ) -> str:
     """A figure that the check held by Ledare's estimate, for people, with
     what the target takes of it, its own figure in `unit`."""
-    text = (
-        f"  {found.hazard}: against {found.firmness} ({found.basis}: "
-        f"{found.source}), as {found.missing}; {found.held} held"
+    _exactly(found, estimated_figure_pb2.EstimatedFigure, "a figure")
+    return _answers_reading.estimated(
+        listing.known_fields(found), *_taken(taken), _code(unit)
     )
-    if found.estimate in taken.declined:
-        text += f"; declined: {taken.declined[found.estimate]}"
-    elif found.estimate in taken.overridden:
-        figure = taken.figures.get(found.estimate, {}).get("")
-        own = f"{figure:g} {unit}".strip() if figure is not None else "none"
-        text += f"; its own figure, {own}: {taken.overridden[found.estimate]}"
-    return text
-
-
-def _source(source: str, guideline: bool) -> str:
-    """The line under a hazard's finding that names its figure's source."""
-    return f"    ({source}{', a guideline' if guideline else ''})"
 
 
 def signoff_summary(
@@ -559,33 +480,14 @@ def signoff_summary(
     of a hazard of `declined`, whose estimate the target declines, that it
     is; then each hazard that the PDK answers as unchecked, with its
     reason."""
-    lines = [f"Sign-off of {report.cell} on {report.pdk}:"]
-    for error in report.errors:
-        lines.append(f"  {error.hazard}: couldn't measure the cell: {error.reason}")
-    for hazard, answer in catalogue.hazards(answers):
-        found = [f for f in report.findings if f.hazard == hazard]
-        for f in found:
-            line = f"  {f.hazard}: {describe_finding(f)}"
-            entry = known.get(f.hazard, {}).get(f.item)
-            if entry is not None:
-                at_most = (
-                    f", at most {entry.at_most:g}" if entry.at_most is not None else ""
-                )
-                line += f"; known{at_most}: {entry.why}"
-            lines.append(line)
-            if f.source:
-                lines.append(_source(f.source, f.guideline))
-        if not found and hazard in report.checked:
-            lines.append(
-                f"  {hazard}: declined"
-                if hazard in declined
-                else f"  {hazard}: none falls short"
-            )
-            if answer is not None and answer.source:
-                lines.append(_source(answer.source, answer.guideline))
-    for u in report.unchecked:
-        lines.append(f"  {u.hazard}: unchecked: {u.reason}")
-    return "\n".join(lines)
+    _exactly(report, report_pb2.SignoffReport, "a report")
+    _exactly(answers, signoff_pb2.Signoff, "a catalogue")
+    return _answers_reading.signoff_summary(
+        listing.known_fields(report),
+        _listed(known),
+        listing.known_fields(answers),
+        _names(declined, "the hazards declined"),
+    )
 
 
 def check_signoff(args: argparse.Namespace, outputs: Path) -> bool:

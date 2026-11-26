@@ -64,6 +64,14 @@ def _runfile(rlocation: str) -> Path:
     return Path(located)
 
 
+def type_name(value: object) -> str:
+    """The name of `value`'s type for a refusal's words, as an exact str:
+    read through `type`'s own descriptor, so that no hook of its metaclass
+    runs, and copied as `str`'s own `__str__` copies a str's subclass, so
+    that no `__format__` of the name's runs either."""
+    return str.__str__(type.__dict__["__name__"].__get__(type(value)))
+
+
 def a_float(value: object, what: str) -> float:
     """`value`, a float, as a judge's binding takes a figure: a TypeError
     of another type, an int among them, which the binding would convert to
@@ -73,7 +81,7 @@ def a_float(value: object, what: str) -> float:
     the type alone: the value's repr would run its own `__repr__`, and an
     int's of more digits than Python writes raises a ValueError."""
     if type(value) is not float:
-        raise TypeError(f"{what} is a float, not {type(value).__name__}")
+        raise TypeError(f"{what} is a float, not {type_name(value)}")
     return value
 
 

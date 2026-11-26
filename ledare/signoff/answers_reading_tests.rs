@@ -1,0 +1,615 @@
+//! The answers' verdicts and words held to answers_reading.py's;
+//! answers_reading_test.py holds the binding to them, and the parity probe
+//! to base's.
+
+use estimated_figure_rust_proto::ledare::EstimatedFigure;
+use report_rust_proto::ledare::{SignoffError, StatedMatchedCuts, StatedSingleCuts};
+
+use super::*;
+
+fn text(bytes: &[u8]) -> String {
+    String::from_utf8(bytes.to_vec()).unwrap()
+}
+
+fn deck(kind: i32, rules: &[&str]) -> DeckRules {
+    DeckRules {
+        deck: kind.into(),
+        rules: rules.iter().map(|r| r.to_string()).collect(),
+        ..Default::default()
+    }
+}
+
+fn rule(name: &str, description: &str, violations: i64) -> DrcRule {
+    DrcRule {
+        name: name.into(),
+        description: description.into(),
+        violations,
+        ..Default::default()
+    }
+}
+
+fn drc_deck(kind: i32, rules: Vec<DrcRule>) -> DrcDeck {
+    DrcDeck {
+        kind: kind.into(),
+        deck: "gf180mcu.drc".into(),
+        rules,
+        ..Default::default()
+    }
+}
+
+/// A key's listed items, each with why and its pin.
+type Listed<'a> = (&'a str, &'a [(&'a str, &'a str, Option<f64>)]);
+
+fn known(entries: &[Listed<'_>]) -> Known {
+    let mut found = Known::new();
+    for (key, items) in entries {
+        let mut all = Items::new();
+        for (item, why, at_most) in *items {
+            all.set(item.as_bytes(), (why.as_bytes().to_vec(), *at_most));
+        }
+        found.set(key.as_bytes(), all);
+    }
+    found
+}
+
+fn words(all: &[Bytes]) -> Vec<String> {
+    all.iter().map(|w| text(w)).collect()
+}
+
+#[test]
+fn an_antenna_violation_s_words() {
+    let violation = AntennaViolation {
+        cell: "X1".into(),
+        plane: "metal1".into(),
+        ratio: 3439.94,
+        limit: 400.0,
+        figure: 8.59985,
+        gate: Some(Rect {
+            x0: -75,
+            y0: 440,
+            x1: 75,
+            y1: 860,
+            ..Default::default()
+        })
+        .into(),
+        ..Default::default()
+    };
+    assert_eq!(
+        describe_antenna(&violation),
+        "X1: a gate at (-0.075, 0.44) to (0.075, 0.86) um, 3439.94 > 400, 8.6 of its limit, by \
+         metal1 at (0, 0) to (0, 0) um"
+    );
+}
+
+#[test]
+fn a_rule_by_the_hazard_whose_answer_claims_it() {
+    let decked = [("antenna", deck(catalogue::KLAYOUT_DRC, &["ANT.1"]))];
+    let ant = rule("ANT.1", "", 2);
+    let m1 = rule("", "M1 width", 1);
+    let d = drc_deck(catalogue::KLAYOUT_DRC, vec![]);
+    let found = drc_finding(&decked, &d, &ant).unwrap();
+    assert_eq!(
+        (found.key, found.item, found.deck.as_str()),
+        ("antenna", "ANT.1", "klayout_drc gf180mcu.drc")
+    );
+    assert_eq!(drc_finding(&decked, &d, &m1).unwrap().key, DRC);
+    // Two answers claiming one rule, and a deck of a kind that `Deck`
+    // doesn't name.
+    let twice = [
+        ("antenna", deck(catalogue::KLAYOUT_DRC, &["ANT.1"])),
+        ("well_bias", deck(catalogue::KLAYOUT_DRC, &["ANT.1"])),
+    ];
+    assert_eq!(
+        drc_finding(&twice, &d, &ant).unwrap_err(),
+        Raised::new(
+            "ValueError",
+            "the answers to antenna and well_bias each claim ANT.1"
+        )
+    );
+    assert_eq!(
+        drc_finding(&decked, &drc_deck(7, vec![]), &m1).unwrap_err(),
+        Raised::new("ValueError", "Enum Deck has no name defined for value 7")
+    );
+}
+
+#[test]
+fn drc_s_problems_by_key() {
+    let decked = [("antenna", deck(catalogue::KLAYOUT_DRC, &["ANT.1", "ANT.2"]))];
+    let report = DrcReport {
+        pdk: "gf180mcuD".into(),
+        violations: 4,
+        decks: vec![drc_deck(
+            catalogue::KLAYOUT_DRC,
+            vec![
+                rule("ANT.1", "", 1),
+                rule("M1.1", "", 2),
+                rule("M2.1", "", 0),
+            ],
+        )],
+        ..Default::default()
+    };
+    let listed = known(&[
+        (
+            "drc",
+            &[
+                ("ANT.1", "w", None),
+                ("M2.1", "w", None),
+                ("X.9", "w", None),
+            ],
+        ),
+        ("antenna", &[("ANT.2", "w", None), ("M1.1", "w", None)]),
+    ]);
+    let found: Vec<(String, Vec<String>)> = drc_problems(&report, &decked, &listed, &[b"M2.1"])
+        .unwrap()
+        .iter()
+        .map(|(k, p)| (text(k), words(p)))
+        .collect();
+    assert_eq!(
+        found,
+        [
+            (
+                "drc".to_string(),
+                vec![
+                    "the report counts 4 violation(s), but its decks' rules 3".to_string(),
+                    "known_violations lists M1.1 for antenna, but it is drc's, a rule of no hazard \
+                     that a deck answers on gf180mcuD: list it under drc"
+                        .to_string(),
+                    "known_violations lists M2.1 for drc, which no longer fails: remove it from \
+                     the list"
+                        .to_string(),
+                    "known_violations lists X.9 for drc, which names no rule of the decks that ran \
+                     on gf180mcuD: klayout_drc gf180mcu.drc"
+                        .to_string(),
+                ]
+            ),
+            (
+                "antenna".to_string(),
+                vec![
+                    "known_violations lists ANT.1 for drc, but it is antenna's, as gf180mcuD's \
+                     answer to antenna claims it: list it under antenna"
+                        .to_string(),
+                    "known_violations lists ANT.2 for antenna, which no longer fails: remove it \
+                     from the list"
+                        .to_string(),
+                ]
+            ),
+        ]
+    );
+}
+
+#[test]
+fn a_listed_key_that_no_deck_answers() {
+    let report = DrcReport {
+        pdk: "sky130A".into(),
+        decks: vec![drc_deck(catalogue::MAGIC_DRC, vec![])],
+        ..Default::default()
+    };
+    let listed = known(&[
+        ("well_bias", &[("x", "w", None)]),
+        ("drc", &[("y", "w", None)]),
+    ]);
+    let found = drc_problems(&report, &[], &listed, &[]).unwrap();
+    assert_eq!(
+        words(&found[0].1),
+        [
+            "known_violations lists y for drc, which no deck reports on sky130A: it no longer \
+          fails, or names no rule of the decks, each by its name in its deck's report (\"M1.1\") \
+          or Magic's description of it, as this test prints it: remove it from the list"
+        ]
+    );
+    assert_eq!(
+        words(&found[1].1),
+        [
+            "known_violations lists x for well_bias, but sky130A answers well_bias by no deck that \
+          DRC's action runs, so the DRC test doesn't check it"
+        ]
+    );
+}
+
+#[test]
+fn a_rule_s_words() {
+    let listed = known(&[("antenna", &[("ANT.1", "a why", None)])]);
+    assert_eq!(
+        text(&describe_drc_rule(
+            b"antenna",
+            b"ANT.1",
+            &rule("ANT.1", "ANT.1 : gate ratio", 2),
+            &listed
+        )),
+        "     2  ANT.1 : gate ratio (antenna); known: a why"
+    );
+    assert_eq!(
+        text(&describe_drc_rule(
+            b"drc",
+            b"M1.1",
+            &rule("M1.1", "width", -3),
+            &listed
+        )),
+        "    -3  M1.1: width"
+    );
+}
+
+fn finding(value: f64, limit: f64, ratio: f64) -> SignoffFinding {
+    SignoffFinding {
+        hazard: "tap_distance".into(),
+        item: "M3".into(),
+        value,
+        limit,
+        ratio,
+        unit: "um".into(),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn a_finding_s_words_and_whether_it_falls_short() {
+    let mut f = finding(7.89, 6.0, 1.315);
+    f.x_um = Some(-1.18);
+    f.y_um = Some(8.99);
+    f.condition = "tt".into();
+    f.context = "n-well 1.75 um from n-diffusion".into();
+    assert_eq!(
+        describe_finding(&f),
+        "M3: 7.890 um, 1.31 of 6 um, at (-1.18, 8.99) um, tt; n-well 1.75 um from n-diffusion"
+    );
+    assert!(falls_short(&f));
+    let mut least = finding(2.689, 3.0, 1.116);
+    least.at_least = true;
+    least.unit = "%".into();
+    assert_eq!(
+        describe_finding(&least),
+        "M3: 2.689 %, 0.90 of at least 3 %, the figure 1.12 of it"
+    );
+    least.ratio = 1.0;
+    assert!(falls_short(&least));
+    least.may_equal = true;
+    assert!(!falls_short(&least));
+    let rule = finding(0.0, 0.0, 0.0);
+    assert_eq!(describe_finding(&rule), "M3: breaks the rule");
+    assert!(falls_short(&rule));
+    assert!(!falls_short(&finding(1.0, 2.0, f64::NAN)));
+}
+
+#[test]
+fn the_sign_off_problems() {
+    let mut report = SignoffReport {
+        pdk: "gf180mcuD".into(),
+        errors: vec![SignoffError {
+            hazard: "h".into(),
+            reason: "r".into(),
+            ..Default::default()
+        }],
+        findings: vec![finding(7.0, 6.0, 1.2), finding(5.0, 6.0, 0.8)],
+        stated: vec![
+            StatedSingleCuts {
+                item: "V1".into(),
+                cuts: 2,
+                ..Default::default()
+            },
+            StatedSingleCuts {
+                item: "V1".into(),
+                cuts: 1,
+                ..Default::default()
+            },
+        ],
+        stated_matched_cuts: vec![StatedMatchedCuts {
+            why: "w".into(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    report.findings[1].item = "M4".into();
+    let listed = known(&[
+        ("tap_distance", &[("M3", "w", Some(1.1)), ("M9", "w", None)]),
+        ("redundant_cuts", &[("V1", "w", Some(2.0))]),
+    ]);
+    assert_eq!(
+        words(&signoff_problems(&report, &listed).unwrap()),
+        [
+            "h couldn't measure the cell: r",
+            "matched_cuts: no_matched_enclosures (no matched device) waives no cut, as its \
+             devices' cuts meet the figure without it, or are also a device's that keeps the \
+             guideline, or it names none: remove it (w)",
+            "redundant_cuts: V1 has 3 stated single cuts, not the 2.0 that its \
+             guideline_decline pins",
+            "tap_distance: M3: 7.000 um, 1.20 of 6 um, beyond the 1.1 that known_violations \
+             accepts on gf180mcuD",
+            "known_violations lists tap_distance's M9 on gf180mcuD, which doesn't fall short, or \
+             is nothing that the check measures: remove it",
+        ]
+    );
+}
+
+#[test]
+fn a_counted_hazard_s_pin() {
+    let mut f = finding(2.5, 0.0, 0.0);
+    f.hazard = "u_shaped_diffusion".into();
+    let report = SignoffReport {
+        findings: vec![f.clone()],
+        ..Default::default()
+    };
+    let pinned = |at_most| {
+        signoff_problems(
+            &report,
+            &known(&[("u_shaped_diffusion", &[("M3", "w", at_most)])]),
+        )
+    };
+    // Python's round, ties to the even.
+    assert_eq!(
+        words(&pinned(Some(1.0)).unwrap()),
+        ["u_shaped_diffusion: M3 has 2 Us, not the 1 that its guideline_decline pins"]
+    );
+    assert_eq!(
+        words(&pinned(None).unwrap()),
+        ["u_shaped_diffusion: M3 has 2 Us, not the none that its guideline_decline pins"]
+    );
+    assert_eq!(pinned(Some(2.5)).unwrap(), Vec::<Bytes>::new());
+    assert_eq!(
+        pinned(Some(f64::NAN)).unwrap_err(),
+        Raised::new("ValueError", "cannot convert float NaN to integer")
+    );
+    let report = SignoffReport {
+        findings: vec![SignoffFinding {
+            value: f64::INFINITY,
+            ..f
+        }],
+        ..Default::default()
+    };
+    assert_eq!(
+        signoff_problems(
+            &report,
+            &known(&[("u_shaped_diffusion", &[("M3", "w", None)])])
+        )
+        .unwrap_err(),
+        Raised::new("OverflowError", "cannot convert float infinity to integer")
+    );
+    assert_eq!(rounded(-0.4).unwrap(), "0");
+    assert_eq!(rounded(1e20).unwrap(), "100000000000000000000");
+}
+
+fn estimate(name: &str, held: i32) -> EstimatedFigure {
+    EstimatedFigure {
+        hazard: "tap_distance".into(),
+        estimate: name.into(),
+        held,
+        firmness: "Ledare's rough estimate".into(),
+        basis: "b".into(),
+        source: "s".into(),
+        missing: "m".into(),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn as_the_target_takes_the_estimates() {
+    let mut f = finding(7.0, 6.0, 7.0 / 6.0);
+    f.estimate = "e".into();
+    let mut g = finding(3.0, 6.0, 0.5);
+    g.estimate = "d".into();
+    let report = SignoffReport {
+        pdk: "gf180mcuD".into(),
+        findings: vec![f.clone(), g],
+        estimated: vec![estimate("e", 1), estimate("d", 1)],
+        ..Default::default()
+    };
+    let mut taken = Taken::default();
+    taken.declined.set(b"d", b"why".to_vec());
+    taken.overridden.set(b"e", b"own".to_vec());
+    let mut figures = Dict::new();
+    figures.set(b"", 7.0);
+    taken.figures.set(b"e", figures);
+    let found = as_taken(&report, &taken);
+    assert_eq!(found.changes, [(0, 7.0, Some(1.0))]);
+    assert_eq!(found.kept, Some(vec![0]));
+    assert!(found.problems.is_empty());
+    // Its own figure the estimate's, once though twice given.
+    let mut same = Dict::new();
+    same.set(b"", 6.0);
+    taken.figures.set(b"e", same);
+    let twice = SignoffReport {
+        findings: vec![f.clone(), f.clone()],
+        ..report.clone()
+    };
+    assert_eq!(
+        words(&as_taken(&twice, &taken).problems),
+        [
+            "the target gives e's own figure, 6 um, on gf180mcuD: a block overrides an estimate \
+          with a figure of its own, or takes it"
+        ]
+    );
+    // A figure of nought raises after the findings before it are held.
+    let mut nought = Dict::new();
+    nought.set(b"", 0.0);
+    taken.figures.set(b"e", nought);
+    let raised = as_taken(&twice, &taken);
+    assert_eq!(raised.changes, [(0, 0.0, None)]);
+    assert_eq!(raised.kept, None);
+    assert_eq!(
+        raised.raised,
+        Some(Raised::new("ZeroDivisionError", "float division by zero"))
+    );
+}
+
+#[test]
+fn an_estimate_s_words() {
+    let mut taken = Taken::default();
+    taken.declined.set(b"d", b"its why".to_vec());
+    taken.overridden.set(b"e", b"own".to_vec());
+    let mut figures = Dict::new();
+    figures.set(b"", 1.5);
+    taken.figures.set(b"e", figures);
+    assert_eq!(
+        text(&estimated(&estimate("d", 2), &taken, b"um")),
+        "  tap_distance: against Ledare's rough estimate (b: s), as m; 2 held; declined: its why"
+    );
+    assert_eq!(
+        text(&estimated(&estimate("e", 0), &taken, "\u{3000}".as_bytes())),
+        "  tap_distance: against Ledare's rough estimate (b: s), as m; 0 held; its own figure, \
+         1.5: own"
+    );
+    taken.figures = Dict::new();
+    assert!(
+        text(&estimated(&estimate("e", 0), &taken, b"um")).ends_with("its own figure, none: own")
+    );
+}
+
+#[test]
+fn the_summary_by_hazard_in_the_catalogue_s_order() {
+    use signoff_rust_proto::ledare::{Hazard, Signoff, hazard};
+    let answers = Signoff {
+        antenna: Some(Hazard {
+            answer: Some(hazard::Answer::Deck(Box::new(deck(
+                catalogue::MAGIC_ANTENNA,
+                &[],
+            )))),
+            source: "the manual".into(),
+            guideline: true,
+            ..Default::default()
+        })
+        .into(),
+        ..Default::default()
+    };
+    let answers = catalogue::read(&buffa::Message::encode_to_vec(&answers)).unwrap();
+    let mut f = finding(7.0, 6.0, 1.2);
+    f.source = "DRM".into();
+    let report = SignoffReport {
+        cell: "c".into(),
+        pdk: "p".into(),
+        findings: vec![f],
+        checked: vec!["antenna".into(), "tap_distance".into()],
+        unchecked: vec![report_rust_proto::ledare::UncheckedHazard {
+            hazard: "well_bias".into(),
+            reason: "r".into(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let listed = known(&[("tap_distance", &[("M3", "w", Some(1.5))])]);
+    assert_eq!(
+        text(&signoff_summary(&report, &listed, &answers, &[])),
+        "Sign-off of c on p:\n  antenna: none falls short\n    (the manual, a guideline)\n  \
+         tap_distance: M3: 7.000 um, 1.20 of 6 um; known, at most 1.5: w\n    (DRM)\n  \
+         well_bias: unchecked: r"
+    );
+    assert!(
+        text(&signoff_summary(&report, &listed, &answers, &[b"antenna"]))
+            .contains("antenna: declined")
+    );
+}
+
+/// A rule's item is its name where it has one, its description else; and
+/// a rule listed under other keys names them sorted.
+#[test]
+fn an_item_by_its_name_and_the_keys_that_list_it_sorted() {
+    assert_eq!(drc_item(&rule("M1.1", "width", 1)), "M1.1");
+    assert_eq!(drc_item(&rule("", "width", 1)), "width");
+    let report = DrcReport {
+        pdk: "p".into(),
+        violations: 1,
+        decks: vec![drc_deck(catalogue::KLAYOUT_DRC, vec![rule("M1.1", "", 1)])],
+        ..Default::default()
+    };
+    let decked = [
+        ("zz", deck(catalogue::MAGIC_DRC, &[])),
+        ("aa", deck(catalogue::MAGIC_DRC, &[])),
+    ];
+    let listed = known(&[
+        ("zz", &[("M1.1", "w", None)]),
+        ("aa", &[("M1.1", "w", None)]),
+    ]);
+    let found = drc_problems(&report, &decked, &listed, &[]).unwrap();
+    assert!(
+        text(&found[0].1[0]).starts_with("known_violations lists M1.1 for aa, zz, but it is drc's"),
+        "{found:?}"
+    );
+}
+
+/// A finding at its pin is within it; one past it isn't.
+#[test]
+fn a_ratio_at_its_pin() {
+    let report = SignoffReport {
+        pdk: "p".into(),
+        findings: vec![finding(7.2, 6.0, 1.2)],
+        ..Default::default()
+    };
+    let pinned = |at_most| {
+        words(
+            &signoff_problems(
+                &report,
+                &known(&[("tap_distance", &[("M3", "w", Some(at_most))])]),
+            )
+            .unwrap(),
+        )
+    };
+    assert_eq!(pinned(1.2), Vec::<String>::new());
+    assert_eq!(pinned(1.19).len(), 1);
+}
+
+/// A target's own figure within a billionth of the estimate's is the
+/// estimate's; and a figure that a value must exceed is held as its ratio
+/// to the value.
+#[test]
+fn an_own_figure_close_to_the_estimate_s_and_a_least_s_ratio() {
+    let mut f = finding(4.0, 6.0, 1.5);
+    f.estimate = "e".into();
+    f.at_least = true;
+    let report = SignoffReport {
+        pdk: "p".into(),
+        findings: vec![f],
+        estimated: vec![estimate("e", 1)],
+        ..Default::default()
+    };
+    let mut taken = Taken::default();
+    taken.overridden.set(b"e", b"own".to_vec());
+    let mut figures = Dict::new();
+    figures.set(b"", 6.0 * (1.0 + 5e-10));
+    taken.figures.set(b"e", figures);
+    let found = as_taken(&report, &taken);
+    assert_eq!(found.problems.len(), 1);
+    let mut figures = Dict::new();
+    figures.set(b"", 8.0);
+    taken.figures.set(b"e", figures);
+    assert_eq!(as_taken(&report, &taken).changes, [(0, 8.0, Some(2.0))]);
+}
+
+/// A pin is its count as Python's `==` of a float and an int is: exactly,
+/// past 2^53 too, where the int's float would round.
+#[test]
+fn a_pin_is_its_count_exactly() {
+    assert!(pins(Some(3.0), 3));
+    assert!(!pins(Some(9_007_199_254_740_992.0), 9_007_199_254_740_993));
+    assert!(pins(Some(9_007_199_254_740_992.0), 9_007_199_254_740_992));
+    assert!(!pins(Some(2.5), 2));
+    assert!(!pins(Some(f64::NAN), 0));
+    assert!(!pins(Some(f64::INFINITY), i64::MAX));
+    assert!(!pins(None, 0));
+}
+
+/// A matched cuts' statement of one empty name is of no matched device,
+/// as the names joined are empty.
+#[test]
+fn an_empty_device_s_name_is_none() {
+    let report = SignoffReport {
+        stated_matched_cuts: vec![StatedMatchedCuts {
+            devices: vec![String::new()],
+            why: "w".into(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    assert!(
+        text(&signoff_problems(&report, &Known::new()).unwrap()[0]).contains("(no matched device)")
+    );
+}
+
+/// A str stripped at each end of Python's spaces, by its code points'
+/// bytes: bytes that no str encodes are kept, and no panic.
+#[test]
+fn stripped_by_byte_offsets() {
+    assert_eq!(stripped(b"\xff"), b"\xff");
+    assert_eq!(stripped(b" 1.5 \xff "), b"1.5 \xff");
+    assert_eq!(stripped("\u{3000}a\u{3000}".as_bytes()), b"a");
+    assert_eq!(stripped(b"\xed\xa0\x80 "), b"\xed\xa0\x80");
+    assert_eq!(stripped(b"\xe3\x80"), b"\xe3\x80");
+    assert_eq!(stripped(b"   "), b"");
+}
