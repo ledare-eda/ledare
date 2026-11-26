@@ -21,7 +21,7 @@ from google.protobuf.message import Message
 
 from ledare import units
 from ledare.circuit import circuit_pb2
-from ledare.layout import block_golden, cell_pb2, golden, golden_pb2
+from ledare.layout import block_golden, cell_pb2, dummies, golden, golden_pb2, turned
 from ledare.layout.cell import Cell, from_library
 from ledare.layout.child_cells import Drawer
 from ledare.layout.layout import Layout, LayoutError
@@ -84,6 +84,26 @@ class GenerateTest(unittest.TestCase):
                 # layout being drawn knows, of the stages it places.
                 self.assertTrue(drawing.cells)
                 self.assertTrue(built.gds.stat().st_size)
+
+    def test_lvss_netlist_is_the_one_of_the_layout_drawn(self) -> None:
+        """LVS's netlist, which an action of its own writes of the circuit
+        as the draw step drew it (ledare/sim/reference_netlist.py), is the
+        reference netlist of the layout drawn in process (`dummies.netlist`),
+        byte for byte: of the shared chain, its stages' dummies among it."""
+        for pdk_name in testing.PDKS:
+            pdk = pdk_lib.load(pdk_name)
+            with self.subTest(pdk=pdk_name):
+                drawn = testing.draw(pdk)
+                library = drawn.cell.library(pdk.name)
+                self.assertEqual(
+                    testing.built("chain", pdk_name).spice.read_text(),
+                    dummies.netlist(
+                        drawn.schematic.package,
+                        dummies.by_module(drawn.cell),
+                        pdk.descriptor,
+                        turned.by_module(library),
+                    ),
+                )
 
     def test_the_golden_entry_read_is_the_one_drawn(self) -> None:
         """A block's golden test reads its entries from its layout actions'

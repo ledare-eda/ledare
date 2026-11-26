@@ -41,13 +41,15 @@ def runfile(rlocation: str) -> Path:
 class Built:
     """What the build wrote of one of the fixture's blocks on a process:
     its layout action's cells (a binary Library), circuit (a binary
-    Package) and golden Drawing, its filled GDS, which its checks read, and
-    its schematic's circuit, which the schematic's own action wrote."""
+    Package) and golden Drawing, its filled GDS, which its checks read,
+    LVS's netlist, and its schematic's circuit, which the schematic's own
+    action wrote."""
 
     cells: Path
     circuit: Path
     drawing: Path
     gds: Path
+    spice: Path
     schematic_circuit: Path
 
 
@@ -63,6 +65,7 @@ def built(block: str, pdk: str) -> Built:
         circuit=written("_circuit.binpb"),
         drawing=written("_drawing.binpb"),
         gds=written(".gds"),
+        spice=written(".spice"),
         schematic_circuit=written("_schematic_circuit.binpb"),
     )
 

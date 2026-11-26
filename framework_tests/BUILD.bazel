@@ -1201,6 +1201,34 @@ ledare_block(
     ],
 )
 
+# LVS's netlist of the current DAC at five bits, whose cells report a dummy
+# on each PDK, as the layout's action of its own writes it, against
+# `dummies.netlist` of the cells and the circuit that its drawing wrote
+# (ledare/sim/reference_netlist.py).
+py_test(
+    name = "reference_netlist_test",
+    size = "small",
+    srcs = ["reference_netlist_test.py"],
+    data = [
+        ":current_dac_bits_%s%s" % (pdk, suffix)
+        for pdk in ("gf180mcuD", "sky130A")
+        for suffix in ("_cells.binpb", "_circuit.binpb", ".spice")
+    ],
+    deps = [
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/layout:cells",
+        "//ledare/layout:dummies",
+        "//ledare/layout:turned",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:gf180mcuD_signoff",
+        "//ledare/pdk:sky130A_descriptor",
+        "//ledare/pdk:sky130A_signoff",
+        "@rules_python//python/runfiles",
+    ],
+)
+
 # The StrongARM, which draws from its own stick diagram: the counterparts
 # on Stick of what its pictures' test held (strongarm_stick_test.py), each
 # draw in the test's process, of its diagram or of a copy changed in

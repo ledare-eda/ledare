@@ -90,7 +90,7 @@ const FLAGS: [&str; 37] = [
     "--gds",
     "--cells",
     "--drawing",
-    "--spice",
+    "--drawn-circuit",
     "--circuit",
     "--choices",
     "--drawn",
@@ -131,8 +131,8 @@ usage: stick_layout [-h] --block BLOCK --variant VARIANT --pdk PDK
                     [--declarations DECLARATIONS] [--statements STATEMENTS]
                     [--rows ROWS] [--expanded EXPANDED] [--output OUTPUT]
                     [--text TEXT] [--gds GDS] [--cells CELLS]
-                    [--drawing DRAWING] [--spice SPICE] [--circuit CIRCUIT]
-                    [--choices CHOICES] [--drawn DRAWN]
+                    [--drawing DRAWING] [--drawn-circuit DRAWN_CIRCUIT]
+                    [--circuit CIRCUIT] [--choices CHOICES] [--drawn DRAWN]
                     [--lowered-rows LOWERED_ROWS] [--child-cells CHILD_CELLS]
                     [--subcells SUBCELLS] [--subcell-cells SUBCELL_CELLS]
                     [--parts PARTS] [--source SOURCE] [--part PART]
@@ -471,7 +471,7 @@ pub fn parse(argv: &[OsString]) -> Result<Arguments, Refused> {
 /// Refuses the block's own files of a subcell's drawing (`--part`), which
 /// writes its cells and its Drawing alone, in `_written_alone`'s words.
 pub fn written_alone(arguments: &Arguments) -> Result<(), Refused> {
-    let written: Vec<String> = ["gds", "spice", "circuit"]
+    let written: Vec<String> = ["gds", "drawn-circuit", "circuit"]
         .iter()
         .filter(|file| arguments.flags.contains_key(format!("--{file}").as_str()))
         .map(|file| format!("--{file}"))

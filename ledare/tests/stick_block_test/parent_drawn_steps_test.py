@@ -305,7 +305,7 @@ def _built(
                     ("gds", "drawn.gds"),
                     ("cells", "cells.binpb"),
                     ("drawing", "drawing.binpb"),
-                    ("spice", "drawn.spice"),
+                    ("drawn-circuit", "drawn_circuit.binpb"),
                     ("circuit", "circuit.binpb"),
                 )
             ),

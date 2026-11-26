@@ -340,7 +340,7 @@ fn a_refusals_words_are_printed_as_the_python_printed_them() {
 
 #[test]
 fn a_missing_flag_and_a_subcells_block_file_are_refused_in_their_words() {
-    let parsed = parse(&line(&["--gds=g", "--spice=s", "--rows=r"])).expect("parsed");
+    let parsed = parse(&line(&["--gds=g", "--drawn-circuit=s", "--rows=r"])).expect("parsed");
     assert_eq!(
         parsed.required(&["--rows", "--expanded", "--cells"]),
         Err(Refused::Exit(
@@ -352,7 +352,7 @@ fn a_missing_flag_and_a_subcells_block_file_are_refused_in_their_words() {
         written_alone(&parsed),
         Err(Refused::Exit(
             "stick_layout draw: a subcell's drawing writes its cells and its Drawing alone, as \
-             its placer's file holds it: give no --gds, --spice with --part"
+             its placer's file holds it: give no --gds, --drawn-circuit with --part"
                 .to_string()
         ))
     );

@@ -9508,10 +9508,11 @@ are diagram.py's functions:
    (`Expanded.top_to_bottom`), states the layers that the cell leaves open
    (`Expanded.open_layers`) as `Layout.leave_open`, and finishes the layout;
    then it writes what every layout action writes (generate.py, `write`): the
-   cells, the Drawing, LVS's netlist, the circuit and the drawn GDS, which the
-   fill action fills; and what its lowering chose, in the diagram's names,
-   `name_<pdk>_choices.txtpb`, which no step reads ("Each drawing of a diagram
-   writes what its lowering chose, ...").
+   cells, the Drawing, the circuit as drawn, of which an action of its own
+   writes LVS's netlist (layout_library.md, "A layout's reference netlist ..."),
+   the circuit and the drawn GDS, which the fill action fills; and what its
+   lowering chose, in the diagram's names, `name_<pdk>_choices.txtpb`, which no
+   step reads ("Each drawing of a diagram writes what its lowering chose, ...").
 
 **A diagram's subcells are drawn by chains of their own, one `map_directory`
 template per level of the block's `subcell_depth`, each subcell's steps on its

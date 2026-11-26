@@ -46,7 +46,9 @@ own fill and the marks that keep a chip's fill off it
         "spice": """The File of the netlist that LVS compares the layout
 with: the schematic's, with the cells' dummies, and each MIM capacitor
 that its cell turns a quarter with its width and length swapped, as Magic
-reads it (layout/turned.py). No simulation reads it.""",
+reads it (layout/turned.py), which an action of its own writes of the
+circuit as the drawing drew it (ledare/sim/reference_netlist.py). No
+simulation reads it.""",
     },
 )
 
@@ -731,7 +733,7 @@ def _stick_actions(ctx, info, pdk, made):
             "--gds=" + made.gds.path,
             "--cells=" + made.cells.path,
             "--drawing=" + made.drawing.path,
-            "--spice=" + ctx.outputs.spice.path,
+            "--drawn-circuit=" + made.drawn_circuit.path,
             "--circuit=" + ctx.outputs.circuit.path,
             "--choices=" + choices.path,
             "--drawn=" + lowered_drawn.path,
@@ -741,7 +743,7 @@ def _stick_actions(ctx, info, pdk, made):
         # expanded action runs only where an output that is asked for needs
         # it.
         inputs = [source, declarations, statements, rows, expanded, parts, levels[0].cells] + variant + cells,
-        outputs = [made.gds, made.cells, made.drawing, ctx.outputs.spice, ctx.outputs.circuit, choices, lowered_drawn, lowered_rows],
+        outputs = [made.gds, made.cells, made.drawing, made.drawn_circuit, ctx.outputs.circuit, choices, lowered_drawn, lowered_rows],
         # With the PATH that genrules have, in which the tools' wrappers
         # find bash.
         use_default_shell_env = True,
@@ -911,7 +913,7 @@ def _script_actions(ctx, info, pdk, made):
             "--gds=" + made.gds.path,
             "--cells=" + made.cells.path,
             "--drawing=" + made.drawing.path,
-            "--spice=" + ctx.outputs.spice.path,
+            "--drawn-circuit=" + made.drawn_circuit.path,
             "--circuit=" + ctx.outputs.circuit.path,
             "--drawn=" + lowered_drawn.path,
             "--lowered-rows=" + lowered_rows.path,
@@ -920,7 +922,7 @@ def _script_actions(ctx, info, pdk, made):
         # lowering's at its lines, as a diagram's drawing reads the diagram;
         # and every subcell's cells, so that every subcell's chain runs.
         inputs = [declarations, statements, rows, expanded, parts, levels[0].cells] + variant + cells,
-        outputs = [made.gds, made.cells, made.drawing, ctx.outputs.spice, ctx.outputs.circuit, lowered_drawn, lowered_rows],
+        outputs = [made.gds, made.cells, made.drawing, made.drawn_circuit, ctx.outputs.circuit, lowered_drawn, lowered_rows],
         # With the PATH that genrules have, in which the tools' wrappers
         # find bash.
         use_default_shell_env = True,
@@ -953,7 +955,11 @@ def _block_layout_impl(ctx):
     # The layout as drawn, which the fill action fills.
     drawn = ctx.actions.declare_file(ctx.outputs.gds.basename.removesuffix(".gds") + "_drawn.gds")
     outputs = [ctx.outputs.gds, ctx.outputs.cells, ctx.outputs.drawing, ctx.outputs.spice, ctx.outputs.circuit]
-    made = struct(gds = drawn, cells = ctx.outputs.cells, drawing = ctx.outputs.drawing)
+
+    # The circuit as drawn, its cells' dummies and turned capacitors among
+    # its devices, of which LVS's netlist is written (`_reference_netlist`).
+    drawn_circuit = ctx.actions.declare_file(ctx.outputs.gds.basename.removesuffix(".gds") + "_drawn_circuit.binpb")
+    made = struct(gds = drawn, cells = ctx.outputs.cells, drawing = ctx.outputs.drawing, drawn_circuit = drawn_circuit)
 
     # A fixture's edit (`layout_edit`): the drawing writes its files under
     # names of their own, which the edit reads and writes again as the
@@ -965,12 +971,14 @@ def _block_layout_impl(ctx):
             gds = ctx.actions.declare_file(stem + "_drawn.gds"),
             cells = ctx.actions.declare_file(stem + "_cells.binpb"),
             drawing = ctx.actions.declare_file(stem + "_drawing.binpb"),
+            drawn_circuit = drawn_circuit,
         )
     stick, choices, stick_view = _stick_actions(ctx, info, pdk, made) if info.diagram else ([], [], None)
     script, script_view = _script_actions(ctx, info, pdk, made) if info.layout_script else ([], None)
     view = stick_view or script_view
     if info.layout_edit:
         _edit_action(ctx, info, pdk, parameters_file, made, edited)
+    _reference_netlist(ctx, drawn_circuit)
     _fill(ctx, pdk, drawn)
     return [
         # In the runfiles of what has it in its `data`, as a genrule's
@@ -1039,6 +1047,25 @@ def _edit_action(ctx, info, pdk, parameters_file, made, edited):
         progress_message = "Editing the layout of %{label} by its fixture's own program",
     )
 
+def _reference_netlist(ctx, drawn_circuit):
+    """The action that writes LVS's netlist of the circuit as drawn.
+
+    So that one writer of SPICE writes it, whichever program drew the layout
+    (ledare/sim/reference_netlist.py).
+    """
+    ctx.actions.run(
+        executable = ctx.attr._reference_netlist[DefaultInfo].files_to_run,
+        arguments = [
+            "--circuit=" + drawn_circuit.path,
+            "--pdk-descriptor=" + ctx.file.pdk_descriptor.path,
+            "--spice=" + ctx.outputs.spice.path,
+        ],
+        inputs = [drawn_circuit, ctx.file.pdk_descriptor],
+        outputs = [ctx.outputs.spice],
+        mnemonic = "LedareReferenceNetlist",
+        progress_message = "Writing the netlist that LVS compares the layout of %{label} with",
+    )
+
 def _fill(ctx, pdk, drawn):
     """The action that fills the drawn layout with the PDK's fill."""
     klayout = ctx.attr._klayout[DefaultInfo].files_to_run
@@ -1103,6 +1130,7 @@ block_layout = rule(
         # Stick's programs and the actions' own (_stick_actions).
         "_pdk_descriptors": attr.label(default = "//ledare/layout/stick/frontend:pdk_descriptors", allow_single_file = True),
         "_place_rows": attr.label(default = "//ledare/layout/rows:place_rows", executable = True, cfg = "exec"),
+        "_reference_netlist": attr.label(default = "//ledare/sim:reference_netlist", executable = True, cfg = "exec"),
         # The procedural layouts' host (_script_actions).
         "_script_layout": attr.label(default = "//ledare/layout/procedural:script_layout", executable = True, cfg = "exec"),
         "_stick_declarations": attr.label(default = "//ledare/layout/stick:stick_declarations", executable = True, cfg = "exec"),

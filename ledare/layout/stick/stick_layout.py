@@ -13,7 +13,7 @@ place_rows.rs), which runs no Python:
     stick_layout draw COMMON --declarations=... --statements=...
         --rows=<rows.binpb> --expanded=<expanded.binpb>
         --gds=<out.gds> --cells=<out.binpb> --drawing=<out.binpb>
-        --spice=<out.spice> --circuit=<out.binpb> [--choices=<out.txtpb>]
+        --drawn-circuit=<out.binpb> --circuit=<out.binpb> [--choices=<out.txtpb>]
         [--child-cells=<a child's target>|<its cells.binpb> ...]
         [--subcells=<directory> --subcell-cells=<directory>]
     stick_layout draw COMMON --declarations=... --statements=...
@@ -154,7 +154,7 @@ def _parser() -> argparse.ArgumentParser:
         "--gds",
         "--cells",
         "--drawing",
-        "--spice",
+        "--drawn-circuit",
         "--circuit",
         "--choices",
         "--drawn",
@@ -306,12 +306,14 @@ def _written_alone(args: argparse.Namespace) -> None:
     """Refuses the block's own files of a subcell's drawing (`--part`),
     which writes its cells and its Drawing alone, as its placer's file
     holds it."""
-    written = [f for f in ("gds", "spice", "circuit") if getattr(args, f) is not None]
+    written = [
+        f for f in ("gds", "drawn_circuit", "circuit") if getattr(args, f) is not None
+    ]
     if written:
         raise SystemExit(
             "stick_layout draw: a subcell's drawing writes its cells and its "
             "Drawing alone, as its placer's file holds it: give no "
-            + ", ".join("--" + f for f in written)
+            + ", ".join("--" + f.replace("_", "-") for f in written)
             + " with --part"
         )
 
@@ -342,7 +344,7 @@ def _script(args: argparse.Namespace) -> None:
         args, "declarations", "statements", "rows", "expanded", "cells", "drawing"
     )
     # The block's own files, which no subcell's drawing writes.
-    files = _required(args, "gds", "spice", "circuit") if part is None else []
+    files = _required(args, "gds", "drawn_circuit", "circuit") if part is None else []
     drawn = script_layout.drawn_all_from(
         diagram.Diagram(
             Path(args.script),
@@ -365,8 +367,10 @@ def _script(args: argparse.Namespace) -> None:
     if part is not None:
         generate.write_cells(drawn.layout, cells, drawing)
         return
-    gds, spice, circuit = files
-    generate.write(drawn.layout, generate.Outputs(gds, cells, drawing, spice, circuit))
+    gds, drawn_circuit, circuit = files
+    generate.write(
+        drawn.layout, generate.Outputs(gds, cells, drawing, drawn_circuit, circuit)
+    )
     _lowering_snapshot(args, drawn.lowered)
 
 
@@ -468,8 +472,15 @@ def run(args: argparse.Namespace) -> None:
     elif part is not None:
         _subcell_drawn(args, diagram_, variant, part)
     else:
-        rows, expanded, gds, cells, drawing, spice, circuit = _required(
-            args, "rows", "expanded", "gds", "cells", "drawing", "spice", "circuit"
+        rows, expanded, gds, cells, drawing, drawn_circuit, circuit = _required(
+            args,
+            "rows",
+            "expanded",
+            "gds",
+            "cells",
+            "drawing",
+            "drawn_circuit",
+            "circuit",
         )
         layout, parameters, native = _placed(args, diagram_, variant, None)
         _same_rows(args, native, rows)
@@ -482,7 +493,9 @@ def run(args: argparse.Namespace) -> None:
             diagram_,
             Declarations.FromString(Path(args.declarations).read_bytes()),
         )
-        generate.write(layout, generate.Outputs(gds, cells, drawing, spice, circuit))
+        generate.write(
+            layout, generate.Outputs(gds, cells, drawing, drawn_circuit, circuit)
+        )
         _choices(args, layout, drawn_from, diagram_)
         _lowering_snapshot(args, lowered)
 

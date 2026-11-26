@@ -1,9 +1,11 @@
 """What a block's layout action writes of its finished layout, as GDS and
 as data (a binary Library, whose cells report the dummy transistors they
-draw), the netlist LVS compares it with (the schematic's, with the cells'
-dummies: see `dummies.py`), its circuit (a binary Package), with which
-extraction names the nets, and its golden test's canonical form of it (a
-binary Drawing, golden.proto), which has what only a layout being drawn
+draw), its circuit as drawn (a binary Package: the schematic's, with the
+cells' dummies and turned capacitors, `dummies.drawn`), of which an action
+of its own writes the netlist that LVS compares it with
+(ledare/sim/reference_netlist.py), its circuit (a binary Package), with
+which extraction names the nets, and its golden test's canonical form of it
+(a binary Drawing, golden.proto), which has what only a layout being drawn
 knows: what it drew of each device and its rows' description. The block's
 checks read these rather than drawing the layout again: the golden test the
 Drawing, the cells and the circuit, the matching test and the spec checks
@@ -27,13 +29,13 @@ from ledare.layout.tech import Tech
 class Outputs:
     """The paths of what a layout action writes of a finished layout: the
     drawn GDS, which the fill action fills, the cells, a binary Library,
-    the golden test's Drawing, LVS's netlist and the circuit, a binary
-    Package."""
+    the golden test's Drawing, the circuit as drawn, of which LVS's netlist
+    is written, and the circuit, binary Packages."""
 
     gds: str
     cells: str
     drawing: str
-    spice: str
+    drawn_circuit: str
     circuit: str
 
 
@@ -55,13 +57,12 @@ def write(layout: Layout, outputs: Outputs) -> None:
     library = cell.library(pdk.name)
     gds.write_library(library, Tech(pdk), outputs.gds)
     _write_cells(layout, library, outputs.cells, outputs.drawing)
-    Path(outputs.spice).write_text(
-        dummies.netlist(
+    Path(outputs.drawn_circuit).write_bytes(
+        dummies.drawn(
             block.package,
             dummies.by_module(cell),
-            pdk.descriptor,
             turned.by_module(library),
-        )
+        ).SerializeToString(deterministic=True)
     )
     Path(outputs.circuit).write_bytes(
         block.package.SerializeToString(deterministic=True)
