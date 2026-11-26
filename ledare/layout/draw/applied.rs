@@ -596,15 +596,49 @@ fn placed(drawing: &Drawing) -> Result<Placed, Failure> {
         .map_err(|error| Failure::Unread(format!("the rows placed: {error}")))
 }
 
-/// The contact named `name` of the rows, of a row's contacts or its rail,
-/// its shape its pin's (`NativeRows.contact`).
-fn contact<'a>(rows: &'a Rows, name: &str) -> Option<&'a Contact> {
-    rows.rows.iter().find_map(|row| {
-        row.contacts
-            .iter()
-            .chain(row.rail.as_option())
-            .find(|c| c.name == name)
-    })
+/// What a pass-through reads of the rows, indexed once (Sol's re-check of
+/// !1300): each contact by its name, the first of a name's in the rows'
+/// order, a row's contacts then its rail, as `NativeRows.contact` finds it;
+/// and each instance of a row of cells by the prefix of its contacts'
+/// names, `<row>.<instance>.`, with its place in the rows' order, as
+/// `_placed` meets them.
+struct Placing<'a> {
+    contacts: HashMap<&'a str, &'a Contact>,
+    prefixes: HashMap<String, (usize, &'a str)>,
+}
+
+impl<'a> Placing<'a> {
+    fn of(rows: &'a Rows, placed: &'a Placed) -> Placing<'a> {
+        let mut contacts = HashMap::new();
+        for row in &rows.rows {
+            for c in row.contacts.iter().chain(row.rail.as_option()) {
+                contacts.entry(c.name.as_str()).or_insert(c);
+            }
+        }
+        let mut prefixes = HashMap::new();
+        let mut order = 0;
+        for (row, extra) in rows.rows.iter().zip(&placed.placed_rows) {
+            for p in &extra.placements {
+                prefixes
+                    .entry(format!("{}.{}.", row.name, p.name))
+                    .or_insert((order, p.name.as_str()));
+                order += 1;
+            }
+        }
+        Placing { contacts, prefixes }
+    }
+
+    /// The instance whose cell has the rows' contact `name`
+    /// (diagram.py's `_placed`): of the placements whose prefix begins the
+    /// name, the first in the rows' order. Each prefix ends at a dot, so
+    /// the name's own prefixes at its dots are the candidates.
+    fn instance(&self, name: &str) -> Option<&'a str> {
+        name.char_indices()
+            .filter(|(_, c)| *c == '.')
+            .filter_map(|(at, _)| self.prefixes.get(&name[..=at]))
+            .min_by_key(|(order, _)| *order)
+            .map(|(_, instance)| *instance)
+    }
 }
 
 /// The rows' pins by name, each its shape, the last of a name's.
@@ -749,29 +783,26 @@ fn cells(
     }
     let pins_of = pins(rows);
     let scopes = subcell_scopes(drawing)?;
+    let placing = Placing::of(rows, &placed);
     for (port, contacts) in by_port {
         let mut passed: Vec<(String, Shape, String)> = Vec::new();
         for name in &contacts {
-            let instance = rows
-                .rows
-                .iter()
-                .zip(&placed.placed_rows)
-                .find_map(|(row, extra)| {
-                    extra
-                        .placements
-                        .iter()
-                        .find(|p| name.starts_with(&format!("{}.{}.", row.name, p.name)))
-                        .map(|p| p.name.clone())
-                })
-                .ok_or_else(|| Failure::Unread(format!("StopIteration: {name}")))?;
+            let instance = placing
+                .instance(name)
+                .ok_or_else(|| Failure::Unread(format!("StopIteration: {name}")))?
+                .to_string();
             // `NativeRows.contact`'s RowsError, a ValueError, which the
             // step says after its banner.
-            let found = contact(rows, name).ok_or_else(|| {
-                Failure::Refused(format!(
-                    "no row of this placement has contact {}",
-                    python_format::repr(name)
-                ))
-            })?;
+            let found = placing
+                .contacts
+                .get(name.as_str())
+                .copied()
+                .ok_or_else(|| {
+                    Failure::Refused(format!(
+                        "no row of this placement has contact {}",
+                        python_format::repr(name)
+                    ))
+                })?;
             let shape = pins_of
                 .get(name.as_str())
                 .map(|s| (*s).clone())

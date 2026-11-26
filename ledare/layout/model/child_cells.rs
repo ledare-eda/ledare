@@ -207,6 +207,15 @@ impl Children {
         self.children[at].tree()
     }
 
+    /// The tree of the child at `at` where `tree` has made it, so that a
+    /// caller that made each tree that it needs reads them all at once.
+    pub fn made(&self, at: usize) -> Option<&Tree> {
+        match &self.children[at].cells {
+            Cells::Made(tree) => Some(tree),
+            _ => None,
+        }
+    }
+
     /// Where the cells given of instance `name`'s module, `module`, on the
     /// PDK named `pdk`, stand among the children, found by the module's
     /// name, their library's top, as a row of cells finds them

@@ -21,6 +21,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
 from google.protobuf import descriptor_pb2, message_factory, text_format
 from python.runfiles import runfiles
@@ -1371,15 +1372,17 @@ class LoweringTest(unittest.TestCase):
     def setUp(self) -> None:
         self.work = Path(tempfile.mkdtemp(dir=os.environ.get("TEST_TMPDIR")))
 
-    def line(self, fixture: str, written: str | None = None) -> Argv:
+    def line(
+        self, fixture: str, written: str | None = None, pdk_name: str = "gf180mcuD"
+    ) -> Argv:
         """The `draw` step's command line of fixtures/<fixture>.stk, or of
         the diagram `written`, as the diagram of the drawn block at its
-        parameters on gf180mcuD, and its inputs as the build's steps write
+        parameters on `pdk_name`, and its inputs as the build's steps write
         them before `draw`: the variant's files, the front end's
         declarations and statements, the rows that `place_rows` placed and
         the expansion."""
         work = self.work
-        pdk = pdk_lib.load("gf180mcuD")
+        pdk = pdk_lib.load(pdk_name)
         block = drawn(_DRAWN, pdk)
         descriptors = Path(_runfile("DRAWN_DESCRIPTORS"))
         if written is None:
@@ -1388,7 +1391,7 @@ class LoweringTest(unittest.TestCase):
             path = work / f"{fixture}.stk"
             path.write_text(written)
         diagram_ = diagram.Diagram(
-            path, descriptors, ("gf180mcuD",), "//ledare/tests/stick_block_test:drawn"
+            path, descriptors, (pdk_name,), "//ledare/tests/stick_block_test:drawn"
         )
         programs = diagram.Programs(
             Path(_runfile("STICK_DECLARATIONS")),
@@ -1418,9 +1421,9 @@ class LoweringTest(unittest.TestCase):
             "draw",
             f"--block={diagram_.block}",
             f"--variant={drawn.name}",
-            "--pdk=gf180mcuD",
+            f"--pdk={pdk_name}",
             f"--descriptors={descriptors}",
-            "--pdks=gf180mcuD",
+            f"--pdks={pdk_name}",
             f"--parameters-text={text}",
             f"--parameters={variant.parameters}",
             f"--circuit-in={variant.circuit}",
@@ -1798,6 +1801,241 @@ class LoweringTest(unittest.TestCase):
                 # them.
                 assert expected.placed is not None, expected
                 self.assertTrue(expected.placed.cell.shapes)
+
+    def assertCheckedAlike(  # noqa: N802
+        self,
+        argv: Argv,
+        change: Callable[[lowering_pb2.Result], None] | None = None,
+    ) -> Outcome:
+        """`argv` drawn through `finish`'s checks alike: each check's
+        problems, the refusal's words and the state then, field by field,
+        given the Python's runs of the lowering, its last result changed by
+        `change` where given; the Python's outcome."""
+        runs: dict[bytes, draw_compare.Ran] = {}
+        first = draw_compare.python_lowered(argv, runs)
+        if change is not None:
+            request = first.requests[-1]
+            status, out, said = runs[request]
+            result = lowering_pb2.Result.FromString(out)
+            change(result)
+            runs[request] = (status, result.SerializeToString(), said)
+        expected = draw_compare.python_checked(argv, runs)
+        found = draw_compare.rust_checked(_runfile("DRAW"), argv, self.work, runs)
+        self.assertEqual(draw_compare.differences(expected, found), [], expected)
+        return expected
+
+    def ndmy(self, *xs: int, x1: int = 0) -> Callable[[lowering_pb2.Result], None]:
+        """A change of a result: gf180mcuD's fill exclusion, its marker
+        "ndmy", drawn 10 um square at each of `xs`, or out to `x1`."""
+
+        def drawn(result: lowering_pb2.Result) -> None:
+            for x in xs:
+                added = result.drawn.shapes.add(owner="x")
+                added.shape.CopyFrom(result.drawn.shapes[0].shape)
+                added.shape.layer = "ndmy"
+                added.shape.rect.x0 = x
+                added.shape.rect.x1 = x1 or x + 10_000
+                added.shape.rect.y0 = 50_000
+                added.shape.rect.y1 = 60_000
+
+        return drawn
+
+    def checked_alike(
+        self, argv: Argv, change: Callable[[lowering_pb2.Result], None]
+    ) -> tuple[Outcome, Outcome]:
+        """`argv` drawn through `finish`'s checks by both, its last result
+        changed by `change`, the Python stopped where the program stopped
+        at a step that it doesn't draw yet: the Python's outcome and the
+        program's."""
+        runs: dict[bytes, draw_compare.Ran] = {}
+        first = draw_compare.python_lowered(argv, runs)
+        request = first.requests[-1]
+        status, out, said = runs[request]
+        result = lowering_pb2.Result.FromString(out)
+        change(result)
+        runs[request] = (status, result.SerializeToString(), said)
+        found = draw_compare.rust_checked(_runfile("DRAW"), argv, self.work, runs)
+        stop = None
+        if found.status == 3 and found.placed is not None:
+            stop = found.placed.terminal
+        expected = draw_compare.python_checked(argv, runs, stop_at=stop)
+        return expected, found
+
+    def test_the_checks_before_a_step_not_drawn_yet_are_alike(self) -> None:
+        # transistor.stk on gf180mcuD, whose G13's finishing the program
+        # doesn't draw yet: its checks before it, written as it stops,
+        # alike with the Python's stopped there; two markers of the fill
+        # exclusion 10 um apart, `crowded`'s finding among them (Sol's
+        # review of !1310).
+        expected, found = self.checked_alike(
+            self.line("transistor"), self.ndmy(100_000, 120_000)
+        )
+        self.assertEqual(found.status, 3, found)
+        assert expected.placed is not None and found.placed is not None
+        self.assertEqual(found.placed.terminal, "relax")
+        self.assertEqual(
+            draw_compare.placed_differences(expected.placed, found.placed), []
+        )
+        self.assertEqual(
+            draw_compare.deferred_differences(
+                self.line("transistor"), found, lambda _: expected
+            ),
+            [],
+        )
+        crowded = {c.step: list(c.problems) for c in found.placed.checked}["crowded"]
+        self.assertTrue(crowded, found.placed.checked)
+
+    def test_only_g13s_finishing_on_gf180mcud_may_wait(self) -> None:
+        # An outcome of exit 3 that says G13's words is alike only where its
+        # PDK is gf180mcuD, the step at which it stopped `relax`, and the
+        # Python reaches the same stop (Sol's re-check of !1310): one that
+        # stopped at `cells` is apart, the Python not asked; one on sky130A
+        # too; and one whose Python failed before `relax`.
+        said = b"draw: not yet: drawn: G13's finishing of the cell (6d-2)\n"
+
+        def deferred(terminal: str) -> Outcome:
+            return Outcome(3, b"", said, placed=placed_pb2.Placed(terminal=terminal))
+
+        def unasked(step: str) -> Outcome:
+            raise AssertionError(f"the Python was asked to stop at {step}")
+
+        gf180 = [b"draw", b"--pdk=gf180mcuD"]
+        self.assertNotEqual(
+            draw_compare.deferred_differences(gf180, deferred("cells"), unasked), []
+        )
+        self.assertNotEqual(
+            draw_compare.deferred_differences(
+                [b"draw", b"--pdk=sky130A"], deferred("relax"), unasked
+            ),
+            [],
+        )
+        failed = Outcome(1, b"", b"refused\n")
+        self.assertNotEqual(
+            draw_compare.deferred_differences(
+                gf180, deferred("relax"), lambda _: failed
+            ),
+            [],
+        )
+        reached = Outcome(0, b"", b"", placed=placed_pb2.Placed(terminal="relax"))
+        self.assertEqual(
+            draw_compare.deferred_differences(
+                gf180, deferred("relax"), lambda _: reached
+            ),
+            [],
+        )
+
+    def test_a_check_that_fails_at_once_ends_alike(self) -> None:
+        # transistor.stk on gf180mcuD, a marker of the fill exclusion out
+        # past KLayout's 32 bits: `crowded` fails at once, a TypeError, which
+        # ends both, the state then and the step at which they stopped
+        # alike (Sol's review of !1310).
+        expected, found = self.checked_alike(
+            self.line("transistor"), self.ndmy(100_000, x1=1 << 31)
+        )
+        self.assertEqual(draw_compare.differences(expected, found), [])
+        self.assertEqual(expected.status, 1, expected)
+        assert expected.placed is not None, expected
+        self.assertEqual(expected.placed.terminal, "crowded")
+
+    def test_a_problems_words_are_carried_as_pythons_bytes(self) -> None:
+        # A check's problem of a lone surrogate, which no protobuf str holds:
+        # carried as the bytes of Python's str, as `finish_order` reads it.
+        argv = self.line("transistor", pdk_name="sky130A")
+        runs: dict[bytes, draw_compare.Ran] = {}
+        draw_compare.python_lowered(argv, runs)
+        steps = draw_compare.layout_module._Finishing  # noqa: SLF001
+        with mock.patch.object(steps, "ports_pinned", lambda _: ["lone \ud800"]):
+            expected = draw_compare.python_checked(argv, runs)
+        assert expected.placed is not None, expected
+        found = {c.step: list(c.problems) for c in expected.placed.checked}
+        self.assertEqual(found["ports_pinned"], [b"lone \xed\xa0\x80"])
+        self.assertIn(b"lone \xed\xa0\x80", expected.placed.refusal)
+
+    def test_finishs_checks_find_problems_alike(self) -> None:
+        # transistor.stk on sky130A, what its lowering drew changed so that
+        # a check finds a problem: each check's problems alike and the
+        # refusal's words, `finish`'s, alike.
+        argv = self.line("transistor", pdk_name="sky130A")
+
+        def unpinned(result: lowering_pb2.Result) -> None:
+            del result.drawn.pins[:]
+
+        def off_grid(result: lowering_pb2.Result) -> None:
+            added = result.drawn.shapes.add(owner="x")
+            added.shape.CopyFrom(result.drawn.shapes[0].shape)
+            added.shape.rect.x0 += 1
+
+        def floating(result: lowering_pb2.Result) -> None:
+            added = result.drawn.shapes.add(owner="x")
+            added.shape.CopyFrom(result.drawn.shapes[0].shape)
+            added.shape.layer = "m2"
+            added.shape.rect.x0 += 100_000
+            added.shape.rect.x1 += 100_000
+
+        def short(result: lowering_pb2.Result) -> None:
+            added = result.drawn.shapes.add(owner="x")
+            added.shape.CopyFrom(result.drawn.shapes[0].shape)
+            added.shape.net = next(
+                s.shape.net
+                for s in result.drawn.shapes
+                if s.shape.net != added.shape.net
+            )
+
+        for change, step in (
+            (unpinned, "ports_pinned"),
+            (off_grid, "off_grid"),
+            (floating, "connectivity"),
+            (short, "connectivity"),
+        ):
+            with self.subTest(change.__name__):
+                expected = self.assertCheckedAlike(argv, change)
+                assert expected.placed is not None, expected
+                found = {c.step: list(c.problems) for c in expected.placed.checked}
+                self.assertTrue(found.get(step), found)
+                self.assertTrue(expected.placed.refusal, expected)
+
+    def test_what_the_layout_states_is_checked_alike(self) -> None:
+        # transistor.stk on sky130A, its edges abutting its neighbours, its
+        # nets d and g spaced, and d widened: each of the checks that they
+        # ask for runs, alike.
+        argv = self.line("transistor", pdk_name="sky130A")
+
+        def abutted(expanded: Any) -> None:
+            expanded.abut.extend(["top", "left"])
+
+        def spaced(expanded: Any) -> None:
+            added = expanded.statements.add().spaced
+            added.a.append("d")
+            added.b.append("g")
+            added.times = 3
+
+        def widened(expanded: Any) -> None:
+            added = expanded.statements.add().widened
+            added.nets.append("d")
+            added.nm = 800
+
+        original = (self.work / "expanded.binpb").read_bytes()
+        for change, step in (
+            (abutted, "abutment"),
+            (spaced, "spaced"),
+            (widened, "widened"),
+        ):
+            with self.subTest(change.__name__):
+                (self.work / "expanded.binpb").write_bytes(original)
+                self.expansion(change)
+                expected = self.assertCheckedAlike(argv)
+                assert expected.placed is not None, expected
+                steps = [c.step for c in expected.placed.checked]
+                self.assertIn(step, steps, expected.stderr)
+
+    def test_finishs_checks_find_alike(self) -> None:
+        # transistor.stk on sky130A: each of `finish`'s checks, in its
+        # order, finding nothing, alike, and the state after them field by
+        # field.
+        expected = self.assertCheckedAlike(self.line("transistor", pdk_name="sky130A"))
+        self.assertEqual(expected.status, 0, expected)
+        assert expected.placed is not None, expected
+        self.assertEqual(expected.placed.checked[0].step, "owned")
 
     def test_a_meets_seam_crossed_across_every_coordinate_is_no_neck(self) -> None:
         # The DAC's first meet, its net's metal on its layer drawn across

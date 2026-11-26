@@ -46,6 +46,7 @@ from typing import Any
 from unittest import mock
 
 from ledare.layout import cell_pb2, statements_messages
+from ledare.layout import layout as layout_module
 from ledare.layout.draw import placed_pb2, read_pb2
 from ledare.layout.layout import Layout
 from ledare.layout.procedural import script_layout
@@ -260,7 +261,101 @@ def python_placed(argv: list[bytes]) -> Outcome:
 Ran = tuple[int, bytes, bytes]
 
 
-def python_lowered(argv: list[bytes], runs: dict[bytes, Ran]) -> Outcome:
+# `finish`'s records, in `finish_order`'s order, which `_Checking` stops at.
+_RECORDS = frozenset(
+    (
+        "named_dummies",
+        "turned",
+        "single_cuts",
+        "guard_rings",
+        "tap_rows",
+        "transistor_rows",
+        "least_widths",
+        "no_matched_enclosures",
+        "allow_unrelated_conductors",
+        "partial_same_metal",
+        "gaps_alike",
+        "no_end_pads",
+        "least_rows",
+        "named_cuts",
+        "abutting",
+        "flatten",
+        "well_nets",
+        "freeze",
+    )
+)
+
+
+def _text(words: str) -> bytes:
+    """`words` as the bytes of Python's str, a lone surrogate's among them
+    (`surrogatepass`), as `finish_order` reads a problem's words."""
+    return words.encode("utf-8", "surrogatepass")
+
+
+class _Checking:
+    """`finish`'s steps (`_Finishing`), as `_core.finish` runs them, each
+    check's problems kept in `found`, and the step at which they stopped:
+    where the records would begin, or where the checks refuse the layout,
+    its words kept; a check that fails at once, which fails the step as it
+    fails it; or `stop_at`, a check that the program doesn't draw yet, where
+    it stops too."""
+
+    def __init__(
+        self, steps: object, found: placed_pb2.Placed, stop_at: str | None
+    ) -> None:
+        self._steps = steps
+        self._found = found
+        self._stop_at = stop_at
+
+    def __getattr__(self, name: str) -> Callable[..., Any]:
+        method = getattr(self._steps, name)
+        if name.startswith("has_") or name == "description":
+            return method
+        found = self._found
+        if name == "refuse":
+
+            def refused(text: str) -> None:
+                found.refusal = _text(text)
+                found.terminal = "refuse"
+                raise _Stop
+
+            return refused
+        if name in _RECORDS or name == self._stop_at:
+
+            def stopped() -> None:
+                found.terminal = name
+                raise _Stop
+
+            return stopped
+
+        def run() -> object:
+            found.terminal = name
+            problems = method()
+            found.checked.add(step=name, problems=[_text(p) for p in problems])
+            return problems
+
+        return run
+
+
+def python_checked(
+    argv: list[bytes], runs: dict[bytes, Ran], *, stop_at: str | None = None
+) -> Outcome:
+    """`python_lowered`, its `Layout` run on through `finish`'s checks
+    (`_core.finish` with `_Finishing`), stopped where the records would
+    begin, where the checks refuse the layout, or at `stop_at`: its state
+    then, with each check's problems, the refusal's words and the step at
+    which they stopped; or, where a check failed at once, its failure, with
+    that state then."""
+    return python_lowered(argv, runs, checked=True, stop_at=stop_at)
+
+
+def python_lowered(
+    argv: list[bytes],
+    runs: dict[bytes, Ran],
+    *,
+    checked: bool = False,
+    stop_at: str | None = None,
+) -> Outcome:
     """`stick_layout.main` of `argv`, each word as Python's str of its
     bytes, stopped where it would finish the cell (`Layout.finish`), once
     what its lowering drew is applied and the expansion's sayings of the
@@ -308,17 +403,49 @@ def python_lowered(argv: list[bytes], runs: dict[bytes, Ran]) -> Outcome:
             unapplied.append(placed_of(layout))
             raise
 
+    found = placed_pb2.Placed()
+    finish = layout_module._core.finish  # noqa: SLF001
+
+    # Whether a check failed at once, after which the state then is the
+    # outcome's, as the program writes it as it ends.
+    unchecked: list[bool] = []
+
+    def checking(name: str, steps: Any) -> None:
+        layouts.append(steps._layout)  # noqa: SLF001
+        try:
+            finish(name, _Checking(steps, found, stop_at))
+        except _Stop:
+            raise
+        except BaseException:
+            unchecked.append(True)
+            raise
+
+    def checked_state() -> placed_pb2.Placed:
+        placed = placed_of(layouts[-1])
+        placed.checked.extend(found.checked)
+        placed.refusal = found.refusal
+        placed.terminal = found.terminal
+        return placed
+
+    def outcome_of(out: bytes, errors: bytes) -> Outcome:
+        if checked:
+            return Outcome(0, out, errors, placed=checked_state())
+        return Outcome(0, out, errors, placed=placed_of(layouts[-1]))
+
     with (
         mock.patch.object(lowering, "result_of", recorded),
-        mock.patch.object(Layout, "finish", stopped),
+        (
+            mock.patch.object(layout_module._core, "finish", checking)  # noqa: SLF001
+            if checked
+            else mock.patch.object(Layout, "finish", stopped)
+        ),
         mock.patch.object(Layout, "apply", applying),
     ):
-        outcome = _run(
-            words,
-            lambda out, errors: Outcome(0, out, errors, placed=placed_of(layouts[-1])),
-        )
+        outcome = _run(words, outcome_of)
     if outcome.placed is None and unapplied:
         outcome = replace(outcome, placed=unapplied[-1])
+    if outcome.placed is None and unchecked:
+        outcome = replace(outcome, placed=checked_state())
     return replace(outcome, requests=tuple(requests))
 
 
@@ -354,8 +481,21 @@ sys.exit(code)
 _LOWER = "_main/ledare/layout/routing/lowering/program/lower"
 
 
-def rust_lowered(
+def rust_checked(
     program: str, argv: list[bytes], work: Path, runs: Mapping[bytes, Ran] | None
+) -> Outcome:
+    """`rust_lowered` with `--checked`: the program run on through
+    `finish`'s checks, its state then, with what each check found."""
+    return rust_lowered(program, argv, work, runs, flag=b"--checked")
+
+
+def rust_lowered(
+    program: str,
+    argv: list[bytes],
+    work: Path,
+    runs: Mapping[bytes, Ran] | None,
+    *,
+    flag: bytes = b"--lowered",
 ) -> Outcome:
     """The program run on `argv`, with `--lowered` into `work`, given
     first: of `runs`, its lowering's program a stand-in that the runfiles
@@ -387,7 +527,7 @@ def rust_lowered(
             env.pop(name, None)
         env["RUNFILES_DIR"] = str(files)
     ran = subprocess.run(
-        [program, b"--lowered=" + bytes(written), *argv],
+        [program, flag + b"=" + bytes(written), *argv],
         capture_output=True,
         check=False,
         env=env,
@@ -692,6 +832,42 @@ def _lowered_differences(expected: Outcome, found: Outcome) -> list[str]:
             f"{lines[0][first : first + 1]}, the program {lines[1][first : first + 1]}"
         )
     return apart
+
+
+# The step of `finish`'s that the program doesn't draw yet, and the one
+# PDK on which it reaches it: G13's finishing, on a PDK that relaxes
+# least-width lines (6d-2).
+_DEFERRED = ("relax", "gf180mcuD")
+
+
+def deferred_differences(
+    argv: list[bytes], found: Outcome, python: Callable[[str], Outcome]
+) -> list[str]:
+    """How the program's outcome `found` on `argv`, a step of `finish`'s
+    that it doesn't draw yet (exit status 3), differs from the one that it
+    may defer: G13's finishing on gf180mcuD, whatever its words say, as
+    its `--checked` names it (`terminal`), the checks before it alike with
+    the Python's stopped at the same step, `python` of that step, which
+    reaches it (Sol's re-check of !1310). Anything else is apart."""
+    step, pdk = _DEFERRED
+    given = next(
+        (os.fsdecode(w).partition("=")[2] for w in argv if w.startswith(b"--pdk=")),
+        None,
+    )
+    if given != pdk:
+        return [f"the program deferred a step of finish's on {given}, where none waits"]
+    terminal = found.placed.terminal if found.placed is not None else None
+    if terminal != step:
+        return [f"the program deferred {terminal!r}, where only {step!r} waits"]
+    expected = python(step)
+    if (
+        expected.status != 0
+        or expected.placed is None
+        or expected.placed.terminal != step
+    ):
+        return [f"Python didn't reach {step!r}: {expected}"]
+    assert found.placed is not None
+    return placed_differences(expected.placed, found.placed)
 
 
 def not_yet_alike(expected: Outcome, found: Outcome) -> bool:

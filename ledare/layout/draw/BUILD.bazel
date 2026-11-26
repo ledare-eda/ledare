@@ -306,6 +306,64 @@ rust_library(
     ],
 )
 
+# The drawing program's `finish` (proposals/layout_in_rust.md, step 6d):
+# `Layout.finish`'s checks over step 5's state in `finish_order`'s order,
+# each `_Finishing`'s step, on the drawn cell and the trees of the cells
+# that it places, the checks' logic `finish/`'s crates'.
+rust_library(
+    name = "draw_finishing_rust",
+    srcs = [
+        "finishing.rs",
+        "finishing_cells.rs",
+        "finishing_checks.rs",
+        "finishing_techniques.rs",
+        "finishing_tests.rs",
+    ],
+    crate_name = "draw_finishing",
+    crate_root = "finishing.rs",
+    deps = [
+        ":draw_inputs_rust",
+        ":draw_rows_rust",
+        ":draw_state_rust",
+        ":finish_order_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout:geometry_rust",
+        "//ledare/layout:margins_rust",
+        "//ledare/layout:python_format_rust",
+        "//ledare/layout:spacing_rust",
+        "//ledare/layout:statements_rust",
+        "//ledare/layout:tech_rust",
+        "//ledare/layout/devices:devices_rust",
+        "//ledare/layout/devices:passive_shapes_rust",
+        "//ledare/layout/finish:connectivity_rust",
+        "//ledare/layout/finish:fill_exclusion_rust",
+        "//ledare/layout/finish:latchup_rust",
+        "//ledare/layout/finish:pinning_rust",
+        "//ledare/layout/finish:techniques_rust",
+        "//ledare/layout/model:cell_library_rust",
+        "//ledare/layout/model:cell_tree_rust",
+        "//ledare/layout/model:part_rust_proto",
+        "//ledare/layout/routing/lowering:lowering_rust_proto",
+        "//ledare/layout/rows:intervening_rows_rust",
+        "//ledare/layout/rows:placed_rust_proto",
+        "//ledare/layout/rows:placement_rust_proto",
+        "//ledare/layout/rows:rows_inputs_rust",
+        "//ledare/layout/rows:rows_rust",
+        "//ledare/pdk:pdk_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+# The checks' readings of the program's state, against Python's words;
+# draw_test.py holds what they find to the Python's on the same command
+# lines.
+rust_test(
+    name = "draw_finishing_rust_test",
+    size = "small",
+    crate = ":draw_finishing_rust",
+)
+
 # The lowering's own words and the requests' rows, as the Python's
 # `NativeRows` read them; draw_test.py holds each request to the Python's.
 rust_test(
@@ -377,6 +435,7 @@ rust_binary(
     data = ["//ledare/layout/routing/lowering/program:lower"],
     deps = [
         ":draw_arguments_rust",
+        ":draw_finishing_rust",
         ":draw_inputs_rust",
         ":draw_lowering_rust",
         ":draw_placed_rust_proto",

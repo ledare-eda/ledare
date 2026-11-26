@@ -727,19 +727,25 @@ These depend on no other step, start at once, and run beside Part A.
    `Layout.apply`'s twelve steps over step 5's state, the cell's writes the
    program's `CellWrites` for its `Geometry`, and `mark`, and `cells` with
    `met`, the state held to the Python's field by field; 6d, `finish` and the
-   files written; 6e, a failure in the diagram's names: 6e-1, each failure's
-   text and `located` of it, of every failure that needs no room, done
-   (`failure_words`, held to the Python on seeded failures of every class and on
-   the build's own diagrams' expansions), and 6e-2, a conflict's room, after 6c;
-   6f, the subcells. Four decisions hold for it: it draws into the cells file's
-   message, buffa's `Geometry` (layout_library.md, "The drawing program draws
-   into the cells file's message, ...", 6b-1's); its records are buffa's, as
-   protobuf writes them deterministically, and a child's cells are written back
-   as read (step 2's `cell_records`); the cells drawn elsewhere are read and
-   written on `gds/`, as gdstk held them (step 2's, done); and it writes the
-   drawn circuit as data, a `.binpb`, whose SPICE an action of its own writes by
-   ledare/sim's `spice_writer.subcircuits`, so that one writer of SPICE remains,
-   which 6d records here and in step 7.
+   files written: 6d-1, done, `finish`'s checks (`draw_finishing`), each
+   `_Finishing`'s step over step 5's state in `finish_order`'s order, on the
+   drawn cell and the trees of the cells that it places, the checks' logic
+   `finish/`'s crates', what each check finds and the refusal in `finish`'s
+   words held to the Python's (`--checked`), G13's finishing refused as not
+   drawn yet until 6d-2; 6d-3, the records, the subcells' flatten among them;
+   6d-4, the files that `draw` writes; 6e, a failure in the diagram's names:
+   6e-1, each failure's text and `located` of it, of every failure that needs no
+   room, done (`failure_words`, held to the Python on seeded failures of every
+   class and on the build's own diagrams' expansions), and 6e-2, a conflict's
+   room, after 6c; 6f, the subcells. Four decisions hold for it: it draws into
+   the cells file's message, buffa's `Geometry` (layout_library.md, "The drawing
+   program draws into the cells file's message, ...", 6b-1's); its records are
+   buffa's, as protobuf writes them deterministically, and a child's cells are
+   written back as read (step 2's `cell_records`); the cells drawn elsewhere are
+   read and written on `gds/`, as gdstk held them (step 2's, done); and it
+   writes the drawn circuit as data, a `.binpb`, whose SPICE an action of its
+   own writes by ledare/sim's `spice_writer.subcircuits`, so that one writer of
+   SPICE remains, which 6d records here and in step 7.
 
 7. **Compare, then swap.** A target per block, tagged manual, that the build
    rule makes, draws with both programs and compares every output. Run over
@@ -1249,8 +1255,10 @@ is an MR of its own, at the point that it names.
   which `finish` runs): the shapes are grouped by layer and net once, but each
   pin scans every shape of its group, quadratic within one, as base's scan of
   every shape was: 126 ms for 2,000 pins on one layer and net (!1286's
-  re-check). A spatial index within each group, its candidates given to
-  `rects_cover` in the cell's order, with step 3's `finish/` or alone.
+  re-check). The drawing program's `pins_on_metal` scans so too (draw/
+  finishing.rs, 6d-1, as Sol's review of !1310 found). A spatial index within
+  each group, its candidates given to `rects_cover` in the cell's order, with
+  step 3's `finish/` or alone, in both.
 - **The symmetry names' bound nets, qualified at every level**
   (`signoff_symmetry`'s `names.rs`): a connection to a parent's own net holds
   the whole qualified name in each child's frame, so that a deep hierarchy of

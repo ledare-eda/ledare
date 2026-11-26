@@ -358,3 +358,67 @@ fn an_exclusion_is_written_as_python_writes_it() {
         "exclude_fill(\"R1\", \"X2\", why='matched')"
     );
 }
+
+#[test]
+fn a_contacts_instance_and_its_contact_are_found_as_a_search_finds_them() {
+    // Rows whose names and instances hold dots, so that two placements'
+    // prefixes begin one contact's name: the first in the rows' order is
+    // its instance, as diagram.py's `_placed` meets them (Sol's re-check of
+    // !1300); a contact of two rows' names the first row's.
+    use placed_rust_proto::ledare::rows::Row;
+    let contact = |name: &str, net: &str| Contact {
+        name: name.to_string(),
+        shape: buffa::MessageField::some(Shape {
+            net: net.to_string(),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let rows = Rows {
+        rows: vec![
+            Row {
+                name: "a".into(),
+                contacts: vec![contact("a.b.c.x", "first")],
+                ..Default::default()
+            },
+            Row {
+                name: "a.b".into(),
+                contacts: vec![contact("a.b.c.x", "second"), contact("a.b.d.y", "y")],
+                rail: buffa::MessageField::some(contact("a.b.rail", "rail")),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let placed_row = |names: &[&str]| placement_rust_proto::ledare::rows::PlacedRow {
+        placements: names
+            .iter()
+            .map(|n| Placement {
+                name: n.to_string(),
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
+    };
+    let placed = Placed {
+        placed_rows: vec![placed_row(&["b.c", "b"]), placed_row(&["c", "d"])],
+        ..Default::default()
+    };
+    let placing = Placing::of(&rows, &placed);
+    // Row a places b.c, then b: "a.b.c.x" begins with "a.b.c.", b.c's, the
+    // first; "a.b.d.y" with "a.b.", b's, before row a.b's d.
+    assert_eq!(placing.instance("a.b.c.x"), Some("b.c"));
+    assert_eq!(placing.instance("a.b.d.y"), Some("b"));
+    assert_eq!(placing.instance("z.q.r"), None);
+    let net = |name: &str| {
+        placing.contacts[name]
+            .shape
+            .as_option()
+            .unwrap()
+            .net
+            .clone()
+    };
+    assert_eq!(net("a.b.c.x"), "first");
+    assert_eq!(net("a.b.rail"), "rail");
+    assert!(!placing.contacts.contains_key("missing"));
+}

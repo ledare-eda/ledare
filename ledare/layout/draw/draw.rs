@@ -16,19 +16,25 @@
 //! runfiles, as Python's lowered.py hands it (`draw_lowering`); then it
 //! applies what the lowering drew to step 5's state, as `Layout.apply`
 //! applies it, and does what the expansion says of the drawn cell and of
-//! its rows of cells (`draw_lowering::applied`). It finishes nothing yet.
+//! its rows of cells (`draw_lowering::applied`); then it runs `finish`'s
+//! checks, refusing the layout in `finish`'s words where one finds a
+//! problem (`draw_finishing`). It records nothing yet, and writes no file.
 //!
-//! Three flags of its own write what it holds, which draw_test.py and
+//! Four flags of its own write what it holds, which draw_test.py and
 //! draw_comparison.py hold to the Python's on the same command line:
 //! `--read=<path>` what it read (read.proto), after which it stops, as the
 //! reading's comparison stops the Python where it would place the rows;
 //! `--placed=<path>` the drawing's state once its rows are placed
-//! (placed.proto); and `--lowered=<path>` the drawing's state once what its
+//! (placed.proto); `--lowered=<path>` the drawing's state once what its
 //! lowering drew is applied and the expansion's sayings done (placed.proto
 //! too), where the comparison stops the Python as it would finish the
-//! cell. A conflict whose
-//! words ask for its room, a request of its own, it refuses as not drawn
-//! yet, exit status 3 (`draw: not yet: ...`), until step 6e-2.
+//! cell, or, where `apply` failed, the state that its steps before the
+//! failing one wrote; and `--checked=<path>` the state once `finish`'s
+//! checks ran, with what each found and the refusal's words, where the
+//! comparison stops the Python as its records would begin. A conflict
+//! whose words ask for its room, a request of its own, it refuses as not
+//! drawn yet, exit status 3 (`draw: not yet: ...`), until step 6e-2, and
+//! G13's finishing, on a PDK that relaxes least-width lines, until 6d-2.
 //!
 //! A failure is printed as `stick_layout` printed it, exit status 1: a
 //! `SystemExit`'s words alone; a ValueError or a LayoutError after the
@@ -44,7 +50,9 @@
 use buffa::{Message, MessageField};
 use draw_arguments::Arguments;
 use draw_inputs::{Failure, Inputs, Source, diagram_of};
-use draw_placed_rust_proto::ledare::draw::{Count, FillExclusion, Placed, RowCell, Sources};
+use draw_placed_rust_proto::ledare::draw::{
+    Checked, Count, FillExclusion, Placed, RowCell, Sources,
+};
 use draw_rows::row_cells::RowCell as RowCell_;
 use draw_rows::{Drawing, Object};
 use draw_state::Held;
@@ -141,6 +149,42 @@ fn main() -> ExitCode {
                 ExitCode::from(1)
             }
         };
+    }
+    let (checked, failure) = draw_finishing::checked(&mut drawing, &mut inputs);
+    if let Some(path) = arguments.get("--checked") {
+        // The state where the checks stopped, what each found and the step
+        // at which they stopped; then the failure of a step that failed, or
+        // that the program doesn't draw yet, as the program ends with it.
+        let wrote = match placed_of(drawing) {
+            Ok(mut placed) => {
+                placed.checked = checked
+                    .steps
+                    .into_iter()
+                    .map(|(step, problems)| Checked {
+                        step: step.to_string(),
+                        problems: problems.into_iter().map(String::into_bytes).collect(),
+                        ..Default::default()
+                    })
+                    .collect();
+                placed.refusal = checked.refusal.unwrap_or_default().into_bytes();
+                placed.terminal = checked.terminal.to_string();
+                written(path, &placed.encode_to_vec())
+            }
+            Err(error) => {
+                eprintln!("draw: the drawing's state: {error}");
+                ExitCode::from(1)
+            }
+        };
+        return match failure {
+            Some(failure) => failed(&arguments, failure),
+            None => wrote,
+        };
+    }
+    if let Some(failure) = failure {
+        return failed(&arguments, failure);
+    }
+    if let Some(words) = checked.refusal {
+        return failed(&arguments, Failure::Refused(words));
     }
     ExitCode::SUCCESS
 }
