@@ -687,7 +687,12 @@ These depend on no other step, start at once, and run beside Part A.
    each step a write of what a lowering drew, the cell's writes of the cell's
    own values (`CellWrites`, as the drawing program writes its cells file's
    `Geometry`), which Python's `apply` runs in that order. The transaction's
-   copy is each state's own deep copy.
+   copy is each state's own deep copy. `finish`'s order of checks is the crate
+   `finish_order` in `draw/`: each check with the facts that it runs on, which
+   the caller gives when the check is reached, the problems kept in their order,
+   connectivity only where none was found, the refusal in `finish`'s words, then
+   the records; Python's `finish` runs each step, its own code for it, in that
+   order (`_Finishing`).
 
 6. **The drawing program,** in `draw/`: a Rust binary that does what
    `stick_layout draw` does, for a diagram and for a script, a block and a
@@ -1169,15 +1174,17 @@ is an MR of its own, at the point that it names.
   (!1271). Alone, rerunning the rows step.
 - **The matched cuts measured twice** in `signoff_cells`, for their findings and
   for their judgements, as base measured them (!1277): once, with 15j or before.
-- **The comments that name the deleted signoff/main.py** in
-  ledare/layout/layout.py, cell.py and layout_test.py (15g6b): the next MR that
-  touches those files names the records' crate in their place, as an edit of
-  them alone reruns every block's layout.
 - **The guideline landings' union of rectangles** (`geometry::union_area`, which
   DRC's adapter calls for each landing, as `_origin` did): a scan of every pair
   of edges, quadratic in a landing's shapes, as base's was. An O(n log n) sweep
   exists in `finish/index.rs`; moving it into the geometry crate, for every
   caller, is an MR of its own (!1287's review).
+- **The pins' cover within one layer and net** (layout.py's `pins_on_metal`,
+  which `finish` runs): the shapes are grouped by layer and net once, but each
+  pin scans every shape of its group, quadratic within one, as base's scan of
+  every shape was: 126 ms for 2,000 pins on one layer and net (!1286's
+  re-check). A spatial index within each group, its candidates given to
+  `rects_cover` in the cell's order, with step 3's `finish/` or alone.
 - **The rows' result message serialized at each placing again**
   (`Layout._place_again`, about 2.8 ms a draw on buck_stage, !1266): gone with
   step 8, as the program makes the message itself.

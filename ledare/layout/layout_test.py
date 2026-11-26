@@ -1345,7 +1345,8 @@ class ShapesTest(unittest.TestCase):
         under an m2 line that leaves it up, and q's m1 crowding both pads
         out: the pass judges two ends of one cut on m1, and each of its
         outcomes says its line's direction, which a reader of the outcomes
-        tells them apart by (signoff/main.py), where a cell without
+        tells them apart by (signoff/records, the crate `signoff_records`),
+        where a cell without
         subcells records none for a cut's one end on a metal, as on m2."""
         netlist = Netlist()
         block = netlist.build(
@@ -2846,6 +2847,70 @@ class NativeRowsTest(unittest.TestCase):
         self.assertIsNot(first, layout._stated[0])
         self.assertTrue(any(o is first for o in gc.get_referents(copied)))
         self.assertFalse(any(o is layout._stated[0] for o in gc.get_referents(copied)))
+
+    @staticmethod
+    def _ported(pdk: pdk_lib.Pdk) -> Layout:
+        """A layout of a block of one port, `a`, and nothing else."""
+        return Layout(
+            Block(
+                circuit_pb2.Package(
+                    top="sample",
+                    modules=[
+                        circuit_pb2.Module(
+                            name="sample", ports=[circuit_pb2.Port(name="a")]
+                        )
+                    ],
+                )
+            ),
+            pdk,
+        )
+
+    def test_a_problem_of_a_lone_surrogate_is_refused_in_its_words(self) -> None:
+        """A pin on a layer named with a lone surrogate, on no shape: its
+        problem's words reach the refusal as Python's f-string made them,
+        the LayoutError base raised, where the order's crate read the text
+        as a str of Unicode and raised UnicodeEncodeError (Sol's review of
+        !1286)."""
+        layout = self._ported(pdk_lib.load("sky130A"))
+        rect = Rect(0, 0, 100, 100)
+        layout.cell.pin("a", "m1\ud800", rect)
+        with self.assertRaises(LayoutError) as raised:
+            layout.finish()
+        words = str(raised.exception)
+        self.assertTrue(words.startswith(f"{layout.schematic.name}:\n  "), words)
+        self.assertIn(f"pin a at m1\ud800 {rect} is not on a shape of its net", words)
+
+    def test_each_pin_off_its_nets_metal_in_the_pins_order(self) -> None:
+        """Each pin's problem in the pins' order, a pin covered by its net's
+        shapes on its layer alone, whole across several of them; a shape of
+        another net or layer covers none (the check groups the shapes by
+        layer and net once, Sol's review of !1286)."""
+        layout = self._ported(pdk_lib.load("sky130A"))
+        cell = layout.cell
+        cell.add("m1", Rect(0, 0, 100, 100), "a")
+        cell.add("m2", Rect(1000, 0, 1100, 100), "a")
+        cell.add("m1", Rect(2000, 0, 2050, 100), "a")
+        cell.add("m1", Rect(2050, 0, 2100, 100), "a")
+        cell.add("m1", Rect(3000, 0, 3100, 100), "b")
+        pins = [
+            ("a", "m1", Rect(3000, 0, 3100, 100)),
+            ("a", "m1", Rect(0, 0, 100, 100)),
+            ("a", "m1", Rect(1000, 0, 1100, 100)),
+            ("a", "m1", Rect(2000, 0, 2100, 100)),
+            ("a", "m2", Rect(0, 0, 100, 100)),
+        ]
+        for net, layer, rect in pins:
+            cell.pin(net, layer, rect)
+        from ledare.layout import layout as layout_module
+
+        found = layout_module._Finishing(layout).pins_on_metal()
+        self.assertEqual(
+            found,
+            [
+                f"pin {net} at {layer} {rect} is not on a shape of its net"
+                for net, layer, rect in (pins[0], pins[2], pins[4])
+            ],
+        )
 
     def test_apply_takes_a_result_of_its_own_layout_alone(self) -> None:
         """Two layouts of the same block, as yet without rows, so that every
