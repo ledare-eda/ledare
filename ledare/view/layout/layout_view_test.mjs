@@ -488,7 +488,16 @@ test("mounts cleanly, renders pixels, and switches across all 4 tabs and Logical
   await tick(window);
   assert.equal(api.view.modeT, 1);
   assert.ok(root.querySelector(".mode-prop").classList.contains("active"));
-  assert.match(root.querySelector(".readout").textContent, /Proportional/);
+  // The bar doesn't repeat the mode's name, which its buttons say: the
+  // readout is empty while the pointer is off the drawing, and it stands
+  // before the title, which stays at the bar's end.
+  const readout = root.querySelector(".readout");
+  assert.equal(readout.textContent, "");
+  assert.equal(readout.nextElementSibling, root.querySelector(".title-badge"));
+  assert.equal(
+    root.querySelector(".bar > .meta").lastElementChild.className,
+    "badge title-badge",
+  );
 });
 
 test("compact mode engages below 860px and zoom controls cap cleanly", async () => {
@@ -566,7 +575,7 @@ test("Mask mode renders GDS layers, preserves Proportional camera, and supports 
   assert.equal(api.view.x, propX);
   assert.equal(api.view.y, propY);
   assert.equal(root.querySelectorAll(".panel .swatch svg").length, 1);
-  assert.match(root.querySelector(".readout").textContent, /Mask/);
+  assert.equal(root.querySelector(".readout").textContent, "");
 
   const maskPixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
   const hasMaskColor = maskPixels.some((v, idx) => idx % 4 !== 3 && v > 0);
