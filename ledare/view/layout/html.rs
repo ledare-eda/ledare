@@ -205,8 +205,8 @@ pub fn fragment(json: &str, id: &str, probe_group: &str, options: &Options) -> S
         "<span><svg viewBox=\"0 0 12 12\" aria-hidden=\"true\"><circle cx=\"6\" cy=\"6\" r=\"3.4\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.2\"/></svg>free</span>",
         "<span><svg viewBox=\"0 0 12 12\" aria-hidden=\"true\"><rect x=\"2.2\" y=\"2.2\" width=\"7.6\" height=\"7.6\" rx=\"1\" fill=\"rgba(128,128,128,.12)\" stroke=\"currentColor\" stroke-width=\"1.2\"/><circle cx=\"6\" cy=\"6\" r=\"1.2\" fill=\"currentColor\"/></svg>via</span>",
         "<span><svg viewBox=\"0 0 12 12\" aria-hidden=\"true\"><rect x=\"2.2\" y=\"2.2\" width=\"7.6\" height=\"7.6\" rx=\"1\" fill=\"rgba(128,128,128,.12)\" stroke=\"currentColor\" stroke-width=\"1.2\" stroke-dasharray=\"2 1.2\"/><circle cx=\"6\" cy=\"6\" r=\"1.2\" fill=\"currentColor\"/></svg>free via</span>",
-        "<span><i class=\"sw sw-hard\"></i>hard wall</span>",
-        "<span><i class=\"sw sw-nbr\"></i>coupled free</span>",
+        "<span><i class=\"sw sw-hard\"></i>hard limit</span>",
+        "<span><i class=\"sw sw-nbr\"></i>order only</span>",
         "<span><i class=\"sw sw-unord\"></i>unordered</span>",
         "<span><i class=\"sw sw-sym\"></i>symmetry</span>",
         "<span>· 1-cut / ·· 2×X / : 2×Y</span>"

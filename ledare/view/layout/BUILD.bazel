@@ -165,6 +165,22 @@ rust_test(
 )
 
 rust_test(
+    name = "limits_scene_test",
+    size = "small",
+    srcs = ["limits_scene_test.rs"],
+    args = ["--test-threads=1"],
+    deps = [
+        ":layout_view_library",
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout/routing:graph_rust_proto",
+        "//ledare/layout/routing/lowering:lowering_rust_proto",
+        "//ledare/layout/rows:placed_rust_proto",
+        "//ledare/layout/stick/expansion:expansion_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+rust_test(
     name = "proportional_scene_test",
     size = "small",
     srcs = ["proportional_scene_test.rs"],

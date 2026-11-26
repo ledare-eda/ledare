@@ -270,7 +270,7 @@ function sampleSceneData() {
         detail: "Free column x_col.",
         heldBy: ["Within `pair` ends."],
         leftOpen: [
-          "X chosen by lowering: hard anchor on left (`pair left end`).",
+          "X chosen by the lowering. Nearest limit on the left, hard limit: must stay right of `pair left end`, whose x is known before the lowering; on the right, open to the cell's right edge.",
         ],
         propNote: "Lowered X = -1.350 µm.",
         mates: [],
@@ -287,7 +287,7 @@ function sampleSceneData() {
             k: "wall",
             l: [-100, 45, -100, 95],
             p: [-3000, 1400, -3000, 2700],
-            label: "anchor: pair left end",
+            label: "hard limit: pair left end",
             horiz: false,
             side: -1,
           },
@@ -765,7 +765,7 @@ test("no default device/contact text labels draw over the diagram; device focus 
 
 test("column headers hide consistently when below or above viewport; docked icons preserve white/yellow focus lines", async () => {
   const scene = sampleSceneData();
-  // Add one top-only column and one bottom-only column, plus a coupled-free track neighbor.
+  // Add one top-only column and one bottom-only column, plus a track neighbour that is an order-only limit.
   scene.colHeaders = [
     {
       entity: 2,
@@ -882,7 +882,7 @@ test("column headers hide consistently when below or above viewport; docked icon
   );
   assert.ok(
     strokes.includes("#fde68a"),
-    `docked coupled-free neighbor track must draw yellow leader line (saw: ${strokes.join(", ")})`,
+    `docked order-only limit track must draw yellow leader line (saw: ${strokes.join(", ")})`,
   );
 });
 
@@ -895,13 +895,13 @@ test("overlay tags never overlap on opposing vertical arrows or dense open-order
       k: "arrow",
       l: [-10, 55, -10, 68],
       p: [-300, 1650, -300, 2040],
-      label: "↑ t_upper (free)",
+      label: "↑ t_upper (order only)",
     },
     {
       k: "arrow",
       l: [10, 55, 10, 42],
       p: [300, 1650, 300, 1260],
-      label: "↓ t_lower (free)",
+      label: "↓ t_lower (order only)",
     },
   ];
   // Dense 40-arrow statement like `Solver-chosen open orders`.

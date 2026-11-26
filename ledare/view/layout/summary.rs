@@ -98,6 +98,13 @@ pub fn render(scene: &Scene, has_mask: bool) -> String {
         }
     }
 
+    if !scene.limits.is_empty() {
+        out.push_str("\nLimits (hard limit: fixed before the lowering; order only: the lowering places both):\n");
+        for line in &scene.limits {
+            let _ = writeln!(out, "  - {line}");
+        }
+    }
+
     if !scene.devices.is_empty() {
         out.push_str("\nDevices:\n");
         for d in &scene.devices {

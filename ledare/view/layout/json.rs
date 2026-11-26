@@ -615,7 +615,7 @@ impl<'a> From<&'a OverlayKind> for OverlayOut<'a> {
                 p: finite_rect(*p),
                 label,
             },
-            OverlayKind::HardWall {
+            OverlayKind::HardLimit {
                 l,
                 p,
                 label,
@@ -628,7 +628,7 @@ impl<'a> From<&'a OverlayKind> for OverlayOut<'a> {
                 horiz: *horizontal,
                 side: *side,
             },
-            OverlayKind::FreeArrow { l, p, label } => Self::Arrow {
+            OverlayKind::OrderArrow { l, p, label } => Self::Arrow {
                 l: finite_rect(*l),
                 p: finite_rect(*p),
                 label,

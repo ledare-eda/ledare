@@ -11,8 +11,8 @@ use super::solve_x::XPlacement;
 use super::solve_y::YPlacement;
 use super::tracks::TracksData;
 use super::{
-    BoundKind, BoundSide, Freedom, LogicalColumn, LogicalFrame, LogicalLayout, LogicalRow,
-    LogicalTrack, NodeAnalysis, PlaceInput, RowGroupBox, RowKind,
+    Freedom, LogicalColumn, LogicalFrame, LogicalLayout, LogicalRow, LogicalTrack, NodeAnalysis,
+    PlaceInput, RowGap, RowGroupBox, RowKind,
 };
 
 #[allow(clippy::too_many_arguments)]
@@ -218,17 +218,9 @@ pub(super) fn populate(
 
         let x_bounds = analyze_x_bounds(&rc.place);
         if let Some(xb) = &x_bounds {
-            let side_desc = |side: &str, bs: &BoundSide| -> String {
-                match bs.kind {
-                    BoundKind::Hard => format!("hard anchor on {side} (`{}`)", bs.label),
-                    BoundKind::Free => format!("coupled free neighbor on {side} (`{}`)", bs.label),
-                    BoundKind::None => format!("open to {side} edge"),
-                }
-            };
             left_open.push(format!(
-                "X chosen by lowering: {}; {}.",
-                side_desc("left", &xb.lo),
-                side_desc("right", &xb.hi)
+                "X chosen by the lowering. Nearest limit {}.",
+                xb.describe_x()
             ));
         }
 
@@ -331,30 +323,18 @@ pub(super) fn populate(
             } else {
                 held_by.push("Channel lane: kept outside rows.".to_owned());
             }
-            if let Some(yb) = &y_bounds {
-                for (side_lbl, inf) in [("Above bound", &yb.hi), ("Below bound", &yb.lo)] {
-                    match inf.kind {
-                        BoundKind::Hard => {
-                            held_by.push(format!("{side_lbl}: hard anchor `{}`.", inf.label));
-                        }
-                        BoundKind::Free => {
-                            held_by.push(format!(
-                                "{side_lbl}: ordered against free lane `{}` (moves together).",
-                                inf.label
-                            ));
-                        }
-                        BoundKind::None => {}
-                    }
-                }
-            }
             if rt.wire_count > 1 {
-                left_open.push(format!(
-                    "Holds {} horizontal runs ({}); Y chosen by lowering.",
+                held_by.push(format!(
+                    "Holds {} horizontal runs ({}).",
                     rt.wire_count,
                     rt.nets.join(", ")
                 ));
-            } else {
-                left_open.push("Y chosen by lowering within its channel/row bounds.".to_owned());
+            }
+            if let Some(yb) = &y_bounds {
+                left_open.push(format!(
+                    "Y chosen by the lowering. Nearest limit {}.",
+                    yb.describe_y()
+                ));
             }
         }
         out.track_order.push(rt.name.clone());
@@ -463,6 +443,19 @@ pub(super) fn populate(
                 head.join(", ")
             ));
         }
+        let gap_above = input.gap_above.get(rname).cloned();
+        let gap_below = input.gap_below.get(rname).cloned();
+        if let Some(sentence) = row_gaps_sentence(gap_above.as_ref(), gap_below.as_ref()) {
+            let pinned = [&gap_above, &gap_below]
+                .into_iter()
+                .flatten()
+                .all(|g| g.mode.is_pinned());
+            if pinned {
+                held_by.push(sentence);
+            } else {
+                left_open.push(sentence);
+            }
+        }
 
         out.rows.insert(
             rname.clone(),
@@ -477,6 +470,8 @@ pub(super) fn populate(
                 y1: ly1,
                 pinned: pinned_rows.contains(rname),
                 owned_tracks: own_tracks,
+                gap_above,
+                gap_below,
                 unordered_cols: unord_cols,
                 held_by,
                 left_open,
@@ -528,11 +523,8 @@ pub(super) fn populate(
             let xb = analyze_x_bounds(&place);
             if let Some(b) = &xb {
                 left_open.push(format!(
-                    "Across: free between `{}` ({}) and `{}` ({}).",
-                    b.lo.label,
-                    b.lo.kind.as_str(),
-                    b.hi.label,
-                    b.hi.kind.as_str()
+                    "Across, chosen by the lowering. Nearest limit {}.",
+                    b.describe_x()
                 ));
             }
             xb
@@ -551,11 +543,8 @@ pub(super) fn populate(
                 held_by.push(format!("Up/down: on `{disp}`."));
             }
             left_open.push(format!(
-                "Height: between `{}` ({}) and `{}` ({}).",
-                yb.hi.label,
-                yb.hi.kind.as_str(),
-                yb.lo.label,
-                yb.lo.kind.as_str()
+                "Up and down, chosen by the lowering. Nearest limit {}.",
+                yb.describe_y()
             ));
             Some(yb)
         } else if let node::Kind::Boundary(b) = kind {
@@ -600,4 +589,25 @@ pub(super) fn populate(
         ey1 = ey1.max(ny + 10.0);
     }
     out.extent = [ex0 - 16.0, ey0 - 16.0, ex1 + 16.0, ey1 + 16.0];
+}
+
+/// What a row's gaps to its frame's neighbouring rows are, as one sentence:
+/// "Its gap above, to row `a`, is pinned at 1060 nm; its gap below, to row
+/// `b`, can still widen (auto)."; none where the row has no neighbour in its
+/// frame.
+fn row_gaps_sentence(above: Option<&RowGap>, below: Option<&RowGap>) -> Option<String> {
+    let clause = |side: &str, gap: Option<&RowGap>| -> String {
+        match gap {
+            Some(g) => format!("its gap {side}, to row `{}`, {}", g.row, g.mode.clause()),
+            None => format!("no row of its frame stands {side} it"),
+        }
+    };
+    if above.is_none() && below.is_none() {
+        return None;
+    }
+    let text = format!("{}; {}.", clause("above", above), clause("below", below));
+    let mut chars = text.chars();
+    chars
+        .next()
+        .map(|first| first.to_uppercase().chain(chars).collect())
 }

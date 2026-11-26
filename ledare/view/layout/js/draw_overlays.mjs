@@ -1,4 +1,4 @@
-// Pre-lowering constraint overlays (range bands, hard walls, free arrows,
+// Pre-lowering constraint overlays (range bands, hard limits, order-only arrows,
 // symmetry mates, statement bands) and collision-free tag placement.
 
 import { MONO, SVG_NS, lerp } from "./constants.mjs";
@@ -605,7 +605,7 @@ export function drawOverlays(view, focus) {
       ctx.lineTo(x1, y1);
       ctx.stroke();
 
-      // Outward diagonal hatch ticks showing a hard anchor wall.
+      // Outward diagonal hatch ticks marking a hard limit.
       ctx.strokeStyle = "rgba(255, 255, 255, 0.78)";
       ctx.lineWidth = 1.1 * r;
       if (horiz) {

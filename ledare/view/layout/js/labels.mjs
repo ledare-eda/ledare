@@ -102,7 +102,9 @@ export function activeFocus(view) {
 }
 
 // Classify how an entity relates to the active focus:
-// "hi" | "mate" | "nbr" | "unord" | null
+// "hi" | "mate" | "nbr" | "unord" | null, where "nbr" is a nearest limit of the
+// focused item that is order only: a column, a track or a row that the
+// lowering places too.
 export function entityRelation(entityIdx, focus, data) {
   if (!focus || entityIdx === null || entityIdx === undefined) return null;
   if (focus.kind === "entity") {
@@ -214,7 +216,7 @@ export function badgeStyleFor(kind, rel) {
 }
 
 // Draw a focus-styled leader line (white solid for focused, sky-blue dashed
-// for symmetry mate, amber dashed for coupled-free neighbor, faint slate
+// for symmetry mate, amber dashed for an order-only limit, faint slate
 // dotted when idle).
 export function strokeRailLeader(ctx, rel, hasFocus, r, idleAlpha) {
   if (rel === "hi") {

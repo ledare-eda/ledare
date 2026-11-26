@@ -246,10 +246,9 @@ pub(super) fn build(ctx: &SceneInput<'_>, netlist: &mut NetlistData) -> SceneGeo
         if held_by.is_empty() {
             held_by.push(format!("{kind_str} placed by rows."));
         }
-        let mut left_open = lrow.left_open.clone();
-        if left_open.is_empty() {
-            left_open.push("Vertical gap to adjacent rows chosen by lowering.".to_owned());
-        }
+        // What its gaps leave open is the row's gap sentence (logical's
+        // `row_gaps_sentence`), among what it holds where they are pinned.
+        let left_open = lrow.left_open.clone();
         let prop_note = format!(
             "Silicon box: {:.2} × {:.2} µm (y = {:.2}..{:.2} µm).",
             (p_env[2] - p_env[0]) * 1e-3,

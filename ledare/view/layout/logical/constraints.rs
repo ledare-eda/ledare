@@ -10,7 +10,7 @@ use super::columns::ColumnsData;
 use super::solve_x::XPlacement;
 use super::solve_y::YPlacement;
 use super::tracks::TracksData;
-use super::{AxisBounds, BoundKind, BoundSide, EdgeX, PlaceInput, UnionFind};
+use super::{AxisBounds, BoundKind, BoundSide, EdgeX, PlaceInput, RowPlace, UnionFind};
 
 pub(super) struct Equivalences {
     pub(super) across: UnionFind,
@@ -848,92 +848,68 @@ impl ConstraintAnalysis {
             }
         }
 
-        let lo = if let Some(best_a) = preds.iter().max_by(|a, b| {
-            at_nm[*a]
-                .total_cmp(&at_nm[*b])
-                .then_with(|| is_hard_x(a).cmp(&is_hard_x(b)))
-        }) {
-            let hard = is_hard_x(best_a);
+        // The nearest limit on a side: a hard limit where its x is known
+        // before the lowering (a contact, a pin, a row's end), else order only.
+        let limit = |q: &str| -> BoundSide {
+            let hard = is_hard_x(q);
+            let column = col_of_place.get(q).map(|&i| raw_cols[i].label.clone());
+            let label = place_label(q);
+            let what = match (&column, hard) {
+                (_, true) => format!("`{label}`, whose x is known before the lowering"),
+                (Some(c), false) => format!("column `{c}`, which the lowering places too"),
+                (None, false) => format!("`{label}`, which the lowering places too"),
+            };
             BoundSide {
                 kind: if hard {
-                    BoundKind::Hard
+                    BoundKind::HardLimit
                 } else {
-                    BoundKind::Free
+                    BoundKind::OrderOnly
                 },
-                label: place_label(best_a),
-                peer_entity: if !hard {
-                    col_of_place.get(best_a).map(|&i| raw_cols[i].label.clone())
-                } else {
-                    None
-                },
-                l_coord: x_of(best_a),
-                prop_ref: place_prop_ref(best_a),
+                label,
+                what,
+                peer_entity: if hard { None } else { column },
+                l_coord: x_of(q),
+                prop_ref: place_prop_ref(q),
             }
-        } else {
-            BoundSide {
-                kind: BoundKind::None,
-                label: "cell edge".to_owned(),
-                peer_entity: None,
-                l_coord: cell_box[0],
-                prop_ref: "cell:x0".to_owned(),
-            }
+        };
+        let open = |side: &str, l_coord: f64, prop_ref: &str| BoundSide {
+            kind: BoundKind::Open,
+            label: "cell edge".to_owned(),
+            what: format!("the cell's {side} edge"),
+            peer_entity: None,
+            l_coord,
+            prop_ref: prop_ref.to_owned(),
         };
 
-        let hi = if let Some(best_b) = succs.iter().min_by(|a, b| {
-            at_nm[*a]
-                .total_cmp(&at_nm[*b])
-                .then_with(|| is_hard_x(b).cmp(&is_hard_x(a)))
-        }) {
-            let hard = is_hard_x(best_b);
-            BoundSide {
-                kind: if hard {
-                    BoundKind::Hard
-                } else {
-                    BoundKind::Free
-                },
-                label: place_label(best_b),
-                peer_entity: if !hard {
-                    col_of_place.get(best_b).map(|&i| raw_cols[i].label.clone())
-                } else {
-                    None
-                },
-                l_coord: x_of(best_b),
-                prop_ref: place_prop_ref(best_b),
-            }
-        } else {
-            BoundSide {
-                kind: BoundKind::None,
-                label: "cell edge".to_owned(),
-                peer_entity: None,
-                l_coord: cell_box[2],
-                prop_ref: "cell:x1".to_owned(),
-            }
-        };
+        let lo = preds
+            .iter()
+            .max_by(|a, b| {
+                at_nm[*a]
+                    .total_cmp(&at_nm[*b])
+                    .then_with(|| is_hard_x(a).cmp(&is_hard_x(b)))
+            })
+            .map_or_else(|| open("left", cell_box[0], "cell:x0"), |q| limit(q));
+        let hi = succs
+            .iter()
+            .min_by(|a, b| {
+                at_nm[*a]
+                    .total_cmp(&at_nm[*b])
+                    .then_with(|| is_hard_x(b).cmp(&is_hard_x(a)))
+            })
+            .map_or_else(|| open("right", cell_box[2], "cell:x1"), |q| limit(q));
 
         let hard_lo = all_x_nodes
             .iter()
             .filter(|q| is_hard_x(q) && reached_x.get(q.as_str()).is_some_and(|s| s.contains(p)))
             .max_by(|a, b| at_nm[*a].total_cmp(&at_nm[*b]))
-            .map(|q| BoundSide {
-                kind: BoundKind::Hard,
-                label: place_label(q),
-                peer_entity: None,
-                l_coord: x_of(q),
-                prop_ref: place_prop_ref(q),
-            });
+            .map(|q| limit(q));
         let hard_hi = reached_x
             .get(p)
             .into_iter()
             .flatten()
             .filter(|q| is_hard_x(q) && at_nm.contains_key(q.as_str()))
             .min_by(|a, b| at_nm[*a].total_cmp(&at_nm[*b]))
-            .map(|q| BoundSide {
-                kind: BoundKind::Hard,
-                label: place_label(q),
-                peer_entity: None,
-                l_coord: x_of(q),
-                prop_ref: place_prop_ref(q),
-            });
+            .map(|q| limit(q));
 
         Some(AxisBounds {
             lo,
@@ -943,6 +919,14 @@ impl ConstraintAnalysis {
         })
     }
 
+    /// The nearest limits of track `tname` above and below it, in its frame's
+    /// stated order. A neighbouring track, or a point of a procedural
+    /// layout's solo lane, which `limit` names by its node, is order only. A
+    /// row's edge that bounds a gap, the one that the track stands in, is a
+    /// hard limit where the layout pins that gap and order only where it can
+    /// still widen; a row's outward edge, which bounds no gap, is a hard limit
+    /// where the lowering can't move the row (`RowPlace::is_fixed`) and order
+    /// only where it can, or where the view can't tell.
     pub(super) fn analyze_y_bounds(
         input: &PlaceInput<'_>,
         tracks: &TracksData,
@@ -953,6 +937,9 @@ impl ConstraintAnalysis {
         let PlaceInput {
             multi_frame,
             row_frame,
+            gap_above,
+            gap_below,
+            row_place,
             ..
         } = input;
         let multi_frame = *multi_frame;
@@ -970,113 +957,222 @@ impl ConstraintAnalysis {
             .get(tname)
             .map(|&i| raw_tracks[i].frame.as_str())
             .unwrap_or("");
-        let mut ups: Vec<(usize, &str, bool)> = Vec::new();
-        let mut dns: Vec<(usize, &str, bool)> = Vec::new();
+        let frame_of = |line: &str| -> &str {
+            row_frame
+                .get(line)
+                .map(String::as_str)
+                .or_else(|| {
+                    track_by_name
+                        .get(line)
+                        .map(|&i| raw_tracks[i].frame.as_str())
+                })
+                .unwrap_or("")
+        };
+        let mut ups: Vec<(usize, &str)> = Vec::new();
+        let mut dns: Vec<(usize, &str)> = Vec::new();
         for (u, below) in above_map {
             if below.contains_key(tname)
                 && let Some(&oi) = order_of_line.get(u)
+                && !(multi_frame && frame_of(u) != t_frame)
             {
-                let u_frame = row_frame
-                    .get(u)
-                    .map(String::as_str)
-                    .or_else(|| track_by_name.get(u).map(|&i| raw_tracks[i].frame.as_str()))
-                    .unwrap_or("");
-                if multi_frame && u_frame != t_frame {
-                    continue;
-                }
-                let is_hard = !matches!(kind_of_line.get(u), Some('t' | 's'));
-                ups.push((oi, u.as_str(), is_hard));
+                ups.push((oi, u.as_str()));
             }
         }
         if let Some(below) = above_map.get(tname) {
             for l in below.keys() {
-                if let Some(&oi) = order_of_line.get(l) {
-                    let l_frame = row_frame
-                        .get(l)
-                        .map(String::as_str)
-                        .or_else(|| track_by_name.get(l).map(|&i| raw_tracks[i].frame.as_str()))
-                        .unwrap_or("");
-                    if multi_frame && l_frame != t_frame {
-                        continue;
-                    }
-                    let is_hard = !matches!(kind_of_line.get(l), Some('t' | 's'));
-                    dns.push((oi, l.as_str(), is_hard));
+                if let Some(&oi) = order_of_line.get(l)
+                    && !(multi_frame && frame_of(l) != t_frame)
+                {
+                    dns.push((oi, l.as_str()));
                 }
             }
         }
-        // Note: in Y-up coordinates, `hi` is visually ABOVE (larger Y) and `lo` is BELOW (smaller Y).
-        let hi = if let Some(&(_, u, is_hard)) = ups.iter().max_by_key(|x| x.0) {
-            let (by0, by1) = band_y.get(u).copied().unwrap_or((cell_box[3], cell_box[3]));
-            BoundSide {
-                kind: if is_hard {
-                    BoundKind::Hard
-                } else {
-                    BoundKind::Free
-                },
-                label: track_by_name
-                    .get(u)
-                    .map(|&i| raw_tracks[i].display.clone())
-                    .unwrap_or_else(|| u.to_owned()),
-                peer_entity: if !is_hard && track_by_name.contains_key(u) {
-                    Some(u.to_owned())
-                } else {
-                    None
-                },
-                l_coord: if is_hard { by0 } else { (by0 + by1) * 0.5 },
-                prop_ref: if is_hard {
-                    format!("row:{u}:y0")
-                } else {
-                    format!("track:{u}")
-                },
+        // The nearest limit on one side, `line`: `above` where it stands
+        // above the track, whose bottom edge then limits it.
+        let limit = |line: &str, above: bool| -> BoundSide {
+            let fallback = if above { cell_box[3] } else { cell_box[1] };
+            let (by0, by1) = band_y.get(line).copied().unwrap_or((fallback, fallback));
+            match kind_of_line.get(line) {
+                Some('t') => {
+                    let display = track_by_name
+                        .get(line)
+                        .map(|&i| raw_tracks[i].display.clone())
+                        .unwrap_or_else(|| line.to_owned());
+                    return BoundSide {
+                        kind: BoundKind::OrderOnly,
+                        what: format!("track `{display}`, which the lowering places too"),
+                        label: display,
+                        peer_entity: track_by_name.contains_key(line).then(|| line.to_owned()),
+                        l_coord: (by0 + by1) * 0.5,
+                        prop_ref: format!("track:{line}"),
+                    };
+                }
+                Some('s') => {
+                    let (upper, lower) = if above { (line, tname) } else { (tname, line) };
+                    let node = solo_node(input, tracks, line, upper, lower, above);
+                    let (what, label, peer, prop_ref) = match &node {
+                        Some(n) => (
+                            format!(
+                                "{} `{n}`, which the lowering places too",
+                                node_word(input, n)
+                            ),
+                            n.clone(),
+                            Some(n.clone()),
+                            format!("node:{n}"),
+                        ),
+                        None => (
+                            format!("lane `{line}`, which the lowering places too"),
+                            line.to_owned(),
+                            None,
+                            format!("track:{line}"),
+                        ),
+                    };
+                    return BoundSide {
+                        kind: BoundKind::OrderOnly,
+                        what,
+                        label,
+                        peer_entity: peer,
+                        l_coord: (by0 + by1) * 0.5,
+                        prop_ref,
+                    };
+                }
+                _ => {}
             }
-        } else {
+            // A row: the gap on the track's side of it, where its edge bounds
+            // one; else its outward edge, which moves as the row does.
+            let gap = if above {
+                gap_below.get(line)
+            } else {
+                gap_above.get(line)
+            };
+            let (kind, what) = match gap {
+                Some(g) => (
+                    if g.mode.is_pinned() {
+                        BoundKind::HardLimit
+                    } else {
+                        BoundKind::OrderOnly
+                    },
+                    format!(
+                        "row `{line}`, whose gap to row `{}` {}",
+                        g.row,
+                        g.mode.clause()
+                    ),
+                ),
+                None => {
+                    let place = row_place.get(line);
+                    let outermost = format!(
+                        "row `{line}`, the {} row of its frame,",
+                        if above { "bottom" } else { "top" }
+                    );
+                    let what = match place {
+                        Some(RowPlace::Only) => {
+                            format!(
+                                "row `{line}`, the layout's only row, which the lowering doesn't move"
+                            )
+                        }
+                        Some(RowPlace::Stays) => {
+                            format!("{outermost} which stays where the rows are placed")
+                        }
+                        Some(RowPlace::Held { by }) => format!(
+                            "{outermost} which pinned gaps hold to row `{by}`, which stays where \
+                             the rows are placed"
+                        ),
+                        Some(RowPlace::Aligned { by }) => format!(
+                            "{outermost} which the frames' alignment and pinned gaps hold to \
+                             row `{by}`, which stays where the rows are placed"
+                        ),
+                        Some(RowPlace::Moves { why }) => {
+                            format!("{outermost} which the lowering can still move: {why}")
+                        }
+                        Some(RowPlace::Unknown { why }) => {
+                            format!("{outermost} whose place the view can't tell: {why}")
+                        }
+                        None => format!("{outermost} whose place the view can't tell"),
+                    };
+                    let kind = if place.is_some_and(RowPlace::is_fixed) {
+                        BoundKind::HardLimit
+                    } else {
+                        BoundKind::OrderOnly
+                    };
+                    (kind, what)
+                }
+            };
             BoundSide {
-                kind: BoundKind::None,
-                label: "top edge".to_owned(),
-                peer_entity: None,
-                l_coord: cell_box[3],
-                prop_ref: "cell:y1".to_owned(),
+                kind,
+                label: format!("row {line}"),
+                what,
+                peer_entity: (kind == BoundKind::OrderOnly).then(|| line.to_owned()),
+                l_coord: if above { by0 } else { by1 },
+                prop_ref: format!("row:{line}:{}", if above { "y0" } else { "y1" }),
             }
         };
-        let lo = if let Some(&(_, l, is_hard)) = dns.iter().min_by_key(|x| x.0) {
-            let (by0, by1) = band_y.get(l).copied().unwrap_or((cell_box[1], cell_box[1]));
-            BoundSide {
-                kind: if is_hard {
-                    BoundKind::Hard
-                } else {
-                    BoundKind::Free
-                },
-                label: track_by_name
-                    .get(l)
-                    .map(|&i| raw_tracks[i].display.clone())
-                    .unwrap_or_else(|| l.to_owned()),
-                peer_entity: if !is_hard && track_by_name.contains_key(l) {
-                    Some(l.to_owned())
-                } else {
-                    None
-                },
-                l_coord: if is_hard { by1 } else { (by0 + by1) * 0.5 },
-                prop_ref: if is_hard {
-                    format!("row:{l}:y1")
-                } else {
-                    format!("track:{l}")
-                },
-            }
-        } else {
-            BoundSide {
-                kind: BoundKind::None,
-                label: "bottom edge".to_owned(),
-                peer_entity: None,
-                l_coord: cell_box[1],
-                prop_ref: "cell:y0".to_owned(),
-            }
+        let open = |side: &str, l_coord: f64, prop_ref: &str| BoundSide {
+            kind: BoundKind::Open,
+            label: format!("{side} edge"),
+            what: format!("the cell's {side} edge"),
+            peer_entity: None,
+            l_coord,
+            prop_ref: prop_ref.to_owned(),
         };
+        // In Y-up coordinates, `hi` is visually ABOVE (larger Y) and `lo` is
+        // BELOW (smaller Y).
+        let hi = ups.iter().max_by_key(|x| x.0).map_or_else(
+            || open("top", cell_box[3], "cell:y1"),
+            |&(_, u)| limit(u, true),
+        );
+        let lo = dns.iter().min_by_key(|x| x.0).map_or_else(
+            || open("bottom", cell_box[1], "cell:y0"),
+            |&(_, l)| limit(l, false),
+        );
         AxisBounds {
             lo,
             hi,
             hard_lo: None,
             hard_hi: None,
         }
+    }
+}
+
+/// The node of solo lane `lane` that limits a track, the lane standing
+/// `above` it or below: of the lane's groups, the one that an order between
+/// `upper` and `lower` names, else its first; of the group's nodes, a via,
+/// else its first. None where the lane holds no node.
+fn solo_node(
+    input: &PlaceInput<'_>,
+    tracks: &TracksData,
+    lane: &str,
+    upper: &str,
+    lower: &str,
+    above: bool,
+) -> Option<String> {
+    let members = tracks.solo_lanes.get(lane)?;
+    let named: Vec<&str> = tracks
+        .ordered_by
+        .get(&(upper.to_owned(), lower.to_owned()))
+        .into_iter()
+        .flatten()
+        .map(|(u, l)| if above { u.as_str() } else { l.as_str() })
+        .collect();
+    let (_, nodes) = members
+        .iter()
+        .find(|(ge, _)| named.contains(&ge.as_str()))
+        .or_else(|| members.first())?;
+    nodes
+        .iter()
+        .find(|n| matches!(input.node_by_name.get(n.as_str()), Some(node::Kind::Via(_))))
+        .or_else(|| nodes.first())
+        .cloned()
+}
+
+/// What a routing node is, as the inspector names it: "via", "junction",
+/// "pin", "boundary".
+fn node_word(input: &PlaceInput<'_>, name: &str) -> &'static str {
+    match input.node_by_name.get(name) {
+        Some(node::Kind::Via(_)) => "via",
+        Some(node::Kind::Junction(_)) => "junction",
+        Some(node::Kind::Pin(_)) => "pin",
+        Some(node::Kind::Boundary(_)) => "boundary",
+        None => "point",
     }
 }
 

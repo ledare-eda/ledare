@@ -168,6 +168,8 @@ mod tests {
             y1: 20.0,
             pinned: false,
             owned_tracks: Vec::new(),
+            gap_above: None,
+            gap_below: None,
             unordered_cols: Vec::new(),
             held_by: Vec::new(),
             left_open: Vec::new(),

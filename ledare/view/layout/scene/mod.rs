@@ -369,6 +369,7 @@ pub fn build(inputs: &Inputs<'_>) -> Result<Scene, String> {
         ..
     } = geom;
     let row_groups = routing_out.row_groups;
+    let limits = limit_lines(&ctx.logical);
     // -------------------------------------------------------------------------
     // 7. Orthogonal Rectangle Unions & Clean Tight Extents
     // -------------------------------------------------------------------------
@@ -460,6 +461,41 @@ pub fn build(inputs: &Inputs<'_>) -> Result<Scene, String> {
         statements,
         entities,
         labels,
+        limits,
         stats,
     })
+}
+
+/// The summary's lines of what limits the items that the lowering places:
+/// each row's gaps to its frame's neighbours, top to bottom, then each
+/// track's nearest limits, in the tracks' order.
+fn limit_lines(logical: &LogicalLayout) -> Vec<String> {
+    let mut lines = Vec::new();
+    let mut seen = BTreeSet::new();
+    for frame in &logical.frames {
+        for rname in &frame.rows_top_down {
+            if let Some(row) = logical.rows.get(rname)
+                && let Some(g) = &row.gap_below
+                && seen.insert((rname.clone(), g.row.clone()))
+            {
+                lines.push(format!(
+                    "gap row `{rname}` to row `{}`: {}",
+                    g.row,
+                    g.mode.clause()
+                ));
+            }
+        }
+    }
+    for tname in &logical.track_order {
+        if let Some(t) = logical.tracks.get(tname)
+            && let Some(yb) = &t.y_bounds
+        {
+            lines.push(format!(
+                "track `{}`: nearest limit {}",
+                t.display,
+                yb.describe_y()
+            ));
+        }
+    }
+    lines
 }

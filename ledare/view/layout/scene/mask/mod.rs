@@ -543,6 +543,7 @@ pub fn build_mask_scene(inputs: &MaskInputs<'_>) -> Result<Scene, String> {
         statements: Vec::new(),
         entities: Vec::new(),
         labels: Vec::new(),
+        limits: Vec::new(),
         stats: SummaryStats::default(),
     })
 }
