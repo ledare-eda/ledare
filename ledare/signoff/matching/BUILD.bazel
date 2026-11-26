@@ -2,7 +2,9 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
 load("//ledare:threads.bzl", "threads_main")
+load("//tools/pyo3:defs.bzl", "pyo3_module")
 
 package(default_visibility = ["//ledare:users"])
 
@@ -67,13 +69,63 @@ py_library(
     ],
 )
 
+# The matching check's rules of a group of transistors in Rust
+# (matching_measures.rs), with Python's arithmetic and words as its Python
+# computed and wrote its figures (python_numbers.rs).
+rust_library(
+    name = "matching_measures_rust",
+    srcs = [
+        "matching_measures.rs",
+        "matching_measures_tests.rs",
+        "python_numbers.rs",
+    ],
+    crate_name = "matching_measures",
+    crate_root = "matching_measures.rs",
+    # The judging programs' guard names it (//ledare/signoff:reading_measuring_crates_test).
+    visibility = ["//ledare/signoff:__pkg__"],
+    deps = [
+        "//ledare/layout:geometry_rust",
+        "//ledare/layout:python_format_rust",
+        "//ledare/layout:python_hypot_rust",
+        "//ledare/signoff:exact_rust",
+        "//ledare/signoff:items_rust",
+        "@crates//:num-bigint",
+        "@crates//:num-traits",
+    ],
+)
+
+rust_test(
+    name = "matching_measures_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":matching_measures_rust",
+)
+
+# matching's own extension, `_matching`, of the crate, which
+# matching_measures.py calls: the check's program links it, and no test's
+# judging code (matching_reading.py loads none of it).
+pyo3_module(
+    name = "matching_extension",
+    srcs = ["matching_extension.rs"],
+    module = "_matching",
+    visibility = ["//visibility:private"],
+    deps = [
+        ":matching_measures_rust",
+        "//ledare/layout:geometry_rust",
+        "//ledare/signoff:items_rust",
+    ],
+)
+
 # The matching check's measures: its tolerances, a cell as its rules see
-# it, and the rules of a group of transistors, with those that read a
-# group's places alone.
+# it, and the rules of a group of transistors, the crate's, with those that
+# read a group's places alone.
 py_library(
     name = "matching_measures",
     srcs = ["matching_measures.py"],
     deps = [
+        ":matching_extension",
         ":matching_report_py_pb2",
         ":matching_rules",
         ":matching_wiring",
@@ -83,6 +135,7 @@ py_library(
         "//ledare/pdk",
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:signoff_py_pb2",
+        "//ledare/signoff:cell_tree",
         "//ledare/signoff:passive_units",
     ],
 )
@@ -100,6 +153,37 @@ py_library(
         "//ledare/circuit",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/signoff:passive_units",
+    ],
+)
+
+# The two copies of the rules that read a group's places alone, held equal
+# in the tests while both are: the crate's and matching_measures.py's, which
+# the passives' groups read until their rules are the crate's.
+py_library(
+    name = "matching_copies_testing",
+    testonly = True,
+    srcs = ["matching_copies_testing.py"],
+    visibility = ["//visibility:private"],
+    deps = [
+        ":matching_measures",
+        ":matching_report_py_pb2",
+        "//ledare/circuit:circuit_py_pb2",
+    ],
+)
+
+# The two copies of the place rules held equal at their tolerances'
+# boundaries, until the Python's is deleted.
+py_test(
+    name = "matching_copies_test",
+    size = "small",
+    srcs = ["matching_copies_test.py"],
+    deps = [
+        ":matching_copies_testing",
+        ":matching_measures",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout:cells",
+        "//ledare/layout:fingers",
+        "//ledare/signoff:cell_tree",
     ],
 )
 
@@ -159,6 +243,7 @@ py_test(
     srcs = ["matching_test.py"],
     deps = [
         ":matching",
+        ":matching_copies_testing",
         ":matching_measures",
         ":matching_reading",
         ":matching_rules",
@@ -197,6 +282,7 @@ py_test(
     srcs = ["matching_passives_test.py"],
     deps = [
         ":matching",
+        ":matching_copies_testing",
         ":matching_measures",
         ":matching_reading",
         ":matching_wiring",

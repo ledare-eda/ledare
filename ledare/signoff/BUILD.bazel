@@ -194,6 +194,7 @@ no_target_test(
         "//ledare/signoff/device_sizes:device_sizes_rust",
         "//ledare/signoff/guard_rings:guard_rings_rust",
         "//ledare/signoff/matched_cuts:matched_cuts_rust",
+        "//ledare/signoff/matching:matching_measures_rust",
         "//ledare/signoff/mos_capacitors:mos_capacitors_rust",
         "//ledare/signoff/records:records_rust",
         "//ledare/signoff/redundant_cuts:redundant_cuts_rust",
