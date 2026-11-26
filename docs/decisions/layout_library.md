@@ -102,60 +102,64 @@ sources merged once per cell that it reaches. The drawing program writes the
 records in Rust (step 6), by buffa (`cell_records`), as protobuf writes them
 deterministically, which a test holds on every record kind, of every cells file
 and of seeded records; it writes a child's cells back as read (`Tree::bytes`),
-never decoded and written again, but for a cell whose shapes' sources the
-library merges with another object's of its name, as below two parents alike,
-which it writes again with the merged sources, its records by `cell_records`, as
-the Python's library writes it; and `_records` stays the writer of what Python
-draws, the extension's scaffold, until step 17. *Rejected:* the extension's
-records written by buffa too (a second writer of the cells that Python draws,
-while the scaffold lasts); that merged cell written back as read (its sources
-wouldn't be the library's) or refused (a block whose children draw one cell
-along two paths would reach it). Then its decoding: `from_library` reads a
-library's drawing in Rust as protobuf reads it (`cell_library::read_library`),
-and makes each cell once, by cell.py's `Cell`, in the Python's order and words,
-its drawing in Rust and its records by cell.py's `_read_records`, of its
-geometry as protobuf parsed it; a cell's placements' names found by their hash
-(`cell_library::Names`), not by `Cell.place`'s reading of every instance before.
-The crate reads the wire itself, as it writes it, so that the records stay what
-protobuf alone reads; it accepts what protobuf accepts, skipping an unknown
-field, one of another wire type and a group, as the Python, which read the
-parsed message, never refused one; and its walk keeps a stack of its own, so
-that a library deeper than Python's recursion, which the Python refused
-(RecursionError), is read. *Rejected:* buffa's generated `Library` (it would
-read every record a second time, which cell.py reads, and its reading of what
-protobuf skips would have to be held to protobuf's); refusing a message that
-doesn't encode back to its bytes, as `exact_message` refuses the dummies' and
-the turned devices' (the Python never refused one, and a library parsed from a
-newer schema's bytes keeps unknown fields); the records parsed again from their
-bytes (a second parse refuses or recurses where the caller's had not). Then its
-flattening: `Cell.flat` and `Cell.walk` are the extension's iterators, on the
-crate `cell_flat`'s walk, which keeps a stack of its own and reads each list
-when the Python's loop read it; a level's transform is composed once, in 128
-bits, from geometry's linear part of a transform, with the box of its cell's
-coordinates that hold 64 bits at every level up its path, so that a shape is
-placed once, however deep, and refused exactly where the Python's move of it,
-level by level, passed 64 bits. A frame holds its instance's name alone, and a
-shape's path is made when its frame gives its first shape, one path held at a
-time, so that a walk's paths are its output's, however deep; the frame that the
-walk left last is held until the frame below reads its next instance, as the
-Python's loop held the instance that it had walked; and a step asked for from
-within a step is the ValueError of a generator already executing. An instance's
-name and transform are read as the walk enters it, where the Python read them
-again for each shape below it; cells that place each other raise when the walk
-meets one again, where the Python's recursion went on to the interpreter's
-depth. *Rejected:* the Python's generators over the Rust's lists (each shape
-passed up through a generator for each level and moved at each); a list made
-whole at the call (the generator's laziness lost: the items before an error, and
-a list's changes as the walk goes). Then a cell as GDS (step 2): the crate
-`cell_gds`, beside `gds/`, which knows nothing of Ledare's cells, writes the
-file of a cell's `Library` message (`Cell.library`), which gds.py gives it
-through `_core`, as gdstk wrote it, to the byte, but the union of a net's shapes
-on a layer where G13 added a relaxed strip, which the crate `outlines` makes ("A
-union of rectangles is written as a polygon of each region, ..."), and the cells
-drawn elsewhere, read on `gds/` ("Cells drawn elsewhere are read and written on
-gds/, ..."). Then the cells' message read with no Python (step 2's children's
-cells): the crate `cell_tree` of `model/` makes a library's bytes into its cells
-as `from_library` makes them, in its order and words, its records' refusals
+never decoded and written again, but for a cell where the library's merge
+changes a shape's source, which it writes again with the merged sources, its
+records by `cell_records`, as the Python's library writes it. The merge gives
+each shape the highest source among the shapes alike to it but for their
+sources, in every object of the cell's name that the library reaches, the cell's
+own included: two copies of a cell below two parents alike, or two shapes alike
+in one cell, one GENERATED and one BLOCK, are both written BLOCK. And `_records`
+stays the writer of what Python draws, the extension's scaffold, until step 17.
+*Rejected:* the extension's records written by buffa too (a second writer of the
+cells that Python draws, while the scaffold lasts); that merged cell written
+back as read (its sources wouldn't be the library's) or refused (a block whose
+children draw one cell along two paths would reach it). Then its decoding:
+`from_library` reads a library's drawing in Rust as protobuf reads it
+(`cell_library::read_library`), and makes each cell once, by cell.py's `Cell`,
+in the Python's order and words, its drawing in Rust and its records by
+cell.py's `_read_records`, of its geometry as protobuf parsed it; a cell's
+placements' names found by their hash (`cell_library::Names`), not by
+`Cell.place`'s reading of every instance before. The crate reads the wire
+itself, as it writes it, so that the records stay what protobuf alone reads; it
+accepts what protobuf accepts, skipping an unknown field, one of another wire
+type and a group, as the Python, which read the parsed message, never refused
+one; and its walk keeps a stack of its own, so that a library deeper than
+Python's recursion, which the Python refused (RecursionError), is read.
+*Rejected:* buffa's generated `Library` (it would read every record a second
+time, which cell.py reads, and its reading of what protobuf skips would have to
+be held to protobuf's); refusing a message that doesn't encode back to its
+bytes, as `exact_message` refuses the dummies' and the turned devices' (the
+Python never refused one, and a library parsed from a newer schema's bytes keeps
+unknown fields); the records parsed again from their bytes (a second parse
+refuses or recurses where the caller's had not). Then its flattening:
+`Cell.flat` and `Cell.walk` are the extension's iterators, on the crate
+`cell_flat`'s walk, which keeps a stack of its own and reads each list when the
+Python's loop read it; a level's transform is composed once, in 128 bits, from
+geometry's linear part of a transform, with the box of its cell's coordinates
+that hold 64 bits at every level up its path, so that a shape is placed once,
+however deep, and refused exactly where the Python's move of it, level by level,
+passed 64 bits. A frame holds its instance's name alone, and a shape's path is
+made when its frame gives its first shape, one path held at a time, so that a
+walk's paths are its output's, however deep; the frame that the walk left last
+is held until the frame below reads its next instance, as the Python's loop held
+the instance that it had walked; and a step asked for from within a step is the
+ValueError of a generator already executing. An instance's name and transform
+are read as the walk enters it, where the Python read them again for each shape
+below it; cells that place each other raise when the walk meets one again, where
+the Python's recursion went on to the interpreter's depth. *Rejected:* the
+Python's generators over the Rust's lists (each shape passed up through a
+generator for each level and moved at each); a list made whole at the call (the
+generator's laziness lost: the items before an error, and a list's changes as
+the walk goes). Then a cell as GDS (step 2): the crate `cell_gds`, beside
+`gds/`, which knows nothing of Ledare's cells, writes the file of a cell's
+`Library` message (`Cell.library`), which gds.py gives it through `_core`, as
+gdstk wrote it, to the byte, but the union of a net's shapes on a layer where
+G13 added a relaxed strip, which the crate `outlines` makes ("A union of
+rectangles is written as a polygon of each region, ..."), and the cells drawn
+elsewhere, read on `gds/` ("Cells drawn elsewhere are read and written on gds/,
+..."). Then the cells' message read with no Python (step 2's children's cells):
+the crate `cell_tree` of `model/` makes a library's bytes into its cells as
+`from_library` makes them, in its order and words, its records' refusals
 `Cell._read_records`', and gives `Cell.walk`'s and `Cell.flat`'s items of them,
 on `cell_flat`'s walk, and names.py's `flat_name`; what reads a drawn cell
 without drawing it reads it so, sign-off's checks and step 6's program, which

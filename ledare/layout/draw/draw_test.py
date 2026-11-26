@@ -1440,6 +1440,9 @@ class LoweringTest(unittest.TestCase):
             f"--drawing={work / 'out_drawing.binpb'}",
             f"--drawn-circuit={work / 'out_drawn_circuit.binpb'}",
             f"--circuit={work / 'out_circuit.binpb'}",
+            f"--choices={work / 'out_choices.txtpb'}",
+            f"--drawn={work / 'out_drawn.binpb'}",
+            f"--lowered-rows={work / 'out_lowered_rows.binpb'}",
         ]
         return [os.fsencode(word) for word in words]
 
@@ -1650,7 +1653,16 @@ class LoweringTest(unittest.TestCase):
             *children,
             *(
                 f"--{name}={work / ('out-' + name)}"
-                for name in ("gds", "cells", "drawing", "drawn-circuit", "circuit")
+                for name in (
+                    "gds",
+                    "cells",
+                    "drawing",
+                    "drawn-circuit",
+                    "circuit",
+                    "choices",
+                    "drawn",
+                    "lowered-rows",
+                )
             ),
         ]
         return [os.fsencode(word) for word in words], placed
@@ -2328,29 +2340,193 @@ class LoweringTest(unittest.TestCase):
 
     def test_the_files_are_written_alike(self) -> None:
         # transistor.stk on sky130A and on gf180mcuD, run whole: the cells,
-        # the Drawing, the circuit as drawn and the circuit that each writes,
-        # byte for byte (generate.py's `write`).
+        # the Drawing, the circuit as drawn and the circuit that each writes
+        # (generate.py's `write`), what its lowering chose in the diagram's
+        # names, what the lowering drew and the rows that it drew on, byte
+        # for byte.
         for pdk_name in ("sky130A", "gf180mcuD"):
             with self.subTest(pdk_name):
-                argv = self.line("transistor", pdk_name=pdk_name)
-                runs: dict[bytes, draw_compare.Ran] = {}
-                draw_compare.python_lowered(argv, runs)
-                into = self.work / "written"
-                expected, python = draw_compare.python_written(
-                    argv, runs, into / "python"
+                python = self.assertWrittenAlike(
+                    self.line("transistor", pdk_name=pdk_name)
                 )
-                found, rust = draw_compare.rust_written(
-                    _runfile("DRAW"), argv, self.work, runs, into / "program"
-                )
-                self.assertEqual(
-                    draw_compare.written_differences(
-                        expected, found, python, rust, argv
-                    ),
-                    [],
-                )
-                self.assertEqual(expected.status, 0, expected)
                 for flag in draw_compare.WRITTEN:
                     self.assertTrue(python[flag], flag)
+        # Its g column labelled `Ᲊ`, U+1C89, which Stick's front end reads
+        # as an identifier, by a newer Unicode than Python 3.12's: the via
+        # at it given no join in its choices, alike (Sol's review of !1346,
+        # where the program wrote one).
+        with self.subTest("newer identifier"):
+            text = _fixture("transistor").read_text().replace("g_col", "\u1c89")
+            python = self.assertWrittenAlike(self.line("transistor", written=text))
+            self.assertTrue(python["--choices"])
+
+    def test_the_drawn_is_written_again_as_python_writes_it(self) -> None:
+        # transistor.stk, its drawing's result replayed with two vias found
+        # out of their order: what the lowering drew written of the values
+        # that the Python read, sorted, alike (Sol's review of !1346, where
+        # the program wrote the lowering's own bytes).
+        argv = self.line("transistor")
+        runs: dict[bytes, draw_compare.Ran] = {}
+        request = draw_compare.python_lowered(argv, runs).requests[-1]
+        status, out, said = runs[request]
+        result = lowering_pb2.Result.FromString(out)
+        result.drawn.vias_found[:] = ["zz_review", "aa_review"]
+        runs[request] = (status, result.SerializeToString(), said)
+        python = self.assertWrittenAlike(argv, runs)
+        drawn = lowering_pb2.Drawn.FromString(python["--drawn"] or b"")
+        self.assertEqual(list(drawn.vias_found), ["aa_review", "zz_review"])
+
+    def test_a_place_within_a_character_is_refused_alike(self) -> None:
+        # transistor.stk, its g column labelled `Ᲊ`, three bytes, and the
+        # expansion's origin of its via on t_g a byte into it: the Python's
+        # strict decoding of the line before the place fails, a ValueError
+        # that the step says after its banner as it writes the choices, so
+        # that both write the files before them, and neither the choices
+        # nor what the lowering drew nor its rows (Sol's review of !1346,
+        # where the program replaced the bytes and wrote all three).
+        text = _fixture("transistor").read_text().replace("g_col", "\u1c89")
+        argv = self.line("transistor", written=text)
+
+        def within(expanded: Any) -> None:
+            found = [o for o in expanded.provenance if o.name == "\u1c89@t_g"]
+            self.assertTrue(found, [o.name for o in expanded.provenance])
+            for origin in found:
+                origin.start += 1
+
+        self.expansion(within)
+        runs: dict[bytes, draw_compare.Ran] = {}
+        draw_compare.python_lowered(argv, runs)
+        into = Path(tempfile.mkdtemp(dir=self.work))
+        expected, python = draw_compare.python_written(argv, runs, into / "python")
+        found, rust = draw_compare.rust_written(
+            _runfile("DRAW"), argv, self.work, runs, into / "program"
+        )
+        self.assertEqual(
+            draw_compare.written_differences(expected, found, python, rust, argv), []
+        )
+        self.assertEqual(expected.status, 1, expected)
+        self.assertIn(b"'utf-8' codec can't decode", expected.stderr)
+        for flag in ("--cells", "--drawing", "--drawn-circuit", "--circuit"):
+            self.assertTrue(rust[flag], flag)
+        for flag in ("--choices", "--drawn", "--lowered-rows"):
+            self.assertIsNone(rust[flag], flag)
+
+    def test_a_rooms_choice_is_placed_before_its_vias(self) -> None:
+        # transistor.stk, its g column labelled `Ᲊ` after a docstring of
+        # `é`; its drawing's result replayed with its first room's choice
+        # named as an object that the expansion traces and no room names;
+        # and the expansion's origins of the choice a byte into `Ᲊ` and of
+        # the room's via a byte into `é`: the choice's place refused first,
+        # its byte 0xe1, alike, as the Python evaluates the room's choice
+        # before its vias (the re-check of !1346, which no test held).
+        text = '"""é"""\n\n\n' + _fixture("transistor").read_text().replace(
+            "g_col", "\u1c89"
+        )
+        argv = self.line("transistor", written=text)
+        runs: dict[bytes, draw_compare.Ran] = {}
+        request = draw_compare.python_lowered(argv, runs).requests[-1]
+        status, out, said = runs[request]
+        result = lowering_pb2.Result.FromString(out)
+        room = result.drawn.choices.rooms[0]
+        taken = {r.choice for r in result.drawn.choices.rooms}
+        taken |= {v.via for r in result.drawn.choices.rooms for v in r.vias}
+        traced = expansion_pb2.Expanded.FromString(
+            (self.work / "expanded.binpb").read_bytes()
+        ).provenance
+        room.choice = min(o.name for o in traced if o.name not in taken)
+        runs[request] = (status, result.SerializeToString(), said)
+        written = text.encode()
+        inside = {
+            room.choice: written.index("\u1c89".encode()) + 1,
+            room.vias[0].via: written.index("é".encode()) + 1,
+        }
+        self.assertEqual(len(inside), 2, room)
+
+        def split(expanded: Any) -> None:
+            names = {o.name for o in expanded.provenance}
+            self.assertLessEqual(set(inside), names, room)
+            for origin in expanded.provenance:
+                if origin.name in inside:
+                    origin.start = inside[origin.name]
+
+        self.expansion(split)
+        into = Path(tempfile.mkdtemp(dir=self.work))
+        expected, python = draw_compare.python_written(argv, runs, into / "python")
+        found, rust = draw_compare.rust_written(
+            _runfile("DRAW"), argv, self.work, runs, into / "program"
+        )
+        self.assertEqual(
+            draw_compare.written_differences(expected, found, python, rust, argv), []
+        )
+        self.assertEqual(expected.status, 1, expected)
+        self.assertIn(b"'utf-8' codec can't decode byte 0xe1", expected.stderr)
+
+    def test_a_subcells_own_drawing_writes_its_files_alike(self) -> None:
+        # nested.stk on gf180mcuD, its subcell `held` drawn alone as its
+        # level's action draws it, given `single`, which it flattens: its
+        # cells, its Drawing and its choices, under its def's name, alike;
+        # and neither what the lowering drew nor its rows, which no
+        # subcell's drawing writes (`_subcell_drawn`), though given.
+        argv, _ = self.subcells_line("nested", 2)
+        work = self.work
+        at = work / "subcells" / "level_1" / "held"
+        below = work / "subcells" / "level_2" / "single"
+        kept = (
+            b"--block=",
+            b"--variant=",
+            b"--pdk=",
+            b"--descriptors=",
+            b"--pdks=",
+            b"--parameters-text=",
+            b"--parameters=",
+            b"--circuit-in=",
+            b"--pdk-descriptor=",
+            b"--pdk-descriptors=",
+            b"--images=",
+        )
+        words = [
+            "draw",
+            *(os.fsdecode(w) for w in argv if w.startswith(kept)),
+            f"--diagram={at / 'source.stk'}",
+            f"--part={at / 'part.binpb'}",
+            f"--declarations={at / 'declarations.binpb'}",
+            f"--statements={at / 'rows_statements.binpb'}",
+            f"--rows={work / 'held_rows.binpb'}",
+            f"--expanded={work / 'held_expanded.binpb'}",
+            f"--cells={work / 'held_cells.binpb'}",
+            f"--drawing={work / 'held_drawing.binpb'}",
+            f"--choices={work / 'held_choices.txtpb'}",
+            f"--drawn={work / 'held_drawn.binpb'}",
+            f"--lowered-rows={work / 'held_lowered_rows.binpb'}",
+            f"--callee={below / 'part.binpb'}|{work / 'level_2_cells' / 'single' / 'cells.binpb'}",
+        ]
+        python = self.assertWrittenAlike([os.fsencode(word) for word in words])
+        for flag in ("--cells", "--drawing", "--choices"):
+            self.assertTrue(python[flag], flag)
+        self.assertIn(b"held", python["--choices"] or b"")
+        for flag in ("--drawn", "--lowered-rows"):
+            self.assertIsNone(python[flag], flag)
+
+    def assertWrittenAlike(  # noqa: N802
+        self, argv: Argv, runs: dict[bytes, draw_compare.Ran] | None = None
+    ) -> dict[str, bytes | None]:
+        """`argv` run whole by both, each writing its files into a directory
+        of its own, the lowering's runs `runs`, else the Python's: alike,
+        outcome and files, and successful; the files that the Python
+        wrote."""
+        if runs is None:
+            runs = {}
+            draw_compare.python_lowered(argv, runs)
+        into = Path(tempfile.mkdtemp(dir=self.work))
+        expected, python = draw_compare.python_written(argv, runs, into / "python")
+        found, rust = draw_compare.rust_written(
+            _runfile("DRAW"), argv, self.work, runs, into / "program"
+        )
+        self.assertEqual(
+            draw_compare.written_differences(expected, found, python, rust, argv), []
+        )
+        self.assertEqual(expected.status, 0, expected)
+        return python
 
     def test_the_files_are_written_where_the_comparison_puts_them(self) -> None:
         # Each file that the step writes moved into the run's own directory

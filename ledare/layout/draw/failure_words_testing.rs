@@ -56,4 +56,10 @@ mod _failure_words_testing {
     fn is_word(c: char) -> bool {
         python_text::is_word(c)
     }
+
+    /// Whether `text` is an identifier, as python_text reads one.
+    #[pyfunction]
+    fn is_identifier(text: &str) -> bool {
+        python_text::is_identifier(text)
+    }
 }

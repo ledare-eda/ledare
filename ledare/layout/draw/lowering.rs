@@ -72,6 +72,10 @@ pub struct Lowered {
     /// Its choices' values written again, as `_choices_message` writes
     /// those that the Python read, each via's cuts sorted.
     pub choices: lowering_rust_proto::ledare::lowering::Choices,
+    /// What it drew written again of its values, as `message_of` writes
+    /// the `Drawn` that the Python read (`_drawn_message`), its sets sorted,
+    /// which stick_layout.py's `_lowering_snapshot` writes (`--drawn`).
+    pub drawn: lowering_rust_proto::ledare::lowering::Drawn,
 }
 
 /// Where the step's failure is said: the block, the diagram's or script's
@@ -132,10 +136,11 @@ pub fn lowered(
         ..Default::default()
     })?;
     match read(&outcome)? {
-        Read::Drawn(choices) => Ok(Lowered {
+        Read::Drawn(drawn) => Ok(Lowered {
             result: bytes,
             moved: None,
-            choices: *choices,
+            choices: drawn.choices,
+            drawn: drawn.message,
         }),
         Read::Decision(decision) => {
             let moved = again(
@@ -164,10 +169,11 @@ pub fn lowered(
                 ..Default::default()
             })?;
             match read(&outcome)? {
-                Read::Drawn(choices) => Ok(Lowered {
+                Read::Drawn(drawn) => Ok(Lowered {
                     result: bytes,
                     moved: Some(moved),
-                    choices: *choices,
+                    choices: drawn.choices,
+                    drawn: drawn.message,
                 }),
                 Read::Failure(found) => Err(failed(&found, expanded, said)),
                 other => Err(program_error(format!(
@@ -223,7 +229,7 @@ fn withins(graph: &graph_rust_proto::ledare::routing::Graph) -> Result<(), Failu
 /// What a result held, read as `_lowered` reads it: a drawing, a decision,
 /// a room, none, or a failure.
 enum Read {
-    Drawn(Box<lowering_rust_proto::ledare::lowering::Choices>),
+    Drawn(Box<ReadDrawn>),
     Decision(Box<Decided>),
     Room,
     NoRoom,
@@ -240,6 +246,15 @@ impl Read {
             Read::NoRoom | Read::Failure(_) => "no room",
         }
     }
+}
+
+/// A drawing as it was read: its choices' values and the drawing written
+/// again of its values, as `_choices_message` and `_drawn_message` write
+/// them.
+#[derive(Default)]
+struct ReadDrawn {
+    choices: lowering_rust_proto::ledare::lowering::Choices,
+    message: lowering_rust_proto::ledare::lowering::Drawn,
 }
 
 /// A first request's decision as it was read: the gaps at which it places
@@ -264,9 +279,10 @@ fn read(outcome: &Outcome) -> Result<Read, Failure> {
     let found = match &outcome.result {
         Some(result::Result::Drawn(drawn)) => {
             let drawn = messages::drawn_of_message(drawn).map_err(refused)?;
-            Read::Drawn(Box::new(messages::encoding::choices_message(
-                &drawn.choices,
-            )))
+            Read::Drawn(Box::new(ReadDrawn {
+                choices: messages::encoding::choices_message(&drawn.choices),
+                message: messages::drawn_message(&drawn),
+            }))
         }
         Some(result::Result::Decision(decision)) => {
             let decision = messages::decision_of_message(decision).map_err(refused)?;

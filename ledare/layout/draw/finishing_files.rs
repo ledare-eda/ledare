@@ -9,9 +9,12 @@
 //!
 //! A cell that the drawn cell places is the cell made at its place of the
 //! tree that it was read of, written back as read (`cell_records`, step 2):
-//! a block's cells, or a flattened subcell's children's; but a cell whose
-//! shapes' sources the library merges with another object's of its name is
-//! written again with them (`library`).
+//! a block's cells, or a flattened subcell's children's; but a cell where
+//! the library's merge changes a shape's source is written again with the
+//! merged sources (`library`). The merge gives each shape the highest source
+//! among the shapes alike to it but for their sources, in every object of
+//! its cell's name, that cell's own included, so that two shapes alike in
+//! one cell, one GENERATED and one BLOCK, are both written BLOCK.
 
 use std::collections::{BTreeSet, HashMap};
 

@@ -615,12 +615,12 @@ These depend on no other step, start at once, and run beside Part A.
    lookup by a Python generator, its arguments and its drawing in one process
    move with step 6; the records written in Rust, done: the crate
    `cell_records`, a cell's records by buffa as protobuf writes them
-   deterministically and a child's cells written back as read, but for one whose
-   shapes' sources the library merges, for step 6's program, while `_records`
-   writes what Python draws until step 17; a cell as GDS, on `gds/` (step 0b),
-   done: the crate `cell_gds` writes the cells' message, its relaxed strips'
-   unions the crate `outlines`', and the cells drawn elsewhere, read on `gds/`
-   and written as gdstk held them, done.
+   deterministically and a child's cells written back as read, but for one where
+   the library's merge changes a shape's source, for step 6's program, while
+   `_records` writes what Python draws until step 17; a cell as GDS, on `gds/`
+   (step 0b), done: the crate `cell_gds` writes the cells' message, its relaxed
+   strips' unions the crate `outlines`', and the cells drawn elsewhere, read on
+   `gds/` and written as gdstk held them, done.
 
 3. **What `finish` runs,** in `finish/` and `devices/`, a crate each, each a
    function of plain data: connectivity; pinning; the rest of fingers, dummies,
@@ -747,21 +747,22 @@ These depend on no other step, start at once, and run beside Part A.
    by an action of its own of the circuit as drawn, which the drawing step
    writes (layout_library.md, "A layout's reference netlist ..."), 6d-4b, done,
    the program's files (the cells, the Drawing, the circuit as drawn and the
-   circuit), 6d-4c, `--choices`, `--drawn` and `--lowered-rows`, and 6d-4d, the
-   GDS; 6e, a failure in the diagram's names: 6e-1, each failure's text and
-   `located` of it, of every failure that needs no room, done (`failure_words`,
-   held to the Python on seeded failures of every class and on the build's own
-   diagrams' expansions), and 6e-2, a conflict's room, after 6c; 6f, the
-   subcells. Four decisions hold for it: it draws into the cells file's message,
-   buffa's `Geometry` (layout_library.md, "The drawing program draws into the
-   cells file's message, ...", 6b-1's); its records are buffa's, as protobuf
-   writes them deterministically, and a child's cells are written back as read,
-   but for one whose shapes' sources the library merges (step 2's
-   `cell_records`); the cells drawn elsewhere are read and written on `gds/`, as
-   gdstk held them (step 2's, done); and it writes the drawn circuit as data, a
-   `.binpb`, whose SPICE an action of its own writes by ledare/sim's
-   `spice_writer.subcircuits`, so that one writer of SPICE remains, which 6d
-   records here and in step 7.
+   circuit), 6d-4c, done, what its lowering chose in the diagram's names
+   (`--choices`), what the lowering drew and its rows (`--drawn`,
+   `--lowered-rows`), and 6d-4d, the GDS; 6e, a failure in the diagram's names:
+   6e-1, each failure's text and `located` of it, of every failure that needs no
+   room, done (`failure_words`, held to the Python on seeded failures of every
+   class and on the build's own diagrams' expansions), and 6e-2, a conflict's
+   room, after 6c; 6f, the subcells. Four decisions hold for it: it draws into
+   the cells file's message, buffa's `Geometry` (layout_library.md, "The drawing
+   program draws into the cells file's message, ...", 6b-1's); its records are
+   buffa's, as protobuf writes them deterministically, and a child's cells are
+   written back as read, but for one where the library's merge changes a shape's
+   source (step 2's `cell_records`); the cells drawn elsewhere are read and
+   written on `gds/`, as gdstk held them (step 2's, done); and it writes the
+   drawn circuit as data, a `.binpb`, whose SPICE an action of its own writes by
+   ledare/sim's `spice_writer.subcircuits`, so that one writer of SPICE remains,
+   which 6d records here and in step 7.
 
 7. **Compare, then swap.** A target per block, tagged manual, that the build
    rule makes, draws with both programs and compares every output. Run over
