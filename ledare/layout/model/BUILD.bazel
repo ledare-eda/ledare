@@ -1,6 +1,6 @@
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
-load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
+load("//tools/proto:descriptor_set.bzl", "descriptor_set")
 load("//tools/pyo3:defs.bzl", "pyo3_module")
 
 # The cell model's crates (proposals/layout_in_rust.md, step 2, and "The
