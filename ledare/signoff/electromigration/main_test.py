@@ -23,6 +23,7 @@ from ledare.layout.tech import Tech, TechError
 from ledare.pdk import answers, answers_files
 from ledare.pdk import pdk as pdk_lib
 from ledare.signoff import reading, verification_pb2
+from ledare.signoff.electromigration import plan as planner
 from ledare.signoff.electromigration.main import limits, main
 from ledare.signoff.electromigration.testing import drawn_inverter, lifetime
 from ledare.signoff.electromigration.testing_pb2 import Use
@@ -196,13 +197,12 @@ class CommandTest(unittest.TestCase):
             for path in requests.glob("*"):
                 path.unlink()
             arguments = [
-                "plan",
                 *self.files.arguments(spec),
                 f"--simulation-plan-out={plan}",
                 f"--simulation-requests-out={requests}",
                 *extra,
             ]
-            self.assertEqual(main(arguments), 0)
+            self.assertEqual(planner.main(arguments), 0)
             return preparation_pb2.Preparation.FromString(plan.read_bytes())
 
         found = planned("BiasedSpec")

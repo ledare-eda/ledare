@@ -2,6 +2,7 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare:dependency_test.bzl", "no_dependency_test")
 load("//ledare:parallel.bzl", "parallel_py_test")
 load("//ledare:threads.bzl", "threads_main")
 
@@ -57,7 +58,7 @@ py_test(
 )
 
 # The symmetry check of a block's layout: its report, which its action
-# writes, its pool's planner, and what a sweep measures with.
+# writes, and what a sweep measures with.
 py_library(
     name = "check",
     srcs = ["check.py"],
@@ -66,6 +67,7 @@ py_library(
         ":mirror",
         ":operating_point",
         ":symmetry_report_py_pb2",
+        ":taken",
         "//ledare:arguments",
         "//ledare:block_spec",
         "//ledare/circuit:circuit_py_pb2",
@@ -88,6 +90,52 @@ threads_main(
     name = "check_run",
     module = "ledare.signoff.symmetry.check",
     program = ":check",
+)
+
+# What a block takes of Ledare's estimates of a mismatch, as the report and
+# the planner both read it.
+py_library(
+    name = "taken",
+    srcs = ["taken.py"],
+    deps = [
+        ":mirror",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:estimate_part_py_pb2",
+        "//ledare/pdk:estimates",
+        "//ledare/pdk:mismatch_estimates",
+    ],
+)
+
+# The planner of the check's pool, a program of its own apart from the
+# report's (proposals/layout_in_rust.md, step 16b): what blocks'
+# `<block>_<pdk>_symmetry_simulations` run. It holds none of the report's
+# entry point or its assembly (check.py, symmetry_report.proto), and
+# shares the comparison of the matched groups with it (mirror.py's
+# `compare_groups`), which its calibration runs to find what the
+# comparisons will ask for.
+py_library(
+    name = "plan",
+    srcs = ["plan.py"],
+    deps = [
+        ":calibration",
+        ":mirror",
+        ":taken",
+        "//ledare:arguments",
+        "//ledare:block_spec",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout:extracted_marks",
+        "//ledare/pdk",
+        "//ledare/spec",
+        "//ledare/spec:preparation",
+        "//ledare/spec:preparation_py_pb2",
+    ],
+)
+
+threads_main(
+    name = "plan_run",
+    module = "ledare.signoff.symmetry.plan",
+    program = ":plan",
 )
 
 # The operating point at which the symmetry test compares the drops of
@@ -218,4 +266,34 @@ py_test(
         "//ledare/spec",
         "@pypi//numpy",
     ],
+)
+
+# The planner carries neither the report's entry point nor its report's
+# message (check.py, symmetry_report.proto's module), so that the report's
+# program can move to Rust while the planning stays Python
+# (proposals/layout_in_rust.md, step 16b); and the report's program
+# carries both, so that the test can tell. Both carry the comparison of
+# the matched groups (mirror.py's `compare_groups`), which the planner's
+# calibration runs to find which units' and operating points' simulations
+# the comparisons will ask for, and which this test doesn't forbid.
+no_dependency_test(
+    name = "plan_imports_test",
+    size = "small",
+    forbidden = [
+        "ledare/signoff/symmetry/check.py",
+        "ledare/signoff/symmetry/symmetry_report_pb2.py",
+    ],
+    programs = [":plan_run"],
+    why = "The symmetry check's planner is a program of its own, apart from its report's (proposals/layout_in_rust.md, step 16b)",
+)
+
+no_dependency_test(
+    name = "plan_imports_found_test",
+    size = "small",
+    expected = True,
+    forbidden = [
+        "ledare/signoff/symmetry/check.py",
+        "ledare/signoff/symmetry/symmetry_report_pb2.py",
+    ],
+    programs = [":check_run"],
 )

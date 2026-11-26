@@ -49,12 +49,12 @@ pool_actions_test = analysistest.make(
 # the suffix of its program's binary beside the block's own, its report
 # action's mnemonic, and the answers file that it reads that holds what the
 # block takes, the pool's programs' but of the electromigration check,
-# whose own holds it. The electromigration check's program plans the pool
-# too. Each report reads the answers that the block's own report reads
+# whose own holds it. The electromigration check's planner, a program of
+# its own, `electromigration_plan_tool`, plans the pool. Each report reads the answers that the block's own report reads
 # (`pool_check_answers`), so that it builds as the block's does.
 _CHECKS = {
     "diode_bias": ("diode_bias_tool", "LedareDiodeBiasReport", "pool"),
-    "electromigration": ("electromigration_plan_tool", "LedareElectromigrationReport", "electromigration"),
+    "electromigration": ("electromigration_tool", "LedareElectromigrationReport", "electromigration"),
     "high_voltage_wells": ("high_voltage_wells_tool", "LedareHighVoltageWellsReport", "pool"),
     "hot_carriers": ("hot_carriers_tool", "LedareHotCarriersReport", "pool"),
     "narrow_poly": ("narrow_poly_tool", "LedareNarrowPolyReport", "pool"),
@@ -123,7 +123,7 @@ def pool_estimates_tests(name, of, pdk, arguments, absent, declined_estimates = 
         answers = ":%s_pool_answers" % name,
         block = ":" + name,
         layout = layout,
-        runner = tools + _CHECKS["electromigration"][0],
+        runner = tools + "electromigration_plan_tool",
         models = "//ledare/pdk:%s_models" % pdk,
         mismatch_models = "//ledare/pdk:%s_mismatch_models" % pdk,
         tags = ["manual"],

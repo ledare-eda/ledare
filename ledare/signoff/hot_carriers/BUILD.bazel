@@ -2,6 +2,7 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare:dependency_test.bzl", "no_dependency_test")
 load("//ledare:threads.bzl", "threads_main")
 
 package(default_visibility = ["//ledare:users"])
@@ -85,6 +86,34 @@ threads_main(
     program = ":hot_carriers_main",
 )
 
+# The planner of the check's pool of channels, a program of its own apart
+# from the report's, which holds none of its measuring
+# (proposals/layout_in_rust.md, step 16b): what blocks'
+# `<block>_<pdk>_hot_carriers_simulations` run.
+py_library(
+    name = "hot_carriers_plan",
+    srcs = ["hot_carriers_plan.py"],
+    deps = [
+        "//ledare:arguments",
+        "//ledare:block_spec",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout:cells",
+        "//ledare/pdk",
+        "//ledare/pdk:descriptor_answers",
+        "//ledare/signoff:channels",
+        "//ledare/signoff/electromigration:simulation",
+        "//ledare/spec",
+        "//ledare/spec:preparation",
+        "//ledare/spec:preparation_py_pb2",
+    ],
+)
+
+threads_main(
+    name = "hot_carriers_plan_run",
+    module = "ledare.signoff.hot_carriers.hot_carriers_plan",
+    program = ":hot_carriers_plan",
+)
+
 # The hot carrier test's verdict on its check's report, apart from the
 # action's program; the test's command line is ledare/signoff/reading.py's.
 py_library(
@@ -157,4 +186,30 @@ py_test(
         "//ledare:listing",
         "//ledare/pdk:estimated_figure_py_pb2",
     ],
+)
+
+# The planner carries none of the report's measuring, so that the report's
+# program can move to Rust while the planning stays Python
+# (proposals/layout_in_rust.md, step 16b); and the report's program does
+# carry it, so that the test can tell.
+no_dependency_test(
+    name = "plan_imports_test",
+    size = "small",
+    forbidden = [
+        "ledare/signoff/hot_carriers/hot_carriers.py",
+        "ledare/signoff/hot_carriers/hot_carriers_main.py",
+    ],
+    programs = [":hot_carriers_plan_run"],
+    why = "The hot carrier check's planner is a program of its own, apart from its report's (proposals/layout_in_rust.md, step 16b)",
+)
+
+no_dependency_test(
+    name = "plan_imports_found_test",
+    size = "small",
+    expected = True,
+    forbidden = [
+        "ledare/signoff/hot_carriers/hot_carriers.py",
+        "ledare/signoff/hot_carriers/hot_carriers_main.py",
+    ],
+    programs = [":hot_carriers_main_run"],
 )

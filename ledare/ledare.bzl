@@ -2796,9 +2796,10 @@ def ledare_block(
       `drops`; or, where its target's `unchecked` names `drops`, with the drops
       unchecked. It reads the SymmetryReport of `name_<pdk>_symmetry_report`,
       which says what the spec declares, which the test holds the opt-out to.
-      Rules build the check's simulations (`name_<pdk>_symmetry_simulations`)
-      and its report, which its own program plans and writes
-      (`name_<pdk>_symmetry_plan_tool`), from the LedareBlockInfo of `name` and
+      Rules build the check's simulations (`name_<pdk>_symmetry_simulations`),
+      which its planner plans (`name_<pdk>_symmetry_plan_tool`), and its
+      report, which its report's program writes (`name_<pdk>_symmetry_tool`),
+      from the LedareBlockInfo of `name` and
       the layout's LedareLayoutInfo, and the test's arguments
       (`name_<pdk>_symmetry_arguments`) from the report and the LedareBlockInfo
       of `name`.
@@ -2834,9 +2835,10 @@ def ledare_block(
       drew and says what the spec declares, which the test judges, needing
       none of the block's code.
       Rules build the check's simulations
-      (`name_<pdk>_electromigration_simulations`) and its report, which its
-      own program plans and writes (`name_<pdk>_electromigration_plan_tool`),
-      from the LedareBlockInfo of `name` and the layout's LedareLayoutInfo,
+      (`name_<pdk>_electromigration_simulations`), which its planner plans
+      (`name_<pdk>_electromigration_plan_tool`), and its report, which its
+      report's program writes (`name_<pdk>_electromigration_tool`), from the
+      LedareBlockInfo of `name` and the layout's LedareLayoutInfo,
       and the test's arguments (`name_<pdk>_electromigration_arguments`)
       from the report and the LedareBlockInfo of `name`.
     * `name_<pdk>_voltages`: a test that the voltages across each device's
@@ -4755,9 +4757,14 @@ def _matching_check(name, block, pdk, deps, drawn):
 #   a binary with the block's code and its PDK, whose main module is the
 #   program's `<program>_run`, which holds BLAS and OpenMP to one thread
 #   (`threads_main`, ledare/threads.bzl);
-# - `plans`: whether its program plans the pool too, the electromigration
-#   check's, whose binary is `<block>_<pdk>_<check>_plan_tool` and the
-#   pool's runner; the others' are `<block>_<pdk>_<check>_tool`;
+# - `planner`: the library of the program that plans its pool, of which
+#   `_layout_checks` makes a binary, `<block>_<pdk>_<check>_plan_tool`,
+#   which the pool's rule runs, apart from its report's program,
+#   `<block>_<pdk>_<check>_tool` (proposals/layout_in_rust.md, step 16b),
+#   or "" for a check that plans none: the electromigration check's of the
+#   pool, and the hot carrier check's of its channels;
+# - `plans`: whether its planner plans the pool that the others read, the
+#   electromigration check's;
 # - `signoff`: whether its program loads the PDK's sign-off file, as only
 #   those that read its answers do (decisions/pdks_and_tools.md, "A sign-off
 #   answer is in a file that only its readers load, ...");
@@ -4790,6 +4797,7 @@ _POOL_CHECKS = {
     "diode_bias": struct(
         answers = "voltages",
         program = "//ledare/signoff/diode_bias:diode_bias_main",
+        planner = "",
         plans = False,
         signoff = True,
         cells = False,
@@ -4802,6 +4810,7 @@ _POOL_CHECKS = {
     "electromigration": struct(
         answers = "electromigration",
         program = "//ledare/signoff/electromigration:main",
+        planner = "//ledare/signoff/electromigration:plan",
         plans = True,
         signoff = False,
         cells = True,
@@ -4816,6 +4825,7 @@ _POOL_CHECKS = {
     "high_voltage_wells": struct(
         answers = "",
         program = "//ledare/signoff/high_voltage_wells:high_voltage_wells_main",
+        planner = "",
         plans = False,
         signoff = True,
         cells = True,
@@ -4832,6 +4842,7 @@ _POOL_CHECKS = {
     "hot_carriers": struct(
         answers = "hot_carriers",
         program = "//ledare/signoff/hot_carriers:hot_carriers_main",
+        planner = "//ledare/signoff/hot_carriers:hot_carriers_plan",
         plans = False,
         signoff = True,
         cells = False,
@@ -4847,6 +4858,7 @@ _POOL_CHECKS = {
     "narrow_poly": struct(
         answers = "narrow_poly",
         program = "//ledare/signoff:narrow_poly_main",
+        planner = "",
         plans = False,
         signoff = True,
         cells = True,
@@ -4862,6 +4874,7 @@ _POOL_CHECKS = {
     "poly_currents": struct(
         answers = "poly_currents",
         program = "//ledare/signoff/poly_currents:poly_currents_main",
+        planner = "",
         plans = False,
         signoff = True,
         cells = True,
@@ -4876,6 +4889,7 @@ _POOL_CHECKS = {
     "preferred_resistor_currents": struct(
         answers = "",
         program = "//ledare/signoff/resistor_currents:preferred_resistor_currents_main",
+        planner = "",
         plans = False,
         signoff = True,
         cells = False,
@@ -4888,6 +4902,7 @@ _POOL_CHECKS = {
     "resistor_currents": struct(
         answers = "",
         program = "//ledare/signoff/resistor_currents:resistor_currents_main",
+        planner = "",
         plans = False,
         signoff = True,
         cells = False,
@@ -4900,6 +4915,7 @@ _POOL_CHECKS = {
     "voltages": struct(
         answers = "voltages",
         program = "//ledare/signoff/voltages:voltages_main",
+        planner = "",
         plans = False,
         signoff = False,
         cells = False,
@@ -5394,7 +5410,7 @@ def _layout_checks(name, block, schematic, pdk, spec_libraries = []):
     private = ["//visibility:private"]
     layout = ":" + name + "_layout"
     extraction = ":" + name + "_extraction"
-    deps = [schematic, "//ledare/signoff/symmetry:check_run", "//ledare/pdk:" + pdk + "_descriptor"] + spec_libraries
+    deps = [schematic, "//ledare/pdk:" + pdk + "_descriptor"] + spec_libraries
 
     # The hazards of the PDK's catalogue that Ledare's checks answer from the
     # cells and the circuit that the layout action drew, the tap distance and
@@ -5436,26 +5452,30 @@ def _layout_checks(name, block, schematic, pdk, spec_libraries = []):
 
     # The mirror images of nets must have the same parasitics, and the
     # members of matched groups what their levels ask for; see
-    # ledare/signoff/symmetry/mirror.py. The planner is the check's own program, as
-    # a spec check's is, which depends on the block's code without its
-    # layout's (`schematic`), as it draws nothing, and which the pool and the
-    # report take as their runner.
+    # ledare/signoff/symmetry/mirror.py. The pool's planner and the report's
+    # program are two programs (proposals/layout_in_rust.md, step 16b),
+    # each a binary of the check's, as a spec check's planner is, which
+    # depends on the block's code without its layout's (`schematic`), as it
+    # draws nothing: the pool runs the planner, the report the other.
     symmetry = name + "_symmetry"
     planner = symmetry + "_plan_tool"
-    py_binary(
-        name = planner,
-        testonly = True,
-        main_module = "ledare.signoff.symmetry.check_run",
-        # With Ledare's estimates of a mismatch on the process, which the
-        # units of a group of resistors or capacitors deal, each its
-        # library, as a spec check's block under test's program has them.
-        deps = deps + [
-            "//ledare/pdk:%s_%s" % (pdk, estimate)
-            for estimate in estimates_of(pdk, "mismatch")
-        ] + _stress_coefficients(pdk),
-        tags = ["manual"],
-        visibility = private,
-    )
+    reporter = symmetry + "_tool"
+    for tool, program in ((planner, "plan_run"), (reporter, "check_run")):
+        py_binary(
+            name = tool,
+            testonly = True,
+            main_module = "ledare.signoff.symmetry." + program,
+            # With Ledare's estimates of a mismatch on the process, which
+            # the units of a group of resistors or capacitors deal, each its
+            # library, as a spec check's block under test's program has
+            # them.
+            deps = deps + ["//ledare/signoff/symmetry:" + program] + [
+                "//ledare/pdk:%s_%s" % (pdk, estimate)
+                for estimate in estimates_of(pdk, "mismatch")
+            ] + _stress_coefficients(pdk),
+            tags = ["manual"],
+            visibility = private,
+        )
     pool = symmetry + "_simulations"
     symmetry_simulations(
         name = pool,
@@ -5475,7 +5495,7 @@ def _layout_checks(name, block, schematic, pdk, spec_libraries = []):
         block = block,
         layout = layout,
         extraction = extraction,
-        runner = ":" + planner,
+        runner = ":" + reporter,
         simulations = ":" + pool,
         tags = ["manual"],
         visibility = private,
@@ -5519,8 +5539,9 @@ def _layout_checks(name, block, schematic, pdk, spec_libraries = []):
     # activities' periods, at every MOSFET corner with every passive corner
     # and its use's supplies, against the PDK's limits at its use's
     # temperature, from the cells that the layout action drew (see
-    # ledare/signoff/electromigration), whose program plans the pool, as
-    # the symmetry check's does its own; and, reading the pool beside it,
+    # ledare/signoff/electromigration), whose planner, a program of its
+    # own, plans the pool, as the symmetry check's does its own; and,
+    # reading the pool beside it,
     # the voltages across each device's terminals against the PDK's figures
     # (ledare/signoff/voltages/voltages.py), each resistor's current per um
     # of its width (signoff/resistor_currents/resistor_currents.py),
@@ -5547,19 +5568,27 @@ def _layout_checks(name, block, schematic, pdk, spec_libraries = []):
         _block_answers(name + "_" + answers + "_answers", block, pdk, answers)
     for check, traits in _POOL_CHECKS.items():
         target = name + "_" + check
-        tool = target + ("_plan_tool" if traits.plans else "_tool")
-        py_binary(
-            name = tool,
-            testonly = True,
-            main_module = _library_module(traits.program + "_run"),
-            deps = [
-                schematic,
-                traits.program + "_run",
-                "//ledare/pdk:" + pdk + "_descriptor",
-            ] + spec_libraries + (["//ledare/pdk:" + pdk + "_signoff"] if traits.signoff else []) + _stress_coefficients(pdk),
-            tags = ["manual"],
-            visibility = private,
-        )
+
+        # The report's program, `<target>_tool`, and, of a check that plans
+        # a pool, its planner, a program of its own (proposals/
+        # layout_in_rust.md, step 16b), `<target>_plan_tool`, which the
+        # pool's rule runs.
+        tool = target + "_tool"
+        planner = target + "_plan_tool"
+        programs = [(tool, traits.program)] + ([(planner, traits.planner)] if traits.planner else [])
+        for binary, program in programs:
+            py_binary(
+                name = binary,
+                testonly = True,
+                main_module = _library_module(program + "_run"),
+                deps = [
+                    schematic,
+                    program + "_run",
+                    "//ledare/pdk:" + pdk + "_descriptor",
+                ] + spec_libraries + (["//ledare/pdk:" + pdk + "_signoff"] if traits.signoff and binary == tool else []) + _stress_coefficients(pdk),
+                tags = ["manual"],
+                visibility = private,
+            )
         if traits.plans:
             electromigration_simulations(
                 name = pool,
@@ -5567,7 +5596,7 @@ def _layout_checks(name, block, schematic, pdk, spec_libraries = []):
                 answers = ":%s_pool_answers" % name,
                 block = block,
                 layout = layout,
-                runner = ":" + tool,
+                runner = ":" + planner,
                 models = "//ledare/pdk:" + pdk + "_models",
                 mismatch_models = "//ledare/pdk:" + pdk + "_mismatch_models",
                 tags = ["manual"],
@@ -5582,7 +5611,7 @@ def _layout_checks(name, block, schematic, pdk, spec_libraries = []):
                 answers = ":%s_pool_answers" % name,
                 block = block,
                 layout = layout,
-                runner = ":" + tool,
+                runner = ":" + planner,
                 models = "//ledare/pdk:" + pdk + "_models",
                 mismatch_models = "//ledare/pdk:" + pdk + "_mismatch_models",
                 tags = ["manual"],
@@ -6330,16 +6359,24 @@ def _block_checks(
             planners.append(":%s_%s_block_under_test" % (name, pdk))
         if not layout:
             continue
-        programs.append(":%s_%s_symmetry_plan_tool" % (name, pdk))
-        programs += [
-            ":%s_%s_%s_%s" % (name, pdk, check, "plan_tool" if traits.plans else "tool")
+
+        # Each check's report's program, `_tool`, and the planner of its
+        # pool where it plans one, `_plan_tool`.
+        pooled = [
+            (check, traits, binary)
             for check, traits in _POOL_CHECKS.items()
-            if not traits.signoff
+            for binary in ["tool"] + (["plan_tool"] if traits.planner else [])
         ]
-        checking.append(":%s_%s_symmetry_plan_tool" % (name, pdk))
+        programs += [":%s_%s_symmetry_%s" % (name, pdk, binary) for binary in ("plan_tool", "tool")]
+        programs += [
+            ":%s_%s_%s_%s" % (name, pdk, check, binary)
+            for check, traits, binary in pooled
+            if not traits.signoff or binary == "plan_tool"
+        ]
+        checking += [":%s_%s_symmetry_%s" % (name, pdk, binary) for binary in ("plan_tool", "tool")]
         checking += [
-            ":%s_%s_%s_%s" % (name, pdk, check, "plan_tool" if traits.plans else "tool")
-            for check, traits in _POOL_CHECKS.items()
+            ":%s_%s_%s_%s" % (name, pdk, check, binary)
+            for check, traits, binary in pooled
         ]
         _layout_targets(
             name = name + "_" + pdk,
