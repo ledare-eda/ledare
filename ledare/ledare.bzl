@@ -2935,7 +2935,7 @@ def ledare_block(
       opt-out it follows, that it is unchecked (see
       ledare/signoff/hot_carriers/hot_carriers.py). It reads the
       HotCarriersReport of `name_<pdk>_hot_carriers_report`, which its own
-      program writes (`name_<pdk>_hot_carriers_tool`).
+      program writes (ledare/signoff/hot_carriers/hot_carriers_report.rs).
     * `name_<pdk>_diode_bias`: a test that each diode, at every level of the
       block's hierarchy, is reverse-biased, a rule that no block declines
       (`Signoff.diode_bias`, SkyWater's AntennaDiode, GF180MCU's ANT.16):
@@ -4900,10 +4900,14 @@ _POOL_CHECKS = {
     # and voltage.
     "hot_carriers": struct(
         answers = "hot_carriers",
-        program = "//ledare/signoff/hot_carriers:hot_carriers_main",
+        program = "//ledare/signoff/hot_carriers:hot_carriers_program",
+        binary = "//ledare/signoff/hot_carriers:hot_carriers_report",
         planner = "//ledare/signoff/hot_carriers:hot_carriers_plan",
         plans = False,
-        signoff = True,
+        # Its program reads the PDK's answers of the check filled from
+        # Ledare's estimates, its answers file (`answers`), and no sign-off
+        # file, as its Python's action read none.
+        signoff = False,
         cells = False,
         children = False,
         memory = 512,

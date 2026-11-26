@@ -376,6 +376,39 @@ class PartTest(unittest.TestCase):
         self.assertEqual((report.error, list(report.resistors)), ("", []))
 
 
+class InProcessTest(unittest.TestCase):
+    def test_an_uncovered_use_in_the_checks_own_words(self) -> None:
+        """A sweep's report is the check's Python's `measure`'s: what
+        reading the pool raised, that no source covers the use at a
+        temperature, the check's error in its own words, as the Python
+        gave it in process, which only the action's names a declined column
+        in (pool.py's `main`), of a number that `float` refuses too."""
+        words = "no source covers gf180mcuD at . °C"
+
+        def raising() -> PoolReadings:
+            raise ElectromigrationError(words)
+
+        package, message = _block(diode=True)
+        cases: list[tuple[Any, pool.Given]] = [
+            (program, _given(package, Readings(message, raising)))
+            for program in (diode_bias_program, voltages_program)
+        ]
+        package, message = _resistor_block()
+        for program in (resistor_currents_program, preferred_resistor_currents_program):
+            given = pool.Given(
+                target="//t:b",
+                pdk=SKY130,
+                package=package,
+                cell=None,
+                readings=Readings(message, raising),
+                answers=None,
+            )
+            cases.append((program, given))
+        for program, given in cases:
+            with self.subTest(program=program.__name__):
+                self.assertEqual(program.measure(given).error, words)
+
+
 class PoolErrorTest(unittest.TestCase):
     def test_read_only_where_the_check_reads_the_pool(self) -> None:
         """The file of what reading the pool raised is read where the check

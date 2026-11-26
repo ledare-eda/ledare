@@ -9,6 +9,10 @@
 use super::*;
 
 use channel_readings_rust_proto::ledare::HotCarriersReadings;
+use channels_part_rust_proto::ledare::ChannelsPart;
+use channels_part_rust_proto::ledare::channels_part::{
+    Array as ChannelsArray, Device as ChannelsDevice, Named, Period as ChannelsPeriod,
+};
 use circuit_rust_proto::ledare::module::Body;
 use circuit_rust_proto::ledare::{AgingCritical, Instance, Intent, Module, Netlist, intent};
 use readings_rust_proto::ledare::pool_readings::reading::Measured;
@@ -437,16 +441,16 @@ fn same_channels(states: &[&str]) -> Dict<At, Channels> {
     let mut channels = Dict::new();
     for state in states {
         let mut volts = Dict::new();
-        volts.insert("d".to_string(), Values::Owned(vec![1.0]));
-        volts.insert("s".to_string(), Values::Owned(vec![0.0]));
+        volts.insert("d".to_string(), Values::Owned(line(&[1.0])));
+        volts.insert("s".to_string(), Values::Owned(line(&[0.0])));
         let mut amperes = Dict::new();
-        amperes.insert("M1".to_string(), Values::Owned(vec![1e-3]));
+        amperes.insert("M1".to_string(), Values::Owned(line(&[1e-3])));
         let mut by_device = Dict::new();
         by_device.insert("M1".to_string(), volts);
         channels.insert(
             at(state),
             Channels {
-                times: Values::Owned(vec![1e-9]),
+                times: Values::Owned(line(&[1e-9])),
                 amperes,
                 volts: by_device,
             },
@@ -665,4 +669,105 @@ fn a_periods_arrays_of_other_shapes_as_numpy_read_them() {
         refused.words,
         "operands could not be broadcast together with shapes (2,3) (4,) "
     );
+}
+
+/// An array of the channels apart, of `values` and `shape`.
+fn array(values: &[f64], shape: &[u64]) -> Option<ChannelsArray> {
+    Some(ChannelsArray {
+        values: values.to_vec(),
+        shape: shape.to_vec(),
+        ..Default::default()
+    })
+}
+
+/// A named array of the channels apart, of one dimension.
+fn named(name: &str, values: &[f64]) -> Named {
+    Named {
+        name: name.to_string(),
+        values: array(values, &[values.len() as u64]).into(),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn the_channels_apart_each_array_of_its_shape() {
+    // A device of currents and no voltages, and one of voltages of no
+    // terminal: each read as the in-process channels gave it; the times
+    // of two dimensions, as NumPy held them.
+    let period = ChannelsPeriod {
+        state: "cycling".to_string(),
+        condition: "tt".to_string(),
+        times: array(&[0.0, 1e-9], &[1, 2]).into(),
+        amperes: vec![named("M1", &[1.0, 2.0]), named("M2", &[1.0, 2.0])],
+        volts: vec![
+            ChannelsDevice {
+                name: "M1".to_string(),
+                terminals: vec![named("d", &[1.0, 2.0]), named("s", &[0.0, 0.0])],
+                ..Default::default()
+            },
+            ChannelsDevice {
+                name: "M3".to_string(),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let found = channels::of_part(ChannelsPart {
+        periods: vec![period.clone()],
+        ..Default::default()
+    })
+    .unwrap();
+    let read = found.get(&at("cycling")).unwrap();
+    assert_eq!(
+        read.times,
+        Values::Owned(Nd::of(vec![0.0, 1e-9], vec![1, 2]))
+    );
+    assert_eq!(
+        read.amperes.keys().cloned().collect::<Vec<_>>(),
+        vec!["M1", "M2"]
+    );
+    assert_eq!(
+        read.volts.keys().cloned().collect::<Vec<_>>(),
+        vec!["M1", "M3"]
+    );
+    assert!(read.volts.get(&"M3".to_string()).unwrap().is_empty());
+    assert!(read.volts.get(&"M2".to_string()).is_none());
+    // An array of no dimensions, of its one value; and a shape that its
+    // values don't fill, refused.
+    let mut scalar = period.clone();
+    scalar.times = array(&[0.0], &[]).into();
+    let found = channels::of_part(ChannelsPart {
+        periods: vec![scalar],
+        ..Default::default()
+    })
+    .unwrap();
+    assert_eq!(
+        found.get(&at("cycling")).unwrap().times,
+        Values::Owned(Nd::of(vec![0.0], vec![]))
+    );
+    // NumPy's scalar, which NumPy indexes in its own words.
+    let mut numpy = period.clone();
+    let mut times = array(&[0.0], &[]).unwrap();
+    times.scalar = true;
+    numpy.times = Some(times).into();
+    let found = channels::of_part(ChannelsPart {
+        periods: vec![numpy],
+        ..Default::default()
+    })
+    .unwrap();
+    let Values::Owned(times) = &found.get(&at("cycling")).unwrap().times else {
+        panic!("held")
+    };
+    assert_eq!(
+        times.row(0).unwrap_err().words,
+        "invalid index to scalar variable."
+    );
+    let mut short = period;
+    short.times = array(&[0.0], &[2]).into();
+    let refused = channels::of_part(ChannelsPart {
+        periods: vec![short],
+        ..Default::default()
+    })
+    .unwrap_err();
+    assert_eq!(refused.class, Class::ValueError);
 }

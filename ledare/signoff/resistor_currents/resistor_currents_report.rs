@@ -44,6 +44,8 @@ const TAKES: Takes = Takes {
     signoff: true,
     answers: false,
     cells: false,
+    channels: false,
+    records: false,
 };
 
 fn main() {
@@ -119,7 +121,10 @@ fn report(given: &Arguments) -> Result<(), Raised> {
         Fault::Reported(words) => Raised::new(Class::ValueError, words),
         Fault::Pool(never) => match never {},
     })?;
-    if !found.error.is_empty() {
+    // The action's error names a declined column that would have covered
+    // the use, as pool.py's `main` named it; a sweep's is the check's own,
+    // as its Python's `measure` gave it in process.
+    if !found.error.is_empty() && !given.in_process {
         found.error = uncovered(&found.error, &limits)?;
     }
     write(&given.report, &found.encode_to_vec())

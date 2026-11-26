@@ -12,7 +12,9 @@
 //! the check's own answers file, the readings and the circuit, each decoded
 //! as protobuf's Python decoded it; the pool's part where the check reads
 //! it, of the readings or apart, as a sweep read it in process (`pool`);
-//! and what it failed with, which the
+//! a check's fills' records that a sweep couldn't make (`unrecorded`);
+//! that the program runs for a sweep (`--in-process`); and what it failed
+//! with, which the
 //! program writes to stderr as `<class>: <words>`, the class by its
 //! traceback's name, and exits 1, as ledare/signoff/programs.py reads it
 //! (`fail`); a command line it can't read, its usage, and exits 2
@@ -61,18 +63,48 @@ pub struct Arguments {
     /// readings, whose own it stands for whole where the check reads the
     /// pool (`--pool`, `pool`), as programs.py's caller gives it.
     pub pool: Option<PathBuf>,
+    /// That the channels' part is apart and not given, which the program
+    /// asks for where its check reads it (`--channels-part=deferred`).
+    pub channels_deferred: bool,
+    /// The file of the channels read in process (`--channels`).
+    pub channels: Option<PathBuf>,
+    /// The file of the words of what reading them in process raised that
+    /// the check reports (`--channels-error`).
+    pub channels_error: Option<PathBuf>,
+    /// The first fill whose record a sweep couldn't make in process, of
+    /// the check's answers (`--unrecorded`), and the words of what making
+    /// it raised that the check reports (`--unrecorded-error`): where the
+    /// check asks for that record, the program reports them, or exits
+    /// `DEFERRED`, for its caller to raise what making it raised
+    /// (`unrecorded`).
+    pub unrecorded: Option<usize>,
+    pub unrecorded_error: Option<PathBuf>,
+    /// That the program runs for a sweep or a test, of readings built in
+    /// process (`--in-process`, a flag), whose report is the check's
+    /// Python's `measure`'s: its error as the check gave it, never naming a
+    /// declined column, which only the action's did (`uncovered`).
+    pub in_process: bool,
 }
 
 /// What a program's `report` command takes beside what every one does: the
 /// PDK's sign-off file (`--signoff`), the answers file of its check's set
 /// (`--answers`), and the cells that the layout action drew (`--cells`),
 /// each required where it takes it and refused where it doesn't, as
-/// pool.py's `report` command asked for its own.
+/// pool.py's `report` command asked for its own; and, of a check that
+/// reads a pool of its own beside the electromigration check's, the hot
+/// carriers' of channels (`channels`), that pool's part apart where a sweep
+/// read it in process (`--channels-part`, `--channels`,
+/// `--channels-error`), as the pool's own (`pool`); and, of a check whose
+/// own answers file holds its fills' records, which a sweep makes in
+/// process, the first that it couldn't make (`records`, `--unrecorded`,
+/// `--unrecorded-error`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Takes {
     pub signoff: bool,
     pub answers: bool,
     pub cells: bool,
+    pub channels: bool,
+    pub records: bool,
 }
 
 /// Why a command line isn't the `report` command's, in words.
@@ -109,6 +141,10 @@ pub fn arguments(argv: &[OsString], takes: Takes) -> Result<Arguments, Usage> {
     let mut seen: Vec<&'static str> = Vec::new();
     while let Some(argument) = given.next() {
         let bytes = argument.as_bytes();
+        if bytes == b"--in-process" {
+            found.in_process = true;
+            continue;
+        }
         let (name, value): (&[u8], OsString) = match bytes.iter().position(|&b| b == b'=') {
             Some(at) => (&bytes[..at], OsString::from_vec(bytes[at + 1..].to_vec())),
             None => {
@@ -169,6 +205,42 @@ pub fn arguments(argv: &[OsString], takes: Takes) -> Result<Arguments, Usage> {
                 found.pool_error = Some(PathBuf::from(value));
                 "--pool-error"
             }
+            b"--channels-part" if takes.channels => {
+                found.channels_deferred = match words("--channels-part")?.as_str() {
+                    "given" => false,
+                    "deferred" => true,
+                    other => {
+                        return Err(Usage(format!(
+                            "argument --channels-part: invalid choice: {} (choose from 'given', \
+                             'deferred')",
+                            repr(other)
+                        )));
+                    }
+                };
+                "--channels-part"
+            }
+            b"--channels" if takes.channels => {
+                found.channels = Some(PathBuf::from(value));
+                "--channels"
+            }
+            b"--channels-error" if takes.channels => {
+                found.channels_error = Some(PathBuf::from(value));
+                "--channels-error"
+            }
+            b"--unrecorded" if takes.records => {
+                let words = words("--unrecorded")?;
+                found.unrecorded = Some(words.parse().map_err(|_| {
+                    Usage(format!(
+                        "argument --unrecorded: invalid int value: {}",
+                        repr(&words)
+                    ))
+                })?);
+                "--unrecorded"
+            }
+            b"--unrecorded-error" if takes.records => {
+                found.unrecorded_error = Some(PathBuf::from(value));
+                "--unrecorded-error"
+            }
             b"--pool" => {
                 found.pool = Some(PathBuf::from(value));
                 "--pool"
@@ -220,6 +292,16 @@ pub fn arguments(argv: &[OsString], takes: Takes) -> Result<Arguments, Usage> {
     if found.deferred && found.pool.is_some() {
         return Err(Usage(
             "argument --pool: not allowed with argument --pool-part=deferred".to_string(),
+        ));
+    }
+    if found.unrecorded_error.is_some() && found.unrecorded.is_none() {
+        return Err(Usage(
+            "argument --unrecorded-error: not allowed without argument --unrecorded".to_string(),
+        ));
+    }
+    if found.channels_deferred && found.channels.is_some() {
+        return Err(Usage(
+            "argument --channels: not allowed with argument --channels-part=deferred".to_string(),
         ));
     }
     Ok(found)
@@ -509,6 +591,56 @@ pub fn pool<'r>(given: &Arguments, readings: &'r PoolReadings) -> Result<Pooled<
     Ok(Pooled::Read(found, Cow::Owned(part)))
 }
 
+/// A check's own pool's part as it reads it, of the channels (`channels`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Part {
+    /// In the readings' file, as the readings action wrote it.
+    InFile,
+    /// What reading it in process raised that the check reports, its
+    /// words.
+    Refused(String),
+    /// Read in process, in the file at this path.
+    Given(PathBuf),
+}
+
+/// The channels' part of `given` where its check reads it: of a part apart
+/// and not given (`--channels-part=deferred`), the program exits
+/// `DEFERRED`; else the words of what reading it in process raised that
+/// the check reports (`--channels-error`), its file (`--channels`), or the
+/// readings' own. Each file is read where the check reads the part, as the
+/// Python read it there.
+pub fn channels(given: &Arguments) -> Result<Part, Raised> {
+    if given.channels_deferred {
+        defer();
+    }
+    if let Some(path) = &given.channels_error {
+        return Ok(Part::Refused(
+            String::from_utf8_lossy(&read(path)?).into_owned(),
+        ));
+    }
+    Ok(match &given.channels {
+        Some(path) => Part::Given(path.clone()),
+        None => Part::InFile,
+    })
+}
+
+/// Of the check's own answers, whose `k`th fill's record it asks for: None
+/// where the answers file holds it; else, of a fill at or past the first
+/// whose record a sweep couldn't make in process (`--unrecorded`), the
+/// words of what making it raised that the check reports
+/// (`--unrecorded-error`), or, of what it raised else, the program exits
+/// `DEFERRED`, having written nothing, for pool_program.py to raise it, as
+/// the Python raised it where its check made that record and nowhere else.
+pub fn unrecorded(given: &Arguments, k: usize) -> Result<Option<String>, Raised> {
+    match given.unrecorded {
+        Some(first) if k >= first => match &given.unrecorded_error {
+            Some(path) => Ok(Some(String::from_utf8_lossy(&read(path)?).into_owned())),
+            None => defer(),
+        },
+        _ => Ok(None),
+    }
+}
+
 /// What the program failed with, `raised`, written to stderr as the last
 /// line of Python's traceback gives it, `<class>: <words>` and a newline,
 /// as the sign-off program writes its own, for programs.py's helper to
@@ -548,11 +680,22 @@ pub fn refuse(program: &str, takes: Takes, usage: &Usage) -> ! {
     } else {
         ""
     };
+    let channels = if takes.channels {
+        " [--channels-part {given,deferred}] [--channels CHANNELS] [--channels-error \
+         CHANNELS_ERROR]"
+    } else {
+        ""
+    };
+    let records = if takes.records {
+        " [--unrecorded UNRECORDED] [--unrecorded-error UNRECORDED_ERROR]"
+    } else {
+        ""
+    };
     eprintln!(
         "usage: {program} report --block BLOCK{cells} --circuit CIRCUIT --pdk PDK \
          --descriptor DESCRIPTOR{signoff} --readings READINGS --pool-answers POOL_ANSWERS\
          {answers} --report REPORT [--pool-part {{given,deferred}}] [--pool POOL] \
-         [--pool-error POOL_ERROR]"
+         [--pool-error POOL_ERROR]{channels}{records} [--in-process]"
     );
     eprintln!("{program}: error: {usage}");
     std::process::exit(2);

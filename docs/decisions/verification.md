@@ -390,11 +390,11 @@ signoff/resistor_currents/resistor_currents_report.rs, each of its hazard, the
 high-voltage wells' signoff/high_voltage_wells/high_voltage_wells_report.rs, the
 poly current check's signoff/poly_currents/poly_currents_main.py, which narrow
 poly's runs, and the hot carrier check's
-signoff/hot_carriers/hot_carriers_main.py, and each imports its own report's
-module; the last two share signoff/pool.py, which holds their command line, what
-they measure from and the pool's binding, and no check's code. The voltage check
-reads the electromigration check's pool, through the pool's library alone, the
-electromigration package's `:simulation`
+signoff/hot_carriers/hot_carriers_report.rs, and each imports its own report's
+module; the Python ones share signoff/pool.py, which holds their command line,
+what they measure from and the pool's binding, and no check's code. The voltage
+check reads the electromigration check's pool, through the pool's library alone,
+the electromigration package's `:simulation`
 (signoff/electromigration/simulation.py, with the modules that it imports,
 signoff/electromigration/entering.py and signoff/electromigration/shapes.py),
 apart from the rest of that check, whose report it doesn't load ("The voltage
@@ -4622,7 +4622,7 @@ screen, not a prediction of aging: it reads the static drain current, not the
 substrate current that measures hot carriers. Its action,
 `:<block>_<pdk>_hot_carriers_report`
 (ledare/signoff/hot_carriers/hot_carriers.py; its program
-signoff/hot_carriers/hot_carriers_main.py), with its test,
+signoff/hot_carriers/hot_carriers_report.rs), with its test,
 `:<block>_<pdk>_hot_carriers` (signoff/hot_carriers/hot_carriers_reading.py):
 
 - It reads each MOSFET of every level, flat, as the voltage check holds them, at

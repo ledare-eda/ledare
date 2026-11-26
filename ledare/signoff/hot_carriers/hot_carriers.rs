@@ -303,7 +303,7 @@ pub fn periods<'a, E>(
         // names, then their values.
         let value = |values: &Values| -> Result<Nd<f64>, Fault<E>> {
             match values {
-                Values::Owned(series) => Ok(Nd::line(series.clone())),
+                Values::Owned(series) => Ok(series.clone()),
                 Values::At(k) => (readings.fetch)(*k),
             }
         };
