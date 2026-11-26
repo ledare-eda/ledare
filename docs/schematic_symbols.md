@@ -13,6 +13,13 @@ geometry `.schi` files.
   on white (`#111827` on `#ffffff`). Color is intentionally reserved for future
   interactive overlays (operating-point annotations, hover net highlighting, and
   waveform probes).
+- **Hollow bodies.** A block's outline, a port flag and an inversion bubble fill
+  with nothing, so that what is behind the drawing shows through them: a file's
+  white, or the page or panel that the interactive view stands on. Don't count
+  on a body to hide anything: a wire to a pin that a custom symbol puts inside
+  its outline shows across the outline's inside (the
+  [picture checks](#picture-checks-fatal-build-errors) keep wires out of a
+  part's box but for the way to a pin).
 - **Clear typographic hierarchy and compact part text.** Part names, net labels,
   port flags, and interior block labels (`BUF`, `MUX`, `A`) are bold; device
   sizes, specialty device classes, and child module names are smaller muted
