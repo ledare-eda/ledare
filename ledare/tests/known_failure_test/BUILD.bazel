@@ -13,6 +13,7 @@ load("//ledare/layout:layout.bzl", "block_layout", "layout_gds")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/spec:simulation.bzl", "spec_simulations", "symmetry_simulations")
 load("//ledare/tables:tables.bzl", "rendered_table_test")
+load("//ledare/tests/estimates_test:pool_estimates.bzl", "pool_actions_test")
 load(":known_failure_test.bzl", "fails_to_build_test", "violations")
 
 package(default_testonly = True)
@@ -1202,33 +1203,31 @@ spec_simulations_test(
 layout_action_test(
     name = "mismatched_electromigration_report_test",
     absent = [
+        "--child",
+        "--generator",
         "--listed",
         "--listed-child",
+        "--parameters-file",
+        "--requirements-file",
+        "--simulation-manifest",
+        "--simulation-mismatch-results",
+        "--simulation-results",
+        "--spec",
     ],
     arguments = [
         "report",
         "--pdk=gf180mcuD",
         "--block=//ledare/tests/known_failure_test:mismatched",
-        "--generator=ledare.tests.known_failure_test.mismatched:mismatched",
     ],
     environment = SINGLE_CPU_ENV,
     executable = "ledare/tests/known_failure_test/mismatched_gf180mcuD_electromigration_tool",
-    files = [
-        "--simulation-mismatch-results=ledare/tests/known_failure_test/mismatched_gf180mcuD_electromigration_simulations/mismatch_results_0",
-        "--simulation-mismatch-results=ledare/tests/known_failure_test/mismatched_gf180mcuD_electromigration_simulations/mismatch_results_1",
-        "--simulation-results=ledare/tests/known_failure_test/mismatched_gf180mcuD_electromigration_simulations/results_0",
-        "--simulation-results=ledare/tests/known_failure_test/mismatched_gf180mcuD_electromigration_simulations/results_1",
-    ],
     inputs = {
         "--cells": "ledare/tests/known_failure_test/mismatched_gf180mcuD_cells.binpb",
         "--circuit": "ledare/tests/known_failure_test/mismatched_gf180mcuD_circuit.binpb",
-        "--parameters-file": "ledare/tests/known_failure_test/mismatched_gf180mcuD_parameters.txtpb",
-        "--requirements-file": "ledare/tests/known_failure_test/mismatched_gf180mcuD_requirements.txtpb",
-        "--simulation-manifest": "ledare/tests/known_failure_test/mismatched_gf180mcuD_electromigration_simulations/stage_2.binpb",
+        "--readings": "ledare/tests/known_failure_test/mismatched_gf180mcuD_electromigration_readings.binpb",
     },
     mnemonic = "LedareElectromigrationReport",
     outputs = {"--report": "ledare/tests/known_failure_test/mismatched_gf180mcuD_electromigration_report.binpb"},
-    spec_hooks = "ledare/tests/known_failure_test/mismatched_hooks_spec.binpb",
     target_under_test = ":mismatched_gf180mcuD_electromigration_report",
 )
 
@@ -1255,31 +1254,29 @@ layout_action_test(
     name = "mismatched_voltages_report_test",
     absent = [
         "--cells",
+        "--child",
+        "--generator",
         "--listed",
+        "--parameters-file",
+        "--requirements-file",
+        "--simulation-manifest",
+        "--simulation-mismatch-results",
+        "--simulation-results",
+        "--spec",
     ],
     arguments = [
         "report",
         "--pdk=gf180mcuD",
         "--block=//ledare/tests/known_failure_test:mismatched",
-        "--generator=ledare.tests.known_failure_test.mismatched:mismatched",
     ],
     environment = SINGLE_CPU_ENV,
     executable = "ledare/tests/known_failure_test/mismatched_gf180mcuD_voltages_tool",
-    files = [
-        "--simulation-mismatch-results=ledare/tests/known_failure_test/mismatched_gf180mcuD_electromigration_simulations/mismatch_results_0",
-        "--simulation-mismatch-results=ledare/tests/known_failure_test/mismatched_gf180mcuD_electromigration_simulations/mismatch_results_1",
-        "--simulation-results=ledare/tests/known_failure_test/mismatched_gf180mcuD_electromigration_simulations/results_0",
-        "--simulation-results=ledare/tests/known_failure_test/mismatched_gf180mcuD_electromigration_simulations/results_1",
-    ],
     inputs = {
         "--circuit": "ledare/tests/known_failure_test/mismatched_gf180mcuD_circuit.binpb",
-        "--parameters-file": "ledare/tests/known_failure_test/mismatched_gf180mcuD_parameters.txtpb",
-        "--requirements-file": "ledare/tests/known_failure_test/mismatched_gf180mcuD_requirements.txtpb",
-        "--simulation-manifest": "ledare/tests/known_failure_test/mismatched_gf180mcuD_electromigration_simulations/stage_2.binpb",
+        "--readings": "ledare/tests/known_failure_test/mismatched_gf180mcuD_voltages_readings.binpb",
     },
     mnemonic = "LedareVoltagesReport",
     outputs = {"--report": "ledare/tests/known_failure_test/mismatched_gf180mcuD_voltages_report.binpb"},
-    spec_hooks = "ledare/tests/known_failure_test/mismatched_hooks_spec.binpb",
     target_under_test = ":mismatched_gf180mcuD_voltages_report",
 )
 
@@ -1292,7 +1289,15 @@ layout_action_test(
     name = "mismatched_diode_bias_report_test",
     absent = [
         "--cells",
+        "--child",
+        "--generator",
         "--listed",
+        "--parameters-file",
+        "--requirements-file",
+        "--simulation-manifest",
+        "--simulation-mismatch-results",
+        "--simulation-results",
+        "--spec",
     ],
     arguments = [
         "report",
@@ -1303,6 +1308,7 @@ layout_action_test(
     inputs = {
         "--answers": "ledare/pdk/gf180mcuD_voltages_answers.binpb",
         "--pool-answers": "ledare/pdk/gf180mcuD_pool_answers.binpb",
+        "--readings": "ledare/tests/known_failure_test/mismatched_gf180mcuD_diode_bias_readings.binpb",
     },
     mnemonic = "LedareDiodeBiasReport",
     outputs = {"--report": "ledare/tests/known_failure_test/mismatched_gf180mcuD_diode_bias_report.binpb"},
@@ -1371,63 +1377,59 @@ layout_action_test(
     name = "mismatched_resistor_currents_report_test",
     absent = [
         "--cells",
+        "--child",
+        "--generator",
         "--listed",
+        "--parameters-file",
+        "--requirements-file",
+        "--simulation-manifest",
+        "--simulation-mismatch-results",
+        "--simulation-results",
+        "--spec",
     ],
     arguments = [
         "report",
         "--pdk=gf180mcuD",
         "--block=//ledare/tests/known_failure_test:mismatched",
-        "--generator=ledare.tests.known_failure_test.mismatched:mismatched",
     ],
     environment = SINGLE_CPU_ENV,
     executable = "ledare/tests/known_failure_test/mismatched_gf180mcuD_resistor_currents_tool",
-    files = [
-        "--simulation-mismatch-results=ledare/tests/known_failure_test/mismatched_gf180mcuD_electromigration_simulations/mismatch_results_0",
-        "--simulation-mismatch-results=ledare/tests/known_failure_test/mismatched_gf180mcuD_electromigration_simulations/mismatch_results_1",
-        "--simulation-results=ledare/tests/known_failure_test/mismatched_gf180mcuD_electromigration_simulations/results_0",
-        "--simulation-results=ledare/tests/known_failure_test/mismatched_gf180mcuD_electromigration_simulations/results_1",
-    ],
     inputs = {
         "--circuit": "ledare/tests/known_failure_test/mismatched_gf180mcuD_circuit.binpb",
-        "--parameters-file": "ledare/tests/known_failure_test/mismatched_gf180mcuD_parameters.txtpb",
-        "--requirements-file": "ledare/tests/known_failure_test/mismatched_gf180mcuD_requirements.txtpb",
-        "--simulation-manifest": "ledare/tests/known_failure_test/mismatched_gf180mcuD_electromigration_simulations/stage_2.binpb",
+        "--readings": "ledare/tests/known_failure_test/mismatched_gf180mcuD_resistor_currents_readings.binpb",
     },
     mnemonic = "LedareResistorCurrentsReport",
     outputs = {"--report": "ledare/tests/known_failure_test/mismatched_gf180mcuD_resistor_currents_report.binpb"},
-    spec_hooks = "ledare/tests/known_failure_test/mismatched_hooks_spec.binpb",
     target_under_test = ":mismatched_gf180mcuD_resistor_currents_report",
 )
 
 layout_action_test(
     name = "mismatched_high_voltage_wells_report_test",
     absent = [
+        "--child",
+        "--generator",
         "--listed",
+        "--parameters-file",
+        "--requirements-file",
+        "--simulation-manifest",
+        "--simulation-mismatch-results",
+        "--simulation-results",
+        "--spec",
     ],
     arguments = [
         "report",
         "--pdk=gf180mcuD",
         "--block=//ledare/tests/known_failure_test:mismatched",
-        "--generator=ledare.tests.known_failure_test.mismatched:mismatched",
     ],
     environment = SINGLE_CPU_ENV,
     executable = "ledare/tests/known_failure_test/mismatched_gf180mcuD_high_voltage_wells_tool",
-    files = [
-        "--simulation-mismatch-results=ledare/tests/known_failure_test/mismatched_gf180mcuD_electromigration_simulations/mismatch_results_0",
-        "--simulation-mismatch-results=ledare/tests/known_failure_test/mismatched_gf180mcuD_electromigration_simulations/mismatch_results_1",
-        "--simulation-results=ledare/tests/known_failure_test/mismatched_gf180mcuD_electromigration_simulations/results_0",
-        "--simulation-results=ledare/tests/known_failure_test/mismatched_gf180mcuD_electromigration_simulations/results_1",
-    ],
     inputs = {
         "--cells": "ledare/tests/known_failure_test/mismatched_gf180mcuD_cells.binpb",
         "--circuit": "ledare/tests/known_failure_test/mismatched_gf180mcuD_circuit.binpb",
-        "--parameters-file": "ledare/tests/known_failure_test/mismatched_gf180mcuD_parameters.txtpb",
-        "--requirements-file": "ledare/tests/known_failure_test/mismatched_gf180mcuD_requirements.txtpb",
-        "--simulation-manifest": "ledare/tests/known_failure_test/mismatched_gf180mcuD_electromigration_simulations/stage_2.binpb",
+        "--readings": "ledare/tests/known_failure_test/mismatched_gf180mcuD_high_voltage_wells_readings.binpb",
     },
     mnemonic = "LedareHighVoltageWellsReport",
     outputs = {"--report": "ledare/tests/known_failure_test/mismatched_gf180mcuD_high_voltage_wells_report.binpb"},
-    spec_hooks = "ledare/tests/known_failure_test/mismatched_hooks_spec.binpb",
     target_under_test = ":mismatched_gf180mcuD_high_voltage_wells_report",
 )
 
@@ -1593,41 +1595,39 @@ rules_for_tests.pool_report(
     block = ":mismatched_overcurrents",
     check = "electromigration",
     layout = ":mismatched_gf180mcuD_layout",
+    readings = ":mismatched_gf180mcuD_electromigration_readings",
     runner = ":mismatched_gf180mcuD_electromigration_tool",
-    simulations = ":mismatched_gf180mcuD_electromigration_simulations",
     tags = ["manual"],
 )
 
 layout_action_test(
     name = "overcurrents_report_test",
     absent = [
+        "--child",
+        "--generator",
         "--listed",
         "--listed-child",
+        "--parameters-file",
+        "--requirements-file",
+        "--simulation-manifest",
+        "--simulation-mismatch-results",
+        "--simulation-results",
+        "--spec",
     ],
     arguments = [
         "report",
         "--pdk=gf180mcuD",
         "--block=//ledare/tests/known_failure_test:mismatched",
-        "--generator=ledare.tests.known_failure_test.mismatched:mismatched",
     ],
     environment = SINGLE_CPU_ENV,
     executable = "ledare/tests/known_failure_test/mismatched_gf180mcuD_electromigration_tool",
-    files = [
-        "--simulation-mismatch-results=ledare/tests/known_failure_test/mismatched_gf180mcuD_electromigration_simulations/mismatch_results_0",
-        "--simulation-mismatch-results=ledare/tests/known_failure_test/mismatched_gf180mcuD_electromigration_simulations/mismatch_results_1",
-        "--simulation-results=ledare/tests/known_failure_test/mismatched_gf180mcuD_electromigration_simulations/results_0",
-        "--simulation-results=ledare/tests/known_failure_test/mismatched_gf180mcuD_electromigration_simulations/results_1",
-    ],
     inputs = {
         "--cells": "ledare/tests/known_failure_test/mismatched_gf180mcuD_cells.binpb",
         "--circuit": "ledare/tests/known_failure_test/mismatched_gf180mcuD_circuit.binpb",
-        "--parameters-file": "ledare/tests/known_failure_test/mismatched_gf180mcuD_parameters.txtpb",
-        "--requirements-file": "ledare/tests/known_failure_test/mismatched_gf180mcuD_requirements.txtpb",
-        "--simulation-manifest": "ledare/tests/known_failure_test/mismatched_gf180mcuD_electromigration_simulations/stage_2.binpb",
+        "--readings": "ledare/tests/known_failure_test/mismatched_gf180mcuD_electromigration_readings.binpb",
     },
     mnemonic = "LedareElectromigrationReport",
     outputs = {"--report": "ledare/tests/known_failure_test/mismatched_overcurrents_report.binpb"},
-    spec_hooks = "ledare/tests/known_failure_test/mismatched_hooks_spec.binpb",
     target_under_test = ":mismatched_overcurrents_report",
 )
 
@@ -1724,37 +1724,55 @@ rules_for_tests.pool_report(
     block = ":mismatched_parent_overcurrents",
     check = "electromigration",
     layout = ":mismatched_parent_gf180mcuD_layout",
+    readings = ":mismatched_parent_gf180mcuD_electromigration_readings",
     runner = ":mismatched_parent_gf180mcuD_electromigration_tool",
-    simulations = ":mismatched_parent_gf180mcuD_electromigration_simulations",
     tags = ["manual"],
 )
 
 layout_action_test(
     name = "parent_overcurrents_report_test",
     absent = [
+        "--child",
+        "--generator",
         "--listed",
         "--listed-child",
+        "--parameters-file",
+        "--requirements-file",
+        "--simulation-manifest",
+        "--simulation-mismatch-results",
+        "--simulation-results",
+        "--spec",
     ],
     arguments = [
         "report",
         "--pdk=gf180mcuD",
         "--block=//ledare/tests/known_failure_test:mismatched_parent",
-        "--generator=ledare.tests.known_failure_test.mismatched_parent:mismatched_parent",
     ],
     environment = SINGLE_CPU_ENV,
     executable = "ledare/tests/known_failure_test/mismatched_parent_gf180mcuD_electromigration_tool",
-    files = ["--child=mismatched|//ledare/tests/known_failure_test:mismatched|ledare.tests.known_failure_test.mismatched:mismatched|ledare/tests/known_failure_test/mismatched_gf180mcuD_parameters.txtpb"],
     inputs = {
         "--cells": "ledare/tests/known_failure_test/mismatched_parent_gf180mcuD_cells.binpb",
         "--circuit": "ledare/tests/known_failure_test/mismatched_parent_gf180mcuD_circuit.binpb",
-        "--parameters-file": "ledare/tests/known_failure_test/mismatched_parent_gf180mcuD_parameters.txtpb",
-        "--requirements-file": "ledare/tests/known_failure_test/mismatched_parent_gf180mcuD_requirements.txtpb",
-        "--simulation-manifest": "ledare/tests/known_failure_test/mismatched_parent_gf180mcuD_electromigration_simulations/stage_2.binpb",
+        "--readings": "ledare/tests/known_failure_test/mismatched_parent_gf180mcuD_electromigration_readings.binpb",
     },
     mnemonic = "LedareElectromigrationReport",
     outputs = {"--report": "ledare/tests/known_failure_test/mismatched_parent_overcurrents_report.binpb"},
-    spec_hooks = "ledare/tests/known_failure_test/mismatched_parent_hooks_spec.binpb",
     target_under_test = ":mismatched_parent_overcurrents_report",
+)
+
+# The parent's readings, whose action reads its children, by which the
+# electromigration check's readings name the child that each instance
+# places, and gives each check its file.
+pool_actions_test(
+    name = "mismatched_parent_readings_test",
+    containing = [
+        "--child=mismatched|//ledare/tests/known_failure_test:mismatched|ledare.tests.known_failure_test.mismatched:mismatched|",
+        "--readings=electromigration=",
+        "--readings=voltages=",
+        "--simulation-manifest=",
+    ],
+    mnemonic = "LedarePoolReadings",
+    target_under_test = ":mismatched_parent_gf180mcuD_electromigration_readings",
 )
 
 # The parent's matching test knows the placed block by the cells that the

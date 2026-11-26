@@ -1,7 +1,5 @@
-"""What the electromigration check simulates: the limits that cover a
-use's junction temperature, the PDK's filled from Ledare's estimates that
-the pool's planning reads (`limits_of`); the conditions of a block's
-use, every MOSFET corner with every passive corner at each of its
+"""What the electromigration check simulates: the conditions of a block's
+use, at the limits that cover its junction temperature (limits.py), every MOSFET corner with every passive corner at each of its
 supplies and its junction temperature (`conditions_of`); at each, the
 devices' currents at the DC states that the block's spec declares, the
 operating point and then each device held at its terminals' voltages, and
@@ -15,11 +13,9 @@ ledare/signoff/voltages/voltages.py)."""
 
 from __future__ import annotations
 
-import dataclasses
-import re
 import tempfile
-from collections.abc import Callable, Collection, Mapping, Sequence
-from dataclasses import dataclass
+from collections import Counter
+from collections.abc import Callable, Sequence
 from functools import partial
 from pathlib import Path
 from typing import Any, TypeVar
@@ -29,13 +25,6 @@ import numpy.typing as npt
 
 from ledare import requirements as requirements_lib
 from ledare.layout.tech import Tech
-from ledare.pdk import (
-    check_estimates,
-    estimate_part_pb2,
-    pdk_pb2,
-    planned_estimates,
-)
-from ledare.pdk.pdk import Pdk
 from ledare.quantity import quantity
 from ledare.schematic.schematic import Block
 from ledare.signoff.electromigration.at import At
@@ -50,6 +39,15 @@ from ledare.signoff.electromigration.simulation_pb2 import (
     ActivityTerminals,
     DcTerminalsState,
 )
+from ledare.signoff.readings import (
+    VoltageReadings,
+    Voltages,
+    VoltageWaveforms,
+    condition_part,
+    declared_names,
+    held_conditions,
+)
+from ledare.signoff.readings_pb2 import PoolReadings
 from ledare.signoff.symmetry import operating_point
 from ledare.sim.simulator import Op, Result
 from ledare.spec import preparation
@@ -80,174 +78,51 @@ def declared(spec_class: type[Spec[Any, Any]] | None) -> list[str]:
     people: its DC states and its activities, by their methods' names."""
     if spec_class is None:
         return []
-    return [
-        *(f"the DC state {state.name}" for state in dc_states(spec_class)),
-        *(f"the activity {found.name}" for found in activities(spec_class)),
-    ]
-
-
-@dataclass(frozen=True)
-class Limits:
-    """A PDK with its electromigration limits filled from Ledare's estimates
-    (`limits_of`): `pdk`, whose descriptor has them, of which a `Tech` reads
-    them; `filled`, its answers to what sign-off checks with each fill, which
-    says whose each filled figure is; `deratings`, of each estimate of a
-    column above the PDK's hottest that fills one, Ledare's derating of the
-    hottest, whether or not a block's own figure replaced it; and
-    `declined`, of each such estimate that the block declines, the
-    temperatures of its columns above the hottest, which then cover no
-    use (`uncovered`)."""
-
-    pdk: Pdk
-    filled: check_estimates.Filled[pdk_pb2.DescriptorSignoff]
-    deratings: Mapping[str, float]
-    declined: Mapping[str, tuple[float, ...]]
-
-
-def derating(pdk: Pdk, estimate: estimate_part_pb2.EstimatePart) -> float:
-    """The share of the PDK's hottest column that `estimate`'s column above
-    it takes, its one figure (ledare/pdk/planned_estimates.py, `derating`).
-    Raises ElectromigrationError where it gives no such column, or a figure
-    that the hottest doesn't."""
-    try:
-        return planned_estimates.derating(pdk.descriptor, estimate)
-    except planned_estimates.PlannedError as error:
-        raise ElectromigrationError(str(error)) from None
-
-
-def limits_of(
-    pdk: Pdk,
-    planned: Sequence[estimate_part_pb2.EstimatePart],
-    checked: Sequence[estimate_part_pb2.EstimatePart] = (),
-    declined: Collection[str] = (),
-    overrides: Mapping[str, float] = {},
-) -> Limits:
-    """`pdk` with its electromigration limits filled from Ledare's estimates
-    as a block takes them (ledare/pdk/planned_estimates.py, `take`):
-    `planned`, those that the pool's planning reads, a column above the
-    PDK's hottest, by which `conditions_of` finds a use's temperature
-    covered, but each that the block declines (`declined`), as a declining
-    block's use above the PDK's hottest fails as where no source covers it,
-    and each that it gives its own figure for (`overrides`), its derating
-    of the PDK's hottest column, at that figure; and `checked`, those of the
-    check's figures alone, as a licon's, which the check holds whatever the
-    block takes of them, as its test judges that. The checks' actions read
-    the same from their answers file (`limited`); a sweep and tests fill
-    them so. Raises ValueError (`estimates.taken`) for a decline or an
-    override of none of `planned`, ElectromigrationError for a column that
-    no derating gives, and FillError for an estimate that fills what it may
-    not."""
-    try:
-        taken = planned_estimates.take(
-            pdk.descriptor, planned, checked, declined, overrides
-        )
-    except planned_estimates.PlannedError as error:
-        raise ElectromigrationError(str(error)) from None
-    return limited(pdk, taken)
-
-
-def limited(pdk: Pdk, taken: planned_estimates.Taken) -> Limits:
-    """`pdk` with the electromigration limits of `taken`, as an answers
-    file gives them (ledare/pdk/answers.py) or `limits_of` fills them:
-    its descriptor's own but for them, which every other answer is read
-    from."""
-    descriptor = pdk_pb2.Pdk()
-    descriptor.CopyFrom(pdk.descriptor)
-    descriptor.signoff.electromigration.CopyFrom(taken.filled.answers.electromigration)
-    return Limits(
-        dataclasses.replace(pdk, descriptor=descriptor),
-        taken.filled,
-        taken.deratings,
-        taken.declined,
+    return declared_names(
+        [state.name for state in dc_states(spec_class)],
+        [found.name for found in activities(spec_class)],
     )
 
 
-# A use's temperature that no column of the limits covers, as a Tech's
-# error says it (`Tech.limit_column`).
-_UNCOVERED = re.compile(r"no source covers \S+ at (-?[\d.]+) °C")
-
-
-def uncovered(error: str, limits: Limits | None) -> str:
-    """`error`, a check's, with each column above the PDK's hottest that
-    the block declines named, where the error is that no limits cover the
-    use's temperature (`Tech.limit_column`) and the declined column would
-    have covered it, so that a test that fails on it says what to remove;
-    `error` as it is otherwise."""
-    found = _UNCOVERED.search(error)
-    if limits is None or found is None:
-        return error
-    celsius = float(found.group(1))
-    names = [
-        name
-        for name, temperatures in sorted(limits.declined.items())
-        if any(celsius <= t for t in temperatures)
-    ]
-    if not names:
-        return error
-    return (
-        f"{error}; the target declines {', '.join(names)}, Ledare's estimate of "
-        "the limits above the PDK's hottest, which would cover it"
-    )
-
-
-def estimate_overrides(arguments: Sequence[str]) -> dict[str, float]:
-    """A pool action's `--estimate-override` arguments, "<estimate>|<value>"
-    (`planned_estimate_arguments` in ledare/listing.bzl), by estimate
-    (ledare/pdk/planned_estimates.py, `overrides`)."""
-    return planned_estimates.overrides(arguments)
-
-
-def conditions_of(spec: Spec[Any, Any], tech: Tech, target: str) -> list[Condition]:
-    """The conditions at which the check simulates the DC states and the
-    activities that `spec` declares: every combination of a MOSFET corner
-    (`corners()`) and a corner of the resistors and capacitors
+def use_of(spec: Spec[Any, Any], target: str, pdk: str) -> PoolReadings.Use | None:
+    """The conditions of `spec`'s use, `target`'s on `pdk`, apart from the
+    PDK's limits, as the readings record them: every combination of a
+    MOSFET corner (`corners()`) and a corner of the resistors and capacitors
     (`passive_corners()`), the typical ones first, at each supply that the
     use states, never capped (`use_supplies`), as the voltage check holds
-    them to the PDK's figures, at the junction temperature that it states.
-    None (`[]`) where the spec declares neither. Raises ElectromigrationError
-    for a PDK whose descriptor gives no limits, RequirementError for a use
-    that states no lifetime (`requirements.lifetime`), and TechError for one
-    that no limits cover."""
+    them to the PDK's figures, at the junction temperature that it states;
+    or why the use states no lifetime (`requirements.lifetime`), which
+    `held_conditions` raises after it finds the PDK's limits. None where
+    the spec declares no DC state and no activity."""
     if not declared(type(spec)):
-        return []
-    if not tech.current_limits:
-        raise ElectromigrationError(
-            f"{target} on {tech.name}: {tech.name}'s descriptor gives no "
-            "electromigration limits, which the check holds the layout's wires "
-            "and cuts to: give it its sources' limits (`electromigration` in "
-            "the descriptor, ElectromigrationRules in ledare/pdk/pdk.proto)"
-        )
-    use = requirements_lib.lifetime(spec.requirements, target, tech.name)
+        return None
+    try:
+        use = requirements_lib.lifetime(spec.requirements, target, pdk)
+    except requirements_lib.RequirementError as error:
+        return PoolReadings.Use(lifetime_error=str(error))
     celsius = quantity.value_in(use.temperature, "degC")
-    tech.limit_column(celsius)
     stated = (
         corners()
         * passive_corners()
         * temperatures(celsius)
         * use_supplies(*use.supply_scales)
     )
-    return list(stated.resolve(spec.pdk))
-
-
-def described(conditions: Sequence[Condition]) -> str:
-    """`conditions`, every combination of their corners, passive corners,
-    temperatures and supplies, for people: "tt, ff, ss, fs and sf, passives
-    tt, ll, hh, hl and lh, 125 °C, vdd 2.97, 3.3 and 3.63 V"."""
-
-    def listed(items: Sequence[str]) -> str:
-        unique = list(dict.fromkeys(items))
-        return (
-            f"{', '.join(unique[:-1])} and {unique[-1]}"
-            if len(unique) > 1
-            else "".join(unique)
-        )
-
-    return (
-        f"{listed([c.corner for c in conditions])}, "
-        f"passives {listed([c.passive_corner for c in conditions])}, "
-        f"{listed([f'{c.temperature_c:g} °C' for c in conditions])}, "
-        f"vdd {listed([f'{c.vdd:.4g}' for c in conditions])} V"
+    return PoolReadings.Use(
+        temperature_c=celsius,
+        conditions=[condition_part(found) for found in stated.resolve(spec.pdk)],
     )
+
+
+def conditions_of(spec: Spec[Any, Any], tech: Tech, target: str) -> list[Condition]:
+    """The conditions at which the check simulates the DC states and the
+    activities that `spec` declares (`use_of`), held to `tech`'s limits
+    (readings.py's `held_conditions`), as each check that reads the pool
+    holds its readings' to its own. None (`[]`) where the spec declares
+    neither. Raises ElectromigrationError for a PDK whose descriptor gives
+    no limits, RequirementError for a use that states no lifetime
+    (`requirements.lifetime`), and TechError for one that no limits
+    cover."""
+    return held_conditions(use_of(spec, target, tech.name), tech, target, spec.pdk)
 
 
 def _state(spec: Spec[Any, Any], name: str) -> DcState:
@@ -256,22 +131,6 @@ def _state(spec: Spec[Any, Any], name: str) -> DcState:
 
 def _activity(spec: Spec[Any, Any], name: str) -> DeclaredActivity:
     return next(a for a in activities(type(spec)) if a.name == name)
-
-
-# A DC state's voltages: of each terminal of each device of the block, by
-# the device's name in its flat netlist and the terminal, in volts.
-Voltages = Mapping[str, Mapping[str, float]]
-
-
-@dataclass(frozen=True)
-class VoltageWaveforms:
-    """The voltages of a period of an activity: of each terminal of each
-    device of the block, by the device's name in its flat netlist and the
-    terminal, in volts, at each of `times`, in seconds, which run from the
-    period's start to its end, as `Waveforms` gives their currents."""
-
-    times: npt.NDArray[np.float64]
-    volts: Mapping[str, Mapping[str, npt.NDArray[np.float64]]]
 
 
 class _DcTerminals(Bench):
@@ -486,9 +345,11 @@ def _once(ats: Sequence[tuple[At, T]]) -> dict[At, T]:
     `Condition.describe` says it, whose currents one entry would keep."""
     found = dict(ats)
     if len(found) != len(ats):
-        twice = sorted(
-            {at.describe() for at, _ in ats if sum(a == at for a, _ in ats) > 1}
-        )
+        # Counted once, as accepted supplies that `describe` gives alike,
+        # 1.0 and 1.000001 of the nominal, make every pair of a state and a
+        # condition twice.
+        counted = Counter(at for at, _ in ats)
+        twice = sorted({at.describe() for at, count in counted.items() if count > 1})
         raise ElectromigrationError(
             "the DC states or the activities are simulated twice at one "
             f"condition: {', '.join(twice)}"
@@ -524,16 +385,6 @@ def prepared(spec: Spec[Any, Any], benches: Sequence[object]) -> dict[At, Measur
                 for name in switching
             ]
     return {at: read() for at, read in _once(ats).items()}
-
-
-@dataclass(frozen=True)
-class VoltageReadings:
-    """What the voltage check reads of the pool, by state or activity and
-    condition: each DC state's terminals' voltages (`states`), and each
-    activity's over its period (`periods`)."""
-
-    states: Mapping[At, Voltages]
-    periods: Mapping[At, VoltageWaveforms]
 
 
 def _dc_voltages(bench: _DcTerminals, state: str) -> Voltages:

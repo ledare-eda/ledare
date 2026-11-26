@@ -23,6 +23,10 @@ Its parts are this package's modules, each importing only those before it:
                    the poly checks hold (ledare/signoff): a
                    library of its own (`:poly`), which the check's program
                    doesn't contain
+    limits.py      the PDK's limits filled from Ledare's estimates, and
+                   an uncovered use's error: a library of its own
+                   (`:limits`), apart from the benches, which the reports'
+                   programs read (ledare/signoff/readings.py)
     simulation.py  what the check simulates, and at which conditions,
                    which the voltage check reads too: a library of its
                    own (`:simulation`), on shapes.py, mesh.py, network.py
@@ -32,7 +36,8 @@ Its parts are this package's modules, each importing only those before it:
     check.py       the check of a target, as its report action measures it
     report.py      the test's verdict on a report, and what it says, a
                    library apart, which no action's program contains
-    main.py        its command line, the action and its pool's planner
+    main.py        its command line, the report's action
+    plan.py        its pool's planner, a program of its own
 
 The test's command line is ledare/signoff/reading.py's, which reads the
 report that the action wrote and judges it with report.py.

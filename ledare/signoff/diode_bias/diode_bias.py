@@ -39,8 +39,7 @@ diode_bias_main.py.
 from __future__ import annotations
 
 import math
-from collections.abc import Callable, Mapping, Sequence
-from typing import Any
+from collections.abc import Mapping, Sequence
 
 import numpy as np
 
@@ -53,18 +52,10 @@ from ledare.quantity import quantity
 from ledare.signoff import holding, items, pool_measuring
 from ledare.signoff.diode_bias import diode_bias_report_pb2
 from ledare.signoff.electromigration.at import At
-from ledare.signoff.electromigration.simulation import (
-    VoltageReadings,
-    Voltages,
-    VoltageWaveforms,
-    conditions_of,
-    described,
-)
 from ledare.signoff.holding import VOLTS, tolerance
+from ledare.signoff.readings import Readings, Voltages, VoltageWaveforms, described
 from ledare.signoff.voltages import voltages
 from ledare.sim.tolerances import STATIC_RELTOL, TRANSIENT_RELTOL
-from ledare.spec.conditions import Condition
-from ledare.spec.spec import Spec, activities, dc_states
 
 # The hazard, its field of `Signoff`, and the voltage check's, whose
 # figures hold it.
@@ -207,25 +198,20 @@ def findings(
     return found
 
 
-# What the check reads of the pool at its conditions, as the voltage
-# check reads it.
-Read = Callable[[Spec[Any, Any], Sequence[Condition]], VoltageReadings]
-
-
 def measure_target(
     package: circuit_pb2.Package,
     pdk: Pdk,
     answer: signoff_pb2.DiodeBias,
-    spec: Spec[Any, Any] | None,
+    readings: Readings,
     target: str,
-    read: Read,
     filled: check_estimates.Filled[pdk_pb2.DescriptorSignoff] | None = None,
 ) -> diode_bias_report_pb2.DiodeBiasReport:
     """The report that `target`'s action writes of the circuit `package`,
-    whose spec is `spec` (None for a block without one), on `pdk`, which
+    whose spec and pool it reads in `readings` (signoff/readings.py), on
+    `pdk`, which
     answers the hazard by `answer` (`signoff.load`): each diode's worst at
     the DC states and over the activities' periods that the spec declares,
-    which `read` gives at each condition of the pool (`conditions_of`),
+    which `readings` give at each condition of the pool (`conditions`),
     against the voltage check's figure of its junction, the descriptor's,
     with what it leaves out filled from Ledare's estimates where `filled`
     gives them (check_estimates.py), each estimate that held a diode named
@@ -238,11 +224,10 @@ def measure_target(
     nothing; an answer or figures that don't hold a diode of the block) is
     the report's `error`."""
     report = diode_bias_report_pb2.DiodeBiasReport(cell=package.top, pdk=pdk.name)
-    spec_class = type(spec) if spec is not None else None
-    pool_measuring.declare(report, spec_class)
+    pool_measuring.declare_read(report, readings)
     report.diodes = pool_measuring.count(package, (DIODE,))
     report.unchecked = pool_measuring.unchecked(
-        report, spec, pdk.name, answer, target, report.diodes
+        report, readings.given, pdk.name, answer, target, report.diodes
     )
     if report.unchecked:
         return report
@@ -261,19 +246,18 @@ def measure_target(
             # Nothing at risk, and so nothing to read or simulate, once the
             # answers are ones that the check can hold.
             return report
-        assert spec is not None and spec_class is not None
-        report.states.extend(state.name for state in dc_states(spec_class))
-        report.activities.extend(found.name for found in activities(spec_class))
-        conditions = conditions_of(spec, Tech(pdk), target)
+        report.states.extend(readings.states)
+        report.activities.extend(readings.activities)
+        conditions = readings.conditions(Tech(pdk), target)
         report.conditions = described(conditions)
-        readings = read(spec, conditions)
+        read = readings.voltages()
         report.findings.extend(
             findings(
                 pdk,
-                voltages.placed(spec.dut),
+                voltages.placed(readings.dut),
                 figures.limits,
-                readings.states,
-                readings.periods,
+                read.states,
+                read.periods,
             )
         )
         for fill in filled.of(FIGURES) if filled is not None else []:

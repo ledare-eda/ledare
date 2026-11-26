@@ -64,6 +64,21 @@ _CHECKS = {
     "voltages": ("voltages_tool", "LedareVoltagesReport", "pool"),
 }
 
+# The checks that read the spec and the pool themselves, not the pool's
+# readings (`readings` in ledare.bzl's `_POOL_CHECKS`).
+_SPEC_READERS = ["hot_carriers"]
+
+# What no report that reads its readings is given: the pool, the block's
+# code and its spec, which the readings action reads in its place.
+_READ_ELSEWHERE = [
+    "--simulation-",
+    "--generator=",
+    "--spec=",
+    "--parameters-file=",
+    "--requirements-file=",
+    "--child=",
+]
+
 def pool_estimates_tests(name, of, pdk, arguments, absent, declined_estimates = {}, estimate_overrides = {}):
     """A block of this package that takes estimates, and its pool's tests.
 
@@ -75,12 +90,14 @@ def pool_estimates_tests(name, of, pdk, arguments, absent, declined_estimates = 
     label, so that `of`'s layout on `pdk` is its own. Its answers files of
     the pool's programs and of the electromigration check's report,
     `name_pool_answers` and `name_electromigration_answers`, its pool's
-    planning, `name_pool`, and each check's report, `name_<check>_report`,
-    by `of`'s programs, then test that each answers action has `arguments`,
-    the names and values of what it takes, that the planning and the
-    reports read the block's own file, and that no action has an argument
-    with any of `absent`, its reasons: `name_<answers>_answers_test`,
-    `name_pool_test` and `name_<check>_report_test`.
+    planning, `name_pool`, its readings, `name_readings`, and each check's
+    report, `name_<check>_report`, by `of`'s programs, then test that each
+    answers action has `arguments`, the names and values of what it takes,
+    that the planning, the readings and the reports read the block's own
+    file, that a report that reads its readings is given neither the pool
+    nor the block's code, and that no action has an argument with any of
+    `absent`, its reasons: `name_<answers>_answers_test`, `name_pool_test`,
+    `name_readings_test` and `name_<check>_report_test`.
 
     Args:
       name: The block, and the prefix of its pool's targets and tests.
@@ -140,9 +157,29 @@ def pool_estimates_tests(name, of, pdk, arguments, absent, declined_estimates = 
         mnemonic = "LedarePlan",
         target_under_test = ":" + pool,
     )
+    readings = name + "_readings"
+    rules_for_tests.pool_readings(
+        name = readings,
+        testonly = True,
+        block = ":" + name,
+        layout = layout,
+        pool_answers = ":%s_pool_answers" % name,
+        prefix = name,
+        runner = tools + "electromigration_readings_tool",
+        simulations = ":" + pool,
+        tags = ["manual"],
+    )
+    pool_actions_test(
+        name = readings + "_test",
+        absent = absent,
+        containing = ["%s_pool_answers.binpb" % name],
+        mnemonic = "LedarePoolReadings",
+        target_under_test = ":" + readings,
+    )
     for check, (tool, mnemonic, answers) in _CHECKS.items():
         report = "%s_%s_report" % (name, check)
         chosen = rules_for_tests.pool_check_answers(name, pdk, check)
+        reads = check not in _SPEC_READERS
         rules_for_tests.pool_report(
             name = report,
             testonly = True,
@@ -151,14 +188,17 @@ def pool_estimates_tests(name, of, pdk, arguments, absent, declined_estimates = 
             check = check,
             layout = layout,
             pool_answers = chosen.pool_answers,
+            readings = ":" + readings if reads else None,
             runner = tools + tool,
-            simulations = ":" + pool,
+            simulations = None if reads else ":" + pool,
             tags = ["manual"],
         )
         pool_actions_test(
             name = report + "_test",
-            absent = absent,
-            containing = ["%s_%s_answers.binpb" % (name, answers)],
+            absent = absent + (_READ_ELSEWHERE if reads else []),
+            containing = ["%s_%s_answers.binpb" % (name, answers)] + (
+                ["%s_%s_readings.binpb" % (name, check)] if reads else []
+            ),
             mnemonic = mnemonic,
             target_under_test = ":" + report,
         )

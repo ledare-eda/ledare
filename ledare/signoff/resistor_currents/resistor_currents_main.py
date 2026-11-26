@@ -2,18 +2,15 @@
 `:<block>_<pdk>_resistor_currents_report` action (ledare/ledare.bzl):
 
     resistor_currents report --circuit=<path> --pdk=sky130A --block=<label>
-        --generator=module:function [--spec=module:Class
-        --parameters-file=<path> --requirements-file=<path>]
-        [--simulation-manifest=<path> --simulation-results=<path> ...]
-        --report=<path>
+        --readings=<path> --pool-answers=<path> --report=<path>
 
 `report` reads the circuit that the block's layout action drew, the PDK's
 answer to the hazard, `resistor_currents`, from its sign-off file
-(`signoff.load`), and the currents of its DC states and activities from the
+(`signoff.load`), and the currents of its DC states and activities in the
 electromigration check's pool,
-`:<block>_<pdk>_electromigration_simulations`, which it plans none of, so
-that the check simulates nothing of its own (given no pool, as tests and
-scratch code run it, it simulates them itself), and writes its
+`:<block>_<pdk>_electromigration_simulations`, which it plans none of, as
+its readings give them (`--readings`, signoff/pool_readings.py), so that
+the check simulates nothing of its own, and writes its
 ResistorCurrentsReport, binary, whether or not the block passes, without
 what the target lists, as every program of a check that only reads the
 pool does (signoff/pool.py's `main`): the report of `measure`, the check's
@@ -33,7 +30,6 @@ from collections.abc import Callable, Sequence
 
 from ledare.pdk import signoff as signoff_lib
 from ledare.signoff import pool
-from ledare.signoff.electromigration.simulation import prepared, simulated
 from ledare.signoff.resistor_currents import resistor_currents_report_pb2
 from ledare.signoff.resistor_currents.resistor_currents import measure_target
 
@@ -53,15 +49,8 @@ def measuring(
         given: pool.Given,
     ) -> resistor_currents_report_pb2.ResistorCurrentsReport:
         answer = getattr(signoff_lib.load(given.pdk), hazard)
-        read = pool.reader(given.simulations, prepared, simulated)
         return measure_target(
-            given.package,
-            given.pdk,
-            hazard,
-            answer,
-            given.spec,
-            given.target,
-            read,
+            given.package, given.pdk, hazard, answer, given.read(), given.target
         )
 
     return measure

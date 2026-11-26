@@ -36,6 +36,7 @@ from ledare.signoff.electromigration.testing import (
     inverter,
     through_inverter,
 )
+from ledare.signoff.pool_readings import children_of
 
 
 def _wire(**fields: object) -> verification_pb2.WireCurrent:
@@ -594,7 +595,7 @@ class ChildrenTest(unittest.TestCase):
                 )
                 # The action names the child whose cell holds a wire, and the
                 # test marks it where the child's target lists it.
-                mark_children(report, chain(units.um(2), GF180), [child])
+                mark_children(report, children_of(chain(units.um(2), GF180), [child]))
                 self.assertEqual(
                     [wire.child for wire in m1.over], [target, "", target, ""]
                 )

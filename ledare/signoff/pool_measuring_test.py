@@ -28,7 +28,7 @@ class UncheckedTest(unittest.TestCase):
         )
         report = voltages_report_pb2.VoltagesReport()
         self.assertEqual(
-            pool_measuring.unchecked(report, None, "sky130A", figures, "//t:a", 1),
+            pool_measuring.unchecked(report, False, "sky130A", figures, "//t:a", 1),
             "//t:a has no spec",
         )
         idle = inverter_spec(cls=IdleSpec)
@@ -38,7 +38,7 @@ class UncheckedTest(unittest.TestCase):
             ([], "a fixture whose input nothing drives"),
         )
         self.assertEqual(
-            pool_measuring.unchecked(report, idle, "sky130A", figures, "//t:a", 1),
+            pool_measuring.unchecked(report, True, "sky130A", figures, "//t:a", 1),
             "its spec declares no DC state and no activity: "
             f"{report.no_operating_point}; {report.no_activity}",
         )
@@ -47,13 +47,13 @@ class UncheckedTest(unittest.TestCase):
         pool_measuring.declare(report, type(spec))
         self.assertEqual(list(report.declared), ["the DC state midway"])
         self.assertEqual(
-            pool_measuring.unchecked(report, spec, "sky130A", figures, "//t:a", 1), ""
+            pool_measuring.unchecked(report, True, "sky130A", figures, "//t:a", 1), ""
         )
         unanswered = signoff_pb2.HighVoltageWells(
             unchecked=pdk_pb2.Unchecked(reason="it marks wells by their devices")
         )
         self.assertEqual(
-            pool_measuring.unchecked(report, spec, "gf180mcuD", unanswered, "//t:a", 1),
+            pool_measuring.unchecked(report, True, "gf180mcuD", unanswered, "//t:a", 1),
             "gf180mcuD answers it unchecked: it marks wells by their devices",
         )
         # Which the report records, by which the test waives the opt-out.
@@ -68,18 +68,20 @@ class UncheckedTest(unittest.TestCase):
         )
         report = voltages_report_pb2.VoltagesReport()
         self.assertEqual(
-            pool_measuring.unchecked(report, None, "sky130A", figures, "//t:a", 0), ""
+            pool_measuring.unchecked(report, False, "sky130A", figures, "//t:a", 0), ""
         )
         idle = inverter_spec(cls=IdleSpec)
         pool_measuring.declare(report, type(idle))
         self.assertEqual(
-            pool_measuring.unchecked(report, idle, "sky130A", figures, "//t:a", 0), ""
+            pool_measuring.unchecked(report, True, "sky130A", figures, "//t:a", 0), ""
         )
         unanswered = signoff_pb2.HighVoltageWells(
             unchecked=pdk_pb2.Unchecked(reason="it marks wells by their devices")
         )
         self.assertEqual(
-            pool_measuring.unchecked(report, None, "gf180mcuD", unanswered, "//t:a", 0),
+            pool_measuring.unchecked(
+                report, False, "gf180mcuD", unanswered, "//t:a", 0
+            ),
             "gf180mcuD answers it unchecked: it marks wells by their devices",
         )
 

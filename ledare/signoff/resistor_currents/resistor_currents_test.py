@@ -15,17 +15,17 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-from google.protobuf import text_format
 
 from ledare.circuit import circuit_pb2
 from ledare.pdk import answers_files, pdk_pb2, signoff_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
 from ledare.quantity.quantity import Quantity, value_in
-from ledare.signoff import items
+from ledare.signoff import items, pool_readings
 from ledare.signoff.electromigration.at import At
 from ledare.signoff.electromigration.entering import Measured, Waveforms
 from ledare.signoff.electromigration.testing import inverter_spec
+from ledare.signoff.readings import Readings
 from ledare.signoff.resistor_currents import (
     preferred_resistor_currents_main,
     resistor_currents,
@@ -33,12 +33,29 @@ from ledare.signoff.resistor_currents import (
     resistor_currents_report_pb2,
 )
 from ledare.signoff.symmetry import operating_point
-from ledare.signoff.testing import LoadedSpec, loaded_spec
+from ledare.signoff.testing import loaded_spec
 from ledare.spec.conditions import Condition
 from ledare.spec.spec import Spec
 
 GF180 = pdk_lib.load("gf180mcuD")
 SKY130 = pdk_lib.load("sky130A")
+
+
+def _read(
+    spec: Spec[Any, Any] | None,
+    target: str,
+    read: Callable[[Spec[Any, Any], Sequence[Condition]], Mapping[At, Measured]],
+) -> Readings:
+    """The check's readings of `spec`, `target`'s, the pool's part what
+    `read` gives, as a test builds them in process
+    (signoff/pool_readings.py's `of_spec`)."""
+    return pool_readings.of_spec(
+        spec,
+        target,
+        spec.pdk.name if spec is not None else "",
+        "resistor_currents",
+        currents=read,
+    )
 
 
 def _answer(pdk: pdk_lib.Pdk) -> signoff_pb2.ResistorCurrents:
@@ -255,9 +272,8 @@ class MeasureTargetTest(unittest.TestCase):
             GF180,
             "resistor_currents",
             unanswered,
-            spec,
+            _read(spec, "//t", nothing),
             "//t",
-            nothing,
         )
         self.assertEqual(report.unchecked, "gf180mcuD answers it unchecked: r")
 
@@ -273,9 +289,8 @@ class MeasureTargetTest(unittest.TestCase):
             GF180,
             "resistor_currents",
             _answer(GF180),
-            spec,
+            _read(spec, "//t", nothing),
             "//t",
-            nothing,
         )
         self.assertEqual((report.unchecked, report.error), ("", ""))
         self.assertEqual((report.resistor_count, list(report.resistors)), (0, []))
@@ -286,9 +301,8 @@ class MeasureTargetTest(unittest.TestCase):
             GF180,
             "resistor_currents",
             _answer(GF180),
-            None,
+            _read(None, "//t", nothing),
             "//t",
-            nothing,
         )
         self.assertEqual((bare.resistor_count, bare.unchecked), (0, ""))
 
@@ -301,9 +315,8 @@ class MeasureTargetTest(unittest.TestCase):
             GF180,
             "resistor_currents",
             _answer(GF180),
-            spec,
+            _read(spec, "//t", _made_up),
             "//t",
-            _made_up,
         )
         self.assertEqual(report.error, "")
         self.assertEqual(
@@ -339,9 +352,8 @@ class MeasureTargetTest(unittest.TestCase):
             GF180,
             "preferred_resistor_currents",
             guideline,
-            spec,
+            _read(spec, "//t", _made_up),
             "//t",
-            _made_up,
         )
         self.assertEqual(report.error, "")
         self.assertTrue(report.guideline)
@@ -357,9 +369,8 @@ class MeasureTargetTest(unittest.TestCase):
             GF180,
             "preferred_resistor_currents",
             decked,
-            spec,
+            _read(spec, "//t", _made_up),
             "//t",
-            _made_up,
         )
         self.assertIn(
             "signoff.preferred_resistor_currents) is answered by a deck", report.error
@@ -373,9 +384,8 @@ class MeasureTargetTest(unittest.TestCase):
             GF180,
             "resistor_currents",
             _answer(GF180),
-            spec,
+            _read(spec, "//t", _made_up),
             "//t",
-            _made_up,
         )
         self.assertIn("lifetime", report.error)
         self.assertEqual(list(report.resistors), [])
@@ -391,10 +401,16 @@ def _run(
         root = Path(directory)
         circuit = root / "circuit.binpb"
         circuit.write_bytes(spec.dut.package.SerializeToString())
-        parameters = root / "parameters.txtpb"
-        parameters.write_text(text_format.MessageToString(spec.parameters))
-        requirements = root / "requirements.txtpb"
-        requirements.write_text(text_format.MessageToString(spec.requirements))
+        # Its readings, simulated in process, as a sweep reads them,
+        # written where its action would read them.
+        readings = root / "readings.binpb"
+        readings.write_bytes(
+            pool_readings.in_process(
+                spec, "//t", "gf180mcuD", "resistor_currents", None
+            )
+            .complete()
+            .SerializeToString(deterministic=True)
+        )
         out = root / "report.binpb"
         code = main(
             [
@@ -402,10 +418,7 @@ def _run(
                 f"--circuit={circuit}",
                 "--pdk=gf180mcuD",
                 "--block=//t",
-                "--generator=ledare.signoff.testing:loaded",
-                f"--spec=ledare.signoff.testing:{LoadedSpec.__name__}",
-                f"--parameters-file={parameters}",
-                f"--requirements-file={requirements}",
+                f"--readings={readings}",
                 f"--pool-answers={answers_files.path('gf180mcuD', 'pool')}",
                 f"--report={out}",
             ]

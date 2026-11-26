@@ -22,7 +22,7 @@ from ledare import exceptions_pb2, units
 from ledare.layout.tech import Tech, TechError
 from ledare.pdk import answers, answers_files
 from ledare.pdk import pdk as pdk_lib
-from ledare.signoff import reading, verification_pb2
+from ledare.signoff import pool_readings, reading, verification_pb2
 from ledare.signoff.electromigration import plan as planner
 from ledare.signoff.electromigration.main import limits, main
 from ledare.signoff.electromigration.testing import drawn_inverter, lifetime
@@ -74,13 +74,30 @@ class CommandTest(unittest.TestCase):
 
     def _report(self) -> verification_pb2.ElectromigrationReport:
         """The report that the action writes, of the inverter whose spec
-        declares no DC state and no activity."""
+        declares no DC state and no activity, from the readings that the
+        pool's readings action writes of its empty pool."""
+        manifest = self.directory / "manifest.binpb"
+        manifest.write_bytes(preparation_pb2.Preparation().SerializeToString())
+        read = self.directory / "electromigration_readings.binpb"
+        status = pool_readings.main(
+            [
+                *self.files.arguments("IdleSpec")[1:],
+                f"--pool-answers={answers_files.path('gf180mcuD', 'pool')}",
+                f"--simulation-manifest={manifest}",
+                f"--readings=electromigration={read}",
+            ]
+        )
+        self.assertEqual(status, 0)
         report = self.directory / "electromigration_report.binpb"
         status = main(
             [
                 "report",
                 f"--cells={self.files.cells}",
-                *self.files.arguments("IdleSpec", "electromigration"),
+                f"--circuit={self.files.circuit}",
+                "--pdk=gf180mcuD",
+                "--block=//t:inverter",
+                f"--answers={answers_files.path('gf180mcuD', 'electromigration')}",
+                f"--readings={read}",
                 f"--report={report}",
             ]
         )

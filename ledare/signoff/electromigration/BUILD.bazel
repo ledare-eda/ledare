@@ -80,11 +80,29 @@ py_library(
         "//ledare/pdk:planned_estimates",
         "//ledare/quantity",
         "//ledare/schematic",
+        "//ledare/signoff:readings",
+        "//ledare/signoff:readings_py_pb2",
         "//ledare/signoff/symmetry:operating_point",
         "//ledare/sim:simulator",
         "//ledare/spec",
         "//ledare/spec:preparation",
         "@pypi//numpy",
+    ],
+)
+
+# The PDK's electromigration limits as a check holds them (limits.py),
+# apart from the benches (simulation.py), so that a report's program, which
+# reads its readings, carries none of them.
+py_library(
+    name = "limits",
+    srcs = ["limits.py"],
+    deps = [
+        ":network",
+        "//ledare/pdk",
+        "//ledare/pdk:check_estimates",
+        "//ledare/pdk:estimate_part_py_pb2",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/pdk:planned_estimates",
     ],
 )
 
@@ -111,8 +129,8 @@ py_library(
     deps = [
         ":at",
         ":electromigration_report_py_pb2",
+        ":limits",
         ":network",
-        ":simulation",
         "//ledare:child",
         "//ledare:requirements",
         "//ledare/circuit",
@@ -123,6 +141,7 @@ py_library(
         "//ledare/pdk:check_estimates",
         "//ledare/quantity",
         "//ledare/schematic",
+        "//ledare/signoff:readings",
         "//ledare/spec",
         "@pypi//numpy",
         "@pypi//scipy",
@@ -139,7 +158,6 @@ py_library(
     deps = [
         ":at",
         ":electromigration",
-        ":simulation",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout:cells",
         "@pypi//numpy",
@@ -171,22 +189,15 @@ py_library(
     name = "main",
     srcs = ["main.py"],
     deps = [
-        ":at",
         ":electromigration",
-        ":electromigration_report_py_pb2",
+        ":limits",
         "//ledare:arguments",
-        "//ledare:block_spec",
-        "//ledare:child",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",
         "//ledare/pdk",
         "//ledare/pdk:descriptor_answers",
-        "//ledare/spec",
-        "//ledare/spec:preparation",
-        "//ledare/spec:preparation_py_pb2",
-        "//tools/python:protobuf",
-        "@rules_python//python/runfiles",
+        "//ledare/signoff:readings",
     ],
 )
 
@@ -206,6 +217,7 @@ py_library(
     name = "plan",
     srcs = ["plan.py"],
     deps = [
+        ":limits",
         ":simulation",
         "//ledare:arguments",
         "//ledare:block_spec",
@@ -270,6 +282,7 @@ py_library(
         "//ledare/schematic",
         "//ledare/schematic:parts",
         "//ledare/signoff:diagrams",
+        "//ledare/signoff:pool_readings",
         "//ledare/sim:simulator",
         "//ledare/spec",
         "@pypi//numpy",
@@ -442,6 +455,7 @@ py_test(
     deps = [
         ":at",
         ":electromigration",
+        ":limits",
         ":report",
         ":testing",
         "//ledare/layout:cells",
@@ -450,6 +464,7 @@ py_test(
         "//ledare/pdk:gf180mcuD",
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/quantity",
+        "//ledare/signoff:readings",
         "//ledare/signoff/symmetry:operating_point",
         "//ledare/spec",
         "@pypi//numpy",
@@ -471,6 +486,7 @@ py_test(
         "//ledare:exceptions_py_pb2",
         "//ledare:listing",
         "//ledare:units",
+        "//ledare/signoff:pool_readings",
         "//ledare/signoff:verification_py_pb2",
         "//tools/python:protobuf",
     ],
@@ -485,6 +501,7 @@ py_test(
     deps = [
         ":at",
         ":electromigration",
+        ":limits",
         ":report",
         ":testing",
         ":testing_py_pb2",
@@ -497,6 +514,9 @@ py_test(
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:sky130A_descriptor",
         "//ledare/schematic",
+        "//ledare/signoff:pool_readings",
+        "//ledare/signoff:readings",
+        "//ledare/signoff:readings_py_pb2",
         "//ledare/signoff:verification_py_pb2",
         "//ledare/spec",
     ],
@@ -525,6 +545,7 @@ py_test(
         "//ledare/pdk:sky130A",
         "//ledare/pdk:sky130A_estimated_electromigration_at_125c",
         "//ledare/pdk:sky130A_estimated_licon_electromigration",
+        "//ledare/signoff:pool_readings",
         "//ledare/signoff:reading",
         "//ledare/signoff:verification_py_pb2",
         "//ledare/spec:preparation_py_pb2",

@@ -87,6 +87,7 @@ from ledare.schematic.schematic import Generator
 from ledare.signoff import (
     answers_reading,
     pool_measuring,
+    pool_readings,
     reading,
     report_pb2,
     verification_pb2,
@@ -96,11 +97,10 @@ from ledare.signoff.drc import drc_check
 from ledare.signoff.electromigration import check as electromigration
 from ledare.signoff.electromigration.at import At
 from ledare.signoff.electromigration.entering import Measured
+from ledare.signoff.electromigration.limits import Limits, limits_of
 from ledare.signoff.electromigration.simulation import (
-    Limits,
     catalog,
     conditions_of,
-    limits_of,
     prepared,
     simulated,
 )
@@ -864,8 +864,11 @@ def electromigration_report(
     exception too, is its `error`, not the variant's: its other checks
     stand."""
     try:
+        readings = pool_readings.of_spec(
+            instance, target, filled.pdk.name, "electromigration", currents=simulate
+        )
         report, _ = electromigration.measure_layout(
-            cell, package, Tech(filled.pdk), instance, target, simulate, limits=filled
+            cell, package, Tech(filled.pdk), readings, target, limits=filled
         )
     except Exception:  # noqa: BLE001 - reported, and the variant checked.
         return verification_pb2.ElectromigrationReport(
@@ -934,20 +937,35 @@ def pool_reports(
         return
     for pooled in checks:
         found = getattr(report, pooled.check)
-        given = Given(
-            target=block.label,
-            pdk=pdk,
-            package=package,
-            cell=cell if pooled.cells else None,
-            spec=instance,
-            simulations=variant_pool.simulations,
-            # A sweep fills the answers in process, through the same fill
-            # as the answers actions (decisions/pdks_and_tools.md, "A
-            # check's figure that the PDK leaves out is filled from
-            # Ledare's estimate ...").
-            answers=None,
-        )
+        # Its readings, built in process from the variant's pool by the
+        # functions that the readings action writes them by
+        # (signoff/pool_readings.py), but of the hot carrier check, which
+        # reads the spec and the pool itself; what fails to build them is
+        # the check's error too.
+        reads = pooled.check in pool_readings.READERS
         try:
+            given = Given(
+                target=block.label,
+                pdk=pdk,
+                package=package,
+                cell=cell if pooled.cells else None,
+                readings=pool_readings.in_process(
+                    instance,
+                    block.label,
+                    pdk.name,
+                    pooled.check,
+                    variant_pool.simulations,
+                )
+                if reads
+                else None,
+                spec=None if reads else instance,
+                simulations=None if reads else variant_pool.simulations,
+                # A sweep fills the answers in process, through the same
+                # fill as the answers actions (decisions/pdks_and_tools.md,
+                # "A check's figure that the PDK leaves out is filled from
+                # Ledare's estimate ...").
+                answers=None,
+            )
             found.CopyFrom(pooled.measure(given))
         except Exception:  # noqa: BLE001 - reported per check.
             _failed(found, package, pdk, traceback.format_exc())

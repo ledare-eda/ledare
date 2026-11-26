@@ -2,18 +2,16 @@
 `:<block>_<pdk>_diode_bias_report` action (ledare/ledare.bzl):
 
     diode_bias report --circuit=<path> --pdk=sky130A --block=<label>
-        --generator=module:function [--spec=module:Class
-        --parameters-file=<path> --requirements-file=<path>]
-        [--simulation-manifest=<path> --simulation-results=<path> ...]
-        --pool-answers=<path> --answers=<path> --report=<path>
+        --readings=<path> --pool-answers=<path> --answers=<path>
+        --report=<path>
 
 `report` reads the circuit that the block's layout action drew, the PDK's
 answer to the hazard, from its sign-off file (`signoff.load`), and the
-terminals' voltages of its DC states and over its activities' periods from
+terminals' voltages of its DC states and over its activities' periods in
 the electromigration check's pool,
-`:<block>_<pdk>_electromigration_simulations`, which it plans none of, so
-that the check simulates nothing of its own (given no pool, as tests and
-scratch code run it, it simulates them itself), and writes its
+`:<block>_<pdk>_electromigration_simulations`, which it plans none of, as
+its readings give them (`--readings`, signoff/pool_readings.py), so that
+the check simulates nothing of its own, and writes its
 DiodeBiasReport, binary, whether or not the block passes, without what
 the target lists, as every program of a check that only reads the pool
 does (signoff/pool.py's `main`): the report of `measure`, the check's
@@ -34,7 +32,6 @@ from ledare.pdk.diode_bias_estimates_listing import ESTIMATES
 from ledare.signoff import pool
 from ledare.signoff.diode_bias import diode_bias_report_pb2
 from ledare.signoff.diode_bias.diode_bias import measure_target
-from ledare.signoff.electromigration.simulation import simulated_voltages, voltages
 
 
 def measure(given: pool.Given) -> diode_bias_report_pb2.DiodeBiasReport:
@@ -43,10 +40,9 @@ def measure(given: pool.Given) -> diode_bias_report_pb2.DiodeBiasReport:
     filled as the voltage check fills them
     (signoff/voltages/voltages_main.py)."""
     answer = signoff_lib.load(given.pdk).diode_bias
-    read = pool.reader(given.simulations, voltages, simulated_voltages)
     filled = pool.filled_descriptor(given, ESTIMATES)
     return measure_target(
-        given.package, given.pdk, answer, given.spec, given.target, read, filled
+        given.package, given.pdk, answer, given.read(), given.target, filled
     )
 
 

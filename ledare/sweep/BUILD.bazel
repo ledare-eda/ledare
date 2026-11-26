@@ -47,6 +47,9 @@ py_library(
     name = "sweep",
     srcs = ["sweep.py"],
     deps = [
+        "//ledare/signoff/electromigration:limits",
+        "//ledare/signoff:readings",
+        "//ledare/signoff:pool_readings",
         "//ledare:block_spec",
         "//ledare/layout:references",
         "//ledare/signoff/electromigration:at",
@@ -134,6 +137,8 @@ py_test(
         "//ledare/spec/measurements:operating_point_description",
     ],
     deps = [
+        "//ledare/signoff/electromigration:limits",
+        "//ledare/signoff:pool_readings",
         ":sweep",
         ":sweep_py_pb2",
         "//ledare:listing",
@@ -253,7 +258,8 @@ rules_for_tests.sweep_arguments(
 # program, given the answers file of the set that the listing names, writes
 # the report that the sweep's in-process fill gives, of a block whose
 # report rests on an estimate of that set (pool_checks_test.py). Small: one
-# DC state of the protected inverter simulated in process, twice.
+# DC state of the protected inverter simulated in process, once for each of
+# the two checks' readings.
 py_test(
     name = "pool_checks_test",
     size = "small",
@@ -271,6 +277,7 @@ py_test(
         "//ledare/pdk:gf180mcuD_signoff",
         "//ledare/signoff:fixtures",
         "//ledare/signoff:pool",
+        "//ledare/signoff:pool_readings",
         "//ledare/signoff/diode_bias:diode_bias_report_py_pb2",
         "//ledare/signoff/electromigration:testing",
         "//ledare/signoff/electromigration:testing_py_pb2",

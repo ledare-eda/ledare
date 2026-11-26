@@ -34,11 +34,8 @@ from ledare.circuit import circuit_pb2
 from ledare.layout.tech import Tech
 from ledare.pdk import descriptor_answers
 from ledare.pdk import pdk as pdk_lib
-from ledare.signoff.electromigration.simulation import (
-    catalog,
-    conditions_of,
-    limited,
-)
+from ledare.signoff.electromigration.limits import limited
+from ledare.signoff.electromigration.simulation import catalog, conditions_of
 from ledare.spec import preparation, preparation_pb2
 from ledare.spec.conditions import Condition
 

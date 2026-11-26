@@ -99,9 +99,10 @@ from ledare.signoff import (
     verification_pb2,
 )
 from ledare.signoff.drc import drc_check, klayout_report
+from ledare.signoff.electromigration.limits import limits_of
 from ledare.signoff.electromigration.measure import measure
 from ledare.signoff.electromigration.poly import measure_poly_entering
-from ledare.signoff.electromigration.simulation import VoltageReadings, limits_of
+from ledare.signoff.electromigration.simulation import VoltageReadings
 from ledare.signoff.high_voltage_wells import high_voltage_wells
 from ledare.signoff.matching import matching
 from ledare.signoff.poly_currents import poly_currents

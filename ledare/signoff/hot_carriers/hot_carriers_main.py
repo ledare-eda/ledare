@@ -42,7 +42,7 @@ from ledare.pdk import check_estimates, estimates_pb2, signoff_answers
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
 from ledare.pdk.hot_carriers_estimates_listing import ESTIMATES
-from ledare.signoff import channels, pool
+from ledare.signoff import channels, pool, pool_simulations
 from ledare.signoff.channels import Channels
 from ledare.signoff.electromigration.at import At
 from ledare.signoff.electromigration.entering import Waveforms
@@ -126,7 +126,7 @@ def measuring(
                 signoff_lib.load(given.pdk), estimated(given.pdk)
             )
         )
-        states = pool.reader(given.simulations, _states, _simulated_states)
+        states = pool_simulations.reader(given.simulations, _states, _simulated_states)
         of_channels = channel_reader(own)
 
         def read(spec: Spec[Any, Any], conditions: Sequence[Condition]) -> Readings:
@@ -170,6 +170,9 @@ def main(argv: Sequence[str]) -> int:
         "Checks a block's MOSFETs at their least lengths for hot carriers.",
         measuring(own),
         reads_answers=True,
+        # It reads the spec and the pool itself, until the readings give it
+        # its channels too (proposals/layout_in_rust.md, step 16c).
+        reads_spec=True,
     )
 
 

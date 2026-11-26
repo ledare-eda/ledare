@@ -11,12 +11,11 @@ from __future__ import annotations
 
 import tempfile
 import unittest
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
 import numpy as np
-from google.protobuf import text_format
 
 from ledare import units
 from ledare.circuit import circuit_pb2
@@ -27,7 +26,7 @@ from ledare.layout.tech import Tech
 from ledare.pdk import answers_files, pdk_pb2, signoff_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
-from ledare.signoff import fixtures
+from ledare.signoff import fixtures, pool_readings
 from ledare.signoff.electromigration.at import At
 from ledare.signoff.electromigration.simulation import (
     VoltageReadings,
@@ -46,6 +45,7 @@ from ledare.signoff.high_voltage_wells import (
     high_voltage_wells_main,
     high_voltage_wells_report_pb2,
 )
+from ledare.signoff.readings import Readings
 from ledare.signoff.symmetry import operating_point
 from ledare.spec.conditions import Condition
 from ledare.spec.spec import Spec
@@ -53,6 +53,23 @@ from ledare.spec.spec import Spec
 GF180 = pdk_lib.load("gf180mcuD")
 SKY130 = pdk_lib.load("sky130A")
 RULE = signoff_lib.load(SKY130).high_voltage_wells.limits
+
+
+def _read(
+    spec: Spec[Any, Any] | None,
+    target: str,
+    read: Callable[[Spec[Any, Any], Sequence[Condition]], VoltageReadings],
+) -> Readings:
+    """The check's readings of `spec`, `target`'s, the pool's part what
+    `read` gives, as a test builds them in process
+    (signoff/pool_readings.py's `of_spec`)."""
+    return pool_readings.of_spec(
+        spec,
+        target,
+        spec.pdk.name if spec is not None else "",
+        "high_voltage_wells",
+        voltages=read,
+    )
 
 
 def _inverter() -> tuple[Cell, circuit_pb2.Package]:
@@ -348,9 +365,8 @@ class MeasureTargetTest(unittest.TestCase):
                 circuit_pb2.Package(top="t"),
                 SKY130,
                 answer,
-                spec,
+                _read(spec, "//t", nothing),
                 "//t",
-                nothing,
             )
             self.assertEqual(
                 (report.well_count, report.unchecked, report.error), (0, "", "")
@@ -369,9 +385,8 @@ class MeasureTargetTest(unittest.TestCase):
             circuit_pb2.Package(top="t"),
             SKY130,
             answer,
-            _sky130_spec(),
+            _read(_sky130_spec(), "//t", _made_up(1.8)),
             "//t",
-            _made_up(1.8),
         )
         self.assertEqual(report.well_count, 1)
         self.assertIn("t's nwell at (0, 0) um has no tap", report.error)
@@ -386,9 +401,8 @@ class MeasureTargetTest(unittest.TestCase):
             package,
             GF180,
             signoff_lib.load(GF180).high_voltage_wells,
-            inverter_spec(),
+            _read(inverter_spec(), "//t", _made_up(1.8)),
             "//t",
-            _made_up(1.8),
         )
         self.assertIn(
             "gf180mcuD answers it unchecked: GF180MCU marks", report.unchecked
@@ -401,7 +415,12 @@ class MeasureTargetTest(unittest.TestCase):
         cell, package = _inverter()
         answer = signoff_lib.load(SKY130).high_voltage_wells
         report = high_voltage_wells.measure_target(
-            cell, package, SKY130, answer, _sky130_spec(), "//t", _made_up(1.8)
+            cell,
+            package,
+            SKY130,
+            answer,
+            _read(_sky130_spec(), "//t", _made_up(1.8)),
+            "//t",
         )
         self.assertEqual(report.error, "")
         self.assertIn("vdd 1.8 V", report.conditions)
@@ -409,7 +428,12 @@ class MeasureTargetTest(unittest.TestCase):
         (vdd,) = report.wells
         self.assertEqual((vdd.item, vdd.high, vdd.falls_short), ("vdd", False, False))
         report = high_voltage_wells.measure_target(
-            cell, package, SKY130, answer, _sky130_spec(), "//t", _made_up(1.95)
+            cell,
+            package,
+            SKY130,
+            answer,
+            _read(_sky130_spec(), "//t", _made_up(1.95)),
+            "//t",
         )
         (vdd,) = report.wells
         self.assertTrue(vdd.falls_short)
@@ -439,9 +463,8 @@ class MeasureTargetTest(unittest.TestCase):
             package,
             SKY130,
             signoff_lib.load(SKY130).high_voltage_wells,
-            _sky130_spec(),
+            _read(_sky130_spec(), "//t", read),
             "//t",
-            read,
         )
         self.assertEqual(asked, [75])
         (vdd,) = report.wells
@@ -462,9 +485,8 @@ class MeasureTargetTest(unittest.TestCase):
             package,
             SKY130,
             signoff_lib.load(SKY130).high_voltage_wells,
-            spec,
+            _read(spec, "//t", _cycling),
             "//t",
-            _cycling,
         )
         self.assertEqual(report.error, "")
         self.assertEqual(
@@ -492,9 +514,8 @@ class MeasureTargetTest(unittest.TestCase):
             package,
             SKY130,
             signoff_lib.load(SKY130).high_voltage_wells,
-            spec,
+            _read(spec, "//t", read),
             "//t",
-            read,
         )
         self.assertEqual(report.error, "")
         (vdd,) = report.wells
@@ -510,9 +531,8 @@ class MeasureTargetTest(unittest.TestCase):
             package,
             SKY130,
             signoff_lib.load(SKY130).high_voltage_wells,
-            spec,
+            _read(spec, "//t", _made_up(1.8)),
             "//t",
-            _made_up(1.8),
         )
         self.assertIn("states no supply at 1 of its nominal", report.error)
 
@@ -522,7 +542,12 @@ class MeasureTargetTest(unittest.TestCase):
         answer.CopyFrom(signoff_lib.load(SKY130).high_voltage_wells)
         answer.limits.ClearField("supply_scale")
         report = high_voltage_wells.measure_target(
-            cell, package, SKY130, answer, _sky130_spec(), "//t", _made_up(1.8)
+            cell,
+            package,
+            SKY130,
+            answer,
+            _read(_sky130_spec(), "//t", _made_up(1.8)),
+            "//t",
         )
         self.assertIn("states no supply at which to read", report.error)
 
@@ -532,7 +557,12 @@ class MeasureTargetTest(unittest.TestCase):
             deck=pdk_pb2.DeckRules(deck=pdk_pb2.DeckRules.MAGIC_DRC)
         )
         report = high_voltage_wells.measure_target(
-            cell, package, SKY130, answer, _sky130_spec(), "//t", _made_up(1.8)
+            cell,
+            package,
+            SKY130,
+            answer,
+            _read(_sky130_spec(), "//t", _made_up(1.8)),
+            "//t",
         )
         self.assertIn("signoff.high_voltage_wells) is answered by a deck", report.error)
 
@@ -550,10 +580,16 @@ class MainTest(unittest.TestCase):
             cells.write_bytes(drawn.cell.library("sky130A").SerializeToString())
             circuit = root / "circuit.binpb"
             circuit.write_bytes(spec.dut.package.SerializeToString())
-            parameters = root / "parameters.txtpb"
-            parameters.write_text(text_format.MessageToString(spec.parameters))
-            requirements = root / "requirements.txtpb"
-            requirements.write_text(text_format.MessageToString(spec.requirements))
+            # Its readings, simulated in process, as a sweep reads them,
+            # written where its action would read them.
+            readings = root / "readings.binpb"
+            readings.write_bytes(
+                pool_readings.in_process(
+                    spec, "//t", "sky130A", "high_voltage_wells", None
+                )
+                .complete()
+                .SerializeToString(deterministic=True)
+            )
             out = root / "report.binpb"
             code = high_voltage_wells_main.main(
                 [
@@ -562,10 +598,7 @@ class MainTest(unittest.TestCase):
                     f"--circuit={circuit}",
                     "--pdk=sky130A",
                     "--block=//t",
-                    "--generator=ledare.signoff.electromigration.testing:inverter",
-                    "--spec=ledare.signoff.electromigration.testing:BiasedSpec",
-                    f"--parameters-file={parameters}",
-                    f"--requirements-file={requirements}",
+                    f"--readings={readings}",
                     f"--pool-answers={answers_files.path('sky130A', 'pool')}",
                     f"--report={out}",
                 ]

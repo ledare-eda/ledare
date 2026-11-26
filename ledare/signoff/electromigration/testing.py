@@ -48,7 +48,7 @@ from ledare.schematic.schematic import (
     out,
     supply,
 )
-from ledare.signoff import diagrams
+from ledare.signoff import diagrams, pool_readings
 from ledare.signoff.electromigration import electromigration_report_pb2
 from ledare.signoff.electromigration.at import At
 from ledare.signoff.electromigration.check import measure_target
@@ -537,14 +537,21 @@ def check(
 ) -> tuple[electromigration_report_pb2.ElectromigrationReport, list[str]]:
     """The electromigration check of `cell`, the layout of `package`, by
     `target`, whose block's spec is `spec` (None for a block without one),
-    on `tech`'s PDK, as its action measures it
+    on `tech`'s PDK, as its action measures it, its readings built in
+    process (signoff/pool_readings.py's `of_spec`)
     (`measure_target`) and its test judges it (`judge`), in one process: its
     report and what fails it. `simulate` gives each DC state's currents and
     each activity's at each condition; `children` are the children with
     what their own targets list."""
-    report = measure_target(
-        cell, package, tech, spec, target, simulate, [p.child for p in children]
+    readings = pool_readings.of_spec(
+        spec,
+        target,
+        tech.name,
+        "electromigration",
+        currents=simulate,
+        children=[p.child for p in children],
     )
+    report = measure_target(cell, package, tech, readings, target)
     problems = judge(
         report, target, no_check, known, {p.child.target: p.known for p in children}
     )

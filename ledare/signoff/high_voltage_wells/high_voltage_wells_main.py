@@ -3,18 +3,16 @@ block's `:<block>_<pdk>_high_voltage_wells_report` action
 (ledare/ledare.bzl):
 
     high_voltage_wells report --cells=<path> --circuit=<path> --pdk=sky130A
-        --block=<label> --generator=module:function [--spec=module:Class
-        --parameters-file=<path> --requirements-file=<path>]
-        [--simulation-manifest=<path> --simulation-results=<path> ...]
+        --block=<label> --readings=<path> --pool-answers=<path>
         --report=<path>
 
 `report` reads the cells and the circuit that the block's layout action
 drew, the PDK's answer to the hazard, from its sign-off file
 (`signoff.load`), and the terminals' voltages of its DC states and over its
-activities' periods from the electromigration check's pool,
-`:<block>_<pdk>_electromigration_simulations`, which it plans none of, so
-that the check simulates nothing of its own (given no pool, as tests and
-scratch code run it, it simulates them itself), and writes its
+activities' periods in the electromigration check's pool,
+`:<block>_<pdk>_electromigration_simulations`, which it plans none of, as
+its readings give them (`--readings`, signoff/pool_readings.py), so that
+the check simulates nothing of its own, and writes its
 HighVoltageWellsReport, binary, whether or not the block passes, without
 what the target lists, as every program of a check that only reads the
 pool does (signoff/pool.py's `main`): the report of `measure`, the check's
@@ -32,7 +30,6 @@ from collections.abc import Sequence
 
 from ledare.pdk import signoff as signoff_lib
 from ledare.signoff import pool
-from ledare.signoff.electromigration.simulation import simulated_voltages, voltages
 from ledare.signoff.high_voltage_wells import high_voltage_wells_report_pb2
 from ledare.signoff.high_voltage_wells.high_voltage_wells import measure_target
 
@@ -40,15 +37,8 @@ from ledare.signoff.high_voltage_wells.high_voltage_wells import measure_target
 def measure(given: pool.Given) -> high_voltage_wells_report_pb2.HighVoltageWellsReport:
     """The check's report of the block's wells' nets."""
     answer = signoff_lib.load(given.pdk).high_voltage_wells
-    read = pool.reader(given.simulations, voltages, simulated_voltages)
     return measure_target(
-        given.drawn(),
-        given.package,
-        given.pdk,
-        answer,
-        given.spec,
-        given.target,
-        read,
+        given.drawn(), given.package, given.pdk, answer, given.read(), given.target
     )
 
 

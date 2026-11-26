@@ -18,23 +18,25 @@ from ledare.pdk import pdk as pdk_lib
 from ledare.quantity.quantity import value_in
 from ledare.signoff.electromigration.at import At
 from ledare.signoff.electromigration.entering import Waveforms
+from ledare.signoff.electromigration.limits import (
+    derating,
+    estimate_overrides,
+    limits_of,
+    uncovered,
+)
 from ledare.signoff.electromigration.measure import measure
 from ledare.signoff.electromigration.report import summary
 from ledare.signoff.electromigration.shapes import ElectromigrationError
 from ledare.signoff.electromigration.simulation import (
     _ActivityTerminals,
     _DcTerminals,
+    _once,
     catalog,
     conditions_of,
     declared,
-    derating,
-    described,
-    estimate_overrides,
-    limits_of,
     prepared,
     simulated,
     simulated_voltages,
-    uncovered,
 )
 from ledare.signoff.electromigration.testing import (
     GF180,
@@ -51,6 +53,7 @@ from ledare.signoff.electromigration.testing import (
     inverter_spec,
     layer_of,
 )
+from ledare.signoff.readings import described
 from ledare.signoff.symmetry import operating_point
 from ledare.spec.spec import dc_states
 
@@ -313,6 +316,40 @@ class ConditionsTest(unittest.TestCase):
         conditions = conditions_of(spec, TECH, "//t:inverter")
         self.assertEqual(catalog(None, conditions).entries, [])
         self.assertEqual(catalog(spec, []).entries, [])
+
+
+class _Counted(At):
+    """A state at a condition that counts how often it is compared."""
+
+    compared = 0
+
+    def __eq__(self, other: object) -> bool:
+        _Counted.compared += 1
+        return tuple.__eq__(self, other)
+
+    __hash__ = At.__hash__
+
+
+class OnceTest(unittest.TestCase):
+    def test_twice_is_counted_once(self) -> None:
+        """Every pair of a state and a condition twice, as accepted supplies
+        that `describe` gives alike make it: the error names each, sorted,
+        and the pairs are compared about once each, not once for each other
+        pair, which 400 of them would make 160,000 times."""
+        ats = [
+            (_Counted(f"s{k:03d}", "tt, 125 °C, vdd 3.3 V"), k) for k in range(200)
+        ] * 2
+        _Counted.compared = 0
+        with self.assertRaises(ElectromigrationError) as raised:
+            _once(ats)
+        self.assertLess(_Counted.compared, 10 * len(ats))
+        self.assertTrue(
+            str(raised.exception).startswith(
+                "the DC states or the activities are simulated twice at one "
+                "condition: s000 at tt, 125 °C, vdd 3.3 V, s001 at tt, "
+            )
+        )
+        self.assertTrue(str(raised.exception).endswith("s199 at tt, 125 °C, vdd 3.3 V"))
 
 
 class LimitsTest(unittest.TestCase):

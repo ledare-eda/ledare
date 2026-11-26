@@ -79,13 +79,10 @@ from ledare.signoff import holding, items, pool_measuring
 from ledare.signoff.channels import Channels
 from ledare.signoff.electromigration.at import At
 from ledare.signoff.electromigration.entering import Currents
-from ledare.signoff.electromigration.simulation import (
-    Voltages,
-    conditions_of,
-    described,
-)
+from ledare.signoff.electromigration.simulation import Voltages, conditions_of
 from ledare.signoff.holding import VOLTS, tolerance
 from ledare.signoff.hot_carriers import hot_carriers_report_pb2
+from ledare.signoff.readings import described
 from ledare.signoff.symmetry import operating_point
 from ledare.sim.tolerances import STATIC_RELTOL, TRANSIENT_RELTOL
 from ledare.spec.conditions import Condition
@@ -519,7 +516,7 @@ def measure_target(
     answer = filled.answers.hot_carriers
     report.mosfets = pool_measuring.count(package, (MOSFET,))
     report.unchecked = pool_measuring.unchecked(
-        report, spec, pdk.name, answer, target, report.mosfets
+        report, spec is not None, pdk.name, answer, target, report.mosfets
     )
     if report.unchecked:
         return report
