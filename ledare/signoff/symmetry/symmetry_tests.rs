@@ -192,6 +192,104 @@ fn the_schematic_s_devices_are_flat_as_names_py_flattens_them() {
 }
 
 #[test]
+fn a_port_bound_to_a_parent_s_own_net_is_named_at_every_level() {
+    // A's p on the top's own n, B's on A's own n, a sibling C after them on
+    // the top's n again: each binding the net of its own module's prefix,
+    // the path walked back past A before C.
+    let package = Package {
+        top: "top".into(),
+        modules: vec![
+            module(
+                "top",
+                &[],
+                Vec::new(),
+                vec![
+                    instance("A", "mid", &[("p", "n")]),
+                    instance("C", "leaf", &[("p", "n")]),
+                ],
+            ),
+            module(
+                "mid",
+                &["p"],
+                vec![resistor("R0", "p", "n")],
+                vec![instance("B", "leaf", &[("p", "n")])],
+            ),
+            module("leaf", &["p"], vec![resistor("R1", "p", "q")], Vec::new()),
+        ],
+        ..Default::default()
+    };
+    let found = names::schematic_devices(&package).unwrap();
+    let named: Vec<(&str, Vec<&str>)> = found
+        .iter()
+        .map(|d| (d.name.as_str(), d.nets.iter().map(String::as_str).collect()))
+        .collect();
+    assert_eq!(
+        named,
+        vec![
+            ("XA.R0", vec!["n", "XA.n", "XA.vss"]),
+            ("XA.XB.R1", vec!["XA.n", "XA.XB.q", "XA.XB.vss"]),
+            ("XC.R1", vec!["n", "XC.q", "XC.vss"]),
+        ]
+    );
+}
+
+#[test]
+fn a_port_forwarded_through_a_module_keeps_its_ancestor_s_net() {
+    // 中's p bound to é's own 線, a prefix past the top's, then forwarded on
+    // by fwd's port to L: L's p names é's 線, not 中's (!1320's review). A
+    // sibling D walked after them binds its own 線 the same way, the path
+    // walked back past é first.
+    let package = Package {
+        top: "top".into(),
+        modules: vec![
+            module(
+                "top",
+                &[],
+                Vec::new(),
+                vec![
+                    instance("é", "mid", &[("p", "n")]),
+                    instance("D", "mid", &[("p", "m")]),
+                ],
+            ),
+            module(
+                "mid",
+                &["p"],
+                vec![resistor("R0", "p", "線")],
+                vec![instance("中", "fwd", &[("p", "線")])],
+            ),
+            module(
+                "fwd",
+                &["p"],
+                Vec::new(),
+                vec![instance("L", "leaf", &[("p", "p")])],
+            ),
+            module("leaf", &["p"], vec![resistor("R1", "p", "q")], Vec::new()),
+        ],
+        ..Default::default()
+    };
+    let found = names::schematic_devices(&package).unwrap();
+    let named: Vec<(&str, Vec<&str>)> = found
+        .iter()
+        .map(|d| (d.name.as_str(), d.nets.iter().map(String::as_str).collect()))
+        .collect();
+    assert_eq!(
+        named,
+        vec![
+            ("Xé.R0", vec!["n", "Xé.線", "Xé.vss"]),
+            (
+                "Xé.X中.XL.R1",
+                vec!["Xé.線", "Xé.X中.XL.q", "Xé.X中.XL.vss"]
+            ),
+            ("XD.R0", vec!["m", "XD.線", "XD.vss"]),
+            (
+                "XD.X中.XL.R1",
+                vec!["XD.線", "XD.X中.XL.q", "XD.X中.XL.vss"]
+            ),
+        ]
+    );
+}
+
+#[test]
 fn a_schematic_that_names_py_refuses_is_refused_alike() {
     let mut cyclic = package();
     if let Some(Body::Netlist(netlist)) = &mut cyclic.modules[1].body {
