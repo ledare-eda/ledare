@@ -97,6 +97,21 @@ pyo3_module(
     ],
 )
 
+# The catalogue's binding through catalogue.py: its decks, what crosses, and
+# its arguments' exact types.
+py_test(
+    name = "catalogue_test",
+    size = "small",
+    srcs = ["catalogue_test.py"],
+    deps = [
+        ":catalogue",
+        ":catalogue_extension",
+        "//drc:decks_py_pb2",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/pdk:signoff_py_pb2",
+    ],
+)
+
 # The binding through reading.py: a group's name within Python's limit of an
 # int's digits, its arguments' exact types, and the marks' order.
 py_test(
@@ -157,7 +172,10 @@ no_dependency_test(
     name = "reading_signoff_imports_test",
     size = "small",
     forbidden = ["ledare/pdk/signoff_pb2.py"],
-    forbidden_targets = [":hazards_extension_pyo3"],
+    forbidden_targets = [
+        ":catalogue_extension_pyo3",
+        ":hazards_extension_pyo3",
+    ],
     programs = [":reading"],
     why = "The tests of a layout's checks whose verdicts don't read the PDK's sign-off answers may not depend on //ledare/pdk:signoff_py_pb2, so that a new hazard reruns none of them (decisions/verification.md, \"The tests of a layout's checks whose verdicts read the PDK's sign-off answers have a program of their own, ...\")",
 )
@@ -167,7 +185,10 @@ no_dependency_test(
     size = "small",
     expected = True,
     forbidden = ["ledare/pdk/signoff_pb2.py"],
-    forbidden_targets = [":hazards_extension_pyo3"],
+    forbidden_targets = [
+        ":catalogue_extension_pyo3",
+        ":hazards_extension_pyo3",
+    ],
     programs = [":answers_reading_program"],
 )
 
@@ -179,7 +200,10 @@ no_dependency_test(
     name = "voltages_signoff_imports_test",
     size = "small",
     forbidden = ["ledare/pdk/signoff_pb2.py"],
-    forbidden_targets = [":hazards_extension_pyo3"],
+    forbidden_targets = [
+        ":catalogue_extension_pyo3",
+        ":hazards_extension_pyo3",
+    ],
     programs = ["//ledare/signoff/voltages:voltages_report"],
     why = "The voltage check reads none of the PDK's sign-off answers, so its program may not carry the catalogue's messages or the extensions that compile in its descriptors: what it shares with the sign-off checks goes in an extension of its own, as items.py's (proposals/layout_in_rust.md, step 14a)",
 )
@@ -195,6 +219,7 @@ no_target_test(
     name = "voltages_signoff_crates_test",
     size = "small",
     forbidden = [
+        ":catalogue_rust",
         ":hazards_rust",
         ":report_rust",
         # The catalogue's schema, which only a reader of the sign-off file
@@ -226,6 +251,7 @@ no_target_test(
     name = "reading_signoff_crates_test",
     size = "small",
     forbidden = [
+        ":catalogue_rust",
         ":hazards_rust",
         ":report_rust",
     ],
@@ -570,10 +596,65 @@ py_library(
     srcs = ["catalogue.py"],
     tags = ["judges"],
     deps = [
+        ":catalogue_extension",
         ":hazards",
         "//drc:decks_py_pb2",
+        "//ledare:listing",
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:signoff_py_pb2",
+    ],
+)
+
+# A PDK's catalogue judged in Rust, the crate `catalogue` (catalogue.rs), a
+# judge's (proposals/layout_in_rust.md, step 16i), which finds the hazards
+# from the catalogue's descriptors, as `signoff_hazards` does, and compiles
+# them in.
+rust_library(
+    name = "catalogue_rust",
+    srcs = [
+        "catalogue.rs",
+        "catalogue_tests.rs",
+    ],
+    compile_data = [":signoff_descriptors"],
+    crate_name = "catalogue",
+    crate_root = "catalogue.rs",
+    rustc_env = {
+        "SIGNOFF_DESCRIPTORS": "$(execpath :signoff_descriptors)",
+    },
+    tags = ["judges"],
+    deps = [
+        "//drc:decks_rust_proto",
+        "//ledare/pdk:pdk_rust_proto",
+        # The catalogue's messages, by which its tests write catalogues.
+        "//ledare/pdk:signoff_rust_proto",
+        "@crates//:buffa",
+        "@crates//:buffa-descriptor",
+    ],
+)
+
+rust_test(
+    name = "catalogue_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":catalogue_rust",
+)
+
+# The crate's binding for catalogue.py, until the tests' program is Rust
+# (proposals/layout_in_rust.md, step 16i-15, where it goes).
+pyo3_module(
+    name = "catalogue_extension",
+    srcs = ["catalogue_extension.rs"],
+    module = "_catalogue",
+    tags = ["judges"],
+    visibility = ["//ledare:__pkg__"],
+    deps = [
+        ":catalogue_rust",
+        "//drc:decks_rust_proto",
+        "//ledare/pdk:pdk_rust_proto",
+        "@crates//:buffa",
+        "@crates//:buffa-descriptor",
     ],
 )
 

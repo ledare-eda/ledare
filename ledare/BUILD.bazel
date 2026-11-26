@@ -318,6 +318,8 @@ judging_libraries(
         ":python_float_rust",
         "//ledare/signoff:answers_reading",
         "//ledare/signoff:catalogue",
+        "//ledare/signoff:catalogue_extension",
+        "//ledare/signoff:catalogue_rust",
         "//ledare/signoff:layout_reading_extension",
         "//ledare/signoff:layout_reading_rust",
         "//ledare/signoff:pool_reading",
