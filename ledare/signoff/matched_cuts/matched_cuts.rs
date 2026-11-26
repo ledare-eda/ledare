@@ -1,24 +1,25 @@
-//! The matched cuts' geometry, as matched_cuts.py holds it
-//! (proposals/layout_in_rust.md, step 15e): the cuts of a cell's matched
-//! transistors and resistors, from what their contacts land on up their
-//! straps to their first vias, and how far each conductor that the PDK
-//! names encloses a cut, which matched_cuts.py calls through the sign-off
-//! report's extension, `ledare.signoff._report`, and orders, names and
-//! words.
+//! The matched cuts' geometry (proposals/layout_in_rust.md, step 15e): the
+//! cuts of a cell's matched transistors and resistors, from what their
+//! contacts land on up their straps to their first vias, and how far each
+//! conductor that the PDK names encloses a cut, which the sign-off program's
+//! cells (`signoff_cells::Cells`, signoff/cells/matched.rs) ask and order,
+//! name and word.
 //!
-//! matched_cuts.py gives the cell's shapes, flat, by layer (`Layers`), each
-//! net as the cell's `Nets` name it, and, in their order, the channels of
-//! the matched fingers and the heads of the matched resistors' strips,
-//! which `strips` finds. A finger's lands, the diffusion and the poly of
-//! its gates, are found by the crate `meeting`'s sweep, and the cuts and
-//! conductors on a shape by an index of each layer's shapes of a net (the
-//! crate `cut_connections`' `Index`, the Python's `_Near`), so that a cell
-//! of many devices and shapes costs their counts, not their product
+//! The caller gives the cell's shapes, flat, by layer (`Layers`), each net as
+//! the cells' tree's `Nets` name it, read of the cells' message, and, in their
+//! order, the channels of the matched fingers and the heads of the matched
+//! resistors' strips, which `strips` finds. A finger's lands, the diffusion
+//! and the poly of its gates, are found by the crate `meeting`'s sweep, and
+//! the cuts and conductors on a shape by an index of each layer's shapes of a
+//! net (the crate `cut_connections`' `Index`, the Python's `_Near`), so that a
+//! cell of many devices and shapes costs their counts, not their product
 //! (`each_finger_reads_the_shapes_beside_it`,
 //! `each_strip_reads_its_own_heads`, `each_cut_reads_the_metal_near_it`).
 //!
-//! Names cross as Python's text as "surrogatepass" writes it, compared as
-//! their bytes.
+//! Names are bytes, which the caller gives as the message's text, protobuf's
+//! UTF-8, compared as their bytes. (Before step 15j the Python,
+//! matched_cuts.py, called the crate too, its text crossing as
+//! "surrogatepass" wrote it, which is why names are bytes.)
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
@@ -26,11 +27,11 @@ use cut_connections::Index;
 use geometry::Rect;
 
 /// How far past a cut's side its enclosure is measured, in nm
-/// (matched_cuts.py's `REACH_NM`).
+/// (the Python's `REACH_NM`).
 pub const REACH_NM: i64 = 1000;
 
-/// A name, a layer's or a net's, as Python's text as "surrogatepass"
-/// writes it.
+/// A name, a layer's or a net's, as its bytes, which the program's cells
+/// give as the message's text, protobuf's UTF-8.
 pub type Text = Vec<u8>;
 
 /// The cell's shapes, flat, by layer, each with its net, empty for none,
@@ -214,7 +215,7 @@ fn finger_lands(channels: &[Rect], layers: &Layers) -> Vec<Vec<Land>> {
 /// whose metal it serves, in the order of the lands; from what a device's
 /// contacts land on, through the cuts of `cut_layers` and the conductors
 /// over them up to `straps`, to the first vias on `top`'s shapes that its
-/// net's `top` there joins (matched_cuts.py's `_cuts`).
+/// net's `top` there joins (the Python's `_cuts`).
 pub fn cuts(
     channels: &[Rect],
     resistors: &[Vec<Land>],
@@ -343,7 +344,7 @@ pub type Strips = (usize, Vec<usize>);
 /// that cell's `drawn` shapes, each its layer, place and net: a body of
 /// its `body` layer without a net, whose heads, the shapes of its `head`
 /// layer with a net that touch it, are on the query's `nets` and no
-/// others (matched_cuts.py's `_resistor_heads`). A body's heads are found
+/// others (the Python's `_resistor_heads`). A body's heads are found
 /// by the sweep, and the bodies by their heads' nets.
 pub fn strips(drawn: &[Vec<Land>], queries: &[(usize, Text, Text, Vec<Text>)]) -> Vec<Strips> {
     // Each cell's bodies of a layer, with heads of a layer, by their heads'
@@ -393,7 +394,7 @@ pub fn strips(drawn: &[Vec<Land>], queries: &[(usize, Text, Text, Vec<Text>)]) -
 /// How far `shapes`, one conductor's of the cut's net, enclose `cut` on
 /// every side, in nm: the least, over its four sides, of how far they reach
 /// past the side along its whole length; -1 where they don't cover the cut
-/// (matched_cuts.py's `enclosure`).
+/// (the Python's `enclosure`).
 pub fn enclosure(cut: &Rect, shapes: &[Rect]) -> i64 {
     let covered =
         |r: &Rect| geometry::covered::<()>(r, shapes.iter().map(|s| Ok(*s))).unwrap_or(false);

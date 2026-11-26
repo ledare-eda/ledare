@@ -1,8 +1,7 @@
-//! The matched cuts' answers given as data, as matched_cuts_test.py gave
-//! them its own held cuts, which the modules' Python path held alone until
-//! the Rust path read them: the statements' counts of the cuts that they
-//! waive, the device that holds a cut, a finding's words, and a strip's
-//! error.
+//! The matched cuts' answers given as data, as the matched cuts' Python tests
+//! gave them its own held cuts, which the modules' Python path held alone until
+//! the Rust path read them: the statements' counts of the cuts that they waive,
+//! the device that holds a cut, a finding's words, and a strip's error.
 
 use super::*;
 
@@ -30,7 +29,8 @@ fn declined(devices: &[&str]) -> Declined {
 
 /// The rail's via1, served by M1 and M3, declined by two statements, M1
 /// and M2's and M3 and M4's: waived only as both stand, it counts for each
-/// (matched_cuts_test.py's `test_a_cut_that_two_statements_waive_counts_for_both`).
+/// (as the matched cuts' Python test
+/// `test_a_cut_that_two_statements_waive_counts_for_both` held the via alone).
 /// A cut that meets its figure counts for none, nor one served by a device
 /// that no statement declines, nor a cut twice where two conductors fall
 /// short of it.
@@ -103,4 +103,7 @@ fn a_strip_error_names_each_missing_strip() {
         error.to_string(),
         "top: its matched resistors' strips aren't found:\n  R1: no rpoly strip\n  R2: no rpoly strip"
     );
+    // A ValueError in Python's words, as the deleted StripError was one.
+    let words = error.to_string();
+    assert_eq!(Failure::Strips(error).python(), ("ValueError", words));
 }

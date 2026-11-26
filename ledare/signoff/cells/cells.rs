@@ -76,8 +76,9 @@ pub mod python;
 /// module that the circuit doesn't have, by its name (KeyError); a limit of
 /// 0 (ZeroDivisionError); a name whose digits Python's `int` refuses
 /// (`NotAnInt`, its ValueError); matched resistors whose strips aren't
-/// found (matched_cuts.py's StripError); passives that aren't the
-/// circuit's (passive_units.py's UnitError); a strip's covered area past
+/// found (ValueError, as the matched cuts' Python's StripError was one);
+/// passives that aren't the circuit's (passive_units.py's UnitError); a
+/// strip's covered area past
 /// 128 bits (OverflowError); a key that the Python looked up and didn't
 /// find (KeyError); a drawing's error, as the layout's extension raised it
 /// of no class of its own (`devices::Error`); a guard ring's rectangle that

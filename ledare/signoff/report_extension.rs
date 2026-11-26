@@ -18,7 +18,8 @@
 //! the sign-off program reads them (`Cells`); their Python and the
 //! bindings that it called went with step 15j, which moved their tests to
 //! Rust, on their packages' fixtures. So did the guard rings' (step 15d),
-//! whose refusals `Cells`' errors still word (`ring_error`).
+//! whose refusals `Cells`' errors still word (`ring_error`), and the matched
+//! cuts'.
 
 #[pyo3::pymodule]
 mod _report {
@@ -320,171 +321,6 @@ mod _report {
         }
     }
 
-    // The matched cuts (matched_cuts.py).
-
-    /// A shape that a device's cuts land on, as matched_cuts.py gives it:
-    /// its layer, place and net.
-    type LandRead = (Vec<u8>, Box4, Vec<u8>);
-
-    /// A cut layer as matched_cuts.py gives it: its name, the layers below
-    /// and the one above.
-    type CutLayerRead = (Vec<u8>, Vec<Vec<u8>>, Vec<u8>);
-
-    /// A matched resistor to find the strips of: its cell's place, its
-    /// body and head layers, and its nets.
-    type StripQuery = (usize, Vec<u8>, Vec<u8>, Vec<Vec<u8>>);
-
-    /// The cell's shapes by layer, as matched_cuts.py gives them.
-    type LayersRead = Vec<(Vec<u8>, Vec<(Box4, Vec<u8>)>)>;
-
-    fn matched_layers(given: LayersRead) -> matched_cuts::Layers {
-        matched_cuts::Layers {
-            by_layer: given
-                .into_iter()
-                .map(|(layer, shapes)| {
-                    (
-                        layer,
-                        shapes.into_iter().map(|(r, net)| (rect(r), net)).collect(),
-                    )
-                })
-                .collect(),
-        }
-    }
-
-    fn lands(given: Vec<LandRead>) -> Vec<matched_cuts::Land> {
-        given
-            .into_iter()
-            .map(|(layer, r, net)| (layer, rect(r), net))
-            .collect()
-    }
-
-    /// A cut as matched_cuts.py makes its `Cut` of it: its layer, place,
-    /// net and owners, by their places among the devices, as native
-    /// unsigned ints of 32 bits, packed, which a `memoryview` reads, so that
-    /// a cut of many owners crosses as their bytes, not an int each.
-    type MatchedCutRead<'py> = (
-        Bound<'py, PyBytes>,
-        Box4,
-        Bound<'py, PyBytes>,
-        Bound<'py, PyBytes>,
-    );
-
-    /// The cuts of the matched fingers, of their `channels`, and of the
-    /// matched resistors, of their heads, `resistors`, among `layers`, by
-    /// the cut layers `cut_layers`, each its name, the layers below and the
-    /// one above, the `straps` and their `top`.
-    #[pyfunction]
-    #[allow(clippy::too_many_arguments)]
-    fn matched_cuts_cuts<'py>(
-        py: Python<'py>,
-        channels: Vec<Box4>,
-        resistors: Vec<Vec<LandRead>>,
-        devices: Vec<usize>,
-        layers: LayersRead,
-        cut_layers: Vec<CutLayerRead>,
-        straps: Vec<Vec<u8>>,
-        top: Vec<u8>,
-    ) -> PyResult<Vec<MatchedCutRead<'py>>> {
-        let channels: Vec<geometry::Rect> = channels.into_iter().map(rect).collect();
-        let resistors: Vec<Vec<matched_cuts::Land>> = resistors.into_iter().map(lands).collect();
-        let cut_layers: Vec<matched_cuts::CutLayer> = cut_layers
-            .into_iter()
-            .map(|(name, below, above)| matched_cuts::CutLayer { name, below, above })
-            .collect();
-        if devices.len() != channels.len() + resistors.len() {
-            return Err(PyValueError::new_err("a device for each land"));
-        }
-        Ok(matched_cuts::cuts(
-            &channels,
-            &resistors,
-            &devices,
-            &matched_layers(layers),
-            &cut_layers,
-            &straps,
-            &top,
-        )
-        .into_iter()
-        .map(|c| {
-            (
-                PyBytes::new(py, &c.layer),
-                unrect(&c.rect),
-                PyBytes::new(py, &c.net),
-                PyBytes::new(
-                    py,
-                    &c.owners
-                        .iter()
-                        .flat_map(|&o| {
-                            u32::try_from(o)
-                                .expect("fewer devices than 2^32")
-                                .to_ne_bytes()
-                        })
-                        .collect::<Vec<u8>>(),
-                ),
-            )
-        })
-        .collect())
-    }
-
-    /// Of each query, a matched resistor's cell, by its place among
-    /// `drawn`, its body and head layers and its nets: its strips, how
-    /// many, and their heads, by their places among the cell's shapes.
-    #[pyfunction]
-    fn matched_cuts_strips(
-        drawn: Vec<Vec<LandRead>>,
-        queries: Vec<StripQuery>,
-    ) -> PyResult<Vec<(usize, Vec<usize>)>> {
-        let drawn: Vec<Vec<matched_cuts::Land>> = drawn.into_iter().map(lands).collect();
-        if queries.iter().any(|q| q.0 >= drawn.len()) {
-            return Err(PyValueError::new_err(
-                "a query's cell isn't among the cells",
-            ));
-        }
-        Ok(matched_cuts::strips(&drawn, &queries))
-    }
-
-    /// How far `shapes` enclose `cut` on every side; -1 where they don't
-    /// cover it.
-    #[pyfunction]
-    fn matched_cuts_enclosure(cut: Box4, shapes: Vec<Box4>) -> i64 {
-        let shapes: Vec<geometry::Rect> = shapes.into_iter().map(rect).collect();
-        matched_cuts::enclosure(&rect(cut), &shapes)
-    }
-
-    /// The cell's shapes by layer, as matched_cuts.py gives them, to ask
-    /// how a conductor encloses a cut, a judgement at a time.
-    #[pyclass(name = "MatchedCutsLayers", module = "ledare.signoff._report")]
-    struct MatchedCutsLayers {
-        asked: matched_cuts::Enclosures,
-    }
-
-    #[pymethods]
-    impl MatchedCutsLayers {
-        #[new]
-        fn new(layers: LayersRead) -> Self {
-            MatchedCutsLayers {
-                asked: matched_cuts::Enclosures::new(matched_layers(layers)),
-            }
-        }
-
-        /// How `layer`'s shapes of `net` near `cut` enclose it: those that
-        /// touch its reach where `touching`, else those that overlap it.
-        fn enclosure(
-            &mut self,
-            cut: Box4,
-            net: Vec<u8>,
-            layer: Vec<u8>,
-            touching: bool,
-        ) -> PyResult<i64> {
-            self.asked
-                .enclosure(&rect(cut), &net, &layer, touching)
-                .ok_or_else(|| {
-                    PyOverflowError::new_err(
-                        "a coordinate past the 64 bits that a Rect or a Transform holds",
-                    )
-                })
-        }
-    }
-
     /// The records of the cells of `library`, a `Library`'s bytes, on the
     /// rules of `descriptor`, a `Pdk`'s, as a `SignoffReport`'s bytes that
     /// hold them alone (`signoff_records::read`): a coordinate past 64 bits
@@ -596,12 +432,9 @@ mod _report {
             Failure::NoModule(name) => missing(name),
             Failure::ZeroDivision => PyZeroDivisionError::new_err("float division by zero"),
             Failure::NotAnInt(signoff_items::NotAnInt(part)) => not_an_int(py, part),
-            Failure::Strips(found) => raised_of(
-                py,
-                "ledare.signoff.matched_cuts.matched_cuts",
-                "StripError",
-                (found.cell, found.problems),
-            ),
+            // A ValueError, as the matched cuts' StripError was one, which
+            // step 15j deleted with their Python and bindings.
+            Failure::Strips(found) => PyValueError::new_err(found.to_string()),
             Failure::Units(found) => {
                 let problems: Vec<String> = found
                     .problems
@@ -844,75 +677,6 @@ mod _report {
                 .butted_taps(&hazard)
                 .map_err(|f| self.failed(py, f))?;
             Ok(findings(py, &found))
-        }
-
-        /// The cuts of the matched transistors and resistors, found once
-        /// (matched_cuts.py's `cuts`): matched_cuts.py's StripError where a
-        /// matched resistor's strip isn't found.
-        fn matched_cuts(&self, py: Python<'_>) -> PyResult<()> {
-            let digits = PythonDigits::new(py);
-            let found = self.cells.matched_cuts(&digits).map(|_| ());
-            digits.raised()?;
-            found.map_err(|f| self.failed(py, f))
-        }
-
-        /// The matched cuts' judgements for the deck's comparison by
-        /// `hazard`, exactly a `MatchedCuts`' bytes, under `guidelines`, each
-        /// a cut's layer, a conductor and the guideline that the deck holds
-        /// them by, as `MatchedCutJudgement`s' bytes (matched_cuts.py's
-        /// `judgements`).
-        fn matched_judgements<'py>(
-            &self,
-            py: Python<'py>,
-            hazard: &Bound<'py, PyAny>,
-            guidelines: Vec<(String, String, String)>,
-        ) -> PyResult<Vec<Bound<'py, PyBytes>>> {
-            let hazard: pdk_rust_proto::ledare::MatchedCuts =
-                decoded(exact_bytes(hazard, "hazard")?, "an answer")?;
-            let digits = PythonDigits::new(py);
-            let found = self.cells.matched_judgements(&hazard, &guidelines, &digits);
-            digits.raised()?;
-            let found = found.map_err(|f| self.failed(py, f))?;
-            Ok(found
-                .iter()
-                .map(|j| PyBytes::new(py, &j.encode_to_vec()))
-                .collect())
-        }
-
-        /// The matched cuts' findings by `hazard`, exactly a `MatchedCuts`'
-        /// bytes (matched_cuts.py's `findings`).
-        fn matched_findings<'py>(
-            &self,
-            py: Python<'py>,
-            hazard: &Bound<'py, PyAny>,
-        ) -> PyResult<Vec<Bound<'py, PyBytes>>> {
-            let hazard: pdk_rust_proto::ledare::MatchedCuts =
-                decoded(exact_bytes(hazard, "hazard")?, "an answer")?;
-            let digits = PythonDigits::new(py);
-            let found = self.cells.matched_findings(&hazard, &digits);
-            digits.raised()?;
-            let found = found.map_err(|f| self.failed(py, f))?;
-            Ok(findings(py, &found))
-        }
-
-        /// The block's stated answers of the matched cuts by `hazard`,
-        /// exactly a `MatchedCuts`' bytes, as `StatedMatchedCuts`' bytes
-        /// (matched_cuts.py's `stated`).
-        fn matched_stated<'py>(
-            &self,
-            py: Python<'py>,
-            hazard: &Bound<'py, PyAny>,
-        ) -> PyResult<Vec<Bound<'py, PyBytes>>> {
-            let hazard: pdk_rust_proto::ledare::MatchedCuts =
-                decoded(exact_bytes(hazard, "hazard")?, "an answer")?;
-            let digits = PythonDigits::new(py);
-            let found = self.cells.matched_stated(&hazard, &digits);
-            digits.raised()?;
-            let found = found.map_err(|f| self.failed(py, f))?;
-            Ok(found
-                .iter()
-                .map(|s| PyBytes::new(py, &s.encode_to_vec()))
-                .collect())
         }
 
         /// The source's distance to its taps' findings by `hazard`, exactly

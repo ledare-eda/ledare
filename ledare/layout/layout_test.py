@@ -85,6 +85,7 @@ from ledare.layout.layout_test_pb2 import (
 from ledare.layout.routing import graph_texts
 from ledare.layout.rows import inputs, testing
 from ledare.layout.rows.declarations import RowsError
+from ledare.layout.rows.matched_cuts_testing import unheld
 from ledare.layout.rows.taps import taps as distance
 from ledare.layout.stick.cases import case_drawing, fixture_goldens
 from ledare.parameters_pb2 import NoParameters
@@ -95,6 +96,7 @@ from ledare.schematic.intents import (
     Mirrored,
     ParasiticSymmetry,
     Symmetric,
+    minimal_match,
     moderate_match,
     precise_match,
 )
@@ -2179,6 +2181,74 @@ class SingleCutsTest(unittest.TestCase):
         unstated = Layout(inverter(units.um(1), self.pdk), self.pdk)
         inverter_case.draw_inverter(unstated)
         self.assertLess(len(self.heads(drawn)), len(self.heads(unstated)))
+
+
+def _matched_pair(pdk: pdk_lib.Pdk, matched: bool = True) -> Block:
+    """A pair of NMOS, M1 and M2, minimally matched where `matched`, and an
+    unmatched M3 beside them, their sources and bodies on b."""
+    core = pdk.device_class("core")
+    netlist = Netlist()
+    for k in (1, 2, 3):
+        nmos = core.nmos(w=1000, l=2 * core.min_length_nm)
+        netlist.add(f"M{k}", nmos, d=f"d{k}", g=f"g{k}", s="b", b="b")
+    if matched:
+        netlist.add_intents(*minimal_match(("M1", "M2")))
+    ports = [inp(f"g{k}") for k in (1, 2, 3)] + [out(f"d{k}") for k in (1, 2, 3)]
+    return netlist.build("pair" if matched else "unmatched", ports)
+
+
+class NoMatchedEnclosuresTest(unittest.TestCase):
+    """What a block can't state of its matched devices' least enclosures
+    (`no_matched_enclosures`), refused through `Layout.state`, which checks
+    a statement by the layout's own validator (state.rs's
+    `no_matched_enclosures_problem`): a matched group named in part, as a
+    group's members' cuts are drawn alike; a device that is no matched one;
+    a statement after the rows, which draw by it; on a PDK that holds no
+    figure for a matched device's cuts, and of a block with no matched
+    device, as it declines nothing there."""
+
+    def setUp(self) -> None:
+        self.pdk = pdk_lib.load("sky130A")
+
+    def test_what_it_can_t_state_is_refused(self) -> None:
+        block = _matched_pair(self.pdk)
+        for devices, wrong in (
+            (("M1",), "names M1 of the matched group M1, M2 but not M2"),
+            (("M3",), "M3 is no matched transistor or resistor"),
+        ):
+            with self.subTest(devices=devices):
+                with self.assertRaisesRegex(LayoutError, wrong):
+                    Layout(block, self.pdk).state(
+                        no_matched_enclosures(devices, why="a test's")
+                    )
+        late = Layout(block, self.pdk)
+        case_drawing.rows(
+            late, "late.stk", text=case_drawing.picture("M1 M2 M3\ntap b", sd="down")
+        )
+        with self.assertRaisesRegex(LayoutError, "before anything is drawn"):
+            late.state(no_matched_enclosures(why="a test's"))
+        held_none = unheld(self.pdk)
+        with self.assertRaisesRegex(LayoutError, "nothing to decline"):
+            Layout(_matched_pair(held_none), held_none).state(
+                no_matched_enclosures(why="a test's")
+            )
+        with self.assertRaisesRegex(
+            LayoutError, "has no matched transistor or resistor"
+        ):
+            Layout(_matched_pair(self.pdk, matched=False), self.pdk).state(
+                no_matched_enclosures(why="a test's")
+            )
+
+    def test_a_statement_of_its_whole_groups_holds(self) -> None:
+        """The same layouts' statements that can hold: the matched group
+        named whole, and every matched device, before anything is drawn."""
+        block = _matched_pair(self.pdk)
+        for devices in (("M1", "M2"), ()):
+            with self.subTest(devices=devices):
+                layout = Layout(block, self.pdk)
+                stated = no_matched_enclosures(devices, why="a test's")
+                layout.state(stated)
+                self.assertEqual(layout.no_matched_enclosures(), (stated,))
 
 
 class PassivesTest(unittest.TestCase):

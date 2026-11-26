@@ -1,60 +1,12 @@
-load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("//ledare/signoff:check_fixtures.bzl", "check_fixtures")
 
 package(default_visibility = ["//ledare:users"])
 
-py_library(
-    name = "matched_cuts",
-    srcs = ["matched_cuts.py"],
-    deps = [
-        "//ledare/circuit",
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout:cells",
-        "//ledare/layout:fingers",
-        "//ledare/pdk:pdk_py_pb2",
-        "//ledare/signoff:cell_tree",
-        "//ledare/signoff:items",
-        "//ledare/signoff:report_extension",
-        "//ledare/signoff:report_py_pb2",
-    ],
-)
-
-# The matched cuts' check: the metal around a cut on every side, on shapes
-# made up for it, and the cuts of matched transistors and resistors drawn by
-# the rows and the resistors on both PDKs, with the least metal too, as the
-# conformance fixture draws them.
-py_test(
-    name = "matched_cuts_test",
-    size = "small",
-    srcs = ["matched_cuts_test.py"],
-    deps = [
-        "//ledare:units_py_pb2",
-        "//ledare/layout",
-        "//ledare/layout:cell_py_pb2",
-        "//ledare/layout:cells",
-        "//ledare/layout:fingers",
-        "//ledare/layout:relaxed_rules",
-        "//ledare/layout/rows/taps:tap_distance_testing",
-        "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD",
-        "//ledare/pdk:gf180mcuD_signoff",
-        "//ledare/pdk:signoff",
-        "//ledare/pdk:sky130A",
-        "//ledare/pdk:sky130A_signoff",
-        "//ledare/schematic",
-        "//ledare/signoff",
-        "//ledare/signoff:answers_reading",
-        "//ledare/signoff:diagrams",
-        "//ledare/signoff:estimated",
-        "//ledare/signoff:fixtures",
-        "//ledare/signoff:measuring",
-        "//ledare/signoff:report_py_pb2",
-    ],
-)
-
-# The matched cuts' geometry in Rust (matched_cuts.rs), which
-# matched_cuts.py calls through the sign-off report's extension.
+# The matched cuts' geometry in Rust (matched_cuts.rs), which the sign-off
+# program runs on a block's cells (signoff/cells/matched.rs).
 rust_library(
     name = "matched_cuts_rust",
     srcs = [
@@ -78,4 +30,153 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":matched_cuts_rust",
+)
+
+# Matched transistors and resistors drawn by the rows and the resistors on
+# both PDKs, that the check's tests read, and the program's reports of them
+# (matched_cuts_fixtures.py).
+py_binary(
+    name = "matched_cuts_fixtures",
+    testonly = True,
+    srcs = ["matched_cuts_fixtures.py"],
+    visibility = ["//visibility:private"],
+    deps = [
+        "//ledare:units_py_pb2",
+        "//ledare/layout",
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/layout:cells",
+        "//ledare/layout/rows:matched_cuts_testing",
+        "//ledare/layout/rows/taps:tap_distance_testing",
+        "//ledare/pdk",
+        "//ledare/schematic",
+        "//ledare/signoff:diagrams",
+        "//ledare/signoff:fixture_files",
+    ],
+)
+
+_GF180 = ["gf180mcuD"]
+
+_SKY130 = ["sky130A"]
+
+_BOTH = [
+    "gf180mcuD",
+    "sky130A",
+]
+
+_DRAWN = {
+    "chain": _BOTH,
+    "chain_critical": _BOTH,
+    "chain_strip": _GF180,
+    "chain_unheld": _BOTH,
+    "chain_via": _GF180,
+    "critical": _BOTH,
+    "critical_unheld": _BOTH,
+    "declined_all": _SKY130,
+    "declined_named": _SKY130,
+    "minimal": _SKY130,
+    "minimal_unheld": _SKY130,
+    "mirrored": _SKY130,
+    "pair": _GF180,
+    "pair_apart": _GF180,
+    "pair_chain": _GF180,
+    "pair_past": _GF180,
+    "pair_rail": _GF180,
+    "pair_strap": _GF180,
+    "pair_unheld": _GF180,
+    "parent": _GF180,
+    "plain": _SKY130,
+    "plain_chain_unheld": _GF180,
+    "plain_strap": _GF180,
+    "plain_unheld": _BOTH,
+    "quad": _GF180,
+    "quad_all": _GF180,
+    "quad_both": _GF180,
+    "quad_m1m2": _GF180,
+    "quad_m3m4": _GF180,
+    "turned": _SKY130,
+    "two_pairs": _SKY130,
+}
+
+check_fixtures(
+    name = "fixtures",
+    catalogues = _BOTH,
+    check = "matched_cuts",
+    drawn = _DRAWN,
+    generator = ":matched_cuts_fixtures",
+    # The matched cuts' records: the statements of the devices that keep
+    # their least enclosures, and the judgements for the deck's comparison.
+    records = [
+        "matched_cut_guidelines",
+        "stated_matched_cuts",
+    ],
+    # Every fixture's report, by its PDK's own answer.
+    reports = [
+        "%s_%s" % (case, pdk)
+        for case, pdks in _DRAWN.items()
+        for pdk in pdks
+    ],
+)
+
+# The check on the fixtures, read as the sign-off program reads them, and
+# the program's reports of them.
+rust_test(
+    name = "matched_cuts_fixtures_test",
+    size = "small",
+    srcs = ["matched_cuts_fixtures_test.rs"],
+    args = ["--test-threads=1"],
+    data = [":fixtures"],
+    deps = [
+        "//ledare/layout:geometry_rust",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/pdk:signoff_rust_proto",
+        "//ledare/signoff:fixture_reading_rust",
+        "//ledare/signoff:items_rust",
+        "//ledare/signoff:report_rust_proto",
+        "//ledare/signoff/cells:cells_rust",
+    ],
+)
+
+# The program's refusal of a matched resistor whose strip isn't found, at
+# its boundary: the class and words that `programs.run` raises again for a
+# Python caller of the program (measuring.py).
+py_test(
+    name = "strip_error_test",
+    size = "small",
+    srcs = ["strip_error_test.py"],
+    data = [
+        "fixtures/chain_strip_gf180mcuD.cells.binpb",
+        "fixtures/chain_strip_gf180mcuD.circuit.binpb",
+        "fixtures/chain_strip_gf180mcuD.report.binpb",
+    ],
+    deps = [
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_signoff",
+        "//ledare/pdk:signoff",
+        "//ledare/signoff:measuring",
+        "//ledare/signoff:report_py_pb2",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# The sign-off test's verdict on the stated matched cuts: the declined pair's
+# reports and the two statements' report, which pass, and statements that
+# waive nothing, which fail.
+py_test(
+    name = "matched_cuts_test",
+    size = "small",
+    srcs = ["matched_cuts_test.py"],
+    data = [
+        "fixtures/declined_all_sky130A.report.binpb",
+        "fixtures/declined_named_sky130A.report.binpb",
+        "fixtures/quad_both_gf180mcuD.report.binpb",
+    ],
+    deps = [
+        "//ledare/pdk:gf180mcuD_signoff",
+        "//ledare/pdk:sky130A_signoff",
+        "//ledare/signoff:answers_reading",
+        "//ledare/signoff:report_py_pb2",
+        "@rules_python//python/runfiles",
+    ],
 )

@@ -1,7 +1,7 @@
 //! The matched cuts' climb, strips and enclosures on shapes made up for
 //! them, and the work that many fingers, resistors and cuts cost.
-//! matched_cuts_test holds the rest, through the binding, on cells that the
-//! rows and the resistors draw.
+//! matched_cuts_fixtures_test holds the rest, on cells that the rows and the
+//! resistors draw.
 
 use super::*;
 
@@ -94,6 +94,35 @@ fn an_enclosure_on_every_side() {
 /// A thousand fingers in a row, each between its own source and drain,
 /// its gate's poly over it: each reads the shapes beside it, where the
 /// Python held each finger to every diffusion and poly shape, three million.
+/// The least side of one rectangle about a cut.
+#[test]
+fn the_least_side_of_one_rectangle() {
+    let cut = rect(0, 0, 220, 220);
+    assert_eq!(enclosure(&cut, &[rect(-20, -60, 240, 280)]), 20);
+    assert_eq!(enclosure(&cut, &[rect(-120, -120, 340, 340)]), 120);
+}
+
+/// Two shapes that cover a side between them reach as far as both do; one
+/// that covers part of a side reaches no further than the other.
+#[test]
+fn a_union_reaches_as_far_as_it_covers_the_whole_side() {
+    let cut = rect(0, 0, 220, 220);
+    let whole = [rect(-120, -120, 340, 110), rect(-120, 110, 340, 340)];
+    assert_eq!(enclosure(&cut, &whole), 120);
+    let part = [rect(-120, -120, 340, 340), rect(-500, -120, 0, 100)];
+    assert_eq!(enclosure(&cut, &part), 120);
+}
+
+/// A cut that the metal doesn't cover is -1, apart from one that it covers
+/// flush with a side, 0.
+#[test]
+fn a_cut_that_the_metal_doesnt_cover_is_enclosed_by_none() {
+    let cut = rect(0, 0, 220, 220);
+    assert_eq!(enclosure(&cut, &[rect(10, -60, 240, 280)]), -1);
+    assert_eq!(enclosure(&cut, &[]), -1);
+    assert_eq!(enclosure(&cut, &[rect(0, -60, 240, 280)]), 0);
+}
+
 #[test]
 fn each_finger_reads_the_shapes_beside_it() {
     let n: i64 = 1000;

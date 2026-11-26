@@ -644,7 +644,6 @@ pyo3_module(
         "//ledare/pdk:signoff_rust_proto",
         "//ledare/signoff/cells:cells_rust",
         "//ledare/signoff/guard_rings:guard_rings_rust",
-        "//ledare/signoff/matched_cuts:matched_cuts_rust",
         "//ledare/signoff/records:records_rust",
         "//ledare/signoff/source_taps:source_taps_rust",
         "//ledare/signoff/well_bias:well_bias_rust",
@@ -680,7 +679,6 @@ py_library(
         "//ledare/pdk:model_bins_py_pb2",
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:signoff_py_pb2",
-        "//ledare/signoff/matched_cuts",
         "//ledare/signoff/source_taps",
     ],
 )
@@ -1894,6 +1892,7 @@ py_library(
         "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",
         "//ledare/layout/devices",
+        "//ledare/layout/rows:matched_cuts_testing",
         "//ledare/layout/rows/taps:tap_distance_testing",
         "//ledare/pdk",
         "//ledare/pdk:high_voltage_well_rule_py_pb2",
