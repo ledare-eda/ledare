@@ -20,6 +20,7 @@ from ledare.signoff.electromigration.report import (
     _describe,
     as_taken,
     judge,
+    judged_of,
     known_children,
     known_problems,
     known_wires,
@@ -131,6 +132,25 @@ class ReportTest(unittest.TestCase):
                 "known_violations lists vdd: m5, but vdd has no current on m5",
             ],
         )
+
+    def test_the_judged_figures_are_what_the_judge_reads(self) -> None:
+        """A wire that names a place among tied ones gives the judged
+        figures apart (`judged_*`), which its known bound and a block's own
+        figure are held to, not the named place's own."""
+        report = verification_pb2.ElectromigrationReport(cell="c", pdk="gf180mcuD")
+        measured = report.nets.add(net="vdd").layers.add(layer="m1")
+        named = _wire(value_ma=1.2, limit_ma=1.0, ratio=1.2)
+        named.judged_value_ma, named.judged_limit_ma, named.judged_ratio = (
+            1.2000003,
+            1.0,
+            1.2000003,
+        )
+        measured.worst.CopyFrom(named)
+        measured.over.append(named)
+        (problem,) = known_problems(report, {("vdd", "m1"): Known(1.2000001, "why")})
+        self.assertIn("more than the 1.2 that known_violations accepts", problem)
+        self.assertEqual(judged_of(measured.worst), (1.2000003, 1.0, 1.2000003))
+        self.assertEqual(judged_of(_wire()), (1.5, 1.0, 1.5))
 
     def test_a_listed_layer_that_no_source_limits(self) -> None:
         report = verification_pb2.ElectromigrationReport(cell="c")

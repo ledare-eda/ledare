@@ -142,4 +142,12 @@ message PolyRun {
   string drop_resistances = 19;
   string drop_exit = 20;
   bool critical = 21;
+  // The figures that the run's verdicts read, its current per um and its
+  // drop, where they aren't the named cross-section's and state's own
+  // above: where these are named among tied ones, which a solver's
+  // rounding doesn't choose (electromigration/worst.py's `TIES`;
+  // decisions/verification.md, "Of tied places, the first is named").
+  // Unset where they are the run's own.
+  optional double judged_ma_per_um = 22;
+  optional double judged_drop_mv = 23;
 }

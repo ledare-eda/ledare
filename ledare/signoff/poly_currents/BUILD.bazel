@@ -42,10 +42,13 @@ py_library(
         "//ledare/signoff:holding",
         "//ledare/signoff:pool_measuring",
         "//ledare/signoff:readings",
+        "//ledare/signoff/electromigration",
         "//ledare/signoff/electromigration:at",
         "//ledare/signoff/electromigration:poly",
+        "//ledare/signoff/electromigration:ties",
         "//ledare/sim:tolerances",
         "//ledare/spec",
+        "@pypi//numpy",
     ],
 )
 
@@ -87,6 +90,7 @@ py_library(
         "//ledare:listing",
         "//ledare/signoff:holding",
         "//ledare/signoff:pool_reading",
+        "//ledare/signoff/electromigration:ties",
         "//ledare/sim:tolerances",
     ],
 )

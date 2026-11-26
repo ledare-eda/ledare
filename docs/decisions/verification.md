@@ -3357,40 +3357,107 @@ the limit, with its length (the wire's width), place and the drawn shapes that
 it crosses, and for each cut layer its worst cut, each with the state, the
 condition, the set of resistances, the exit and the figure (below) that put the
 most of its limit through it; and every wire and cut over its limit (below). The
-layer's worst location and each over-limit wire's worst cross-section are the
-first in network order within `_ROUNDING` of the largest figure; a tie across
-the limit keeps an over-limit location, so rounding never hides a failure. Where
-several put as much through it within rounding, it names the earliest in the
-order that the check takes them: the sets of resistances, typical first, then
-the exits, then the conditions, the typical MOSFET corner first, each with the
-typical passive corner first, and the use's supplies in its order, then the
-states, in the spec's order, and the activities and their figures; so a current
-that the MOSFET corners don't vary, as a resistor's, names the typical MOSFET
-corner, and one that the passive corners don't, as a transistor's, the typical
-passive corner, which the condition's description leaves unsaid. The report also
-says, for each DC state that holds an input of a differential pair above its
-mirror image (specs.md, "A block with a differential pair at its inputs declares
-its steered states, ..."), how the pair splits its current: of the current
-through the drains of the pair's MOSFETs, in a block on its axis too, the share
-through those on the input held high, at the condition where it is the most
-even, for people, held to no threshold, which would be a framework constant, so
-that a reviewer sees that the state steers. *Rejected:* a case of the spec (as
-above); drawing the layout again, as the matching test once did (the folded
-cascode's takes 363 s); the symmetry test's nominal operating point at 27 °C
-(the limits are the use's temperature's, and the currents change with it); the
-typical corner and the nominal supply alone, as step 2 simulated them (they miss
-shortfalls that other conditions find; proposals/done/electromigration.md, step
-3); the corners that move a block's currents most, as tt, ff and ss (which
-corners count is the PDK's models', not the check's: a use can't choose its
-die's corner); typical resistors and capacitors at every MOSFET corner, as steps
-3 and 4 simulated them (the voltage divider's worst wire at 1.60 of its limit
-where low resistances put it at 1.99, and its resistors' heads' contacts within
-their limit where they fall short); the passive corners whose resistances differ
-on a PDK, as GF180MCU's "hh" and "hl" don't (the check would choose corners for
-the PDK, and SKY130's "hh" and "hl" differ in its metals' resistances, though
-not in its poly resistors'); one bench whose measurements take the corner and
-the supply as arguments (a bench is at one condition, whose PDK
-`preparation.local` simulates with).
+layer's worst location and each over-limit wire's worst cross-section are judged
+the first in network order within `_ROUNDING` of the largest figure; a tie
+across the limit keeps an over-limit location, so rounding never hides a
+failure. Where several put as much through it within rounding, it is judged by
+the earliest in the order that the check takes them, and named by the first of
+the tied, apart (below, "Of tied places, the first is named"): the sets of
+resistances, typical first, then the exits, then the conditions, the typical
+MOSFET corner first, each with the typical passive corner first, and the use's
+supplies in its order, then the states, in the spec's order, and the activities
+and their figures; so a current that the MOSFET corners don't vary, as a
+resistor's, names the typical MOSFET corner, and one that the passive corners
+don't, as a transistor's, the typical passive corner, which the condition's
+description leaves unsaid. The report also says, for each DC state that holds an
+input of a differential pair above its mirror image (specs.md, "A block with a
+differential pair at its inputs declares its steered states, ..."), how the pair
+splits its current: of the current through the drains of the pair's MOSFETs, in
+a block on its axis too, the share through those on the input held high, at the
+condition where it is the most even, for people, held to no threshold, which
+would be a framework constant, so that a reviewer sees that the state steers.
+*Rejected:* a case of the spec (as above); drawing the layout again, as the
+matching test once did (the folded cascode's takes 363 s); the symmetry test's
+nominal operating point at 27 °C (the limits are the use's temperature's, and
+the currents change with it); the typical corner and the nominal supply alone,
+as step 2 simulated them (they miss shortfalls that other conditions find;
+proposals/done/electromigration.md, step 3); the corners that move a block's
+currents most, as tt, ff and ss (which corners count is the PDK's models', not
+the check's: a use can't choose its die's corner); typical resistors and
+capacitors at every MOSFET corner, as steps 3 and 4 simulated them (the voltage
+divider's worst wire at 1.60 of its limit where low resistances put it at 1.99,
+and its resistors' heads' contacts within their limit where they fall short);
+the passive corners whose resistances differ on a PDK, as GF180MCU's "hh" and
+"hl" don't (the check would choose corners for the PDK, and SKY130's "hh" and
+"hl" differ in its metals' resistances, though not in its poly resistors'); one
+bench whose measurements take the corner and the supply as arguments (a bench is
+at one condition, whose PDK `preparation.local` simulates with).
+
+**Of tied places, the first is named, apart from what is judged: figures within
+1e-6 of each other are tied, so that no solver's last bits name a place, a
+condition, a set of resistances or an exit, and no tie moves a verdict.** The
+check, the poly currents and narrow poly name, for each layer, wire, cut and
+run, the place, state, condition, set of resistances, exit and figure that put
+the most through it, and list the wires and runs over their limits from the
+worst down.
+
+- **Judged as before.** Every verdict, flag (a wire's or run's `over`, a run's
+  `critical`), finding, the 1 pA floor, and every figure that a judge reads (a
+  wire's value, limit and ratio, a run's current per um, ratio and drop) are
+  computed from the measurements as they always were, within `_ROUNDING`, 1e-9
+  of the figure itself, where the check rounded (worst.py's `record` and
+  `_first_worst`, poly.py's run and drop, poly_currents.py's net).
+- **Named apart.** Which place, and which state, condition, set of resistances,
+  exit and figure, names each is chosen once every figure is in, against the
+  final figures: the first of those tied with the most, by the network's order
+  of cross-sections and cuts, the order in which the check takes the states and
+  the rest (above), and a net's order of its runs, within the judged verdict, an
+  over-limit place among over-limit ones (worst.py's `Names` and
+  `_first_named`); a state of another verdict than the place's names none, and
+  the judged one names it. Two figures are tied (ties.py) where they are within
+  `TIES`, 1e-6, of the larger, or both within `NOISE`, 1e-7, of their net's
+  largest of nought, by their kind and its unit: a cross-section's current per
+  um, a cut's current, a run's drop. So a layer that carries only its net's
+  rounding names its first state, and a figure above that floor never ties with
+  one within it but by `TIES`. The wires and runs over their limits are listed
+  by their judged figures, each next the first by position of those tied with
+  the worst left, the over before the rest; a judge that re-holds them by a
+  block's own figure lists them so too, by the report's order.
+- **A named place's figures are its own,** so the report says what that place
+  carries. Where they aren't the judged ones, the report gives those apart
+  (`judged_*` of electromigration_report.proto's `WireCurrent` and of
+  poly_currents_report.proto's `PolyRun`), which every judge reads, the test's
+  (report.py, poly_currents_reading.py) and the sign-off table's alike.
+
+A solve moves a figure by up to about 5e-8 of its net's largest: faer's Cholesky
+against SciPy's LU on every block's reports, the largest a drop along a gate's
+poly (proposals/layout_in_rust.md, step 16g). The tie is 20 times that, so
+another solver, or another order of its arithmetic, names the same; and far
+below anything physical. The floor of a net's rounding is the tolerance that a
+port starts from (above, 1e-7 of the net's largest), within which a port may
+move any figure; twice the 5e-8. A figure that isn't finite ties only with
+itself, and names itself as judged; where a NaN is among those listed, which
+orders against none, they are listed as base's sort listed them.
+
+*Rejected:*
+
+- The 1e-9 of the figure itself for the names too, as before. A solver's
+  rounding exceeds it: faer named another place than SciPy for 82 of every
+  block's 2,076 worst wires and 241 of its 380 poly runs, each tied with the one
+  before, which is a name chosen by the solver's last bits.
+- Naming by the tie and judging the named place's figures. A tie then moved
+  verdicts: an earlier tied place under the limit hid one over it, a tied
+  state's drop cleared a critical run, and a judge's known bound passed what it
+  had refused.
+- One tie of the net's largest for every comparison, which a figure of another
+  unit or a huge ratio stretched over the net's real currents.
+- The floor of nought at `TIES` of the net's largest: on a net whose largest is
+  10^6, it tied 0.01 with 0.9, real currents 90 times apart, and named the
+  smaller.
+- Choosing as the figures came, which kept a figure that a later most left
+  outside the tie.
+- The worst's figure printed beside the first tied place's name, which would say
+  of that place what another carries.
 
 **The limits and the resistances are the PDK descriptor's, as its sources give
 them.** They are the figures of its answer to the electromigration hazard,

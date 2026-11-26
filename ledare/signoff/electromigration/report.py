@@ -79,10 +79,26 @@ def columns(report: electromigration_report_pb2.ElectromigrationReport) -> set[s
     return {found.estimate for found in report.estimated if ": " not in found.figure}
 
 
+def judged_of(
+    wire: electromigration_report_pb2.WireCurrent,
+) -> tuple[float, float, float]:
+    """The figures that a wire's verdicts read, its value, its limit and its
+    ratio: those that the check judged, which the report gives apart where
+    the wire names a place, a state or a set among tied ones
+    (`judged_value_ma`; worst.py's `_judged`), else the wire's own."""
+    if wire.HasField("judged_value_ma"):
+        return wire.judged_value_ma, wire.judged_limit_ma, wire.judged_ratio
+    return wire.value_ma, wire.limit_ma, wire.ratio
+
+
 def _hold(wire: electromigration_report_pb2.WireCurrent, figure: float) -> None:
-    """Holds `wire` to `figure`, a block's own in place of an estimate's."""
+    """Holds `wire` to `figure`, a block's own in place of an estimate's:
+    its own figures, and the judged where the report gives them apart."""
     wire.limit_ma = figure
     wire.ratio = wire.value_ma / figure
+    if wire.HasField("judged_value_ma"):
+        wire.judged_limit_ma = figure
+        wire.judged_ratio = wire.judged_value_ma / figure
 
 
 def as_taken(
@@ -133,19 +149,21 @@ def as_taken(
                 )
                 for wire in (measured.worst, *measured.over):
                     wire.limit_ma = wire.ratio = 0.0
+                    if wire.HasField("judged_value_ma"):
+                        wire.judged_limit_ma = wire.judged_ratio = 0.0
                 del measured.over[:]
                 continue
             figure = taken.figures.get(name, {}).get("")
             if figure is None:
                 continue
-            if math.isclose(figure, measured.worst.limit_ma, rel_tol=1e-9):
+            if math.isclose(figure, judged_of(measured.worst)[1], rel_tol=1e-9):
                 problems.append(
                     f"the target gives {name}'s own figure, {figure:g}, on "
                     f"{report.pdk}: a block overrides an estimate with a figure of "
                     "its own, or takes it"
                 )
-            over = [wire for wire in measured.over if wire.value_ma > figure]
-            if not over and measured.worst.value_ma > figure:
+            over = [wire for wire in measured.over if judged_of(wire)[0] > figure]
+            if not over and judged_of(measured.worst)[0] > figure:
                 over = [measured.worst]
             copies = [type(wire)() for wire in over]
             for copy, wire in zip(copies, over):
@@ -257,18 +275,18 @@ def known_problems(
                 f"known_violations lists {listed}, but the target declines "
                 f"{measured.estimate}, which alone limits {layer}"
             )
-        elif not measured.worst.limit_ma:
+        elif not judged_of(measured.worst)[1]:
             problems.append(
                 f"known_violations lists {listed}, but no source limits {layer}"
             )
         elif not measured.over:
             problems.append(
                 f"known_violations lists {listed}, whose worst wire is "
-                f"{measured.worst.ratio:.3g} of its limit: remove it from the list"
+                f"{judged_of(measured.worst)[2]:.3g} of its limit: remove it from the list"
             )
-        elif measured.worst.ratio > entry.at_most:
+        elif judged_of(measured.worst)[2] > entry.at_most:
             problems.append(
-                f"{listed} is {measured.worst.ratio:.3g} of its limit, more than "
+                f"{listed} is {judged_of(measured.worst)[2]:.3g} of its limit, more than "
                 f"the {entry.at_most:g} that known_violations accepts: "
                 f"{_describe(measured.worst, layer)}"
             )
