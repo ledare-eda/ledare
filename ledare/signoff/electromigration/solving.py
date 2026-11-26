@@ -1,9 +1,10 @@
 """The currents in a net's network: where what enters its regions enters
 its nodes (`Feeds`); its connected pieces (`components`) and where the
 current leaves each (`exits`); and a piece with an exit at 0 V, factored
-once, a sparse LU, for every distinct current into it, the current through
-each cut and cross-section read from its nodes' potentials (`factor`,
-`Factored`).
+once, by sign-off's sparse LU (the crate `sparse`, through
+network.rs's `solve`), for every distinct current into it, the current
+through each cut and cross-section read from its nodes' potentials
+(`factor`, `Factored`).
 
 The check solves at the descriptor's typical, high and low resistances,
 with current leaving at each pin alone, at its middle and at either end
@@ -26,9 +27,9 @@ from dataclasses import dataclass
 import numpy as np
 import numpy.typing as npt
 from scipy import sparse
-from scipy.sparse import linalg as sparse_linalg
 
 from ledare.layout.indexing import Sets
+from ledare.signoff.electromigration import _network
 from ledare.signoff.electromigration.network import Exit, Network
 from ledare.signoff.electromigration.shapes import ElectromigrationError
 
@@ -105,7 +106,7 @@ class Factored:
     # Which of the network's nodes are unknown, and each one's row.
     unknown: npt.NDArray[np.bool_]
     index: npt.NDArray[np.int64]
-    solver: sparse_linalg.SuperLU | None
+    solver: _network.Solver | None
     # The current through each cut, from below, then each cross-section,
     # across its line, in amperes, a row each, for a volt at each unknown
     # node, a column each.
@@ -139,8 +140,8 @@ class Factored:
         right[self.index[nodes[held]]] = into[:, kept]
         if self.solver is None:
             return right, kept, inverse
-        solved: npt.NDArray[np.float64] = self.solver.solve(right)
-        return solved.reshape(size, len(kept)), kept, inverse
+        self.solver.solve(right)
+        return right, kept, inverse
 
     def currents(
         self, nodes: npt.NDArray[np.int64], entering: npt.NDArray[np.float64]
@@ -202,9 +203,14 @@ def factor(
     )
     if not size:
         return Factored(unknown, index, None, readout, cuts)
-    both = (i >= 0) & (j >= 0)
-    rows = np.concatenate([i[i >= 0], j[j >= 0], i[both], j[both]])
-    ends = np.concatenate([i[i >= 0], j[j >= 0], j[both], i[both]])
-    values = np.concatenate([g[i >= 0], g[j >= 0], -g[both], -g[both]])
-    laplacian = sparse.csc_matrix((values, (rows, ends)), shape=(size, size))
-    return Factored(unknown, index, sparse_linalg.splu(laplacian), readout, cuts)
+    # The network's arrays are read in place, a network's views of the
+    # crate's memory among them.
+    solver = _network.factor(
+        np.require(network.a, dtype=np.int64, requirements=["C", "A"]),
+        np.require(network.b, dtype=np.int64, requirements=["C", "A"]),
+        network.nodes,
+        list(component),
+        list(grounded),
+        np.require(conductances, dtype=np.float64, requirements=["C", "A"]),
+    )
+    return Factored(unknown, index, solver, readout, cuts)

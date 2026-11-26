@@ -1,0 +1,409 @@
+//! A piece of a net's network with an exit's nodes at 0 V, its unknowns'
+//! conductance matrix assembled and factored by sign-off's sparse crate
+//! (`sparse`, 16a's LU, as SuperLU pivots), as solving.py's `factor` factored it
+//! with SciPy's LU (proposals/layout_in_rust.md, step 16g): its figures
+//! within the tolerance that the step's MR states (Decided 8), as a
+//! factorization's rounding moves them.
+
+use std::collections::BTreeMap;
+
+pub use sparse::{Error, Factored};
+
+/// The factored conductance matrix of the unknowns of the piece
+/// `component` of a network of `nodes` nodes, whose edges run from `a` to
+/// `b` at `conductances`, with the nodes of `grounded` held at 0 V: the
+/// piece's other nodes, in the order of the network's, each a row; every
+/// edge with an end in the piece, its conductance on the diagonal of each
+/// unknown end and off it between two. None where no node is unknown.
+/// Refuses, as `Error`s: a node outside the network and arrays of other
+/// lengths (`Shape`); a NaN conductance of the piece's, naming its edge
+/// (`NotFinite`); a piece that no edge of a conductance joins to a node at
+/// 0 V, naming a node of it (`Ungrounded`, by the network's node, not the
+/// matrix's row), as SciPy's LU met its singular matrix; and a network too
+/// large to hold (`OutOfMemory`).
+pub fn factor(
+    nodes: usize,
+    a: &[i64],
+    b: &[i64],
+    component: &[usize],
+    grounded: &[usize],
+    conductances: &[f64],
+) -> Result<Option<Factored>, Error> {
+    if a.len() != b.len() || a.len() != conductances.len() {
+        return Err(Error::Shape(format!(
+            "{} edges from, {} to and {} conductances",
+            a.len(),
+            b.len(),
+            conductances.len()
+        )));
+    }
+    let mut within = filled(nodes, false)?;
+    for &node in component {
+        if node >= nodes {
+            return Err(Error::Shape(format!("node {node} of {nodes}")));
+        }
+        within[node] = true;
+    }
+    let mut unknown = filled(nodes, false)?;
+    unknown.copy_from_slice(&within);
+    for &node in grounded {
+        if node >= nodes {
+            return Err(Error::Shape(format!("node {node} of {nodes}")));
+        }
+        unknown[node] = false;
+    }
+    let mut index = filled(nodes, usize::MAX)?;
+    // Each row's node, the inverse of `index`.
+    let mut node_of = Vec::new();
+    for node in 0..nodes {
+        if unknown[node] {
+            index[node] = node_of.len();
+            node_of.push(node);
+        }
+    }
+    let size = node_of.len();
+    if size == 0 {
+        return Ok(None);
+    }
+    let end = |node: i64| -> Result<usize, Error> {
+        usize::try_from(node)
+            .ok()
+            .filter(|&n| n < nodes)
+            .ok_or_else(|| Error::Shape(format!("node {node} of {nodes}")))
+    };
+    // Each column's entries on and below the diagonal, by row.
+    let mut columns: Vec<BTreeMap<usize, f64>> = vec![BTreeMap::new(); size];
+    let mut touching = vec![false; size];
+    for e in 0..a.len() {
+        let (from, to) = (end(a[e])?, end(b[e])?);
+        // An edge from a node to itself adds its conductance to the
+        // diagonal twice and takes it off twice, as SciPy's sum of the
+        // entries did: nothing.
+        if !within[from] || from == to {
+            continue;
+        }
+        let g = conductances[e];
+        if g.is_nan() {
+            return Err(Error::NotFinite(format!(
+                "edge {e}'s conductance, from node {from} to node {to}, is {g}"
+            )));
+        }
+        let (i, j) = (index[from], index[to]);
+        let (i, j) = (
+            (i != usize::MAX).then_some(i),
+            (j != usize::MAX).then_some(j),
+        );
+        if let Some(i) = i {
+            *columns[i].entry(i).or_insert(0.0) += g;
+        }
+        if let Some(j) = j {
+            *columns[j].entry(j).or_insert(0.0) += g;
+        }
+        match (i, j) {
+            (Some(i), Some(j)) => {
+                let (low, high) = (i.min(j), i.max(j));
+                *columns[low].entry(high).or_insert(0.0) -= g;
+            }
+            // An unknown joined to a node held at 0 V, by an edge that
+            // conducts: one of 0 S joins nothing.
+            (Some(k), None) | (None, Some(k)) => touching[k] |= g != 0.0,
+            (None, None) => {}
+        }
+    }
+    let mut col_ptr = Vec::with_capacity(size + 1);
+    let mut row_idx = Vec::new();
+    let mut values = Vec::new();
+    col_ptr.push(0);
+    for column in columns {
+        for (row, value) in column {
+            row_idx.push(row);
+            values.push(value);
+        }
+        col_ptr.push(row_idx.len());
+    }
+    let ground: Vec<usize> = (0..size).filter(|&k| touching[k]).collect();
+    Factored::new(size, &col_ptr, &row_idx, &values, &ground)
+        .map(Some)
+        .map_err(|error| match error {
+            Error::Ungrounded(row) => Error::Ungrounded(node_of[row]),
+            other => other,
+        })
+}
+
+/// `n` of `value`, or `OutOfMemory` where they don't fit, before anything
+/// is allocated past what does.
+fn filled<T: Clone>(n: usize, value: T) -> Result<Vec<T>, Error> {
+    let mut found = Vec::new();
+    found.try_reserve_exact(n).map_err(|_| Error::OutOfMemory)?;
+    found.resize(n, value);
+    Ok(found)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A chain of three 1 S resistors from node 0, held at 0 V: an ampere
+    /// into its far end raises it 3 V.
+    #[test]
+    fn a_chain_s_far_end() {
+        let factored = factor(
+            4,
+            &[0, 1, 2],
+            &[1, 2, 3],
+            &[0, 1, 2, 3],
+            &[0],
+            &[1.0, 1.0, 1.0],
+        )
+        .expect("factored")
+        .expect("unknowns");
+        let mut rhs = vec![0.0, 0.0, 1.0];
+        factored.solve_one(&mut rhs).expect("solved");
+        for (found, expected) in rhs.iter().zip([1.0, 2.0, 3.0]) {
+            assert!((found - expected).abs() < 1e-12, "{found}");
+        }
+    }
+
+    /// Edges of another piece are left out; a piece of no unknown is None.
+    #[test]
+    fn another_piece_and_none_unknown() {
+        let found = factor(4, &[0, 2], &[1, 3], &[2, 3], &[2, 3], &[1.0, 1.0]).expect("no error");
+        assert!(found.is_none());
+        let factored = factor(4, &[0, 2], &[1, 3], &[2, 3], &[2], &[1.0, 2.0])
+            .expect("factored")
+            .expect("one unknown");
+        let mut rhs = vec![1.0];
+        factored.solve_one(&mut rhs).expect("solved");
+        assert!((rhs[0] - 0.5).abs() < 1e-12);
+    }
+
+    /// A piece that reaches no node at 0 V is refused, as SciPy's LU meets
+    /// an exact zero pivot.
+    #[test]
+    fn an_ungrounded_piece() {
+        let found = factor(3, &[0, 1], &[1, 2], &[0, 1, 2], &[], &[1.0, 1.0]);
+        assert!(matches!(found, Err(Error::Ungrounded(_))));
+    }
+
+    /// An edge of 0 S joins nothing to the node at 0 V: what it alone joins
+    /// is refused, by a node of the network, the island's, not a row.
+    #[test]
+    fn an_edge_of_no_conductance_joins_nothing() {
+        let found = factor(3, &[0, 1], &[1, 2], &[0, 1, 2], &[0], &[0.0, 0.5]);
+        assert!(
+            matches!(found, Err(Error::Ungrounded(1))),
+            "{:?}",
+            found.err()
+        );
+        let island = factor(4, &[0, 2], &[1, 3], &[0, 1, 2, 3], &[0], &[1.0, 1.0]);
+        assert!(
+            matches!(island, Err(Error::Ungrounded(2))),
+            "{:?}",
+            island.err()
+        );
+    }
+
+    /// A NaN conductance of the piece's is refused, naming its edge.
+    #[test]
+    fn a_nan_conductance_is_refused() {
+        let found = factor(2, &[0], &[1], &[0, 1], &[0], &[f64::NAN]);
+        assert!(
+            matches!(&found, Err(Error::NotFinite(words)) if words.starts_with("edge 0's")),
+            "{:?}",
+            found.err()
+        );
+    }
+
+    /// An edge is the piece's by the node it runs from: one from outside
+    /// the piece into it is left out, though it ends on one of its nodes.
+    #[test]
+    fn an_edge_is_the_piece_s_by_its_start() {
+        let factored = factor(4, &[0, 3], &[1, 1], &[0, 1], &[0], &[1.0, 1.0])
+            .expect("factored")
+            .expect("one unknown");
+        let mut rhs = vec![1.0];
+        factored.solve_one(&mut rhs).expect("solved");
+        assert_eq!(rhs, vec![1.0]);
+    }
+
+    /// A network too large to hold is refused before it is allocated.
+    #[test]
+    fn a_network_too_large_to_hold() {
+        let found = factor(1 << 62, &[0], &[1], &[0, 1], &[0], &[1.0]);
+        assert!(
+            matches!(found, Err(Error::OutOfMemory)),
+            "{:?}",
+            found.err()
+        );
+    }
+
+    /// A long chain's potentials are its exact ones, within 1e-7 of the
+    /// largest.
+    #[test]
+    fn a_long_chain_is_exact() {
+        let n = 100_000;
+        let a: Vec<i64> = (0..n as i64 - 1).collect();
+        let b: Vec<i64> = (1..n as i64).collect();
+        let piece: Vec<usize> = (0..n).collect();
+        let g: Vec<f64> = (0..n - 1).map(|k| 1.0 + (k % 7) as f64).collect();
+        let factored = factor(n, &a, &b, &piece, &[0], &g)
+            .expect("factored")
+            .expect("unknowns");
+        let mut rhs = vec![0.0; n - 1];
+        rhs[n - 2] = 1.0;
+        factored.solve_one(&mut rhs).expect("solved");
+        let mut exact = 0.0;
+        let largest: f64 = g.iter().map(|g| 1.0 / g).sum();
+        for (k, found) in rhs.iter().enumerate() {
+            exact += 1.0 / g[k];
+            assert!(
+                (found - exact).abs() <= 1e-7 * largest,
+                "{k}: {found} {exact}"
+            );
+        }
+    }
+
+    /// An edge from a node to itself is nothing, as it was to SciPy; an
+    /// edge to a node past the network's, or arrays of other lengths, are
+    /// refused.
+    #[test]
+    fn a_loop_and_what_is_refused() {
+        let factored = factor(2, &[0, 1], &[1, 1], &[0, 1], &[0], &[2.0, 5.0])
+            .expect("factored")
+            .expect("one unknown");
+        let mut rhs = vec![1.0];
+        factored.solve_one(&mut rhs).expect("solved");
+        assert!((rhs[0] - 0.5).abs() < 1e-15);
+        let past = factor(2, &[0], &[2], &[0, 1], &[0], &[1.0]);
+        assert!(matches!(past, Err(Error::Shape(_))));
+        let negative = factor(2, &[-1], &[1], &[0, 1], &[0], &[1.0]);
+        assert!(matches!(negative, Err(Error::Shape(_))));
+        let lengths = factor(2, &[0], &[1], &[0, 1], &[0], &[1.0, 1.0]);
+        assert!(matches!(lengths, Err(Error::Shape(_))));
+        let node = factor(2, &[0], &[1], &[0, 2], &[0], &[1.0]);
+        assert!(matches!(node, Err(Error::Shape(_))));
+    }
+
+    /// A small deterministic generator, so the test needs no crate.
+    struct Lcg(u64);
+
+    impl Lcg {
+        fn next(&mut self) -> u64 {
+            self.0 = self
+                .0
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1);
+            self.0 >> 33
+        }
+    }
+
+    /// Random pieces, with parallel edges, edges into the ground in either
+    /// direction and nodes of another piece, solve the system that the
+    /// Python assembled: each unknown's current out, by Kirchhoff, is what
+    /// entered it.
+    #[test]
+    fn random_pieces_obey_kirchhoff() {
+        let mut random = Lcg(7);
+        for _ in 0..200 {
+            let nodes = 2 + (random.next() % 30) as usize;
+            // Nodes of the piece: all but the last, another piece's.
+            let piece: Vec<usize> = (0..nodes - 1).collect();
+            let mut a = Vec::new();
+            let mut b = Vec::new();
+            let mut g = Vec::new();
+            // A spanning chain, so the piece is connected, then more.
+            for n in 1..nodes - 1 {
+                a.push(n as i64 - 1);
+                b.push(n as i64);
+                g.push(1.0 + (random.next() % 1000) as f64);
+            }
+            for _ in 0..random.next() % 40 {
+                let (x, y) = (
+                    random.next() as usize % (nodes - 1),
+                    random.next() as usize % (nodes - 1),
+                );
+                a.push(x as i64);
+                b.push(y as i64);
+                g.push(1e-3 + (random.next() % 1000) as f64 / 7.0);
+            }
+            // The other piece's edge, which is left out.
+            a.push(nodes as i64 - 1);
+            b.push(nodes as i64 - 1);
+            g.push(3.0);
+            let grounded = [random.next() as usize % (nodes - 1)];
+            let factored = factor(nodes, &a, &b, &piece, &grounded, &g).expect("factored");
+            let Some(factored) = factored else {
+                assert_eq!(nodes, 2);
+                continue;
+            };
+            let unknowns: Vec<usize> = piece
+                .iter()
+                .copied()
+                .filter(|&n| n != grounded[0])
+                .collect();
+            assert_eq!(factored.n(), unknowns.len());
+            let entering: Vec<f64> = (0..unknowns.len())
+                .map(|_| (random.next() % 100) as f64 / 10.0)
+                .collect();
+            let mut potentials = entering.clone();
+            factored.solve_one(&mut potentials).expect("solved");
+            let mut volts = vec![0.0; nodes];
+            for (k, &n) in unknowns.iter().enumerate() {
+                volts[n] = potentials[k];
+            }
+            let mut out = vec![0.0; nodes];
+            // The largest of the currents that a node's sum cancels, which
+            // the rounding is relative to.
+            let mut scale = 1.0f64;
+            for e in 0..a.len() - 1 {
+                let (x, y) = (a[e] as usize, b[e] as usize);
+                let current = g[e] * (volts[x] - volts[y]);
+                scale = scale.max(g[e] * (volts[x].abs() + volts[y].abs()));
+                out[x] += current;
+                out[y] -= current;
+            }
+            for (k, &n) in unknowns.iter().enumerate() {
+                let found = (out[n] - entering[k]).abs();
+                assert!(
+                    found <= 1e-12 * scale,
+                    "{} {} of {scale}",
+                    out[n],
+                    entering[k]
+                );
+            }
+        }
+    }
+
+    /// A chain of a million edges, its matrix assembled in time linear in
+    /// its edges, factors on a thread of a 128 KiB stack: nothing recurses.
+    #[test]
+    fn a_long_chain_on_a_small_stack() {
+        std::thread::Builder::new()
+            .stack_size(128 * 1024)
+            .spawn(|| {
+                let nodes = 1_000_001;
+                let a: Vec<i64> = (0..nodes as i64 - 1).collect();
+                let b: Vec<i64> = (1..nodes as i64).collect();
+                let piece: Vec<usize> = (0..nodes).collect();
+                let g = vec![1.0; nodes - 1];
+                let factored = factor(nodes, &a, &b, &piece, &[0], &g)
+                    .expect("factored")
+                    .expect("unknowns");
+                let mut rhs = vec![0.0; nodes - 1];
+                rhs[nodes - 2] = 1.0;
+                factored.solve_one(&mut rhs).expect("solved");
+                // Within the chain's conditioning, its length squared times
+                // a double's rounding: this test holds the stack, and
+                // `a_long_chain_is_exact` the accuracy.
+                let far = (nodes - 1) as f64;
+                assert!(
+                    (rhs[nodes - 2] - far).abs() <= 1e-5 * far,
+                    "{}",
+                    rhs[nodes - 2]
+                );
+            })
+            .expect("spawned")
+            .join()
+            .expect("joined");
+    }
+}

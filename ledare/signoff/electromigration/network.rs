@@ -8,13 +8,15 @@
 //! leaves at each pin. The cell crosses as plain data (`Cell`), which
 //! network.py reads of a flat cell, and the PDK's rules that the network
 //! reads (`Rules`); what the Python raised, the build raises as it did
-//! (`Raised`), at the same point.
+//! (`Raised`), at the same point. A piece of it, with an exit at 0 V, is
+//! factored by sign-off's sparse crate (solve.rs).
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use geometry::Rect;
 
 pub mod mesh;
+pub mod solve;
 
 pub use mesh::{Axis, MOST_CELLS, Mesh, meshed};
 

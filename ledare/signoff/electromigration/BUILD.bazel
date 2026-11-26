@@ -31,14 +31,16 @@ py_proto_library(
 )
 
 # A net's mesh and resistor network in Rust (network.rs, mesh.rs), which
-# network.py's `networks` builds through electromigration's own extension
-# (proposals/layout_in_rust.md, step 16g).
+# network.py's `networks` builds through electromigration's own extension,
+# and a piece of it factored by sign-off's sparse crate (solve.rs), which
+# solving.py's `factor` calls (proposals/layout_in_rust.md, step 16g).
 rust_library(
     name = "network_rust",
     srcs = [
         "mesh.rs",
         "network.rs",
         "network_tests.rs",
+        "solve.rs",
     ],
     crate_name = "em_network",
     crate_root = "network.rs",
@@ -47,6 +49,7 @@ rust_library(
         "//ledare/layout:geometry_rust",
         "//ledare/layout:python_format_rust",
         "//ledare/layout:python_hypot_rust",
+        "//ledare/signoff/sparse",
     ],
 )
 
@@ -200,6 +203,7 @@ py_library(
         ":electromigration_report_py_pb2",
         ":limits",
         ":network",
+        ":network_extension",
         ":ties",
         "//ledare:child",
         "//ledare:requirements",
@@ -433,6 +437,7 @@ py_test(
     srcs = ["solving_test.py"],
     deps = [
         ":electromigration",
+        ":network_extension",
         ":testing",
         "//ledare/layout:cells",
         "@pypi//numpy",
