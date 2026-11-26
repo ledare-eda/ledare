@@ -48,7 +48,7 @@ empty one, which is NumPy's own, as theirs was."""
 
 from __future__ import annotations
 
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import cast
 
@@ -245,13 +245,8 @@ def networks(
     Python's arithmetic raised; and a MemoryError for a count past the
     crate's bounds (mesh.rs's), where the Python would have run out of
     memory."""
-    if cell.instances:
-        raise ElectromigrationError(
-            f"{cell.name} places other cells "
-            f"({', '.join(i.name for i in cell.instances)}): measure it flat (Flat)"
-        )
     shapes = list(cell.shapes)
-    faces = [face for pair in plates(shapes, tech) for face in pair] + list(entries)
+    crossing = crossed(cell, tech, poly is not None, entries)
     owners = list(held) or [("", "")] * len(shapes)
     sheets = {"poly": poly} if poly is not None else {}
     # The cell's own strings of its layers and nets, which each network's
@@ -266,10 +261,7 @@ def networks(
         found[network.net] = network
 
     _network.networks(
-        ((s.layer, rect(s.rect), s.net) for s in shapes),
-        ((pin.net, pin.layer, rect(pin.rect)) for pin in cell.pins),
-        ((f.key, f.plate, f.layer, rect(f.rect)) for f in faces),
-        _rules(tech, shapes, poly is not None),
+        *crossing,
         size,
         aspect,
         None if nets is None else set(nets),
@@ -285,6 +277,39 @@ Rules = tuple[
     list[tuple[str, list[str], str, int, int]],
     list[tuple[str, int]],
 ]
+
+# A flat cell as the crate takes it: its shapes, (layer, rectangle, net)
+# each; its pins, (net, layer, rectangle) each; the faces where a
+# capacitor's or a device's current enters, (key, plate, layer,
+# rectangle) each; and the PDK's rules that its network reads.
+Crossing = tuple[
+    Iterator[tuple[str, tuple[int, int, int, int], str]],
+    Iterator[tuple[str, str, tuple[int, int, int, int]]],
+    Iterator[tuple[int, int, str, tuple[int, int, int, int]]],
+    Rules,
+]
+
+
+def crossed(
+    cell: Cell, tech: Tech, poly: bool = False, entries: Sequence[Face] = ()
+) -> Crossing:
+    """`cell`, a cell that places none, as the crate takes it (`Crossing`),
+    with where a capacitor's current enters each of its plates (`plates`)
+    and each of `entries`; poly meshed as metal is, given `poly`. Raises
+    ElectromigrationError for a cell that places others."""
+    if cell.instances:
+        raise ElectromigrationError(
+            f"{cell.name} places other cells "
+            f"({', '.join(i.name for i in cell.instances)}): measure it flat (Flat)"
+        )
+    shapes = list(cell.shapes)
+    faces = [face for pair in plates(shapes, tech) for face in pair] + list(entries)
+    return (
+        ((s.layer, rect(s.rect), s.net) for s in shapes),
+        ((pin.net, pin.layer, rect(pin.rect)) for pin in cell.pins),
+        ((f.key, f.plate, f.layer, rect(f.rect)) for f in faces),
+        _rules(tech, shapes, poly),
+    )
 
 
 def _rules(tech: Tech, shapes: Sequence[Shape], poly: bool) -> Rules:

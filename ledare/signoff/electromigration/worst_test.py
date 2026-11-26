@@ -1,6 +1,6 @@
 """Tests worst.py: the worst of each cross-section and cut kept, the first
-of those as near, and reported by layer, a wire a straight run of
-cross-sections."""
+of those as near, and a wire a straight run of cross-sections. The layers'
+worst and over-limit wires, the crate's, measuring_tests.rs tests."""
 
 from __future__ import annotations
 
@@ -13,18 +13,14 @@ import numpy as np
 from ledare.layout.cell import Cell
 from ledare.layout.geometry import Rect
 from ledare.layout.indexing import Index
-from ledare.signoff.electromigration import electromigration_report_pb2, ties
+from ledare.signoff.electromigration import ties
 from ledare.signoff.electromigration.at import At
 from ledare.signoff.electromigration.network import networks
-from ledare.signoff.electromigration.testing import TECH, TT, contacted, wired
+from ledare.signoff.electromigration.testing import TECH, TT
 from ledare.signoff.electromigration.worst import (
     Names,
     Worst,
     _covered,
-    _first_named,
-    _first_worst,
-    _judged,
-    layers,
     record,
     wires,
 )
@@ -134,31 +130,6 @@ class TiesTest(unittest.TestCase):
         _, named = _names([[1.0]], [[1.0 + 5e-7]], [[1.0 + 1.4e-6]])
         self.assertEqual(named, [1])
 
-    def test_a_named_place_is_of_its_verdict(self) -> None:
-        """Of places tied with the judged one, the first of its verdict,
-        over its limit or not, names it: an earlier place under the limit
-        doesn't name one over it, however near."""
-        key = np.array([1.0 - 5e-8, 1.0 + 5e-8, 1.0 + 6e-8])
-        limit = np.ones(3)
-        judged = _first_worst([0, 1, 2], key, limit)
-        self.assertEqual(judged, 2)
-        self.assertEqual(_first_named([0, 1, 2], judged, key, key, limit, 0.0), 1)
-        under = np.array([0.9, 0.9 + 5e-8, 0.9 + 6e-8])
-        judged = _first_worst([0, 1, 2], under, limit)
-        self.assertEqual(_first_named([0, 1, 2], judged, under, under, limit, 0.0), 0)
-
-    def test_the_judged_figures_are_given_where_they_differ(self) -> None:
-        wire = electromigration_report_pb2.WireCurrent(
-            value_ma=1.2, limit_ma=1.0, ratio=1.2
-        )
-        _judged(wire, 1.2, 1.0)
-        self.assertFalse(wire.HasField("judged_value_ma"))
-        _judged(wire, 1.2000003, 1.0)
-        self.assertEqual(
-            (wire.judged_value_ma, wire.judged_limit_ma, wire.judged_ratio),
-            (1.2000003, 1.0, 1.2000003),
-        )
-
     def test_the_order_of_places(self) -> None:
         """From the largest down, each next the first by position of those
         tied with the largest left; a figure that isn't finite ties only
@@ -250,93 +221,8 @@ class RecordTest(unittest.TestCase):
         self.assertAlmostEqual(float(worst.section_key[0]), 0.9)
 
 
-class LayersTest(unittest.TestCase):
-    """Each layer's worst, and the wires and cuts over their limits."""
-
-    def test_an_ls_arms_are_two_wires(self) -> None:
-        """An L whose every cross-section is at twice its limit: its worst,
-        the first of them, and its two arms over the limit, a wire each; its
-        contact within its limit, the layer's worst, over none."""
-        cell = Cell("l")
-        wired(
-            cell,
-            [Rect(0, 0, 10000, 400), Rect(9600, 0, 10000, 10000)],
-            [Rect(9600, 9000, 10000, 10000)],
-        )
-        network = networks(cell, TECH)["a"]
-        sections, cuts = len(network.sections), len(network.cuts)
-        worst = Worst.of(network)
-        record(
-            worst,
-            np.full((sections, 1), 2.0),
-            np.full((cuts, 1), 0.5),
-            np.ones((sections, 1)),
-            np.ones((cuts, 1)),
-            _by("on"),
-        )
-        found = layers(network, worst)
-        self.assertEqual(set(found), {"m1", "contact"})
-        m1 = found["m1"]
-        self.assertEqual(
-            (m1.layer, m1.worst.ratio, m1.worst.state, m1.worst.exit),
-            ("m1", 2, "on", "the pin"),
-        )
-        self.assertEqual(len(m1.over), 2)
-        first = network.sections[0]
-        self.assertEqual(
-            (m1.worst.x_um, m1.worst.y_um, m1.worst.width_um),
-            (first.middle[0] / 1000, first.middle[1] / 1000, first.length_nm / 1000),
-        )
-        self.assertEqual(m1.worst.shapes, [str(r) for r in network.crossed(first)])
-        contact = found["contact"]
-        self.assertEqual(
-            (contact.worst.value_ma, contact.worst.cuts, contact.worst.below),
-            (0.5, 1, "diff"),
-        )
-        self.assertEqual(list(contact.over), [])
-
-    def test_near_tied_locations_keep_the_first_without_hiding_a_failure(self) -> None:
-        cell = Cell("ties")
-        cell.add("m1", Rect(0, 0, 10000, 400), "a")
-        for x in (1000, 9000):
-            contacted(cell, "a", Rect.centered(x, 200, 360, 360))
-        network = networks(cell, TECH)["a"]
-        sections, cuts = len(network.sections), len(network.cuts)
-        self.assertGreater(sections, 1)
-        self.assertGreater(cuts, 1)
-        worst = Worst.of(network)
-        record(
-            worst,
-            np.full((sections, 1), 2.0),
-            np.full((cuts, 1), 2.0),
-            np.ones((sections, 1)),
-            np.ones((cuts, 1)),
-            _by("on"),
-        )
-        initial = layers(network, worst)
-        for delta in (1e-10, -1e-10):
-            with self.subTest(delta=delta):
-                worst.section_key[0] = worst.section_value[0] = 2 * (1 + delta)
-                worst.cut_key[0] = worst.cut_value[0] = 2 * (1 + delta)
-                found = layers(network, worst)
-                for layer in ("m1", "contact"):
-                    self.assertEqual(
-                        (found[layer].worst.x_um, found[layer].worst.y_um),
-                        (initial[layer].worst.x_um, initial[layer].worst.y_um),
-                    )
-                self.assertEqual(
-                    sorted((w.x_um, w.y_um) for w in found["m1"].over),
-                    sorted((w.x_um, w.y_um) for w in initial["m1"].over),
-                )
-        # A near tie straddling the limit must still report the failure.
-        worst.section_key[:] = worst.section_value[:] = 1 - 1e-10
-        worst.cut_key[:] = worst.cut_value[:] = 1 - 1e-10
-        worst.section_key[-1] = worst.section_value[-1] = 1 + 1e-10
-        worst.cut_key[-1] = worst.cut_value[-1] = 1 + 1e-10
-        found = layers(network, worst)
-        for layer in ("m1", "contact"):
-            self.assertGreater(found[layer].worst.ratio, 1)
-            self.assertEqual(len(found[layer].over), 1)
+class WiresTest(unittest.TestCase):
+    """A layer's cross-sections by wire."""
 
     def test_a_wire_is_a_straight_run_of_metal(self) -> None:
         """Cross-sections on one axis whose spans overlap with metal between

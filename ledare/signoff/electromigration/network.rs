@@ -17,6 +17,7 @@ use geometry::Rect;
 
 pub mod entering;
 pub mod figures;
+pub mod measuring;
 pub mod mesh;
 pub mod solve;
 pub mod worst;
@@ -209,7 +210,7 @@ const MOST_ENTRIES: usize = 1 << 24;
 /// indexing.py's `Index`: indices by the squares of a grid that their
 /// rectangles overlap.
 #[derive(Default)]
-struct Index {
+pub(crate) struct Index {
     buckets: HashMap<(i64, i64), Vec<usize>>,
     entries: usize,
 }
@@ -233,7 +234,7 @@ impl Index {
     /// MemoryError where that would make more than `MOST_ENTRIES` entries,
     /// before it adds any, where indexing.py would have added them until
     /// memory ran out.
-    fn add(&mut self, index: usize, rect: &Rect) -> Result<(), Raised> {
+    pub(crate) fn add(&mut self, index: usize, rect: &Rect) -> Result<(), Raised> {
         if count(rect) > (MOST_ENTRIES - self.entries) as i128 {
             return Err(Raised::Memory(format!(
                 "a rectangle {rect} over more squares of the index than its {MOST_ENTRIES} entries"
@@ -252,7 +253,7 @@ impl Index {
     /// The indices that share a square with `rect`, sorted: of each of its
     /// squares, or, where it overlaps more squares than the index holds,
     /// of each square held within it, the same.
-    fn near(&self, rect: &Rect) -> Vec<usize> {
+    pub(crate) fn near(&self, rect: &Rect) -> Vec<usize> {
         let ((x0, x1), (y0, y1)) = squares(rect);
         let mut found: Vec<usize> = if count(rect) > self.buckets.len() as i128 {
             (self.buckets.iter())
@@ -276,17 +277,17 @@ impl Index {
 /// indexing.py's `Sets`: disjoint sets, each represented by its least
 /// member.
 #[derive(Default)]
-struct Sets {
+pub(crate) struct Sets {
     parent: Vec<usize>,
 }
 
 impl Sets {
-    fn add(&mut self) -> usize {
+    pub(crate) fn add(&mut self) -> usize {
         self.parent.push(self.parent.len());
         self.parent.len() - 1
     }
 
-    fn find(&mut self, mut i: usize) -> usize {
+    pub(crate) fn find(&mut self, mut i: usize) -> usize {
         let mut root = i;
         while self.parent[root] != root {
             root = self.parent[root];
@@ -299,7 +300,7 @@ impl Sets {
         root
     }
 
-    fn union(&mut self, a: usize, b: usize) {
+    pub(crate) fn union(&mut self, a: usize, b: usize) {
         let (a, b) = (self.find(a), self.find(b));
         if a != b {
             self.parent[a.max(b)] = a.min(b);

@@ -22,6 +22,7 @@ mod _network {
     use std::collections::{HashMap, HashSet};
     use std::os::raw::{c_int, c_void};
 
+    use buffa::Message;
     use em_network::{Amount, Cell, CutRule, Face, Name, Pin, Raised, Rules, Shape};
     use pyo3::buffer::{Element, PyBuffer};
     use pyo3::exceptions::{
@@ -249,6 +250,29 @@ mod _network {
         error: Bound<'_, PyType>,
         convert: &Bound<'_, PyAny>,
     ) -> PyResult<()> {
+        let cell = cell_of(shapes, pins, faces)?;
+        let rules = rules_of(rules);
+        let sink = |network| -> PyResult<()> {
+            convert.call1((Py::new(py, built(py, network)?)?,))?;
+            Ok(())
+        };
+        em_network::each_network(&cell, &rules, size, aspect, nets.as_ref(), sink).map_err(
+            |stopped| match stopped {
+                em_network::Stopped::Sink(error) => error,
+                em_network::Stopped::Raised(raised) => python_error(&error, raised),
+            },
+        )
+    }
+
+    /// The flat cell whose `shapes`, (layer, rectangle, net) each, `pins`,
+    /// (net, layer, rectangle) each, and `faces`, (key, plate, layer,
+    /// rectangle) each, are given, read element by element, each name made
+    /// once and shared.
+    fn cell_of(
+        shapes: &Bound<'_, PyAny>,
+        pins: &Bound<'_, PyAny>,
+        faces: &Bound<'_, PyAny>,
+    ) -> PyResult<Cell> {
         let mut names = Names::default();
         let mut cell = Cell {
             shapes: Vec::new(),
@@ -289,9 +313,13 @@ mod _network {
             });
             Ok(())
         })?;
-        drop(names);
-        let (wires, node_layers, cuts, widths) = rules;
-        let rules = Rules {
+        Ok(cell)
+    }
+
+    /// The PDK's rules that the network reads, as network.py's `_rules`
+    /// gives them.
+    fn rules_of((wires, node_layers, cuts, widths): RulesRead) -> Rules {
+        Rules {
             wires,
             node_layers,
             cuts: (cuts.into_iter())
@@ -306,17 +334,124 @@ mod _network {
                 })
                 .collect::<HashMap<_, _>>(),
             min_width_nm: widths.into_iter().collect(),
+        }
+    }
+
+    /// What enters a cell's regions at a state or an activity at a
+    /// condition, as measure.py gives it: the state, the condition, the
+    /// times of an activity's period, none at a DC state, and by region
+    /// what enters it, the sizes of what makes it up and what the floor
+    /// left out, each a float64 vector.
+    type EnteringRead<'py> = (
+        String,
+        String,
+        Option<Bound<'py, PyAny>>,
+        Vec<(i64, Bound<'py, PyAny>)>,
+        Vec<(i64, Bound<'py, PyAny>)>,
+        Vec<(i64, Bound<'py, PyAny>)>,
+    );
+
+    /// A state's or an activity's `Entering` (measuring.rs), its vectors
+    /// copied whole.
+    fn entering_of(
+        py: Python<'_>,
+        read: EnteringRead<'_>,
+    ) -> PyResult<em_network::measuring::Entering> {
+        let (state, condition, times, amperes, gross, left_out) = read;
+        let values = |given: Vec<(i64, Bound<'_, PyAny>)>| -> PyResult<Vec<(i64, Vec<f64>)>> {
+            (given.into_iter())
+                .map(|(region, v)| Ok((region, vector::<f64>(&v, "currents")?.to_vec(py)?)))
+                .collect()
         };
-        let sink = |network| -> PyResult<()> {
-            convert.call1((Py::new(py, built(py, network)?)?,))?;
-            Ok(())
+        let times = match times {
+            Some(t) => Some(vector::<f64>(&t, "times")?.to_vec(py)?),
+            None => None,
         };
-        em_network::each_network(&cell, &rules, size, aspect, nets.as_ref(), sink).map_err(
-            |stopped| match stopped {
-                em_network::Stopped::Sink(error) => error,
-                em_network::Stopped::Raised(raised) => python_error(&error, raised),
-            },
+        Ok(em_network::measuring::Entering {
+            state,
+            condition,
+            times,
+            amperes: values(amperes)?,
+            gross: values(gross)?.into_iter().collect(),
+            left_out: values(left_out)?.into_iter().collect(),
+        })
+    }
+
+    /// measure.py's `measure_entering` (measuring.rs): the current in each
+    /// wire and cut of the flat cell given as `networks` takes it, held as
+    /// `held` says, at each of `states`, against the limits of the PDK's
+    /// `descriptor` at a junction of `temperature_c`, its metal meshed
+    /// within `size` and `aspect`: an ElectromigrationReport's bytes, of
+    /// its nets alone, and the problems, in their order. Raises `error`,
+    /// network.py's ElectromigrationError, `tech_error`, tech.py's
+    /// TechError, the solve's errors as solving.py raised them, and what
+    /// the Python's arithmetic raised.
+    #[pyfunction]
+    #[allow(clippy::too_many_arguments)]
+    fn measure<'py>(
+        py: Python<'py>,
+        shapes: &Bound<'_, PyAny>,
+        pins: &Bound<'_, PyAny>,
+        faces: &Bound<'_, PyAny>,
+        rules: RulesRead,
+        held: Vec<(String, String)>,
+        descriptor: &[u8],
+        temperature_c: f64,
+        states: Vec<EnteringRead<'_>>,
+        size: f64,
+        aspect: f64,
+        error: Bound<'_, PyType>,
+        tech_error: Bound<'_, PyType>,
+    ) -> PyResult<(Bound<'py, PyBytes>, Vec<String>)> {
+        let cell = cell_of(shapes, pins, faces)?;
+        let rules = rules_of(rules);
+        let states = (states.into_iter())
+            .map(|read| entering_of(py, read))
+            .collect::<PyResult<Vec<_>>>()?;
+        let pdk = decoded::<pdk_rust_proto::ledare::Pdk>(descriptor, "the descriptor")?;
+        let tech = tech::Tech::new(pdk).map_err(|failure| tech_raised(&tech_error, failure))?;
+        // Every input read: no Python code runs from here.
+        let (nets, problems) = em_network::measuring::measure_entering(
+            &cell,
+            &held,
+            &rules,
+            &tech,
+            temperature_c,
+            &states,
+            size,
+            aspect,
         )
+        .map_err(|stopped| match stopped {
+            em_network::measuring::Refused::Raised(raised) => python_error(&error, raised),
+            em_network::measuring::Refused::Tech(failure) => tech_raised(&tech_error, failure),
+            em_network::measuring::Refused::Solve(failure) => refused(failure),
+        })?;
+        // The column's temperature, of the rules that the crate held.
+        let limits_c = em_network::measuring::limits_c(&tech, temperature_c).map_err(
+            |failure| match failure {
+                em_network::measuring::Refused::Tech(failure) => tech_raised(&tech_error, failure),
+                em_network::measuring::Refused::Raised(raised) => python_error(&error, raised),
+                em_network::measuring::Refused::Solve(failure) => refused(failure),
+            },
+        )?;
+        let report = electromigration_report_rust_proto::ledare::ElectromigrationReport {
+            nets,
+            limits_c,
+            ..Default::default()
+        };
+        Ok((PyBytes::new(py, &report.encode_to_vec()), problems))
+    }
+
+    /// The rules' refusal as tech.py's: `error`, its TechError, with the
+    /// rules' words, or the Python's arithmetic's (core_extension.rs's
+    /// `raised`).
+    fn tech_raised(error: &Bound<'_, PyType>, failure: tech::Error) -> PyErr {
+        match failure {
+            tech::Error::Rules(message) => PyErr::from_type(error.clone(), message),
+            tech::Error::NoGrid => PyZeroDivisionError::new_err(failure.to_string()),
+            tech::Error::Overflow => PyOverflowError::new_err(failure.to_string()),
+            tech::Error::NoStep => PyIndexError::new_err(failure.to_string()),
+        }
     }
 
     /// What the crate refused, raised as the Python raised it: `error` is
