@@ -22,6 +22,12 @@ pub(super) struct XConstraints {
     pub(super) fixed_x: BTreeMap<String, (f64, &'static str, String, String)>,
     pub(super) centre_nm: Option<f64>,
     pub(super) mates_x: BTreeMap<String, (String, &'static str)>,
+    /// Every mirror pair across, as `mates_x` holds those about the view's
+    /// axis: a pair whose correspondence states another centre mirrors about
+    /// an axis that the view's one can't show, so the placement and the
+    /// limits take it as two free places, and only what the inspector says
+    /// of it and its highlighting read it here.
+    pub(super) mates_all: BTreeMap<String, (String, &'static str)>,
     pub(super) sym_node_pairs: Vec<(String, String, &'static str)>,
     pub(super) net_partner: BTreeMap<String, String>,
     pub(super) corr_names: BTreeSet<String>,
@@ -223,6 +229,7 @@ pub(super) fn collect_x_constraints(input: &PlaceInput<'_>, eq: &Equivalences) -
 
     let mut centre_nm: Option<f64> = None;
     let mut mates_x: BTreeMap<String, (String, &'static str)> = BTreeMap::new();
+    let mut mate_centre: BTreeMap<String, f64> = BTreeMap::new();
     let mut sym_node_pairs: Vec<(String, String, &'static str)> = Vec::new();
     let mut net_partner: BTreeMap<String, String> = BTreeMap::new();
     let mut corr_names: BTreeSet<String> = BTreeSet::new();
@@ -249,6 +256,7 @@ pub(super) fn collect_x_constraints(input: &PlaceInput<'_>, eq: &Equivalences) -
         if !corr.name.is_empty() {
             corr_names.insert(corr.name.clone());
         }
+        let mut centre = None;
         if tr != "mirror_y"
             && let Some(about) = corr.about.as_option()
             && let (Some(ca), Some(cb)) = (
@@ -256,7 +264,9 @@ pub(super) fn collect_x_constraints(input: &PlaceInput<'_>, eq: &Equivalences) -
                 contact_rect_for_about(&about.second),
             )
         {
-            centre_nm = Some((ca[0] + ca[2] + cb[0] + cb[2]) as f64 * 0.25);
+            let c = (ca[0] + ca[2] + cb[0] + cb[2]) as f64 * 0.25;
+            centre_nm = Some(c);
+            centre = Some(c);
         }
         for pair in &corr.pairs {
             sym_node_pairs.push((pair.first.clone(), pair.second.clone(), tr));
@@ -269,10 +279,20 @@ pub(super) fn collect_x_constraints(input: &PlaceInput<'_>, eq: &Equivalences) -
             if tr != "mirror_y" {
                 let pa = across.find_ro(&pair.first);
                 let pb = across.find_ro(&pair.second);
+                if let Some(c) = centre {
+                    mate_centre.entry(pa.clone()).or_insert(c);
+                    mate_centre.entry(pb.clone()).or_insert(c);
+                }
                 mates_x.entry(pa.clone()).or_insert((pb.clone(), tr));
                 mates_x.entry(pb).or_insert((pa, tr));
             }
         }
+    }
+
+    let mates_all = mates_x.clone();
+    if let Some(c) = centre_nm {
+        let about_axis = |k: &String| mate_centre.get(k).is_none_or(|&m| (m - c).abs() < 10.0);
+        mates_x.retain(|p, (q, _)| about_axis(p) && about_axis(q));
     }
 
     // `pins_at` anchors exported vertical runs to fixed coordinates.
@@ -659,6 +679,7 @@ pub(super) fn collect_x_constraints(input: &PlaceInput<'_>, eq: &Equivalences) -
         fixed_x,
         centre_nm,
         mates_x,
+        mates_all,
         sym_node_pairs,
         net_partner,
         corr_names,

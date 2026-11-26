@@ -2959,24 +2959,89 @@ envelope only where the rows give the row no bound; a row's end, a contact and a
 pin are the objects that the rows give them, a track its placed line, a node its
 lowered point and the cell its edge. So an item stands within its region as the
 lowering placed it, in Proportional and in Mask, which
-framework_tests/layout_view_regions_test.py holds on every block's view. *Known
-defect:* in Logical, the view's own placement across can still stand an item
-outside its region, as it estimates a place before it orders the places and
-splits them about a symmetry axis by that estimate. The wider span across to the
-hard limits beyond an order-only neighbour is drawn over the region's own extent
-up and down. A hard limit's line spans the region's other range where the item
-is free both ways, the edge that it bounds, and otherwise the length that it
-had. An arrow stands where it stood, and across a strip's narrow dimension it is
-kept on the screen by the viewport while the item is, not by the strip's width.
-A fixed direction already said what fixes it ("Across: stands on …", "Up/down:
-on …", "At the cell's … edge"), so the inspector is unchanged. *Rejected:* a
-band per direction with its pad (the user's question, what the left and right
-edges mean); the pad kept only for the strip (an edge that means nothing,
-however thin); a rectangle in Logical alone (Proportional and Mask draw the same
+framework_tests/layout_view_regions_test.py holds on every block's view. So does
+it in Logical, whose placement holds every order ("The Logical placement across
+is solved exactly, ...", below). The wider span across to the hard limits beyond
+an order-only neighbour is drawn over the region's own extent up and down. A
+hard limit's line spans the region's other range where the item is free both
+ways, the edge that it bounds, and otherwise the length that it had. An arrow
+stands where it stood, and across a strip's narrow dimension it is kept on the
+screen by the viewport while the item is, not by the strip's width. A fixed
+direction already said what fixes it ("Across: stands on …", "Up/down: on …",
+"At the cell's … edge"), so the inspector is unchanged. *Rejected:* a band per
+direction with its pad (the user's question, what the left and right edges
+mean); the pad kept only for the strip (an edge that means nothing, however
+thin); a rectangle in Logical alone (Proportional and Mask draw the same
 overlay); the region called an outer bound with its item outside it (an outer
 bound can't exclude where the item stands); a row's limit at its envelope (it
 reaches past what the lowering orders against, and stood items outside their own
 regions).
+
+**The Logical placement across is solved exactly within its model: every order
+of the view's inputs, every mirror relation, every fixed place's side and the
+fixed places' order hold in it, or the view's summary names inputs that can't
+hold together in the model, and nothing else is reported; so every free item
+stands within its region.** It follows from the user's decision of 2026-11-26
+that the region is where the item may stand (above), which the Logical placement
+broke, and from three reviews of the fix. The model (logical/order.rs): each
+order puts `a` left of `b` by a gap of at least 0, at its Logical gap (a
+routing's order by its kind, a slot's ends at 0, a row's contacts in the order
+in which they stand at the contact pitch and a transistor row's stacked contacts
+at one x, a row's ends beyond its contacts, a passive row's width, the frames
+apart); a place that the layout fixes stands on the side of the axis where it
+stands (on the axis within 1 nm of it) and left of every fixed place whose
+estimate stands more than 2 nm right of its own, ties included; a mirror pair
+stands mirrored and apart, and a place that is its own mirror image on the axis;
+any other place stands on the axis or off it by at least its least distance, and
+no distance from the axis has an upper bound. A row's contact on the axis is its
+own mirror image, and one off it pairs only with another contact off it. A pair
+mirrored about another correspondence's centre than the view's axis is two free
+places to the placement (no one axis mirrors it); the inspector and the
+highlighting still read it as a pair. The solve: the places that the inputs hold
+on the axis first, those in one cycle of gap-0 orders with a place on the axis,
+each place's mate counting as its negation; then the other places' sides as a
+2-SAT (a fixed place's and its mate's side known, a free place's or a free
+pair's a variable, an order a clause), by unit propagation and each variable
+tried at its estimate's side, the other where that fails, which finds sides
+exactly when they exist and otherwise names the orders on the two implication
+chains that contradict; then the distances, a pair's two places one distance, as
+difference constraints and an order across the axis as a lower bound on a sum,
+by a longest-path solve whose positive cycles are cycles in every choice of
+sides, each named by its orders and the mirrorings in it. A place that may stand
+on the axis but isn't held there can always stand off it, so the 2-SAT loses no
+placement. What the inputs leave open, the estimate's order of the places
+outward and a pitch between neighbouring columns, follows each half's own
+topological order of the hard constraints, ties as the estimate's order on that
+half; the two halves are solved apart and each place takes the larger of its two
+distances, which keeps every constraint, as both lower bounds and sums hold for
+the larger. So the solve moves a place only in a view whose inputs the halves
+solved apart broke (!1345's description counts the views, and what each broke).
+A final check of the result reports anything of the model that doesn't hold and
+isn't named. Tests: a seeded property test checks 20,000 instances drawn from
+placements (places on the axis, pairs, fixed and free places, ties and zeros,
+orders of gap 0 and more, on one side and across), which must place with no
+conflict and keep the model, and 5,000 random ones against a search of every
+whole-number placement, where a conflict is reported only where the search finds
+none; framework_tests/layout_view_regions_test.py holds the regions, the pairs,
+the contacts (from the drawing's own rectangles and the summary's count) and no
+conflict on every block's view. Left as they are: a free pair that no order puts
+on a side takes its estimate's side, which can be the other side than the
+lowering's; a slot's column may stand on the slot's end, as the slot's order has
+gap 0; frames' boxes, drawn around their rows and columns, may overlap where a
+frame's place isn't ordered against its neighbour's (as on the Miller OTA).
+*Rejected:* the halves solved apart and ordered by the estimate alone (it lost
+orders the estimate reversed and moved places past their limits); one order for
+both halves (it moved places that no constraint asked to, where the halves took
+ties differently); sides by a count of the estimate, and a greedy repair of
+sides (they left pairs unmirrored, or called a satisfiable input contradictory);
+every free place forced off the axis (it called a place that gap-0 orders hold
+on the axis contradictory); the fixed places' order between neighbours only (it
+lost relations across ties); a fixed pair on one side taken as two places (it
+dropped a mirror relation unreported); the order of the places chosen before the
+contacts' and the frames' orders constrain it (it reversed a row's contacts); an
+order of a cycle dropped silently (a place drawn where its inputs say it can't
+stand, unexplained); the solver's own adjacencies reported as conflicts (a
+report must be a contradiction of the inputs).
 
 ## Golden tests
 

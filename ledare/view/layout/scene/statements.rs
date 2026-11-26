@@ -1260,6 +1260,10 @@ pub(super) fn build(
         sides_taken: sides_taken_count,
         end_rooms_count,
         no_cut_notes,
+        order_conflicts: logical.order_conflicts.clone(),
+        contact_pairs: logical.contact_pairs,
+        contacts_reversed: logical.contacts_reversed,
+        contacts_off_mapping: logical.contacts_off_mapping,
     };
     (statements, stats)
 }

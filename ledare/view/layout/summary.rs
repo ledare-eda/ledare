@@ -169,6 +169,21 @@ pub fn render(scene: &Scene, has_mask: bool) -> String {
         }
     }
 
+    if scene.has_logical {
+        let _ = writeln!(
+            out,
+            "Row contacts in Logical: {} adjacent pair(s), {} reversed, {} off their row's mapping",
+            s.contact_pairs, s.contacts_reversed, s.contacts_off_mapping,
+        );
+    }
+    if !s.order_conflicts.is_empty() {
+        out.push_str(
+            "\nOrder Conflicts (Logical couldn't hold them; the view's inputs contradict each other):\n",
+        );
+        for conflict in &s.order_conflicts {
+            let _ = writeln!(out, "  - {conflict}");
+        }
+    }
     if !s.no_cut_notes.is_empty() {
         out.push_str("\nNo-Cut Contact Restrictions:\n");
         for note in &s.no_cut_notes {

@@ -45,7 +45,7 @@ pub(super) fn populate(
     let XConstraints {
         fixed_x,
         centre_nm,
-        mates_x,
+        mates_all,
         sym_node_pairs,
         edges_x,
         ends_nm,
@@ -205,7 +205,7 @@ pub(super) fn populate(
         }
 
         let mut sym_mate: Option<(String, String)> = None;
-        if let Some((mp, mtr)) = mates_x.get(&rc.place)
+        if let Some((mp, mtr)) = mates_all.get(&rc.place)
             && mp != &rc.place
             && let Some(&mi) = col_of_place.get(mp)
         {

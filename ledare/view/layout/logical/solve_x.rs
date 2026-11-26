@@ -8,6 +8,7 @@ use placed_rust_proto::ledare::rows::contact;
 
 use super::columns::ColumnsData;
 use super::constraints::{Equivalences, XConstraints};
+use super::order;
 use super::solve_y::YPlacement;
 use super::tracks::TracksData;
 use super::{
@@ -20,6 +21,7 @@ pub(super) struct XPlacement {
     pub(super) sym_key: BTreeMap<String, String>,
     pub(super) log_x: BTreeMap<String, f64>,
     pub(super) cell_box: [f64; 4],
+    pub(super) conflicts: Vec<String>,
 }
 
 impl XPlacement {
@@ -52,6 +54,8 @@ pub(super) fn solve(
         mates_x,
         edges_x,
         at_nm,
+        fixed_x,
+        ends_nm,
         ..
     } = xcon;
     let centre_nm = *centre_nm;
@@ -82,9 +86,6 @@ pub(super) fn solve(
         at_nm.insert(key, (ci.rect[0] + ci.rect[2]) as f64 * 0.5);
     }
 
-    let mut all_x_keys: Vec<String> = at_nm.keys().cloned().collect();
-    all_x_keys.sort_by(|a, b| at_nm[a].total_cmp(&at_nm[b]).then_with(|| a.cmp(b)));
-
     let mut sym_key: BTreeMap<String, String> = BTreeMap::new();
     if centre_nm.is_some() {
         for (p, (q, _)) in mates_x {
@@ -111,12 +112,20 @@ pub(super) fn solve(
                     Some((k.clone(), *at_nm.get(k)?))
                 })
                 .collect();
+            // A contact on the axis is its own mirror image; one off it is
+            // the image of the first other contact off it whose midpoint
+            // with it stands within 10 nm of the axis, never its own.
+            let on_axis = |x: f64| (x - axis_val).abs() < 1.0;
             for (k1, x1) in &cxs {
                 if sym_key.contains_key(k1) {
                     continue;
                 }
+                if on_axis(*x1) {
+                    sym_key.insert(k1.clone(), k1.clone());
+                    continue;
+                }
                 for (k2, x2) in &cxs {
-                    if ((x1 + x2) * 0.5 - axis_val).abs() < 10.0 {
+                    if k2 != k1 && !on_axis(*x2) && ((x1 + x2) * 0.5 - axis_val).abs() < 10.0 {
                         sym_key.insert(k1.clone(), k2.clone());
                         sym_key.insert(k2.clone(), k1.clone());
                         break;
@@ -147,259 +156,177 @@ pub(super) fn solve(
         }
     }
 
-    let mut log_x: BTreeMap<String, f64> = BTreeMap::new();
+    // The places, solved exactly (logical/order.rs): the hard constraints
+    // in Logical units, each a left of b by a gap, and what each says.
     let contact_key_set: BTreeSet<&str> = contact_place_key.values().map(String::as_str).collect();
-    if centre_nm.is_some() {
-        let solve_half = |keys_outward: &[String], sign: f64| -> BTreeMap<String, f64> {
-            let idx_h: BTreeMap<&str, usize> = keys_outward
-                .iter()
-                .enumerate()
-                .map(|(i, k)| (k.as_str(), i))
-                .collect();
-            let mut edges_h: Vec<(usize, usize, f64)> = Vec::new();
-            for i in 0..keys_outward.len().saturating_sub(1) {
-                edges_h.push((i, i + 1, 0.0));
-            }
-            let mut h_cols: Vec<usize> = raw_cols
-                .iter()
-                .filter_map(|c| idx_h.get(c.place.as_str()).copied())
-                .collect();
-            h_cols.sort_unstable();
-            h_cols.dedup();
-            for pair in h_cols.windows(2) {
-                let a = &keys_outward[pair[0]];
-                let b = &keys_outward[pair[1]];
-                if (at_nm[a] - at_nm[b]).abs() > 2.0 {
-                    edges_h.push((pair[0], pair[1], COL_PITCH));
-                }
-            }
-            for r in &rows.rows {
-                let rkind = row_kinds.get(&r.name).copied().unwrap_or(RowKind::Unknown);
-                let mut rc: Vec<usize> = r
-                    .contacts
-                    .iter()
-                    .filter_map(|c| {
-                        let k = contact_place_key.get(&c.name)?;
-                        idx_h.get(k.as_str()).copied()
-                    })
-                    .collect();
-                rc.sort_unstable();
-                rc.dedup();
-                let pitch = match rkind {
-                    RowKind::Instances => CELL_CONTACT_PITCH,
-                    RowKind::CapacitorUnits => CAP_UNIT_PITCH,
-                    _ => CONTACT_PITCH,
-                };
-                for pair in rc.windows(2) {
-                    let a = &keys_outward[pair[0]];
-                    let b = &keys_outward[pair[1]];
-                    if (at_nm[a] - at_nm[b]).abs() > 2.0 {
-                        edges_h.push((pair[0], pair[1], pitch));
-                    }
-                }
-                let lk = format!("row.{}:L", r.name);
-                let rk = format!("row.{}:R", r.name);
-                if let (Some(&li), Some(&ri)) = (idx_h.get(lk.as_str()), idx_h.get(rk.as_str()))
-                    && li < ri
-                {
-                    if rkind == RowKind::Capacitors {
-                        edges_h.push((li, ri, 132.0));
-                    } else if rkind == RowKind::Resistors {
-                        edges_h.push((li, ri, 64.0));
-                    }
-                }
-                if let Some(&last_c) = rc.last() {
-                    let end_k = format!("row.{}:{}", r.name, if sign > 0.0 { 'R' } else { 'L' });
-                    if let Some(&ei) = idx_h.get(end_k.as_str())
-                        && last_c < ei
-                    {
-                        edges_h.push((last_c, ei, 16.0));
-                    }
-                }
-            }
-            for e in edges_x {
-                let (u, v) = if sign > 0.0 {
-                    (&e.a, &e.b)
-                } else {
-                    (&e.b, &e.a)
-                };
-                if let (Some(&ui), Some(&vi)) = (idx_h.get(u.as_str()), idx_h.get(v.as_str()))
-                    && ui < vi
-                {
-                    let g = match e.kind {
-                        "wire" => 20.0,
-                        "order" => 17.0,
-                        "within" => 14.0,
-                        _ => 0.0,
-                    };
-                    if g > 0.0 {
-                        edges_h.push((ui, vi, g));
-                    }
-                }
-            }
-            for (ka, kb) in &frame_sep_pairs {
-                let (u, v) = if sign > 0.0 { (ka, kb) } else { (kb, ka) };
-                if let (Some(&ui), Some(&vi)) = (idx_h.get(u.as_str()), idx_h.get(v.as_str()))
-                    && ui < vi
-                {
-                    edges_h.push((ui, vi, FRAME_SEP));
-                }
-            }
-            let mut dist = vec![0.0_f64; keys_outward.len()];
-            for (i, k) in keys_outward.iter().enumerate() {
-                dist[i] = if (at_nm[k] - axis_val).abs() < 1.0 {
-                    0.0
-                } else if col_of_place.contains_key(k) || contact_key_set.contains(k.as_str()) {
-                    15.0
-                } else {
-                    10.0
-                };
-            }
-            let mut out_adj: Vec<Vec<(usize, f64)>> = vec![Vec::new(); keys_outward.len()];
-            for (u, v, g) in edges_h {
-                out_adj[u].push((v, g));
-            }
-            for u in 0..keys_outward.len() {
-                for &(v, g) in &out_adj[u] {
-                    if dist[u] + g > dist[v] {
-                        dist[v] = dist[u] + g;
-                    }
-                }
-            }
-            keys_outward
-                .iter()
-                .enumerate()
-                .map(|(i, k)| (k.clone(), dist[i]))
-                .collect()
-        };
-
-        let right_keys: Vec<String> = all_x_keys
-            .iter()
-            .filter(|k| at_nm[*k] >= axis_val - 1.0)
-            .cloned()
-            .collect();
-        let left_keys: Vec<String> = all_x_keys
-            .iter()
-            .filter(|k| at_nm[*k] <= axis_val + 1.0)
-            .rev()
-            .cloned()
-            .collect();
-        let dist_r = solve_half(&right_keys, 1.0);
-        let dist_l = solve_half(&left_keys, -1.0);
-        for k in &right_keys {
-            let v = if let Some(mk) = sym_key.get(k) {
-                dist_r[k].max(dist_l.get(mk).copied().unwrap_or(0.0))
-            } else {
-                dist_r[k]
-            };
-            log_x.insert(k.clone(), v);
-        }
-        for k in &left_keys {
-            if log_x.contains_key(k) {
-                continue;
-            }
-            let v = if let Some(mk) = sym_key.get(k) {
-                dist_l[k].max(dist_r.get(mk).copied().unwrap_or(0.0))
-            } else {
-                dist_l[k]
-            };
-            log_x.insert(k.clone(), -v);
-        }
+    let symmetric = centre_nm.is_some();
+    let gap_of: fn(&str) -> f64 = if symmetric {
+        order::logical_gap
     } else {
-        let idx_all: BTreeMap<&str, usize> = all_x_keys
-            .iter()
-            .enumerate()
-            .map(|(i, k)| (k.as_str(), i))
-            .collect();
-        let mut edges_a: Vec<(usize, usize, f64)> = Vec::new();
-        for i in 0..all_x_keys.len().saturating_sub(1) {
-            edges_a.push((i, i + 1, 0.0));
+        order::logical_gap_flat
+    };
+    let mut hard: Vec<order::Constraint> = Vec::new();
+    let mut push = |a: &str, b: &str, gap: f64, what: String| {
+        if a != b && at_nm.contains_key(a) && at_nm.contains_key(b) {
+            hard.push(order::Constraint {
+                a: a.to_owned(),
+                b: b.to_owned(),
+                gap,
+                what,
+            });
         }
-        let mut all_c: Vec<usize> = raw_cols
+    };
+    // The routing's orders.
+    for e in edges_x {
+        push(
+            &e.a,
+            &e.b,
+            gap_of(e.kind),
+            format!("`{}` left of `{}` ({})", e.a, e.b, e.label),
+        );
+    }
+    for r in &rows.rows {
+        let rkind = row_kinds.get(&r.name).copied().unwrap_or(RowKind::Unknown);
+        let pitch = match rkind {
+            RowKind::Instances if symmetric => CELL_CONTACT_PITCH,
+            RowKind::CapacitorUnits => CAP_UNIT_PITCH,
+            _ => CONTACT_PITCH,
+        };
+        // Its contacts in the order in which they stand, a contact at one
+        // place with its neighbour at one Logical x.
+        let mut cs: Vec<(f64, &str, &str)> = r
+            .contacts
             .iter()
-            .filter_map(|c| idx_all.get(c.place.as_str()).copied())
-            .collect();
-        all_c.sort_unstable();
-        all_c.dedup();
-        for pair in all_c.windows(2) {
-            if (at_nm[&all_x_keys[pair[0]]] - at_nm[&all_x_keys[pair[1]]]).abs() > 2.0 {
-                edges_a.push((pair[0], pair[1], COL_PITCH));
-            }
-        }
-        for r in &rows.rows {
-            let rkind = row_kinds.get(&r.name).copied().unwrap_or(RowKind::Unknown);
-            let mut rc: Vec<usize> = r
-                .contacts
-                .iter()
-                .filter_map(|c| {
-                    let k = contact_place_key.get(&c.name)?;
-                    idx_all.get(k.as_str()).copied()
+            .filter_map(|c| {
+                let k = contact_place_key.get(&c.name)?;
+                let ci = contacts_i.get(&c.name)?;
+                at_nm.contains_key(k).then(|| {
+                    (
+                        (ci.rect[0] + ci.rect[2]) as f64 * 0.5,
+                        k.as_str(),
+                        c.name.as_str(),
+                    )
                 })
-                .collect();
-            rc.sort_unstable();
-            rc.dedup();
-            let pitch = if rkind == RowKind::CapacitorUnits {
-                CAP_UNIT_PITCH
-            } else {
-                CONTACT_PITCH
+            })
+            .collect();
+        cs.sort_by(|a, b| a.0.total_cmp(&b.0).then_with(|| a.1.cmp(b.1)));
+        for w in cs.windows(2) {
+            let ((xa, ka, na), (xb, kb, nb)) = (w[0], w[1]);
+            if xb - xa > 2.0 {
+                push(
+                    ka,
+                    kb,
+                    pitch,
+                    format!(
+                        "row `{}`'s contacts `{na}` and `{nb}` in the order in which they stand",
+                        r.name
+                    ),
+                );
+            } else if rkind == RowKind::Transistors {
+                // A transistor row's contacts at one place are one; a
+                // passive's terminals may stand one above the other.
+                let what = format!("row `{}`'s contacts `{na}` and `{nb}` at one place", r.name);
+                push(ka, kb, 0.0, what.clone());
+                push(kb, ka, 0.0, what);
+            }
+        }
+        let lk = format!("row.{}:L", r.name);
+        let rk = format!("row.{}:R", r.name);
+        let (first, last) = (cs.first().map(|c| c.1), cs.last().map(|c| c.1));
+        let pad = if !symmetric && rkind == RowKind::CapacitorUnits {
+            18.0
+        } else {
+            16.0
+        };
+        // Its ends beyond its contacts: without an axis both, with one the
+        // end that stands outward (on the axis's side of its estimate).
+        let left_end = !symmetric || at_nm.get(&lk).is_some_and(|&x| x <= axis_val + 1.0);
+        let right_end = !symmetric || at_nm.get(&rk).is_some_and(|&x| x >= axis_val - 1.0);
+        if let Some(first) = first
+            && left_end
+        {
+            push(
+                &lk,
+                first,
+                pad,
+                format!("row `{}`'s left end before its contacts", r.name),
+            );
+        }
+        if let Some(last) = last
+            && right_end
+        {
+            push(
+                last,
+                &rk,
+                pad,
+                format!("row `{}`'s right end after its contacts", r.name),
+            );
+        }
+        if symmetric {
+            let width = match rkind {
+                RowKind::Capacitors => 132.0,
+                RowKind::Resistors => 64.0,
+                _ => 0.0,
             };
-            for pair in rc.windows(2) {
-                if (at_nm[&all_x_keys[pair[0]]] - at_nm[&all_x_keys[pair[1]]]).abs() > 2.0 {
-                    edges_a.push((pair[0], pair[1], pitch));
-                }
-            }
-            let lk = format!("row.{}:L", r.name);
-            let rk = format!("row.{}:R", r.name);
-            let pad = if rkind == RowKind::CapacitorUnits {
-                18.0
-            } else {
-                16.0
-            };
-            if let (Some(&li), Some(&first_c)) = (idx_all.get(lk.as_str()), rc.first())
-                && li < first_c
-            {
-                edges_a.push((li, first_c, pad));
-            }
-            if let (Some(&last_c), Some(&ri)) = (rc.last(), idx_all.get(rk.as_str()))
-                && last_c < ri
-            {
-                edges_a.push((last_c, ri, pad));
+            if width > 0.0 {
+                push(&lk, &rk, width, format!("row `{}`'s width", r.name));
             }
         }
-        for e in edges_x {
-            if let (Some(&ui), Some(&vi)) = (idx_all.get(e.a.as_str()), idx_all.get(e.b.as_str()))
-                && ui < vi
-                && (at_nm[&e.a] - at_nm[&e.b]).abs() > 2.0
-            {
-                let g = match e.kind {
-                    "order" => 18.0,
-                    "wire" => 17.0,
-                    "within" => 14.0,
-                    _ => 0.0,
-                };
-                if g > 0.0 {
-                    edges_a.push((ui, vi, g));
-                }
+    }
+    if symmetric {
+        for (ka, kb) in &frame_sep_pairs {
+            push(
+                ka,
+                kb,
+                FRAME_SEP,
+                format!("frames apart, `{ka}` before `{kb}`"),
+            );
+        }
+    }
+    // Every place that the layout fixes, which `order::place` keeps in the
+    // order in which it stands.
+    let fixed: BTreeSet<String> = fixed_x
+        .keys()
+        .chain(ends_nm.keys())
+        .map(String::as_str)
+        .chain(contact_key_set.iter().copied())
+        .filter(|k| at_nm.contains_key(*k))
+        .map(str::to_owned)
+        .collect();
+    let keys: Vec<String> = at_nm.keys().cloned().collect();
+    let columns: BTreeSet<String> = col_of_place.keys().cloned().collect();
+    let base = |k: &str| -> f64 {
+        if !symmetric {
+            0.0
+        } else if col_of_place.contains_key(k) || contact_key_set.contains(k) {
+            15.0
+        } else {
+            10.0
+        }
+    };
+    let no_mates = BTreeMap::new();
+    let placed = order::place(&order::Problem {
+        keys: &keys,
+        est: at_nm,
+        axis: centre_nm,
+        mates: if symmetric { &sym_key } else { &no_mates },
+        fixed: &fixed,
+        hard: &hard,
+        columns: &columns,
+        col_pitch: COL_PITCH,
+        base: &base,
+    });
+    let conflicts = placed.conflicts;
+    let mut log_x = placed.x;
+    if !symmetric {
+        // Centred, as the cell's middle.
+        let lo = log_x.values().copied().fold(f64::INFINITY, f64::min);
+        let hi = log_x.values().copied().fold(f64::NEG_INFINITY, f64::max);
+        if lo.is_finite() {
+            let mid = (lo + hi) * 0.5;
+            for v in log_x.values_mut() {
+                *v -= mid;
             }
-        }
-        let mut dist = vec![0.0_f64; all_x_keys.len()];
-        let mut out_adj: Vec<Vec<(usize, f64)>> = vec![Vec::new(); all_x_keys.len()];
-        for (u, v, g) in edges_a {
-            out_adj[u].push((v, g));
-        }
-        for u in 0..all_x_keys.len() {
-            for &(v, g) in &out_adj[u] {
-                if dist[u] + g > dist[v] {
-                    dist[v] = dist[u] + g;
-                }
-            }
-        }
-        let mid = dist
-            .first()
-            .and_then(|lo| dist.last().map(|hi| (lo + hi) * 0.5))
-            .unwrap_or(0.0);
-        for (i, k) in all_x_keys.iter().enumerate() {
-            log_x.insert(k.clone(), dist[i] - mid);
         }
     }
 
@@ -442,6 +369,7 @@ pub(super) fn solve(
         sym_key,
         log_x,
         cell_box,
+        conflicts,
     }
 }
 
@@ -579,6 +507,40 @@ pub(super) fn assign_nodes_and_contacts(
                 cname.clone(),
                 [cx - 3.0, cy - h * 0.5, cx + 3.0, cy + h * 0.5],
             );
+        }
+    }
+
+    // How far the contacts keep their rows: each row's adjacent contacts at
+    // distinct places in the order in which they stand, and each at the
+    // Logical x that its row's mapping gives where it stands.
+    for r in &rows.rows {
+        let mut cs: Vec<(f64, f64)> = r
+            .contacts
+            .iter()
+            .filter_map(|c| {
+                let ci = contacts_i.get(&c.name)?;
+                let k = contact_place_key.get(&c.name)?;
+                if ci.kind == Some(contact::Kind::RAIL)
+                    || row_kinds.get(&ci.row).copied() != Some(RowKind::Transistors)
+                {
+                    return None;
+                }
+                Some(((ci.rect[0] + ci.rect[2]) as f64 * 0.5, x_of(k)))
+            })
+            .collect();
+        cs.sort_by(|a, b| a.0.total_cmp(&b.0).then_with(|| a.1.total_cmp(&b.1)));
+        for w in cs.windows(2) {
+            if w[1].0 - w[0].0 > 2.0 {
+                out.contact_pairs += 1;
+                if w[1].1 < w[0].1 - 0.5 {
+                    out.contacts_reversed += 1;
+                }
+            }
+        }
+        for &(px, lx) in &cs {
+            if (map_x_in_row(&r.name, px) - lx).abs() > 0.5 {
+                out.contacts_off_mapping += 1;
+            }
         }
     }
 
