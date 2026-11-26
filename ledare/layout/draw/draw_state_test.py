@@ -24,10 +24,13 @@ from typing import Any
 from google.protobuf import text_format
 from python.runfiles import runfiles
 
-from ledare.layout import _core
-from ledare.layout.cell import NamedCut, Shape
+from ledare.circuit import circuit_pb2
+from ledare.layout import _core, cell_pb2
+from ledare.layout.cell import Cell, NamedCut, Shape
 from ledare.layout.draw import harvested_pb2
 from ledare.layout.geometry import Rect
+from ledare.layout.rows import declarations_pb2, placement_pb2
+from ledare.layout.rows.native import NativeRows
 from ledare.layout.statements import (
     Alike,
     AllowUnrelatedConductors,
@@ -626,6 +629,297 @@ class OwnTest(unittest.TestCase):
         del holder, state
         gc.collect()
         self.assertIsNone(held())
+
+
+def _child() -> Cell:
+    """A finished cell, to place."""
+    child = Cell("child")
+    child.freeze()
+    return child
+
+
+def _native(description: str = "rows") -> NativeRows:
+    """Rows as placed, of nothing, read from a result message."""
+    placed = placement_pb2.Placed(description=description)
+    return NativeRows((), (), {}, (), {}, {}, description, {}, placed=placed)
+
+
+class RowsTest(unittest.TestCase):
+    """The native rows as placed and what placing them again needs, as the
+    state holds them: each read a value of its own, each object in it the
+    one given; each written whole, read by its exact type first, nothing
+    changed where any of a call's is refused and none of the caller's code
+    run; a copy sharing the rows and the messages, as `Layout._shared`
+    shared them, and copying the instances, the cells and the dummies."""
+
+    def test_a_new_state_has_no_rows(self) -> None:
+        state = _core.DrawRows()
+        self.assertIsNone(state.native_rows())
+        self.assertEqual(state.native_at(), (0, 0, 0))
+        self.assertEqual((state.before_rows(), state.after_rows()), ((), ()))
+        self.assertEqual((state.descriptions(), state.dummies()), ([], []))
+        for read in (
+            state.row_libraries,
+            state.row_modules,
+            state.row_subcells,
+            state.row_meets,
+            state.candidate_meets,
+            state.row_fill_groups,
+            state.candidate_fill_groups,
+            state.row_cells,
+        ):
+            self.assertEqual(read(), ())
+        self.assertEqual(state.row_gap_sources(), ((), ()))
+        self.assertEqual(state.candidate_gap_sources(), ((), ()))
+        self.assertEqual(state.row_instances(), {})
+
+    def test_each_field_reads_as_written(self) -> None:
+        state = _core.DrawRows()
+        rows = _native()
+        state.set_native_rows(rows)
+        self.assertIs(state.native_rows(), rows)
+        state.set_native_rows(NativeRows((), (), {}, (), {}, {}, "", {}))
+        self.assertIsNone(_given(state.native_rows()).placed)
+        state.set_native_at(3, 7, 1)
+        self.assertEqual(state.native_at(), (3, 7, 1))
+        state.set_before_rows((0, 0, 0))
+        state.set_after_rows([4, 1, 2])
+        self.assertEqual(
+            (state.before_rows(), state.after_rows()), ((0, 0, 0), (4, 1, 2))
+        )
+        state.describe("first")
+        state.describe("second")
+        state.redescribe(0, "again")
+        self.assertEqual(state.descriptions(), ["again", "second"])
+        state.descriptions().append("not stated")
+        self.assertEqual(len(state.descriptions()), 2)
+        dummies = (circuit_pb2.Mosfet(fingers=2), circuit_pb2.Mosfet(fingers=1))
+        state.add_dummies(dummies[:1])
+        state.add_dummies(list(dummies[1:]))
+        self.assertEqual([id(d) for d in state.dummies()], [id(d) for d in dummies])
+        library = cell_pb2.Library(top="child")
+        module = circuit_pb2.Module(name="child")
+        subcell = placement_pb2.Subcell()
+        meet = declarations_pb2.Meet()
+        group = declarations_pb2.FillGroup()
+        for write, read, value in (
+            (state.set_row_libraries, state.row_libraries, library),
+            (state.set_row_modules, state.row_modules, module),
+            (state.set_row_subcells, state.row_subcells, subcell),
+            (state.set_row_meets, state.row_meets, meet),
+            (state.set_candidate_meets, state.candidate_meets, meet),
+            (state.set_row_fill_groups, state.row_fill_groups, group),
+            (state.set_candidate_fill_groups, state.candidate_fill_groups, group),
+        ):
+            write([value])
+            (found,) = read()
+            self.assertIs(found, value)
+            self.assertIs(type(read()), tuple)
+        sources = ((("a", "b"), ()), ("c",))
+        state.set_row_gap_sources(sources)
+        state.set_candidate_gap_sources(([["d"]], []))
+        self.assertEqual(state.row_gap_sources(), sources)
+        self.assertEqual(state.candidate_gap_sources(), ((("d",),), ()))
+        cell = Cell("top")
+        second = cell.place("X2", _child())
+        first = cell.place("X1", _child())
+        state.set_row_instance("X2", second)
+        state.set_row_instance("X1", second)
+        state.set_row_instance("X1", first)
+        self.assertEqual(list(state.row_instances()), ["X2", "X1"])
+        self.assertIs(state.row_instances()["X1"], first)
+        held = Holder()
+        state.set_row_cells([held])
+        self.assertIs(state.row_cells()[0], held)
+
+    def test_a_refusal_changes_nothing(self) -> None:
+        """Each value read by its exact type before anything of it is read:
+        a look-alike's `__getattribute__` and an int's look-alike's
+        `__index__` never run, and a message of another class, or a list
+        that holds one among others, writes none."""
+        state = _core.DrawRows()
+        state.set_native_rows(_native())
+        state.describe("rows")
+        state.set_row_meets([declarations_pb2.Meet()])
+        before = state.fields()
+        ran: list[str] = []
+
+        class Index:
+            def __index__(self) -> int:
+                ran.append("__index__")
+                return 1
+
+        @dataclasses.dataclass(frozen=True)
+        class LookAlike:
+            placed: object = None
+
+            def __getattribute__(self, name: str) -> object:
+                ran.append("__getattribute__")
+                return object.__getattribute__(self, name)
+
+        wrongly_placed = _native()
+        object.__setattr__(wrongly_placed, "placed", circuit_pb2.Mosfet())
+        meet = declarations_pb2.Meet()
+        for name, call in (
+            ("rows not NativeRows", lambda: state.set_native_rows(_given(LookAlike()))),
+            ("placed not Placed", lambda: state.set_native_rows(wrongly_placed)),
+            ("a place not an int", lambda: state.set_native_at(_given(Index()), 0, 0)),
+            ("a place a bool", lambda: state.set_native_at(0, _given(True), 0)),
+            ("counts not a sequence", lambda: state.set_before_rows(_given(3))),
+            ("a count not an int", lambda: state.set_after_rows(_given((Index(),)))),
+            ("a description not a str", lambda: state.describe(_given(1))),
+            ("an index not an int", lambda: state.redescribe(_given(Index()), "x")),
+            (
+                "a dummy of another class",
+                lambda: state.add_dummies(_given([circuit_pb2.Mosfet(), meet])),
+            ),
+            (
+                "meets among others",
+                lambda: state.set_row_meets(
+                    _given([meet, declarations_pb2.FillGroup()])
+                ),
+            ),
+            ("meets not a sequence", lambda: state.set_candidate_meets(_given(meet))),
+            (
+                "a library of another class",
+                lambda: state.set_row_libraries(_given([circuit_pb2.Module()])),
+            ),
+            ("sources not a pair", lambda: state.set_row_gap_sources(_given(((),)))),
+            (
+                "a source not a str",
+                lambda: state.set_candidate_gap_sources(_given(([[1]], []))),
+            ),
+            (
+                "an instance not an Instance",
+                lambda: state.set_row_instance("X1", _given(Holder())),
+            ),
+            ("cells not a sequence", lambda: state.set_row_cells(_given(Holder()))),
+        ):
+            with self.subTest(name=name), self.assertRaises(TypeError):
+                call()
+        with self.assertRaises(IndexError):
+            state.redescribe(1, "none there")
+        with self.assertRaises(OverflowError):
+            state.set_native_at(-1, 0, 0)
+        self.assertEqual(ran, [])
+        self.assertEqual(state.fields(), before)
+
+    def test_a_copy_shares_the_rows_and_copies_what_is_drawn(self) -> None:
+        """A transaction's copy holds the rows as placed and the messages
+        that it was given, as `Layout._shared` shared them, and copies of
+        the instances, the cells that rows of cells placed and the dummies,
+        the instances those of the copy of the cell that places them."""
+        state = _core.DrawRows()
+        rows = _native()
+        meet = declarations_pb2.Meet()
+        dummy = circuit_pb2.Mosfet(fingers=2)
+        cell = Cell("top")
+        instance = cell.place("X1", _child())
+        held = Holder()
+        state.set_native_rows(rows)
+        state.set_row_meets([meet])
+        state.add_dummies([dummy])
+        state.set_row_instance("X1", instance)
+        state.set_row_cells([held])
+        state.set_row_gap_sources(((("a",),), ()))
+        copied_cell, copied = copy.deepcopy((cell, state))
+        self.assertIs(copied.native_rows(), rows)
+        self.assertIs(copied.row_meets()[0], meet)
+        (copied_dummy,) = copied.dummies()
+        self.assertIsNot(copied_dummy, dummy)
+        self.assertEqual(copied_dummy, dummy)
+        self.assertIs(copied.row_instances()["X1"], copied_cell.instances[0])
+        self.assertIsNot(copied.row_instances()["X1"], instance)
+        self.assertIsNot(copied.row_cells()[0], held)
+        self.assertIsInstance(copied.row_cells()[0], Holder)
+        self.assertEqual(copied.row_gap_sources(), state.row_gap_sources())
+        state.describe("only the layout's")
+        self.assertEqual(copied.descriptions(), [])
+
+    def test_a_cycle_through_the_rows_is_collected(self) -> None:
+        holder = Holder()
+        state = _core.DrawRows()
+        state.set_row_cells([holder])
+        holder.state = state
+        held = weakref.ref(holder)
+        del holder, state
+        gc.collect()
+        self.assertIsNone(held())
+
+    def test_the_collector_sees_every_object_held(self) -> None:
+        """Each field holding an object of its own, the collector finds each
+        through the rows (`gc.get_referents` reads what they traverse), so
+        that a cycle through any of them is collected (Sol's review of
+        !1266, where only four fields were held)."""
+        state = _core.DrawRows()
+        cell = Cell("top")
+        held: dict[str, object] = {
+            "rows": _native(),
+            "dummy": circuit_pb2.Mosfet(fingers=1),
+            "library": cell_pb2.Library(top="child"),
+            "module": circuit_pb2.Module(name="child"),
+            "subcell": placement_pb2.Subcell(),
+            "meet": declarations_pb2.Meet(),
+            "candidate meet": declarations_pb2.Meet(),
+            "fill group": declarations_pb2.FillGroup(),
+            "candidate fill group": declarations_pb2.FillGroup(),
+            "instance": cell.place("X1", _child()),
+            "row cell": Holder(),
+        }
+        state.set_native_rows(held["rows"])
+        state.add_dummies([held["dummy"]])
+        state.set_row_libraries([held["library"]])
+        state.set_row_modules([held["module"]])
+        state.set_row_subcells([held["subcell"]])
+        state.set_row_meets([held["meet"]])
+        state.set_candidate_meets([held["candidate meet"]])
+        state.set_row_fill_groups([held["fill group"]])
+        state.set_candidate_fill_groups([held["candidate fill group"]])
+        state.set_row_instance("X1", held["instance"])
+        state.set_row_cells([held["row cell"]])
+        seen = gc.get_referents(state)
+        for name, value in held.items():
+            with self.subTest(name=name):
+                self.assertTrue(any(found is value for found in seen))
+        self.assertEqual(len(seen), len(held))
+
+    def test_a_description_is_written_as_a_list_assigns(self) -> None:
+        """`redescribe` takes an index as a list's assignment took it: a
+        negative one from the end, one past either end an IndexError, and
+        one past an index-sized integer an IndexError, each in the list's
+        words, nothing changed where it raises (Sol's review of !1266)."""
+        written = ["first", "second", "third"]
+        n = len(written)
+        for index in (
+            0,
+            n - 1,
+            -1,
+            -n,
+            -n - 1,
+            n,
+            2**63 - 1,
+            2**63,
+            2**64,
+            -(2**63),
+            -(2**64),
+        ):
+            state = _core.DrawRows()
+            for description in written:
+                state.describe(description)
+            python = list(written)
+            expected: object = None
+            try:
+                python[index] = "again"
+            except IndexError as error:
+                expected = str(error)
+            found: object = None
+            try:
+                state.redescribe(index, "again")
+            except IndexError as error:
+                found = str(error)
+            with self.subTest(index=index):
+                self.assertEqual(found, expected)
+                self.assertEqual(state.descriptions(), python)
 
 
 def _in_small_stack(run: Callable[[], object], size: int) -> list[object]:

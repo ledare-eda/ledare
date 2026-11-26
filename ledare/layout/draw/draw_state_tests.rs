@@ -213,3 +213,77 @@ fn what_is_drawn_and_brought_adds_up() {
     assert_eq!(own.objects().count(), 4);
     assert_eq!(own.reserved_pads.len(), 2);
 }
+
+/// A message held as its caller gave it and as its bytes, decoded into its
+/// Rust type as the drawing program reads it; the rows as placed with the
+/// placement's result message's bytes, or none; and a copy of either
+/// sharing the bytes.
+#[test]
+fn the_rows_hold_their_messages_as_bytes_the_program_decodes() {
+    use buffa::Message;
+    use circuit_rust_proto::ledare::Mosfet;
+    use placement_rust_proto::ledare::rows::{Meet, Placed};
+    let mosfet = Mosfet {
+        finger_width_nm: 400,
+        length_nm: 180,
+        ..Mosfet::default()
+    };
+    let held: Held<usize, Mosfet> = Held::new(1, mosfet.encode_to_vec());
+    assert_eq!(held.decoded().expect("decodes"), mosfet);
+    let copied = held.clone();
+    assert!(Arc::ptr_eq(&copied.bytes, &held.bytes));
+    let broken: Held<usize, Meet> = Held::new(2, vec![0xff]);
+    assert!(broken.decoded().is_err());
+    let placed = Placed {
+        description: "rows".into(),
+        ..Placed::default()
+    };
+    let native = Native {
+        rows: 3,
+        placed: Some(placed.encode_to_vec().into()),
+    };
+    assert_eq!(native.placed().map(|p| p.expect("decodes")), Some(placed));
+    let copied = native.clone();
+    assert!(Arc::ptr_eq(
+        copied.placed.as_ref().expect("bytes"),
+        native.placed.as_ref().expect("bytes")
+    ));
+    assert!(
+        Native {
+            rows: 0,
+            placed: None
+        }
+        .placed()
+        .is_none()
+    );
+}
+
+/// Every object of the caller's that the rows hold, each field's its own,
+/// for the collector: the rows, each kind of message, the instances and
+/// the cells placed (Sol's review of !1266: a field left out of `objects`
+/// would hide its cycles).
+#[test]
+fn the_rows_give_every_object_that_they_hold() {
+    let mut rows: Rows<usize> = Rows {
+        native: Some(Native {
+            rows: 1,
+            placed: None,
+        }),
+        ..Rows::default()
+    };
+    rows.dummies.push(Held::new(2, vec![]));
+    rows.libraries.push(Held::new(3, vec![]));
+    rows.modules.push(Held::new(4, vec![]));
+    rows.subcells.push(Held::new(5, vec![]));
+    rows.meets.push(Held::new(6, vec![]));
+    rows.candidate_meets.push(Held::new(7, vec![]));
+    rows.fill_groups.push(Held::new(8, vec![]));
+    rows.candidate_fill_groups.push(Held::new(9, vec![]));
+    assert_eq!(rows.instances.insert("X1".into(), 10), None);
+    rows.row_cells.push(11);
+    let mut objects: Vec<usize> = rows.objects().copied().collect();
+    objects.sort_unstable();
+    assert_eq!(objects, (1..=11).collect::<Vec<_>>());
+    // A name given again replaces its value, which its caller drops.
+    assert_eq!(rows.instances.insert("X1".into(), 12), Some(10));
+}

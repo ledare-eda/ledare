@@ -24,6 +24,7 @@
 
 use std::cmp::Ordering;
 use std::collections::{BTreeSet, HashMap};
+use std::sync::Arc;
 
 use geometry::Rect;
 use statements::Kind;
@@ -282,13 +283,16 @@ impl<V> Named<V> {
         self.places.get(name).map(|&place| &self.entries[place].1)
     }
 
-    /// Gives `name` `value`, at its place where it has one, else last.
-    pub fn insert(&mut self, name: String, value: V) {
+    /// Gives `name` `value`, at its place where it has one, else last; the
+    /// value that it replaced, for its caller to drop where it chooses, as
+    /// dropping a Python object may run Python code.
+    pub fn insert(&mut self, name: String, value: V) -> Option<V> {
         match self.places.get(&name) {
-            Some(&place) => self.entries[place].1 = value,
+            Some(&place) => Some(std::mem::replace(&mut self.entries[place].1, value)),
             None => {
                 self.places.insert(name.clone(), self.entries.len());
                 self.entries.push((name, value));
+                None
             }
         }
     }
@@ -398,6 +402,136 @@ impl<O> Own<O> {
             .iter()
             .chain(&self.to_edges)
             .chain(&self.meeting)
+    }
+}
+
+/// A message as its caller gave it (`object`, Python's) and its bytes,
+/// which the drawing program decodes into the message's Rust type (`M`)
+/// as it reads it (`decoded`): what the rows' placement took and gave,
+/// held once, decoded only where read. The bytes are a shared buffer,
+/// which never changes, so that a copy of the state shares them.
+#[derive(Clone, Debug)]
+pub struct Held<O, M> {
+    pub object: O,
+    pub bytes: Arc<[u8]>,
+    message: std::marker::PhantomData<fn() -> M>,
+}
+
+impl<O, M: buffa::Message> Held<O, M> {
+    pub fn new(object: O, bytes: impl Into<Arc<[u8]>>) -> Self {
+        Held {
+            object,
+            bytes: bytes.into(),
+            message: std::marker::PhantomData,
+        }
+    }
+
+    /// The message, decoded from its bytes.
+    pub fn decoded(&self) -> Result<M, buffa::DecodeError> {
+        M::decode_from_slice(&self.bytes)
+    }
+}
+
+/// The rows as placed: the caller's view (`rows`, Python's `NativeRows`)
+/// and the bytes of the placement's result message that it was read from
+/// (`placed`), None for rows made otherwise, a shared buffer as a held
+/// message's is.
+#[derive(Clone, Debug)]
+pub struct Native<O> {
+    pub rows: O,
+    pub placed: Option<Arc<[u8]>>,
+}
+
+impl<O> Native<O> {
+    /// The placement's result message, decoded, if the rows have one.
+    pub fn placed(
+        &self,
+    ) -> Option<Result<placement_rust_proto::ledare::rows::Placed, buffa::DecodeError>> {
+        use buffa::Message;
+        self.placed
+            .as_ref()
+            .map(|bytes| placement_rust_proto::ledare::rows::Placed::decode_from_slice(bytes))
+    }
+}
+
+/// Where a layout's statements state the rows' gaps (`StatedGap.source`):
+/// each frame's gaps' sources, and those between the frames.
+pub type GapSources = (Vec<Vec<String>>, Vec<String>);
+
+/// The native rows as placed and what placing them again needs, beside
+/// them (`Layout.place_rows`, `place_frames`, `_place_again`): the rows as
+/// placed (`native`), the caller's view, `NativeRows`, with the placement's
+/// result message that it was read from, if any; where the rows' shapes
+/// and description stand among the cell's (`native_at`); how much was
+/// drawn before and after them (`before_rows`, `after_rows`); the
+/// descriptions; the dummies that the rows drew; and, where rows of cells
+/// place instances, the Libraries of their cells, the modules below the
+/// schematic's and the subcells that the placement's request carries, the
+/// meets and fill groups between rows of cells and where statements state
+/// the gaps, both those that the rows were placed with and those of the
+/// call placing them (`candidate_`), the instances as placed, by name,
+/// and the cells as placed, each the caller's object.
+#[derive(Clone, Debug)]
+pub struct Rows<O> {
+    pub native: Option<Native<O>>,
+    pub native_at: [usize; 3],
+    pub before_rows: Vec<usize>,
+    pub after_rows: Vec<usize>,
+    pub descriptions: Vec<String>,
+    pub dummies: Vec<Held<O, circuit_rust_proto::ledare::Mosfet>>,
+    pub libraries: Vec<Held<O, cell_rust_proto::ledare::Library>>,
+    pub modules: Vec<Held<O, circuit_rust_proto::ledare::Module>>,
+    pub subcells: Vec<Held<O, placement_rust_proto::ledare::rows::Subcell>>,
+    pub meets: Vec<Held<O, placement_rust_proto::ledare::rows::Meet>>,
+    pub candidate_meets: Vec<Held<O, placement_rust_proto::ledare::rows::Meet>>,
+    pub fill_groups: Vec<Held<O, placement_rust_proto::ledare::rows::FillGroup>>,
+    pub candidate_fill_groups: Vec<Held<O, placement_rust_proto::ledare::rows::FillGroup>>,
+    pub gap_sources: GapSources,
+    pub candidate_gap_sources: GapSources,
+    pub instances: Named<O>,
+    pub row_cells: Vec<O>,
+}
+
+impl<O> Default for Rows<O> {
+    fn default() -> Self {
+        Rows {
+            native: None,
+            native_at: [0, 0, 0],
+            before_rows: Vec::new(),
+            after_rows: Vec::new(),
+            descriptions: Vec::new(),
+            dummies: Vec::new(),
+            libraries: Vec::new(),
+            modules: Vec::new(),
+            subcells: Vec::new(),
+            meets: Vec::new(),
+            candidate_meets: Vec::new(),
+            fill_groups: Vec::new(),
+            candidate_fill_groups: Vec::new(),
+            gap_sources: (Vec::new(), Vec::new()),
+            candidate_gap_sources: (Vec::new(), Vec::new()),
+            instances: Named::default(),
+            row_cells: Vec::new(),
+        }
+    }
+}
+
+impl<O> Rows<O> {
+    /// Every object of the caller's that it holds, in no particular order.
+    pub fn objects(&self) -> impl Iterator<Item = &O> {
+        self.native
+            .iter()
+            .map(|native| &native.rows)
+            .chain(self.dummies.iter().map(|h| &h.object))
+            .chain(self.libraries.iter().map(|h| &h.object))
+            .chain(self.modules.iter().map(|h| &h.object))
+            .chain(self.subcells.iter().map(|h| &h.object))
+            .chain(self.meets.iter().map(|h| &h.object))
+            .chain(self.candidate_meets.iter().map(|h| &h.object))
+            .chain(self.fill_groups.iter().map(|h| &h.object))
+            .chain(self.candidate_fill_groups.iter().map(|h| &h.object))
+            .chain(self.instances.entries().iter().map(|(_, o)| o))
+            .chain(&self.row_cells)
     }
 }
 

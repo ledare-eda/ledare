@@ -19,9 +19,11 @@ from __future__ import annotations
 import sys
 import unittest
 from collections.abc import Sequence
+from typing import Any, cast
 
 from ledare import units, units_pb2
-from ledare.layout import cell_pb2, inverter_case
+from ledare.circuit import circuit_pb2
+from ledare.layout import cell_pb2, inverter_case, layout_state
 from ledare.layout.cell import Cell, Shape, from_library
 from ledare.layout.child_cells import ChildCell, ChildCells
 from ledare.layout.devices import primitives
@@ -271,6 +273,81 @@ class CellRowsTest(unittest.TestCase):
         layout.cell.add("m1", Rect(0, -1000, 500, -500), "vss", cell_pb2.Shape.BLOCK)
         with self.assertRaisesRegex(LayoutError, "would no longer stand"):
             layout._widened([gap + 1000])
+
+    def test_rows_placed_again_in_a_transaction(self) -> None:
+        """A transaction's copy shares the rows as placed and the messages
+        that placed them, and holds its own cell's instances, which it
+        moves as it places the rows again: a step that fails leaves the
+        layout as it was, its rows the same object; one that commits
+        leaves the layout the copy's rows, and the instances that it holds
+        its cell's, where they were moved."""
+        pdk = pdk_lib.load("sky130A")
+        layout = _loaded(pdk)
+        rows = case_drawing.rows(layout, "cell_rows_loaded.stk")
+        (gap,) = (
+            rows.rows[i].envelope.y0 - rows.rows[j].envelope.y1
+            for i, j in rows.adjacent
+        )
+        libraries = layout._row_libraries
+        modules = layout._row_modules
+        # A dummy, which these rows draw none of, for the copy's order.
+        layout._rows.add_dummies([circuit_pb2.Mosfet(fingers=1)])
+        # The copy copies the instances, the cells placed and the dummies
+        # where it copied the fields that held them, before the fill
+        # exclusions, which find them copied (Sol's review of !1266).
+        found: list[tuple[bool, bool, bool]] = []
+
+        class Order:
+            def __deepcopy__(self, memo: dict[int, object]) -> Order:
+                found.append(
+                    (
+                        all(id(i) in memo for i in layout._row_instances.values()),
+                        all(id(c) in memo for c in layout._row_cells),
+                        all(id(d) in memo for d in layout._dummies),
+                    )
+                )
+                return Order()
+
+        # A field that holds the rows, beside the state: the copy holds
+        # the rows themselves, as `Layout._shared` gives them to the memo
+        # first (the re-check of !1266, where copying them raised).
+        class Alias:
+            def __init__(self, held: NativeRows) -> None:
+                self.rows = held
+
+        layout._fill_exclusions.append(cast(Any, Order()))
+        layout._fill_exclusions.append(cast(Any, Alias(rows)))
+        self.assertTrue(layout._row_instances and layout._row_cells)
+        before = layout_state.state(layout)
+        moved: list[NativeRows] = []
+        with (
+            self.assertRaisesRegex(LayoutError, "refused"),
+            layout.transaction() as drawing,
+        ):
+            self.assertIs(drawing._native_rows, rows)
+            self.assertTrue(
+                all(a is b for a, b in zip(drawing._row_libraries, libraries))
+            )
+            self.assertTrue(all(a is b for a, b in zip(drawing._row_modules, modules)))
+            for name, instance in drawing._row_instances.items():
+                self.assertIsNot(instance, layout._row_instances[name])
+                self.assertTrue(any(i is instance for i in drawing.cell.instances))
+            self.assertIs(cast(Any, drawing._fill_exclusions[-1]).rows, rows)
+            moved.append(drawing._widened([gap + 500]))
+            self.assertIs(drawing._native_rows, moved[0])
+            raise LayoutError("refused")
+        self.assertEqual(found, [(True, True, True)])
+        self.assertEqual(layout_state.state(layout), before)
+        self.assertIs(layout._native_rows, rows)
+        self.assertEqual(len(layout._descriptions), 1)
+        with layout.transaction() as drawing:
+            widened = drawing._widened([gap + 500])
+        self.assertIs(layout._native_rows, widened)
+        self.assertEqual(layout._descriptions, [widened.description])
+        at = {p.name: p.transform for p in widened.row("stages").placements}
+        for name, instance in layout._row_instances.items():
+            self.assertTrue(any(i is instance for i in layout.cell.instances))
+            self.assertEqual(instance.transform, at[name])
 
     def test_a_lowering_that_widens_the_gap_moves_the_cells(self) -> None:
         """What a lowering does where its solve widens a gap

@@ -15266,6 +15266,530 @@ mod _core {
         }
     }
 
+    /// The native rows as placed and what placing them again needs
+    /// (`draw_state::Rows`; proposals/layout_in_rust.md, step 5), which
+    /// Python's `Layout` holds beside its `DrawState`, where it held the
+    /// rows' fields, so that a copy of the layout copies what it holds where
+    /// it copied those fields: the rows, the caller's `NativeRows`, with the
+    /// bytes of the placement's result message that they were read from;
+    /// each message that the rows' placement took or gave, held as given
+    /// and as its bytes, which the drawing program decodes; and the
+    /// instances and the cells that rows of cells placed, held as given.
+    /// Each read is a value of its own, each object in it the one given;
+    /// each write as `Layout` wrote its field, in the order that
+    /// `_draw_native`, `_place_again`, `_row_children` and
+    /// `place_declarations` wrote them, its values read by their exact types
+    /// first, a TypeError naming the type otherwise, so that none of the
+    /// caller's code runs, and nothing changed where any of a call's is
+    /// refused. Its state is behind a lock that no Python code runs under,
+    /// what a write replaces let go of with it unlocked, as `DrawState`'s;
+    /// it is sendable, and a scaffold, as `DrawState` is (Decided 6).
+    #[pyclass(frozen, name = "DrawRows", module = "ledare.layout._core")]
+    struct DrawRows {
+        held: std::sync::Mutex<::draw_state::Rows<Py<PyAny>>>,
+    }
+
+    impl DrawRows {
+        /// The rows, locked for what calls no Python code.
+        fn locked(&self) -> std::sync::MutexGuard<'_, ::draw_state::Rows<Py<PyAny>>> {
+            self.held
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+        }
+    }
+
+    #[pymethods]
+    impl DrawRows {
+        #[new]
+        fn new() -> Self {
+            DrawRows {
+                held: std::sync::Mutex::new(::draw_state::Rows::default()),
+            }
+        }
+
+        /// The rows as placed, the `NativeRows` given; None before any are.
+        fn native_rows(&self, py: Python<'_>) -> Option<Py<PyAny>> {
+            let held = self.locked();
+            held.native.as_ref().map(|native| native.rows.clone_ref(py))
+        }
+
+        /// `rows`, exactly rows/native.py's `NativeRows`, as the rows as
+        /// placed, with the bytes of the placement's result message that
+        /// they were read from, their `placed`, exactly rows/placement.proto's
+        /// `Placed`, or None.
+        fn set_native_rows(&self, rows: &Bound<'_, PyAny>) -> PyResult<()> {
+            let py = rows.py();
+            draw_rows_reading::exactly_of(rows, &draw_rows_reading::NATIVE_ROWS, "rows")?;
+            // A field of an exact `NativeRows`, as the frozen dataclass
+            // holds it, which runs none of the caller's code.
+            let placed = rows.getattr(intern!(py, "placed"))?;
+            let placed = if placed.is_none() {
+                None
+            } else {
+                Some(draw_rows_reading::bytes_of(
+                    &placed,
+                    &draw_rows_reading::PLACED,
+                    "the rows' placed",
+                )?)
+            };
+            let native = ::draw_state::Native {
+                rows: rows.clone().unbind(),
+                placed,
+            };
+            let removed = self.locked().native.replace(native);
+            drop(removed);
+            Ok(())
+        }
+
+        /// Where the rows' shapes start and end among the cell's, and
+        /// where their description stands among the descriptions.
+        fn native_at(&self) -> (usize, usize, usize) {
+            let [start, end, description] = self.locked().native_at;
+            (start, end, description)
+        }
+
+        /// `start`, `end` and `description`, ints, as where the rows stand.
+        fn set_native_at(
+            &self,
+            start: &Bound<'_, PyAny>,
+            end: &Bound<'_, PyAny>,
+            description: &Bound<'_, PyAny>,
+        ) -> PyResult<()> {
+            let at = [
+                draw_rows_reading::count(start, "start")?,
+                draw_rows_reading::count(end, "end")?,
+                draw_rows_reading::count(description, "description")?,
+            ];
+            self.locked().native_at = at;
+            Ok(())
+        }
+
+        /// How much was drawn before the rows: the cell's shapes, pins and
+        /// instances; empty before any rows are drawn.
+        fn before_rows<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyTuple>> {
+            let counts = self.locked().before_rows.clone();
+            PyTuple::new(py, counts)
+        }
+
+        /// `counts`, a list or a tuple of ints, as how much was drawn
+        /// before the rows.
+        fn set_before_rows(&self, counts: &Bound<'_, PyAny>) -> PyResult<()> {
+            let counts = draw_rows_reading::counts(counts, "before_rows")?;
+            self.locked().before_rows = counts;
+            Ok(())
+        }
+
+        /// How much was drawn once the rows were, as `before_rows`.
+        fn after_rows<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyTuple>> {
+            let counts = self.locked().after_rows.clone();
+            PyTuple::new(py, counts)
+        }
+
+        /// `counts`, as `set_before_rows` takes them, as how much was drawn
+        /// once the rows were.
+        fn set_after_rows(&self, counts: &Bound<'_, PyAny>) -> PyResult<()> {
+            let counts = draw_rows_reading::counts(counts, "after_rows")?;
+            self.locked().after_rows = counts;
+            Ok(())
+        }
+
+        /// The descriptions of what was drawn, for people, in their order.
+        fn descriptions(&self) -> Vec<String> {
+            self.locked().descriptions.clone()
+        }
+
+        /// Adds `description`, a str, after the descriptions.
+        fn describe(&self, description: &Bound<'_, PyAny>) -> PyResult<()> {
+            let description = exact_text(description, "a description")?;
+            self.locked().descriptions.push(description);
+            Ok(())
+        }
+
+        /// `description`, a str, as the `index`th description, an int, as a
+        /// list's assignment took it: a negative index counts from the end;
+        /// an IndexError where there is none, or where the index is past an
+        /// index-sized integer, in the list's words.
+        fn redescribe(
+            &self,
+            index: &Bound<'_, PyAny>,
+            description: &Bound<'_, PyAny>,
+        ) -> PyResult<()> {
+            let index = draw_rows_reading::list_index(index)?;
+            let description = exact_text(description, "a description")?;
+            let mut held = self.locked();
+            let place = draw_rows_reading::place_of(index, held.descriptions.len())
+                .ok_or_else(|| PyIndexError::new_err("list assignment index out of range"))?;
+            held.descriptions[place] = description;
+            Ok(())
+        }
+
+        /// The dummy transistors that the rows drew, in the order drawn,
+        /// each the message given.
+        fn dummies(&self, py: Python<'_>) -> Vec<Py<PyAny>> {
+            draw_rows_reading::objects(py, &self.locked().dummies)
+        }
+
+        /// Adds `dummies`, a list or a tuple of the circuit's `Mosfet`s,
+        /// after the dummies.
+        fn add_dummies(&self, dummies: &Bound<'_, PyAny>) -> PyResult<()> {
+            let found = draw_rows_reading::held(dummies, &draw_rows_reading::MOSFET, "dummies")?;
+            self.locked().dummies.extend(found);
+            Ok(())
+        }
+
+        /// The Libraries of the cells that rows of cells place, each the
+        /// message given.
+        fn row_libraries<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyTuple>> {
+            let objects = draw_rows_reading::objects(py, &self.locked().libraries);
+            PyTuple::new(py, objects)
+        }
+
+        /// `libraries`, a list or a tuple of cell.proto's `Library`s, as
+        /// those of the cells that rows of cells place.
+        fn set_row_libraries(&self, libraries: &Bound<'_, PyAny>) -> PyResult<()> {
+            let found =
+                draw_rows_reading::held(libraries, &draw_rows_reading::LIBRARY, "row_libraries")?;
+            let removed = std::mem::replace(&mut self.locked().libraries, found);
+            drop(removed);
+            Ok(())
+        }
+
+        /// The modules below the schematic's that the placement's request
+        /// carries, each the message given.
+        fn row_modules<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyTuple>> {
+            let objects = draw_rows_reading::objects(py, &self.locked().modules);
+            PyTuple::new(py, objects)
+        }
+
+        /// `modules`, a list or a tuple of the circuit's `Module`s, as
+        /// those that the placement's request carries.
+        fn set_row_modules(&self, modules: &Bound<'_, PyAny>) -> PyResult<()> {
+            let found =
+                draw_rows_reading::held(modules, &draw_rows_reading::MODULE, "row_modules")?;
+            let removed = std::mem::replace(&mut self.locked().modules, found);
+            drop(removed);
+            Ok(())
+        }
+
+        /// The subcells that the placement's request carries, each the
+        /// message given.
+        fn row_subcells<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyTuple>> {
+            let objects = draw_rows_reading::objects(py, &self.locked().subcells);
+            PyTuple::new(py, objects)
+        }
+
+        /// `subcells`, a list or a tuple of rows/placement.proto's
+        /// `Subcell`s, as those that the placement's request carries.
+        fn set_row_subcells(&self, subcells: &Bound<'_, PyAny>) -> PyResult<()> {
+            let found =
+                draw_rows_reading::held(subcells, &draw_rows_reading::SUBCELL, "row_subcells")?;
+            let removed = std::mem::replace(&mut self.locked().subcells, found);
+            drop(removed);
+            Ok(())
+        }
+
+        /// The meets between rows of cells that the rows were placed with,
+        /// each the message given.
+        fn row_meets<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyTuple>> {
+            let objects = draw_rows_reading::objects(py, &self.locked().meets);
+            PyTuple::new(py, objects)
+        }
+
+        /// `meets`, a list or a tuple of rows/declarations.proto's `Meet`s,
+        /// as those that the rows were placed with.
+        fn set_row_meets(&self, meets: &Bound<'_, PyAny>) -> PyResult<()> {
+            let found = draw_rows_reading::held(meets, &draw_rows_reading::MEET, "row_meets")?;
+            let removed = std::mem::replace(&mut self.locked().meets, found);
+            drop(removed);
+            Ok(())
+        }
+
+        /// The meets of the call of `place_declarations` that is placing
+        /// its rows, each the message given.
+        fn candidate_meets<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyTuple>> {
+            let objects = draw_rows_reading::objects(py, &self.locked().candidate_meets);
+            PyTuple::new(py, objects)
+        }
+
+        /// `meets`, as `set_row_meets` takes them, as the candidates.
+        fn set_candidate_meets(&self, meets: &Bound<'_, PyAny>) -> PyResult<()> {
+            let found =
+                draw_rows_reading::held(meets, &draw_rows_reading::MEET, "candidate_meets")?;
+            let removed = std::mem::replace(&mut self.locked().candidate_meets, found);
+            drop(removed);
+            Ok(())
+        }
+
+        /// The groups of rows of cells' instances whose fill exclusions
+        /// merge, which the rows were placed with, each the message given.
+        fn row_fill_groups<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyTuple>> {
+            let objects = draw_rows_reading::objects(py, &self.locked().fill_groups);
+            PyTuple::new(py, objects)
+        }
+
+        /// `groups`, a list or a tuple of rows/declarations.proto's
+        /// `FillGroup`s, as those that the rows were placed with.
+        fn set_row_fill_groups(&self, groups: &Bound<'_, PyAny>) -> PyResult<()> {
+            let found =
+                draw_rows_reading::held(groups, &draw_rows_reading::FILL_GROUP, "row_fill_groups")?;
+            let removed = std::mem::replace(&mut self.locked().fill_groups, found);
+            drop(removed);
+            Ok(())
+        }
+
+        /// The fill groups of the call of `place_declarations` that is
+        /// placing its rows, each the message given.
+        fn candidate_fill_groups<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyTuple>> {
+            let objects = draw_rows_reading::objects(py, &self.locked().candidate_fill_groups);
+            PyTuple::new(py, objects)
+        }
+
+        /// `groups`, as `set_row_fill_groups` takes them, as the
+        /// candidates.
+        fn set_candidate_fill_groups(&self, groups: &Bound<'_, PyAny>) -> PyResult<()> {
+            let found = draw_rows_reading::held(
+                groups,
+                &draw_rows_reading::FILL_GROUP,
+                "candidate_fill_groups",
+            )?;
+            let removed = std::mem::replace(&mut self.locked().candidate_fill_groups, found);
+            drop(removed);
+            Ok(())
+        }
+
+        /// Where the layout's statements state the rows' gaps, which the
+        /// rows were placed with: a tuple of each frame's gaps' sources, a
+        /// tuple of strs each, and a tuple of those between the frames.
+        fn row_gap_sources<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyTuple>> {
+            let sources = self.locked().gap_sources.clone();
+            draw_rows_reading::gap_sources_of(py, &sources)
+        }
+
+        /// `sources`, a tuple of a list or a tuple of each frame's gaps'
+        /// sources, a list or a tuple of strs each, and a list or a tuple
+        /// of the sources between the frames, as where the rows' gaps are
+        /// stated.
+        fn set_row_gap_sources(&self, sources: &Bound<'_, PyAny>) -> PyResult<()> {
+            let sources = draw_rows_reading::gap_sources(sources, "row_gap_sources")?;
+            self.locked().gap_sources = sources;
+            Ok(())
+        }
+
+        /// The gap sources of the call of `place_declarations` that is
+        /// placing its rows, as `row_gap_sources`.
+        fn candidate_gap_sources<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyTuple>> {
+            let sources = self.locked().candidate_gap_sources.clone();
+            draw_rows_reading::gap_sources_of(py, &sources)
+        }
+
+        /// `sources`, as `set_row_gap_sources` takes them, as the
+        /// candidates.
+        fn set_candidate_gap_sources(&self, sources: &Bound<'_, PyAny>) -> PyResult<()> {
+            let sources = draw_rows_reading::gap_sources(sources, "candidate_gap_sources")?;
+            self.locked().candidate_gap_sources = sources;
+            Ok(())
+        }
+
+        /// The instances that rows of cells placed, by name, in the order
+        /// placed, each the `Instance` given.
+        fn row_instances<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
+            let entries: Vec<(String, Py<PyAny>)> = {
+                let held = self.locked();
+                held.instances
+                    .entries()
+                    .iter()
+                    .map(|(name, instance)| (name.clone(), instance.clone_ref(py)))
+                    .collect()
+            };
+            let found = PyDict::new(py);
+            for (name, instance) in entries {
+                found.set_item(name, instance)?;
+            }
+            Ok(found)
+        }
+
+        /// `instance`, exactly an `Instance`, as the instance named `name`,
+        /// a str, that rows of cells placed, at its place where it has one,
+        /// else last, as a dict's assignment kept it.
+        fn set_row_instance(
+            &self,
+            name: &Bound<'_, PyAny>,
+            instance: &Bound<'_, PyAny>,
+        ) -> PyResult<()> {
+            let name = exact_text(name, "an instance's name")?;
+            if !instance.is_exact_instance_of::<cells::PyInstance>() {
+                return Err(PyTypeError::new_err(format!(
+                    "an instance must be an Instance, not {}",
+                    type_name(instance)?
+                )));
+            }
+            let removed = self
+                .locked()
+                .instances
+                .insert(name, instance.clone().unbind());
+            drop(removed);
+            Ok(())
+        }
+
+        /// The cells that rows of cells placed, as a snapshot moves them,
+        /// each the object given.
+        fn row_cells<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyTuple>> {
+            let cells: Vec<Py<PyAny>> = {
+                let held = self.locked();
+                held.row_cells
+                    .iter()
+                    .map(|cell| cell.clone_ref(py))
+                    .collect()
+            };
+            PyTuple::new(py, cells)
+        }
+
+        /// `cells`, a list or a tuple, as the cells that rows of cells
+        /// placed, each held as given.
+        fn set_row_cells(&self, cells: &Bound<'_, PyAny>) -> PyResult<()> {
+            let cells: Vec<Py<PyAny>> = listed(cells, "row_cells")?
+                .into_iter()
+                .map(Bound::unbind)
+                .collect();
+            let removed = std::mem::replace(&mut self.locked().row_cells, cells);
+            drop(removed);
+            Ok(())
+        }
+
+        /// Every field, as `layout_state.state` reads a layout's, in the
+        /// order that `Layout` held them.
+        fn fields<'py>(&self, py: Python<'py>) -> PyResult<Vec<Bound<'py, PyAny>>> {
+            Ok(vec![
+                self.descriptions().into_pyobject(py)?.into_any(),
+                self.native_rows(py).into_pyobject(py)?.into_any(),
+                self.native_at().into_pyobject(py)?.into_any(),
+                self.before_rows(py)?.into_any(),
+                self.after_rows(py)?.into_any(),
+                self.row_libraries(py)?.into_any(),
+                self.row_subcells(py)?.into_any(),
+                self.row_modules(py)?.into_any(),
+                self.row_meets(py)?.into_any(),
+                self.candidate_meets(py)?.into_any(),
+                self.row_fill_groups(py)?.into_any(),
+                self.candidate_fill_groups(py)?.into_any(),
+                self.row_gap_sources(py)?.into_any(),
+                self.candidate_gap_sources(py)?.into_any(),
+                self.row_instances(py)?.into_any(),
+                self.row_cells(py)?.into_any(),
+                self.dummies(py).into_pyobject(py)?.into_any(),
+            ])
+        }
+
+        /// A copy, as `Layout._fork` copies the layout. The rows as placed
+        /// and the messages are shared, as `Layout._shared` shared them, the
+        /// rows' being replaced, never changed, and nothing drawn changing
+        /// a message, and so are their bytes. The instances that rows of
+        /// cells placed, the cells that they placed and the dummies are
+        /// copied deeply with `memo`, in that order, as `deepcopy` copied
+        /// the layout's fields that held them, where `Layout` holds this, so
+        /// that an instance is the copy cell's and what `deepcopy` copies
+        /// after it finds them copied. The copy is in `memo` before any
+        /// object is copied, so that an object that reaches the rows again
+        /// reaches the copy.
+        fn __deepcopy__<'py>(
+            slf: &Bound<'py, Self>,
+            memo: &Bound<'py, PyAny>,
+        ) -> PyResult<Bound<'py, DrawRows>> {
+            let py = slf.py();
+            let copy = Bound::new(py, DrawRows::new())?;
+            memo.set_item(slf.as_ptr() as usize, &copy)?;
+            let deepcopy = py.import("copy")?.getattr("deepcopy")?;
+            type Dummies = Vec<(Py<PyAny>, std::sync::Arc<[u8]>)>;
+            let (mut rows, instances, row_cells, dummies) = {
+                let had = slf.get().locked();
+                let rows: ::draw_state::Rows<Py<PyAny>> = ::draw_state::Rows {
+                    native: had.native.as_ref().map(|native| ::draw_state::Native {
+                        rows: native.rows.clone_ref(py),
+                        placed: native.placed.clone(),
+                    }),
+                    native_at: had.native_at,
+                    before_rows: had.before_rows.clone(),
+                    after_rows: had.after_rows.clone(),
+                    descriptions: had.descriptions.clone(),
+                    dummies: Vec::new(),
+                    libraries: draw_rows_reading::shared(py, &had.libraries),
+                    modules: draw_rows_reading::shared(py, &had.modules),
+                    subcells: draw_rows_reading::shared(py, &had.subcells),
+                    meets: draw_rows_reading::shared(py, &had.meets),
+                    candidate_meets: draw_rows_reading::shared(py, &had.candidate_meets),
+                    fill_groups: draw_rows_reading::shared(py, &had.fill_groups),
+                    candidate_fill_groups: draw_rows_reading::shared(
+                        py,
+                        &had.candidate_fill_groups,
+                    ),
+                    gap_sources: had.gap_sources.clone(),
+                    candidate_gap_sources: had.candidate_gap_sources.clone(),
+                    instances: ::draw_state::Named::default(),
+                    row_cells: Vec::new(),
+                };
+                let instances: Vec<(String, Py<PyAny>)> = had
+                    .instances
+                    .entries()
+                    .iter()
+                    .map(|(name, instance)| (name.clone(), instance.clone_ref(py)))
+                    .collect();
+                let row_cells: Vec<Py<PyAny>> = had
+                    .row_cells
+                    .iter()
+                    .map(|cell| cell.clone_ref(py))
+                    .collect();
+                let dummies: Dummies = had
+                    .dummies
+                    .iter()
+                    .map(|dummy| (dummy.object.clone_ref(py), dummy.bytes.clone()))
+                    .collect();
+                (rows, instances, row_cells, dummies)
+            };
+            for (name, instance) in instances {
+                let instance = deepcopy.call1((instance, memo))?.unbind();
+                // A name is given once, as the dict held it.
+                let _ = rows.instances.insert(name, instance);
+            }
+            for cell in row_cells {
+                rows.row_cells.push(deepcopy.call1((cell, memo))?.unbind());
+            }
+            for (dummy, bytes) in dummies {
+                let dummy = deepcopy.call1((dummy, memo))?;
+                // A copy of an exact message, equal to it, so its bytes
+                // are the message's; checked again, as a memo may hold
+                // anything.
+                draw_rows_reading::exactly_of(&dummy, &draw_rows_reading::MOSFET, "a dummy")?;
+                rows.dummies
+                    .push(::draw_state::Held::new(dummy.unbind(), bytes));
+            }
+            let removed = std::mem::replace(&mut *copy.get().locked(), rows);
+            drop(removed);
+            Ok(copy)
+        }
+
+        /// The objects that it holds, for the collector to find cycles
+        /// through them; none where the rows are locked, which the
+        /// collector must not wait for.
+        fn __traverse__(&self, visit: pyo3::PyVisit<'_>) -> Result<(), pyo3::PyTraverseError> {
+            let held = match self.held.try_lock() {
+                Ok(held) => held,
+                Err(std::sync::TryLockError::Poisoned(poisoned)) => poisoned.into_inner(),
+                Err(std::sync::TryLockError::WouldBlock) => return Ok(()),
+            };
+            for object in held.objects() {
+                visit.call(object)?;
+            }
+            Ok(())
+        }
+
+        /// Every object that it holds dropped, as the collector breaks a
+        /// cycle, with the rows let go of.
+        fn __clear__(&self) {
+            let removed = std::mem::take(&mut *self.locked());
+            drop(removed);
+        }
+    }
+
     /// The readers of `DrawState`: a statement as the state holds it, and a
     /// typed record made a statement.
     mod draw_state_reading {
@@ -15499,6 +16023,216 @@ mod _core {
                 Kind::CutChoices => "CutChoices",
                 Kind::Sided => "Sided",
             }
+        }
+    }
+
+    /// The readers of `DrawRows`: the rows as placed, exactly
+    /// rows/native.py's `NativeRows`, and each message that the rows'
+    /// placement takes or gives, exactly of its class, held as given and as
+    /// its bytes (`draw_state::Held`), all of a call's checked before any
+    /// is read further, a TypeError naming the type otherwise.
+    mod draw_rows_reading {
+        use super::*;
+        use ::draw_state::{GapSources, Held};
+
+        /// A class that the rows' values are of, by its module and name,
+        /// imported where first read.
+        pub(super) struct Class {
+            class: PyOnceLock<Py<PyType>>,
+            module: &'static str,
+            name: &'static str,
+        }
+
+        impl Class {
+            const fn new(module: &'static str, name: &'static str) -> Class {
+                Class {
+                    class: PyOnceLock::new(),
+                    module,
+                    name,
+                }
+            }
+
+            fn get<'py>(&self, py: Python<'py>) -> PyResult<&Bound<'py, PyType>> {
+                self.class.import(py, self.module, self.name)
+            }
+        }
+
+        pub(super) static NATIVE_ROWS: Class =
+            Class::new("ledare.layout.rows.native", "NativeRows");
+        pub(super) static PLACED: Class = Class::new("ledare.layout.rows.placement_pb2", "Placed");
+        pub(super) static MOSFET: Class = Class::new("ledare.circuit.circuit_pb2", "Mosfet");
+        pub(super) static LIBRARY: Class = Class::new("ledare.layout.cell_pb2", "Library");
+        pub(super) static MODULE: Class = Class::new("ledare.circuit.circuit_pb2", "Module");
+        pub(super) static SUBCELL: Class =
+            Class::new("ledare.layout.rows.placement_pb2", "Subcell");
+        pub(super) static MEET: Class = Class::new("ledare.layout.rows.declarations_pb2", "Meet");
+        pub(super) static FILL_GROUP: Class =
+            Class::new("ledare.layout.rows.declarations_pb2", "FillGroup");
+
+        /// That `value` is exactly of `class`, given as `what`: a TypeError
+        /// that names its type otherwise.
+        pub(super) fn exactly_of(
+            value: &Bound<'_, PyAny>,
+            class: &Class,
+            what: &str,
+        ) -> PyResult<()> {
+            if !value.get_type().is(class.get(value.py())?) {
+                return Err(PyTypeError::new_err(format!(
+                    "{what} must be a {}, not {}",
+                    class.name,
+                    type_name(value)?
+                )));
+            }
+            Ok(())
+        }
+
+        /// The bytes of `message`, exactly of `class`, as it serializes
+        /// itself, which runs none of the caller's code.
+        pub(super) fn bytes_of(
+            message: &Bound<'_, PyAny>,
+            class: &Class,
+            what: &str,
+        ) -> PyResult<std::sync::Arc<[u8]>> {
+            exactly_of(message, class, what)?;
+            serialized(message)
+        }
+
+        /// The bytes of `message`, which must be exactly of a message's
+        /// class, in a buffer of their own, copied once.
+        fn serialized(message: &Bound<'_, PyAny>) -> PyResult<std::sync::Arc<[u8]>> {
+            let bytes = message.call_method0(intern!(message.py(), "SerializeToString"))?;
+            Ok(std::sync::Arc::from(
+                bytes.cast::<pyo3::types::PyBytes>()?.as_bytes(),
+            ))
+        }
+
+        /// `value`'s messages, a list or a tuple of them, each exactly of
+        /// `class`, all checked before any is serialized, each held as
+        /// given and as its bytes.
+        pub(super) fn held<M: buffa::Message>(
+            value: &Bound<'_, PyAny>,
+            class: &Class,
+            what: &str,
+        ) -> PyResult<Vec<Held<Py<PyAny>, M>>> {
+            let items = listed(value, what)?;
+            let each = format!("{what}' items");
+            for item in &items {
+                exactly_of(item, class, &each)?;
+            }
+            items
+                .into_iter()
+                .map(|item| {
+                    let bytes = serialized(&item)?;
+                    Ok(Held::new(item.unbind(), bytes))
+                })
+                .collect()
+        }
+
+        /// The objects of `held`, as given.
+        pub(super) fn objects<M>(py: Python<'_>, held: &[Held<Py<PyAny>, M>]) -> Vec<Py<PyAny>> {
+            held.iter().map(|h| h.object.clone_ref(py)).collect()
+        }
+
+        /// `held`, each object the one given, for a copy that shares them.
+        pub(super) fn shared<M: buffa::Message>(
+            py: Python<'_>,
+            held: &[Held<Py<PyAny>, M>],
+        ) -> Vec<Held<Py<PyAny>, M>> {
+            held.iter()
+                .map(|h| Held::new(h.object.clone_ref(py), h.bytes.clone()))
+                .collect()
+        }
+
+        /// `value`, exactly an int, as a count or a place, which must not
+        /// be negative: a TypeError naming its type, an OverflowError where
+        /// it is negative or past 64 bits.
+        pub(super) fn count(value: &Bound<'_, PyAny>, what: &str) -> PyResult<usize> {
+            if !value.is_exact_instance_of::<PyInt>() {
+                return Err(PyTypeError::new_err(format!(
+                    "{what} must be an int, not {}",
+                    type_name(value)?
+                )));
+            }
+            value.extract::<usize>()
+        }
+
+        /// `value`, exactly an int, as a list's index, which Python reads as
+        /// an index-sized integer: an IndexError past one, in its words.
+        pub(super) fn list_index(value: &Bound<'_, PyAny>) -> PyResult<i64> {
+            if !value.is_exact_instance_of::<PyInt>() {
+                return Err(PyTypeError::new_err(format!(
+                    "an index must be an int, not {}",
+                    type_name(value)?
+                )));
+            }
+            value
+                .extract::<i64>()
+                .map_err(|_| PyIndexError::new_err("cannot fit 'int' into an index-sized integer"))
+        }
+
+        /// The place in a list of `length` items that `index` names, as a
+        /// list reads it: a negative index counts from the end; None past
+        /// either end.
+        pub(super) fn place_of(index: i64, length: usize) -> Option<usize> {
+            let length = i64::try_from(length).ok()?;
+            let place = if index < 0 {
+                index.checked_add(length)?
+            } else {
+                index
+            };
+            if (0..length).contains(&place) {
+                usize::try_from(place).ok()
+            } else {
+                None
+            }
+        }
+
+        /// `value`, a list or a tuple of ints, each as `count` reads it.
+        pub(super) fn counts(value: &Bound<'_, PyAny>, what: &str) -> PyResult<Vec<usize>> {
+            let items = listed(value, what)?;
+            items.iter().map(|item| count(item, what)).collect()
+        }
+
+        /// A list or a tuple of strs, each a gap's source.
+        fn sources(value: &Bound<'_, PyAny>, what: &str) -> PyResult<Vec<String>> {
+            let items = listed(value, what)?;
+            items
+                .iter()
+                .map(|item| exact_text(item, "a gap's source"))
+                .collect()
+        }
+
+        /// `value`, a tuple of each frame's gaps' sources, a list or a
+        /// tuple of them, and those between the frames, read whole before
+        /// anything is written.
+        pub(super) fn gap_sources(value: &Bound<'_, PyAny>, what: &str) -> PyResult<GapSources> {
+            let fields = exact_tuple(
+                value,
+                2,
+                &format!("{what} must be a tuple of the frames' gaps' sources and those between"),
+            )?;
+            let frames = listed(&fields[0], what)?
+                .iter()
+                .map(|frame| sources(frame, what))
+                .collect::<PyResult<Vec<_>>>()?;
+            Ok((frames, sources(&fields[1], what)?))
+        }
+
+        /// `sources` as `Layout` held them: a tuple of each frame's, a
+        /// tuple each, and a tuple of those between the frames.
+        pub(super) fn gap_sources_of<'py>(
+            py: Python<'py>,
+            sources: &GapSources,
+        ) -> PyResult<Bound<'py, PyTuple>> {
+            let frames = sources
+                .0
+                .iter()
+                .map(|frame| PyTuple::new(py, frame))
+                .collect::<PyResult<Vec<_>>>()?;
+            PyTuple::new(
+                py,
+                [PyTuple::new(py, frames)?, PyTuple::new(py, &sources.1)?],
+            )
         }
     }
 
