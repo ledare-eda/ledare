@@ -826,7 +826,12 @@ Each MR's hand-in bar, for its review's findings:
       Python handing them the cells' shapes as plain data, each net as the
       cell's `Nets` name it, and the guard rings the PDK's rules as their values
       or `Tech`'s errors, raised where the Python first read them.
-    - **15e. The matched cuts.**
+    - **15e. The matched cuts.** Done: the crate `matched_cuts`, of the
+      geometry, a finger's lands, the climb to the first vias, a resistor's
+      strips and a cut's enclosures, which matched_cuts.py calls with the cell's
+      shapes by layer as plain data, each net as the cell's `Nets` name it; the
+      Python keeps the circuit's part, the matched devices, their items and
+      order, the statements and the findings' words.
     - **15f. The source's taps,** which redraw the rows from what the cell
       records, through the crate `rows`.
     - **15g. The program:** main.py's own part (the G13 records, the excepted

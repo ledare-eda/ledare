@@ -59,14 +59,23 @@ a placed block's groups in its parent:
 
 The descriptor's answer says what it holds: each cut's conductors and their
 figure (`limits`); a hazard that a deck answers is DRC's, and one that is
-unchecked the report lists without a finding."""
+unchecked the report lists without a finding.
+
+The geometry is the crate `matched_cuts`' (matched_cuts.rs), which this
+module calls through the sign-off report's extension, `ledare.signoff._report`
+(proposals/layout_in_rust.md, step 15e): a finger's lands, the climb from
+them to the first vias, a resistor's strips and a cut's enclosures, of the
+cell's shapes by layer as plain data, each net as the cell's `Nets` name it,
+the names as their text's "surrogatepass" bytes. This module keeps the
+circuit's part, the matched devices, their items and order, the
+statements, and the findings' words."""
 
 from __future__ import annotations
 
 import math
 import re
 from collections import defaultdict
-from collections.abc import Collection, Iterator, Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from typing import assert_never
 
@@ -75,11 +84,11 @@ from ledare.circuit import devices as circuit_devices
 from ledare.circuit import intents as circuit_intents
 from ledare.layout import fingers as fingers_lib
 from ledare.layout.cell import Cell, Nets
-from ledare.layout.cut_connections import pieces
-from ledare.layout.geometry import Rect, covered, regions
+from ledare.layout.geometry import Rect
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk_pb2
-from ledare.signoff import items, report_pb2
+from ledare.signoff import _report, items, report_pb2
+from ledare.signoff.cell_tree import rect as box
 from ledare.signoff.tap_distance import tap_distance
 
 HAZARD = "matched_cuts"
@@ -98,6 +107,24 @@ REACH_NM = 1000
 # A layer's shapes of a cell, flat, each with its net as the cell names it,
 # or "" for none, by layer.
 _ByLayer = dict[str, list[tuple[Rect, str]]]
+
+_Box = tuple[int, int, int, int]
+
+
+def _text(name: str) -> bytes:
+    return name.encode("utf-8", "surrogatepass")
+
+
+def _words(text: bytes) -> str:
+    return text.decode("utf-8", "surrogatepass")
+
+
+def _layers(by_layer: _ByLayer) -> list[tuple[bytes, list[tuple[_Box, bytes]]]]:
+    """`by_layer` as the crate reads it."""
+    return [
+        (_text(layer), [(box(r), _text(net)) for r, net in shapes])
+        for layer, shapes in by_layer.items()
+    ]
 
 
 @dataclass(frozen=True)
@@ -164,6 +191,7 @@ def judgements(
     fail the DRC test's guideline gate."""
     by_layer = _flat(cell, package)
     limits = figures(hazard)
+    asked = _report.MatchedCutsLayers(_layers(by_layer))
     judged: list[report_pb2.MatchedCutJudgement] = []
     for cut in held:
         for (cut_layer, conductor), required in limits.items():
@@ -172,17 +200,15 @@ def judgements(
             output = guidelines.get((cut_layer, conductor))
             if output is None:
                 continue
-            shapes = [
-                rect
-                for rect, net in by_layer.get(conductor, [])
-                if net == cut.net and rect.overlaps(cut.rect.grown(REACH_NM))
-            ]
+            value = asked.enclosure(
+                box(cut.rect), _text(cut.net), _text(conductor), False
+            )
             judged.append(
                 report_pb2.MatchedCutJudgement(
                     device=cut.device,
                     output=output,
                     cut=cut.rect.proto(),
-                    enclosure_nm=enclosure(cut.rect, shapes),
+                    enclosure_nm=value,
                     required_nm=required,
                 )
             )
@@ -226,98 +252,47 @@ def _cuts(
         ),
         key=lambda f: _natural(tap_distance.item(f)),
     )
-    poly = by_layer.get("poly", [])
-    poly_pieces = pieces([r for r, _ in poly], [n for _, n in poly])
-    # Each device's lands: the shapes, with their nets, that its contacts
-    # land on.
-    lands: list[tuple[str, list[tuple[str, Rect, str]]]] = []
-    for finger in held:
-        # Its sources' and drains' diffusion, and its gates' poly, each
-        # shape with its net.
-        own = [
-            ("diff", rect, net)
-            for rect, net in by_layer.get("diff", [])
-            if net
-            and rect.touches(finger.channel)
-            and not rect.overlaps(finger.channel)
-        ]
-        gates = {
-            poly_pieces[i]
-            for i, (rect, net) in enumerate(poly)
-            if net and rect.overlaps(finger.channel)
-        }
-        own += [
-            ("poly", rect, net)
-            for i, (rect, net) in enumerate(poly)
-            if net and poly_pieces[i] in gates
-        ]
-        lands.append((tap_distance.item(finger), own))
-    lands += _resistor_heads(cell, package, tech, matched)
+    # The poly's nets as text, as the Python's `pieces` read them before the
+    # resistors' heads: a lone surrogate refused there, in its words.
+    for _, net in by_layer.get("poly", []):
+        net.encode("utf-8")
+    heads = _resistor_heads(cell, package, tech, matched)
+    # Each cut layer's name, by its first definition's place, its last
+    # definition's layers below, as the Python's dict held them.
     below = {cut.name: tuple(cut.below) for cut in tech.rules.cuts}
+    cut_layers = [
+        (_text(name), [_text(b) for b in layers], _text(tech.cut(name).above))
+        for name, layers in below.items()
+    ]
     # The conductors below "m1" that the straps over a device's contacts are
     # on, as a cut's stack climbs to it.
-    straps = set(tech.conductors[: tech.conductors.index(STRAPS_TOP)])
-    # The straps' top, "m1", each net's shapes by those that they join.
-    tops = _Joined(by_layer.get(STRAPS_TOP, []))
-    # Each cut layer's cuts of a net, to find those on a shape.
-    near: dict[tuple[str, str], _Near] = {}
-
-    def on(name: str, net: str, rect: Rect) -> list[Rect]:
-        key = (name, net)
-        if key not in near:
-            near[key] = _Near([r for r, n in by_layer.get(name, []) if n == net])
-        return [r for r in near[key].near(rect) if r.overlaps(rect)]
-
-    # Each cut, by its layer and place, with its net and every matched device
-    # whose metal it serves, in the order of `lands`.
-    found: dict[tuple[str, Rect], tuple[str, list[str]]] = {}
-    for device, start in lands:
-        # The shapes that the device's cuts land on, each with whether the
-        # cuts on it are its first vias above its straps, the last that it
-        # holds; and the cuts and the "m1" conductors that it has reached,
-        # each once a device, as another device's may be its too.
-        landing = [(layer, rect, net, False) for layer, rect, net in start]
-        seen: set[tuple[str, Rect]] = set()
-        taken: set[tuple[str, int]] = set()
-        while landing:
-            climbing: list[tuple[str, Rect, str, bool]] = []
-            for layer, rect, net, last in landing:
-                for name, layers in below.items():
-                    if layer not in layers:
-                        continue
-                    for cut in on(name, net, rect):
-                        key = (name, cut)
-                        if key in seen:
-                            continue
-                        seen.add(key)
-                        owners = found.setdefault(key, (net, []))[1]
-                        if device not in owners:
-                            owners.append(device)
-                        if last:
-                            continue
-                        # The conductor over it, where it is one of the
-                        # straps below "m1": the cuts on it are the
-                        # device's too. On "m1", the straps' top, every
-                        # shape of the net that it joins there, the strap
-                        # or the head and the routing's metal that leaves
-                        # it: the vias that stand on them are the
-                        # device's first.
-                        above = tech.cut(name).above
-                        if above in straps:
-                            climbing += [
-                                (above, r, n, False)
-                                for r, n in by_layer.get(above, [])
-                                if n == net and r.overlaps(cut)
-                            ]
-                        elif above == STRAPS_TOP:
-                            climbing += [
-                                (above, r, net, True)
-                                for r in tops.joining(cut, net, taken)
-                            ]
-            landing = climbing
+    straps = tech.conductors[: tech.conductors.index(STRAPS_TOP)]
+    # Each land's device, a device's fingers each a land of one device.
+    items_of = [tap_distance.item(f) for f in held] + [item for item, _ in heads]
+    devices = list(dict.fromkeys(items_of))
+    place = {device: k for k, device in enumerate(devices)}
+    found = _report.matched_cuts_cuts(
+        [box(f.channel) for f in held],
+        [
+            [(_text(layer), box(r), _text(net)) for layer, r, net in lands]
+            for _, lands in heads
+        ],
+        [place[item] for item in items_of],
+        _layers(by_layer),
+        cut_layers,
+        [_text(layer) for layer in straps],
+        _text(STRAPS_TOP),
+    )
     return [
-        Cut(owners[0], name, rect, net, tuple(owners))
-        for (name, rect), (net, owners) in found.items()
+        Cut(
+            devices[owners[0]],
+            _words(layer),
+            Rect(*r),
+            _words(net),
+            tuple(devices[o] for o in owners),
+        )
+        for layer, r, net, packed in found
+        for owners in (memoryview(packed).cast("I"),)
     ]
 
 
@@ -355,10 +330,12 @@ def _resistor_heads(
     for path, shape in cell.flat():
         if shape.layer in layers:
             shapes[path].append((shape.layer, shape.rect, shape.net))
-    found: dict[str, list[tuple[str, Rect, str]]] = defaultdict(list)
-    missing: list[str] = []
-    for path, cell_name in placed.items():
-        drawn = shapes.get(path, [])
+    # Each matched resistor to look for, with its cell's path and its
+    # item, and the strips' query of the crate (`strips`).
+    paths = list(placed)
+    asked: list[tuple[str, str, pdk_pb2.ResistorLayout, circuit_pb2.PdkResistor]] = []
+    queries: list[tuple[int, bytes, bytes, list[bytes]]] = []
+    for at, (path, cell_name) in enumerate(placed.items()):
         module = modules.get(cell_name)
         # A cell of no module's name is the fingers' error.
         if module is None or not module.HasField("netlist"):
@@ -376,27 +353,34 @@ def _resistor_heads(
         for name, device in devices:
             rule = rules[device.cell]
             item = items.device(path.split("/") if path else (), name)
-            strips = 0
-            for layer, body, net in drawn:
-                if layer != rule.body or net:
-                    continue
-                heads = [
-                    (h_layer, rect, h_net)
-                    for h_layer, rect, h_net in drawn
-                    if h_layer == rule.head and h_net and rect.touches(body)
-                ]
-                if {h_net for _, _, h_net in heads} != {device.a, device.b}:
-                    continue
-                strips += 1
-                found[item] += [
-                    (h_layer, rect, nets.net(path, h_net))
-                    for h_layer, rect, h_net in heads
-                ]
-            if not strips:
-                missing.append(
-                    f"{item}: no {rule.body} strip of {device.cell} whose heads "
-                    f"are on {device.a} and {device.b}"
+            asked.append((path, item, rule, device))
+            queries.append(
+                (
+                    at,
+                    _text(rule.body),
+                    _text(rule.head),
+                    [_text(device.a), _text(device.b)],
                 )
+            )
+    drawn_by_path = [
+        [(_text(layer), box(r), _text(net)) for layer, r, net in shapes.get(path, [])]
+        for path in paths
+    ]
+    found: dict[str, list[tuple[str, Rect, str]]] = defaultdict(list)
+    missing: list[str] = []
+    for (path, item, rule, device), (strips, heads) in zip(
+        asked, _report.matched_cuts_strips(drawn_by_path, queries), strict=True
+    ):
+        drawn = shapes.get(path, [])
+        if strips:
+            found[item] += [
+                (drawn[k][0], drawn[k][1], nets.net(path, drawn[k][2])) for k in heads
+            ]
+        else:
+            missing.append(
+                f"{item}: no {rule.body} strip of {device.cell} whose heads "
+                f"are on {device.a} and {device.b}"
+            )
     if missing:
         raise StripError(cell.name, missing)
     return sorted(found.items(), key=lambda entry: _natural(entry[0]))
@@ -417,114 +401,7 @@ def enclosure(cut: Rect, shapes: Sequence[Rect]) -> int:
     every side, in nm: the least, over its four sides, of how far they
     reach past the side along its whole length; -1 where they don't cover
     the cut."""
-    if not covered(cut, shapes):
-        return -1
-    reaches = []
-    for side in ("left", "right", "bottom", "top"):
-        reaches.append(_reach(cut, shapes, side))
-    return min(reaches)
-
-
-def _strip(cut: Rect, side: str, d: int) -> Rect:
-    """The strip `d` wide beyond `cut`'s `side`, as long as the side."""
-    if side == "left":
-        return Rect(cut.x0 - d, cut.y0, cut.x0, cut.y1)
-    if side == "right":
-        return Rect(cut.x1, cut.y0, cut.x1 + d, cut.y1)
-    if side == "bottom":
-        return Rect(cut.x0, cut.y0 - d, cut.x1, cut.y0)
-    return Rect(cut.x0, cut.y1, cut.x1, cut.y1 + d)
-
-
-def _reach(cut: Rect, shapes: Sequence[Rect], side: str) -> int:
-    """How far `shapes` cover the strip beyond `cut`'s `side`, along the
-    whole side: the furthest of the shapes' edges beyond it to which the
-    strip is covered, as coverage only shrinks as the strip widens."""
-    if side == "left":
-        ends = {cut.x0 - r.x0 for r in shapes}
-    elif side == "right":
-        ends = {r.x1 - cut.x1 for r in shapes}
-    elif side == "bottom":
-        ends = {cut.y0 - r.y0 for r in shapes}
-    else:
-        ends = {r.y1 - cut.y1 for r in shapes}
-    reach = 0
-    for d in sorted(e for e in ends if e > 0):
-        if not covered(_strip(cut, side, d), shapes):
-            break
-        reach = d
-    return reach
-
-
-class _Near:
-    """A layer's shapes of one net by the squares of a grid that they
-    touch, to find those near a cut."""
-
-    _SQUARE_NM = 2000
-
-    def __init__(self, rects: Sequence[Rect]) -> None:
-        self.rects = rects
-        self._squares: dict[tuple[int, int], list[int]] = defaultdict(list)
-        for i, r in enumerate(rects):
-            for key in self._keys(r):
-                self._squares[key].append(i)
-
-    def _keys(self, r: Rect) -> Iterator[tuple[int, int]]:
-        size = self._SQUARE_NM
-        for ix in range(r.x0 // size, r.x1 // size + 1):
-            for iy in range(r.y0 // size, r.y1 // size + 1):
-                yield ix, iy
-
-    def touching(self, r: Rect) -> list[int]:
-        """The shapes that touch or overlap `r`, by their places in
-        `rects`."""
-        found = {i for key in self._keys(r) for i in self._squares.get(key, [])}
-        return [i for i in sorted(found) if self.rects[i].touches(r)]
-
-    def near(self, r: Rect) -> list[Rect]:
-        """The shapes that touch or overlap `r`."""
-        return [self.rects[i] for i in self.touching(r)]
-
-
-class _Joined:
-    """A layer's shapes, each net's by the conductor that they make,
-    touching or overlapping each other, transitively."""
-
-    def __init__(self, shapes: Sequence[tuple[Rect, str]]) -> None:
-        by_net: dict[str, list[Rect]] = defaultdict(list)
-        for rect, net in shapes:
-            if net:
-                by_net[net].append(rect)
-        self._rects = dict(by_net)
-        self._near = {net: _Near(rects) for net, rects in by_net.items()}
-        self._groups = {net: _groups(rects) for net, rects in by_net.items()}
-
-    def joining(self, rect: Rect, net: str, taken: set[tuple[str, int]]) -> list[Rect]:
-        """The shapes of `net` that make one conductor with those that
-        `rect` overlaps, but for the conductors in `taken`, which it adds
-        them to: those that a caller's earlier call gave."""
-        near = self._near.get(net)
-        if near is None:
-            return []
-        rects = self._rects[net]
-        groups = self._groups[net]
-        new = {
-            groups[i]
-            for i in near.touching(rect)
-            if rects[i].overlaps(rect) and (net, groups[i]) not in taken
-        }
-        taken |= {(net, g) for g in new}
-        return [r for i, r in enumerate(rects) if groups[i] in new]
-
-
-def _groups(rects: Sequence[Rect]) -> list[int]:
-    """Each of `rects`' conductor, by the first of its shapes, of those that
-    touch or overlap each other, transitively (`geometry.regions`)."""
-    first = [0] * len(rects)
-    for group in regions(rects):
-        for i in group:
-            first[i] = group[0]
-    return first
+    return _report.matched_cuts_enclosure(box(cut), [box(r) for r in shapes])
 
 
 @dataclass(frozen=True)
@@ -616,20 +493,16 @@ def _measured(
     rules: dict[str, list[tuple[str, int]]] = defaultdict(list)
     for rule in hazard.limits.enclosures:
         rules[rule.cut].append((rule.layer, rule.enclosure_nm))
-    near: dict[tuple[str, str], _Near] = {}
-
-    def shapes(layer: str, net: str, cut: Rect) -> list[Rect]:
-        key = (layer, net)
-        if key not in near:
-            near[key] = _Near([r for r, n in by_layer.get(layer, []) if n == net])
-        return near[key].near(cut.grown(REACH_NM))
-
+    asked = _report.MatchedCutsLayers(_layers(by_layer))
     return [
         (
             cut,
             layer,
             figure,
-            min(enclosure(cut.rect, shapes(layer, cut.net, cut.rect)), REACH_NM),
+            min(
+                asked.enclosure(box(cut.rect), _text(cut.net), _text(layer), True),
+                REACH_NM,
+            ),
         )
         for cut in held
         for layer, figure in rules.get(cut.layer, [])

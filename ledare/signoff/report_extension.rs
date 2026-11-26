@@ -1093,6 +1093,171 @@ mod _report {
             .collect()
     }
 
+    // The matched cuts (matched_cuts.py).
+
+    /// A shape that a device's cuts land on, as matched_cuts.py gives it:
+    /// its layer, place and net.
+    type LandRead = (Vec<u8>, Box4, Vec<u8>);
+
+    /// A cut layer as matched_cuts.py gives it: its name, the layers below
+    /// and the one above.
+    type CutLayerRead = (Vec<u8>, Vec<Vec<u8>>, Vec<u8>);
+
+    /// A matched resistor to find the strips of: its cell's place, its
+    /// body and head layers, and its nets.
+    type StripQuery = (usize, Vec<u8>, Vec<u8>, Vec<Vec<u8>>);
+
+    /// The cell's shapes by layer, as matched_cuts.py gives them.
+    type LayersRead = Vec<(Vec<u8>, Vec<(Box4, Vec<u8>)>)>;
+
+    fn matched_layers(given: LayersRead) -> matched_cuts::Layers {
+        matched_cuts::Layers {
+            by_layer: given
+                .into_iter()
+                .map(|(layer, shapes)| {
+                    (
+                        layer,
+                        shapes.into_iter().map(|(r, net)| (rect(r), net)).collect(),
+                    )
+                })
+                .collect(),
+        }
+    }
+
+    fn lands(given: Vec<LandRead>) -> Vec<matched_cuts::Land> {
+        given
+            .into_iter()
+            .map(|(layer, r, net)| (layer, rect(r), net))
+            .collect()
+    }
+
+    /// A cut as matched_cuts.py makes its `Cut` of it: its layer, place,
+    /// net and owners, by their places among the devices, as native
+    /// unsigned ints of 32 bits, packed, which a `memoryview` reads, so that
+    /// a cut of many owners crosses as their bytes, not an int each.
+    type MatchedCutRead<'py> = (
+        Bound<'py, PyBytes>,
+        Box4,
+        Bound<'py, PyBytes>,
+        Bound<'py, PyBytes>,
+    );
+
+    /// The cuts of the matched fingers, of their `channels`, and of the
+    /// matched resistors, of their heads, `resistors`, among `layers`, by
+    /// the cut layers `cut_layers`, each its name, the layers below and the
+    /// one above, the `straps` and their `top`.
+    #[pyfunction]
+    #[allow(clippy::too_many_arguments)]
+    fn matched_cuts_cuts<'py>(
+        py: Python<'py>,
+        channels: Vec<Box4>,
+        resistors: Vec<Vec<LandRead>>,
+        devices: Vec<usize>,
+        layers: LayersRead,
+        cut_layers: Vec<CutLayerRead>,
+        straps: Vec<Vec<u8>>,
+        top: Vec<u8>,
+    ) -> PyResult<Vec<MatchedCutRead<'py>>> {
+        let channels: Vec<geometry::Rect> = channels.into_iter().map(rect).collect();
+        let resistors: Vec<Vec<matched_cuts::Land>> = resistors.into_iter().map(lands).collect();
+        let cut_layers: Vec<matched_cuts::CutLayer> = cut_layers
+            .into_iter()
+            .map(|(name, below, above)| matched_cuts::CutLayer { name, below, above })
+            .collect();
+        if devices.len() != channels.len() + resistors.len() {
+            return Err(PyValueError::new_err("a device for each land"));
+        }
+        Ok(matched_cuts::cuts(
+            &channels,
+            &resistors,
+            &devices,
+            &matched_layers(layers),
+            &cut_layers,
+            &straps,
+            &top,
+        )
+        .into_iter()
+        .map(|c| {
+            (
+                PyBytes::new(py, &c.layer),
+                unrect(&c.rect),
+                PyBytes::new(py, &c.net),
+                PyBytes::new(
+                    py,
+                    &c.owners
+                        .iter()
+                        .flat_map(|&o| {
+                            u32::try_from(o)
+                                .expect("fewer devices than 2^32")
+                                .to_ne_bytes()
+                        })
+                        .collect::<Vec<u8>>(),
+                ),
+            )
+        })
+        .collect())
+    }
+
+    /// Of each query, a matched resistor's cell, by its place among
+    /// `drawn`, its body and head layers and its nets: its strips, how
+    /// many, and their heads, by their places among the cell's shapes.
+    #[pyfunction]
+    fn matched_cuts_strips(
+        drawn: Vec<Vec<LandRead>>,
+        queries: Vec<StripQuery>,
+    ) -> PyResult<Vec<(usize, Vec<usize>)>> {
+        let drawn: Vec<Vec<matched_cuts::Land>> = drawn.into_iter().map(lands).collect();
+        if queries.iter().any(|q| q.0 >= drawn.len()) {
+            return Err(PyValueError::new_err(
+                "a query's cell isn't among the cells",
+            ));
+        }
+        Ok(matched_cuts::strips(&drawn, &queries))
+    }
+
+    /// How far `shapes` enclose `cut` on every side; -1 where they don't
+    /// cover it.
+    #[pyfunction]
+    fn matched_cuts_enclosure(cut: Box4, shapes: Vec<Box4>) -> i64 {
+        let shapes: Vec<geometry::Rect> = shapes.into_iter().map(rect).collect();
+        matched_cuts::enclosure(&rect(cut), &shapes)
+    }
+
+    /// The cell's shapes by layer, as matched_cuts.py gives them, to ask
+    /// how a conductor encloses a cut, a judgement at a time.
+    #[pyclass(name = "MatchedCutsLayers", module = "ledare.signoff._report")]
+    struct MatchedCutsLayers {
+        asked: matched_cuts::Enclosures,
+    }
+
+    #[pymethods]
+    impl MatchedCutsLayers {
+        #[new]
+        fn new(layers: LayersRead) -> Self {
+            MatchedCutsLayers {
+                asked: matched_cuts::Enclosures::new(matched_layers(layers)),
+            }
+        }
+
+        /// How `layer`'s shapes of `net` near `cut` enclose it: those that
+        /// touch its reach where `touching`, else those that overlap it.
+        fn enclosure(
+            &mut self,
+            cut: Box4,
+            net: Vec<u8>,
+            layer: Vec<u8>,
+            touching: bool,
+        ) -> PyResult<i64> {
+            self.asked
+                .enclosure(&rect(cut), &net, &layer, touching)
+                .ok_or_else(|| {
+                    PyOverflowError::new_err(
+                        "a coordinate past the 64 bits that a Rect or a Transform holds",
+                    )
+                })
+        }
+    }
+
     // The redundant cuts (redundant_cuts.py).
 
     /// A name as Python's text as "surrogatepass" writes it.
