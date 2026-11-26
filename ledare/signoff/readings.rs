@@ -45,6 +45,10 @@ pub enum Class {
     ZeroDivisionError,
     OverflowError,
     RecursionError,
+    /// A builtin `OSError` of the system's error of a file that a program
+    /// reads or writes, by its name, "FileNotFoundError" (python_os.rs's
+    /// `os_error`).
+    Os(&'static str),
 }
 
 impl Class {
@@ -60,7 +64,22 @@ impl Class {
             Class::ZeroDivisionError => "ZeroDivisionError",
             Class::OverflowError => "OverflowError",
             Class::RecursionError => "RecursionError",
+            Class::Os(name) => name,
         }
+    }
+
+    /// The class by the name that Python's traceback gives it, its
+    /// module's before it but of a builtin, "KeyError",
+    /// "ledare.pdk.pdk.PdkError", as a program writes what it failed with
+    /// (ledare/signoff/programs.py).
+    pub fn traceback(self) -> String {
+        let module = match self {
+            Class::DecodeError => "google.protobuf.message.",
+            Class::PdkError => "ledare.pdk.pdk.",
+            Class::QuantityError => "ledare.quantity.quantity.",
+            _ => "",
+        };
+        format!("{module}{}", self.name())
     }
 
     /// The class of readings.py's `FAILURES` that `name` names, by which

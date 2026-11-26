@@ -57,6 +57,13 @@ def _file(name: str) -> signoff_pb2.Signoff:
     return signoff_pb2.Signoff.FromString(Path(located).read_bytes())
 
 
+def file_of(pdk: pdk_lib.Pdk) -> signoff_pb2.Signoff:
+    """`pdk`'s sign-off file alone, as a program that reads it whole is
+    given it (the diode bias's, signoff/pool_program.py), which `load`
+    merges with the descriptor's answers."""
+    return _file(pdk.name)
+
+
 def load(pdk: pdk_lib.Pdk) -> signoff_pb2.Signoff:
     """`pdk`'s answers to every hazard of the catalogue: its descriptor's,
     which every program loads, and its sign-off file's, which only a target

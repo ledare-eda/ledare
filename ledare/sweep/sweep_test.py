@@ -32,12 +32,14 @@ from ledare.parameters_pb2 import MosfetSize
 from ledare.parameters_test_pb2 import ExposedOneof
 from ledare.pdk import answers_files, estimate_part_pb2, estimated_figure_pb2, pdk_pb2
 from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import signoff as signoff_lib
 from ledare.pdk.pdk import Pdk
 from ledare.schematic.schematic import Block, Generator, Netlist, inout
 from ledare.signoff import (
     diagrams,
     fixtures,
     pool_readings,
+    programs,
     report_pb2,
     verification_pb2,
 )
@@ -1232,23 +1234,46 @@ class PoolChecksTest(unittest.TestCase):
             for pooled in _POOL_CHECKS:
                 out = files / f"{pooled.check}.binpb"
                 own = pool_checks_listing.ANSWERS[pooled.check]
-                code = importlib.import_module(pooled.program).main(
-                    [
-                        "report",
-                        *([f"--cells={cells}"] if pooled.cells else []),
-                        f"--circuit={circuit}",
-                        f"--pdk={pdk}",
-                        f"--block={self.block.label}",
-                        f"--readings={readings[pooled.check]}",
-                        f"--pool-answers={answers_files.path(pdk, 'pool')}",
-                        *([f"--answers={answers_files.path(pdk, own)}"] if own else []),
-                        f"--report={out}",
-                    ]
-                )
-                self.assertEqual(code, 0)
+                given = [
+                    "report",
+                    *([f"--cells={cells}"] if pooled.cells else []),
+                    f"--circuit={circuit}",
+                    f"--pdk={pdk}",
+                    f"--block={self.block.label}",
+                    f"--readings={readings[pooled.check]}",
+                    f"--pool-answers={answers_files.path(pdk, 'pool')}",
+                    *([f"--answers={answers_files.path(pdk, own)}"] if own else []),
+                ]
+                module = importlib.import_module(pooled.program)
                 found = getattr(report, pooled.check)
+                if hasattr(module, "PROGRAM"):
+                    # A Rust program, as its action runs it, given the
+                    # PDK's files (programs.py).
+                    found.ParseFromString(
+                        self.run_program(module.PROGRAM, pooled.check, pdk, given)
+                    )
+                    continue
+                code = module.main([*given, f"--report={out}"])
+                self.assertEqual(code, 0)
                 found.ParseFromString(out.read_bytes())
         return report
+
+    def run_program(
+        self, path: str, check: str, pdk: str, given: Sequence[str]
+    ) -> bytes:
+        """The report of the Rust program at `path`, of `check`, run on
+        `given`, its action's arguments, with `pdk`'s descriptor and, of the
+        diode bias, its sign-off file."""
+        found = pdk_lib.load(pdk)
+        files = {"descriptor": found.descriptor.SerializeToString()}
+        extra = ["--descriptor={descriptor}"]
+        if check == "diode_bias":
+            files["signoff"] = signoff_lib.file_of(found).SerializeToString()
+            extra.append("--signoff={signoff}")
+        written = programs.run(
+            path, [*given, *extra, "--report={report}"], files, ["report"]
+        )
+        return written["report"]
 
     def test_they_are_the_listings_but_those_left_out_by_name(self) -> None:
         """Each check that the build gives a sweep runs here, but those left
@@ -1505,7 +1530,7 @@ class PoolChecksTest(unittest.TestCase):
         """A check that ledare.bzl gives the sweep, whose report its record
         has no field for, is refused before any variant runs."""
         missing = sweep.PoolCheck.parse(
-            "preferred|ledare.signoff.voltages.voltages_main|"
+            "preferred|ledare.signoff.voltages.voltages_program|"
             "ledare.signoff.shortfalls:voltages|"
         )
         block = dataclasses.replace(self.data(), pool_checks=(missing,))
@@ -1518,11 +1543,11 @@ class PoolChecksTest(unittest.TestCase):
                 workers=1,
             )
         with self.assertRaisesRegex(sweep.SweepError, "<module>:<function>"):
-            sweep.PoolCheck.parse("voltages|ledare.signoff.voltages.voltages_main||")
+            sweep.PoolCheck.parse("voltages|ledare.signoff.voltages.voltages_program||")
         # A field of a report that lacks what the sweep reads of every
         # check's: LVS's has no `error` and no `unchecked`.
         lvs = sweep.PoolCheck.parse(
-            "lvs|ledare.signoff.voltages.voltages_main|"
+            "lvs|ledare.signoff.voltages.voltages_program|"
             "ledare.signoff.shortfalls:voltages|"
         )
         with self.assertRaisesRegex(

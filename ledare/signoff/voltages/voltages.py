@@ -58,7 +58,8 @@ class and its supply, "core: supply", a device's with the nodes that may put it
 where it is worst, each a terminal's net beyond the supplies, with how far
 beyond (`_causes`), named in the block's terms, "fn", "X1:mid" (`placed`);
 and what the spec declares and refuses. The action's program is
-voltages_main.py.
+voltages_report.rs, the crate's, which a sweep runs as a process
+(voltages_program.py); this module calls the crate in process.
 
 The measuring is Rust's, the crate `signoff_voltages`
 (voltages.rs, series.rs; proposals/layout_in_rust.md, step 16d), which

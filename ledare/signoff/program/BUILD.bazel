@@ -31,6 +31,7 @@ rust_library(
         "//ledare/pdk:signoff_rust_proto",
         "//ledare/signoff:hazards_rust",
         "//ledare/signoff:items_rust",
+        "//ledare/signoff:python_os_rust",
         "//ledare/signoff:report_rust",
         "//ledare/signoff:report_rust_proto",
         "//ledare/signoff/cells:cells_rust",

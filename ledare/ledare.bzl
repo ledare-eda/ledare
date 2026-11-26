@@ -2858,7 +2858,7 @@ def ledare_block(
       it is unchecked (see
       ledare/signoff/voltages/voltages.py). It reads the VoltagesReport of
       `name_<pdk>_voltages_report`, which its own program writes
-      (`name_<pdk>_voltages_tool`), from the LedareBlockInfo of `name`, the
+      (ledare/signoff/voltages/voltages_report.rs), from the LedareBlockInfo of `name`, the
       layout's circuit and the electromigration check's pool; and its
       arguments (`name_<pdk>_voltages_arguments`) from the report and the
       LedareBlockInfo of `name`.
@@ -2945,7 +2945,7 @@ def ledare_block(
       ledare/signoff/diode_bias/diode_bias.py). A block without a diode
       passes it. It reads the DiodeBiasReport of
       `name_<pdk>_diode_bias_report`, which its own program writes
-      (`name_<pdk>_diode_bias_tool`).
+      (ledare/signoff/diode_bias/diode_bias_report.rs).
     * `name_<pdk>_postlayout`: the spec test, with the extracted netlist as the
       block under test. If the layout doesn't pass LVS, it fails to build,
       without simulating: its planning and reports fail, naming the LVS
@@ -4801,7 +4801,14 @@ def _matching_check(name, block, pdk, deps, drawn):
 # - `program`: the library of its program, of which `_layout_checks` makes
 #   a binary with the block's code and its PDK, whose main module is the
 #   program's `<program>_run`, which holds BLAS and OpenMP to one thread
-#   (`threads_main`, ledare/threads.bzl);
+#   (`threads_main`, ledare/threads.bzl); of a check whose program is
+#   Rust's (`binary`), the library whose `measure` a sweep calls, which
+#   runs that program as a process (ledare/signoff/pool_program.py);
+# - `binary`, of a check whose program is Rust's (proposals/
+#   layout_in_rust.md, step 16d): the program, one for every block and
+#   PDK, which its action runs itself and gives the PDK's descriptor and,
+#   where it loads it (`signoff`), its sign-off file, so that it carries
+#   no PDK's files; absent of the others;
 # - `planner`: the library of the program that plans its pool, of which
 #   `_layout_checks` makes a binary, `<block>_<pdk>_<check>_plan_tool`,
 #   which the pool's rule runs, apart from its report's program,
@@ -4843,7 +4850,8 @@ _POOL_CHECKS = {
     # junction, a guideline that reads each terminal's voltage.
     "diode_bias": struct(
         answers = "voltages",
-        program = "//ledare/signoff/diode_bias:diode_bias_main",
+        program = "//ledare/signoff/diode_bias:diode_bias_program",
+        binary = "//ledare/signoff/diode_bias:diode_bias_report",
         planner = "",
         plans = False,
         signoff = True,
@@ -4961,7 +4969,8 @@ _POOL_CHECKS = {
     ),
     "voltages": struct(
         answers = "voltages",
-        program = "//ledare/signoff/voltages:voltages_main",
+        program = "//ledare/signoff/voltages:voltages_program",
+        binary = "//ledare/signoff/voltages:voltages_report",
         planner = "",
         plans = False,
         signoff = False,
@@ -5091,6 +5100,12 @@ def _pool_report_impl(ctx):
     # block's code, its spec or the pool, so that Bazel keys it on the
     # readings file's bytes (`_pool_readings`).
     readings = ctx.attr.readings[LedareReadingsInfo].files[ctx.attr.check]
+
+    # The PDK's files that a Rust program is given, which it doesn't carry
+    # (`binary` of the check's traits).
+    pdk_files = []
+    if getattr(traits, "binary", None):
+        pdk_files = [ctx.file.descriptor] + ([ctx.file.signoff] if traits.signoff else [])
     single_cpu_action(
         ctx,
         runner = ctx.attr.runner[DefaultInfo].files_to_run,
@@ -5098,12 +5113,14 @@ def _pool_report_impl(ctx):
                    "--circuit=" + layout.circuit.path,
                    "--pdk=" + pdk,
                    "--block=" + info.block,
-               ] + ["--pool-answers=" + f.path for f in pool_answers] +
+               ] + ["--descriptor=" + f.path for f in pdk_files[:1]] +
+               ["--signoff=" + f.path for f in pdk_files[1:]] +
+               ["--pool-answers=" + f.path for f in pool_answers] +
                ["--answers=" + f.path for f in answers] + [
             "--readings=" + readings.path,
             "--report=" + report.path,
         ],
-        inputs = cells + [layout.circuit, readings] + pool_answers + answers,
+        inputs = cells + [layout.circuit, readings] + pool_answers + answers + pdk_files,
         outputs = [report],
         mnemonic = traits.mnemonic,
         progress_message = traits.progress_message,
@@ -5131,6 +5148,9 @@ _pool_report = rule(
         "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
         # The check's key, one of `_POOL_CHECKS`.
         "check": attr.string(mandatory = True, values = _POOL_CHECKS.keys()),
+        # The PDK's descriptor and sign-off file, compiled, which a check's
+        # Rust program is given (`binary` of its traits).
+        "descriptor": attr.label(allow_single_file = [".binpb"]),
         # The block's `name_<pdk>_layout`.
         "layout": attr.label(mandatory = True, providers = [LedareLayoutInfo]),
         # The PDK's answers file of the pool's programs, the block's own
@@ -5144,6 +5164,7 @@ _pool_report = rule(
         # the block's code: ledare/signoff/electromigration/main.py or the
         # check's main module under ledare/signoff.
         "runner": attr.label(executable = True, cfg = "exec", mandatory = True),
+        "signoff": attr.label(allow_single_file = [".binpb"]),
     },
 )
 
@@ -5374,7 +5395,7 @@ def _pool_check_answers(prefix, pdk, check):
         pool_answers = None if traits.plans else ":%s_pool_answers" % prefix,
     )
 
-def _pool_check(name, check, block, layout, runner, readings, answers = None, pool_answers = None):
+def _pool_check(name, check, block, layout, runner, readings, answers = None, pool_answers = None, descriptor = None, signoff = None):
     """A check of `_POOL_CHECKS`: its report, its test's arguments and its test.
 
     Args:
@@ -5390,6 +5411,10 @@ def _pool_check(name, check, block, layout, runner, readings, answers = None, po
       pool_answers: The PDK's answers file of the pool's programs, as the
         block takes the estimates that the pool's planning reads, or None
         for the electromigration check, whose own holds the limits.
+      descriptor: The PDK's compiled descriptor, of a check whose program
+        is Rust's, or None.
+      signoff: The PDK's compiled sign-off file, of such a check that loads
+        it, or None.
     """
     private = ["//visibility:private"]
     _pool_report(
@@ -5399,6 +5424,8 @@ def _pool_check(name, check, block, layout, runner, readings, answers = None, po
         pool_answers = pool_answers,
         block = block,
         check = check,
+        descriptor = descriptor,
+        signoff = signoff,
         layout = layout,
         readings = readings,
         runner = runner,
@@ -5721,7 +5748,10 @@ def _layout_checks(name, block, schematic, pdk, spec_libraries = []):
         # pool's rule runs.
         tool = target + "_tool"
         planner = target + "_plan_tool"
-        programs = [(tool, traits.program)] + ([(planner, traits.planner)] if traits.planner else [])
+        rust = getattr(traits, "binary", None)
+
+        # A Rust program is the check's own, which the report runs.
+        programs = ([] if rust else [(tool, traits.program)]) + ([(planner, traits.planner)] if traits.planner else [])
         for binary, program in programs:
             # A report reads its readings, and carries none of the block's
             # code, which it doesn't run (`_pool_readings`).
@@ -5800,10 +5830,12 @@ def _layout_checks(name, block, schematic, pdk, spec_libraries = []):
             check,
             block,
             layout,
-            ":" + tool,
+            rust or ":" + tool,
             ":" + readings,
             answers = chosen.answers,
             pool_answers = chosen.pool_answers,
+            descriptor = "//ledare/pdk:%s_descriptor_binpb" % pdk if rust else None,
+            signoff = "//ledare/pdk:%s_signoff_binpb" % pdk if rust and traits.signoff else None,
         )
 
 def _drawn_golden_arguments(ctx, info):
@@ -6535,10 +6567,11 @@ def _block_checks(
         if not layout:
             continue
 
-        # Each check's report's program, `_tool`, and the planner of its
-        # pool where it plans one, `_plan_tool`.
+        # Each check's report's program, `_tool`, or its Rust program, which
+        # every block shares (`binary`), and the planner of its pool where it
+        # plans one, `_plan_tool`.
         pooled = [
-            (check, traits, binary)
+            (check, traits, binary, getattr(traits, "binary", None) if binary == "tool" else None)
             for check, traits in _POOL_CHECKS.items()
             for binary in ["tool"] + (["plan_tool"] if traits.planner else [])
         ]
@@ -6552,14 +6585,14 @@ def _block_checks(
         ]
         programs += [":%s_%s_symmetry_%s" % (name, pdk, binary) for binary in ("plan_tool", "tool")] + readers
         programs += [
-            ":%s_%s_%s_%s" % (name, pdk, check, binary)
-            for check, traits, binary in pooled
+            shared or ":%s_%s_%s_%s" % (name, pdk, check, binary)
+            for check, traits, binary, shared in pooled
             if not traits.signoff or binary == "plan_tool"
         ]
         checking += [":%s_%s_symmetry_%s" % (name, pdk, binary) for binary in ("plan_tool", "tool")] + readers
         checking += [
-            ":%s_%s_%s_%s" % (name, pdk, check, binary)
-            for check, traits, binary in pooled
+            shared or ":%s_%s_%s_%s" % (name, pdk, check, binary)
+            for check, traits, binary, shared in pooled
         ]
         _layout_targets(
             name = name + "_" + pdk,
@@ -6600,6 +6633,10 @@ def _block_checks(
             signoff_reports[pdk + "|postlayout"] = reports[-1]
             programs.append(":%s_%s_postlayout_block_under_test" % (name, pdk))
             planners.append(":%s_%s_postlayout_block_under_test" % (name, pdk))
+
+    # Each once: a Rust program is every process's (`binary`).
+    programs = list({program: None for program in programs})
+    checking = list({program: None for program in checking})
 
     # That none of them carries signoff.proto's generated code, so that a
     # new hazard or an edit of a sign-off answer's message reruns none of

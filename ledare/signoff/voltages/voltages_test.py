@@ -3,7 +3,7 @@ both PDKs, the use's highest supply against each class, each device's worst
 at the DC states and over the activities' periods, and the report of a
 target, with voltages made up for it or, for the inverter of Ledare's
 electromigration tests, simulated in process; and the action's program
-(voltages_main.py)."""
+(voltages_report.rs), through programs.py."""
 
 from __future__ import annotations
 
@@ -11,10 +11,8 @@ import dataclasses
 import importlib
 import math
 import struct
-import tempfile
 import unittest
 from collections.abc import Callable, Sequence
-from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -34,7 +32,7 @@ from ledare.pdk import pdk as pdk_lib
 from ledare.quantity.quantity import Quantity, QuantityError, value_in
 from ledare.schematic.intents import ForwardBiased
 from ledare.schematic.schematic import Block, Netlist, ground, inp, out
-from ledare.signoff import items, pool_readings
+from ledare.signoff import items, pool_readings, programs
 from ledare.signoff.electromigration.at import At
 from ledare.signoff.electromigration.shapes import ElectromigrationError
 from ledare.signoff.electromigration.simulation import (
@@ -55,7 +53,7 @@ from ledare.signoff.readings_pb2 import PoolReadings
 from ledare.signoff.voltages import (
     _voltages,
     voltages,
-    voltages_main,
+    voltages_program,
     voltages_report_pb2,
 )
 from ledare.sim.tolerances import STATIC_RELTOL, TRANSIENT_RELTOL
@@ -1037,7 +1035,7 @@ class MeasureTargetTest(unittest.TestCase):
     ) -> None:
         """gf180mcuD's estimates of the junctions' forward bias and the poly
         resistors' voltage, loaded from their libraries as the check's
-        program loads them (voltages_main.py): each device's forward bias is
+        program loads them (voltages_report.rs): each device's forward bias is
         held to its class's and polarity's figure, the PMOS's 0.1 V falling
         short where the NMOS's 0.3 V holds the same 0.2 V, its reverse bias
         unchecked still, and each poly resistor class's V_AB to 5 V; the
@@ -1334,38 +1332,34 @@ class MainTest(unittest.TestCase):
     """The action's program, given no pool, simulating the DC state itself."""
 
     def test_the_report_of_the_inverter(self) -> None:
+        """The program's report, run as the action runs it, on the files
+        that it reads (programs.py)."""
         spec = inverter_spec(scales=(1.0,))
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            circuit = root / "circuit.binpb"
-            circuit.write_bytes(spec.dut.package.SerializeToString())
-            # Its readings, simulated in process, as a sweep reads them,
-            # written where its action would read them.
-            readings = root / "readings.binpb"
-            readings.write_bytes(
-                pool_readings.in_process(
-                    spec, "//t:inverter", "gf180mcuD", "voltages", None
-                )
-                .complete()
-                .SerializeToString(deterministic=True)
-            )
-            out = root / "report.binpb"
-            self.assertEqual(
-                voltages_main.main(
-                    [
-                        "report",
-                        f"--circuit={circuit}",
-                        "--pdk=gf180mcuD",
-                        "--block=//t:inverter",
-                        f"--readings={readings}",
-                        f"--pool-answers={answers_files.path('gf180mcuD', 'pool')}",
-                        f"--answers={answers_files.path('gf180mcuD', 'voltages')}",
-                        f"--report={out}",
-                    ]
-                ),
-                0,
-            )
-            report = voltages_report_pb2.VoltagesReport.FromString(out.read_bytes())
+        # Its readings, simulated in process, as a sweep reads them.
+        readings = pool_readings.in_process(
+            spec, "//t:inverter", "gf180mcuD", "voltages", None
+        ).complete()
+        found = programs.run(
+            voltages_program.PROGRAM,
+            [
+                "report",
+                "--circuit={circuit}",
+                "--pdk=gf180mcuD",
+                "--descriptor={descriptor}",
+                "--block=//t:inverter",
+                "--readings={readings}",
+                f"--pool-answers={answers_files.path('gf180mcuD', 'pool')}",
+                f"--answers={answers_files.path('gf180mcuD', 'voltages')}",
+                "--report={report}",
+            ],
+            {
+                "circuit": spec.dut.package.SerializeToString(),
+                "descriptor": GF180.descriptor.SerializeToString(),
+                "readings": readings.SerializeToString(deterministic=True),
+            },
+            ["report"],
+        )
+        report = voltages_report_pb2.VoltagesReport.FromString(found["report"])
         self.assertEqual(
             (report.cell, report.pdk, report.error),
             (spec.dut.package.top, "gf180mcuD", ""),
@@ -1524,9 +1518,9 @@ def _base_time_past(times: np.ndarray, excess: np.ndarray) -> float:
 class TakenAsBaseTest(unittest.TestCase):
     """What the Python did that the crate's binding does too: what reading
     the pool raises in process, a quantity of no device, what `held`
-    records before it raises, a report of two NaNs of other payloads, and
-    the two departures, a hierarchy deeper than Python's recursion and
-    bytes that don't decode."""
+    records before it raises, a report of two NaNs of other payloads,
+    bytes that don't decode, and the one departure, a hierarchy deeper than
+    Python's recursion."""
 
     def test_a_refusal_in_process_reported(self) -> None:
         """What reading the pool raises in process that the check reports,
@@ -1660,10 +1654,15 @@ class TakenAsBaseTest(unittest.TestCase):
 
     def test_bytes_that_dont_decode(self) -> None:
         """Bytes that the binding can't decode raise protobuf's
-        DecodeError, in buffa's words: a departure that no caller meets,
-        as each writes its bytes of a message in the same process."""
-        with self.assertRaises(DecodeError):
+        DecodeError, in upb's words, which name the message's type."""
+        with self.assertRaises(DecodeError) as raised:
             _voltages.placed(bytes([10, 2, 1]))
+        self.assertEqual(
+            str(raised.exception), "Error parsing message with type 'ledare.Package'"
+        )
+        with self.assertRaises(DecodeError) as upb:
+            circuit_pb2.Package.FromString(bytes([10, 2, 1]))
+        self.assertEqual(str(raised.exception), str(upb.exception))
 
     @unittest.skipUnless(_AVX2, "NumPy's sum of two NaNs here isn't its AVX2 code's")
     def test_a_report_of_two_nans(self) -> None:

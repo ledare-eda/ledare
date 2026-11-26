@@ -131,7 +131,7 @@ no_dependency_test(
         ":hazards_extension_pyo3",
         ":report_extension_pyo3",
     ],
-    programs = [":voltages_program"],
+    programs = ["//ledare/signoff/voltages:voltages_report"],
     why = "The voltage check reads none of the PDK's sign-off answers, so its program may not carry the catalogue's messages or the extensions that compile in its descriptors: what it shares with the sign-off checks goes in an extension of its own, as items.py's (proposals/layout_in_rust.md, step 14a)",
 )
 
@@ -148,6 +148,9 @@ no_target_test(
     forbidden = [
         ":hazards_rust",
         ":report_rust",
+        # The catalogue's schema, which only a reader of the sign-off file
+        # links, the diode bias's program among them.
+        "//ledare/pdk:signoff_rust_proto",
         ":boxes_rust",
         "//ledare/signoff/butted_taps:butted_taps_rust",
         "//ledare/signoff/cells:cells_rust",
@@ -166,7 +169,7 @@ no_target_test(
         "//ledare/signoff/u_shaped_diffusion:u_shaped_diffusion_rust",
         "//ledare/signoff/well_bias:well_bias_rust",
     ],
-    programs = [":voltages_program"],
+    programs = ["//ledare/signoff/voltages:voltages_report"],
     why = "The voltage check's program may not link the catalogue's crates, through any extension: what it shares with the sign-off checks is a crate whose binding links no crate that a reader mustn't load (proposals/layout_in_rust.md, Decided 15)",
 )
 
@@ -258,18 +261,8 @@ no_target_test(
     ],
     programs = [
         ":reading_program",
-        ":voltages_program",
+        "//ledare/signoff/voltages:voltages_report",
     ],
-)
-
-# The voltage check's program as a block's action runs it, but for the
-# block's own libraries: never built.
-py_binary(
-    name = "voltages_program",
-    testonly = True,
-    main_module = "ledare.signoff.voltages.voltages_main_run",
-    tags = ["manual"],
-    deps = ["//ledare/signoff/voltages:voltages_main_run"],
 )
 
 # That the voltage check's and the diode bias's crates, which
@@ -284,19 +277,9 @@ no_target_test(
         "//ledare/signoff/diode_bias:diode_bias_rust",
     ],
     programs = [
-        ":voltages_program",
-        ":diode_bias_program",
+        "//ledare/signoff/voltages:voltages_report",
+        "//ledare/signoff/diode_bias:diode_bias_report",
     ],
-)
-
-# The diode bias's program as a block's action runs it, but for the
-# block's own libraries: never built.
-py_binary(
-    name = "diode_bias_program",
-    testonly = True,
-    main_module = "ledare.signoff.diode_bias.diode_bias_main_run",
-    tags = ["manual"],
-    deps = ["//ledare/signoff/diode_bias:diode_bias_main_run"],
 )
 
 # The programs of the tests of a layout's checks and of the spec checks,
@@ -983,6 +966,136 @@ pyo3_module(
     deps = [":holding_rust"],
 )
 
+# A program of Ledare's run as a process, on files, as the build runs it,
+# where a sweep or a test called its Python in process (programs.py,
+# proposals/layout_in_rust.md, Decided 18): the helper that runs it and
+# raises again what it wrote to stderr that it failed with.
+py_library(
+    name = "programs",
+    srcs = ["programs.py"],
+    deps = ["@rules_python//python/runfiles"],
+)
+
+# The helper's errors as a program writes them, and the voltage check's
+# program run on files that it can't read. Small: under a second.
+py_test(
+    name = "programs_test",
+    size = "small",
+    srcs = ["programs_test.py"],
+    data = ["//ledare/signoff/program:signoff"],
+    deps = [
+        ":programs",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:answers_files",
+        "//ledare/pdk:gf180mcuD",
+        "//ledare/signoff/voltages:voltages_program",
+        "//tools/python:protobuf",
+    ],
+)
+
+# The pool read where the programs' checks read it, of readings built in
+# process, and a variant's readings written once. Small: a few programs run.
+py_test(
+    name = "pool_program_test",
+    size = "small",
+    srcs = ["pool_program_test.py"],
+    deps = [
+        ":pool",
+        ":pool_program",
+        ":readings",
+        ":readings_py_pb2",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD",
+        "//ledare/pdk:gf180mcuD_signoff",
+        "//ledare/pdk:signoff",
+        "//ledare/signoff/diode_bias",
+        "//ledare/signoff/diode_bias:diode_bias_program",
+        "//ledare/signoff/electromigration:network",
+        "//ledare/signoff/voltages",
+        "//ledare/signoff/voltages:voltages_program",
+        "//ledare/spec:conditions",
+    ] + [
+        # The estimates that the programs fill from in process, as a
+        # sweep's do.
+        "//ledare/pdk:gf180mcuD_%s" % estimate
+        for estimate in estimates_of("gf180mcuD", "signoff")
+    ],
+)
+
+# The Rust program of a check that reads the pool, as a sweep and a test
+# run it on the files of what they measure from (pool_program.py).
+py_library(
+    name = "pool_program",
+    srcs = ["pool_program.py"],
+    deps = [
+        ":pool",
+        ":programs",
+        ":readings",
+        "//ledare/pdk:check_estimates",
+        "//ledare/pdk:descriptor_answers",
+        "//ledare/pdk:planned_estimates",
+    ],
+)
+
+# A program's paths and files as Python's took them, and the system's
+# errors in Python's classes and words, which the sign-off program and the
+# pool checks' programs share (python_os.rs).
+rust_library(
+    name = "python_os_rust",
+    srcs = [
+        "python_os.rs",
+        "python_os_tests.rs",
+    ],
+    crate_name = "python_os",
+    crate_root = "python_os.rs",
+    deps = ["//ledare/layout:python_format_rust"],
+)
+
+rust_test(
+    name = "python_os_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":python_os_rust",
+)
+
+# What the Rust program of a check that reads the pool does of its action's
+# files, as pool.py's `main` did: the crate `signoff_pool_program`
+# (pool_program.rs), of the voltage check's and the diode bias's programs.
+rust_library(
+    name = "pool_program_rust",
+    srcs = [
+        "pool_program.rs",
+        "pool_program_tests.rs",
+    ],
+    crate_name = "signoff_pool_program",
+    crate_root = "pool_program.rs",
+    visibility = ["//ledare/signoff:__subpackages__"],
+    deps = [
+        ":python_os_rust",
+        ":readings_rust",
+        "//ledare/layout:python_format_rust",
+        "//ledare/pdk:descriptor_answers_rust_proto",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/quantity:quantity_rust",
+        "//ledare/quantity:quantity_rust_proto",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+rust_test(
+    name = "pool_program_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":pool_program_rust",
+)
+
 # What a check that reads the electromigration check's pool reads of it and
 # of the block's spec, which the pool's readings action writes, one file for
 # each check (proposals/layout_in_rust.md, step 16c).
@@ -1114,14 +1227,14 @@ threads_main(
 # tell.
 _READING_REPORTS = [
     "//ledare/signoff:narrow_poly_main_run",
-    "//ledare/signoff/diode_bias:diode_bias_main_run",
+    "//ledare/signoff/diode_bias:diode_bias_report",
     "//ledare/signoff/electromigration:main_run",
     "//ledare/signoff/high_voltage_wells:high_voltage_wells_main_run",
     "//ledare/signoff/hot_carriers:hot_carriers_main_run",
     "//ledare/signoff/poly_currents:poly_currents_main_run",
     "//ledare/signoff/resistor_currents:preferred_resistor_currents_main_run",
     "//ledare/signoff/resistor_currents:resistor_currents_main_run",
-    "//ledare/signoff/voltages:voltages_main_run",
+    "//ledare/signoff/voltages:voltages_report",
 ]
 
 _BENCHES = [

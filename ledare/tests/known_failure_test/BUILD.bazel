@@ -1303,9 +1303,10 @@ layout_action_test(
         "--block=//ledare/tests/known_failure_test:mismatched",
     ],
     environment = SINGLE_CPU_ENV,
-    executable = "ledare/tests/known_failure_test/mismatched_gf180mcuD_voltages_tool",
+    executable = "ledare/signoff/voltages/voltages_report",
     inputs = {
         "--circuit": "ledare/tests/known_failure_test/mismatched_gf180mcuD_circuit.binpb",
+        "--descriptor": "ledare/pdk/gf180mcuD.binpb",
         "--readings": "ledare/tests/known_failure_test/mismatched_gf180mcuD_voltages_readings.binpb",
     },
     mnemonic = "LedareVoltagesReport",
@@ -1337,11 +1338,13 @@ layout_action_test(
         "--pdk=gf180mcuD",
     ],
     environment = SINGLE_CPU_ENV,
-    executable = "ledare/tests/known_failure_test/mismatched_gf180mcuD_diode_bias_tool",
+    executable = "ledare/signoff/diode_bias/diode_bias_report",
     inputs = {
         "--answers": "ledare/pdk/gf180mcuD_voltages_answers.binpb",
+        "--descriptor": "ledare/pdk/gf180mcuD.binpb",
         "--pool-answers": "ledare/pdk/gf180mcuD_pool_answers.binpb",
         "--readings": "ledare/tests/known_failure_test/mismatched_gf180mcuD_diode_bias_readings.binpb",
+        "--signoff": "ledare/pdk/gf180mcuD_signoff.binpb",
     },
     mnemonic = "LedareDiodeBiasReport",
     outputs = {"--report": "ledare/tests/known_failure_test/mismatched_gf180mcuD_diode_bias_report.binpb"},
@@ -2011,14 +2014,14 @@ check_arguments_test(
         # shortfalls as known_violations keys them, and whether it reads the
         # cells. A check that joins `_POOL_CHECKS` adds its line here, and
         # in mismatched_parent_sweep_arguments_test.
-        "--pool-check=diode_bias|ledare.signoff.diode_bias.diode_bias_main|ledare.signoff.shortfalls:diode_bias|",
+        "--pool-check=diode_bias|ledare.signoff.diode_bias.diode_bias_program|ledare.signoff.shortfalls:diode_bias|",
         "--pool-check=high_voltage_wells|ledare.signoff.high_voltage_wells.high_voltage_wells_main|ledare.signoff.shortfalls:high_voltage_wells|cells",
         "--pool-check=hot_carriers|ledare.signoff.hot_carriers.hot_carriers_main|ledare.signoff.shortfalls:hot_carriers|",
         "--pool-check=narrow_poly|ledare.signoff.narrow_poly_main|ledare.signoff.shortfalls:poly_currents|cells",
         "--pool-check=poly_currents|ledare.signoff.poly_currents.poly_currents_main|ledare.signoff.shortfalls:poly_currents|cells",
         "--pool-check=preferred_resistor_currents|ledare.signoff.resistor_currents.preferred_resistor_currents_main|ledare.signoff.shortfalls:resistor_currents|",
         "--pool-check=resistor_currents|ledare.signoff.resistor_currents.resistor_currents_main|ledare.signoff.shortfalls:resistor_currents|",
-        "--pool-check=voltages|ledare.signoff.voltages.voltages_main|ledare.signoff.shortfalls:voltages|",
+        "--pool-check=voltages|ledare.signoff.voltages.voltages_program|ledare.signoff.shortfalls:voltages|",
     ],
     files = [
         "--klayout",
@@ -2238,14 +2241,14 @@ check_arguments_test(
         "--klayout=_main/tools/klayout/strmrun",
         # The checks that read the electromigration check's pool beside it, as
         # every block with a layout has them (unfinished_sweep_arguments_test).
-        "--pool-check=diode_bias|ledare.signoff.diode_bias.diode_bias_main|ledare.signoff.shortfalls:diode_bias|",
+        "--pool-check=diode_bias|ledare.signoff.diode_bias.diode_bias_program|ledare.signoff.shortfalls:diode_bias|",
         "--pool-check=high_voltage_wells|ledare.signoff.high_voltage_wells.high_voltage_wells_main|ledare.signoff.shortfalls:high_voltage_wells|cells",
         "--pool-check=hot_carriers|ledare.signoff.hot_carriers.hot_carriers_main|ledare.signoff.shortfalls:hot_carriers|",
         "--pool-check=narrow_poly|ledare.signoff.narrow_poly_main|ledare.signoff.shortfalls:poly_currents|cells",
         "--pool-check=poly_currents|ledare.signoff.poly_currents.poly_currents_main|ledare.signoff.shortfalls:poly_currents|cells",
         "--pool-check=preferred_resistor_currents|ledare.signoff.resistor_currents.preferred_resistor_currents_main|ledare.signoff.shortfalls:resistor_currents|",
         "--pool-check=resistor_currents|ledare.signoff.resistor_currents.resistor_currents_main|ledare.signoff.shortfalls:resistor_currents|",
-        "--pool-check=voltages|ledare.signoff.voltages.voltages_main|ledare.signoff.shortfalls:voltages|",
+        "--pool-check=voltages|ledare.signoff.voltages.voltages_program|ledare.signoff.shortfalls:voltages|",
     ],
     files = [
         "--child",

@@ -10,7 +10,7 @@ forward-biased diode, over its junction's figure, which fails the test
 whatever the target lists, as its rule, ANT.16's or SkyWater's
 AntennaDiode's reverse bias, is no block's to accept (`rule_problems`), each
 diode named by the path of its instances, "D1" or "X1:D1"; and the report
-for people (`summary`). Apart from the action's program, diode_bias_main.py,
+for people (`summary`). Apart from the action's program, diode_bias_report.rs,
 so that an edit of how the test judges reruns no action
 (decisions/verification.md, "No action's program contains a test's judging
 code")."""

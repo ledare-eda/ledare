@@ -17,7 +17,7 @@ there, no entry of its item, "M3: V_GS" or "core: supply"
 or names nothing that the check holds to a figure (`known_problems`); the
 report for people, its items over their figures by the nodes that cover them
 (`summary`); and what the target would list to accept what it doesn't, ready
-to paste (`to_list`). Apart from the action's program, voltages_main.py, so
+to paste (`to_list`). Apart from the action's program, voltages_report.rs, so
 that an edit of how the test judges reruns no action
 (decisions/verification.md, "No action's program contains a test's judging
 code")."""

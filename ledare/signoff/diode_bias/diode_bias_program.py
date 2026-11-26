@@ -1,0 +1,39 @@
+"""The diode bias check's program as a sweep and a test measure a block
+with it: `measure`, the check's report of what it measures from, which its
+Rust program (diode_bias_report.rs), the program of a block's
+`:<block>_<pdk>_diode_bias_report` action, writes, run as a process on the
+files that its action reads (signoff/pool_program.py), with the estimates
+that the check's generated listing gives where no answers file is given.
+Its test, `:<block>_<pdk>_diode_bias`, is ledare/signoff/reading.py's
+`diode_bias`, with diode_bias_reading.py's verdict, which the program
+doesn't contain."""
+
+from __future__ import annotations
+
+from ledare.pdk import signoff as signoff_lib
+from ledare.pdk.diode_bias_estimates_listing import ESTIMATES
+from ledare.signoff import pool, pool_measuring, pool_program
+from ledare.signoff.diode_bias import diode_bias_report_pb2
+from ledare.signoff.voltages.voltages import VoltagesError
+
+# What reading the pool in process raises that the check's Python
+# reported, its report's error (diode_bias.py's `measure_target`).
+REPORTED = (*pool_measuring.ERRORS, VoltagesError)
+
+# The program, in the runfiles, as its action builds it.
+PROGRAM = "_main/ledare/signoff/diode_bias/diode_bias_report_program"
+
+
+def measure(given: pool.Given) -> diode_bias_report_pb2.DiodeBiasReport:
+    """The check's report of the block's diodes, by the voltage check's
+    figures, the PDK's and Ledare's estimates of those that it leaves out,
+    as the program writes it."""
+    return diode_bias_report_pb2.DiodeBiasReport.FromString(
+        pool_program.run(
+            PROGRAM,
+            given,
+            ESTIMATES,
+            REPORTED,
+            signoff=signoff_lib.file_of(given.pdk).SerializeToString(),
+        )
+    )

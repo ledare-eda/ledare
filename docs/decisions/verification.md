@@ -145,7 +145,7 @@ signoff/lvs/lvs.py, the sign-off checks' Rust program signoff/program, the
 symmetry check's signoff/symmetry/check.py, the matching check's
 signoff/matching/matching.py, the electromigration check's
 signoff/electromigration/main.py, the voltage check's
-signoff/voltages/voltages_main.py, the resistor current check's
+signoff/voltages/voltages_report.rs, the resistor current check's
 signoff/resistor_currents/resistor_currents_main.py, its guideline's
 signoff/resistor_currents/preferred_resistor_currents_main.py, which runs it,
 and the high-voltage wells'
@@ -334,7 +334,7 @@ signoff/drc/drc_check.py, LVS's signoff/lvs/lvs.py, through
 signoff/lvs/lvs_check.py, the symmetry check's signoff/symmetry/check.py, the
 matching check's signoff/matching/matching.py, the electromigration check's its
 package's signoff/electromigration/main.py, the voltage check's
-signoff/voltages/voltages_main.py, the resistor current check's
+signoff/voltages/voltages_report.rs, the resistor current check's
 signoff/resistor_currents/resistor_currents_main.py, which its guideline's runs,
 the high-voltage wells' signoff/high_voltage_wells/high_voltage_wells_main.py,
 the poly current check's signoff/poly_currents/poly_currents_main.py, which
@@ -3742,7 +3742,7 @@ electromigration check's pool, a transient by the figures that hold DC unless
 the block gives its own for the class ("A block may hold its devices' transients
 to a figure of its own, ...").** Its action, `:<block>_<pdk>_voltages_report`
 (ledare/signoff/ voltages/voltages.py; its program
-signoff/voltages/voltages_main.py), which `_layout_checks` in ledare.bzl makes
+signoff/voltages/voltages_report.rs), which `_layout_checks` in ledare.bzl makes
 for every block with a layout, with its test, `:<block>_<pdk>_voltages`, reads
 the circuit that the layout action drew and the PDK's answer to the hazard
 (pdks_and_tools.md, "A PDK's voltage figures are each class's and polarity's,
@@ -4605,7 +4605,7 @@ so a forward-biased diode credited against a ratio is a shortfall of the antenna
 rule, not a trade-off (the independent review of G15's check, 2026-11-06). Its
 action, `:<block>_<pdk>_diode_bias_report`
 (ledare/signoff/diode_bias/diode_bias.py; its program
-signoff/diode_bias/diode_bias_main.py), with its test,
+signoff/diode_bias/diode_bias_report.rs), with its test,
 `:<block>_<pdk>_diode_bias` (signoff/diode_bias/diode_bias_reading.py):
 
 - It reads each diode's anode and cathode, flat, as the voltage check holds a

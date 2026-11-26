@@ -87,6 +87,7 @@ from ledare.schematic.schematic import Generator
 from ledare.signoff import (
     answers_reading,
     pool_measuring,
+    pool_program,
     pool_readings,
     reading,
     report_pb2,
@@ -107,6 +108,7 @@ from ledare.signoff.electromigration.simulation import (
 from ledare.signoff.lvs import lvs_report_pb2
 from ledare.signoff.matching import matching, matching_reading
 from ledare.signoff.pool import Given, Simulations
+from ledare.signoff.readings import Readings
 from ledare.signoff.symmetry import check, mirror, operating_point
 from ledare.sim import session_cache
 from ledare.spec import (
@@ -935,35 +937,63 @@ def pool_reports(
                 f"couldn't be simulated:\n{variant_pool.failure}",
             )
         return
-    for pooled in checks:
-        found = getattr(report, pooled.check)
-        # Its readings, built in process from the variant's pool by the
-        # functions that the readings action writes them by
-        # (signoff/pool_readings.py), the hot carrier check's channels
-        # simulated in process, as a variant has no pool of them; what fails
-        # to build them is the check's error too.
-        try:
-            given = Given(
-                target=block.label,
-                pdk=pdk,
-                package=package,
-                cell=cell if pooled.cells else None,
-                readings=pool_readings.in_process(
-                    instance,
-                    block.label,
-                    pdk.name,
-                    pooled.check,
-                    variant_pool.simulations,
-                ),
-                # A sweep fills the answers in process, through the same
-                # fill as the answers actions (decisions/pdks_and_tools.md,
-                # "A check's figure that the PDK leaves out is filled from
-                # Ledare's estimate ...").
-                answers=None,
+    # The readings of the checks that read the same of the pool and the spec
+    # (`pool_readings.READERS`), built once and given to each of them, so
+    # that the pool's part is read once, and written once for those whose
+    # programs run as processes (`pool_program.sharing`).
+    built: dict[str, Readings] = {}
+    with pool_program.sharing():
+        for pooled in checks:
+            _pool_report(
+                block, pdk, package, cell, instance, variant_pool, report, pooled, built
             )
-            found.CopyFrom(pooled.measure(given))
-        except Exception:  # noqa: BLE001 - reported per check.
-            _failed(found, package, pdk, traceback.format_exc())
+
+
+def _pool_report(
+    block: Block,
+    pdk: pdk_lib.Pdk,
+    package: circuit_pb2.Package,
+    cell: Cell | None,
+    instance: spec_lib.Spec[Any, Any],
+    variant_pool: Pool,
+    report: sweep_pb2.VariantReport,
+    pooled: PoolCheck,
+    built: dict[str, Readings],
+) -> None:
+    """`pool_reports`' report of `pooled`, the readings that it builds kept
+    in `built`, by what of the pool and the spec they hold, for the checks
+    that read the same."""
+    found = getattr(report, pooled.check)
+    # Its readings, built in process from the variant's pool by the
+    # functions that the readings action writes them by
+    # (signoff/pool_readings.py), the hot carrier check's channels
+    # simulated in process, as a variant has no pool of them; what fails
+    # to build them is the check's error too.
+    try:
+        reads = repr(pool_readings.READERS.get(pooled.check, pooled.check))
+        if reads not in built:
+            built[reads] = pool_readings.in_process(
+                instance,
+                block.label,
+                pdk.name,
+                pooled.check,
+                variant_pool.simulations,
+            )
+        given = Given(
+            target=block.label,
+            pdk=pdk,
+            package=package,
+            cell=cell if pooled.cells else None,
+            readings=built[reads],
+            # A sweep fills the answers in process, through the same
+            # fill as the answers actions (decisions/pdks_and_tools.md,
+            # "A check's figure that the PDK leaves out is filled from
+            # Ledare's estimate ...").
+            answers=None,
+        )
+        found.CopyFrom(pooled.measure(given))
+    except Exception:  # noqa: BLE001 - reported per check.
+        _failed(found, package, pdk, traceback.format_exc())
 
 
 def signoff(

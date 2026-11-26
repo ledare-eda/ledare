@@ -2,9 +2,9 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare:listing.bzl", "estimates_read_by")
-load("//ledare:threads.bzl", "threads_main")
+load("//ledare/signoff:program.bzl", "exec_program")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 load("//tools/pyo3:defs.bzl", "pyo3_module")
 
@@ -128,28 +128,46 @@ py_library(
     ],
 )
 
-# The voltage check's command line, the program of blocks'
-# `<block>_<pdk>_voltages_report` actions (see `_layout_checks` in
-# ledare/ledare.bzl).
-py_library(
-    name = "voltages_main",
-    srcs = ["voltages_main.py"],
+# The check's program, of blocks' `<block>_<pdk>_voltages_report` actions
+# (see `_layout_checks` in ledare/ledare.bzl), which voltages_main.py was,
+# one for every block and PDK, which each action gives its PDK's files
+# (proposals/layout_in_rust.md, step 16d): voltages_report.rs.
+rust_binary(
+    name = "voltages_report",
+    srcs = ["voltages_report.rs"],
     deps = [
-        ":voltages",
-        ":voltages_report_py_pb2",
-        "//ledare/pdk:check_estimates",
-        "//ledare/pdk:estimate_part_py_pb2",
-        "//ledare/pdk:voltages_estimates_listed",
-        "//ledare/signoff:pool",
+        ":voltages_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/pdk:descriptor_answers_rust_proto",
+        "//ledare/pdk:estimated_figure_rust_proto",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/signoff:pool_program_rust",
+        "//ledare/signoff:readings_rust",
+        "@crates//:buffa",
     ],
 )
 
-# Its binaries' main module, which holds BLAS and OpenMP to one thread
-# before it loads, wherever it runs (ledare/threads.bzl).
-threads_main(
-    name = "voltages_main_run",
-    module = "ledare.signoff.voltages.voltages_main",
-    program = ":voltages_main",
+# The program as its action builds it, optimized for the build's machine,
+# which a sweep and a test run (ledare/signoff/program.bzl).
+exec_program(
+    name = "voltages_report_program",
+    program = ":voltages_report",
+)
+
+# The program as a sweep and a test measure a block with it, run as a
+# process on the files that its action reads (voltages_program.py).
+py_library(
+    name = "voltages_program",
+    srcs = ["voltages_program.py"],
+    data = [":voltages_report_program"],
+    deps = [
+        ":voltages",
+        ":voltages_report_py_pb2",
+        "//ledare/pdk:voltages_estimates_listed",
+        "//ledare/signoff:pool",
+        "//ledare/signoff:pool_measuring",
+        "//ledare/signoff:pool_program",
+    ],
 )
 
 # The voltage test's verdict on its check's report, apart from the action's
@@ -179,7 +197,7 @@ py_test(
     srcs = ["voltages_test.py"],
     deps = [
         ":voltages",
-        ":voltages_main",
+        ":voltages_program",
         ":voltages_report_py_pb2",
         "//ledare:units",
         "//ledare/circuit",
@@ -197,6 +215,7 @@ py_test(
         "//ledare/schematic",
         "//ledare/signoff:items",
         "//ledare/signoff:pool_readings",
+        "//ledare/signoff:programs",
         "//ledare/signoff:readings",
         "//ledare/signoff:readings_py_pb2",
         "//ledare/signoff/electromigration:at",

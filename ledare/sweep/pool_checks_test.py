@@ -15,15 +15,14 @@ from __future__ import annotations
 import argparse
 import importlib
 import sys
-import tempfile
 import unittest
 from collections.abc import Sequence
-from pathlib import Path
 
 from ledare import arguments, units
 from ledare.pdk import answers_files
 from ledare.pdk import pdk as pdk_lib
-from ledare.signoff import fixtures, pool_readings
+from ledare.pdk import signoff as signoff_lib
+from ledare.signoff import fixtures, pool_readings, programs
 from ledare.signoff.electromigration.testing import BiasedSpec, lifetime
 from ledare.signoff.electromigration.testing_pb2 import Use
 from ledare.signoff.pool import Given, planned_limits
@@ -100,55 +99,62 @@ class AnswersTest(unittest.TestCase):
         pool = answers_files.path("gf180mcuD", "pool")
         limited = planned_limits(argparse.Namespace(pool_answers=str(pool)), pdk)
         checks = {c.check: c for c in _LISTED}
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            circuit = root / "circuit.binpb"
-            circuit.write_bytes(spec.dut.package.SerializeToString())
-            for name in _ESTIMATED:
-                with self.subTest(check=name):
-                    check = checks[name]
-                    self.assertFalse(check.cells)
-                    own = pool_checks_listing.ANSWERS[name]
-                    self.assertTrue(own)
-                    out = root / f"{name}.binpb"
-                    # Its readings, simulated in process, as a sweep's,
-                    # written where its action would read them.
-                    readings = pool_readings.in_process(
-                        spec, "//t:protected", "gf180mcuD", name, None
+        for name in _ESTIMATED:
+            with self.subTest(check=name):
+                check = checks[name]
+                self.assertFalse(check.cells)
+                own = pool_checks_listing.ANSWERS[name]
+                self.assertTrue(own)
+                # Its readings, simulated in process, as a sweep's.
+                readings = pool_readings.in_process(
+                    spec, "//t:protected", "gf180mcuD", name, None
+                )
+                # The program as its action runs it, given the PDK's
+                # files and the set's answers file.
+                files = {
+                    "circuit": spec.dut.package.SerializeToString(),
+                    "descriptor": pdk.descriptor.SerializeToString(),
+                    "readings": readings.complete().SerializeToString(
+                        deterministic=True
+                    ),
+                }
+                signoff = []
+                if name == "diode_bias":
+                    signoff = ["--signoff={signoff}"]
+                    files["signoff"] = signoff_lib.file_of(pdk).SerializeToString()
+                found = programs.run(
+                    importlib.import_module(check.program).PROGRAM,
+                    [
+                        "report",
+                        "--circuit={circuit}",
+                        "--pdk=gf180mcuD",
+                        "--descriptor={descriptor}",
+                        *signoff,
+                        "--block=//t:protected",
+                        "--readings={readings}",
+                        f"--pool-answers={pool}",
+                        f"--answers={answers_files.path('gf180mcuD', own)}",
+                        "--report={report}",
+                    ],
+                    files,
+                    ["report"],
+                )
+                filled = check.measure(
+                    Given(
+                        target="//t:protected",
+                        pdk=limited.pdk,
+                        package=spec.dut.package,
+                        cell=None,
+                        readings=readings,
+                        answers=None,
                     )
-                    read = root / f"{name}_readings.binpb"
-                    read.write_bytes(
-                        readings.complete().SerializeToString(deterministic=True)
-                    )
-                    code = importlib.import_module(check.program).main(
-                        [
-                            "report",
-                            f"--circuit={circuit}",
-                            "--pdk=gf180mcuD",
-                            "--block=//t:protected",
-                            f"--readings={read}",
-                            f"--pool-answers={pool}",
-                            f"--answers={answers_files.path('gf180mcuD', own)}",
-                            f"--report={out}",
-                        ]
-                    )
-                    self.assertEqual(code, 0)
-                    filled = check.measure(
-                        Given(
-                            target="//t:protected",
-                            pdk=limited.pdk,
-                            package=spec.dut.package,
-                            cell=None,
-                            readings=readings,
-                            answers=None,
-                        )
-                    )
-                    written = type(filled).FromString(out.read_bytes())
-                    self.assertEqual(written, filled)
-                    self.assertIn(
-                        "estimated_forward_bias",
-                        [e.estimate for e in getattr(written, "estimated")],
-                    )
+                )
+                written = type(filled).FromString(found["report"])
+                self.assertEqual(written, filled)
+                self.assertIn(
+                    "estimated_forward_bias",
+                    [e.estimate for e in getattr(written, "estimated")],
+                )
 
 
 if __name__ == "__main__":
