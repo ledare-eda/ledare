@@ -35,6 +35,7 @@ from ledare.pdk import pdk as pdk_lib
 from ledare.pdk.pdk import Pdk
 from ledare.schematic.schematic import Block, Generator, Netlist, inout
 from ledare.signoff import diagrams, fixtures, report_pb2, verification_pb2
+from ledare.signoff.diode_bias import diode_bias_main
 from ledare.signoff.electromigration.simulation import limits_of
 from ledare.signoff.electromigration.testing import (
     BiasedSpec,
@@ -60,7 +61,7 @@ from ledare.signoff.well_bias import well_bias
 from ledare.sim import kernel, session_cache, session_pb2
 from ledare.spec import data_spec, measurement_pb2, preparation, spec_report_pb2
 from ledare.spec.spec import Spec
-from ledare.sweep import sweep, sweep_pb2
+from ledare.sweep import pool_checks_listing, sweep, sweep_pb2
 from ledare.units_pb2 import Length
 
 
@@ -1069,36 +1070,19 @@ class SharedSessionsTest(unittest.TestCase):
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
 
 
-# The checks that read the electromigration check's pool beside it, as
-# ledare.bzl gives them to a block's sweep (`--pool-check`).
+# The checks that read the electromigration check's pool beside it and
+# that a sweep runs but those that the tests here leave out by name, as
+# ledare.bzl gives them to a block's sweep (`--pool-check`), from the
+# listing that it writes of them (`pool_checks_listing`), so that a check
+# that the build gives a sweep is one that these tests run: the hot carrier
+# check simulates a pool of its own, its channels, which the variant's pool
+# doesn't hold, where these tests hold that nothing simulates again.
+_LEFT_OUT = {"hot_carriers": "it simulates its own pool of channels"}
 _POOL_CHECKS = tuple(
     sweep.PoolCheck.parse(argument)
-    for argument in (
-        "high_voltage_wells|ledare.signoff.high_voltage_wells.high_voltage_wells_main|"
-        "ledare.signoff.shortfalls:high_voltage_wells|cells",
-        "narrow_poly|ledare.signoff.narrow_poly_main|"
-        "ledare.signoff.shortfalls:poly_currents|cells",
-        "poly_currents|ledare.signoff.poly_currents.poly_currents_main|"
-        "ledare.signoff.shortfalls:poly_currents|cells",
-        "preferred_resistor_currents|"
-        "ledare.signoff.resistor_currents.preferred_resistor_currents_main|"
-        "ledare.signoff.shortfalls:resistor_currents|",
-        "resistor_currents|ledare.signoff.resistor_currents.resistor_currents_main|"
-        "ledare.signoff.shortfalls:resistor_currents|",
-        "voltages|ledare.signoff.voltages.voltages_main|"
-        "ledare.signoff.shortfalls:voltages|",
-    )
+    for argument in pool_checks_listing.POOL_CHECKS
+    if argument.split("|")[0] not in _LEFT_OUT
 )
-
-
-# The set of readers (`ANSWERS` in ledare/pdk/answers.bzl) whose answers
-# file of the PDK each of `_POOL_CHECKS`' programs reads, as ledare.bzl's
-# `CHECKS` gives its action; the others read the pool's alone.
-_CHECK_ANSWERS = {
-    "narrow_poly": "narrow_poly",
-    "poly_currents": "poly_currents",
-    "voltages": "voltages",
-}
 
 
 def measure(given: Given) -> Message:
@@ -1162,6 +1146,7 @@ class PoolChecksTest(unittest.TestCase):
         with (
             patch.object(kernel, "execute", side_effect=_counted),
             patch.object(voltages_main, "simulated_voltages", side_effect=_not_again),
+            patch.object(diode_bias_main, "simulated_voltages", side_effect=_not_again),
             patch.object(resistor_currents_main, "simulated", side_effect=_not_again),
             patch.object(poly_currents_main, "simulated", side_effect=_not_again),
             patch.object(
@@ -1206,7 +1191,7 @@ class PoolChecksTest(unittest.TestCase):
         with self.not_simulating():
             for pooled in _POOL_CHECKS:
                 out = files / f"{pooled.check}.binpb"
-                own = _CHECK_ANSWERS.get(pooled.check)
+                own = pool_checks_listing.ANSWERS[pooled.check]
                 code = importlib.import_module(pooled.program).main(
                     [
                         "report",
@@ -1236,6 +1221,18 @@ class PoolChecksTest(unittest.TestCase):
                 found = getattr(report, pooled.check)
                 found.ParseFromString(out.read_bytes())
         return report
+
+    def test_they_are_the_listings_but_those_left_out_by_name(self) -> None:
+        """Each check that the build gives a sweep runs here, but those left
+        out by name, each of which the listing holds."""
+        listed = [a.split("|")[0] for a in pool_checks_listing.POOL_CHECKS]
+        self.assertLessEqual(set(_LEFT_OUT), set(listed))
+        self.assertEqual(
+            [pooled.check for pooled in _POOL_CHECKS],
+            [check for check in listed if check not in _LEFT_OUT],
+        )
+        self.assertEqual(set(pool_checks_listing.ANSWERS), set(listed))
+        self.assertIn("diode_bias", listed)
 
     def test_they_read_what_the_electromigration_check_simulated(self) -> None:
         with patch.object(kernel, "execute", side_effect=_counted):

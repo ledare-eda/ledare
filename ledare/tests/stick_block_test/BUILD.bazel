@@ -57,6 +57,7 @@ ledare_block(
     visibility = [
         "//framework_tests:__pkg__",
         "//ledare/layout/stick:__pkg__",
+        "//ledare/sweep:__pkg__",
     ],
     deps = [":drawn_py_pb2"],
 )
