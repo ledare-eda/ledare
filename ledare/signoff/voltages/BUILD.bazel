@@ -232,6 +232,7 @@ py_library(
 rust_library(
     name = "voltages_reading_rust",
     srcs = [
+        "python_sort.rs",
         "voltages_reading.rs",
         "voltages_reading_tests.rs",
     ],
@@ -325,6 +326,7 @@ py_test(
     srcs = ["voltages_reading_test.py"],
     deps = [
         ":voltages_reading",
+        ":voltages_reading_extension",
         ":voltages_report_py_pb2",
         "//ledare:listing",
         "//ledare/pdk:pdk_py_pb2",

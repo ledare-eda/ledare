@@ -11,9 +11,9 @@
 #[pyo3::pymodule]
 mod _voltages_reading {
     use listing::{Dict, Taken};
-    use pyo3::exceptions::PyValueError;
+    use pyo3::exceptions::{PyTypeError, PyValueError};
     use pyo3::prelude::*;
-    use pyo3::types::PyBytes;
+    use pyo3::types::{PyBytes, PyFloat, PyList, PyString, PyTuple};
     use voltages_reading::{Event, TransientFigure};
     use voltages_report_rust_proto::ledare::VoltagesReport;
 
@@ -151,5 +151,89 @@ mod _voltages_reading {
             .map(|e| event(py, e))
             .collect::<PyResult<_>>()?;
         Ok((issues, problems, events, held.refused))
+    }
+
+    /// A field of a key: its value, and the identity of its object, by
+    /// which a tuple's comparison ties two fields that are the same object
+    /// before it compares them.
+    struct Field<T> {
+        value: T,
+        id: usize,
+    }
+
+    impl<T: PartialEq> Field<T> {
+        /// Whether a tuple's comparison ties the two: the same object, or
+        /// `==`.
+        fn ties(&self, other: &Field<T>) -> bool {
+            self.id == other.id || self.value == other.value
+        }
+    }
+
+    /// A key `(float, float, str)`, its str as its code points.
+    type Key = (Field<f64>, Field<f64>, Field<Vec<u32>>);
+
+    fn key(item: &Bound<'_, PyAny>) -> PyResult<Key> {
+        let tuple = item
+            .cast_exact::<PyTuple>()
+            .map_err(|_| PyTypeError::new_err("a key is a tuple"))?;
+        if tuple.len() != 3 {
+            return Err(PyTypeError::new_err("a key is a tuple of three"));
+        }
+        let float = |at: usize| -> PyResult<Field<f64>> {
+            let field = tuple.get_item(at)?;
+            let value = field
+                .cast_exact::<PyFloat>()
+                .map_err(|_| PyTypeError::new_err("a key's figure is a float"))?
+                .value();
+            Ok(Field {
+                value,
+                id: field.as_ptr() as usize,
+            })
+        };
+        let item = tuple.get_item(2)?;
+        let text = item
+            .cast_exact::<PyString>()
+            .map_err(|_| PyTypeError::new_err("a key's item is a str"))?;
+        let bytes = text.call_method1("encode", ("utf-8", "surrogatepass"))?;
+        let points = listing::code_points(bytes.cast::<PyBytes>()?.as_bytes());
+        Ok((
+            float(0)?,
+            float(1)?,
+            Field {
+                value: points,
+                id: item.as_ptr() as usize,
+            },
+        ))
+    }
+
+    /// Python's `<` of two keys: the first fields that the comparison
+    /// doesn't tie, by `<`.
+    fn lt(a: &Key, b: &Key) -> bool {
+        if !a.0.ties(&b.0) {
+            return a.0.value < b.0.value;
+        }
+        if !a.1.ties(&b.1) {
+            return a.1.value < b.1.value;
+        }
+        !a.2.ties(&b.2) && a.2.value < b.2.value
+    }
+
+    /// The crate's port of Python's sort, by keys `(-ratio, -volts, item)`,
+    /// for voltages_reading_test.py, which holds it to `sorted`: the
+    /// indices of `keys`, sorted. It reads an exact list of exact tuples of
+    /// two floats and a str, which calls none of Python's hooks, each key
+    /// once, and compares their fields as a tuple's comparison does.
+    #[pyfunction]
+    fn sort_order(keys: &Bound<'_, PyAny>) -> PyResult<Vec<usize>> {
+        let list = keys
+            .cast_exact::<PyList>()
+            .map_err(|_| PyTypeError::new_err("the keys are a list"))?;
+        let mut read: Vec<Key> = Vec::with_capacity(list.len());
+        for item in list.iter() {
+            read.push(key(&item)?);
+        }
+        let mut order: Vec<usize> = (0..read.len()).collect();
+        voltages_reading::python_sort::sort(&mut order, |&a, &b| lt(&read[a], &read[b]));
+        Ok(order)
     }
 }

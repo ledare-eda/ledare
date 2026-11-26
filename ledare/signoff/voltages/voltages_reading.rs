@@ -3,9 +3,11 @@
 //! the report as its target holds it before the test judges it (`hold`),
 //! by what it takes of Ledare's estimates (`as_taken`), by its own figures
 //! for its devices' transients (`own_figures`), and by its statements of
-//! its forward-biased junctions (`held_statements`); the verdict's words
-//! follow in 16i-5b. A judge's crate (decisions/verification.md, "No
-//! action's program contains a test's judging code"), whose binding,
+//! its forward-biased junctions (`held_statements`); and Python's sort of
+//! keys that may hold a NaN (python_sort.rs), by which the verdict's words,
+//! which follow in 16i-5b-2, order what such keys leave unordered. A judge's
+//! crate (decisions/verification.md, "No action's program contains a
+//! test's judging code"), whose binding,
 //! `ledare.signoff.voltages._voltages_reading`, voltages_reading.py gives
 //! until the tests' program is Rust (16i-15).
 //!
@@ -45,6 +47,8 @@ impl List {
         }
     }
 }
+
+pub mod python_sort;
 
 /// A mark of `hold`'s on the copy of the report, in the order that the
 /// Python made it.
