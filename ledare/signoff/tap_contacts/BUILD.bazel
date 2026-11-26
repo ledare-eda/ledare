@@ -62,10 +62,10 @@ rust_library(
         "//ledare/layout:geometry_rust",
         "//ledare/layout:python_format_rust",
         "//ledare/pdk:signoff_rust_proto",
+        "//ledare/signoff:exact_rust",
         "//ledare/signoff:items_rust",
         "//ledare/signoff:report_rust_proto",
         "@crates//:num-bigint",
-        "@crates//:num-integer",
         "@crates//:num-traits",
     ],
 )

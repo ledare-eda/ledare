@@ -414,5 +414,24 @@ class ShapesTest(unittest.TestCase):
         self.assertEqual(len(problems), 7, problems)
 
 
+class NamesTest(unittest.TestCase):
+    def test_names_that_arent_utf8_are_written_into_a_problem(self) -> None:
+        """An instance and a cell named with lone surrogates, whose module
+        the circuit lacks: a problem of the UnitError, in the words that the
+        Python before the crate wrote."""
+        pdk = pdk_lib.load("gf180mcuD")
+        block = _resistors(pdk, ("R1", "a", "b", 1))
+        child = Cell("\ud800")
+        child.freeze()
+        cell = Cell(block.name)
+        cell.place("X\udfff", child)
+        with self.assertRaises(UnitError) as raised:
+            _units(block, cell, pdk)
+        self.assertIn(
+            "X\udfff (\ud800): the circuit has no module \ud800",
+            raised.exception.problems,
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

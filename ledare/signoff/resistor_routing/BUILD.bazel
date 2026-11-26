@@ -1,5 +1,6 @@
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
 
 package(default_visibility = ["//ledare:users"])
 
@@ -10,8 +11,10 @@ py_library(
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout:cells",
         "//ledare/pdk:signoff_py_pb2",
+        "//ledare/signoff:cell_tree",
         "//ledare/signoff:items",
         "//ledare/signoff:passive_units",
+        "//ledare/signoff:report_extension",
         "//ledare/signoff:report_py_pb2",
     ],
 )
@@ -39,4 +42,33 @@ py_test(
         "//ledare/signoff:passive_units",
         "//ledare/signoff:report_py_pb2",
     ],
+)
+
+# The routing over resistors' check in Rust (resistor_routing.rs), which
+# resistor_routing.py calls through the sign-off report's extension.
+rust_library(
+    name = "resistor_routing_rust",
+    srcs = [
+        "resistor_routing.rs",
+        "resistor_routing_tests.rs",
+    ],
+    crate_name = "resistor_routing",
+    crate_root = "resistor_routing.rs",
+    rustc_flags = ["-Coverflow-checks=on"],
+    deps = [
+        "//ledare/layout:geometry_rust",
+        "//ledare/layout:python_format_rust",
+        "//ledare/layout/finish:meeting_rust",
+        "//ledare/signoff:exact_rust",
+        "@crates//:num-bigint",
+    ],
+)
+
+rust_test(
+    name = "resistor_routing_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":resistor_routing_rust",
 )

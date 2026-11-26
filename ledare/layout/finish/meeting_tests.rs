@@ -62,6 +62,24 @@ fn the_pairs_are_every_pair_whose_boxes_meet() {
     }
 }
 
+/// The visitor is handed every pair of `meeting`, each once, and the
+/// sweep's steps, which `counted` adds the pairs to.
+#[test]
+fn each_hands_over_the_pairs_of_meeting() {
+    let mut seeded = Seeded(1237);
+    for round in 0..100 {
+        let a: Vec<Rect> = (0..seeded.next(40)).map(|_| seeded.rect()).collect();
+        let b: Vec<Rect> = (0..seeded.next(40)).map(|_| seeded.rect()).collect();
+        let reach = [0, 1, 140, 5000, -3][round % 5];
+        let mut found = Vec::new();
+        let steps = each(&a, &b, reach, |i, j| found.push((i, j)));
+        found.sort_unstable();
+        let (pairs, counted_steps) = counted(&a, &b, reach);
+        assert_eq!(found, pairs, "round {round}");
+        assert_eq!(steps + pairs.len(), counted_steps, "round {round}");
+    }
+}
+
 #[test]
 fn edges_that_touch_and_a_reach_met_exactly_meet() {
     let a = [Rect::new(0, 0, 10, 10)];
