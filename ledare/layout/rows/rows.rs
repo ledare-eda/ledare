@@ -62,6 +62,7 @@ use std::fmt;
 pub mod building;
 pub mod checking;
 pub mod declarations;
+pub mod from_message;
 pub mod instances;
 pub mod matched;
 pub mod messages;

@@ -73,6 +73,9 @@ def declared(message: declarations_pb2.Declarations) -> Declared:
     changes the message after changes none of them: only the rows'
     placement places a meet, and checks it, after its source, as
     `place_rows` does, and keeps no fill marker's space within a group. A
+    declaration's source given as "" is none, as an unset one is, where its
+    constructor would put its caller's line, one of Ledare's own, in its
+    place; the rows step reads it so too (rows/from_message.rs). A
     `RowsError` for what Python's declarations can't hold."""
     meets = tuple(_copied(m) for m in message.meets)
     groups = tuple(_group(g) for g in message.fill_groups)
@@ -129,7 +132,7 @@ def _row(row: declarations_pb2.DeclaredRow, frame: str, index: int) -> Native:
             name=found.name,
             marks=tuple(found.marks),
             butted=_bool(found.butted, f"{where}'s butted"),
-            source=found.source if found.HasField("source") else None,
+            source=found.source or None,
         )
     if kind == "taps":
         taps = row.taps
@@ -141,7 +144,7 @@ def _row(row: declarations_pb2.DeclaredRow, frame: str, index: int) -> Native:
             width=_optional_int(taps.width, f"{where}'s width"),
             ring=taps.ring,
             around=taps.around,
-            source=taps.source if taps.HasField("source") else None,
+            source=taps.source or None,
         )
     if kind == "resistors":
         resistors = row.resistors
@@ -151,7 +154,7 @@ def _row(row: declarations_pb2.DeclaredRow, frame: str, index: int) -> Native:
             _str(resistors.name, f"{where}'s name"),
             _names(resistors.flipped, f"{where}'s flipped"),
             tuple((t.instance, t.degrees) for t in resistors.turned),
-            source=resistors.source if resistors.HasField("source") else None,
+            source=resistors.source or None,
         )
     if kind == "capacitors":
         capacitors = row.capacitors
@@ -160,7 +163,7 @@ def _row(row: declarations_pb2.DeclaredRow, frame: str, index: int) -> Native:
             _str(capacitors.name, f"{where}'s name"),
             _side(capacitors.contacts, where),
             tuple((t.instance, t.degrees) for t in capacitors.turned),
-            source=capacitors.source if capacitors.HasField("source") else None,
+            source=capacitors.source or None,
         )
     if kind == "capacitor_units":
         units = row.capacitor_units
@@ -169,14 +172,14 @@ def _row(row: declarations_pb2.DeclaredRow, frame: str, index: int) -> Native:
             _str(units.name, f"{where}'s name"),
             _legs(units.legs, where),
             tuple((t.instance, t.degrees) for t in units.turned),
-            source=units.source if units.HasField("source") else None,
+            source=units.source or None,
         )
     if kind == "diodes":
         diodes = row.diodes
         return Diodes(
             tuple(diodes.names),
             _str(diodes.name, f"{where}'s name"),
-            source=diodes.source if diodes.HasField("source") else None,
+            source=diodes.source or None,
         )
     if kind == "instances":
         cells = row.instances
@@ -186,7 +189,7 @@ def _row(row: declarations_pb2.DeclaredRow, frame: str, index: int) -> Native:
             _str(cells.name, f"{where}'s name"),
             tuple(cells.mirrored),
             tuple((t.instance, t.degrees) for t in cells.turned),
-            source=cells.source if cells.HasField("source") else None,
+            source=cells.source or None,
         )
     raise RowsError(f"{where} is no row's declaration")
 
