@@ -1,7 +1,8 @@
 """A lowering directory depends on nothing that its order places after it
 (directories.bzl; proposals/layout_in_rust.md, "Its rules", 1): its crates,
 binaries and C++ libraries, all their dependencies, and its tests, what
-they name themselves, depend on no lowering directory after it, nothing of
+they name through the directory's own targets, to the first target beyond
+it, depend on no lowering directory after it, nothing of
 the lowering's package (`--forbid-exact`), nor the layout's drawing or a
 directory that the proposal's order places after `routing/`, but for the
 labels that `--allow` names: the lowering's formats, each schema's targets
