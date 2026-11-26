@@ -428,8 +428,7 @@ fn mask_fragment_isolation_page_skeleton_default_ids_and_invalid_lyp() {
             .contains("</script")
     );
     assert!(!layout_view::html::SCRIPT.contains("<!--"));
-    let composed = gds_view::html::compose_script(layout_view::html::SCRIPT);
-    assert_eq!(frag.matches(&composed).count(), 1);
+    assert_eq!(frag.matches(layout_view::html::SCRIPT).count(), 1);
 
     // 2. Full page wraps the fragment with its own light/dark page skeleton `<style>`.
     let sq_opts = layout_view::html::Options {

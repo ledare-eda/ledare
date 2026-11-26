@@ -1,22 +1,7 @@
-//! Shared HTML helpers for Ledare's layout/GDS viewer: GDS default ids,
-//! inline GDS renderer script composition, and re-exports of
-//! [`view_common::html`].
+//! Shared HTML helpers for Ledare's layout/GDS viewer: GDS default ids and
+//! re-exports of [`view_common::html`].
 
 use std::path::Path;
-
-/// Shared KLayout-accurate GDS Canvas 2D renderer and SVG swatch builder,
-/// composed inline with the unified viewer script (`layout_view.js`) without
-/// defining any global names.
-pub const RENDER_SCRIPT: &str = include_str!("gds_render.js");
-
-/// Composes a viewer script factory `(function (gdsRenderFactory) { ... })` with
-/// [`RENDER_SCRIPT`] into one zero-global self-executing script string.
-#[must_use]
-pub fn compose_script(viewer_script: &str) -> String {
-    let viewer = viewer_script.trim().trim_end_matches(';').trim_end();
-    let render = RENDER_SCRIPT.trim().trim_end_matches(';').trim_end();
-    format!("({viewer})({render});")
-}
 
 /// The styles that the script draws in, the first the default: how an edge,
 /// a line, a fill and a label are drawn is the style's alone, which the
@@ -70,15 +55,7 @@ pub fn page(title: &str, fragment: &str) -> String {
 mod tests {
     use std::path::Path;
 
-    use super::{RENDER_SCRIPT, compose_script, default_id, digest, page, valid_id};
-
-    #[test]
-    fn render_script_cannot_close_inline_script_element() {
-        assert!(!RENDER_SCRIPT.to_ascii_lowercase().contains("</script"));
-        assert!(!RENDER_SCRIPT.contains("<!--"));
-        let composed = compose_script("(function(r){return r;})");
-        assert!(composed.contains(RENDER_SCRIPT.trim().trim_end_matches(';')));
-    }
+    use super::{default_id, digest, page, valid_id};
 
     #[test]
     fn page_wraps_fragment_and_escapes_title() {

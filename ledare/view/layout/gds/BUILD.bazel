@@ -6,7 +6,6 @@ package(default_visibility = ["//ledare:users"])
 
 exports_files(
     [
-        "gds_render.js",
         "testdata/array.gds",
         "testdata/compare.lyp",
         "testdata/frames.lyp",
@@ -39,9 +38,6 @@ rust_library(
         "lib.rs",
         "lyp.rs",
         "lyp_tests.rs",
-    ],
-    compile_data = [
-        "gds_render.js",
     ],
     crate_name = "gds_view",
     deps = [
@@ -96,11 +92,11 @@ rust_test(
     ],
 )
 
-# The shared GDS Canvas 2D renderer script, as a library so that ESLint checks
-# it and `layout_view_test` can load it directly.
+# The shared GDS Canvas 2D renderer ES module, bundled into `layout_view` by
+# esbuild and checked by ESLint.
 js_library(
     name = "gds_render_script",
-    srcs = ["gds_render.js"],
+    srcs = ["gds_render.mjs"],
 )
 
 # Writes testdata/'s GDS files, the tests', with gdstk, as Ledare's layouts

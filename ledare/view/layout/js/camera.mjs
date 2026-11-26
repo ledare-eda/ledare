@@ -1,0 +1,600 @@
+// Viewport camera, fit metrics, Logical <-> Proportional <-> Mask morphing,
+// scroller synchronization, and zoom/pinch/pan transforms.
+
+import {
+  COL_COS,
+  MAX_SCROLL,
+  MAX_ZOOM_MULT,
+  MONO,
+  lerp,
+} from "./constants.mjs";
+import { spreadPositions } from "./labels.mjs";
+
+export function marginBox(view) {
+  const r = view.ratio;
+  const d = view.data;
+  if (!d.hasLogical && !d.hasProp) {
+    const m = 10 * r;
+    return { left: m, right: m, top: m, bottom: m };
+  }
+  const cw = view.canvas.width / r;
+  const ch = view.canvas.height / r;
+  const hasCols = d.colHeaders.length > 0;
+  const hasLeftTracks = d.trackHeaders.some((tr) => tr.margin);
+  const hasRightRows = d.rowHeaders.some((rh) => rh.margin);
+  const hasFrameCaps = d.frames.length > 1;
+  const topCss = hasCols
+    ? d.colHeaders.length <= 5
+      ? 46
+      : Math.min(112, Math.max(86, ch * 0.23))
+    : 18;
+  const leftCss = hasLeftTracks
+    ? cw < 520
+      ? Math.max(46, Math.min(78, cw * 0.17))
+      : Math.min(132, Math.max(80, cw * 0.16))
+    : 18;
+  const rightCss = hasRightRows
+    ? cw < 520
+      ? Math.max(52, Math.min(82, cw * 0.19))
+      : Math.min(118, Math.max(82, cw * 0.15))
+    : 18;
+  const bottomCss = hasFrameCaps ? 30 : 18;
+  return {
+    left: leftCss * r,
+    right: rightCss * r,
+    top: topCss * r,
+    bottom: bottomCss * r,
+  };
+}
+
+// World-relative spread X positions and horizontal label extent for the top
+// column header strip. Independent of `view.x` and `view.y` so `panBounds`
+// and `drawRails` agree cleanly with no feedback or jumps.
+export function columnLayout(view) {
+  const d = view.data;
+  if (view.mode === "mask" || d.colHeaders.length === 0) return null;
+  const t = view.modeT;
+  const r = view.ratio;
+  const angled = d.colHeaders.length > 5;
+  const cb = currentCellBox(view);
+  const cellLeftRel = cb[0] * view.scale;
+  const cellRightRel = cb[2] * view.scale;
+  const rawRelXs = d.colHeaders.map((c) => lerp(c.lx, c.px, t) * view.scale);
+  const ctx = view.context;
+  ctx.save();
+  ctx.font = `500 ${9.5 * r}px ${MONO}`;
+  const textWs = new Array(d.colHeaders.length);
+  let maxHorizW = 48 * r;
+  for (let i = 0; i < d.colHeaders.length; i++) {
+    const c = d.colHeaders[i];
+    const txt = c.pin ? `${c.name} · pin` : c.name;
+    const tw = ctx.measureText(txt).width;
+    textWs[i] = tw;
+    if (!angled) {
+      maxHorizW = Math.max(maxHorizW, tw + 18 * r);
+    }
+  }
+  ctx.restore();
+  const minPitch = angled ? 15 * r : maxHorizW;
+  let lo = cellLeftRel - 6 * r;
+  let hi = cellRightRel + 6 * r;
+  const need = (d.colHeaders.length - 1) * minPitch;
+  if (need > hi - lo) {
+    const mid = (lo + hi) * 0.5;
+    lo = mid - need * 0.5;
+    hi = mid + need * 0.5;
+  }
+  const spreadRelXs = spreadPositions(rawRelXs, minPitch, lo, hi);
+  let minHeaderRel = Infinity;
+  let maxHeaderRel = -Infinity;
+  for (let i = 0; i < d.colHeaders.length; i++) {
+    const sx = spreadRelXs[i];
+    const tw = textWs[i];
+    const leftEdge = angled ? sx - 8 * r : sx - tw * 0.5 - 6 * r;
+    const rightEdge = angled
+      ? sx + tw * COL_COS + 10 * r
+      : sx + tw * 0.5 + 6 * r;
+    if (leftEdge < minHeaderRel) minHeaderRel = leftEdge;
+    if (rightEdge > maxHeaderRel) maxHeaderRel = rightEdge;
+  }
+  return {
+    angled,
+    rawRelXs,
+    spreadRelXs,
+    textWs,
+    minHeaderRel,
+    maxHeaderRel,
+  };
+}
+
+// Shared physical world extent `[x0, y0, x1, y1]` for Proportional and Mask
+// modes so both share the exact same Fit scale, position, and zoom bounds.
+export function physicalExtent(view) {
+  const p = view.data.pExtent;
+  if (!view.data.mask) return p;
+  const m = view.data.mask;
+  const s = m.unit / view.data.unit;
+  const e = m.extent || [0, 0, 0, 0];
+  if (!view.data.hasProp) {
+    return [e[0] * s, e[1] * s, e[2] * s, e[3] * s];
+  }
+  return [
+    Math.min(p[0], e[0] * s),
+    Math.min(p[1], e[1] * s),
+    Math.max(p[2], e[2] * s),
+    Math.max(p[3], e[3] * s),
+  ];
+}
+
+// Current scene extent `[x0, y0, x1, y1]` in active world coordinates.
+export function currentExtent(view) {
+  const P = physicalExtent(view);
+  if (view.mode === "mask") return P;
+  const L = view.data.lExtent;
+  const t = view.modeT;
+  if (t <= 0) return L;
+  if (t >= 1) return P;
+  return [
+    lerp(L[0], P[0], t),
+    lerp(L[1], P[1], t),
+    lerp(L[2], P[2], t),
+    lerp(L[3], P[3], t),
+  ];
+}
+
+export function currentCellBox(view) {
+  const L = view.data.cellL;
+  const P = view.data.cellP;
+  const t = view.modeT;
+  if (t <= 0) return L;
+  if (t >= 1) return P;
+  return [
+    lerp(L[0], P[0], t),
+    lerp(L[1], P[1], t),
+    lerp(L[2], P[2], t),
+    lerp(L[3], P[3], t),
+  ];
+}
+
+export function fitMetrics(view) {
+  const { canvas } = view;
+  const m = marginBox(view);
+  const [x0, y0, x1, y1] = currentExtent(view);
+  const w = Math.max(x1 - x0, 1);
+  const h = Math.max(y1 - y0, 1);
+  const availW = Math.max(24, canvas.width - m.left - m.right);
+  const availH = Math.max(24, canvas.height - m.top - m.bottom);
+  const scale = Math.max(Math.min(availW / w, availH / h), Number.MIN_VALUE);
+  return {
+    scale,
+    x: m.left + availW / 2 - ((x0 + x1) / 2) * scale,
+    y: m.top + availH / 2 + ((y0 + y1) / 2) * scale,
+  };
+}
+
+// Ratio `fitScale(Logical) / fitScale(Proportional)` used to reparameterize
+// `modeT` so screen-space visual progress `w ∈ [0, 1]` eases symmetrically in
+// both Logical -> Proportional and Proportional -> Logical directions despite
+// the large coordinate scale ratio between logical units and nanometers.
+export function morphScaleRatio(view) {
+  const m = marginBox(view);
+  const availW = Math.max(24, view.canvas.width - m.left - m.right);
+  const availH = Math.max(24, view.canvas.height - m.top - m.bottom);
+  const L = view.data.lExtent;
+  const P = physicalExtent(view);
+  const sL = Math.min(
+    availW / Math.max(L[2] - L[0], 1),
+    availH / Math.max(L[3] - L[1], 1),
+  );
+  const sP = Math.min(
+    availW / Math.max(P[2] - P[0], 1),
+    availH / Math.max(P[3] - P[1], 1),
+  );
+  if (!(sL > 0 && sP > 0)) return 1;
+  return Math.max(1e-3, sL / sP);
+}
+
+export function modeTFromVisual(view, w) {
+  if (w <= 0) return 0;
+  if (w >= 1) return 1;
+  const ratio = morphScaleRatio(view);
+  return w / (ratio * (1 - w) + w);
+}
+
+export function visualFromModeT(view, t) {
+  if (t <= 0) return 0;
+  if (t >= 1) return 1;
+  const ratio = morphScaleRatio(view);
+  return (ratio * t) / (1 - t + ratio * t);
+}
+
+export function maxScaleFor(view) {
+  const { canvas } = view;
+  const m = marginBox(view);
+  const [x0, y0, x1, y1] = currentExtent(view);
+  const spanX = Math.max(x1 - x0, 1);
+  const spanY = Math.max(y1 - y0, 1);
+  const boxW = Math.max(24, canvas.width - m.left - m.right);
+  const boxH = Math.max(24, canvas.height - m.top - m.bottom);
+  const scrollRoom = (MAX_SCROLL - 1) * view.ratio;
+  const byScroll = Math.min(
+    (boxW + scrollRoom) / spanX,
+    (boxH + scrollRoom) / spanY,
+  );
+  if (view.mode === "mask") {
+    const mask = view.data.mask;
+    const scaleToWorld = mask ? mask.unit / view.data.unit : 1;
+    const byDbu = (100 * view.ratio) / Math.max(scaleToWorld, Number.MIN_VALUE);
+    return Math.max(view.fitScale, Math.min(byScroll, byDbu));
+  }
+  const byMult = view.fitScale * MAX_ZOOM_MULT;
+  return Math.max(view.fitScale, Math.min(byMult, byScroll));
+}
+
+export function panBounds(view) {
+  const { canvas } = view;
+  const m = marginBox(view);
+  const [x0, y0, x1, y1] = currentExtent(view);
+  const w = (x1 - x0) * view.scale;
+  const h = (y1 - y0) * view.scale;
+  const boxW = Math.max(24, canvas.width - m.left - m.right);
+  const boxH = Math.max(24, canvas.height - m.top - m.bottom);
+  let minX;
+  let maxX;
+  if (w <= boxW + 1e-6) {
+    minX = maxX = m.left + boxW / 2 - ((x0 + x1) / 2) * view.scale;
+  } else {
+    minX = canvas.width - m.right - x1 * view.scale;
+    maxX = m.left - x0 * view.scale;
+  }
+  let minY;
+  let maxY;
+  if (h <= boxH + 1e-6) {
+    minY = maxY = m.top + boxH / 2 + ((y0 + y1) / 2) * view.scale;
+  } else {
+    minY = canvas.height - m.bottom + y0 * view.scale;
+    maxY = m.top + y1 * view.scale;
+  }
+  const colLay = columnLayout(view);
+  if (colLay) {
+    const pad = 8 * view.ratio;
+    if (maxX + colLay.minHeaderRel < pad) {
+      maxX = pad - colLay.minHeaderRel;
+    }
+    if (minX + colLay.maxHeaderRel > canvas.width - pad) {
+      minX = canvas.width - pad - colLay.maxHeaderRel;
+    }
+  }
+  // While carrying camera coordinates across a zoomed Proportional <-> Mask
+  // toggle, expand panBounds just enough to hold the carried origin so the
+  // diagram never jumps vertically or horizontally at margins.
+  if (view.carryBounds && !view.fitted) {
+    const cb = view.carryBounds;
+    if (cb.minX < minX) minX = cb.minX;
+    if (cb.maxX > maxX) maxX = cb.maxX;
+    if (cb.minY < minY) minY = cb.minY;
+    if (cb.maxY > maxY) maxY = cb.maxY;
+  }
+  return {
+    minX,
+    maxX,
+    rangeX: maxX - minX,
+    minY,
+    maxY,
+    rangeY: maxY - minY,
+  };
+}
+
+export function relaxCarryBounds(view) {
+  if (!view.carryBounds) return;
+  const saved = view.carryBounds;
+  view.carryBounds = null;
+  const native = panBounds(view);
+  const next = {
+    minX: Math.min(native.minX, Math.max(saved.minX, view.x)),
+    maxX: Math.max(native.maxX, Math.min(saved.maxX, view.x)),
+    minY: Math.min(native.minY, Math.max(saved.minY, view.y)),
+    maxY: Math.max(native.maxY, Math.min(saved.maxY, view.y)),
+  };
+  if (
+    next.minX >= native.minX - 0.5 &&
+    next.maxX <= native.maxX + 0.5 &&
+    next.minY >= native.minY - 0.5 &&
+    next.maxY <= native.maxY + 0.5
+  ) {
+    view.carryBounds = null;
+  } else {
+    view.carryBounds = next;
+  }
+}
+
+export function clamp(view, x, y) {
+  const b = panBounds(view);
+  return [
+    Math.min(b.maxX, Math.max(b.minX, x)),
+    Math.min(b.maxY, Math.max(b.minY, y)),
+  ];
+}
+
+export function canPan(view) {
+  const b = panBounds(view);
+  return b.rangeX > 0 || b.rangeY > 0;
+}
+
+export function syncControls(view) {
+  const maxS = maxScaleFor(view);
+  const atFit = view.fitted || view.scale <= view.fitScale * 1.001;
+  const atMax = view.scale >= maxS / 1.001;
+  if (view.zoomOut) view.zoomOut.disabled = atFit;
+  if (view.fitBtn) view.fitBtn.disabled = atFit;
+  if (view.zoomIn) view.zoomIn.disabled = atMax;
+  if (view.legend) {
+    // Preserve legend layout height across mode switches so toggling
+    // Proportional <-> Mask never resizes the canvas or shifts the diagram.
+    view.legend.style.visibility = view.mode === "mask" ? "hidden" : "";
+    view.legend.setAttribute(
+      "aria-hidden",
+      view.mode === "mask" ? "true" : "false",
+    );
+  }
+  if (!view.dragging) {
+    const cursor = view.hoverHit ? "pointer" : canPan(view) ? "" : "default";
+    if (view.scroller) view.scroller.style.cursor = cursor;
+    view.canvas.style.cursor = cursor;
+  }
+}
+
+export function syncScroller(view) {
+  const { scroller, spacer, canvas } = view;
+  if (!scroller || !spacer) return;
+  const b = panBounds(view);
+  const viewW = canvas.width / view.ratio;
+  const viewH = canvas.height / view.ratio;
+  const targetMaxX =
+    b.rangeX > 0 ? Math.min(MAX_SCROLL, Math.ceil(b.rangeX / view.ratio)) : 0;
+  const targetMaxY =
+    b.rangeY > 0 ? Math.min(MAX_SCROLL, Math.ceil(b.rangeY / view.ratio)) : 0;
+  if (targetMaxX === 0 && targetMaxY === 0) {
+    spacer.style.width = "0px";
+    spacer.style.height = "0px";
+  } else {
+    spacer.style.width = `${targetMaxX > 0 ? viewW + targetMaxX : 1}px`;
+    spacer.style.height = `${targetMaxY > 0 ? viewH + targetMaxY : 1}px`;
+  }
+  const maxScrollX =
+    targetMaxX > 0
+      ? scroller.scrollWidth > scroller.clientWidth
+        ? scroller.scrollWidth - scroller.clientWidth
+        : targetMaxX
+      : 0;
+  const maxScrollY =
+    targetMaxY > 0
+      ? scroller.scrollHeight > scroller.clientHeight
+        ? scroller.scrollHeight - scroller.clientHeight
+        : targetMaxY
+      : 0;
+  view.scrollMaxX = maxScrollX;
+  view.scrollMaxY = maxScrollY;
+  scroller.scrollLeft =
+    maxScrollX > 0 ? ((b.maxX - view.x) / b.rangeX) * maxScrollX : 0;
+  scroller.scrollTop =
+    maxScrollY > 0 ? ((b.maxY - view.y) / b.rangeY) * maxScrollY : 0;
+  view.syncedLeft = scroller.scrollLeft;
+  view.syncedTop = scroller.scrollTop;
+}
+
+export function viewportAnchor(view) {
+  const m = marginBox(view);
+  const availW = Math.max(24, view.canvas.width - m.left - m.right);
+  const availH = Math.max(24, view.canvas.height - m.top - m.bottom);
+  return [m.left + availW * 0.5, m.top + availH * 0.5];
+}
+
+export function captureCamera(view) {
+  if (view.fitted) {
+    return { fitted: true };
+  }
+  const fitted = fitMetrics(view);
+  const ext = currentExtent(view);
+  const w = Math.max(ext[2] - ext[0], 1);
+  const h = Math.max(ext[3] - ext[1], 1);
+  const [cx, cy] = viewportAnchor(view);
+  const [wx, wy] = deviceToWorld(view, cx, cy);
+  return {
+    fitted: false,
+    zoomRatio: Math.max(1, view.scale / fitted.scale),
+    u: (wx - ext[0]) / w,
+    v: (wy - ext[1]) / h,
+  };
+}
+
+export function syncAnimCam(view) {
+  if (view.animating) {
+    view.animCam = captureCamera(view);
+  }
+}
+
+export function applyFit(view) {
+  if (view.destroyed) return false;
+  view.carryBounds = null;
+  const fitted = fitMetrics(view);
+  const changed =
+    !view.fitted ||
+    view.scale !== fitted.scale ||
+    view.x !== fitted.x ||
+    view.y !== fitted.y ||
+    view.stippleX !== fitted.x ||
+    view.stippleY !== fitted.y;
+  view.scale = fitted.scale;
+  view.fitScale = fitted.scale;
+  view.x = fitted.x;
+  view.y = fitted.y;
+  view.stippleX = fitted.x;
+  view.stippleY = fitted.y;
+  view.fitted = true;
+  syncAnimCam(view);
+  syncScroller(view);
+  syncControls(view);
+  refreshReadout(view);
+  return changed;
+}
+
+export function applyCamera(view, cam) {
+  if (!cam || cam.fitted || cam.zoomRatio <= 1.001) {
+    return applyFit(view);
+  }
+  view.carryBounds = null;
+  const fitted = fitMetrics(view);
+  view.fitScale = fitted.scale;
+  const maxS = maxScaleFor(view);
+  const scale = Math.min(
+    maxS,
+    Math.max(fitted.scale, fitted.scale * cam.zoomRatio),
+  );
+  view.scale = scale;
+  view.fitted = false;
+  const ext = currentExtent(view);
+  const w = Math.max(ext[2] - ext[0], 1);
+  const h = Math.max(ext[3] - ext[1], 1);
+  const [cx, cy] = viewportAnchor(view);
+  const wx = ext[0] + cam.u * w;
+  const wy = ext[1] + cam.v * h;
+  [view.x, view.y] = clamp(view, cx - wx * scale, cy + wy * scale);
+  syncScroller(view);
+  syncControls(view);
+  refreshReadout(view);
+  return true;
+}
+
+export function zoom(view, factor, px, py) {
+  if (!(factor > 0)) return false;
+  view.carryBounds = null;
+  const maxS = maxScaleFor(view);
+  const raw = view.scale * factor;
+  let target = Number.isFinite(raw)
+    ? Math.min(maxS, Math.max(view.fitScale, raw))
+    : maxS;
+  if (factor < 1 && target <= view.fitScale * 1.001) {
+    return applyFit(view);
+  }
+  if (factor > 1 && target >= maxS / 1.001) {
+    target = maxS;
+  }
+  const actual = target / view.scale;
+  if (Math.abs(actual - 1) <= 1e-9) return false;
+  const nx = px - (px - view.x) * actual;
+  const ny = py - (py - view.y) * actual;
+  view.scale = target;
+  view.fitted = false;
+  [view.x, view.y] = clamp(view, nx, ny);
+  syncAnimCam(view);
+  syncScroller(view);
+  syncControls(view);
+  refreshReadout(view);
+  return true;
+}
+
+export function pinchTransform(view, factor, prevX, prevY, curX, curY) {
+  if (!(factor > 0)) return false;
+  view.carryBounds = null;
+  const maxS = maxScaleFor(view);
+  const raw = view.scale * factor;
+  let target = Number.isFinite(raw)
+    ? Math.min(maxS, Math.max(view.fitScale, raw))
+    : maxS;
+  if (factor < 1 && target <= view.fitScale * 1.001) {
+    return applyFit(view);
+  }
+  if (factor > 1 && target >= maxS / 1.001) {
+    target = maxS;
+  }
+  const actual = target / view.scale;
+  const zoomOnlyX = prevX - (prevX - view.x) * actual;
+  const zoomOnlyY = prevY - (prevY - view.y) * actual;
+  const nx = curX - (prevX - view.x) * actual;
+  const ny = curY - (prevY - view.y) * actual;
+  const prevScale = view.scale;
+  const prevViewX = view.x;
+  const prevViewY = view.y;
+  view.scale = target;
+  const [cx, cy] = clamp(view, nx, ny);
+  if (
+    Math.abs(actual - 1) <= 1e-9 &&
+    Math.abs(cx - prevViewX) <= 1e-6 &&
+    Math.abs(cy - prevViewY) <= 1e-6
+  ) {
+    view.scale = prevScale;
+    return false;
+  }
+  const [zx, zy] =
+    curX === prevX && curY === prevY
+      ? [cx, cy]
+      : clamp(view, zoomOnlyX, zoomOnlyY);
+  view.x = cx;
+  view.y = cy;
+  view.stippleX += cx - zx;
+  view.stippleY += cy - zy;
+  view.fitted = false;
+  syncAnimCam(view);
+  syncScroller(view);
+  syncControls(view);
+  refreshReadout(view);
+  return true;
+}
+
+export function translate(view, dx, dy) {
+  const [nx, ny] = clamp(view, view.x + dx, view.y + dy);
+  const actualX = nx - view.x;
+  const actualY = ny - view.y;
+  if (Math.abs(actualX) <= 1e-6 && Math.abs(actualY) <= 1e-6) return false;
+  view.x = nx;
+  view.y = ny;
+  view.stippleX += actualX;
+  view.stippleY += actualY;
+  relaxCarryBounds(view);
+  syncAnimCam(view);
+  syncScroller(view);
+  refreshReadout(view);
+  return true;
+}
+
+export function worldToDevice(view, wx, wy) {
+  return [wx * view.scale + view.x, view.y - wy * view.scale];
+}
+
+export function deviceToWorld(view, px, py) {
+  return [(px - view.x) / view.scale, (view.y - py) / view.scale];
+}
+
+export function refreshReadout(view) {
+  if (!view.readout) return;
+  const visT = visualFromModeT(view, view.modeT);
+  if (!view.lastPointer) {
+    if (!view.data.hasLogical && !view.data.hasProp) {
+      const [x0, y0, x1, y1] = physicalExtent(view);
+      const u = view.data.unit;
+      view.readout.textContent = `${((x1 - x0) * u).toFixed(2)} × ${((y1 - y0) * u).toFixed(2)} µm`;
+      return;
+    }
+    view.readout.textContent =
+      view.mode === "mask"
+        ? "Mask (µm)"
+        : visT >= 0.5
+          ? "Proportional (µm)"
+          : "Logical";
+    return;
+  }
+  const box = view.canvas.getBoundingClientRect();
+  const px = (view.lastPointer.clientX - box.left) * view.ratio;
+  const py = (view.lastPointer.clientY - box.top) * view.ratio;
+  const [wx, wy] = deviceToWorld(view, px, py);
+  if (view.mode === "mask" || visT >= 0.5) {
+    const u = view.data.unit;
+    view.readout.textContent = `${(wx * u).toFixed(3)}, ${(wy * u).toFixed(3)} µm`;
+  } else {
+    view.readout.textContent = `${wx.toFixed(0)}, ${wy.toFixed(0)}`;
+  }
+}
+
+// Deterministic priority-ordered 2D screen-space label placement so dense
+// diagrams never show overlapping labels at any zoom level.

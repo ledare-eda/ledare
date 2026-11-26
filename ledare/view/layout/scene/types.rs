@@ -326,7 +326,7 @@ pub struct SummaryStats {
     pub no_cut_notes: Vec<String>,
 }
 
-/// Complete serializable scene for `layout_view.js`.
+/// Complete serializable scene for `ledare/view/layout/js/`.
 #[derive(Debug, Clone)]
 pub struct Scene {
     pub title: String,

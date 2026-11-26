@@ -40,7 +40,7 @@ sharing one Canvas 2D viewport:
    free columns and tracks landed without duplicating full mask polygons.
 3. **Mask (and Mask-only mode, when a GDS file is given):** Draws the finished
    filled GDS in the exact same canvas and pan/zoom viewport via
-   `ledare/view/layout/gds/gds_render.js` (KLayout-accurate stipples, dashed
+   `ledare/view/layout/gds/gds_render.mjs` (KLayout-accurate stipples, dashed
    frames, labels, rotated shapes, large arrays, and `.lyp` layer groups). With
    `--mask-only` (or when `--expanded`/`--rows` are omitted), the viewer starts
    in Mask mode, hides the mode bar and routing legend, tightens canvas margins
@@ -152,15 +152,15 @@ with `why` prose, solver choices, and unpaired diagnostics).
 
 - **`ledare/view/layout/gds/`** owns the GDS/KLayout foundation crate
   (`gds_view_library`: `lyp.rs`, `data.rs`, `json.rs`, `PdkLayers`, shared HTML
-  helpers, and `gds_render.js` with zero routing dependencies), plus the
+  helpers, and `gds_render.mjs` with zero routing dependencies), plus the
   `gds_view_library_test` and `lyp_pdk_test` unit tests.
 - **`ledare/view/layout/`** owns the single unified layout viewer Rust crate and
-  binaries (`layout_view`, `gds_view`, `layout_view.js`, `html.rs`), the
-  headless PNG binary (`layout_view_png`), and the viewer/KLayout comparison
-  tests (`layout_view_test`, `gds_view_test`, `gds_view_klayout_test`),
-  depending strictly one-way on `//ledare/view/layout/gds:gds_view_library`,
-  `//ledare/layout/gds`, `@view_crates//:maud`, and the existing `buffa` Rust
-  proto targets.
+  binaries (`layout_view`, `gds_view`, `js/*.mjs` bundled via `esbuild`,
+  `html.rs`), the headless PNG binary (`layout_view_png`), and the
+  viewer/KLayout comparison tests (`layout_view_test`, `gds_view_test`,
+  `gds_view_klayout_test`), depending strictly one-way on
+  `//ledare/view/layout/gds:gds_view_library`, `//ledare/layout/gds`,
+  `@view_crates//:maud`, and the existing `buffa` Rust proto targets.
 - **`ledare/layout/layout.bzl` & `ledare/ledare.bzl`** expose the lowering
   snapshot (`Drawn` + lowered `Rows`) from both stick diagrams (`.stk`) and
   procedural layouts (`.stk.star`) and declare manual `<block>_<pdk>_view` (HTML
@@ -178,7 +178,7 @@ with `why` prose, solver choices, and unpaired diagnostics).
 
 1. **Foundation in `ledare/view/layout/gds/` (done):** Extracted KLayout's
    `.lyp` engine (`data::look`, `PdkLayers::named`, shared layer/stipple JSON
-   writers), shared `gds_render.js` Canvas 2D renderer and patterned SVG swatch
+   writers), shared `gds_render.mjs` Canvas 2D renderer and patterned SVG swatch
    builder, and `maud` HTML generation.
 2. **Core `layout_view` (done):** Rust scene builder (single/multi-frame, `.stk`
    & `.stk.star`, passives, diodes, child cells, orthogonal rectangle union) +
@@ -194,9 +194,9 @@ with `why` prose, solver choices, and unpaired diagnostics).
    `Drawn.{cuts_kept, end_rooms, choices.{rooms, orders, sides, gaps, frame_gaps}}`.
 4. **Unified viewer under `ledare/view/layout/`, `Mask` mode, Bazel wiring &
    agent static mode (done):** Retired the separate `gds_view.js` UI shell in
-   favor of one unified HTML/JS viewer (`layout_view.js` + `gds_render.js`)
-   placed under top-level `ledare/view/layout/`, ported `gds_view_klayout_test`
-   and `gds_view_test` onto it, added Mask-only progressive chrome +
+   favor of one unified HTML/JS viewer (`js/*.mjs` + `gds_render.mjs`) placed
+   under top-level `ledare/view/layout/`, ported `gds_view_klayout_test` and
+   `gds_view_test` onto it, added Mask-only progressive chrome +
    `cells`/`circuit`-driven **Devices** and **Nets** highlighting (including
    hierarchical child placements), wired `<block>_<pdk>_gds_view`
    (`mask_only = True`), `<block>_<pdk>_view` (with `summary` output group), and

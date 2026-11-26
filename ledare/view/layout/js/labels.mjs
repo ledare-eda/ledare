@@ -1,0 +1,254 @@
+// Focus relation predicates, 1D/2D label collision repulsion, and rail badge helpers.
+
+import { BADGE_STYLE, MONO } from "./constants.mjs";
+
+export function spreadPositions(xs, minGap, lo, hi) {
+  const n = xs.length;
+  if (n === 0) return [];
+  const order = xs.map((v, i) => ({ v, i })).sort((a, b) => a.v - b.v);
+  const out = order.map((o) => o.v);
+  for (let k = 1; k < n; k++) {
+    if (out[k] - out[k - 1] < minGap) out[k] = out[k - 1] + minGap;
+  }
+  if (out[n - 1] > hi) {
+    out[n - 1] = hi;
+    for (let k = n - 2; k >= 0; k--) {
+      if (out[k + 1] - out[k] < minGap) out[k] = out[k + 1] - minGap;
+    }
+  }
+  if (out[0] < lo) {
+    out[0] = lo;
+    for (let k = 1; k < n; k++) {
+      if (out[k] - out[k - 1] < minGap) out[k] = out[k - 1] + minGap;
+    }
+  }
+  const res = new Array(n);
+  for (let k = 0; k < n; k++) res[order[k].i] = out[k];
+  return res;
+}
+
+export function repelLabels(items, canvasW, canvasH, ratio) {
+  const pad = 3 * ratio;
+  const ordered = items
+    .map((item, idx) => ({ ...item, _idx: idx }))
+    .sort((a, b) => b.priority - a.priority || a._idx - b._idx);
+
+  const placed = [];
+  const collides = (x, y, w, h) => {
+    for (const p of placed) {
+      if (
+        Math.abs(x - p.x) < (w + p.w) * 0.5 + pad &&
+        Math.abs(y - p.y) < (h + p.h) * 0.5 + pad
+      ) {
+        return true;
+      }
+    }
+    return false;
+  };
+
+  for (const item of ordered) {
+    const hw = item.w * 0.5 + pad;
+    const hh = item.h * 0.5 + pad;
+    const clampX = (v) => Math.max(hw, Math.min(canvasW - hw, v));
+    const clampY = (v) => Math.max(hh, Math.min(canvasH - hh, v));
+    const stepY = item.h + pad;
+    const stepX = item.w * 0.6 + pad;
+    const offsets = [
+      [0, 0],
+      [0, -stepY],
+      [0, stepY],
+      [-stepX, 0],
+      [stepX, 0],
+      [0, -2 * stepY],
+      [0, 2 * stepY],
+      [-stepX, -stepY],
+      [stepX, -stepY],
+      [-stepX, stepY],
+      [stepX, stepY],
+    ];
+    if (item.priority >= 8) {
+      offsets.push(
+        [0, -3 * stepY],
+        [0, 3 * stepY],
+        [-2 * stepX, 0],
+        [2 * stepX, 0],
+      );
+    }
+
+    let found = null;
+    for (const [ox, oy] of offsets) {
+      const cx = clampX(item.ax + ox);
+      const cy = clampY(item.ay + oy);
+      if (!collides(cx, cy, item.w, item.h)) {
+        found = { ...item, x: cx, y: cy };
+        break;
+      }
+    }
+    if (found) {
+      placed.push(found);
+    } else if (item.priority >= 9) {
+      placed.push({ ...item, x: clampX(item.ax), y: clampY(item.ay) });
+    }
+  }
+  return placed;
+}
+
+export function activeFocus(view) {
+  if (view.hover) return view.hover;
+  if (view.focusedLayer !== null) {
+    return { kind: "layer", index: view.focusedLayer };
+  }
+  return view.pinned || null;
+}
+
+// Classify how an entity relates to the active focus:
+// "hi" | "mate" | "nbr" | "unord" | null
+export function entityRelation(entityIdx, focus, data) {
+  if (!focus || entityIdx === null || entityIdx === undefined) return null;
+  if (focus.kind === "entity") {
+    if (entityIdx === focus.index) return "hi";
+    const ent = data.entities[focus.index];
+    if (!ent) return null;
+    if (ent.mates.includes(entityIdx)) return "mate";
+    if (ent.nbrs.includes(entityIdx)) return "nbr";
+    if (ent.unord.includes(entityIdx)) return "unord";
+    return null;
+  }
+  if (focus.kind === "statement") {
+    const st = data.statements[focus.index];
+    if (st && st.entities.includes(entityIdx)) return "hi";
+    return null;
+  }
+  if (focus.kind === "net") {
+    const ent = data.entities[entityIdx];
+    if (ent && ent.net === focus.index) return "hi";
+    return null;
+  }
+  return null;
+}
+
+// Classify a shape (poly or morph rect) relative to focus:
+// "hi" | "mate" | "nbr" | "unord" | null
+export function shapeRelation(item, focus, data) {
+  if (!focus) return "hi";
+  if (focus.kind === "layer") return item.layer === focus.index ? "hi" : null;
+  if (focus.kind === "device") {
+    if (item.device === focus.index) return "hi";
+    const dev = data.devices[focus.index];
+    if (dev && dev.mate && item.device !== null) {
+      const other = data.devices[item.device];
+      if (other && other.name === dev.mate) return "mate";
+    }
+    return null;
+  }
+  if (focus.kind === "net") {
+    if (item.net === focus.index) return "hi";
+    const net = data.nets[focus.index];
+    if (net && net.mate && item.net !== null) {
+      const other = data.nets[item.net];
+      if (other && other.name === net.mate) return "mate";
+    }
+    return null;
+  }
+  if (focus.kind === "entity") {
+    const rel = entityRelation(item.entity, focus, data);
+    if (rel) return rel;
+    return null;
+  }
+  if (focus.kind === "statement") {
+    const st = data.statements[focus.index];
+    if (!st) return null;
+    if (item.net !== null && st.nets.includes(item.net)) return "hi";
+    if (item.device !== null && st.devices.includes(item.device)) return "hi";
+    if (item.entity !== null && st.entities.includes(item.entity)) return "hi";
+    return null;
+  }
+  return "hi";
+}
+
+export function labelColorForRel(rel, hasFocus, baseColor) {
+  if (rel === "hi") return "#ffffff";
+  if (rel === "mate") return "#e0f2fe";
+  if (rel === "nbr") return "#fde68a";
+  if (rel === "unord") return "#7f8899";
+  return hasFocus ? "rgba(198, 205, 216, 0.45)" : baseColor;
+}
+
+export function drawPillBadge(ctx, x, y, w, h, text, style, r) {
+  const rad = 2.5 * r;
+  ctx.beginPath();
+  ctx.moveTo(x + rad, y);
+  ctx.lineTo(x + w - rad, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + rad);
+  ctx.lineTo(x + w, y + h - rad);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+  ctx.lineTo(x + rad, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - rad);
+  ctx.lineTo(x, y + rad);
+  ctx.quadraticCurveTo(x, y, x + rad, y);
+  ctx.closePath();
+  ctx.fillStyle = style.fill;
+  ctx.fill();
+  ctx.strokeStyle = style.stroke;
+  ctx.lineWidth = 0.9 * r;
+  ctx.stroke();
+  ctx.fillStyle = style.text;
+  ctx.font = `700 ${8 * r}px ${MONO}`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(text, x + w * 0.5, y + h * 0.5 + 0.4 * r);
+}
+
+export function badgeStyleFor(kind, rel) {
+  const base = BADGE_STYLE[kind] || BADGE_STYLE.other;
+  if (rel === "hi") {
+    return { fill: base.fill, stroke: "#ffffff", text: "#ffffff" };
+  }
+  if (rel === "mate") {
+    return { fill: base.fill, stroke: "#93c5fd", text: "#e0f2fe" };
+  }
+  if (rel === "nbr") {
+    return { fill: base.fill, stroke: "#fde68a", text: "#fef08a" };
+  }
+  return base;
+}
+
+// Draw a focus-styled leader line (white solid for focused, sky-blue dashed
+// for symmetry mate, amber dashed for coupled-free neighbor, faint slate
+// dotted when idle).
+export function strokeRailLeader(ctx, rel, hasFocus, r, idleAlpha) {
+  if (rel === "hi") {
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 1.2 * r;
+    ctx.setLineDash([]);
+  } else if (rel === "mate") {
+    ctx.strokeStyle = "#93c5fd";
+    ctx.lineWidth = 1.1 * r;
+    ctx.setLineDash([2 * r, 2 * r]);
+  } else if (rel === "nbr") {
+    ctx.strokeStyle = "#fde68a";
+    ctx.lineWidth = 1.1 * r;
+    ctx.setLineDash([2 * r, 2 * r]);
+  } else {
+    ctx.strokeStyle = `rgba(100, 116, 139, ${idleAlpha.toFixed(2)})`;
+    ctx.lineWidth = 0.85 * r;
+    ctx.setLineDash([1.5 * r, 2.5 * r]);
+  }
+}
+
+// Draw top column header rail, left track margin, right row margin with
+// polarity badges + gap annotations, and inter-frame gap badges.
+// Headers track the cell's world extent (never clamping off-screen entries
+// into view); when zoomed so the text margin scrolls past a canvas edge,
+// only compact icons stay docked along that edge (with name pills and focus
+// leader lines on hover/pin).
+
+export function statementHasTarget(st) {
+  return Boolean(
+    st &&
+    ((st.nets && st.nets.length > 0) ||
+      (st.devices && st.devices.length > 0) ||
+      (st.entities && st.entities.length > 0) ||
+      (st.overlays && st.overlays.length > 0)),
+  );
+}

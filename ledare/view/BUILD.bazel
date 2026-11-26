@@ -1,0 +1,7 @@
+load("@npm//:esbuild/package_json.bzl", esbuild_bin = "bin")
+
+package(default_visibility = ["//ledare/view:__subpackages__"])
+
+# The pinned esbuild (//:package.json), used by //ledare/view:bundle.bzl to
+# bundle viewer ES modules into single-file inline browser IIFEs.
+esbuild_bin.esbuild_binary(name = "esbuild")
