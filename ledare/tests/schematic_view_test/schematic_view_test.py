@@ -41,7 +41,7 @@ def _model(view: str) -> dict[str, object]:
 
 
 def _root_id(view: str) -> str:
-    found = re.search(r'<div id="([^"]+)" class="schematic-view"', view)
+    found = re.search(r'<div id="([^"]+)" class="ledare-view schematic-view"', view)
     assert found is not None, "no root"
     return found.group(1)
 
@@ -97,7 +97,9 @@ class SchematicViewTest(unittest.TestCase):
         page = _read("latch_page")
         self.assertTrue(page.startswith("<!DOCTYPE html>"))
         self.assertEqual(page.count(_ALPINE), 1)
-        self.assertLess(page.index('class="schematic-view"'), page.index(_ALPINE))
+        self.assertLess(
+            page.index('class="ledare-view schematic-view"'), page.index(_ALPINE)
+        )
         for flag in ("latch_fragment", "short_fragment", "gf180_fragment"):
             fragment = _read(flag)
             self.assertTrue(fragment.startswith("<div id="), flag)
@@ -106,19 +108,25 @@ class SchematicViewTest(unittest.TestCase):
     def test_every_rule_is_under_the_root_and_nothing_is_loaded(self) -> None:
         for flag in ("latch_page", "latch_fragment", "chain_page"):
             view = _read(flag)
-            root = _root_id(view)
-            selectors = _selectors(view)
-            # A page's own rules of its document aside.
-            own = [s for s in selectors if not s.startswith(":root") and s != "body"]
-            self.assertGreater(len(own), 100, flag)
-            for selector in own:
+            _root_id(view)
+            # Every fragment `<style>` is encapsulated inside Declarative Shadow DOM.
+            tpl_start = view.index('<template shadowrootmode="open">')
+            tpl_end = view.rindex("</template>")
+            shadow = view[tpl_start:tpl_end]
+            outside = view[:tpl_start] + view[tpl_end:]
+            shadow_selectors = _selectors(shadow)
+            self.assertGreater(len(shadow_selectors), 80, flag)
+            # Outside the shadow template, only a standalone page's `:root`/`body`
+            # skeleton rules may appear.
+            for selector in _selectors(outside):
                 self.assertTrue(
-                    selector.startswith(f"#{root}"), f"{flag}: `{selector}`"
+                    selector.startswith(":root") or selector == "body",
+                    f"{flag}: light-DOM selector `{selector}`",
                 )
-            # The drawing's rules under its own element, so that none styles
+            # The drawing's rules stay under `svg.schematic`, so none styles
             # the panel's HTML.
-            self.assertIn(f"#{root} svg.schematic .wire", selectors)
-            self.assertNotIn(f"#{root} .wire", selectors)
+            self.assertIn("svg.schematic .wire", shadow_selectors)
+            self.assertNotIn(".wire", shadow_selectors)
             # What the view writes, a page's Alpine aside, whose own text
             # names its docs' pages.
             own_text = view

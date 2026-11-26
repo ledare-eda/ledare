@@ -1,0 +1,259 @@
+//! Shared HTML, Declarative Shadow DOM fragment, and standalone page helpers
+//! for Ledare's interactive viewers.
+//!
+//! Every fragment encapsulates its `<style>` and markup (inside a `.shell`
+//! flex container) within an open Declarative Shadow DOM
+//! `<template shadowrootmode="open">` so viewer rules never leak into the host
+//! page and host resets (including `div { display: block }`) never collapse
+//! viewer chrome, while `:root` CSS theme variables inherit across the shadow
+//! boundary.
+//!
+//! The inline `<script type="application/json">` and viewer `<script>` remain
+//! direct children of the light-DOM host element so `document.currentScript`
+//! resolves the host reliably. When a fragment is embedded statically in HTML,
+//! modern browsers attach the Declarative Shadow Root and run the inline
+//! script automatically. When a host inserts a fragment dynamically via
+//! `innerHTML`, HTML5 leaves `<script>` elements inert and does not parse
+//! `<template shadowrootmode>`, so the host must replace/re-insert the
+//! fragment's `<script>` child to execute it (which upgrades
+//! `<template shadowrootmode="open">` into an open Shadow Root and mounts the
+//! viewer).
+
+use maud::{DOCTYPE, Markup, PreEscaped, html};
+use sha2::{Digest, Sha256};
+
+/// Shared Shadow DOM chrome CSS embedded before each viewer's own stylesheet.
+pub const CHROME_CSS: &str = include_str!("chrome.css");
+
+/// Alpine's self-contained build for a standalone page (`ledare/view/alpine`).
+pub const ALPINE: &str = alpine_js::ALPINE;
+
+/// Derives a deterministic root id `<prefix>-<sanitized-stem>-<digest[..8]>`.
+#[must_use]
+pub fn default_id(prefix: &str, stem: &str, digest: &str) -> String {
+    let clean: String = stem
+        .chars()
+        .map(|character| {
+            if character.is_ascii_alphanumeric() || character == '-' || character == '_' {
+                character
+            } else {
+                '-'
+            }
+        })
+        .collect();
+    format!("{prefix}-{clean}-{}", &digest[..8.min(digest.len())])
+}
+
+/// Computes a length-framed SHA-256 hex digest over `parts`.
+#[must_use]
+pub fn digest(parts: &[&[u8]]) -> String {
+    let mut hasher = Sha256::new();
+    for part in parts {
+        hasher.update(u64::try_from(part.len()).unwrap_or(u64::MAX).to_le_bytes());
+        hasher.update(part);
+    }
+    hasher
+        .finalize()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
+/// Returns whether `id` is a valid HTML/CSS identifier: an ASCII letter
+/// followed by ASCII letters, digits, `-`, or `_`.
+#[must_use]
+pub fn valid_id(id: &str) -> bool {
+    let mut characters = id.chars();
+    characters
+        .next()
+        .is_some_and(|first| first.is_ascii_alphabetic())
+        && characters.all(|character| {
+            character.is_ascii_alphanumeric() || character == '-' || character == '_'
+        })
+}
+
+/// Renders the shared `− / Fit / +` segmented zoom control.
+#[must_use]
+pub fn zoom_controls() -> Markup {
+    html! {
+        div.seg.zoom {
+            button.zoom-out type="button" title="Zoom out" aria-label="Zoom out" {
+                "\u{2212}"
+            }
+            button.fit type="button" title="Fit to view" { "Fit" }
+            button.zoom-in type="button" title="Zoom in" aria-label="Zoom in" {
+                "+"
+            }
+        }
+    }
+}
+
+/// Wraps a viewer's shadow markup, extra CSS, inline JSON payload, and inline
+/// script into a self-contained Declarative Shadow DOM fragment.
+///
+/// The host `<div id="..." class="ledare-view <view_class>" tabindex="-1"
+/// style="display:block;height:<height>px">` carries the inline box height so
+/// stylesheets stay static, while `.shell` inside the Shadow Root owns the
+/// flex column layout shielded from light-DOM host resets.
+#[must_use]
+pub fn shadow_fragment(
+    id: &str,
+    view_class: &str,
+    height: u32,
+    extra_css: &str,
+    shadow_body: Markup,
+    json: &str,
+    script: &str,
+) -> String {
+    debug_assert!(!json.contains("</script"), "JSON would end its script");
+    debug_assert!(!script.contains("</script"), "script would end itself");
+    let classes = format!("ledare-view {view_class}");
+    let host_style = format!("display:block;height:{height}px");
+    html! {
+        div id=(id) class=(classes) tabindex="-1" style=(host_style) {
+            template shadowrootmode="open" {
+                style {
+                    (PreEscaped(CHROME_CSS))
+                    @if !extra_css.is_empty() {
+                        "\n"
+                        (PreEscaped(extra_css))
+                    }
+                }
+                div.shell {
+                    (shadow_body)
+                }
+            }
+            script type="application/json" { (PreEscaped(json)) }
+            script { (PreEscaped(script)) }
+        }
+    }
+    .into_string()
+}
+
+/// Wraps `fragment` in a standalone HTML5 page that respects `light dark`
+/// system themes when opened outside a host theme.
+#[must_use]
+pub fn page(title: &str, fragment: &str) -> String {
+    page_inner(title, fragment, false)
+}
+
+/// Wraps `fragment` in a standalone HTML5 page and appends Alpine once after
+/// the fragment.
+#[must_use]
+pub fn page_with_alpine(title: &str, fragment: &str) -> String {
+    page_inner(title, fragment, true)
+}
+
+fn page_inner(title: &str, fragment: &str, include_alpine: bool) -> String {
+    debug_assert!(
+        !include_alpine || !ALPINE.contains("</script"),
+        "Alpine would end its script"
+    );
+    html! {
+        (DOCTYPE)
+        html lang="en" {
+            head {
+                meta charset="utf-8";
+                meta name="viewport" content="width=device-width, initial-scale=1";
+                meta name="color-scheme" content="light dark";
+                title { (title) }
+                style { (PreEscaped(
+                    ":root{color-scheme:light dark}\
+                     body{margin:8px;background:var(--background,Canvas);\
+                     color:var(--foreground,CanvasText);\
+                     font-family:var(--font-sans,system-ui,sans-serif)}"
+                )) }
+            }
+            body {
+                (PreEscaped(fragment))
+                @if include_alpine {
+                    script { (PreEscaped(ALPINE)) }
+                }
+            }
+        }
+    }
+    .into_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn valid_id_checks_identifier_syntax() {
+        assert!(valid_id("a"));
+        assert!(valid_id("layout-view_1"));
+        assert!(!valid_id(""));
+        assert!(!valid_id("1abc"));
+        assert!(!valid_id("-abc"));
+        assert!(!valid_id("a b"));
+    }
+
+    #[test]
+    fn default_id_sanitizes_stem_and_truncates_digest() {
+        assert_eq!(
+            default_id("schematic-view", "latch bare", "0123456789abcdef"),
+            "schematic-view-latch-bare-01234567"
+        );
+        assert_eq!(
+            default_id("layout-view", "a/b.gds", "abcdef"),
+            "layout-view-a-b-gds-abcdef"
+        );
+    }
+
+    #[test]
+    fn digest_is_length_framed() {
+        assert_ne!(digest(&[b"ab", b"c"]), digest(&[b"a", b"bc"]));
+        assert_eq!(digest(&[b"hello"]).len(), 64);
+    }
+
+    #[test]
+    fn shadow_fragment_encapsulates_styles_and_scripts() {
+        let frag = shadow_fragment(
+            "demo-1",
+            "layout-view",
+            640,
+            ".extra{color:red}",
+            html! { div.bar { (zoom_controls()) } },
+            r#"{"ok":true}"#,
+            "(()=>{})();",
+        );
+        assert!(frag.starts_with(
+            r#"<div id="demo-1" class="ledare-view layout-view" tabindex="-1" style="display:block;height:640px">"#
+        ));
+        assert!(frag.contains(r#"<template shadowrootmode="open"><style>"#));
+        assert!(frag.contains(r#"</style><div class="shell"><div class="bar">"#));
+        assert!(frag.contains(".extra{color:red}"));
+        assert!(frag.contains(r#"<script type="application/json">{"ok":true}</script>"#));
+        assert!(frag.ends_with(r#"<script>(()=>{})();</script></div>"#));
+    }
+
+    #[test]
+    fn page_with_alpine_places_alpine_once_after_fragment() {
+        let frag = shadow_fragment(
+            "v1",
+            "schematic-view",
+            480,
+            "",
+            html! {},
+            "{}",
+            "(()=>{})();",
+        );
+        let plain = page("Demo", &frag);
+        assert!(plain.starts_with("<!DOCTYPE html>"));
+        assert!(!plain.contains("Alpine has already been initialized"));
+
+        let with_alpine = page_with_alpine("Demo", &frag);
+        assert_eq!(
+            with_alpine
+                .matches("Alpine has already been initialized")
+                .count(),
+            1
+        );
+        let at_frag = with_alpine.find("id=\"v1\"").unwrap();
+        let at_alpine = with_alpine
+            .find("Alpine has already been initialized")
+            .unwrap();
+        assert!(at_frag < at_alpine);
+    }
+}

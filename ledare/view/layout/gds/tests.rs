@@ -1024,3 +1024,19 @@ fn an_override_reaches_an_entry_that_names_a_layer_through_its_group() {
     crate::data::show(&mut data, &[(2, 0)].into(), &BTreeSet::new());
     assert!(data.layers[0].visible);
 }
+
+#[test]
+fn non_finite_gds_geometry_serializes_as_zero_never_null() {
+    let mut data = data(&gds::read(SQUARE).unwrap(), None).unwrap();
+    data.extent = Some(Bounds {
+        x0: f64::NEG_INFINITY,
+        y0: f64::NAN,
+        x1: f64::INFINITY,
+        y1: 10.0,
+    });
+    let out = json::json(&data, "klayout");
+    assert!(
+        out.contains(r#""extent":[0,0,0,10]"#),
+        "non-finite extent must serialize as 0, got: {out}"
+    );
+}

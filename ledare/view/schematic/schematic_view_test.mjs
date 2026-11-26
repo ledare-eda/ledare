@@ -73,22 +73,26 @@ function rootOf(window) {
   return window.document.querySelector(".schematic-view");
 }
 
+function sr(root) {
+  return root.shadowRoot || root;
+}
+
 function shown(root) {
-  return [...root.querySelectorAll(".inspector .entry")]
+  return [...sr(root).querySelectorAll(".inspector .entry")]
     .filter((entry) => entry.style.display !== "none")
     .map((entry) => `${entry.dataset.kind}:${entry.dataset.name ?? ""}`);
 }
 
 function panes(root) {
-  return root.querySelectorAll(".body > div.panes");
+  return sr(root).querySelectorAll(".body > div.panes");
 }
 
 function wire(root, net) {
-  return root.querySelector(`svg.schematic .wire[data-net="${net}"]`);
+  return sr(root).querySelector(`svg.schematic .wire[data-net="${net}"]`);
 }
 
 function part(root, name) {
-  return root.querySelector(`svg.schematic .part[data-part="${name}"]`);
+  return sr(root).querySelector(`svg.schematic .part[data-part="${name}"]`);
 }
 
 // Whether every element of the drawing is drawn at full opacity, as the
@@ -118,12 +122,13 @@ test("a page's Alpine, after the fragment, mounts the panel once", async () => {
   const { window } = dom;
   await tick(window);
   const root = rootOf(window);
+  assert.ok(root.shadowRoot, "fragment attaches open Shadow Root");
   assert.equal(panes(root).length, 1);
-  assert.equal(root.querySelector("template.panes"), null);
+  assert.equal(sr(root).querySelector("template.panes"), null);
   assert.ok(panes(root)[0]._x_dataStack, "Alpine initialized the panel");
   assert.deepEqual(shown(root), ["idle:"]);
   // Eight intents, in their groups.
-  assert.equal(root.querySelectorAll(".sidebar .row-btn").length, 8);
+  assert.equal(sr(root).querySelectorAll(".sidebar .row-btn").length, 8);
   dom.window.close();
 });
 
@@ -147,7 +152,7 @@ test("a fragment mounts once whether Alpine starts before or after its script", 
     const dom = page(FRAGMENT);
     const { window } = dom;
     const root = rootOf(window);
-    assert.ok(root.querySelector("template.panes"), "it waits for Alpine");
+    assert.ok(sr(root).querySelector("template.panes"), "it waits for Alpine");
     assert.equal(panes(root).length, 0);
     run(window, ALPINE);
     await tick(window);
@@ -180,13 +185,31 @@ test("a fragment mounts once whether Alpine starts before or after its script", 
   }
 });
 
+test("a host div display reset cannot collapse the shadow flex shell", async () => {
+  const dom = new JSDOM(
+    `<!DOCTYPE html><html><head><style>div { display: block !important; }</style></head><body>${FRAGMENT}</body></html>`,
+    { runScripts: "dangerously", pretendToBeVisual: true },
+  );
+  const { window } = dom;
+  run(window, ALPINE);
+  await tick(window);
+  const root = rootOf(window);
+  const shell = sr(root).querySelector(".shell");
+  assert.ok(shell, "shadow root wraps viewer markup in .shell");
+  const shellStyle = window.getComputedStyle(shell);
+  assert.equal(shellStyle.display, "flex");
+  assert.equal(shellStyle.flexDirection, "column");
+  assert.equal(shellStyle.height, "100%");
+  window.close();
+});
+
 test("without Alpine the drawing stays and its zoom works", async () => {
   const dom = page(FRAGMENT);
   const { window } = dom;
   await tick(window);
   const root = rootOf(window);
-  assert.ok(root.querySelector("svg.schematic"));
-  assert.ok(root.querySelector("template.panes"));
+  assert.ok(sr(root).querySelector("svg.schematic"));
+  assert.ok(sr(root).querySelector("template.panes"));
   assert.ok(root._schematicView.zoom, "the zoom is plain script");
   window.close();
 });
@@ -203,7 +226,7 @@ test("a fragment in a host's own Alpine component keeps its state its own", asyn
   await tick(window);
   click(
     window,
-    root.querySelector('svg.schematic .part[data-part="M1"] .part-hit'),
+    sr(root).querySelector('svg.schematic .part[data-part="M1"] .part-hit'),
   );
   await tick(window);
   assert.deepEqual(shown(root), ["part:M1"]);
@@ -220,7 +243,7 @@ async function mounted(fragment = FRAGMENT) {
   await tick(window);
   const root = insert(window, fragment);
   await tick(window);
-  return { window, root, svg: root.querySelector("svg.schematic") };
+  return { window, root, svg: sr(root).querySelector("svg.schematic") };
 }
 
 test("pointing at a net marks it and shows it; pointing away shows the block", async () => {
@@ -230,14 +253,14 @@ test("pointing at a net marks it and shows it; pointing away shows the block", a
   assert.deepEqual(shown(root), ["net:outp"]);
   assert.ok(wire(root, "outp").classList.contains("is-hover"));
   assert.ok(
-    root
+    sr(root)
       .querySelector('.pin-target[data-net="outp"]')
       .classList.contains("is-hover"),
     "its pins too",
   );
   assert.equal(opaque(window, svg), true, "pointing dims nothing");
   // A pin's target names its net.
-  over(window, root.querySelector('.pin-target[data-pin="M1.g"] .pin-hit'));
+  over(window, sr(root).querySelector('.pin-target[data-pin="M1.g"] .pin-hit'));
   await tick(window);
   assert.deepEqual(shown(root), ["net:inp"]);
   svg.dispatchEvent(new window.PointerEvent("pointerleave"));
@@ -268,7 +291,10 @@ test("clicking a part selects it, tells the page, and Escape lets it go", async 
   assert.deepEqual(shown(root), ["idle:"]);
   assert.deepEqual(told.at(-1), { kind: null, name: null, source: root.id });
   // A net, then Escape.
-  click(window, root.querySelector('svg.schematic .wire-hit[data-net="outn"]'));
+  click(
+    window,
+    sr(root).querySelector('svg.schematic .wire-hit[data-net="outn"]'),
+  );
   await tick(window);
   assert.deepEqual(shown(root), ["net:outn"]);
   root.focus();
@@ -282,7 +308,7 @@ test("clicking a part selects it, tells the page, and Escape lets it go", async 
 test("a drag pans and selects nothing", async () => {
   const { window, root } = await mounted();
   const target = part(root, "M1").querySelector(".part-hit");
-  const scroller = root.querySelector(".scroller");
+  const scroller = sr(root).querySelector(".scroller");
   scroller.dispatchEvent(
     new window.PointerEvent("pointerdown", {
       bubbles: true,
@@ -314,9 +340,9 @@ test("a drag pans and selects nothing", async () => {
 test("pointing at or pinning an intent marks its parts and nets and shows why", async () => {
   const { window, root, svg } = await mounted();
   const row = (index) =>
-    root.querySelector(`.sidebar .row-btn[data-intent="${index}"]`);
+    sr(root).querySelector(`.sidebar .row-btn[data-intent="${index}"]`);
   const mark = (index) =>
-    root.querySelector(`svg.marks > g[data-intent="${index}"]`);
+    sr(root).querySelector(`svg.marks > g[data-intent="${index}"]`);
   row(0).dispatchEvent(new window.MouseEvent("mouseenter"));
   await tick(window);
   assert.deepEqual(shown(root), ["intent:0"]);
@@ -342,7 +368,7 @@ test("pointing at or pinning an intent marks its parts and nets and shows why", 
   assert.ok(row(6).classList.contains("pinned"));
   assert.ok(wire(root, "outn").classList.contains("is-intent"));
   assert.deepEqual(shown(root), ["intent:6"]);
-  const why = root.querySelector(
+  const why = sr(root).querySelector(
     '.entry[data-kind="intent"][data-name="6"] .why',
   );
   assert.equal(why.textContent, "An output, which the next stage reads.");
@@ -354,13 +380,13 @@ test("pointing at or pinning an intent marks its parts and nets and shows why", 
 
 test("an intent that the variant lacks marks nothing", async () => {
   const { window, root, svg } = await mounted(SHORT);
-  const row = root.querySelector('.sidebar .row-btn[data-intent="7"]');
+  const row = sr(root).querySelector('.sidebar .row-btn[data-intent="7"]');
   assert.ok(row.classList.contains("absent"));
   row.dispatchEvent(new window.MouseEvent("mouseenter"));
   await tick(window);
   assert.deepEqual(shown(root), ["intent:7"]);
   assert.equal(svg.querySelectorAll(".is-intent").length, 0);
-  assert.equal(root.querySelectorAll("svg.marks > g.on").length, 0);
+  assert.equal(sr(root).querySelectorAll("svg.marks > g.on").length, 0);
   window.close();
 });
 
@@ -368,7 +394,7 @@ test("the inspector's links mark the drawing and select, and the inspector stays
   const { window, root } = await mounted();
   click(window, part(root, "M1").querySelector(".part-hit"));
   await tick(window);
-  const link = root.querySelector(
+  const link = sr(root).querySelector(
     '.entry[data-kind="part"][data-name="M1"] .jump[data-net="inp"]',
   );
   link.dispatchEvent(new window.PointerEvent("pointerover", { bubbles: true }));
@@ -383,20 +409,20 @@ test("the inspector's links mark the drawing and select, and the inspector stays
   click(window, link);
   await tick(window);
   assert.deepEqual(shown(root), ["net:inp"]);
-  const intentLink = root.querySelector(
+  const intentLink = sr(root).querySelector(
     '.entry[data-kind="net"][data-name="inp"] .jump[data-intent]',
   );
   assert.equal(intentLink, null, "inp is named by no intent");
   click(
     window,
-    root.querySelector(
+    sr(root).querySelector(
       '.entry[data-kind="net"][data-name="inp"] .jump[data-part="M1"]',
     ),
   );
   await tick(window);
   click(
     window,
-    root.querySelector(
+    sr(root).querySelector(
       '.entry[data-kind="part"][data-name="M1"] .jump[data-intent="0"]',
     ),
   );
@@ -429,7 +455,7 @@ test("another view's selection is followed where the drawing has it", async () =
 // which jsdom doesn't: `width` × `height` of frame, the scroll held within
 // the content's size.
 function layOut(window, root, width, height) {
-  const scroller = root.querySelector(".scroller");
+  const scroller = sr(root).querySelector(".scroller");
   const content = scroller.querySelector(".content");
   if (!scroller._frame) {
     const frame = { width, height, left: 0, top: 0 };
@@ -481,7 +507,7 @@ test("a Ctrl or ⌘ wheel zooms as the layout view's does, about the pointer", a
   const { window, root } = await mounted();
   const zoom = layOut(window, root, 600, 300);
   const { state } = zoom;
-  const scroller = root.querySelector(".scroller");
+  const scroller = sr(root).querySelector(".scroller");
   assert.ok(state.fitted && state.fitScale > 0);
   const fit = state.fitScale;
   const before = zoom.worldAt(200, 120);
@@ -517,8 +543,8 @@ test("a Ctrl or ⌘ wheel zooms as the layout view's does, about the pointer", a
   assert.equal(scroller.scrollLeft, 0);
   wheel({ ctrlKey: true, deltaY: -50000, clientX: 10, clientY: 10 });
   close(state.scale, zoom.maxScale(), "the most");
-  assert.ok(root.querySelector(".zoom-in").disabled);
-  assert.ok(!root.querySelector(".zoom-out").disabled);
+  assert.ok(sr(root).querySelector(".zoom-in").disabled);
+  assert.ok(!sr(root).querySelector(".zoom-out").disabled);
   window.close();
 });
 
@@ -527,8 +553,8 @@ test("the buttons, the keys and a pinch zoom; a resize keeps the zoom and its ce
   const zoom = layOut(window, root, 600, 300);
   const { state } = zoom;
   const fit = state.fitScale;
-  assert.ok(root.querySelector(".fit").disabled);
-  click(window, root.querySelector(".zoom-in"));
+  assert.ok(sr(root).querySelector(".fit").disabled);
+  click(window, sr(root).querySelector(".zoom-in"));
   close(state.scale, fit * 1.35, "the + button");
   root.focus();
   window.dispatchEvent(new window.KeyboardEvent("keydown", { key: "+" }));

@@ -45,10 +45,10 @@ rust_library(
     deps = [
         "//ledare/layout/gds",
         "//ledare/pdk:pdk_rust_proto",
+        "//ledare/view/common:view_common",
         "@crates//:buffa",
         "@crates//:roxmltree",
-        "@crates//:sha2",
-        "@maud_crates//:maud",
+        "@view_crates//:serde",
     ],
 )
 

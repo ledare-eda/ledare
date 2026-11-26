@@ -159,7 +159,7 @@ with `why` prose, solver choices, and unpaired diagnostics).
   headless PNG binary (`layout_view_png`), and the viewer/KLayout comparison
   tests (`layout_view_test`, `gds_view_test`, `gds_view_klayout_test`),
   depending strictly one-way on `//ledare/view/layout/gds:gds_view_library`,
-  `//ledare/layout/gds`, `@maud_crates//:maud`, and the existing `buffa` Rust
+  `//ledare/layout/gds`, `@view_crates//:maud`, and the existing `buffa` Rust
   proto targets.
 - **`ledare/layout/layout.bzl` & `ledare/ledare.bzl`** expose the lowering
   snapshot (`Drawn` + lowered `Rows`) from both stick diagrams (`.stk`) and

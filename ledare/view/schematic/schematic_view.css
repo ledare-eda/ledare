@@ -1,0 +1,411 @@
+/* Schematic-view-specific Shadow DOM styles layered on top of
+ * `ledare/view/common/chrome.css`.
+ */
+
+:host {
+  --sv-select: var(--primary, #2563eb);
+  --sv-intent: var(--warning, #d97706);
+}
+
+/* Body grid: wide (stage + inspector left, intents right),
+ * compact (stage top, intents + inspector bottom),
+ * narrow (stage, intent strip, inspector stacked).
+ */
+
+.body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  gap: 8px;
+  grid-template-columns: minmax(0, 1fr) 268px;
+  grid-template-rows: minmax(0, 1fr) 116px;
+  grid-template-areas:
+    "stage side"
+    "inspector side";
+}
+
+:host(.compact) .body {
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  grid-template-rows: minmax(0, 1fr) 128px;
+  grid-template-areas:
+    "stage stage"
+    "side inspector";
+}
+
+:host(.narrow) .body {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  grid-template-rows: minmax(0, 1fr) 32px 120px;
+  grid-template-areas:
+    "stage"
+    "side"
+    "inspector";
+}
+
+.body > .panes {
+  display: contents;
+}
+
+/* Stage & embedded schematic SVG */
+
+.body > .frame {
+  grid-area: stage;
+}
+
+.body > .frame > .scroller.pannable {
+  cursor: grab;
+}
+
+.body > .frame > .scroller.dragging {
+  cursor: grabbing;
+}
+
+.body > .frame > .scroller > .content {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.body > .frame > .scroller > .content > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+svg.marks {
+  pointer-events: none;
+  overflow: visible;
+}
+
+svg.marks > g {
+  display: none;
+}
+
+svg.marks > g.on {
+  display: inline;
+}
+
+svg.marks rect {
+  fill: none;
+  stroke: var(--sv-intent);
+  stroke-width: 1.5;
+  stroke-dasharray: 5 3;
+  vector-effect: non-scaling-stroke;
+}
+
+svg.marks line {
+  stroke: var(--sv-intent);
+  stroke-width: 1.3;
+  stroke-dasharray: 9 4 2 4;
+  vector-effect: non-scaling-stroke;
+}
+
+/* Interactive highlighting on the schematic drawing: colour only, no opacity
+ * dimming so overlapping lines never show through each other.
+ */
+
+svg.schematic [data-net],
+svg.schematic [data-part] {
+  cursor: pointer;
+}
+
+svg.schematic .wire:is(.is-hover, .is-sel) {
+  stroke: var(--sv-select);
+  stroke-width: 2.6;
+}
+
+svg.schematic .wire.is-intent {
+  stroke: var(--sv-intent);
+  stroke-width: 2.6;
+}
+
+svg.schematic .junction:is(.is-hover, .is-sel) {
+  fill: var(--sv-select);
+}
+
+svg.schematic .junction.is-intent {
+  fill: var(--sv-intent);
+}
+
+svg.schematic .pin-target:is(.is-hover, .is-sel) .pin-hit {
+  fill: var(--sv-select);
+}
+
+svg.schematic .pin-target.is-intent .pin-hit {
+  fill: var(--sv-intent);
+}
+
+svg.schematic
+  :is(.label, .flag):is(.is-hover, .is-sel)
+  :is(line, polyline, .flag-body) {
+  stroke: var(--sv-select);
+}
+
+svg.schematic :is(.label, .flag):is(.is-hover, .is-sel) text {
+  fill: var(--sv-select);
+}
+
+svg.schematic :is(.label, .flag).is-intent :is(line, polyline, .flag-body) {
+  stroke: var(--sv-intent);
+}
+
+svg.schematic :is(.label, .flag).is-intent text {
+  fill: var(--sv-intent);
+}
+
+svg.schematic
+  .part:is(.is-hover, .is-sel)
+  :is(.outline, .inst-body, .pin, .thin, .mark, .mark-bubble) {
+  stroke: var(--sv-select);
+}
+
+svg.schematic .part:is(.is-hover, .is-sel) .fill {
+  fill: var(--sv-select);
+  stroke: var(--sv-select);
+}
+
+svg.schematic .part:is(.is-hover, .is-sel) .part-name {
+  fill: var(--sv-select);
+}
+
+svg.schematic .part.is-sel :is(.outline, .inst-body) {
+  stroke-width: 2.6;
+}
+
+svg.schematic
+  .part.is-intent
+  :is(.outline, .inst-body, .pin, .thin, .mark, .mark-bubble) {
+  stroke: var(--sv-intent);
+}
+
+svg.schematic .part.is-intent .fill {
+  fill: var(--sv-intent);
+  stroke: var(--sv-intent);
+}
+
+svg.schematic .part.is-intent .part-name {
+  fill: var(--sv-intent);
+}
+
+/* Schematic inspector extras */
+
+.inspector {
+  grid-area: inspector;
+}
+
+.inspector .head > .size {
+  font-family: var(--lv-mono);
+  font-size: 10.5px;
+}
+
+.inspector .hint {
+  margin-top: 4px;
+  opacity: 0.65;
+}
+
+.inspector kbd {
+  font: 10px var(--lv-mono);
+  padding: 0 3px;
+  border-radius: 3px;
+  border: 1px solid var(--lv-border);
+}
+
+.inspector .why.none {
+  opacity: 0.6;
+}
+
+.inspector .note {
+  margin-top: 4px;
+  opacity: 0.75;
+}
+
+.inspector pre.decl {
+  margin: 2px 0 0;
+  padding: 4px 7px;
+  border-radius: 4px;
+  background: var(--code-background, rgba(128, 128, 128, 0.16));
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: 10.5px/1.4 var(--lv-mono);
+}
+
+.inspector pre.decl > code {
+  background: none;
+  padding: 0;
+  font: inherit;
+}
+
+.inspector .row {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  margin-top: 3px;
+}
+
+.inspector .k {
+  flex: none;
+  width: 54px;
+  font-size: 9.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  opacity: 0.65;
+}
+
+.inspector .chips {
+  display: inline-flex;
+  gap: 4px 8px;
+  flex-wrap: wrap;
+  align-items: center;
+  min-width: 0;
+}
+
+.inspector .pin-chip {
+  display: inline-flex;
+  gap: 3px;
+  align-items: center;
+}
+
+.inspector .pin-name {
+  font: 10px var(--lv-mono);
+  opacity: 0.7;
+}
+
+/* Intents sidebar */
+
+.sidebar {
+  grid-area: side;
+}
+
+.sidebar > .head {
+  flex: none;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding: 6px 9px 5px;
+  font-size: 11px;
+  font-weight: 600;
+  border-bottom: 1px solid var(--lv-border);
+}
+
+.sidebar > .head > .count {
+  font-weight: 400;
+  opacity: 0.6;
+}
+
+.sidebar > .none {
+  margin: 0;
+  padding: 8px 9px;
+  opacity: 0.65;
+}
+
+.sidebar > .panel > li.group {
+  margin: 0 0 4px;
+  flex: none;
+  min-width: 0;
+}
+
+.sidebar > .panel > li.group > .label {
+  font-size: 10px;
+  font-weight: 600;
+  opacity: 0.68;
+  padding: 4px 4px 2px;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sidebar > .panel > li.group > .items {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  min-width: 0;
+}
+
+.sidebar .row-btn {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  height: 22px;
+  padding: 0 6px;
+  border: 1px solid var(--border, rgba(128, 128, 128, 0.25));
+  border-left: 2.5px solid transparent;
+  font: 11px/1 var(--lv-mono);
+}
+
+.sidebar .row-btn.acc-pair {
+  border-left-color: #93c5fd;
+}
+.sidebar .row-btn.acc-match {
+  border-left-color: #c4b5fd;
+}
+.sidebar .row-btn.acc-wires {
+  border-left-color: #6ee7b7;
+}
+.sidebar .row-btn.acc-net {
+  border-left-color: #fbbf24;
+}
+.sidebar .row-btn.acc-device {
+  border-left-color: #fb923c;
+}
+.sidebar .row-btn.acc-group {
+  border-left-color: #818cf8;
+}
+
+.sidebar .row-btn.absent {
+  border-left-color: transparent;
+  opacity: 0.55;
+}
+
+.sidebar .row-btn.absent .main-lbl {
+  text-decoration: line-through;
+}
+
+:host(.narrow) .sidebar {
+  flex-direction: row;
+  align-items: center;
+  padding: 0 4px;
+  gap: 6px;
+}
+
+:host(.narrow) .sidebar > .head {
+  border-bottom: 0;
+  border-right: 1px solid var(--lv-border);
+  padding: 0 8px 0 4px;
+  align-self: stretch;
+}
+
+:host(.narrow) .sidebar > .panel {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 4px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 0 2px;
+  scrollbar-width: none;
+  touch-action: pan-x;
+}
+
+:host(.narrow) .sidebar > .panel::-webkit-scrollbar {
+  display: none;
+}
+
+:host(.narrow) .sidebar > .panel > li.group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+}
+
+:host(.narrow) .sidebar > .panel > li.group > .label {
+  padding: 0 0 0 6px;
+}
+
+:host(.narrow) .sidebar > .panel > li.group > .items {
+  flex-wrap: nowrap;
+}

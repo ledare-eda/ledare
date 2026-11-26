@@ -372,44 +372,21 @@ fn fragment(id: &str) -> String {
     )
 }
 
-/// Each rule of the `<style>` elements of `html`, its selectors.
-fn selectors(html: &str) -> Vec<String> {
-    let mut found = Vec::new();
-    for style in html.split("<style>").skip(1) {
-        let css = style.split("</style>").next().unwrap();
-        for rule in css.split('}') {
-            let Some((selectors, _)) = rule.split_once('{') else {
-                continue;
-            };
-            // The selectors of a list, split at its commas outside
-            // brackets, as `:is(.a,.b)` holds some.
-            let mut depth = 0;
-            let mut start = 0;
-            for (at, character) in selectors.char_indices() {
-                match character {
-                    '(' => depth += 1,
-                    ')' => depth -= 1,
-                    ',' if depth == 0 => {
-                        found.push(selectors[start..at].trim().to_owned());
-                        start = at + 1;
-                    }
-                    _ => {}
-                }
-            }
-            found.push(selectors[start..].trim().to_owned());
-        }
-    }
-    found
-}
-
 #[test]
 fn the_fragment_is_scoped_to_its_root_and_holds_no_alpine() {
     let html = fragment("view-1");
-    assert!(html.starts_with(r#"<div id="view-1" class="schematic-view" tabindex="-1">"#));
-    for selector in selectors(&html) {
-        assert!(selector.starts_with("#view-1"), "unscoped `{selector}`");
-    }
-    assert!(html.contains("height:480px"));
+    assert!(html.starts_with(
+        r#"<div id="view-1" class="ledare-view schematic-view" tabindex="-1" style="display:block;height:480px"><template shadowrootmode="open"><style>"#
+    ));
+    assert!(html.contains(r#"</style><div class="shell">"#));
+    let tpl_end = html.find("</template>").expect("closing shadow template");
+    assert_eq!(html[..tpl_end].matches("<style>").count(), 1);
+    assert_eq!(
+        html[tpl_end..].matches("<style>").count(),
+        0,
+        "no light-DOM style outside the shadow root"
+    );
+    assert!(html.contains("style=\"display:block;height:480px\""));
     // What is marked on the drawing is coloured, and nothing of it is
     // dimmed: no rule of the drawing's sets an opacity.
     let style = html

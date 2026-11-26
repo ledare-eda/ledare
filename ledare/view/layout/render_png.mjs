@@ -102,7 +102,18 @@ function main() {
 
   const root = document.querySelector(".layout-view");
   if (!root) throw new Error("no .layout-view root found in HTML");
-  const canvas = root.querySelector("canvas");
+  let sr = root.shadowRoot;
+  if (!sr) {
+    const tpl = root.querySelector(":scope > template[shadowrootmode]");
+    if (tpl) {
+      sr = root.attachShadow({ mode: "open" });
+      sr.appendChild(tpl.content);
+      tpl.remove();
+    } else {
+      sr = root;
+    }
+  }
+  const canvas = sr.querySelector("canvas");
   if (!canvas) throw new Error("missing canvas in HTML");
   Object.defineProperty(root, "clientWidth", {
     value: opts.width + 280,
