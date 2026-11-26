@@ -1039,3 +1039,83 @@ fn cells_placed_twice_at_every_level_are_each_bounded_once() {
     assert_eq!(read.bounds(0), Ok(rect(0, 0, i64::from(depth) + 1, 1)));
     assert_eq!(BOUNDED.with(std::cell::Cell::get), depth as usize + 1);
 }
+
+/// A failure in the class and the words that Python raised, as the
+/// sign-off program reports it (python.rs), each as the build's Python 3.12
+/// words it: a KeyError's of a tuple and of a `Rect`, `int`'s refusals of a
+/// digit that isn't decimal and of digits past its limit, and a `Rect`'s
+/// edge past 64 bits.
+#[test]
+fn a_failure_is_python_s_class_and_words() {
+    use signoff_items::NotAnInt;
+    let words = |f: Failure| f.python();
+    assert_eq!(
+        words(Failure::Missing("X1".to_string(), "M1".to_string())),
+        ("KeyError", "('X1', 'M1')".to_string())
+    );
+    assert_eq!(
+        words(Failure::KeyRect(rect(1, 2, 3, 4))),
+        ("KeyError", "Rect(x0=1, y0=2, x1=3, y1=4)".to_string())
+    );
+    assert_eq!(
+        words(Failure::NoModule("M\u{b2}".to_string())),
+        ("KeyError", "'M\u{b2}'".to_string())
+    );
+    assert_eq!(
+        words(Failure::NotAnInt(NotAnInt("\u{b2}".to_string()))),
+        (
+            "ValueError",
+            "invalid literal for int() with base 10: '\u{b2}'".to_string()
+        )
+    );
+    // CPython's repr of the part at most 200 characters: whole at 198
+    // digits, its closing quote dropped at 199 (!1276's review).
+    let invalid = |count: usize| words(Failure::NotAnInt(NotAnInt("\u{b2}".repeat(count))));
+    let prefix = "invalid literal for int() with base 10: '";
+    assert_eq!(
+        invalid(198),
+        ("ValueError", format!("{prefix}{}'", "\u{b2}".repeat(198)))
+    );
+    assert_eq!(
+        invalid(199),
+        ("ValueError", format!("{prefix}{}", "\u{b2}".repeat(199)))
+    );
+    // A growth past the C long that the binding converts it to, apart from
+    // an edge grown past 64 bits.
+    assert_eq!(
+        words(Failure::Rings(guard_rings::Error::Grown(
+            rect(0, 0, 10, 10),
+            1 << 63
+        ))),
+        (
+            "OverflowError",
+            "Python int too large to convert to C long".to_string()
+        )
+    );
+    assert_eq!(
+        words(Failure::Rings(guard_rings::Error::Grown(
+            rect(0, 0, i64::MAX - 5, 10),
+            10
+        ))),
+        ("OverflowError", python::PAST_64_BITS.to_string())
+    );
+    let exceeds = "Exceeds the limit (4300 digits) for integer string conversion: value has \
+                   4301 digits; use sys.set_int_max_str_digits() to increase the limit";
+    for digit in ["1", "\u{661}"] {
+        assert_eq!(
+            words(Failure::NotAnInt(NotAnInt(digit.repeat(4301)))),
+            ("ValueError", exceeds.to_string())
+        );
+    }
+    assert_eq!(
+        words(Failure::Rings(guard_rings::Error::Made([1 << 63, 0, 1, 1]))),
+        (
+            "OverflowError",
+            "9223372036854775808: an edge past the 64 bits that a Rect holds".to_string()
+        )
+    );
+    assert_eq!(
+        words(Failure::Overflow),
+        ("OverflowError", python::PAST_64_BITS.to_string())
+    );
+}

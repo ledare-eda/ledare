@@ -62,6 +62,9 @@ mod rings;
 #[path = "sources.rs"]
 mod sources;
 
+#[path = "python.rs"]
+pub mod python;
+
 /// Why a check of the cells didn't measure them, as the Python raised it:
 /// a coordinate past 64 bits (OverflowError); a library, a circuit or a
 /// descriptor that doesn't decode, in its words (ValueError); one of the
@@ -371,6 +374,20 @@ impl Cells {
             matched: OnceLock::new(),
             rules_read: true,
         })
+    }
+
+    /// The cells of `tree`, read already, whose circuit's bytes are
+    /// `circuit`, on `tech`'s rules, those of `descriptor`, a `Pdk`'s bytes,
+    /// as `read` makes them of a library's bytes.
+    pub fn of_descriptor(
+        tree: Tree,
+        circuit: Vec<u8>,
+        descriptor: &[u8],
+        tech: Tech,
+    ) -> Result<Cells, Failure> {
+        let mut cells = Cells::of(tree, circuit, tech)?;
+        cells.rules_read = rules_read(descriptor);
+        Ok(cells)
     }
 
     /// The rules that the cells are read on.
