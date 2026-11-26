@@ -98,9 +98,13 @@ export function deviceHasMaskGeometry(view, devIndex) {
   return Boolean(dev && nonDegenerateBox(dev.pBox));
 }
 
-export function decodeMask(raw) {
+// The mask's data, with `labels` on it: whether its view draws the file's
+// text labels. A layer that holds labels alone is empty where they aren't
+// drawn, as it would show nothing.
+export function decodeMask(raw, labels = true) {
   const mask = G.decode(raw);
   if (!mask) return null;
+  mask.labels = labels;
   const usedMaskSources = new Set();
   for (const st of mask.structures) {
     for (const [src, sh] of st.byLayer.entries()) {
@@ -112,8 +116,10 @@ export function decodeMask(raw) {
         usedMaskSources.add(src);
       }
     }
-    for (const lbl of st.labels) {
-      usedMaskSources.add(lbl.layer);
+    if (labels) {
+      for (const lbl of st.labels) {
+        usedMaskSources.add(lbl.layer);
+      }
     }
   }
   for (const layer of mask.layers) {
@@ -245,7 +251,10 @@ export function decode(raw) {
   const hasProp = Boolean(raw.hasProp);
   const hasMaskGeometry =
     raw.hasMaskGeometry === undefined ? null : Boolean(raw.hasMaskGeometry);
-  const mask = decodeMask(raw.mask);
+  // The file's labels name its pins and nets, which a view that lists the
+  // nets shows in its Nets tab and by selecting; a bare GDS file's view has
+  // no other names for them, and draws them.
+  const mask = decodeMask(raw.mask, (raw.nets || []).length === 0);
   const initialMode =
     raw.initialMode ||
     (hasLogical ? "logical" : hasProp ? "prop" : mask ? "mask" : "logical");

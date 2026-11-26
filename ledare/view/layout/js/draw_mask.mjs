@@ -352,6 +352,7 @@ export function drawMask(view) {
     highlighted: hlLayer,
     patterns: view.maskPatterns,
     scratch: view.scratch,
+    labels: mask.labels,
   };
   G.draw(maskView);
   view.scratch = maskView.scratch;

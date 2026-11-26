@@ -551,6 +551,73 @@ test("screen-space label repulsion eliminates overlaps on clustered via badges",
   }
 });
 
+test("Mask draws no label of the file where the view lists its nets, and says nothing while idle", async () => {
+  // The file's pin label, PINLABEL, on a layer of its own that holds
+  // nothing else, beside the mask's layer of shapes.
+  const labelled = (nets) => {
+    const data = sampleSceneData();
+    const labels = [...data.mask.layers[0]];
+    labels[1] = 5;
+    labels[2] = "met1.label";
+    labels[12] = [1];
+    data.mask.layers.push(labels);
+    const structure = data.mask.structures[0];
+    structure[3] = 1;
+    structure[6] = [[1, 0, 900, "PINLABEL", 0, 0]];
+    if (!nets) data.nets = [];
+    return data;
+  };
+  const drawn = async (data) => {
+    const { window, root } = await mountFixture(1000, 600, data);
+    const api = root._layoutView;
+    const ctx = root.querySelector("canvas").getContext("2d");
+    const texts = [];
+    const fillText = ctx.fillText.bind(ctx);
+    ctx.fillText = (text, ...rest) => {
+      texts.push(String(text));
+      return fillText(text, ...rest);
+    };
+    api.setMode("mask", true);
+    await tick(window);
+    return { window, root, api, texts };
+  };
+
+  // A view that lists the nets: the label isn't drawn, as it would lie over
+  // the shapes and its neighbours, and the Nets tab names the pins.
+  const withNets = await drawn(labelled(true));
+  assert.ok(withNets.api.view.data.nets.length > 0);
+  assert.equal(withNets.texts.includes("PINLABEL"), false);
+  // Its layer, which holds the label alone, shows nothing there: empty, as
+  // the layers' list says of any layer that can't be shown.
+  const layerOf = (view) =>
+    view.data.mask.layers.find((layer) => layer.name === "met1.label");
+  assert.equal(layerOf(withNets.api.view).empty, true);
+  assert.equal(layerOf(withNets.api.view).visible, false);
+  // Idle, Mask says nothing below its title, and counts only what its tabs
+  // list: the hint and the counts of frames, columns and tracks are of what
+  // Logical and Proportional draw.
+  const inspector = (root) => root.querySelector(".inspector");
+  const desc = (root) => root.querySelector(".inspector .desc");
+  assert.equal(desc(withNets.root), null);
+  assert.match(inspector(withNets.root).textContent, /devices/);
+  assert.match(inspector(withNets.root).textContent, /nets/);
+  assert.doesNotMatch(
+    inspector(withNets.root).textContent,
+    /cols|tracks|frame/,
+  );
+  withNets.api.setMode("logical", true);
+  await tick(withNets.window);
+  assert.match(desc(withNets.root).textContent, /column header/);
+  assert.match(inspector(withNets.root).textContent, /cols/);
+
+  // A view with no nets has no other names for the file's pins: drawn, on a
+  // layer that isn't empty.
+  const bare = await drawn(labelled(false));
+  assert.equal(bare.api.view.data.nets.length, 0);
+  assert.equal(bare.texts.includes("PINLABEL"), true);
+  assert.equal(layerOf(bare.api.view).empty, false);
+});
+
 test("Mask mode renders GDS layers, preserves Proportional camera, and supports keyboard shortcuts", async () => {
   const { window, root } = await mountFixture(1000, 600);
   const api = root._layoutView;

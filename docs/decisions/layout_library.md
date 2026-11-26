@@ -2811,6 +2811,27 @@ have no font, and none is KLayout's); a comparison blind to stipples' phase (a
 stipple a pixel off is as wrong as a wrong colour, and the window makes the
 phases meet).
 
+**The layout view draws the GDS file's text labels only where it lists no nets,
+a bare GDS file's view, and in Mask it says nothing while nothing is pointed
+at.** The user's decisions of 2026-11-26, on the Miller OTA's Mask view. The
+labels are drawn at a fixed size on the screen, each at its place in the file,
+so neighbouring pins' lay over each other and the shapes ("vssoutvdd" at the
+cell's edges), and a view that lists the nets names them in its Nets tab and
+shows where each is by selecting it. Not every label is a pin's: Ledare writes
+its internal nets' names too, which the Nets tab also lists, and an imported
+cell may hold other text, which such a view then doesn't show. A bare GDS file's
+view has no other names and draws them all, so its comparison with KLayout
+stands (`gds_view_klayout_test`). A layer that holds labels alone is empty where
+they aren't drawn, struck out in the layers' list as any layer that shows
+nothing. While idle, the inspector in Mask holds the title and the counts of
+what Mask's tabs list, devices and nets, and no hint: the hint of column
+headers, tracks and row badges, and the counts of frames, columns and tracks,
+are of what Logical and Proportional draw. *Rejected:* the labels kept, smaller
+or spread apart (more to read over a drawing that the tabs already name); a
+switch for them in the layers' list (a choice more for what selecting shows
+better); Logical's hint in Mask, or one of its own (it only repeated what the
+tabs offer).
+
 **The layout view calls a free item's nearest limit on a side a hard limit only
 where the thing that it is ordered against can't move before the lowering places
 the item, and order only where the lowering still places both, by one meaning

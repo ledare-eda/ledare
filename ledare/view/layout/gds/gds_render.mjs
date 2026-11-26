@@ -880,7 +880,10 @@ function combine(view, layerContext, box) {
 // Draws the GDS view: its background, each shown layer's shapes in the
 // layers' order, filled and outlined, then each shown layer's labels. When
 // `view.highlighted` names a visible layer, the rest of the view is gently
-// dimmed and the highlighted layer and its labels are drawn on top.
+// dimmed and the highlighted layer and its labels are drawn on top. A view
+// whose `labels` is false draws no label: one that names the file's nets
+// beside the drawing, where the file's pin labels, a fixed size on the
+// screen, only lie over each other and the shapes.
 function draw(view) {
   const { context, canvas, data } = view;
   const style = data.style;
@@ -940,6 +943,7 @@ function draw(view) {
     if (box) combine(view, target, box);
   };
   const drawLabels = (keep) => {
+    if (view.labels === false) return;
     walk(
       view,
       (structure) => structure.labelled,
