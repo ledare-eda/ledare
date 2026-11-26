@@ -90,7 +90,7 @@ def judge(
     target sees it: unchecked for the opt-out's reason, and each listed
     resistor with its entry."""
     verdict, unchecked, marks = _resistor_currents_reading.judge(
-        report.SerializeToString(),
+        listing.known_fields(report),
         _code(target),
         _code(no_check),
         [
@@ -114,4 +114,6 @@ def summary(
     current per um at the DC states against its figure, a guideline's where
     the PDK states it so, every one over it, and its peak over the
     activities, unchecked."""
-    return _resistor_currents_reading.summary(report.SerializeToString(), _code(check))
+    return _resistor_currents_reading.summary(
+        listing.known_fields(report), _code(check)
+    )

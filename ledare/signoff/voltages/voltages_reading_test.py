@@ -1615,6 +1615,90 @@ class OwnFiguresTest(unittest.TestCase):
         self.assertIn("# 3 items", voltages_reading.to_list(report, {}, taken))
 
 
+class UnknownFieldsTest(unittest.TestCase):
+    """A field that Python's protobuf keeps as unknown, of the report or of
+    a finding, a varint at a string's number, is none to the binding, as it
+    was none to the Python's verdict; the held copy keeps it, as the
+    Python's copy did."""
+
+    def test_of_the_report_and_of_a_finding(self) -> None:
+        def unknown(report: voltages_report_pb2.VoltagesReport) -> None:
+            report.MergeFromString(b"\x10\x01")
+            report.transients[0].MergeFromString(b"\x08\x01")
+
+        report = _owned()
+        unknown(report)
+        held = voltages_reading.hold(report, _NOTHING_TAKEN, {"core": _figure()})
+        clean = voltages_reading.hold(_owned(), _NOTHING_TAKEN, {"core": _figure()})
+        expected = clean.report
+        unknown(expected)
+        self.assertEqual(
+            held.report.SerializeToString(deterministic=True),
+            expected.SerializeToString(deterministic=True),
+        )
+        self.assertEqual(held.issues, clean.issues)
+        self.assertEqual(held.figure_problems, clean.figure_problems)
+
+
+class CrossingTest(unittest.TestCase):
+    """A str crosses to the binding as its code points, a lone surrogate
+    among them, and the crate's marks of `hold`'s copy are made on it as
+    the Python made them: what the message refuses raises as the Python's
+    did, and a forward bias of another kind of device raises its KeyError;
+    the report given is left as it was."""
+
+    def _raises(
+        self,
+        error: type[Exception],
+        report: voltages_report_pb2.VoltagesReport,
+        taken: listing.Taken,
+        figures: dict[str, listing.TransientFigure],
+    ) -> BaseException:
+        given = report.SerializeToString(deterministic=True)
+        with self.assertRaises(error) as raised:
+            voltages_reading.hold(report, taken, figures)
+        self.assertEqual(report.SerializeToString(deterministic=True), given)
+        return raised.exception
+
+    def test_a_decline_s_why(self) -> None:
+        self._raises(
+            UnicodeEncodeError,
+            _estimated(),
+            listing.Taken({"estimated_gate_body_voltage": "\ud800"}, {}, {}),
+            {},
+        )
+
+    def test_a_figure_for_transients_why(self) -> None:
+        figure = listing.TransientFigure(1.1, 0.05, "\ud800")
+        self._raises(UnicodeEncodeError, _owned(), _NOTHING_TAKEN, {"core": figure})
+
+    def test_what_the_message_refuses_first_raises_first(self) -> None:
+        """A decline's why that the message refuses, which the Python marked
+        before it held a transient of a resistor's forward bias, raises
+        before that transient's KeyError, as the Python's did."""
+        report = _owned()
+        report.transients[3].kind = "res"
+        report.transients[0].estimate = "estimated_gate_body_voltage"
+        report.estimated.add(
+            estimate="estimated_gate_body_voltage",
+            figure="core: nmos",
+            held=1,
+            firmness="Ledare's rough estimate",
+        )
+        self._raises(
+            UnicodeEncodeError,
+            report,
+            listing.Taken({"estimated_gate_body_voltage": "\ud800"}, {}, {}),
+            {"core": _figure()},
+        )
+
+    def test_a_forward_bias_of_another_kind(self) -> None:
+        report = _owned()
+        report.transients[3].kind = "res"
+        error = self._raises(KeyError, report, _NOTHING_TAKEN, {"core": _figure()})
+        self.assertEqual(error.args, ("res",))
+
+
 class AgainTest(unittest.TestCase):
     """Judging a report twice gives the same answer: holding it leaves the
     report that the action wrote as it measured it, and judging it marks

@@ -75,7 +75,7 @@ def mark_known(
     after the marks of the groups before it, for a group's member's name
     that `int` refuses a number of."""
     marks, refused = _matching_reading.mark_known(
-        out.SerializeToString(),
+        listing.known_fields(out),
         [
             (_code(name), [(_code(rule), _code(why)) for rule, why in rules.items()])
             for name, rules in known.items()
@@ -104,7 +104,7 @@ def as_taken(
     override is refused where the check held no group to the estimate, or
     where it gives the estimate's own figure."""
     problems, groups = _matching_reading.as_taken(
-        report.SerializeToString(),
+        listing.known_fields(report),
         [_code(name) for name in taken.declined],
         [_code(name) for name in taken.overridden],
         [
@@ -135,7 +135,7 @@ def shortfalls(
     block's own test reports."""
     return [
         group.rules[at]
-        for at in _matching_reading.shortfalls(group.SerializeToString())
+        for at in _matching_reading.shortfalls(listing.known_fields(group))
     ]
 
 
@@ -143,7 +143,7 @@ def summary(report: verification_pb2.MatchingReport) -> str:
     """What `report` says, for people: each group's shortfalls, the
     groups that weren't checked, and the cells placed that no test of their
     own draws that another block's code made."""
-    return _matching_reading.summary(report.SerializeToString())
+    return _matching_reading.summary(listing.known_fields(report))
 
 
 def problems(report: verification_pb2.MatchingReport) -> list[str]:
@@ -153,4 +153,4 @@ def problems(report: verification_pb2.MatchingReport) -> list[str]:
     fall short, or that a placed block's cell falls short of as much by
     itself, an entry that names nothing measured, each by its item, "M1/M2:
     dummies"; none if it passes."""
-    return _matching_reading.problems(report.SerializeToString())
+    return _matching_reading.problems(listing.known_fields(report))

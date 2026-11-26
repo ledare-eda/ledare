@@ -66,6 +66,13 @@ mod _pool_reading {
         )
     }
 
+    /// The crate's `first_upper`, `text[:1].upper() + text[1:]`, for
+    /// pool_reading_test.py, which holds it to Python's.
+    #[pyfunction]
+    fn first_upper(text: &str) -> String {
+        pool_reading::first_upper(text)
+    }
+
     /// `pool_reading.unmeasured_problem`.
     #[pyfunction]
     fn unmeasured_problem<'py>(

@@ -30,9 +30,9 @@ from dataclasses import dataclass
 
 from ledare import listing
 from ledare.pdk import pdk_pb2
-from ledare.signoff import holding, pool_reading
+from ledare.signoff import pool_reading
 from ledare.signoff.holding import VOLTS, tolerance
-from ledare.signoff.voltages import voltages_report_pb2
+from ledare.signoff.voltages import _voltages_reading, voltages_report_pb2
 from ledare.sim.tolerances import STATIC_RELTOL, TRANSIENT_RELTOL, VNTOL
 
 # The key that names the check in `known_violations` and `unchecked`
@@ -189,7 +189,7 @@ def given_figure(
     finding: voltages_report_pb2.VoltageFinding, taken: listing.Taken
 ) -> float | None:
     """The block's own figure, in volts, that `taken` gives in place of the
-    estimate that holds `finding`, by which `_as_taken` holds it again; None
+    estimate that holds `finding`, by which `hold` holds it again; None
     where it gives none."""
     if not finding.estimate:
         return None
@@ -236,108 +236,106 @@ def hold(
     figures: Mapping[str, listing.TransientFigure],
 ) -> Held:
     """`report` as its target holds it before the test judges it, in a copy:
-    by what it takes of Ledare's estimates, `taken` (`_as_taken`), then by
-    its own figures for its devices' transients on the report's PDK,
-    `figures` (`_own_figures`), then by its statements of its
-    forward-biased junctions (`held_statements`). `report` keeps what the
+    by what it takes of Ledare's estimates, `taken`, then by its own figures
+    for its devices' transients on the report's PDK, `figures`, then by its
+    statements of its forward-biased junctions. `report` keeps what the
     action measured, each finding's figure, ratio and `over` among it, so
     that holding it again, by the same or by another listing, gives the
     same answer as the first time, and no reader copies it to compare two
-    listings."""
+    listings.
+
+    The crate `voltages_reading` holds it (voltages_reading.rs), through its
+    binding, which this module gives until the tests' program is Rust
+    (proposals/layout_in_rust.md, step 16i-15): what is wrong comes back,
+    and the copy's marks, which `_held` makes. An item whose estimate the
+    target declines is unchecked, with its reason; one whose estimate's
+    figure it gives its own figure for is held to that figure, as the action
+    held it to the estimate's, by its value beyond its tolerance
+    (`beyond_v`); and a decline or an override is refused where the check
+    held nothing to the estimate, where it gives the estimate's own figure,
+    or a figure that held no item. Each finding over its figure over a
+    period that the target's own figure for its class's transients may hold
+    (`holds_transients`), but one that the block's own figure in place of
+    Ledare's estimate holds (`given_figure`), is marked with it, and meets
+    it where its value beyond its tolerance is at most `peak` times its DC
+    figure and its time past that figure at most `duty` of a period, which
+    then no longer puts it over; a figure is refused where it holds nothing,
+    or where none that it holds meets it. Then each finding of a stated
+    junction over its figure is the block's, and each stated junction that
+    no finding puts over its figure is stale (`stale_forward_bias`)."""
     held = voltages_report_pb2.VoltagesReport()
     held.CopyFrom(report)
-    issues = _as_taken(held, taken)
-    figure_problems = _own_figures(held, figures, taken)
-    return Held(held, tuple(issues), tuple(figure_problems))
+    issues, figure_problems, events, refused = _voltages_reading.hold(
+        listing.known_fields(report),
+        (
+            [(_code(name), _code(why)) for name, why in taken.declined.items()],
+            [(_code(name), _code(why)) for name, why in taken.overridden.items()],
+            [
+                (_code(name), [(_code(f), value) for f, value in given.items()])
+                for name, given in taken.figures.items()
+            ],
+        ),
+        [
+            (_code(device_class), figure.peak, figure.duty, _code(figure.why))
+            for device_class, figure in figures.items()
+        ],
+    )
+    _held(held, events)
+    if refused is not None:
+        raise KeyError(refused)
+    return Held(
+        held,
+        tuple(EstimateIssue(*issue) for issue in issues),
+        tuple(figure_problems),
+    )
 
 
-def _as_taken(
-    report: voltages_report_pb2.VoltagesReport, taken: listing.Taken
-) -> list[EstimateIssue]:
-    """`report` as the target takes Ledare's estimates that held its devices
-    (`VoltagesReport.estimated`), `taken`, and what is wrong with what it
-    takes: an item whose estimate it declines is unchecked, with its
-    reason; one whose estimate's figure it gives its own figure for is held
-    to that figure, as the action held it to the estimate's, by its value
-    beyond its tolerance (`beyond_v`); and a decline or an override is
-    refused where the check held nothing to the estimate, where it gives
-    the estimate's own figure, or a figure that held no item. An item is a
-    MOSFET's or a diode's whose junction the figure holds
-    (`VoltagesReport.junction_diodes`), which the diode bias check holds to
-    the same figure, as its test takes it
-    (signoff/diode_bias/diode_bias_reading.py), so that a
-    block whose diodes alone rest on a figure may give its own. It writes
-    the findings that it holds again, and reads their figures, so it holds
-    only the copy that `hold` makes, once."""
-    held: dict[str, int] = {}
-    firmness: dict[str, str] = {}
-    for found in report.estimated:
-        held[found.estimate] = held.get(found.estimate, 0) + found.held
-        firmness[found.estimate] = found.firmness
-    for diodes in report.junction_diodes:
-        held[diodes.estimate] = held.get(diodes.estimate, 0) + diodes.diodes
-    problems = [
-        EstimateIssue(name, message)
-        for name in sorted({**taken.declined, **taken.overridden})
-        for message in listing.stale(taken.of((name,)), held, CHECK, report.pdk)
-    ]
-    figures = {(e.estimate, e.figure) for e in report.estimated if e.held}
-    figures |= {(d.estimate, d.figure) for d in report.junction_diodes if d.diodes}
-    for name, given in sorted(taken.figures.items()):
-        for figure in sorted(given):
-            if name in held and (name, figure) not in figures:
-                problems.append(
-                    EstimateIssue(
-                        name,
-                        f"the target gives its own figure of {name}'s {figure!r} on "
-                        f"{report.pdk}, which held no item: remove it",
-                        figure=figure,
-                    )
-                )
-    for finding in [*report.terminals, *report.transients]:
-        if not finding.estimate:
-            continue
-        if finding.estimate in taken.declined:
-            if report.latchup_marked and finding.quantity.startswith("forward "):
-                problems.append(
-                    EstimateIssue(
-                        finding.estimate,
-                        f"the target declines {finding.estimate} on {report.pdk}, "
-                        "whose figure tells which junctions are forward-biased, "
-                        "which GF180MCU's 14.3 asks a block to state: give the "
-                        "figure of the block's own, with why, in its place",
-                        figure=figure_of(finding),
-                        quantity=finding.quantity,
-                    )
-                )
-            finding.unchecked = declined(
-                firmness.get(finding.estimate, "Ledare's estimate"),
-                taken.declined[finding.estimate],
-            )
+def _code(text: str) -> bytes:
+    """`text`'s code points, as the binding takes a str."""
+    return text.encode("utf-8", "surrogatepass")
+
+
+def _held(report: voltages_report_pb2.VoltagesReport, events: Sequence[tuple]) -> None:
+    """Makes the crate's marks of `hold`'s copy on `report`, one at a time,
+    in the order that the Python made them, as it made them: by what the
+    target takes of Ledare's estimates, an item declined, unchecked with its
+    reason, or held again to the block's own figure; by its own figures for
+    its devices' transients, an item marked with its class's figure and no
+    longer over where it meets it; and by its statements of its
+    forward-biased junctions, an item that it states no longer over, and a
+    statement that no item puts over its figure stale."""
+    for event in events:
+        kind = event[0]
+        if kind == "declined":
+            _, field, at, why = event
+            finding = getattr(report, field)[at]
+            finding.unchecked = why
             finding.limit_v = finding.ratio = 0.0
             finding.over = False
-            continue
-        figure = given_figure(finding, taken)
-        if figure is None:
-            continue
-        if math.isclose(figure, finding.limit_v, rel_tol=1e-9):
-            problems.append(
-                EstimateIssue(
-                    finding.estimate,
-                    f"the target gives {finding.estimate}'s own figure of "
-                    f"{figure_of(finding)!r}, {_volts(figure)}, on {report.pdk}: a "
-                    "block overrides an estimate with a figure of its own, or takes it",
-                    figure=figure_of(finding),
-                    quantity=finding.quantity,
+        elif kind == "held":
+            _, field, at, limit, ratio, over = event
+            finding = getattr(report, field)[at]
+            finding.limit_v, finding.ratio, finding.over = limit, ratio, over
+        elif kind == "transient":
+            _, at, peak, duty, why, met = event
+            finding = report.transients[at]
+            finding.transient_figure.CopyFrom(
+                voltages_report_pb2.OwnTransientFigure(
+                    peak=peak, duty=duty, why=why, met=met
                 )
             )
-        holds = holding.held(finding.volts, figure, finding.beyond_v)
-        finding.limit_v, finding.ratio, finding.over = (
-            holds.limit,
-            holds.ratio,
-            holds.over,
-        )
-    return list(dict.fromkeys(problems))
+            if met:
+                finding.over = False
+        elif kind == "stale_cleared":
+            del report.stale_forward_bias[:]
+        elif kind == "stated":
+            _, field, at, why = event
+            finding = getattr(report, field)[at]
+            finding.over = False
+            finding.stated = why
+        else:
+            _, item, why = event
+            report.stale_forward_bias.add(item=item, why=why)
 
 
 def cause(finding: voltages_report_pb2.VoltageFinding) -> str:
@@ -357,98 +355,6 @@ def holds_transients(finding: voltages_report_pb2.VoltageFinding) -> bool:
     has), of a quantity whose figure is a most, any but a junction's forward
     bias, which is another hazard, with its own figure, held as at DC."""
     return finding.HasField("past") and cause(finding) == "overshoot"
-
-
-def _own_figures(
-    report: voltages_report_pb2.VoltagesReport,
-    figures: Mapping[str, listing.TransientFigure],
-    taken: listing.Taken,
-) -> list[str]:
-    """Holds `report` to `figures`, the target's own figures for its
-    devices' transients on the report's PDK, by device class
-    (`listing.transient_figures`), in place of the figures that hold them
-    at DC (decisions/verification.md, "A block may hold its devices'
-    transients to a figure of its own, ..."), and says what is wrong. Each
-    finding over its figure over a period that a figure may hold
-    (`holds_transients`) is marked with its class's figure, and meets it
-    where its value beyond its tolerance (`beyond_v`) is at most `peak`
-    times the figure that holds it at DC, held as a value is
-    (`holding.held`), and its time past that figure (`past`) is at most
-    `duty` of a period: one that meets it is no longer over, and needs no
-    entry of `known_violations`; one that doesn't stays over, which the
-    target lists as it lists one at DC. A finding that the target's own
-    figure in place of Ledare's estimate holds (`given_figure`, by which
-    `_as_taken`, run first, holds it again) is left as `_as_taken` left it,
-    as the action measured its time past the estimate's figure, not the
-    block's. A figure is refused where it holds nothing: where no item of
-    its class is over its figure over a period, or where none that it holds
-    meets it. As it unsets `over` of what meets a figure, it holds only the
-    copy that `hold` makes, once."""
-    if report.error:
-        return []
-    held: dict[str, int] = dict.fromkeys(figures, 0)
-    met: dict[str, int] = dict.fromkeys(figures, 0)
-    for finding in report.transients:
-        figure = figures.get(finding.device_class)
-        if (
-            figure is None
-            or not finding.over
-            or not holds_transients(finding)
-            or given_figure(finding, taken) is not None
-        ):
-            continue
-        peak = holding.held(
-            finding.volts, figure.peak * finding.limit_v, finding.beyond_v
-        )
-        meets = not peak.over and finding.past.fraction <= figure.duty
-        finding.transient_figure.CopyFrom(
-            voltages_report_pb2.OwnTransientFigure(
-                peak=figure.peak, duty=figure.duty, why=figure.why, met=meets
-            )
-        )
-        held[finding.device_class] += 1
-        if meets:
-            finding.over = False
-            met[finding.device_class] += 1
-    problems = []
-    for device_class in sorted(figures):
-        if not held[device_class]:
-            problems.append(
-                f"the target gives its own figure for {device_class}'s "
-                f"transients on {report.pdk}, but no item of the class is over "
-                "its DC figure over the activities' periods: remove it"
-            )
-        elif not met[device_class]:
-            problems.append(
-                f"the target gives its own figure for {device_class}'s "
-                f"transients on {report.pdk}, which none of the "
-                f"{_plural(held[device_class], 'item')} that it holds meets: "
-                "raise it, with why, or remove it and list them"
-            )
-    held_statements(report)
-    return problems
-
-
-def held_statements(report: voltages_report_pb2.VoltagesReport) -> None:
-    """Holds `report`'s findings, as the target holds them to its own
-    figures and estimates (`_as_taken`, `_own_figures`), to the block's
-    statements of its forward-biased junctions (`forward_biased`): each
-    finding of a stated junction over its figure is the block's, its `over`
-    unset and its statement's reason `stated`, as the layout marks the
-    diffusion and rings it, which is what GF180MCU's 14.3 asks; and each
-    stated junction that no finding, at a DC state or over an activity,
-    puts over its figure is stale (`stale_forward_bias`). Again, the same."""
-    del report.stale_forward_bias[:]
-    found = [*report.terminals, *report.transients]
-    for statement in report.forward_biased:
-        hits = [f for f in found if f.item == statement.item]
-        if any(f.over or f.stated for f in hits):
-            for finding in hits:
-                if finding.over:
-                    finding.over = False
-                    finding.stated = statement.why
-        else:
-            report.stale_forward_bias.add(item=statement.item, why=statement.why)
 
 
 def needs_statement(
@@ -624,7 +530,7 @@ def known_issues(
     found = {f.item: f for f in judged(report)}
     over = {item: f for item, f in found.items() if f.over}
     # The block's statements for which the simulations give no evidence
-    # (`held_statements`), each a shortfall, unless an entry of its item
+    # (`hold`), each a shortfall, unless an entry of its item
     # accepts it with what the bench lacks.
     stale = {s.item: s for s in report.stale_forward_bias}
     for item, statement in sorted(stale.items()):
@@ -1057,7 +963,7 @@ def least_figures(
     those that a figure that the target gives meets among them (marked
     `transient_figure`), but those whose figure the target gives its own of
     in place of Ledare's estimate, by `taken` (`given_figure`), which no
-    figure for the class's transients holds (`_own_figures`), as the test's
+    figure for the class's transients holds (`hold`), as the test's
     failure suggests it, with how many it would hold; of a class alone of
     which an item that it would hold is still over: a peak the
     largest of their `at_most`s at the transient's reltol, each two of its

@@ -188,7 +188,7 @@ def as_taken(report: _Report, taken: listing.Taken) -> list[str]:
     refused where the check held nothing to the estimate, where it gives
     the estimate's own figure, or where the report has no such estimate."""
     problems, events, refused = _hot_carriers_reading.as_taken(
-        report.SerializeToString(), _taken(taken)
+        listing.known_fields(report), _taken(taken)
     )
     _mark(report, events, refused)
     return problems
@@ -218,7 +218,7 @@ def judge(
     for the opt-out's reason, and each listed finding with its entry."""
     taken = taken or listing.Taken({}, {}, {})
     problems, events, refused = _hot_carriers_reading.judge(
-        report.SerializeToString(),
+        listing.known_fields(report),
         _code(target),
         _code(no_check),
         _entries(known),
@@ -243,7 +243,7 @@ def to_list(
     whose `at_most` is exceeded under a separate update header; "" where
     there is none."""
     words, raised = _hot_carriers_reading.to_list(
-        report.SerializeToString(), _entries(known), _code(target)
+        listing.known_fields(report), _entries(known), _code(target)
     )
     if raised is not None:
         kind, said = raised
@@ -260,11 +260,11 @@ def applied(report: _Report) -> tuple[float, float]:
     """The fraction of the most |V_DS| and the current a square that hold
     `report`'s findings: the target's own where its test recorded them
     (`own_figures`), else the estimates'."""
-    return _hot_carriers_reading.applied(report.SerializeToString())
+    return _hot_carriers_reading.applied(listing.known_fields(report))
 
 
 def summary(report: _Report) -> str:
     """What `report` says, for people: each MOSFET at its least length
     against the figures, a guideline's where the PDK states it so, and
     every finding over them."""
-    return _hot_carriers_reading.summary(report.SerializeToString())
+    return _hot_carriers_reading.summary(listing.known_fields(report))
