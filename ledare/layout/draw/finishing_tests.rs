@@ -632,3 +632,288 @@ fn a_nested_scope_stands_where_its_transform_and_then_the_placement_put_it() {
         ("S1/inner", 110, 0, 90)
     );
 }
+
+#[test]
+fn a_cell_is_drawn_canonical_as_golden_py_draws_it() {
+    // golden.py's `_canonical`: its shapes sorted by layer, net, rectangle,
+    // strip and scope, without their sources; its placements by name; a
+    // record by its bytes; another field as it stands.
+    use cell_rust_proto::ledare::{Cell, Shape, shape};
+    let shape = |layer: &str, x0: i64, source: shape::Source| Shape {
+        layer: layer.into(),
+        rect: buffa::MessageField::some(cell_rust_proto::ledare::Rect {
+            x0,
+            y0: 0,
+            x1: x0 + 10,
+            y1: 10,
+            ..Default::default()
+        }),
+        source: buffa::EnumValue::from(source),
+        ..Default::default()
+    };
+    let cell = Cell {
+        name: "c".into(),
+        body: Some(cell::Body::Geometry(Box::new(Geometry {
+            shapes: vec![
+                shape("m2", 0, shape::Source::GENERATED),
+                shape("m1", 5, shape::Source::BLOCK),
+                shape("m1", 0, shape::Source::GENERATED),
+            ],
+            placements: vec![
+                Placement {
+                    name: "X2".into(),
+                    ..Default::default()
+                },
+                Placement {
+                    name: "X1".into(),
+                    ..Default::default()
+                },
+            ],
+            top_to_bottom: true,
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let found = files::canonical(cell);
+    let Some(cell::Body::Geometry(g)) = &found.body else {
+        panic!("a geometry");
+    };
+    let shapes: Vec<(&str, i64, i32)> = g
+        .shapes
+        .iter()
+        .map(|s| {
+            (
+                s.layer.as_str(),
+                s.rect.as_option().map_or(0, |r| r.x0),
+                s.source.to_i32(),
+            )
+        })
+        .collect();
+    assert_eq!(shapes, [("m1", 0, 0), ("m1", 5, 0), ("m2", 0, 0)]);
+    let names: Vec<&str> = g.placements.iter().map(|p| p.name.as_str()).collect();
+    assert_eq!(names, ["X1", "X2"]);
+    assert!(g.top_to_bottom);
+}
+
+/// A cell's message of `name`: a shape of m1 at each x0 of `shapes`, of
+/// its source, and a placement of each (instance, cell) of `placed`.
+fn cell_message(
+    name: &str,
+    shapes: &[(i64, cell_rust_proto::ledare::shape::Source)],
+    placed: &[(&str, &str)],
+    subcell: bool,
+) -> Vec<u8> {
+    use cell_rust_proto::ledare::{Cell, Shape};
+    Cell {
+        name: name.into(),
+        body: Some(cell::Body::Geometry(Box::new(Geometry {
+            shapes: shapes
+                .iter()
+                .map(|&(x0, source)| Shape {
+                    layer: "m1".into(),
+                    rect: buffa::MessageField::some(cell_rust_proto::ledare::Rect {
+                        x0,
+                        y0: 0,
+                        x1: x0 + 10,
+                        y1: 10,
+                        ..Default::default()
+                    }),
+                    source: buffa::EnumValue::from(source),
+                    ..Default::default()
+                })
+                .collect(),
+            placements: placed
+                .iter()
+                .map(|(instance, cell)| Placement {
+                    name: (*instance).into(),
+                    cell: (*cell).into(),
+                    ..Default::default()
+                })
+                .collect(),
+            subcell,
+            ..Default::default()
+        }))),
+        ..Default::default()
+    }
+    .encode_to_vec()
+}
+
+fn node(name: &str, message: Vec<u8>, placed: &[(&str, usize)]) -> files::Node {
+    files::Node {
+        name: name.into(),
+        message,
+        subcell: false,
+        placed: placed.iter().map(|(i, k)| ((*i).to_string(), *k)).collect(),
+    }
+}
+
+/// The sources of the shapes of the library's cell `name`.
+fn library_sources(library: &[u8], name: &str) -> Vec<i32> {
+    let library = cell_rust_proto::ledare::Library::decode_from_slice(library).expect("a library");
+    let cell = library
+        .cells
+        .iter()
+        .find(|c| c.name == name)
+        .expect("the cell");
+    match &cell.body {
+        Some(cell::Body::Geometry(g)) => g.shapes.iter().map(|s| s.source.to_i32()).collect(),
+        _ => Vec::new(),
+    }
+}
+
+#[test]
+fn the_librarys_sources_merge_below_identical_parents_as_python_merges_them() {
+    // Two children, each placing a copy of `shared` alike to the byte,
+    // each placing a `terminal`, one of its shape GENERATED and one BLOCK:
+    // the library merges the two `terminal`s by name, by object, and
+    // writes the first again with the merged source (Sol's review of
+    // !1340, where the program wrote GENERATED).
+    use cell_rust_proto::ledare::shape::Source;
+    let shared = cell_message("shared", &[], &[("T", "terminal")], false);
+    let nodes = vec![
+        node(
+            "top",
+            cell_message("top", &[], &[("A", "a"), ("B", "b")], false),
+            &[("A", 1), ("B", 2)],
+        ),
+        node(
+            "a",
+            cell_message("a", &[], &[("S", "shared")], false),
+            &[("S", 3)],
+        ),
+        node(
+            "b",
+            cell_message("b", &[], &[("S", "shared")], false),
+            &[("S", 4)],
+        ),
+        node("shared", shared.clone(), &[("T", 5)]),
+        node("shared", shared, &[("T", 6)]),
+        node(
+            "terminal",
+            cell_message("terminal", &[(0, Source::GENERATED)], &[], false),
+            &[],
+        ),
+        node(
+            "terminal",
+            cell_message("terminal", &[(0, Source::BLOCK)], &[], false),
+            &[],
+        ),
+    ];
+    let found = files::walked(&nodes).expect("walked");
+    let names: Vec<&str> = found.iter().map(|&k| nodes[k].name.as_str()).collect();
+    assert_eq!(names, ["top", "a", "shared", "terminal", "b"]);
+    let library = files::library(&nodes, &found, "gf180mcuD").expect("a library");
+    assert_eq!(
+        library_sources(&library, "terminal"),
+        [Source::BLOCK as i32]
+    );
+}
+
+#[test]
+fn two_copies_of_a_cell_in_another_order_of_its_shapes_are_one() {
+    // Alike in their fingerprints, which sort the shapes: the first kept,
+    // in its order, and no refusal (Sol's review of !1340, where the
+    // program refused them as not drawn yet).
+    use cell_rust_proto::ledare::shape::Source;
+    let g = Source::GENERATED;
+    let nodes = vec![
+        node(
+            "top",
+            cell_message("top", &[], &[("A", "shared"), ("B", "shared")], false),
+            &[("A", 1), ("B", 2)],
+        ),
+        node(
+            "shared",
+            cell_message("shared", &[(0, g), (20, g)], &[], false),
+            &[],
+        ),
+        node(
+            "shared",
+            cell_message("shared", &[(20, g), (0, g)], &[], false),
+            &[],
+        ),
+    ];
+    let found = files::walked(&nodes).expect("walked");
+    assert_eq!(found, [0, 1]);
+    let library = files::library(&nodes, &found, "gf180mcuD").expect("a library");
+    let read = cell_rust_proto::ledare::Library::decode_from_slice(&library).expect("a library");
+    let shared = read
+        .cells
+        .iter()
+        .find(|c| c.name == "shared")
+        .expect("shared");
+    let Some(cell::Body::Geometry(geometry)) = &shared.body else {
+        panic!("a geometry");
+    };
+    let xs: Vec<i64> = geometry
+        .shapes
+        .iter()
+        .map(|s| s.rect.as_option().map_or(0, |r| r.x0))
+        .collect();
+    assert_eq!(xs, [0, 20]);
+    // Two of one name that differ, refused.
+    let different = vec![
+        nodes[0].clone(),
+        nodes[1].clone(),
+        node(
+            "shared",
+            cell_message("shared", &[(40, g)], &[], false),
+            &[],
+        ),
+    ];
+    assert_eq!(
+        files::walked(&different),
+        Err(files::Unwritten::Different("shared".into()))
+    );
+}
+
+#[test]
+fn a_placed_subcell_is_named_by_its_path_and_a_deep_chain_is_fingerprinted() {
+    // A subcell's cell placed below the drawn cell's, by its path
+    // (`cell.walk()`), and two copies of a chain of 5,000 cells, each
+    // fingerprinted once, children first, with no stack of the Rust's own
+    // (Sol's review of !1340).
+    let mut nodes = vec![
+        node(
+            "top",
+            cell_message("top", &[], &[("X1", "held")], false),
+            &[("X1", 1)],
+        ),
+        node(
+            "held",
+            cell_message("held", &[], &[("shared", "shared")], false),
+            &[("shared", 2)],
+        ),
+        node("shared", cell_message("shared", &[], &[], true), &[]),
+    ];
+    nodes[2].subcell = true;
+    assert_eq!(files::placed_subcells(&nodes), ["X1/shared"]);
+    let mut chain = vec![node("top", Vec::new(), &[("A", 1), ("B", 5_001)])];
+    for copy in 0..2 {
+        for k in 0..5_000 {
+            let at = 1 + copy * 5_000 + k;
+            let name = format!("c{k}");
+            let placed: Vec<(&str, usize)> = if k + 1 < 5_000 {
+                vec![("i", at + 1)]
+            } else {
+                Vec::new()
+            };
+            let next = format!("c{}", k + 1);
+            let message = cell_message(
+                &name,
+                &[],
+                &if k + 1 < 5_000 {
+                    vec![("i", next.as_str())]
+                } else {
+                    Vec::new()
+                },
+                false,
+            );
+            chain.push(node(&name, message, &placed));
+        }
+    }
+    chain[0].message = cell_message("top", &[], &[("A", "c0"), ("B", "c0")], false);
+    let prints = files::fingerprints(&chain).expect("fingerprinted");
+    assert_eq!(prints[1], prints[5_001]);
+    assert_eq!(files::walked(&chain).expect("walked").len(), 5_001);
+}

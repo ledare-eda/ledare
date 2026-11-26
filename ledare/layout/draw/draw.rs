@@ -187,7 +187,28 @@ fn main() -> ExitCode {
     if let Some(words) = checked.refusal {
         return failed(&arguments, Failure::Refused(words));
     }
+    // The files, each where its flag names it, in turn, as `generate.write`
+    // writes them, until one fails; the GDS is step 6d-4d's.
+    if let Some(written) = checked.written {
+        for (flag, bytes) in &written.files {
+            if let Some(path) = arguments.get(flag) {
+                let wrote = files_written(path, bytes);
+                if wrote != ExitCode::SUCCESS {
+                    return wrote;
+                }
+            }
+        }
+        if let Some(failure) = written.failure {
+            return failed(&arguments, failure);
+        }
+    }
     ExitCode::SUCCESS
+}
+
+/// `bytes` written to the file that the step's own flag names, `path`, as
+/// `pathlib` names it.
+fn files_written(path: &OsStr, bytes: &[u8]) -> ExitCode {
+    written(&python_text::path(path), bytes)
 }
 
 /// `bytes` written to the file `path`, which the program's own flag names.

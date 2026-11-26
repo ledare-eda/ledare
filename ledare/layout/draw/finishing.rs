@@ -30,6 +30,8 @@ use statements::Stated;
 pub mod cells;
 #[path = "finishing_checks.rs"]
 mod checks;
+#[path = "finishing_files.rs"]
+mod files;
 #[path = "finishing_records.rs"]
 mod records;
 #[path = "finishing_relaxed.rs"]
@@ -42,6 +44,7 @@ mod techniques_checks;
 mod tests;
 
 pub use cells::{Flat, PinAt};
+pub use files::Written;
 
 /// What `finish` found: each check that ran, in its order, with the
 /// problems that it found; the refusal's words where any found one; and
@@ -51,6 +54,8 @@ pub use cells::{Flat, PinAt};
 /// Python's raised.
 #[derive(Debug, Default, PartialEq)]
 pub struct Checked {
+    /// What `draw` writes of the cell, where `finish` finished it.
+    pub written: Option<Written>,
     pub steps: Vec<(&'static str, Vec<String>)>,
     pub refusal: Option<String>,
     pub terminal: &'static str,
@@ -216,6 +221,9 @@ fn checking(
         });
     }
     let name = module.name.clone();
+    // The cell that each placement places, the top of its tree, which the
+    // flatten changes.
+    let cells = placed.iter().map(|p: &Placed<'_>| (p.tree, 0)).collect();
     let mut steps = Finishing {
         drawing,
         inputs,
@@ -229,12 +237,15 @@ fn checking(
         junctions: None,
         stacks: Vec::new(),
         well_nets: Vec::new(),
+        cells,
     };
     let ended = finish_order::finish(name.as_bytes(), &mut steps);
+    let written = ended.is_ok().then(|| steps.written());
     let mut checked = Checked {
         steps: steps.found,
         refusal: None,
         terminal: steps.at,
+        written,
     };
     Ok(match ended {
         Ok(()) => (checked, None),
@@ -270,6 +281,9 @@ pub struct Finishing<'a, 't> {
     junctions: Option<Vec<String>>,
     stacks: Vec<checks::Stack>,
     well_nets: Vec<(Rect, String)>,
+    /// The cell that each of the cell's placements places, in their order:
+    /// its tree and its place there.
+    cells: Vec<(&'t Tree, usize)>,
 }
 
 impl Finishing<'_, '_> {

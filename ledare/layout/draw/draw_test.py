@@ -2326,6 +2326,65 @@ class LoweringTest(unittest.TestCase):
                 self.assertTrue(cell.transistor_rows, cell)
                 self.assertTrue(cell.single_cuts, cell)
 
+    def test_the_files_are_written_alike(self) -> None:
+        # transistor.stk on sky130A and on gf180mcuD, run whole: the cells,
+        # the Drawing, the circuit as drawn and the circuit that each writes,
+        # byte for byte (generate.py's `write`).
+        for pdk_name in ("sky130A", "gf180mcuD"):
+            with self.subTest(pdk_name):
+                argv = self.line("transistor", pdk_name=pdk_name)
+                runs: dict[bytes, draw_compare.Ran] = {}
+                draw_compare.python_lowered(argv, runs)
+                into = self.work / "written"
+                expected, python = draw_compare.python_written(
+                    argv, runs, into / "python"
+                )
+                found, rust = draw_compare.rust_written(
+                    _runfile("DRAW"), argv, self.work, runs, into / "program"
+                )
+                self.assertEqual(
+                    draw_compare.written_differences(
+                        expected, found, python, rust, argv
+                    ),
+                    [],
+                )
+                self.assertEqual(expected.status, 0, expected)
+                for flag in draw_compare.WRITTEN:
+                    self.assertTrue(python[flag], flag)
+
+    def test_the_files_are_written_where_the_comparison_puts_them(self) -> None:
+        # Each file that the step writes moved into the run's own directory
+        # in either of argparse's forms, `--cells=PATH` and `--cells PATH`;
+        # and a file that a successful run names but wrote nowhere apart
+        # (Sol's review of !1340, where `--cells PATH` wrote PATH).
+        into = self.work / "into"
+        argv = [
+            b"draw",
+            b"--cells",
+            b"/build/cells",
+            b"--drawing=/build/drawing",
+            b"--rows=r",
+        ]
+        self.assertEqual(
+            draw_compare.written_into(argv, into),
+            [
+                b"draw",
+                b"--cells",
+                bytes(into / "cells"),
+                b"--drawing=" + bytes(into / "drawing"),
+                b"--rows=r",
+            ],
+        )
+        ran = Outcome(0, b"", b"")
+        files = dict.fromkeys(draw_compare.WRITTEN)
+        self.assertEqual(
+            draw_compare.written_differences(ran, ran, files, files, argv),
+            [
+                "--cells: given, but a run wrote none where it was put",
+                "--drawing: given, but a run wrote none where it was put",
+            ],
+        )
+
     def test_what_the_layout_states_is_recorded_alike(self) -> None:
         # transistor.stk on gf180mcuD, each statement that a record carries
         # stated: the record written alike.
