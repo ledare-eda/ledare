@@ -1,9 +1,26 @@
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("//ledare/layout/rows:dependencies.bzl", "rows_dependencies")
 load("//ledare/pdk:pdks.bzl", "PDKS")
 
-package(default_visibility = ["//ledare:users"])
+# rows/' own, as the rows' (rows/BUILD.bazel, `users`): the directories
+# before rows/ in the proposal's order may not depend on it.
+package(default_visibility = ["//ledare/layout/rows:users"])
+
+# Ledare's packages that may use the test-only PDKs at another tap distance
+# (`tap_distance_testing`): Ledare's own, so that no block's test draws at
+# 15 um, but for the directories before rows/.
+package_group(
+    name = "fixture_users",
+    packages = [
+        "-//ledare/layout/devices/...",
+        "-//ledare/layout/gds/...",
+        "-//ledare/layout/model/...",
+        "-//ledare/layout/statements/...",
+        "//ledare/...",
+    ],
+)
 
 # Shared tap geometry for drawing and the tap-distance sign-off check:
 # each point of a transistor's diffusion's distance to its taps' contacts
@@ -86,7 +103,7 @@ py_library(
     name = "tap_distance_testing",
     testonly = True,
     srcs = ["tap_distance_testing.py"],
-    visibility = ["//ledare:__subpackages__"],
+    visibility = [":fixture_users"],
     deps = [
         "//ledare/pdk",
         "//ledare/pdk:figures",
@@ -94,3 +111,7 @@ py_library(
         "//ledare/pdk:sky130A_descriptor",
     ],
 )
+
+# rows/' guard of the proposal's order (dependencies.bzl), the file's last
+# statement: rows/taps/ is rows/', after model/, devices/ and statements/.
+rows_dependencies()

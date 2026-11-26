@@ -90,6 +90,28 @@ def loads(build: str) -> list[str]:
     ]
 
 
+def ends_with_the_query(build: str) -> bool:
+    """Whether nothing follows the BUILD file's query of its crates (its
+    `_CRATES`) but the query and the test, so that no rule declared below
+    the list that `existing_rules` makes, whatever its name, escapes it."""
+    body = ast.parse(build).body
+    listed = [
+        k
+        for k, node in enumerate(body)
+        if isinstance(node, ast.Assign)
+        and any(isinstance(t, ast.Name) and t.id == "_CRATES" for t in node.targets)
+    ]
+    if not listed:
+        return False
+    return all(
+        isinstance(node, ast.Expr)
+        and isinstance(node.value, ast.Call)
+        and isinstance(node.value.func, ast.Name)
+        and node.value.func.id in ("genquery", "py_test")
+        for node in body[listed[0] + 1 :]
+    )
+
+
 def _read(rlocation: str) -> str:
     files = runfiles.Create()
     assert files is not None
@@ -122,6 +144,11 @@ class DependenciesTest(unittest.TestCase):
             below(loads(build)), ["//ledare/layout/stick/frontend:stick.bzl"]
         )
 
+    def test_the_build_file_ends_with_the_query(self) -> None:
+        self.assertTrue(
+            ends_with_the_query(_read(sys.argv[2] if len(sys.argv) > 2 else _BUILD))
+        )
+
     def test_the_query_holds_every_crate_of_the_package(self) -> None:
         labels = set(_queried())
         declared = crates(_read(sys.argv[2] if len(sys.argv) > 2 else _BUILD))
@@ -151,6 +178,19 @@ class DependenciesTest(unittest.TestCase):
                 "//ledare/layout:layout",
             ],
         )
+
+    def test_a_rule_declared_after_the_query_is_found(self) -> None:
+        build = (
+            'rust_library(name = "a_rust", srcs = ["a.rs"])\n'
+            '_CRATES = [r["name"] for r in existing_rules().values()]\n'
+            'genquery(name = "dependencies", expression = "deps(x)")\n'
+            'py_test(name = "dependencies_test", srcs = ["t.py"])\n'
+        )
+        self.assertTrue(ends_with_the_query(build))
+        self.assertFalse(
+            ends_with_the_query(build + 'rust_library(name = NAME, srcs = ["b.rs"])\n')
+        )
+        self.assertFalse(ends_with_the_query('rust_library(name = "a_rust")\n'))
 
     def test_a_crate_declared_after_the_query_is_found(self) -> None:
         build = (
