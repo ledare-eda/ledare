@@ -1,0 +1,205 @@
+//! The readings in Rust, held to readings.py's view of them: Python's dict
+//! of a later key, the words of a condition and of conditions, the pool's
+//! part refused as the Python refused it, and each state's voltages.
+
+use super::*;
+use readings_rust_proto::ledare::pool_readings::{HeldDevice, Reading};
+
+#[test]
+fn a_dict_keeps_the_first_place_and_the_last_value() {
+    let found: Dict<String, i32> = [("b", 1), ("a", 2), ("b", 3)]
+        .into_iter()
+        .map(|(k, v)| (k.to_string(), v))
+        .collect();
+    let items: Vec<(&String, &i32)> = found.iter().collect();
+    assert_eq!(items, vec![(&"b".to_string(), &3), (&"a".to_string(), &2)]);
+}
+
+#[test]
+fn conditions_in_words() {
+    let condition = |corner: &str, passives: &str, t: f64, vdd: f64| Condition {
+        corner: corner.to_string(),
+        passive_corner: passives.to_string(),
+        temperature_c: t,
+        vdd,
+        described: describe(corner, passives, t, vdd),
+    };
+    assert_eq!(describe("ss", "tt", 125.0, 1.62), "ss, 125 °C, vdd 1.62 V");
+    assert_eq!(
+        describe("ss", "hl", 125.0, 1.62),
+        "ss, passives hl, 125 °C, vdd 1.62 V"
+    );
+    assert_eq!(
+        described(&[
+            condition("tt", "tt", 125.0, 2.97),
+            condition("ff", "ll", 125.0, 3.3),
+            condition("ss", "hh", 125.0, 3.63),
+        ]),
+        "tt, ff and ss, passives tt, ll and hh, 125 °C, vdd 2.97, 3.3 and 3.63 V"
+    );
+    assert_eq!(described(&[]), ", passives , , vdd  V");
+}
+
+#[test]
+fn the_pool_refused_as_the_python_refused_it() {
+    // Readings built in process are read where the check reads them: a
+    // part that says it read nothing is as read, as readings.py's
+    // `_pool_part` holds a file's alone to it.
+    let mut found = PoolPart::default();
+    assert_eq!(pool_part(&found), Ok(&found.clone()));
+    found.file = true;
+    assert_eq!(
+        pool_part(&found),
+        Err(Failure::Raised(Raised::new(
+            Class::ValueError,
+            "the check reads the pool, which its planning found nothing to simulate in"
+        )))
+    );
+    found.read = true;
+    found.failure = "'M1'".to_string();
+    found.failure_type = "KeyError".to_string();
+    assert_eq!(
+        pool_part(&found),
+        Err(Failure::Raised(Raised::new(Class::KeyError, "'M1'")))
+    );
+    found.failure_type = "OSError".to_string();
+    assert_eq!(
+        pool_part(&found),
+        Err(Failure::Raised(Raised::new(
+            Class::ValueError,
+            "the readings record a failure of an unknown class, 'OSError': 'M1'"
+        )))
+    );
+    found.failure.clear();
+    found.error = "no limits".to_string();
+    assert_eq!(
+        pool_part(&found),
+        Err(Failure::Reported("no limits".to_string()))
+    );
+}
+
+#[test]
+fn a_states_voltages_zipped_strictly() {
+    let mut part = PoolReadings::default();
+    part.voltages.push(Reading {
+        state: "fed".to_string(),
+        condition: "tt".to_string(),
+        measured: Some(Measured::Held(Box::new(Held {
+            devices: vec![HeldDevice {
+                name: "M1".to_string(),
+                terminals: vec!["d".to_string(), "g".to_string()],
+                values: vec![1.0],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    });
+    assert_eq!(
+        voltages(&PoolPart::of(&part)),
+        Err(Raised::new(
+            Class::ValueError,
+            "zip() argument 2 is shorter than argument 1"
+        ))
+    );
+}
+
+fn package(modules: &[(&str, &[&str], &[&str])]) -> Package {
+    use circuit_rust_proto::ledare::module::Body;
+    use circuit_rust_proto::ledare::{Device, Instance, Module, Netlist};
+    Package {
+        top: modules[0].0.to_string(),
+        modules: modules
+            .iter()
+            .map(|(name, devices, instances)| Module {
+                name: name.to_string(),
+                body: Some(Body::Netlist(Box::new(Netlist {
+                    devices: devices
+                        .iter()
+                        .map(|d| Device {
+                            name: d.to_string(),
+                            kind: Some(circuit_rust_proto::ledare::device::Kind::Mosfet(
+                                Box::default(),
+                            )),
+                            ..Default::default()
+                        })
+                        .collect(),
+                    instances: instances
+                        .iter()
+                        .enumerate()
+                        .map(|(k, m)| Instance {
+                            name: format!("X{k}"),
+                            module: m.to_string(),
+                            ..Default::default()
+                        })
+                        .collect(),
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn devices_counted_at_every_level() {
+    use circuit::devices::Kind;
+    // A module that two instances place counts twice, as the Python's
+    // recursion counted it, its count kept once.
+    let found = package(&[
+        ("top", &["M1"], &["leaf", "mid", "leaf"]),
+        ("mid", &["M2"], &["leaf"]),
+        ("leaf", &["M3", "M4"], &[]),
+    ]);
+    assert_eq!(
+        pool_measuring::count(&found, &[Kind::Mosfet]),
+        Ok(1 + 2 + (1 + 2) + 2)
+    );
+    assert_eq!(pool_measuring::count(&found, &[Kind::PdkDiode]), Ok(0));
+    // A module that the package lacks, the first walked, as dict's KeyError.
+    let missing = package(&[("top", &[], &["mid", "gone"]), ("mid", &[], &["lost"])]);
+    assert_eq!(
+        pool_measuring::count(&missing, &[Kind::Mosfet]),
+        Err(Raised::key("lost"))
+    );
+    // A cycle, on which the Python recursed past its limit.
+    let cycle = package(&[
+        ("top", &[], &["a"]),
+        ("a", &["M1"], &["b"]),
+        ("b", &[], &["a"]),
+    ]);
+    assert_eq!(
+        pool_measuring::count(&cycle, &[Kind::Mosfet]),
+        Err(Raised::recursion())
+    );
+}
+
+#[test]
+fn why_nothing_is_measured() {
+    let declared = pool_measuring::Declared {
+        declared: vec![],
+        no_operating_point: "none at rest".to_string(),
+        no_activity: "nothing switches".to_string(),
+    };
+    let why = |given, answer, held| {
+        pool_measuring::unchecked(&declared, given, "toy", answer, "a reason", "//t:b", held)
+    };
+    assert_eq!(
+        why(false, Some("limits"), 1),
+        (false, "//t:b has no spec".to_string())
+    );
+    assert_eq!(
+        why(true, Some("limits"), 1),
+        (
+            false,
+            "its spec declares no DC state and no activity: none at rest; nothing switches"
+                .to_string()
+        )
+    );
+    assert_eq!(
+        why(true, Some("unchecked"), 0),
+        (true, "toy answers it unchecked: a reason".to_string())
+    );
+    assert_eq!(why(false, Some("limits"), 0), (false, String::new()));
+}

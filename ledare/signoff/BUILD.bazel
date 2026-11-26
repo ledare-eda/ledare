@@ -854,6 +854,50 @@ py_library(
     ],
 )
 
+# NumPy's operations on float64 arrays, to the bit, as the checks that read
+# the electromigration check's pool computed with them: the crate
+# `signoff_numpy` (numpy.rs), held to NumPy's bits by its Rust test and by
+# numpy_test.py against NumPy itself.
+rust_library(
+    name = "numpy_rust",
+    srcs = [
+        "numpy.rs",
+        "numpy_tests.rs",
+    ],
+    crate_name = "signoff_numpy",
+    crate_root = "numpy.rs",
+    visibility = ["//ledare/signoff:__subpackages__"],
+)
+
+rust_test(
+    name = "numpy_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":numpy_rust",
+)
+
+# The crate's operations for numpy_test.py, which holds them to NumPy's.
+pyo3_module(
+    name = "numpy_extension",
+    testonly = True,
+    srcs = ["numpy_extension.rs"],
+    module = "_numpy",
+    visibility = ["//visibility:private"],
+    deps = [":numpy_rust"],
+)
+
+py_test(
+    name = "numpy_test",
+    size = "small",
+    srcs = ["numpy_test.py"],
+    deps = [
+        ":numpy_extension",
+        "@pypi//numpy",
+    ],
+)
+
 rust_library(
     name = "holding_rust",
     srcs = [
@@ -862,7 +906,7 @@ rust_library(
     ],
     crate_name = "signoff_holding",
     crate_root = "holding.rs",
-    visibility = ["//visibility:private"],
+    visibility = ["//ledare/signoff:__subpackages__"],
 )
 
 rust_test(
@@ -892,6 +936,46 @@ proto_library(
 py_proto_library(
     name = "readings_py_pb2",
     deps = [":readings_proto"],
+)
+
+# The readings in Rust, which the checks' crates read (readings.rs).
+buffa_rust_library(
+    name = "readings_rust_proto",
+    proto = ":readings_proto",
+    deps = ["//ledare/circuit:circuit_rust_proto"],
+)
+
+# The readings as a check's Rust reads them, and what every check of the
+# pool records of them in its report: the crate `signoff_readings`
+# (readings.rs, pool_measuring.rs), readings.py's and pool_measuring.py's.
+rust_library(
+    name = "readings_rust",
+    srcs = [
+        "pool_measuring.rs",
+        "readings.rs",
+        "readings_tests.rs",
+    ],
+    crate_name = "signoff_readings",
+    crate_root = "readings.rs",
+    visibility = ["//ledare/signoff:__subpackages__"],
+    deps = [
+        ":readings_rust_proto",
+        "//ledare/circuit:circuit_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:python_format_rust",
+        "//ledare/layout:tech_rust",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/quantity:quantity_rust",
+    ],
+)
+
+rust_test(
+    name = "readings_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":readings_rust",
 )
 
 # The readings as a check reads them, from its file or built in process,

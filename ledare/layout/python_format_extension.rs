@@ -1,0 +1,25 @@
+//! `ledare.layout._python_format`: the crate `python_format`'s formats of
+//! a float, for python_format_test.py alone, which holds them to Python's.
+
+#[pyo3::pymodule]
+mod _python_format {
+    use pyo3::prelude::*;
+
+    /// `value` as Python's ".{precision}g" writes it (`format_general`).
+    #[pyfunction]
+    fn format_general(value: f64, precision: usize) -> String {
+        python_format::format_general(value, precision)
+    }
+
+    /// `value` as Python's "g" writes it (`format_g`).
+    #[pyfunction]
+    fn format_g(value: f64) -> String {
+        python_format::format_g(value)
+    }
+
+    /// `value` as Python's `repr` writes it (`float_repr`).
+    #[pyfunction]
+    fn float_repr(value: f64) -> String {
+        python_format::float_repr(value)
+    }
+}
