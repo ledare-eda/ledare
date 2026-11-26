@@ -1,0 +1,143 @@
+//! The symmetry check's report (symmetry_report.proto's `SymmetryReport`),
+//! of the circuit that the layout action drew and of the check's readings,
+//! as check.py's `report_of` assembled it of mirror.py's comparisons: the
+//! pairs' (`compare`) and the matched groups' (`groups`), at the readings'
+//! calibration, with what the spec declares of its typical DC state.
+
+use std::collections::HashMap;
+
+use buffa::MessageField;
+use circuit_rust_proto::ledare::Package;
+use symmetry_readings_rust_proto::ledare::SymmetryReadings;
+use symmetry_report_rust_proto::ledare::{
+    GroupParasitics, MemberComparison as Member, MirrorComparison, ParasiticRule, SymmetryMismatch,
+    SymmetryReport,
+};
+
+use crate::Raised;
+use crate::calibration::InProcess;
+use crate::groups::MemberComparison;
+use crate::{calibration, cards, compare, groups};
+
+/// The report of the extracted netlist of `package`'s top module, as
+/// `readings` give it, on the PDK named `pdk`, whose extracted cells are
+/// `cells` (eda.py's `extracted_cells`): its nets' parasitics against
+/// their mirror images', where the circuit has symmetric or mirrored
+/// pairs, and the members of its matched groups by their explicit
+/// electrical intents, at the readings' calibration; and what the spec
+/// says of its typical DC state, or why it declares none, where the block
+/// has a spec. The calibration is the readings', or, where `given`, as a
+/// sweep or a test gives it in process (`calibration::asked`). Each refusal
+/// is check.py's, in its order: the symmetry intents', the pairs'
+/// comparison's, the calibration's, then the groups'.
+pub fn report(
+    package: &Package,
+    pdk: &str,
+    cells: &HashMap<String, String>,
+    readings: &SymmetryReadings,
+    given: Option<&InProcess>,
+) -> Result<SymmetryReport, Raised> {
+    let mut found = SymmetryReport {
+        cell: package.top.clone(),
+        pdk: pdk.to_string(),
+        symmetric: compare::symmetric(package)?,
+        ..Default::default()
+    };
+    if readings.spec {
+        found.typical_state = readings
+            .typical_state
+            .as_deref()
+            .map_or_else(String::new, |state| format!("the DC state {state}"));
+        found.no_operating_point = readings.no_operating_point.clone().unwrap_or_default();
+    }
+    let empty = Default::default();
+    let read = cards::cards(readings.netlist.as_option().unwrap_or(&empty));
+    if found.symmetric {
+        let comparison = compare::compare(&read, package, cells)?;
+        found.compared = count(comparison.compared);
+        found.unmirrored = comparison.unmirrored;
+        found.mismatches = comparison
+            .mismatches
+            .iter()
+            .map(|m| SymmetryMismatch {
+                quantity: m.quantity.to_string(),
+                mirror: m.mirror.to_string(),
+                value: m.value,
+                mirror_value: m.mirror_value,
+                unit: m.unit.to_string(),
+                ..Default::default()
+            })
+            .collect();
+        found.comparisons = comparison
+            .comparisons
+            .iter()
+            .map(|c| MirrorComparison {
+                quantity: c.quantity.to_string(),
+                mirror: c.mirror.to_string(),
+                value: c.value,
+                mirror_value: c.mirror_value,
+                unit: c.unit.to_string(),
+                limit: c.limit,
+                ..Default::default()
+            })
+            .collect();
+    }
+    let calibrated = match given {
+        Some(given) => calibration::asked(readings, given)?,
+        None => calibration::calibrated(readings)?,
+    };
+    for group in groups::compare_groups(&read, package, cells, &calibrated)? {
+        let rules = group
+            .rules
+            .iter()
+            .map(|rule| ParasiticRule {
+                rule: rule.rule.to_string(),
+                not_checked: rule.not_checked.clone(),
+                compared: count(rule.comparisons.len()),
+                covered: count(rule.covered),
+                finger_current: rule.finger_current,
+                unit_sigma: rule.unit_sigma,
+                unit_spread: rule.unit_spread,
+                resting: rule.resting.clone(),
+                passive: rule.passive,
+                worst: rule
+                    .worst()
+                    .map_or_else(MessageField::none, |w| MessageField::some(member(w))),
+                shortfalls: rule.shortfalls().into_iter().map(member).collect(),
+                ..Default::default()
+            })
+            .collect();
+        found.groups.push(GroupParasitics {
+            group: group.group,
+            level: group.level,
+            not_checked: group.not_checked,
+            rules,
+            ..Default::default()
+        });
+    }
+    Ok(found)
+}
+
+/// A count as the report's int64 holds it, which no count of a netlist's
+/// comparisons passes.
+fn count(n: usize) -> i64 {
+    i64::try_from(n).unwrap_or(i64::MAX)
+}
+
+/// `comparison` as the report records it (check.py's `_member_comparison`).
+fn member(comparison: &MemberComparison) -> Member {
+    Member {
+        net: comparison.net.clone(),
+        member: comparison.member.clone(),
+        value: comparison.value,
+        other: comparison.other.clone(),
+        other_value: comparison.other_value,
+        limit: comparison.limit,
+        unit: comparison.unit.to_string(),
+        ..Default::default()
+    }
+}
+
+#[cfg(test)]
+#[path = "report_tests.rs"]
+mod tests;

@@ -33,7 +33,7 @@ from ledare.layout.stick.cases import fixture_goldens
 from ledare.layout.tech import Tech
 from ledare.signoff.drc import drc_check
 from ledare.signoff.lvs import lvs_check
-from ledare.signoff.symmetry import check
+from ledare.signoff.symmetry import symmetry_program
 from tools.python import sharded_unittest
 
 PDK = MAGIC = NETGEN = ""
@@ -89,7 +89,9 @@ class CrossingsCheckTest(unittest.TestCase):
             drawn,
         ).read_text()
         self.assertEqual(extracted_marks.naming_error(extracted) or "", "")
-        report = check.symmetry_report(pdk, extracted, block.package, spec_class=None)
+        report = symmetry_program.symmetry_report(
+            pdk, extracted, block.package, spec_class=None
+        )
         self.assertEqual(list(report.mismatches), [], report)
         self.assertGreater(report.compared, 0)
 

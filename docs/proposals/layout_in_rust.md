@@ -1201,6 +1201,20 @@ Each MR's hand-in bar, for its review's findings:
       limits) the same bits and the solved within 16h-2's tolerance, no verdict
       changed on any block's readings (`//ledare/signoff/symmetry:gate`, which
       states each check's least margin, of every comparison and of the solved).
+      16h-4, done: the report a Rust program, symmetry_report.rs, one for every
+      block and PDK, which the action gives the PDK's descriptor; check.py's
+      report path deleted; a sweep and the tests run the program as a process
+      (symmetry_program.py), of readings built in process, the program asking
+      their calibration request by request, each occurrence apart, and exiting 3
+      with what it asks, so that no simulation starts before the comparison asks
+      for it and a simulation's error is raised as itself. The nearest
+      comparison of a rule is named by the tie of the electromigration check
+      (verification.md, "Of tied places, the first is named"). Of every block's
+      217 reports, 179 are base's bytes and 37 differ in solved figures alone,
+      within 5e-11 of their unit's largest; mirror_bank on gf180mcuD names M0
+      against M4 by the tie, where base's last bits named M2 against M4; no
+      verdict changed. The runfiles test of the report's program forbids
+      external_spice.py (`report_program_imports_test`).
     - **16i. The judges.** Each check's verdict library (the `*_reading.py`,
       electromigration's report.py, pool_reading.py, catalogue.py,
       guidelines.py, report_files.py) a crate, then reading.py and
@@ -1277,7 +1291,7 @@ is an MR of its own, at the point that it names.
   long instance names holds bytes quadratic in its depth, within the walk's
   limit of 300 levels: 354 MiB at 299 levels of 8 KiB names, no device emitted
   (!1294's re-check). A binding as a prefix's offset and a borrowed net name,
-  made a string only where a device is emitted; with 16h's next MR or alone.
+  made a string only where a device is emitted; alone.
 - **The layout's taps.py after the taps' checks' Python** (15j's first MR):
   `measure`, `limit` and `Measured` have no caller but tests (taps_test.py,
   tap_checks_test.py), and its docstrings name the deleted

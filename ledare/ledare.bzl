@@ -2802,9 +2802,9 @@ def ledare_block(
       which says what the spec declares, which the test holds the opt-out to.
       Rules build the check's simulations (`name_<pdk>_symmetry_simulations`),
       which its planner plans (`name_<pdk>_symmetry_plan_tool`), and its
-      report, which its report's program writes (`name_<pdk>_symmetry_tool`),
-      from the LedareBlockInfo of `name` and
-      the layout's LedareLayoutInfo, and the test's arguments
+      report, which the check's Rust program writes
+      (ledare/signoff/symmetry:symmetry_report), from the LedareBlockInfo of
+      `name` and the layout's LedareLayoutInfo, and the test's arguments
       (`name_<pdk>_symmetry_arguments`) from the report and the LedareBlockInfo
       of `name`.
     * `name_<pdk>_matching`: a test that the layout does what the geometric
@@ -4522,17 +4522,19 @@ def _symmetry_report_impl(ctx):
     layout = ctx.attr.layout[LedareLayoutInfo]
     report = ctx.actions.declare_file(ctx.label.name + ".binpb")
     readings = ctx.file.readings
+    descriptor = ctx.file.descriptor
     single_cpu_action(
         ctx,
         runner = ctx.attr.runner[DefaultInfo].files_to_run,
         args = [
-            "symmetry-report",
+            "report",
             "--circuit=" + layout.circuit.path,
             "--pdk=" + layout.pdk,
+            "--descriptor=" + descriptor.path,
             "--readings=" + readings.path,
             "--report=" + report.path,
         ],
-        inputs = [layout.circuit, readings],
+        inputs = [layout.circuit, descriptor, readings],
         outputs = [report],
         mnemonic = "LedareSymmetryReport",
         progress_message = "Comparing the parasitics of %{label}",
@@ -4540,20 +4542,22 @@ def _symmetry_report_impl(ctx):
     return [DefaultInfo(files = depset([report]), data_runfiles = ctx.runfiles(files = [report]))]
 
 # The symmetry check's report, `<name>.binpb`, a build action that writes
-# it whether or not the layout passes (`symmetry-report` of
-# ledare/signoff/symmetry/check.py, a binary with its PDK's descriptor and
-# none of the block's code): of the layout's circuit and process, from its
-# LedareLayoutInfo, and of its readings (`_symmetry_readings`); not what the
-# block lists, which its test reads.
+# it whether or not the layout passes (`report` of
+# ledare/signoff/symmetry/symmetry_report.rs, one program for every block
+# and PDK, which carries none of the block's code): of the layout's circuit
+# and process, from its LedareLayoutInfo, the PDK's descriptor, and its
+# readings (`_symmetry_readings`), whose cards it reads in place of the
+# extracted netlist; not what the block lists, which its test reads.
 _symmetry_report = rule(
     implementation = _symmetry_report_impl,
     attrs = {
+        # The PDK's descriptor, compiled, which the program is given.
+        "descriptor": attr.label(mandatory = True, allow_single_file = [".binpb"]),
         # The block's `name_<pdk>_layout`.
         "layout": attr.label(mandatory = True, providers = [LedareLayoutInfo]),
         # The block's `name_<pdk>_symmetry_readings`.
         "readings": attr.label(mandatory = True, allow_single_file = [".binpb"]),
-        # ledare/signoff/symmetry/check.py as a binary with its PDK's
-        # descriptor.
+        # The check's program, ledare/signoff/symmetry:symmetry_report.
         "runner": attr.label(executable = True, cfg = "exec", mandatory = True),
     },
 )
@@ -5618,7 +5622,6 @@ def _layout_checks(name, block, schematic, pdk, spec_libraries = []):
     symmetry = name + "_symmetry"
     planner = symmetry + "_plan_tool"
     reader = symmetry + "_readings_tool"
-    reporter = symmetry + "_tool"
     for tool, program in ((planner, "plan_run"), (reader, "read_run")):
         py_binary(
             name = tool,
@@ -5636,19 +5639,6 @@ def _layout_checks(name, block, schematic, pdk, spec_libraries = []):
             visibility = private,
         )
 
-    # The report's program reads its readings, and carries none of the
-    # block's code (`_symmetry_readings`).
-    py_binary(
-        name = reporter,
-        testonly = True,
-        main_module = "ledare.signoff.symmetry.check_run",
-        deps = [
-            "//ledare/signoff/symmetry:check_run",
-            "//ledare/pdk:" + pdk + "_descriptor",
-        ],
-        tags = ["manual"],
-        visibility = private,
-    )
     pool = symmetry + "_simulations"
     symmetry_simulations(
         name = pool,
@@ -5677,8 +5667,9 @@ def _layout_checks(name, block, schematic, pdk, spec_libraries = []):
         name = symmetry + "_report",
         testonly = True,
         layout = layout,
+        descriptor = "//ledare/pdk:%s_descriptor_binpb" % pdk,
         readings = ":" + symmetry + "_readings",
-        runner = ":" + reporter,
+        runner = "//ledare/signoff/symmetry:symmetry_report",
         tags = ["manual"],
         visibility = private,
     )
@@ -6593,13 +6584,17 @@ def _block_checks(
             ":%s_%s_symmetry_readings_tool" % (name, pdk),
             ":%s_%s_electromigration_readings_tool" % (name, pdk),
         ]
-        programs += [":%s_%s_symmetry_%s" % (name, pdk, binary) for binary in ("plan_tool", "tool")] + readers
+
+        # The symmetry check's planner, and its report's Rust program, which
+        # every block shares.
+        symmetry = [":%s_%s_symmetry_plan_tool" % (name, pdk), "//ledare/signoff/symmetry:symmetry_report"]
+        programs += symmetry + readers
         programs += [
             shared or ":%s_%s_%s_%s" % (name, pdk, check, binary)
             for check, traits, binary, shared in pooled
             if not traits.signoff or binary == "plan_tool"
         ]
-        checking += [":%s_%s_symmetry_%s" % (name, pdk, binary) for binary in ("plan_tool", "tool")] + readers
+        checking += symmetry + readers
         checking += [
             shared or ":%s_%s_%s_%s" % (name, pdk, check, binary)
             for check, traits, binary, shared in pooled

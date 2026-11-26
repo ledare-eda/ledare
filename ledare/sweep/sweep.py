@@ -109,7 +109,7 @@ from ledare.signoff.lvs import lvs_report_pb2
 from ledare.signoff.matching import matching, matching_reading
 from ledare.signoff.pool import Given, Simulations
 from ledare.signoff.readings import Readings
-from ledare.signoff.symmetry import check, mirror, operating_point
+from ledare.signoff.symmetry import mirror, operating_point, symmetry_program
 from ledare.sim import session_cache
 from ledare.spec import (
     data_run,
@@ -829,7 +829,7 @@ def _check_variant(
         else None
     )
     report.symmetry.CopyFrom(
-        check.symmetry_report(
+        symmetry_program.symmetry_report(
             pdk,
             post_layout.netlist.read_text(),
             schematic.package,

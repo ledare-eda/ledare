@@ -1,0 +1,31 @@
+// The calibration of the symmetry check's matched groups as a sweep and a
+// test give it in process (symmetry_program.py): what the report's program
+// asks of the operating point and the passive units, request by request in
+// the order that the comparison asks them, each occurrence apart, and what
+// they answered, as the callables of `mirror.compare_groups` were asked
+// (proposals/layout_in_rust.md, step 16h). The action's readings hold the
+// calibration keyed instead (symmetry_readings.proto).
+syntax = "proto3";
+
+package ledare;
+
+import "ledare/signoff/symmetry/symmetry_readings.proto";
+
+message CalibrationAsked {
+  // Whether the passive units are given (`units` is not None), which the
+  // comparison asks for only where they are.
+  bool units = 1;
+
+  // The requests, or their answers, in the order asked: a MOSFET unit's
+  // spread at a current (`OperatingPoint.unit_sigma`), its `sigma` the
+  // answer, or a passive unit's (`units`), its spread, value and resting
+  // words the answer.
+  repeated Request requests = 2;
+
+  message Request {
+    oneof request {
+      SymmetryReadings.Sigma sigma = 1;
+      SymmetryReadings.Unit unit = 2;
+    }
+  }
+}

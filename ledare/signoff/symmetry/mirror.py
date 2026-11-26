@@ -619,7 +619,7 @@ MISMATCH_FRACTION = 0.1
 # Below this current per unit finger, in amperes, a group's members are off
 # at the operating point, and their drops aren't compared: they are then
 # differences of potentials that no current sets. The symmetry test fails
-# unless the block lists the drops as known (see check.py).
+# unless the block lists the drops as known (see ledare/signoff/reading.py).
 _OFF_AMPERES = 1e-9
 
 # Below this voltage across a resistor or a capacitor of a group, in volts,

@@ -33,7 +33,7 @@ use crate::parasitics;
 
 #[cfg(test)]
 #[path = "groups_tests.rs"]
-mod tests;
+pub(crate) mod tests;
 
 /// The rules' names, as reports and known violations name them
 /// (mirror_rules.py's).
@@ -137,17 +137,40 @@ impl RuleComparison {
         self.comparisons.iter().filter(|c| c.short()).collect()
     }
 
-    /// The comparison furthest over its limit, or nearest it: the first of
-    /// the greatest excess, as Python's `max` keeps it.
+    /// The comparison furthest over its limit, or nearest it, which the
+    /// report names: of those tied with the greatest excess (`tied`), of its
+    /// verdict, the first, so that no solver's last bits name another
+    /// (decisions/verification.md, "Of tied places, the first is named").
+    /// Where none ties, as of a NaN, the first of the greatest, as Python's
+    /// `max` kept it. Its figures, and every verdict, are the comparisons'
+    /// own.
     pub fn worst(&self) -> Option<&MemberComparison> {
-        let mut found: Option<&MemberComparison> = None;
+        let mut most: Option<&MemberComparison> = None;
         for c in &self.comparisons {
-            if found.is_none_or(|w| c.excess() > w.excess()) {
-                found = Some(c);
+            if most.is_none_or(|w| c.excess() > w.excess()) {
+                most = Some(c);
             }
         }
-        found
+        let most = most?;
+        self.comparisons
+            .iter()
+            .find(|c| c.short() == most.short() && tied(c.excess(), most.excess()))
+            .or(Some(most))
     }
+}
+
+/// Two figures within this of the larger are tied: ties.py's `TIES`
+/// (ledare/signoff/electromigration), far above a solve's rounding and far
+/// below anything physical, which the crate can't read.
+pub const TIES: f64 = 1e-6;
+
+/// Whether `a` and `b` are tied (`TIES`): a figure that isn't finite ties
+/// only with one equal to it.
+fn tied(a: f64, b: f64) -> bool {
+    if !(a.is_finite() && b.is_finite()) {
+        return a == b;
+    }
+    (a - b).abs() <= TIES * a.abs().max(b.abs())
 }
 
 /// A matched group of the top module and the rules that its level asks for
@@ -854,17 +877,17 @@ fn coupling(cx: &Context<'_>, members: &[&Device]) -> Result<RuleComparison, Rai
 
 /// The spread of two units of a passive group's members, or why it can't
 /// be had: no units measured, or units that don't spread.
-fn spread_of<'a>(
-    cx: &'a Context<'_>,
+fn spread_of(
+    cx: &Context<'_>,
     members: &[&Device],
     rule: &'static str,
-) -> Result<Result<&'a PassiveUnit, RuleComparison>, Raised> {
+) -> Result<Result<PassiveUnit, RuleComparison>, Raised> {
     let Some(units): Option<&Units> = cx.calibrated.units.as_ref() else {
         return Ok(Err(RuleComparison::unchecked(rule, NO_UNITS)));
     };
     let unit = units.of(&unit_of(members[0]))?;
     if unit.spread == 0.0 {
-        return Ok(Err(RuleComparison::unchecked(rule, unspread(unit))));
+        return Ok(Err(RuleComparison::unchecked(rule, unspread(&unit))));
     }
     Ok(Ok(unit))
 }
@@ -1027,7 +1050,7 @@ fn passive_coupling(
         others_of.push((net, others));
     }
     let any_pair = others_of.iter().any(|(_, others)| others.order.len() >= 2);
-    let mut unit: Option<&PassiveUnit> = None;
+    let mut unit: Option<PassiveUnit> = None;
     if kind == Compared::Capacitor && any_pair {
         match spread_of(cx, members, COUPLING)? {
             Ok(found) => unit = Some(found),
@@ -1056,7 +1079,7 @@ fn passive_coupling(
             i64::from(passive(cx.devices[b]).1),
         );
         let values = (per(totals[0], n_a)?, per(totals[1], n_b)?);
-        let limit = match unit {
+        let limit = match &unit {
             None => absolute + relative * python_max(values.0, values.1),
             Some(unit) => {
                 let spread = sqrt((ratio(1, n_a)? + ratio(1, n_b)?) / 2.0)?;
@@ -1085,8 +1108,8 @@ fn passive_coupling(
     Ok(RuleComparison {
         comparisons,
         covered,
-        unit_spread: unit.map_or(0.0, |u| u.spread),
-        resting: unit.map_or(String::new(), |u| u.resting.clone()),
+        unit_spread: unit.as_ref().map_or(0.0, |u| u.spread),
+        resting: unit.as_ref().map_or(String::new(), |u| u.resting.clone()),
         passive: true,
         ..RuleComparison::of(COUPLING)
     })

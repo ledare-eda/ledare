@@ -359,7 +359,7 @@ def drops_opt_out_problem(
     """What is wrong with why the target's `unchecked` says that the drops
     have nothing to read, `no_drops` ("" where it doesn't name them), given
     what the block's spec declares, as `report` says (`typical_state`,
-    `no_operating_point`; `check.symmetry_report`): the check needs it where
+    `no_operating_point`; symmetry_report.rs): the check needs it where
     a group asks for the drops and the spec declares no DC state, or the
     block has no spec, and refuses it where the spec declares one, or no
     group asks for them, so that it can't go stale. Its advice holds for

@@ -29,7 +29,7 @@ message SymmetryReadings {
   Netlist netlist = 4;
 
   // Whether the pool's calibration was measured: its catalog bound a bench
-  // (check.py's `measure_symmetry`), as of a block whose groups ask for the
+  // (read.py's `written`), as of a block whose groups ask for the
   // drops at its typical DC state or for its passive units; false where it
   // asks for neither, the operating point and the units then absent.
   bool calibrated = 5;
