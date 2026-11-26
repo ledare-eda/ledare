@@ -7,41 +7,64 @@ which ledare/layout/tech_test.py's `DescriptorTest` holds every PDK to;
 and the hazards that a deck answers, by which the DRC test and the
 conformance suite tell a hazard's rules from DRC's own (`decked`,
 `claims`). Each reads the whole catalogue, the descriptor's answers with
-the sign-off file's (`signoff.load`)."""
+the sign-off file's (`signoff.load`).
+
+The judging is the crate `catalogue`'s (catalogue.rs), a judge's, which
+finds the hazards from the catalogue's descriptors as the crate
+`signoff_hazards` does, and which this gives through its binding,
+`_catalogue`, until the tests' program is Rust
+(proposals/layout_in_rust.md, step 16i-15): a message crosses as the bytes
+of its known fields (`listing.known_fields`), a str as its code points."""
 
 from __future__ import annotations
 
 from drc import decks_pb2
+from ledare import listing
 from ledare.pdk import pdk_pb2, signoff_pb2
+from ledare.signoff import _catalogue
 from ledare.signoff.hazards import hazards
 
-# The package's deck ids that a hazard's answer may name.
-DECKS = {
-    pdk_pb2.DeckRules.MAGIC_DRC: "magic_drc",
-    pdk_pb2.DeckRules.KLAYOUT_DRC: "klayout_drc",
-    pdk_pb2.DeckRules.MAGIC_ANTENNA: "magic_antenna",
-    pdk_pb2.DeckRules.OWN: "own",
-}
+__all__ = ["DECKS", "UNNAMED", "WHOLE", "claims", "decked", "hazards", "unanswered"]
+
+_decks, _whole, _unnamed = _catalogue.decks()
+
+# The package's deck ids that a hazard's answer may name, by the deck's
+# kind (`DeckRules.Deck`), the crate's.
+DECKS: dict[int, str] = dict(_decks)
 
 # The decks of one hazard, every violation of which is the hazard's, so
 # that an answer names none of their rules: Magic's antenna check, which
 # describes its rules by plane, without names.
-WHOLE = frozenset({pdk_pb2.DeckRules.MAGIC_ANTENNA})
+WHOLE = frozenset(_whole)
 
 # The decks whose rules have no names in their reports (`DrcRule.name`),
 # only descriptions, so that no answer can name the rules that report its
 # hazard, nor a test check them: Magic's DRC, until its rules carry names.
-UNNAMED = frozenset({pdk_pb2.DeckRules.MAGIC_DRC})
+UNNAMED = frozenset(_unnamed)
+
+
+def _named(value: object) -> str:
+    """The name of `value`'s type for a refusal's words, read through
+    `type`'s own descriptor, so that no hook of its metaclass runs."""
+    return type.__dict__["__name__"].__get__(type(value))
+
+
+def _exactly(value: object, kind: type, what: str) -> None:
+    """A TypeError of `value`, `what`, unless it is exactly of `kind`: a
+    message of another type would cross as its bytes, read as the other's."""
+    if type(value) is not kind:
+        raise TypeError(f"{what} is a {kind.__name__}, not {_named(value)}")
 
 
 def decked(answers: signoff_pb2.Signoff) -> dict[str, pdk_pb2.DeckRules]:
     """The hazards that `answers`, a PDK's whole catalogue, answers by a
     deck, by their fields' names, in the catalogue's order, with the deck
-    and its rules."""
+    and its rules, the catalogue's own messages. A TypeError of a catalogue
+    that isn't exactly a Signoff."""
+    _exactly(answers, signoff_pb2.Signoff, "a catalogue")
     return {
-        name: hazard.deck
-        for name, hazard in hazards(answers)
-        if hazard is not None and hazard.WhichOneof("answer") == "deck"
+        name: getattr(answers, name).deck
+        for name in _catalogue.decked(listing.known_fields(answers))
     }
 
 
@@ -49,8 +72,15 @@ def claims(answer: pdk_pb2.DeckRules, kind: pdk_pb2.DeckRules.Deck, rule: str) -
     """Whether `answer` claims for its hazard the rule named `rule`
     (`DrcRule.name`) of a deck of `kind` that ran (`DrcDeck.kind`): a rule
     that it names of the deck that it names, or any of a deck of the hazard
-    alone (`WHOLE`)."""
-    return kind == answer.deck and (kind in WHOLE or rule in answer.rules)
+    alone (`WHOLE`). `answer` is exactly a DeckRules, `kind` an exact int
+    and `rule` an exact str, as a report's fields are: a TypeError of
+    another, a bool or a subclass among them, before anything is read."""
+    _exactly(answer, pdk_pb2.DeckRules, "an answer")
+    _exactly(kind, int, "a deck's kind")
+    _exactly(rule, str, "a rule")
+    return _catalogue.claims(
+        listing.known_fields(answer), kind, rule.encode("utf-8", "surrogatepass")
+    )
 
 
 def unanswered(config: decks_pb2.Decks, answers: signoff_pb2.Signoff) -> list[str]:
@@ -62,47 +92,14 @@ def unanswered(config: decks_pb2.Decks, answers: signoff_pb2.Signoff) -> list[st
     (`WHOLE`), or whose rules have no names to answer by (`UNNAMED`), or
     that claims a rule that another hazard's answer claims too (`claims`),
     as the DRC test lists a rule under one hazard's key; an unchecked hazard
-    without a reason."""
-    found: list[str] = []
-    answered: dict[str, pdk_pb2.DeckRules] = {}
-    for name, answer in decked(answers).items():
-        for other, earlier in answered.items():
-            if answer.deck != earlier.deck:
-                continue
-            shared = (
-                ["every rule"]
-                if answer.deck in WHOLE
-                else sorted(set(answer.rules) & set(earlier.rules))
-            )
-            if shared:
-                found.append(
-                    f"{name}: claims {', '.join(shared)} of its deck, as {other} does"
-                )
-        answered[name] = answer
-    for name, hazard in hazards(answers):
-        if hazard is None:
-            found.append(f"{name}: unanswered")
-            continue
-        answer = hazard.WhichOneof("answer")
-        if answer is None:
-            found.append(f"{name}: an empty answer")
-        elif answer == "unchecked":
-            if not hazard.unchecked.reason:
-                found.append(f"{name}: unchecked without a reason")
-        elif answer == "deck":
-            runs = DECKS.get(hazard.deck.deck)
-            if runs is None or runs not in {deck.id for deck in config.decks}:
-                found.append(f"{name}: a deck that the package doesn't run")
-            if hazard.deck.deck in WHOLE:
-                if hazard.deck.rules:
-                    found.append(f"{name}: rules of a deck that checks it alone")
-            elif hazard.deck.deck in UNNAMED:
-                found.append(f"{name}: a deck whose rules have no names to answer by")
-            elif not hazard.deck.rules:
-                found.append(f"{name}: a deck without the rules that report it")
-        else:
-            if not getattr(hazard, answer).ListFields():
-                found.append(f"{name}: empty figures")
-            if not hazard.source:
-                found.append(f"{name}: figures without their source")
+    without a reason. The catalogue is read before the configuration, as
+    the Python read it: a TypeError of a catalogue that isn't exactly a
+    Signoff, then of a configuration that isn't exactly a Decks, before
+    either is read."""
+    _exactly(answers, signoff_pb2.Signoff, "a catalogue")
+    _exactly(config, decks_pb2.Decks, "a configuration")
+    answered = listing.known_fields(answers)
+    found, refused = _catalogue.unanswered(listing.known_fields(config), answered)
+    if refused is not None:
+        raise AttributeError(refused)
     return found

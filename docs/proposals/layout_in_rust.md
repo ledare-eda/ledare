@@ -1293,7 +1293,9 @@ Each MR's hand-in bar, for its review's findings:
       crate `layout_reading`. 16i-7, in three: the package guidelines' verdict
       (7a, the crate `guidelines`), its files of declines read in Python; the
       catalogue (7b); and answers_reading.py's verdicts and words (7c). 7a,
-      done.
+      done. 7b, done: catalogue.py's judging (the crate `catalogue`), its
+      hazards found from the catalogue's descriptors, as `signoff_hazards` finds
+      them.
     - **16j. The tests move,** as 15j's do.
 
     Which checks are in 15 and which in 16 is settled: 15 has those that read
