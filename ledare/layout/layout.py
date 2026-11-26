@@ -962,48 +962,6 @@ class _Again:
         )
 
 
-@dataclass(frozen=True, eq=False)
-class _Origin:
-    """What a snapshot read of its layout's state, which `Layout.apply`
-    finds unchanged before it applies what a lowering drew on the snapshot:
-    the layout, by an identity of its own, a number of its state's
-    (`DrawState.identity`), which `==` compares; what was drawn, where it stands
-    (`Layout._drawing`: the shapes, the pins, the blocks placed and the
-    passives, with their transforms, and the columns); the native rows (by
-    identity), the statements, the edges that abut and the stated pins'
-    places, whether the cell is finished, and how many routing lowerings
-    drew in it, which statements of single cuts at vias read and each
-    application of a lowering's result adds one to."""
-
-    layout: int
-    drawing: tuple[object, ...]
-    rows: NativeRows | None
-    stated: tuple[Stated, ...]
-    abutting: frozenset[Edge]
-    positions: tuple[tuple[str, int], ...]
-    frozen: bool
-    lowerings: int
-
-    def matches(self, other: _Origin) -> bool:
-        return self.rows is other.rows and (
-            self.layout,
-            self.drawing,
-            self.stated,
-            self.abutting,
-            self.positions,
-            self.frozen,
-            self.lowerings,
-        ) == (
-            other.layout,
-            other.drawing,
-            other.stated,
-            other.abutting,
-            other.positions,
-            other.frozen,
-            other.lowerings,
-        )
-
-
 @dataclass(frozen=True)
 class Snapshot:
     """A layout as drawn so far, as a value that nothing drawn later changes
@@ -1040,7 +998,9 @@ class Snapshot:
     bare: bool
     lowerings: int
     again: _Again
-    origin: _Origin
+    # What it read of its layout's state, which `Layout.apply` finds
+    # unchanged (`_core.Origin`, draw/'s `Origin`).
+    origin: _core.Origin
     staged: tuple[Stated, ...] = ()
     # The ports of the subcell whose own drawing it is, if it is one
     # (`Layout.part`), the nets that cross its cut, as the layout took them:
@@ -1089,20 +1049,18 @@ class Snapshot:
         )
         if wrong:
             raise LayoutError(wrong)
-        stated = list(self.stated)
-        staged = list(self.staged)
-        for statement in statements:
-            if statement not in stated:
-                stated.append(statement)
-                staged.append(statement)
+        # Each statement that none stated is or equals, stated and staged,
+        # as the layout's own state states them (`_core.staged`, 1a's
+        # search, as Python's `in` compared them).
+        stated, staged = _core.staged(self.stated, self.staged, statements)
         tech = rows_inputs.with_least_rows(self.tech, statements)
         single = _single_nets(stated)
         snapshot = replace(
             self,
             tech=tech,
-            stated=tuple(stated),
-            staged=tuple(staged),
-            again=replace(self.again, tech=tech, stated=tuple(stated)),
+            stated=stated,
+            staged=staged,
+            again=replace(self.again, tech=tech, stated=stated),
         )
         if self.native_rows is None or single == self.single_nets():
             return snapshot
@@ -1202,6 +1160,93 @@ class Routed:
     orders_found: tuple[Ordered, ...] = ()
     choices: Choices = field(default_factory=Choices)
     end_rooms: tuple[Shape, ...] = ()
+
+
+class _Applying:
+    """`Layout.apply`'s steps, each a write of what a routing lowering drew
+    on a snapshot (`routed`) into the layout, run in the order of the state's
+    crate (`_core.apply`, draw/'s `apply`), each reading what it writes of
+    the result only when it runs: that the layout is as the snapshot read it;
+    the statements stated of the snapshot; the rows' least figures of its
+    rules; the rows that it placed again, where they aren't the layout's;
+    the lowering's shapes and its exports' pins; and what `finish` checks
+    of it, written in the order that the fields of a list, a dict and sets
+    were written, so that a write that fails leaves the writes before it, as
+    they did (!1239's review): the wires that it ended at the cell's edge
+    and those that may meet a neighbour's; the spacings, widths and
+    statements of the same metal that it kept; why it kept vias at one cut,
+    by group of mirror images (routing/lowering/program/passes.rs's
+    `choices_of`), for tests and probes; its choices; its count among the
+    lowerings that drew, the vias that statements of single cuts name and
+    the orders stated that its graph held, and the cuts that those vias
+    drew, which `finish` records in the cell for the redundant cuts' check;
+    and the pads of the rooms that it kept for G13's end pads."""
+
+    def __init__(self, layout: Layout, routed: Routed) -> None:
+        self._layout = layout
+        self._routed = routed
+        # The snapshot, read once, as `apply` read it before any step, every
+        # step reading this (Sol's review of !1275).
+        self._snapshot = routed.snapshot
+
+    def unchanged(self) -> None:
+        layout = self._layout
+        if not self._snapshot.origin.matches(layout._origin()):
+            raise LayoutError(
+                f"{layout.schematic.name}: the layout has changed since the snapshot "
+                "that the lowering drew on: lower again on a snapshot of the layout "
+                "as it stands (Layout.snapshot)"
+            )
+
+    def staged(self) -> None:
+        self._layout._draw.add(self._snapshot.staged)
+
+    def least_rows(self) -> None:
+        self._layout.tech.least_rows |= self._snapshot.tech.least_rows
+
+    def rows_again(self) -> None:
+        rows = self._snapshot.native_rows
+        if rows is not self._layout._native_rows:
+            assert rows is not None
+            self._layout._place_again(rows)
+
+    def shapes(self) -> None:
+        for shape in self._routed.shapes:
+            self._layout._add_generated(shape.layer, shape.rect, shape.net)
+
+    def pins(self) -> None:
+        for net, shape in self._routed.pins:
+            self._layout.cell.pin(net, shape.layer, shape.rect)
+
+    def wires(self) -> None:
+        self._layout._draw.took_wires(self._routed.to_edges, self._routed.meeting)
+
+    def kept(self) -> None:
+        self._layout._keep_routed_spacings(self._routed.kept)
+
+    def cuts_kept(self) -> None:
+        self._layout._draw.took_cuts(self._routed.cuts_kept)
+
+    def choices(self) -> None:
+        self._layout._choices += (self._routed.choices,)
+
+    def found(self) -> None:
+        routed = self._routed
+        self._layout._draw.took_found(
+            routed.vias_found, routed.orders_found, routed.named_cuts
+        )
+
+    def reserved_pads(self) -> None:
+        # Each room less what it keeps for a line that G13 widens toward the
+        # pad (`Tech.end_room_growth`): the box that G13 reads holds them,
+        # and so does what a later lowering reads as drawn, on every side, a
+        # boundary's or not (decisions/routing.md, "The lowering keeps the
+        # room of the end pad ...").
+        layout = self._layout
+        for room in self._routed.end_rooms:
+            by = layout.tech.end_room_growth(room.layer)
+            r = room.rect
+            layout._draw.reserve_pad(Rect(r.x0 + by, r.y0 + by, r.x1 - by, r.y1 - by))
 
 
 class _Committed:
@@ -1978,20 +2023,15 @@ class Layout:
             ports=None if self.part is None else self._ports,
         )
 
-    def _origin(self) -> _Origin:
+    def _origin(self) -> _core.Origin:
         """What a snapshot taken now reads of this layout's state, which
         `apply` finds unchanged before it applies what a lowering drew on
-        the snapshot."""
-        return _Origin(
-            self._draw.identity(),
-            self._drawing(),
-            self._native_rows,
-            tuple(self._stated),
-            self._abutting,
-            tuple(sorted(self._positions.items())),
-            self.cell.frozen,
-            self._lowerings,
-        )
+        the snapshot (`_core.Origin`, draw/'s `Origin`): the layout's
+        identity, the rows as placed, what is drawn in its cell, the
+        statements, the edges that abut, the pins' places, whether the cell
+        is finished and how many lowerings drew, each object the one that it
+        read, compared as `matches` says."""
+        return self._draw.origin(self._rows, self.cell)
 
     def apply(self, routed: Routed) -> None:
         """Draws what a routing lowering drew on a snapshot of this layout
@@ -2005,51 +2045,11 @@ class Layout:
         (`Snapshot.state`), first, as `state` would state them. Refused where
         it was drawn on a snapshot of another layout, or where anything has
         been drawn, moved or stated here since the snapshot, as the lowering
-        read it as it stood then."""
-        snapshot = routed.snapshot
-        if not snapshot.origin.matches(self._origin()):
-            raise LayoutError(
-                f"{self.schematic.name}: the layout has changed since the snapshot "
-                "that the lowering drew on: lower again on a snapshot of the layout "
-                "as it stands (Layout.snapshot)"
-            )
-        self._draw.add(snapshot.staged)
-        self.tech.least_rows |= snapshot.tech.least_rows
-        rows = snapshot.native_rows
-        if rows is not self._native_rows:
-            assert rows is not None
-            self._place_again(rows)
-        for shape in routed.shapes:
-            self._add_generated(shape.layer, shape.rect, shape.net)
-        for net, shape in routed.pins:
-            self.cell.pin(net, shape.layer, shape.rect)
-        # What the lowering brought, which `finish` checks, written in the
-        # order that the fields of a list, a dict and sets were written, so
-        # that a write that fails leaves the writes before it, as they did
-        # (!1239's review): the wires that it ended at the cell's edge and
-        # those that may meet a neighbour's; the spacings, widths and
-        # statements of the same metal that it kept; why it kept vias at one
-        # cut, by group of mirror images (routing/lowering/program/passes.rs's
-        # `choices_of`), for tests and probes; its choices; its count among
-        # the lowerings that drew, the vias that statements of single cuts
-        # name and the orders stated that its graph held, and the cuts that
-        # those vias drew, which `finish` records in the cell for the
-        # redundant cuts' check.
-        self._draw.took_wires(routed.to_edges, routed.meeting)
-        self._keep_routed_spacings(routed.kept)
-        self._draw.took_cuts(routed.cuts_kept)
-        self._choices += (routed.choices,)
-        self._draw.took_found(routed.vias_found, routed.orders_found, routed.named_cuts)
-        # The pads of the rooms that the lowering kept for G13's end pads,
-        # each room less what it keeps for a line that G13 widens toward the
-        # pad (`Tech.end_room_growth`): the box that G13 reads holds them,
-        # and so does what a later lowering reads as drawn, on every side, a
-        # boundary's or not (decisions/routing.md, "The lowering keeps the
-        # room of the end pad ...").
-        for room in routed.end_rooms:
-            by = self.tech.end_room_growth(room.layer)
-            r = room.rect
-            self._draw.reserve_pad(Rect(r.x0 + by, r.y0 + by, r.x1 - by, r.y1 - by))
+        read it as it stood then. Its steps run in the order of the state's
+        crate (`_core.apply`, draw/'s `apply`), each written by `_Applying`,
+        so that one that fails leaves those before it written and none after,
+        as the drawing program's run too."""
+        _core.apply(_Applying(self, routed))
 
     def state(self, *statements: Stated) -> None:
         """States techniques of the routing on the native rows
@@ -2555,24 +2555,13 @@ class Layout:
             for name, (rotation, mirror) in turns.items()
         ]
 
-    def _drawing(self) -> tuple[object, ...]:
-        """What is drawn, and the cell's pins, as they stand, which a
-        snapshot reads (`_origin`), so that `apply` finds them unchanged. It
-        holds what `_drawn_shapes` and `_extent` read."""
-        cell = self.cell
-        return (
-            tuple(cell.shapes),
-            tuple(cell.pins),
-            tuple((i.name, i.transform) for i in cell.instances),
-        )
-
     def _drawn_shapes(self) -> list[Shape]:
         """Every shape drawn so far, where it is, with nets named as in this
         cell: the cell's, the placed blocks', and the resistors' and
-        capacitors' (which join the cell when it is finished). `_drawing`
-        holds what this and `_extent` read, so that `apply` finds a
-        snapshot's state changed: read anything more here, and add it
-        there."""
+        capacitors' (which join the cell when it is finished). The origin
+        (`_origin`, the state's `Origin`) holds what this and `_extent`
+        read, so that `apply` finds a snapshot's state changed: read
+        anything more here, and add it there."""
         return list(_flat(self.cell, self.schematic, "", {}))
 
     def _held(self, box: Rect) -> Rect:

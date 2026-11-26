@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import collections
 import dataclasses
+import gc
 import inspect
 import itertools
 import re
@@ -2703,6 +2704,148 @@ class NativeRowsTest(unittest.TestCase):
         with self.assertRaisesRegex(LayoutError, "changed since the snapshot"):
             layout.apply(Routed(snapshot, ()))
         layout.apply(Routed(layout.snapshot(), ()))
+
+    def test_apply_reads_the_snapshot_once(self) -> None:
+        """`apply` reads its result's snapshot once, before any step, as
+        base's did, every step reading that: a result whose snapshot gives
+        another on a later read applies the first alone, which states none
+        of the later's statements (Sol's review of !1275)."""
+        layout = Layout(nfet(NoParameters(), self.pdk), self.pdk)
+        statement = least_spaces(layers="poly", why="a test of the reads")
+        first = layout.snapshot()
+        later = first.state(statement)
+
+        class Reread:
+            def __init__(self) -> None:
+                self.routed = Routed(first, ())
+                self.reads = 0
+
+            @property
+            def snapshot(self) -> object:
+                self.reads += 1
+                return first if self.reads == 1 else later
+
+            def __getattr__(self, name: str) -> object:
+                return getattr(self.routed, name)
+
+        given = Reread()
+        layout.apply(cast(Any, given))
+        self.assertEqual(given.reads, 1)
+        self.assertNotIn(statement, layout._stated)
+        self.assertEqual(layout.tech.least_rows, set())
+
+    def test_apply_writes_each_shape_as_ledares(self) -> None:
+        """Each shape that a lowering drew written whole as Ledare's,
+        whatever it held of its source, its relaxed strip and its scope, and
+        each pin of no scope, as the crate's `Geometry` writes them
+        (draw/apply_tests.rs); a shape on a layer that the PDK hasn't, or of
+        a net that the schematic hasn't, refused in `generated_problem`'s
+        words, those before it written and none after it, nor any pin, as
+        the crate's test leaves them (Sol's review of !1275)."""
+
+        def given(layer: str, x0: int, net: str) -> Shape:
+            return Shape(
+                layer, Rect(x0, 0, x0 + 100, 100), net, cell_pb2.Shape.BLOCK, True, "X9"
+            )
+
+        def written(layer: str, x0: int, net: str) -> tuple[object, ...]:
+            return (
+                layer,
+                Rect(x0, 0, x0 + 100, 100),
+                net,
+                cell_pb2.Shape.GENERATED,
+                False,
+                "",
+            )
+
+        def fields(shape: Shape) -> tuple[object, ...]:
+            return (
+                shape.layer,
+                shape.rect,
+                shape.net,
+                shape.source,
+                shape.relaxed_strip,
+                shape.scope,
+            )
+
+        layout = Layout(nfet(NoParameters(), self.pdk), self.pdk)
+        layout.apply(
+            Routed(
+                layout.snapshot(),
+                (given("m2", 2000, "d"), given("via1", 2000, "d")),
+                pins=(("d", given("m2", 2000, "d")),),
+            )
+        )
+        self.assertEqual(
+            [fields(s) for s in layout.cell.shapes],
+            [written("m2", 2000, "d"), written("via1", 2000, "d")],
+        )
+        self.assertEqual(
+            [(p.net, p.layer, p.rect, p.scope) for p in layout.cell.pins],
+            [("d", "m2", Rect(2000, 0, 2100, 100), "")],
+        )
+        name = layout.schematic.name
+        for bad, words in (
+            (given("m9", 3000, "d"), f"{self.pdk.name} has no layer 'm9'"),
+            (given("m1", 3000, "zz"), f"{name} has no net 'zz'"),
+        ):
+            layout = Layout(nfet(NoParameters(), self.pdk), self.pdk)
+            with self.subTest(words=words), self.assertRaises(LayoutError) as raised:
+                layout.apply(
+                    Routed(
+                        layout.snapshot(),
+                        (given("m2", 2000, "d"), bad, given("m3", 4000, "d")),
+                        pins=(("d", given("m2", 2000, "d")),),
+                    )
+                )
+            self.assertEqual(str(raised.exception), words)
+            self.assertEqual(
+                [fields(s) for s in layout.cell.shapes], [written("m2", 2000, "d")]
+            )
+            self.assertEqual(list(layout.cell.pins), [])
+            self.assertEqual(layout._lowerings, 0)
+
+    def test_a_transaction_copies_an_origin_that_a_field_holds(self) -> None:
+        """An origin that a field of the layout holds, a fill reason's here,
+        through the public API: the transaction opens, as on base, which
+        raised at the copy before `_core.Origin` copied itself (the
+        re-check of !1275); the fork's copy holds the fork's objects and
+        compares as base's did: against the original's state, the same
+        until the original draws, whatever the fork draws; against the
+        fork's own, never, the fork's identity its own."""
+
+        class Reason(str):
+            origin: Any = None
+
+        layout = Layout(chain(NoParameters(), self.pdk), self.pdk)
+        why = Reason("keep the fill away from the inverter")
+        why.origin = layout.snapshot().origin
+        layout.exclude_fill("X1", why=why)
+        with layout.transaction() as drawing:
+            mine = cast(Any, drawing._fill_exclusions[0].why).origin
+            self.assertIsNot(mine, why.origin)
+            self.assertTrue(mine.matches(layout._origin()))
+            self.assertFalse(mine.matches(drawing._origin()))
+            drawing.cell.add("m2", Rect(0, 0, 500, 500), "a", cell_pb2.Shape.BLOCK)
+            self.assertTrue(mine.matches(layout._origin()))
+            layout.cell.add("m2", Rect(0, 0, 500, 500), "a", cell_pb2.Shape.BLOCK)
+            self.assertFalse(mine.matches(layout._origin()))
+
+    def test_a_statement_that_holds_an_origin_is_forked(self) -> None:
+        """A statement that holds an origin, through a fork: the fork's copy
+        of the statement holds a copy of the origin, which holds the fork's
+        copies of the statements that it read."""
+        layout = Layout(nfet(NoParameters(), self.pdk), self.pdk)
+        layout._draw.set([statements.Cleared(("first",))])
+        held = layout._origin()
+        layout._draw.set([*layout._stated, statements.Cleared(cast(Any, (held,)))])
+        fork = layout._fork()
+        first, holding = fork._stated
+        copied = cast(Any, holding).rows[0]
+        self.assertIsNot(copied, held)
+        self.assertIsNot(first, layout._stated[0])
+        self.assertTrue(any(o is first for o in gc.get_referents(copied)))
+        self.assertFalse(any(o is layout._stated[0] for o in gc.get_referents(copied)))
 
     def test_apply_takes_a_result_of_its_own_layout_alone(self) -> None:
         """Two layouts of the same block, as yet without rows, so that every

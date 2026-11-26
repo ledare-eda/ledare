@@ -4,7 +4,10 @@
 //! list and its `in` kept them; and what the layout states of itself and
 //! what its routing lowerings brought (`Own`), the edges as `Edge`s, values
 //! by name in the order given as a dict kept them (`Named`), and the
-//! caller's objects where they are its own records.
+//! caller's objects where they are its own records; the native rows as
+//! placed and what placing them again needs (`Rows`); and what a snapshot
+//! read of the state and the order in which `apply` writes what a lowering
+//! drew (`apply`: `Origin`, `Apply`).
 //!
 //! A statement is held as its caller's object (`O`, Python's statement),
 //! whose equality is its caller's (Python's `==`), with a key of its values
@@ -28,6 +31,9 @@ use std::sync::Arc;
 
 use geometry::Rect;
 use statements::Kind;
+
+pub mod apply;
+pub use apply::{Apply, CellWrites, Compare, Origin, STEPS, apply};
 
 /// A value's key, as Python's `==` tells values apart: a str by its text,
 /// an int and a bool by their number, as `True == 1`, and a tuple by its

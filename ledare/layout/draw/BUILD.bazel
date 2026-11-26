@@ -45,12 +45,17 @@ package_group(
     ],
 )
 
-# `Layout`'s own state (`DrawState` in the extension): the statements
-# stated, in their order, each once by Python's `==`, found by their keys;
-# and what the layout states of itself and what its lowerings brought.
+# `Layout`'s own state (`DrawState` and `DrawRows` in the extension): the
+# statements stated, in their order, each once by Python's `==`, found by
+# their keys; what the layout states of itself and what its lowerings
+# brought; the native rows as placed and what placing them again needs; and
+# what a snapshot read of the state and the order in which `apply` writes
+# what a lowering drew (apply.rs).
 rust_library(
     name = "draw_state_rust",
     srcs = [
+        "apply.rs",
+        "apply_tests.rs",
         "draw_state.rs",
         "draw_state_tests.rs",
     ],
@@ -77,6 +82,19 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":draw_state_rust",
+    # The cell's writes over a `Geometry` message check a shape as Python's
+    # `_add_generated` does, on sky130A's rules.
+    data = ["//ledare/pdk:sky130A_descriptor_binpb"],
+    env = {
+        "SKY130A": "$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)",
+    },
+    deps = [
+        "//ledare/layout:spacing_rust",
+        "//ledare/layout:tech_rust",
+        "//ledare/pdk:pdk_rust_proto",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
 )
 
 # What the 59 blocks' layouts and Ledare's fixtures stated, by drawing and
