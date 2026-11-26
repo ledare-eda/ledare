@@ -1,0 +1,940 @@
+//! Phase 4: horizontal track/lane discovery, row-owned track assignment, and
+//! per-frame logical Y stack ordering.
+
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
+
+use graph_rust_proto::ledare::routing::{
+    boundary, correspondence, native_access, node, segment, spatial_order,
+};
+
+use super::columns::strip_corr_prefix;
+use super::constraints::{Equivalences, XConstraints, can_reach_str, reachable_set};
+use super::{PlaceInput, RawTrack, RowKind, UnionFind};
+
+pub(super) struct TracksData {
+    pub(super) raw_tracks: Vec<RawTrack>,
+    pub(super) on_track: BTreeMap<String, String>,
+    pub(super) above_map: BTreeMap<String, BTreeMap<String, String>>,
+    pub(super) owned_by: BTreeMap<String, (String, bool)>,
+    pub(super) pin_anchored_track: BTreeMap<String, (String, f64)>,
+    pub(super) frame_stacks: BTreeMap<String, Vec<(char, String)>>,
+    pub(super) placed_rows_by_frame: BTreeMap<String, Vec<String>>,
+    pub(super) track_by_name: BTreeMap<String, usize>,
+    pub(super) order_of_line: BTreeMap<String, usize>,
+    pub(super) kind_of_line: BTreeMap<String, char>,
+}
+
+pub(super) fn discover(
+    input: &PlaceInput<'_>,
+    eq: &Equivalences,
+    xcon: &XConstraints,
+) -> TracksData {
+    let PlaceInput {
+        expanded,
+        graph,
+        rows,
+        row_kinds,
+        row_by_name,
+        multi_frame,
+        frame_order,
+        contacts_i,
+        row_env_nm,
+        obj_row,
+        node_by_name,
+        node_names,
+        seg_by_name,
+        has_index,
+        ..
+    } = input;
+    let multi_frame = *multi_frame;
+    let has_index = *has_index;
+    let Equivalences {
+        across,
+        upright,
+        node_net,
+    } = eq;
+    let XConstraints {
+        net_partner,
+        corr_names,
+        at_nm,
+        lo_edge_nm,
+        hi_edge_nm,
+        ..
+    } = xcon;
+    let lo_edge_nm = *lo_edge_nm;
+    let hi_edge_nm = *hi_edge_nm;
+    // 4. Tracks / Lanes & Per-Frame Logical Y Stacks!
+    let mut raw_tracks: Vec<RawTrack> = Vec::new();
+    let mut on_track: BTreeMap<String, String> = BTreeMap::new(); // upright_rep -> track_name
+    let mut above_map: BTreeMap<String, BTreeMap<String, String>> = BTreeMap::new();
+    let mut escapes: BTreeMap<(String, String), BTreeSet<bool>> = BTreeMap::new(); // (track, row) -> {up?}
+    let mut owned_by: BTreeMap<String, (String, bool)> = BTreeMap::new(); // track -> (row, above?)
+    let mut pin_anchored_track: BTreeMap<String, (String, f64)> = BTreeMap::new();
+    let mut frame_stacks: BTreeMap<String, Vec<(char, String)>> = BTreeMap::new(); // 'R'=rail, 'r'=row, 't'=track, 's'=solo
+    let mut placed_rows_by_frame: BTreeMap<String, Vec<String>> = BTreeMap::new();
+
+    if has_index {
+        let mut frame_tracks_map: BTreeMap<String, Vec<String>> = frame_order
+            .iter()
+            .map(|(k, _, _)| (k.clone(), Vec::new()))
+            .collect();
+        for (fidx, fr) in expanded.frames.iter().enumerate() {
+            let fname = if multi_frame {
+                frame_order
+                    .get(fidx)
+                    .map(|(k, _, _)| k.clone())
+                    .unwrap_or_else(|| fr.name.clone())
+            } else {
+                String::new()
+            };
+            for t in &fr.tracks {
+                let mut tnets = Vec::new();
+                let mut tlayers = Vec::new();
+                let mut tnodes = Vec::new();
+                let mut anchored_pin: Option<(String, f64)> = None;
+                for w in &t.wires {
+                    if !w.net.is_empty() && !tnets.contains(&w.net) {
+                        tnets.push(w.net.clone());
+                    }
+                    if !w.layer.is_empty() && !tlayers.contains(&w.layer) {
+                        tlayers.push(w.layer.clone());
+                    }
+                    for st in &w.stops {
+                        on_track.insert(upright.find_ro(st), t.label.clone());
+                        if !tnodes.contains(st) {
+                            tnodes.push(st.clone());
+                        }
+                        if let Some(node::Kind::Pin(p)) = node_by_name.get(st.as_str())
+                            && let Some(ci) = contacts_i.get(&p.source)
+                            && row_kinds.get(&ci.row) == Some(&RowKind::Instances)
+                        {
+                            anchored_pin =
+                                Some((ci.row.clone(), (ci.rect[1] + ci.rect[3]) as f64 * 0.5));
+                        }
+                    }
+                }
+                let node_set: BTreeSet<&str> = tnodes.iter().map(String::as_str).collect();
+                let tsegs: Vec<String> = graph
+                    .segments
+                    .iter()
+                    .filter(|s| {
+                        matches!(
+                            s.direction.as_known(),
+                            Some(segment::Direction::LEFT | segment::Direction::RIGHT)
+                        ) && (node_set.contains(s.start.as_str())
+                            || node_set.contains(s.end.as_str()))
+                    })
+                    .map(|s| s.name.clone())
+                    .collect();
+                raw_tracks.push(RawTrack {
+                    name: t.label.clone(),
+                    display: t.label.clone(),
+                    frame: fname.clone(),
+                    nets: tnets,
+                    layers: tlayers,
+                    nodes: tnodes,
+                    segs: tsegs,
+                    wire_count: t.wires.len(),
+                });
+                if let Some(ap) = anchored_pin {
+                    pin_anchored_track.insert(t.label.clone(), ap);
+                } else {
+                    frame_tracks_map
+                        .entry(fname.clone())
+                        .or_default()
+                        .push(t.label.clone());
+                }
+            }
+        }
+
+        let line_of_item = |item: &str| -> Option<String> {
+            if let Some(r) = obj_row.get(item) {
+                return Some(r.clone());
+            }
+            let target = seg_by_name
+                .get(item)
+                .map(|s| s.start.as_str())
+                .unwrap_or(item);
+            if node_by_name.contains_key(target) {
+                if let Some(tr) = on_track.get(&upright.find_ro(target)) {
+                    return Some(tr.clone());
+                }
+                if let Some(node::Kind::Pin(p)) = node_by_name.get(target)
+                    && let Some(ci) = contacts_i.get(&p.source)
+                {
+                    return Some(ci.row.clone());
+                }
+            }
+            None
+        };
+
+        for order in &graph.orders {
+            let dir = order.direction.as_known();
+            if !matches!(
+                dir,
+                Some(
+                    spatial_order::Direction::TOP_TO_BOTTOM
+                        | spatial_order::Direction::BOTTOM_TO_TOP
+                )
+            ) {
+                continue;
+            }
+            let olbl = if !order.label.is_empty() {
+                order.label.clone()
+            } else {
+                order.name.clone()
+            };
+            let items: Vec<&String> = if dir == Some(spatial_order::Direction::TOP_TO_BOTTOM) {
+                order.items.iter().collect()
+            } else {
+                order.items.iter().rev().collect()
+            };
+            for pair in items.windows(2) {
+                if let (Some(u), Some(l)) = (line_of_item(pair[0]), line_of_item(pair[1]))
+                    && u != l
+                {
+                    above_map
+                        .entry(u)
+                        .or_default()
+                        .entry(l)
+                        .or_insert(olbl.clone());
+                }
+            }
+        }
+
+        for acc in &graph.accesses {
+            if let Some(node::Kind::Pin(p)) = node_by_name.get(acc.pin.as_str())
+                && let Some(ci) = contacts_i.get(&p.source)
+                && let Some(tr) = on_track.get(&upright.find_ro(&acc.landing))
+            {
+                let up = acc.side.as_known() == Some(native_access::Side::UP);
+                escapes
+                    .entry((tr.clone(), ci.row.clone()))
+                    .or_default()
+                    .insert(up);
+            }
+        }
+        for ((tr, rname), sides) in &escapes {
+            let ordered_against = above_map.get(tr).is_some_and(|m| m.contains_key(rname))
+                || above_map.get(rname).is_some_and(|m| m.contains_key(tr));
+            if !ordered_against {
+                owned_by.insert(tr.clone(), (rname.clone(), sides.contains(&true)));
+            }
+        }
+
+        for (fn_key, _, f_rows) in frame_order {
+            let f_tracks = frame_tracks_map.get(fn_key).cloned().unwrap_or_default();
+            let track_at: BTreeMap<&str, usize> = f_tracks
+                .iter()
+                .enumerate()
+                .map(|(i, t)| (t.as_str(), i))
+                .collect();
+            let mut slot: BTreeMap<String, usize> = BTreeMap::new();
+            for rname in f_rows {
+                let mut over: Vec<usize> = Vec::new();
+                for (&t, &ti) in &track_at {
+                    if above_map.get(t).is_some_and(|m| m.contains_key(rname)) {
+                        over.push(ti);
+                    }
+                    if let Some(sides) = escapes.get(&(t.to_owned(), rname.clone()))
+                        && sides.contains(&true)
+                    {
+                        over.push(ti);
+                    }
+                }
+                slot.insert(rname.clone(), over.into_iter().max().map_or(0, |m| m + 1));
+            }
+            let mut f_rows_ord = f_rows.clone();
+            let orig_idx: BTreeMap<&str, usize> = f_rows
+                .iter()
+                .enumerate()
+                .map(|(i, r)| (r.as_str(), i))
+                .collect();
+            f_rows_ord.sort_by(|a, b| {
+                slot[a]
+                    .cmp(&slot[b])
+                    .then_with(|| {
+                        let ya = row_env_nm.get(a).map_or(0, |e| e[1]);
+                        let yb = row_env_nm.get(b).map_or(0, |e| e[1]);
+                        yb.cmp(&ya)
+                    })
+                    .then_with(|| orig_idx[a.as_str()].cmp(&orig_idx[b.as_str()]))
+            });
+            placed_rows_by_frame.insert(fn_key.clone(), f_rows_ord.clone());
+            let mut st = Vec::new();
+            for i in 0..=f_tracks.len() {
+                for rn in &f_rows_ord {
+                    if slot[rn] == i {
+                        let is_rail = row_kinds.get(rn) == Some(&RowKind::Taps);
+                        st.push((if is_rail { 'R' } else { 'r' }, rn.clone()));
+                    }
+                }
+                if i < f_tracks.len() {
+                    st.push(('t', f_tracks[i].clone()));
+                }
+            }
+            frame_stacks.insert(fn_key.clone(), st);
+        }
+    } else {
+        // Pure-IR run-based Y-lane derivation for `.stk.star` procedural layouts!
+        let mut rows_top_down: Vec<String> = rows.rows.iter().map(|r| r.name.clone()).collect();
+        let orig_idx: BTreeMap<String, usize> = rows_top_down
+            .iter()
+            .enumerate()
+            .map(|(i, r)| (r.clone(), i))
+            .collect();
+        rows_top_down.sort_by(|a, b| {
+            let ya = row_env_nm.get(a).map_or(0, |e| e[1]);
+            let yb = row_env_nm.get(b).map_or(0, |e| e[1]);
+            yb.cmp(&ya).then_with(|| orig_idx[a].cmp(&orig_idx[b]))
+        });
+
+        let mut anchored_y: BTreeMap<String, (&'static str, String)> = BTreeMap::new();
+        for (&name, kind) in node_by_name {
+            match kind {
+                node::Kind::Pin(p) => {
+                    if let Some(ci) = contacts_i.get(&p.source) {
+                        anchored_y.insert(upright.find_ro(name), ("row", ci.row.clone()));
+                    }
+                }
+                node::Kind::Boundary(b)
+                    if matches!(
+                        b.side.as_known(),
+                        Some(boundary::Side::TOP | boundary::Side::BOTTOM)
+                    ) =>
+                {
+                    let s = if b.side.as_known() == Some(boundary::Side::TOP) {
+                        "TOP"
+                    } else {
+                        "BOTTOM"
+                    };
+                    anchored_y.insert(upright.find_ro(name), ("edge", s.to_owned()));
+                }
+                _ => {}
+            }
+        }
+
+        let mut h_by_u: BTreeMap<String, Vec<&graph_rust_proto::ledare::routing::Segment>> =
+            BTreeMap::new();
+        for seg in &graph.segments {
+            if matches!(
+                seg.direction.as_known(),
+                Some(segment::Direction::LEFT | segment::Direction::RIGHT)
+            ) && !seg.continues
+            {
+                let u_rep = upright.find_ro(&seg.start);
+                if !anchored_y.contains_key(&u_rep) {
+                    h_by_u.entry(u_rep).or_default().push(seg);
+                }
+            }
+        }
+
+        let mut floating_u: BTreeSet<String> = h_by_u.keys().cloned().collect();
+        for (&name, kind) in node_by_name {
+            if matches!(kind, node::Kind::Via(_) | node::Kind::Junction(_)) {
+                let u_rep = upright.find_ro(name);
+                if !anchored_y.contains_key(&u_rep) {
+                    floating_u.insert(u_rep);
+                }
+            }
+        }
+
+        let mut grp_uf = UnionFind::default();
+        for u in &floating_u {
+            grp_uf.find(u);
+        }
+        for corr in &graph.correspondences {
+            if corr.transform.as_known() == Some(correspondence::Transform::MIRROR_X) {
+                for pr in &corr.pairs {
+                    let ua = upright.find_ro(&pr.first);
+                    let ub = upright.find_ro(&pr.second);
+                    if floating_u.contains(&ua) && floating_u.contains(&ub) {
+                        grp_uf.join(&ua, &ub);
+                    }
+                }
+            }
+        }
+
+        let mut y_groups: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        let mut u_to_grp: BTreeMap<String, String> = BTreeMap::new();
+        for u in &floating_u {
+            let g = grp_uf.find_ro(u);
+            u_to_grp.insert(u.clone(), g.clone());
+            y_groups.entry(g).or_default().push(u.clone());
+        }
+        let grp_is_wire: BTreeMap<String, bool> = y_groups
+            .iter()
+            .map(|(g, us)| (g.clone(), us.iter().any(|u| h_by_u.contains_key(u))))
+            .collect();
+        let mut grp_nodes: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        for name in node_names {
+            let u = upright.find_ro(name);
+            if let Some(g) = u_to_grp.get(&u) {
+                grp_nodes.entry(g.clone()).or_default().push(name.clone());
+            }
+        }
+        let mut grp_xspan: BTreeMap<String, (f64, f64)> = BTreeMap::new();
+        for g in y_groups.keys() {
+            let mut x0 = f64::INFINITY;
+            let mut x1 = f64::NEG_INFINITY;
+            if let Some(ns) = grp_nodes.get(g) {
+                for n in ns {
+                    if let Some(&x) = at_nm.get(&across.find_ro(n)) {
+                        x0 = x0.min(x);
+                        x1 = x1.max(x);
+                    }
+                }
+            }
+            grp_xspan.insert(
+                g.clone(),
+                if x0.is_finite() {
+                    (x0, x1)
+                } else {
+                    (lo_edge_nm, hi_edge_nm)
+                },
+            );
+        }
+
+        let y_entity_of = |item: &str| -> Option<String> {
+            if let Some(r) = obj_row.get(item) {
+                return Some(r.clone());
+            }
+            let target = seg_by_name
+                .get(item)
+                .map(|s| s.start.as_str())
+                .unwrap_or(item);
+            if node_by_name.contains_key(target) {
+                let u = upright.find_ro(target);
+                if let Some(g) = u_to_grp.get(&u) {
+                    return Some(format!("G:{g}"));
+                }
+                if let Some((kind, r)) = anchored_y.get(&u)
+                    && *kind == "row"
+                {
+                    return Some(r.clone());
+                }
+            }
+            None
+        };
+
+        let row_idx_map: BTreeMap<&str, usize> = rows_top_down
+            .iter()
+            .enumerate()
+            .map(|(i, r)| (r.as_str(), i))
+            .collect();
+        let mut dag_edges: BTreeMap<String, BTreeMap<String, String>> = BTreeMap::new();
+        let mut explicit_ord: BTreeMap<String, BTreeMap<String, String>> = BTreeMap::new();
+        let mut grp_accesses: BTreeMap<(String, String), BTreeSet<bool>> = BTreeMap::new();
+
+        for pair in rows_top_down.windows(2) {
+            dag_edges
+                .entry(pair[0].clone())
+                .or_default()
+                .insert(pair[1].clone(), "row order".to_owned());
+        }
+        for order in &graph.orders {
+            let dir = order.direction.as_known();
+            if !matches!(
+                dir,
+                Some(
+                    spatial_order::Direction::TOP_TO_BOTTOM
+                        | spatial_order::Direction::BOTTOM_TO_TOP
+                )
+            ) {
+                continue;
+            }
+            let olbl = if !order.label.is_empty() {
+                order.label.clone()
+            } else {
+                order.name.clone()
+            };
+            let items: Vec<&String> = if dir == Some(spatial_order::Direction::TOP_TO_BOTTOM) {
+                order.items.iter().collect()
+            } else {
+                order.items.iter().rev().collect()
+            };
+            for pair in items.windows(2) {
+                if let (Some(u), Some(l)) = (y_entity_of(pair[0]), y_entity_of(pair[1]))
+                    && u != l
+                {
+                    dag_edges
+                        .entry(u.clone())
+                        .or_default()
+                        .entry(l.clone())
+                        .or_insert_with(|| olbl.clone());
+                    explicit_ord
+                        .entry(u)
+                        .or_default()
+                        .entry(l)
+                        .or_insert_with(|| olbl.clone());
+                }
+            }
+        }
+        for acc in &graph.accesses {
+            if let Some(node::Kind::Pin(p)) = node_by_name.get(acc.pin.as_str())
+                && let Some(ci) = contacts_i.get(&p.source)
+                && let Some(ge) = y_entity_of(&acc.landing)
+                && ge.starts_with("G:")
+            {
+                let up = acc.side.as_known() == Some(native_access::Side::UP);
+                grp_accesses
+                    .entry((ge.clone(), ci.row.clone()))
+                    .or_default()
+                    .insert(up);
+                let (u, l) = if up {
+                    (ge, ci.row.clone())
+                } else {
+                    (ci.row.clone(), ge)
+                };
+                if !can_reach_str(&dag_edges, &l, &u) {
+                    dag_edges.entry(u).or_default().entry(l).or_insert_with(|| {
+                        if up { "access (up)" } else { "access (down)" }.to_owned()
+                    });
+                }
+            }
+        }
+        for seg in &graph.segments {
+            if !matches!(
+                seg.direction.as_known(),
+                Some(segment::Direction::UP | segment::Direction::DOWN)
+            ) {
+                continue;
+            }
+            if let (Some(ea), Some(eb)) = (y_entity_of(&seg.start), y_entity_of(&seg.end))
+                && ea != eb
+            {
+                let (u, l) = if seg.direction.as_known() == Some(segment::Direction::UP) {
+                    (eb, ea)
+                } else {
+                    (ea, eb)
+                };
+                if !can_reach_str(&dag_edges, &l, &u) {
+                    dag_edges
+                        .entry(u)
+                        .or_default()
+                        .entry(l)
+                        .or_insert_with(|| format!("segment {}", seg.name));
+                }
+            }
+        }
+
+        let mut reach_y_cache: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+        let all_y_keys: Vec<String> = rows_top_down
+            .iter()
+            .cloned()
+            .chain(y_groups.keys().map(|g| format!("G:{g}")))
+            .collect();
+        for k in &all_y_keys {
+            reach_y_cache.insert(k.clone(), reachable_set(&dag_edges, k));
+        }
+
+        let mut grp_slot: BTreeMap<String, usize> = BTreeMap::new();
+        let mut grp_owned: BTreeMap<String, (String, bool)> = BTreeMap::new();
+        for g in y_groups.keys() {
+            let ge = format!("G:{g}");
+            for ((g_acc, rn), sides) in &grp_accesses {
+                if g_acc == &ge
+                    && !explicit_ord.get(&ge).is_some_and(|m| m.contains_key(rn))
+                    && !explicit_ord.get(rn).is_some_and(|m| m.contains_key(&ge))
+                {
+                    grp_owned.insert(ge.clone(), (rn.clone(), sides.contains(&true)));
+                    break;
+                }
+            }
+            let lo_s = rows_top_down
+                .iter()
+                .filter(|r| {
+                    reach_y_cache
+                        .get(r.as_str())
+                        .is_some_and(|s| s.contains(&ge))
+                })
+                .map(|r| row_idx_map[r.as_str()] + 1)
+                .max()
+                .unwrap_or(0);
+            let hi_s = rows_top_down
+                .iter()
+                .filter(|r| {
+                    reach_y_cache
+                        .get(&ge)
+                        .is_some_and(|s| s.contains(r.as_str()))
+                })
+                .map(|r| row_idx_map[r.as_str()])
+                .min()
+                .unwrap_or(rows_top_down.len());
+            let chosen = if let Some((rn, above)) = grp_owned.get(&ge) {
+                let want = if *above {
+                    row_idx_map[rn.as_str()]
+                } else {
+                    row_idx_map[rn.as_str()] + 1
+                };
+                want.clamp(lo_s, hi_s.max(lo_s))
+            } else {
+                lo_s
+            };
+            grp_slot.insert(ge, chosen);
+        }
+
+        placed_rows_by_frame.insert(String::new(), rows_top_down.clone());
+        let mut st: Vec<(char, String)> = Vec::new();
+        let mut used_lane_names: BTreeSet<String> =
+            row_by_name.keys().map(|k| (*k).to_owned()).collect();
+        let mut ge_to_lane: BTreeMap<String, String> = BTreeMap::new();
+
+        for s_idx in 0..=rows_top_down.len() {
+            let slot_ents: Vec<String> = y_groups
+                .keys()
+                .map(|g| format!("G:{g}"))
+                .filter(|ge| grp_slot.get(ge) == Some(&s_idx))
+                .collect();
+            let packed = pack_ir_lanes(
+                &slot_ents,
+                &dag_edges,
+                &reach_y_cache,
+                &grp_is_wire,
+                &grp_xspan,
+            );
+            for (is_w, mems) in packed {
+                let (lname, disp) = make_ir_lane_name(
+                    is_w,
+                    &mems,
+                    &y_groups,
+                    &h_by_u,
+                    node_net,
+                    corr_names,
+                    net_partner,
+                    &mut used_lane_names,
+                );
+                for m in &mems {
+                    ge_to_lane.insert(m.clone(), lname.clone());
+                    for u in &y_groups[&m[2..]] {
+                        on_track.insert(u.clone(), lname.clone());
+                    }
+                }
+                if is_w {
+                    let mut tnets = Vec::new();
+                    let mut tlayers = Vec::new();
+                    let mut tnodes = Vec::new();
+                    let mut tsegs = Vec::new();
+                    for m in &mems {
+                        for u in &y_groups[&m[2..]] {
+                            if let Some(usegs) = h_by_u.get(u) {
+                                for &hs in usegs {
+                                    tsegs.push(hs.name.clone());
+                                    if !tlayers.contains(&hs.layer) {
+                                        tlayers.push(hs.layer.clone());
+                                    }
+                                    for end in [&hs.start, &hs.end] {
+                                        if !tnodes.contains(end) {
+                                            tnodes.push(end.clone());
+                                        }
+                                        if let Some(nt) = node_net.get(end)
+                                            && !tnets.contains(nt)
+                                        {
+                                            tnets.push(nt.clone());
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    raw_tracks.push(RawTrack {
+                        name: lname.clone(),
+                        display: disp,
+                        frame: String::new(),
+                        nets: tnets,
+                        layers: tlayers,
+                        nodes: tnodes,
+                        segs: tsegs,
+                        wire_count: mems.len(),
+                    });
+                    st.push(('t', lname));
+                } else {
+                    st.push(('s', lname));
+                }
+            }
+            if s_idx < rows_top_down.len() {
+                let rn = &rows_top_down[s_idx];
+                let is_rail = row_kinds.get(rn) == Some(&RowKind::Taps);
+                st.push((if is_rail { 'R' } else { 'r' }, rn.clone()));
+            }
+        }
+        frame_stacks.insert(String::new(), st);
+
+        let resolve_ent =
+            |e: &str| -> String { ge_to_lane.get(e).cloned().unwrap_or_else(|| e.to_owned()) };
+        for (u, nbrs) in &explicit_ord {
+            let ru = resolve_ent(u);
+            for (l, lbl) in nbrs {
+                let rl = resolve_ent(l);
+                if ru != rl {
+                    above_map
+                        .entry(ru.clone())
+                        .or_default()
+                        .entry(rl)
+                        .or_insert_with(|| lbl.clone());
+                }
+            }
+        }
+        for ((ge, rn), sides) in &grp_accesses {
+            let rl = resolve_ent(ge);
+            escapes
+                .entry((rl, rn.clone()))
+                .or_default()
+                .extend(sides.iter().copied());
+        }
+        for (ge, own) in &grp_owned {
+            let rl = resolve_ent(ge);
+            owned_by.entry(rl).or_insert_with(|| own.clone());
+        }
+    }
+
+    // Track lookup by name.
+    let track_by_name: BTreeMap<String, usize> = raw_tracks
+        .iter()
+        .enumerate()
+        .map(|(i, t)| (t.name.clone(), i))
+        .collect();
+
+    // Global ordering index per frame.
+    let mut order_of_line: BTreeMap<String, usize> = BTreeMap::new();
+    let mut kind_of_line: BTreeMap<String, char> = BTreeMap::new();
+    for (fn_key, _, _) in frame_order {
+        if let Some(st) = frame_stacks.get(fn_key) {
+            for (i, (k, name)) in st.iter().enumerate() {
+                order_of_line.insert(name.clone(), i);
+                kind_of_line.insert(name.clone(), *k);
+            }
+        }
+    }
+    for (tname, (rname, _)) in &pin_anchored_track {
+        order_of_line.insert(tname.clone(), *order_of_line.get(rname).unwrap_or(&0));
+        kind_of_line.insert(tname.clone(), 't');
+    }
+    TracksData {
+        raw_tracks,
+        on_track,
+        above_map,
+        owned_by,
+        pin_anchored_track,
+        frame_stacks,
+        placed_rows_by_frame,
+        track_by_name,
+        order_of_line,
+        kind_of_line,
+    }
+}
+
+fn pack_ir_lanes(
+    slot_ents: &[String],
+    dag_edges: &BTreeMap<String, BTreeMap<String, String>>,
+    reach_y: &BTreeMap<String, BTreeSet<String>>,
+    grp_is_wire: &BTreeMap<String, bool>,
+    grp_xspan: &BTreeMap<String, (f64, f64)>,
+) -> Vec<(bool, Vec<String>)> {
+    if slot_ents.is_empty() {
+        return Vec::new();
+    }
+    let s_set: BTreeSet<&str> = slot_ents.iter().map(String::as_str).collect();
+    let mut indeg: BTreeMap<&str, usize> = slot_ents.iter().map(|e| (e.as_str(), 0)).collect();
+    let mut sub_adj: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+    for u in slot_ents {
+        if let Some(nbrs) = dag_edges.get(u) {
+            for v in nbrs.keys() {
+                if s_set.contains(v.as_str()) {
+                    sub_adj.entry(u.as_str()).or_default().push(v.as_str());
+                    *indeg.entry(v.as_str()).or_insert(0) += 1;
+                }
+            }
+        }
+    }
+    let mut lvl: BTreeMap<&str, usize> = slot_ents.iter().map(|e| (e.as_str(), 0)).collect();
+    let mut q: VecDeque<&str> = slot_ents
+        .iter()
+        .filter(|e| indeg[e.as_str()] == 0)
+        .map(String::as_str)
+        .collect();
+    let mut topo = Vec::new();
+    while let Some(u) = q.pop_front() {
+        topo.push(u);
+        if let Some(nbrs) = sub_adj.get(u) {
+            for &v in nbrs {
+                let nv = lvl[v].max(lvl[u] + 1);
+                lvl.insert(v, nv);
+                let d = indeg.get_mut(v).unwrap();
+                *d -= 1;
+                if *d == 0 {
+                    q.push_back(v);
+                }
+            }
+        }
+    }
+    for e in slot_ents {
+        if !topo.contains(&e.as_str()) {
+            topo.push(e.as_str());
+        }
+    }
+    topo.sort_by(|&a, &b| {
+        let ga = &a[2..];
+        let gb = &b[2..];
+        lvl[a]
+            .cmp(&lvl[b])
+            .then_with(|| (!grp_is_wire[ga]).cmp(&(!grp_is_wire[gb])))
+            .then_with(|| grp_xspan[ga].0.total_cmp(&grp_xspan[gb].0))
+            .then_with(|| a.cmp(b))
+    });
+
+    let mut packed: Vec<(bool, usize, Vec<String>)> = Vec::new();
+    for e in topo {
+        let g = &e[2..];
+        let is_w = grp_is_wire[g];
+        let elvl = lvl[e];
+        let span = grp_xspan[g];
+        let mut placed = false;
+        for (pw, plvl, members) in &mut packed {
+            if *pw != is_w || *plvl != elvl {
+                continue;
+            }
+            let ok = members.iter().all(|m| {
+                let ms = grp_xspan[&m[2..]];
+                let disjoint = span.1 + 5.0 < ms.0 || ms.1 + 5.0 < span.0;
+                disjoint
+                    && !reach_y.get(m).is_some_and(|s| s.contains(e))
+                    && !reach_y.get(e).is_some_and(|s| s.contains(m))
+            });
+            if ok {
+                members.push(e.to_owned());
+                placed = true;
+                break;
+            }
+        }
+        if !placed {
+            packed.push((is_w, elvl, vec![e.to_owned()]));
+        }
+    }
+    packed.into_iter().map(|(w, _, m)| (w, m)).collect()
+}
+
+#[allow(clippy::too_many_arguments)]
+fn make_ir_lane_name(
+    is_w: bool,
+    mems: &[String],
+    y_groups: &BTreeMap<String, Vec<String>>,
+    h_by_u: &BTreeMap<String, Vec<&graph_rust_proto::ledare::routing::Segment>>,
+    node_net: &BTreeMap<String, String>,
+    corr_names: &BTreeSet<String>,
+    net_partner: &BTreeMap<String, String>,
+    used: &mut BTreeSet<String>,
+) -> (String, String) {
+    if !is_w {
+        let raw = strip_corr_prefix(&mems[0][2..], corr_names).replace(".via", "");
+        let base = format!("via_{raw}");
+        let mut name = base.clone();
+        let mut k = 2usize;
+        while !used.insert(name.clone()) {
+            name = format!("{base}_{k}");
+            k += 1;
+        }
+        return (name.clone(), name);
+    }
+
+    let mut wnets: Vec<String> = Vec::new();
+    let mut stems: Vec<String> = Vec::new();
+    for m in mems {
+        for u in &y_groups[&m[2..]] {
+            if let Some(usegs) = h_by_u.get(u) {
+                for &s in usegs {
+                    if let Some(nt) = node_net.get(&s.start).or_else(|| node_net.get(&s.end))
+                        && !wnets.contains(nt)
+                    {
+                        wnets.push(nt.clone());
+                    }
+                    let mut st = strip_corr_prefix(&s.name, corr_names).to_owned();
+                    for suf in [".feed", "_feed", "_wire"] {
+                        if let Some(x) = st.strip_suffix(suf) {
+                            st = x.to_owned();
+                        }
+                    }
+                    if let Some((head, tail)) = st.rsplit_once('.')
+                        && (tail.starts_with("bus") || tail.starts_with("track"))
+                    {
+                        st = head.strip_suffix(".collect").unwrap_or(head).to_owned();
+                    }
+                    if !stems.contains(&st) {
+                        stems.push(st);
+                    }
+                }
+            }
+        }
+    }
+
+    let mut disp = if stems.len() == 1 {
+        let st = &stems[0];
+        if wnets.len() == 2 && net_partner.get(&wnets[0]) == Some(&wnets[1]) {
+            let (a, b) = (&wnets[0], &wnets[1]);
+            if let Some(rest) = st.strip_prefix(&format!("{a}_")) {
+                format!("{a}/{b} · {rest}")
+            } else if let Some(rest) = st.strip_prefix(&format!("{b}_")) {
+                format!("{b}/{a} · {rest}")
+            } else {
+                format!("{a}/{b}")
+            }
+        } else {
+            st.replace(".shield.upper", ".sh.up")
+                .replace(".shield.lower", ".sh.lo")
+        }
+    } else if !stems.is_empty() {
+        stems
+            .iter()
+            .take(2)
+            .map(|s| s.replace("feedback_", "fb_").replace("outer_", "out_"))
+            .collect::<Vec<_>>()
+            .join(" / ")
+    } else if !wnets.is_empty() {
+        wnets.join("/")
+    } else {
+        "lane".to_owned()
+    };
+
+    if disp.chars().count() > 20 {
+        let truncated: String = disp.chars().take(19).collect();
+        disp = format!("{truncated}…");
+    }
+    let mut internal = disp.clone();
+    let mut k = 2usize;
+    while !used.insert(internal.clone()) {
+        internal = format!("{disp}#{k}");
+        k += 1;
+    }
+    (internal, disp)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::{BTreeMap, BTreeSet};
+
+    use super::pack_ir_lanes;
+
+    #[test]
+    fn packs_disjoint_unordered_wires_into_one_lane_and_separates_ordered_ones() {
+        let ents = vec!["g:a".to_owned(), "g:b".to_owned(), "g:c".to_owned()];
+        let mut dag: BTreeMap<String, BTreeMap<String, String>> = BTreeMap::new();
+        dag.entry("g:a".to_owned())
+            .or_default()
+            .insert("g:c".to_owned(), "above".to_owned());
+        let reach = BTreeMap::from([("g:a".to_owned(), BTreeSet::from(["g:c".to_owned()]))]);
+        let is_wire = BTreeMap::from([
+            ("a".to_owned(), true),
+            ("b".to_owned(), true),
+            ("c".to_owned(), true),
+        ]);
+        let xspan = BTreeMap::from([
+            ("a".to_owned(), (0.0, 10.0)),
+            ("b".to_owned(), (30.0, 40.0)),
+            ("c".to_owned(), (30.0, 40.0)),
+        ]);
+        let lanes = pack_ir_lanes(&ents, &dag, &reach, &is_wire, &xspan);
+        assert_eq!(lanes.len(), 2);
+        assert_eq!(lanes[0], (true, vec!["g:a".to_owned(), "g:b".to_owned()]));
+        assert_eq!(lanes[1], (true, vec!["g:c".to_owned()]));
+    }
+}

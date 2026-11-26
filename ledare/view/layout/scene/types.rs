@@ -1,0 +1,373 @@
+//! Public scene data structures emitted by [`super::build`] and
+//! [`super::build_mask_scene`], consumed by `json`, `summary`, and `svg`.
+
+use cell_rust_proto::ledare::Library;
+use circuit_rust_proto::ledare::Package;
+use expansion_rust_proto::ledare::stick::Expanded;
+use gds_view::PdkLayers;
+use gds_view::lyp::LayerProperties;
+use lowering_rust_proto::ledare::lowering::Drawn;
+use placed_rust_proto::ledare::rows::Rows;
+use placement_rust_proto::ledare::rows::Declarations;
+use statements_rust_proto::ledare::Statements;
+
+use crate::layers::Palette;
+
+/// All optional and required inputs to build a routing [`Scene`].
+pub struct Inputs<'a> {
+    pub title: &'a str,
+    pub pdk_name: &'a str,
+    pub expanded: &'a Expanded,
+    pub rows_initial: &'a Rows,
+    pub rows_lowered: Option<&'a Rows>,
+    pub drawn: Option<&'a Drawn>,
+    pub declarations: Option<&'a Declarations>,
+    pub rows_statements: Option<&'a Statements>,
+    pub circuit: Option<&'a Package>,
+    pub cells: Option<&'a Library>,
+    pub source_name: &'a str,
+    pub source_text: Option<&'a str>,
+    pub pdk_layers: Option<&'a PdkLayers>,
+    pub layer_properties: Option<&'a LayerProperties>,
+}
+
+/// One primitive shape that morphs 1:1 between Logical (`l`) and Proportional
+/// (`p`) coordinates.
+#[derive(Debug, Clone)]
+pub struct MorphRect {
+    pub layer: usize,
+    pub l: [f64; 4],
+    pub p: [f64; 4],
+    pub net: Option<usize>,
+    pub device: Option<usize>,
+    pub entity: Option<usize>,
+    pub group: usize,
+    pub gds_key: Option<(i32, i32)>,
+}
+
+/// One orthogonal-unioned polygon rendered cleanly without interior seams at
+/// rest (`t = 0` for Logical or `t = 1` for Proportional).
+#[derive(Debug, Clone)]
+pub struct UnionPoly {
+    pub layer: usize,
+    pub loops: Vec<Vec<(f64, f64)>>,
+    pub net: Option<usize>,
+    pub device: Option<usize>,
+    pub entity: Option<usize>,
+    pub gds_key: Option<(i32, i32)>,
+}
+
+/// Schematic device entry for the **Devices** tab and hover attribution.
+#[derive(Debug, Clone)]
+pub struct DeviceItem {
+    pub name: String,
+    pub kind: String,
+    pub summary: String,
+    pub row: String,
+    pub nets: Vec<String>,
+    pub mate: String,
+    pub matched: bool,
+    pub l_box: [f64; 4],
+    pub p_box: [f64; 4],
+    pub detail: String,
+}
+
+/// Net entry for the **Nets** tab.
+#[derive(Debug, Clone)]
+pub struct NetItem {
+    pub name: String,
+    pub role: String,
+    pub direction: String,
+    pub edge: String,
+    pub color: String,
+    pub mate: String,
+    pub rules: Vec<String>,
+    pub devices: Vec<String>,
+}
+
+/// Visual overlay drawn on canvas when hovering or pinning a statement or
+/// interactive entity.
+#[derive(Debug, Clone)]
+pub enum OverlayKind {
+    /// Translucent feasible range band (plus optional wider transitive hard
+    /// anchor envelope when an immediate bound is a coupled free neighbor).
+    RangeBand {
+        l: [f64; 4],
+        p: [f64; 4],
+        hard_l: Option<[f64; 4]>,
+        hard_p: Option<[f64; 4]>,
+    },
+    /// Symmetry axis line (`x0, y0, x1, y1` in L and P) + label.
+    Axis {
+        l: [f64; 4],
+        p: [f64; 4],
+        label: String,
+    },
+    /// Mate connector arc/segment between two mirrored items.
+    Mate {
+        l: [f64; 4],
+        p: [f64; 4],
+        label: String,
+    },
+    /// Hard anchor wall line (`within`, `over`, row/contact anchor) with
+    /// outward diagonal hatch ticks (`side = -1` left/top, `+1` right/bottom).
+    HardWall {
+        l: [f64; 4],
+        p: [f64; 4],
+        label: String,
+        horizontal: bool,
+        side: i8,
+    },
+    /// Free neighbor coupling arrow (`left_of`/`above` between free peers).
+    FreeArrow {
+        l: [f64; 4],
+        p: [f64; 4],
+        label: String,
+    },
+    /// Highlighted bounding box (cleared band, fill exclusion, meet seam,
+    /// guard ring, frame boundary, row envelope).
+    Band {
+        l: [f64; 4],
+        p: [f64; 4],
+        label: String,
+        tone: String,
+    },
+    /// Point badge (e.g. unpaired pin, via pad side, pin mark).
+    Badge {
+        l: [f64; 2],
+        p: [f64; 2],
+        label: String,
+        tone: String,
+    },
+}
+
+/// Statement / constraint / solver choice entry for the **Statements** tab.
+#[derive(Debug, Clone)]
+pub struct StatementItem {
+    pub id: String,
+    pub kind: String,
+    pub badge: String,
+    pub title: String,
+    pub source: String,
+    pub why: String,
+    pub detail: String,
+    pub nets: Vec<usize>,
+    pub devices: Vec<usize>,
+    pub entities: Vec<usize>,
+    pub overlays: Vec<OverlayKind>,
+}
+
+/// Interactive hit-testable entity on the canvas (row, column, track, via,
+/// free end, edge pin).
+#[derive(Debug, Clone)]
+pub struct EntityItem {
+    pub name: String,
+    pub kind: String,
+    pub title: String,
+    pub source: String,
+    pub net: Option<usize>,
+    pub device: Option<usize>,
+    pub layer: Option<usize>,
+    pub anchored: Option<bool>,
+    pub freedom: String,
+    pub l_box: [f64; 4],
+    pub p_box: [f64; 4],
+    pub detail: String,
+    pub held_by: Vec<String>,
+    pub left_open: Vec<String>,
+    pub prop_note: String,
+    pub mates: Vec<usize>,
+    pub nbrs: Vec<usize>,
+    pub unord: Vec<usize>,
+    pub statements: Vec<usize>,
+    pub overlays: Vec<OverlayKind>,
+}
+
+/// Screen-space label drawn over the canvas with collision avoidance
+/// (devices, dummies, contact net labels).
+#[derive(Debug, Clone)]
+pub struct LabelItem {
+    pub text: String,
+    pub kind: String,
+    pub l: [f64; 2],
+    pub p: [f64; 2],
+    pub color: String,
+    pub layer: Option<usize>,
+    pub net: Option<usize>,
+    pub device: Option<usize>,
+    pub entity: Option<usize>,
+    pub priority: u8,
+}
+
+/// Frame outline shown as subtle background context.
+#[derive(Debug, Clone)]
+pub struct FrameBox {
+    pub name: String,
+    pub l: [f64; 4],
+    pub p: [f64; 4],
+    pub l_axis_x: f64,
+    pub p_axis_x: f64,
+}
+
+/// Row-owned track territory box (`{row} + own tracks`).
+#[derive(Debug, Clone)]
+pub struct RowGroupItem {
+    pub label: String,
+    pub l: [f64; 4],
+    pub p: [f64; 4],
+}
+
+/// Always-visible faint dash-dot symmetry axis line.
+#[derive(Debug, Clone)]
+pub struct AxisItem {
+    pub l: [f64; 4],
+    pub p: [f64; 4],
+}
+
+/// Top column margin header with 3-state freedom glyph and dotted guide line.
+#[derive(Debug, Clone)]
+pub struct ColHeaderItem {
+    pub entity: usize,
+    pub name: String,
+    pub pin: bool,
+    pub freedom: String,
+    pub lx: f64,
+    pub px: f64,
+    pub l_y0: f64,
+    pub l_y1: f64,
+    pub p_y0: f64,
+    pub p_y1: f64,
+    pub net: Option<usize>,
+    pub layer: Option<usize>,
+}
+
+/// Track margin label (outer left margin for frame 0; halo-stroked inline for
+/// interior frames).
+#[derive(Debug, Clone)]
+pub struct TrackHeaderItem {
+    pub entity: usize,
+    pub name: String,
+    pub pin: bool,
+    pub margin: bool,
+    pub lx: f64,
+    pub ly: f64,
+    pub px: f64,
+    pub py: f64,
+    pub frame_lx: f64,
+    pub frame_px: f64,
+    pub net: Option<usize>,
+}
+
+/// Row margin label with colored polarity/kind badge (outer right margin for
+/// rightmost/single frame; halo-stroked inline for interior frames).
+#[derive(Debug, Clone)]
+pub struct RowHeaderItem {
+    pub entity: usize,
+    pub name: String,
+    pub pin: bool,
+    pub badge: String,
+    pub badge_kind: String,
+    pub margin: bool,
+    pub lx: f64,
+    pub ly: f64,
+    pub px: f64,
+    pub py: f64,
+    pub l_top: f64,
+    pub p_top: f64,
+}
+
+/// Row gap annotation (`↕ auto` / `gap=0.50 µm`) or inter-frame gap badge.
+#[derive(Debug, Clone)]
+pub struct GapLabelItem {
+    pub l_text: String,
+    pub p_text: String,
+    pub exact: bool,
+    pub vertical: bool,
+    pub lx: f64,
+    pub ly: f64,
+    pub px: f64,
+    pub py: f64,
+}
+
+/// Static calm informative via, free-end, or edge-triangle glyph.
+#[derive(Debug, Clone)]
+pub struct ViaGlyphItem {
+    pub entity: usize,
+    pub kind: String,
+    pub free_x: bool,
+    pub col_via: bool,
+    pub way: String,
+    pub no_end_pad: bool,
+    pub lx: f64,
+    pub ly: f64,
+    pub px: f64,
+    pub py: f64,
+    pub net: Option<usize>,
+}
+
+/// Aggregate structural, freedom, and solver-choice counters for static agent
+/// summaries ([`crate::summary`]).
+#[derive(Debug, Clone, Default)]
+pub struct SummaryStats {
+    pub row_count: usize,
+    pub track_count: usize,
+    pub anchored_columns: usize,
+    pub slot_columns: usize,
+    pub free_columns: usize,
+    pub via_count: usize,
+    pub segment_count: usize,
+    pub unordered_pairs: usize,
+    pub unpaired_pins: usize,
+    pub rooms_decided: usize,
+    pub cuts_kept: usize,
+    pub open_orders_taken: usize,
+    pub sides_taken: usize,
+    pub end_rooms_count: usize,
+    pub no_cut_notes: Vec<String>,
+}
+
+/// Complete serializable scene for `layout_view.js`.
+#[derive(Debug, Clone)]
+pub struct Scene {
+    pub title: String,
+    pub pdk: String,
+    pub has_logical: bool,
+    pub has_proportional: bool,
+    pub has_finished_mask: bool,
+    pub unit_um_per_nm: f64,
+    pub l_extent: [f64; 4],
+    pub p_extent: [f64; 4],
+    pub cell_l: [f64; 4],
+    pub cell_p: [f64; 4],
+    pub palette: Palette,
+    pub frames: Vec<FrameBox>,
+    pub row_groups: Vec<RowGroupItem>,
+    pub axes: Vec<AxisItem>,
+    pub col_headers: Vec<ColHeaderItem>,
+    pub track_headers: Vec<TrackHeaderItem>,
+    pub row_headers: Vec<RowHeaderItem>,
+    pub gap_labels: Vec<GapLabelItem>,
+    pub vias: Vec<ViaGlyphItem>,
+    pub morph_rects: Vec<MorphRect>,
+    pub l_polys: Vec<UnionPoly>,
+    pub p_polys: Vec<UnionPoly>,
+    pub l_merged: Vec<UnionPoly>,
+    pub p_merged: Vec<UnionPoly>,
+    pub mask_polys: Vec<UnionPoly>,
+    pub devices: Vec<DeviceItem>,
+    pub nets: Vec<NetItem>,
+    pub statements: Vec<StatementItem>,
+    pub entities: Vec<EntityItem>,
+    pub labels: Vec<LabelItem>,
+    pub stats: SummaryStats,
+}
+
+/// Builds the complete [`Scene`] from `inputs`.
+/// Raw physical Mask highlight shape before orthogonal unioning.
+#[derive(Debug, Clone)]
+pub(super) struct MaskRawShape {
+    pub(super) layer: String,
+    pub(super) rect: [f64; 4],
+    pub(super) net: Option<usize>,
+    pub(super) device: Option<usize>,
+}
