@@ -59,6 +59,9 @@ pub use matched::{MatchedCut, StripError};
 #[path = "rings.rs"]
 mod rings;
 
+#[path = "sources.rs"]
+mod sources;
+
 /// Why a check of the cells didn't measure them, as the Python raised it:
 /// a coordinate past 64 bits (OverflowError); a library, a circuit or a
 /// descriptor that doesn't decode, in its words (ValueError); one of the
@@ -76,8 +79,13 @@ mod rings;
 /// of no class of its own (`devices::Error`); a guard ring's rectangle that
 /// the Python's `Rect` refused, or a placement past 64 bits
 /// (`guard_rings::Error`); the well bias's (well_bias.py's WellBiasError,
-/// and Python's own); and a cell that bounds nothing (cell.py's CellError,
-/// by the cell's name).
+/// and Python's own); a cell that bounds nothing (cell.py's CellError, by
+/// the cell's name); a row or a tap drawn again that isn't the cell's
+/// (source_taps.py's RebuildError); a row's drawing's error, as the rows'
+/// binding raised it (`rows::Error`); Python's AssertionError and
+/// ValueError, in their words; the KeyError of a tap that no part drew,
+/// by its rectangle; and a `Rect`'s edge past 64 bits, in its words
+/// (OverflowError).
 #[derive(Clone, Debug, PartialEq)]
 pub enum Failure {
     Overflow,
@@ -98,6 +106,12 @@ pub enum Failure {
     Rings(guard_rings::Error),
     Bias(well_bias::Error),
     CellEmpty(String),
+    Rebuild(String),
+    Rows(rows::Error),
+    Assertion(String),
+    Value(String),
+    KeyRect(Rect),
+    Edge(String),
 }
 
 impl From<Overflow> for Failure {

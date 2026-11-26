@@ -624,6 +624,7 @@ pyo3_module(
         "//ledare/layout:geometry_rust",
         "//ledare/layout:tech_rust",
         "//ledare/layout/devices:devices_rust",
+        "//ledare/layout/rows:rows_rust",
         "//ledare/layout/rows/taps:taps_rust",
         "//ledare/pdk:model_bins_rust_proto",
         "//ledare/pdk:pdk_rust_proto",
