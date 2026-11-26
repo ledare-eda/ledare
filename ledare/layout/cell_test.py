@@ -309,6 +309,167 @@ class BuildingTest(unittest.TestCase):
         with self.assertRaisesRegex(CellError, "a already has an instance X1"):
             cell.place("X1", _leaf("other"))
 
+    def test_a_name_is_refused_as_any_of_the_instances_then_held_refused_it(
+        self,
+    ) -> None:
+        # `place` refuses a name where `any(instance.name == name for
+        # instance in self.instances)` holds, by an index of the list's
+        # names that every change of the list or of an instance's name
+        # makes stale: seeded changes of every kind, each place held to
+        # that `any`, of the list as it stands, in the same words.
+        rng = random.Random(97)
+        names = ["X1", "X2", "", "a/b", "\udc80", "é"]
+        leaf = _leaf()
+        cells = [Cell("a"), Cell("b")]
+        refused = placed = 0
+        for _ in range(4000):
+            cell = rng.choice(cells)
+            other = rng.choice(cells)
+            change = rng.random()
+            listed = list(cell.instances)
+            if change < 0.4:
+                name = rng.choice(names)
+                held = any(instance.name == name for instance in cell.instances)
+                if held:
+                    with self.assertRaises(CellError) as raised:
+                        cell.place(name, leaf)
+                    self.assertEqual(
+                        str(raised.exception),
+                        f"{cell.name} already has an instance {name}",
+                    )
+                    refused += 1
+                else:
+                    cell.place(name, leaf)
+                    placed += 1
+            elif change < 0.5 and listed:
+                rng.choice(listed).name = rng.choice(names)
+            elif change < 0.6 and listed:
+                cell.instances.remove(rng.choice(listed))
+            elif change < 0.65:
+                other.instances.append(Instance(rng.choice(names), leaf, other))
+            elif change < 0.7 and listed:
+                del cell.instances[rng.randrange(len(listed)) :]
+            elif change < 0.75 and listed:
+                cell.instances[rng.randrange(len(listed))] = Instance(
+                    rng.choice(names), leaf, cell
+                )
+            elif change < 0.8:
+                cell.instances.extend(list(other.instances))
+            elif change < 0.85:
+                # Two cells of one list, which either changes.
+                cell.instances = other.instances
+            elif change < 0.9:
+                cell.instances = []
+            elif change < 0.95:
+                cells[cells.index(cell)] = copy.deepcopy(cell)
+            elif listed:
+                cell.instances += [rng.choice(listed)]
+        self.assertGreater(refused, 200)
+        self.assertGreater(placed, 200)
+
+    def test_placing_many_instances_reads_each_name_once(self) -> None:
+        # 20,000 instances placed one by one: the first place's scan, of no
+        # instance, leaves the list's index, which each place keeps, so that
+        # none reads a name, where the Python read every instance before
+        # each, 199,990,000 reads. A refusal reads as the Python's did, to
+        # the first of the name; a rename makes the index stale, and the
+        # next place's scan reads every name once, as the Python's did, and
+        # leaves them as the index.
+        from ledare.layout import _core
+
+        leaf = _leaf()
+        cell = Cell("wide")
+        before = _core.indexed_names()
+        for at in range(20_000):
+            cell.place(f"X{at}", leaf)
+        self.assertEqual(_core.indexed_names() - before, 0)
+        before = _core.indexed_names()
+        with self.assertRaisesRegex(CellError, "^wide already has an instance X7$"):
+            cell.place("X7", leaf)
+        self.assertEqual(_core.indexed_names() - before, 8)
+        cell.instances[7].name = "Y7"
+        before = _core.indexed_names()
+        cell.place("X7", leaf)
+        cell.place("X20000", leaf)
+        self.assertEqual(_core.indexed_names() - before, 20_000)
+
+    def _base_reads(self, cell: Cell, name: str) -> int:
+        """How many names the Python's scan read to place `name` in `cell`:
+        each instance's in their order, to the first of the name."""
+        for at, instance in enumerate(cell.instances):
+            if instance.name == name:
+                return at + 1
+        return len(cell.instances)
+
+    def test_a_refusal_after_a_rename_reads_no_more_than_the_pythons(self) -> None:
+        # 1,000 renames of a sibling, each followed by a refusal of the
+        # second sibling's name: each reads the first two instances alone,
+        # as the Python's scan did, where making the index anew read every
+        # name, and converts none of the names that it read to the index's
+        # bytes, the first's long name included. A place of a new name after
+        # the last rename reads every name and converts each once.
+        from ledare.layout import _core
+
+        leaf = _leaf()
+        cell = Cell("renamed")
+        cell.place("L" * 65_536, leaf)
+        for at in range(1, 2_000):
+            cell.place(f"X{at}", leaf)
+        base = 0
+        before = _core.indexed_names()
+        converted = _core.converted_names()
+        for at in range(1_000):
+            cell.instances[-1].name = f"Z{at}"
+            base += self._base_reads(cell, "X1")
+            with self.assertRaisesRegex(
+                CellError, "^renamed already has an instance X1$"
+            ):
+                cell.place("X1", leaf)
+        read = _core.indexed_names() - before
+        self.assertEqual(base, 2_000)
+        self.assertLessEqual(read, base)
+        self.assertEqual(_core.converted_names() - converted, 0)
+        cell.place("Y", leaf)
+        self.assertEqual(_core.converted_names() - converted, 2_000)
+
+    def test_places_between_changes_of_the_list_read_no_more_than_the_pythons(
+        self,
+    ) -> None:
+        # Each place after a change of the list: its scan reads every name,
+        # as the Python's did, and leaves them as the index, which the
+        # change drops again, so that the places read what the Python's did
+        # and no more.
+        from ledare.layout import _core
+
+        leaf = _leaf()
+        cell = Cell("changed")
+        base = 0
+        before = _core.indexed_names()
+        for at in range(500):
+            cell.instances.append(Instance(f"A{at}", leaf, cell))
+            base += self._base_reads(cell, f"P{at}")
+            cell.place(f"P{at}", leaf)
+        read = _core.indexed_names() - before
+        self.assertEqual(base, sum(2 * at + 1 for at in range(500)))
+        self.assertLessEqual(read, base)
+
+    def test_a_list_that_changes_holds_no_index(self) -> None:
+        # The index of a list's names is dropped with any change of its
+        # items, so that a list emptied holds none of the names that it had.
+        from ledare.layout import _core
+
+        leaf = _leaf()
+        cell = Cell("held")
+        for at in range(256):
+            cell.place(f"X{at}", leaf)
+        self.assertEqual(_core.indexed_held(cell.instances), 256)
+        del cell.instances[:]
+        self.assertIsNone(_core.indexed_held(cell.instances))
+        cell.place("Y", leaf)
+        self.assertEqual(_core.indexed_held(cell.instances), 1)
+        cell.instances.append(Instance("Z", leaf, cell))
+        self.assertIsNone(_core.indexed_held(cell.instances))
+
     def test_an_empty_cell_has_no_bbox(self) -> None:
         with self.assertRaisesRegex(CellError, "e is empty"):
             _ = Cell("e").bbox

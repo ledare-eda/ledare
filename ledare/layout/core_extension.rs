@@ -1737,6 +1737,103 @@ mod _core {
             }
         }
 
+        /// The stamps that a list's items take as they change, one count of
+        /// the process's, so that two stamps are equal only where nothing
+        /// changed between them (`Tracked`).
+        static STAMPS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+
+        /// How many times an instance has been renamed in the process: an
+        /// instances list's index of names (`Named`) stands while it does,
+        /// as an instance in any number of lists can be renamed.
+        static RENAMED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+        fn stamp() -> u64 {
+            STAMPS.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+        }
+
+        /// A list's items, the stamp that they took when they last
+        /// changed, and, of an instances list, the index of their names
+        /// (`Named`): every change of them takes `&mut`, which takes a new
+        /// stamp and drops the index, so that what was read of them stands
+        /// while the stamp does, and no index outlives the items that it
+        /// was made of, however the list's code or the extension's changes
+        /// them.
+        pub(super) struct Tracked<T> {
+            value: T,
+            stamp: u64,
+            named: Option<Named>,
+        }
+
+        impl<T> Tracked<T> {
+            fn new(value: T) -> Tracked<T> {
+                Tracked {
+                    value,
+                    stamp: stamp(),
+                    named: None,
+                }
+            }
+
+            fn stamp(&self) -> u64 {
+                self.stamp
+            }
+
+            /// The index of the items' names, where it stands: made of
+            /// these items, none renamed since.
+            fn named(&self) -> Option<&Named> {
+                self.named.as_ref().filter(|named| {
+                    named.renamed == RENAMED.load(std::sync::atomic::Ordering::SeqCst)
+                })
+            }
+        }
+
+        impl<T> Tracked<Vec<T>> {
+            /// `item`, named `name` (its text's bytes), appended, the index
+            /// kept where it stands.
+            fn push_named(&mut self, item: T, name: Vec<u8>) {
+                self.stamp = stamp();
+                self.value.push(item);
+                let renamed = RENAMED.load(std::sync::atomic::Ordering::SeqCst);
+                match &mut self.named {
+                    Some(named) if named.renamed == renamed => {
+                        *named.counts.entry(name).or_insert(0) += 1;
+                    }
+                    _ => self.named = None,
+                }
+            }
+        }
+
+        impl<T: Default> Default for Tracked<T> {
+            fn default() -> Tracked<T> {
+                Tracked::new(T::default())
+            }
+        }
+
+        impl<T> std::ops::Deref for Tracked<T> {
+            type Target = T;
+
+            fn deref(&self) -> &T {
+                &self.value
+            }
+        }
+
+        impl<T> std::ops::DerefMut for Tracked<T> {
+            fn deref_mut(&mut self) -> &mut T {
+                self.stamp = stamp();
+                self.named = None;
+                &mut self.value
+            }
+        }
+
+        /// The names of an instances list's items, each as its text's
+        /// bytes (UTF-8, a lone surrogate as "surrogatepass" writes it, so
+        /// that two are equal where the strs are), with how many items have
+        /// it, made when the instances' names had been renamed `renamed`
+        /// times (`PyInstances::lacks_name`).
+        pub(super) struct Named {
+            renamed: u64,
+            counts: std::collections::HashMap<Vec<u8>, usize>,
+        }
+
         /// A list of the model's items of one kind, `$item`, which a cell
         /// holds as its field `$field`, as it held a list: given as it is,
         /// so that a name for it sees what the cell's changes do, and set
@@ -1773,7 +1870,7 @@ mod _core {
                 )]
                 #[pyclass(name = $name, module = "ledare.layout.cell")]
                 pub(super) struct $list {
-                    items: Vec<Py<$item>>,
+                    items: Tracked<Vec<Py<$item>>>,
                 }
 
                 impl Kind for $list {
@@ -1949,12 +2046,19 @@ mod _core {
                                 type_name(value)?
                             )));
                         }
-                        Py::new(py, $list { items: Self::read(value, None)? })
+                        Py::new(py, $list::of(Self::read(value, None)?))
                     }
 
                     /// A new, empty list of the kind.
                     pub(super) fn empty(py: Python<'_>) -> PyResult<Py<$list>> {
-                        Py::new(py, $list { items: Vec::new() })
+                        Py::new(py, $list::of(Vec::new()))
+                    }
+
+                    /// A list of the kind of `items`.
+                    pub(super) fn of(items: Vec<Py<$item>>) -> $list {
+                        $list {
+                            items: Tracked::new(items),
+                        }
                     }
 
                     /// Whether the list equals `other`, a list or a list of
@@ -2110,11 +2214,11 @@ mod _core {
                                     for at in picked(adjusted) {
                                         doomed[at] = true;
                                     }
-                                    let (gone, kept): (Vec<_>, Vec<_>) = std::mem::take(&mut list.items)
+                                    let (gone, kept): (Vec<_>, Vec<_>) = std::mem::take(&mut *list.items)
                                         .into_iter()
                                         .zip(doomed)
                                         .partition(|(_, doomed)| *doomed);
-                                    list.items = kept.into_iter().map(|(item, _)| item).collect();
+                                    *list.items = kept.into_iter().map(|(item, _)| item).collect();
                                     gone.into_iter().map(|(item, _)| item).collect()
                                 }
                             }
@@ -2241,7 +2345,7 @@ mod _core {
                     ) -> PyResult<Bound<'py, Self>> {
                         let py = slf.py();
                         let deepcopy = DEEPCOPY.import(py, "copy", "deepcopy")?;
-                        let copy = Bound::new(py, $list { items: Vec::new() })?;
+                        let copy = Bound::new(py, $list::of(Vec::new()))?;
                         memo.set_item(slf.as_ptr() as usize, &copy)?;
                         let mut at = 0;
                         while let Some(item) = Self::at(slf, at) {
@@ -2253,7 +2357,7 @@ mod _core {
                     }
 
                     fn __traverse__(&self, visit: PyVisit<'_>) -> Result<(), PyTraverseError> {
-                        for item in &self.items {
+                        for item in self.items.iter() {
                             visit.call(item)?;
                         }
                         Ok(())
@@ -2342,6 +2446,68 @@ mod _core {
             field: "a Cell's pins", kind: "Pins"
         );
 
+        thread_local! {
+            /// How many instances' names `Cell.place` has read on this
+            /// thread, which a test counts (`indexed_names`): each that its
+            /// scan compared, as the Python's did.
+            pub(super) static INDEXED: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+            /// How many of the names read `Cell.place` has converted to
+            /// their text's bytes on this thread, for its list's index,
+            /// which a test counts (`converted_names`): each once a scan
+            /// found none of the name, and none for a refusal.
+            pub(super) static CONVERTED: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+        }
+
+        impl PyInstances {
+            /// Whether the list's index of its names, where it stands,
+            /// holds no instance named `name` (its text's bytes): true only
+            /// where the index answers so, which needs no instance read;
+            /// false where there is no index standing, or it holds the
+            /// name, for `Cell.place` to read the list as the Python did.
+            fn lacks_name(list: &Bound<'_, Self>, name: &[u8]) -> bool {
+                list.borrow()
+                    .items
+                    .named()
+                    .is_some_and(|named| !named.counts.contains_key(name))
+            }
+
+            /// The names `read` of the list's items, as `Cell.place`'s scan
+            /// read them, every one of them, made its index, where the list
+            /// stands as it stood at `stamp` and no instance has been
+            /// renamed since `renamed`.
+            fn index(list: &Bound<'_, Self>, stamp: u64, renamed: u64, read: Vec<Vec<u8>>) {
+                let mut write = list.borrow_mut();
+                if write.items.stamp() != stamp
+                    || RENAMED.load(std::sync::atomic::Ordering::SeqCst) != renamed
+                {
+                    return;
+                }
+                let mut counts = std::collections::HashMap::with_capacity(read.len());
+                for name in read {
+                    *counts.entry(name).or_insert(0) += 1;
+                }
+                // Set beside the items, not through them, which would drop
+                // it.
+                write.items.named = Some(Named { renamed, counts });
+            }
+
+            /// `instance`, named `name` (its text's bytes), appended to
+            /// `list`, its index of names kept where it stood.
+            fn push_named(list: &Bound<'_, Self>, instance: Py<PyInstance>, name: Vec<u8>) {
+                list.borrow_mut().items.push_named(instance, name);
+            }
+
+            /// How many names the list's index holds, where it holds one,
+            /// standing or not, for a test (`indexed_held`).
+            pub(super) fn held(list: &Bound<'_, Self>) -> Option<usize> {
+                list.borrow()
+                    .items
+                    .named
+                    .as_ref()
+                    .map(|named| named.counts.len())
+            }
+        }
+
         /// The shapes of `value` where it is a cell's `Shapes`, as they
         /// stand, for the bindings that take a list or a tuple of shapes:
         /// a cell's list of another kind isn't one.
@@ -2383,7 +2549,7 @@ mod _core {
             let mut stopped: Option<PyErr> = None;
             let mut no_room = false;
             let walking = Walking::of(list);
-            for item in &walking.0.items {
+            for item in walking.0.items.iter() {
                 super::read_items(1);
                 match keep(item.get()) {
                     Ok(false) => {}
@@ -2972,7 +3138,7 @@ mod _core {
 
         /// A made cell's pins, set, and the cell finished.
         fn finish(base: &Bound<'_, PyCellBase>, pins: Vec<Py<PyPin>>) -> PyResult<()> {
-            let pins = Py::new(base.py(), PyPins { items: pins })?;
+            let pins = Py::new(base.py(), PyPins::of(pins))?;
             let _replaced = {
                 let mut cell = base.borrow_mut();
                 cell.frozen = true;
@@ -4073,7 +4239,7 @@ mod _core {
             if pending.values().all(|&count| count == 0) {
                 return;
             }
-            let held = std::mem::take(&mut instances.borrow_mut().items);
+            let held = std::mem::take(&mut *instances.borrow_mut().items);
             let mut kept = Vec::with_capacity(held.len());
             let mut removed = Vec::new();
             for instance in held {
@@ -4085,7 +4251,7 @@ mod _core {
                     _ => kept.push(instance),
                 }
             }
-            let _stood_in = std::mem::replace(&mut instances.borrow_mut().items, kept);
+            let _stood_in = std::mem::replace(&mut *instances.borrow_mut().items, kept);
             drop(removed);
         }
 
@@ -4252,18 +4418,49 @@ mod _core {
                     ));
                 }
                 let name = a_str(name, "an Instance's name")?;
-                // `any(instance.name == name for instance in self.instances)`,
-                // of exact strs.
-                let named = slf.borrow().placed(py);
-                for instance in named {
-                    if super::same(&instance.bind(py).borrow().name, &name, py)? {
-                        let own = slf.borrow().name.clone_ref(py);
-                        return Err(cell_error(
-                            py,
-                            intern!(py, "{} already has an instance {}"),
-                            (own, name),
-                        ));
+                let key = text_bytes(name.bind(py))?;
+                // The list's index answers that no instance has the name,
+                // where it stands; else `any(instance.name == name for
+                // instance in self.instances)`, of exact strs, as the Python
+                // read it: of the instances as they stand, in their order,
+                // each compared until the first of the name, which the
+                // refusal names as the Python's did. A scan that finds none
+                // leaves the names that it read as the list's index, so that
+                // the next place reads none.
+                let listed = slf.borrow().instances.clone_ref(py);
+                if !PyInstances::lacks_name(listed.bind(py), &key) {
+                    let (stamp, named) = {
+                        let read = listed.bind(py).borrow();
+                        (read.items.stamp(), read.snapshot(py))
+                    };
+                    let renamed = RENAMED.load(std::sync::atomic::Ordering::SeqCst);
+                    // The list let go of as the Python's scan held none of it
+                    // but the instances that it had yet to read.
+                    drop(listed);
+                    let mut read = Vec::with_capacity(named.len());
+                    for instance in named {
+                        INDEXED.with(|count| count.set(count.get() + 1));
+                        let other = instance.bind(py).borrow().name.clone_ref(py);
+                        if super::same(&other, &name, py)? {
+                            let own = slf.borrow().name.clone_ref(py);
+                            return Err(cell_error(
+                                py,
+                                intern!(py, "{} already has an instance {}"),
+                                (own, name),
+                            ));
+                        }
+                        read.push(other);
                     }
+                    // A full miss: only now is each name read converted to
+                    // its text's bytes for the index, so that a refusal
+                    // converts none of the names before the one it finds.
+                    let mut texts = Vec::with_capacity(read.len());
+                    for other in read {
+                        CONVERTED.with(|count| count.set(count.get() + 1));
+                        texts.push(text_bytes(other.bind(py))?);
+                    }
+                    let listed = slf.borrow().instances.clone_ref(py);
+                    PyInstances::index(listed.bind(py), stamp, renamed, texts);
                 }
                 let instance = Bound::new(
                     py,
@@ -4275,11 +4472,7 @@ mod _core {
                     },
                 )?;
                 let instances = slf.borrow().instances.clone_ref(py);
-                instances
-                    .bind(py)
-                    .borrow_mut()
-                    .items
-                    .push(instance.clone().unbind());
+                PyInstances::push_named(instances.bind(py), instance.clone().unbind(), key);
                 Ok(instance)
             }
 
@@ -4677,6 +4870,9 @@ mod _core {
                 // moves replace, so that code that its dropping runs, a weak
                 // reference's callback, reads the instance.
                 let _replaced = std::mem::replace(&mut slf.borrow_mut().name, name);
+                // Every list's index of names stands no more: the instance
+                // may be in any of them.
+                RENAMED.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
                 Ok(())
             }
 
@@ -5213,6 +5409,31 @@ mod _core {
     #[pyfunction]
     fn sequence_reads() -> u64 {
         SEQUENCE_READS.with(std::cell::Cell::get)
+    }
+
+    /// How many instances' names `Cell.place` has read on this thread so
+    /// far, which a test counts: never more than the Python's scan read,
+    /// and none where the list's index stands and lacks the name
+    /// (`PyInstances::lacks_name`).
+    #[pyfunction]
+    fn indexed_names() -> u64 {
+        cells::INDEXED.with(std::cell::Cell::get)
+    }
+
+    /// How many of the names that it read `Cell.place` has converted to
+    /// bytes for its list's index on this thread so far, which a test
+    /// counts: none for a refusal, each name once for a scan that finds none.
+    #[pyfunction]
+    fn converted_names() -> u64 {
+        cells::CONVERTED.with(std::cell::Cell::get)
+    }
+
+    /// How many names the index of the instances list `instances` holds,
+    /// where it holds one, which a test reads: none once the list changes.
+    #[pyfunction]
+    fn indexed_held(instances: &Bound<'_, PyAny>) -> PyResult<Option<usize>> {
+        let list = instances.cast::<cells::PyInstances>()?;
+        Ok(cells::PyInstances::held(list))
     }
 
     /// An exact str's text, which must be valid Unicode text.
