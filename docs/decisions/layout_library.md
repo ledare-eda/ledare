@@ -375,6 +375,31 @@ call (repeats setup on a fine-grained API); moving before the model stabilizes
 solver need the speed, and Rust's types show what Python's don't, such as which
 stage changes data that other stages read).
 
+**The drawing program draws into the cells file's message, buffa's generated
+`Geometry`, with step 5's state beside it, and gives a crate that reads the cell
+what it reads, converted at the call, as sign-off's checks are given the cell
+tree's (`cell_tree::rect`).** The program (proposals/layout_in_rust.md, step 6)
+holds what the Python's `Layout` held: the statements stated, what the layout
+states of itself and the rows as placed (`draw_state`'s `Statements`, `Own` and
+`Rows`), whose objects are its own (`draw_rows::Object`): a statement as the
+statements' crate holds it, the rows by the declarations that they were placed
+of, and a message as its bytes, which it reads decoded. The cell is the message
+that the step writes, so that writing it is encoding it, its records written by
+`cell_records` (step 2), and no model of a cell stands between what is drawn and
+what is written: the rows' shapes go into it as the placement gave them, each
+`GENERATED`, as `Layout._draw_native` added them. A shape's rect is inline in
+its message (buffa's `Inline`), so a shape allocates nothing of its own. On the
+blocks' 55 layouts whose rows it places, the program, optimized as the build's
+tools are, reads its inputs, places the rows and writes its state in 1.7 s in
+all, where the Python placed them in 2.0 s and its processes took 13.3 s; on the
+largest, the buck stage on sky130A, 22,519 shapes, in 0.19 s at a peak of 35 MB,
+where the Python's process took 0.43 s and 93 MB. *Rejected:* an owned model of
+a cell in model/ (a second form of what the cells file defines, held to the
+message by a conversion each way, which every reader of the cell would read); a
+cell generic over the extension's `CellBase` and the message (a trait that every
+reader of a cell's lists goes through, kept for the extension's sake, which step
+8 deletes with the Python drivers).
+
 **A ported piece's Python holds its Rust value and keeps its API: the Rust value
 holds what the PDK's descriptor decides, a layout's own option goes with each
 call that reads it, a message of the descriptor comes back by its index, and an

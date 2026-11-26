@@ -82,10 +82,12 @@ use buffa_descriptor::DescriptorPool;
 use buffa_descriptor::reflect::DynamicMessage;
 use cell_rust_proto::ledare::Library;
 use part_rust_proto::ledare::stick::Part;
+use pdk_rust_proto::ledare::Pdk;
 use placement_rust_proto::ledare::rows as message;
 use python_format::repr;
-use rows_placing::{Failed, Inputs, placement};
+use rows_placing::{Carried, Failed, Form, Inputs, placement};
 use stated_parameters::message_of;
+use tech::Tech;
 
 /// The flags that the step reads once each, each required.
 const FLAGS: [&str; 11] = [
@@ -138,6 +140,10 @@ fn main() -> ExitCode {
         }
         Err(Failed::Unreadable(error)) => {
             eprintln!("place_rows: {error}");
+            ExitCode::from(2)
+        }
+        Err(Failed::Raised(class, words)) => {
+            eprintln!("place_rows: {class}: {words}");
             ExitCode::from(2)
         }
     }
@@ -292,22 +298,37 @@ fn run(
         (_, _, Some(part)) => callees_of(part, callees)?,
         _ => Vec::new(),
     };
-    let (request, rows) = placement(&Inputs {
-        block: flag("--block"),
-        parameters: &found,
-        package: &decoded(flag("--circuit"))?,
-        rules: &decoded(flag("--pdk-descriptor"))?,
-        declarations: &decoded(flag("--declarations"))?,
-        statements: &decoded(flag("--statements"))?,
-        cells: &cells,
-        part: part.as_ref(),
-        subcells: &subcells,
-    })?;
+    let package = decoded(flag("--circuit"))?;
+    let rules: Pdk = decoded(flag("--pdk-descriptor"))?;
+    let tech =
+        Tech::new(rules).map_err(|e| Failed::Unreadable(format!("the PDK's rules: {e:?}")))?;
+    let placed = placement(
+        &Inputs {
+            block: flag("--block"),
+            parameters: &found,
+            package: &package,
+            tech: &tech,
+            declarations: &decoded(flag("--declarations"))?,
+            statements: &decoded(flag("--statements"))?,
+            part: part.as_ref(),
+            form: Form::Diagram,
+        },
+        Carried {
+            cells,
+            modules: true,
+            subcells,
+        },
+    )?;
     let output = flag("--output");
-    std::fs::write(output, rows.encode_to_vec())
-        .map_err(|e| Failed::Unreadable(format!("{output}: {e}")))?;
+    let rows = placed
+        .placed
+        .rows
+        .as_option()
+        .map(Message::encode_to_vec)
+        .unwrap_or_default();
+    std::fs::write(output, rows).map_err(|e| Failed::Unreadable(format!("{output}: {e}")))?;
     if let Some(path) = flags.get("--request") {
-        std::fs::write(path, request.encode_to_vec())
+        std::fs::write(path, placed.request.encode_to_vec())
             .map_err(|e| Failed::Unreadable(format!("{path}: {e}")))?;
     }
     Ok(())

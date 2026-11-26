@@ -198,10 +198,20 @@ fn an_abbreviation_and_dashes_are_read_as_argparse_read_them() {
     assert!(
         usage(line(&["-=x"])).starts_with("ambiguous option: -=x could match -h, --help, --block")
     );
-    // No abbreviation names the program's own flag.
+    // No abbreviation names the program's own flags.
     assert_eq!(
         parse(&line(&["--read=r"])).expect("parsed").get("--read"),
         Some(OsStr::new("r"))
+    );
+    assert_eq!(
+        parse(&line(&["--placed=p"]))
+            .expect("parsed")
+            .get("--placed"),
+        Some(OsStr::new("p"))
+    );
+    assert_eq!(
+        usage(line(&["--place=p"])),
+        "unrecognized arguments: --place=p"
     );
     // After `--`, every word an argument: the step, where none is yet.
     let mut after: Vec<OsString> = line(&[]).into_iter().skip(1).collect();

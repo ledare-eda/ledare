@@ -1,0 +1,67 @@
+// The drawing's state once its rows are placed (`draw --placed=<path>`),
+// which draw_test.py and draw_comparison.py hold to the state of
+// stick_layout.py's `Layout` on the same command line, where it placed
+// them (diagram.py's `place`, script_layout.py's `placed`) and checked them
+// against the rows that the build placed: step 5's state, the statements
+// stated, the fingers drawn of each device and the rows as placed, with
+// what placing them again needs; and the cell as drawn.
+
+syntax = "proto3";
+
+package ledare.draw;
+
+import "ledare/circuit/circuit.proto";
+import "ledare/layout/cell.proto";
+import "ledare/layout/rows/declarations.proto";
+import "ledare/layout/rows/placement.proto";
+import "ledare/layout/statements.proto";
+
+message Placed {
+  // The statements stated, in their order (`Layout._stated`).
+  repeated ledare.Statement stated = 1;
+  // The fingers, strips, plates and diodes drawn of each device, in the
+  // order that each was first drawn (`Layout._drawn`).
+  repeated Count drawn = 2;
+  // The placement's result that the rows were read from
+  // (`NativeRows.placed`).
+  ledare.rows.Placed rows = 3;
+  // Where the rows' shapes start and end among the cell's, and where their
+  // description stands among the descriptions (`_native_at`).
+  repeated int64 native_at = 4;
+  // How many shapes, pins and instances the cell held before the rows were
+  // drawn, and after (`_before_rows`, `_after_rows`).
+  repeated int64 before_rows = 5;
+  repeated int64 after_rows = 6;
+  // The rows' descriptions, in words (`_descriptions`).
+  repeated string descriptions = 7;
+  // The dummies that the rows drew (`_dummies`).
+  repeated ledare.Mosfet dummies = 8;
+  // What the placement's request carries of the rows of cells, which
+  // placing the rows again carries again: the Libraries of their cells, the
+  // modules below the schematic's and the subcells that they place
+  // (`_row_libraries`, `_row_modules`, `_row_subcells`).
+  repeated ledare.Library libraries = 9;
+  repeated ledare.Module modules = 10;
+  repeated ledare.rows.Subcell subcells = 11;
+  // The meets between rows of cells and the groups of their instances
+  // whose fill exclusions merge (`_row_meets`, `_row_fill_groups`).
+  repeated ledare.rows.Meet meets = 12;
+  repeated ledare.rows.FillGroup fill_groups = 13;
+  // Where statements state the rows' gaps (`_row_gap_sources`): each
+  // frame's gaps' sources, and those of the gaps between the frames.
+  repeated Sources frame_gap_sources = 14;
+  repeated string gap_sources = 15;
+  // The cell as drawn: its shapes, its instances and its pins.
+  ledare.Geometry cell = 16;
+}
+
+// A count by name.
+message Count {
+  string name = 1;
+  int64 count = 2;
+}
+
+// A frame's gaps' sources, in their order.
+message Sources {
+  repeated string sources = 1;
+}

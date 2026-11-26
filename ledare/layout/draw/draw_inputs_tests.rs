@@ -51,7 +51,8 @@ fn a_directory_given_as_the_diagram_is_read_as_its_one_derived_source() {
     assert_eq!(
         diagram_of(at.as_os_str()),
         Err(Failure::Unread(format!(
-            "{}: ValueError: the block's own layout's derived source is its one file, not 2",
+            "{0}: ValueError: {0}: the block's own layout's derived source is its one file, not \
+             2",
             at.display()
         )))
     );
@@ -90,7 +91,7 @@ fn a_childs_cells_of_no_target_or_no_path_are_refused_in_the_pythons_words() {
     assert_eq!(
         children_of(&[os(format!("//m:m|{}", at.join("missing").display()))]).err(),
         Some(Failure::Unread(format!(
-            "{}: FileNotFoundError: No such file or directory (os error 2)",
+            "{0}: FileNotFoundError: [Errno 2] No such file or directory: '{0}'",
             at.join("missing").display()
         )))
     );
@@ -224,7 +225,7 @@ fn a_circuits_blocks_are_made_as_of_package_made_them() {
     assert_eq!(class(&circuit("t", &[("t", &["a"]), ("a", &[])])), None);
     assert_eq!(
         class(&circuit("t", &[("u", &[])])),
-        Some(("StopIteration", "no module is the top, 't'".to_string()))
+        Some(("StopIteration", String::new()))
     );
     // The first that a closure lacks, as its stack pops them: of `a`, its
     // last instance's first.

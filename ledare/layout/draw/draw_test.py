@@ -5,7 +5,9 @@ children's cells and its subcells, and each refusal, its exit status and its
 whole output, or, where the Python ended in a traceback, its class and the
 input that failed; on made command lines and on seeded changes to them.
 What the program refuses where the Python took it, which the build never
-gives, is held to its own words."""
+gives, is held to its own words. And the rows that each places, the
+drawing's state field by field, and each refusal of them, of a made
+inverter's rows in each form and of seeded changes to them."""
 
 from __future__ import annotations
 
@@ -25,10 +27,17 @@ from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2
 from ledare.layout.draw import draw_compare
 from ledare.layout.draw.draw_compare import Outcome, held
+from ledare.layout.layout import Layout
 from ledare.layout.model import part_pb2
+from ledare.layout.procedural import script_layout
+from ledare.layout.rows import declared_messages, native
+from ledare.layout.rows import testing as rows_testing
 from ledare.layout.rows.declarations_pb2 import Declarations
-from ledare.layout.statements_pb2 import Statements
-from ledare.layout.stick import stick_layout
+from ledare.layout.statements_pb2 import Statement, Statements
+from ledare.layout.stick import diagram, stick_layout
+from ledare.pdk import pdk_pb2
+from ledare.pdk.pdk import Pdk
+from ledare.schematic.schematic import Block
 
 
 def _runfile(variable: str) -> str:
@@ -599,8 +608,8 @@ class DrawTest(unittest.TestCase):
         argv = self.line(f"--part={self.at('mistyped.part')}", block=False)
         self.assertDeparted(
             argv,
-            f"draw: {held(self.at('mistyped.part'))}: DecodeError: wire type mismatch on "
-            "field 1: expected 2, got 0\n",
+            f"draw: {held(self.at('mistyped.part'))}: DecodeError: Error parsing "
+            "message with type 'ledare.stick.Part'\n",
         )
 
     def test_seeded_command_lines_are_read_alike(self) -> None:
@@ -669,6 +678,367 @@ class DrawTest(unittest.TestCase):
             )
             met[kind] += 1
         self.assertGreater(min(met.values()), 10, met)
+
+    # --- The rows placed -------------------------------------------------
+
+    def inverter(self) -> None:
+        """An inverter's circuit, its top's, and its rows' declarations, as
+        Stick's front end writes them: a tap row of vdd, MP, MN and a tap row
+        of vss, each transistor row's sd up; no statements; and the part of
+        a subcell of it, `inv.part`, which draws both transistors."""
+        devices = rows_testing.inverter(self.pdk())
+        module = rows_testing.module(devices, grounds=["vss"])
+        module.name = "top"
+        module.ports.add(name="vdd", role=circuit_pb2.Port.SUPPLY)
+        for port in ["a", "y"]:
+            module.ports.add(name=port)
+        module.netlist.nets.extend(["a", "y", "vdd", "vss"])
+        self.circuit(circuit_pb2.Package(top="top", modules=[module]))
+        rows = rows_testing.rows_of(rows_testing.INVERTER, "up")
+        self.declare(native.declarations(rows))
+        self.statements()
+        part = part_pb2.Part(
+            name="inv", devices=["MP", "MN"], ports=["a", "y", "vdd", "vss"]
+        )
+        (self.work / "inv.part").write_bytes(part.SerializeToString())
+
+    def pdk(self) -> Pdk:
+        return Pdk(pdk_pb2.Pdk.FromString(Path(_runfile("PDK")).read_bytes()))
+
+    def declare(self, declarations: Declarations) -> None:
+        (self.work / "declarations.binpb").write_bytes(declarations.SerializeToString())
+
+    def statements(self, *statements: Statement) -> None:
+        (self.work / "statements.binpb").write_bytes(
+            Statements(statements=statements).SerializeToString()
+        )
+
+    def placed_rows(self, *, script: bool, part: bool) -> None:
+        """Writes the rows that the Python places of the inputs, a script's
+        where `script` is, the subcell's where `part` is, into the rows'
+        file, as the build placed them; or empty bytes where it can't."""
+        package = circuit_pb2.Package.FromString(
+            (self.work / "circuit.binpb").read_bytes()
+        )
+        cut = part_pb2.Part.FromString((self.work / "inv.part").read_bytes())
+        layout = Layout(
+            Block.of_package(package), self.pdk(), part=cut if part else None
+        )
+        parameters = diagram.parameters_of(
+            self.work / "descriptors.binpb",
+            "test.Params",
+            (self.work / "parameters.binpb").read_bytes(),
+        )
+        place = script_layout.placed if script else diagram.place
+        try:
+            placed = place(
+                layout,
+                parameters,
+                Declarations.FromString(
+                    (self.work / "declarations.binpb").read_bytes()
+                ),
+                Statements.FromString((self.work / "statements.binpb").read_bytes()),
+                "//blocks/b:b",
+            )
+        except ValueError:
+            rows = b""
+        else:
+            rows = diagram.rows_of(placed)
+        (self.work / "rows.binpb").write_bytes(rows)
+
+    def forms(self) -> dict[str, tuple[Argv, bool, bool]]:
+        """A command line of each form, a diagram's and a script's, of the
+        block's own layout and of the subcell `inv`, by name, with whether
+        it is a script's and a subcell's."""
+        part = f"--part={self.at('inv.part')}"
+        return {
+            "a diagram's": (self.line(), False, False),
+            "a script's": (self.line(script=True), True, False),
+            "a diagram's subcell's": (self.line(part, block=False), False, True),
+            "a script's subcell's": (
+                self.line(part, script=True, block=False),
+                True,
+                True,
+            ),
+        }
+
+    def assertPlacedAlike(  # noqa: N802
+        self, argv: Argv, failing: str | None = None
+    ) -> tuple[Outcome, Outcome]:
+        """`argv` placed alike, or refused alike; `failing`, the input that a
+        traceback ends on, where the Python's error doesn't name it."""
+        expected = draw_compare.python_placed(argv)
+        found = draw_compare.rust_placed(_runfile("DRAW"), argv, self.work)
+        self.assertEqual(draw_compare.differences(expected, found, failing), [], argv)
+        return expected, found
+
+    def test_the_rows_are_placed_alike_in_every_form(self) -> None:
+        self.inverter()
+        for name, (argv, script, part) in self.forms().items():
+            with self.subTest(name):
+                self.placed_rows(script=script, part=part)
+                expected, _ = self.assertPlacedAlike(argv)
+                placed = expected.placed
+                assert placed is not None, expected
+                self.assertTrue(placed.cell.shapes)
+                self.assertEqual(
+                    {c.name for c in placed.drawn}, {"MP", "MN"}, placed.drawn
+                )
+                self.assertEqual(
+                    list(placed.native_at), [0, len(placed.cell.shapes), 0]
+                )
+
+    def test_the_statements_are_stated_alike(self) -> None:
+        self.inverter()
+        widths = cell_pb2.RelaxationStatement(nets=["y"], layers=["m1"], why="DFM")
+        self.statements(Statement(least_widths=widths), Statement(least_widths=widths))
+        for name, (argv, script, part) in self.forms().items():
+            with self.subTest(name):
+                self.placed_rows(script=script, part=part)
+                expected, _ = self.assertPlacedAlike(argv)
+                assert expected.placed is not None, expected
+                self.assertEqual(len(expected.placed.stated), 1)
+
+    def test_the_rows_refusals_are_alike(self) -> None:
+        self.inverter()
+        poly = cell_pb2.RelaxationStatement(nets=["y"], layers=["poly"], why="DFM")
+        refusals = {
+            "a statement of no kind": ([Statement()], None),
+            "a statement that its check refuses": (
+                [Statement(least_spaces=poly)],
+                None,
+            ),
+            "a row of a device that the circuit lacks": (
+                [],
+                rows_testing.rows_of("tap vdd\nMP M9\ntap vss", "up"),
+            ),
+        }
+        for refusal, (statements, rows) in refusals.items():
+            self.statements(*statements)
+            if rows is not None:
+                self.declare(native.declarations(rows))
+            for name, (argv, _, _) in self.forms().items():
+                with self.subTest(refusal, form=name):
+                    expected, _ = self.assertPlacedAlike(argv)
+                    self.assertEqual(expected.status, 1, expected)
+                    self.assertIn(b"can't be placed", expected.stderr)
+            self.inverter()
+
+    def test_every_declarations_message_is_read_alike(self) -> None:
+        # Messages of values that the front end never writes, each refused
+        # in the same words in each form, or placed into the same rows: the
+        # program reads them as the rows step does (rows/from_message.rs).
+        self.inverter()
+        inverter = Declarations.FromString(
+            (self.work / "declarations.binpb").read_bytes()
+        )
+        placed = set()
+        for message, change in declared_messages.MESSAGES.items():
+            declarations = Declarations()
+            declarations.CopyFrom(inverter)
+            change(declarations)
+            self.declare(declarations)
+            for name, (argv, script, part) in self.forms().items():
+                with self.subTest(message, form=name):
+                    self.placed_rows(script=script, part=part)
+                    expected, _ = self.assertPlacedAlike(argv)
+                    if expected.placed is not None:
+                        placed.add(message)
+        self.assertEqual(len(placed), declared_messages.PLACED, placed)
+
+    def test_rows_that_differ_from_the_builds_are_a_fault_alike(self) -> None:
+        self.inverter()
+        # Rows of other bytes, given by a path that `pathlib` holds without
+        # its `.`: the diagram's step names it as given, the script's as
+        # held.
+        (self.work / "rows.binpb").write_bytes(b"\x0a\x00")
+        rows = f"{self.work}/./rows.binpb"
+        for name, (argv, _, _) in self.forms().items():
+            with self.subTest(name):
+                given = [*argv, os.fsencode(f"--rows={rows}")]
+                expected, found = self.assertPlacedAlike(given, failing=held(rows))
+                self.assertEqual(expected.failed, ("RuntimeError", None), expected)
+                self.assertIsNotNone(found.said)
+        # A rows' file that isn't there.
+        for name, (argv, _, _) in self.forms().items():
+            with self.subTest(name, rows="nowhere"):
+                given = [*argv, os.fsencode(f"--rows={self.at('nowhere')}")]
+                expected, _ = self.assertPlacedAlike(given)
+                self.assertEqual(
+                    expected.failed,
+                    ("FileNotFoundError", held(self.at("nowhere"))),
+                )
+
+    def test_rows_of_cells_the_program_refuses_as_not_yet_drawn(self) -> None:
+        self.inverter()
+        declared = native.declarations(
+            rows_testing.rows_of(rows_testing.INVERTER, "up")
+        )
+        cells = declared.frames[0].rows.add().instances
+        cells.left.append("X1")
+        cells.name.str = "cells"
+        self.declare(declared)
+        for name, (argv, _, _) in self.forms().items():
+            with self.subTest(name):
+                found = draw_compare.rust_placed(_runfile("DRAW"), argv, self.work)
+                self.assertTrue(draw_compare.not_yet(found), found)
+                self.assertIsNone(found.placed)
+        # What the Python refused before it placed a row of cells, a
+        # statement of no kind and a row that its message holds wrong, are
+        # refused alike, as they were.
+        self.statements(Statement())
+        for name, (argv, _, _) in self.forms().items():
+            with self.subTest(name, refused="a statement"):
+                expected, _ = self.assertPlacedAlike(argv)
+                self.assertEqual(expected.status, 1, expected)
+        self.statements()
+        declared.frames[0].rows[1].transistors.ClearField("sd")
+        self.declare(declared)
+        for name, (argv, _, _) in self.forms().items():
+            with self.subTest(name, refused="a row"):
+                expected, _ = self.assertPlacedAlike(argv)
+                self.assertEqual(expected.status, 1, expected)
+
+    def test_a_relaxations_vias_are_read_as_the_python_read_them(self) -> None:
+        # A least_widths with vias, which only a no_end_pads holds, is the
+        # least_widths without them, placed alike.
+        self.inverter()
+        widths = cell_pb2.RelaxationStatement(
+            nets=["y"], layers=["m1"], why="DFM", at=["v1"]
+        )
+        self.statements(Statement(least_widths=widths))
+        for name, (argv, script, part) in self.forms().items():
+            with self.subTest(name):
+                self.placed_rows(script=script, part=part)
+                expected, _ = self.assertPlacedAlike(argv)
+                self.assertIsNotNone(expected.placed, expected)
+
+    def test_a_subcell_of_an_empty_name_is_refused_alike(self) -> None:
+        self.inverter()
+        (self.work / "inv.part").write_bytes(
+            part_pb2.Part(
+                devices=["MP", "MN"], ports=["a", "y", "vdd", "vss"]
+            ).SerializeToString()
+        )
+        self.statements(Statement())
+        for name, (argv, _, part) in self.forms().items():
+            if part:
+                with self.subTest(name):
+                    expected, _ = self.assertPlacedAlike(argv)
+                    self.assertEqual(expected.status, 1, expected)
+
+    def test_a_tracebacks_words_are_compared_of_every_class(self) -> None:
+        # Two tracebacks of one class and input, of other words, differ;
+        # of the same words, are alike.
+        def ended(said: str) -> tuple[Outcome, Outcome]:
+            python = Outcome(1, b"", b"", failed=("KeyError", None), said="'a'")
+            program = Outcome(
+                1,
+                b"",
+                f"draw: x: KeyError: {said}\n".encode(),
+                failed=("KeyError", "x"),
+                said=said,
+            )
+            return python, program
+
+        self.assertEqual(draw_compare.differences(*ended("'a'"), "x"), [])
+        self.assertNotEqual(draw_compare.differences(*ended("'b'"), "x"), [])
+
+    def test_a_key_errors_words_are_the_pythons(self) -> None:
+        # A KeyError's words, as Python's `str()` gives them, its words'
+        # repr, quoted and escaped: of a block's module that the circuit
+        # lacks, its name of a quote and a character past ASCII, in each
+        # form, the words compared too, as every traceback's are.
+        self.inverter()
+        circuit = circuit_pb2.Package(
+            top="top",
+            modules=[
+                {
+                    "name": "top",
+                    "netlist": {"instances": [{"name": "X1", "module": "m'é"}]},
+                }
+            ],
+        )
+        self.circuit(circuit)
+        for name, (argv, _, _) in self.forms().items():
+            with self.subTest(name):
+                expected, found = self.assertPlacedAlike(
+                    argv, failing=held(self.at("circuit.binpb"))
+                )
+                self.assertEqual(expected.failed, ("KeyError", None), expected)
+                self.assertEqual(found.said, "'no module named \"m\\'é\"'")
+
+    def test_a_placements_fault_ends_as_the_pythons(self) -> None:
+        # A PDK of no grid, which the placement divides by: Python's
+        # ZeroDivisionError, the program's of the same class.
+        self.inverter()
+        descriptor = pdk_pb2.Pdk.FromString(Path(_runfile("PDK")).read_bytes())
+        descriptor.grid_nm = 0
+        (self.work / "gridless.binpb").write_bytes(descriptor.SerializeToString())
+        for name, (argv, _, _) in self.forms().items():
+            with self.subTest(name):
+                given = [
+                    *argv,
+                    os.fsencode(f"--pdk-descriptor={self.at('gridless.binpb')}"),
+                ]
+                expected, found = self.assertPlacedAlike(given)
+                self.assertEqual(expected.failed, ("ZeroDivisionError", None), expected)
+                assert found.failed is not None, found
+                self.assertEqual(found.failed[0], "ZeroDivisionError")
+
+    def test_seeded_rows_are_placed_alike(self) -> None:
+        # The inverter's rows and statements changed: gaps stated, rows
+        # dropped, devices moved, unknown or doubled, a tap's net changed,
+        # statements added; each placed or refused alike, in each form, the
+        # rows' file the Python's rows of the change where it places them.
+        rng = random.Random(6201)
+        widths = [
+            Statement(
+                least_widths=cell_pb2.RelaxationStatement(
+                    nets=[net], layers=[layer], why="DFM"
+                )
+            )
+            for net in ["y", "a", "vdd", "nowhere"]
+            for layer in ["m1", "poly", "m9"]
+        ]
+        # Pictures that place, twice as often as those that don't.
+        placing = [
+            "tap vdd\nMP\nMN\ntap vss",
+            "MP\ntap vdd\ntap vss\nMN",
+            "tap vdd\nMP\ntap vss\nMN",
+        ]
+        pictures = [
+            *placing,
+            *placing,
+            "tap vdd\nMP MN\ntap vss",
+            "tap vdd\nMP M9\nMN\ntap vss",
+            "tap vdd\nMP\nMN MN\ntap vss",
+            "tap y\nMP\nMN\ntap vss",
+            "tap vdd\nMP\nMN",
+        ]
+        met = {"placed": 0, "refused": 0}
+        self.inverter()
+        forms = list(self.forms().values())
+        for _ in range(64):
+            rows = rows_testing.rows_of(rng.choice(pictures), "up")
+            declared = native.declarations(rows)
+            # Every gap auto half the time, else each stated: at least a
+            # length, or pinned, near or far.
+            if rng.random() < 0.4:
+                for _ in range(len(rows) - 1):
+                    gap = rng.choice([None, None, 0, 120, 2000, -5])
+                    frame = declared.frames[0]
+                    if gap is None:
+                        frame.gaps.add(at_least=rng.choice([0, 300, -1]))
+                    else:
+                        frame.gaps.add(nm=gap)
+            self.declare(declared)
+            self.statements(*rng.sample(widths, rng.choice([0, 0, 0, 1, 2])))
+            argv, script, part = rng.choice(forms)
+            self.placed_rows(script=script, part=part)
+            expected, _ = self.assertPlacedAlike(argv)
+            met["placed" if expected.placed is not None else "refused"] += 1
+        self.assertGreater(min(met.values()), 5, met)
 
 
 if __name__ == "__main__":

@@ -118,13 +118,13 @@ fn a_refusal_names_the_block_its_process_and_its_diagram() {
         )
     );
     assert_eq!(
-        unplaced(BLOCK, Some("ringed"), "why\n"),
+        unplaced(Form::Diagram, BLOCK, Some("ringed"), "why\n"),
         format!(
             "{BLOCK}: the rows that its stick diagram's subcell ringed declares can't be placed:\nwhy"
         )
     );
     assert_eq!(
-        unplaced(BLOCK, None, "why"),
+        unplaced(Form::Diagram, BLOCK, None, "why"),
         format!("{BLOCK}: the rows that its stick diagram declares can't be placed:\nwhy")
     );
 }

@@ -14,14 +14,15 @@
 //! statements (`_placed`). A script's step reads its part, requires the
 //! files that it reads and writes, then reads its children's cells and its
 //! subcells, its parameters' header, its parameters, its PDK's descriptor
-//! and its circuit, and makes its layout (`script_layout.drawn_all_from`);
-//! what the host wrote it reads as it draws.
+//! and its circuit, and makes its layout (`script_layout.drawn_all_from`),
+//! then reads the declarations and the statements that the host wrote
+//! (`script_layout.placed`).
 //!
 //! Each path is opened as `pathlib` holds it (`python_text::path`), and
 //! each written as the Python wrote it, a `Path`'s as `pathlib` writes it,
 //! each byte of no UTF-8 as its lone surrogate.
 
-use buffa::{DecodeOptions, Message, MessageField};
+use buffa::{DecodeOptions, Message, MessageField, MessageName};
 use buffa_descriptor::DescriptorPool;
 use buffa_descriptor::generated::descriptor::{FileDescriptorProto, FileDescriptorSet};
 use buffa_descriptor::reflect::DynamicMessage;
@@ -50,12 +51,15 @@ mod tests;
 /// `SystemExit`, whose words it printed alone; a ValueError or a
 /// LayoutError, which its `main` printed after its banner; or an error that
 /// it didn't catch, which ended it with a traceback, here the input that
-/// failed, the error's class and its words. Each exits 1.
+/// failed, the error's class and its words. Each exits 1. Or what the
+/// program doesn't draw yet, which the Python drew (`NotYet`): rows of
+/// cells, until proposals/layout_in_rust.md's step 6b-2.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Failure {
     Exit(String),
     Refused(String),
     Unread(String),
+    NotYet(String),
 }
 
 impl From<Refused> for Failure {
@@ -69,12 +73,41 @@ impl From<Refused> for Failure {
 }
 
 /// The input `given` that ended the Python in a traceback of `class`: its
-/// path, as `pathlib` holds it, the class and `detail`.
-fn unread(given: &OsStr, class: &str, detail: impl std::fmt::Display) -> Failure {
+/// path, as `pathlib` holds it, the class and its words, `detail`, as the
+/// error's `str()` gives them: a KeyError's the repr of the words that it
+/// was made of, as `KeyError(words)` gives its key's.
+pub fn unread(given: &OsStr, class: &str, detail: impl std::fmt::Display) -> Failure {
+    let detail = detail.to_string();
+    let words = if class == "KeyError" {
+        repr(detail.as_bytes())
+    } else {
+        detail
+    };
     Failure::Unread(format!(
-        "{}: {class}: {detail}",
+        "{}: {class}: {words}",
         printed_os(&python_path(given))
     ))
+}
+
+/// The input `given` that ended the Python in an OSError of `error`, at the
+/// file `path`: of its class by its errno, in its words, `[Errno <n>]
+/// <strerror>: '<path>'`, its path as `pathlib` holds it.
+fn os_unread(given: &OsStr, path: &OsStr, error: &std::io::Error) -> Failure {
+    let words = match error.raw_os_error() {
+        Some(errno) => {
+            let said = std::io::Error::from_raw_os_error(errno).to_string();
+            let strerror = said
+                .strip_suffix(&format!(" (os error {errno})"))
+                .unwrap_or(&said)
+                .to_string();
+            format!(
+                "[Errno {errno}] {strerror}: {}",
+                repr(python_path(path).as_bytes())
+            )
+        }
+        None => error.to_string(),
+    };
+    unread(given, os_error(error), words)
 }
 
 /// The diagram, or the script, that the step draws from: its file, a
@@ -110,7 +143,8 @@ impl Source {
 /// What the step read: its diagram or script, its subcell's part, its
 /// parameters, of their message's full name, its PDK's rules, its circuit,
 /// its children's cells, its subcells' parts and cells, sorted by name,
-/// and, of a diagram, the front end's declarations and statements.
+/// and the rows' declarations and the statements that they draw by, which
+/// the front end or the host wrote.
 pub struct Inputs {
     pub source: Source,
     pub part: Option<Part>,
@@ -120,8 +154,8 @@ pub struct Inputs {
     pub package: Package,
     pub children: Children,
     pub subcells: Vec<Subcell>,
-    pub declarations: Option<Declarations>,
-    pub statements: Option<Statements>,
+    pub declarations: Declarations,
+    pub statements: Statements,
 }
 
 /// The class of the OSError that Python raised of `error`, by its errno.
@@ -136,8 +170,8 @@ fn os_error(error: &std::io::Error) -> &'static str {
 }
 
 /// The bytes of the file `given`, `Path(given).read_bytes()`.
-fn read_bytes(given: &OsStr) -> Result<Vec<u8>, Failure> {
-    std::fs::read(python_path(given)).map_err(|error| unread(given, os_error(&error), error))
+pub fn read_bytes(given: &OsStr) -> Result<Vec<u8>, Failure> {
+    std::fs::read(python_path(given)).map_err(|error| os_unread(given, given, &error))
 }
 
 /// `bytes` decoded as protobuf decodes them, to its depth, with no bound
@@ -150,9 +184,20 @@ fn decode<M: Message>(bytes: &[u8]) -> Result<M, buffa::DecodeError> {
         .decode_from_slice(bytes)
 }
 
-/// The message in the file `given`, `M.FromString(Path(given).read_bytes())`.
-fn decoded<M: Message>(given: &OsStr) -> Result<M, Failure> {
-    decode(&read_bytes(given)?).map_err(|error| unread(given, "DecodeError", error))
+/// The message in the file `given`, `M.FromString(Path(given).read_bytes())`:
+/// refused in protobuf's DecodeError's words, of the message's type.
+fn decoded<M: Message + MessageName>(given: &OsStr) -> Result<M, Failure> {
+    decode(&read_bytes(given)?).map_err(|_| undecoded(given, M::FULL_NAME))
+}
+
+/// The input `given` that protobuf refused to decode as the message `name`,
+/// in its DecodeError's words.
+fn undecoded(given: &OsStr, name: &str) -> Failure {
+    unread(
+        given,
+        "DecodeError",
+        format!("Error parsing message with type '{name}'"),
+    )
 }
 
 /// The value of `flag`, which the parser requires.
@@ -203,8 +248,8 @@ pub fn read(arguments: &Arguments) -> Result<Inputs, Failure> {
         package,
         children,
         subcells,
-        declarations: Some(declarations),
-        statements: Some(statements),
+        declarations,
+        statements,
     })
 }
 
@@ -234,6 +279,8 @@ fn read_script(arguments: &Arguments) -> Result<Inputs, Failure> {
     let pdk = decoded(given(arguments, "--pdk-descriptor"))?;
     let package = package_of(arguments)?;
     let tech = tech_of(arguments, pdk)?;
+    let declarations = decoded(given(arguments, "--declarations"))?;
+    let statements = decoded(given(arguments, "--statements"))?;
     Ok(Inputs {
         source: Source::Script(PathBuf::from(python_path(given(arguments, "--script")))),
         part,
@@ -243,8 +290,8 @@ fn read_script(arguments: &Arguments) -> Result<Inputs, Failure> {
         package,
         children,
         subcells,
-        declarations: None,
-        statements: None,
+        declarations,
+        statements,
     })
 }
 
@@ -264,7 +311,7 @@ pub fn diagram_of(given: &OsStr) -> Result<PathBuf, Failure> {
     if !at.is_dir() {
         return Ok(at);
     }
-    let unlisted = |error: std::io::Error| unread(given, os_error(&error), error);
+    let unlisted = |error: std::io::Error| os_unread(given, given, &error);
     let mut found: Vec<PathBuf> = std::fs::read_dir(&at)
         .map_err(unlisted)?
         .map(|entry| entry.map(|entry| entry.path()))
@@ -278,7 +325,8 @@ pub fn diagram_of(given: &OsStr) -> Result<PathBuf, Failure> {
             given,
             "ValueError",
             format!(
-                "the block's own layout's derived source is its one file, not {}",
+                "{}: the block's own layout's derived source is its one file, not {}",
+                printed_os(&python_path(given)),
                 found.len()
             ),
         ));
@@ -323,7 +371,7 @@ fn parameters_of(arguments: &Arguments, message: &str) -> Result<DynamicMessage,
     let data = read_bytes(parameters)?;
     let descriptors = given(arguments, "--descriptors");
     let set: FileDescriptorSet = decode(&read_bytes(descriptors)?)
-        .map_err(|error| unread(descriptors, "DecodeError", error))?;
+        .map_err(|_| undecoded(descriptors, FileDescriptorSet::FULL_NAME))?;
     let mut names: Vec<String> = Vec::new();
     let mut files: HashMap<String, FileDescriptorProto> = HashMap::new();
     for file in set.file {
@@ -359,7 +407,7 @@ fn parameters_of(arguments: &Arguments, message: &str) -> Result<DynamicMessage,
     };
     found
         .merge(&data)
-        .map_err(|error| unread(parameters, "DecodeError", error))?;
+        .map_err(|_| undecoded(parameters, message))?;
     Ok(found)
 }
 
@@ -411,10 +459,7 @@ fn added_in_order(files: &[FileDescriptorProto]) -> Result<(), (&'static str, St
                 {
                     taken[import] = true;
                     if stack.len() >= IMPORTS {
-                        return Err((
-                            "RecursionError",
-                            format!("its files' imports chain past {IMPORTS}"),
-                        ));
+                        return Err(("RecursionError", RECURSION.to_string()));
                     }
                     stack.push((import, 0));
                 }
@@ -438,6 +483,10 @@ fn added_in_order(files: &[FileDescriptorProto]) -> Result<(), (&'static str, St
         }
     }
 }
+
+/// The words of Python's RecursionError, which the program says where it
+/// refuses what nests past its bounds as Python's recursion did.
+const RECURSION: &str = "maximum recursion depth exceeded";
 
 /// The circuit, `--circuit-in`, whose blocks Python made of it before the
 /// layout (`blocks_of`).
@@ -487,10 +536,8 @@ fn blocks_of(package: &Package) -> Result<(), (&'static str, String)> {
         .iter()
         .find(|module| module.name == package.top)
     else {
-        return Err((
-            "StopIteration",
-            format!("no module is the top, {}", repr(package.top.as_bytes())),
-        ));
+        // `next` of no module, a StopIteration of no words.
+        return Err(("StopIteration", String::new()));
     };
     let modules: HashMap<&str, &Module> = package
         .modules
@@ -519,7 +566,7 @@ fn blocks_of(package: &Package) -> Result<(), (&'static str, String)> {
             continue;
         }
         if open.contains(module) {
-            return Err(("RecursionError", format!("{module} places itself")));
+            return Err(("RecursionError", RECURSION.to_string()));
         }
         // `canonical.closure`: the modules that `module` places, at any
         // depth, from a stack, each once.
@@ -546,10 +593,7 @@ fn blocks_of(package: &Package) -> Result<(), (&'static str, String)> {
         }
         whole.extend(found);
         if stack.len() > LEVELS {
-            return Err((
-                "RecursionError",
-                format!("its blocks nest past {LEVELS} levels"),
-            ));
+            return Err(("RecursionError", RECURSION.to_string()));
         }
         open.insert(module);
         let Some(&placed) = modules.get(module) else {
@@ -720,7 +764,7 @@ fn subcells_of(directory: &OsStr, cells: &OsStr) -> Result<Vec<Subcell>, Failure
     if !Path::new(&level).is_dir() {
         return Ok(Vec::new());
     }
-    let unlisted = |error: std::io::Error| unread(&level, os_error(&error), error);
+    let unlisted = |error: std::io::Error| os_unread(&level, &level, &error);
     let mut found = Vec::new();
     for entry in std::fs::read_dir(&level).map_err(unlisted)? {
         let name = entry.map_err(unlisted)?.file_name();

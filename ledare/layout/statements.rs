@@ -1730,7 +1730,9 @@ fn strings(items: &[String]) -> Vec<String> {
     items.to_vec()
 }
 
-/// `message`'s record, before `stated_problem` (`_statement`).
+/// `message`'s record, before `stated_problem` (`_statement`): a
+/// relaxation's vias (`at`) of a no_end_pads alone, the one of statements.py's
+/// relaxations that holds them, which reads none of the others'.
 fn statement_of(message: &messages::Statement) -> Result<Stated, String> {
     let relaxed = |kind: Relaxed, r: &cell_rust_proto::ledare::RelaxationStatement| {
         Stated::Relaxation(Relaxation {
@@ -1738,7 +1740,11 @@ fn statement_of(message: &messages::Statement) -> Result<Stated, String> {
             nets: strings(&r.nets),
             layers: strings(&r.layers),
             why: r.why.clone(),
-            at: strings(&r.at),
+            at: if kind == Relaxed::NoEndPads {
+                strings(&r.at)
+            } else {
+                Vec::new()
+            },
         })
     };
     Ok(match &message.kind {

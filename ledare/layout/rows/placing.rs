@@ -1,24 +1,26 @@
-//! The rows of a stick diagram placed as the drawing step places them
-//! (ledare/layout/stick/diagram.py, `place`), with no Python: what the rows
-//! step (place_rows.rs) places and the drawing program places again, each
-//! refusal in the drawing step's words, from the parameters, the circuit,
-//! the PDK's descriptor, the declarations and the statements that the
-//! front end wrote, and the cells that the rows of cells place.
+//! The rows that a block's drawing declares placed as the drawing step
+//! places them, with no Python: a stick diagram's (ledare/layout/stick/
+//! diagram.py, `place`), which the rows step (place_rows.rs) places and the
+//! drawing program places again, and a procedural layout's, which the
+//! drawing program places again as the drawing step's script mode did
+//! (ledare/layout/procedural/script_layout.py, `placed`); each refusal in
+//! the drawing step's words, from the parameters, the circuit, the PDK's
+//! rules, the declarations and the statements that the front end or the
+//! host wrote, and the cells that the rows of cells place.
 
 use buffa_descriptor::reflect::DynamicMessage;
 use cell_rust_proto::ledare::Library;
 use circuit_rust_proto::ledare::{Module, Package};
 use part_rust_proto::ledare::stick::Part;
-use pdk_rust_proto::ledare::Pdk;
-use placed_rust_proto::ledare::rows::Rows;
 use placement_rust_proto::ledare::rows::failure::Kind;
 use placement_rust_proto::ledare::rows::{
-    self as message, Declarations, PlaceRequest, place_result,
+    self as message, Declarations, PlaceRequest, Placed, place_result,
 };
 use python_format::{is_space, repr};
 use stated_parameters::{parameters_no_matched_enclosures, parameters_single_cuts, stated_pins};
 use statements::Stated;
 use statements_rust_proto::ledare::Statements;
+use tech::Tech;
 
 /// Why the step writes no rows.
 #[derive(Debug, PartialEq, Eq)]
@@ -29,59 +31,130 @@ pub enum Failed {
     /// An input that doesn't read, an output that can't be written, or a
     /// fault of Ledare's: none of the diagram's or the parameters'.
     Unreadable(String),
+    /// An error of another of Python's classes, which the drawing step
+    /// raised as no refusal, ending in a traceback: the class's name and
+    /// its words.
+    Raised(&'static str, String),
+}
+
+/// What the rows are declared by: a stick diagram, whose drawing step
+/// refuses the parameters' single cuts and states their matched devices'
+/// least enclosures itself; or a procedural layout, whose host stated both
+/// among the statements that it wrote, which its drawing states in one
+/// call (script_layout.py's `placed`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Form {
+    Diagram,
+    Script,
+}
+
+impl Form {
+    /// What declares the rows, in a refusal's words.
+    pub fn noun(self) -> &'static str {
+        match self {
+            Form::Diagram => "stick diagram",
+            Form::Script => "procedural layout",
+        }
+    }
 }
 
 /// What the rows are placed of: the block's label, which refusals name,
-/// its parameters, its schematic's circuit, the PDK's descriptor, the
-/// rows' declarations and statements that the front end wrote, and the
-/// cells that its children's own layouts drew; and the part of the subcell
-/// whose rows these are, if they are a subcell's, or the subcells that the
-/// block's rows of cells place.
+/// its parameters, its schematic's circuit, the PDK's rules, as the layout
+/// made them of its descriptor, the rows' declarations and statements that
+/// the front end or the host wrote; the part of the subcell whose rows
+/// these are, if they are a subcell's; and what declares them (`form`).
 pub struct Inputs<'a> {
     pub block: &'a str,
     pub parameters: &'a DynamicMessage,
     pub package: &'a Package,
-    pub rules: &'a Pdk,
+    pub tech: &'a Tech,
     pub declarations: &'a Declarations,
     pub statements: &'a Statements,
-    pub cells: &'a [Library],
     pub part: Option<&'a Part>,
-    pub subcells: &'a [message::Subcell],
+    pub form: Form,
 }
 
-/// The rows that `inputs` declare, placed as the drawing step places them
-/// again (diagram.py's `place`) in a `Layout` of the circuit: the
-/// parameters' pins read, refused in two fields; their single cuts
-/// refused; their matched devices' least enclosures stated, then the
-/// diagram's statements, each stating checked as `Layout.state` checks it
-/// on a layout of nothing drawn yet (`stating`); the rows placed by the
-/// request that those derive, with the children's cells and the modules
-/// that the circuit's instances name, and their pairs checked against the
-/// schematic's symmetry, among the subcells that their rows of cells
-/// place. A subcell's rows aren't refused of the block's stated pins. Each
-/// refusal in the words that the Python raised. With the request that it
-/// placed, which place_rows' `--request` writes.
-pub fn placement(inputs: &Inputs<'_>) -> Result<(PlaceRequest, Rows), Failed> {
-    let block = inputs.block;
-    // The subcell whose rows these are, which a refusal names.
-    let subcell = inputs.part.map(|part| part.name.as_str());
-    let parameters = inputs.parameters;
+/// What the placement's request carries of the rows of cells beside the
+/// declarations: the cells that the children's own layouts drew, whether
+/// it carries the modules below the circuit's top, and the subcells that
+/// the block's rows of cells place, which the rows' pairs are checked
+/// among. The rows step's are what it is given, every one; the drawing
+/// step's are those of the instances that its rows of cells place, and
+/// none where it declares no row of cells (`Layout._row_children`).
+#[derive(Clone, Debug, Default)]
+pub struct Carried {
+    pub cells: Vec<Library>,
+    pub modules: bool,
+    pub subcells: Vec<message::Subcell>,
+}
+
+/// What the rows' placement read before it placed them: the statements
+/// stated, in their order, each once, as `Layout.state` left them, and the
+/// declarations as Python made them of their message
+/// (rows/from_message.rs).
+#[derive(Debug)]
+pub struct Read {
+    pub stated: Vec<Stated>,
+    pub declarations: Declarations,
+}
+
+/// The rows placed: the request that placed them, which carries the
+/// declarations as read and which place_rows' `--request` writes; the
+/// placement's result, the rows and what only the drawing reads of them;
+/// and the statements stated before the rows were placed.
+#[derive(Debug)]
+pub struct Placement {
+    pub request: PlaceRequest,
+    pub placed: Placed,
+    pub stated: Vec<Stated>,
+}
+
+/// The rows that `inputs` declare placed as the drawing step places them
+/// again in a `Layout` of the circuit (`read`, then `place`), with what
+/// the request carries of their rows of cells, `carried`.
+pub fn placement(inputs: &Inputs<'_>, carried: Carried) -> Result<Placement, Failed> {
+    place(inputs, read(inputs)?, carried)
+}
+
+/// The block's module of `inputs`, its circuit's top, and the subcell
+/// whose rows these are, which a refusal names, none of an empty name, as
+/// Python's `if subcell` reads it.
+fn top<'a>(inputs: &Inputs<'a>) -> Result<(&'a Module, Option<&'a str>), Failed> {
     let package = inputs.package;
-    let name = package.top.as_str();
-    let Some(module) = package.modules.iter().find(|m| m.name == name) else {
+    let Some(module) = package.modules.iter().find(|m| m.name == package.top) else {
         return Err(Failed::Unreadable(format!(
             "the circuit has no module {}, its top",
-            repr(name)
+            repr(&package.top)
         )));
     };
-    let tech = tech::Tech::new(inputs.rules.clone())
-        .map_err(|e| Failed::Unreadable(format!("the PDK's rules: {e:?}")))?;
-    // The layout as `diagram.place` states on it: no rows, nothing drawn,
+    let subcell = inputs
+        .part
+        .map(|part| part.name.as_str())
+        .filter(|name| !name.is_empty());
+    Ok((module, subcell))
+}
+
+/// What the rows' placement reads of `inputs` before it places them, as
+/// the drawing step read it in a `Layout` of the circuit: the parameters'
+/// pins read, refused in two fields; of a diagram, the parameters' single
+/// cuts refused and their matched devices' least enclosures stated, then
+/// the diagram's statements (diagram.py's `place`), and of a script, the
+/// statements that the host wrote, in one call (script_layout.py's
+/// `placed`), each stating checked as `Layout.state` checks it on a layout
+/// of nothing drawn yet (`stating`); and the declarations read as
+/// `place_declarations` read them. A subcell's rows aren't refused of the
+/// block's stated pins. Each refusal in the words that the Python raised.
+pub fn read(inputs: &Inputs<'_>) -> Result<Read, Failed> {
+    let block = inputs.block;
+    let form = inputs.form;
+    let (module, subcell) = top(inputs)?;
+    let parameters = inputs.parameters;
+    // The layout as the drawing step states on it: no rows, nothing drawn,
     // no lowering.
     let layout = statements::Layout {
-        package,
+        package: inputs.package,
         module,
-        tech: &tech,
+        tech: inputs.tech,
         frozen: false,
         rows: None,
         bare: true,
@@ -93,46 +166,80 @@ pub fn placement(inputs: &Inputs<'_>) -> Result<(PlaceRequest, Rows), Failed> {
     if inputs.part.is_none() {
         stated_pins(parameters, block).map_err(Failed::Refused)?;
     }
-    if !parameters_single_cuts(parameters)
-        .map_err(Failed::Refused)?
-        .is_empty()
-    {
-        return Err(Failed::Refused(format!(
-            "{block}: its parameters state single cuts (`single_cuts`), but it draws from its \
-             stick diagram, which states them itself, their reasons given in its exceptions file \
-             (`guideline_decline` for `redundant_cuts`): remove them from its parameters"
-        )));
-    }
-    // Refused in the check's own words, as `diagram.place` states them
-    // before its `try`.
-    let declined = parameters_no_matched_enclosures(parameters).map_err(Failed::Refused)?;
-    let stated = stating(&layout, Vec::new(), declined)?;
+    let stated = match form {
+        Form::Diagram => {
+            if !parameters_single_cuts(parameters)
+                .map_err(Failed::Refused)?
+                .is_empty()
+            {
+                return Err(Failed::Refused(format!(
+                    "{block}: its parameters state single cuts (`single_cuts`), but it draws \
+                     from its stick diagram, which states them itself, their reasons given in \
+                     its exceptions file (`guideline_decline` for `redundant_cuts`): remove \
+                     them from its parameters"
+                )));
+            }
+            // Refused in the check's own words, as `diagram.place` states
+            // them before its `try`.
+            let declined = parameters_no_matched_enclosures(parameters).map_err(Failed::Refused)?;
+            stating(&layout, Vec::new(), declined)?
+        }
+        // The host stated the parameters' single cuts and least enclosures
+        // among the statements that it wrote.
+        Form::Script => Vec::new(),
+    };
     // The rest fails as the Python's `place` raised a ValueError there: as
-    // the rows that the diagram declares can't be placed.
+    // the rows that the diagram or the script declares can't be placed.
     let refused = |failed: Failed| match failed {
-        Failed::Refused(words) => Failed::Refused(unplaced(block, subcell, &words)),
+        Failed::Refused(words) => Failed::Refused(unplaced(form, block, subcell, &words)),
         fault => fault,
     };
-    let mut diagram = Vec::new();
+    let mut written = Vec::new();
     for statement in &inputs.statements.statements {
-        diagram.push(
+        written.push(
             statements::from_message(statement)
-                .map_err(|words| Failed::Refused(unplaced(block, subcell, &words)))?,
+                .map_err(|words| Failed::Refused(unplaced(form, block, subcell, &words)))?,
         );
     }
-    let stated = stating(&layout, stated, diagram).map_err(refused)?;
+    let stated = stating(&layout, stated, written).map_err(refused)?;
     // The declarations as `Layout.place_declarations` made them of the
     // message, and refused it (rows/from_message.rs).
-    let declarations = &rows::from_message::declared(inputs.declarations)
-        .map_err(|failure| misread(block, subcell, name, failure))?;
-    let mut request = rows_inputs::request(inputs.rules, declarations, module, &stated);
-    request.cells = inputs.cells.to_vec();
-    request.modules = rows_inputs::modules(package, module);
-    request.subcells = inputs.subcells.to_vec();
-    let found = match rows::messages::place(&request).result {
+    let declarations = rows::from_message::declared(inputs.declarations)
+        .map_err(|failure| misread(form, block, subcell, &module.name, failure))?;
+    Ok(Read {
+        stated,
+        declarations,
+    })
+}
+
+/// The rows that `inputs` declare, of what the placement `read` of them,
+/// placed by the request that those derive, with what it carries of the
+/// rows of cells, `carried`, and their pairs checked against the
+/// schematic's symmetry, among the subcells that their rows of cells place;
+/// each refusal in the words that the Python raised.
+pub fn place(inputs: &Inputs<'_>, read: Read, carried: Carried) -> Result<Placement, Failed> {
+    let block = inputs.block;
+    let form = inputs.form;
+    let (module, subcell) = top(inputs)?;
+    let package = inputs.package;
+    let name = module.name.as_str();
+    let Read {
+        stated,
+        declarations,
+    } = read;
+    let mut request = rows_inputs::request(inputs.tech.pdk(), &declarations, module, &stated);
+    drop(declarations);
+    request.cells = carried.cells;
+    if carried.modules {
+        request.modules = rows_inputs::modules(package, module);
+    }
+    request.subcells = carried.subcells;
+    let none = Declarations::default();
+    let declared = request.declarations.as_option().unwrap_or(&none);
+    let placed = match rows::messages::place(&request).result {
         Some(place_result::Result::Placed(found)) => found,
         Some(place_result::Result::Problems(problems)) => {
-            return Err(failed(block, subcell, name, &problems, declarations));
+            return Err(failed(form, block, subcell, name, &problems, declared));
         }
         None => {
             return Err(Failed::Unreadable(
@@ -141,14 +248,19 @@ pub fn placement(inputs: &Inputs<'_>) -> Result<(PlaceRequest, Rows), Failed> {
         }
     };
     checked_pairs(
+        form,
         block,
         subcell,
         package,
         module,
-        declarations,
-        inputs.subcells,
+        declared,
+        &request.subcells,
     )?;
-    Ok((request, found.rows.as_option().cloned().unwrap_or_default()))
+    Ok(Placement {
+        request,
+        placed: *placed,
+        stated,
+    })
 }
 
 /// The statements of `layout`, `before` and then `call`, as `Layout.state`
@@ -161,10 +273,12 @@ fn stating(
     before: Vec<Stated>,
     call: Vec<Stated>,
 ) -> Result<Vec<Stated>, Failed> {
+    use statements::Raised;
     match statements::stating(layout, before, call) {
         Ok(Ok(stated)) => Ok(stated),
         Ok(Err(words)) => Err(Failed::Refused(words)),
-        Err(statements::Raised::Value(failure)) => Err(Failed::Refused(failure.to_string())),
+        Err(Raised::Value(failure)) => Err(Failed::Refused(failure.to_string())),
+        Err(Raised::Index(words)) => Err(Failed::Raised("IndexError", words.to_string())),
         Err(raised) => Err(Failed::Unreadable(format!(
             "{}: the statements' check failed: {raised:?}",
             layout.package.top
@@ -173,13 +287,17 @@ fn stating(
 }
 
 /// `words` as the drawing step says that the rows that `block`'s diagram
-/// declares can't be placed (diagram.py's `DiagramError` at the stage
-/// `placement`), of its subcell `subcell`, by its def's name, where they
-/// are a subcell's.
-pub fn unplaced(block: &str, subcell: Option<&str>, words: &str) -> String {
-    let of = subcell.map_or_else(String::new, |subcell| format!("'s subcell {subcell}"));
+/// or script, as `form` says, declares can't be placed (diagram.py's
+/// `DiagramError` at the stage `placement`, script_layout.py's
+/// `LayoutError`), of its subcell `subcell`, by its def's or its
+/// function's name, where they are a subcell's.
+pub fn unplaced(form: Form, block: &str, subcell: Option<&str>, words: &str) -> String {
+    let of = subcell
+        .filter(|subcell| !subcell.is_empty())
+        .map_or_else(String::new, |subcell| format!("'s subcell {subcell}"));
     format!(
-        "{block}: the rows that its stick diagram{of} declares can't be placed:\n{}",
+        "{block}: the rows that its {}{of} declares can't be placed:\n{}",
+        form.noun(),
         words.trim_end_matches(is_space)
     )
 }
@@ -188,6 +306,7 @@ pub fn unplaced(block: &str, subcell: Option<&str>, words: &str) -> String {
 /// as `Layout.place_declarations` raised it: a `RowsError`, a constructor's
 /// `DeclarationError` among them, after the module's name `name`.
 fn misread(
+    form: Form,
     block: &str,
     subcell: Option<&str>,
     name: &str,
@@ -196,8 +315,9 @@ fn misread(
     match failure {
         rows::native::Failure::Error(rows::Error::Rows(words))
         | rows::native::Failure::Declaration(words) => {
-            Failed::Refused(unplaced(block, subcell, &format!("{name}: {words}")))
+            Failed::Refused(unplaced(form, block, subcell, &format!("{name}: {words}")))
         }
+        rows::native::Failure::Raised(class, words) => python_error(class, &words),
         fault => Failed::Unreadable(format!(
             "{block}: the rows' declarations failed to read: {fault:?}"
         )),
@@ -208,30 +328,61 @@ fn misread(
 /// `declarations`, in a module `name`: the rows' problems as
 /// `DeclarationError` renders them, or its failure, each in the words that
 /// `Layout.place_rows` and `place_frames` raised, after the module's name
-/// where they raised a `RowsError`. A failure of another kind, which
-/// Python's placement raised as no `ValueError`, is a fault of Ledare's.
+/// where they raised a `RowsError`; a failure of another kind, which
+/// Python's placement raised as no `ValueError`, as its class and its
+/// words (`raised`).
 fn failed(
+    form: Form,
     block: &str,
     subcell: Option<&str>,
     name: &str,
     problems: &message::Problems,
     declarations: &Declarations,
 ) -> Failed {
+    let unplaced = |words: &str| Failed::Refused(unplaced(form, block, subcell, words));
     if !problems.problems.is_empty() {
         let rendered = rows::messages::rendered(problems, declarations);
-        return Failed::Refused(unplaced(block, subcell, &format!("{name}: {rendered}")));
+        return unplaced(&format!("{name}: {rendered}"));
     }
     let failure = problems.failure.as_option().cloned().unwrap_or_default();
     let words = failure.words;
     match failure.kind.as_known() {
-        Some(Kind::ROWS | Kind::DECLARATION) => {
-            Failed::Refused(unplaced(block, subcell, &format!("{name}: {words}")))
-        }
-        Some(Kind::VALUE) => Failed::Refused(unplaced(block, subcell, &words)),
-        kind => Failed::Unreadable(format!(
-            "{block}: the rows' placement failed ({}): {words}",
-            kind.map_or_else(|| format!("{:?}", failure.kind), |kind| format!("{kind:?}"))
+        Some(Kind::ROWS | Kind::DECLARATION) => unplaced(&format!("{name}: {words}")),
+        Some(Kind::VALUE) => unplaced(&words),
+        Some(kind) => python_error(raised(kind), &words),
+        None => Failed::Unreadable(format!(
+            "{block}: the rows' placement failed ({:?}): {words}",
+            failure.kind
         )),
+    }
+}
+
+/// Python's error of `class` made of `words`, as its `str()` gives them: a
+/// KeyError's the words' repr, as `KeyError(words)` gives its key's, quoted
+/// and escaped; any other's the words themselves.
+fn python_error(class: &'static str, words: &str) -> Failed {
+    let words = if class == "KeyError" {
+        repr(words)
+    } else {
+        words.to_string()
+    };
+    Failed::Raised(class, words)
+}
+
+/// The name of Python's class of the error that a placement's failure of
+/// `kind` was raised as (rows/native.py's `_RAISED`).
+pub fn raised(kind: Kind) -> &'static str {
+    match kind {
+        Kind::ROWS => "RowsError",
+        Kind::VALUE => "ValueError",
+        Kind::KEY => "KeyError",
+        Kind::INDEX => "IndexError",
+        Kind::ASSERTION => "AssertionError",
+        Kind::OVERFLOW => "OverflowError",
+        Kind::RUNTIME => "RuntimeError",
+        Kind::ZERO_DIVISION => "ZeroDivisionError",
+        Kind::STOP_ITERATION => "StopIteration",
+        Kind::DECLARATION => "DeclarationError",
     }
 }
 
@@ -242,6 +393,7 @@ fn failed(
 /// a circuit that the check doesn't take in their own words; a part that
 /// the package lacks, a `KeyError`, a fault of Ledare's.
 fn checked_pairs(
+    form: Form,
     block: &str,
     subcell: Option<&str>,
     package: &Package,
@@ -251,23 +403,15 @@ fn checked_pairs(
 ) -> Result<(), Failed> {
     use circuit::symmetry::Failure as Symmetry;
     use rows_inputs::Failure;
+    let unplaced = |words: &str| Failed::Refused(unplaced(form, block, subcell, words));
     match rows_inputs::check_pairs_among(package, module, declarations, subcells) {
         Ok(()) => Ok(()),
-        Err(Failure::Rows(words)) => Err(Failed::Refused(unplaced(
-            block,
-            subcell,
-            &format!("{}: {words}", package.top),
-        ))),
-        Err(Failure::Circuit(Symmetry::Symmetry(words))) => {
-            Err(Failed::Refused(unplaced(block, subcell, &words)))
+        Err(Failure::Rows(words)) => Err(unplaced(&format!("{}: {words}", package.top))),
+        Err(Failure::Circuit(Symmetry::Symmetry(words))) => Err(unplaced(&words)),
+        Err(Failure::Circuit(Symmetry::Unsupported(unsupported))) => Err(unplaced(&unsupported.0)),
+        Err(Failure::Circuit(Symmetry::Missing(missing))) => {
+            Err(python_error("KeyError", &missing.0))
         }
-        Err(Failure::Circuit(Symmetry::Unsupported(unsupported))) => {
-            Err(Failed::Refused(unplaced(block, subcell, &unsupported.0)))
-        }
-        Err(Failure::Circuit(Symmetry::Missing(missing))) => Err(Failed::Unreadable(format!(
-            "{block}: the circuit lacks {}",
-            missing.0
-        ))),
     }
 }
 

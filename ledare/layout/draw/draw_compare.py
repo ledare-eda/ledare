@@ -1,20 +1,27 @@
 """The drawing program (`draw`) against stick_layout.py's `draw` step on one
 command line, as draw_test.py and draw_comparison.py hold it: each run's
-outcome, compared whole.
+outcome, compared whole, at two points of the step.
 
-The Python is run in the caller's process, as `stick_layout.main`, up to
-where it has read every input and would place the rows (`diagram.place`)
-or draw a script's layout (`script_layout.drawn_on`), which it is stopped
-at, having seen what the step read; the program is run as a process with
-`--read`, which writes what it read (read.proto).
+The Python is run in the caller's process, as `stick_layout.main`. Its
+reading (`python`) is stopped where it has read every input and would
+place the rows (`diagram.place`, `script_layout.placed`), having seen what
+the step read; the program is run as a process with `--read`, which writes
+what it read (read.proto) and stops there (`rust`). Its placing
+(`python_placed`) is stopped where it has placed the rows and checked them
+against the rows that the build placed, and would read the expansion: the
+state of its `Layout` then is written as the program writes its own with
+`--placed` (placed.proto, `rust_placed`).
 
 Two outcomes are alike where their exit statuses, their stdout and their
-stderr are the same bytes, and what they read the same; or, where the
-Python ended in a traceback, which the program writes as its last line,
-`draw: <input>: <class>: <words>`, where their statuses, their stdout and
-their stderr before the traceback's own words are the same bytes, and the
-program ends of the same class, and of the same input where it is known:
-an OSError's file, or the one that the caller names."""
+stderr are the same bytes, and what they read or placed the same; or,
+where the Python ended in a traceback, which the program writes as its
+last line, `draw: <input>: <class>: <words>`, where their statuses, their
+stdout and their stderr before the traceback's own words are the same
+bytes, and the program ends of the same class, and of the same input where
+it is known: an OSError's file, or the one that the caller names, and in
+the same words, as the error's `str()` gave them. What the
+program doesn't draw yet, rows of cells, it refuses, exit status 3
+(`not_yet`), which no comparison takes as alike."""
 
 from __future__ import annotations
 
@@ -22,12 +29,15 @@ import contextlib
 import io
 import os
 import subprocess
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from ledare.layout.draw import read_pb2
+from ledare.layout import statements_messages
+from ledare.layout.draw import placed_pb2, read_pb2
+from ledare.layout.layout import Layout
 from ledare.layout.procedural import script_layout
 from ledare.layout.stick import diagram, stick_layout
 from ledare.schematic.schematic import Block
@@ -35,6 +45,7 @@ from ledare.schematic.schematic import Block
 # The classes of the errors that ended the Python in a traceback, which the
 # program names.
 CLASSES = (
+    "AssertionError",
     "DecodeError",
     "FileNotFoundError",
     "IndexError",
@@ -45,6 +56,7 @@ CLASSES = (
     "OverflowError",
     "PermissionError",
     "RecursionError",
+    "RuntimeError",
     "StopIteration",
     "TypeError",
     "ValueError",
@@ -53,20 +65,31 @@ CLASSES = (
 
 
 class _Stop(Exception):
-    """Where the Python is stopped, having read every input."""
+    """Where the Python is stopped, having read every input, or placed the
+    rows."""
 
 
 @dataclass(frozen=True)
 class Outcome:
     """A run's exit status, its stdout and stderr, what it read where it
     read every input, and, of a traceback, its class and the input that
-    failed, where it is known."""
+    failed, where it is known; and the drawing's state where it placed the
+    rows."""
 
     status: int
     stdout: bytes
     stderr: bytes
     read: read_pb2.Read | None = None
     failed: tuple[str, str | None] | None = None
+    placed: placed_pb2.Placed | None = None
+    # A traceback's words, as its error's `str()` gave them.
+    said: str | None = None
+
+
+def not_yet(outcome: Outcome) -> bool:
+    """Whether `outcome` is the program's refusal of what it doesn't draw
+    yet."""
+    return outcome.status == 3 and outcome.stderr.startswith(b"draw: not yet: ")
 
 
 def printed(text: str) -> str:
@@ -125,26 +148,27 @@ def python(argv: list[bytes]) -> Outcome:
         seen.part = subcell
         raise _Stop
 
-    def drawn(_layout: Any, parameters: Any, script: Any, _o: Any, subcell: str) -> Any:
-        seen.parameters = parameters.DESCRIPTOR.full_name
-        seen.source = printed(script.path.name)
-        seen.part = subcell
-        raise _Stop
-
-    out, errors = io.StringIO(), io.StringIO()
     with (
         mock.patch.object(stick_layout, "children_of", children),
         mock.patch.object(stick_layout, "_subcells_given", subcells),
         mock.patch.object(Block, "of_package", staticmethod(block)),
         mock.patch.object(diagram, "place", placed),
-        mock.patch.object(script_layout, "drawn_on", drawn),
-        contextlib.redirect_stdout(out),
-        contextlib.redirect_stderr(errors),
+        mock.patch.object(script_layout, "placed", placed),
     ):
+        return _run(
+            words, lambda out, errors: Outcome(0, out, errors, _read(words, seen))
+        )
+
+
+def _run(words: list[str], stopped: Callable[[bytes, bytes], Outcome]) -> Outcome:
+    """`stick_layout.main` of `words`, its outcome: where it is stopped,
+    what `stopped` gives of its stdout and its stderr."""
+    out, errors = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(errors):
         try:
             status = stick_layout.main(words)
         except _Stop:
-            return Outcome(0, _bytes(out), _bytes(errors), _read(words, seen), None)
+            return stopped(_bytes(out), _bytes(errors))
         except SystemExit as exit_:
             if isinstance(exit_.code, int):
                 status = exit_.code
@@ -158,10 +182,99 @@ def python(argv: list[bytes]) -> Outcome:
             # written before the traceback.
             filename = getattr(error, "filename", None)
             failed = None if filename is None else held(filename)
+            name = type(error).__name__
             return Outcome(
-                1, _bytes(out), _bytes(errors), None, (type(error).__name__, failed)
+                1,
+                _bytes(out),
+                _bytes(errors),
+                None,
+                (name, failed),
+                said=printed(str(error)),
             )
     return Outcome(status, _bytes(out), _bytes(errors), None, None)
+
+
+class _Unread(Path):
+    """The expansion's file of a script's drawing (`Outputs.expanded`),
+    where the Python is stopped as it would read it."""
+
+    def read_bytes(self) -> bytes:
+        raise _Stop
+
+
+def python_placed(argv: list[bytes]) -> Outcome:
+    """`stick_layout.main` of `argv`, each word as Python's str of its
+    bytes, stopped where it has placed the rows and checked them against
+    the build's, as it would read the expansion: of a diagram, after
+    `_same_rows`, of a script, as `drawn_on` reads its `Expanded`; with its
+    `Layout`'s state then (`placed_of`)."""
+    words = [os.fsdecode(word) for word in argv]
+    layouts: list[Layout] = []
+    place = diagram.place
+    script_placed = script_layout.placed
+    same_rows = stick_layout._same_rows  # noqa: SLF001
+    outputs = script_layout.Outputs
+
+    def placed(layout: Layout, *given: Any) -> Any:
+        layouts.append(layout)
+        return place(layout, *given)
+
+    def script(layout: Layout, *given: Any) -> Any:
+        layouts.append(layout)
+        return script_placed(layout, *given)
+
+    def checked(*given: Any) -> None:
+        same_rows(*given)
+        raise _Stop
+
+    def written(
+        declarations: Path, statements: Path, rows: Path, expanded: Path
+    ) -> Any:
+        return outputs(declarations, statements, rows, _Unread(expanded))
+
+    with (
+        mock.patch.object(diagram, "place", placed),
+        mock.patch.object(script_layout, "placed", script),
+        mock.patch.object(stick_layout, "_same_rows", checked),
+        mock.patch.object(script_layout, "Outputs", written),
+    ):
+        return _run(
+            words,
+            lambda out, errors: Outcome(0, out, errors, placed=placed_of(layouts[-1])),
+        )
+
+
+def placed_of(layout: Layout) -> placed_pb2.Placed:
+    """`layout`'s state once its rows are placed, as placed.proto holds it:
+    its cell's whole message (`Cell.proto`), every field of it."""
+    # The layout's own state, which no API but its own reads.
+    state: Any = layout
+    gaps, between = state._row_gap_sources  # noqa: SLF001
+    drawn = layout.cell.proto().geometry
+    found = placed_pb2.Placed(
+        stated=[statements_messages.message_of(s) for s in state._stated],  # noqa: SLF001
+        drawn=[
+            placed_pb2.Count(name=n, count=c)
+            for n, c in state._drawn.items()  # noqa: SLF001
+        ],
+        native_at=list(state._native_at),  # noqa: SLF001
+        before_rows=list(state._before_rows),  # noqa: SLF001
+        after_rows=list(state._after_rows),  # noqa: SLF001
+        descriptions=list(state._descriptions),  # noqa: SLF001
+        dummies=list(state._dummies),  # noqa: SLF001
+        libraries=list(state._row_libraries),  # noqa: SLF001
+        modules=list(state._row_modules),  # noqa: SLF001
+        subcells=list(state._row_subcells),  # noqa: SLF001
+        meets=list(state._row_meets),  # noqa: SLF001
+        fill_groups=list(state._row_fill_groups),  # noqa: SLF001
+        frame_gap_sources=[placed_pb2.Sources(sources=list(g)) for g in gaps],
+        gap_sources=list(between),
+        cell=drawn,
+    )
+    native = state._native_rows  # noqa: SLF001
+    if native is not None and native.placed is not None:
+        found.rows.CopyFrom(native.placed)
+    return found
 
 
 def _bytes(written: io.StringIO) -> bytes:
@@ -171,8 +284,9 @@ def _bytes(written: io.StringIO) -> bytes:
 def _read(words: list[str], seen: _Seen) -> read_pb2.Read:
     args = stick_layout._parser().parse_args(words)  # noqa: SLF001
     script = args.script is not None
-    if not script:
-        seen.source = printed(stick_layout._diagram(args).name)  # noqa: SLF001
+    seen.source = printed(
+        Path(args.script).name if script else stick_layout._diagram(args).name  # noqa: SLF001
+    )
     return read_pb2.Read(
         block=printed(args.block),
         pdk=printed(args.pdk),
@@ -200,7 +314,33 @@ def rust(program: str, argv: list[bytes], work: Path) -> Outcome:
         check=False,
     )
     read = read_pb2.Read.FromString(written.read_bytes()) if written.exists() else None
+    return _outcome(ran, read=read)
+
+
+def rust_placed(program: str, argv: list[bytes], work: Path) -> Outcome:
+    """The program run on `argv`, with `--placed` into `work`, given first."""
+    written = work / "placed.binpb"
+    written.unlink(missing_ok=True)
+    ran = subprocess.run(
+        [program, b"--placed=" + bytes(written), *argv],
+        capture_output=True,
+        check=False,
+    )
+    placed = (
+        placed_pb2.Placed.FromString(written.read_bytes()) if written.exists() else None
+    )
+    return _outcome(ran, placed=placed)
+
+
+def _outcome(
+    ran: subprocess.CompletedProcess[bytes],
+    read: read_pb2.Read | None = None,
+    placed: placed_pb2.Placed | None = None,
+) -> Outcome:
+    """The outcome of the program's run `ran`, which wrote `read` or
+    `placed`."""
     failed = None
+    said = None
     # A traceback's own words are the program's last line, `draw: ...`.
     last = ran.stderr.removesuffix(b"\n").rpartition(b"\n")[2]
     if ran.returncode == 1 and last.startswith(b"draw: "):
@@ -213,7 +353,8 @@ def rust(program: str, argv: list[bytes], work: Path) -> Outcome:
         if at:
             where, name = min(at)
             failed = (name, line[:where])
-    return Outcome(ran.returncode, ran.stdout, ran.stderr, read, failed)
+            said = line[where + len(f": {name}: ") :]
+    return Outcome(ran.returncode, ran.stdout, ran.stderr, read, failed, placed, said)
 
 
 def differences(
@@ -223,7 +364,8 @@ def differences(
     `expected`: of a traceback, in its status, its stdout, its stderr before
     the traceback's own words, its class, and its input where the Python's
     error names it, or else where `failing` does; else in its status, its
-    output and what it read."""
+    output and what it read or placed, each field of the state named where
+    they differ (`placed_differences`)."""
     if expected.failed is not None:
         if found.failed is None:
             return [f"Python ended in a {expected.failed[0]}, the program: {found}"]
@@ -247,6 +389,10 @@ def differences(
             found_differs.append(
                 f"Python failed on {wanted}, the program on {found.failed[1]}"
             )
+        if expected.said != found.said:
+            found_differs.append(
+                f"Python said {expected.said!r}, the program {found.said!r}"
+            )
         return found_differs
     if (expected.status, expected.stdout, expected.stderr, expected.read) != (
         found.status,
@@ -255,4 +401,23 @@ def differences(
         found.read,
     ):
         return [f"Python: {expected}\nthe program: {found}"]
-    return []
+    if expected.placed is None or found.placed is None:
+        if expected.placed is not found.placed:
+            return [f"Python placed {expected.placed}, the program {found.placed}"]
+        return []
+    return placed_differences(expected.placed, found.placed)
+
+
+def placed_differences(
+    expected: placed_pb2.Placed, found: placed_pb2.Placed
+) -> list[str]:
+    """Each field of the state where the program's, `found`, differs from
+    the Python's, `expected`."""
+    fields = sorted(
+        {(f.number, f.name) for f, _ in [*expected.ListFields(), *found.ListFields()]}
+    )
+    return [
+        f"{name}: Python {getattr(expected, name)}, the program {getattr(found, name)}"
+        for _, name in fields
+        if getattr(expected, name) != getattr(found, name)
+    ]

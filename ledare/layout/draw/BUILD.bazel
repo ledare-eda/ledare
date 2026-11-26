@@ -117,7 +117,8 @@ py_test(
 
 # The drawing program (proposals/layout_in_rust.md, step 6), beside
 # stick_layout.py's `draw` step, which it replaces at step 7: so far its
-# command line and its inputs, read as the Python's step reads them.
+# command line and its inputs, read as the Python's step reads them, and
+# the rows placed on step 5's state.
 
 # The command line, as stick_layout.py's parser and its `run` read a `draw`
 # step's, each refusal in its words.
@@ -197,14 +198,87 @@ py_proto_library(
     deps = [":read_proto"],
 )
 
+# The rows placed on step 5's state, as the Python's step placed them in
+# its `Layout` and checked them against the build's: the crate `draw_rows`,
+# which calls the rows' crate directly (rows/placing.rs).
+rust_library(
+    name = "draw_rows_rust",
+    srcs = [
+        "draw_rows.rs",
+        "draw_rows_tests.rs",
+    ],
+    crate_name = "draw_rows",
+    deps = [
+        ":draw_inputs_rust",
+        ":draw_state_rust",
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout:python_text_rust",
+        "//ledare/layout:statements_rust",
+        "//ledare/layout/rows:placement_rust_proto",
+        "//ledare/layout/rows:rows_placing_rust",
+        "@crates//:buffa",
+    ],
+)
+
+# The state that a placement's result fills, the rows checked against the
+# build's and the statements' keys; draw_test.py holds the state to the
+# Python's on the same command lines.
+rust_test(
+    name = "draw_rows_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":draw_rows_rust",
+    deps = [
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:statements_rust_proto",
+        "//ledare/layout/rows:placed_rust_proto",
+    ],
+)
+
+# The drawing's state once its rows are placed, for the tests that hold it
+# to the Python's `Layout`.
+proto_library(
+    name = "draw_placed_proto",
+    srcs = ["placed.proto"],
+    deps = [
+        "//ledare/circuit:circuit_proto",
+        "//ledare/layout:cell_proto",
+        "//ledare/layout:statements_proto",
+        "//ledare/layout/rows:placement_proto",
+    ],
+)
+
+buffa_rust_library(
+    name = "draw_placed_rust_proto",
+    proto = ":draw_placed_proto",
+    deps = [
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout:statements_rust_proto",
+        "//ledare/layout/rows:placement_rust_proto",
+    ],
+)
+
+py_proto_library(
+    name = "draw_placed_py_pb2",
+    testonly = True,
+    deps = [":draw_placed_proto"],
+)
+
 rust_binary(
     name = "draw",
     srcs = ["draw.rs"],
     deps = [
         ":draw_arguments_rust",
         ":draw_inputs_rust",
+        ":draw_placed_rust_proto",
+        ":draw_rows_rust",
+        ":draw_state_rust",
         ":read_rust_proto",
         "//ledare/layout:python_text_rust",
+        "//ledare/layout:statements_rust",
         "//ledare/layout/model:part_rust_proto",
         "@crates//:buffa",
     ],
@@ -218,7 +292,10 @@ py_library(
     testonly = True,
     srcs = ["draw_compare.py"],
     deps = [
+        ":draw_placed_py_pb2",
         ":read_py_pb2",
+        "//ledare/layout",
+        "//ledare/layout:statements",
         "//ledare/layout/procedural:script",
         "//ledare/layout/stick:diagram",
         "//ledare/layout/stick:stick_layout_lib",
@@ -229,7 +306,9 @@ py_library(
 # The program against stick_layout.py's `draw` step on the same command
 # lines: what each reads, a diagram's and a script's, a block's and a
 # subcell's, and each refusal, its exit status and its whole output, on
-# made command lines and seeded changes to them.
+# made command lines and seeded changes to them; and the rows that each
+# places, the drawing's state field by field, and each refusal of them, on
+# a made inverter's rows and seeded changes to them.
 py_test(
     name = "draw_test",
     size = "small",
@@ -245,11 +324,18 @@ py_test(
     deps = [
         ":draw_compare",
         "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout",
         "//ledare/layout:cell_py_pb2",
         "//ledare/layout:statements_py_pb2",
         "//ledare/layout/model:part_py_pb2",
+        "//ledare/layout/procedural:script",
+        "//ledare/layout/rows:placement",
         "//ledare/layout/rows:placement_py_pb2",
+        "//ledare/layout/rows:testing",
+        "//ledare/layout/stick:diagram",
         "//ledare/layout/stick:stick_layout_lib",
+        "//ledare/pdk",
+        "//ledare/schematic",
         "//tools/python:protobuf",
         "@rules_python//python/runfiles",
     ],
@@ -268,6 +354,7 @@ py_binary(
     tags = ["manual"],
     deps = [
         ":draw_compare",
+        "//ledare/layout/rows:placement_py_pb2",
         "@rules_python//python/runfiles",
     ],
 )

@@ -9,6 +9,8 @@ use circuit_rust_proto::ledare::{
 };
 use parameters_rust_proto::ledare as parameters;
 use part_rust_proto::ledare::stick::Part;
+use pdk_rust_proto::ledare::Pdk;
+use placed_rust_proto::ledare::rows::Rows;
 use rows::declarations::{CellRow, Half, Meet, Pins, Taps, Transistors};
 use rows::messages::row_message;
 use rows::native::Native;
@@ -222,19 +224,40 @@ fn place_of(
     parameters: DynamicMessage,
     part: Option<&Part>,
 ) -> Result<Rows, Failed> {
+    placement(
+        &Inputs {
+            block: BLOCK,
+            parameters: &parameters,
+            package,
+            tech: &tech(),
+            declarations,
+            statements: &Statements::default(),
+            part,
+            form: Form::Diagram,
+        },
+        Carried {
+            cells: Vec::new(),
+            modules: true,
+            subcells: Vec::new(),
+        },
+    )
+    .map(rows_of)
+}
+
+/// gf180mcuD's rules.
+fn tech() -> Tech {
     let rules = Pdk::decode_from_slice(&runfile("GF180MCUD")).expect("the descriptor decodes");
-    placement(&Inputs {
-        block: BLOCK,
-        parameters: &parameters,
-        package,
-        rules: &rules,
-        declarations,
-        statements: &Statements::default(),
-        cells: &[],
-        part,
-        subcells: &[],
-    })
-    .map(|(_, rows)| rows)
+    Tech::new(rules).expect("the rules are read")
+}
+
+/// The rows that `placement` placed.
+fn rows_of(placement: Placement) -> Rows {
+    placement
+        .placed
+        .rows
+        .as_option()
+        .cloned()
+        .unwrap_or_default()
 }
 
 /// The part of a subcell `core` that owns `devices`.
@@ -302,22 +325,27 @@ fn place_with(
     cells: &[Library],
 ) -> Result<Rows, Failed> {
     let parameters = parameters.unwrap_or_else(|| self::parameters("Pinned", &[]));
-    let rules = Pdk::decode_from_slice(&runfile("GF180MCUD")).expect("the descriptor decodes");
-    placement(&Inputs {
-        block: BLOCK,
-        parameters: &parameters,
-        package,
-        rules: &rules,
-        declarations,
-        statements: &Statements {
-            statements,
-            ..Default::default()
+    placement(
+        &Inputs {
+            block: BLOCK,
+            parameters: &parameters,
+            package,
+            tech: &tech(),
+            declarations,
+            statements: &Statements {
+                statements,
+                ..Default::default()
+            },
+            part: None,
+            form: Form::Diagram,
         },
-        cells,
-        part: None,
-        subcells: &[],
-    })
-    .map(|(_, rows)| rows)
+        Carried {
+            cells: cells.to_vec(),
+            modules: true,
+            subcells: Vec::new(),
+        },
+    )
+    .map(rows_of)
 }
 
 /// testdata/cells_circuit.txtpb's package, its top a layout of instances.
@@ -582,4 +610,305 @@ fn rows_of_cells_that_meet_are_placed_edge_to_edge_their_pairs_checked() {
         panic!("rows that mirror instances that the schematic doesn't pair are refused");
     };
     assert!(words.contains("the rows mirror (XN, XP)"), "{words}");
+}
+
+/// The placement whole of `declarations` of `package`, declared by `form`,
+/// at `parameters`, with `statements`, the request carrying no modules, as
+/// the drawing step's carries none where no row of cells is declared.
+fn placed_as(
+    form: Form,
+    package: &Package,
+    declarations: &Declarations,
+    parameters: DynamicMessage,
+    statements: Vec<Statement>,
+) -> Result<Placement, Failed> {
+    placement(
+        &Inputs {
+            block: BLOCK,
+            parameters: &parameters,
+            package,
+            tech: &tech(),
+            declarations,
+            statements: &Statements {
+                statements,
+                ..Default::default()
+            },
+            part: None,
+            form,
+        },
+        Carried {
+            cells: Vec::new(),
+            modules: false,
+            subcells: Vec::new(),
+        },
+    )
+}
+
+/// A statement that `devices` keep their layers' least enclosures.
+fn enclosures(devices: &[&str], why: &str) -> Statement {
+    Statement {
+        kind: Some(statement::Kind::NoMatchedEnclosures(Box::new(
+            parameters::NoMatchedEnclosures {
+                devices: strings(devices),
+                why: Some(why.to_string()),
+                ..Default::default()
+            },
+        ))),
+        ..Default::default()
+    }
+}
+
+/// The statements stated, as their messages.
+fn stated_messages(placement: &Placement) -> Vec<Statement> {
+    placement
+        .stated
+        .iter()
+        .map(statements::to_message)
+        .collect()
+}
+
+/// A statement of the rows' least metal widths of `nets`.
+fn least_widths(nets: &[&str]) -> Statement {
+    Statement {
+        kind: Some(statement::Kind::LeastWidths(Box::new(
+            cell_rust_proto::ledare::RelaxationStatement {
+                nets: strings(nets),
+                layers: strings(&["m1"]),
+                why: "DFM".to_string(),
+                ..Default::default()
+            },
+        ))),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn a_diagrams_statements_follow_its_parameters_each_stated_once() {
+    // The parameters' least enclosures of M1 and M2, then the diagram's
+    // statements, one of them twice: stated once each, in their order, as
+    // `Layout.state` keeps them.
+    let declared = declarations(&[row("core", &["M0", "M1", "M2"], None), tap("vss")]);
+    let group = parameters("Declined", &[(1, declined(&["M1", "M2"], "the spec"))]);
+    let found = placed_as(
+        Form::Diagram,
+        &matched(),
+        &declared,
+        group,
+        vec![
+            least_widths(&["tail"]),
+            least_widths(&["vb"]),
+            least_widths(&["tail"]),
+        ],
+    )
+    .expect("the rows are placed");
+    assert_eq!(
+        stated_messages(&found),
+        vec![
+            enclosures(&["M1", "M2"], "the spec"),
+            least_widths(&["tail"]),
+            least_widths(&["vb"]),
+        ]
+    );
+    // The placement's result whole, which the drawing reads: the rows, the
+    // fingers drawn and their description, as the request places them.
+    let Some(place_result::Result::Placed(expected)) = rows::messages::place(&found.request).result
+    else {
+        panic!("the request places the rows");
+    };
+    assert_eq!(found.placed, *expected);
+    assert!(!found.placed.fingers.is_empty());
+    assert!(!found.placed.description.is_empty());
+    assert!(found.request.modules.is_empty());
+}
+
+#[test]
+fn a_scripts_statements_are_stated_in_one_call_and_its_parameters_are_the_hosts() {
+    // Parameters that state single cuts: the host stated them, so the
+    // script's rows aren't refused them, and no least enclosures are stated
+    // of its parameters but those that the host wrote.
+    let declared = declarations(&[row("core", &["M0", "M1", "M2"], None), tap("vss")]);
+    let stated = || parameters("Stated", &[(2, single_cuts(&["d"], Some("w")))]);
+    let found = placed_as(
+        Form::Script,
+        &matched(),
+        &declared,
+        stated(),
+        vec![
+            enclosures(&["M1", "M2"], "the spec"),
+            least_widths(&["tail"]),
+            least_widths(&["tail"]),
+        ],
+    )
+    .expect("the script's rows are placed");
+    assert_eq!(
+        stated_messages(&found),
+        vec![
+            enclosures(&["M1", "M2"], "the spec"),
+            least_widths(&["tail"])
+        ]
+    );
+    assert!(matches!(
+        placed_as(Form::Diagram, &matched(), &declared, stated(), Vec::new()),
+        Err(Failed::Refused(words)) if words.contains("its parameters state single cuts")
+    ));
+    // A refusal names the procedural layout, after its subcell where the
+    // rows are a subcell's.
+    assert_eq!(
+        placed_as(
+            Form::Script,
+            &matched(),
+            &declared,
+            stated(),
+            vec![Statement::default()]
+        )
+        .map(|_| ()),
+        Err(Failed::Refused(format!(
+            "{BLOCK}: the rows that its procedural layout declares can't be placed:\n\
+             statement: its kind is unset"
+        )))
+    );
+    assert_eq!(
+        unplaced(Form::Script, BLOCK, Some("core"), "why \n"),
+        format!(
+            "{BLOCK}: the rows that its procedural layout's subcell core declares can't be \
+             placed:\nwhy"
+        )
+    );
+}
+
+#[test]
+fn a_placements_failure_of_another_kind_is_raised_as_its_class() {
+    // Each kind but a refusal's, as rows/native.py's `_RAISED` raised it,
+    // with its words.
+    let declarations = Declarations::default();
+    for (kind, class) in [
+        (Kind::INDEX, "IndexError"),
+        (Kind::ASSERTION, "AssertionError"),
+        (Kind::OVERFLOW, "OverflowError"),
+        (Kind::RUNTIME, "RuntimeError"),
+        (Kind::ZERO_DIVISION, "ZeroDivisionError"),
+        (Kind::STOP_ITERATION, "StopIteration"),
+    ] {
+        let problems = message::Problems {
+            failure: buffa::MessageField::some(message::Failure {
+                kind: kind.into(),
+                words: "why".to_string(),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        assert_eq!(
+            failed(Form::Diagram, BLOCK, None, "cell", &problems, &declarations),
+            Failed::Raised(class, "why".to_string()),
+            "{kind:?}"
+        );
+    }
+    // A refusal's kinds, refused after the module's name where a
+    // `RowsError` is.
+    for (kind, words) in [
+        (Kind::ROWS, "cell: why"),
+        (Kind::DECLARATION, "cell: why"),
+        (Kind::VALUE, "why"),
+    ] {
+        let problems = message::Problems {
+            failure: buffa::MessageField::some(message::Failure {
+                kind: kind.into(),
+                words: "why".to_string(),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        assert_eq!(
+            failed(Form::Diagram, BLOCK, None, "cell", &problems, &declarations),
+            Failed::Refused(unplaced(Form::Diagram, BLOCK, None, words)),
+            "{kind:?}"
+        );
+    }
+}
+
+#[test]
+fn a_key_errors_words_are_its_keys_repr() {
+    // `KeyError(words)`'s `str()`, the words' repr: quoted as Python
+    // quotes them, a quote and a backslash escaped, a character that Python
+    // prints kept.
+    let declarations = Declarations::default();
+    for (words, said) in [
+        ("x", "'x'"),
+        ("it's é", "\"it's é\""),
+        ("'\"\\\u{7}", "'\\'\"\\\\\\x07'"),
+    ] {
+        let problems = message::Problems {
+            failure: buffa::MessageField::some(message::Failure {
+                kind: Kind::KEY.into(),
+                words: words.to_string(),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        assert_eq!(
+            failed(Form::Diagram, BLOCK, None, "cell", &problems, &declarations),
+            Failed::Raised("KeyError", said.to_string()),
+            "{words}"
+        );
+    }
+}
+
+#[test]
+fn a_subcell_of_an_empty_name_is_named_by_none() {
+    // As Python's `if subcell` reads "": the rows that its diagram declares.
+    assert_eq!(
+        unplaced(Form::Diagram, BLOCK, Some(""), "why"),
+        unplaced(Form::Diagram, BLOCK, None, "why")
+    );
+    let declared = declarations(&[row("core", &["M0"], None), tap("vss")]);
+    let part = Part::default();
+    let parameters = parameters("Pinned", &[]);
+    let statements = Statements {
+        statements: vec![Statement::default()],
+        ..Default::default()
+    };
+    let tech = tech();
+    let inputs = Inputs {
+        block: BLOCK,
+        parameters: &parameters,
+        package: &pair(),
+        tech: &tech,
+        declarations: &declared,
+        statements: &statements,
+        part: Some(&part),
+        form: Form::Diagram,
+    };
+    let Err(Failed::Refused(words)) = placement(&inputs, Carried::default()) else {
+        panic!("a statement of no kind is refused");
+    };
+    assert_eq!(
+        words,
+        format!(
+            "{BLOCK}: the rows that its stick diagram declares can't be placed:\nstatement: its \
+             kind is unset"
+        )
+    );
+}
+
+#[test]
+fn the_placement_is_its_reading_then_its_placing() {
+    let declared = declarations(&[row("core", &["M0", "M1", "M2"], None), tap("vss")]);
+    let parameters = parameters("Pinned", &[]);
+    let statements = Statements::default();
+    let tech = tech();
+    let inputs = Inputs {
+        block: BLOCK,
+        parameters: &parameters,
+        package: &pair(),
+        tech: &tech,
+        declarations: &declared,
+        statements: &statements,
+        part: None,
+        form: Form::Diagram,
+    };
+    let read = read(&inputs).expect("the rows are read");
+    let placed = crate::place(&inputs, read, Carried::default()).expect("placed");
+    let whole = placement(&inputs, Carried::default()).expect("placed");
+    assert_eq!(placed.request, whole.request);
+    assert_eq!(placed.placed, whole.placed);
 }
