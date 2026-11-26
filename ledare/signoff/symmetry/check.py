@@ -1,5 +1,5 @@
 """The symmetry check of a block's layout: the program of its report
-action and of its pool's planner.
+action, whose pool a program of its own plans (plan.py).
 
     check symmetry-report --extracted=<path> --circuit=<path> --pdk=gf180mcuD
                           [--generator=module:function --spec=module:Class
@@ -7,7 +7,6 @@ action and of its pool's planner.
                           [--declined-estimate=<estimate> ...]
                           [--estimate-override=<estimate>|<value> ...]
                           [--simulation-manifest=<path> ...] --report=<path>
-    check symmetry-plan ...
 
 Each check of a layout is a build action that writes its report whether or
 not the layout passes, and a test that reads it, whose program is another
@@ -19,7 +18,7 @@ with those of their mirror images, by the schematic's symmetric and
 mirrored pairs (`--circuit`, a binary Package; see mirror.py), and the
 members of its matched groups by the parasitic rules of their levels, the
 drops at the typical DC state that the block's spec declares, from its
-pool of simulations (`symmetry-plan`; see operating_point.py and
+pool of simulations (plan.py; see operating_point.py and
 calibration.py), or, given no pool, as tests and scratch code run it, that
 it simulates itself, writing a binary SymmetryReport, with what the spec
 declares of that state, without what the block lists. A group of
@@ -35,7 +34,6 @@ measures, `symmetry_report`, is a sweep's too.
 from __future__ import annotations
 
 import argparse
-import os
 import sys
 from collections.abc import Callable, Sequence
 from pathlib import Path
@@ -43,14 +41,13 @@ from pathlib import Path
 from ledare import arguments, block_spec
 from ledare.circuit import circuit_pb2, external_spice
 from ledare.layout import eda, extracted_marks
-from ledare.pdk import estimate_part_pb2, mismatch_estimates
-from ledare.pdk import estimates as estimates_lib
 from ledare.pdk import pdk as pdk_lib
 from ledare.signoff.symmetry import (
     calibration,
     mirror,
     operating_point,
     symmetry_report_pb2,
+    taken,
 )
 from ledare.spec import preparation, preparation_pb2
 from ledare.spec.spec import Spec, no_operating_point_reason, typical_state
@@ -173,7 +170,7 @@ def measure_symmetry(args: argparse.Namespace) -> symmetry_report_pb2.SymmetryRe
         if mirror.needs_operating_point(package)
         else None
     )
-    estimated, declined, overrides = _estimates(args, pdk, package)
+    estimated, declined, overrides = taken.estimates(args, pdk, package)
     if args.simulation_manifest:
         catalog = calibration.catalog(
             pdk,
@@ -215,29 +212,6 @@ def measure_symmetry(args: argparse.Namespace) -> symmetry_report_pb2.SymmetryRe
     )
 
 
-def _estimates(
-    args: argparse.Namespace, pdk: pdk_lib.Pdk, package: circuit_pb2.Package
-) -> tuple[list[estimate_part_pb2.EstimatePart], frozenset[str], dict[str, float]]:
-    """Ledare's estimates of a mismatch that the units of a group of
-    resistors or capacitors deal, loaded where `package` has such a group,
-    and what the block takes of them: those that it declines
-    (`--declined-estimate`) and its own figures (`--estimate-override`)."""
-    declined = frozenset(args.declined_estimate)
-    overrides: dict[str, float] = {}
-    for argument in args.estimate_override:
-        name, separator, value = argument.partition("|")
-        if not separator or name in overrides:
-            raise ValueError(
-                f"--estimate-override={argument} isn't <estimate>|<value>, once"
-            )
-        overrides[name] = float(value)
-    if not mirror.needs_units(package):
-        return [], declined, overrides
-    estimated = mismatch_estimates.load(pdk)
-    estimates_lib.taken(estimated, declined, overrides)
-    return estimated, declined, overrides
-
-
 def report_symmetry(args: argparse.Namespace) -> bool:
     """The symmetry check's action: writes its report, binary, whether or
     not the layout passes."""
@@ -246,78 +220,11 @@ def report_symmetry(args: argparse.Namespace) -> bool:
     return True
 
 
-def plan_symmetry(args: argparse.Namespace) -> bool:
-    """Materialize currents and calibration requests before measuring them."""
-    if os.environ.get("LEDARE_WORKERS", "1") != "1":
-        raise ValueError("symmetry planning must use one CPU")
-    pdk = pdk_lib.load(args.pdk)
-    package = circuit_pb2.Package.FromString(Path(args.circuit).read_bytes())
-    spice = Path(args.extracted).read_text()
-    problem = extracted_marks.naming_error(spice)
-    if problem is not None:
-        raise ValueError(problem)
-    instance = (
-        block_spec.from_arguments(args, pdk, package, spec_first=True)
-        if mirror.needs_operating_point(package)
-        else None
-    )
-    estimated, declined, overrides = _estimates(args, pdk, package)
-    if getattr(args, "simulation_plan_out", None):
-        catalog = calibration.catalog(
-            pdk,
-            package,
-            spice,
-            instance,
-            estimated=estimated,
-            declined=declined,
-            overrides=overrides,
-        )
-        previous = (
-            preparation_pb2.Preparation.FromString(
-                Path(args.simulation_previous).read_bytes()
-            )
-            if args.simulation_previous
-            else None
-        )
-        planned = preparation.plan_stage(
-            catalog,
-            previous,
-            preparation.Results(
-                [Path(path) for path in args.simulation_results],
-                [Path(path) for path in args.simulation_mismatch_results],
-                previous.combined if previous is not None else (),
-            ),
-            Path(args.simulation_requests_out),
-            args.simulation_stages,
-        )
-        if args.simulation_final and (
-            any(not item.complete for item in planned.invocations)
-            or any(Path(args.simulation_requests_out).iterdir())
-        ):
-            raise ValueError("symmetry calibration exceeded its allocated stages")
-        Path(args.simulation_plan_out).write_bytes(
-            planned.SerializeToString(deterministic=True)
-        )
-    else:
-        planned = calibration.plan(
-            pdk,
-            package,
-            spice,
-            instance,
-            estimated=estimated,
-            declined=declined,
-            overrides=overrides,
-        )
-        Path(args.out).write_bytes(planned.SerializeToString(deterministic=True))
-    return True
-
-
 def main(argv: Sequence[str]) -> int:
     parser = argparse.ArgumentParser()
     commands = parser.add_subparsers(dest="command", required=True)
     measuring = commands.add_parser("symmetry-report")
-    planning = commands.add_parser("symmetry-plan")
-    for command in (measuring, planning):
+    for command in (measuring,):
         command.add_argument("--pdk", required=True)
         command.add_argument("--extracted", required=True)
         command.add_argument("--circuit", required=True)
@@ -337,19 +244,8 @@ def main(argv: Sequence[str]) -> int:
         command.add_argument("--estimate-override", action="append", default=[])
     measuring.add_argument("--simulation-manifest")
     measuring.add_argument("--report", required=True)
-    planning.add_argument("--out")
-    planning.add_argument("--input-paths", action="store_true")
-    planning.add_argument("--simulation-plan-out")
-    planning.add_argument("--simulation-requests-out")
-    planning.add_argument("--simulation-previous")
-    planning.add_argument("--simulation-stages", type=int, default=3)
-    planning.add_argument("--simulation-final", action="store_true")
     args = arguments.parse(parser, argv)
-    run = {
-        "symmetry-report": report_symmetry,
-        "symmetry-plan": plan_symmetry,
-    }
-    return 0 if run[args.command](args) else 1
+    return 0 if report_symmetry(args) else 1
 
 
 if __name__ == "__main__":

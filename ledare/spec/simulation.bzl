@@ -626,7 +626,6 @@ def _symmetry_simulations_impl(ctx):
         # And what the block takes of Ledare's estimates of a mismatch,
         # which its groups of resistors and capacitors' units deal.
         args = [
-            "symmetry-plan",
             "--pdk=" + pdk,
             "--generator=" + info.generator,
         ] + spec.args + estimate_arguments(
@@ -665,10 +664,10 @@ symmetry_simulations = rule(
         "extraction": attr.label(mandatory = True, providers = [LedareExtractionInfo]),
         # The block's `name_<pdk>_layout`.
         "layout": attr.label(mandatory = True, providers = [LedareLayoutInfo]),
-        # The planner: the symmetry test's own program,
-        # ledare/signoff/symmetry/check.py as a binary that imports the block's code
-        # and its PDK, which the macro makes beside the test, as
-        # `spec_simulations`'s.
+        # The planner: the symmetry test's planner,
+        # ledare/signoff/symmetry/plan.py, a program apart from its report's,
+        # as a binary that imports the block's code and its PDK, which the
+        # macro makes beside the test, as `spec_simulations`'s.
         "runner": attr.label(executable = True, cfg = "exec", mandatory = True),
     }),
 )
@@ -687,8 +686,8 @@ def _layout_pool(ctx, schedule, answers_flag):
 
     Args:
       ctx: The rule's context: `block`, `layout`, the PDK's answers file of
-        the pool's programs, `answers`, and the planner, `runner`, whose
-        `plan` command plans the pool.
+        the pool's programs, `answers`, and the planner, `runner`, a program
+        of its own that plans the pool.
       schedule: A `simulation_schedule(...)` struct.
       answers_flag: The planner's flag of `answers`.
 
@@ -707,7 +706,6 @@ def _layout_pool(ctx, schedule, answers_flag):
         ctx,
         runner = ctx.attr.runner[DefaultInfo].files_to_run,
         args = [
-            "plan",
             "--pdk=" + pdk,
             "--block=" + info.block,
             "--generator=" + info.generator,
@@ -749,10 +747,10 @@ electromigration_simulations = rule(
         "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
         # The block's `name_<pdk>_layout`.
         "layout": attr.label(mandatory = True, providers = [LedareLayoutInfo]),
-        # The planner: the electromigration test's own program,
-        # ledare/signoff/electromigration/main.py as a binary that imports
-        # the block's code and its PDK, which the macro makes beside the
-        # test, as `symmetry_simulations`'s.
+        # The planner: the electromigration test's planner,
+        # ledare/signoff/electromigration/plan.py, a program apart from its
+        # report's, as a binary that imports the block's code and its PDK,
+        # which the macro makes beside the test, as `symmetry_simulations`'s.
         "runner": attr.label(executable = True, cfg = "exec", mandatory = True),
     }),
 )
@@ -779,9 +777,10 @@ channel_simulations = rule(
         "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
         # The block's `name_<pdk>_layout`.
         "layout": attr.label(mandatory = True, providers = [LedareLayoutInfo]),
-        # The planner: the hot carrier test's own program,
-        # ledare/signoff/hot_carriers/hot_carriers_main.py as a binary that
-        # imports the block's code and its PDK.
+        # The planner: the hot carrier test's planner,
+        # ledare/signoff/hot_carriers/hot_carriers_plan.py, a program apart
+        # from its report's, as a binary that imports the block's code and
+        # its PDK.
         "runner": attr.label(executable = True, cfg = "exec", mandatory = True),
     }),
 )

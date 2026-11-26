@@ -1064,8 +1064,9 @@ fails_to_build_test(
 # which carry its opt-out and reasons including `$`, `|` and `'`).
 spec_simulations_test(
     name = "mismatched_symmetry_simulations_test",
+    # The planner is a program of its own, which takes no command.
+    absent = ["symmetry-plan"],
     arguments = [
-        "symmetry-plan",
         "--pdk=gf180mcuD",
         "--generator=ledare.tests.known_failure_test.mismatched:mismatched",
     ],
@@ -1095,7 +1096,7 @@ layout_action_test(
         "--generator=ledare.tests.known_failure_test.mismatched:mismatched",
     ],
     environment = SINGLE_CPU_ENV,
-    executable = "ledare/tests/known_failure_test/mismatched_gf180mcuD_symmetry_plan_tool",
+    executable = "ledare/tests/known_failure_test/mismatched_gf180mcuD_symmetry_tool",
     files = [
         "--simulation-mismatch-results=ledare/tests/known_failure_test/mismatched_gf180mcuD_symmetry_simulations/mismatch_results_0",
         "--simulation-mismatch-results=ledare/tests/known_failure_test/mismatched_gf180mcuD_symmetry_simulations/mismatch_results_1",
@@ -1178,8 +1179,9 @@ check_arguments_test(
 # extracted `electromigration` exceptions file.
 spec_simulations_test(
     name = "mismatched_electromigration_simulations_test",
+    # The planner is a program of its own, which takes no command.
+    absent = ["plan"],
     arguments = [
-        "plan",
         "--pdk=gf180mcuD",
         "--block=//ledare/tests/known_failure_test:mismatched",
         "--generator=ledare.tests.known_failure_test.mismatched:mismatched",
@@ -1210,7 +1212,7 @@ layout_action_test(
         "--generator=ledare.tests.known_failure_test.mismatched:mismatched",
     ],
     environment = SINGLE_CPU_ENV,
-    executable = "ledare/tests/known_failure_test/mismatched_gf180mcuD_electromigration_plan_tool",
+    executable = "ledare/tests/known_failure_test/mismatched_gf180mcuD_electromigration_tool",
     files = [
         "--simulation-mismatch-results=ledare/tests/known_failure_test/mismatched_gf180mcuD_electromigration_simulations/mismatch_results_0",
         "--simulation-mismatch-results=ledare/tests/known_failure_test/mismatched_gf180mcuD_electromigration_simulations/mismatch_results_1",
@@ -1591,7 +1593,7 @@ rules_for_tests.pool_report(
     block = ":mismatched_overcurrents",
     check = "electromigration",
     layout = ":mismatched_gf180mcuD_layout",
-    runner = ":mismatched_gf180mcuD_electromigration_plan_tool",
+    runner = ":mismatched_gf180mcuD_electromigration_tool",
     simulations = ":mismatched_gf180mcuD_electromigration_simulations",
     tags = ["manual"],
 )
@@ -1609,7 +1611,7 @@ layout_action_test(
         "--generator=ledare.tests.known_failure_test.mismatched:mismatched",
     ],
     environment = SINGLE_CPU_ENV,
-    executable = "ledare/tests/known_failure_test/mismatched_gf180mcuD_electromigration_plan_tool",
+    executable = "ledare/tests/known_failure_test/mismatched_gf180mcuD_electromigration_tool",
     files = [
         "--simulation-mismatch-results=ledare/tests/known_failure_test/mismatched_gf180mcuD_electromigration_simulations/mismatch_results_0",
         "--simulation-mismatch-results=ledare/tests/known_failure_test/mismatched_gf180mcuD_electromigration_simulations/mismatch_results_1",
@@ -1722,7 +1724,7 @@ rules_for_tests.pool_report(
     block = ":mismatched_parent_overcurrents",
     check = "electromigration",
     layout = ":mismatched_parent_gf180mcuD_layout",
-    runner = ":mismatched_parent_gf180mcuD_electromigration_plan_tool",
+    runner = ":mismatched_parent_gf180mcuD_electromigration_tool",
     simulations = ":mismatched_parent_gf180mcuD_electromigration_simulations",
     tags = ["manual"],
 )
@@ -1740,7 +1742,7 @@ layout_action_test(
         "--generator=ledare.tests.known_failure_test.mismatched_parent:mismatched_parent",
     ],
     environment = SINGLE_CPU_ENV,
-    executable = "ledare/tests/known_failure_test/mismatched_parent_gf180mcuD_electromigration_plan_tool",
+    executable = "ledare/tests/known_failure_test/mismatched_parent_gf180mcuD_electromigration_tool",
     files = ["--child=mismatched|//ledare/tests/known_failure_test:mismatched|ledare.tests.known_failure_test.mismatched:mismatched|ledare/tests/known_failure_test/mismatched_gf180mcuD_parameters.txtpb"],
     inputs = {
         "--cells": "ledare/tests/known_failure_test/mismatched_parent_gf180mcuD_cells.binpb",

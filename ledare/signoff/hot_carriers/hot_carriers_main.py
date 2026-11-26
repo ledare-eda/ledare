@@ -1,6 +1,5 @@
 """The hot carrier check's command line, the program of a block's
-`:<block>_<pdk>_hot_carriers_report` action and the planner of its pool of
-channels, `:<block>_<pdk>_hot_carriers_simulations` (ledare/ledare.bzl):
+`:<block>_<pdk>_hot_carriers_report` action (ledare/ledare.bzl):
 
     hot_carriers report --circuit=<path> --pdk=gf180mcuD --block=<label>
         --generator=module:function [--spec=module:Class
@@ -8,11 +7,6 @@ channels, `:<block>_<pdk>_hot_carriers_simulations` (ledare/ledare.bzl):
         [--simulation-manifest=<path> --simulation-results=<path> ...]
         [--channel-manifest=<path> --channel-results=<path> ...]
         --pool-answers=<path> --answers=<path> --report=<path>
-    hot_carriers plan --circuit=<path> --pdk=gf180mcuD --block=<label>
-        --generator=module:function [--spec=module:Class
-        --requirements-file=<path>] --parameters-file=<path>
-        --pool-answers=<path>
-        --simulation-plan-out=<path> --simulation-requests-out=<path> ...
 
 `report` reads the circuit that the block's layout action drew, the PDK's
 answer to the hazard, `hot_carriers`, filled from Ledare's estimates of
@@ -31,23 +25,19 @@ that only reads the pool does (signoff/pool.py's `main`): the report of
 the check's function of what it measures from, which a sweep calls too.
 Its test, `:<block>_<pdk>_hot_carriers`, is ledare/signoff/reading.py's
 `hot_carriers`, with hot_carriers_reading.py's verdict, which this program
-doesn't contain. `plan` plans the pool of channels, as the electromigration
-check's program plans its own, at the same conditions.
+doesn't contain. The pool of channels, `:<block>_<pdk>_hot_carriers_simulations`,
+is planned by a program of its own (hot_carriers_plan.py).
 """
 
 from __future__ import annotations
 
 import argparse
-import os
 import sys
 import tempfile
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
-from ledare import arguments, block_spec
-from ledare.circuit import circuit_pb2
-from ledare.layout.tech import Tech
 from ledare.pdk import check_estimates, estimates_pb2, signoff_answers
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
@@ -57,11 +47,7 @@ from ledare.signoff.channels import Channels
 from ledare.signoff.electromigration.at import At
 from ledare.signoff.electromigration.entering import Waveforms
 from ledare.signoff.electromigration.simulation import catalog as dc_catalog
-from ledare.signoff.electromigration.simulation import (
-    conditions_of,
-    prepared,
-    voltages,
-)
+from ledare.signoff.electromigration.simulation import prepared, voltages
 from ledare.signoff.hot_carriers import hot_carriers_report_pb2
 from ledare.signoff.hot_carriers.hot_carriers import Readings, measure_target
 from ledare.spec import preparation, preparation_pb2
@@ -177,75 +163,7 @@ def _channel_pool(argv: Sequence[str]) -> tuple[list[str], pool.Simulations | No
     return rest, pool.Simulations(planned, results)
 
 
-def plan(argv: Sequence[str]) -> int:
-    """Plans the pool of channels: each activity's transient at each
-    condition of the electromigration check's pool, or none where the
-    check simulates nothing (a block without an activity) or fails before
-    simulating (a use without a lifetime, or that the limits don't cover),
-    which the report says."""
-    if os.environ.get("LEDARE_WORKERS", "1") != "1":
-        raise ValueError("the hot carrier check's planning must use one CPU")
-    parser = argparse.ArgumentParser(description="Plans the channels' pool.")
-    parser.add_argument("--input-paths", action="store_true")
-    for flag in ("--pdk", "--block", "--generator", "--circuit", "--parameters-file"):
-        parser.add_argument(flag, required=True)
-    for flag in ("--spec", "--requirements-file", "--simulation-previous"):
-        parser.add_argument(flag)
-    # The PDK's answers file of the pool's programs (pool.py's
-    # `planned_limits`).
-    parser.add_argument("--pool-answers", required=True)
-    parser.add_argument("--simulation-plan-out", required=True)
-    parser.add_argument("--simulation-requests-out", required=True)
-    parser.add_argument("--simulation-stages", type=int, default=1)
-    parser.add_argument("--simulation-final", action="store_true")
-    parser.add_argument("--simulation-results", action="append", default=[])
-    parser.add_argument("--simulation-mismatch-results", action="append", default=[])
-    args = arguments.parse(parser, argv)
-    pdk = pdk_lib.load(args.pdk)
-    package = circuit_pb2.Package.FromString(Path(args.circuit).read_bytes())
-    spec = block_spec.from_arguments(args, pdk, package)
-    conditions: list[Condition] = []
-    if spec is not None:
-        try:
-            conditions = conditions_of(
-                spec, Tech(pool.planned_limits(args, pdk).pdk), args.block
-            )
-        except ValueError:
-            # The report says it, as the electromigration check's does.
-            conditions = []
-    found = channels.catalog(spec, conditions)
-    previous = (
-        preparation_pb2.Preparation.FromString(
-            Path(args.simulation_previous).read_bytes()
-        )
-        if args.simulation_previous
-        else None
-    )
-    planned = preparation.plan_stage(
-        found,
-        previous,
-        preparation.Results(
-            [Path(path) for path in args.simulation_results],
-            [Path(path) for path in args.simulation_mismatch_results],
-            previous.combined if previous is not None else (),
-        ),
-        Path(args.simulation_requests_out),
-        args.simulation_stages,
-    )
-    if args.simulation_final and (
-        any(not item.complete for item in planned.invocations)
-        or any(Path(args.simulation_requests_out).iterdir())
-    ):
-        raise ValueError("the activities' channels exceeded their allocated stages")
-    Path(args.simulation_plan_out).write_bytes(
-        planned.SerializeToString(deterministic=True)
-    )
-    return 0
-
-
 def main(argv: Sequence[str]) -> int:
-    if argv and argv[0] == "plan":
-        return plan(argv[1:])
     rest, own = _channel_pool(argv)
     return pool.main(
         rest,
