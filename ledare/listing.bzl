@@ -273,7 +273,7 @@ CHECKS = {
     ),
     # The metal around a matched device's cuts on every side against the
     # PDK's figure, a hazard of the catalogue that Ledare's check answers
-    # (ledare/signoff/matched_cuts/matched_cuts.py, GF180MCU's CO.6iii and
+    # (the crate ledare/signoff/matched_cuts, GF180MCU's CO.6iii and
     # SKY130's TCONOVLP): an item is a device and a cut's layer, "M1:
     # contact", with the worst ratio of the figure to the least enclosure. A cell
     # without matched devices has none, which no opt-out needs to say. A

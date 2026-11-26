@@ -408,7 +408,7 @@ fn dummies(tree: &Tree) -> HashMap<String, Vec<Device>> {
 }
 
 /// Whether the PDK answers the matched cuts by a figure
-/// (matched_cuts.py's `figures`).
+/// (the matched cuts' Python's `figures`).
 fn figures(hazard: &pdk_rust_proto::ledare::MatchedCuts) -> bool {
     matches!(
         &hazard.answer,

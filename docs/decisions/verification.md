@@ -5170,10 +5170,10 @@ and checks that the two judges agree on shared cuts. The user said on
 The matching check keeps the symmetry, drops and Ledare's own matching figures
 required by intent in Rules. Its MP.1–MP.13 figures, MP.9 size and GF180MCU's
 G.MIM/G.MIMTM no-MIM item have guideline bases and go in Guidelines, still
-scoped by matching intent. A disagreement between the deck and
-`signoff/matched_cuts/matched_cuts.py` fails and cannot be declined. SKY130's
-rough estimates of GF180MCU's LU.7, LU.9 and LU.10 guidelines, and gf180mcuD's,
-of GF180MCU's own DMF.4, are also in Guidelines, labelled as Ledare's estimates.
+scoped by matching intent. A disagreement between the deck and the matched cuts'
+check (`signoff/matched_cuts`) fails and cannot be declined. SKY130's rough
+estimates of GF180MCU's LU.7, LU.9 and LU.10 guidelines, and gf180mcuD's, of
+GF180MCU's own DMF.4, are also in Guidelines, labelled as Ledare's estimates.
 Preferred resistor current, contact coverage and redundant cuts keep their
 guideline basis. In the target's exceptions file, `guideline_decline` entries
 hold accepted guideline findings apart from rules' `known_violation` entries.
@@ -6385,9 +6385,9 @@ cuts are each cut of a matched device's, ..."). The user held them on matched
 devices, where a cut's resistance varying is mismatch, and had the rows and the
 lowering draw them there (rows.md, "A matched device's contacts are enclosed by
 the PDK's figure on every side, ..."; routing.md, "A matched device's first
-vias, ..."), so that the blocks comply.
-ledare/signoff/matched_cuts/matched_cuts.py, in the sign-off checks' action,
-reads the cell flat:
+vias, ..."), so that the blocks comply. The matched cuts' check (the crate
+ledare/signoff/matched_cuts), in the sign-off checks' action, reads the cell
+flat:
 
 - a matched device is a member of a matched group of its module, of any level
   (`intents.matched_members`, which the rows read too): a MOSFET by its fingers

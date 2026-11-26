@@ -271,6 +271,33 @@ py_library(
     ],
 )
 
+# The tests' PDK that holds no figure for a matched device's cuts, which the
+# rows draw as any other's: one transform, which the conformance suite's
+# fixtures, the matched cuts' fixtures' generator and the layout's tests
+# share, and no judging code, so that a generator may import it.
+py_library(
+    name = "matched_cuts_testing",
+    testonly = True,
+    srcs = ["matched_cuts_testing.py"],
+    deps = [
+        "//ledare/pdk",
+        "//ledare/pdk:pdk_py_pb2",
+    ],
+)
+
+py_test(
+    name = "matched_cuts_testing_test",
+    size = "small",
+    srcs = ["matched_cuts_testing_test.py"],
+    deps = [
+        ":matched_cuts_testing",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/pdk:sky130A_descriptor",
+    ],
+)
+
 py_test(
     name = "declarations_test",
     size = "small",

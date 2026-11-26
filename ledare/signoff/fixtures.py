@@ -52,6 +52,7 @@ from ledare.layout.cell import Cell, OpenLayersStatement, Shape
 from ledare.layout.devices import mos, passives, primitives
 from ledare.layout.geometry import Rect, Transform
 from ledare.layout.layout import Layout, NativeRows
+from ledare.layout.rows.matched_cuts_testing import unheld
 from ledare.layout.rows.taps.tap_distance_testing import fixture_pdk
 from ledare.layout.tech import Tech
 from ledare.pdk import high_voltage_well_rule_pb2, model_bins, pdk_pb2, signoff_pb2
@@ -770,17 +771,6 @@ def matched_sizes(pdk: Pdk) -> Fixture:
     return Fixture(layout.finish(), block.package)
 
 
-def _unheld(pdk: Pdk) -> Pdk:
-    """A copy of `pdk` whose descriptor answers the matched cuts as
-    unchecked, so that the rows draw a matched transistor's cuts as any
-    other's: a PDK of the same name."""
-    descriptor = pdk_pb2.Pdk()
-    descriptor.CopyFrom(pdk.descriptor)
-    descriptor.signoff.matched_cuts.Clear()
-    descriptor.signoff.matched_cuts.unchecked.reason = "drawn as any other's"
-    return Pdk(descriptor)
-
-
 def matched_cuts(pdk: Pdk, matched: bool = True) -> Fixture:
     """A pair of the least NMOS (`_least`) in one row over their substrate
     tap, M1 and M2, placed from their diagram (testdata/matched_pair.stk),
@@ -791,7 +781,7 @@ def matched_cuts(pdk: Pdk, matched: bool = True) -> Fixture:
     narrowest side, at a gate head's lower contact, and none of li past an
     mcon on sky130A, ct.4's 0. Both PDKs draw it at `fixture_pdk`'s tap
     distance, as the tap distance isn't its subject."""
-    drawn = _unheld(fixture_pdk(pdk.name))
+    drawn = unheld(fixture_pdk(pdk.name))
     netlist = Netlist()
     netlist.add("M1", _least(drawn), d="d1", g="g1", s="b", b="b")
     netlist.add("M2", _least(drawn), d="d2", g="g2", s="b", b="b")

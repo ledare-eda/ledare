@@ -1,12 +1,13 @@
 //! The checks of a layout's passives and matched devices' cuts read of the
 //! cells (proposals/layout_in_rust.md, step 15g4): the matched cuts, of the
-//! matched transistors' fingers and resistors' strips, their cuts'
-//! enclosures held to the PDK's figures, the judgements that the package's
-//! deck compares and the cells' statements that keep their least
-//! enclosures (matched_cuts.py); and the routing over resistors, of the
-//! resistors' strips that the passives' units find (passive_units.py's
-//! `placed` and `units`, the crate `resistor_routing`). Each reads as its module did,
-//! in its order, and refuses as it refused.
+//! matched transistors' fingers and resistors' strips, their cuts' enclosures
+//! held to the PDK's figures, the judgements that the package's deck compares
+//! and the cells' statements that keep their least enclosures (the crate
+//! `matched_cuts`, as the Python, matched_cuts.py, did until step 15j); and the
+//! routing over resistors, of the resistors' strips that the passives' units
+//! find (passive_units.py's `placed` and `units`, the crate
+//! `resistor_routing`). Each reads as its module did, in its order, and refuses
+//! as it refused.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fmt;
@@ -25,14 +26,14 @@ use super::{Cells, Failure, Reading};
 mod tests;
 
 /// The conductor that a matched device's straps over its contacts reach,
-/// as the cuts' climb stops below it (matched_cuts.py's `STRAPS_TOP`).
+/// as the cuts' climb stops below it (the Python's `STRAPS_TOP`).
 const STRAPS_TOP: &str = "m1";
 
 /// The conductors under the metals whose shapes the routing over resistors
 /// holds a strip to (the routing over resistors' Python's `UNDER_METALS`).
 const UNDER_METALS: [&str; 3] = ["diff", "tap", "poly"];
 
-/// A cut of a matched device (matched_cuts.py's `Cut`): the device as an
+/// A cut of a matched device (the Python's `Cut`): the device as an
 /// item names it, the cut's layer and place, its net as the cell names it,
 /// and every matched device whose metal it serves, `device` the first.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -45,7 +46,7 @@ pub struct MatchedCut {
 }
 
 /// Matched resistors of a class that the PDK's layout draws whose strip
-/// the check doesn't find in their cell (matched_cuts.py's StripError): the
+/// the check doesn't find in their cell (the Python's StripError): the
 /// top's name and every problem.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StripError {
@@ -65,7 +66,7 @@ impl fmt::Display for StripError {
 }
 
 /// A statement of a cell that its matched devices' cuts keep their layers'
-/// own least enclosures (matched_cuts.py's `Declined`): its cell's path,
+/// own least enclosures (the Python's `Declined`): its cell's path,
 /// its devices as items name them, and its reason.
 struct Declined {
     path: String,
@@ -74,7 +75,7 @@ struct Declined {
 }
 
 /// `name`'s key in the order of items, its numbers by their values
-/// (matched_cuts.py's `_natural`); the part that Python's `int` refuses.
+/// (the Python's `_natural`); the part that Python's `int` refuses.
 fn natural(name: &str, digits: &impl Digits) -> Result<Vec<NamePart>, Failure> {
     signoff_items::natural(name, digits).map_err(Failure::NotAnInt)
 }
@@ -133,7 +134,7 @@ fn words(text: &[u8]) -> String {
 
 impl Reading<'_> {
     /// The cell's shapes, flat, by layer, each with its net as the cell
-    /// names it, "" for none (matched_cuts.py's `_flat`).
+    /// names it, "" for none (the Python's `_flat`).
     fn matched_layers(&self) -> matched_cuts::Layers {
         let mut by_layer: HashMap<Vec<u8>, Vec<(Rect, Vec<u8>)>> = HashMap::new();
         for shape in &self.shapes.flat {
@@ -196,7 +197,7 @@ impl Cells {
         read
     }
 
-    /// The cuts of the matched transistors and resistors (matched_cuts.py's
+    /// The cuts of the matched transistors and resistors (the Python's
     /// `cuts`), found when first asked, once, of the fingers here: each cut
     /// once, by the first of the matched devices that it serves in the
     /// order of their names, transistors first, with every one of them; a
@@ -310,7 +311,7 @@ impl Cells {
             .collect())
     }
 
-    /// The heads of the matched resistors (matched_cuts.py's
+    /// The heads of the matched resistors (the Python's
     /// `_resistor_heads`), each device by its item with its heads, their
     /// layer, place and net as the cell names them, in the order of the
     /// items; a StripError naming each matched resistor of a class that the
@@ -456,7 +457,7 @@ impl Cells {
     }
 
     /// The statements of the cells that their matched devices' cuts keep
-    /// their layers' own least enclosures (matched_cuts.py's `declined`), in
+    /// their layers' own least enclosures (the Python's `declined`), in
     /// the order of the cells and of their statements, each cell's matched
     /// transistors and resistors sorted by name, as the Python sorted them
     /// of every cell.
@@ -500,7 +501,7 @@ impl Cells {
     }
 
     /// Each matched cut's enclosures by each conductor that the answer names
-    /// for its layer (matched_cuts.py's `_measured`): the cut, the
+    /// for its layer (the Python's `_measured`): the cut, the
     /// conductor, the figure and the value, in nm, up to `REACH_NM`, -1
     /// where it doesn't cover the cut.
     fn measured(
@@ -542,7 +543,7 @@ impl Cells {
 
     /// Every matched cut's measured enclosure for the deck's comparison,
     /// under the guideline of the package's deck that holds its cut's layer
-    /// and conductor, `guidelines`, the last of a pair (matched_cuts.py's
+    /// and conductor, `guidelines`, the last of a pair (the Python's
     /// `judgements`).
     pub fn matched_judgements(
         &self,
@@ -601,7 +602,7 @@ impl Cells {
         Ok(judged)
     }
 
-    /// The matched cuts' findings (matched_cuts.py's `findings`): each
+    /// The matched cuts' findings (the Python's `findings`): each
     /// matched device's cut layer whose cuts the conductors that the PDK
     /// names enclose by less than its figure on some side, worst first, or,
     /// where none does, the one that comes nearest; none where the PDK
@@ -678,7 +679,7 @@ impl Cells {
         }
     }
 
-    /// The block's stated answers (matched_cuts.py's `stated`): each
+    /// The block's stated answers (the Python's `stated`): each
     /// statement of its cells that their matched devices' cuts keep their
     /// layers' own least enclosures, with how many cuts it waives that fall
     /// short of the PDK's figure, each cut once.
@@ -898,7 +899,7 @@ impl Cells {
 }
 
 /// How many cuts each of `statements` waives of `measured` that fall short
-/// of their figures, each cut once (matched_cuts.py's `stated`): those that
+/// of their figures, each cut once (the Python's `stated`): those that
 /// every matched device whose metal they serve declines, and that one of
 /// its devices serves, so that a cut that two statements waive together
 /// counts for both.
@@ -931,7 +932,7 @@ fn stated_counts(statements: &[Declined], measured: &[Measured]) -> Vec<usize> {
 }
 
 /// Whether the statements waive `cut`: where they decline every matched
-/// device whose metal it serves (matched_cuts.py's `_waived`).
+/// device whose metal it serves (the Python's `_waived`).
 fn waived(cut: &MatchedCut, excluded: &HashSet<String>) -> bool {
     if cut.owners.is_empty() {
         excluded.contains(&cut.device)
@@ -941,7 +942,7 @@ fn waived(cut: &MatchedCut, excluded: &HashSet<String>) -> bool {
 }
 
 /// The device that holds `cut`: the first of its owners that no statement
-/// declines (matched_cuts.py's `_held_by`).
+/// declines (the Python's `_held_by`).
 fn held_by<'c>(cut: &'c MatchedCut, excluded: &HashSet<String>) -> &'c str {
     let owners: &[String] = if cut.owners.is_empty() {
         std::slice::from_ref(&cut.device)
@@ -956,7 +957,7 @@ fn held_by<'c>(cut: &'c MatchedCut, excluded: &HashSet<String>) -> &'c str {
 
 /// The finding of `item`, a device's cut layer, whose least enclosure,
 /// `value` nm by `layer` around `cut`, holds against `figure` nm
-/// (matched_cuts.py's `_finding`).
+/// (the Python's `_finding`).
 fn finding(
     item: String,
     ratio: f64,

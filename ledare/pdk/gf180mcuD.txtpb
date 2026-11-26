@@ -1412,7 +1412,7 @@ signoff {
   # resistors draw at 0.12 um, and every Via1 on the Metal1 that joins them,
   # whose Metal1 and Metal2 the lowering draws at 0.12 um (decided by the
   # user, 2026-10-30 and 2026-10-31;
-  # ledare/signoff/matched_cuts/matched_cuts.py), so the answer is the
+  # the crate ledare/signoff/matched_cuts), so the answer is the
   # descriptor's, as they read it. The vias beyond that Metal2 are the
   # routing's, which a device's guideline doesn't hold, so Via2 to Via4 have
   # no figure here.

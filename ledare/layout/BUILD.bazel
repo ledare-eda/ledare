@@ -2758,6 +2758,7 @@ py_test(
         "//ledare/layout/devices",
         "//ledare/layout/routing:graph_texts",
         "//ledare/layout/rows:inputs",
+        "//ledare/layout/rows:matched_cuts_testing",
         "//ledare/layout/rows:placement",
         "//ledare/layout/rows:testing",
         "//ledare/layout/rows/taps",

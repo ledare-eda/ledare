@@ -153,10 +153,9 @@ impl Failure {
                 "ValueError",
                 not_an_int(part, signoff_items::DEFAULT_MAX_DIGITS, &unicode),
             ),
-            Failure::Strips(found) => (
-                "ledare.signoff.matched_cuts.matched_cuts.StripError",
-                found.to_string(),
-            ),
+            // A ValueError, as the matched cuts' Python's StripError was one,
+            // which step 15j deleted with the Python.
+            Failure::Strips(found) => ("ValueError", found.to_string()),
             Failure::Units(found) => {
                 let problems: Vec<String> = found
                     .problems
