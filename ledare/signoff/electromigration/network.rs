@@ -15,6 +15,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use geometry::Rect;
 
+pub mod entering;
 pub mod mesh;
 pub mod solve;
 
@@ -187,6 +188,8 @@ pub enum Raised {
     Index(String),
     ZeroDivision(String),
     Memory(String),
+    /// A KeyError of an int key, as a Python dict's lookup raised it.
+    Key(i64),
 }
 
 /// The words of the OverflowError that the Python's `Rect` raised for an

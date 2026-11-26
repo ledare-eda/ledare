@@ -5,6 +5,7 @@ the cells that it places; and an activity's period."""
 
 from __future__ import annotations
 
+import dataclasses
 import math
 import unittest
 from collections.abc import Sequence
@@ -12,20 +13,24 @@ from collections.abc import Sequence
 import numpy as np
 
 from ledare import units, units_pb2
+from ledare.circuit import circuit_pb2
 from ledare.layout import fingers
 from ledare.layout.cell import Cell, Shape
 from ledare.layout.devices import passives
 from ledare.layout.geometry import Rect
+from ledare.layout.tech import Tech
 from ledare.parameters_pb2 import NoParameters
 from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import pdk_pb2
 from ledare.schematic.schematic import Netlist, generator, ground, inout
+from ledare.signoff.electromigration import _network
 from ledare.signoff.electromigration.at import At
 from ledare.signoff.electromigration.entering import (
-    Inlets,
     Waveforms,
+)
+from ledare.signoff.electromigration.inlets import (
+    Inlets,
     _draws,
-    _nearest_tap,
-    _strips,
     entering,
     inlets,
     inlets_of,
@@ -782,70 +787,204 @@ class PartsTest(unittest.TestCase):
         self.assertFalse(_draws([9.99e-13, np.array([0.0, -9.99e-13])]))
         self.assertFalse(_draws([]))
 
-    def test_the_tap_nearest_a_finger_or_strip(self) -> None:
-        """The nearest of a net's taps, the first of those as near; none
-        without taps."""
-        shapes = [
-            Shape("tap", Rect(0, 0, 100, 100), "vss"),
-            Shape("tap", Rect(1000, 0, 1100, 100), "vss"),
-            Shape("tap", Rect(-1000, 0, -900, 100), "vss"),
-        ]
-        self.assertEqual(_nearest_tap(Rect(400, 0, 500, 100), [0, 1, 2], shapes), 0)
-        self.assertEqual(_nearest_tap(Rect(500, 0, 600, 100), [1, 0], shapes), 0)
-        self.assertEqual(_nearest_tap(Rect(900, 0, 950, 100), [0, 1, 2], shapes), 1)
-        self.assertIsNone(_nearest_tap(Rect(0, 0, 100, 100), [], shapes))
 
-    def test_a_resistors_strips(self) -> None:
-        """Each strip, the body of one of the PDK's resistor cells, with the
-        two heads of its nets that it touches at its ends; a body without
-        two fails."""
-        block = resistor(units.um(5), GF180)
-        (device,) = block.module.netlist.devices
-        shapes = list(
-            passives.resistors(TECH, [("R1", device.pdk_resistor)], ()).shapes
-        )
-        strips = _strips(shapes, TECH)
-        self.assertEqual(len(strips), 2)
-        for first, second, body in strips:
-            self.assertEqual({shapes[first].net, shapes[second].net}, {"a", "b"})
-            self.assertEqual((shapes[body].layer, shapes[body].net), ("resistor", ""))
-        del shapes[strips[0][0]]
+def _bare(name: str = "top") -> tuple[Cell, circuit_pb2.Package]:
+    """An open cell, and a circuit of its module, of no devices yet."""
+    package = circuit_pb2.Package(top=name)
+    package.modules.add(name=name).netlist.SetInParent()
+    return Cell(name), package
+
+
+def _strip(cell: Cell, x: int, nets: tuple[str, str]) -> None:
+    """A resistor strip at `x`: a body 1 by 5 um, a head of poly of each of
+    `nets` below and above it."""
+    cell.add("resistor", Rect(x, 0, x + 1000, 5000))
+    cell.add("poly", Rect(x, -1000, x + 1000, 0), nets[0])
+    cell.add("poly", Rect(x, 5000, x + 1000, 6000), nets[1])
+
+
+def _resistor(
+    package: circuit_pb2.Package, name: str, nets: tuple[str, str], multiplier: int
+) -> None:
+    device = package.modules[0].netlist.devices.add(name=name).pdk_resistor
+    device.a, device.b, device.body = nets[0], nets[1], "bulk"
+    device.multiplier, device.device_class = multiplier, "poly_high"
+
+
+def _finger(cell: Cell, package: circuit_pb2.Package) -> None:
+    """A MOSFET of one finger, 0.1 by 0.4 um, its gate of g, and its
+    circuit."""
+    cell.add("diff", Rect(0, 0, 100, 400), "s")
+    cell.add("diff", Rect(100, 0, 200, 400))
+    cell.add("diff", Rect(200, 0, 300, 400), "d")
+    cell.add("poly", Rect(100, -100, 200, 500), "g")
+    mosfet = package.modules[0].netlist.devices.add(name="M1").mosfet
+    mosfet.d, mosfet.g, mosfet.s, mosfet.b = "d", "g", "s", "vss"
+    mosfet.polarity = circuit_pb2.NMOS
+    mosfet.finger_width_nm, mosfet.length_nm = 400, 100
+    mosfet.fingers = mosfet.multiplier = 1
+
+
+def _inlets(given: Sequence[object]) -> Sequence[object]:
+    """The binding's inlets of `given`, its arguments but the flags and
+    the error's class, without poly or held heads."""
+    shapes, paths, walk, package, ends, found, refused, rules, holds, junctions = given
+    return _network.inlets(
+        shapes,
+        paths,
+        walk,
+        package,
+        ends,
+        found,
+        refused,
+        rules,
+        holds,
+        junctions,
+        False,
+        False,
+        ElectromigrationError,
+    )[0]
+
+
+class ReadAsTheirsTest(unittest.TestCase):
+    """The crate reads what the Python's `inlets_of` read, at its point:
+    the caller's flat geometry, its `Tech`'s rules, and the names only
+    where the Python read them."""
+
+    def test_strips_of_nets_that_join_alike(self) -> None:
+        """Strips between a and "b\\0c" and between "a\\0b" and c are of
+        two pairs of nets, as the Python's frozensets keep them: each
+        resistor's own, its count held to its own strips."""
+        cell, package = _bare()
+        for i, nets in enumerate((("a", "b\x00c"), ("a\x00b", "c"))):
+            _strip(cell, 4000 * i, nets)
+            _resistor(package, f"R{i}", nets, 2 if i == 0 else 1)
         with self.assertRaisesRegex(
             ElectromigrationError,
-            r"the resistor body at .*: heads on (upper|lower) end, not on two "
-            "opposite ends",
+            "^the cell has 1 resistor strips between a and b\x00c, where the "
+            "module's resistors on them \\(R0\\) have 2$",
         ):
-            _strips(shapes, TECH)
+            inlets_of(Flat.of(cell, package), package, TECH)
+        package.modules[0].netlist.devices[0].pdk_resistor.multiplier = 1
+        found = inlets_of(Flat.of(cell, package), package, TECH)
+        self.assertEqual(
+            sorted((d, t) for d, t, _, _, _ in found.inlets),
+            [("R0", "a"), ("R0", "b"), ("R1", "a"), ("R1", "b")],
+        )
 
-    def test_a_head_that_overlaps_into_its_body(self) -> None:
-        """A head that reaches into its strip's body, past its end, is its
-        head, as passive_shapes.py recognises it for the matching test too,
-        where the check once took only heads that touched without
-        overlapping."""
-        shapes = [
-            Shape("resistor", Rect(0, 0, 1000, 5000)),
-            Shape("poly", Rect(0, -1000, 1000, 200), "b"),
-            Shape("poly", Rect(0, 4800, 1000, 6000), "a"),
-        ]
-        self.assertEqual(_strips(shapes, TECH), [(1, 2, 0)])
+    def test_poly_over_a_million_squares(self) -> None:
+        """Seventeen shapes of poly, each over 2^20 squares of 2 um, are
+        no limit: a cell of no MOSFET lets nothing in; and a gate's current
+        enters the first poly over its channel by index, a wide one or
+        not."""
+        cell, package = _bare()
+        for _ in range(17):
+            cell.add("poly", Rect(0, 0, 2000 * 1023, 2000 * 1023), "gate")
+        self.assertEqual(inlets_of(Flat.of(cell, package), package, TECH).inlets, [])
+        cell, package = _bare()
+        cell.add("poly", Rect(-(10**7), -(10**7), 10**7, 10**7), "g")
+        _finger(cell, package)
+        found = inlets_of(Flat.of(cell, package), package, TECH, poly=True)
+        (gate,) = (face for face in found.faces if face.layer == "poly")
+        self.assertEqual(gate.plate, 0)
+        cell, package = _bare()
+        _finger(cell, package)
+        cell.add("poly", Rect(-(10**7), -(10**7), 10**7, 10**7), "g")
+        found = inlets_of(Flat.of(cell, package), package, TECH, poly=True)
+        (gate,) = (face for face in found.faces if face.layer == "poly")
+        self.assertEqual(gate.plate, 3)
 
-    def test_several_heads_of_one_net_on_an_end(self) -> None:
-        """Shapes of one net on an end are its head together, where the
-        check once raised for a body without exactly two heads: the
-        strip's head there is the lowest of them by index, through which
-        its region is the one that they share."""
-        shapes = [
-            Shape("resistor", Rect(0, 0, 1000, 5000)),
-            Shape("poly", Rect(0, 5000, 1000, 6000), "a"),
-            Shape("poly", Rect(500, -1000, 1000, 0), "b"),
-            Shape("poly", Rect(0, -1000, 500, 0), "b"),
+    def test_what_the_python_never_read_raises_nothing_before_it(self) -> None:
+        """A shape that the inlets don't read stops none of what they
+        raise before it: a resistor body without heads beside metal of
+        another source; a missing finger beside metal on a net that isn't
+        text, which raises only where the strips are found."""
+        cell, package = _bare()
+        cell.add("m1", Rect(0, 0, 500, 500), "a", source=99)
+        self.assertEqual(inlets_of(Flat.of(cell, package), package, TECH).inlets, [])
+        cell.add("resistor", Rect(0, 0, 500, 500))
+        with self.assertRaisesRegex(ElectromigrationError, "^the resistor body at "):
+            inlets_of(Flat.of(cell, package), package, TECH)
+        cell, package = _bare()
+        cell.add("m1", Rect(-1, -1, 1, 1), "n\ud800")
+        with self.assertRaises(UnicodeEncodeError):
+            inlets_of(Flat.of(cell, package), package, TECH)
+        bare, package = _bare()
+        bare.add("m1", Rect(-1, -1, 1, 1), "n\ud800")
+        package.modules[0].netlist.devices.add(name="M1").mosfet.fingers = 1
+        package.modules[0].netlist.devices[0].mosfet.multiplier = 1
+        with self.assertRaises(fingers.FingerError):
+            inlets_of(Flat.of(bare, package), package, TECH)
+
+    def test_what_the_caller_captured(self) -> None:
+        """The cell as its `Flat` read it, not as drawn since; and the
+        rules as its `Tech` read them, not its descriptor's since."""
+        cell, package = _bare()
+        flat = Flat.of(cell, package)
+        cell.add("resistor", Rect(0, 0, 100, 500))
+        self.assertEqual(inlets_of(flat, package, TECH).inlets, [])
+        descriptor = pdk_pb2.Pdk()
+        descriptor.CopyFrom(TECH.pdk.descriptor)
+        tech = Tech(dataclasses.replace(GF180, descriptor=descriptor))
+        descriptor.ClearField("layout")
+        cell, package = _bare()
+        cell.add("resistor", Rect(0, 0, 10, 10))
+        with self.assertRaisesRegex(ElectromigrationError, "^the resistor body at "):
+            inlets_of(Flat.of(cell, package), package, tech)
+        # A finger drawn after `Flat.of`: its diffusion is no shape of the
+        # flat cell, whose region the Python looked up first, its source's.
+        cell, package = _bare()
+        flat = Flat.of(cell, package)
+        _finger(cell, package)
+        with self.assertRaises(KeyError) as raised:
+            inlets_of(flat, package, TECH)
+        self.assertEqual(raised.exception.args, (0,))
+
+    def test_the_binding_reads_exact_types_and_runs_no_python(self) -> None:
+        """What the binding is given is read by its exact type, before
+        anything is read of it: a list's or a dict's subclass is refused
+        unread, its methods never run."""
+        ran: list[str] = []
+
+        class Listed(list):
+            def __iter__(self):  # noqa: ANN204
+                ran.append("__iter__")
+                return super().__iter__()
+
+        class Keyed(dict):
+            def __getitem__(self, key):  # noqa: ANN001, ANN204
+                ran.append("__getitem__")
+                return super().__getitem__(key)
+
+        cell, package = _bare()
+        flat = Flat.of(cell, package)
+        given = [
+            [],
+            [],
+            [("", cell.name)],
+            package.SerializeToString(),
+            {},
+            [],
+            None,
+            TECH.rules.SerializeToString(),
+            [],
+            [],
         ]
-        self.assertEqual(_strips(shapes, TECH), [(1, 2, 0)])
-        shapes[3] = Shape("poly", Rect(0, -1000, 500, 0), "c")
-        with self.assertRaisesRegex(
-            ElectromigrationError, "heads of b and c on its lower end"
-        ):
-            _strips(shapes, TECH)
+        self.assertEqual(_inlets(given), [])
+        for k, (wrong, kind) in {
+            0: (Listed(), "a list"),
+            1: (Listed(), "a list"),
+            4: (Keyed(), "a dict"),
+            3: (bytearray(), "bytes"),
+            6: ("no", "an exception or None"),
+        }.items():
+            with self.subTest(k):
+                refused = list(given)
+                refused[k] = wrong
+                with self.assertRaisesRegex(TypeError, f"must be {kind}, not"):
+                    _inlets(refused)
+        self.assertEqual(ran, [])
+        del flat
 
 
 if __name__ == "__main__":

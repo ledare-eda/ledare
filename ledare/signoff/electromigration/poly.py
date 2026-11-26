@@ -40,8 +40,8 @@ from ledare.signoff.electromigration.entering import (
     Entering,
     Measured,
     Waveforms,
-    inlets_of,
 )
+from ledare.signoff.electromigration.inlets import inlets_of
 from ledare.signoff.electromigration.measure import Units, rested, unbalanced
 from ledare.signoff.electromigration.mesh import MESH_ASPECT, MESH_SIZE
 from ledare.signoff.electromigration.network import Exit, Network, networks

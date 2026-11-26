@@ -20,7 +20,8 @@ from ledare.parameters_pb2 import NoParameters
 from ledare.pdk import pdk as pdk_lib
 from ledare.schematic.schematic import Block, Netlist, generator, inout
 from ledare.signoff.electromigration.at import At
-from ledare.signoff.electromigration.entering import Entering, Waveforms, inlets_of
+from ledare.signoff.electromigration.entering import Entering, Waveforms
+from ledare.signoff.electromigration.inlets import inlets_of
 from ledare.signoff.electromigration.measure import measure_entering
 from ledare.signoff.electromigration.poly import measure_poly, measure_poly_entering
 from ledare.signoff.electromigration.shapes import Flat

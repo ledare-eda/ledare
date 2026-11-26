@@ -80,7 +80,7 @@ from ledare.layout import names
 from ledare.layout.cell import Cell
 from ledare.layout.geometry import Rect
 from ledare.layout.tech import Tech
-from ledare.signoff.electromigration.entering import inlets_of
+from ledare.signoff.electromigration.inlets import inlets_of
 from ledare.signoff.electromigration.network import Network, networks
 from ledare.signoff.electromigration.shapes import ElectromigrationError, Flat
 from ledare.signoff.matching import matching_report_pb2

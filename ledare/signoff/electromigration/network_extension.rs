@@ -25,11 +25,11 @@ mod _network {
     use em_network::{Amount, Cell, CutRule, Face, Name, Pin, Raised, Rules, Shape};
     use pyo3::buffer::{Element, PyBuffer};
     use pyo3::exceptions::{
-        PyAssertionError, PyIndexError, PyMemoryError, PyOverflowError, PyRuntimeError,
-        PyValueError, PyZeroDivisionError,
+        PyAssertionError, PyBaseException, PyIndexError, PyKeyError, PyMemoryError,
+        PyOverflowError, PyRuntimeError, PyTypeError, PyValueError, PyZeroDivisionError,
     };
     use pyo3::prelude::*;
-    use pyo3::types::{PyString, PyType};
+    use pyo3::types::{PyBool, PyBytes, PyDict, PyInt, PyList, PyString, PyTuple, PyType};
 
     /// A rectangle as the Python gives it, (x0, y0, x1, y1).
     type Box4 = (i64, i64, i64, i64);
@@ -314,17 +314,338 @@ mod _network {
         em_network::each_network(&cell, &rules, size, aspect, nets.as_ref(), sink).map_err(
             |stopped| match stopped {
                 em_network::Stopped::Sink(error) => error,
-                em_network::Stopped::Raised(raised) => match raised {
-                    Raised::Electromigration(words) => PyErr::from_type(error.clone(), words),
-                    Raised::Assertion(words) => PyAssertionError::new_err(words),
-                    Raised::Overflow(words) => PyOverflowError::new_err(words),
-                    Raised::Value(words) => PyValueError::new_err(words),
-                    Raised::Index(words) => PyIndexError::new_err(words),
-                    Raised::ZeroDivision(words) => PyZeroDivisionError::new_err(words),
-                    Raised::Memory(words) => PyMemoryError::new_err(words),
-                },
+                em_network::Stopped::Raised(raised) => python_error(&error, raised),
             },
         )
+    }
+
+    /// What the crate refused, raised as the Python raised it: `error` is
+    /// network.py's ElectromigrationError.
+    fn python_error(error: &Bound<'_, PyType>, raised: Raised) -> PyErr {
+        match raised {
+            Raised::Electromigration(words) => PyErr::from_type(error.clone(), words),
+            Raised::Assertion(words) => PyAssertionError::new_err(words),
+            Raised::Overflow(words) => PyOverflowError::new_err(words),
+            Raised::Value(words) => PyValueError::new_err(words),
+            Raised::Index(words) => PyIndexError::new_err(words),
+            Raised::ZeroDivision(words) => PyZeroDivisionError::new_err(words),
+            Raised::Memory(words) => PyMemoryError::new_err(words),
+            Raised::Key(key) => PyKeyError::new_err(key),
+        }
+    }
+
+    /// An int or a float, as the Python's was.
+    fn amount<'py>(py: Python<'py>, amount: &Amount) -> PyResult<Bound<'py, PyAny>> {
+        Ok(match amount {
+            Amount::Int(n) => n.into_pyobject(py)?.into_any(),
+            Amount::Float(f) => f.into_pyobject(py)?.into_any(),
+        })
+    }
+
+    /// `bytes` decoded as `M`, or a ValueError naming `what`.
+    fn decoded<M: buffa::Message>(bytes: &[u8], what: &str) -> PyResult<M> {
+        buffa::DecodeOptions::new()
+            .with_element_memory_limit(usize::MAX)
+            .decode_from_slice(bytes)
+            .map_err(|e| PyValueError::new_err(format!("{what}: {e}")))
+    }
+
+    /// One of the inlets: device, terminal, region, part and parts.
+    type InletRead<'py> = (String, String, i64, Bound<'py, PyAny>, Bound<'py, PyAny>);
+
+    /// A face: its key, its plate, its layer and its rectangle.
+    type FaceRead = (i64, usize, String, Box4);
+
+    /// The name of `value`'s type, for a TypeError.
+    fn type_name(value: &Bound<'_, PyAny>) -> String {
+        (value.get_type().name())
+            .map(|name| name.to_string())
+            .unwrap_or_else(|_| "?".to_string())
+    }
+
+    /// A TypeError: `what` must be `kind`, not `value`'s type.
+    fn not_a(what: &str, kind: &str, value: &Bound<'_, PyAny>) -> PyErr {
+        PyTypeError::new_err(format!("{what} must be {kind}, not {}", type_name(value)))
+    }
+
+    /// `value`'s items, exactly a list's.
+    fn list_of<'py>(value: &Bound<'py, PyAny>, what: &str) -> PyResult<Vec<Bound<'py, PyAny>>> {
+        if !value.is_exact_instance_of::<PyList>() {
+            return Err(not_a(what, "a list", value));
+        }
+        Ok(value.cast::<PyList>()?.iter().collect())
+    }
+
+    /// `value`'s `n` items, exactly a tuple's of `n`.
+    fn tuple_of<'py>(
+        value: &Bound<'py, PyAny>,
+        n: usize,
+        what: &str,
+    ) -> PyResult<Vec<Bound<'py, PyAny>>> {
+        if !value.is_exact_instance_of::<PyTuple>() || value.len()? != n {
+            return Err(not_a(what, &format!("a tuple of {n}"), value));
+        }
+        Ok(value.cast::<PyTuple>()?.iter().collect())
+    }
+
+    /// `value`, exactly a str, its text.
+    fn text_of(value: &Bound<'_, PyAny>, what: &str) -> PyResult<String> {
+        if !value.is_exact_instance_of::<PyString>() {
+            return Err(not_a(what, "a str", value));
+        }
+        Ok(value.cast::<PyString>()?.to_str()?.to_string())
+    }
+
+    /// `value`, exactly an int, as `T`.
+    fn int_of<T: for<'a, 'py> FromPyObject<'a, 'py>>(
+        value: &Bound<'_, PyAny>,
+        what: &str,
+    ) -> PyResult<T> {
+        if !value.is_exact_instance_of::<PyInt>() {
+            return Err(not_a(what, "an int", value));
+        }
+        value.extract::<T>().map_err(Into::into)
+    }
+
+    /// `value`, exactly a bool.
+    fn bool_of(value: &Bound<'_, PyAny>, what: &str) -> PyResult<bool> {
+        if !value.is_exact_instance_of::<PyBool>() {
+            return Err(not_a(what, "a bool", value));
+        }
+        value.is_truthy()
+    }
+
+    /// `value`, exactly bytes, its bytes.
+    fn bytes_of<'a>(value: &'a Bound<'_, PyAny>, what: &str) -> PyResult<&'a [u8]> {
+        if !value.is_exact_instance_of::<PyBytes>() {
+            return Err(not_a(what, "bytes", value));
+        }
+        Ok(value.cast::<PyBytes>()?.as_bytes())
+    }
+
+    /// `value`, exactly a tuple of four ints, a rectangle's (x0, y0, x1,
+    /// y1).
+    fn box_of(value: &Bound<'_, PyAny>, what: &str) -> PyResult<Box4> {
+        let items = tuple_of(value, 4, what)?;
+        Ok((
+            int_of(&items[0], what)?,
+            int_of(&items[1], what)?,
+            int_of(&items[2], what)?,
+            int_of(&items[3], what)?,
+        ))
+    }
+
+    /// The first shape whose layer or net isn't text, and what reading it
+    /// raised.
+    type Unread = (usize, PyErr);
+
+    /// The flat cell's shapes, `given` exactly a list of exactly tuples of
+    /// a str, a rectangle (`box_of`) and a str, each name made once and
+    /// shared. A name that isn't text, as a lone surrogate, is read as its
+    /// replacement, and the first such shape's error is kept, to raise
+    /// where the Python first read the names as text (`Read::unread`).
+    fn shapes_of(given: &Bound<'_, PyAny>) -> PyResult<(Vec<Shape>, Option<Unread>)> {
+        let mut found = Vec::new();
+        let mut unread: Option<Unread> = None;
+        let mut names: HashMap<String, Name> = HashMap::new();
+        let mut name = |text: &Bound<'_, PyAny>, k: usize, unread: &mut Option<Unread>| {
+            if !text.is_exact_instance_of::<PyString>() {
+                return Err(not_a("a shape's layer and net", "a str", text));
+            }
+            let text = text.cast::<PyString>()?;
+            let read = match text.to_str() {
+                Ok(read) => read.to_string(),
+                Err(error) => {
+                    if unread.is_none() {
+                        *unread = Some((k, error));
+                    }
+                    text.to_string_lossy().into_owned()
+                }
+            };
+            Ok::<Name, PyErr>(
+                names
+                    .entry(read)
+                    .or_insert_with_key(|k| k.as_str().into())
+                    .clone(),
+            )
+        };
+        for item in list_of(given, "shapes")? {
+            let k = found.len();
+            let fields = tuple_of(&item, 3, "a shape")?;
+            let layer = name(&fields[0], k, &mut unread)?;
+            let rect_read = box_of(&fields[1], "a shape's rectangle")?;
+            let net = name(&fields[2], k, &mut unread)?;
+            found.push(Shape {
+                layer,
+                rect: rect(rect_read),
+                net,
+            });
+        }
+        Ok((found, unread))
+    }
+
+    /// entering.py's `inlets_of` of what it read, with `poly` and
+    /// `held_heads` as there (entering.rs), each argument of exactly its
+    /// type, read before anything else: `shapes`, the flat cell's (layer,
+    /// rectangle, net) each, and their `paths`; `walk`, the cells placed,
+    /// (path, cell's name) each; `package`, the circuit's bytes; `ends`, a
+    /// dict of each placed device's terminals' nets as the top names them,
+    /// by (path, net); `fingers`, (path, device, channel, source's and
+    /// drain's diffusions, dummy) each, or `refused`, what finding them
+    /// raised; `rules`, `Tech.rules`' bytes; `holds`, each resistor class's
+    /// name and whether its model holds its heads; `junctions`, each diode
+    /// class's cell and junction. Gives each inlet, each device's kind by
+    /// its flat name, each passive's words, the passives drawn, the poly's
+    /// faces, each inlet's entry and the faces of heads held. Raises as the
+    /// Python did, at its point: `error`, ElectromigrationError; a KeyError
+    /// or an OverflowError; what finding the fingers raised; and what
+    /// reading the first name that isn't text raised.
+    #[pyfunction]
+    #[allow(clippy::type_complexity, clippy::too_many_arguments)]
+    fn inlets<'py>(
+        py: Python<'py>,
+        shapes: &Bound<'py, PyAny>,
+        paths: &Bound<'py, PyAny>,
+        walk: &Bound<'py, PyAny>,
+        package: &Bound<'py, PyAny>,
+        ends: &Bound<'py, PyAny>,
+        fingers: &Bound<'py, PyAny>,
+        refused: &Bound<'py, PyAny>,
+        rules: &Bound<'py, PyAny>,
+        holds: &Bound<'py, PyAny>,
+        junctions: &Bound<'py, PyAny>,
+        poly: bool,
+        held_heads: bool,
+        error: Bound<'py, PyType>,
+    ) -> PyResult<(
+        Vec<InletRead<'py>>,
+        Vec<(String, Option<&'static str>)>,
+        Vec<(String, String)>,
+        Vec<String>,
+        Vec<FaceRead>,
+        Vec<Box4>,
+        Vec<i64>,
+    )> {
+        let (shapes, unread) = shapes_of(shapes)?;
+        let paths = (list_of(paths, "paths")?.iter())
+            .map(|path| text_of(path, "a path"))
+            .collect::<PyResult<Vec<String>>>()?;
+        if paths.len() != shapes.len() {
+            return Err(PyValueError::new_err(format!(
+                "{} paths for {} shapes",
+                paths.len(),
+                shapes.len()
+            )));
+        }
+        let walk = (list_of(walk, "walk")?.iter())
+            .map(|item| {
+                let pair = tuple_of(item, 2, "a cell placed")?;
+                Ok((
+                    text_of(&pair[0], "a path")?,
+                    text_of(&pair[1], "a cell's name")?,
+                ))
+            })
+            .collect::<PyResult<Vec<(String, String)>>>()?;
+        let package: circuit_rust_proto::ledare::Package =
+            decoded(bytes_of(package, "package")?, "the circuit")?;
+        if !ends.is_exact_instance_of::<PyDict>() {
+            return Err(not_a("ends", "a dict", ends));
+        }
+        let mut terminals: HashMap<(String, String), String> = HashMap::new();
+        for (key, net) in ends.cast::<PyDict>()?.iter() {
+            let pair = tuple_of(&key, 2, "a terminal's key")?;
+            terminals.insert(
+                (text_of(&pair[0], "a path")?, text_of(&pair[1], "a net")?),
+                text_of(&net, "a net")?,
+            );
+        }
+        let mut found_fingers = Vec::new();
+        for item in list_of(fingers, "fingers")? {
+            let fields = tuple_of(&item, 6, "a finger")?;
+            // A diffusion of no shape is the Python's KeyError where it
+            // looked its region up (entering.rs).
+            found_fingers.push(em_network::entering::Finger {
+                path: text_of(&fields[0], "a finger's path")?,
+                device: text_of(&fields[1], "a finger's device")?,
+                channel: rect(box_of(&fields[2], "a finger's channel")?),
+                source_diffusion: int_of(&fields[3], "a finger's source")?,
+                drain_diffusion: int_of(&fields[4], "a finger's drain")?,
+                dummy: bool_of(&fields[5], "whether a finger is a dummy")?,
+            });
+        }
+        if !refused.is_none() && !refused.is_instance_of::<PyBaseException>() {
+            return Err(not_a("refused", "an exception or None", refused));
+        }
+        let rules: pdk_rust_proto::ledare::LayoutRules =
+            decoded(bytes_of(rules, "rules")?, "the rules")?;
+        let holds = (list_of(holds, "holds")?.iter())
+            .map(|item| {
+                let pair = tuple_of(item, 2, "a resistor class")?;
+                Ok((
+                    text_of(&pair[0], "a class's name")?,
+                    bool_of(&pair[1], "whether it holds")?,
+                ))
+            })
+            .collect::<PyResult<Vec<(String, bool)>>>()?;
+        let junctions = (list_of(junctions, "junctions")?.iter())
+            .map(|item| {
+                let pair = tuple_of(item, 2, "a diode class")?;
+                Ok((
+                    text_of(&pair[0], "a class's cell")?,
+                    int_of(&pair[1], "a junction")?,
+                ))
+            })
+            .collect::<PyResult<Vec<(String, i32)>>>()?;
+        let read = em_network::entering::Read {
+            shapes: &shapes,
+            paths: &paths,
+            unread: unread.as_ref().map(|(k, _)| *k),
+            walk: &walk,
+            package: &package,
+            ends: &terminals,
+            fingers: if refused.is_none() {
+                Some(&found_fingers)
+            } else {
+                None
+            },
+            rules: &rules,
+            holds: &holds,
+            junctions: &junctions,
+        };
+        let found = em_network::entering::inlets_of(&read, poly, held_heads).map_err(|failed| {
+            use em_network::entering::Refused;
+            match failed {
+                Refused::Raised(raised) => python_error(&error, raised),
+                Refused::Fingers => PyErr::from_value(refused.clone()),
+                Refused::Unread => match &unread {
+                    Some((_, raised)) => raised.clone_ref(py),
+                    None => PyValueError::new_err("no name's error"),
+                },
+            }
+        })?;
+        let boxed = |r: &geometry::Rect| (r.x0, r.y0, r.x1, r.y1);
+        let inlets = (found.inlets.iter())
+            .map(|i| {
+                Ok((
+                    i.device.clone(),
+                    i.terminal.clone(),
+                    i.region,
+                    amount(py, &i.part)?,
+                    amount(py, &i.parts)?,
+                ))
+            })
+            .collect::<PyResult<Vec<_>>>()?;
+        Ok((
+            inlets,
+            found.kinds,
+            found.passives,
+            found.drawn,
+            (found.faces.iter())
+                .map(|f| (f.key, f.plate, f.layer.clone(), boxed(&f.rect)))
+                .collect(),
+            found.entries.iter().map(boxed).collect(),
+            found.held,
+        ))
     }
 
     /// A piece of a network with an exit's nodes at 0 V, its unknowns'
