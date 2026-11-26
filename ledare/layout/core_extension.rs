@@ -453,7 +453,11 @@ mod _core {
         Ok(geometry::encloses(&rects(ring)?, &rect(inner)?))
     }
 
-    /// The area that `rects` cover together (`geometry::union_area`).
+    /// The area that `rects` cover together (`geometry::union_area`), in
+    /// O(n log n): of any object's ints, one inverted in y among them, in
+    /// the scan's n², its area as the scan gave it, which no build gives,
+    /// as Python's `Rect` refuses an empty one and the drawing clips with
+    /// an overlap.
     #[pyfunction]
     fn union_area(rects: &Bound<'_, PyAny>) -> PyResult<i128> {
         geometry::union_area(&self::rects(rects)?)

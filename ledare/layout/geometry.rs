@@ -689,8 +689,119 @@ pub fn encloses(ring: &[Rect], inner: &Rect) -> bool {
 }
 
 /// The area that `rects` cover together, each point once, in nm²; None
-/// where it passes 128 bits.
+/// where it passes 128 bits (`union_area_steps`).
 pub fn union_area(rects: &[Rect]) -> Option<i128> {
+    union_area_steps(rects).0
+}
+
+/// `union_area`, and an estimate of its work, which a caller's tests
+/// count: the steps of a sweep in x with the covered length in y held in a
+/// segment tree of cover counts over the compressed ys, updated bottom up,
+/// O(n log n) of n rectangles. A rectangle empty in x or in y covers
+/// nothing, as the scan that it replaces found. Of rectangles of which one
+/// is inverted in y and not empty in x, the area is the scan's, which added
+/// its negative height, in the scan's n² (`scanned_union_area`), its work
+/// counted n², saturated (`scan_steps`): no caller in Ledare gives one, as
+/// each clips with an overlap or refuses an empty rectangle, but
+/// `Rect::new` makes one, and the Python binding reads one of any object's
+/// ints. Each stretch in x adds its covered
+/// length times its width in turn, every term at least 0, so that the
+/// area is None exactly where the scan's was, where it passes 128 bits.
+pub fn union_area_steps(rects: &[Rect]) -> (Option<i128>, usize) {
+    if rects.iter().any(|r| r.x0 < r.x1 && r.y1 < r.y0) {
+        return (scanned_union_area(rects), scan_steps(rects.len()));
+    }
+    let rects: Vec<&Rect> = rects
+        .iter()
+        .filter(|r| r.x0 < r.x1 && r.y0 < r.y1)
+        .collect();
+    let mut ys: Vec<i64> = rects.iter().flat_map(|r| [r.y0, r.y1]).collect();
+    ys.sort_unstable();
+    ys.dedup();
+    let stretches = ys.len().saturating_sub(1);
+    let size = stretches.next_power_of_two().max(1);
+    let mut full = vec![0_i128; 2 * size];
+    for (j, pair) in ys.windows(2).enumerate() {
+        full[size + j] = i128::from(pair[1]) - i128::from(pair[0]);
+    }
+    for node in (1..size).rev() {
+        full[node] = full[2 * node] + full[2 * node + 1];
+    }
+    let (mut counts, mut covered) = (vec![0_i64; 2 * size], vec![0_i128; 2 * size]);
+    let pull = |node: usize, counts: &[i64], covered: &mut [i128]| {
+        covered[node] = if counts[node] > 0 {
+            full[node]
+        } else if node >= size {
+            0
+        } else {
+            covered[2 * node] + covered[2 * node + 1]
+        };
+    };
+    let mut events: Vec<(i64, i64, usize, usize)> = Vec::with_capacity(2 * rects.len());
+    for r in &rects {
+        let (low, high) = (
+            ys.partition_point(|y| *y < r.y0),
+            ys.partition_point(|y| *y < r.y1),
+        );
+        events.push((r.x0, 1, low, high));
+        events.push((r.x1, -1, low, high));
+    }
+    events.sort_unstable();
+    let mut steps: usize = 0;
+    let mut area: Option<i128> = Some(0);
+    let mut last: Option<i64> = None;
+    for (x, change, low, high) in events {
+        if let (Some(from), Some(sum)) = (last, area) {
+            let width = i128::from(x) - i128::from(from);
+            area = covered[1]
+                .checked_mul(width)
+                .and_then(|term| sum.checked_add(term));
+        }
+        last = Some(x);
+        // The stretches from `low` to `high`, of their canonical nodes, then
+        // each node above the two ends recomputed.
+        let (mut a, mut b) = (low + size, high + size);
+        let ends = (a, b.saturating_sub(1).max(a));
+        while a < b {
+            steps += 1;
+            if a & 1 == 1 {
+                counts[a] += change;
+                pull(a, &counts, &mut covered);
+                a += 1;
+            }
+            if b & 1 == 1 {
+                b -= 1;
+                counts[b] += change;
+                pull(b, &counts, &mut covered);
+            }
+            a >>= 1;
+            b >>= 1;
+        }
+        for end in [ends.0, ends.1] {
+            let mut node = end >> 1;
+            while node >= 1 {
+                steps += 1;
+                pull(node, &counts, &mut covered);
+                node >>= 1;
+            }
+        }
+        if area.is_none() {
+            break;
+        }
+    }
+    (area, steps)
+}
+
+/// The work of a scan of `n` rectangles, n², an estimate that saturates
+/// where it passes the count's bits, which no area depends on.
+fn scan_steps(n: usize) -> usize {
+    n.saturating_mul(n)
+}
+
+/// `union_area` by a scan of every rectangle for each stretch in x, n² of
+/// n rectangles: the measure of rectangles of which one is inverted in y,
+/// whose negative height the scan adds as it did, which no caller gives.
+fn scanned_union_area(rects: &[Rect]) -> Option<i128> {
     let mut xs: Vec<i64> = rects.iter().flat_map(|r| [r.x0, r.x1]).collect();
     xs.sort_unstable();
     xs.dedup();

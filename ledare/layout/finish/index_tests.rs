@@ -1,6 +1,5 @@
-//! The crate's index's own: the union's area against geometry's on seeded
-//! rectangles, past 128 bits None as there, and in O(n log n), counted; and
-//! the corners within a query against every corner checked by hand.
+//! The crate's index's own: the corners within a query against every
+//! corner checked by hand.
 
 use super::*;
 
@@ -21,43 +20,6 @@ impl Seeded {
         let (x, y) = (self.next(40_000) - 20_000, self.next(40_000) - 20_000);
         Rect::new(x, y, x + 1 + self.next(size), y + 1 + self.next(size))
     }
-}
-
-#[test]
-fn the_unions_area_is_geometrys() {
-    let mut seeded = Seeded(1215);
-    for round in 0..300 {
-        let rects: Vec<Rect> = (0..seeded.next(60)).map(|_| seeded.rect()).collect();
-        assert_eq!(
-            union_area(&rects),
-            geometry::union_area(&rects),
-            "round {round}"
-        );
-    }
-    // Past 128 bits, None, as geometry's.
-    let all = [Rect::new(i64::MIN, i64::MIN, i64::MAX, i64::MAX)];
-    assert_eq!(union_area(&all), geometry::union_area(&all));
-    assert_eq!(union_area(&[]), Some(0));
-}
-
-#[test]
-fn the_unions_area_is_read_in_n_log_n() {
-    // n rectangles each over every stretch in x of the others, where a scan
-    // of every rectangle for each stretch read n² of them.
-    let reads = |n: i64| {
-        let rects: Vec<Rect> = (0..n)
-            .map(|k| Rect::new(k, k, 10 * n + k, 10 * n + k))
-            .collect();
-        READ.with(|read| read.set(0));
-        assert!(union_area(&rects).is_some());
-        READ.with(std::cell::Cell::get)
-    };
-    let (fewer, more) = (reads(500), reads(2000));
-    assert!(fewer > 0, "the union's work is counted");
-    assert!(
-        more <= 5 * fewer,
-        "{more} read of 2,000 against {fewer} of 500"
-    );
 }
 
 #[test]
