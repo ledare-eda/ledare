@@ -889,7 +889,14 @@ Each MR's hand-in bar, for its review's findings:
       their crates, of the cell's shapes by layer and its nets, the coverage's
       ranking of its items with them and the cuts' statements of single cuts
       walked from the tree; the routing over resistors moves with the matched
-      cuts, as both read the passives' units.
+      cuts, as both read the passives' units. 15g4, the passives' checks, done:
+      the matched cuts, of the matched fingers' and resistors' strips' cuts,
+      their judgements for the deck, their findings and the stated answers, and
+      the routing over resistors, of the passives' units read from the tree, in
+      `signoff_cells` (matched.rs), the matched devices' cuts found once for
+      every reader of them. A follow-up for 15g6: `Cells` holds the cells' tree
+      until the routing over resistors, its last check, about 5 MiB over base on
+      a report of 30,000 nets, which the Python cells' removal outweighs.
     - **15h. Matching's geometric rules** (matching_measures.py,
       matching_passives.py), crates bound by matching's own extension,
       `ledare.signoff.matching._matching`, which matching.py calls. The rules'

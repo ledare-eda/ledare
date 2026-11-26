@@ -1,11 +1,13 @@
 //! The sign-off checks of a layout's cells read of the cells' message as a
 //! tree (`cell_tree::Tree`), with no Python, each on the crates that its
-//! module calls (proposals/layout_in_rust.md, steps 15g2 and 15g3): the
+//! module calls (proposals/layout_in_rust.md, steps 15g2 to 15g4): the
 //! taps' checks, the tap distance, the tap contacts and the butted taps,
 //! which share the cell's MOSFET fingers (the crate `fingers`) and its taps'
-//! drawing (the crate `taps`); and the checks of its conductors, the contact
+//! drawing (the crate `taps`); the checks of its conductors, the contact
 //! coverage and the redundant cuts, which read its shapes by layer, its nets
-//! as cell.py's `Nets` names them and the descriptor's cuts. main.py calls
+//! as cell.py's `Nets` names them and the descriptor's cuts; and the matched
+//! cuts and the routing over resistors, which read the passives too
+//! (matched.rs, step 15g4). main.py calls
 //! them through the sign-off report's extension, `ledare.signoff._report`'s
 //! `Cells`, and reads the fingers there for the other checks too, so that a
 //! `measure` finds them once, as 15g's program will call them itself; the
@@ -50,6 +52,10 @@ use tech::{TapError, Tech};
 #[path = "cells_tests.rs"]
 mod tests;
 
+#[path = "matched.rs"]
+mod matched;
+pub use matched::{MatchedCut, StripError};
+
 /// Why a check of the cells didn't measure them, as the Python raised it:
 /// a coordinate past 64 bits (OverflowError); a library, a circuit or a
 /// descriptor that doesn't decode, in its words (ValueError); one of the
@@ -58,8 +64,11 @@ mod tests;
 /// (fingers.py's FingerError); a cell placed within itself
 /// (RecursionError); a device of no class, by its path and name, and a
 /// module that the circuit doesn't have, by its name (KeyError); a limit of
-/// 0 (ZeroDivisionError); and a name whose digits Python's `int` refuses
-/// (`NotAnInt`, its ValueError).
+/// 0 (ZeroDivisionError); a name whose digits Python's `int` refuses
+/// (`NotAnInt`, its ValueError); matched resistors whose strips aren't
+/// found (matched_cuts.py's StripError); passives that aren't the
+/// circuit's (passive_units.py's UnitError); and a strip's covered area
+/// past 128 bits (OverflowError).
 #[derive(Clone, Debug, PartialEq)]
 pub enum Failure {
     Overflow,
@@ -72,6 +81,9 @@ pub enum Failure {
     NoModule(String),
     ZeroDivision,
     NotAnInt(NotAnInt),
+    Strips(StripError),
+    Units(passive_units::UnitError),
+    Area,
 }
 
 impl From<Overflow> for Failure {
@@ -144,6 +156,88 @@ pub struct Cells {
     contacts: Vec<Rect>,
     distances: Distances,
     fingers: OnceLock<Result<Vec<Found>, Failure>>,
+    /// The matched devices' cuts, found when first asked.
+    matched: OnceLock<Result<Vec<MatchedCut>, Failure>>,
+    /// Whether the descriptor's layout rules' bytes decode and encode back
+    /// to themselves, which the passives' units ask of them
+    /// (`rules_read`).
+    rules_read: bool,
+}
+
+/// The number of the descriptor's field of its layout rules (pdk.proto's
+/// `Pdk.layout`).
+const LAYOUT_FIELD: u64 = 11;
+
+/// Whether the layout rules of `descriptor`, a `Pdk`'s bytes as protobuf's
+/// serializer wrote them, decode and encode back to themselves, as
+/// passive_units.py's binding asked of `tech.rules.SerializeToString()`,
+/// with that binding's options: the bytes of the descriptor's field of
+/// them, its last, which a serializer writes once, or none.
+fn rules_read(descriptor: &[u8]) -> bool {
+    layout_field(descriptor).is_some_and(|layout| {
+        decoded::<pdk_rust_proto::ledare::LayoutRules>(layout, "the layout rules")
+            .is_ok_and(|rules| rules.encode_to_vec() == layout)
+    })
+}
+
+/// The bytes of the last of `message`'s fields of the layout rules, a
+/// `Pdk`'s, or none, where its fields are read whole; None where they
+/// aren't. A group, which a serializer keeps of an unknown field as it was
+/// read, is skipped to the end of its own, groups within it among its
+/// fields, by a stack of the groups open, so that no group's depth nests a
+/// call.
+fn layout_field(message: &[u8]) -> Option<&[u8]> {
+    fn varint(bytes: &[u8], at: &mut usize) -> Option<u64> {
+        let mut value = 0u64;
+        for count in 0..10 {
+            let byte = *bytes.get(*at)?;
+            *at += 1;
+            value |= u64::from(byte & 0x7f) << (7 * count);
+            if byte < 0x80 {
+                return Some(value);
+            }
+        }
+        None
+    }
+    let mut at = 0;
+    let mut layout: &[u8] = &[];
+    // The numbers of the groups open, the innermost last.
+    let mut open: Vec<u64> = Vec::new();
+    while at < message.len() {
+        let tag = varint(message, &mut at)?;
+        let (number, wire) = (tag >> 3, tag & 7);
+        let end = match wire {
+            0 => varint(message, &mut at).map(|_| at),
+            1 => at.checked_add(8),
+            2 => varint(message, &mut at)
+                .and_then(|length| usize::try_from(length).ok())
+                .and_then(|length| at.checked_add(length)),
+            3 => {
+                open.push(number);
+                Some(at)
+            }
+            4 => (open.pop() == Some(number)).then_some(at),
+            5 => at.checked_add(4),
+            _ => None,
+        };
+        let end = end.filter(|&end| end <= message.len())?;
+        if open.is_empty() && number == LAYOUT_FIELD && wire == 2 {
+            layout = &message[at..end];
+        }
+        at = end;
+    }
+    open.is_empty().then_some(layout)
+}
+
+/// A rectangle as a message keeps it.
+fn proto_rect(r: &Rect) -> cell_rust_proto::ledare::Rect {
+    cell_rust_proto::ledare::Rect {
+        x0: r.x0,
+        y0: r.y0,
+        x1: r.x1,
+        y1: r.y1,
+        ..Default::default()
+    }
 }
 
 /// The numbers of a `SignoffReport`'s findings and stated single cuts
@@ -186,7 +280,9 @@ impl Cells {
         let tree = Tree::read(library)
             .map_err(|refusal| Failure::Unread(format!("the cells: {refusal}")))?;
         let pdk: Pdk = decoded(descriptor, "the descriptor")?;
-        Cells::of(tree, circuit, Tech::new(pdk)?)
+        let mut cells = Cells::of(tree, circuit, Tech::new(pdk)?)?;
+        cells.rules_read = rules_read(descriptor);
+        Ok(cells)
     }
 
     /// The cells of `tree`, whose circuit's bytes are `circuit`, on
@@ -244,6 +340,8 @@ impl Cells {
             contacts,
             distances: Distances::new(drawing),
             fingers: OnceLock::new(),
+            matched: OnceLock::new(),
+            rules_read: true,
         })
     }
 
@@ -885,14 +983,14 @@ impl Cells {
     /// its conductors, by their places among themselves, each layer's in the
     /// flat order, as its module read `Cell.flat` by layer: no other layer's
     /// kept, nor kept past the check.
-    fn shapes_of(&self, layers: &HashSet<&str>) -> Result<Shapes, Failure> {
+    fn shapes_of(&self, layers: Option<&HashSet<&str>>) -> Result<Shapes, Failure> {
         let mut flat = Vec::new();
         let mut by_layer: HashMap<String, Vec<usize>> = HashMap::new();
         let mut paths = Paths::default();
         for shape in self.tree.flat(0) {
             let shape = shape?;
             let layer = &shape.message(&self.tree).layer;
-            if !layers.contains(layer.as_str()) {
+            if layers.is_some_and(|layers| !layers.contains(layer.as_str())) {
                 continue;
             }
             by_layer.entry(layer.clone()).or_default().push(flat.len());
@@ -910,7 +1008,7 @@ impl Cells {
 
     /// What a check of the conductors reads of `layers`, its nets made for
     /// it.
-    fn reading(&self, layers: &HashSet<&str>) -> Result<Reading<'_>, Failure> {
+    fn reading(&self, layers: Option<&HashSet<&str>>) -> Result<Reading<'_>, Failure> {
         let package = self.package()?;
         Ok(Reading {
             tree: &self.tree,
@@ -947,7 +1045,7 @@ impl Cells {
             }
         }
         layers.extend(rules.conductors.iter().map(|c| c.layer.as_str()));
-        let reading = self.reading(&layers)?;
+        let reading = self.reading(Some(&layers))?;
         let mut found = Vec::new();
         let diff = reading.on("diff");
         let net_of = |k: usize| reading.shape(k).message(&self.tree).net.is_empty();
@@ -1219,7 +1317,7 @@ impl Cells {
                     layers.insert(&cut.above);
                 }
             }
-            let reading = self.reading(&layers)?;
+            let reading = self.reading(Some(&layers))?;
             let stated = self.statements()?;
             let layers = reading.cut_layers(&self.tech, &limits.cuts)?;
             redundant_cuts::findings(&layers, &stated)

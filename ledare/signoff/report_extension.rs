@@ -1620,6 +1620,39 @@ mod _report {
             Failure::NoModule(name) => missing(name),
             Failure::ZeroDivision => PyZeroDivisionError::new_err("float division by zero"),
             Failure::NotAnInt(signoff_items::NotAnInt(part)) => not_an_int(py, part),
+            Failure::Strips(found) => raised_of(
+                py,
+                "ledare.signoff.matched_cuts.matched_cuts",
+                "StripError",
+                (found.cell, found.problems),
+            ),
+            Failure::Units(found) => {
+                let problems: Vec<String> = found
+                    .problems
+                    .iter()
+                    .map(|p| String::from_utf8_lossy(p).into_owned())
+                    .collect();
+                raised_of(
+                    py,
+                    "ledare.signoff.passive_units",
+                    "UnitError",
+                    (found.cell, problems),
+                )
+            }
+            Failure::Area => PyOverflowError::new_err("an area past 128 bits"),
+        }
+    }
+
+    /// The error that the class `name` of `module` makes of `args`, or the
+    /// error of making it.
+    fn raised_of(py: Python<'_>, module: &str, name: &str, args: (String, Vec<String>)) -> PyErr {
+        let made = py
+            .import(module)
+            .and_then(|m| m.getattr(name))
+            .and_then(|class| class.call1(args));
+        match made {
+            Ok(error) => PyErr::from_value(error),
+            Err(error) => error,
         }
     }
 
@@ -1779,6 +1812,93 @@ mod _report {
                 .redundant_cuts_report(&hazard)
                 .map_err(|f| self.failed(py, f))?;
             Ok(PyBytes::new(py, &report))
+        }
+
+        /// The cuts of the matched transistors and resistors, found once
+        /// (matched_cuts.py's `cuts`): matched_cuts.py's StripError where a
+        /// matched resistor's strip isn't found.
+        fn matched_cuts(&self, py: Python<'_>) -> PyResult<()> {
+            let digits = PythonDigits::new(py);
+            let found = self.cells.matched_cuts(&digits).map(|_| ());
+            digits.raised()?;
+            found.map_err(|f| self.failed(py, f))
+        }
+
+        /// The matched cuts' judgements for the deck's comparison by
+        /// `hazard`, exactly a `MatchedCuts`' bytes, under `guidelines`, each
+        /// a cut's layer, a conductor and the guideline that the deck holds
+        /// them by, as `MatchedCutJudgement`s' bytes (matched_cuts.py's
+        /// `judgements`).
+        fn matched_judgements<'py>(
+            &self,
+            py: Python<'py>,
+            hazard: &Bound<'py, PyAny>,
+            guidelines: Vec<(String, String, String)>,
+        ) -> PyResult<Vec<Bound<'py, PyBytes>>> {
+            let hazard: pdk_rust_proto::ledare::MatchedCuts =
+                decoded(exact_bytes(hazard, "hazard")?, "an answer")?;
+            let digits = PythonDigits::new(py);
+            let found = self.cells.matched_judgements(&hazard, &guidelines, &digits);
+            digits.raised()?;
+            let found = found.map_err(|f| self.failed(py, f))?;
+            Ok(found
+                .iter()
+                .map(|j| PyBytes::new(py, &j.encode_to_vec()))
+                .collect())
+        }
+
+        /// The matched cuts' findings by `hazard`, exactly a `MatchedCuts`'
+        /// bytes (matched_cuts.py's `findings`).
+        fn matched_findings<'py>(
+            &self,
+            py: Python<'py>,
+            hazard: &Bound<'py, PyAny>,
+        ) -> PyResult<Vec<Bound<'py, PyBytes>>> {
+            let hazard: pdk_rust_proto::ledare::MatchedCuts =
+                decoded(exact_bytes(hazard, "hazard")?, "an answer")?;
+            let digits = PythonDigits::new(py);
+            let found = self.cells.matched_findings(&hazard, &digits);
+            digits.raised()?;
+            let found = found.map_err(|f| self.failed(py, f))?;
+            Ok(findings(py, &found))
+        }
+
+        /// The block's stated answers of the matched cuts by `hazard`,
+        /// exactly a `MatchedCuts`' bytes, as `StatedMatchedCuts`' bytes
+        /// (matched_cuts.py's `stated`).
+        fn matched_stated<'py>(
+            &self,
+            py: Python<'py>,
+            hazard: &Bound<'py, PyAny>,
+        ) -> PyResult<Vec<Bound<'py, PyBytes>>> {
+            let hazard: pdk_rust_proto::ledare::MatchedCuts =
+                decoded(exact_bytes(hazard, "hazard")?, "an answer")?;
+            let digits = PythonDigits::new(py);
+            let found = self.cells.matched_stated(&hazard, &digits);
+            digits.raised()?;
+            let found = found.map_err(|f| self.failed(py, f))?;
+            Ok(found
+                .iter()
+                .map(|s| PyBytes::new(py, &s.encode_to_vec()))
+                .collect())
+        }
+
+        /// The routing over resistors' findings by `hazard`, exactly a
+        /// `RoutingOverResistors`' bytes (resistor_routing.py's `findings`):
+        /// passive_units.py's UnitError where the cell's strips aren't its
+        /// resistors'.
+        fn resistor_routing<'py>(
+            &self,
+            py: Python<'py>,
+            hazard: &Bound<'py, PyAny>,
+        ) -> PyResult<Vec<Bound<'py, PyBytes>>> {
+            let hazard: signoff_rust_proto::ledare::RoutingOverResistors =
+                decoded(exact_bytes(hazard, "hazard")?, "an answer")?;
+            let found = self
+                .cells
+                .resistor_routing(&hazard)
+                .map_err(|f| self.failed(py, f))?;
+            Ok(findings(py, &found))
         }
 
         /// How many devices of the block the butted taps hold
