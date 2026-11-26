@@ -29,17 +29,15 @@ from python.runfiles import runfiles
 
 from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2
-from ledare.layout import fingers as fingers_lib
 from ledare.layout.cell import Cell, Instance, from_library
 from ledare.layout.geometry import Rect, Transform
-from ledare.layout.rows.taps import taps
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff
+from ledare.signoff import measuring
 from ledare.signoff.guard_rings import guard_rings
 from ledare.signoff.matching import matching_report_pb2
 from ledare.signoff.source_taps import source_taps
-from ledare.signoff.tap_distance import tap_distance
 
 
 def _runfile(rlocation: str) -> Path:
@@ -207,19 +205,17 @@ class TurnedChecksTest(unittest.TestCase):
         its top, not upright at its left."""
         for pdk, d in self.drawn.items():
             with self.subTest(pdk=pdk):
-                tech = Tech(pdk_lib.load(pdk))
+                rules = pdk_lib.load(pdk)
 
                 def m5(cell: Cell) -> float:
-                    found = tap_distance.findings(
-                        cell,
-                        d.package,
-                        tech,
-                        fingers=fingers_lib.fingers(cell, d.package),
-                        distances=taps.Distances(
-                            taps.Drawing.of(s for _, s in cell.flat())
-                        ),
-                    )
-                    (finding,) = [f for f in found if f.item == "M5"]
+                    # The tap distance as the sign-off program reports it.
+                    found = measuring.measure(cell.library(pdk), d.package, rules)
+                    self.assertNotIn("tap_distance", [e.hazard for e in found.errors])
+                    (finding,) = [
+                        f
+                        for f in found.findings
+                        if f.hazard == "tap_distance" and f.item == "M5"
+                    ]
                     return finding.value
 
                 here = m5(d.cell())

@@ -173,7 +173,7 @@ high_voltage_wells {
 # intersecting COMP) should be more than 3%. This is a guideline only."
 # Ledare's check holds it in each n-well and in the substrate, the contacts
 # of the region's taps against the channels in it (decided by the user,
-# 2026-10-30; ledare/signoff/tap_contacts/tap_contacts.py).
+# 2026-10-30; ledare/signoff/tap_contacts/tap_contacts.rs).
 tap_contacts {
   source: "GF180MCU design manual, 14.3.1 (LU.7)"
   guideline: true
@@ -362,7 +362,7 @@ speed_critical_fanout {
 # much as possible". Ledare's check holds each of a block's devices at an
 # outer end of a row whose source is on its body's net, where the rows can
 # butt a tap (`row(..., butted=True)`), turning it to put its source there,
-# to a tap butted there (ledare/signoff/butted_taps/butted_taps.py).
+# to a tap butted there (ledare/signoff/butted_taps/butted_taps.rs).
 butted_taps {
   source: "GF180MCU design manual, 14.3.1 (LU.8) and 14.3.4 item 3"
   guideline: true

@@ -1,0 +1,141 @@
+# proto-file: ledare/signoff/report_golden.proto
+# proto-message: ledare.ReportGoldens
+#
+# The part of the sign-off reports of the fixtures of
+#   //ledare/signoff/tap_distance:tap_distance_reports_golden_test
+# that its checks write, as the sign-off program wrote them. After a change
+# that is meant to change them, update this file with
+#   bazel run //ledare/signoff/tap_distance:tap_distance_reports_golden_test -- --update
+reports {
+  name: "inverter_gf180mcuD"
+  report {
+    cell: "inverter_56c632c48946"
+    pdk: "gf180mcuD"
+    findings {
+      hazard: "tap_distance"
+      item: "MP"
+      x_um: -0.58
+      y_um: 3.94
+      value: 2.4711991016508565
+      limit: 20.0
+      ratio: 0.12355995508254282
+      unit: "um"
+      source: "GF180MCU design manual, 7.5 (DF.13 and DF.14) and 14.3.1 (LU.3 and LU.4)"
+      context: "n-well 1.69 um from n-diffusion"
+      well_space_um: 1.69
+    }
+    checked: "tap_distance"
+  }
+}
+reports {
+  name: "inverter_sky130A"
+  report {
+    cell: "inverter_291153a25072"
+    pdk: "sky130A"
+    findings {
+      hazard: "tap_distance"
+      item: "MP"
+      x_um: -0.34
+      y_um: 3.4
+      value: 2.2842777852091456
+      limit: 6.0
+      ratio: 0.3807129642015243
+      unit: "um"
+      source: "SkyWater\'s layer table, areaid.ld (81:14): 6 um outside it"
+    }
+    checked: "tap_distance"
+  }
+}
+reports {
+  name: "unchecked_sky130A"
+  report {
+    cell: "inverter_291153a25072"
+    pdk: "sky130A"
+    unchecked {
+      hazard: "tap_distance"
+      reason: "a test\'s"
+    }
+  }
+}
+reports {
+  name: "unrecognised_sky130A"
+  report {
+    cell: "inverter_291153a25072"
+    pdk: "sky130A"
+    errors {
+      hazard: "tap_distance"
+      reason: "inverter_291153a25072: its fingers aren\'t the schematic\'s MOSFETs\':\n  inverter_291153a25072: channel at (-0.075, 0.44)-(0.075, 1.44) um (gate a, between vss and y) is MN or MX, which are on the same nets: the fingers of parallel devices can\'t be told apart (LVS merges those of one cell and length)\n  inverter_291153a25072: MN has 1 finger in the schematic but 0 in the cell\n  inverter_291153a25072: MX has 1 finger in the schematic but 0 in the cell"
+    }
+  }
+}
+reports {
+  name: "dummies_implanted_sky130A"
+  report {
+    cell: "inverter_291153a25072"
+    pdk: "sky130A"
+    findings {
+      hazard: "tap_distance"
+      item: "dummy2"
+      x_um: 11.88
+      y_um: 0.5
+      value: inf
+      limit: 6.0
+      ratio: inf
+      unit: "um"
+      source: "SkyWater\'s layer table, areaid.ld (81:14): 6 um outside it"
+    }
+    findings {
+      hazard: "tap_distance"
+      item: "dummy1"
+      x_um: 7.73
+      y_um: 1.0
+      value: 7.689923601701125
+      limit: 6.0
+      ratio: 1.281653933616854
+      unit: "um"
+      source: "SkyWater\'s layer table, areaid.ld (81:14): 6 um outside it"
+    }
+    checked: "tap_distance"
+  }
+}
+reports {
+  name: "dummies_unimplanted_sky130A"
+  report {
+    cell: "inverter_291153a25072"
+    pdk: "sky130A"
+    errors {
+      hazard: "tap_distance"
+      reason: "inverter_291153a25072: its fingers aren\'t the schematic\'s MOSFETs\':\n  inverter_291153a25072: channel at (6.63, 0)-(7.13, 1) um (gate vss, between vss and vss) is dummy1 or dummy2, which are on the same nets: the fingers of parallel devices can\'t be told apart (LVS merges those of one cell and length)\n  inverter_291153a25072: channel at (11.63, 0)-(12.13, 1) um (gate vss, between vss and vss) is dummy1 or dummy2, which are on the same nets: the fingers of parallel devices can\'t be told apart (LVS merges those of one cell and length)\n  inverter_291153a25072: dummy dummy1 has 1 finger as the cell reports it but 0 drawn\n  inverter_291153a25072: dummy dummy2 has 1 finger as the cell reports it but 0 drawn"
+    }
+  }
+}
+reports {
+  name: "at_500_sky130A"
+  report {
+    cell: "inverter_291153a25072"
+    pdk: "sky130A"
+    findings {
+      hazard: "tap_distance"
+      item: "MP"
+      x_um: -0.34
+      y_um: 3.4
+      value: 2.2842777852091456
+      limit: 0.5
+      ratio: 4.568555570418291
+      unit: "um"
+      source: "SkyWater\'s layer table, areaid.ld (81:14): 6 um outside it"
+    }
+    findings {
+      hazard: "tap_distance"
+      item: "MN"
+      x_um: -0.34
+      y_um: 1.44
+      value: 1.2953474437385517
+      limit: 0.5
+      ratio: 2.5906948874771034
+      unit: "um"
+      source: "SkyWater\'s layer table, areaid.ld (81:14): 6 um outside it"
+    }
+    checked: "tap_distance"
+  }
+}

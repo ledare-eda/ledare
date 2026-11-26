@@ -9,10 +9,10 @@
 //! cuts and the routing over resistors, which read the passives too
 //! (matched.rs, step 15g4). The sign-off program calls them
 //! (signoff/program), and reads the fingers here for the other checks too,
-//! so that a report finds them once; the checks' tests call them through the
-//! sign-off report's extension, `ledare.signoff._report`'s `Cells`, and the
-//! checks' modules keep their Python inputs, which their own tests give,
-//! until the tests run the program (step 15j).
+//! so that a report finds them once; the checks' tests read their packages'
+//! fixtures through it (step 15j), or call it through the sign-off report's
+//! extension, `ledare.signoff._report`'s `Cells`, where their modules keep
+//! their Python inputs, until step 15j moves their tests.
 //!
 //! `Cells` reads what main.py's `measure`, the Python program that step
 //! 15g6b deleted, read where it read it: the cells
@@ -28,10 +28,10 @@
 //! Python's objects gave it: the flat shapes as `Cell.flat` and the placed
 //! cells as `Cell.walk` give them, as fingers.py hands them to the crate
 //! `fingers` (core_extension.rs' `fingers_reading`); each cell's dummies
-//! and instances as cell_tree.py's `indexed` gives them to the tap
-//! distance; the top's own taps as butted_taps.py's `_taps`; and the cells'
-//! statements of single cuts, and the cuts that their named vias drew, as
-//! redundant_cuts.py's `_stated` walked them.
+//! and instances as cell_tree.py's `indexed` gave them to the tap
+//! distance; the top's own taps as butted_taps.py's `_taps` gave them; and
+//! the cells' statements of single cuts, and the cuts that their named vias
+//! drew, as redundant_cuts.py's `_stated` walked them.
 
 use std::collections::{HashMap, HashSet};
 use std::fmt;
@@ -529,7 +529,7 @@ impl Cells {
             .collect()
     }
 
-    /// The tap distance's findings (tap_distance.py's `findings`), by the
+    /// The tap distance's findings (`tap_distance::findings`), by the
     /// descriptor's own answer: none where it doesn't answer by its figures
     /// or the cell has no finger; else the devices' classes, then each run
     /// measured on the cell's taps by the crate `taps`.
@@ -557,7 +557,7 @@ impl Cells {
         )
     }
 
-    /// The tap contacts' findings (tap_contacts.py's `findings`) by
+    /// The tap contacts' findings (`tap_contacts::findings`) by
     /// `hazard`, of every region with `every`, the devices' names read by
     /// `digits`.
     pub fn tap_contacts(
@@ -596,13 +596,13 @@ impl Cells {
     }
 
     /// The fingers as the butted taps read them, and the top's own taps by
-    /// their nets (butted_taps.py's `_fingers` and `_taps`).
+    /// their nets, as butted_taps.py's `_fingers` and `_taps` gave them.
     fn butted_inputs(&self) -> Result<ButtedInputs, Failure> {
         let fingers = butted_fingers(self.found()?);
         Ok((fingers, own_taps(&self.tree)))
     }
 
-    /// The butted taps' findings (butted_taps.py's `findings`) by `hazard`.
+    /// The butted taps' findings (`butted_taps::findings`) by `hazard`.
     pub fn butted_taps(&self, hazard: &ButtedTaps) -> Result<Vec<SignoffFinding>, Failure> {
         if !matches!(
             hazard.answer,
@@ -615,10 +615,17 @@ impl Cells {
     }
 
     /// How many devices of the block the butted taps hold
-    /// (butted_taps.py's `held`).
+    /// (`butted_taps::held`).
     pub fn butted_held(&self) -> Result<usize, Failure> {
         let (fingers, taps) = self.butted_inputs()?;
         butted_taps::held(&fingers, self.package()?, &taps).map_err(butted_error)
+    }
+
+    /// The rows' outer ends that the butted taps hold (`butted_taps::ends`),
+    /// each with whether a tap butts it, which the check's tests read.
+    pub fn butted_ends(&self) -> Result<Vec<butted_taps::End>, Failure> {
+        let (fingers, taps) = self.butted_inputs()?;
+        butted_taps::ends(&fingers, self.package()?, &taps).map_err(butted_error)
     }
 }
 
@@ -733,8 +740,8 @@ fn measure(
 
 /// The tap contacts' findings of `fingers` and `contacts`, given as data,
 /// each with its region, by `hazard`, of every region with `every`, the
-/// devices' names read by `digits` (tap_contacts.py's `findings` after its
-/// fingers): a name whose digits Python's `int` refuses its `NotAnInt`.
+/// devices' names read by `digits`, after its fingers: a name whose digits
+/// Python's `int` refuses its `NotAnInt`.
 pub fn tap_contacts_of(
     fingers: &[tap_contacts::Finger],
     contacts: &[(Rect, Option<usize>)],
@@ -747,9 +754,9 @@ pub fn tap_contacts_of(
 
 /// The tap distance's findings of `fingers`, given as data, of the devices
 /// of `cells` and `package`, each run measured by `measure`, with the
-/// hazard's `source` and `guideline` (tap_distance.py's `findings` after
-/// its answer): none where there is no finger; else the classes, a cell
-/// placed within itself refused before any run is measured, then the runs.
+/// hazard's `source` and `guideline`, after its answer: none where there
+/// is no finger; else the classes, a cell placed within itself refused
+/// before any run is measured, then the runs.
 pub fn tap_distance_of(
     fingers: &[tap_distance::Finger],
     cells: &tap_distance::Cells,

@@ -1,0 +1,55 @@
+# proto-file: ledare/signoff/report_golden.proto
+# proto-message: ledare.ReportGoldens
+#
+# The part of the sign-off reports of the fixtures of
+#   //ledare/signoff/butted_taps:butted_taps_reports_golden_test
+# that its checks write, as the sign-off program wrote them. After a change
+# that is meant to change them, update this file with
+#   bazel run //ledare/signoff/butted_taps:butted_taps_reports_golden_test -- --update
+reports {
+  name: "unbutted_up_gf180mcuD"
+  report {
+    cell: "butted_check_bdaa979c5567"
+    pdk: "gf180mcuD"
+    findings {
+      hazard: "butted_taps"
+      item: "MA"
+      source: "GF180MCU design manual, 14.3.1 (LU.8) and 14.3.4 item 3"
+      guideline: true
+      context: "its source on vss, its body\'s net, stands at its row\'s left end, where the rows can butt a tap, and none butts it there; LU.8 asks for a butted tap wherever possible"
+    }
+    findings {
+      hazard: "butted_taps"
+      item: "MB"
+      source: "GF180MCU design manual, 14.3.1 (LU.8) and 14.3.4 item 3"
+      guideline: true
+      context: "its source on vss, its body\'s net, stands at its row\'s right end, where the rows can butt a tap, and none butts it there; LU.8 asks for a butted tap wherever possible"
+    }
+    findings {
+      hazard: "butted_taps"
+      item: "MP"
+      source: "GF180MCU design manual, 14.3.1 (LU.8) and 14.3.4 item 3"
+      guideline: true
+      context: "its source on vdd, its body\'s net, stands at its row\'s left and right ends, where the rows can butt a tap, and none butts it there; LU.8 asks for a butted tap wherever possible"
+    }
+    findings {
+      hazard: "butted_taps"
+      item: "MS"
+      source: "GF180MCU design manual, 14.3.1 (LU.8) and 14.3.4 item 3"
+      guideline: true
+      context: "its source on vss, its body\'s net, stands at its row\'s left and right ends, where the rows can butt a tap, and none butts it there; LU.8 asks for a butted tap wherever possible"
+    }
+    checked: "butted_taps"
+  }
+}
+reports {
+  name: "unbutted_up_sky130A"
+  report {
+    cell: "butted_check_5ad3c8ee5e7b"
+    pdk: "sky130A"
+    unchecked {
+      hazard: "butted_taps"
+      reason: "SkyWater publishes no guideline on butted taps: its latch-up rules beyond the tap distance are under NDA (known_issues, \"Latchup and soft design rules\")"
+    }
+  }
+}

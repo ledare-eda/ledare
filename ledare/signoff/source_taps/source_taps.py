@@ -8,7 +8,7 @@ as much as possible. If because of required body bias reason they cannot be
 butted then keep minimum distance between source active region and the
 substrate-tap active regions", a guideline that states no figure. Its
 first half is LU.8's, which the butted taps' check holds
-(signoff/butted_taps/butted_taps.py).
+(signoff/butted_taps/butted_taps.rs).
 The check reads the second as: a source that the rows can't butt, as its
 net isn't its body's, stands no further from the nearest tap of its region
 than the rows would stack a tap row beside its row. That least distance is

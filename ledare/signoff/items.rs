@@ -185,7 +185,7 @@ pub fn natural(name: &str, digits: &impl Digits) -> Result<Vec<NamePart>, NotAnI
 
 /// Device `name` of the module placed at `path`, the instances' names
 /// joined by "/" as `Cell.flat` joins them, "" for the block's own, as an
-/// item names it (tap_distance.py's `item`): "M3", "XC:M3", "X1/X3:M3".
+/// item names it, as the tap distance does: "M3", "XC:M3", "X1/X3:M3".
 pub fn flat_device(path: &str, name: &str) -> String {
     if path.is_empty() {
         name.to_owned()

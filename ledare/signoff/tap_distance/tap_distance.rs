@@ -1,18 +1,26 @@
-//! The tap distance's check of a finished cell, as tap_distance.py holds
-//! it (proposals/layout_in_rust.md, step 15b): each transistor's diffusion
-//! held to what the PDK's rules allow it at its space to an n-well, which
-//! tap_distance.py calls through the sign-off report's extension,
-//! `ledare.signoff._report`.
+//! The tap distance's check of a finished cell (docs/proposals/done/
+//! signoff.md, "Latch-up: the tap distance by its context"): each
+//! transistor's diffusion held to what the PDK's rules allow it at its
+//! space to an n-well, as the crate `taps` measures it, in the sign-off
+//! report's findings. The sign-off program runs it on a cell's fingers and
+//! taps (signoff/cells, `Cells::tap_distance`); its tests of cells read this
+//! package's fixtures (tap_distance_fixtures_test.rs; proposals/
+//! layout_in_rust.md, step 15j).
 //!
-//! A transistor's diffusion is the run of each of its fingers, which the
-//! fingers that share it share; its item is the device, by its path
-//! (`signoff_items::flat_device`), the worst of its runs. A run is held to
+//! The cell is read flat, the cells that it places with it, so that every
+//! tap counts: the rows' tap rows and resistors' taps, its own and its
+//! children's. A transistor's diffusion is the run of each of its fingers,
+//! which the fingers that share it share; its item is the device, by its
+//! path, as the matching test names a placed block's group
+//! (`signoff_items::flat_device`: "M3", "XC:M3"), a dummy that the cell
+//! reports ("dummy1") among them, the worst of its runs. A run is held to
 //! the least that any of its devices' classes allows, and of classes that
 //! allow as little, the first by name (`least`), as !1217 broke the tie.
-//! The measure of a run is the caller's (`findings`' `measure`): the
-//! crate `taps`' `measure` of the cell's taps, which tap_distance.py
-//! reaches through `ledare.layout.rows.taps.taps.measure`, so that its tests
-//! measure as they did; a Rust program passes the crate's.
+//! The descriptor's answer says what it holds a run to: its figures, each
+//! class's rules by the run's space to an n-well; a hazard that a deck
+//! answers is DRC's, and one that is unchecked the report lists without a
+//! finding. The measure of a run is the caller's (`findings`' `measure`):
+//! the crate `taps`' `measure` of the cell's taps.
 //!
 //! The devices' classes come from the circuit and the dummies that each
 //! cell reports (`classes`), read from what each cell records (`Cells`),

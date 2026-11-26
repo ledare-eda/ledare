@@ -46,7 +46,7 @@ estimates {
 }
 
 # Each region's taps' contacts against the channels in it, as on gf180mcuD
-# (ledare/signoff/tap_contacts/tap_contacts.py).
+# (ledare/signoff/tap_contacts/tap_contacts.rs).
 estimates {
   name: "estimated_tap_contacts"
   phrase: "tap contacts"

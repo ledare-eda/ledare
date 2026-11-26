@@ -1,16 +1,39 @@
-//! The tap contacts' check of a finished cell, as tap_contacts.py holds it
-//! (proposals/layout_in_rust.md, step 15b): the contacts of each region's
-//! taps against the channels in it (docs/proposals/done/signoff.md,
-//! "Guidelines with a figure"), which tap_contacts.py calls through the
-//! sign-off report's extension, `ledare.signoff._report`.
+//! The tap contacts' check of a finished cell: the contacts of each
+//! region's taps against the channels in it, in the sign-off report's
+//! findings (docs/proposals/done/signoff.md, "Guidelines with a figure").
+//! The sign-off program runs it on a cell's fingers and taps (signoff/cells,
+//! `Cells::tap_contacts`); its tests of cells read this package's fixtures
+//! (tap_contacts_fixtures_test.rs; proposals/layout_in_rust.md, step 15j).
 //!
-//! A region and a tap's contacts are the crate `taps`' (`Drawing`,
-//! `Distances::region`), of the drawing that tap_contacts.py gives; a
-//! channel is a finger's. An item is a region: "substrate", or an n-well by
-//! the first of the devices in it in the natural order of names, and of
-//! those alike in it ("M1", "M01") by name, where the Python took a set's
-//! first; where two n-wells' first device is one, by its place among them
-//! too. Sizes are held as Python's ints are, and written as its floats are.
+//! GF180MCU's LU.7 asks that the "total equivalent contact area to the
+//! channel area generating substrate current (Poly2 intersecting COMP)" be
+//! more than 3 %. The check holds it in each region, as the user decided on
+//! 2026-10-30: each n-well, the n-wells that touch among it, its well taps'
+//! contacts against the channels in it, and the substrate, its substrate
+//! taps' contacts against the channels outside n-wells, as the current that
+//! a region's channels generate is collected by its own taps. It reads the
+//! cell flat, as the tap distance does, so that every tap counts: the rows'
+//! tap rows and resistors' taps, its own and its children's. A region and a
+//! tap's contacts are the crate `taps`' (`Drawing`, `Distances::region`); a
+//! channel is a finger's, every poly over diffusion, a dummy's too, as the
+//! guideline's words count them.
+//!
+//! An item is a region: "substrate", or an n-well by the first of the
+//! devices in it in the natural order of names, as the tap distance names a
+//! device ("n-well of M7", "n-well of XC:M3"), and of those alike in it
+//! ("M1", "M01") by name, where the Python took a set's first; where two
+//! n-wells' first device is one, by its place among them too ("n-well of M7
+//! (2 of 2)"). Its value is the contacts' area as a percentage of the
+//! channels', against the figure's, which they must exceed (`at_least`):
+//! so its ratio is the figure's to the value, above 1 where it falls short,
+//! and infinite for a region with channels and no tap. Each region that
+//! falls short is a finding, worst first, or, where none does, the one that
+//! comes nearest; or, where the figure is Ledare's estimate, every region,
+//! worst first, so that its test can hold each to a block's own figure in
+//! the estimate's place. The descriptor's answer says what it holds a region
+//! to: its figure; a hazard that a deck answers is DRC's, and one that is
+//! unchecked the report lists without a finding. Sizes are held as Python's
+//! ints were, and written as its floats were.
 
 use std::collections::{BTreeSet, HashMap};
 

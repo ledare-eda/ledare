@@ -112,8 +112,8 @@ fn netlist_of(module: &Module) -> Option<&circuit_rust_proto::ledare::Netlist> {
     }
 }
 
-/// A device of the cell at `path` as an item names it (tap_distance.py's
-/// `item`, `items.device`).
+/// A device of the cell at `path` as an item names it, as the tap distance
+/// names it (`items.device`).
 fn item_of(path: &str, device: &str) -> String {
     let instances: Vec<&str> = if path.is_empty() {
         Vec::new()

@@ -1,8 +1,33 @@
-//! The butted taps' check of a finished cell, as butted_taps.py holds it
-//! (proposals/layout_in_rust.md, step 15b): each of the block's devices at
-//! an outer end of a row of its fingers whose source is on its body's net,
-//! against a tap butted there (GF180MCU's LU.8), which butted_taps.py calls
-//! through the sign-off report's extension, `ledare.signoff._report`.
+//! The butted taps' check of a finished cell: each of the block's devices
+//! at an outer end of a row of its fingers whose source is on its body's
+//! net, against a tap butted there, in the sign-off report's findings. The
+//! sign-off program runs it on a cell's fingers and taps (signoff/cells,
+//! `Cells::butted_taps`); its tests of cells read this package's fixtures
+//! (butted_taps_fixtures_test.rs; proposals/layout_in_rust.md, step 15j).
+//!
+//! GF180MCU's LU.8 asks that "Butted substrate contact to source is always
+//! the best for latch-up immunity wherever possible", and its 14.3.4 item 3
+//! to "Use butted source and substrate contacts as much as possible". The
+//! check reads "wherever possible" as wherever the rows can butt a tap
+//! (`row(..., butted=True)`, ledare/layout/devices/mos.py): at a row's outer
+//! ends, the device nearest each, past any dummies, which the rows turn to
+//! put its source there where they butt it, whichever of its terminals
+//! stands there now; a source between gates, or at a mirrored row's axis,
+//! they can't. It holds the block's own devices, the cell's own fingers (of
+//! the path ""), as a placed block's rows are its own layout's, which its
+//! own sign-off holds. A device is held where its source is on its body's
+//! net, by the circuit, and it is at a row's outer end; it falls short
+//! where no tap on that net abuts the row's diffusion there. The rows' own
+//! check (`techniques.unbutted`, in `Layout.finish`) holds a row that states
+//! its taps butted to drawing them, so a stated device never falls short
+//! here.
+//!
+//! Its item is the device, by its name, as the well bias names one ("M3").
+//! The rule states no figure, so a finding has value, limit and ratio 0,
+//! and every one falls short; its `context` says which end and net. The
+//! descriptor's answer says whether it runs: by its rule; a hazard that a
+//! deck answers is DRC's, and one that is unchecked the report lists
+//! without a finding.
 //!
 //! A row is the fingers of one direction whose channels overlap across it,
 //! ordered along it (`rows`). Each row's furthest reach across is kept as

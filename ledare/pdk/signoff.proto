@@ -363,7 +363,7 @@ message WellBiasRules {
 
 // The contacts of a well's or the substrate's taps against the channels in
 // it (GF180MCU's LU.7), which Ledare's check reads from the drawn cell
-// (ledare/signoff/tap_contacts/tap_contacts.py). Only that check and the tests
+// (ledare/signoff/tap_contacts/tap_contacts.rs). Only that check and the tests
 // read it, in the PDK's sign-off file.
 message TapContacts {
   oneof answer {
@@ -628,7 +628,7 @@ message SpeedCriticalFanout {
 }
 
 // Which sources a tap butts, which Ledare's check reads from the drawn
-// cell and the circuit (ledare/signoff/butted_taps/butted_taps.py). Only
+// cell and the circuit (ledare/signoff/butted_taps/butted_taps.rs). Only
 // that check and the tests read it, in the PDK's sign-off file.
 message ButtedTaps {
   oneof answer {

@@ -1,9 +1,9 @@
 //! The taps' checks read of cells made up for them, on gf180mcuD's rules:
 //! a transistor's fingers, tap distance, tap contacts and butted taps read
 //! of its library; fingers that aren't the circuit's; and, given as data,
-//! what the checks' Python tests give as made-up fingers (tap_checks_test.py,
-//! tap_distance_test.py's tie), which the modules' Python path held alone
-//! until the Rust path read them.
+//! what the checks' Python tests gave as made-up fingers (tap_checks_test.py,
+//! tap_distance_test.py's tie, before step 15j moved them), which the
+//! modules' Python path held alone until the Rust path read them.
 
 use buffa::MessageField;
 use cell_rust_proto::ledare::{

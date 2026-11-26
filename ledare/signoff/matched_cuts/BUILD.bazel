@@ -17,7 +17,6 @@ py_library(
         "//ledare/signoff:items",
         "//ledare/signoff:report_extension",
         "//ledare/signoff:report_py_pb2",
-        "//ledare/signoff/tap_distance",
     ],
 )
 

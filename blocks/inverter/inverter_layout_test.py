@@ -25,10 +25,10 @@ from python.runfiles import runfiles
 
 from blocks.inverter import inverter_parameters
 from blocks.inverter.inverter import inverter
+from ledare.layout.layout import Layout
 from ledare.layout.stick import diagram
-from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
-from ledare.signoff.tap_distance import tap_distance
+from ledare.signoff import measuring, report_pb2
 
 _BLOCK = "//blocks/inverter:inverter"
 
@@ -50,6 +50,19 @@ class _Files:
     """What draws the diagram in the test's process, from its arguments."""
 
     layout: diagram.DiagramLayout
+
+
+def _tap_distances(drawn: Layout, pdk: pdk_lib.Pdk) -> list[report_pb2.SignoffFinding]:
+    """The tap distance's findings of `drawn`, as the sign-off program
+    writes them in its report; the check's error where it couldn't
+    measure the cell."""
+    found = measuring.measure(
+        drawn.cell.library(pdk.name), drawn.schematic.package, pdk
+    )
+    for error in found.errors:
+        if error.hazard == "tap_distance":
+            raise AssertionError(error.reason)
+    return [f for f in found.findings if f.hazard == "tap_distance"]
 
 
 class WellTapTest(unittest.TestCase):
@@ -77,9 +90,7 @@ class WellTapTest(unittest.TestCase):
                     self.assertEqual(
                         'tap("vdd", name="well")' in drawn.describe(), well
                     )
-                    (finding,) = tap_distance.findings(
-                        drawn.cell, drawn.schematic.package, Tech(pdk)
-                    )
+                    (finding,) = _tap_distances(drawn, pdk)
                     self.assertEqual(finding.item, "MP")
                     self.assertLessEqual(finding.value, finding.limit)
                     worst[well] = finding.value
