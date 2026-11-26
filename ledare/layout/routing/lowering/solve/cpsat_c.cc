@@ -1,4 +1,4 @@
-#include "ledare/layout/routing/lowering/cpsat_c.h"
+#include "ledare/layout/routing/lowering/solve/cpsat_c.h"
 
 #include <cstdint>
 #include <cstring>
@@ -11,7 +11,7 @@
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "absl/types/span.h"
-#include "ledare/layout/routing/lowering/cpsat.h"
+#include "ledare/layout/routing/lowering/solve/cpsat.h"
 
 namespace ledare::routing {
 namespace {

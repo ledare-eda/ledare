@@ -1,11 +1,11 @@
 # OR-Tools
 
 MODULE.bazel takes OR-Tools from GitHub at a pinned commit of its main branch,
-for CP-SAT, the metric solve's solver (`ledare/layout/routing/lowering/cpsat.h`;
-decisions/routing.md, "The metric solve runs CP-SAT, ..."), and builds only the
-C++ library that CP-SAT needs, in a configuration of its own (`native.bzl`;
-decisions/pdks_and_tools.md, "OR-Tools' CP-SAT is built from source by Bazel,
-...").
+for CP-SAT, the metric solve's solver
+(`ledare/layout/routing/lowering/solve/cpsat.h`; decisions/routing.md, "The
+metric solve runs CP-SAT, ..."), and builds only the C++ library that CP-SAT
+needs, in a configuration of its own (`native.bzl`; decisions/pdks_and_tools.md,
+"OR-Tools' CP-SAT is built from source by Bazel, ...").
 
 ## The pin
 
@@ -22,7 +22,7 @@ creep's three rows, on which 1506bf8c8, the pin before, ran out of memory.
 
 Move to v10.0's tag once it exists, with this package's patches, dropping each
 that the tag makes moot, and check that `reproducers_test` and
-`//ledare/layout/routing/lowering:cpsat_rust_test` pass, regenerating
+`//ledare/layout/routing/lowering/solve:cpsat_rust_test` pass, regenerating
 `metric_expectations.txtpb` where only the work moves
 (`metric_expectations_update`), and that the layouts' goldens hold.
 
