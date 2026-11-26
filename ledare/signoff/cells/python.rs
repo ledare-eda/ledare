@@ -184,10 +184,9 @@ impl Failure {
             Failure::CellEmpty(name) => {
                 ("ledare.layout.cell.CellError", format!("{name} is empty"))
             }
-            Failure::Rebuild(words) => (
-                "ledare.signoff.source_taps.source_taps.RebuildError",
-                words.clone(),
-            ),
+            // A ValueError, as the source taps' Python's RebuildError was one,
+            // which step 15j deleted with the Python.
+            Failure::Rebuild(words) => ("ValueError", words.clone()),
             Failure::Rows(failure) => rows_error(failure),
             Failure::Assertion(words) => ("AssertionError", words.clone()),
             Failure::Value(words) => ("ValueError", words.clone()),

@@ -422,8 +422,8 @@ CHECKS = {
     # A source off its body, which no tap can butt, further from the
     # nearest tap of its region than the rows stack a tap row beside its
     # row, a hazard of the catalogue that Ledare's check answers by the
-    # PDK's rule, which states no figure (ledare/signoff/
-    # source_taps/source_taps.py, GF180MCU's 14.3.4 item 3): an item is a device of the
+    # PDK's rule, which states no figure (the crate ledare/signoff/
+    # source_taps, GF180MCU's 14.3.4 item 3): an item is a device of the
     # block's own cell, "M3". A cell without such a device has nothing to
     # hold, which no opt-out needs to say. A guideline, so a listed
     # shortfall is a trade-off.

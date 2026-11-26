@@ -1,21 +1,20 @@
-//! The source's distance to its taps' geometry, as source_taps.py holds it
-//! (proposals/layout_in_rust.md, step 15f), which source_taps.py calls
-//! through the sign-off report's extension, `ledare.signoff._report`: the
-//! cell's taps under their implants and wells (`taps_of`), each source's
-//! nearest tap (`nearest`), the fingers of each recorded row
-//! (`partitioned`) and each source's region (`source_edges`), and whether
-//! a row or a tap drawn again is what the cell drew (`Drawing::held`).
+//! The source's distance to its taps' geometry (proposals/layout_in_rust.md,
+//! step 15f), which the sign-off program's cells (`signoff_cells::Cells`,
+//! signoff/cells/sources.rs) ask: the cell's taps under their implants and
+//! wells (`taps_of`), each source's nearest tap (`nearest`), the fingers of
+//! each recorded row (`partitioned`) and each source's region
+//! (`source_edges`), and whether a row or a tap drawn again is what the cell
+//! drew (`Drawing::held`).
 //!
-//! source_taps.py keeps the rest: the rows and the taps drawn again as the
-//! rows draw them, through the rows' crate as its Python calls it
-//! (`redrawing`, `mos.tap_row`), so that each is drawn, and refused, as
-//! the Python drew it; the regions of the taps (`taps.Distances`); and the
-//! findings' words. Each kernel finds what meets what by the crate
-//! `meeting`'s sweep, or, where many queries come one at a time, a row's
-//! runs and the holdings of a part's drawing, of rectangles packed once
-//! (`signoff_boxes::Boxes`), so that a cell of many fingers, taps and shapes costs their
-//! counts and the pairs that meet, not their product
-//! (`each_tap_reads_the_implants_over_it`,
+//! The caller keeps the rest: the rows and the taps drawn again as the rows
+//! draw them, through the rows' crate, so that each is drawn, and refused, as
+//! the Python drew it; the regions of the taps; and the findings' words, as the
+//! Python, source_taps.py, kept them until step 15j deleted it. Each kernel
+//! finds what meets what by the crate `meeting`'s sweep, or, where many queries
+//! come one at a time, a row's runs and the holdings of a part's drawing, of
+//! rectangles packed once (`signoff_boxes::Boxes`), so that a cell of many
+//! fingers, taps and shapes costs their counts and the pairs that meet, not
+//! their product (`each_tap_reads_the_implants_over_it`,
 //! `each_source_finds_its_nearest_tap`, `each_row_reads_its_own_fingers`,
 //! `each_shape_reads_the_drawing_near_it`).
 
@@ -25,7 +24,8 @@ use geometry::Rect;
 use num_bigint::BigUint;
 use signoff_boxes::Boxes;
 
-/// A name, a layer's, as Python's text as "surrogatepass" writes it.
+/// A name, a layer's, as its bytes, which the program's cells give as the
+/// message's text, protobuf's UTF-8.
 pub type Text = Vec<u8>;
 
 /// Whether each of `rects` overlaps one of `over`, each read until it
@@ -42,7 +42,7 @@ fn overlapped(rects: &[Rect], over: &[Rect]) -> Vec<bool> {
 
 /// The taps of `taps`, by their places, as the tap distance reads them
 /// (layout/rows/taps/taps.py): under `pplus` and in no `nwell`, or under
-/// `nplus` and in an `nwell` (source_taps.py's `_taps`).
+/// `nplus` and in an `nwell` (the Python's `_taps`).
 pub fn taps_of(taps: &[Rect], pplus: &[Rect], nplus: &[Rect], nwell: &[Rect]) -> Vec<usize> {
     let (p, n, well) = (
         overlapped(taps, pplus),
@@ -112,7 +112,7 @@ pub fn nearest(queries: &[(Rect, usize)], groups: &[Vec<Rect>]) -> Vec<usize> {
 /// Of `fingers`' channels, those that each of `actives`, the recorded
 /// rows' diffusion where it stands, holds, in their order, each finger the
 /// first's that holds it, as the Python took each row's from those left;
-/// and those that none holds, in their order (source_taps.py's
+/// and those that none holds, in their order (the Python's
 /// `partitioned`).
 pub fn partitioned(actives: &[Rect], channels: &[Rect]) -> (Vec<Vec<usize>>, Vec<usize>) {
     let mut first: Vec<usize> = vec![usize::MAX; channels.len()];
@@ -150,7 +150,7 @@ fn meeting_of(boxes: &Boxes, around: &Rect) -> Vec<usize> {
 /// Each finger's source's region, of the fingers of one row, `fingers`,
 /// as its edges, for the Python's `Rect` to make: across its channel,
 /// from its gate to the nearest gate of the row in its run on its
-/// source's side, or to the run's end (source_taps.py's
+/// source's side, or to the run's end (the Python's
 /// `_source_region`). A run at a time, the gates that overlap it, read of
 /// the channels packed once (`Boxes`), their edges along its axis sorted,
 /// each source's nearest found by a search of them, so that a run costs
@@ -223,7 +223,7 @@ pub fn source_edges(fingers: &[Finger]) -> Vec<[i64; 4]> {
 }
 
 /// What a part of the drawing drew, its own shapes by layer, to hold a row
-/// or a tap drawn again to it (source_taps.py's `_Part.drawn` and
+/// or a tap drawn again to it (the Python's `_Part.drawn` and
 /// `_held`). Each layer's shapes are packed once, as the part is made
 /// (`Boxes`), and each holding reads of its layers' the shapes that meet
 /// the shapes drawn again, so that it costs those and their boxes, never

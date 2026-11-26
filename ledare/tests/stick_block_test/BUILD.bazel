@@ -2,6 +2,7 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("@rules_rust//rust:defs.bzl", "rust_test")
 load("//ledare:block_info_test.bzl", "block_info_test")
 load("//ledare:layout_check_test.bzl", "layout_action_test")
 load("//ledare:ledare.bzl", "layout_golden_test", "ledare_block", "ledare_variant", "simulation_schedule", "spec_of_data")
@@ -1272,6 +1273,33 @@ ledare_block(
     deps = [":turned_checks_py_pb2"],
 )
 
+# The source taps' check on `turned_checks`' cells as its layout action
+# drew them, on gf180mcuD, read as the sign-off program reads them
+# (turned_checks_sources_test.rs): M5's nearest tap, the turned XM's.
+rust_test(
+    name = "turned_checks_sources_test",
+    size = "small",
+    srcs = ["turned_checks_sources_test.rs"],
+    args = ["--test-threads=1"],
+    data = [
+        ":turned_checks_gf180mcuD_cells.binpb",
+        ":turned_checks_gf180mcuD_circuit.binpb",
+        "//ledare/pdk:gf180mcuD_descriptor_binpb",
+    ],
+    env = {
+        "CELLS": "$(rlocationpath :turned_checks_gf180mcuD_cells.binpb)",
+        "CIRCUIT": "$(rlocationpath :turned_checks_gf180mcuD_circuit.binpb)",
+        "DESCRIPTOR": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
+    },
+    deps = [
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout:geometry_rust",
+        "//ledare/signoff/cells:cells_rust",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
 # The sign-off checks that read placed blocks' geometry, on `turned_checks`'
 # cells as its layout action drew them, on both PDKs
 # (turned_checks_test.py): the lone turned cell by its box's middle, the
@@ -1312,7 +1340,6 @@ py_test(
         "//ledare/signoff:estimated",
         "//ledare/signoff:measuring",
         "//ledare/signoff/matching:matching_report_py_pb2",
-        "//ledare/signoff/source_taps",
         "@rules_python//python/runfiles",
     ],
 )

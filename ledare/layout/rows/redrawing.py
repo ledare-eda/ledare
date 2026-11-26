@@ -1,5 +1,6 @@
-"""What sign-off's check of a source's distance to its taps
-(ledare/signoff/source_taps/source_taps.py) draws again of the rows, as
+"""What sign-off's check of a source's distance to its taps drew again of
+the rows in its Python (signoff/source_taps/source_taps.py, deleted with
+step 15j: the program's cells draw them again, signoff/cells/sources.rs), as
 the rows draw them, from what a cell records: a transistor row from its
 plan, turned and moved to where it stands (`row`); a tap row that
 `mos.tap_row` drew, moved to where it stands (`moved`); a guard ring's

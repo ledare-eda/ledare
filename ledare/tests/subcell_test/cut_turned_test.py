@@ -4,10 +4,9 @@ cells as its layout action drew them, on each PDK.
 - The flatten keeps each subcell's scope with its placement: `ringed`
   turned 90, `first` turned 270 and `second` upright, each standing by its
   box's middle, as a lone cell of no axis does.
-- The source taps' check reads each subcell's rows and taps in its frame,
-  the nearest tap where its placement puts it: M2's, in `first`, at its
-  row's left as the turn stands it, and M3's, in the upright `second`, at its
-  row's bottom, each measured alike, as the two are drawn alike.
+- The source taps' check reads each subcell's rows and taps in its frame:
+  cut_turned_sources_test's, which reads the sources that the program
+  measures.
 - The matching test reads M2's gate across, where `first`'s turn lays it,
   and M3's up: their group, which stands in both subcells, falls short of
   gate direction, and of nothing else.
@@ -40,11 +39,9 @@ from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2
 from ledare.layout.cell import Cell, SubcellScope, from_library
 from ledare.layout.geometry import Transform
-from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
 from ledare.signoff import measuring
 from ledare.signoff.matching import matching_report_pb2
-from ledare.signoff.source_taps import source_taps
 
 
 def _runfile(rlocation: str) -> Path:
@@ -125,31 +122,6 @@ class CutTurnedTest(unittest.TestCase):
                 self.assertEqual(cell.instances, [])
                 self.assertEqual(
                     {p.net for p in cell.pins}, {"d", "d1", "d2", "g", "n", "s"}
-                )
-
-    def test_the_source_taps_read_each_subcells_taps_where_it_stands(self) -> None:
-        for pdk, d in self.drawn.items():
-            with self.subTest(pdk=pdk):
-                cell = d.cell()
-                tech = Tech(pdk_lib.load(pdk))
-                found = {
-                    s.device: s for s in source_taps.sources(cell, d.package, tech)
-                }
-                self.assertEqual(sorted(found), ["M2", "M3"])
-                for device, path, side in (
-                    ("M2", "first", "left"),
-                    ("M3", "second", "bottom"),
-                ):
-                    source = found[device]
-                    scope = _scope(cell, path)
-                    (row,) = scope.tap_rows
-                    self.assertEqual(source.tap, scope.transform.rect(row.tap), device)
-                    self.assertEqual(source.side, side, device)
-                # Drawn alike, the turned one and the upright one measure
-                # alike, each in its frame.
-                self.assertEqual(
-                    (found["M2"].distance, found["M2"].least),
-                    (found["M3"].distance, found["M3"].least),
                 )
 
     def test_the_matched_group_across_a_turned_cut_falls_short_of_gate_direction(

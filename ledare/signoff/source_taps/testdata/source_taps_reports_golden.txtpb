@@ -1,0 +1,1253 @@
+# proto-file: ledare/signoff/report_golden.proto
+# proto-message: ledare.ReportGoldens
+#
+# The part of the sign-off reports of the fixtures of
+#   //ledare/signoff/source_taps:source_taps_reports_golden_test
+# that its checks write, as the sign-off program wrote them. After a change
+# that is meant to change them, update this file with
+#   bazel run //ledare/signoff/source_taps:source_taps_reports_golden_test -- --update
+reports {
+  name: "butted_gf180mcuD"
+  report {
+    cell: "butted_dd81e692dc36"
+    pdk: "gf180mcuD"
+    checked: "source_tap_distance"
+  }
+}
+reports {
+  name: "butted_sky130A"
+  report {
+    cell: "butted_6b6d5972ba0f"
+    pdk: "sky130A"
+    checked: "source_tap_distance"
+  }
+}
+reports {
+  name: "butted_off_gf180mcuD"
+  report {
+    cell: "butted_dd81e692dc36"
+    pdk: "gf180mcuD"
+    errors {
+      hazard: "source_tap_distance"
+      reason: "the tap at (-2.205, 4.31)-(-1.76, 5.31) um, a held source\'s nearest, is no tap row, guard ring\'s column or butted tap that the rows drew and the cell records, so it can\'t be drawn again"
+    }
+  }
+}
+reports {
+  name: "butted_off_sky130A"
+  report {
+    cell: "butted_6b6d5972ba0f"
+    pdk: "sky130A"
+    errors {
+      hazard: "source_tap_distance"
+      reason: "the tap at (-1.41, 4.04)-(-1.085, 5.04) um, a held source\'s nearest, is no tap row, guard ring\'s column or butted tap that the rows drew and the cell records, so it can\'t be drawn again"
+    }
+  }
+}
+reports {
+  name: "drawn_cut_gf180mcuD"
+  report {
+    cell: "source_taps_check_f2df0f45a83b"
+    pdk: "gf180mcuD"
+    errors {
+      hazard: "source_tap_distance"
+      reason: "the row of MN at (-0.98, 3.185)-(0.98, 4.185) um, drawn again as the rows draw it, isn\'t the cell\'s: its contact isn\'t the cell\'s"
+    }
+  }
+}
+reports {
+  name: "drawn_cut_sky130A"
+  report {
+    cell: "source_taps_check_ec2e1318d8a7"
+    pdk: "sky130A"
+    errors {
+      hazard: "source_tap_distance"
+      reason: "the row of MN at (-0.555, 2.89)-(0.555, 3.89) um, drawn again as the rows draw it, isn\'t the cell\'s: its contact isn\'t the cell\'s"
+    }
+  }
+}
+reports {
+  name: "drawn_down_gf180mcuD"
+  report {
+    cell: "source_taps_check_f2df0f45a83b"
+    pdk: "gf180mcuD"
+    checked: "source_tap_distance"
+  }
+}
+reports {
+  name: "drawn_down_sky130A"
+  report {
+    cell: "source_taps_check_ec2e1318d8a7"
+    pdk: "sky130A"
+    checked: "source_tap_distance"
+  }
+}
+reports {
+  name: "drawn_flipped_gf180mcuD"
+  report {
+    cell: "source_taps_check_f2df0f45a83b"
+    pdk: "gf180mcuD"
+    errors {
+      hazard: "source_tap_distance"
+      reason: "the row of MN at (-0.98, 3.185)-(0.98, 4.185) um, drawn again as the rows draw it, isn\'t the cell\'s: its contact isn\'t the cell\'s; its poly at (-0.54, 2.715)-(-0.26, 4.405) um isn\'t all drawn; its poly at (0.26, 2.715)-(0.54, 4.405) um isn\'t all drawn; its poly at (-0.54, 2.715)-(0.54, 3.075) um isn\'t all drawn; its m1 at (-0.405, 2.765)-(0.405, 3.025) um isn\'t all drawn"
+    }
+  }
+}
+reports {
+  name: "drawn_flipped_sky130A"
+  report {
+    cell: "source_taps_check_ec2e1318d8a7"
+    pdk: "sky130A"
+    errors {
+      hazard: "source_tap_distance"
+      reason: "the row of MN at (-0.555, 2.89)-(0.555, 3.89) um, drawn again as the rows draw it, isn\'t the cell\'s: its contact isn\'t the cell\'s; its poly at (-0.29, 2.435)-(-0.14, 4.02) um isn\'t all drawn; its poly at (0.14, 2.435)-(0.29, 4.02) um isn\'t all drawn; its poly at (-0.29, 2.095)-(0.29, 2.705) um isn\'t all drawn; its li at (-0.165, 2.125)-(0.165, 2.655) um isn\'t all drawn; its mcon at (-0.085, 2.125)-(0.085, 2.295) um isn\'t all drawn; its mcon at (-0.085, 2.485)-(0.085, 2.655) um isn\'t all drawn; its m1 at (-0.145, 2.095)-(0.145, 2.685) um isn\'t all drawn; its npc at (-0.185, 2.045)-(0.185, 2.755) um isn\'t all drawn"
+    }
+  }
+}
+reports {
+  name: "drawn_gap_gf180mcuD"
+  report {
+    cell: "source_taps_check_f2df0f45a83b"
+    pdk: "gf180mcuD"
+    findings {
+      hazard: "source_tap_distance"
+      item: "MN"
+      x_um: -0.76
+      y_um: 5.525
+      value: 2.23
+      limit: 0.39
+      ratio: 5.717948717948718
+      unit: "um"
+      source: "GF180MCU design manual, 14.3.4 item 3"
+      guideline: true
+      context: "its source on s, off its body\'s vss, stands 2.23 um from its nearest tap, at its row\'s bottom, where a tap row that the rows stack beside its row would stand 0.39 um from it; 14.3.4 item 3 asks for the least distance to its taps where a source can\'t be butted"
+    }
+    findings {
+      hazard: "source_tap_distance"
+      item: "MP"
+      x_um: -0.76
+      y_um: 12.525
+      value: 2.23
+      limit: 0.39
+      ratio: 5.717948717948718
+      unit: "um"
+      source: "GF180MCU design manual, 14.3.4 item 3"
+      guideline: true
+      context: "its source on t, off its body\'s vdd, stands 2.23 um from its nearest tap, at its row\'s top, where a tap row that the rows stack beside its row would stand 0.39 um from it; 14.3.4 item 3 asks for the least distance to its taps where a source can\'t be butted"
+    }
+    checked: "source_tap_distance"
+  }
+}
+reports {
+  name: "drawn_gap_sky130A"
+  report {
+    cell: "source_taps_check_ec2e1318d8a7"
+    pdk: "sky130A"
+    unchecked {
+      hazard: "source_tap_distance"
+      reason: "SkyWater publishes no guideline on a source\'s distance to its taps: its latch-up rules beyond the tap distance are under NDA (known_issues, \"Latchup and soft design rules\")"
+    }
+  }
+}
+reports {
+  name: "drawn_up_gf180mcuD"
+  report {
+    cell: "source_taps_check_f2df0f45a83b"
+    pdk: "gf180mcuD"
+    checked: "source_tap_distance"
+  }
+}
+reports {
+  name: "drawn_up_sky130A"
+  report {
+    cell: "source_taps_check_ec2e1318d8a7"
+    pdk: "sky130A"
+    checked: "source_tap_distance"
+  }
+}
+reports {
+  name: "flat180_gf180mcuD"
+  report {
+    cell: "source_taps_check_f2df0f45a83b"
+    pdk: "gf180mcuD"
+    checked: "source_tap_distance"
+  }
+}
+reports {
+  name: "flat180_sky130A"
+  report {
+    cell: "source_taps_check_ec2e1318d8a7"
+    pdk: "sky130A"
+    checked: "source_tap_distance"
+  }
+}
+reports {
+  name: "flat180_gap_gf180mcuD"
+  report {
+    cell: "source_taps_check_f2df0f45a83b"
+    pdk: "gf180mcuD"
+    findings {
+      hazard: "source_tap_distance"
+      item: "MN"
+      x_um: 39.24
+      y_um: 24.475
+      value: 2.23
+      limit: 0.39
+      ratio: 5.717948717948718
+      unit: "um"
+      source: "GF180MCU design manual, 14.3.4 item 3"
+      guideline: true
+      context: "its source on s, off its body\'s vss, stands 2.23 um from its nearest tap, at its row\'s top, where a tap row that the rows stack beside its row would stand 0.39 um from it; 14.3.4 item 3 asks for the least distance to its taps where a source can\'t be butted"
+    }
+    findings {
+      hazard: "source_tap_distance"
+      item: "MP"
+      x_um: 39.24
+      y_um: 17.475
+      value: 2.23
+      limit: 0.39
+      ratio: 5.717948717948718
+      unit: "um"
+      source: "GF180MCU design manual, 14.3.4 item 3"
+      guideline: true
+      context: "its source on t, off its body\'s vdd, stands 2.23 um from its nearest tap, at its row\'s bottom, where a tap row that the rows stack beside its row would stand 0.39 um from it; 14.3.4 item 3 asks for the least distance to its taps where a source can\'t be butted"
+    }
+    checked: "source_tap_distance"
+  }
+}
+reports {
+  name: "flat180_gap_sky130A"
+  report {
+    cell: "source_taps_check_ec2e1318d8a7"
+    pdk: "sky130A"
+    findings {
+      hazard: "source_tap_distance"
+      item: "MN"
+      x_um: 39.577
+      y_um: 24.675
+      value: 2.205
+      limit: 0.27
+      ratio: 8.166666666666666
+      unit: "um"
+      source: "GF180MCU design manual, 14.3.4 item 3"
+      guideline: true
+      context: "its source on s, off its body\'s vss, stands 2.205 um from its nearest tap, at its row\'s top, where a tap row that the rows stack beside its row would stand 0.27 um from it; 14.3.4 item 3 asks for the least distance to its taps where a source can\'t be butted"
+    }
+    findings {
+      hazard: "source_tap_distance"
+      item: "MP"
+      x_um: 39.577
+      y_um: 17.285
+      value: 2.205
+      limit: 0.27
+      ratio: 8.166666666666666
+      unit: "um"
+      source: "GF180MCU design manual, 14.3.4 item 3"
+      guideline: true
+      context: "its source on t, off its body\'s vdd, stands 2.205 um from its nearest tap, at its row\'s bottom, where a tap row that the rows stack beside its row would stand 0.27 um from it; 14.3.4 item 3 asks for the least distance to its taps where a source can\'t be butted"
+    }
+    checked: "source_tap_distance"
+  }
+}
+reports {
+  name: "flatmirror_gf180mcuD"
+  report {
+    cell: "source_taps_check_f2df0f45a83b"
+    pdk: "gf180mcuD"
+    checked: "source_tap_distance"
+  }
+}
+reports {
+  name: "flatmirror_sky130A"
+  report {
+    cell: "source_taps_check_ec2e1318d8a7"
+    pdk: "sky130A"
+    checked: "source_tap_distance"
+  }
+}
+reports {
+  name: "flatmirror_gap_gf180mcuD"
+  report {
+    cell: "source_taps_check_f2df0f45a83b"
+    pdk: "gf180mcuD"
+    findings {
+      hazard: "source_tap_distance"
+      item: "MN"
+      x_um: 39.24
+      y_um: 24.475
+      value: 2.23
+      limit: 0.39
+      ratio: 5.717948717948718
+      unit: "um"
+      source: "GF180MCU design manual, 14.3.4 item 3"
+      guideline: true
+      context: "its source on s, off its body\'s vss, stands 2.23 um from its nearest tap, at its row\'s top, where a tap row that the rows stack beside its row would stand 0.39 um from it; 14.3.4 item 3 asks for the least distance to its taps where a source can\'t be butted"
+    }
+    findings {
+      hazard: "source_tap_distance"
+      item: "MP"
+      x_um: 39.24
+      y_um: 17.475
+      value: 2.23
+      limit: 0.39
+      ratio: 5.717948717948718
+      unit: "um"
+      source: "GF180MCU design manual, 14.3.4 item 3"
+      guideline: true
+      context: "its source on t, off its body\'s vdd, stands 2.23 um from its nearest tap, at its row\'s bottom, where a tap row that the rows stack beside its row would stand 0.39 um from it; 14.3.4 item 3 asks for the least distance to its taps where a source can\'t be butted"
+    }
+    checked: "source_tap_distance"
+  }
+}
+reports {
+  name: "flatmirror_gap_sky130A"
+  report {
+    cell: "source_taps_check_ec2e1318d8a7"
+    pdk: "sky130A"
+    findings {
+      hazard: "source_tap_distance"
+      item: "MN"
+      x_um: 39.577
+      y_um: 24.675
+      value: 2.205
+      limit: 0.27
+      ratio: 8.166666666666666
+      unit: "um"
+      source: "GF180MCU design manual, 14.3.4 item 3"
+      guideline: true
+      context: "its source on s, off its body\'s vss, stands 2.205 um from its nearest tap, at its row\'s top, where a tap row that the rows stack beside its row would stand 0.27 um from it; 14.3.4 item 3 asks for the least distance to its taps where a source can\'t be butted"
+    }
+    findings {
+      hazard: "source_tap_distance"
+      item: "MP"
+      x_um: 39.577
+      y_um: 17.285
+      value: 2.205
+      limit: 0.27
+      ratio: 8.166666666666666
+      unit: "um"
+      source: "GF180MCU design manual, 14.3.4 item 3"
+      guideline: true
+      context: "its source on t, off its body\'s vdd, stands 2.205 um from its nearest tap, at its row\'s bottom, where a tap row that the rows stack beside its row would stand 0.27 um from it; 14.3.4 item 3 asks for the least distance to its taps where a source can\'t be butted"
+    }
+    checked: "source_tap_distance"
+  }
+}
+reports {
+  name: "framed_gf180mcuD"
+  report {
+    cell: "framed_07af9c5b5c4d"
+    pdk: "gf180mcuD"
+    checked: "source_tap_distance"
+  }
+}
+reports {
+  name: "framed_sky130A"
+  report {
+    cell: "framed_82042c09a5b5"
+    pdk: "sky130A"
+    checked: "source_tap_distance"
+  }
+}
+reports {
+  name: "framed_20_gf180mcuD"
+  report {
+    cell: "framed_07af9c5b5c4d"
+    pdk: "gf180mcuD"
+    findings {
+      hazard: "source_tap_distance"
+      item: "MA"
+      x_um: -0.36
+      y_um: 0.5
+      value: 0.41
+      limit: 0.39
+      ratio: 1.0512820512820513
+      unit: "um"
+      source: "GF180MCU design manual, 14.3.4 item 3"
+      guideline: true
+      context: "its source on sma, off its body\'s vss, stands 0.41 um from its nearest tap, at its row\'s top, where a tap row that the rows stack beside its row would stand 0.39 um from it; 14.3.4 item 3 asks for the least distance to its taps where a source can\'t be butted"
+    }
+    checked: "source_tap_distance"
+  }
+}
+reports {
+  name: "framed_20_sky130A"
+  report {
+    cell: "framed_82042c09a5b5"
+    pdk: "sky130A"
+    findings {
+      hazard: "source_tap_distance"
+      item: "MA"
+      x_um: -0.208
+      y_um: 0.5
+      value: 0.29
+      limit: 0.27
+      ratio: 1.0740740740740742
+      unit: "um"
+      source: "GF180MCU design manual, 14.3.4 item 3"
+      guideline: true
+      context: "its source on sma, off its body\'s vss, stands 0.29 um from its nearest tap, at its row\'s top, where a tap row that the rows stack beside its row would stand 0.27 um from it; 14.3.4 item 3 asks for the least distance to its taps where a source can\'t be butted"
+    }
+    checked: "source_tap_distance"
+  }
+}
+reports {
+  name: "framed_bare_gf180mcuD"
+  report {
+    cell: "framed_07af9c5b5c4d"
+    pdk: "gf180mcuD"
+    errors {
+      hazard: "source_tap_distance"
+      reason: "the fingers of MA, MB stand in no transistor row that the cell records, so their rows can\'t be drawn again"
+    }
+  }
+}
+reports {
+  name: "framed_bare_sky130A"
+  report {
+    cell: "framed_82042c09a5b5"
+    pdk: "sky130A"
+    errors {
+      hazard: "source_tap_distance"
+      reason: "the fingers of MA, MB stand in no transistor row that the cell records, so their rows can\'t be drawn again"
+    }
+  }
+}
+reports {
+  name: "gates_mirrored_gf180mcuD"
+  report {
+    cell: "gates_5ea6a86536fa"
+    pdk: "gf180mcuD"
+    checked: "source_tap_distance"
+  }
+}
+reports {
+  name: "gates_mirrored_sky130A"
+  report {
+    cell: "gates_6ddcca66bd89"
+    pdk: "sky130A"
+    checked: "source_tap_distance"
+  }
+}
+reports {
+  name: "gates_mirrored_unrecorded_gf180mcuD"
+  report {
+    cell: "gates_5ea6a86536fa"
+    pdk: "gf180mcuD"
+    errors {
+      hazard: "source_tap_distance"
+      reason: "the fingers of MA, MB stand in no transistor row that the cell records, so their rows can\'t be drawn again"
+    }
+  }
+}
+reports {
+  name: "gates_mirrored_unrecorded_sky130A"
+  report {
+    cell: "gates_6ddcca66bd89"
+    pdk: "sky130A"
+    errors {
+      hazard: "source_tap_distance"
+      reason: "the fingers of MA, MB stand in no transistor row that the cell records, so their rows can\'t be drawn again"
+    }
+  }
+}
+reports {
+  name: "grown_gf180mcuD"
+  report {
+    cell: "headed_35ebb7109442"
+    pdk: "gf180mcuD"
+    errors {
+      hazard: "source_tap_distance"
+      reason: "the row of MH at (-0.58, -1)-(0.58, 0) um, drawn again as the rows draw it, isn\'t the cell\'s: its diff isn\'t the cell\'s"
+    }
+  }
+}
+reports {
+  name: "grown_sky130A"
+  report {
+    cell: "headed_f384979c5aa8"
+    pdk: "sky130A"
+    errors {
+      hazard: "source_tap_distance"
+      reason: "the row of MH at (-0.34, -1)-(0.34, 0) um, drawn again as the rows draw it, isn\'t the cell\'s: its diff isn\'t the cell\'s"
+    }
+  }
+}
+reports {
+  name: "headed_gf180mcuD"
+  report {
+    cell: "headed_35ebb7109442"
+    pdk: "gf180mcuD"
+    checked: "source_tap_distance"
+  }
+}
+reports {
+  name: "headed_sky130A"
+  report {
+    cell: "headed_f384979c5aa8"
+    pdk: "sky130A"
+    checked: "source_tap_distance"
+  }
+}
+reports {
+  name: "headed_20_gf180mcuD"
+  report {
+    cell: "headed_35ebb7109442"
+    pdk: "gf180mcuD"
+    findings {
+      hazard: "source_tap_distance"
+      item: "MH"
+      x_um: -0.36
+      y_um: -0.5
+      value: 1.16
+      limit: 1.14
+      ratio: 1.0175438596491229
+      unit: "um"
+      source: "GF180MCU design manual, 14.3.4 item 3"
+      guideline: true
+      context: "its source on s, off its body\'s vss, stands 1.16 um from its nearest tap, at its row\'s top, where a tap row that the rows stack beside its row would stand 1.14 um from it; 14.3.4 item 3 asks for the least distance to its taps where a source can\'t be butted"
+    }
+    checked: "source_tap_distance"
+  }
+}
+reports {
+  name: "headed_20_sky130A"
+  report {
+    cell: "headed_f384979c5aa8"
+    pdk: "sky130A"
+    findings {
+      hazard: "source_tap_distance"
+      item: "MH"
+      x_um: -0.208
+      y_um: -0.5
+      value: 1.03
+      limit: 1.01
+      ratio: 1.0198019801980198
+      unit: "um"
+      source: "GF180MCU design manual, 14.3.4 item 3"
+      guideline: true
+      context: "its source on s, off its body\'s vss, stands 1.03 um from its nearest tap, at its row\'s top, where a tap row that the rows stack beside its row would stand 1.01 um from it; 14.3.4 item 3 asks for the least distance to its taps where a source can\'t be butted"
+    }
+    checked: "source_tap_distance"
+  }
+}
+reports {
+  name: "headed_poly_gf180mcuD"
+  report {
+    cell: "headed_365a872c2894"
+    pdk: "gf180mcuD"
+    checked: "source_tap_distance"
+  }
+}
+reports {
+  name: "headed_poly_sky130A"
+  report {
+    cell: "headed_38f0250a04bd"
+    pdk: "sky130A"
+    checked: "source_tap_distance"
+  }
+}
+reports {
+  name: "headed_poly_5_gf180mcuD"
+  report {
+    cell: "headed_365a872c2894"
+    pdk: "gf180mcuD"
+    findings {
+      hazard: "source_tap_distance"
+      item: "MH"
+      x_um: -0.36
+      y_um: -1.0
+      value: 1.135
+      limit: 1.13
+      ratio: 1.0044247787610618
+      unit: "um"
+      source: "GF180MCU design manual, 14.3.4 item 3"
+      guideline: true
+      context: "its source on s, off its body\'s vss, stands 1.135 um from its nearest tap, at its row\'s top, where a tap row that the rows stack beside its row would stand 1.13 um from it; 14.3.4 item 3 asks for the least distance to its taps where a source can\'t be butted"
+    }
+    checked: "source_tap_distance"
+  }
+}
+reports {
+  name: "headed_poly_5_sky130A"
+  report {
+    cell: "headed_38f0250a04bd"
+    pdk: "sky130A"
+    findings {
+      hazard: "source_tap_distance"
+      item: "MH"
+      x_um: -0.208
+      y_um: -1.0
+      value: 1.015
+      limit: 1.01
+      ratio: 1.004950495049505
+      unit: "um"
+      source: "GF180MCU design manual, 14.3.4 item 3"
+      guideline: true
+      context: "its source on s, off its body\'s vss, stands 1.015 um from its nearest tap, at its row\'s top, where a tap row that the rows stack beside its row would stand 1.01 um from it; 14.3.4 item 3 asks for the least distance to its taps where a source can\'t be butted"
+    }
+    checked: "source_tap_distance"
+  }
+}
+reports {
+  name: "headed_reach_gf180mcuD"
+  report {
+    cell: "headed_35ebb7109442"
+    pdk: "gf180mcuD"
+    findings {
+      hazard: "source_tap_distance"
+      item: "MH"
+      x_um: -0.36
+      y_um: -0.5
+      value: 1.16
+      limit: 1.14
+      ratio: 1.0175438596491229
+      unit: "um"
+      source: "GF180MCU design manual, 14.3.4 item 3"
+      guideline: true
+      context: "its source on s, off its body\'s vss, stands 1.16 um from its nearest tap, at its row\'s top, where a tap row that the rows stack beside its row would stand 1.14 um from it; 14.3.4 item 3 asks for the least distance to its taps where a source can\'t be butted"
+    }
+    checked: "source_tap_distance"
+  }
+}
+reports {
+  name: "headed_reach_sky130A"
+  report {
+    cell: "headed_f384979c5aa8"
+    pdk: "sky130A"
+    findings {
+      hazard: "source_tap_distance"
+      item: "MH"
+      x_um: -0.208
+      y_um: -0.5
+      value: 1.03
+      limit: 1.01
+      ratio: 1.0198019801980198
+      unit: "um"
+      source: "GF180MCU design manual, 14.3.4 item 3"
+      guideline: true
+      context: "its source on s, off its body\'s vss, stands 1.03 um from its nearest tap, at its row\'s top, where a tap row that the rows stack beside its row would stand 1.01 um from it; 14.3.4 item 3 asks for the least distance to its taps where a source can\'t be butted"
+    }
+    checked: "source_tap_distance"
+  }
+}
+reports {
+  name: "headed_rows4_gf180mcuD"
+  report {
+    cell: "headed_35ebb7109442"
+    pdk: "gf180mcuD"
+    checked: "source_tap_distance"
+  }
+}
+reports {
+  name: "headed_rows4_sky130A"
+  report {
+    cell: "headed_f384979c5aa8"
+    pdk: "sky130A"
+    checked: "source_tap_distance"
+  }
+}
+reports {
+  name: "headed_rows4_20_gf180mcuD"
+  report {
+    cell: "headed_35ebb7109442"
+    pdk: "gf180mcuD"
+    findings {
+      hazard: "source_tap_distance"
+      item: "MH"
+      x_um: -0.36
+      y_um: -0.5
+      value: 1.085
+      limit: 1.065
+      ratio: 1.0187793427230047
+      unit: "um"
+      source: "GF180MCU design manual, 14.3.4 item 3"
+      guideline: true
+      context: "its source on s, off its body\'s vss, stands 1.085 um from its nearest tap, at its row\'s top, where a tap row that the rows stack beside its row would stand 1.065 um from it; 14.3.4 item 3 asks for the least distance to its taps where a source can\'t be butted"
+    }
+    checked: "source_tap_distance"
+  }
+}
+reports {
+  name: "headed_rows4_20_sky130A"
+  report {
+    cell: "headed_f384979c5aa8"
+    pdk: "sky130A"
+    findings {
+      hazard: "source_tap_distance"
+      item: "MH"
+      x_um: -0.208
+      y_um: -0.5
+      value: 1.0
+      limit: 0.98
+      ratio: 1.0204081632653061
+      unit: "um"
+      source: "GF180MCU design manual, 14.3.4 item 3"
+      guideline: true
+      context: "its source on s, off its body\'s vss, stands 1 um from its nearest tap, at its row\'s top, where a tap row that the rows stack beside its row would stand 0.98 um from it; 14.3.4 item 3 asks for the least distance to its taps where a source can\'t be butted"
+    }
+    checked: "source_tap_distance"
+  }
+}
+reports {
+  name: "headed_wide_gf180mcuD"
+  report {
+    cell: "headed_365a872c2894"
+    pdk: "gf180mcuD"
+    checked: "source_tap_distance"
+  }
+}
+reports {
+  name: "headed_wide_sky130A"
+  report {
+    cell: "headed_38f0250a04bd"
+    pdk: "sky130A"
+    checked: "source_tap_distance"
+  }
+}
+reports {
+  name: "lost180_gf180mcuD"
+  report {
+    cell: "source_taps_apart_6610ab8f4e7e"
+    pdk: "gf180mcuD"
+    findings {
+      hazard: "source_tap_distance"
+      item: "MN"
+      x_um: -0.76
+      y_um: 5.25
+      value: 3.0
+      limit: 0.39
+      ratio: 7.6923076923076925
+      unit: "um"
+      source: "GF180MCU design manual, 14.3.4 item 3"
+      guideline: true
+      context: "its source on s, off its body\'s vss, stands 3 um from its nearest tap, at its row\'s bottom, where a tap row that the rows stack beside its row would stand 0.39 um from it; 14.3.4 item 3 asks for the least distance to its taps where a source can\'t be butted"
+    }
+    checked: "source_tap_distance"
+  }
+}
+reports {
+  name: "lost180_sky130A"
+  report {
+    cell: "source_taps_apart_caf6b3a39f97"
+    pdk: "sky130A"
+    findings {
+      hazard: "source_tap_distance"
+      item: "MN"
+      x_um: -0.423
+      y_um: 4.94
+      value: 3.0
+      limit: 0.27
+      ratio: 11.11111111111111
+      unit: "um"
+      source: "GF180MCU design manual, 14.3.4 item 3"
+      guideline: true
+      context: "its source on s, off its body\'s vss, stands 3 um from its nearest tap, at its row\'s bottom, where a tap row that the rows stack beside its row would stand 0.27 um from it; 14.3.4 item 3 asks for the least distance to its taps where a source can\'t be butted"
+    }
+    checked: "source_tap_distance"
+  }
+}
+reports {
+  name: "lostmirror_gf180mcuD"
+  report {
+    cell: "source_taps_apart_6610ab8f4e7e"
+    pdk: "gf180mcuD"
+    findings {
+      hazard: "source_tap_distance"
+      item: "MN"
+      x_um: -0.76
+      y_um: 5.25
+      value: 3.0
+      limit: 0.39
+      ratio: 7.6923076923076925
+      unit: "um"
+      source: "GF180MCU design manual, 14.3.4 item 3"
+      guideline: true
+      context: "its source on s, off its body\'s vss, stands 3 um from its nearest tap, at its row\'s bottom, where a tap row that the rows stack beside its row would stand 0.39 um from it; 14.3.4 item 3 asks for the least distance to its taps where a source can\'t be butted"
+    }
+    checked: "source_tap_distance"
+  }
+}
+reports {
+  name: "lostmirror_sky130A"
+  report {
+    cell: "source_taps_apart_caf6b3a39f97"
+    pdk: "sky130A"
+    findings {
+      hazard: "source_tap_distance"
+      item: "MN"
+      x_um: -0.423
+      y_um: 4.94
+      value: 3.0
+      limit: 0.27
+      ratio: 11.11111111111111
+      unit: "um"
+      source: "GF180MCU design manual, 14.3.4 item 3"
+      guideline: true
+      context: "its source on s, off its body\'s vss, stands 3 um from its nearest tap, at its row\'s bottom, where a tap row that the rows stack beside its row would stand 0.27 um from it; 14.3.4 item 3 asks for the least distance to its taps where a source can\'t be butted"
+    }
+    checked: "source_tap_distance"
+  }
+}
+reports {
+  name: "mixed_gf180mcuD"
+  report {
+    cell: "mixed_widths_d10ee30b8206"
+    pdk: "gf180mcuD"
+    checked: "source_tap_distance"
+  }
+}
+reports {
+  name: "mixed_sky130A"
+  report {
+    cell: "mixed_widths_03253ffa2af4"
+    pdk: "sky130A"
+    checked: "source_tap_distance"
+  }
+}
+reports {
+  name: "own_alone_gf180mcuD"
+  report {
+    cell: "source_taps_apart_6610ab8f4e7e"
+    pdk: "gf180mcuD"
+    checked: "source_tap_distance"
+  }
+}
+reports {
+  name: "own_alone_sky130A"
+  report {
+    cell: "source_taps_apart_caf6b3a39f97"
+    pdk: "sky130A"
+    checked: "source_tap_distance"
+  }
+}
+reports {
+  name: "own_left_gf180mcuD"
+  report {
+    cell: "source_taps_check_f2df0f45a83b"
+    pdk: "gf180mcuD"
+    checked: "source_tap_distance"
+  }
+}
+reports {
+  name: "own_left_sky130A"
+  report {
+    cell: "source_taps_check_ec2e1318d8a7"
+    pdk: "sky130A"
+    checked: "source_tap_distance"
+  }
+}
+reports {
+  name: "own_right_gf180mcuD"
+  report {
+    cell: "source_taps_check_f2df0f45a83b"
+    pdk: "gf180mcuD"
+    checked: "source_tap_distance"
+  }
+}
+reports {
+  name: "own_right_sky130A"
+  report {
+    cell: "source_taps_check_ec2e1318d8a7"
+    pdk: "sky130A"
+    checked: "source_tap_distance"
+  }
+}
+reports {
+  name: "placed_gf180mcuD"
+  report {
+    cell: "placing_False_73997276b799"
+    pdk: "gf180mcuD"
+    checked: "source_tap_distance"
+  }
+}
+reports {
+  name: "placed_sky130A"
+  report {
+    cell: "placing_False_5e68be5a7a0a"
+    pdk: "sky130A"
+    checked: "source_tap_distance"
+  }
+}
+reports {
+  name: "placed_20_gf180mcuD"
+  report {
+    cell: "placing_False_73997276b799"
+    pdk: "gf180mcuD"
+    findings {
+      hazard: "source_tap_distance"
+      item: "MH"
+      x_um: -0.36
+      y_um: 4.09
+      value: 1.16
+      limit: 1.14
+      ratio: 1.0175438596491229
+      unit: "um"
+      source: "GF180MCU design manual, 14.3.4 item 3"
+      guideline: true
+      context: "its source on sh, off its body\'s vss, stands 1.16 um from its nearest tap, at its row\'s top, where a tap row that the rows stack beside its row would stand 1.14 um from it; 14.3.4 item 3 asks for the least distance to its taps where a source can\'t be butted"
+    }
+    checked: "source_tap_distance"
+  }
+}
+reports {
+  name: "placed_20_sky130A"
+  report {
+    cell: "placing_False_5e68be5a7a0a"
+    pdk: "sky130A"
+    findings {
+      hazard: "source_tap_distance"
+      item: "MH"
+      x_um: -0.208
+      y_um: 3.875
+      value: 1.03
+      limit: 1.01
+      ratio: 1.0198019801980198
+      unit: "um"
+      source: "GF180MCU design manual, 14.3.4 item 3"
+      guideline: true
+      context: "its source on sh, off its body\'s vss, stands 1.03 um from its nearest tap, at its row\'s top, where a tap row that the rows stack beside its row would stand 1.01 um from it; 14.3.4 item 3 asks for the least distance to its taps where a source can\'t be butted"
+    }
+    checked: "source_tap_distance"
+  }
+}
+reports {
+  name: "placed_butted_gf180mcuD"
+  report {
+    cell: "placing_True_b548db88ef46"
+    pdk: "gf180mcuD"
+    checked: "source_tap_distance"
+  }
+}
+reports {
+  name: "placed_butted_sky130A"
+  report {
+    cell: "placing_True_9ac82dcec4b2"
+    pdk: "sky130A"
+    checked: "source_tap_distance"
+  }
+}
+reports {
+  name: "placed_butted_20_gf180mcuD"
+  report {
+    cell: "placing_True_b548db88ef46"
+    pdk: "gf180mcuD"
+    findings {
+      hazard: "source_tap_distance"
+      item: "MH"
+      x_um: -0.36
+      y_um: 4.09
+      value: 1.67
+      limit: 1.65
+      ratio: 1.0121212121212122
+      unit: "um"
+      source: "GF180MCU design manual, 14.3.4 item 3"
+      guideline: true
+      context: "its source on sh, off its body\'s vss, stands 1.67 um from its nearest tap, at its row\'s top, where a tap row that the rows stack beside its row would stand 1.65 um from it; 14.3.4 item 3 asks for the least distance to its taps where a source can\'t be butted"
+    }
+    checked: "source_tap_distance"
+  }
+}
+reports {
+  name: "placed_butted_20_sky130A"
+  report {
+    cell: "placing_True_9ac82dcec4b2"
+    pdk: "sky130A"
+    findings {
+      hazard: "source_tap_distance"
+      item: "MH"
+      x_um: -0.208
+      y_um: 3.875
+      value: 1.98
+      limit: 1.96
+      ratio: 1.010204081632653
+      unit: "um"
+      source: "GF180MCU design manual, 14.3.4 item 3"
+      guideline: true
+      context: "its source on sh, off its body\'s vss, stands 1.98 um from its nearest tap, at its row\'s top, where a tap row that the rows stack beside its row would stand 1.96 um from it; 14.3.4 item 3 asks for the least distance to its taps where a source can\'t be butted"
+    }
+    checked: "source_tap_distance"
+  }
+}
+reports {
+  name: "rail_taller_gf180mcuD"
+  report {
+    cell: "headed_35ebb7109442"
+    pdk: "gf180mcuD"
+    errors {
+      hazard: "source_tap_distance"
+      reason: "the tap row at (-0.58, 1.16)-(0.58, 1.52) um, drawn again as the rows draw it, isn\'t the cell\'s: its m1 at (-0.58, 0.15)-(0.58, 2.53) um isn\'t all drawn"
+    }
+  }
+}
+reports {
+  name: "rail_taller_sky130A"
+  report {
+    cell: "headed_f384979c5aa8"
+    pdk: "sky130A"
+    errors {
+      hazard: "source_tap_distance"
+      reason: "the tap row at (-0.34, 1.03)-(0.34, 1.2) um, drawn again as the rows draw it, isn\'t the cell\'s: its m1 at (-0.34, -0.045)-(0.34, 2.275) um isn\'t all drawn"
+    }
+  }
+}
+reports {
+  name: "ringed_gf180mcuD"
+  report {
+    cell: "ringed_3bc2bec3f0de"
+    pdk: "gf180mcuD"
+    findings {
+      hazard: "source_tap_distance"
+      item: "MN"
+      x_um: -0.36
+      y_um: 3.81
+      value: 0.46
+      limit: 0.39
+      ratio: 1.1794871794871795
+      unit: "um"
+      source: "GF180MCU design manual, 14.3.4 item 3"
+      guideline: true
+      context: "its source on s, off its body\'s vss, stands 0.46 um from its nearest tap, at its row\'s left, where a tap row that the rows stack beside its row would stand 0.39 um from it; 14.3.4 item 3 asks for the least distance to its taps where a source can\'t be butted"
+    }
+    findings {
+      hazard: "source_tap_distance"
+      item: "MP"
+      x_um: -0.36
+      y_um: 11.03
+      value: 0.46
+      limit: 0.39
+      ratio: 1.1794871794871795
+      unit: "um"
+      source: "GF180MCU design manual, 14.3.4 item 3"
+      guideline: true
+      context: "its source on t, off its body\'s vdd, stands 0.46 um from its nearest tap, at its row\'s left, where a tap row that the rows stack beside its row would stand 0.39 um from it; 14.3.4 item 3 asks for the least distance to its taps where a source can\'t be butted"
+    }
+    checked: "source_tap_distance"
+  }
+}
+reports {
+  name: "ringed_sky130A"
+  report {
+    cell: "ringed_f227b6b0bb08"
+    pdk: "sky130A"
+    checked: "source_tap_distance"
+  }
+}
+reports {
+  name: "scoped_diff_gf180mcuD"
+  report {
+    cell: "source_taps_check_f2df0f45a83b"
+    pdk: "gf180mcuD"
+    checked: "source_tap_distance"
+  }
+}
+reports {
+  name: "scoped_diff_sky130A"
+  report {
+    cell: "source_taps_check_ec2e1318d8a7"
+    pdk: "sky130A"
+    checked: "source_tap_distance"
+  }
+}
+reports {
+  name: "single_alone_gf180mcuD"
+  report {
+    cell: "single_headed_35ebb7109442"
+    pdk: "gf180mcuD"
+    checked: "source_tap_distance"
+  }
+}
+reports {
+  name: "single_alone_sky130A"
+  report {
+    cell: "single_headed_f384979c5aa8"
+    pdk: "sky130A"
+    checked: "source_tap_distance"
+  }
+}
+reports {
+  name: "single_beside_gf180mcuD"
+  report {
+    cell: "single_headed_35ebb7109442"
+    pdk: "gf180mcuD"
+    checked: "source_tap_distance"
+  }
+}
+reports {
+  name: "single_beside_sky130A"
+  report {
+    cell: "single_headed_f384979c5aa8"
+    pdk: "sky130A"
+    checked: "source_tap_distance"
+  }
+}
+reports {
+  name: "trimmed_head_gf180mcuD"
+  report {
+    cell: "headed_35ebb7109442"
+    pdk: "gf180mcuD"
+    errors {
+      hazard: "source_tap_distance"
+      reason: "the row of MH at (-0.58, -1)-(0.58, 0) um, drawn again as the rows draw it, isn\'t the cell\'s: its m1 at (-0.17, 0.175)-(0.17, 0.875) um isn\'t all drawn"
+    }
+  }
+}
+reports {
+  name: "trimmed_head_sky130A"
+  report {
+    cell: "headed_f384979c5aa8"
+    pdk: "sky130A"
+    errors {
+      hazard: "source_tap_distance"
+      reason: "the row of MH at (-0.34, -1)-(0.34, 0) um, drawn again as the rows draw it, isn\'t the cell\'s: its m1 at (-0.145, 0.205)-(0.145, 0.795) um isn\'t all drawn"
+    }
+  }
+}
+reports {
+  name: "trimmed_strap_gf180mcuD"
+  report {
+    cell: "headed_35ebb7109442"
+    pdk: "gf180mcuD"
+    errors {
+      hazard: "source_tap_distance"
+      reason: "the row of MH at (-0.58, -1)-(0.58, 0) um, drawn again as the rows draw it, isn\'t the cell\'s: its m1 at (-0.53, -0.905)-(-0.27, -0.095) um isn\'t all drawn; its m1 at (0.27, -0.905)-(0.53, -0.095) um isn\'t all drawn"
+    }
+  }
+}
+reports {
+  name: "trimmed_strap_sky130A"
+  report {
+    cell: "headed_f384979c5aa8"
+    pdk: "sky130A"
+    errors {
+      hazard: "source_tap_distance"
+      reason: "the row of MH at (-0.34, -1)-(0.34, 0) um, drawn again as the rows draw it, isn\'t the cell\'s: its m1 at (-0.345, -1.005)-(-0.085, 0.005) um isn\'t all drawn; its m1 at (0.085, -1.005)-(0.345, 0.005) um isn\'t all drawn"
+    }
+  }
+}
+reports {
+  name: "twice_shared_gf180mcuD"
+  report {
+    cell: "source_taps_whole_fbf52d1973e3"
+    pdk: "gf180mcuD"
+    findings {
+      hazard: "source_tap_distance"
+      item: "MN"
+      x_um: -1.76
+      y_um: 9.25
+      value: 7.022364274231293
+      limit: 0.39
+      ratio: 18.0060622416187
+      unit: "um"
+      source: "GF180MCU design manual, 14.3.4 item 3"
+      guideline: true
+      context: "its source on s, off its body\'s vss, stands 7.02236 um from its nearest tap, at its row\'s bottom, where a tap row that the rows stack beside its row would stand 0.39 um from it; 14.3.4 item 3 asks for the least distance to its taps where a source can\'t be butted"
+    }
+    checked: "source_tap_distance"
+  }
+}
+reports {
+  name: "twice_shared_sky130A"
+  report {
+    cell: "source_taps_whole_290a38d7c509"
+    pdk: "sky130A"
+    findings {
+      hazard: "source_tap_distance"
+      item: "MN"
+      x_um: -1.423
+      y_um: 8.94
+      value: 7.038481725485973
+      limit: 0.27
+      ratio: 26.06845083513323
+      unit: "um"
+      source: "GF180MCU design manual, 14.3.4 item 3"
+      guideline: true
+      context: "its source on s, off its body\'s vss, stands 7.03848 um from its nearest tap, at its row\'s bottom, where a tap row that the rows stack beside its row would stand 0.27 um from it; 14.3.4 item 3 asks for the least distance to its taps where a source can\'t be butted"
+    }
+    checked: "source_tap_distance"
+  }
+}
+reports {
+  name: "wired_gf180mcuD"
+  report {
+    cell: "wired_gate_16138dae1a80"
+    pdk: "gf180mcuD"
+    findings {
+      hazard: "source_tap_distance"
+      item: "MG"
+      x_um: -0.36
+      y_um: 3.81
+      value: 2.95
+      limit: 1.14
+      ratio: 2.587719298245614
+      unit: "um"
+      source: "GF180MCU design manual, 14.3.4 item 3"
+      guideline: true
+      context: "its source on s, off its body\'s vss, stands 2.95 um from its nearest tap, at its row\'s bottom, where a tap row that the rows stack beside its row would stand 1.14 um from it; 14.3.4 item 3 asks for the least distance to its taps where a source can\'t be butted"
+    }
+    checked: "source_tap_distance"
+  }
+}
+reports {
+  name: "wired_sky130A"
+  report {
+    cell: "wired_gate_ad2339a5c300"
+    pdk: "sky130A"
+    findings {
+      hazard: "source_tap_distance"
+      item: "MG"
+      x_um: -0.208
+      y_um: 3.54
+      value: 2.87
+      limit: 1.01
+      ratio: 2.8415841584158414
+      unit: "um"
+      source: "GF180MCU design manual, 14.3.4 item 3"
+      guideline: true
+      context: "its source on s, off its body\'s vss, stands 2.87 um from its nearest tap, at its row\'s bottom, where a tap row that the rows stack beside its row would stand 1.01 um from it; 14.3.4 item 3 asks for the least distance to its taps where a source can\'t be butted"
+    }
+    checked: "source_tap_distance"
+  }
+}
+reports {
+  name: "wired_wide_gf180mcuD"
+  report {
+    cell: "wired_gate_16138dae1a80"
+    pdk: "gf180mcuD"
+    findings {
+      hazard: "source_tap_distance"
+      item: "MG"
+      x_um: -0.36
+      y_um: 3.81
+      value: 2.95
+      limit: 1.14
+      ratio: 2.587719298245614
+      unit: "um"
+      source: "GF180MCU design manual, 14.3.4 item 3"
+      guideline: true
+      context: "its source on s, off its body\'s vss, stands 2.95 um from its nearest tap, at its row\'s bottom, where a tap row that the rows stack beside its row would stand 1.14 um from it; 14.3.4 item 3 asks for the least distance to its taps where a source can\'t be butted"
+    }
+    checked: "source_tap_distance"
+  }
+}
+reports {
+  name: "wired_wide_sky130A"
+  report {
+    cell: "wired_gate_ad2339a5c300"
+    pdk: "sky130A"
+    findings {
+      hazard: "source_tap_distance"
+      item: "MG"
+      x_um: -0.208
+      y_um: 3.54
+      value: 2.87
+      limit: 1.01
+      ratio: 2.8415841584158414
+      unit: "um"
+      source: "GF180MCU design manual, 14.3.4 item 3"
+      guideline: true
+      context: "its source on s, off its body\'s vss, stands 2.87 um from its nearest tap, at its row\'s bottom, where a tap row that the rows stack beside its row would stand 1.01 um from it; 14.3.4 item 3 asks for the least distance to its taps where a source can\'t be butted"
+    }
+    checked: "source_tap_distance"
+  }
+}

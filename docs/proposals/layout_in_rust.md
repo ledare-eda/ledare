@@ -1065,7 +1065,10 @@ Each MR's hand-in bar, for its review's findings:
       `geometry` and `named`); the tests of turned and flattened children read
       the guard rings from the program's report. The fifth, the matched cuts',
       reads their fixtures on each PDK's own descriptor though drawn at
-      `fixture_pdk`'s tap distance.
+      `fixture_pdk`'s tap distance. The sixth, the source taps', reads each
+      source that the program measures (`Cells::sources`, made public for it);
+      the tests of turned and flattened children's sources are Rust's, on their
+      packages' build outputs.
 
 16. **The checks that read simulations.** The pool's planning, its benches and
     the reading of its results stay ledare/spec's and ledare/sim's Python
@@ -1293,11 +1296,13 @@ is an MR of its own, at the point that it names.
   `tap_limit` and `tap_describe_space`, removes them with their bindings, the
   tests of `limit` moving to the crate `taps`.
 - **The comments that name the sign-off checks' deleted Python** (15j's second
-  to fifth MRs): ledare/layout/cell.proto's `GuardRing` names
-  signoff/well_bias/well_bias.py and signoff/guard_rings/guard_rings.py;
-  ledare/pdk/pdk.proto's `MatchedCuts` signoff/matched_cuts/matched_cuts.py;
-  ledare/schematic/intents.py's `SpeedCritical`
-  signoff/speed_critical_fanout/speed_critical_fanout.py; and
+  to sixth MRs): ledare/layout/cell.proto's `GuardRing` names
+  signoff/well_bias/well_bias.py and signoff/guard_rings/guard_rings.py, and its
+  `tap_rows` signoff/source_taps/source_taps.py; ledare/pdk/pdk.proto's
+  `MatchedCuts` signoff/matched_cuts/matched_cuts.py;
+  ledare/layout/rows/rings.rs's `recorded` and building.rs's `redrawn`
+  signoff/source_taps/source_taps.py; ledare/schematic/intents.py's
+  `SpeedCritical` signoff/speed_critical_fanout/speed_critical_fanout.py; and
   ledare/layout/cut_connections.py, cut_connections.rs, its tests and
   ledare/layout/BUILD.bazel's comment on them
   signoff/redundant_cuts/redundant_cuts.py and its test. An edit of any reruns
@@ -1309,6 +1314,13 @@ is an MR of its own, at the point that it names.
   peaks at 645 MiB, against base's 988 MiB (!1304's review). The one-dimensional
   case in one pass, its rows read as values, which changes no result; with 16f's
   next MR or alone.
+- **The rows' redrawing after the source taps' Python** (15j's sixth MR):
+  ledare/layout/rows/redrawing.py, and the placement extension's functions that
+  it alone calls (`shifted` among them), have no caller but mos_test.py since
+  the sign-off program's cells draw the rows again in Rust. An edit of the
+  placement extension reruns every block's layout, so the next MR that edits it
+  removes them, mos_test's drawing again of a planned row moving to the rows'
+  crate's tests.
 - **The rows' result message serialized at each placing again**
   (`Layout._place_again`, about 2.8 ms a draw on buck_stage, !1266): gone with
   step 8, as the program makes the message itself.
