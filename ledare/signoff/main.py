@@ -49,11 +49,9 @@ from pathlib import Path
 
 from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2
-from ledare.layout import fingers as fingers_lib
 from ledare.layout.cell import Cell, from_library
 from ledare.layout.fingers import Finger, FingerError
-from ledare.layout.taps import taps
-from ledare.layout.tech import Tech
+from ledare.layout.tech import Tech, TechError
 from ledare.pdk import (
     check_estimates,
     estimates_pb2,
@@ -66,7 +64,7 @@ from ledare.pdk import (
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
 from ledare.pdk.signoff_estimates_listing import ESTIMATES
-from ledare.signoff import passive_units, report, report_pb2
+from ledare.signoff import _report, passive_units, report, report_pb2
 from ledare.signoff.butted_taps import butted_taps
 from ledare.signoff.contact_coverage import contact_coverage
 from ledare.signoff.device_sizes import device_sizes
@@ -128,24 +126,28 @@ def measure(
     # The cells' statements, G13 findings, least-width lines and end pads,
     # read of the cells' message in Rust.
     records.record(found, tech, library)
-    # The transistors' fingers and the taps, which the tap distance and the
-    # tap contacts both read, found once; fingers that can't be recognised
-    # are the error of each check that runs and reads them.
-    distances = taps.Distances(taps.Drawing.of(s for _, s in cell.flat()))
+    # The cells read of their message in Rust, with the taps' drawing, which
+    # the tap distance, the tap contacts and the butted taps read, and their
+    # fingers, found once there when first asked (signoff/cells/cells.rs).
+    cells = _report.Cells(
+        library.SerializeToString(),
+        package.SerializeToString(),
+        pdk.descriptor.SerializeToString(),
+        TechError,
+    )
+    # The transistors' fingers, which the other checks read too, found once,
+    # there; fingers that can't be recognised are the error of each check
+    # that runs and reads them.
     fingers: list[Finger] = []
     finger_error: FingerError | None = None
     try:
-        fingers = fingers_lib.fingers(cell, package)
+        fingers = cells.fingers()
     except FingerError as error:
         finger_error = error
     if finger_error is not None and _runs(pdk.descriptor.signoff.tap_distance):
         found.errors.add(hazard=tap_distance.HAZARD, reason=str(finger_error))
     else:
-        found.findings.extend(
-            tap_distance.findings(
-                cell, package, Tech(pdk), fingers=fingers, distances=distances
-            )
-        )
+        found.findings.extend(_findings(cells.tap_distance()))
         _checked(found, tap_distance.HAZARD, signoff.tap_distance)
     held: dict[str, int] = {}
     check_well_bias(found, package, pdk, signoff.well_bias, held, cell)
@@ -153,13 +155,11 @@ def measure(
         found.errors.add(hazard=tap_contacts.HAZARD, reason=str(finger_error))
     else:
         found.findings.extend(
-            tap_contacts.findings(
-                cell,
-                package,
-                signoff.tap_contacts,
-                fingers=fingers,
-                distances=distances,
-                every=bool(filled.of(tap_contacts.HAZARD)),
+            _findings(
+                cells.tap_contacts(
+                    signoff.tap_contacts.SerializeToString(),
+                    bool(filled.of(tap_contacts.HAZARD)),
+                )
             )
         )
         _checked(found, tap_contacts.HAZARD, signoff.tap_contacts)
@@ -167,10 +167,12 @@ def measure(
         found.errors.add(hazard=butted_taps.HAZARD, reason=str(finger_error))
     elif finger_error is None:
         found.findings.extend(
-            butted_taps.findings(cell, package, signoff.butted_taps, fingers=fingers)
+            _findings(cells.butted_taps(signoff.butted_taps.SerializeToString()))
         )
-        held[butted_taps.HAZARD] = butted_taps.held(cell, package, fingers)
+        held[butted_taps.HAZARD] = cells.butted_held()
         _checked(found, butted_taps.HAZARD, signoff.butted_taps)
+    # No later check reads the cells in Rust: their tree is released.
+    del cells
     if finger_error is not None and _runs(signoff.source_tap_distance):
         found.errors.add(hazard=source_taps.HAZARD, reason=str(finger_error))
     elif finger_error is None:
@@ -497,6 +499,11 @@ _Answer = (
     | signoff_pb2.UShapedDiffusion
     | signoff_pb2.RoutingOverResistors
 )
+
+
+def _findings(found: Sequence[bytes]) -> list[report_pb2.SignoffFinding]:
+    """The findings of a check of the cells in Rust, from their bytes."""
+    return [report_pb2.SignoffFinding.FromString(f) for f in found]
 
 
 def _runs(answer: _Answer) -> bool:

@@ -92,9 +92,10 @@ rust_library(
         "cell_tree_tests.rs",
     ],
     crate_name = "cell_tree",
-    # Sign-off's records read the cells' message as a tree (15g1).
+    # Sign-off's records and checks read the cells' message as a tree (15g).
     visibility = [
         ":users",
+        "//ledare/signoff/cells:__pkg__",
         "//ledare/signoff/records:__pkg__",
     ],
     deps = [

@@ -1,0 +1,46 @@
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+
+package(default_visibility = ["//ledare:users"])
+
+# The sign-off checks read of the cells' message as a tree (cells.rs): the
+# taps' checks on their crates, which main.py calls through the sign-off
+# report's extension (proposals/layout_in_rust.md, step 15g2).
+rust_library(
+    name = "cells_rust",
+    srcs = [
+        "cells.rs",
+        "cells_tests.rs",
+    ],
+    crate_name = "signoff_cells",
+    crate_root = "cells.rs",
+    rustc_flags = ["-Coverflow-checks=on"],
+    deps = [
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout:fingers_rust",
+        "//ledare/layout:geometry_rust",
+        "//ledare/layout:tech_rust",
+        "//ledare/layout/model:cell_tree_rust",
+        "//ledare/layout/taps:taps_rust",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/pdk:signoff_rust_proto",
+        "//ledare/signoff:items_rust",
+        "//ledare/signoff:report_rust_proto",
+        "//ledare/signoff/butted_taps:butted_taps_rust",
+        "//ledare/signoff/tap_contacts:tap_contacts_rust",
+        "//ledare/signoff/tap_distance:tap_distance_rust",
+        "@crates//:buffa",
+    ],
+)
+
+rust_test(
+    name = "cells_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":cells_rust",
+    data = ["//ledare/pdk:gf180mcuD_descriptor_binpb"],
+    env = {"GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)"},
+    deps = ["@rules_rust//rust/runfiles"],
+)
