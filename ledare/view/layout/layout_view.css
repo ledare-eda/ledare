@@ -2,6 +2,21 @@
  * `ledare/view/common/chrome.css`.
  */
 
+/* The pointer's coordinates come and go as the pointer crosses the drawing.
+ * Their room is one width whatever they hold, so that the bar wraps the same
+ * with them and without and the drawing below it never moves; they stand at
+ * the room's end, beside the title, and longer ones than the room (beyond
+ * about ±10 mm) reach out of it towards the bar's start, taking no room. A
+ * view of the mask alone holds its layout's size there while idle, and keeps
+ * the shared style. */
+
+:host(:not(.mask-only)) .bar > .meta > .readout {
+  display: flex;
+  justify-content: flex-end;
+  flex: none;
+  width: 21ch;
+}
+
 :host(.mask-only) .bar > .seg.mode {
   display: none;
 }

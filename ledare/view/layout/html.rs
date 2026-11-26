@@ -219,9 +219,11 @@ pub fn fragment(json: &str, id: &str, probe_group: &str, options: &Options) -> S
                 button.mode-mask type="button" data-mode="mask" { "Mask" }
             }
             (view_common::html::zoom_controls())
+            // The pointer's coordinates before the title, so that the title
+            // stays at the bar's end as they come and go.
             div.meta {
-                span.badge.title-badge {}
                 span.readout {}
+                span.badge.title-badge {}
             }
         }
         div.body {

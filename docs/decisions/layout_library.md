@@ -2602,12 +2602,18 @@ while embeds inside an outer Shadow Root (where HTML5 sets
 script bound to the exact host (`new Function(script.textContent).call(host)`);
 its root id is `--id`'s or the file's name and a hash of its data and height;
 its script finds that root from where it stands and defines no global; and it
-sets nothing on the host's `html` or `body`. Canvas 2D drawing, zoom/pan/fit,
-coordinate readout, and mode switching run in plain script so headless PNG
-rendering (`render_png.mjs`) and hosts without Alpine (or inside an `x-ignore`
-ancestor — walking across outer Shadow Roots too — honored consistently
-regardless of Alpine load order) still work; the 4-tab sidebar, 2-column
-inspector, compact swatch tooltip, and bidirectional `ledare:select`
+sets nothing on the host's `html` or `body`. Its bar ends with the title, as the
+schematic view's does: the pointer's coordinates stand before it while the
+pointer is over the drawing, in room of one width whatever they hold (longer
+ones reach out of it, taking none), so that the bar wraps the same either way
+and the drawing never moves; the mode's name isn't repeated there, as the mode's
+buttons say it (the user, 2026-11-26). A view of the mask alone, which holds its
+layout's size there while idle, keeps its bar as it was. Canvas 2D drawing,
+zoom/pan/fit, coordinate readout, and mode switching run in plain script so
+headless PNG rendering (`render_png.mjs`) and hosts without Alpine (or inside an
+`x-ignore` ancestor — walking across outer Shadow Roots too — honored
+consistently regardless of Alpine load order) still work; the 4-tab sidebar,
+2-column inspector, compact swatch tooltip, and bidirectional `ledare:select`
 cross-probing (scoped by `data-probe-group`, which Bazel rules set to
 `<block>@<pdk>` — e.g. `//blocks/ota:ota@sky130A` — so same-named targets in
 different packages never collide, matching `schematic_view`) are an Alpine

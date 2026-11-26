@@ -576,12 +576,10 @@ export function refreshReadout(view) {
       view.readout.textContent = `${((x1 - x0) * u).toFixed(2)} × ${((y1 - y0) * u).toFixed(2)} µm`;
       return;
     }
-    view.readout.textContent =
-      view.mode === "mask"
-        ? "Mask (µm)"
-        : visT >= 0.5
-          ? "Proportional (µm)"
-          : "Logical";
+    // Nothing while the pointer is off the drawing: the mode's buttons say
+    // which mode it is, and the title stands alone at the bar's end, as the
+    // schematic view's does.
+    view.readout.textContent = "";
     return;
   }
   const box = view.canvas.getBoundingClientRect();
