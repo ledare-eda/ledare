@@ -1,51 +1,11 @@
-load("@rules_python//python:py_library.bzl", "py_library")
-load("@rules_python//python:py_test.bzl", "py_test")
+load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("//ledare/signoff:check_fixtures.bzl", "check_fixtures")
 
 package(default_visibility = ["//ledare:users"])
 
-py_library(
-    name = "redundant_cuts",
-    srcs = ["redundant_cuts.py"],
-    deps = [
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout:cells",
-        "//ledare/pdk:signoff_py_pb2",
-        "//ledare/signoff:cell_tree",
-        "//ledare/signoff:report_extension",
-        "//ledare/signoff:report_py_pb2",
-    ],
-)
-
-# The redundant cuts' check: each connection by one cut where a second
-# fits, on cells drawn with the layout's own API, and the inverter of
-# Ledare's layout tests on sky130A, whose taps the rows fill with mcons.
-py_test(
-    name = "redundant_cuts_test",
-    size = "small",
-    srcs = ["redundant_cuts_test.py"],
-    deps = [
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout",
-        "//ledare/layout:cells",
-        "//ledare/layout/routing",
-        "//ledare/layout/routing:segment_cases",
-        "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_signoff",
-        "//ledare/pdk:pdk_py_pb2",
-        "//ledare/pdk:signoff",
-        "//ledare/pdk:signoff_py_pb2",
-        "//ledare/pdk:sky130A_signoff",
-        "//ledare/signoff",
-        "//ledare/signoff:diagrams",
-        "//ledare/signoff:estimated",
-        "//ledare/signoff:measuring",
-        "//ledare/signoff:report_py_pb2",
-    ],
-)
-
-# The redundant cuts' check in Rust (redundant_cuts.rs), which
-# redundant_cuts.py calls through the sign-off report's extension.
+# The redundant cuts' check in Rust (redundant_cuts.rs), which the sign-off
+# program runs on a cell's conductors, cuts and statements (signoff/cells).
 rust_library(
     name = "redundant_cuts_rust",
     srcs = [
@@ -69,4 +29,99 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":redundant_cuts_rust",
+)
+
+# Shapes made up for the check by sky130A's via1, a lowered layout whose
+# statement names its vias, and the inverter of Ledare's layout tests, that
+# the check's tests read, and the program's reports of them
+# (redundant_cuts_fixtures.py).
+py_binary(
+    name = "redundant_cuts_fixtures",
+    testonly = True,
+    srcs = ["redundant_cuts_fixtures.py"],
+    visibility = ["//visibility:private"],
+    deps = [
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout",
+        "//ledare/layout:cells",
+        "//ledare/layout/routing:segment_cases",
+        "//ledare/pdk",
+        "//ledare/schematic",
+        "//ledare/signoff:diagrams",
+        "//ledare/signoff:fixture_files",
+    ],
+)
+
+_SKY130 = ["sky130A"]
+
+_BOTH = [
+    "gf180mcuD",
+    "sky130A",
+]
+
+check_fixtures(
+    name = "fixtures",
+    catalogues = ["sky130A"],
+    check = "redundant_cuts",
+    drawn = {
+        "flattened_0_bare": _SKY130,
+        "flattened_0_own": _SKY130,
+        "flattened_1_bare": _SKY130,
+        "flattened_1_own": _SKY130,
+        "flattened_2_bare": _SKY130,
+        "flattened_2_own": _SKY130,
+        "flattened_3_bare": _SKY130,
+        "flattened_3_own": _SKY130,
+        "inverter": _BOTH,
+        "named_via": _SKY130,
+        "other_via": _SKY130,
+        "pad_enough": _SKY130,
+        "pad_long": _SKY130,
+        "pad_short": _SKY130,
+        "pad_two": _SKY130,
+        "placed_child": _SKY130,
+        "stated": _SKY130,
+        "three_vias_both": _BOTH,
+        "three_vias_vp": _BOTH,
+        "touching": _SKY130,
+        "two_nets": _SKY130,
+        "two_pads": _SKY130,
+        "unlanded": _SKY130,
+        "vias_bare_0": _SKY130,
+        "vias_bare_1": _SKY130,
+        "vias_bare_2": _SKY130,
+        "vias_bare_3": _SKY130,
+        "vias_named_0": _SKY130,
+        "vias_named_1": _SKY130,
+        "vias_named_2": _SKY130,
+        "vias_named_3": _SKY130,
+    },
+    generator = ":redundant_cuts_fixtures",
+    # The check writes the single cuts that a cell states apart.
+    records = ["stated"],
+    # A lowered layout whose statement names both its vias, and one of
+    # them; and the inverter, by each PDK's answer.
+    reports = [
+        "three_vias_both_gf180mcuD",
+        "three_vias_both_sky130A",
+        "three_vias_vp_gf180mcuD",
+        "three_vias_vp_sky130A",
+        "inverter_gf180mcuD",
+        "inverter_sky130A",
+    ],
+)
+
+# The check on the fixtures, read as the sign-off program reads them.
+rust_test(
+    name = "redundant_cuts_fixtures_test",
+    size = "small",
+    srcs = ["redundant_cuts_fixtures_test.rs"],
+    args = ["--test-threads=1"],
+    data = [":fixtures"],
+    deps = [
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/pdk:signoff_rust_proto",
+        "//ledare/signoff:fixture_reading_rust",
+        "//ledare/signoff:report_rust_proto",
+    ],
 )

@@ -26,7 +26,10 @@ file that it writes, `$(OUTS)`, each `<stem>.<part>.binpb`:
   file gives it (`signoff.load`), a `Signoff`, unfilled;
 - `<pdk>.bins.binpb`: the bins of the PDK's models (`model_bins.load`), a
   `ModelBins`;
-- `<pdk>.pdk.binpb`: the PDK's descriptor, a `Pdk`.
+- `<pdk>.pdk.binpb`: the PDK's descriptor, a `Pdk`;
+- `<pdk>.answers.binpb`: the PDK's catalogue filled from Ledare's estimates
+  of what it leaves out, as the action's answers file holds it
+  (`measuring.checked_answers`), a `Signoff`.
 
 A fixture of a circuit alone has no cells, nor a report of them.
 
@@ -106,13 +109,15 @@ def _written(part: str, fixture: Fixture) -> bytes:
 
 
 def _pdk_written(part: str, name: str) -> bytes:
-    """The PDK `name`'s file `part`: its catalogue, its models' bins or its
-    descriptor."""
+    """The PDK `name`'s file `part`: its catalogue, its models' bins, its
+    descriptor, or its catalogue filled from Ledare's estimates."""
     pdk = pdk_lib.load(name)
     if part == "signoff":
         return signoff_lib.load(pdk).SerializeToString()
     if part == "bins":
         return model_bins.load(pdk.name).SerializeToString()
+    if part == "answers":
+        return measuring.checked_answers(pdk).answers.SerializeToString()
     return pdk.descriptor.SerializeToString()
 
 
@@ -124,7 +129,7 @@ def write(outputs: Sequence[str], cases: Mapping[str, Case]) -> None:
         stem, _, part = path.name.removesuffix(".binpb").rpartition(".")
         if not path.name.endswith(".binpb") or not stem:
             raise ValueError(f"{output} isn't <stem>.<part>.binpb")
-        if part in ("signoff", "bins", "pdk"):
+        if part in ("signoff", "bins", "pdk", "answers"):
             path.write_bytes(_pdk_written(part, stem))
             continue
         case, _, pdk = stem.rpartition("_")

@@ -1,0 +1,182 @@
+# proto-file: ledare/signoff/report_golden.proto
+# proto-message: ledare.ReportGoldens
+#
+# The part of the sign-off reports of the fixtures of
+#   //ledare/signoff/redundant_cuts:redundant_cuts_reports_golden_test
+# that its checks write, as the sign-off program wrote them. After a change
+# that is meant to change them, update this file with
+#   bazel run //ledare/signoff/redundant_cuts:redundant_cuts_reports_golden_test -- --update
+reports {
+  name: "three_vias_both_gf180mcuD"
+  report {
+    cell: "segment_bend_fc79c266e919"
+    pdk: "gf180mcuD"
+    findings {
+      hazard: "redundant_cuts"
+      item: "vss: via1"
+      x_um: 0.0
+      y_um: -1.49
+      source: "GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3)"
+      guideline: true
+      context: "3 connections by one via1, between m1 and m2"
+    }
+    findings {
+      hazard: "redundant_cuts"
+      item: "vss: via2"
+      x_um: -3.42
+      y_um: -1.49
+      source: "GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3)"
+      guideline: true
+      context: "2 connections by one via2, between m2 and m3"
+    }
+    checked: "redundant_cuts"
+    stated {
+      item: "link: via1"
+      cuts: 2
+      why: "a reason"
+      at: "vp"
+      at: "vq"
+    }
+  }
+}
+reports {
+  name: "three_vias_both_sky130A"
+  report {
+    cell: "segment_bend_954b147d49ce"
+    pdk: "sky130A"
+    findings {
+      hazard: "redundant_cuts"
+      item: "vss: via1"
+      x_um: 0.0
+      y_um: -2.645
+      source: "SkyWater\'s periphery rules, x.18"
+      guideline: true
+      context: "3 connections by one via1, between m1 and m2"
+    }
+    findings {
+      hazard: "redundant_cuts"
+      item: "vss: via2"
+      x_um: -3.28
+      y_um: -2.645
+      source: "SkyWater\'s periphery rules, x.18"
+      guideline: true
+      context: "2 connections by one via2, between m2 and m3"
+    }
+    checked: "redundant_cuts"
+    stated {
+      item: "link: via1"
+      cuts: 2
+      why: "a reason"
+      at: "vp"
+      at: "vq"
+    }
+  }
+}
+reports {
+  name: "three_vias_vp_gf180mcuD"
+  report {
+    cell: "segment_bend_fc79c266e919"
+    pdk: "gf180mcuD"
+    findings {
+      hazard: "redundant_cuts"
+      item: "link: via1"
+      x_um: -18.96
+      y_um: 17.57
+      source: "GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3)"
+      guideline: true
+      context: "a connection by one via1, between m1 and m2"
+    }
+    findings {
+      hazard: "redundant_cuts"
+      item: "vss: via1"
+      x_um: 0.0
+      y_um: -1.49
+      source: "GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3)"
+      guideline: true
+      context: "3 connections by one via1, between m1 and m2"
+    }
+    findings {
+      hazard: "redundant_cuts"
+      item: "vss: via2"
+      x_um: -3.42
+      y_um: -1.49
+      source: "GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3)"
+      guideline: true
+      context: "2 connections by one via2, between m2 and m3"
+    }
+    checked: "redundant_cuts"
+    stated {
+      item: "link: via1"
+      cuts: 1
+      why: "a reason"
+      at: "vp"
+    }
+  }
+}
+reports {
+  name: "three_vias_vp_sky130A"
+  report {
+    cell: "segment_bend_954b147d49ce"
+    pdk: "sky130A"
+    findings {
+      hazard: "redundant_cuts"
+      item: "link: via1"
+      x_um: -17.57
+      y_um: 20.655
+      source: "SkyWater\'s periphery rules, x.18"
+      guideline: true
+      context: "a connection by one via1, between m1 and m2"
+    }
+    findings {
+      hazard: "redundant_cuts"
+      item: "vss: via1"
+      x_um: 0.0
+      y_um: -2.645
+      source: "SkyWater\'s periphery rules, x.18"
+      guideline: true
+      context: "3 connections by one via1, between m1 and m2"
+    }
+    findings {
+      hazard: "redundant_cuts"
+      item: "vss: via2"
+      x_um: -3.28
+      y_um: -2.645
+      source: "SkyWater\'s periphery rules, x.18"
+      guideline: true
+      context: "2 connections by one via2, between m2 and m3"
+    }
+    checked: "redundant_cuts"
+    stated {
+      item: "link: via1"
+      cuts: 1
+      why: "a reason"
+      at: "vp"
+    }
+  }
+}
+reports {
+  name: "inverter_gf180mcuD"
+  report {
+    cell: "inverter_56c632c48946"
+    pdk: "gf180mcuD"
+    checked: "redundant_cuts"
+    stated {
+      item: "vdd: via1"
+      cuts: 1
+      why: "the block\'s stick diagram states it; the block\'s BUILD gives the reason"
+    }
+    stated {
+      item: "vdd: via2"
+      cuts: 1
+      why: "the block\'s stick diagram states it; the block\'s BUILD gives the reason"
+    }
+  }
+}
+reports {
+  name: "inverter_sky130A"
+  report {
+    cell: "inverter_291153a25072"
+    pdk: "sky130A"
+    checked: "redundant_cuts"
+  }
+}

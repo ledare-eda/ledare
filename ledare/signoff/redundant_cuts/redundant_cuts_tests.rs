@@ -1,6 +1,6 @@
 //! The redundant cuts' single cuts, their statements and their words, on
-//! layers made up for them. redundant_cuts_test holds the rest, through the
-//! binding, on cells that the layout draws.
+//! layers made up for them. redundant_cuts_fixtures_test holds the rest, on
+//! cells that the layout draws.
 
 use super::*;
 

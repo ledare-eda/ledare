@@ -1,51 +1,11 @@
-load("@rules_python//python:py_library.bzl", "py_library")
-load("@rules_python//python:py_test.bzl", "py_test")
+load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("//ledare/signoff:check_fixtures.bzl", "check_fixtures")
 
 package(default_visibility = ["//ledare:users"])
 
-py_library(
-    name = "contact_coverage",
-    srcs = ["contact_coverage.py"],
-    deps = [
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout:cells",
-        "//ledare/pdk:pdk_py_pb2",
-        "//ledare/pdk:signoff_py_pb2",
-        "//ledare/signoff:cell_tree",
-        "//ledare/signoff:report_extension",
-        "//ledare/signoff:report_py_pb2",
-    ],
-)
-
-# The contact coverage's check: each stretch of a shape that no cut reaches,
-# of sources and drains and of li, on cells drawn with the layout's own API,
-# and the inverter of Ledare's layout tests on both PDKs.
-py_test(
-    name = "contact_coverage_test",
-    size = "small",
-    srcs = ["contact_coverage_test.py"],
-    deps = [
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout",
-        "//ledare/layout:cells",
-        "//ledare/layout/devices",
-        "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_signoff",
-        "//ledare/pdk:pdk_py_pb2",
-        "//ledare/pdk:signoff",
-        "//ledare/pdk:signoff_py_pb2",
-        "//ledare/pdk:sky130A_signoff",
-        "//ledare/signoff",
-        "//ledare/signoff:diagrams",
-        "//ledare/signoff:estimated",
-        "//ledare/signoff:measuring",
-        "//ledare/signoff:report_py_pb2",
-    ],
-)
-
-# The contact coverage's check in Rust (contact_coverage.rs), which
-# contact_coverage.py calls through the sign-off report's extension.
+# The contact coverage's check in Rust (contact_coverage.rs), which the
+# sign-off program runs on a cell's conductors and cuts (signoff/cells).
 rust_library(
     name = "contact_coverage_rust",
     srcs = [
@@ -69,4 +29,77 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":contact_coverage_rust",
+)
+
+# The inverter of Ledare's layout tests on both PDKs, shapes made up for the
+# check, and DMF.4's layouts of a transistor's contacts, that the check's
+# tests read, and the program's reports of them
+# (contact_coverage_fixtures.py).
+py_binary(
+    name = "contact_coverage_fixtures",
+    testonly = True,
+    srcs = ["contact_coverage_fixtures.py"],
+    visibility = ["//visibility:private"],
+    deps = [
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout:cells",
+        "//ledare/layout/devices",
+        "//ledare/pdk",
+        "//ledare/schematic",
+        "//ledare/signoff:diagrams",
+        "//ledare/signoff:fixture_files",
+    ],
+)
+
+_GF180 = ["gf180mcuD"]
+
+_SKY130 = ["sky130A"]
+
+_BOTH = [
+    "gf180mcuD",
+    "sky130A",
+]
+
+check_fixtures(
+    name = "fixtures",
+    answers = _GF180,
+    catalogues = _BOTH,
+    check = "contact_coverage",
+    drawn = {
+        "columns": _GF180,
+        "inverter": _BOTH,
+        "l_of_li": _SKY130,
+        "placed": _SKY130,
+        "region_centre_1000": _GF180,
+        "region_centre_830": _GF180,
+        "region_centre_840": _GF180,
+        "region_column_1000": _GF180,
+        "region_column_1290": _GF180,
+        "region_column_825": _GF180,
+        "region_corner_1000": _GF180,
+        "region_corner_595": _GF180,
+        "region_corner_600": _GF180,
+        "region_pinned_1290": _GF180,
+    },
+    generator = ":contact_coverage_fixtures",
+    # The inverter by each PDK's figures: sky130A's licon.12 and li.2, and
+    # Ledare's estimate of DMF.4 on gf180mcuD.
+    reports = [
+        "inverter_gf180mcuD",
+        "inverter_sky130A",
+    ],
+)
+
+# The check on the fixtures, read as the sign-off program reads them.
+rust_test(
+    name = "contact_coverage_fixtures_test",
+    size = "small",
+    srcs = ["contact_coverage_fixtures_test.rs"],
+    args = ["--test-threads=1"],
+    data = [":fixtures"],
+    deps = [
+        "//ledare/pdk:signoff_rust_proto",
+        "//ledare/signoff:fixture_reading_rust",
+        "//ledare/signoff:report_rust_proto",
+    ],
 )

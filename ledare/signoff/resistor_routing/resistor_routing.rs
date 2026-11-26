@@ -1,25 +1,58 @@
-//! The routing over resistors' check of a finished cell, as
-//! resistor_routing.py holds it (proposals/layout_in_rust.md, step 15c):
-//! each resistor of a class that the answer names over or under whose
-//! strips another net's conductor lies, worst first, which
-//! resistor_routing.py calls through the sign-off report's extension,
-//! `ledare.signoff._report`.
+//! The routing over resistors' check of a finished cell: another net's
+//! conductor over or under a resistor's body, of the classes whose every
+//! resistor the PDK asks it of, matched or not, in the sign-off report's
+//! findings (G4 of docs/proposals/done/pdk_rules.md). The sign-off program runs
+//! it on a cell's shapes (signoff/cells, `Cells::resistor_routing`); its tests
+//! of cells read this package's fixtures (resistor_routing_fixtures_test.rs;
+//! proposals/layout_in_rust.md, step 15j).
 //!
-//! resistor_routing.py gives the held resistors' strips (`Strip`), each by
-//! its item with its own nets, and the cell's conductors (`Conductor`),
-//! each with its net as the top cell names it, which the cell's `Nets`
-//! resolve in Python until the Rust cell tree does. A strip's conductors
-//! are those whose rectangles meet its body, found by the crate
-//! `meeting`'s sweep, so that a cell of many strips and conductors costs
-//! their counts and the pairs that meet, not their product
-//! (`each_strip_reads_the_conductors_near_it`,
-//! `long_conductors_apart_cost_their_count`). A share is Python's int
-//! division of the union's area by the body's, rounded once.
+//! SKY130's rcx.rst says that "Routing and placement of devices over or under
+//! Precision resistors (xhrpoly_X_X) should be avoided", as their coupling "is
+//! not included in layout RCX", a guideline that no deck checks; its periphery
+//! rules' rpm.1b to rpm.1f name res_high_po's five widths so. The check reads
+//! the cell flat, its children's shapes with its own, each resistor's strips as
+//! signoff/passive_units.py recognises them, as the matching test does, a
+//! strip's body between its heads, of every resistor of a class that the PDK's
+//! answer names (`limits.classes`):
 //!
-//! Names cross as Python's text as "surrogatepass" writes it, compared and
-//! ordered as their bytes, which order as Python's code points do; a
-//! finding comes back as its item, place and words, of which the Python
-//! makes its message.
+//! - a conductor over or under a body is a shape of a net on a layer that cuts
+//!   join, its metals, a MIM capacitor's top plate, and diffusion, taps and
+//!   poly, as GF180MCU's MP.10 names "metal, poly or salicided diffusion",
+//!   which no channel's diffusion and no resistor's body is, having none;
+//! - another net's is one on none of the resistor's terminals, a, b and its
+//!   body, as the cell names them, a placed block's by the nets that its
+//!   instance joins its ports to (`cell.Nets`);
+//! - an item is a resistor, a placed block's by the path of its instances,
+//!   "X1:R1", as every check names a device, its ends on two nets or shorted as
+//!   a dummy's, whose body couples to what crosses it all the same, a finding
+//!   where any of its strips' area lies over or under another net's conductor,
+//!   with how much of its worst strip's area and on which layers and nets. The
+//!   check holds a rule with no figure, as the well bias does: rcx.rst gives
+//!   none, and any of a body's area under another net's wire is the routing
+//!   that it asks to avoid, so the check accepts none, where the matching
+//!   test's no unrelated conductors, of matched devices, accepts 1 % of their
+//!   area.
+//!
+//! The descriptor's answer says what it holds: the classes (`limits`); a hazard
+//! that a deck answers is DRC's, and one that is unchecked the report lists
+//! without a finding.
+//!
+//! The caller, the sign-off program's cells (`signoff_cells::Cells`,
+//! signoff/cells/matched.rs), gives the held resistors' strips (`Strip`), each
+//! by its item with its own nets, and the cell's conductors (`Conductor`), each
+//! with its net as the top cell names it, as the cells' tree's `Nets` resolve
+//! it, all read of the cells' message. A strip's conductors are those whose
+//! rectangles meet its body, found by the crate `meeting`'s sweep, so that a
+//! cell of many strips and conductors costs their counts and the pairs that
+//! meet, not their product (`each_strip_reads_the_conductors_near_it`,
+//! `long_conductors_apart_cost_their_count`). A share is Python's int division
+//! of the union's area by the body's, rounded once, as the Python divided it.
+//!
+//! Names are the message's text, compared and ordered as their UTF-8 bytes,
+//! which order as their code points do; a finding comes back as its item, place
+//! and words, of which the caller makes the report's finding. (Before step 15j
+//! the Python called the crate too, its text crossing as "surrogatepass" wrote
+//! it, which is why names are bytes.)
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -32,8 +65,8 @@ pub const HAZARD: &str = "routing_over_resistors";
 /// The conductors that lie under a strip, in the field beside it.
 const BELOW: [&str; 2] = ["diff", "tap"];
 
-/// A name, an item's or a net's, as Python's text as "surrogatepass"
-/// writes it.
+/// A name, an item's or a net's, as its bytes, which the program's cells
+/// give as the message's text, protobuf's UTF-8.
 pub type Text = Vec<u8>;
 
 /// A held resistor's strip: its device as an item names it, its body, and

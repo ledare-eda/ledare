@@ -1,7 +1,7 @@
 //! The contact coverage's runs, axes and ranking on shapes made up for
 //! them, worked by hand as the Python's arithmetic reads them, and the
-//! work that a layer of many shapes and cuts costs. contact_coverage_test
-//! holds the rest, through the binding, on cells that the layout draws.
+//! work that a layer of many shapes and cuts costs. The check's tests of
+//! cells read the package's fixtures (contact_coverage_fixtures_test.rs).
 
 use super::*;
 
@@ -171,4 +171,71 @@ fn a_shape_keeps_its_first_channel() {
     KEPT.with(|c| c.set(0));
     assert!(gates_along_y(&shapes, &channels).into_iter().all(|y| y));
     assert_eq!(KEPT.with(std::cell::Cell::get), n);
+}
+
+/// The widest of the runs of `shapes` that `cuts` leave, each along its
+/// longer side, by its squares where `squares`, else by its length.
+fn widest(shapes: &[Rect], cuts: &[Rect], squares: bool) -> Run {
+    let along: Vec<bool> = shapes.iter().map(|r| r.y1 - r.y0 >= r.x1 - r.x0).collect();
+    runs(shapes, cuts, &along, squares)
+        .into_iter()
+        .max_by(|a, b| {
+            let by = |r: &Run| if squares { r.squares } else { r.length };
+            by(a).total_cmp(&by(b))
+        })
+        .expect("a run")
+}
+
+/// A strip 0.2 um wide and 10 um long.
+fn strip() -> Rect {
+    rect(0, 0, 200, 10_000)
+}
+
+/// Between cuts and from the ends: the widest from the upper cut to the
+/// strip's end, at its middle; a cut between the two leaves the same.
+#[test]
+fn between_cuts_and_from_the_ends() {
+    let mut cuts = vec![rect(0, 1000, 200, 1200), rect(0, 5000, 200, 5200)];
+    let found = widest(&[strip()], &cuts, false);
+    assert_eq!(found.length, 4800.0);
+    assert_eq!((found.x, found.y), (100.0, 5200.0 + 2400.0));
+    cuts.push(rect(0, 3000, 200, 3200));
+    assert_eq!(widest(&[strip()], &cuts, false).length, 10_000.0 - 5200.0);
+}
+
+/// A shape that no cut reaches is one run, its whole length, in squares too.
+#[test]
+fn a_shape_that_no_cut_reaches_is_one_run() {
+    let found = widest(&[strip()], &[rect(1000, 0, 1200, 200)], true);
+    assert_eq!(found.length, 10_000.0);
+    assert_eq!(found.squares, 50.0);
+}
+
+#[test]
+fn cuts_that_overlap_reach_as_one() {
+    let cuts = [rect(0, 0, 200, 4000), rect(0, 3000, 200, 6000)];
+    assert_eq!(widest(&[strip()], &cuts, false).length, 4000.0);
+}
+
+/// The review's L of li: 8 squares along x, an mcon at its start, and 9
+/// along y from its far end, which no cut reaches: 6.5 squares from the
+/// mcon to the middle of their overlap and 8.5 on to the L's end, 15, where
+/// each shape alone is within 10; a cut at their overlap ends the run
+/// there.
+#[test]
+fn a_chain_runs_from_its_nearest_cut() {
+    let w = 170;
+    let along_x = rect(0, 0, 8 * w, w);
+    let along_y = rect(7 * w, 0, 8 * w, 9 * w);
+    let mcon = [rect(0, 0, w, w)];
+    let found = widest(&[along_x, along_y], &mcon, true);
+    assert!((found.squares - 15.0).abs() < 5e-8, "{}", found.squares);
+    let alone = [along_x, along_y]
+        .iter()
+        .map(|r| widest(&[*r], &mcon, true).squares)
+        .fold(f64::NEG_INFINITY, f64::max);
+    assert_eq!(alone, 9.0);
+    let overlap = rect(7 * w, 0, 8 * w, w);
+    let found = widest(&[along_x, along_y], &[mcon[0], overlap], true);
+    assert!((found.squares - 8.0).abs() < 5e-8, "{}", found.squares);
 }

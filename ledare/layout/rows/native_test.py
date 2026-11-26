@@ -11,7 +11,7 @@ import unittest
 from collections.abc import Callable, Mapping, Sequence
 
 from ledare.circuit import circuit_pb2
-from ledare.layout.cell import Shape
+from ledare.layout.cell import Cell, Shape
 from ledare.layout.devices import mos
 from ledare.layout.geometry import Rect, union_area
 from ledare.layout.rows import native, testing
@@ -29,9 +29,10 @@ from ledare.layout.rows.declarations import (
 from ledare.layout.rows.taps import taps as distance
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
-from ledare.pdk import pdk_pb2
+from ledare.pdk import pdk_pb2, signoff_pb2
+from ledare.pdk import signoff as signoff_lib
 from ledare.schematic.schematic import Netlist
-from ledare.signoff.u_shaped_diffusion import u_shaped_diffusion
+from ledare.signoff import measuring
 
 # The height of gf180mcuD's rail of a tap of two rows of contacts on a
 # matched group's net: its least, grown to hold a first via's cuts at the
@@ -1448,7 +1449,32 @@ class RingOutlineTest(unittest.TestCase):
                                 _covered(edge, own),
                                 f"{ringed.name}'s {layer} steps in at {edge}",
                             )
-                    self.assertEqual(u_shaped_diffusion.us(taps), [])
+                    self.assertEqual(_us(taps, name), [])
+
+
+def _us(shapes: list[Shape], name: str) -> list[str]:
+    """The U-shaped diffusion's findings of `shapes` alone, in a cell of
+    their own whose circuit has no device, as the sign-off program measures
+    them on `name`'s rules, by gf180mcuD's SH.6 on either PDK: an item for
+    each net whose outline draws a U."""
+    cell = Cell("taps")
+    cell.shapes = list(shapes)
+    cell.freeze()
+    package = circuit_pb2.Package(top="taps")
+    package.modules.add(name="taps").netlist.SetInParent()
+    pdk = pdk_lib.load(name)
+    answers = signoff_pb2.Signoff()
+    answers.CopyFrom(signoff_lib.load(pdk))
+    answers.u_shaped_diffusion.CopyFrom(
+        signoff_lib.load(pdk_lib.load("gf180mcuD")).u_shaped_diffusion
+    )
+    found = measuring.measure(cell.library(pdk.name), package, pdk, answers)
+    if any(e.hazard == "u_shaped_diffusion" for e in found.errors):
+        raise AssertionError(found.errors)
+    # A report that didn't run SH.6 finds nothing: it would pass unread.
+    if "u_shaped_diffusion" not in found.checked:
+        raise AssertionError(f"SH.6 didn't run: {list(found.checked)}")
+    return [f.item for f in found.findings if f.hazard == "u_shaped_diffusion"]
 
 
 def _covered(target: Rect, rects: list[Rect]) -> bool:

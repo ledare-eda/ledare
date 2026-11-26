@@ -134,3 +134,9 @@ pub fn bins(package: &str, pdk: &str) -> ModelBins {
 pub fn pdk(package: &str, pdk: &str) -> Pdk {
     decoded(package, &format!("{pdk}.pdk.binpb"))
 }
+
+/// The catalogue of sign-off answers of the PDK `pdk`, filled from Ledare's
+/// estimates of what it leaves out, as the action's answers file holds it.
+pub fn answers(package: &str, pdk: &str) -> Signoff {
+    decoded(package, &format!("{pdk}.answers.binpb"))
+}

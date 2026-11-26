@@ -1,55 +1,12 @@
-load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("//ledare/signoff:check_fixtures.bzl", "check_fixtures")
 
 package(default_visibility = ["//ledare:users"])
 
-py_library(
-    name = "u_shaped_diffusion",
-    srcs = ["u_shaped_diffusion.py"],
-    deps = [
-        "//ledare/layout:cells",
-        "//ledare/layout:fingers",
-        "//ledare/pdk:signoff_py_pb2",
-        "//ledare/signoff:cell_tree",
-        "//ledare/signoff:messages",
-        "//ledare/signoff:report_extension",
-        "//ledare/signoff:report_py_pb2",
-    ],
-)
-
-# The U-shaped diffusion's check of a dummy switch narrower than the
-# switches on both sides of it, of a step between two widths and of
-# rectangles drawn by hand, and its run by each PDK's answer in the
-# sign-off checks' report.
-py_test(
-    name = "u_shaped_diffusion_test",
-    size = "small",
-    srcs = ["u_shaped_diffusion_test.py"],
-    deps = [
-        "//ledare:listing",
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout",
-        "//ledare/layout:cells",
-        "//ledare/layout:fingers",
-        "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_signoff",
-        "//ledare/pdk:signoff",
-        "//ledare/pdk:signoff_py_pb2",
-        "//ledare/pdk:sky130A_signoff",
-        "//ledare/schematic",
-        "//ledare/signoff",
-        "//ledare/signoff:answers_reading",
-        "//ledare/signoff:diagrams",
-        "//ledare/signoff:estimated",
-        "//ledare/signoff:measuring",
-        "//ledare/signoff:report_extension",
-        "//ledare/signoff:report_py_pb2",
-    ],
-)
-
-# The U-shaped diffusion's check in Rust (u_shaped_diffusion.rs), which
-# u_shaped_diffusion.py calls through the sign-off report's extension.
+# The U-shaped diffusion's check in Rust (u_shaped_diffusion.rs), which the
+# sign-off program runs on a cell's own COMP and fingers (signoff/cells).
 rust_library(
     name = "u_shaped_diffusion_rust",
     srcs = [
@@ -76,4 +33,92 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":u_shaped_diffusion_rust",
+)
+
+# Cells drawn with the rows on both PDKs, and rectangles drawn by hand, that
+# the check's tests read, and the program's reports of them
+# (u_shaped_diffusion_fixtures.py).
+py_binary(
+    name = "u_shaped_diffusion_fixtures",
+    testonly = True,
+    srcs = ["u_shaped_diffusion_fixtures.py"],
+    visibility = ["//visibility:private"],
+    deps = [
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout:cells",
+        "//ledare/pdk",
+        "//ledare/schematic",
+        "//ledare/signoff:diagrams",
+        "//ledare/signoff:fixture_files",
+    ],
+)
+
+_GF180 = ["gf180mcuD"]
+
+_BOTH = [
+    "gf180mcuD",
+    "sky130A",
+]
+
+check_fixtures(
+    name = "fixtures",
+    catalogues = _BOTH,
+    check = "u_shaped_diffusion",
+    drawn = {
+        "hand_hole": _GF180,
+        "hand_letter": _GF180,
+        "hand_one": _GF180,
+        "hand_order": _GF180,
+        "hand_ring": _GF180,
+        "hand_two": _GF180,
+        "hand_u": _GF180,
+        "rows_step": _BOTH,
+        "rows_u_down": _BOTH,
+        "rows_u_up": _BOTH,
+    },
+    generator = ":u_shaped_diffusion_fixtures",
+    # The rows by each PDK's answer: gf180mcuD's SH.6, which the report
+    # checks, and sky130A's unchecked; and one U and two on one net, which
+    # the sign-off test's decline judges.
+    reports = [
+        "rows_u_up_gf180mcuD",
+        "rows_u_up_sky130A",
+        "hand_one_gf180mcuD",
+        "hand_two_gf180mcuD",
+    ],
+)
+
+# The check on the fixtures, read as the sign-off program reads them.
+rust_test(
+    name = "u_shaped_diffusion_fixtures_test",
+    size = "small",
+    srcs = ["u_shaped_diffusion_fixtures_test.rs"],
+    args = ["--test-threads=1"],
+    data = [":fixtures"],
+    deps = [
+        ":u_shaped_diffusion_rust",
+        "//ledare/layout:geometry_rust",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/pdk:signoff_rust_proto",
+        "//ledare/signoff:fixture_reading_rust",
+        "//ledare/signoff:report_rust_proto",
+    ],
+)
+
+# The sign-off test's judgement of a decline that pins a finding's Us.
+py_test(
+    name = "u_shaped_diffusion_test",
+    size = "small",
+    srcs = ["u_shaped_diffusion_test.py"],
+    data = [
+        "fixtures/hand_one_gf180mcuD.report.binpb",
+        "fixtures/hand_two_gf180mcuD.report.binpb",
+    ],
+    deps = [
+        "//ledare:listing",
+        "//ledare/pdk:gf180mcuD_signoff",
+        "//ledare/signoff:answers_reading",
+        "//ledare/signoff:report_py_pb2",
+        "@rules_python//python/runfiles",
+    ],
 )

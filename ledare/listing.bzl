@@ -128,7 +128,7 @@ CHECKS = {
     # How far a source or drain, and a conductor that the PDK names, run
     # without a contact, a hazard of the catalogue that Ledare's check
     # answers with the PDK's figures (ledare/signoff/
-    # contact_coverage/contact_coverage.py, SKY130's licon.12 and li.2), or with Ledare's
+    # contact_coverage/contact_coverage.rs, SKY130's licon.12 and li.2), or with Ledare's
     # estimate (gf180mcuD's, in DMF.4's form): an item is a net and
     # the layer, "vdd: diff", "vss: li". A cell without diffusion or the
     # conductor has nothing at risk, which no opt-out needs to say. A
@@ -376,7 +376,7 @@ CHECKS = {
     ),
     # A connection by one cut where two fit, a hazard of the catalogue that
     # Ledare's check answers by the PDK's rule, which states no figure
-    # (ledare/signoff/redundant_cuts/redundant_cuts.py, SKY130's x.18, GF180MCU's
+    # (ledare/signoff/redundant_cuts/redundant_cuts.rs, SKY130's x.18, GF180MCU's
     # notes on single cuts): an item is a net and the cut's layer, "vdd:
     # mcon". A cell without cuts has none, which no opt-out needs to say. A
     # guideline, so a listed shortfall is a trade-off.
@@ -406,7 +406,7 @@ CHECKS = {
     # Another net's conductor over or under a resistor's body, of the
     # classes whose every resistor the PDK asks it of, a hazard of the
     # catalogue that Ledare's check answers by the PDK's classes, which
-    # state no figure (ledare/signoff/resistor_routing/resistor_routing.py,
+    # state no figure (ledare/signoff/resistor_routing/resistor_routing.rs,
     # SKY130's rcx.rst): an item is a resistor. A cell without one of them
     # has nothing at risk, which no opt-out needs to say. A guideline, so a
     # listed shortfall is a trade-off.
@@ -504,7 +504,7 @@ CHECKS = {
     ),
     # A U of the block's own diffusion and taps, a hazard of the catalogue
     # that Ledare's check answers by the PDK's rule, which states no figure
-    # (ledare/signoff/u_shaped_diffusion/u_shaped_diffusion.py, GF180MCU's SH.6): an
+    # (ledare/signoff/u_shaped_diffusion/u_shaped_diffusion.rs, GF180MCU's SH.6): an
     # item is the devices on the U's floor, "M7/MD7", its entry with the
     # exact count of its Us as `at_most`. A cell without a U has nothing
     # to hold, which no opt-out needs to say. A guideline, so a listed

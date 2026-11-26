@@ -5,7 +5,7 @@
 //! deck compares and the cells' statements that keep their least
 //! enclosures (matched_cuts.py); and the routing over resistors, of the
 //! resistors' strips that the passives' units find (passive_units.py's
-//! `placed` and `units`, resistor_routing.py). Each reads as its module did,
+//! `placed` and `units`, the crate `resistor_routing`). Each reads as its module did,
 //! in its order, and refuses as it refused.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -29,7 +29,7 @@ mod tests;
 const STRAPS_TOP: &str = "m1";
 
 /// The conductors under the metals whose shapes the routing over resistors
-/// holds a strip to (resistor_routing.py's `UNDER_METALS`).
+/// holds a strip to (the routing over resistors' Python's `UNDER_METALS`).
 const UNDER_METALS: [&str; 3] = ["diff", "tap", "poly"];
 
 /// A cut of a matched device (matched_cuts.py's `Cut`): the device as an
@@ -790,7 +790,7 @@ impl Cells {
         Ok((held, wells))
     }
 
-    /// The routing over resistors' findings (resistor_routing.py's
+    /// The routing over resistors' findings (the routing over resistors' Python's
     /// `findings`): each resistor of a class that the answer names over or
     /// under whose strips another net's conductor lies, worst first; none
     /// where the PDK doesn't answer the hazard by its classes; the passives'

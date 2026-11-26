@@ -159,7 +159,7 @@ tap_contacts {
 # flagged NC: "Rule not checked by DRC. It should be used as a guideline
 # only." Ledare's check holds each source or drain's widest stretch along
 # its gate that no licon reaches, and each stretch of li that no licon or
-# mcon reaches (ledare/signoff/contact_coverage/contact_coverage.py).
+# mcon reaches (ledare/signoff/contact_coverage/contact_coverage.rs).
 contact_coverage {
   source: "SkyWater's periphery rules, licon.12 and li.2"
   guideline: true
@@ -185,7 +185,7 @@ contact_coverage {
 # be added to existing single vias/contacts will be identified by this
 # rule". Ledare's check holds each connection by one cut, those on the
 # nets that a block states keep single cuts accepted shortfalls (decided by
-# the user, 2026-10-31; ledare/signoff/redundant_cuts/redundant_cuts.py).
+# the user, 2026-10-31; ledare/signoff/redundant_cuts/redundant_cuts.rs).
 # capm_via is drawn on via3's layer (70/44), so x.18's via3 holds it too.
 redundant_cuts {
   source: "SkyWater's periphery rules, x.18"
@@ -344,7 +344,7 @@ guard_rings {
 # "P+ poly precision resistor", whose widths the periphery rules' rpm.1b to
 # rpm.1f give, and Ledare's `poly_high` is res_high_po_0p35, so Ledare holds
 # every resistor of the class, matched or not
-# (ledare/signoff/resistor_routing/resistor_routing.py). The DRC package's
+# (ledare/signoff/resistor_routing/resistor_routing.rs). The DRC package's
 # guideline deck reads the page's xhrpoly, under urpm, which Ledare doesn't
 # draw (PRECISION_ROUTING).
 routing_over_resistors {

@@ -1,51 +1,12 @@
-load("@rules_python//python:py_library.bzl", "py_library")
-load("@rules_python//python:py_test.bzl", "py_test")
+load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("//ledare/signoff:check_fixtures.bzl", "check_fixtures")
 
 package(default_visibility = ["//ledare:users"])
 
-py_library(
-    name = "resistor_routing",
-    srcs = ["resistor_routing.py"],
-    deps = [
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout:cells",
-        "//ledare/pdk:signoff_py_pb2",
-        "//ledare/signoff:cell_tree",
-        "//ledare/signoff:items",
-        "//ledare/signoff:passive_units",
-        "//ledare/signoff:report_extension",
-        "//ledare/signoff:report_py_pb2",
-    ],
-)
-
-# The routing over resistors' check of each PDK's poly_high resistor, as
-# Layout draws it, with other nets' shapes over and under its strip.
-py_test(
-    name = "resistor_routing_test",
-    size = "small",
-    srcs = ["resistor_routing_test.py"],
-    deps = [
-        "//ledare:units",
-        "//ledare/layout",
-        "//ledare/layout:cells",
-        "//ledare/layout/devices",
-        "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/pdk:gf180mcuD_signoff",
-        "//ledare/pdk:signoff",
-        "//ledare/pdk:signoff_py_pb2",
-        "//ledare/pdk:sky130A_descriptor",
-        "//ledare/pdk:sky130A_signoff",
-        "//ledare/schematic",
-        "//ledare/signoff",
-        "//ledare/signoff:passive_units",
-        "//ledare/signoff:report_py_pb2",
-    ],
-)
-
 # The routing over resistors' check in Rust (resistor_routing.rs), which
-# resistor_routing.py calls through the sign-off report's extension.
+# the sign-off program runs on a cell's resistors and conductors
+# (signoff/cells).
 rust_library(
     name = "resistor_routing_rust",
     srcs = [
@@ -71,4 +32,80 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":resistor_routing_rust",
+)
+
+# Each PDK's poly_high resistor as its device library draws it, with shapes
+# added over and under its strip, that the check's tests read
+# (resistor_routing_fixtures.py).
+py_binary(
+    name = "resistor_routing_fixtures",
+    testonly = True,
+    srcs = ["resistor_routing_fixtures.py"],
+    visibility = ["//visibility:private"],
+    deps = [
+        "//ledare:units",
+        "//ledare/layout:cells",
+        "//ledare/layout/devices",
+        "//ledare/pdk",
+        "//ledare/pdk:signoff",
+        "//ledare/pdk:signoff_py_pb2",
+        "//ledare/schematic",
+        "//ledare/signoff:fixture_files",
+        "//ledare/signoff:passive_units",
+    ],
+)
+
+check_fixtures(
+    name = "fixtures",
+    catalogues = [
+        "gf180mcuD",
+        "sky130A",
+    ],
+    check = "routing_over_resistors",
+    drawn = {
+        "diff_x_m4_y": ["sky130A"],
+        "m3_a_m2_vss": [
+            "gf180mcuD",
+            "sky130A",
+        ],
+        "m3_x": [
+            "gf180mcuD",
+            "sky130A",
+        ],
+        "shorted_m3_a_m2_vss": [
+            "gf180mcuD",
+            "sky130A",
+        ],
+        "shorted_m3_x": [
+            "gf180mcuD",
+            "sky130A",
+        ],
+    },
+    generator = ":resistor_routing_fixtures",
+    # The program's reports of another net's metal over the strip, of its
+    # own nets', of the same over a shorted resistor, and of diffusion under
+    # it, by sky130A's answer and by poly_high held on gf180mcuD: their
+    # part that the check writes is the golden test's.
+    reports = [
+        "m3_x_gf180mcuD",
+        "m3_x_sky130A",
+        "m3_a_m2_vss_sky130A",
+        "shorted_m3_x_gf180mcuD",
+        "shorted_m3_x_sky130A",
+        "diff_x_m4_y_sky130A",
+    ],
+)
+
+# The check on the fixtures, read as the sign-off program reads them.
+rust_test(
+    name = "resistor_routing_fixtures_test",
+    size = "small",
+    srcs = ["resistor_routing_fixtures_test.rs"],
+    args = ["--test-threads=1"],
+    data = [":fixtures"],
+    deps = [
+        "//ledare/pdk:signoff_rust_proto",
+        "//ledare/signoff:fixture_reading_rust",
+        "//ledare/signoff:report_rust_proto",
+    ],
 )

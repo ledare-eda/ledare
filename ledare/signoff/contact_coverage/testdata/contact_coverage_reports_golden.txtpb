@@ -1,0 +1,99 @@
+# proto-file: ledare/signoff/report_golden.proto
+# proto-message: ledare.ReportGoldens
+#
+# The part of the sign-off reports of the fixtures of
+#   //ledare/signoff/contact_coverage:contact_coverage_reports_golden_test
+# that its checks write, as the sign-off program wrote them. After a change
+# that is meant to change them, update this file with
+#   bazel run //ledare/signoff/contact_coverage:contact_coverage_reports_golden_test -- --update
+reports {
+  name: "inverter_gf180mcuD"
+  report {
+    cell: "inverter_56c632c48946"
+    pdk: "gf180mcuD"
+    findings {
+      hazard: "contact_coverage"
+      item: "vdd: diff"
+      x_um: -0.36
+      y_um: 4.47
+      value: 0.25
+      limit: 0.305
+      ratio: 0.819672131147541
+      unit: "um"
+      source: "GF180MCU design manual, 5.2 (DMF.4 and DFM.10)"
+      guideline: true
+      estimate: "estimated_contact_coverage"
+    }
+    findings {
+      hazard: "contact_coverage"
+      item: "vss: diff"
+      x_um: -0.36
+      y_um: 1.32
+      value: 0.25
+      limit: 0.305
+      ratio: 0.819672131147541
+      unit: "um"
+      source: "GF180MCU design manual, 5.2 (DMF.4 and DFM.10)"
+      guideline: true
+      estimate: "estimated_contact_coverage"
+    }
+    findings {
+      hazard: "contact_coverage"
+      item: "y: diff"
+      x_um: 0.36
+      y_um: 1.32
+      value: 0.25
+      limit: 0.305
+      ratio: 0.819672131147541
+      unit: "um"
+      source: "GF180MCU design manual, 5.2 (DMF.4 and DFM.10)"
+      guideline: true
+      estimate: "estimated_contact_coverage"
+    }
+    checked: "contact_coverage"
+    estimated {
+      hazard: "contact_coverage"
+      estimate: "estimated_contact_coverage"
+      phrase: "contact coverage"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "the same PDK\'s figure"
+      source: "GF180MCU\'s CO.4, CO.1 and CO.2a, a centred column of contacts at CO.2a\'s space"
+      missing: "GF180MCU\'s DMF.4 ranks a column of contacts across a source or drain best and a contact at its corner worst, and its DFM.10 warns that a corner contact raises a drain\'s resistance, guidelines without a figure that its deck doesn\'t code; its contact rules, CO.1 to CO.11, bound no diffusion that a contact doesn\'t cover"
+      held: 3
+    }
+  }
+}
+reports {
+  name: "inverter_sky130A"
+  report {
+    cell: "inverter_291153a25072"
+    pdk: "sky130A"
+    findings {
+      hazard: "contact_coverage"
+      item: "vdd: diff"
+      x_um: -0.2075
+      y_um: 3.72
+      value: 0.17
+      limit: 5.7
+      ratio: 0.029824561403508774
+      unit: "um"
+      source: "SkyWater\'s periphery rules, licon.12 and li.2"
+      guideline: true
+    }
+    findings {
+      hazard: "contact_coverage"
+      item: "vdd: li"
+      x_um: -0.215
+      y_um: 4.4
+      value: 1.0
+      limit: 10.0
+      ratio: 0.1
+      unit: "squares"
+      source: "SkyWater\'s periphery rules, licon.12 and li.2"
+      guideline: true
+      context: "over the li\'s width"
+    }
+    checked: "contact_coverage"
+  }
+}

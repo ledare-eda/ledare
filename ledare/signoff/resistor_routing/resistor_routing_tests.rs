@@ -1,8 +1,8 @@
 //! The routing over resistors' shares, words and ranking on strips and
 //! conductors made up for them, its arithmetic at the edges of 64 and 128
 //! bits, and the work that many strips and conductors cost.
-//! resistor_routing_test holds the rest, through the binding, on cells that
-//! the layout draws.
+//! resistor_routing_fixtures_test holds the rest, on cells that the device
+//! library draws.
 
 use super::*;
 

@@ -6055,7 +6055,7 @@ and li.2, "Max ratio of length to width of LI without licon or mcon", 10, are
 flagged NC, "not checked by DRC", which the PDK's answer gives
 (pdks_and_tools.md, "A PDK's contact coverage is the widest diffusion without a
 contact and the most squares of each conductor that it names without a cut,
-..."). ledare/signoff/contact_coverage/contact_coverage.py, in the sign-off
+..."). ledare/signoff/contact_coverage/contact_coverage.rs, in the sign-off
 checks' action, reads the cell flat:
 
 - a source or drain is a `diff` shape with a net, as cell.proto has a channel
@@ -6128,7 +6128,7 @@ rows' gate heads draw two cuts by default (routing.md, "The lowering makes room
 for a second cut at every via ..."; rows.md, "A gate's head holds two cuts at
 least, ..."), and the statement is the opt-out, made in the open where space or
 a spec forbids the second cut (lowering.md, "Single cuts").
-ledare/signoff/redundant_cuts/redundant_cuts.py, in the sign-off checks' action,
+ledare/signoff/redundant_cuts/redundant_cuts.rs, in the sign-off checks' action,
 reads the cell flat:
 
 - a connection is a piece of the cut's conductor below and one of its conductor
@@ -6821,7 +6821,7 @@ wherever a group of fingers narrower than both its neighbours has a "~" on each
 side (rows.md, "A mark between two neighbours in a row's string states their
 diffusion: ..."), shallow where the widths differ little, as the StrongARM's
 dummy switches on gf180mcuD do; rectangles of `Layout.add` may draw one too.
-ledare/signoff/u_shaped_diffusion/u_shaped_diffusion.py, in the sign-off checks'
+ledare/signoff/u_shaped_diffusion/u_shaped_diffusion.rs, in the sign-off checks'
 action, merges the block's own `diff` and `tap` into pieces, as a deck merges
 COMP, and finds each edge of a piece's outline between two concave corners, the
 U's floor, its walls of any depth; a hole's outline is no U's, as a ring is
@@ -6995,7 +6995,7 @@ RCX", and neither Magic's extraction nor Ledare's models it. A hazard of the
 catalogue, `routing_over_resistors`, which the PDK answers by the resistor
 classes that its source holds (`ResistorClasses`, signoff.proto), sky130A's
 `poly_high`, its res_high_po_0p35, as no class of Ledare's is another of
-res_high_po's widths; the check, signoff/resistor_routing/resistor_routing.py,
+res_high_po's widths; the check, signoff/resistor_routing/resistor_routing.rs,
 runs in the sign-off checks' action and reads the cell flat, each strip's body
 as signoff/passive_units.py recognises it, as the matching test does, and every
 shape of a net on a layer that cuts join, a MIM's top plate, poly, and diffusion
