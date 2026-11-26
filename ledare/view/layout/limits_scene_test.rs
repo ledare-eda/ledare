@@ -453,3 +453,51 @@ fn a_rows_limit_is_its_bound_and_a_node_stands_within_its_region_as_placed() {
     assert_eq!(cy, 1150.0, "{:?}", v.p_box);
     assert!(p[1] <= cy && cy <= p[3], "{cy} in {p:?}");
 }
+
+#[test]
+fn two_renders_of_a_symmetric_layout_are_equal_and_mirrored() {
+    // The minimal row's two contacts mirror each other about their midpoint,
+    // so that the folded solve places them as one pair.
+    use graph_rust_proto::ledare::routing::{Correspondence, Pair, Pin, correspondence};
+    let (mut expanded, rows) = layout_view_testing::minimal_expanded_and_rows();
+    let mut graph = expanded.graph.take().unwrap_or_default();
+    graph.nodes.push(Node {
+        kind: Some(node::Kind::Pin(Box::new(Pin {
+            name: "pair.out.sd.1".to_owned(),
+            source: "pair.out.sd.1".to_owned(),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    });
+    let pair = Pair {
+        first: "pair.x.sd.0".to_owned(),
+        second: "pair.out.sd.1".to_owned(),
+        ..Default::default()
+    };
+    graph.correspondences.push(Correspondence {
+        name: "mirror_x".to_owned(),
+        pairs: vec![pair.clone()],
+        about: MessageField::some(pair),
+        transform: EnumValue::from(correspondence::Transform::MIRROR_X),
+        ..Default::default()
+    });
+    expanded.graph = MessageField::some(graph);
+    let first = render(&expanded, &rows, &Drawn::default());
+    let second = render(&expanded, &rows, &Drawn::default());
+    assert_eq!(first.html, second.html);
+    assert_eq!(first.summary, second.summary);
+    assert!(
+        !first.summary.contains("Order Conflicts"),
+        "{}",
+        first.summary
+    );
+    assert!(
+        first
+            .summary
+            .contains("0 reversed, 0 off their row's mapping"),
+        "{}",
+        first.summary
+    );
+    // The symmetry's axis is drawn, so the folded solve placed it.
+    assert_eq!(first.scene.axes.len(), 1, "{:?}", first.scene.axes);
+}

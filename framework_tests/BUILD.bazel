@@ -3325,16 +3325,23 @@ _LAYOUT_VIEWS = [
     "//blocks/voltage_divider:voltage_divider_units2_2_sky130A_view",
 ]
 
-# Every free item, as the lowering placed it (Proportional and Mask), stands
-# within the region that the layout view draws where it may stand, on every
-# block's view (layout_view_regions_test.py; docs/decisions/layout_library.md,
-# "The layout view draws where a free item may stand ..."). Its views are
-# built by the blocks' layout actions, which other tests build too.
+# Every free item, as the lowering placed it (Proportional and Mask) and as
+# Logical stands it, stands within the region that the layout view draws
+# where it may stand; Logical stands every pair that the lowering mirrors
+# mirrored, a row's contacts in their order, and reports no conflict, on every
+# block's view, read from its page and its summary (layout_view_regions_test.py;
+# docs/decisions/layout_library.md, "The layout view draws where a free item
+# may stand ..." and "The Logical placement across is solved exactly ...").
+# Its views are built by the blocks' layout actions, which other tests build
+# too.
 py_test(
     name = "layout_view_regions_test",
     size = "small",
     srcs = ["layout_view_regions_test.py"],
-    args = ["$(rlocationpaths %s)" % view for view in _LAYOUT_VIEWS],
-    data = _LAYOUT_VIEWS,
+    args = ["$(rlocationpaths %s)" % view for view in _LAYOUT_VIEWS] + [
+        "$(rlocationpath %s_summary.txt)" % view
+        for view in _LAYOUT_VIEWS
+    ],
+    data = _LAYOUT_VIEWS + [view + "_summary.txt" for view in _LAYOUT_VIEWS],
     deps = ["@rules_python//python/runfiles"],
 )

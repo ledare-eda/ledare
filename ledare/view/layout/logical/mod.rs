@@ -24,6 +24,7 @@ mod assemble;
 mod classify;
 mod columns;
 mod constraints;
+mod order;
 mod solve_x;
 mod solve_y;
 mod tracks;
@@ -389,6 +390,15 @@ pub struct LogicalLayout {
     pub centre_nm: Option<f64>,
     /// Total unordered column pairs (within same frame).
     pub unordered_column_pairs: usize,
+    /// The orders across that the Logical placement couldn't hold, each a
+    /// sentence (logical/order.rs): a contradiction in the view's inputs.
+    pub order_conflicts: Vec<String>,
+    /// A transistor row's adjacent contacts at distinct places, those whose
+    /// Logical x reverses the order in which they stand, and the contacts
+    /// whose Logical x isn't what their row's mapping gives where they stand.
+    pub contact_pairs: usize,
+    pub contacts_reversed: usize,
+    pub contacts_off_mapping: usize,
 }
 
 impl LogicalRow {
@@ -987,6 +997,7 @@ pub fn place(
         row_anchors,
         &mut out,
     );
+    out.order_conflicts.clone_from(&x.conflicts);
     out
 }
 

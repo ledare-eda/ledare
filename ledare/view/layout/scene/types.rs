@@ -338,6 +338,13 @@ pub struct SummaryStats {
     pub sides_taken: usize,
     pub end_rooms_count: usize,
     pub no_cut_notes: Vec<String>,
+    /// The orders across that Logical couldn't hold (logical/order.rs).
+    pub order_conflicts: Vec<String>,
+    /// The rows' contacts as Logical keeps them (`LogicalLayout`'s): adjacent
+    /// pairs, those reversed, and contacts off their row's mapping.
+    pub contact_pairs: usize,
+    pub contacts_reversed: usize,
+    pub contacts_off_mapping: usize,
 }
 
 /// Complete serializable scene for `ledare/view/layout/js/`.
