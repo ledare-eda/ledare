@@ -66,7 +66,11 @@ extension, `ledare.signoff._report` (proposals/layout_in_rust.md, step
 nearest tap, the fingers of each recorded row, and whether a row or a tap
 drawn again is the cell's. The rows and the taps are drawn again through
 the rows' crate as before (`redrawing`, `mos.tap_row`), and each source's
-region made, and refused, in the order that the Python made it."""
+region made, and refused, in the order that the Python made it. main.py
+reads the check of the cells read of their message in Rust, through
+`_report.Cells` (signoff/cells/sources.rs, step 15g5b), which draws the rows
+and the taps again through the rows' crate itself; this module's Python
+stays for its tests until step 15j moves them."""
 
 from __future__ import annotations
 

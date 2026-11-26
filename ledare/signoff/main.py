@@ -50,7 +50,7 @@ from pathlib import Path
 from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2
 from ledare.layout.cell import from_library
-from ledare.layout.fingers import Finger, FingerError
+from ledare.layout.fingers import FingerError
 from ledare.layout.tech import Tech, TechError
 from ledare.pdk import (
     check_estimates,
@@ -112,7 +112,10 @@ def measure(
         raise ValueError(
             f"the cells are of {library.top}, the circuit of {package.top}"
         )
-    cell = from_library(library)
+    # The cells as the Python reads them, for what it refuses, which the
+    # cells read in Rust don't all refuse until the program reads them its
+    # own way (proposals/layout_in_rust.md, step 15g6): no check reads them.
+    name = from_library(library).name
     if filled is not None:
         if answers is not None or estimated is not None:
             raise ValueError("the answers are filled already: give no others")
@@ -121,7 +124,7 @@ def measure(
     else:
         filled = check_estimates.filled(answers, estimated or [])
     signoff = filled.answers
-    found = report.report(cell.name, pdk.name, signoff)
+    found = report.report(name, pdk.name, signoff)
     tech = Tech(pdk)
     # The cells' statements, G13 findings, least-width lines and end pads,
     # read of the cells' message in Rust.
@@ -134,8 +137,9 @@ def measure(
     # their modules did, the matched devices' cuts found once; the guard
     # rings read every shape there, and the well bias's second rings and the
     # U-shaped diffusion what the cells record and draw of their own
-    # (signoff/cells/cells.rs, matched.rs, rings.rs). The source's taps read
-    # the Python's cells until step 15g5b moves them.
+    # (signoff/cells/cells.rs, matched.rs, rings.rs); and the source's taps
+    # draw the rows and the taps again from what the cells record, through
+    # the rows' crate (sources.rs).
     cells = _report.Cells(
         library.SerializeToString(),
         package.SerializeToString(),
@@ -144,11 +148,10 @@ def measure(
     )
     # The transistors' fingers, which the other checks read too, found once,
     # there; fingers that can't be recognised are the error of each check
-    # that runs and reads them.
-    fingers: list[Finger] = []
+    # that runs and reads them. No check here reads them in Python.
     finger_error: FingerError | None = None
     try:
-        fingers = cells.fingers()
+        cells.find_fingers()
     except FingerError as error:
         finger_error = error
     if finger_error is not None and _runs(pdk.descriptor.signoff.tap_distance):
@@ -182,18 +185,14 @@ def measure(
         found.errors.add(hazard=source_taps.HAZARD, reason=str(finger_error))
     elif finger_error is None:
         try:
-            measured = (
-                source_taps.sources(cell, package, tech, fingers)
-                if _runs(signoff.source_tap_distance)
-                else []
+            sources, sources_held = cells.source_taps(
+                signoff.source_tap_distance.SerializeToString()
             )
         except source_taps.RebuildError as error:
             found.errors.add(hazard=source_taps.HAZARD, reason=str(error))
         else:
-            found.findings.extend(
-                source_taps.findings(signoff.source_tap_distance, measured)
-            )
-            held[source_taps.HAZARD] = source_taps.held(measured)
+            found.findings.extend(_findings(sources))
+            held[source_taps.HAZARD] = sources_held
             _checked(found, source_taps.HAZARD, signoff.source_tap_distance)
     found.findings.extend(
         _findings(cells.guard_rings(signoff.guard_rings.SerializeToString()))

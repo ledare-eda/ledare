@@ -30,7 +30,9 @@ py_test(
     size = "small",
     srcs = ["source_taps_test.py"],
     deps = [
+        "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout",
+        "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",
         "//ledare/layout:fingers",
         "//ledare/layout/devices",
@@ -44,6 +46,8 @@ py_test(
         "//ledare/signoff:diagrams",
         "//ledare/signoff:estimated",
         "//ledare/signoff:main",
+        "//ledare/signoff:report_extension",
+        "//ledare/signoff:report_py_pb2",
     ],
 )
 

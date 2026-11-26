@@ -11,34 +11,97 @@ narrow as the head or as wide as the tap is long, and where an unmatched
 head 20 nm further than the rows stack it has a wire leaving it towards
 the tap; fingers of two widths in a row, each source held at its own place
 in the row; a device whose source is on its body, which the butted taps
-hold, not held; and the check's run by the PDK's answer."""
+hold, not held; and the check's run by the PDK's answer. Every call of
+`sources` that finds its own fingers is held to the Rust path that main.py
+reads the check through (`_report.Cells`, signoff/cells/sources.rs): the
+same findings and devices held, or the same error (`_alike`)."""
 
 from __future__ import annotations
 
 import dataclasses
+import sys
 import types
 import unittest
 from collections.abc import Sequence
 from typing import cast
+from unittest import mock
 
+from ledare.circuit import circuit_pb2
+from ledare.layout import cell_pb2, subcells
 from ledare.layout import fingers as fingers_lib
 from ledare.layout import layout as layout_module
-from ledare.layout import subcells
-from ledare.layout.cell import Cell, RelaxationStatement, Shape, SingleCutsStatement
+from ledare.layout.cell import (
+    Cell,
+    RelaxationStatement,
+    Shape,
+    SingleCutsStatement,
+    from_library,
+)
 from ledare.layout.devices import mos
 from ledare.layout.geometry import Rect, Transform
 from ledare.layout.layout import Layout, NativeRows
-from ledare.layout.tech import Tech
+from ledare.layout.tech import Tech, TechError
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
 from ledare.pdk import signoff_pb2
 from ledare.schematic.schematic import Block, Netlist, ground, inout, supply
-from ledare.signoff import diagrams, main
+from ledare.signoff import _report, diagrams, main, report_pb2
 from ledare.signoff.source_taps import source_taps
 
 PDKS = ("gf180mcuD", "sky130A")
 GF180 = pdk_lib.load("gf180mcuD")
 ITEM_3 = signoff_lib.load(GF180).source_tap_distance
+
+
+_python_sources = source_taps.sources
+
+
+def _alike(
+    cell: Cell,
+    package: circuit_pb2.Package,
+    tech: Tech,
+    found: Sequence[fingers_lib.Finger] | None = None,
+) -> list[source_taps.Source]:
+    """`source_taps.sources`, held, where it finds its own fingers, to the
+    Rust path's, of the cells read of their message: the findings of
+    `ITEM_3` and the devices held of what it measures, or its error."""
+    cells = None
+    if found is None and not tech.least_rows:
+        cells = _report.Cells(
+            cell.library(tech.pdk.name).SerializeToString(),
+            package.SerializeToString(),
+            tech.pdk.descriptor.SerializeToString(),
+            TechError,
+        )
+    try:
+        measured = _python_sources(cell, package, tech, found)
+    except Exception as error:
+        if cells is not None:
+            try:
+                cells.source_taps(ITEM_3.SerializeToString())
+            except Exception as rust:
+                if (type(rust), str(rust)) != (type(error), str(error)):
+                    raise AssertionError(f"{rust!r} where the Python raised {error!r}")
+            else:
+                raise AssertionError(
+                    f"the Rust path measured where the Python raised {error!r}"
+                )
+        raise
+    if cells is not None:
+        found_rust, held = cells.source_taps(ITEM_3.SerializeToString())
+        rust = [report_pb2.SignoffFinding.FromString(f) for f in found_rust]
+        python = source_taps.findings(ITEM_3, measured)
+        if rust != python or held != source_taps.held(measured):
+            raise AssertionError(
+                f"the Rust path found {rust}, {held} where the Python {python}"
+            )
+    return measured
+
+
+def setUpModule() -> None:
+    patched = mock.patch.object(source_taps, "sources", _alike)
+    patched.start()
+    unittest.addModuleCleanup(patched.stop)
 
 
 def _recorded(layout: Layout, native: NativeRows) -> None:
@@ -47,6 +110,47 @@ def _recorded(layout: Layout, native: NativeRows) -> None:
     draws again."""
     layout.cell.tap_rows = layout_module._tap_rows(layout.tech, native)
     layout.cell.transistor_rows = layout_module._transistor_rows(native)
+
+
+def _ringed(pdk: pdk_lib.Pdk, gap: int = 2000) -> tuple[Block, Cell]:
+    """MN, an NMOS from s to d, its body vss, in a ring of vss whose tap rows
+    stand `gap` above and below it, so that the ring's columns stand
+    nearest its sources, and MP in a ring of vdd above it, recorded as
+    `finish` records them (!1271's review)."""
+    core = pdk.device_class("core")
+    netlist = Netlist()
+    netlist.add(
+        "MN", core.nmos(w=1000, l=core.min_length_nm), d="d", g="g", s="s", b="vss"
+    )
+    netlist.add(
+        "MP", core.pmos(w=1000, l=core.min_length_nm), d="w", g="k", s="t", b="vdd"
+    )
+    ports = [inout(n) for n in ("d", "g", "s", "w", "k", "t")]
+    block = netlist.build("ringed", [*ports, supply("vdd"), ground("vss")])
+    layout, native = diagrams.rows(
+        block,
+        "ringed.stk",
+        pdk,
+        diagrams.frame_of(
+            'pring := rail("vdd")',
+            'p := row("MP", sd = "up")',
+            'well := rail("vdd", ring = pring)',
+            'nring := rail("vss")',
+            'n := row("MN", sd = "up")',
+            'bottom := rail("vss", ring = nring)',
+            statements=[
+                f"exact_gap(nring, n, {gap})",
+                f"exact_gap(n, bottom, {gap})",
+                f"exact_gap(pring, p, {gap})",
+                f"exact_gap(p, well, {gap})",
+                "exact_gap(well, nring, 0)",
+            ],
+        ),
+    )
+    layout.cell.guard_rings = layout_module._guard_rings(native)
+    _recorded(layout, native)
+    layout.cell.freeze()
+    return block, layout.cell
 
 
 def _block(pdk: pdk_lib.Pdk) -> Block:
@@ -1335,6 +1439,65 @@ class FindingsTest(unittest.TestCase):
             source_taps.sources(cell, block.package, Tech(GF180), found),
             source_taps.sources(cell, block.package, Tech(GF180)),
         )
+
+    def test_a_source_nearest_a_ring_s_column_is_held_to_it(self) -> None:
+        """MN in a ring whose tap rows stand 2 um off: its sources' nearest
+        taps are the ring's columns, beside its row, each drawn again
+        between the ring's tap rows, on both PDKs (!1271's review)."""
+        for name in PDKS:
+            with self.subTest(name):
+                pdk = pdk_lib.load(name)
+                block, cell = _ringed(pdk)
+                measured = source_taps.sources(cell, block.package, Tech(pdk))
+                sides = {s.side for s in measured if s.device == "MN"}
+                self.assertTrue(sides)
+                self.assertTrue(sides <= {"left", "right"}, sides)
+
+    def test_a_deep_chain_s_sources_are_held_as_python_holds_them_unbounded(
+        self,
+    ) -> None:
+        """A layout that places a chain of 1,100 cells, each the next: the
+        Rust path walks the parts, as a hierarchy of any depth is walked
+        (decisions/layout_library.md), and finds what the Python finds with
+        its recursion limit raised, where the Python raised a RecursionError
+        at its own (!1271's review)."""
+        block, drawn = _drawn(GF180, gap=2000)
+        library = drawn.library(GF180.name)
+        package = circuit_pb2.Package()
+        package.CopyFrom(block.package)
+        parent, parent_module = library.cells[0], block.module.name
+        for level in range(1100):
+            child = library.cells.add(name=f"level{level}")
+            child.geometry.SetInParent()
+            parent.geometry.placements.add(name="x", cell=child.name)
+            package.modules.add(name=child.name).netlist.SetInParent()
+            placing = next(m for m in package.modules if m.name == parent_module)
+            placing.netlist.instances.add(name="x", module=child.name)
+            parent, parent_module = child, child.name
+        shape = parent.geometry.shapes.add(layer="m2", net="z")
+        shape.rect.CopyFrom(cell_pb2.Rect(x0=3, y0=3, x1=4, y1=4))
+        cell = from_library(library)
+        cells = _report.Cells(
+            library.SerializeToString(),
+            package.SerializeToString(),
+            GF180.descriptor.SerializeToString(),
+            TechError,
+        )
+        found, held = cells.source_taps(ITEM_3.SerializeToString())
+        with self.assertRaises(RecursionError):
+            _python_sources(cell, package, Tech(GF180))
+        limit = sys.getrecursionlimit()
+        sys.setrecursionlimit(5000)
+        try:
+            measured = _python_sources(cell, package, Tech(GF180))
+        finally:
+            sys.setrecursionlimit(limit)
+        self.assertTrue(measured)
+        self.assertEqual(
+            [report_pb2.SignoffFinding.FromString(f) for f in found],
+            source_taps.findings(ITEM_3, measured),
+        )
+        self.assertEqual(held, source_taps.held(measured))
 
     def test_it_runs_by_the_pdk_s_answer(self) -> None:
         """gf180mcuD answers it by 14.3.4 item 3, which the sign-off checks'

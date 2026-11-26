@@ -34,8 +34,8 @@ mod _report {
     use circuit_rust_proto::ledare::{Device, Package};
     use model_bins_rust_proto::ledare::ModelBins;
     use pyo3::exceptions::{
-        PyIndexError, PyKeyError, PyOverflowError, PyRecursionError, PyTypeError, PyValueError,
-        PyZeroDivisionError,
+        PyAssertionError, PyIndexError, PyKeyError, PyOverflowError, PyRecursionError, PyTypeError,
+        PyValueError, PyZeroDivisionError,
     };
     use pyo3::intern;
     use pyo3::prelude::*;
@@ -1660,6 +1660,45 @@ mod _report {
                 "CellError",
                 format!("{name} is empty"),
             ),
+            Failure::Rebuild(words) => raised_with(
+                py,
+                "ledare.signoff.source_taps.source_taps",
+                "RebuildError",
+                words,
+            ),
+            Failure::Rows(failure) => rows_error(py, error, failure),
+            Failure::Assertion(words) => PyAssertionError::new_err(words),
+            Failure::Value(words) => PyValueError::new_err(words),
+            Failure::Edge(words) => PyOverflowError::new_err(words),
+            Failure::KeyRect(r) => {
+                let made = py
+                    .import("ledare.layout.geometry")
+                    .and_then(|m| m.getattr("Rect"))
+                    .and_then(|class| class.call1((r.x0, r.y0, r.x1, r.y1)));
+                match made {
+                    Ok(rect) => PyKeyError::new_err(rect.unbind()),
+                    Err(error) => error,
+                }
+            }
+        }
+    }
+
+    /// A row's drawing's error as the rows' binding raised it
+    /// (placement_extension.rs's `Rules::fail`): a rule's as the rules raise
+    /// it, a missing one `error`; a row that can't be drawn mos.py's
+    /// MosError; rows beyond their taps placed.py's RowsError; and Python's
+    /// own.
+    fn rows_error(py: Python<'_>, error: &Bound<'_, PyType>, failure: rows::Error) -> PyErr {
+        match failure {
+            rows::Error::Devices(devices::Error::Mos(words)) => {
+                raised_with(py, "ledare.layout.devices.mos", "MosError", words)
+            }
+            rows::Error::Devices(failure) => drawn_error(error, failure),
+            rows::Error::Rows(words) => {
+                raised_with(py, "ledare.layout.rows.placed", "RowsError", words)
+            }
+            rows::Error::Assertion(words) => PyAssertionError::new_err(words),
+            rows::Error::Overflow(words) => PyOverflowError::new_err(words),
         }
     }
 
@@ -1779,6 +1818,16 @@ mod _report {
                     finger.call((), Some(&fields))
                 })
                 .collect()
+        }
+
+        /// Finds the cell's fingers, once, as `fingers` does, without
+        /// making their Python objects: fingers.py's FingerError where they
+        /// aren't the circuit's.
+        fn find_fingers(&self, py: Python<'_>) -> PyResult<()> {
+            self.cells
+                .fingers()
+                .map(|_| ())
+                .map_err(|f| self.failed(py, f))
         }
 
         /// The tap distance's findings, by the descriptor's own answer
@@ -2022,6 +2071,25 @@ mod _report {
         /// holds (u_shaped_diffusion.py's `held`).
         fn u_shaped_held(&self) -> usize {
             self.cells.u_shaped_held()
+        }
+
+        /// The source's distance to its taps' findings by `hazard`, exactly
+        /// a `SourceTapDistance`'s bytes, and how many devices it holds
+        /// (source_taps.py's `findings` and `held` of `sources`), of the
+        /// rows and the taps drawn again through the rows' crate:
+        /// source_taps.py's RebuildError where one isn't the cell's.
+        fn source_taps<'py>(
+            &self,
+            py: Python<'py>,
+            hazard: &Bound<'py, PyAny>,
+        ) -> PyResult<(Vec<Bound<'py, PyBytes>>, usize)> {
+            let hazard: signoff_rust_proto::ledare::SourceTapDistance =
+                decoded(exact_bytes(hazard, "hazard")?, "an answer")?;
+            let (found, held) = self
+                .cells
+                .source_taps(&hazard)
+                .map_err(|f| self.failed(py, f))?;
+            Ok((findings(py, &found), held))
         }
     }
 }

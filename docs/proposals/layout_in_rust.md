@@ -917,9 +917,16 @@ Each MR's hand-in bar, for its review's findings:
       its nets and its bounding box, the rules asked of the descriptor's where
       the Python first asked them; the well bias's second rings, of what each
       cell records; and the U-shaped diffusion, of the top's own COMP and
-      fingers, in `signoff_cells` (rings.rs). 15g5b, the source's taps, moves
-      their redrawing to Rust, which calls the rows' crate itself, the last
-      check that reads the Python's cells.
+      fingers, in `signoff_cells` (rings.rs). 15g5b, the source's taps, done:
+      their redrawing in `signoff_cells` (sources.rs), each part of the
+      drawing's rows and taps drawn again from what its cell records through the
+      rows' crate, which it calls itself; no check reads the Python's cells,
+      which main.py makes only for what they refuse until the program reads the
+      cells its own way. Its parts' walk is a loop, so that a hierarchy deeper
+      than Python's recursion, of which `_Rows.of` raised a RecursionError, is
+      measured, as layout_library.md walks a hierarchy of any depth; a row's
+      move past 64 bits, at which the rows' crate panicked, is refused as an
+      OverflowError before the crate moves it.
     - **15h. Matching's geometric rules** (matching_measures.py,
       matching_passives.py), crates bound by matching's own extension,
       `ledare.signoff.matching._matching`, which matching.py calls. The rules'

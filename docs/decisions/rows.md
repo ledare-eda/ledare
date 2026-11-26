@@ -1137,14 +1137,16 @@ proposals/done/rows_in_rust.md). Python calls a stage through the extension
 checks the declarations and reads a row's pattern (rows/declarations.rs),
 native.py places the rows (below), which checks them with
 `checking::native_problems` inside Rust's `native::place`, and keeps the
-placement's copy of the PDK's rules (`rules`), and sign-off's `source_taps`
-draws again what a cell records of the rows (redrawing.py: `building::redrawn`,
-`building::shifted`, `rings::recorded` and `stacking::least_gap`); the stacking
-and the rows' taps have no Python, as the placement calls them whole. native.py
-also holds the transistor row as planned, `MosRow`, a value in both languages
-(layout_library.md, "A value type's data may be in both languages, ..."), and
-rows/testing.py the tests' seams (`place`, `place_frames`, `parse_row`). The
-placement's entry is one function on messages,
+placement's copy of the PDK's rules (`rules`); sign-off draws again what a cell
+records of the rows in Rust, its crate `signoff_cells` calling the crate's
+`building::redrawn`, `building::shifted`, `rings::recorded` and
+`stacking::least_gap` itself (signoff/cells/sources.rs), and redrawing.py, their
+Python wrappers, serves only source_taps.py's tests, until they move; the
+stacking and the rows' taps have no Python, as the placement calls them whole.
+native.py also holds the transistor row as planned, `MosRow`, a value in both
+languages (layout_library.md, "A value type's data may be in both languages,
+..."), and rows/testing.py the tests' seams (`place`, `place_frames`,
+`parse_row`). The placement's entry is one function on messages,
 `place(PlaceRequest) -> PlaceResult` (rows/placement.proto, which imports
 declarations.proto and placed.proto, the lowering's rows): native.py's `request`
 writes the declarations as given into a request, and `placed` reads its result
