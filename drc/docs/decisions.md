@@ -150,6 +150,22 @@ runs. Synthetic callers keep the single-top guard. Both complete library decks
 also retain equivalence regressions against ordinary independent executable
 starts, so sharing startup does not remove that runner's real-library coverage.
 
+**The check reads its cell from the GDS where its caller names none: the GDS's
+one top cell, or a refusal of none or several.**
+
+`//drc:check`'s `--top` and its build rule's `top` are optional. Without them,
+the program lists the GDS's top cells, as KLayout reads them, and checks the
+one, refusing with status 2 a GDS of no top cell or of several before any deck
+runs, as the decks check a GDS of one top cell whichever the caller names
+(`runner.check`). A top that the caller names passes as given, `""` too, which
+the program refuses: the rule's `top` is None by default, so that an empty name
+isn't taken as none. A GDS made by a build action, as a layout's, has a top that
+the action names, which a rule's attributes can't hold, as they are fixed before
+any action runs. A required `top` would make such a caller run the decks through
+code of its own, which duplicates the program, or write the name to a file that
+a wrapper reads, which adds glue for nothing. Choosing a top among several, the
+first or the largest, would check a GDS that the decks refuse.
+
 **A check fails if its output cannot be accounted for completely.**
 
 A failed tool, an incomplete protocol or report, and a description not in the

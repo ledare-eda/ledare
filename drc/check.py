@@ -14,11 +14,29 @@ from drc import runner
 from drc.resources import Resources, configuration
 
 
+def _top(gds: Path) -> str:
+    """The one top cell of `gds`, where the caller names none: a caller that
+    makes the GDS by a build action can't name a top that the action names.
+    Raises ValueError where it has none or several, as the decks check a GDS
+    of one top cell, whichever the caller names (`runner.check`)."""
+    tops = runner.top_cells(gds)
+    if not tops:
+        raise ValueError(f"{gds} has no top cell: the decks check a GDS of one")
+    if len(tops) > 1:
+        raise ValueError(
+            f"{gds} has {len(tops)} top cells, {', '.join(sorted(tops))}: "
+            "the decks check a GDS of one"
+        )
+    return tops[0]
+
+
 def main(argv: Sequence[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--pdk", required=True, choices=("sky130A", "gf180mcuD"))
     parser.add_argument("--gds", required=True, type=Path)
-    parser.add_argument("--top", required=True)
+    parser.add_argument(
+        "--top", help="the cell to check; by default, the GDS's one top cell"
+    )
     parser.add_argument("--report", required=True, type=Path)
     parser.add_argument(
         "--decks",
@@ -59,10 +77,11 @@ def main(argv: Sequence[str]) -> int:
                     raise ValueError(f"{args.pdk} has no {args.decks} deck")
                 config.ClearField("decks")
                 config.decks.extend(selected)
+            top = args.top if args.top is not None else _top(gds)
             report = runner.check(
                 config,
                 gds,
-                args.top,
+                top,
                 work,
                 Resources.for_pdk(args.pdk),
             )
