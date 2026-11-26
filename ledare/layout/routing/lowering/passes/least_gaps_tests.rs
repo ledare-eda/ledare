@@ -15,7 +15,7 @@
 //! made; each beside a conflict that the same step goes on past, as
 //! before.
 
-#[path = "testing/request_testing.rs"]
+#[path = "../testing/request_testing.rs"]
 mod request_testing;
 
 use exact::Ordered;

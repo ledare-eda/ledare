@@ -7,7 +7,7 @@
 //! item's shapes at the solve's point, as a decision carries it; and the
 //! differences that a statement of a side holds.
 
-#[path = "testing/request_testing.rs"]
+#[path = "../testing/request_testing.rs"]
 mod request_testing;
 
 use std::collections::{BTreeSet, HashMap};

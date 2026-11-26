@@ -29,7 +29,7 @@ use statements_rust_proto::ledare::statement;
 
 use super::super::*;
 
-#[path = "testing/request_testing.rs"]
+#[path = "../testing/request_testing.rs"]
 mod request_testing;
 
 use request_testing::{first, graph, junction, request};

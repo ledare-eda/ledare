@@ -1,6 +1,6 @@
 //! Small cut clouds derived from the array count, extent, closing and clearance rules.
 
-#[path = "testing/request_testing.rs"]
+#[path = "../testing/request_testing.rs"]
 mod request_testing;
 
 use super::*;

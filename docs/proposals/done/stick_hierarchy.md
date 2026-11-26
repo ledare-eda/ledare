@@ -902,17 +902,17 @@ of this proposal read the entries that a rule leans on again at 724250725.
 
 - A via at a pin of a terminal is a variable of the solve within the terminal's
   metal, shrunk by the via's pad on the terminal's layer (`window`,
-  routing/lowering/graph_footprints.rs). A pad wider than the terminal leaves
-  the window empty: two bounds that contradict, whose conflict names both sizes,
-  not a refusal of its own (corrected at R2a, checked).
+  routing/lowering/passes/graph_footprints.rs). A pad wider than the terminal
+  leaves the window empty: two bounds that contradict, whose conflict names both
+  sizes, not a refusal of its own (corrected at R2a, checked).
 - The solve moves one offset up for each row and one across for each frame, and
   nothing within a row.
 - Routing keeps off what the rows drew by orders against their objects; a
   passive row's bound stands for the row's own layers, not every conductor layer
   (`Object.layers`, an empty list standing for every layer;
-  routing/lowering/graph_rows.rs), so a bound by layer is expressible already. A
-  segment on a layer where a row has no shape and no object may pass over it
-  (corrected at R2a, checked).
+  routing/lowering/passes/graph_rows.rs), so a bound by layer is expressible
+  already. A segment on a layer where a row has no shape and no object may pass
+  over it (corrected at R2a, checked).
 - It has no rule against tracks on a passive row's terminals: that is Stick's
   front end's check alone (stick/frontend/checks.rs, "A passive row has no
   tracks of its own") (checked).

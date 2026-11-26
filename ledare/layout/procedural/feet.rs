@@ -77,7 +77,7 @@ pub(crate) fn at_foot(rows: &[Declared], word: &str, name: &str, source: &str) -
 /// plates' metal, where the legs leave down where `down`; None where it
 /// does, or where it names no `bound` or none of `held`. The lowering holds
 /// apart only an order's neighbours, each two by the space of the metal
-/// that both stand on (routing/lowering/graph_rows.rs), so one of `held`
+/// that both stand on (routing/lowering/passes/graph_rows.rs), so one of `held`
 /// stands next to `bound`: a shield between them, on other metal, holds
 /// nothing on `layer`.
 #[allow(clippy::too_many_arguments)]
