@@ -1284,7 +1284,10 @@ Each MR's hand-in bar, for its review's findings:
       in the Python's order, which the Python makes on its own message, so that
       what the message refuses leaves it as the Python's did. 16i-5a, done: the
       voltages' holding (`hold`, in the crate `voltages_reading`), the marks of
-      its copy replayed so; 16i-5b, the voltages' words, next.
+      its copy replayed so; 16i-5b, done, in two: CPython's list sort (5b-1), by
+      which the voltages' summary orders keys that may hold a NaN as Python did,
+      and the voltages' words (5b-2), `judge`'s marks replayed as `hold`'s are,
+      a finding handed back by its list and place.
     - **16j. The tests move,** as 15j's do.
 
     Which checks are in 15 and which in 16 is settled: 15 has those that read

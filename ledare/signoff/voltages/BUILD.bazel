@@ -235,6 +235,7 @@ rust_library(
         "python_sort.rs",
         "voltages_reading.rs",
         "voltages_reading_tests.rs",
+        "voltages_words.rs",
     ],
     crate_name = "voltages_reading",
     crate_root = "voltages_reading.rs",
@@ -270,6 +271,7 @@ pyo3_module(
         ":voltages_reading_rust",
         ":voltages_report_rust_proto",
         "//ledare:listing_rust",
+        "//ledare/signoff:pool_reading_rust",
         "@crates//:buffa",
     ],
 )

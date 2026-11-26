@@ -110,7 +110,10 @@ def as_taken(
         [
             (
                 _code(estimate),
-                [(_code(figure), value) for figure, value in given.items()],
+                [
+                    (_code(figure), listing.a_float(value, "a figure"))
+                    for figure, value in given.items()
+                ],
             )
             for estimate, given in taken.figures.items()
         ],

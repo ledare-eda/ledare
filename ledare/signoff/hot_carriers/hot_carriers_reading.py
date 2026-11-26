@@ -92,7 +92,8 @@ def _entries(
 ) -> list[tuple[bytes, bytes, float | None]]:
     """The target's entries, as the binding takes them."""
     return [
-        (_code(name), _code(entry.why), entry.at_most) for name, entry in known.items()
+        (_code(name), _code(entry.why), listing.a_pin(entry.at_most))
+        for name, entry in known.items()
     ]
 
 
@@ -108,7 +109,13 @@ def _taken(
         [(_code(name), _code(why)) for name, why in taken.declined.items()],
         [(_code(name), _code(why)) for name, why in taken.overridden.items()],
         [
-            (_code(estimate), [(_code(f), value) for f, value in given.items()])
+            (
+                _code(estimate),
+                [
+                    (_code(f), listing.a_float(value, "a figure"))
+                    for f, value in given.items()
+                ],
+            )
             for estimate, given in taken.figures.items()
         ],
     )

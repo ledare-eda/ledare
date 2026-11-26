@@ -64,6 +64,24 @@ def _runfile(rlocation: str) -> Path:
     return Path(located)
 
 
+def a_float(value: object, what: str) -> float:
+    """`value`, a float, as a judge's binding takes a figure: a TypeError
+    of another type, an int among them, which the binding would convert to
+    a float, as the Python's verdict didn't, but computed and compared with
+    exactly (proposals/layout_in_rust.md, step 16i). No caller gives one: a
+    report's figures and what the listing reads are floats. The words name
+    the type alone: the value's repr would run its own `__repr__`, and an
+    int's of more digits than Python writes raises a ValueError."""
+    if type(value) is not float:
+        raise TypeError(f"{what} is a float, not {type(value).__name__}")
+    return value
+
+
+def a_pin(at_most: float | None) -> float | None:
+    """An entry's `at_most`, None or a float (`a_float`)."""
+    return None if at_most is None else a_float(at_most, "an entry's at_most")
+
+
 def known_fields(message: Message) -> bytes:
     """`message`'s bytes as a judge's binding reads them: of its known
     fields alone, a copy's whose unknown fields are discarded

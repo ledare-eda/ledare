@@ -57,7 +57,10 @@ def _taken(
     return [_code(name) for name in taken.declined], [
         (
             _code(estimate),
-            [(_code(figure), value) for figure, value in given.items()],
+            [
+                (_code(figure), listing.a_float(value, "a figure"))
+                for figure, value in given.items()
+            ],
         )
         for estimate, given in taken.figures.items()
     ]
@@ -113,7 +116,7 @@ def judge(
         _code(target),
         _code(no_check),
         [
-            (_code(name), _code(entry.why), entry.at_most)
+            (_code(name), _code(entry.why), listing.a_pin(entry.at_most))
             for name, entry in known.items()
         ],
         *_taken(taken),
