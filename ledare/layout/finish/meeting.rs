@@ -15,7 +15,10 @@
 //! second's `j`, sorted; `near` gives them by the first set's index;
 //! `counted` gives them with the steps taken, which a caller's test counts;
 //! `each` hands each to a visitor as the sweep finds it, none kept, so that
-//! a caller that keeps few of many pairs holds those alone.
+//! a caller that keeps few of many pairs holds those alone; `each_taking`
+//! lets the visitor take a box of the first set out once it has what it
+//! needs of it, so that a caller that needs a box's first pair reads no
+//! more of its pairs.
 
 use std::collections::{BTreeSet, HashMap};
 use std::ops::Bound::{Excluded, Included};
@@ -124,17 +127,31 @@ impl Active {
     }
 
     /// The active extents that meet [y0, y1], `place` y0's place.
-    fn meeting(
+    fn meeting(&self, place: usize, ys: (i128, i128), steps: &mut usize, found: &mut Vec<usize>) {
+        self.meeting_until(place, ys, steps, |k| {
+            found.push(k);
+            false
+        });
+    }
+
+    /// Each extent that `meeting` finds, given to `take` in turn, until it
+    /// returns true: whether it did.
+    fn meeting_until(
         &self,
         place: usize,
         (y0, y1): (i128, i128),
         steps: &mut usize,
-        found: &mut Vec<usize>,
-    ) {
+        mut take: impl FnMut(usize) -> bool,
+    ) -> bool {
         let mut node = place + self.size;
         while node >= 1 {
-            *steps += 1 + self.nodes[node].len();
-            found.extend(&self.nodes[node]);
+            *steps += 1;
+            for &k in &self.nodes[node] {
+                *steps += 1;
+                if take(k) {
+                    return true;
+                }
+            }
             node >>= 1;
         }
         for (_, k) in self
@@ -142,8 +159,11 @@ impl Active {
             .range((Excluded((y0, usize::MAX)), Included((y1, usize::MAX))))
         {
             *steps += 1;
-            found.push(*k);
+            if take(*k) {
+                return true;
+            }
         }
+        false
     }
 }
 
@@ -167,6 +187,22 @@ pub fn each(
     second: &[Rect],
     reach: i128,
     mut visit: impl FnMut(usize, usize),
+) -> usize {
+    each_taking(first, second, reach, |i, j| {
+        visit(i, j);
+        false
+    })
+}
+
+/// `each`, where `visit` takes a box of `first` out of the sweep by
+/// returning true, so that none of its pairs that the sweep has yet to
+/// find are visited: a caller that needs a box's first pair alone, of
+/// some, reads as many as it needs.
+pub fn each_taking(
+    first: &[Rect],
+    second: &[Rect],
+    reach: i128,
+    mut visit: impl FnMut(usize, usize) -> bool,
 ) -> usize {
     // A reach past the farthest that two coordinates of 64 bits stand apart
     // reaches as far as that, and no sum past 128 bits is made of it.
@@ -199,6 +235,7 @@ pub fn each(
     }
     events.sort_unstable();
     let mut active = [Active::new(ys.len()), Active::new(ys.len())];
+    let mut taken = vec![false; boxes[0].len()];
     let mut steps: usize = 0;
     let mut met: Vec<usize> = Vec::new();
     for (_, end, set, k) in events {
@@ -206,16 +243,32 @@ pub fn each(
         let b = boxes[set][k];
         let places = (place(b[1]), place(b[3]));
         steps += 1;
+        if set == 0 && taken[k] {
+            continue;
+        }
         if end == 1 {
             active[set].remove(k, places, b[1], &mut steps);
             continue;
         }
         // Each pair once, as its later box starts: the other's are those
-        // already active.
-        met.clear();
-        active[1 - set].meeting(places.0, (b[1], b[3]), &mut steps, &mut met);
-        for &m in &met {
-            if set == 0 { visit(k, m) } else { visit(m, k) }
+        // already active, but those taken, which are out of the sweep.
+        if set == 0 {
+            // A box of the first set reads the second's until it is taken.
+            let ys = (b[1], b[3]);
+            if active[1].meeting_until(places.0, ys, &mut steps, |m| visit(k, m)) {
+                taken[k] = true;
+                continue;
+            }
+        } else {
+            met.clear();
+            active[0].meeting(places.0, (b[1], b[3]), &mut steps, &mut met);
+            for &m in &met {
+                if visit(m, k) {
+                    taken[m] = true;
+                    let a = boxes[0][m];
+                    active[0].remove(m, (place(a[1]), place(a[3])), a[1], &mut steps);
+                }
+            }
         }
         active[set].insert(k, places, b[1], &mut steps);
     }

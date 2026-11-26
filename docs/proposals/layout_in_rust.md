@@ -821,7 +821,11 @@ Each MR's hand-in bar, for its review's findings:
       plain data, each net as the cell's `Nets` name it and the cells'
       statements of single cuts read in Python until the Rust cell tree reads
       them.
-    - **15d. The contact coverage and the guard rings.**
+    - **15d. The contact coverage and the guard rings.** Done: the crates
+      `contact_coverage` and `guard_rings`, each in its package, their modules'
+      Python handing them the cells' shapes as plain data, each net as the
+      cell's `Nets` name it, and the guard rings the PDK's rules as their values
+      or `Tech`'s errors, raised where the Python first read them.
     - **15e. The matched cuts.**
     - **15f. The source's taps,** which redraw the rows from what the cell
       records, through the crate `rows`.

@@ -1,0 +1,528 @@
+//! The contact coverage's check of a finished cell, as contact_coverage.py
+//! holds it (proposals/layout_in_rust.md, step 15d): of each net's shapes
+//! on a layer, the widest run that no cut reaches, which
+//! contact_coverage.py calls through the sign-off report's extension,
+//! `ledare.signoff._report`, a layer at a time, and ranks against the PDK's
+//! figure and words as its Python did.
+//!
+//! contact_coverage.py gives each layer that it holds (`Layer`): its items,
+//! each a net and the layer as the cell's `Nets` name it, with its shapes,
+//! the layer's cuts, and, of the sources and drains, the channels, whose
+//! sides say a shape's axis. The cuts over each shape and the channels
+//! beside a source or drain are found by the crate `meeting`'s sweep, once
+//! a layer, each shape's cuts merged as they come, and the shapes that
+//! touch by a sweep of each item's alone, so that a layer of many shapes,
+//! nets and cuts costs their counts and the pairs that meet within a net,
+//! not their product (`each_shape_reads_the_cuts_over_it`,
+//! `nets_apart_are_swept_apart`). A run's widest stretch is the longest of
+//! its shortest paths, from each of its nodes, as the Python found it, each
+//! search's storage its run's (`a_searchs_storage_is_its_runs`).
+//!
+//! The arithmetic is Python's, which mixed its ints and floats: a place
+//! along a shape is a coordinate, an int, or a midpoint, a float, each a
+//! half-integer, which `Num` holds as Python held it and compares exactly
+//! by its doubled value; a difference of two ints is an int, and of any
+//! other a float, as Python subtracted them. Names cross as Python's text
+//! as "surrogatepass" writes it, ordered as their bytes, which order as
+//! Python's code points do.
+
+use std::cmp::{Ordering, Reverse};
+use std::collections::{BTreeMap, BinaryHeap, HashMap};
+
+use geometry::Rect;
+use python_format::true_divide_wide;
+
+/// The hazard's field in the catalogue.
+pub const HAZARD: &str = "contact_coverage";
+
+/// A name, an item's, as Python's text as "surrogatepass" writes it.
+pub type Text = Vec<u8>;
+
+/// A number as Python held it: an int, or a float.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Num {
+    Int(i128),
+    Float(f64),
+}
+
+impl Num {
+    /// Twice the value, exactly: every place along a shape is a
+    /// half-integer, a coordinate or a midpoint of two, which Python's
+    /// float held exactly or, past 2^53, as the integer it rounded to.
+    fn key(self) -> i128 {
+        match self {
+            Num::Int(n) => 2 * n,
+            Num::Float(f) => (2.0 * f) as i128,
+        }
+    }
+
+    /// Its float, as Python makes one of an int: the nearest, ties to even.
+    fn float(self) -> f64 {
+        match self {
+            Num::Int(n) => n as f64,
+            Num::Float(f) => f,
+        }
+    }
+
+    fn minus(self, other: Num) -> Num {
+        match (self, other) {
+            (Num::Int(a), Num::Int(b)) => Num::Int(a - b),
+            _ => Num::Float(self.float() - other.float()),
+        }
+    }
+
+    fn plus(self, other: Num) -> Num {
+        match (self, other) {
+            (Num::Int(a), Num::Int(b)) => Num::Int(a + b),
+            _ => Num::Float(self.float() + other.float()),
+        }
+    }
+
+    /// Over `by`, a width, an int but 0, as Python divides.
+    fn over(self, by: i128) -> f64 {
+        match self {
+            Num::Int(n) => true_divide_wide(n, by),
+            Num::Float(f) => f / by as f64,
+        }
+    }
+}
+
+/// The widest stretch of a run of touching shapes of one net and layer
+/// that no cut reaches, along their axes, in nm and in squares, and where
+/// its middle is (contact_coverage.py's `Run`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Run {
+    pub length: f64,
+    pub squares: f64,
+    pub x: f64,
+    pub y: f64,
+}
+
+/// A layer that the check holds, as contact_coverage.py gives it: its
+/// items, each with its shapes, in their order; its cuts; the channels,
+/// for the sources and drains, whose sides give a shape's axis, else None,
+/// a shape's axis its longer side's; and whether a run counts squares,
+/// else its length.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Layer {
+    pub items: Vec<(Text, Vec<Rect>)>,
+    pub cuts: Vec<Rect>,
+    pub channels: Option<Vec<Rect>>,
+    pub by_squares: bool,
+}
+
+/// What `channel` says of a source or drain's gate, beside `shape`: along
+/// y where it is beside its left or right side, along x where beside its
+/// bottom or top; None where it is beside neither.
+fn gate_beside(shape: &Rect, c: &Rect) -> Option<bool> {
+    let beside_y = c.y0 < shape.y1 && shape.y0 < c.y1;
+    let beside_x = c.x0 < shape.x1 && shape.x0 < c.x1;
+    if beside_y && (c.x1 == shape.x0 || c.x0 == shape.x1) {
+        return Some(true);
+    }
+    if beside_x && (c.y1 == shape.y0 || c.y0 == shape.y1) {
+        return Some(false);
+    }
+    None
+}
+
+/// Whether each source or drain's gate runs along y: of `channels`, the
+/// first in their order beside one of its sides says so (`gate_beside`),
+/// as the Python's loop stopped at it; else its longer side's axis. Each
+/// shape keeps the first that the sweep has found so far, not every pair.
+fn gates_along_y(shapes: &[Rect], channels: &[Rect]) -> Vec<bool> {
+    let mut first: Vec<Option<(usize, bool)>> = vec![None; shapes.len()];
+    counted(meeting::each(shapes, channels, 0, |i, k| {
+        counted(1);
+        if first[i].is_some_and(|(held, _)| held < k) {
+            return;
+        }
+        if let Some(along_y) = gate_beside(&shapes[i], &channels[k]) {
+            kept();
+            first[i] = Some((k, along_y));
+        }
+    }));
+    shapes
+        .iter()
+        .zip(first)
+        .map(|(shape, first)| match first {
+            Some((_, along_y)) => along_y,
+            None => {
+                let (width, height) = shape.spans();
+                height >= width
+            }
+        })
+        .collect()
+}
+
+/// The stretches along each of `shapes` that `cuts` reach, each shape's
+/// merged, in order, clamped to it, along its axis, `along_y`: of the cuts
+/// that overlap it, found by the sweep, merged as they come, so that a
+/// shape under many cuts holds their union, not each.
+fn spans_of(shapes: &[Rect], cuts: &[Rect], along_y: &[bool]) -> Vec<Vec<(i128, i128)>> {
+    let axis = |i: usize, r: &Rect| -> (i128, i128) {
+        if along_y[i] {
+            (i128::from(r.y0), i128::from(r.y1))
+        } else {
+            (i128::from(r.x0), i128::from(r.x1))
+        }
+    };
+    let mut spans: Vec<Vec<(i128, i128)>> = vec![Vec::new(); shapes.len()];
+    let mut merged: Vec<usize> = vec![0; shapes.len()];
+    counted(meeting::each(shapes, cuts, 0, |i, k| {
+        counted(1);
+        if !cuts[k].overlaps(&shapes[i]) {
+            return;
+        }
+        let (low, high) = axis(i, &shapes[i]);
+        let (c0, c1) = axis(i, &cuts[k]);
+        spans[i].push((c0.max(low), c1.min(high)));
+        if spans[i].len() > 2 * merged[i] + 16 {
+            merge(&mut spans[i]);
+            merged[i] = spans[i].len();
+        }
+    }));
+    for held in &mut spans {
+        merge(held);
+    }
+    spans
+}
+
+/// `spans`, sorted and merged where they overlap or touch, as the Python
+/// merged its cuts' stretches: their union, the same in any order.
+fn merge(spans: &mut Vec<(i128, i128)>) {
+    spans.sort_unstable();
+    let mut out: Vec<(i128, i128)> = Vec::with_capacity(spans.len());
+    for &(a, b) in spans.iter() {
+        match out.last_mut() {
+            Some(last) if a <= last.1 => last.1 = last.1.max(b),
+            _ => out.push((a, b)),
+        }
+    }
+    *spans = out;
+}
+
+/// Each run of `shapes`, one net's on one layer, that no cut reaches, as
+/// contact_coverage.py's `runs` holds them: `spans` the stretches that the
+/// cuts reach, `along_y` each shape's axis. The shapes that touch are found
+/// by the sweep, of these shapes alone, and each join kept as it is found,
+/// where no cut reaches it, then taken in the Python's order.
+fn runs_of(
+    shapes: &[Rect],
+    spans: &[Vec<(i128, i128)>],
+    along_y: &[bool],
+    by_squares: bool,
+) -> Vec<Run> {
+    let axis = |i: usize| -> (i128, i128) {
+        let r = &shapes[i];
+        if along_y[i] {
+            (i128::from(r.y0), i128::from(r.y1))
+        } else {
+            (i128::from(r.x0), i128::from(r.x1))
+        }
+    };
+    let position = |i: usize, x: f64, y: f64| -> Num {
+        let r = &shapes[i];
+        let (v, low, high) = if along_y[i] {
+            (Num::Float(y), r.y0, r.y1)
+        } else {
+            (Num::Float(x), r.x0, r.x1)
+        };
+        let v = if v.key() < 2 * i128::from(low) {
+            Num::Int(low.into())
+        } else {
+            v
+        };
+        if 2 * i128::from(high) < v.key() {
+            Num::Int(high.into())
+        } else {
+            v
+        }
+    };
+    // Whether a cut's stretch holds `p` within it: the last that starts
+    // before it, by a search.
+    let reached = |i: usize, p: Num| -> bool {
+        counted(1);
+        let key = p.key();
+        let held = &spans[i];
+        let k = held.partition_point(|&(a, _)| 2 * a < key);
+        k > 0 && key < 2 * held[k - 1].1
+    };
+    let mut kept: Vec<((usize, usize), Num, Num)> = Vec::new();
+    counted(meeting::each(shapes, shapes, 0, |i, j| {
+        counted(1);
+        if j >= i || !shapes[i].touches(&shapes[j]) {
+            return;
+        }
+        let (a, b) = (&shapes[i], &shapes[j]);
+        let x = true_divide_wide(i128::from(a.x0.max(b.x0)) + i128::from(a.x1.min(b.x1)), 2);
+        let y = true_divide_wide(i128::from(a.y0.max(b.y0)) + i128::from(a.y1.min(b.y1)), 2);
+        let (pi, pj) = (position(i, x, y), position(j, x, y));
+        if !reached(i, pi) && !reached(j, pj) {
+            kept.push(((i, j), pi, pj));
+        }
+    }));
+    // In the Python's order, each shape after those before it, so that a
+    // place's first made, an int or a float, is kept, as its set kept it.
+    kept.sort_unstable_by_key(|&(pair, ..)| pair);
+    let mut points: Vec<BTreeMap<i128, Num>> = vec![BTreeMap::new(); shapes.len()];
+    let mut joins: Vec<((usize, Num), (usize, Num))> = Vec::with_capacity(kept.len());
+    for ((i, j), pi, pj) in kept {
+        points[i].entry(pi.key()).or_insert(pi);
+        points[j].entry(pj.key()).or_insert(pj);
+        joins.push(((i, pi), (j, pj)));
+    }
+    let mut ids: HashMap<(usize, i128), usize> = HashMap::new();
+    let mut place: Vec<(Num, Num)> = Vec::new();
+    let mut edges: Vec<Vec<(usize, Num, f64)>> = Vec::new();
+    let mut node = |i: usize, p: Num, place: &mut Vec<(Num, Num)>, edges: &mut Vec<Vec<_>>| {
+        *ids.entry((i, p.key())).or_insert_with(|| {
+            let r = &shapes[i];
+            let middle = if along_y[i] {
+                Num::Float(true_divide_wide(i128::from(r.x0) + i128::from(r.x1), 2))
+            } else {
+                Num::Float(true_divide_wide(i128::from(r.y0) + i128::from(r.y1), 2))
+            };
+            place.push(if along_y[i] { (middle, p) } else { (p, middle) });
+            edges.push(Vec::new());
+            place.len() - 1
+        })
+    };
+    let link = |u: usize, v: usize, length: Num, squares: f64, edges: &mut Vec<Vec<_>>| {
+        edges[u].push((v, length, squares));
+        edges[v].push((u, length, squares));
+    };
+    for i in 0..shapes.len() {
+        let (low, high) = axis(i);
+        let r = &shapes[i];
+        let (w, h) = r.spans();
+        let width = if along_y[i] { w } else { h };
+        let mut start = low;
+        let ends = spans[i].iter().copied().chain([(high, high)]);
+        for (a, b) in ends {
+            if a > start {
+                let mut stops: BTreeMap<i128, Num> = BTreeMap::new();
+                stops.insert(2 * start, Num::Int(start));
+                stops.insert(2 * a, Num::Int(a));
+                for (&k, &p) in points[i].range(2 * start + 1..2 * a) {
+                    stops.entry(k).or_insert(p);
+                }
+                let stops: Vec<Num> = stops.into_values().collect();
+                for pair in stops.windows(2) {
+                    let (p, q) = (pair[0], pair[1]);
+                    let u = node(i, p, &mut place, &mut edges);
+                    let v = node(i, q, &mut place, &mut edges);
+                    let length = q.minus(p);
+                    link(u, v, length, length.over(width), &mut edges);
+                }
+            }
+            start = start.max(b);
+        }
+    }
+    for ((i, pi), (j, pj)) in joins {
+        let u = node(i, pi, &mut place, &mut edges);
+        let v = node(j, pj, &mut place, &mut edges);
+        link(u, v, Num::Float(0.0), 0.0, &mut edges);
+    }
+    let mut found = Vec::new();
+    let mut seen = vec![false; place.len()];
+    // Each node's place in its run's part, for a search's storage of the
+    // part alone.
+    let mut local = vec![usize::MAX; place.len()];
+    for first in 0..place.len() {
+        if seen[first] {
+            continue;
+        }
+        let mut part = vec![first];
+        seen[first] = true;
+        let mut queue = vec![first];
+        while let Some(u) = queue.pop() {
+            for &(v, ..) in &edges[u] {
+                if !seen[v] {
+                    seen[v] = true;
+                    part.push(v);
+                    queue.push(v);
+                }
+            }
+        }
+        part.sort_unstable();
+        for (k, &u) in part.iter().enumerate() {
+            local[u] = k;
+        }
+        let mut best = (-1.0, 0.0, 0.0, first, first);
+        for &u in &part {
+            for (v, length, squares) in farthest(u, &edges, &local, part.len(), by_squares) {
+                let key = if by_squares { squares } else { length };
+                if key > best.0 {
+                    best = (key, length, squares, u, v);
+                }
+            }
+        }
+        let (_, length, squares, u, v) = best;
+        let ((xu, yu), (xv, yv)) = (place[u], place[v]);
+        let half = |n: Num| match n {
+            Num::Int(n) => true_divide_wide(n, 2),
+            Num::Float(f) => f / 2.0,
+        };
+        found.push(Run {
+            length,
+            squares,
+            x: half(xu.plus(xv)),
+            y: half(yu.plus(yv)),
+        });
+    }
+    found
+}
+
+/// A float that orders as Python's do, of which none here is NaN.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Ordered(f64);
+
+impl Eq for Ordered {}
+
+impl PartialOrd for Ordered {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for Ordered {
+    fn cmp(&self, other: &Self) -> Ordering {
+        self.0.partial_cmp(&other.0).unwrap_or(Ordering::Equal)
+    }
+}
+
+/// Each node's length and squares from `start` along its shortest path,
+/// in squares where `by_squares`, else in length, in its run of `edges`,
+/// in the order that Python's heap settled them; `local` each node's place
+/// among its run's `nodes`, which its storage holds alone.
+fn farthest(
+    start: usize,
+    edges: &[Vec<(usize, Num, f64)>],
+    local: &[usize],
+    nodes: usize,
+    by_squares: bool,
+) -> Vec<(usize, f64, f64)> {
+    let mut done: Vec<(usize, f64, f64)> = Vec::new();
+    allocated(nodes);
+    let mut settled = vec![false; nodes];
+    let mut queue = BinaryHeap::new();
+    queue.push(Reverse((Ordered(0.0), Ordered(0.0), Ordered(0.0), start)));
+    while let Some(Reverse((_, Ordered(length), Ordered(squares), u))) = queue.pop() {
+        if std::mem::replace(&mut settled[local[u]], true) {
+            continue;
+        }
+        done.push((u, length, squares));
+        for &(v, dl, ds) in &edges[u] {
+            counted(1);
+            if !settled[local[v]] {
+                let (l, s) = (length + dl.float(), squares + ds);
+                let key = if by_squares { s } else { l };
+                queue.push(Reverse((Ordered(key), Ordered(l), Ordered(s), v)));
+            }
+        }
+    }
+    done
+}
+
+/// Each run of `shapes`, one net's on one layer, that no cut of `cuts`
+/// reaches, along each shape's axis, `along_y`: contact_coverage.py's
+/// `runs`.
+pub fn runs(shapes: &[Rect], cuts: &[Rect], along_y: &[bool], by_squares: bool) -> Vec<Run> {
+    let spans = spans_of(shapes, cuts, along_y);
+    runs_of(shapes, &spans, along_y, by_squares)
+}
+
+/// Each item of `layer`, in their order, that has a run, with its widest,
+/// the first of the widest, and its value, the run's length in um or its
+/// squares, as contact_coverage.py's `_measure` measured them, which its
+/// `_ranked` ranks. The cuts over the layer's shapes and the channels
+/// beside them are found in one sweep each; the shapes that touch, an
+/// item's alone.
+pub fn measured(layer: &Layer) -> Vec<(Text, Run, f64)> {
+    let shapes: Vec<Rect> = layer
+        .items
+        .iter()
+        .flat_map(|(_, rects)| rects.iter().copied())
+        .collect();
+    let along_y: Vec<bool> = match &layer.channels {
+        Some(channels) => gates_along_y(&shapes, channels),
+        None => shapes
+            .iter()
+            .map(|r| {
+                let (width, height) = r.spans();
+                height >= width
+            })
+            .collect(),
+    };
+    let spans = spans_of(&shapes, &layer.cuts, &along_y);
+    let mut measured = Vec::new();
+    let mut first = 0;
+    for (item, rects) in &layer.items {
+        let range = first..first + rects.len();
+        first = range.end;
+        let found = runs_of(
+            rects,
+            &spans[range.clone()],
+            &along_y[range],
+            layer.by_squares,
+        );
+        // The first of the widest, as Python's `max` keeps it.
+        let key = |run: &Run| {
+            if layer.by_squares {
+                run.squares
+            } else {
+                run.length
+            }
+        };
+        let mut widest: Option<Run> = None;
+        for run in found {
+            if widest.is_none_or(|w| key(&run) > key(&w)) {
+                widest = Some(run);
+            }
+        }
+        if let Some(run) = widest {
+            let value = if layer.by_squares {
+                run.squares
+            } else {
+                run.length / 1000.0
+            };
+            measured.push((item.clone(), run, value));
+        }
+    }
+    measured
+}
+
+#[cfg(test)]
+thread_local! {
+    /// How many pairs the sweeps handed over, their steps, and the edges
+    /// that a run's paths read, for the count tests.
+    static COUNT: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    /// The most nodes that a search's storage has held, for
+    /// `a_searchs_storage_is_its_runs`.
+    static ALLOCATED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    /// How many channels shapes have kept as their gates', for
+    /// `a_shape_keeps_its_first_channel`.
+    static KEPT: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+fn kept() {
+    #[cfg(test)]
+    KEPT.with(|c| c.set(c.get() + 1));
+}
+
+#[cfg_attr(not(test), allow(unused_variables))]
+fn allocated(nodes: usize) {
+    #[cfg(test)]
+    ALLOCATED.with(|c| c.set(c.get().max(nodes)));
+}
+
+#[cfg_attr(not(test), allow(unused_variables))]
+fn counted(steps: usize) {
+    #[cfg(test)]
+    COUNT.with(|c| c.set(c.get() + steps));
+}
+
+#[cfg(test)]
+#[path = "contact_coverage_tests.rs"]
+mod tests;
