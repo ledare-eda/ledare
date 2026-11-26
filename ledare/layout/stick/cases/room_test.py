@@ -17,12 +17,18 @@ Usage: room_test.py --diagram=<rlocation> ... --descriptors=<rlocation>
 
 from __future__ import annotations
 
+import contextlib
 import copy
 import dataclasses
+import io
 import math
+import shutil
 import sys
+import tempfile
+import traceback
 import unittest
 from collections.abc import Callable, Sequence
+from pathlib import Path
 from unittest import mock
 
 from ledare import units
@@ -42,13 +48,14 @@ from ledare.layout.routing import derived_gaps, lowered
 from ledare.layout.routing import graph as core
 from ledare.layout.routing.lowered import apply_lowering, lower, objects_of
 from ledare.layout.routing.lowering import Object
-from ledare.layout.routing.lowering.metric import ConstraintError, RowGap
+from ledare.layout.routing.lowering.failures import Limit, OpenChoices, Spent
+from ledare.layout.routing.lowering.metric import ConstraintError, RowGap, WorkLimit
 from ledare.layout.routing.lowering.results import Limits
 from ledare.layout.routing.orders import SpatialOrder
 from ledare.layout.rows.declarations_pb2 import Declarations
 from ledare.layout.rows.native import NativeRow
 from ledare.layout.statements_messages import message_of
-from ledare.layout.stick import diagram
+from ledare.layout.stick import diagram, stick_layout
 from ledare.layout.stick.cases import fixture_goldens
 from ledare.layout.stick.cases.case_drawing import (
     Change,
@@ -158,6 +165,19 @@ def _refused(
     return caught.exception
 
 
+def _limit(placed: str) -> WorkLimit:
+    """A budget met by the room's pass, which left open the choice of the
+    vias' cuts of `placed`'s group, none where it is "", so that its words
+    name `placed` (`OpenChoices.rooms`)."""
+    return WorkLimit.of(
+        "room",
+        "",
+        Limit("budget", 2.0),
+        (Spent("solve", 1, 2.0),),
+        OpenChoices(rooms=(placed,) if placed else ()),
+    )
+
+
 def _layerless(native: NativeRows) -> dict[str, Object]:
     """The rows' objects as this test lowers them, each standing for every
     layer (`lowered.objects_of`, its layers dropped)."""
@@ -179,11 +199,13 @@ def _staged(
     pdk: str,
     gaps: Sequence[int | None],
     before: Callable[[Layout], None] | None = None,
+    stick: diagram.Diagram | None = None,
 ) -> tuple[Layout, NativeRows, expansion_pb2.Expanded, Callable[[], None]]:
     """The track case on ``pdk`` at ``gaps``, as the drawing step has it
     before it draws, ``before`` done to its layout before its rows are
     placed: the layout, the rows, the expansion, its end pads' rooms
-    released, and a call that draws it (`diagram.draw`)."""
+    released, and a call that draws it (`diagram.draw`), from ``stick`` where
+    given, else from the case's diagram."""
     fixture = case("landings", "track")
     steps = fixture.steps(pdk)
     declared = Declarations()
@@ -201,7 +223,7 @@ def _staged(
     _stating(_QUIET)(expanded)
 
     def draw() -> None:
-        diagram.draw(layout, parameters, native, expanded, fixture.stick())
+        diagram.draw(layout, parameters, native, expanded, stick or fixture.stick())
 
     return layout, native, expanded, draw
 
@@ -383,6 +405,146 @@ class RoomTest(unittest.TestCase):
             apply_lowering(layout, graph, native.pins, objects_of(native))
         self.assertIn("More room between the rows", str(caught.exception))
         self.assertIsNotNone(caught.exception.room)
+
+    def test_a_work_limit_met_finding_the_room_is_said_in_the_conflicts_place(
+        self,
+    ) -> None:
+        # Finding the room is a lowering of its own, which may meet a work
+        # limit. Where the room is found at once, on gaps that may widen,
+        # the limit is raised in the conflict's place and `draw` locates it
+        # (`diagram.located`); on pinned gaps the room is found when the
+        # error's message asks for it, and the message gives the same
+        # limit's words, located alike, where it raised the limit before:
+        # stick_layout.main prints them, exit 1, where the limit escaped its
+        # handler, and a traceback's text has them, as the sweep's report of
+        # a variant's failure (`traceback.format_exc`), where it read
+        # "<exception str() failed>". The limit's open choices name a thing
+        # of the diagram's, so that its words are located. The drawing
+        # reads the diagram's source from a copy, removed once it has
+        # unwound, as `DiagramLayout.drawn` removes a sweep's derived source
+        # before the sweep says the error: the words are located all the
+        # same, and the room, asked for, raises the limit as it did.
+        pdk = "gf180mcuD"
+        fixture = case("landings", "track")
+        given = fixture.stick()
+        copied = Path(tempfile.mkdtemp()) / given.path.name
+        shutil.copyfile(given.path, copied)
+        stick = dataclasses.replace(given, path=copied)
+        _, _, expanded, draw = _staged(pdk, (0, 0), stick=stick)
+        labelled = {o.name for o in expanded.graph.orders if o.label}
+        placed = sorted(set(diagram.places(expanded)) - labelled)[0]
+        limit = _limit(placed)
+        expected = str(diagram.located(limit, stick, expanded))
+        self.assertIn(f"{placed} (", expected)
+        with mock.patch.object(lowered, "room_of", side_effect=limit) as asked:
+            with self.assertRaises(ConstraintError) as caught:
+                draw()
+            # Nothing finds the room until its message asks for it.
+            asked.assert_not_called()
+            shutil.rmtree(copied.parent)
+            error = caught.exception
+            # Said, however often, as the limit's words, of one room's
+            # request; a traceback of all its chain says the error that it
+            # was located of too, which asks for its room once of its own.
+            for _ in range(3):
+                self.assertEqual(str(error), expected)
+            self.assertEqual(asked.call_count, 1)
+            reported = "".join(traceback.format_exception(error))
+            self.assertTrue(reported.endswith(f"ConstraintError: {expected}\n"))
+            self.assertNotIn("<exception str() failed>", reported)
+            self.assertEqual(asked.call_count, 1)
+            for _ in range(2):
+                "".join(traceback.TracebackException.from_exception(error).format())
+                self.assertEqual(asked.call_count, 2)
+            # The room, asked for, raises the limit, located, each time.
+            with self.assertRaises(WorkLimit) as raised:
+                error.room
+            self.assertEqual(str(raised.exception), expected)
+            self.assertEqual(asked.call_count, 3)
+            argv = [
+                "draw",
+                *(
+                    f"--{flag}=x"
+                    for flag in (
+                        "block",
+                        "variant",
+                        "descriptors",
+                        "pdks",
+                        "parameters-text",
+                        "parameters",
+                        "circuit-in",
+                        "pdk-descriptor",
+                    )
+                ),
+                f"--pdk={pdk}",
+                "--diagram=landings_track.stk",
+            ]
+            printed = io.StringIO()
+            with (
+                mock.patch.object(stick_layout, "run", side_effect=error),
+                contextlib.redirect_stderr(printed),
+            ):
+                status = stick_layout.main(argv)
+        self.assertEqual(status, 1)
+        self.assertEqual(
+            printed.getvalue(),
+            f"The layout of x on {pdk} can't be drawn from its stick diagram, "
+            "landings_track.stk (step draw): nothing that reads the layout can be "
+            f"built until it can.\n{expected}\n",
+        )
+
+    def test_a_work_limit_is_located_where_the_conflict_names_nothing_placed(
+        self,
+    ) -> None:
+        # The conflict of the pinned case, its names' places gone from the
+        # expansion, so that it names nothing placed and is given as it is;
+        # the limit met finding its room names a thing that is placed, and
+        # its words locate it all the same, as where the room is found at
+        # once.
+        pdk = "gf180mcuD"
+        stick = case("landings", "track").stick()
+        _, _, expanded, draw = _staged(pdk, (0, 0))
+        with mock.patch.object(lowered, "room_of", side_effect=_limit("")) as asked:
+            with self.assertRaises(ConstraintError) as caught:
+                draw()
+            plain = caught.exception.__context__
+            assert isinstance(plain, ConstraintError) and plain.conflict is not None
+            names = {n for row in plain.conflict.rows for n in (*row.names, row.source)}
+            bare = expansion_pb2.Expanded()
+            bare.CopyFrom(expanded)
+            kept = [o for o in bare.provenance if o.name not in names]
+            del bare.provenance[:]
+            bare.provenance.extend(kept)
+            for o in bare.provenance:
+                if f"$row.{o.row}" in names:
+                    o.row = ""
+            labelled = {o.name for o in bare.graph.orders if o.label}
+            placed = sorted(set(diagram.places(bare)) - labelled - names)[0]
+            limit = _limit(placed)
+            asked.side_effect = limit
+            said = diagram.located(plain, stick, bare)
+            # Given as it is: nothing of the conflict's is placed.
+            self.assertEqual(said.args, plain.args)
+            expected = str(diagram.located(limit, stick, bare))
+            self.assertIn(f"{placed} (", expected)
+            self.assertEqual(str(said), expected)
+
+    def test_a_room_that_fails_otherwise_is_said_after_the_conflict(self) -> None:
+        # A room's request that fails otherwise than at a work limit, here a
+        # RuntimeError, is said after the conflict as a room unfound, the
+        # error's class and its words, as before: not as a limit's words.
+        _, _, _, draw = _staged("gf180mcuD", (0, 0))
+        fault = RuntimeError("the room's own fault")
+        with mock.patch.object(lowered, "room_of", side_effect=fault):
+            with self.assertRaises(ConstraintError) as caught:
+                draw()
+            said = str(caught.exception)
+        self.assertIn(
+            "\nThe room between the rows that they need couldn't be found: "
+            "RuntimeError: the room's own fault",
+            said,
+        )
+        self.assertIsNone(caught.exception.room)
 
     def test_a_conflict_across_x_says_nothing_of_the_rows(self) -> None:
         # Two vias at the tail's outer drains, the right one ordered left

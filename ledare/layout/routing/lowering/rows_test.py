@@ -8,6 +8,7 @@ import unittest
 from collections.abc import Callable
 from types import MappingProxyType
 from typing import cast
+from unittest import mock
 
 from ledare.layout.geometry import Rect
 from ledare.layout.routing.lowering.failures import Limit, Undetermined
@@ -106,18 +107,45 @@ class RoomTest(unittest.TestCase):
 
     def test_a_room_that_runs_into_a_work_limit_raises_it(self) -> None:
         # A limit on the metric solve's work propagates, where finding the
-        # room runs into it too, rather than reading as a room unfound.
+        # room runs into it too, rather than reading as a room unfound; the
+        # error's message says it in the conflict's place, as the limit met
+        # where the room is found at once is raised there, rather than
+        # raising it as it is said (room_test).
         error = conflict_error()
         assert error.conflict is not None
+        limit = WorkLimit.of("room", "", Limit("budget", 110.0), ())
 
         def limited() -> Room | None:
-            raise WorkLimit.of("room", "", Limit("budget", 110.0), ())
+            raise limit
 
         faulty = ConstraintError.of(error.conflict, limited)
         with self.assertRaisesRegex(WorkLimit, "exceeded its budget"):
             faulty.room
-        with self.assertRaisesRegex(WorkLimit, "exceeded its budget"):
+        self.assertEqual(str(faulty), str(limit))
+
+    def test_another_failure_of_reading_the_room_isnt_said_as_a_limit(
+        self,
+    ) -> None:
+        # The message says a work limit met finding the room in the
+        # conflict's place, and nothing else that reading the room raises,
+        # which propagates. `room` itself turns any other failure of
+        # finding the room into a room unfound, so the seam is the property:
+        # read, it raises a sentinel.
+        error = conflict_error()
+        assert error.conflict is not None
+        faulty = ConstraintError.of(error.conflict, lambda: None)
+        sentinel = RuntimeError("not a work limit")
+        with (
+            mock.patch.object(
+                ConstraintError,
+                "room",
+                new_callable=mock.PropertyMock,
+                side_effect=sentinel,
+            ),
+            self.assertRaises(RuntimeError) as raised,
+        ):
             str(faulty)
+        self.assertIs(raised.exception, sentinel)
 
     def test_a_room_that_cant_be_found_is_said_by_its_copies(self) -> None:
         # Located or noted, each says it (and by line after draw's turns:

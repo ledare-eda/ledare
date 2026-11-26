@@ -473,7 +473,10 @@ class ConstraintError(LayoutError):
     (``noted``), and its room, or why it couldn't be found: in a client's
     words where it gives them (``room_words``, which gives None for a room
     that it doesn't say), as a stick diagram says the room by its gap
-    statements, else as the room describes itself (`Room.describe`).
+    statements, else as the room describes itself (`Room.describe`). Where
+    finding the room meets a work limit, which ``room`` raises, the text is
+    the limit's in the conflict's place, located where a client located the
+    error, as the limit met finding the room at once is raised in its place.
 
     A failed request's result is raised again as one, with plain values
     (`messages.error_of_message`): its conflict, and what the room's request
@@ -519,6 +522,9 @@ class ConstraintError(LayoutError):
         self._room = room
         # Why the room couldn't be found, where finding it failed.
         self._unfound: Unfound | None = None
+        # The words of a work limit met finding the room, once its message
+        # has said them, so that saying it again asks for no room again.
+        self._limit_said: str | None = None
         # What the room's request reads of the failed lowering
         # (passes.rs's `room_of`), set from the failure that raised it and kept
         # by the errors made from this one (`_copy`, `whatever_the_gaps`,
@@ -610,8 +616,22 @@ class ConstraintError(LayoutError):
         return named_like(other, self).with_traceback(self.__traceback__)
 
     def __str__(self) -> str:
+        if self._limit_said is not None:
+            return self._limit_said
         message = super().__str__()
-        room = self.room
+        try:
+            room = self.room
+        except WorkLimit as limit:
+            # A work limit met finding the room, which the room's request
+            # raises as it is asked for, said in the conflict's place, as
+            # where the room is found at once the limit is raised in its
+            # place (`lowered._failed`), located where a client located this
+            # error (`located`'s and `limited`'s `limit`): its message gives
+            # the limit's words rather than raising them, kept, so that the
+            # room is asked for once however often the message is said;
+            # ``room`` asks again each time.
+            self._limit_said = str(limit)
+            return self._limit_said
         if self._unfound is not None:
             return (
                 f"{message}\nThe room between the rows that they need couldn't be "
@@ -655,14 +675,47 @@ class ConstraintError(LayoutError):
         self,
         locate: Callable[[str], str],
         room_words: Callable[[Room], str | None] | None = None,
+        limit: Callable[[WorkLimit], Exception] | None = None,
     ) -> ConstraintError:
         """The same error, with its conflict's routing objects named by
         ``locate``, as a picture locates its elements, after its own lead,
-        its notes gone; and its room said by ``room_words`` where given,
-        where they say it."""
+        its notes gone; its room said by ``room_words`` where given, where
+        they say it; and a work limit met finding its room, where the room
+        is found when first asked for, raised as ``limit`` makes it where
+        given, as a client locates the same limit met where the room is
+        found at once (`lowered._failed`), so that the error's message says
+        the limit in the client's words (``__str__``)."""
         if self.conflict is None:
             return self
-        return self._copy(locate=locate, notes=(), room_words=room_words)
+        copy = self._copy(locate=locate, notes=(), room_words=room_words)
+        return copy if limit is None else copy._limiting(limit)
+
+    def limited(self, limit: Callable[[WorkLimit], Exception]) -> ConstraintError:
+        """The same error, its conflict, notes and room, with a work limit
+        met finding its room, where the room is found when first asked for,
+        raised as ``limit`` makes it, as `located` takes it: for a client
+        that names nothing of the conflict's but may name what the limit
+        names."""
+        return self._copy()._limiting(limit)
+
+    def _limiting(self, limit: Callable[[WorkLimit], Exception]) -> ConstraintError:
+        """This error, a copy of its own, its room's function, where its
+        room is found when first asked for, raising a work limit that it
+        meets as ``limit`` makes it."""
+        found = self._room
+        if found is None or isinstance(found, Room):
+            return self
+        ask: Callable[[], Room | None] = found
+        said: Callable[[WorkLimit], Exception] = limit
+
+        def room() -> Room | None:
+            try:
+                return ask()
+            except WorkLimit as met:
+                raise said(met) from None
+
+        self._room = room
+        return self
 
 
 class UnspecifiedGeometry(LayoutError):

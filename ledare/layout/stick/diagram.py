@@ -74,7 +74,7 @@ import importlib
 import subprocess
 import sys
 import tempfile
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from functools import partial
 from pathlib import Path
@@ -979,7 +979,7 @@ class Placed:
 
 
 def _named(
-    error: ValueError, expanded: expansion_pb2.Expanded, found: dict[str, Place]
+    error: ValueError, expanded: expansion_pb2.Expanded, found: Mapping[str, Place]
 ) -> list[str]:
     """The names of `error`'s records that `found` places, each once, in
     the order first named: of a conflict, its rows' routing objects and
@@ -1189,17 +1189,50 @@ def located(
     and a failure that names nothing placed is given as it is. The room
     that a conflict needs is said by the diagram's gap statements that
     `declared`, the rows' declarations, place, where given
-    (`_room_words`).
+    (`_room_words`); and where finding that room, as its message asks for
+    it, meets a work limit, the message gives the limit's words located, as
+    one met finding the room at once is raised to `draw` and located there.
 
     A subcell's own drawing names its derived source (`Diagram.name`), as
-    its steps' errors do, and a script's places show their callers."""
+    its steps' errors do, and a script's places show their callers. The
+    diagram's text is read here, once, on the failure's path, while the
+    drawing still has its source, and that limit's locating reads those
+    bytes when it comes, as the source may be gone by then: a sweep says
+    the error after `DiagramLayout.drawn` has removed it."""
     if not isinstance(error, LOCATED):
         return error
     found = {**variables(expanded), **places(expanded)}
-    named = _named(error, expanded, found)
-    if not named:
+    if not _named(error, expanded, found) and not isinstance(error, ConstraintError):
         return error
-    text = diagram.path.read_bytes()
+    return _located(
+        error, diagram, expanded, declared, diagram.path.read_bytes(), found
+    )
+
+
+def _located(
+    error: ValueError,
+    diagram: Diagram,
+    expanded: expansion_pb2.Expanded,
+    declared: Declarations | None,
+    text: bytes,
+    found: Mapping[str, Place],
+) -> ValueError:
+    """`located` of `error`, of the diagram's text `text` and the places of
+    its names `found`, as read where the failure was located."""
+    named = _named(error, expanded, found)
+    # A work limit met finding a conflict's room when its message asks for
+    # it, which the message says, located as one met finding it at once is,
+    # of the same text, whether or not the conflict names anything placed.
+    limit = partial(
+        _located,
+        diagram=diagram,
+        expanded=expanded,
+        declared=declared,
+        text=text,
+        found=found,
+    )
+    if not named:
+        return error.limited(limit) if isinstance(error, ConstraintError) else error
 
     def locate(name: str) -> str:
         place = found.get(name)
@@ -1220,6 +1253,7 @@ def located(
             None
             if declared is None
             else partial(_room_words, declared=declared, diagram=diagram, text=text),
+            limit,
         )
         for note in error.notes:
             said = said.noted(note)
