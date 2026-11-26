@@ -13,9 +13,8 @@ load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
 # finish/'s are visible to those below it (draw, fill, extraction, golden,
 # view), to the package root, which holds `Layout` and the extension
 # (`_core`) until draw/ takes them (steps 5 and 6), to sign-off, which the
-# proposal places below the layout (its crates read `meeting`'s sweep), and
-# to tests and scratch code, and never to a directory above it, which the
-# negations state. That
+# proposal places below the layout, and to tests and scratch code, and never
+# to a directory above it, which the negations state. That
 # finish/ itself depends on nothing below it, which visibility can't say
 # from here, `dependencies_test` holds, on a query of its crates'
 # dependencies: no target of those directories, nor the root's `Layout` or
@@ -400,6 +399,7 @@ rust_library(
         "//ledare/layout:geometry_rust",
         "//ledare/layout:joined_rust",
         "//ledare/layout:tech_rust",
+        "//ledare/layout/model:meeting_rust",
     ],
 )
 
@@ -428,29 +428,13 @@ rust_test(
     ],
 )
 
-# The pairs of two sets of rectangles that come within a reach of each
-# other, found by a sweep whose work is bounded by the boxes and the pairs
-# that meet, never every pair: the candidates of the checks that read shapes
-# near shapes, the techniques' and G13's.
-rust_library(
+# The sweep's old label, which `meeting` had here before it moved to model/
+# (!1211): an alias, there only so that an MR in flight that names the old
+# label still builds, with the visibility the crate had here. Remove it once
+# nothing names it.
+alias(
     name = "meeting_rust",
-    srcs = [
-        "meeting.rs",
-        "meeting_tests.rs",
-    ],
-    crate_name = "meeting",
-    deps = ["//ledare/layout:geometry_rust"],
-)
-
-# The sweep's pairs against every pair checked by hand, and its steps,
-# counted.
-rust_test(
-    name = "meeting_rust_test",
-    size = "small",
-    # One thread, as every test uses one CPU unless it declares more
-    # (decisions/netlists_and_simulation.md).
-    args = ["--test-threads=1"],
-    crate = ":meeting_rust",
+    actual = "//ledare/layout/model:meeting_rust",
 )
 
 # The checks of the techniques that a cell's rows state, of techniques.py,
@@ -482,7 +466,6 @@ rust_library(
     crate_name = "techniques",
     crate_root = "techniques.rs",
     deps = [
-        ":meeting_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout:fingers_rust",
         "//ledare/layout:geometry_rust",
@@ -491,6 +474,7 @@ rust_library(
         "//ledare/layout:statements_rust",
         "//ledare/layout:tech_rust",
         "//ledare/layout/devices:devices_rust",
+        "//ledare/layout/model:meeting_rust",
         "//ledare/layout/rows:rows_rust",
         "@crates//:num-bigint",
     ],
@@ -545,6 +529,7 @@ rust_library(
         "//ledare/layout:spacing_rust",
         "//ledare/layout:statements_rust",
         "//ledare/layout:tech_rust",
+        "//ledare/layout/model:meeting_rust",
     ],
 )
 
@@ -595,6 +580,7 @@ rust_library(
         "//ledare/layout:geometry_rust",
         "//ledare/layout:statements_rust",
         "//ledare/layout:tech_rust",
+        "//ledare/layout/model:meeting_rust",
     ],
 )
 

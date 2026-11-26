@@ -870,3 +870,29 @@ fn a_wide_query_over_empty_rows_reads_no_square() {
     // The row, and each of its occupied squares.
     assert_eq!(VISITS.with(std::cell::Cell::get), 1 + teeth as usize);
 }
+
+/// A placed piece 40 cm square beside a small one: the vast one is kept
+/// apart, filling no square, and found by a query whose squares meet its
+/// own, as the squares that it would have filled gave it, where filing it
+/// in them filled 40 billion (!1211's re-check); a query far from it and
+/// one inverted across squares, which reads none, find neither.
+#[test]
+fn a_vast_shape_fills_no_square() {
+    let vast = s(
+        "m1",
+        -200_000_000,
+        -200_000_000,
+        200_000_000,
+        200_000_000,
+        "a",
+    );
+    let small = s("m1", 0, 0, 100, 100, "a");
+    let index = near(vec![vast, small]);
+    assert_eq!(index.bins.len(), 1);
+    let (found, inspected) = index.inspected(&["m1"], &r(10, 10, 20, 20), 0);
+    assert_eq!((found, inspected), (vec![0, 1], 2));
+    let (found, _) = index.inspected(&["m1"], &r(300_000_000, 0, 300_000_100, 100), 0);
+    assert!(found.is_empty());
+    let (found, _) = index.inspected(&["m1"], &r(5000, 5000, 10, 10), 0);
+    assert!(found.is_empty());
+}

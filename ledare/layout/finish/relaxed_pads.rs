@@ -15,15 +15,16 @@
 //! caller (`Candidates`): the crate `relaxed_fill`'s reading, or the
 //! caller's own, as a test's.
 
+use std::cell::RefCell;
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::convert::Infallible;
 
 use geometry::Rect;
 use joined::Joined;
+use meeting::spanned;
 use relaxed_fill::{
-    COVERED, Drawn, Reading, landing_layers, landings, notch_fill, notched, on_pin, pad_blocker,
-    same_near,
+    COVERED, Drawn, Reading, landings_in, notch_fill, notched, on_pin, pad_blocker, same_near,
 };
 use relaxed_room::{
     Failure, Kept, Metal, Near, PLATE_SPACE, Room, blocker, narrow_corner, near_plate,
@@ -86,10 +87,17 @@ thread_local! {
     /// The lookups of a net among a matched member's (`member_holds`) on
     /// this thread, which the tests count.
     pub(crate) static PROBES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
-    /// The readings of the landings that `Landings` made on this thread,
-    /// and the shapes that it gave them, which the tests count.
-    pub(crate) static READINGS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    /// The entries that the landing index inspected on this thread, and of
+    /// each reading of the landings that `Landings` made, those that it
+    /// inspected, which the tests bound one by one.
     pub(crate) static LANDING_READS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    pub(crate) static EACH_READING: std::cell::RefCell<Vec<usize>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+    /// The steps that building and keeping the components took on this
+    /// thread: the sweep's steps, each pair of boxes that it found and each
+    /// shape that a build took, and each shape compared with one added
+    /// after, which the tests count.
+    pub(crate) static JOINS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
     /// The lookups of a matched group's net's pads on a layer that
     /// `tied_pads` made on this thread, which the tests count.
     pub(crate) static TIES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
@@ -152,37 +160,223 @@ pub trait Candidates<E> {
 
 /// The shapes of one net among which the rounds read the landings at each
 /// of its cuts, in the order in which they came: all of them, as a
-/// caller's own reading takes them, and their places by conductor, by
-/// which the crate `relaxed_fill`'s reading (`Landings`) takes only those
-/// on a cut's landing conductors. A capacitor's net holds its thousands of
-/// cuts, which no cut's landings are among (!1207).
+/// caller's own reading takes them, and, for the crate `relaxed_fill`'s
+/// reading (`Landings`, `relaxed_fill::NetMetal`), an index of them by
+/// conductor and grid square (the room's `Near`), and the components that
+/// a conductor's touching shapes make, edges and corners included, for the
+/// conductors that an end-pad reading asks for, built at its first ask of
+/// the sweep's pairs (`meeting`) and kept as shapes are added
+/// (`Components`). A cut's reading takes the shapes about it, or the
+/// components at it, of its landing conductors alone: a capacitor's net
+/// holds its thousands of cuts, which no cut's landings are among (!1207),
+/// and a net's thousands of vias stand on as many shapes of their own
+/// (!1203's re-check). The index files each shape by its span normalized
+/// (`spanned`), and counts what it inspects (`about`), which the tests
+/// hold.
 #[derive(Debug, Default)]
 pub struct NetShapes {
     all: Vec<Scoped>,
     by_layer: HashMap<String, Vec<usize>>,
+    near: Near,
+    components: RefCell<HashMap<String, Components>>,
+}
+
+/// Whether two rectangles touch, edges and corners included.
+fn touching(a: &Rect, b: &Rect) -> bool {
+    a.x0 <= b.x1 && b.x0 <= a.x1 && a.y0 <= b.y1 && b.y0 <= a.y1
+}
+
+/// The places that `near` files on `layer` about `rect`, by its span
+/// normalized, counted as the index inspected them (`LANDING_READS`): the
+/// work of finding them, which the tests hold.
+fn about(near: &Near, layer: &str, rect: &Rect) -> Vec<usize> {
+    let (places, _inspected) = near.inspected(&[layer], &spanned(rect), 0);
+    #[cfg(test)]
+    LANDING_READS.with(|reads| reads.set(reads.get() + _inspected));
+    places
+}
+
+/// The components of one conductor's shapes of a net, by their places: a
+/// union-find, each root's places held, the smaller's moved to the
+/// larger's root as two join, so that a root is a few links from each.
+#[derive(Debug, Default)]
+struct Components {
+    parent: HashMap<usize, usize>,
+    members: HashMap<usize, Vec<usize>>,
+}
+
+/// Counts `steps` of the components' work (`JOINS`).
+fn joined(_steps: usize) {
+    #[cfg(test)]
+    JOINS.with(|joins| joins.set(joins.get() + _steps));
+}
+
+impl Components {
+    /// The components of the shapes at `places`, each read by its own
+    /// rectangle: the pairs of them that touch, found by the sweep
+    /// (`meeting`) over their spans normalized, edges included, and joined
+    /// where the touch predicate, which reads the originals, joins them.
+    /// Identical rectangles are one box to the sweep, so that coincident
+    /// shapes give it one box and one pair, not every pair of them, where
+    /// adding each to the index compared it with every one added before
+    /// (!1211's re-check): a box that touches itself joins its shapes, and
+    /// one that touches another joins its shapes and the other's, as each
+    /// shape of either touches each of the other's.
+    fn built(places: &[usize], all: &[Scoped]) -> Components {
+        let mut components = Components::default();
+        let mut boxes: Vec<Rect> = Vec::new();
+        let mut members: Vec<Vec<usize>> = Vec::new();
+        let mut classes: HashMap<Rect, usize> = HashMap::new();
+        for &place in places {
+            components.parent.insert(place, place);
+            components.members.insert(place, vec![place]);
+            let rect = all[place].shape.rect;
+            let class = *classes.entry(rect).or_insert_with(|| {
+                boxes.push(rect);
+                members.push(Vec::new());
+                boxes.len() - 1
+            });
+            members[class].push(place);
+        }
+        let spans: Vec<Rect> = boxes.iter().map(spanned).collect();
+        let mut gathered = vec![false; boxes.len()];
+        for (class, rect) in boxes.iter().enumerate() {
+            if touching(rect, rect) {
+                components.gather(&members, &mut gathered, class);
+            }
+        }
+        // Each pair joined as the sweep finds it, none held (!1211's
+        // re-check).
+        let steps = meeting::each(&spans, &spans, 0, |i, j| {
+            if i < j && touching(&boxes[i], &boxes[j]) {
+                components.gather(&members, &mut gathered, i);
+                components.gather(&members, &mut gathered, j);
+                components.join(members[i][0], members[j][0]);
+            }
+        });
+        joined(steps + places.len());
+        components
+    }
+
+    /// Joins the shapes of the box `class`, once.
+    fn gather(&mut self, members: &[Vec<usize>], gathered: &mut [bool], class: usize) {
+        if !std::mem::replace(&mut gathered[class], true) {
+            for &place in &members[class][1..] {
+                self.join(members[class][0], place);
+            }
+        }
+    }
+
+    /// Adds `place`, of `layer`, joined to each shape already added that
+    /// touches it, which `near` holds among the net's.
+    fn add(&mut self, place: usize, layer: &str, all: &[Scoped], near: &Near) {
+        self.parent.insert(place, place);
+        self.members.insert(place, vec![place]);
+        let rect = &all[place].shape.rect;
+        for other in near.indices(&[layer], &spanned(rect), 0) {
+            joined(1);
+            if other != place
+                && self.parent.contains_key(&other)
+                && touching(&all[other].shape.rect, rect)
+            {
+                self.join(place, other);
+            }
+        }
+    }
+
+    /// The root of `place`'s component.
+    fn root(&self, mut place: usize) -> usize {
+        while let Some(&parent) = self.parent.get(&place) {
+            if parent == place {
+                break;
+            }
+            place = parent;
+        }
+        place
+    }
+
+    fn join(&mut self, a: usize, b: usize) {
+        let (ra, rb) = (self.root(a), self.root(b));
+        if ra == rb {
+            return;
+        }
+        let size = |root: usize| self.members.get(&root).map_or(0, Vec::len);
+        let (keep, gone) = if size(ra) >= size(rb) {
+            (ra, rb)
+        } else {
+            (rb, ra)
+        };
+        self.parent.insert(gone, keep);
+        let moved = self.members.remove(&gone).unwrap_or_default();
+        self.members.entry(keep).or_default().extend(moved);
+    }
 }
 
 impl NetShapes {
     fn push(&mut self, shape: Scoped) {
-        self.by_layer
-            .entry(shape.shape.layer.clone())
-            .or_default()
-            .push(self.all.len());
+        let place = self.all.len();
+        let layer = shape.shape.layer.clone();
+        self.near.add(Kept {
+            rect: spanned(&shape.shape.rect),
+            ..shape.shape.clone()
+        });
+        self.by_layer.entry(layer.clone()).or_default().push(place);
         self.all.push(shape);
+        // A conductor whose components a reading asked for keeps them.
+        if let Some(components) = self.components.get_mut().get_mut(&layer) {
+            components.add(place, &layer, &self.all, &self.near);
+        }
     }
 
     /// All of them, in their order.
     pub fn all(&self) -> &[Scoped] {
         &self.all
     }
+}
 
-    /// Those on `layer`, in their order.
-    pub fn on<'a>(&'a self, layer: &str) -> impl Iterator<Item = &'a Scoped> {
+impl relaxed_fill::NetMetal for NetShapes {
+    fn any(&self, layer: &str) -> bool {
         self.by_layer
             .get(layer)
+            .is_some_and(|places| !places.is_empty())
+    }
+
+    fn near(&self, layer: &str, near: &Rect) -> Vec<Rect> {
+        about(&self.near, layer, near)
             .into_iter()
-            .flatten()
-            .map(|&place| &self.all[place])
+            .map(|place| self.all[place].shape.rect)
+            .collect()
+    }
+
+    fn components_at(&self, layer: &str, cut: &Rect) -> Vec<Vec<Rect>> {
+        let mut built = self.components.borrow_mut();
+        let components = built.entry(layer.to_string()).or_insert_with(|| {
+            let places = self.by_layer.get(layer).map_or(&[][..], Vec::as_slice);
+            Components::built(places, &self.all)
+        });
+        // The components of the shapes over the cut, each once, in the
+        // order of the first of them over it, as `landing_components`
+        // seeds them.
+        let mut roots: Vec<usize> = Vec::new();
+        let mut seen: HashSet<usize> = HashSet::new();
+        for place in about(&self.near, layer, cut) {
+            let r = &self.all[place].shape.rect;
+            if r.x0 < cut.x1 && cut.x0 < r.x1 && r.y0 < cut.y1 && cut.y0 < r.y1 {
+                let root = components.root(place);
+                if seen.insert(root) {
+                    roots.push(root);
+                }
+            }
+        }
+        roots
+            .iter()
+            .map(|root| {
+                components.members[root]
+                    .iter()
+                    .map(|&place| self.all[place].shape.rect)
+                    .collect()
+            })
+            .collect()
     }
 }
 
@@ -234,28 +428,21 @@ impl<E> Candidates<E> for Landings<'_> {
         at: &Scoped,
         shapes: &NetShapes,
     ) -> Result<Vec<(Scoped, Scoped)>, Stop<E>> {
-        let mut layers = landing_layers(tech, self.reading, &at.shape.layer)?;
-        // Each conductor once, as the reading takes each shape once.
-        let mut seen = HashSet::new();
-        layers.retain(|layer| seen.insert(*layer));
-        let metals: Vec<Metal<'_>> = layers
-            .iter()
-            .flat_map(|layer| shapes.on(layer))
-            .map(|shape| shape.shape.metal())
-            .collect();
         #[cfg(test)]
-        {
-            READINGS.with(|readings| readings.set(readings.get() + 1));
-            LANDING_READS.with(|reads| reads.set(reads.get() + metals.len()));
-        }
-        let found = landings(
+        let before = LANDING_READS.with(std::cell::Cell::get);
+        let found = landings_in(
             tech,
             self.reading,
             self.drawn,
             self.directed,
             at.shape.metal(),
-            &metals,
+            shapes,
         )?;
+        #[cfg(test)]
+        EACH_READING.with(|each| {
+            let inspected = LANDING_READS.with(std::cell::Cell::get) - before;
+            each.borrow_mut().push(inspected);
+        });
         let net = &at.shape.net;
         Ok(found
             .into_iter()

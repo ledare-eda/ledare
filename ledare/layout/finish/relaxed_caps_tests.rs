@@ -232,10 +232,10 @@ fn a_matched_groups_caps_all_or_none() {
 }
 
 /// The caps of a matched group of 200 members, a gate each, 3 um apart:
-/// each cap's gate is compared with the channels in its squares of the
-/// index, its own alone, 200 comparisons, where every reading of the groups
-/// scanned the group's channels for every cap, 200² (!1203's re-check);
-/// and every cap is lengthened, as the group's are all drawn.
+/// the sweep finds each cap's gate's own channel, in a few steps a box,
+/// where every reading of the groups scanned the group's channels for
+/// every cap, 200² (!1203's re-check); and every cap is lengthened, as the
+/// group's are all drawn.
 #[test]
 fn a_matched_groups_channels_are_read_once_a_cap() {
     let gf = gf();
@@ -268,9 +268,51 @@ fn a_matched_groups_channels_are_read_once_a_cap() {
         &[],
     )
     .expect("an answer");
-    assert_eq!(OVERLAPS.with(std::cell::Cell::get), n as usize);
+    let steps = OVERLAPS.with(std::cell::Cell::get);
+    assert!(
+        n as usize <= steps && steps <= 64 * n as usize,
+        "{steps} steps"
+    );
     assert_eq!(found.len(), n as usize);
     assert!(found.iter().all(|cap| cap.strip.is_some()));
+}
+
+/// 10,000 gates and as many channels in one square of 2 um, a gate and its
+/// channel overlapping in each 20 nm of a grid of 100 by 100, each apart
+/// from the others: each matched group takes its own gate's cap, and the
+/// sweep finds the 10,000 pairs in a few dozen steps a box, where an index
+/// of 2 um squares gave each gate every channel of the square, 100,000,000
+/// in all (!1210's review).
+#[test]
+fn ten_thousand_pairs_in_one_square_are_found_in_a_few_steps_each() {
+    let side: i64 = 100;
+    let at = |i: i64| (20 * (i % side), 20 * (i / side));
+    let n = side * side;
+    let gates: Vec<Kept> = (0..n)
+        .map(|i| {
+            let (x, y) = at(i);
+            s("poly", x, y, x + 10, y + 10, &format!("g{i}"))
+        })
+        .collect();
+    let found: Vec<Candidate> = (0..n as usize)
+        .map(|g| (g, "top", gates[g].clone()))
+        .collect();
+    let matched: Vec<Vec<Rect>> = (0..n)
+        .map(|i| {
+            let (x, y) = at(i);
+            vec![r(x + 5, y + 5, x + 15, y + 15)]
+        })
+        .collect();
+    OVERLAPS.with(|overlaps| overlaps.set(0));
+    let caps = matched_caps(&gates, &found, &matched);
+    let steps = OVERLAPS.with(std::cell::Cell::get);
+    for (g, group) in caps.iter().enumerate() {
+        assert_eq!(group, &vec![(&gates[g], "top")]);
+    }
+    assert!(
+        n as usize <= steps && steps <= 64 * n as usize,
+        "{steps} steps"
+    );
 }
 
 /// A chain of 1,999 matched groups, each of two neighbouring gates of
@@ -452,4 +494,47 @@ fn gates_that_tie_come_in_the_order_decided() {
             assert_eq!(order, [0, 1]);
         }
     }
+}
+
+/// Inverted gates and channels, as only a native caller can give, meet as
+/// the index of squares before the sweep read them (!1211's re-check): a
+/// channel inverted across squares, from x = 2,001 back to 1,999, is in no
+/// square, and so meets no gate, nor does a gate inverted across squares;
+/// a channel inverted within one square, from x = 2,101 back to 2,099, is
+/// in that one, and meets a gate there whose overlap takes it.
+#[test]
+fn inverted_gates_and_channels_meet_as_the_squares_read_them() {
+    let caps = |gate: &Kept, channel: Rect| {
+        let found: Vec<Candidate> = vec![(0, "top", gate.clone())];
+        matched_caps(std::slice::from_ref(gate), &found, &[vec![channel]])
+            .into_iter()
+            .map(|group| group.len())
+            .collect::<Vec<_>>()
+    };
+    let gate = s("poly", 1900, 0, 2100, 900, "g");
+    assert_eq!(caps(&gate, Rect::new(2001, 100, 1999, 300)), [0]);
+    let inverted_gate = Kept {
+        rect: Rect::new(2100, 0, 1900, 900),
+        ..gate.clone()
+    };
+    assert_eq!(caps(&inverted_gate, r(1950, 100, 2050, 300)), [0]);
+    assert_eq!(caps(&gate, r(1950, 100, 2050, 300)), [1]);
+    let wide = s("poly", 1900, 0, 2300, 900, "g");
+    assert_eq!(caps(&wide, Rect::new(2101, 100, 2099, 300)), [1]);
+}
+
+/// 1,000 candidates over 1,000 channels of one group, each over every
+/// channel: each candidate holds the group once, 1,000 in all, where
+/// holding a group's ID for each pair held 1,000,000 (!1211's re-check).
+#[test]
+fn a_candidate_holds_each_group_once() {
+    let gates: Vec<Kept> = (0..1000)
+        .map(|i| s("poly", 0, 0, 1000, 1000, &format!("g{i}")))
+        .collect();
+    let found: Vec<Candidate> = (0..1000).map(|g| (g, "top", gates[g].clone())).collect();
+    let matched = vec![vec![r(100, 100, 900, 900); 1000]];
+    GROUPS_HELD.with(|count| count.set(0));
+    let caps = matched_caps(&gates, &found, &matched);
+    assert_eq!(caps[0].len(), 1000);
+    assert_eq!(GROUPS_HELD.with(std::cell::Cell::get), 1000);
 }

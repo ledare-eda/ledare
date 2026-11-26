@@ -688,6 +688,7 @@ rust_library(
     deps = [
         ":geometry_rust",
         ":tech_rust",
+        "//ledare/layout/model:meeting_rust",
     ],
 )
 

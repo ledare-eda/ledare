@@ -416,6 +416,213 @@ fn a_matched_groups_pads_on_a_layer_are_looked_up_once() {
     assert_eq!(TIES.with(std::cell::Cell::get), n);
 }
 
+/// The crate `relaxed_fill`'s reading of the landings at a cut among every
+/// shape of its net, as the rounds gave them before their index: the
+/// answers that the index's must be.
+struct Whole(Reading);
+
+impl Candidates<Infallible> for Whole {
+    fn read(
+        &mut self,
+        tech: &Tech,
+        _cut: usize,
+        at: &Scoped,
+        shapes: &NetShapes,
+    ) -> Result<Vec<(Scoped, Scoped)>, Stop<Infallible>> {
+        let metals: Vec<Metal<'_>> = shapes.all().iter().map(|s| s.shape.metal()).collect();
+        let found =
+            relaxed_fill::landings(tech, self.0, &Drawn::new(), true, at.shape.metal(), &metals)?;
+        let net = &at.shape.net;
+        Ok(found
+            .into_iter()
+            .map(|(layer, line, pad, scope)| {
+                let kept = |rect| Kept {
+                    layer: layer.clone(),
+                    rect,
+                    net: net.clone(),
+                    relaxed_strip: false,
+                };
+                (
+                    Scoped {
+                        shape: kept(line),
+                        scope,
+                        source: 0,
+                    },
+                    own(kept(pad)),
+                )
+            })
+            .collect())
+    }
+}
+
+/// 500 via1 cuts of one net, each on an m1 shape of its own and at the end
+/// of a narrow m2 line of its own: each cut's reading inspects, in the
+/// index, the shapes about it and the components at it, a few, not the
+/// net's 1,500 at each (!1203's re-check), and at least its own; and the
+/// rounds answer as they did among the whole net, under both readings.
+#[test]
+fn a_nets_separate_vias_read_their_own_metal() {
+    let gf = gf();
+    let n: i64 = 500;
+    let x = |i: i64| 2000 * i;
+    let cuts: Vec<Scoped> = (0..n)
+        .map(|i| own(s("via1", x(i) - 130, -130, x(i) + 130, 130, "a")))
+        .collect();
+    let mut shapes: Vec<Scoped> = cuts.clone();
+    for i in 0..n {
+        shapes.push(own(s("m1", x(i) - 200, -200, x(i) + 200, 200, "a")));
+        shapes.push(own(s("m2", x(i) - 140, -140, x(i) + 140, 1500, "a")));
+    }
+    let bbox = r(-3000, -3000, x(n) + 3000, 3000);
+    let images = HashMap::new();
+    for reading in [Reading::Enclosures, Reading::EndPads] {
+        let whole = end_pads(
+            &gf,
+            &gf,
+            &room(bbox),
+            &cuts,
+            &shapes,
+            &options(&images, &[]),
+            &mut Whole(reading),
+        )
+        .expect("an answer");
+        EACH_READING.with(|each| each.borrow_mut().clear());
+        let indexed = end_pads(
+            &gf,
+            &gf,
+            &room(bbox),
+            &cuts,
+            &shapes,
+            &options(&images, &[]),
+            &mut Read(reading),
+        )
+        .expect("an answer");
+        let each = EACH_READING.with(|each| each.borrow().clone());
+        assert_eq!(indexed, whole, "{reading:?}");
+        assert!(!indexed.is_empty(), "{reading:?}");
+        assert!(each.len() >= cuts.len(), "{} readings", each.len());
+        // The entries of a few grid squares about the cut, its own and its
+        // neighbours', on each conductor: at most 40 a reading here, where
+        // the whole net was 1,500; and at least its own, which the index
+        // finds, so that a reading that went round it, scanning its
+        // bucket, counts none. Each reading's own count, not their mean.
+        for (n, inspected) in each.iter().enumerate() {
+            assert!(
+                (1..=40).contains(inspected),
+                "{reading:?}: reading {n} inspected {inspected}"
+            );
+        }
+    }
+}
+
+/// A via1 cut at the end of an m1 line, among 2,000 more via1 shapes of
+/// its net at its place: the end pads read the components of m1 and m2,
+/// the guideline's conductors at via1, and so build those alone, never
+/// via1's, whose coincident shapes would each be compared with every
+/// other, 2,000,000 (!1211's review); the enclosures build none.
+#[test]
+fn components_are_built_for_the_conductors_asked_alone() {
+    let gf = gf();
+    let cuts = vec![own(s("via1", -130, -130, 130, 130, "a"))];
+    let mut shapes: Vec<Scoped> = (0..2000)
+        .map(|_| own(s("via1", -130, -130, 130, 130, "a")))
+        .collect();
+    shapes.push(own(s("m1", -140, -1000, 140, 190, "a")));
+    let images = HashMap::new();
+    for (reading, most) in [(Reading::EndPads, 100), (Reading::Enclosures, 0)] {
+        JOINS.with(|joins| joins.set(0));
+        end_pads(
+            &gf,
+            &gf,
+            &room(BOX),
+            &cuts,
+            &shapes,
+            &options(&images, &[]),
+            &mut Read(reading),
+        )
+        .expect("an answer");
+        let joins = JOINS.with(std::cell::Cell::get);
+        assert!(joins <= most, "{reading:?}: {joins} joins");
+    }
+}
+
+/// A via1 cut at the end of an m2 line drawn 500 times over at one place,
+/// a conductor that the end pads ask for: their first reading of its
+/// components builds them of the sweep's pairs, the 500 one box to it, a
+/// few steps a shape, where adding each to the index's components compared
+/// it with every coincident one, 250,501 in all (!1211's re-check); and the
+/// rounds answer as the whole net's reading does.
+#[test]
+fn coincident_shapes_build_their_components_in_a_few_steps_each() {
+    let gf = gf();
+    let n = 500;
+    let cuts = vec![own(s("via1", -130, -130, 130, 130, "a"))];
+    let mut shapes = cuts.clone();
+    for _ in 0..n {
+        shapes.push(own(s("m2", -140, -140, 140, 1500, "a")));
+    }
+    let images = HashMap::new();
+    let pads = |candidates: &mut dyn Candidates<Infallible>| {
+        end_pads(
+            &gf,
+            &gf,
+            &room(BOX),
+            &cuts,
+            &shapes,
+            &options(&images, &[]),
+            candidates,
+        )
+        .expect("an answer")
+    };
+    let whole = pads(&mut Whole(Reading::EndPads));
+    JOINS.with(|joins| joins.set(0));
+    let indexed = pads(&mut Read(Reading::EndPads));
+    let joins = JOINS.with(std::cell::Cell::get);
+    assert_eq!(indexed, whole);
+    assert!(!indexed.is_empty());
+    assert!(n <= joins && joins <= 4 * n, "{joins} steps");
+}
+
+/// An m2 line from a via1 cut, an inverted bridge from x = 2,001 back to
+/// 1,999 below it, across a square's edge, and a line below the bridge,
+/// which the bridge joins to the first, as the touch predicate reads it:
+/// the end pads read the three as one component, as the whole net's
+/// reading does, and pad nothing, where a component of the line alone
+/// asked a pad (!1211's re-check).
+#[test]
+fn an_inverted_bridge_joins_as_the_whole_net_reads() {
+    let gf = gf();
+    let cuts = vec![own(s("via1", 1870, -130, 2130, 130, "a"))];
+    let mut shapes = cuts.clone();
+    shapes.push(own(s("m2", 1860, -140, 2140, 1000, "a")));
+    shapes.push(own(Kept {
+        layer: "m2".into(),
+        rect: Rect::new(2001, -250, 1999, 0),
+        net: "a".into(),
+        relaxed_strip: false,
+    }));
+    shapes.push(own(s("m2", 1860, -1000, 2140, -200, "a")));
+    let images = HashMap::new();
+    let pads = |candidates: &mut dyn Candidates<Infallible>| {
+        end_pads(
+            &gf,
+            &gf,
+            &room(BOX),
+            &cuts,
+            &shapes,
+            &options(&images, &[]),
+            candidates,
+        )
+        .expect("an answer")
+    };
+    let whole = pads(&mut Whole(Reading::EndPads));
+    assert_eq!(pads(&mut Read(Reading::EndPads)), whole);
+    assert!(
+        whole.iter().all(|outcome| outcome.pad.is_none()),
+        "{whole:?}"
+    );
+}
+
 /// A MIM capacitor's array of cuts between its plates, one net: the
 /// reading of the landings at each cut takes the net's shapes on its
 /// landing conductors by their index, not the net's thousands of cuts at
@@ -440,18 +647,15 @@ fn a_capacitors_cuts_read_its_plates_alone() {
     ];
     let shapes: Vec<Scoped> = cuts.iter().chain(&plates).cloned().collect();
     let bbox = r(-2000, -2000, far + 1000, far + 1000);
+    // Each reading's entries inspected.
     let counted = |read: &mut dyn FnMut()| {
-        READINGS.with(|readings| readings.set(0));
-        LANDING_READS.with(|reads| reads.set(0));
+        EACH_READING.with(|each| each.borrow_mut().clear());
         read();
-        (
-            READINGS.with(std::cell::Cell::get),
-            LANDING_READS.with(std::cell::Cell::get),
-        )
+        EACH_READING.with(|each| each.borrow().clone())
     };
     let images = HashMap::new();
     for (reading, given) in [(Reading::Enclosures, 1), (Reading::EndPads, 0)] {
-        let (readings, reads) = counted(&mut || {
+        let each = counted(&mut || {
             end_pads(
                 &gf,
                 &gf,
@@ -463,11 +667,18 @@ fn a_capacitors_cuts_read_its_plates_alone() {
             )
             .expect("an answer");
         });
-        // Each cut read in the first round at least.
-        assert!(readings >= cuts.len(), "{readings} readings");
-        assert_eq!(reads, given * readings);
+        // Each cut read in the first round at least; the plate inspected
+        // once in each square of the index about the cut, at most four, in
+        // each reading.
+        assert!(each.len() >= cuts.len(), "{} readings", each.len());
+        for inspected in &each {
+            assert!(
+                (given..=4 * given).contains(inspected),
+                "{reading:?}: {inspected} inspected"
+            );
+        }
     }
-    let (readings, reads) = counted(&mut || {
+    let each = counted(&mut || {
         enclosure_findings(
             &gf,
             &gf,
@@ -481,7 +692,10 @@ fn a_capacitors_cuts_read_its_plates_alone() {
         .map_err(|_| "no answer")
         .expect("an answer");
     });
-    assert_eq!((readings, reads), (cuts.len(), cuts.len()));
+    assert_eq!(each.len(), cuts.len());
+    for inspected in &each {
+        assert!((1..=4).contains(inspected), "{inspected} inspected");
+    }
 }
 
 /// Mirroring joins a pair, four at the corners of a rectangle, closed

@@ -15,10 +15,11 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use geometry::{Rect, Side};
+use meeting::spanned;
 use relaxed_fill::{POLY_TO_COMP, notched, poly_blocked};
 use relaxed_pads::{Mirror, key_order, mirror_groups, stated_axes};
 use relaxed_room::{
-    Failure, Kept, Near, Room, blocker, closer, narrow_corner, offsets, reach, strip,
+    Failure, Kept, Near, Room, blocker, closer, narrow_corner, offsets, reach, squares_meet, strip,
 };
 use relaxed_widths::mirror;
 use statements::Relaxation;
@@ -294,47 +295,59 @@ impl Decided {
 }
 
 /// Each matched group's caps among `found`, in their order: those whose
-/// gate one of the group's channels (`matched`) overlaps. They are read
-/// once, by an index of the channels, which each cap queries once, where
-/// every reading of the groups scanned each group's channels for every
-/// cap (!1203's re-check).
+/// gate one of the group's channels (`matched`) overlaps. The pairs of a
+/// cap's gate and a channel are found at once, by the sweep (`meeting`)
+/// over their spans (`meeting::spanned`), and kept where they overlap,
+/// so that its work is bounded by the gates, the channels and the pairs
+/// that meet, where an index's squares read every channel in them for
+/// each gate, and every reading of the groups before it scanned each
+/// group's channels for every cap (!1203's re-check, !1210's review).
 fn matched_caps<'g>(
     gates: &'g [Kept],
     found: &[Candidate],
     matched: &[Vec<Rect>],
 ) -> Vec<Vec<(&'g Kept, &'static str)>> {
     let mut caps: Vec<Vec<(&Kept, &'static str)>> = vec![Vec::new(); matched.len()];
-    // No index where no cap asks one.
+    // No sweep where no cap asks one.
     if found.is_empty() {
         return caps;
     }
-    let mut index = Near::new();
+    let mut channels: Vec<Rect> = Vec::new();
     let mut group_of: Vec<usize> = Vec::new();
-    for (g, channels) in matched.iter().enumerate() {
-        for channel in channels {
-            index.add(Kept {
-                layer: String::new(),
-                rect: *channel,
-                net: String::new(),
-                relaxed_strip: false,
-            });
-            group_of.push(g);
-        }
+    for (g, group) in matched.iter().enumerate() {
+        channels.extend(group);
+        group_of.extend(std::iter::repeat_n(g, group.len()));
     }
-    for (g, e, _) in found {
-        let gate = &gates[*g];
-        let mut groups: Vec<usize> = Vec::new();
-        for i in index.indices(&[""], &gate.rect, 0) {
+    let asked: Vec<Rect> = found
+        .iter()
+        .map(|(g, _, _)| spanned(&gates[*g].rect))
+        .collect();
+    let spans: Vec<Rect> = channels.iter().map(spanned).collect();
+    // Each pair taken as the sweep finds it, none held: where the index of
+    // squares before the sweep read the channel for the gate
+    // (`squares_meet`), which an inverted one across squares is in none of
+    // and one inverted within a square is in that one (!1211's re-check),
+    // and where they overlap; each candidate's groups each once, as the
+    // pairs come, so that a candidate over many channels of one group holds
+    // the group once.
+    let mut groups: Vec<Vec<usize>> = vec![Vec::new(); found.len()];
+    let mut held: HashSet<(usize, usize)> = HashSet::new();
+    let _steps = meeting::each(&asked, &spans, 0, |i, j| {
+        let gate = &gates[found[i].0].rect;
+        let channel = &channels[j];
+        if squares_meet(gate, channel) && gate.overlaps(channel) && held.insert((i, group_of[j])) {
             #[cfg(test)]
-            OVERLAPS.with(|overlaps| overlaps.set(overlaps.get() + 1));
-            if gate.rect.overlaps(&index.shapes()[i].rect) {
-                groups.push(group_of[i]);
-            }
+            GROUPS_HELD.with(|count| count.set(count.get() + 1));
+            groups[i].push(group_of[j]);
         }
-        groups.sort_unstable();
-        groups.dedup();
-        for group in groups {
-            caps[group].push((gate, *e));
+    });
+    #[cfg(test)]
+    OVERLAPS.with(|overlaps| overlaps.set(overlaps.get() + _steps));
+    for ((g, e, _), mut of) in found.iter().zip(groups) {
+        of.sort_unstable();
+        of.dedup();
+        for group in of {
+            caps[group].push((&gates[*g], *e));
         }
     }
     caps
@@ -727,8 +740,10 @@ pub fn space_findings(
 
 #[cfg(test)]
 thread_local! {
-    /// The channels that `matched_caps` compared with a gate on this thread,
-    /// which the tests count.
+    /// The steps of `matched_caps`' sweep on this thread, with the pairs of
+    /// a gate and a channel that it found, and the groups that it held for
+    /// its candidates, which the tests count.
+    pub(crate) static GROUPS_HELD: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
     pub(crate) static OVERLAPS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
     /// The matched groups that `end_caps` read on this thread, at their
     /// linking and as each withholds, which the tests count.

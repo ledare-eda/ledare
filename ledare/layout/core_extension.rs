@@ -8284,7 +8284,11 @@ mod _core {
         }
 
         /// `value`, a dict of tuples of a layer and a net to lists of tuples
-        /// of a path and a `Rect`.
+        /// of a path and a `Rect`, each read, but the pieces of an empty
+        /// path, the cell's own, kept out: the landings read only another
+        /// drawing's, so that a cell's own metal, which `Layout.finish`
+        /// gives, isn't searched at each landing; the others are filed by
+        /// their spans, which each landing reads about it (!1211's review).
         pub(super) fn drawn(value: &Bound<'_, PyAny>) -> PyResult<::relaxed_fill::Drawn> {
             const KEYS: &str = "drawn's keys must be tuples of a layer and a net";
             const PIECES: &str = "drawn's pieces must be tuples of a path and a Rect";
@@ -8301,17 +8305,14 @@ mod _core {
                     exact_text(&fields[0], "drawn's layer")?,
                     exact_text(&fields[1], "drawn's net")?,
                 );
-                let pieces = listed(&pieces, "drawn's pieces")?
-                    .iter()
-                    .map(|piece| {
-                        let fields = exact_tuple(piece, 2, PIECES)?;
-                        Ok((
-                            exact_text(&fields[0], "a piece's path")?,
-                            exact_rect(&fields[1], "a piece's rectangle")?,
-                        ))
-                    })
-                    .collect::<PyResult<_>>()?;
-                found.insert(key, pieces);
+                for piece in listed(&pieces, "drawn's pieces")? {
+                    let fields = exact_tuple(&piece, 2, PIECES)?;
+                    let path = exact_text(&fields[0], "a piece's path")?;
+                    let rect = exact_rect(&fields[1], "a piece's rectangle")?;
+                    if !path.is_empty() {
+                        found.push(&key.0, &key.1, path, rect);
+                    }
+                }
             }
             Ok(found)
         }
