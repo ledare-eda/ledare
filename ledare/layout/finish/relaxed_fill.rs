@@ -22,6 +22,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use geometry::{Rect, Side};
 use joined::{Joined, Pieces, Token};
+use meeting::spanned;
 use relaxed_room::{
     Failure, Kept, Metal, Near, PLATE_SPACE, Room, argument, blocker, edge, offsets, reach, rect,
     squared, strip,
@@ -63,6 +64,57 @@ fn key_order(a: &Kept, b: &Kept) -> Ordering {
         .then(a.relaxed_strip.cmp(&b.relaxed_strip))
 }
 
+/// The metal of a cut's net that a reading of its landings reads, each
+/// layer's in its order: a list of shapes, read whole (`Among`), or a
+/// caller's index of them, as the pads' rounds keep one, which gives only
+/// those that the reading reads, so that a cut among a net's thousands of
+/// shapes reads the few about it.
+pub trait NetMetal {
+    /// Whether the net has metal of `layer`.
+    fn any(&self, layer: &str) -> bool;
+    /// The rectangles of `layer`, in their order, among them every one
+    /// that overlaps `near`.
+    fn near(&self, layer: &str, near: &Rect) -> Vec<Rect>;
+    /// The components of `layer`'s rectangles that `end_pads::
+    /// landing_components` grows at `cut`, in its order: each of every
+    /// rectangle that one that overlaps the cut reaches by rectangles that
+    /// touch, edges and corners included, its rectangles in any order,
+    /// which the reading doesn't read.
+    fn components_at(&self, layer: &str, cut: &Rect) -> Vec<Vec<Rect>>;
+}
+
+/// The metal of `net` among `shapes`, read whole.
+pub struct Among<'s, 'm> {
+    pub net: &'s str,
+    pub shapes: &'s [Metal<'m>],
+}
+
+impl Among<'_, '_> {
+    fn on(&self, layer: &str) -> Vec<Rect> {
+        self.shapes
+            .iter()
+            .filter(|s| s.layer == layer && s.net == self.net)
+            .map(|s| s.rect)
+            .collect()
+    }
+}
+
+impl NetMetal for Among<'_, '_> {
+    fn any(&self, layer: &str) -> bool {
+        self.shapes
+            .iter()
+            .any(|s| s.layer == layer && s.net == self.net)
+    }
+
+    fn near(&self, layer: &str, _near: &Rect) -> Vec<Rect> {
+        self.on(layer)
+    }
+
+    fn components_at(&self, layer: &str, cut: &Rect) -> Vec<Vec<Rect>> {
+        end_pads::landing_components(&self.on(layer), cut)
+    }
+}
+
 /// The landings of `cut` that the end-pad guideline reads, on the
 /// conductors that it names for the cut, each with the pad that it asks
 /// for there (relaxed_rules.py's `end_pad_candidates_at_cut`, the crate
@@ -72,14 +124,27 @@ pub fn end_pad_candidates(
     cut: Metal<'_>,
     shapes: &[Metal<'_>],
 ) -> Result<Vec<(String, Rect, Rect)>, Failure> {
+    end_pad_candidates_in(
+        tech,
+        cut,
+        &Among {
+            net: cut.net,
+            shapes,
+        },
+    )
+}
+
+/// `end_pad_candidates` among `metal`: the guideline reads only the
+/// components of the line's metal at the cut, which `metal` gives.
+pub fn end_pad_candidates_in(
+    tech: &Tech,
+    cut: Metal<'_>,
+    metal: &impl NetMetal,
+) -> Result<Vec<(String, Rect, Rect)>, Failure> {
     let mut result = Vec::new();
     for layer in tech.end_pad_layers(cut.layer)? {
-        let connected: Vec<Rect> = shapes
-            .iter()
-            .filter(|s| s.layer == *layer && s.net == cut.net)
-            .map(|s| s.rect)
-            .collect();
-        for found in end_pads::candidates_at_cut(tech, cut.layer, &cut.rect, layer, &connected)? {
+        let components = || metal.components_at(layer, &cut.rect);
+        for found in end_pads::candidates_among(tech, cut.layer, &cut.rect, layer, components)? {
             result.push((layer.clone(), found.line, found.pad));
         }
     }
@@ -145,6 +210,23 @@ pub fn enclosure_candidates(
     cut: Metal<'_>,
     shapes: &[Metal<'_>],
 ) -> Result<Vec<(String, Rect, Rect)>, Failure> {
+    enclosure_candidates_in(
+        tech,
+        cut,
+        &Among {
+            net: cut.net,
+            shapes,
+        },
+    )
+}
+
+/// `enclosure_candidates` among `metal`: a landing reads only the metal
+/// that overlaps the cut grown by its reach, which `metal` gives.
+pub fn enclosure_candidates_in(
+    tech: &Tech,
+    cut: Metal<'_>,
+    metal: &impl NetMetal,
+) -> Result<Vec<(String, Rect, Rect)>, Failure> {
     let mut result = Vec::new();
     let c = cut.rect;
     for layer in tech.connects(cut.layer)? {
@@ -160,10 +242,14 @@ pub fn enclosure_candidates(
             Ok(c.checked_grown(by, by).ok_or(Failure::Past64Bits)??)
         };
         let mut rects: Vec<Rect> = Vec::new();
-        for s in shapes {
-            if s.layer == layer && s.net == cut.net && s.rect.overlaps(&grown()?) {
-                rects.push(s.rect);
-            }
+        if metal.any(layer) {
+            let grown = grown()?;
+            rects.extend(
+                metal
+                    .near(layer, &grown)
+                    .into_iter()
+                    .filter(|r| r.overlaps(&grown)),
+            );
         }
         if !geometry::covered(&c, rects.iter().map(|r| Ok::<Rect, Failure>(*r)))? {
             continue;
@@ -267,8 +353,79 @@ pub fn landing_layers<'t>(
 }
 
 /// The metal of the cell and of what it places, by layer and net, each
-/// piece with the path of the drawing that drew it, "" for the cell's own.
-pub type Drawn = HashMap<(String, String), Vec<(String, Rect)>>;
+/// piece with the path of the drawing that drew it, "" for the cell's own,
+/// which a landing never reads; and each layer and net's pieces filed by
+/// their spans (the room's `Near`), so that a landing reads the pieces
+/// about its line or its cut, where it scanned every piece of its layer and
+/// net (!1211's review).
+#[derive(Debug, Default)]
+pub struct Drawn {
+    pieces: HashMap<(String, String), Filed>,
+}
+
+/// A layer and net's pieces, each a path and its rectangle, in their
+/// order, and their places filed by their spans.
+type Filed = (Vec<(String, Rect)>, Near);
+
+#[cfg(test)]
+thread_local! {
+    /// The pieces that `Drawn::scope` inspected on this thread, which the
+    /// tests count.
+    pub(crate) static SCOPES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+impl Drawn {
+    pub fn new() -> Drawn {
+        Drawn::default()
+    }
+
+    /// Adds a piece of `layer` and `net`, drawn by the drawing at `path`,
+    /// after those before.
+    pub fn push(&mut self, layer: &str, net: &str, path: String, rect: Rect) {
+        let (pieces, near) = self
+            .pieces
+            .entry((layer.to_string(), net.to_string()))
+            .or_default();
+        near.add(Kept {
+            layer: String::new(),
+            rect: spanned(&rect),
+            net: String::new(),
+            relaxed_strip: false,
+        });
+        pieces.push((path, rect));
+    }
+
+    /// The drawing that draws a landing's `line` at `cut`, of `layer` and
+    /// `net`: of the pieces of other drawings than the cell's own that, if
+    /// `directed`, stand at the line's far station (`draws_end`), else meet
+    /// the cut, the first path by its order; "" where none does. The pieces
+    /// read are those filed about the line, or the cut, which hold every
+    /// one that does.
+    pub fn scope(&self, layer: &str, net: &str, line: &Rect, cut: &Rect, directed: bool) -> String {
+        let Some((pieces, near)) = self.pieces.get(&(layer.to_string(), net.to_string())) else {
+            return String::new();
+        };
+        let about = if directed { line } else { cut };
+        let (places, _inspected) = near.inspected(&[""], &spanned(about), 0);
+        #[cfg(test)]
+        SCOPES.with(|scopes| scopes.set(scopes.get() + _inspected));
+        places
+            .into_iter()
+            .map(|place| &pieces[place])
+            .filter(|(path, metal)| {
+                !path.is_empty()
+                    && if directed {
+                        draws_end(metal, line, cut)
+                    } else {
+                        metal.overlaps(cut)
+                    }
+            })
+            .map(|(path, _)| path.as_str())
+            .min()
+            .unwrap_or("")
+            .to_string()
+    }
+}
 
 /// `reading`'s landings at `cut` among `shapes`, each its layer, its line,
 /// its pad and the path of the drawing that draws it, "" where the cell's
@@ -284,30 +441,30 @@ pub fn landings(
     cut: Metal<'_>,
     shapes: &[Metal<'_>],
 ) -> Result<Vec<(String, Rect, Rect, String)>, Failure> {
+    let among = Among {
+        net: cut.net,
+        shapes,
+    };
+    landings_in(tech, reading, drawn, directed, cut, &among)
+}
+
+/// `landings` among `metal` (`NetMetal`).
+pub fn landings_in(
+    tech: &Tech,
+    reading: Reading,
+    drawn: &Drawn,
+    directed: bool,
+    cut: Metal<'_>,
+    metal: &impl NetMetal,
+) -> Result<Vec<(String, Rect, Rect, String)>, Failure> {
     let read = match reading {
-        Reading::EndPads => end_pad_candidates(tech, cut, shapes)?,
-        Reading::Enclosures => enclosure_candidates(tech, cut, shapes)?,
+        Reading::EndPads => end_pad_candidates_in(tech, cut, metal)?,
+        Reading::Enclosures => enclosure_candidates_in(tech, cut, metal)?,
     };
     Ok(read
         .into_iter()
         .map(|(layer, line, pad)| {
-            let key = (layer.clone(), cut.net.to_string());
-            let others = drawn
-                .get(&key)
-                .into_iter()
-                .flatten()
-                .filter(|(path, metal)| {
-                    !path.is_empty()
-                        && if directed {
-                            draws_end(metal, &line, &cut.rect)
-                        } else {
-                            metal.overlaps(&cut.rect)
-                        }
-                })
-                .map(|(path, _)| path.as_str())
-                .min()
-                .unwrap_or("")
-                .to_string();
+            let others = drawn.scope(&layer, cut.net, &line, &cut.rect, directed);
             (layer, line, pad, others)
         })
         .collect())

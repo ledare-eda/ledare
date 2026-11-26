@@ -221,3 +221,109 @@ fn a_reach_past_any_two_coordinates_reaches_as_far() {
     assert_eq!(meeting(&far, &other, i128::MAX), vec![(0, 0)]);
     assert_eq!(meeting(&far, &other, 0), Vec::new());
 }
+
+/// Every box left that meets a query, edges included, as a scan of every
+/// box left finds them, each taken once: on seeded scenes of boxes of many
+/// sizes, touching, the same, nested and empty, queried by their own boxes
+/// and by others, in a seeded order.
+#[test]
+fn taking_takes_what_a_scan_finds() {
+    let mut seed: u64 = 7;
+    let mut below = |bound: i64| {
+        seed = seed
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        ((seed >> 33) % bound as u64) as i64
+    };
+    for scene in 0..500 {
+        let spread = [50, 400, 4000][scene % 3];
+        let count = 1 + below(60) as usize;
+        let boxes: Vec<Rect> = (0..count)
+            .map(|_| {
+                let (x, y) = (below(spread), below(spread));
+                Rect::new(x, y, x + below(spread / 4 + 1), y + below(spread / 4 + 1))
+            })
+            .collect();
+        let mut taking = Taking::new(&boxes);
+        let mut left = vec![true; count];
+        for _ in 0..count {
+            let query = if below(2) == 0 {
+                boxes[below(count as i64) as usize]
+            } else {
+                let (x, y) = (below(spread), below(spread));
+                Rect::new(x, y, x + below(spread / 3 + 1), y + below(spread / 3 + 1))
+            };
+            let scanned: Vec<usize> = (0..count)
+                .filter(|&id| {
+                    let b = &boxes[id];
+                    left[id]
+                        && b.x0 <= query.x1
+                        && query.x0 <= b.x1
+                        && b.y0 <= query.y1
+                        && query.y0 <= b.y1
+                })
+                .collect();
+            for &id in &scanned {
+                left[id] = false;
+            }
+            assert_eq!(
+                taking.take(&query),
+                scanned,
+                "scene {scene}: {boxes:?}, {query:?}"
+            );
+            for (id, &l) in left.iter().enumerate() {
+                assert_eq!(taking.left(id), l);
+            }
+        }
+    }
+}
+
+/// 1,000 boxes that all meet, nested from (0, 0) out to (1000 + i, 1500):
+/// the first query takes them all, about 160 steps a box (the trees' depth
+/// squared at most), where the sweep's pairs are every pair, a million,
+/// 3,017,000 steps (!1211's re-check); and 10,000 disjoint boxes in one
+/// square, each queried by its own, about 140 steps each, where a grid's
+/// square read them all for each, 50,005,000.
+#[test]
+fn taking_is_bounded_whatever_the_overlap() {
+    let nested: Vec<Rect> = (0..1000).map(|i| Rect::new(0, 0, 1000 + i, 1500)).collect();
+    let mut taking = Taking::new(&nested);
+    let taken = taking.take(&nested[0]);
+    assert_eq!(taken.len(), nested.len());
+    let steps = taking.steps();
+    assert!(steps <= 256 * nested.len(), "{steps} steps");
+    let apart: Vec<Rect> = (0..10_000)
+        .map(|i| {
+            let (x, y) = (2 * (i % 100), 2 * (i / 100));
+            Rect::new(x, y, x + 1, y + 1)
+        })
+        .collect();
+    let mut taking = Taking::new(&apart);
+    for (id, b) in apart.iter().enumerate() {
+        assert_eq!(taking.take(b), [id]);
+    }
+    let steps = taking.steps();
+    assert!(steps <= 256 * apart.len(), "{steps} steps");
+}
+
+/// Boxes at the ends of 64 bits, queried from `i64::MIN`: a box taken is
+/// never given again, though its slot's coordinate is `i64::MIN` too, where
+/// marking a taken slot by `i64::MIN` gave it to every query from there
+/// (!1211's re-check); and a box met but not taken (`meeting`) is given
+/// again until taken.
+#[test]
+fn a_box_taken_is_never_given_again() {
+    let far = Rect::new(i64::MIN, i64::MIN, i64::MIN + 10, i64::MIN + 10);
+    let wide = Rect::new(i64::MIN, i64::MIN, i64::MAX, i64::MAX);
+    let boxes = [far, wide, Rect::new(0, 0, 10, 10)];
+    let mut taking = Taking::new(&boxes);
+    assert_eq!(taking.meeting(&far), [0, 1]);
+    assert_eq!(taking.meeting(&far), [0, 1]);
+    assert_eq!(taking.take(&far), [0, 1]);
+    for _ in 0..3 {
+        assert_eq!(taking.take(&far), Vec::<usize>::new());
+        assert_eq!(taking.meeting(&wide), [2]);
+    }
+    assert_eq!(taking.take(&wide), [2]);
+    assert!((0..3).all(|id| !taking.left(id)));
+}

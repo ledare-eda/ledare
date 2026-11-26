@@ -212,6 +212,23 @@ impl Room {
     }
 }
 
+/// Whether a query of `a` with no reach reads a square that `b` is filed in,
+/// as `Near` files and reads them: each's squares, from those of its lower
+/// edges to those of its upper ones, run forward, and they meet. An
+/// inverted rectangle within one square is in that one; one inverted
+/// across squares is in none. What, beside a caller's own predicate,
+/// decided that an index of squares gave `b` for `a`, which a caller that
+/// finds its pairs otherwise keeps (!1211's re-check).
+pub fn squares_meet(a: &Rect, b: &Rect) -> bool {
+    let span = |low: i64, high: i64| (square(i128::from(low)), square(i128::from(high)));
+    let axes = [
+        (span(a.x0, a.x1), span(b.x0, b.x1)),
+        (span(a.y0, a.y1), span(b.y0, b.y1)),
+    ];
+    axes.iter()
+        .all(|&((a0, a1), (b0, b1))| a0 <= a1 && b0 <= b1 && a0 <= b1 && b0 <= a1)
+}
+
 /// Shapes by layer and by the squares of a grid that they overlap, so that
 /// a query reads only the shapes near a rectangle, in the order in which
 /// they were added (relaxed_rules.py's `_Near`).
@@ -224,10 +241,18 @@ pub struct Near {
     /// their rows and by their columns, of which a wide query reads the
     /// range that it spans instead of its own squares.
     occupied: Vec<Occupied>,
-    /// The least and the most squares that a shape overlaps, along x and
-    /// along y, beyond which no query need look.
+    /// The least and the most squares that a shape filed in them
+    /// overlaps, along x and along y, beyond which no query need look.
     extent: Option<(i64, i64, i64, i64)>,
+    /// Each layer's shapes over more than `WIDE` squares, by the layer's
+    /// number, with their squares, kept apart and read by every query of
+    /// the layer, so that a vast shape fills no vast grid (!1211's
+    /// re-check: a placed piece 40 cm square filed into 40 billion).
+    wide: Vec<Vec<(usize, [i64; 4])>>,
 }
+
+/// The squares past which `Near` keeps a shape apart.
+const WIDE: i128 = 1 << 16;
 
 #[cfg(test)]
 thread_local! {
@@ -291,6 +316,7 @@ impl Near {
         let layer = *self.layers.entry(shape.layer.clone()).or_insert(count);
         if layer == self.occupied.len() {
             self.occupied.push(Occupied::default());
+            self.wide.push(Vec::new());
         }
         let r = shape.rect;
         // A coordinate's square, by a side of 2000, is within 64 bits.
@@ -302,6 +328,12 @@ impl Near {
             square(i128::from(r.y0)) as i64,
             square(i128::from(r.y1)) as i64,
         );
+        let side = |low: i64, high: i64| (i128::from(high) - i128::from(low) + 1).max(0);
+        if side(x0, x1).saturating_mul(side(y0, y1)) > WIDE {
+            self.wide[layer].push((index, [x0, x1, y0, y1]));
+            self.shapes.push(shape);
+            return;
+        }
         for i in x0..=x1 {
             for j in y0..=y1 {
                 let bin = self.bins.entry((layer, i, j)).or_default();
@@ -328,15 +360,47 @@ impl Near {
     /// the fewer, so that a wide reach over far-apart shapes, or over rows
     /// that hold none, looks up no empty square (!1210's review).
     pub fn indices(&self, layers: &[&str], rect: &Rect, reach: impl Into<i128>) -> Vec<usize> {
+        self.inspected(layers, rect, reach).0
+    }
+
+    /// `indices`, and how many entries of the squares the query inspected
+    /// to find them, those that it read before they were sorted and each
+    /// kept once: the work of a query, which a caller's tests count.
+    pub fn inspected(
+        &self,
+        layers: &[&str],
+        rect: &Rect,
+        reach: impl Into<i128>,
+    ) -> (Vec<usize>, usize) {
         let mut found: Vec<usize> = Vec::new();
-        let Some((least_x, most_x, least_y, most_y)) = self.extent else {
-            return found;
-        };
         let reach: i128 = reach.into();
         let low = |edge: i64| i128::from(edge).saturating_sub(reach);
         let high = |edge: i64| i128::from(edge).saturating_add(reach);
         for layer in layers {
             let Some(&layer) = self.layers.get(*layer) else {
+                continue;
+            };
+            // The wide shapes whose squares meet the query's, as the
+            // squares that they would have filled would have given them;
+            // none of an inverted query, which reads no square.
+            let (qx0, qx1) = (square(low(rect.x0)), square(high(rect.x1)));
+            let (qy0, qy1) = (square(low(rect.y0)), square(high(rect.y1)));
+            let wide = if qx0 <= qx1 && qy0 <= qy1 {
+                &self.wide[layer][..]
+            } else {
+                &[]
+            };
+            for &(index, [x0, x1, y0, y1]) in wide {
+                visit();
+                if i128::from(x0) <= qx1
+                    && qx0 <= i128::from(x1)
+                    && i128::from(y0) <= qy1
+                    && qy0 <= i128::from(y1)
+                {
+                    found.push(index);
+                }
+            }
+            let Some((least_x, most_x, least_y, most_y)) = self.extent else {
                 continue;
             };
             let xs = squares(low(rect.x0), high(rect.x1), least_x, most_x);
@@ -373,9 +437,10 @@ impl Near {
                 }
             }
         }
+        let inspected = found.len();
         found.sort_unstable();
         found.dedup();
-        found
+        (found, inspected)
     }
 
     /// The shapes on `layers` that may stand within `reach` of `rect`.

@@ -258,6 +258,40 @@ py_test(
     ],
 )
 
+# The pairs of two sets of rectangles that come within a reach of each
+# other, found by a sweep whose work is bounded by the boxes and the pairs
+# that meet, never every pair: the candidates of the checks that read shapes
+# near shapes, the techniques' and G13's. A geometry sweep, here with the
+# shape rules that the routing's lowering links, which routing/, before
+# finish/ in the order, may read.
+rust_library(
+    name = "meeting_rust",
+    srcs = [
+        "meeting.rs",
+        "meeting_tests.rs",
+    ],
+    crate_name = "meeting",
+    # Sign-off's crates too, which the proposal places below the layout and
+    # which read the sweep (`resistor_routing`, `u_shaped_diffusion`,
+    # `guard_rings`, `contact_coverage`, `matched_cuts`, `source_taps`).
+    visibility = [
+        ":users",
+        "//ledare/signoff:__subpackages__",
+    ],
+    deps = ["//ledare/layout:geometry_rust"],
+)
+
+# The sweep's pairs against every pair checked by hand, and its steps,
+# counted.
+rust_test(
+    name = "meeting_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":meeting_rust",
+)
+
 # Every dependency of model/'s crates, each a crate of this package
 # (`existing_rules`, so that a crate added is queried too), which
 # `dependencies_test` holds to the proposal's order. `existing_rules` sees

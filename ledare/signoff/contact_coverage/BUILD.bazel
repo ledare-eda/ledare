@@ -58,7 +58,7 @@ rust_library(
     deps = [
         "//ledare/layout:geometry_rust",
         "//ledare/layout:python_format_rust",
-        "//ledare/layout/finish:meeting_rust",
+        "//ledare/layout/model:meeting_rust",
     ],
 )
 

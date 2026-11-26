@@ -391,10 +391,7 @@ fn a_landing_carries_the_drawing_that_draws_it() {
     let drawn = |pieces: Vec<(&str, &str, Rect)>| -> Drawn {
         let mut found = Drawn::new();
         for (layer, path, rect) in pieces {
-            found
-                .entry((layer.to_string(), "p".to_string()))
-                .or_default()
-                .push((path.to_string(), rect));
+            found.push(layer, "p", path.to_string(), rect);
         }
         found
     };
@@ -426,6 +423,71 @@ fn a_landing_carries_the_drawing_that_draws_it() {
     let elsewhere = drawn(vec![("m2", "", ours.rect)]);
     assert_eq!(scopes(&elsewhere, true), ["", ""]);
     assert_eq!(scopes(&Drawn::new(), true), ["", ""]);
+}
+
+/// 10,000 landings, each at a cut of its own, among as many pieces of
+/// other drawings of their layer and net, one under each cut, 4 um apart,
+/// each within a square of the index: each landing's scope, at its line's
+/// far station and where its metal meets the cut, is its own piece's
+/// drawing, found among the pieces filed about it, one each, 20,000 in
+/// all, where scanning the layer and net's pieces read all 10,000 for each,
+/// 200,000,000 (!1211's review). (Pieces and queries that straddle the
+/// squares' edges on both axes read four squares each, 80,000 in all, as
+/// the first count of this test did, !1211's re-check.)
+#[test]
+fn a_landings_scope_reads_the_pieces_about_it() {
+    let n: i64 = 10_000;
+    let x = |i: i64| 4000 * i + 1000;
+    let mut drawn = Drawn::new();
+    for i in 0..n {
+        drawn.push(
+            "m1",
+            "p",
+            format!("X{i}"),
+            r(x(i) - 140, 100, x(i) + 140, 1290),
+        );
+    }
+    SCOPES.with(|scopes| scopes.set(0));
+    for i in 0..n {
+        let cut = r(x(i) - 130, 970, x(i) + 130, 1230);
+        let line = r(x(i) - 140, 470, x(i) + 140, 1230);
+        for directed in [true, false] {
+            assert_eq!(
+                drawn.scope("m1", "p", &line, &cut, directed),
+                format!("X{i}")
+            );
+        }
+    }
+    let inspected = SCOPES.with(std::cell::Cell::get);
+    assert_eq!(inspected, 2 * n as usize);
+}
+
+/// A placed piece 40 cm square under a cut: filed apart from the squares,
+/// found by the landing, where filing it in its squares filled 40 billion
+/// (!1211's re-check).
+#[test]
+fn a_vast_piece_is_found_without_its_squares() {
+    let mut drawn = Drawn::new();
+    drawn.push(
+        "m1",
+        "p",
+        "X1".into(),
+        r(-200_000_000, -200_000_000, 200_000_000, 200_000_000),
+    );
+    let cut = r(-130, -130, 130, 130);
+    assert_eq!(drawn.scope("m1", "p", &cut, &cut, false), "X1");
+}
+
+/// A piece inverted across the cut, from x = 2,001 back to 1,999, meets
+/// the cut as the overlap reads it: its span files it, so that the landing
+/// finds it, as the scan of every piece did.
+#[test]
+fn an_inverted_piece_is_found_by_its_span() {
+    let mut drawn = Drawn::new();
+    drawn.push("m1", "p", "X1".into(), r(2001, -500, 1999, 500));
+    let cut = r(1870, -130, 2130, 130);
+    let line = r(1860, -140, 2140, 1000);
+    assert_eq!(drawn.scope("m1", "p", &line, &cut, false), "X1");
 }
 
 /// Of a drawn shape and a relaxed strip on one rectangle, which
