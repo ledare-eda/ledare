@@ -1558,6 +1558,18 @@ mod _report {
         Ok(value.cast::<PyBytes>()?.as_bytes())
     }
 
+    /// `value` as a bool, where it is exactly Python's `bool`; a TypeError
+    /// otherwise.
+    fn exact_bool(value: &Bound<'_, PyAny>) -> PyResult<bool> {
+        if !value.is_exact_instance_of::<pyo3::types::PyBool>() {
+            return Err(PyTypeError::new_err(format!(
+                "every must be a bool, not {}",
+                value.get_type().name()?
+            )));
+        }
+        value.is_truthy()
+    }
+
     /// The cells of a layout, read once of their message, which the taps'
     /// checks read (`signoff_cells::Cells`): `library`, `circuit` and
     /// `descriptor` exactly bytes, a `Library`'s, a `Package`'s and a
@@ -1702,16 +1714,9 @@ mod _report {
             every: &Bound<'py, PyAny>,
         ) -> PyResult<Vec<Bound<'py, PyBytes>>> {
             let hazard: TapContacts = decoded(exact_bytes(hazard, "hazard")?, "an answer")?;
-            if !every.is_exact_instance_of::<pyo3::types::PyBool>() {
-                return Err(PyTypeError::new_err(format!(
-                    "every must be a bool, not {}",
-                    every.get_type().name()?
-                )));
-            }
+            let every = exact_bool(every)?;
             let digits = PythonDigits::new(py);
-            let found = self
-                .cells
-                .tap_contacts(&hazard, every.is_truthy()?, &digits);
+            let found = self.cells.tap_contacts(&hazard, every, &digits);
             digits.raised()?;
             let found = found.map_err(|f| self.failed(py, f))?;
             Ok(findings(py, &found))
@@ -1730,6 +1735,50 @@ mod _report {
                 .butted_taps(&hazard)
                 .map_err(|f| self.failed(py, f))?;
             Ok(findings(py, &found))
+        }
+
+        /// The contact coverage's findings by `hazard`, exactly a
+        /// `ContactCoverage`'s bytes, of every item where `every`, exactly a
+        /// bool (contact_coverage.py's `findings`): the bytes of a
+        /// `SignoffReport` that holds them alone, which a caller merges into
+        /// its own, so that many findings cross as one message.
+        fn contact_coverage<'py>(
+            &self,
+            py: Python<'py>,
+            hazard: &Bound<'py, PyAny>,
+            every: &Bound<'py, PyAny>,
+        ) -> PyResult<Bound<'py, PyBytes>> {
+            let hazard: signoff_rust_proto::ledare::ContactCoverage =
+                decoded(exact_bytes(hazard, "hazard")?, "an answer")?;
+            let every = exact_bool(every)?;
+            let findings = self
+                .cells
+                .contact_coverage(&hazard, every)
+                .map_err(|f| self.failed(py, f))?;
+            let report = report_rust_proto::ledare::SignoffReport {
+                findings,
+                ..Default::default()
+            };
+            Ok(PyBytes::new(py, &report.encode_to_vec()))
+        }
+
+        /// The redundant cuts' findings by `hazard`, exactly a
+        /// `RedundantCuts`' bytes, and the stated single cuts
+        /// (redundant_cuts.py's `findings`): the bytes of a `SignoffReport`
+        /// that holds them alone, the findings in its `findings` and the
+        /// stated in its `stated`, which a caller merges into its own.
+        fn redundant_cuts<'py>(
+            &self,
+            py: Python<'py>,
+            hazard: &Bound<'py, PyAny>,
+        ) -> PyResult<Bound<'py, PyBytes>> {
+            let hazard: signoff_rust_proto::ledare::RedundantCuts =
+                decoded(exact_bytes(hazard, "hazard")?, "an answer")?;
+            let report = self
+                .cells
+                .redundant_cuts_report(&hazard)
+                .map_err(|f| self.failed(py, f))?;
+            Ok(PyBytes::new(py, &report))
         }
 
         /// How many devices of the block the butted taps hold

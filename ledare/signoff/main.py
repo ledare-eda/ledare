@@ -128,7 +128,9 @@ def measure(
     records.record(found, tech, library)
     # The cells read of their message in Rust, with the taps' drawing, which
     # the tap distance, the tap contacts and the butted taps read, and their
-    # fingers, found once there when first asked (signoff/cells/cells.rs).
+    # fingers, found once there when first asked; the contact coverage and
+    # the redundant cuts each read the shapes of their own layers there, and
+    # make their own nets, as their modules did (signoff/cells/cells.rs).
     cells = _report.Cells(
         library.SerializeToString(),
         package.SerializeToString(),
@@ -171,8 +173,6 @@ def measure(
         )
         held[butted_taps.HAZARD] = cells.butted_held()
         _checked(found, butted_taps.HAZARD, signoff.butted_taps)
-    # No later check reads the cells in Rust: their tree is released.
-    del cells
     if finger_error is not None and _runs(signoff.source_tap_distance):
         found.errors.add(hazard=source_taps.HAZARD, reason=str(finger_error))
     elif finger_error is None:
@@ -205,13 +205,11 @@ def measure(
         )
         held[u_shaped_diffusion.HAZARD] = u_shaped_diffusion.held(cell)
         _checked(found, u_shaped_diffusion.HAZARD, signoff.u_shaped_diffusion)
-    found.findings.extend(
-        contact_coverage.findings(
-            cell,
-            package,
-            pdk.descriptor,
-            signoff.contact_coverage,
-            every=bool(filled.of(contact_coverage.HAZARD)),
+    # The coverage's findings, after those before them, as one message.
+    found.MergeFromString(
+        cells.contact_coverage(
+            signoff.contact_coverage.SerializeToString(),
+            bool(filled.of(contact_coverage.HAZARD)),
         )
     )
     _checked(found, contact_coverage.HAZARD, signoff.contact_coverage)
@@ -222,11 +220,13 @@ def measure(
             cuts = matched_cuts.cuts(cell, package, Tech(pdk), fingers)
         except matched_cuts.StripError as error:
             strip_error = error
-    singles, stated = redundant_cuts.findings(
-        cell, package, Tech(pdk), signoff.redundant_cuts
+    # The single cuts' findings and the stated single cuts, after those
+    # before them, as one message.
+    found.MergeFromString(
+        cells.redundant_cuts(signoff.redundant_cuts.SerializeToString())
     )
-    found.findings.extend(singles)
-    found.stated.extend(stated)
+    # No later check reads the cells in Rust: their tree is released.
+    del cells
     _checked(found, redundant_cuts.HAZARD, signoff.redundant_cuts)
     if finger_error is not None and _runs(signoff.matched_cuts):
         found.errors.add(hazard=matched_cuts.HAZARD, reason=str(finger_error))

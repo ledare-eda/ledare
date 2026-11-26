@@ -884,7 +884,12 @@ Each MR's hand-in bar, for its review's findings:
       through `_report.Cells`, the fingers that the other checks read among
       them, so that a `measure` finds them once; the three modules keep their
       Python inputs for their own tests until 15j moves them, and the Rust tests
-      hold what those gave as made-up fingers.
+      hold what those gave as made-up fingers. 15g3, the conductors' checks,
+      done: the contact coverage and the redundant cuts in `signoff_cells`, on
+      their crates, of the cell's shapes by layer and its nets, the coverage's
+      ranking of its items with them and the cuts' statements of single cuts
+      walked from the tree; the routing over resistors moves with the matched
+      cuts, as both read the passives' units.
     - **15h. Matching's geometric rules** (matching_measures.py,
       matching_passives.py), crates bound by matching's own extension,
       `ledare.signoff.matching._matching`, which matching.py calls. The rules'
