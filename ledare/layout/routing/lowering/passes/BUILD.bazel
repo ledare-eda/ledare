@@ -713,10 +713,10 @@ rust_library(
     target_compatible_with = NATIVE,
     deps = [
         ":sides_rust",
-        "//ledare/layout:end_pads_rust",
         "//ledare/layout:geometry_rust",
         "//ledare/layout:tech_rust",
         "//ledare/layout/devices:devices_rust",
+        "//ledare/layout/model:end_pads_rust",
         "//ledare/layout/routing:graph_rust_proto",
         "//ledare/layout/routing/lowering/solve:constraints_rust",
         "//ledare/layout/routing/lowering/solve:metric_rust",
