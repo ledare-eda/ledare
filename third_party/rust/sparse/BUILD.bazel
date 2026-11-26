@@ -1,0 +1,8 @@
+# The lockfiles of @sparse_crates, the crate repository of faer, used solely by
+# ledare/signoff/sparse (MODULE.bazel), which
+# `CARGO_BAZEL_REPIN=1 CARGO_BAZEL_REPIN_ONLY=sparse_crates bazel query @sparse_crates//:all`
+# writes.
+exports_files([
+    "Cargo.Bazel.lock",
+    "Cargo.lock",
+])
