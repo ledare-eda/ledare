@@ -1508,4 +1508,34 @@ mod _report {
             })
             .collect()
     }
+
+    /// The records of the cells of `library`, a `Library`'s bytes, on the
+    /// rules of `descriptor`, a `Pdk`'s, as a `SignoffReport`'s bytes that
+    /// hold them alone (`signoff_records::read`): a coordinate past 64 bits
+    /// an OverflowError, a missing rule `error`, tech.py's TechError, in the
+    /// rules' words, and the rules' others as tech.py raised them.
+    #[pyfunction]
+    fn signoff_records<'py>(
+        py: Python<'py>,
+        library: Vec<u8>,
+        descriptor: &[u8],
+        error: &Bound<'py, PyType>,
+    ) -> PyResult<Bound<'py, PyBytes>> {
+        use ::signoff_records::Failure;
+        let found = py.detach(|| ::signoff_records::read(library, descriptor));
+        match found {
+            Ok(report) => Ok(PyBytes::new(py, &report.encode_to_vec())),
+            Err(Failure::Overflow) => Err(PyOverflowError::new_err(
+                "a coordinate past the 64 bits that a Rect or a Transform holds",
+            )),
+            Err(Failure::Empty(empty)) => Err(PyValueError::new_err(empty.to_string())),
+            Err(Failure::Unread(words)) => Err(PyValueError::new_err(words)),
+            Err(Failure::Tech(failure)) => Err(match failure {
+                tech::Error::Rules(words) => PyErr::from_type(error.clone(), words),
+                tech::Error::NoGrid => PyZeroDivisionError::new_err(failure.to_string()),
+                tech::Error::Overflow => PyOverflowError::new_err(failure.to_string()),
+                tech::Error::NoStep => PyIndexError::new_err(failure.to_string()),
+            }),
+        }
+    }
 }

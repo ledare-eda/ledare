@@ -13,7 +13,7 @@
 //! findings' words. Each kernel finds what meets what by the crate
 //! `meeting`'s sweep, or, where many queries come one at a time, a row's
 //! runs and the holdings of a part's drawing, of rectangles packed once
-//! (`Boxes`), so that a cell of many fingers, taps and shapes costs their
+//! (`signoff_boxes::Boxes`), so that a cell of many fingers, taps and shapes costs their
 //! counts and the pairs that meet, not their product
 //! (`each_tap_reads_the_implants_over_it`,
 //! `each_source_finds_its_nearest_tap`, `each_row_reads_its_own_fingers`,
@@ -23,6 +23,7 @@ use std::collections::HashMap;
 
 use geometry::Rect;
 use num_bigint::BigUint;
+use signoff_boxes::Boxes;
 
 /// A name, a layer's, as Python's text as "surrogatepass" writes it.
 pub type Text = Vec<u8>;
@@ -138,109 +139,12 @@ pub fn partitioned(actives: &[Rect], channels: &[Rect]) -> (Vec<Vec<usize>>, Vec
 /// its low side, left of a gate along y, below one along x.
 pub type Finger = (Rect, Rect, bool, bool);
 
-/// How many boxes a node of `Boxes` holds, a leaf's rectangles or a
-/// node's children.
-const FAN: usize = 16;
-
-/// Rectangles packed once into a tree of boxes, sorted into slices by
-/// their centres' x and each slice by their centres' y, sixteen to a box
-/// (a sort-tile-recursive R-tree), so that each of many queries reads the
-/// boxes that meet it and their rectangles, however large the rectangles
-/// are, and none is built again for a query. Built and read by loops
-/// alone, no recursion.
-struct Boxes {
-    rects: Vec<Rect>,
-    /// The rectangles' places, in the leaves' order.
-    order: Vec<usize>,
-    /// The boxes, the leaves first, each its bound and the range of the
-    /// level below that it holds, of `order` for a leaf.
-    levels: Vec<Vec<(Rect, usize, usize)>>,
-}
-
-/// Whether `a` and `b` meet, edges included.
-fn meet(a: &Rect, b: &Rect) -> bool {
-    a.x0 <= b.x1 && b.x0 <= a.x1 && a.y0 <= b.y1 && b.y0 <= a.y1
-}
-
-/// `items`, boxes, in the order that packs them, each slice of them by
-/// their centres' x sorted by their centres' y.
-fn packed<T>(items: &mut [T], bound: impl Fn(&T) -> Rect) {
-    let centre = |r: Rect, x: bool| {
-        if x {
-            i128::from(r.x0) + i128::from(r.x1)
-        } else {
-            i128::from(r.y0) + i128::from(r.y1)
-        }
-    };
-    items.sort_by_key(|item| centre(bound(item), true));
-    let leaves = items.len().div_ceil(FAN);
-    let slices = (leaves as f64).sqrt().ceil().max(1.0) as usize;
-    for slice in items.chunks_mut(slices * FAN) {
-        slice.sort_by_key(|item| centre(bound(item), false));
-    }
-}
-
-impl Boxes {
-    fn new(rects: Vec<Rect>) -> Boxes {
-        let mut order: Vec<usize> = (0..rects.len()).collect();
-        packed(&mut order, |&k| rects[k]);
-        let bound = |range: &[Rect]| Rect::bounding(range.iter().copied());
-        let mut level: Vec<(Rect, usize, usize)> = Vec::new();
-        for start in (0..order.len()).step_by(FAN) {
-            let end = (start + FAN).min(order.len());
-            let held: Vec<Rect> = order[start..end].iter().map(|&k| rects[k]).collect();
-            if let Some(b) = bound(&held) {
-                level.push((b, start, end));
-            }
-        }
-        let mut levels = Vec::new();
-        while level.len() > FAN {
-            packed(&mut level, |node| node.0);
-            let mut above = Vec::new();
-            for start in (0..level.len()).step_by(FAN) {
-                let end = (start + FAN).min(level.len());
-                let held: Vec<Rect> = level[start..end].iter().map(|node| node.0).collect();
-                if let Some(b) = bound(&held) {
-                    above.push((b, start, end));
-                }
-            }
-            levels.push(level);
-            level = above;
-        }
-        levels.push(level);
-        Boxes {
-            rects,
-            order,
-            levels,
-        }
-    }
-
-    /// The places of the rectangles that meet `around`, edges included, in
-    /// their order.
-    fn meeting(&self, around: &Rect) -> Vec<usize> {
-        let mut found = Vec::new();
-        let top = self.levels.len() - 1;
-        let mut open: Vec<(usize, usize)> = (0..self.levels[top].len()).map(|k| (top, k)).collect();
-        while let Some((level, k)) = open.pop() {
-            count();
-            let (b, start, end) = self.levels[level][k];
-            if !meet(&b, around) {
-                continue;
-            }
-            if level > 0 {
-                open.extend((start..end).map(|child| (level - 1, child)));
-                continue;
-            }
-            for &item in &self.order[start..end] {
-                count();
-                if meet(&self.rects[item], around) {
-                    found.push(item);
-                }
-            }
-        }
-        found.sort_unstable();
-        found
-    }
+/// The places of `boxes`' rectangles that meet `around`, edges included,
+/// in their order, the boxes and rectangles read counted.
+fn meeting_of(boxes: &Boxes, around: &Rect) -> Vec<usize> {
+    let (found, steps) = boxes.counted(around);
+    counted(steps);
+    found
 }
 
 /// Each finger's source's region, of the fingers of one row, `fingers`,
@@ -271,7 +175,7 @@ pub fn source_edges(fingers: &[Finger]) -> Vec<[i64; 4]> {
         let (run, along_y) = key;
         let mut ends: Vec<i64> = Vec::new();
         let mut starts: Vec<i64> = Vec::new();
-        for k in channels.meeting(&run) {
+        for k in meeting_of(&channels, &run) {
             let channel = &fingers[k].0;
             if channel.overlaps(&run) {
                 let (low, high) = if along_y {
@@ -349,9 +253,7 @@ impl Drawing {
     }
 
     fn of(&self, layer: &[u8]) -> &[Rect] {
-        self.layers
-            .get(layer)
-            .map_or(&[], |boxes| boxes.rects.as_slice())
+        self.layers.get(layer).map_or(&[], Boxes::rects)
     }
 
     /// Of each of `rects`, the drawing's shapes of `layer` that meet it,
@@ -360,7 +262,7 @@ impl Drawing {
         let Some(boxes) = self.layers.get(layer) else {
             return vec![Vec::new(); rects.len()];
         };
-        rects.iter().map(|r| boxes.meeting(r)).collect()
+        rects.iter().map(|r| meeting_of(boxes, r)).collect()
     }
 
     /// Whether `shapes`, a row's or a tap's drawn again, are the drawing's:
@@ -451,10 +353,6 @@ thread_local! {
 fn allocated(edges: usize) {
     #[cfg(test)]
     ALLOCATED.with(|c| c.set(c.get().max(edges)));
-}
-
-fn count() {
-    counted(1);
 }
 
 #[cfg_attr(not(test), allow(unused_variables))]

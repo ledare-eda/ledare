@@ -4843,50 +4843,50 @@ as single cuts' are), a pad that a `no_notch_fill` statement keeps out as
 `Accepts no_notch_fill (count): <why>`, and a block's own landing needs its
 decline. Each reason is held to an end at the marker's cut, of its layer and
 metal, read in the frame of the cell that records it, every block that the cell
-places included, by the drawing whose metal draws the end (signoff/main.py,
-`record_end_pads`): a statement explains only the ends that its own drawing
-draws, and a blocker only its own end, so a block's statement at its via
-explains no end that its parent's metal makes there. A `least_widths` statement
-covers a DFM.2 marker only where each drawing whose least-width line meets the
-marker states one there, a placed block's line in its parent's frame among them.
-A `pass_through`'s copy of a placed cell's pin is the metal of the drawing that
-drew the pin, which the block re-exports: Ledare draws it for the statement,
-generated, with that drawing's path (`Layout.pass_pin`, `Shape.scope`). The
-block's pin on it keeps the path (`Pin.scope`), which the rows' contact on that
-pin carries to a cell that passes it on (`NativeContact.scope`), so the copy
-there is the same drawing's, the path composed through each placement, and a
-flatten keeps a path whose drawing is a block that the subcell places, as the
-block stands at its own path there. No statement of the passing cell's covers
-the copy: G13's widening pass and its check read the cell's `least_widths` for
-its own lines alone, a copy on the cell's own line is stated only where each
-drawing that drew the metal states it, and each line keeps its own outcome,
-matched by its drawing as well as its shape, and its own finding, which the cell
-records and the report keeps with its drawing (`G13LineFinding.scope`). G13's
-widening of the copy is the passing cell's, which draws it in its own finishing:
-generated, with that cell's path. So a landing under the copy, or under its
-widening, is a generated landing that its own outcome explains, never the
-block's intervention; the readers judge an end by the drawing whose metal stands
-at its far station, the copy's by the drawing that drew the pin and the
-widening's by the passing cell. *Rejected:* treating the PDK's recommendation as
-a hard DRC rule (it allows density trade-offs), a silent opt-out (hides the
-circuit cost), calling a blocked line a width failure (the condition is "where
-room allows"), comparing the pass with itself run without the block's statements
-(finds no line that the pass skips by its own pairing), passing every generated
-DMF.5 finding (hides a difference between Ledare's reading and the deck's),
-crediting a reason by the marker's box alone (a block's statement explained its
-parent's end, a via1's blocker a via2's marker, and a parent's stated line a
-wire that an unstated block continued), a `pass_through`'s copy drawn as the
-block's own hand-drawn metal (its landing under a subcell's generated via needed
-a decline, at depth 1 as at depth 2), the DRC reader skipping a block's shape
-that coincides with a placed cell's pin, or a passed pin's drawing found again
-by its rectangle (ownership read from geometry, which a hand-drawn shape, or a
-second pin on the same metal, could match), rating "Route end pads" by the
-pass's padless outcomes that the deck doesn't flag too (it would have rated the
-current DAC and the current mirrors Not OK before !1026, for ends that their
-finished cells pad), and widening the deck's DMF.5 to the end of a crossing arm
-or of a bar (it rests on an analogy with Vn.3's note 1, and would add 64
-findings on 10 layouts; the folded cascode's 310 nm bar of two cuts, padless, is
-no end by either reading).
+places included, by the drawing whose metal draws the end
+(signoff/records/records.rs, `record_end_pads`): a statement explains only the
+ends that its own drawing draws, and a blocker only its own end, so a block's
+statement at its via explains no end that its parent's metal makes there. A
+`least_widths` statement covers a DFM.2 marker only where each drawing whose
+least-width line meets the marker states one there, a placed block's line in its
+parent's frame among them. A `pass_through`'s copy of a placed cell's pin is the
+metal of the drawing that drew the pin, which the block re-exports: Ledare draws
+it for the statement, generated, with that drawing's path (`Layout.pass_pin`,
+`Shape.scope`). The block's pin on it keeps the path (`Pin.scope`), which the
+rows' contact on that pin carries to a cell that passes it on
+(`NativeContact.scope`), so the copy there is the same drawing's, the path
+composed through each placement, and a flatten keeps a path whose drawing is a
+block that the subcell places, as the block stands at its own path there. No
+statement of the passing cell's covers the copy: G13's widening pass and its
+check read the cell's `least_widths` for its own lines alone, a copy on the
+cell's own line is stated only where each drawing that drew the metal states it,
+and each line keeps its own outcome, matched by its drawing as well as its
+shape, and its own finding, which the cell records and the report keeps with its
+drawing (`G13LineFinding.scope`). G13's widening of the copy is the passing
+cell's, which draws it in its own finishing: generated, with that cell's path.
+So a landing under the copy, or under its widening, is a generated landing that
+its own outcome explains, never the block's intervention; the readers judge an
+end by the drawing whose metal stands at its far station, the copy's by the
+drawing that drew the pin and the widening's by the passing cell. *Rejected:*
+treating the PDK's recommendation as a hard DRC rule (it allows density
+trade-offs), a silent opt-out (hides the circuit cost), calling a blocked line a
+width failure (the condition is "where room allows"), comparing the pass with
+itself run without the block's statements (finds no line that the pass skips by
+its own pairing), passing every generated DMF.5 finding (hides a difference
+between Ledare's reading and the deck's), crediting a reason by the marker's box
+alone (a block's statement explained its parent's end, a via1's blocker a via2's
+marker, and a parent's stated line a wire that an unstated block continued), a
+`pass_through`'s copy drawn as the block's own hand-drawn metal (its landing
+under a subcell's generated via needed a decline, at depth 1 as at depth 2), the
+DRC reader skipping a block's shape that coincides with a placed cell's pin, or
+a passed pin's drawing found again by its rectangle (ownership read from
+geometry, which a hand-drawn shape, or a second pin on the same metal, could
+match), rating "Route end pads" by the pass's padless outcomes that the deck
+doesn't flag too (it would have rated the current DAC and the current mirrors
+Not OK before !1026, for ends that their finished cells pad), and widening the
+deck's DMF.5 to the end of a crossing arm or of a bar (it rests on an analogy
+with Vn.3's note 1, and would add 64 findings on 10 layouts; the folded
+cascode's 310 nm bar of two cuts, padless, is no end by either reading).
 
 **Each process has separate Rules and Guidelines parts; guideline findings are
 on by default and a block declines one by ID, with a reason and a pin of each

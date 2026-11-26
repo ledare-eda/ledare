@@ -148,12 +148,14 @@ no_target_test(
     forbidden = [
         ":hazards_rust",
         ":report_rust",
+        ":boxes_rust",
         "//ledare/signoff/butted_taps:butted_taps_rust",
         "//ledare/signoff/contact_coverage:contact_coverage_rust",
         "//ledare/signoff/device_sizes:device_sizes_rust",
         "//ledare/signoff/guard_rings:guard_rings_rust",
         "//ledare/signoff/matched_cuts:matched_cuts_rust",
         "//ledare/signoff/mos_capacitors:mos_capacitors_rust",
+        "//ledare/signoff/records:records_rust",
         "//ledare/signoff/redundant_cuts:redundant_cuts_rust",
         "//ledare/signoff/resistor_routing:resistor_routing_rust",
         "//ledare/signoff/source_taps:source_taps_rust",
@@ -184,12 +186,14 @@ no_target_test(
     forbidden = [
         ":report_rust",
         ":passive_units_rust",
+        ":boxes_rust",
         "//ledare/signoff/butted_taps:butted_taps_rust",
         "//ledare/signoff/contact_coverage:contact_coverage_rust",
         "//ledare/signoff/device_sizes:device_sizes_rust",
         "//ledare/signoff/guard_rings:guard_rings_rust",
         "//ledare/signoff/matched_cuts:matched_cuts_rust",
         "//ledare/signoff/mos_capacitors:mos_capacitors_rust",
+        "//ledare/signoff/records:records_rust",
         "//ledare/signoff/redundant_cuts:redundant_cuts_rust",
         "//ledare/signoff/resistor_routing:resistor_routing_rust",
         "//ledare/signoff/source_taps:source_taps_rust",
@@ -215,12 +219,14 @@ no_target_test(
         ":hazards_rust",
         ":report_rust",
         ":passive_units_rust",
+        ":boxes_rust",
         "//ledare/signoff/butted_taps:butted_taps_rust",
         "//ledare/signoff/contact_coverage:contact_coverage_rust",
         "//ledare/signoff/device_sizes:device_sizes_rust",
         "//ledare/signoff/guard_rings:guard_rings_rust",
         "//ledare/signoff/matched_cuts:matched_cuts_rust",
         "//ledare/signoff/mos_capacitors:mos_capacitors_rust",
+        "//ledare/signoff/records:records_rust",
         "//ledare/signoff/redundant_cuts:redundant_cuts_rust",
         "//ledare/signoff/resistor_routing:resistor_routing_rust",
         "//ledare/signoff/source_taps:source_taps_rust",
@@ -613,6 +619,7 @@ pyo3_module(
         "//ledare/circuit:circuit_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout:geometry_rust",
+        "//ledare/layout:tech_rust",
         "//ledare/layout/taps:taps_rust",
         "//ledare/pdk:model_bins_rust_proto",
         "//ledare/pdk:signoff_rust_proto",
@@ -622,6 +629,7 @@ pyo3_module(
         "//ledare/signoff/guard_rings:guard_rings_rust",
         "//ledare/signoff/matched_cuts:matched_cuts_rust",
         "//ledare/signoff/mos_capacitors:mos_capacitors_rust",
+        "//ledare/signoff/records:records_rust",
         "//ledare/signoff/redundant_cuts:redundant_cuts_rust",
         "//ledare/signoff/resistor_routing:resistor_routing_rust",
         "//ledare/signoff/source_taps:source_taps_rust",
@@ -780,6 +788,30 @@ rust_library(
         "@crates//:num-integer",
         "@crates//:num-traits",
     ],
+)
+
+# Rectangles packed once into a tree of boxes, which many queries read one
+# at a time (boxes.rs): the source's taps' and the records' index.
+rust_library(
+    name = "boxes_rust",
+    srcs = [
+        "boxes.rs",
+        "boxes_tests.rs",
+    ],
+    crate_name = "signoff_boxes",
+    crate_root = "boxes.rs",
+    rustc_flags = ["-Coverflow-checks=on"],
+    visibility = ["//ledare/signoff:__subpackages__"],
+    deps = ["//ledare/layout:geometry_rust"],
+)
+
+rust_test(
+    name = "boxes_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":boxes_rust",
 )
 
 rust_test(
@@ -1246,7 +1278,6 @@ py_library(
         "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",
         "//ledare/layout:fingers",
-        "//ledare/layout:relaxed_rules",
         "//ledare/layout/taps",
         "//ledare/pdk",
         "//ledare/pdk:check_estimates",
@@ -1258,6 +1289,7 @@ py_library(
         "//ledare/pdk:signoff_answers",
         "//ledare/pdk:signoff_estimates_listed",
         "//ledare/pdk:signoff_py_pb2",
+        "//ledare/signoff/records",
     ] + ["//ledare/pdk:" + pdk + "_model_bins" for pdk in PDKS],
 )
 
@@ -1298,13 +1330,13 @@ py_library(
     ],
 )
 
-# Draws a block of two inverters on gf180mcuD and measures it twice.
+# The end pads that the report records, read by the DMF.5 markers' reader.
+# Small: each case records a cell of a few cuts.
 py_test(
     name = "excepted_end_pads_test",
     size = "small",
     srcs = ["excepted_end_pads_test.py"],
     deps = [
-        ":main",
         ":report_py_pb2",
         "//drc:report_py_pb2",
         "//ledare/circuit:circuit_py_pb2",
@@ -1314,20 +1346,7 @@ py_test(
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/signoff/guidelines",
-    ],
-)
-
-# The G13 findings that the report keeps, two drawings' at one line (main.py's
-# `record_g13_lines`). Small: it records a cell of two lines' findings.
-py_test(
-    name = "g13_findings_test",
-    size = "small",
-    srcs = ["g13_findings_test.py"],
-    deps = [
-        ":main",
-        ":report_py_pb2",
-        "//ledare/layout:cells",
-        "//ledare/layout:relaxed_rules",
+        "//ledare/signoff/records",
     ],
 )
 
@@ -1353,6 +1372,7 @@ py_test(
         "//ledare/schematic",
         "//ledare/signoff:estimated",
         "//ledare/signoff/guidelines",
+        "//ledare/signoff/records",
     ],
 )
 

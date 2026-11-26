@@ -478,8 +478,9 @@ py_test(
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",
-        "//ledare/signoff:main",
+        "//ledare/signoff:report_py_pb2",
         "//ledare/signoff/drc:drc_check",
+        "//ledare/signoff/records",
         "@rules_python//python/runfiles",
     ],
 )

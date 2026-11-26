@@ -34,6 +34,7 @@ from ledare.schematic.schematic import (
 )
 from ledare.signoff import diagrams, main, report_pb2, table
 from ledare.signoff.guidelines import guidelines
+from ledare.signoff.records import records
 
 # Why the gaps are alike, as Stick's expansion states it of a diagram's
 # symmetry statements (ledare/layout/stick/expansion/symmetry.rs).
@@ -255,7 +256,7 @@ class EachDrawingTest(unittest.TestCase):
         """A subcell `first` that states its m1 least widths draws a line of
         n; the cell continues it with a line of n of its own, and draws a
         line of m beside it, neither of which it states. The sign-off
-        gives each line with its drawing (`main.record_least_widths`): the
+        gives each line with its drawing (`records.record`): the
         subcell's stated, the cell's unstated. A DFM.2 marker on the
         subcell's line alone is waived by its statement; one that meets
         the cell's continuation, or its line beside, isn't, as the cell
@@ -287,7 +288,7 @@ class EachDrawingTest(unittest.TestCase):
                 ]
                 top.freeze()
                 found = report_pb2.SignoffReport(cell="top", pdk="gf180mcuD")
-                main.record_least_widths(found, tech, top)
+                records.record(found, tech, top.library("gf180mcuD"))
                 self.assertEqual(
                     [
                         (Rect.of(x.line), x.why)
@@ -335,7 +336,7 @@ class EachDrawingTest(unittest.TestCase):
         top.place("X1", block).transform = Transform(0, 3000)
         top.freeze()
         found = report_pb2.SignoffReport(cell="top", pdk="gf180mcuD")
-        main.record_least_widths(found, tech, top)
+        records.record(found, tech, top.library("gf180mcuD"))
         self.assertEqual(
             [(x.cell, Rect.of(x.line), x.scope) for x in found.unstated_least_widths],
             [("block", Rect(0, 0, w, 3000), ""), ("top", Rect(0, 3000, w, 6000), "X1")],
