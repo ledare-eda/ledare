@@ -31,7 +31,7 @@ hazard of the catalogue that the PDK answers by a deck (`antenna`), whose
 rules it tells from DRC's own by the PDK's answer, from the PDK's sign-off
 file, which it loads itself (`signoff.load`, `drc_problems`). `signoff`
 judges the report of the sign-off checks' action
-(ledare/signoff/main.py) by what the target lists for each
+(ledare/signoff/program) by what the target lists for each
 hazard that they answer, by a device, "XC:M3" for one of the block placed
 as XC: `tap_distance` with the worst ratio to the PDK's figure that it
 accepts, `well_bias`, a rule that states none, without

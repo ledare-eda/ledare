@@ -5454,7 +5454,7 @@ def _pool_check(name, check, block, layout, runner, readings, answers = None, po
 
 # The checks that the sign-off checks' action runs, which the sign-off test
 # reads: the hazards of the catalogue that Ledare's checks answer from the
-# drawn cell and the circuit (ledare/signoff/main.py).
+# drawn cell and the circuit (ledare/signoff/program).
 _SIGNOFF_CHECKS = [
     "tap_distance",
     "well_bias",

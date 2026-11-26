@@ -1,5 +1,6 @@
 //! The sign-off checks' program in Rust (proposals/layout_in_rust.md, step
-//! 15g6), which writes a layout's sign-off report as main.py wrote it, with
+//! 15g6), which writes a layout's sign-off report as main.py, the Python
+//! program that step 15g6b deleted, wrote it, with
 //! no Python: of its cells' message, its circuit, its PDK's descriptor and
 //! its answers file, the catalogue filled from Ledare's estimates with the
 //! fills' records (`measure`); and of the circuit alone, for a sweep that
@@ -342,6 +343,28 @@ pub fn measure(files: &Files<'_>) -> Result<SignoffReport, Raised> {
     drop(cells);
     circuit_checks(&mut w, &package, &pdk.name, files, Some(&drawn))?;
     Ok(w.found)
+}
+
+/// The cells and the circuit of `files` read and refused as `measure`
+/// refuses them before it reads the PDK's files, and nothing else: their
+/// messages, their tops compared, then the cells' tree made, as main.py's
+/// `measure` compared the tops and made the Python cells before it filled
+/// the answers (measuring.py, which asks it where the fill fails).
+pub fn read_cells(files: &Files<'_>) -> Result<(), Raised> {
+    let library = (files.cells)()?;
+    let read = Tree::decoded(&library).map_err(refused)?;
+    let package: Package = decoded(&(files.circuit)()?, "ledare.Package")?;
+    if read.top != package.top {
+        return Err(Raised::new(
+            "ValueError",
+            format!(
+                "the cells are of {}, the circuit of {}",
+                read.top, package.top
+            ),
+        ));
+    }
+    Tree::of(read, library).map_err(refused)?;
+    Ok(())
 }
 
 /// The sign-off report of the circuit of `files` alone, for a sweep that

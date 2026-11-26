@@ -1,5 +1,5 @@
 """Tests the well bias's check of a block's circuit (well_bias.py), the
-sign-off report that the action writes with it (signoff/main.py), and the
+sign-off report that the action writes with it (signoff/program), and the
 sign-off
 test's verdict on its findings, on circuits made up for it. The second
 rings' tests hold the Rust path that main.py reads them through
@@ -35,7 +35,7 @@ from ledare.schematic.schematic import (
     out,
     supply,
 )
-from ledare.signoff import _report, answers_reading, diagrams, main, report_pb2
+from ledare.signoff import _report, answers_reading, diagrams, measuring, report_pb2
 from ledare.signoff.well_bias import well_bias
 
 GF180 = pdk_lib.load("gf180mcuD")
@@ -359,7 +359,7 @@ class SecondRingTest(unittest.TestCase):
 
 
 class ReportTest(unittest.TestCase):
-    """The sign-off report that the action writes (`main.measure`), of the
+    """The sign-off report that the action writes (`measuring.measure`), of the
     inverter of the sign-off tests' diagram
     (ledare/signoff/testdata/inverter.stk) drawn on gf180mcuD."""
 
@@ -378,7 +378,7 @@ class ReportTest(unittest.TestCase):
         (top,) = [m for m in package.modules if m.name == package.top]
         (vdd,) = [p for p in top.ports if p.name == "vdd"]
         vdd.role = circuit_pb2.Port.SIGNAL
-        found = main.measure(self.cells, package, GF180)
+        found = measuring.measure(self.cells, package, GF180)
         self.assertEqual(list(found.errors), [])
         self.assertEqual(
             [(f.hazard, f.item) for f in found.findings][1:2], [("well_bias", "MP")]
@@ -416,7 +416,7 @@ class ReportTest(unittest.TestCase):
         without Ledare's estimates, did the MOS capacitors' check; the
         speed-critical fanout's, which gf180mcuD answers by its own figure,
         did."""
-        found = main.measure(self.cells, self.block.package, GF180)
+        found = measuring.measure(self.cells, self.block.package, GF180)
         self.assertNotIn("well_bias", [f.hazard for f in found.findings])
         self.assertEqual(
             list(found.checked),
@@ -439,7 +439,7 @@ class ReportTest(unittest.TestCase):
         answers = signoff_pb2.Signoff()
         answers.CopyFrom(signoff_lib.load(GF180))
         answers.well_bias.CopyFrom(signoff_lib.load(SKY130).well_bias)
-        found = main.measure(self.cells, self.block.package, GF180, answers)
+        found = measuring.measure(self.cells, self.block.package, GF180, answers)
         self.assertEqual(
             list(found.checked),
             [
@@ -461,7 +461,7 @@ class ReportTest(unittest.TestCase):
         package.CopyFrom(self.block.package)
         (top,) = [m for m in package.modules if m.name == package.top]
         top.external_spice.subckt = top.name
-        found = main.measure(self.cells, package, GF180)
+        found = measuring.measure(self.cells, package, GF180)
         self.assertIn("well_bias", [e.hazard for e in found.errors])
         self.assertNotIn("well_bias", [f.hazard for f in found.findings])
         self.assertNotIn("well_bias", found.checked)
@@ -469,7 +469,7 @@ class ReportTest(unittest.TestCase):
 
 class CircuitTest(unittest.TestCase):
     """The well bias of a sweep's report of the circuit alone
-    (`main.measure_circuit`), which has no cell."""
+    (`measuring.measure_circuit`), which has no cell."""
 
     def setUp(self) -> None:
         self.package = circuit_pb2.Package()
@@ -484,7 +484,7 @@ class CircuitTest(unittest.TestCase):
         return answers
 
     def test_spice_text_is_its_error_where_it_runs(self) -> None:
-        found = main.measure_circuit(self.package, GF180)
+        found = measuring.measure_circuit(self.package, GF180)
         self.assertIn("well_bias", [e.hazard for e in found.errors])
         self.assertNotIn("well_bias", found.checked)
 
@@ -499,7 +499,7 @@ class CircuitTest(unittest.TestCase):
             ),
         ):
             with self.subTest(answer=answer.WhichOneof("answer")):
-                found = main.measure_circuit(
+                found = measuring.measure_circuit(
                     self.package, GF180, self._answered(answer)
                 )
                 self.assertNotIn("well_bias", [e.hazard for e in found.errors])
@@ -513,7 +513,7 @@ class CircuitTest(unittest.TestCase):
         block = _inverter()
         cells = diagrams.of_block(block, "inverter.stk", GF180).cell.library(GF180.name)
         answer = signoff_pb2.WellBias(unchecked=pdk_pb2.Unchecked(reason="a test's"))
-        found = main.measure(cells, self.package, GF180, self._answered(answer))
+        found = measuring.measure(cells, self.package, GF180, self._answered(answer))
         self.assertIn("well_bias", [e.hazard for e in found.errors])
 
 

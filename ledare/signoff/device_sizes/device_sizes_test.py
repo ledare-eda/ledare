@@ -1,7 +1,7 @@
 """Tests the device sizes' check of a block's circuit (device_sizes.py), on
 circuits and answers made up for it and on each PDK's answer and models'
 bins, and the sign-off report that the action writes with it
-(signoff/main.py)."""
+(signoff/program)."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ from ledare.pdk import signoff as signoff_lib
 from ledare.schematic import parts
 from ledare.schematic.parts import Part
 from ledare.schematic.schematic import Block, Netlist, ground, inp, out, supply
-from ledare.signoff import diagrams, main
+from ledare.signoff import diagrams, measuring
 from ledare.signoff.device_sizes import device_sizes
 
 GF180 = pdk_lib.load("gf180mcuD")
@@ -473,7 +473,7 @@ class PdkTest(unittest.TestCase):
 
 
 class ReportTest(unittest.TestCase):
-    """The sign-off report that the action writes (`main.measure`), of the
+    """The sign-off report that the action writes (`measuring.measure`), of the
     inverter of the sign-off tests' diagram (ledare/signoff/testdata/inverter.stk)
     drawn on gf180mcuD."""
 
@@ -483,7 +483,7 @@ class ReportTest(unittest.TestCase):
         netlist.add("MN", CORE.nmos(w=1_000, l=280), d="y", g="a", s="vss", b="vss")
         block = netlist.build("inverter", PORTS)
         cells = diagrams.of_block(block, "inverter.stk", GF180).cell.library(GF180.name)
-        report = main.measure(cells, block.package, GF180)
+        report = measuring.measure(cells, block.package, GF180)
         self.assertIn("device_sizes", report.checked)
         self.assertEqual([f for f in report.findings if f.hazard == "device_sizes"], [])
         # The circuit's NMOS made longer than its models' bins, which the
@@ -493,12 +493,12 @@ class ReportTest(unittest.TestCase):
         (top,) = [m for m in package.modules if m.name == package.top]
         (mn,) = [d for d in top.netlist.devices if d.name == "MN"]
         mn.mosfet.length_nm = 60_000
-        report = main.measure(cells, package, GF180)
+        report = measuring.measure(cells, package, GF180)
         self.assertEqual(
             [f.item for f in report.findings if f.hazard == "device_sizes"], ["MN"]
         )
         self.assertEqual(
-            main.measure(cells, package, GF180, bins=BINS).findings[-1].item, "MN"
+            measuring.measure(cells, package, GF180, bins=BINS).findings[-1].item, "MN"
         )
         self.assertEqual(report.findings[-1].hazard, "device_sizes")
 
@@ -508,7 +508,7 @@ class ReportTest(unittest.TestCase):
         netlist.add("MN", CORE.nmos(w=1_000, l=280), d="y", g="a", s="vss", b="vss")
         block = netlist.build("inverter", PORTS)
         cells = diagrams.of_block(block, "inverter.stk", GF180).cell.library(GF180.name)
-        report = main.measure(
+        report = measuring.measure(
             cells, block.package, GF180, bins=model_bins_pb2.ModelBins()
         )
         self.assertNotIn("device_sizes", report.checked)

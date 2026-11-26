@@ -6,7 +6,7 @@ between two widths, one "~", draws none; rectangles of a U drawn by hand,
 named by their nets where no gate stands on the floor, and a ring, none,
 but a U of a ring's outline, its hole ignored; a finding's count of Us,
 which a decline pins; the check's run by the PDK's answer; and the Rust
-path that main.py reads it through (`_report.Cells`,
+path that the sign-off program reads it through (`_report.Cells`,
 signoff/cells/rings.rs) held to the Python's on the same cells."""
 
 from __future__ import annotations
@@ -23,7 +23,7 @@ from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
 from ledare.pdk import signoff_pb2
 from ledare.schematic.schematic import Block, Netlist, ground, inout
-from ledare.signoff import _report, answers_reading, diagrams, main, report_pb2
+from ledare.signoff import _report, answers_reading, diagrams, measuring, report_pb2
 from ledare.signoff.u_shaped_diffusion import u_shaped_diffusion
 
 PDKS = ("gf180mcuD", "sky130A")
@@ -184,7 +184,7 @@ class FindingsTest(unittest.TestCase):
             with self.subTest(name):
                 pdk = pdk_lib.load(name)
                 block, cell = _drawn(pdk, "M1 ~ MD1 ~ M2")
-                found = main.measure(cell.library(pdk.name), block.package, pdk)
+                found = measuring.measure(cell.library(pdk.name), block.package, pdk)
                 items = [
                     f.item for f in found.findings if f.hazard == "u_shaped_diffusion"
                 ]

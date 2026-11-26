@@ -24,7 +24,7 @@ from ledare.schematic.schematic import (
     out,
     supply,
 )
-from ledare.signoff import diagrams, main
+from ledare.signoff import diagrams, measuring
 from ledare.signoff.butted_taps import butted_taps
 
 PDKS = ("gf180mcuD", "sky130A")
@@ -167,7 +167,7 @@ class FindingsTest(unittest.TestCase):
             with self.subTest(name):
                 pdk = pdk_lib.load(name)
                 block, cell = _drawn(pdk, butted=False)
-                found = main.measure(cell.library(pdk.name), block.package, pdk)
+                found = measuring.measure(cell.library(pdk.name), block.package, pdk)
                 hazards = [f.hazard for f in found.findings]
                 answer = signoff_lib.load(pdk).butted_taps
                 if answer.HasField("limits"):

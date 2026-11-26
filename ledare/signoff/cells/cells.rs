@@ -7,14 +7,15 @@
 //! coverage and the redundant cuts, which read its shapes by layer, its nets
 //! as cell.py's `Nets` names them and the descriptor's cuts; and the matched
 //! cuts and the routing over resistors, which read the passives too
-//! (matched.rs, step 15g4). main.py calls
-//! them through the sign-off report's extension, `ledare.signoff._report`'s
-//! `Cells`, and reads the fingers there for the other checks too, so that a
-//! `measure` finds them once, as 15g's program will call them itself; the
+//! (matched.rs, step 15g4). The sign-off program calls them
+//! (signoff/program), and reads the fingers here for the other checks too,
+//! so that a report finds them once; the checks' tests call them through the
+//! sign-off report's extension, `ledare.signoff._report`'s `Cells`, and the
 //! checks' modules keep their Python inputs, which their own tests give,
-//! until the tests run the program.
+//! until the tests run the program (step 15j).
 //!
-//! `Cells` reads what main.py's `measure` read where it read it: the cells
+//! `Cells` reads what main.py's `measure`, the Python program that step
+//! 15g6b deleted, read where it read it: the cells
 //! and the rules when made, with the taps' drawing of the cell's every
 //! shape, as main.py drew it before it found the fingers, a shape moved
 //! past 64 bits refused there; the circuit, then the fingers, when a check

@@ -35,7 +35,7 @@ from ledare.schematic.intents import (
     moderate_match,
 )
 from ledare.schematic.schematic import Block, Netlist, generator, ground, inp, out
-from ledare.signoff import answers_reading, diagrams, fixtures, main, report_pb2
+from ledare.signoff import answers_reading, diagrams, fixtures, measuring, report_pb2
 from ledare.signoff.matched_cuts import matched_cuts
 
 GF180 = pdk_lib.load("gf180mcuD")
@@ -334,7 +334,7 @@ class TransistorsTest(unittest.TestCase):
         self.assertAlmostEqual(nearest.value, 0.12)
         self.assertAlmostEqual(nearest.ratio, 1)
         self.assertTrue(nearest.may_equal)
-        report = main.measure(cell.library("gf180mcuD"), block.package, GF180)
+        report = measuring.measure(cell.library("gf180mcuD"), block.package, GF180)
         self.assertIn("matched_cuts", report.checked)
 
     def test_each_device_s_gates_are_held_with_its_sources_and_drains(
@@ -614,7 +614,7 @@ class DeclinedTest(unittest.TestCase):
                     ("", ["M1", "M2"], "a test's"),
                 )
                 self.assertGreater(record.cuts, 0)
-                report = main.measure(cell.library(pdk.name), block.package, pdk)
+                report = measuring.measure(cell.library(pdk.name), block.package, pdk)
                 self.assertEqual(list(report.stated_matched_cuts), stated)
                 problems = answers_reading.signoff_problems(report, {})
                 self.assertEqual([p for p in problems if "matched_cuts" in p], [])
@@ -907,7 +907,7 @@ class ResistorsTest(unittest.TestCase):
         ) as caught:
             matched_cuts.findings(cell, block.package, Tech(GF180), ANSWER)
         self.assertEqual(len(caught.exception.problems), 1)
-        report = main.measure(cell.library("gf180mcuD"), block.package, GF180)
+        report = measuring.measure(cell.library("gf180mcuD"), block.package, GF180)
         (error,) = (e for e in report.errors if e.hazard == matched_cuts.HAZARD)
         self.assertIn("R1: no", error.reason)
         self.assertNotIn(matched_cuts.HAZARD, report.checked)

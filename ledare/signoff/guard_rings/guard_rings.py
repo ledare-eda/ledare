@@ -58,8 +58,8 @@ crate asks the PDK's rules, and how many contacts fit in a region, where
 the Python first asked for them (`_Pdk`), of `Tech` and `primitives.cuts`
 as the Python read them, and a rectangle that the crate refuses, as the
 Python's `Rect` refused it, is made again so that it raises its own
-error. main.py reads the check of the cells read of their message in Rust,
-through `_report.Cells` (signoff/cells/rings.rs, step 15g5), which asks the
+error. The sign-off program reads the check of the cells read of their
+message in Rust, through `signoff_cells` (signoff/cells/rings.rs, step 15g5), which asks the
 rules of the descriptor's own; this module's Python inputs stay for its
 tests until step 15j moves them."""
 

@@ -2,7 +2,8 @@
 (proposals/layout_in_rust.md, step 15b), of what the Python before the
 crates raised that their tests don't reach: a cell placed within itself, a
 device's name whose digits are past Python's limit, and a look-alike; and
-of the Rust path that main.py reads them through (`_report.Cells`), what
+of the Rust path that the sign-off program reads them through
+(`_report.Cells`), what
 its binding takes exactly and how a missing rule crosses."""
 
 from __future__ import annotations
@@ -131,7 +132,8 @@ class TapChecksTest(unittest.TestCase):
 
 class CellsBindingTest(unittest.TestCase):
     """The Rust path's binding (`_report.Cells`, signoff/cells/cells.rs),
-    which main.py reads the taps' checks through: what it takes exactly,
+    of the path that the sign-off program reads the taps' checks through:
+    what it takes exactly,
     refused before any of the caller's code runs."""
 
     def setUp(self) -> None:

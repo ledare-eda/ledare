@@ -1,5 +1,5 @@
 """Tests the MOS capacitors' check of a block's circuit (mos_capacitors.py),
-the sign-off report that the action writes with it (signoff/main.py), held
+the sign-off report that the action writes with it (signoff/program), held
 to
 Ledare's estimate of its figure, and the sign-off test's verdict on its
 finding, a decline of the estimate's among them, on circuits made up for
@@ -18,7 +18,6 @@ from unittest import mock
 
 from ledare import exceptions_pb2
 from ledare.circuit import circuit_pb2
-from ledare.layout import cell_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2, signoff_pb2
 from ledare.quantity.quantity import Quantity, value_in
@@ -31,7 +30,7 @@ from ledare.schematic.schematic import (
     no_connect,
     supply,
 )
-from ledare.signoff import answers_reading, main, report, report_pb2
+from ledare.signoff import answers_reading, measuring, report_pb2
 from ledare.signoff.mos_capacitors import mos_capacitors
 
 GF180 = pdk_lib.load("gf180mcuD")
@@ -260,35 +259,23 @@ class FindingsTest(unittest.TestCase):
             mos_capacitors.findings(package, ANSWER)
 
 
-class DummiesTest(unittest.TestCase):
-    def test_a_library_s_dummies_by_their_module(self) -> None:
-        """The sign-off measure reads each cell's dummies by its name, its
-        module's; a cell without any, or drawn elsewhere, has none."""
-        dummy = circuit_pb2.Device(name="dummy1", mosfet=circuit_pb2.Mosfet(d="a"))
-        library = cell_pb2.Library(
-            cells=[
-                cell_pb2.Cell(name="a", geometry=cell_pb2.Geometry(dummies=[dummy])),
-                cell_pb2.Cell(name="b", geometry=cell_pb2.Geometry()),
-                cell_pb2.Cell(name="c", external_gds=cell_pb2.ExternalGds()),
-            ],
-            top="a",
-        )
-        self.assertEqual(main.dummies(library), {"a": [dummy]})
-
-
 def _report(block: Block, pdk: pdk_lib.Pdk) -> report_pb2.SignoffReport:
-    """The report of the MOS capacitors' check of `block` on `pdk`, as the
-    sign-off checks' action writes it (`main.check_mos_capacitors`,
-    `main.record_estimated`), against the PDK's answer with what it leaves
-    out filled from Ledare's estimates."""
-    filled = main.checked_answers(pdk)
-    found = report.report(block.name, pdk.name, filled.answers)
-    held: dict[str, int] = {}
-    main.check_mos_capacitors(
-        found, block.package, filled.answers.mos_capacitor_area, held
+    """The report of the MOS capacitors' check of `block` on `pdk`, its part of the
+    report that the sign-off checks' program writes of the circuit alone
+    (`measuring.measure_circuit`), against the PDK's answer with what it
+    leaves out filled from Ledare's estimates: the hazards unchecked, and
+    its own findings, errors, run and estimates."""
+    whole = measuring.measure_circuit(block.package, pdk)
+    hazard = "mos_capacitor_area"
+    return report_pb2.SignoffReport(
+        cell=whole.cell,
+        pdk=whole.pdk,
+        unchecked=whole.unchecked,
+        findings=[f for f in whole.findings if f.hazard == hazard],
+        errors=[e for e in whole.errors if e.hazard == hazard],
+        checked=[h for h in whole.checked if h == hazard],
+        estimated=[e for e in whole.estimated if e.hazard == hazard],
     )
-    main.record_estimated(found, filled, held)
-    return found
 
 
 class EstimateTest(unittest.TestCase):
@@ -301,7 +288,7 @@ class EstimateTest(unittest.TestCase):
         source, on each PDK."""
         for pdk in (GF180, SKY130):
             with self.subTest(pdk=pdk.name):
-                answer = main.checked_answers(pdk).answers.mos_capacitor_area
+                answer = measuring.checked_answers(pdk).answers.mos_capacitor_area
                 self.assertEqual(answer.WhichOneof("answer"), "limits")
                 self.assertGreater(value_in(answer.limits.at_most, "um^2"), 0)
                 self.assertTrue(answer.source)
@@ -349,7 +336,7 @@ class SignoffTestTest(unittest.TestCase):
         self.report = directory / "signoff_report.binpb"
         self.outputs = directory / "outputs"
         self.outputs.mkdir()
-        figure = main.checked_answers(GF180).answers.mos_capacitor_area
+        figure = measuring.checked_answers(GF180).answers.mos_capacitor_area
         # Two capacitors, together a tenth over the estimate's figure.
         part = _capacitor(value_in(figure.limits.at_most, "um^2") * 0.55)
         block = _block(("M1", part, DECOUPLING), ("M2", part, DECOUPLING))

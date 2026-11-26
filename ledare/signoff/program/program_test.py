@@ -1,22 +1,22 @@
 """Holds the sign-off program in Rust (program.rs, main.rs), run as the action
-runs it, a process on files, to main.py's `main`, `measure` and
-`measure_circuit`, until step 15g6b of proposals/layout_in_rust.md deletes
-main.py: every conformance fixture's report the same bytes on both PDKs, by
-each PDK's answers file; each fixture's circuit's alone the same; and an
-error that main.py let through, the program's, with status 1, in the class
-and the words that Python raised, of the same command line."""
+runs it, a process on files, to what main.py, which step 15g6b of
+proposals/layout_in_rust.md deleted, gave of the same command lines, files
+and runfiles: its argparse parser's reading of a line, its paths and the
+system's errors of them, its PDK's runfiles as rules_python found them, and
+each error, with status 1, in the class and the words that Python raised.
+Files whose messages decode the same report the same bytes. The checks'
+reports themselves are held by each check's tests and the conformance tests,
+through measuring.py."""
 
 from __future__ import annotations
 
-import io
 import os
 import shutil
 import subprocess
 import tempfile
-import traceback
 import unittest
 from collections.abc import Iterator, Sequence
-from contextlib import contextmanager, redirect_stderr, redirect_stdout
+from contextlib import contextmanager
 from pathlib import Path
 from unittest import mock
 
@@ -24,9 +24,9 @@ from google.protobuf.message import Message
 from python.runfiles import runfiles
 
 from ledare.circuit import circuit_pb2
-from ledare.pdk import model_bins, pdk_pb2, signoff_answers, signoff_answers_pb2
 from ledare.pdk import pdk as pdk_lib
-from ledare.signoff import fixtures, main, report_pb2
+from ledare.pdk import pdk_pb2
+from ledare.signoff import fixtures
 
 PDKS = ("gf180mcuD", "sky130A")
 
@@ -39,35 +39,18 @@ def _runfile(path: str) -> Path:
     return Path(located)
 
 
-PROGRAM = _runfile("_main/ledare/signoff/program/signoff")
+PROGRAM = _runfile("_main/ledare/signoff/program/signoff_program")
 
+# The inputs of each conformance fixture on each PDK and the reports that
+# main.py gave of them, before step 15g6b deleted it.
+TESTDATA = _runfile(
+    "_main/ledare/signoff/program/testdata/gf180mcuD/descriptor.binpb"
+).parent.parent
 
 # Each PDK's answers file, found before a test stages runfiles of its own.
 ANSWERS = {
     pdk: _runfile(f"_main/ledare/pdk/{pdk}_signoff_answers.binpb") for pdk in PDKS
 }
-
-
-def _answers(pdk: str) -> Path:
-    return ANSWERS[pdk]
-
-
-def _run(command: str, files: dict[str, bytes], pdk: str) -> tuple[bytes | None, str]:
-    """The report that the program writes of `files` on `pdk`, or None and
-    what it says on its error, which ends it with status 1."""
-    with tempfile.TemporaryDirectory(dir=os.environ.get("TEST_TMPDIR")) as directory:
-        where = Path(directory)
-        argv = [str(PROGRAM), command]
-        for name, data in files.items():
-            (where / name).write_bytes(data)
-            argv.append(f"--{name}={where / name}")
-        report = where / "report"
-        argv += [f"--pdk={pdk}", f"--answers={_answers(pdk)}", f"--report={report}"]
-        done = subprocess.run(argv, capture_output=True, check=False)
-        if done.returncode == 0:
-            return report.read_bytes(), ""
-        assert done.returncode == 1, (done.returncode, done.stderr)
-        return None, done.stderr.decode()
 
 
 def _varint(value: int) -> bytes:
@@ -90,16 +73,39 @@ def _number(message: type[Message], name: str) -> int:
     return descriptor.fields_by_name[name].number
 
 
-# What a command line gives: the report's bytes, or the status and the last
-# line of the error.
-Given = bytes | tuple[int, str] | None
+# What a command line gives: the report's bytes; or the status and the
+# error's line, `<class>: <words>`; or, of a line that the parser ends, its
+# status alone, 0 of the help and 2 of a refusal, whose words are the
+# program's own.
+Given = bytes | tuple[int, str]
+
+
+def _error(words: str) -> tuple[int, str]:
+    """An error's outcome: status 1 and its line, as a traceback ends it."""
+    return (1, f"{words}\n")
+
+
+def _decoded(manifest: bytes) -> str:
+    """CPython's error of reading `manifest` as rules_python's runfiles
+    library reads it, a file's lines of "utf-8", its error's words of the
+    byte's place in the chunk of 8,192 bytes that it is decoded of, a byte
+    that the chunk before cut among them."""
+    with tempfile.NamedTemporaryFile(dir=os.environ.get("TEST_TMPDIR")) as file:
+        file.write(manifest)
+        file.flush()
+        try:
+            with open(file.name, encoding="utf-8", newline="\n") as lines:
+                for _ in lines:
+                    pass
+        except UnicodeDecodeError as error:
+            return f"UnicodeDecodeError: {error}"
+    raise AssertionError("the manifest decodes")
 
 
 @contextmanager
 def _runfiles_of(descriptors: dict[str, bytes]) -> Iterator[Path]:
-    """Runfiles of their own, the program's and main.py's, by RUNFILES_DIR:
-    each PDK's descriptor and models' bins, and `descriptors` by their
-    names."""
+    """Runfiles of their own, by RUNFILES_DIR: each PDK's descriptor and
+    models' bins, and `descriptors` by their names."""
     with tempfile.TemporaryDirectory(dir=os.environ.get("TEST_TMPDIR")) as directory:
         pdks = Path(directory) / "_main/ledare/pdk"
         pdks.mkdir(parents=True)
@@ -114,57 +120,12 @@ def _runfiles_of(descriptors: dict[str, bytes]) -> Iterator[Path]:
         }
         environment["RUNFILES_DIR"] = directory
         with mock.patch.dict(os.environ, environment, clear=True):
-            pdk_lib.load.cache_clear()
-            model_bins.load.cache_clear()
-            try:
-                yield pdks
-            finally:
-                pdk_lib.load.cache_clear()
-                model_bins.load.cache_clear()
-
-
-def _both(argv: Sequence[str | bytes], report: Path) -> tuple[Given, Given]:
-    """What main.py's `main` and the program each give of `argv`, the
-    report's bytes, or the status and the last line of the error: Python's
-    traceback's, and the program's stderr; or, of a command line that the
-    parser ends, its status alone, 0 of the help and 2 of a refusal, whose
-    words are each parser's own."""
-
-    def given() -> Given:
-        if report.exists():
-            found = report.read_bytes()
-            report.unlink()
-            return found
-        return None
-
-    pdk_lib.load.cache_clear()
-    model_bins.load.cache_clear()
-    try:
-        with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
-            main.main([os.fsdecode(a) for a in argv])
-        python: Given = given()
-    except SystemExit as ended:
-        assert isinstance(ended.code, int)
-        python = (ended.code, "")
-    except Exception as error:  # noqa: BLE001
-        python = (1, traceback.format_exception_only(error)[-1])
-    done = subprocess.run([PROGRAM, *argv], capture_output=True, check=False)
-    if done.returncode == 2:
-        rust: Given = (2, "")
-    elif done.returncode:
-        rust = (done.returncode, done.stderr.decode())
-    else:
-        rust = given()
-        if rust is None:
-            rust = (0, "")
-    return python, rust
+            yield pdks
 
 
 class ProgramTest(unittest.TestCase):
     def setUp(self) -> None:
-        self.where = Path(
-            tempfile.mkdtemp(dir=os.environ.get("TEST_TMPDIR"))  # removed below
-        )
+        self.where = Path(tempfile.mkdtemp(dir=os.environ.get("TEST_TMPDIR")))
         self.addCleanup(shutil.rmtree, self.where)
         self.pdk = pdk_lib.load("gf180mcuD")
         self.fixture = fixtures.FIXTURES["tap_distance"](self.pdk)
@@ -179,7 +140,8 @@ class ProgramTest(unittest.TestCase):
     ) -> list[str | bytes]:
         """The command line of a report, of these files' bytes or the
         fixture's, and of `paths` in place of their files' and the report's:
-        a str the path, bytes the whole argument."""
+        a str the path, bytes the whole argument. Each call writes the
+        files anew, so that a line is made just before it runs."""
         paths = paths or {}
         files = {
             "cells": cells
@@ -190,7 +152,7 @@ class ProgramTest(unittest.TestCase):
             else self.fixture.circuit.SerializeToString(),
             "answers": answers
             if answers is not None
-            else _answers("gf180mcuD").read_bytes(),
+            else ANSWERS["gf180mcuD"].read_bytes(),
         }
         argv: list[str | bytes] = ["report"]
         for name, data in files.items():
@@ -202,69 +164,38 @@ class ProgramTest(unittest.TestCase):
         argv.insert(3, f"--pdk={pdk}")
         return argv
 
-    def assertSame(
-        self, argv: Sequence[str | bytes], report: Path | None = None
-    ) -> Given:
-        python, rust = _both(argv, report or self.where / "report")
-        self.assertEqual(rust, python)
-        return python
+    def _given(self, argv: Sequence[str | bytes], report: Path | None = None) -> Given:
+        """What the program gives of `argv`, its report at `report` or the
+        line's own."""
+        report = report or self.where / "report"
+        if report.is_file():
+            report.unlink()
+        done = subprocess.run([PROGRAM, *argv], capture_output=True, check=False)
+        if done.returncode == 2:
+            return (2, "")
+        if done.returncode:
+            return (done.returncode, done.stderr.decode())
+        if not report.exists():
+            return (0, "")
+        return report.read_bytes()
 
-    def test_every_fixture_s_report_is_main_s(self) -> None:
-        for pdk_name in PDKS:
-            pdk = pdk_lib.load(pdk_name)
-            filled = signoff_answers.read(_answers(pdk_name))
-            for name, make in fixtures.FIXTURES.items():
-                with self.subTest(pdk_name, fixture=name):
-                    fixture = make(pdk)
-                    library = fixture.cell.library(pdk_name)
-                    expected = main.measure(
-                        library, fixture.circuit, pdk, filled=filled
-                    )
-                    found, said = _run(
-                        "report",
-                        {
-                            "cells": library.SerializeToString(),
-                            "circuit": fixture.circuit.SerializeToString(),
-                        },
-                        pdk_name,
-                    )
-                    self.assertEqual(said, "")
-                    self.assertEqual(
-                        found, expected.SerializeToString(deterministic=True)
-                    )
-
-    def test_a_circuit_s_report_alone_is_main_s(self) -> None:
-        for pdk_name in PDKS:
-            pdk = pdk_lib.load(pdk_name)
-            for name in (
-                "well_bias",
-                "device_sizes",
-                "mos_capacitor_area",
-                "speed_critical_fanout",
-            ):
-                with self.subTest(pdk_name, fixture=name):
-                    circuit = fixtures.FIXTURES[name](pdk).circuit
-                    expected = main.measure_circuit(circuit, pdk)
-                    found, said = _run(
-                        "circuit", {"circuit": circuit.SerializeToString()}, pdk_name
-                    )
-                    self.assertEqual(said, "")
-                    self.assertEqual(
-                        found, expected.SerializeToString(deterministic=True)
-                    )
+    def _plain(self) -> bytes:
+        """The report of the fixture's own files."""
+        found = self._given(self._argv())
+        assert isinstance(found, bytes), found
+        return found
 
     def test_an_error_crosses_in_python_s_class_and_words(self) -> None:
         """A circuit of another top than the cells': main.py's ValueError,
-        and the program's, `<class>: <words>`, with status 1."""
+        `<class>: <words>`, with status 1."""
         other = circuit_pb2.Package()
         other.CopyFrom(self.fixture.circuit)
         other.top = "another"
-        found = self.assertSame(self._argv(circuit=other.SerializeToString()))
         self.assertEqual(
-            found,
-            (
-                1,
-                f"ValueError: the cells are of {self.fixture.circuit.top}, the circuit of another\n",
+            self._given(self._argv(circuit=other.SerializeToString())),
+            _error(
+                f"ValueError: the cells are of {self.fixture.circuit.top}, "
+                "the circuit of another"
             ),
         )
 
@@ -275,26 +206,37 @@ class ProgramTest(unittest.TestCase):
         other = circuit_pb2.Package()
         other.CopyFrom(self.fixture.circuit)
         other.top = "another"
-        for label, argv in (
-            ("cells, circuit", self._argv(cells=b"\x0a", circuit=b"\x0a")),
-            ("descriptor, answers", self._argv(pdk="missing", answers=b"\x0a")),
+        decode = "google.protobuf.message.DecodeError: Error parsing message with type"
+        for label, line, expected in (
+            (
+                "cells, circuit",
+                lambda: self._argv(cells=b"\x0a", circuit=b"\x0a"),
+                f"{decode} 'ledare.Library'",
+            ),
+            (
+                "descriptor, answers",
+                lambda: self._argv(pdk="missing", answers=b"\x0a"),
+                "FileNotFoundError: _main/ledare/pdk/missing.binpb is not in the "
+                "runfiles; is the PDK a dependency?",
+            ),
             (
                 "answers, tops",
-                self._argv(answers=b"\x0a", circuit=other.SerializeToString()),
+                lambda: self._argv(answers=b"\x0a", circuit=other.SerializeToString()),
+                f"{decode} 'ledare.SignoffAnswers'",
             ),
         ):
             with self.subTest(label):
-                found = self.assertSame(argv)
-                self.assertIsInstance(found, tuple)
+                self.assertEqual(self._given(line()), _error(expected))
 
     def test_a_command_line_is_read_as_main_s_parser_reads_it(self) -> None:
-        """Each line as main.py's argparse parser reads it: an option's value
+        """Each line as main.py's argparse parser read it: an option's value
         after an `=` or as the next argument, the last of an option given
         twice, an option by a prefix of its name alone; and refused where
-        it refuses, with status 2: an unknown option, an ambiguous prefix,
+        it refused, with status 2: an unknown option, an ambiguous prefix,
         an option required or its value missing, and what follows a `--`;
         the help with status 0. Each line's files are the fixture's, a
         missing one where a value that the parser reads would show."""
+        plain = self._plain()
         line = self._argv()
         full = [str(a) for a in line[1:]]
         value = {a.split("=", 1)[0][2:]: a.split("=", 1)[1] for a in full}
@@ -302,63 +244,102 @@ class ProgramTest(unittest.TestCase):
         spaced = [
             part for name, given in value.items() for part in (f"--{name}", given)
         ]
-        cases = {
-            "spaced": ["report", *spaced],
-            "the last given": ["report", f"--cells={missing}", *full],
-            "the last given missing": ["report", *full, f"--cells={missing}"],
-            "prefixes": ["report", *(f"--{n[:3]}={v}" for n, v in value.items())],
-            "prefixes spaced": [
-                "report",
-                *(p for n, v in value.items() for p in (f"--{n[:3]}", v)),
-            ],
-            "ambiguous": ["report", "--c=x", *full],
-            "ambiguous before the help": ["report", "--c", "-h"],
-            "every option's prefix": ["report", "--=x", *full],
-            "unknown": ["report", *full, "--bogus"],
-            "unknown of a space": ["report", *full, "--x=y z"],
-            "unknown short": ["report", "-c", "x", *full],
-            "another case": ["report", "--CELLS=x", *full[1:]],
-            "an argument": ["report", *full, "extra"],
-            "required": ["report", *full[1:]],
-            "no value": ["report", *full, "--cells"],
-            "an option as the value": ["report", "--cells", "--circuit", *full],
-            "a short option as the value": ["report", "--cells", "-x", *full[1:]],
-            "a dash as the value": ["report", "--cells", "-", *full[1:]],
-            "a negative number as the value": ["report", "--cells", "-5", *full[1:]],
-            "a decimal as the value": ["report", "--cells", "-.5", *full[1:]],
-            "a negative number of a newline": ["report", "--cells", "-5\n", *full[1:]],
-            "a negative number in other digits": [
-                "report",
-                "--cells",
-                "-\u0663",
-                *full[1:],
-            ],
-            "a value of a space": ["report", "--cells", "--x y", *full[1:]],
-            "an empty value": ["report", "--cells=", *full[1:]],
-            "a value after an =": ["report", "--cells=a=b", *full[1:]],
-            "a -- as the value": ["report", "--cells", "--", "x", *full[1:]],
-            "after a --": ["report", *full, "--", "x"],
-            "a -- last": ["report", *full, "--"],
-            "a -- before the command": ["--", *line],
-            "a -- before the help": ["--", "-h"],
-            "no command": [],
-            "another command": ["rep", *full],
-            "unknown before the command": ["--bogus", *line],
-            "the help": ["-h"],
-            "the help's prefix": ["--he"],
-            "the command's help": ["report", "-h"],
-            "the help after an unknown": ["--bogus", "report", "-h"],
-            "the help of a value": ["report", "--help=x"],
-            "the help of a short value": ["report", "-h=x"],
-            "the help twice": ["report", "-hh"],
-            "the help of a tail": ["report", "-hx"],
-            "the help of a dash's tail": ["report", "-h-x"],
-            "the help as a value": ["report", "--cells", "-h", *full[1:]],
-            "the help after values": ["report", *full, "-h"],
+
+        def absent(path: str) -> tuple[int, str]:
+            return _error(
+                f"FileNotFoundError: [Errno 2] No such file or directory: {path}"
+            )
+
+        refused = (2, "")
+        helped = (0, "")
+        cases: dict[str, tuple[list[str | bytes], Given]] = {
+            "spaced": (["report", *spaced], plain),
+            "the last given": (["report", f"--cells={missing}", *full], plain),
+            "the last given missing": (
+                ["report", *full, f"--cells={missing}"],
+                absent(repr(missing)),
+            ),
+            "prefixes": (
+                ["report", *(f"--{n[:3]}={v}" for n, v in value.items())],
+                plain,
+            ),
+            "prefixes spaced": (
+                ["report", *(p for n, v in value.items() for p in (f"--{n[:3]}", v))],
+                plain,
+            ),
+            "ambiguous": (["report", "--c=x", *full], refused),
+            "ambiguous before the help": (["report", "--c", "-h"], refused),
+            "every option's prefix": (["report", "--=x", *full], refused),
+            "unknown": (["report", *full, "--bogus"], refused),
+            "unknown of a space": (["report", *full, "--x=y z"], refused),
+            "unknown short": (["report", "-c", "x", *full], refused),
+            "another case": (["report", "--CELLS=x", *full[1:]], refused),
+            "an argument": (["report", *full, "extra"], refused),
+            "required": (["report", *full[1:]], refused),
+            "no value": (["report", *full, "--cells"], refused),
+            "an option as the value": (
+                ["report", "--cells", "--circuit", *full],
+                refused,
+            ),
+            "a short option as the value": (
+                ["report", "--cells", "-x", *full[1:]],
+                refused,
+            ),
+            "a dash as the value": (
+                ["report", "--cells", "-", *full[1:]],
+                absent("'-'"),
+            ),
+            "a negative number as the value": (
+                ["report", "--cells", "-5", *full[1:]],
+                absent("'-5'"),
+            ),
+            "a decimal as the value": (
+                ["report", "--cells", "-.5", *full[1:]],
+                absent("'-.5'"),
+            ),
+            "a negative number of a newline": (
+                ["report", "--cells", "-5\n", *full[1:]],
+                absent("'-5\\n'"),
+            ),
+            "a negative number in other digits": (
+                ["report", "--cells", "-٣", *full[1:]],
+                absent("'-٣'"),
+            ),
+            "a value of a space": (
+                ["report", "--cells", "--x y", *full[1:]],
+                absent("'--x y'"),
+            ),
+            "an empty value": (
+                ["report", "--cells=", *full[1:]],
+                _error("IsADirectoryError: [Errno 21] Is a directory: '.'"),
+            ),
+            "a value after an =": (
+                ["report", "--cells=a=b", *full[1:]],
+                absent("'a=b'"),
+            ),
+            "a -- as the value": (["report", "--cells", "--", "x", *full[1:]], refused),
+            "after a --": (["report", *full, "--", "x"], refused),
+            "a -- last": (["report", *full, "--"], refused),
+            "a -- before the command": (["--", *line], plain),
+            "a -- before the help": (["--", "-h"], refused),
+            "no command": ([], refused),
+            "another command": (["rep", *full], refused),
+            "unknown before the command": (["--bogus", *line], refused),
+            "the help": (["-h"], helped),
+            "the help's prefix": (["--he"], helped),
+            "the command's help": (["report", "-h"], helped),
+            "the help after an unknown": (["--bogus", "report", "-h"], helped),
+            "the help of a value": (["report", "--help=x"], refused),
+            "the help of a short value": (["report", "-h=x"], refused),
+            "the help twice": (["report", "-hh"], helped),
+            "the help of a tail": (["report", "-hx"], helped),
+            "the help of a dash's tail": (["report", "-h-x"], refused),
+            "the help as a value": (["report", "--cells", "-h", *full[1:]], refused),
+            "the help after values": (["report", *full, "-h"], helped),
         }
-        for label, argv in cases.items():
+        for label, (argv, expected) in cases.items():
             with self.subTest(label):
-                self.assertSame(argv)
+                self.assertEqual(self._given(argv), expected)
 
     def test_a_command_line_it_does_not_read_ends_it_with_status_2(self) -> None:
         for argv in (
@@ -374,41 +355,84 @@ class ProgramTest(unittest.TestCase):
                 self.assertEqual(done.returncode, 2)
                 self.assertIn(b"usage: signoff report", done.stderr)
 
-    def test_a_report_of_errors_unchecked_hazards_and_fills_is_main_s(self) -> None:
-        """A layout whose fingers aren't the circuit's: the checks that read
-        them errored; a hazard answered as unchecked; fills of an errored
-        check, of an unchecked hazard and of no hazard of the catalogue."""
-        library = self.fixture.cell.library(self.pdk.name)
-        for cell in library.cells:
-            if cell.HasField("geometry"):
-                kept = [s for s in cell.geometry.shapes if s.layer != "poly"]
-                del cell.geometry.shapes[:]
-                cell.geometry.shapes.extend(kept)
-        changed = signoff_answers_pb2.SignoffAnswers.FromString(
-            _answers("gf180mcuD").read_bytes()
-        )
-        changed.answers.tap_contacts.limits.SetInParent()
-        changed.answers.butted_taps.unchecked.reason = "Unchecked by the test."
-        changed.fills.add(hazard="tap_contacts", estimate="errored", held=-2)
-        changed.fills.add(hazard="butted_taps", estimate="unchecked", held=89)
-        changed.fills.add(hazard="absent", estimate="absent", held=91)
-        found = self.assertSame(
-            self._argv(
-                cells=library.SerializeToString(), answers=changed.SerializeToString()
-            )
-        )
-        assert isinstance(found, bytes)
-        report = report_pb2.SignoffReport.FromString(found)
-        self.assertIn("tap_contacts", [e.hazard for e in report.errors])
-        self.assertIn("butted_taps", [u.hazard for u in report.unchecked])
+    def test_a_command_that_it_has_not_is_refused_with_its_commands(self) -> None:
+        """The commands that it names, each of those that it has."""
+        done = subprocess.run([PROGRAM, "bogus"], capture_output=True, check=False)
+        self.assertEqual(done.returncode, 2)
         self.assertIn(
-            ("tap_contacts", 0), [(e.hazard, e.held) for e in report.estimated]
+            b"argument command: invalid choice: 'bogus' "
+            b"(choose from report, circuit, cells)",
+            done.stderr,
         )
+
+    def _frozen(self, command: str, files: dict[str, Path]) -> bytes:
+        """The program's report of `command` on the files of `files`, the
+        PDK's descriptor and models' bins among them, as files."""
+        argv: list[str | bytes] = [command]
+        argv += [f"--{name}={path}" for name, path in files.items()]
+        argv.append(f"--report={self.where / 'report'}")
+        found = self._given(argv)
+        assert isinstance(found, bytes), found
+        return found
+
+    def test_every_fixture_s_report_is_base_s(self) -> None:
+        """Every conformance fixture's report on both PDKs, and the
+        malformed layout's, of the inputs that testdata/ keeps: the same
+        bytes as main.py gave of them (scratch's gen_15g6b_testdata.py,
+        which wrote them at 0074b68c0)."""
+        for pdk in PDKS:
+            where = TESTDATA / pdk
+            cases = sorted(
+                p.name.removesuffix(".cells.binpb") for p in where.glob("*.cells.binpb")
+            )
+            self.assertGreater(len(cases), 10)
+            for case in cases:
+                with self.subTest(pdk, case=case):
+                    answers = where / f"{case}.answers.binpb"
+                    found = self._frozen(
+                        "report",
+                        {
+                            "cells": where / f"{case}.cells.binpb",
+                            "circuit": where / f"{case}.circuit.binpb",
+                            "descriptor": where / "descriptor.binpb",
+                            "bins": where / "bins.binpb",
+                            "answers": answers
+                            if answers.exists()
+                            else where / "answers.binpb",
+                        },
+                    )
+                    self.assertEqual(
+                        found, (where / f"{case}.report.binpb").read_bytes()
+                    )
+
+    def test_a_circuit_s_report_alone_is_base_s(self) -> None:
+        """Four fixtures' circuits' reports alone on both PDKs, the same
+        bytes as main.py's `measure_circuit` gave of them."""
+        for pdk in PDKS:
+            where = TESTDATA / pdk
+            cases = sorted(
+                p.name.removesuffix(".circuit_report.binpb")
+                for p in where.glob("*.circuit_report.binpb")
+            )
+            self.assertEqual(len(cases), 4)
+            for case in cases:
+                with self.subTest(pdk, case=case):
+                    found = self._frozen(
+                        "circuit",
+                        {
+                            "circuit": where / f"{case}.circuit.binpb",
+                            "descriptor": where / "descriptor.binpb",
+                            "bins": where / "bins.binpb",
+                            "answers": where / "answers.binpb",
+                        },
+                    )
+                    self.assertEqual(
+                        found, (where / f"{case}.circuit_report.binpb").read_bytes()
+                    )
 
     def test_a_circuit_of_its_fields_in_another_order_reports_the_same(self) -> None:
         """A circuit whose top comes first: protobuf decodes the same
-        message, of which main.py wrote its report, and so does the
-        program."""
+        message, of which main.py wrote its report, the fixture's."""
         top = _number(circuit_pb2.Package, "top")
         rest = circuit_pb2.Package()
         rest.CopyFrom(self.fixture.circuit)
@@ -417,13 +441,13 @@ class ProgramTest(unittest.TestCase):
             _field(top, self.fixture.circuit.top.encode()) + rest.SerializeToString()
         )
         self.assertEqual(circuit_pb2.Package.FromString(permuted), self.fixture.circuit)
-        self.assertIsInstance(self.assertSame(self._argv(circuit=permuted)), bytes)
+        self.assertEqual(self._given(self._argv(circuit=permuted)), self._plain())
 
     def test_a_descriptor_of_a_rule_given_twice_reports_the_same(self) -> None:
         """A descriptor whose layout rule is given twice, the same value:
         protobuf decodes the same message, of which main.py wrote its
-        report, and so does the program, on a fixture of resistors, whose
-        check reads the rules."""
+        report, the descriptor's own, on a fixture of resistors, whose check
+        reads the rules."""
         resistor = fixtures.FIXTURES["routing_over_resistors"](self.pdk)
         descriptor = pdk_pb2.Pdk()
         descriptor.CopyFrom(self.pdk.descriptor)
@@ -437,47 +461,64 @@ class ProgramTest(unittest.TestCase):
         layout = _number(pdk_pb2.Pdk, "layout")
         twice = descriptor.SerializeToString() + _field(layout, scalar + rules + scalar)
         self.assertEqual(pdk_pb2.Pdk.FromString(twice), self.pdk.descriptor)
-        with _runfiles_of({"gf180mcuD": twice}):
-            found = self.assertSame(
-                self._argv(
-                    cells=resistor.cell.library(self.pdk.name).SerializeToString(),
-                    circuit=resistor.circuit.SerializeToString(),
-                )
+
+        def line() -> list[str | bytes]:
+            return self._argv(
+                cells=resistor.cell.library(self.pdk.name).SerializeToString(),
+                circuit=resistor.circuit.SerializeToString(),
             )
-        self.assertIsInstance(found, bytes)
+
+        expected = self._given(line())
+        self.assertIsInstance(expected, bytes)
+        with _runfiles_of({"gf180mcuD": twice}):
+            self.assertEqual(self._given(line()), expected)
 
     def test_a_pdk_is_found_as_rlocation_finds_it(self) -> None:
         """A name of a `..` or a doubled slash refused, as rules_python
-        refuses it; and the models' bins of the PDK that a descriptor names,
+        refused it; and the models' bins of the PDK that a descriptor names,
         whatever its file's name."""
+        plain = self._plain()
         descriptor = self.pdk.descriptor.SerializeToString()
+        unnormalized = "ValueError: path is not normalized: "
         with _runfiles_of({"alias": descriptor}) as pdks:
             (pdks / "subdir").mkdir()
-            for name in (
-                "subdir/../gf180mcuD",
-                "..",
-                "subdir//missing",
-                "subdir/missing",
+            for name, expected in (
+                ("subdir/../gf180mcuD", '"_main/ledare/pdk/subdir/../gf180mcuD.binpb"'),
+                ("..", '"_main/ledare/pdk/...binpb"'),
+                ("subdir//missing", '"_main/ledare/pdk/subdir//missing.binpb"'),
             ):
                 with self.subTest(name):
-                    found = self.assertSame(self._argv(pdk=name))
-                    self.assertIsInstance(found, tuple)
+                    self.assertEqual(
+                        self._given(self._argv(pdk=name)),
+                        _error(unnormalized + expected),
+                    )
+            with self.subTest("subdir/missing"):
+                self.assertEqual(
+                    self._given(self._argv(pdk="subdir/missing")),
+                    _error(
+                        "FileNotFoundError: _main/ledare/pdk/subdir/missing.binpb is "
+                        "not in the runfiles; is the PDK a dependency?"
+                    ),
+                )
             with self.subTest("alias"):
-                self.assertIsInstance(self.assertSame(self._argv(pdk="alias")), bytes)
+                self.assertEqual(self._given(self._argv(pdk="alias")), plain)
             bins = pdks / "gf180mcuD_model_bins.binpb"
             bins.unlink()
             bins.mkdir()
             with self.subTest("bins a directory"):
-                found = self.assertSame(self._argv())
-                assert isinstance(found, tuple)
-                self.assertEqual(found[0], 1)
-                self.assertTrue(found[1].startswith("IsADirectoryError: "))
+                self.assertEqual(
+                    self._given(self._argv()),
+                    _error(f"IsADirectoryError: [Errno 21] Is a directory: '{bins}'"),
+                )
             bins.rmdir()
             with self.subTest("no bins"):
-                found = self.assertSame(self._argv())
-                assert isinstance(found, tuple)
-                self.assertIn(
-                    "model bins are //ledare/pdk:gf180mcuD_model_bins", found[1]
+                self.assertEqual(
+                    self._given(self._argv()),
+                    _error(
+                        "FileNotFoundError: _main/ledare/pdk/gf180mcuD_model_bins.binpb "
+                        "is not in the runfiles; is the PDK a dependency? gf180mcuD's "
+                        "model bins are //ledare/pdk:gf180mcuD_model_bins'"
+                    ),
                 )
 
     def test_a_manifest_is_read_as_the_runfiles_library_reads_it(self) -> None:
@@ -485,20 +526,56 @@ class ProgramTest(unittest.TestCase):
         read whole, each line once decoded, and bytes that aren't UTF-8
         refused in CPython's words, of their place in the chunk of 8,192
         bytes that they are decoded of."""
+        plain = self._plain()
+        undecodable = "UnicodeDecodeError: 'utf-8' codec can't decode"
         with _runfiles_of({}) as pdks:
             mapping = f"_main/ledare/pdk {pdks}\n".encode()
-            cut = (mapping + b"a ").ljust(8191, b"a") + "\u20ac\n b \u00ff".encode()
-            for label, manifest in (
-                ("valid", mapping),
-                ("an invalid start byte", mapping + b"x \xff\n"),
-                ("an invalid continuation byte", mapping + b"x \xf0\x9f\x98A\n"),
-                ("a sequence cut by the end", mapping + b"x \xe2\x82"),
+            at = len(mapping) + 2
+            cut = (mapping + b"a ").ljust(8191, b"a") + "€\n b ÿ".encode()
+            later = mapping + "a é\n".encode() * 5000
+            for label, manifest, expected in (
+                ("valid", mapping, plain),
+                (
+                    "an invalid start byte",
+                    mapping + b"x \xff\n",
+                    _error(
+                        f"{undecodable} byte 0xff in position {at}: invalid start byte"
+                    ),
+                ),
+                (
+                    "an invalid continuation byte",
+                    mapping + b"x \xf0\x9f\x98A\n",
+                    _error(
+                        f"{undecodable} bytes in position {at}-{at + 2}: "
+                        "invalid continuation byte"
+                    ),
+                ),
+                (
+                    "a sequence cut by the end",
+                    mapping + b"x \xe2\x82",
+                    _error(
+                        f"{undecodable} bytes in position 0-1: unexpected end of data"
+                    ),
+                ),
                 (
                     "a line's error first",
                     (mapping + b"alone\n").ljust(9000, b"a") + b" \xff\n",
+                    _error(
+                        "ValueError: not enough values to unpack (expected 2, got 1)"
+                    ),
                 ),
-                ("a sequence cut by a chunk", cut + b"\xff\n"),
-                ("a later chunk", mapping + "a \u00e9\n".encode() * 5000 + b"\xff"),
+                (
+                    "a sequence cut by a chunk",
+                    cut + b"\xff\n",
+                    _error(
+                        f"{undecodable} byte 0xff in position 9: invalid start byte"
+                    ),
+                ),
+                (
+                    "a later chunk",
+                    later + b"\xff",
+                    _error(_decoded(later + b"\xff")),
+                ),
             ):
                 with self.subTest(label):
                     listed = self.where / "MANIFEST"
@@ -506,15 +583,11 @@ class ProgramTest(unittest.TestCase):
                     with mock.patch.dict(
                         os.environ, {"RUNFILES_MANIFEST_FILE": str(listed)}
                     ):
-                        found = self.assertSame(self._argv())
-                    if label == "valid":
-                        self.assertIsInstance(found, bytes)
-                    else:
-                        self.assertIsInstance(found, tuple)
+                        self.assertEqual(self._given(self._argv()), expected)
 
     def test_a_runfile_that_the_system_refuses_is_python_s_error(self) -> None:
         """A descriptor under a directory that may not be searched:
-        `Path.exists()` raises the PermissionError, which isn't missing."""
+        `Path.exists()` raised the PermissionError, which isn't missing."""
         with _runfiles_of({}) as pdks:
             locked = pdks / "locked"
             locked.mkdir()
@@ -525,36 +598,57 @@ class ProgramTest(unittest.TestCase):
             try:
                 if os.access(locked / "gf180mcuD.binpb", os.F_OK):
                     self.skipTest("this user may search every directory")
-                found = self.assertSame(self._argv(pdk="locked/gf180mcuD"))
+                found = self._given(self._argv(pdk="locked/gf180mcuD"))
             finally:
                 locked.chmod(0o700)
-        assert isinstance(found, tuple)
-        self.assertTrue(found[1].startswith("PermissionError: [Errno 13]"), found)
+        self.assertEqual(
+            found,
+            _error(
+                "PermissionError: [Errno 13] Permission denied: "
+                f"'{locked / 'gf180mcuD.binpb'}'"
+            ),
+        )
 
     def test_a_file_s_path_is_python_s(self) -> None:
         """A path as `pathlib.Path` takes it and the system's error of it in
         Python's class, of bytes that aren't UTF-8 as `os.fsdecode` decodes
         them."""
+        plain = self._plain()
         (self.where / "a file").write_bytes(b"")
         through = self.where / "a file" / "report"
         undecodable = os.fsencode(self.where) + b"/report\xff"
         missing = os.fsencode(self.where) + b"/missing\xff/report"
-        for label, argv, report in (
-            ("through a file", self._argv(paths={"report": str(through)}), through),
-            ("empty", self._argv(paths={"cells": ""}), self.where / "report"),
+        for label, line, report, expected in (
+            (
+                "through a file",
+                lambda: self._argv(paths={"report": str(through)}),
+                through,
+                _error(f"NotADirectoryError: [Errno 20] Not a directory: '{through}'"),
+            ),
+            (
+                "empty",
+                lambda: self._argv(paths={"cells": ""}),
+                self.where / "report",
+                _error("IsADirectoryError: [Errno 21] Is a directory: '.'"),
+            ),
             (
                 "undecodable",
-                self._argv(paths={"report": b"--report=" + undecodable}),
+                lambda: self._argv(paths={"report": b"--report=" + undecodable}),
                 Path(os.fsdecode(undecodable)),
+                plain,
             ),
             (
                 "missing",
-                self._argv(paths={"report": b"--report=" + missing}),
+                lambda: self._argv(paths={"report": b"--report=" + missing}),
                 Path(os.fsdecode(missing)),
+                _error(
+                    "FileNotFoundError: [Errno 2] No such file or directory: "
+                    f"'{self.where}/missing\\udcff/report'"
+                ),
             ),
         ):
             with self.subTest(label):
-                self.assertSame(argv, report)
+                self.assertEqual(self._given(line(), report), expected)
 
 
 if __name__ == "__main__":

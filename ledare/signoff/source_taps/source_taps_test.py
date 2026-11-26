@@ -12,8 +12,8 @@ head 20 nm further than the rows stack it has a wire leaving it towards
 the tap; fingers of two widths in a row, each source held at its own place
 in the row; a device whose source is on its body, which the butted taps
 hold, not held; and the check's run by the PDK's answer. Every call of
-`sources` that finds its own fingers is held to the Rust path that main.py
-reads the check through (`_report.Cells`, signoff/cells/sources.rs): the
+`sources` that finds its own fingers is held to the Rust path that the sign-off
+program reads the check through (`_report.Cells`, signoff/cells/sources.rs): the
 same findings and devices held, or the same error (`_alike`)."""
 
 from __future__ import annotations
@@ -45,7 +45,7 @@ from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
 from ledare.pdk import signoff_pb2
 from ledare.schematic.schematic import Block, Netlist, ground, inout, supply
-from ledare.signoff import _report, diagrams, main, report_pb2
+from ledare.signoff import _report, diagrams, measuring, report_pb2
 from ledare.signoff.source_taps import source_taps
 
 PDKS = ("gf180mcuD", "sky130A")
@@ -755,7 +755,7 @@ class FindingsTest(unittest.TestCase):
                 if name == "gf180mcuD":
                     self.assertEqual(wider.least - stacked.least, 10)
                 block, cell, _ = _headed(pdk, 5, least_poly=True, width=2000)
-                found = main.measure(cell.library(pdk.name), block.package, pdk)
+                found = measuring.measure(cell.library(pdk.name), block.package, pdk)
                 self.assertEqual(
                     [
                         e.reason
@@ -846,7 +846,7 @@ class FindingsTest(unittest.TestCase):
                     source_taps.RebuildError, "the tap row at .* isn't all drawn"
                 ):
                     source_taps.sources(taller, block.package, Tech(pdk))
-                found = main.measure(taller.library(pdk.name), block.package, pdk)
+                found = measuring.measure(taller.library(pdk.name), block.package, pdk)
                 if signoff_lib.load(pdk).source_tap_distance.HasField("limits"):
                     (error,) = [
                         e for e in found.errors if e.hazard == "source_tap_distance"
@@ -916,7 +916,7 @@ class FindingsTest(unittest.TestCase):
                     source_taps.RebuildError, "fingers of MA, MB stand in no"
                 ):
                     source_taps.sources(bare, block.package, Tech(pdk))
-                found = main.measure(bare.library(pdk.name), block.package, pdk)
+                found = measuring.measure(bare.library(pdk.name), block.package, pdk)
                 if signoff_lib.load(pdk).source_tap_distance.HasField("limits"):
                     self.assertEqual(
                         [e.hazard for e in found.errors], ["source_tap_distance"]
@@ -1043,7 +1043,9 @@ class FindingsTest(unittest.TestCase):
                         source_taps.RebuildError, "the row of MN at"
                     ):
                         source_taps.sources(wrong, block.package, tech)
-                    found = main.measure(wrong.library(pdk.name), block.package, pdk)
+                    found = measuring.measure(
+                        wrong.library(pdk.name), block.package, pdk
+                    )
                     if signoff_lib.load(pdk).source_tap_distance.HasField("limits"):
                         (error,) = [
                             e for e in found.errors if e.hazard == "source_tap_distance"
@@ -1506,7 +1508,7 @@ class FindingsTest(unittest.TestCase):
             with self.subTest(name):
                 pdk = pdk_lib.load(name)
                 block, cell = _drawn(pdk, gap=2000)
-                found = main.measure(cell.library(pdk.name), block.package, pdk)
+                found = measuring.measure(cell.library(pdk.name), block.package, pdk)
                 items = [
                     f.item for f in found.findings if f.hazard == "source_tap_distance"
                 ]

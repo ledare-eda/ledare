@@ -1560,20 +1560,42 @@ py_test(
     ],
 )
 
-# The sign-off checks' command line, which a layout's
-# `:<block>_<pdk>_signoff_report` action runs (`:report`), and which the
-# conformance suite calls for each fixture as the action does.
-# It measures with the bins of every PDK's models, which the device sizes'
-# check holds a transistor to (`model_bins.load`), so that each program and
-# test that measures as the action does carries them.
+# The sign-off checks of a layout's cells and circuit, and of a circuit
+# alone, measured by the action's program, for the checks' tests and the
+# sweep (measuring.py), with the program in their runfiles.
 py_library(
-    name = "main",
-    srcs = ["main.py"],
+    name = "measuring",
+    srcs = ["measuring.py"],
+    data = ["//ledare/signoff/program:signoff_program"],
     deps = [
-        ":passive_units",
-        ":report_extension",
+        ":programs",
         ":report_py_pb2",
-        ":signoff",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:check_estimates",
+        "//ledare/pdk:estimated_figure_py_pb2",
+        "//ledare/pdk:estimates_py_pb2",
+        "//ledare/pdk:model_bins_py_pb2",
+        "//ledare/pdk:signoff",
+        "//ledare/pdk:signoff_answers_py_pb2",
+        "//ledare/pdk:signoff_estimates_listed",
+        "//ledare/pdk:signoff_py_pb2",
+    ],
+)
+
+# The program run as a process: its errors as their Python classes, its
+# files removed, and the answers refused given twice. Small: four measures
+# of a fixture each.
+py_test(
+    name = "measuring_test",
+    size = "small",
+    srcs = ["measuring_test.py"],
+    deps = [
+        ":estimated",
+        ":fixtures",
+        ":measuring",
+        ":programs",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",
@@ -1581,15 +1603,11 @@ py_library(
         "//ledare/pdk",
         "//ledare/pdk:check_estimates",
         "//ledare/pdk:estimates_py_pb2",
-        "//ledare/pdk:model_bins",
-        "//ledare/pdk:model_bins_py_pb2",
+        "//ledare/pdk:gf180mcuD_signoff",
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:signoff",
-        "//ledare/pdk:signoff_answers",
-        "//ledare/pdk:signoff_estimates_listed",
         "//ledare/pdk:signoff_py_pb2",
-        "//ledare/signoff/records",
-    ] + ["//ledare/pdk:" + pdk + "_model_bins" for pdk in PDKS],
+    ],
 )
 
 # The program of the sign-off checks' report action (layout.bzl's
@@ -1655,7 +1673,7 @@ py_test(
     srcs = ["gaps_alike_test.py"],
     deps = [
         ":diagrams",
-        ":main",
+        ":measuring",
         ":report_py_pb2",
         ":table",
         "//drc:report_py_pb2",
@@ -1798,7 +1816,7 @@ py_library(
             ":answers_reading",
             ":catalogue",
             ":fixtures",
-            ":main",
+            ":measuring",
             ":report_py_pb2",
             ":signoff",
             ":verification_py_pb2",

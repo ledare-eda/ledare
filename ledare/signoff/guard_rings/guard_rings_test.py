@@ -10,7 +10,8 @@ another row of contacts, a rail jogged between two heights, one whose long
 middle section spans both heights, the room beside it alone, and one off
 its tap along part of its span, each a finding; a cell without a ring,
 none; and the check's run by the PDK's answer. Each of the findings' tests
-holds the Rust path that main.py reads them through (`_report.Cells`,
+holds the Rust path that the sign-off program reads them through
+(`_report.Cells`,
 signoff/cells/rings.rs) to the Python's (`_alike`)."""
 
 from __future__ import annotations
@@ -35,7 +36,7 @@ from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2, signoff_pb2
 from ledare.pdk import signoff as signoff_lib
 from ledare.schematic.schematic import Block, Netlist, ground, inout, supply
-from ledare.signoff import _report, answers_reading, diagrams, main, report_pb2
+from ledare.signoff import _report, answers_reading, diagrams, measuring, report_pb2
 from ledare.signoff.guard_rings import guard_rings
 
 PDKS = ("gf180mcuD", "sky130A")
@@ -713,7 +714,7 @@ class FindingsTest(unittest.TestCase):
             with self.subTest(name):
                 pdk = pdk_lib.load(name)
                 block, cell = _drawn(pdk, gap=2000)
-                found = main.measure(cell.library(pdk.name), block.package, pdk)
+                found = measuring.measure(cell.library(pdk.name), block.package, pdk)
                 hazards = [f.hazard for f in found.findings]
                 answer = signoff_lib.load(pdk).guard_rings
                 if answer.HasField("limits"):
@@ -740,7 +741,7 @@ def _cells(library: cell_pb2.Library, package: circuit_pb2.Package) -> _report.C
 
 
 class RustPathTest(unittest.TestCase):
-    """Where the Rust path that main.py reads the rings through
+    """Where the Rust path that the sign-off program reads the rings through
     (`_report.Cells`, signoff/cells/rings.rs) departs from the Python's,
     !1269's review: a chain deeper than the Python's recursion, and a side
     wider than 64 bits."""
@@ -854,7 +855,7 @@ class SignoffTestTest(unittest.TestCase):
         self.outputs = self.directory / "outputs"
         self.outputs.mkdir()
         block, cell = _drawn(GF180, gap=2000)
-        found = main.measure(cell.library(GF180.name), block.package, GF180)
+        found = measuring.measure(cell.library(GF180.name), block.package, GF180)
         self.report.write_bytes(found.SerializeToString())
         # The fixture's other shortfalls, its rows' unbutted sources, its
         # rings' metal at its least and the Us of their outlines, which

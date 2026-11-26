@@ -1,7 +1,7 @@
 """What the sign-off report records of a layout's cells, read in Rust
 (records.rs, proposals/layout_in_rust.md, step 15g1): the statements of the
 rows' least figures and of gaps alike, the G13 findings, the least-width
-lines and the end pads, which main.py's `measure` records and the end pads'
+lines and the end pads, which the sign-off program records and the end pads'
 and gaps' tests read with a guideline's reader. The cells cross as their
 library's message, the rules as the PDK's descriptor."""
 

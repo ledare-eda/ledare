@@ -49,7 +49,7 @@ py_test(
         "//ledare/signoff:diagrams",
         "//ledare/signoff:estimated",
         "//ledare/signoff:fixtures",
-        "//ledare/signoff:main",
+        "//ledare/signoff:measuring",
         "//ledare/signoff:report_py_pb2",
     ],
 )

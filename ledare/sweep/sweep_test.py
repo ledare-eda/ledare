@@ -57,7 +57,6 @@ from ledare.signoff.hot_carriers import hot_carriers_report_pb2
 from ledare.signoff.pool import Given
 from ledare.signoff.resistor_currents import resistor_currents_report_pb2
 from ledare.signoff.voltages import voltages_report_pb2
-from ledare.signoff.well_bias import well_bias
 from ledare.sim import kernel, session_cache, session_pb2
 from ledare.spec import data_spec, measurement_pb2, preparation, spec_report_pb2
 from ledare.spec.spec import Spec
@@ -1666,10 +1665,13 @@ class SignoffTest(unittest.TestCase):
         found = sweep.signoff(other.cell, drawn.schematic.package, pdk)
         self.assertIn("the cells are of", found.errors[0].reason)
         self.assertEqual(sweep._signoff(found), "error")
-        # The well bias's alone, as a schematic_only sweep runs it.
-        with patch.object(well_bias, "findings", side_effect=KeyError("no such port")):
-            alone = sweep.circuit_signoff(drawn.schematic.package, pdk)
-        self.assertIn("no such port", alone.errors[0].reason)
+        # The circuit's alone, as a schematic_only sweep runs it, of a top
+        # that names no module, which the checks' program refuses.
+        package = circuit_pb2.Package()
+        package.CopyFrom(drawn.schematic.package)
+        package.top = "no_such_module"
+        alone = sweep.circuit_signoff(package, pdk)
+        self.assertIn("KeyError: 'no_such_module'", alone.errors[0].reason)
         self.assertEqual(sweep._signoff(alone), "error")
 
 

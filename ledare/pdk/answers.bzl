@@ -40,7 +40,7 @@ ANSWERS = {
     # check's, and every check that reads the pool, which find a use's
     # temperature covered by the columns that it reads.
     "pool": struct(catalogue = False, reader = "", planned = True),
-    # The sign-off checks' action's (ledare/signoff/main.py).
+    # The sign-off checks' action's (ledare/signoff/program).
     "signoff": struct(catalogue = True, reader = "signoff", planned = False),
     # The voltage check's and the diode bias check's, which holds a diode to
     # the voltage check's figure of its junction, read alike.

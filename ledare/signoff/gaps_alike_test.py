@@ -1,7 +1,7 @@
 """Tests the gaps held equal through the sign-off (decisions/verification.md,
 "A layout's gaps held equal have a line of the sign-off table, ..."): the
 sign-off report reads each statement that a cell of the block records,
-a placed child's with its instance path (`main.measure`), and the table's
+a placed child's with its instance path (`measuring.measure`), and the table's
 line is OK where each statement's gaps are drawn equal and Not OK where a
 cell records them apart (`table.gaps_alike_line`)."""
 
@@ -32,7 +32,7 @@ from ledare.schematic.schematic import (
     out,
     supply,
 )
-from ledare.signoff import diagrams, main, report_pb2, table
+from ledare.signoff import diagrams, measuring, report_pb2, table
 from ledare.signoff.guidelines import guidelines
 from ledare.signoff.records import records
 
@@ -148,7 +148,7 @@ class GapsAlikeTest(unittest.TestCase):
         drawn = held_pair_cell(units.um(1), pdk)
         library = drawn.cell.library(pdk.name)
         package = drawn.schematic.package
-        found = main.measure(library, package, pdk)
+        found = measuring.measure(library, package, pdk)
         stated = [
             (s.path, [(g.upper, g.lower) for g in s.gaps], s.why)
             for s in found.stated_gaps_alike
@@ -171,7 +171,7 @@ class GapsAlikeTest(unittest.TestCase):
             if c.WhichOneof("body") == "geometry" and c.geometry.gaps_alike
         )
         child.geometry.gaps_alike[0].gaps[1].width = width + 5
-        apart = main.measure(library, package, pdk)
+        apart = measuring.measure(library, package, pdk)
         line = table.gaps_alike_line(apart)
         self.assertEqual(line.status, table.NOT_OK)
         self.assertTrue(
@@ -221,7 +221,7 @@ class SubcellTest(unittest.TestCase):
         both = theirs[0]
         top.add("m1", both.rect, both.net)
         top.freeze()
-        found = main.measure(top.library(pdk.name), drawn.schematic.package, pdk)
+        found = measuring.measure(top.library(pdk.name), drawn.schematic.package, pdk)
         gaps = list(GAPS)
         self.assertEqual(
             [

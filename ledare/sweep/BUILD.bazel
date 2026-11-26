@@ -80,7 +80,7 @@ py_library(
         "//ledare/signoff:verification_py_pb2",
         "//ledare/layout:verified",
         "//ledare/signoff/electromigration",
-        "//ledare/signoff:main",
+        "//ledare/signoff:measuring",
         "//ledare/signoff:pool",
         "//ledare/signoff:pool_measuring",
         "//ledare/signoff:report_py_pb2",

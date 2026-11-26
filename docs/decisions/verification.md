@@ -64,16 +64,16 @@ did, so making a check an action changes no verdict. As of a spec check,
 calls the functions that the actions call, `drc_check.drc_report`,
 `verified.extract_verified` (LVS and the extraction), `check.symmetry_report`,
 given the spec's class, `matching.report`, `measure_layout` and the sign-off
-checks' `measure` (signoff/main.py, which the action's Rust program
-signoff/program replaced, until the sweep runs that program), and the `measure`
-of each program of the checks that read the electromigration check's pool beside
-it, which its `main` calls, given the variant's pool, without what the block
-lists, as before (specs.md, "A sweep has two sign-off columns, ...").
-*Rejected:* the checks in their tests, writing to the undeclared outputs (no
-other target can read a test's outputs, so the table could be checked only by
-hand, from `bazel-testlogs`, which keeps the last report that passed); a test
-that measures again what the action measured (each check twice); textproto
-reports (LVS's are binary, as programs read them; people read the test's).
+checks' program (signoff/program, which the sweep runs on the variant's files
+through measuring.py), and the `measure` of each program of the checks that read
+the electromigration check's pool beside it, which its `main` calls, given the
+variant's pool, without what the block lists, as before (specs.md, "A sweep has
+two sign-off columns, ..."). *Rejected:* the checks in their tests, writing to
+the undeclared outputs (no other target can read a test's outputs, so the table
+could be checked only by hand, from `bazel-testlogs`, which keeps the last
+report that passed); a test that measures again what the action measured (each
+check twice); textproto reports (LVS's are binary, as programs read them; people
+read the test's).
 
 **A check's action measures, and its test judges by what the block lists.** What
 the block lists, and what its children list (in their exceptions files), reaches
@@ -5673,7 +5673,7 @@ a PDK doesn't publish).
 `name_<pdk>_signoff_report`, and the sign-off test, `name_<pdk>_signoff`, judges
 its report by the device that falls short, with the worst ratio that the block
 accepts where the check holds a figure.** The action (`layout_signoff`,
-ledare/signoff/main.py) reads the cells and the circuit that the layout action
+ledare/signoff/program) reads the cells and the circuit that the layout action
 drew, flat, so that every tap counts, a resistor row's and a substrate tie's
 among them, and writes the SignoffReport ("A sign-off report's findings are
 flat, ..."): of the tap distance, each device whose diffusion is further than

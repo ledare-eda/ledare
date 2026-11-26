@@ -135,3 +135,51 @@ fn a_hazard_answered_twice_is_its_last_answer() {
     assert_eq!(signoff_hazards::field_index("tap_distance"), Some(1));
     assert_eq!(signoff_hazards::field_index("no such field"), None);
 }
+
+/// Each cell's dummies by its name, its module's, as main.py's `dummies`
+/// read them of every cell of the library (mos_capacitors_test.py's
+/// `DummiesTest`, moved): a cell without any, or drawn elsewhere, has none.
+#[test]
+fn a_library_s_dummies_by_their_module() {
+    use cell_rust_proto::ledare::{Cell, Geometry, Library, cell};
+    use circuit_rust_proto::ledare::{Mosfet, device};
+    let dummy = Device {
+        name: "dummy1".to_string(),
+        kind: Some(device::Kind::Mosfet(Box::new(Mosfet {
+            d: "a".to_string(),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let geometry = |dummies: Vec<Device>| {
+        Some(cell::Body::Geometry(Box::new(Geometry {
+            dummies,
+            ..Default::default()
+        })))
+    };
+    let library = Library {
+        top: "a".to_string(),
+        cells: vec![
+            Cell {
+                name: "a".to_string(),
+                body: geometry(vec![dummy.clone()]),
+                ..Default::default()
+            },
+            Cell {
+                name: "b".to_string(),
+                body: geometry(Vec::new()),
+                ..Default::default()
+            },
+            Cell {
+                name: "c".to_string(),
+                body: Some(cell::Body::ExternalGds(Box::default())),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let tree = Tree::read(library.encode_to_vec()).expect("the tree reads");
+    let found = dummies(&tree);
+    assert_eq!(found.len(), 1);
+    assert_eq!(found["a"], [dummy]);
+}

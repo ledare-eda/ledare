@@ -1,0 +1,19 @@
+
+#routing_over_resistors_b81c0d85cbbc	gf180mcuD"¿
+preferred_resistor_currentsŸGF180MCU's design manual states no preferred current for its resistors, only PRES.8's and HRES.11's limit of 1 mA per um, which the resistor current line holds"Ÿ
+high_voltage_wellsˆGF180MCU marks 5/6 V wells by their devices, with Dualgate (DV.1 to DV.9, which its deck checks), and states no rule by a well's voltage"
+routing_over_resistorsvGF180MCU asks it of matched resistors alone, in 10.6.2's MP.10 and 5.4 item 3, which the matching test holds by intent"À
+aging¶GF180MCU gives qualitative advice on hot carriers, BTI and TDDB, citing R-QR-MI-008, which isn't published, and allows a gate excursions above its DC maximum at a duty cycle that TDDB lifetime sets, which it doesn't quantify (14.1), so the voltages hold every time point to the DC maximum; its models don't age"D
+stress_migration0GF180MCU publishes no rules for stress migration"?
+density_gradients*GF180MCU has no rule for density gradients"_
+self_heatingOGF180MCU gives no thermal resistances; it states a design range of -40 to 125 C"Q
+substrate_injection:GF180MCU publishes no data on injection into the substrate:tap_distance:	well_bias:tap_contacts:butted_taps:source_tap_distance:guard_rings:u_shaped_diffusion:contact_coverage:redundant_cuts:matched_cuts:device_sizes:mos_capacitor_area:speed_critical_fanoutJ
+contact_coverage"estimated_contact_coverage*contact coverage2Ledare's rough estimate:Ledare's roughly estimatedBthe same PDK's figureJNGF180MCU's CO.4, CO.1 and CO.2a, a centred column of contacts at CO.2a's spaceR¾GF180MCU's DMF.4 ranks a column of contacts across a source or drain best and a contact at its corner worst, and its DFM.10 warns that a corner contact raises a drain's resistance, guidelines without a figure that its deck doesn't code; its contact rules, CO.1 to CO.11, bound no diffusion that a contact doesn't coverJ†
+mos_capacitor_area"estimated_mos_capacitor_area*MOS capacitors' gate area2Ledare's rough estimate:Ledare's roughly estimatedBa rule of thumbJFa gate oxide's defect density, 0.1 a cm^2, at a yield loss of Ledare'sR¨GF180MCU's 5.3 item 5 asks to avoid large gate oxide areas as decoupling capacitors, with no figure of large, and its documents give no defect density of its gate oxide’9
+#routing_over_resistors_b81c0d85cbbcam1"_ËP‰ ±R’I
+#routing_over_resistors_b81c0d85cbbcbm1"_ßûÿÿÿÿÿÿÿ‰ Åıÿÿÿÿÿÿÿ’:
+#routing_over_resistors_b81c0d85cbbcxm1"×ËP ±R’J
+#routing_over_resistors_b81c0d85cbbccm1"×ßûÿÿÿÿÿÿÿ Åıÿÿÿÿÿÿÿ’:
+#routing_over_resistors_b81c0d85cbbcxm3"àüMø €U’B
+#routing_over_resistors_b81c0d85cbbcxm3"àÚñÿÿÿÿÿÿÿø ‚V’B
+#routing_over_resistors_b81c0d85cbbcxm3"ƒğÿÿÿÿÿÿÿü%ø ”(
