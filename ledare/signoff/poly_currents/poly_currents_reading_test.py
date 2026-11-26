@@ -11,6 +11,7 @@ import unittest
 from ledare import listing
 from ledare.pdk.estimated_figure_pb2 import EstimatedFigure
 from ledare.signoff.poly_currents import poly_currents_reading
+from ledare.signoff.poly_currents.poly_currents_reading import _rated, judged_of
 from ledare.signoff.poly_currents.poly_currents_report_pb2 import (
     PolyCurrentsReport,
     PolyNet,
@@ -103,6 +104,77 @@ class JudgeTest(unittest.TestCase):
             _report(_net("vdd", 1.5, True)), "//t", "", {"vdd": _entry(1.2)}
         )
         self.assertIn("more than the 1.2", more[0])
+
+    def test_the_judged_figures_are_what_a_block_s_own_figure_holds(self) -> None:
+        """A run that names a cross-section or a state among tied ones
+        gives the judged figures apart, which a block's own figure holds,
+        not the run's own; and the runs keep the report's order among tied
+        ones."""
+        for check, run, figure in (
+            (
+                "poly_currents",
+                PolyRun(ma_per_um=0.5, judged_ma_per_um=0.9, narrowest_um=1.0),
+                0.8,
+            ),
+            (
+                NARROW,
+                PolyRun(
+                    ma_per_um=0.1,
+                    drop_mv=0.9999998,
+                    judged_drop_mv=1.0000002,
+                    narrowest_um=0.1,
+                ),
+                1.0,
+            ),
+        ):
+            with self.subTest(check=check):
+                self.assertEqual(
+                    judged_of(run),
+                    (
+                        run.judged_ma_per_um or run.ma_per_um,
+                        run.judged_drop_mv or run.drop_mv,
+                    ),
+                )
+                report = PolyCurrentsReport(nets=[PolyNet(item="vdd", runs=[run])])
+                _rated(report, check, 0.18 if check == NARROW else figure, figure)
+                self.assertTrue(report.nets[0].over, check)
+        tied = PolyCurrentsReport(
+            nets=[
+                PolyNet(
+                    item="vdd",
+                    runs=[
+                        PolyRun(ma_per_um=1.2, x_um=0),
+                        PolyRun(ma_per_um=1.2000003, x_um=1),
+                    ],
+                )
+            ]
+        )
+        _rated(tied, "poly_currents", 0.99, 0.0)
+        self.assertEqual([r.x_um for r in tied.nets[0].runs], [0, 1])
+
+    def test_a_run_of_nan_is_listed_as_base_listed_it(self) -> None:
+        """A run whose current per um is NaN, which orders against none,
+        leaves the whole net listed as base's sort listed it, a run over
+        its limit not apart, as the action lists it."""
+        nan = float("nan")
+        for currents in ((nan, 2.0), (0.5, nan, 2.0), (2.0, nan, 0.5)):
+            report = PolyCurrentsReport(
+                nets=[
+                    PolyNet(
+                        item="vdd",
+                        runs=[
+                            PolyRun(ma_per_um=ma, narrowest_um=1.0, x_um=x)
+                            for x, ma in enumerate(currents)
+                        ],
+                    )
+                ]
+            )
+            with self.subTest(currents):
+                _rated(report, "poly_currents", 1.0, 0.0)
+                self.assertEqual(
+                    [r.x_um for r in report.nets[0].runs],
+                    sorted(range(len(currents)), key=lambda x: -currents[x]),
+                )
 
     def test_a_stale_entry_fails(self) -> None:
         within = poly_currents_reading.judge(

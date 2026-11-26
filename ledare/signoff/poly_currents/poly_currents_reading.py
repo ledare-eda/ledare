@@ -24,6 +24,7 @@ from collections.abc import Mapping
 
 from ledare import listing
 from ledare.signoff import holding, pool_reading
+from ledare.signoff.electromigration import ties
 from ledare.signoff.holding import MA_PER_UM, tolerance
 from ledare.signoff.poly_currents import poly_currents_report_pb2
 from ledare.sim.tolerances import STATIC_RELTOL
@@ -101,6 +102,17 @@ def describe(net: _Net, check: str) -> str:
     return f"{net.item}, {against}: {describe_run(worst)}"
 
 
+def judged_of(run: poly_currents_report_pb2.PolyRun) -> tuple[float, float]:
+    """The figures that a run's verdicts read, its current per um and its
+    drop: those that the check judged, which the report gives apart where
+    the run names a cross-section or a state among tied ones
+    (`judged_ma_per_um`; poly.py's `Run.judged`), else its own."""
+    return (
+        run.judged_ma_per_um if run.HasField("judged_ma_per_um") else run.ma_per_um,
+        run.judged_drop_mv if run.HasField("judged_drop_mv") else run.drop_mv,
+    )
+
+
 def _rated(report: _Report, check: str, limit: float, drop_mv: float) -> None:
     """Holds each net of `report` to `limit`, the figure that the target
     takes in the estimate's place, and `narrow_poly`'s to `drop_mv` too,
@@ -109,20 +121,35 @@ def _rated(report: _Report, check: str, limit: float, drop_mv: float) -> None:
     for net in report.nets:
         net.limit = limit
         for run in net.runs:
+            ma_per_um, drop = judged_of(run)
             if check == NARROW:
                 run.ratio = limit / run.narrowest_um
-                run.critical = run.drop_mv >= drop_mv * (1 - _EXACT)
+                run.critical = drop >= drop_mv * (1 - _EXACT)
                 run.over = run.critical and run.ratio > 1 + _EXACT
             else:
-                beyond = run.ma_per_um - tolerance(
-                    STATIC_RELTOL, MA_PER_UM, run.ma_per_um
-                )
-                holds = holding.held(run.ma_per_um, limit, beyond)
+                beyond = ma_per_um - tolerance(STATIC_RELTOL, MA_PER_UM, ma_per_um)
+                holds = holding.held(ma_per_um, limit, beyond)
                 run.ratio, run.over = holds.ratio, holds.over
-        ordered = sorted(
-            net.runs,
-            key=lambda r: (not r.critical, -r.ratio) if check == NARROW else -r.ratio,
-        )
+        if check == NARROW:
+            ordered = sorted(net.runs, key=lambda r: (not r.critical, -r.ratio))
+        elif any(math.isnan(r.ratio) for r in net.runs):
+            # A NaN orders against none: the whole net as base's sort, and
+            # the action's (poly_currents.py's `listed`), listed it.
+            ordered = sorted(net.runs, key=lambda r: -r.ratio)
+        else:
+            # The over first, then the rest, each from the worst down, the
+            # first of tied ones in the report's order first, as the action
+            # listed them (poly_currents.py's `listed`).
+            ratios = [r.ratio for r in net.runs]
+            finite = [abs(r) for r in ratios if math.isfinite(r)]
+            zero = ties.noise(max(finite, default=0.0))
+            ordered = [
+                net.runs[k]
+                for over in (True, False)
+                for k in ties.ordered(
+                    [k for k, r in enumerate(net.runs) if r.over == over], ratios, zero
+                )
+            ]
         copies = [type(r)() for r in ordered]
         for copy, run in zip(copies, ordered):
             copy.CopyFrom(run)

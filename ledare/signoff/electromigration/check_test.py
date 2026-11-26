@@ -59,6 +59,7 @@ from ledare.signoff.electromigration.testing import (
     through_inverter,
 )
 from ledare.signoff.electromigration.testing_pb2 import Use
+from ledare.signoff.electromigration.ties import NOISE
 from ledare.signoff.readings import Readings
 from ledare.signoff.readings_pb2 import PoolReadings
 from ledare.spec.conditions import Condition
@@ -455,10 +456,22 @@ class CheckTest(unittest.TestCase):
             "vdd 2.64 and 3.96 V",
         )
         self.assertEqual(report.limits_c, 85)
-        for measured in next(n for n in report.nets if n.net == "vdd").layers:
-            self.assertEqual(
-                measured.worst.condition, "tt, passives ll, 85 °C, vdd 3.96 V"
-            )
+        # Each layer that carries vdd's current names the condition that puts
+        # the most through it; m2, which carries only the solve's rounding,
+        # 1e-14 of the net's largest, ties at every condition, and names the
+        # first (`ties.NOISE`).
+        vdd = next(n for n in report.nets if n.net == "vdd").layers
+        largest = max(measured.worst.ratio for measured in vdd)
+        for measured in vdd:
+            with self.subTest(measured.layer):
+                carries = measured.worst.ratio > NOISE * largest
+                self.assertEqual(carries, measured.layer != "m2")
+                self.assertEqual(
+                    measured.worst.condition,
+                    "tt, passives ll, 85 °C, vdd 3.96 V"
+                    if carries
+                    else "tt, 85 °C, vdd 2.64 V",
+                )
 
 
 def _unsimulated(

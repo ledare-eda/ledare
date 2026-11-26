@@ -166,6 +166,15 @@ py_library(
     ],
 )
 
+# Ties of the checks' figures, which choose what their reports name and in
+# what order they list it, never a verdict (ties.py), apart from the
+# measuring, so that the judges that re-hold what they list read them
+# without it.
+py_library(
+    name = "ties",
+    srcs = ["ties.py"],
+)
+
 # Where the check takes a block's currents, which its measuring and its
 # test's verdict (report.py) both name, apart from what measures, so that
 # the tests of a layout's checks load none of it (at.py).
@@ -191,6 +200,7 @@ py_library(
         ":electromigration_report_py_pb2",
         ":limits",
         ":network",
+        ":ties",
         "//ledare:child",
         "//ledare:requirements",
         "//ledare/circuit",
@@ -474,7 +484,9 @@ py_test(
     deps = [
         ":at",
         ":electromigration",
+        ":electromigration_report_py_pb2",
         ":testing",
+        ":ties",
         "//ledare/layout:cells",
         "@pypi//numpy",
     ],

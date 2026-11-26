@@ -1492,14 +1492,15 @@ def electromigration_line(
         )
     if report.unchecked:
         return _opted_out(name, check, listed, report.unchecked)
+    # Each layer's worst as the check judged it (`judged_of`).
     held = [
         (
             electromigration.item(net.net, layer.layer),
-            layer.worst.ratio,
+            electromigration.judged_of(layer.worst)[2],
             bool(layer.over),
         )
         for net, layer in layers
-        if layer.worst.limit_ma
+        if electromigration.judged_of(layer.worst)[1]
     ]
     worst = _worst(held)
     parts = [

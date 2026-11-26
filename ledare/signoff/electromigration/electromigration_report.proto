@@ -204,4 +204,14 @@ message WireCurrent {
   // own to compare with. The test marks it, from what the child lists:
   // empty in the report action's.
   string inner = 17;
+  // The figures that the wire's verdicts read, its value, its limit and its
+  // ratio, where they aren't the named place's own above: where the place
+  // is named among places tied with the judged one, or its state,
+  // condition, set of resistances, exit or figure among tied ones, which a
+  // solver's rounding doesn't choose (worst.py's `TIES`;
+  // decisions/verification.md, "Of tied places, the first is named").
+  // Unset where they are the place's own.
+  optional double judged_value_ma = 19;
+  optional double judged_limit_ma = 20;
+  optional double judged_ratio = 21;
 }

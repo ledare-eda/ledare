@@ -48,8 +48,11 @@ signoff/narrow_poly_main.py.
 
 from __future__ import annotations
 
+import math
 from collections import defaultdict
 from collections.abc import Sequence
+
+import numpy as np
 
 from ledare.circuit import circuit_pb2
 from ledare.layout.cell import Cell
@@ -59,6 +62,7 @@ from ledare.pdk import check_estimates, figures, pdk_pb2, signoff_pb2
 from ledare.pdk.pdk import Pdk
 from ledare.quantity import quantity
 from ledare.signoff import holding, pool_measuring
+from ledare.signoff.electromigration import ties
 from ledare.signoff.electromigration.entering import Waveforms
 from ledare.signoff.electromigration.poly import POLY, Run, measure_poly
 from ledare.signoff.electromigration.shapes import Flat
@@ -164,7 +168,30 @@ def _run(
         drop_resistances=found.drop_resistances,
         drop_exit=found.drop_exit,
         critical=critical,
+        judged_ma_per_um=found.judged_ma_per_um,
+        judged_drop_mv=found.judged_drop_mv,
     )
+
+
+def listed(
+    rated: Sequence[tuple[float, bool, bool, Run]],
+) -> list[tuple[float, bool, bool, Run]]:
+    """A net's runs held to the current per um, `rated` (`held`), listed:
+    those over first, then the rest, each from the worst ratio down, the
+    first in the net's order of tied ones first (ties.py's `ordered`), so
+    that a solver's rounding orders no run before another. Where a ratio
+    is NaN, which orders against none, the whole net as base's sort listed
+    it, from the worst down where it can compare, the over not apart."""
+    if any(math.isnan(r[0]) for r in rated):
+        return sorted(rated, key=lambda r: -r[0])
+    ratios = np.array([r[0] for r in rated], dtype=float)
+    finite = ratios[np.isfinite(ratios)]
+    zero = ties.noise(float(np.abs(finite).max())) if finite.size else 0.0
+    found: list[tuple[float, bool, bool, Run]] = []
+    for over in (True, False):
+        those = [k for k, r in enumerate(rated) if r[1] == over]
+        found.extend(rated[k] for k in ties.ordered(those, ratios, zero))
+    return found
 
 
 def critical(drop_mv: float, figure_mv: float) -> bool:
@@ -187,7 +214,11 @@ def held(
     resistor's; `narrow_poly`'s multiple of `least_um`, the poly layer's
     least width, each run's ratio that width over its narrowest, over it
     where it is narrower and its drop is critical, at `drop_mv` or above
-    (`critical`), the net's ratio its worst of those, 0 where none is."""
+    (`critical`), the net's ratio its worst of those, 0 where none is. Each
+    is held by the figures that the run judged (`Run.judged`), and the net
+    by its runs' as before; the runs are listed by their verdicts, the over
+    first, each from the worst down, the first of tied ones first
+    (electromigration/ties.py's `ordered`)."""
     by_net: dict[str, list[Run]] = defaultdict(list)
     for run in runs:
         by_net[run.net].append(run)
@@ -199,18 +230,18 @@ def held(
         if hazard == CURRENTS:
             limit = figure
             for run in theirs:
-                beyond = run.ma_per_um - tolerance(
-                    STATIC_RELTOL, MA_PER_UM, run.ma_per_um
-                )
-                holds = holding.held(run.ma_per_um, limit, beyond)
+                ma_per_um = run.judged[0]
+                beyond = ma_per_um - tolerance(STATIC_RELTOL, MA_PER_UM, ma_per_um)
+                holds = holding.held(ma_per_um, limit, beyond)
                 rated.append((float(holds.ratio), bool(holds.over), False, run))
-            ordered = sorted(rated, key=lambda r: -r[0])
-            ratio, over = ordered[0][0], ordered[0][1]
+            judged = sorted(rated, key=lambda r: -r[0])
+            ratio, over = judged[0][0], judged[0][1]
+            ordered = listed(rated)
         else:
             limit = figure * least_um
             for run in theirs:
                 width = limit / run.narrowest_um
-                drop = critical(run.drop_mv, drop_mv)
+                drop = critical(run.judged[1], drop_mv)
                 rated.append((width, drop and width > 1 + _EXACT, drop, run))
             ordered = sorted(rated, key=lambda r: (not r[2], -r[0]))
             ratio = max((r[0] for r in rated if r[2]), default=0.0)

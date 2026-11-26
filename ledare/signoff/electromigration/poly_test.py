@@ -83,6 +83,37 @@ def _jumper(cell: Cell, x0: int, x1: int, width: int) -> None:
 class PolyTest(unittest.TestCase):
     """The current in a cell's poly, meshed."""
 
+    def test_tied_states_name_a_run_and_its_judged_figures_hold_it(self) -> None:
+        """Two states 4e-7 apart, tied: the run names the first, and gives
+        the later's larger current per um and drop as judged, which its
+        verdicts read; a run straddling the floor is reported as before."""
+        cell = Cell("jumper")
+        _jumper(cell, 0, 10000, 180)
+        near = diffusion(cell, "a", Rect(-2000, 0, -1000, 1000))
+        far = diffusion(cell, "a", Rect(11000, 0, 12000, 1000))
+        cell.add("m1", Rect(-2000, 0, 400, 1000), "a")
+        cell.add("m1", Rect(9600, 0, 12000, 1000), "a")
+        cell.pin("a", "m1", Rect(11000, 0, 12000, 1000))
+        cell.freeze()
+        for amperes in (MA, 1e-12):
+            states = {
+                At(name, TT): Entering(
+                    {near: amperes * scale, far: 3e-12},
+                    {near: amperes * scale, far: 3e-12},
+                )
+                for name, scale in (("before", 1 - 2e-7), ("after", 1 + 2e-7))
+            }
+            runs, problems = measure_poly_entering(cell, TECH, states, POLY)
+            self.assertEqual(problems, [])
+            (run,) = [r for r in runs if r.narrowest_um < 0.2]
+            self.assertEqual(run.at.state, "before")
+            judged_ma, judged_drop = run.judged
+            self.assertGreater(judged_ma, run.ma_per_um)
+            if amperes == MA:
+                assert run.drop_at is not None
+                self.assertEqual(run.drop_at.state, "before")
+                self.assertGreater(judged_drop, run.drop_mv)
+
     def test_a_resistors_current_runs_through_its_heads(self) -> None:
         """Each strip's half of the resistor's 1 mA runs from where its
         body meets each head of poly to the head's contacts, across the
