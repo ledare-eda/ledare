@@ -1,0 +1,154 @@
+# proto-file: ledare/signoff/report_golden.proto
+# proto-message: ledare.ReportGoldens
+#
+# The reports of the fixtures of
+#   //ledare/signoff/resistor_currents:resistor_currents_pool_reports_golden_test
+# whole, as their checks' programs wrote them. After a change that is meant
+# to change them, update this file with
+#   bazel run //ledare/signoff/resistor_currents:resistor_currents_pool_reports_golden_test -- --update
+reports {
+  name: "decked_gf180mcuD:preferred_resistor_currents"
+  resistor_currents {
+    cell: "loaded_34b5890cc077"
+    pdk: "gf180mcuD"
+    declared: "the DC state midway"
+    no_activity: "the inverter held midway, biased at DC"
+    error: "gf180mcuD\'s preferred resistor currents (signoff.preferred_resistor_currents) is answered by a deck; this reader requires figures"
+    resistor_count: 1
+  }
+}
+reports {
+  name: "guideline_gf180mcuD:preferred_resistor_currents"
+  resistor_currents {
+    cell: "loaded_34b5890cc077"
+    pdk: "gf180mcuD"
+    declared: "the DC state midway"
+    no_activity: "the inverter held midway, biased at DC"
+    kind: RELIABILITY
+    source: "a guideline"
+    conditions: "tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 90 °C, vdd 2.97, 3.3 and 3.63 V"
+    states: "midway"
+    resistors {
+      item: "R1"
+      device_class: "poly_high"
+      width_um: 1.0
+      ma: 0.3
+      ma_per_um: 0.3
+      state: "midway"
+      condition: "tt, 90 °C, vdd 2.97 V"
+      limit_ma_per_um: 0.1
+      ratio: 2.9999999999999996
+      over: true
+    }
+    guideline: true
+    resistor_count: 1
+  }
+}
+reports {
+  name: "simulated_gf180mcuD:preferred_resistor_currents"
+  resistor_currents {
+    cell: "loaded_34b5890cc077"
+    pdk: "gf180mcuD"
+    declared: "the DC state midway"
+    no_activity: "the inverter held midway, biased at DC"
+    unchecked: "gf180mcuD answers it unchecked: GF180MCU\'s design manual states no preferred current for its resistors, only PRES.8\'s and HRES.11\'s limit of 1 mA per um, which the resistor current line holds"
+    resistor_count: 1
+    unanswered: true
+  }
+}
+reports {
+  name: "loaded_gf180mcuD:resistor_currents"
+  resistor_currents {
+    cell: "loaded_34b5890cc077"
+    pdk: "gf180mcuD"
+    declared: "the DC state midway"
+    no_activity: "the inverter held midway, biased at DC"
+    kind: RELIABILITY
+    source: "GF180MCU design manual, 10.1 (PRES.8) and 10.3 (HRES.11)"
+    conditions: "tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 90 °C, vdd 2.97, 3.3 and 3.63 V"
+    states: "midway"
+    resistors {
+      item: "R1"
+      device_class: "poly_high"
+      width_um: 1.0
+      ma: 0.3
+      ma_per_um: 0.3
+      state: "midway"
+      condition: "tt, 90 °C, vdd 2.97 V"
+      limit_ma_per_um: 1.0
+      ratio: 0.3
+    }
+    resistor_count: 1
+  }
+}
+reports {
+  name: "no_lifetime_gf180mcuD:resistor_currents"
+  resistor_currents {
+    cell: "loaded_34b5890cc077"
+    pdk: "gf180mcuD"
+    declared: "the DC state midway"
+    no_activity: "the inverter held midway, biased at DC"
+    error: "//t on gf180mcuD: its requirements don\'t set lifetime, the junction temperature at which its use\'s chip runs for its lifetime and the supplies that it runs at, which the electromigration and voltage checks need"
+    kind: RELIABILITY
+    source: "GF180MCU design manual, 10.1 (PRES.8) and 10.3 (HRES.11)"
+    states: "midway"
+    resistor_count: 1
+  }
+}
+reports {
+  name: "simulated_gf180mcuD:resistor_currents"
+  resistor_currents {
+    cell: "loaded_34b5890cc077"
+    pdk: "gf180mcuD"
+    declared: "the DC state midway"
+    no_activity: "the inverter held midway, biased at DC"
+    kind: RELIABILITY
+    source: "GF180MCU design manual, 10.1 (PRES.8) and 10.3 (HRES.11)"
+    conditions: "tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 90 °C, vdd 3.3 V"
+    states: "midway"
+    resistors {
+      item: "R1"
+      device_class: "poly_high"
+      width_um: 1.0
+      ma: 0.31398983273931563
+      ma_per_um: 0.31398983273931563
+      state: "midway"
+      condition: "ff, passives ll, 90 °C, vdd 3.3 V"
+      limit_ma_per_um: 1.0
+      ratio: 0.31398983273931563
+    }
+    resistor_count: 1
+  }
+}
+reports {
+  name: "unanswered_gf180mcuD:resistor_currents"
+  resistor_currents {
+    cell: "loaded_34b5890cc077"
+    pdk: "gf180mcuD"
+    declared: "the DC state midway"
+    no_activity: "the inverter held midway, biased at DC"
+    unchecked: "gf180mcuD answers it unchecked: r"
+    resistor_count: 1
+    unanswered: true
+  }
+}
+reports {
+  name: "unloaded_gf180mcuD:resistor_currents"
+  resistor_currents {
+    cell: "unloaded_2edc2e07017b"
+    pdk: "gf180mcuD"
+    declared: "the DC state midway"
+    no_activity: "the inverter held midway, biased at DC"
+    kind: RELIABILITY
+    source: "GF180MCU design manual, 10.1 (PRES.8) and 10.3 (HRES.11)"
+  }
+}
+reports {
+  name: "unloaded_bare_gf180mcuD:resistor_currents"
+  resistor_currents {
+    cell: "unloaded_2edc2e07017b"
+    pdk: "gf180mcuD"
+    kind: RELIABILITY
+    source: "GF180MCU design manual, 10.1 (PRES.8) and 10.3 (HRES.11)"
+  }
+}

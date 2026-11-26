@@ -1020,6 +1020,7 @@ py_test(
     size = "small",
     srcs = ["pool_program_test.py"],
     deps = [
+        ":fixture_files",
         ":pool",
         ":pool_program",
         ":programs",
@@ -1036,7 +1037,6 @@ py_test(
         "//ledare/signoff/diode_bias",
         "//ledare/signoff/diode_bias:diode_bias_program",
         "//ledare/signoff/electromigration:network",
-        "//ledare/signoff/resistor_currents",
         "//ledare/signoff/resistor_currents:preferred_resistor_currents_program",
         "//ledare/signoff/resistor_currents:resistor_currents_program",
         "//ledare/signoff/voltages",
@@ -1840,19 +1840,21 @@ py_test(
 
 # A block of Ledare's own for the tests of the checks that read the
 # electromigration check's pool beside the voltage check: an inverter with a
-# poly resistor for its load, and its spec, which declares a DC state.
+# poly resistor for its load, and its spec, which declares a DC state. It
+# holds no test's verdict, so that a fixtures' generator may build it: not
+# the electromigration check's `testing`, which holds that check's.
 py_library(
     name = "testing",
     testonly = True,
     srcs = ["testing.py"],
     deps = [
+        "//ledare:parameters_py_pb2",
         "//ledare:units",
         "//ledare:units_py_pb2",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk",
         "//ledare/schematic",
         "//ledare/schematic:parts",
-        "//ledare/signoff/electromigration:testing",
         "//ledare/signoff/electromigration:testing_py_pb2",
         "//ledare/spec",
     ],
@@ -1895,9 +1897,10 @@ py_library(
 
 # The files of a check's fixtures, which a test-only generator of its
 # package writes as a build's action, its cells drawn in Python and the
-# reports that the sign-off program writes of them, for its Rust tests, its
-# golden test and its judging tests (fixture_files.py; proposals/
-# layout_in_rust.md, step 15j).
+# reports that the sign-off program writes of them, or a pool check's
+# readings and the reports that its own program writes of them, for its
+# Rust tests, its golden tests and its judging tests (fixture_files.py;
+# proposals/layout_in_rust.md, steps 15j and 16j).
 py_library(
     name = "fixture_files",
     testonly = True,
@@ -1905,9 +1908,14 @@ py_library(
     deps = [
         ":estimated",
         ":measuring",
+        ":programs",
+        ":readings_py_pb2",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout:cell_py_pb2",
         "//ledare/pdk",
+        # Each PDK's answers file of the pool's programs, which a pool
+        # check's program is given.
+        "//ledare/pdk:answers_files",
         "//ledare/pdk:gf180mcuD_model_bins",
         "//ledare/pdk:gf180mcuD_signoff",
         "//ledare/pdk:model_bins",
@@ -1920,16 +1928,25 @@ py_library(
 )
 
 # What the fixtures' files refuse: a circuit's report of a case's own bins,
-# and a file of no case or no part.
+# and a file of no case or no part; and a pool check's fixture's files, its
+# check's report and a deferred pool's part that the check reads, refused,
+# of the resistor current check's program.
 py_test(
     name = "fixture_files_test",
     size = "small",
     srcs = ["fixture_files_test.py"],
     deps = [
         ":fixture_files",
+        ":readings",
+        ":readings_py_pb2",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk",
         "//ledare/pdk:model_bins_py_pb2",
+        "//ledare/pdk:signoff",
+        "//ledare/pdk:sky130A_signoff",
+        "//ledare/signoff/resistor_currents:resistor_currents_program",
+        "//ledare/signoff/resistor_currents:resistor_currents_report_py_pb2",
+        "//ledare/spec:conditions",
     ],
 )
 
@@ -1941,6 +1958,7 @@ rust_library(
     srcs = ["fixture_reading.rs"],
     crate_name = "signoff_fixtures",
     deps = [
+        ":readings_rust_proto",
         ":report_rust_proto",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout:cell_rust_proto",
@@ -1955,11 +1973,16 @@ rust_library(
     ],
 )
 
-# The golden file of a check's fixtures' reports (report_goldens.py).
+# The golden file of a check's fixtures' reports (report_goldens.py): the
+# sign-off report and each report of a pool check's program that a golden
+# test holds whole.
 proto_library(
     name = "report_golden_proto",
     srcs = ["report_golden.proto"],
-    deps = [":report_proto"],
+    deps = [
+        ":report_proto",
+        "//ledare/signoff/resistor_currents:resistor_currents_report_proto",
+    ],
 )
 
 py_proto_library(
@@ -1996,8 +2019,9 @@ py_library(
 # The golden runner on reports made up for it: a report that `--update`
 # wrote passes on the same input, NaNs of any sign and payload among its
 # figures; a field of the report that it doesn't classify, a list of strings
-# or a singular field, is refused; and a hazard or a record that isn't one
-# of the catalogue's or the report's is refused.
+# or a singular field, is refused; a hazard or a record that isn't one of
+# the catalogue's or the report's is refused; and a resistor currents'
+# report is held whole, a field that its schema doesn't name refused.
 py_test(
     name = "report_goldens_test",
     size = "small",
@@ -2006,6 +2030,7 @@ py_test(
         ":report_golden_py_pb2",
         ":report_goldens",
         ":report_py_pb2",
+        "//ledare/signoff/resistor_currents:resistor_currents_report_py_pb2",
         "//tools/python:protobuf",
     ],
 )
@@ -2047,9 +2072,22 @@ py_binary(
     deps = [
         ":fixture_files",
         ":hazard_fixtures",
+        ":items",
+        ":readings",
+        ":readings_py_pb2",
         "//ledare/layout",
         "//ledare/layout:cells",
         "//ledare/pdk",
+        "//ledare/pdk:signoff",
+        "//ledare/quantity",
+        "//ledare/schematic",
+        "//ledare/schematic:testing",
+        "//ledare/signoff/electromigration:at",
+        "//ledare/signoff/electromigration:entering",
+        "//ledare/signoff/resistor_currents:preferred_resistor_currents_program",
+        "//ledare/signoff/resistor_currents:resistor_currents_program",
+        "//ledare/signoff/symmetry:operating_point",
+        "//ledare/spec:conditions",
     ],
 )
 
@@ -2080,6 +2118,13 @@ _CONFORMANCE_CASES = _CONFORMANCE_HAZARDS + [
     "repaired_in_child",
 ]
 
+# The fixtures of the checks that read the electromigration check's pool
+# that their own programs report.
+_CONFORMANCE_POOLED = [
+    "preferred_resistors",
+    "resistors",
+]
+
 check_fixtures(
     name = "conformance_fixture_files",
     # Each PDK's catalogue filled from Ledare's estimates, which the reports
@@ -2089,6 +2134,22 @@ check_fixtures(
     drawn = {case: PDKS for case in _CONFORMANCE_CASES},
     generator = ":conformance_fixtures",
     hazards = _CONFORMANCE_HAZARDS,
+    # The resistor currents' fixture, beyond the figures of each PDK's answer
+    # to them, and the guideline's, beyond the current that the PDK prefers,
+    # whose reports by each program the suite reads, as they hold them.
+    message = "ledare.ResistorCurrentsReport",
+    pool_reports = {
+        "preferred_resistor_currents": [
+            "preferred_resistors_%s" % pdk
+            for pdk in PDKS
+        ],
+        "resistor_currents": [
+            "%s_%s" % (case, pdk)
+            for case in _CONFORMANCE_POOLED
+            for pdk in PDKS
+        ],
+    },
+    pooled = {case: PDKS for case in _CONFORMANCE_POOLED},
     # The records of the checks that the fixtures hold: the redundant cuts'
     # statements, and the matched cuts' statements and judgements.
     records = [
@@ -2105,9 +2166,9 @@ check_fixtures(
     ],
 )
 
-# The fixtures of the suite's checks that read simulations: the voltage
-# check's devices, DC states and activities' periods beyond its
-# descriptor's figures, and the resistor currents', the high-voltage
+# The fixtures of the suite's checks that read simulations, whose Python it
+# runs in its process: the voltage check's devices, DC states and
+# activities' periods beyond its descriptor's figures, and the high-voltage
 # wells', electromigration's, the poly checks' and the diode bias's.
 py_library(
     name = "fixtures",
@@ -2125,7 +2186,6 @@ py_library(
         "//ledare/pdk",
         "//ledare/pdk:high_voltage_well_rule_py_pb2",
         "//ledare/pdk:pdk_py_pb2",
-        "//ledare/pdk:signoff_py_pb2",
         "//ledare/quantity",
         "//ledare/schematic",
         "//ledare/schematic:parts",
@@ -2133,7 +2193,6 @@ py_library(
         "//ledare/signoff:readings",
         "//ledare/signoff/electromigration:at",
         "//ledare/signoff/electromigration:testing",
-        "//ledare/signoff/resistor_currents",
         "//ledare/signoff/symmetry:operating_point",
         "//ledare/signoff/voltages",
         "@pypi//numpy",
@@ -2159,6 +2218,11 @@ py_library(
         data = ["fixtures/%s.answers.binpb" % pdk] + [
             "fixtures/%s_%s.report.binpb" % (case, pdk)
             for case in _CONFORMANCE_CASES
+        ] + [
+            "fixtures/%s_%s.resistor_currents_report.binpb" % (case, pdk)
+            for case in _CONFORMANCE_POOLED
+        ] + [
+            "fixtures/preferred_resistors_%s.preferred_resistor_currents_report.binpb" % pdk,
         ],
         main = "conformance_test.py",
         deps = [
@@ -2186,8 +2250,13 @@ py_library(
             "//ledare/signoff/lvs:lvs_check",
             "//ledare/signoff/matching",
             "//ledare/signoff/poly_currents",
-            "//ledare/signoff/resistor_currents",
-            "//ledare/signoff/symmetry:operating_point",
+            # A source of the resistor currents' package, the verdict's
+            # library, beside which ty finds the report's module, generated
+            # in the output root: ledare/signoff is a regular package of the
+            # source root, so ty finds no package of it in the output root
+            # alone.
+            "//ledare/signoff/resistor_currents:resistor_currents_reading",
+            "//ledare/signoff/resistor_currents:resistor_currents_report_py_pb2",
             "//ledare/signoff/voltages",
             "//ledare/signoff/voltages:voltages_reading",
             "//ledare/signoff/voltages:voltages_report_py_pb2",

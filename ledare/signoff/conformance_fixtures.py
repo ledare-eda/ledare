@@ -13,15 +13,41 @@ the suite as it did:
   that its net b keeps single cuts;
 - `matched_cuts_unmatched`: the matched cuts' pair unmatched;
 - `repaired_in_cell`, `repaired_in_child`: the antenna fixture repaired by a
-  diode on its long wire's net, in its cell or in a cell of its own."""
+  diode on its long wire's net, in its cell or in a cell of its own.
+
+And the fixtures of the checks that read the electromigration check's pool
+that their own programs report, as the suite measured them in its own
+process before step 16j:
+
+- `resistors`, `preferred_resistors`: a resistor of each class of the PDK
+  and a DC state of each that puts its current beyond the figure of the
+  PDK's answer to the resistor currents, or to the current that it prefers,
+  as its sign-off file gives it (`_resistors`), which the programs of both
+  hazards report (resistor_currents_report.rs)."""
 
 from __future__ import annotations
+
+from collections.abc import Mapping
 
 from ledare.layout.geometry import Rect
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
-from ledare.signoff import fixture_files, hazard_fixtures
-from ledare.signoff.fixture_files import Fixture
+from ledare.pdk import signoff as signoff_lib
+from ledare.quantity.quantity import value_in
+from ledare.schematic.schematic import Netlist, inp
+from ledare.schematic.testing import fragment
+from ledare.signoff import fixture_files, hazard_fixtures, items
+from ledare.signoff.electromigration.at import At
+from ledare.signoff.electromigration.entering import Currents
+from ledare.signoff.fixture_files import Fixture, PoolFixture, Program
+from ledare.signoff.readings import condition_part, currents_part
+from ledare.signoff.readings_pb2 import PoolReadings
+from ledare.signoff.resistor_currents import (
+    preferred_resistor_currents_program,
+    resistor_currents_program,
+)
+from ledare.signoff.symmetry import operating_point
+from ledare.spec.conditions import Condition
 
 
 def _of(fixture: hazard_fixtures.Fixture, pdk: pdk_lib.Pdk) -> Fixture:
@@ -72,6 +98,96 @@ def _repaired(in_child: bool) -> fixture_files.Case:
     return case
 
 
+# How far beyond a resistor's figure the resistor fixture puts its current:
+# a tenth of it, as the other fixtures beyond theirs (fixtures.py's
+# `_BEYOND`), and 10 uA per um more, so that a figure of 0 is exceeded too.
+_BEYOND = 1.1
+_BEYOND_MA_PER_UM = 0.01
+
+# The junction temperature of the resistor fixture's use, which both PDKs'
+# electromigration limits cover, as the loaded inverter's (signoff/
+# testing.py).
+_CELSIUS = 90.0
+
+
+def _resistors(hazard: str) -> fixture_files.Case:
+    """A resistor of the least length of each resistor class of the PDK,
+    each on ports of its own, and for each that the PDK's answer to
+    `hazard` gives a figure of, a DC state that puts its current beyond it,
+    `_BEYOND`, every other's at 0, at its use's one condition, typical at
+    `_CELSIUS`: drawn from the figures, as the other fixtures from the PDK's
+    rules, so that it serves every PDK whose answer gives them, and Ledare's
+    check finds each of them exceeded. A class of no figure, nor why, isn't
+    held here: the check's report says so, its error. Of an answer of no
+    figures, as one that answers the hazard unchecked, one DC state, held,
+    of no current, so that the check's report says how the PDK answers
+    it."""
+
+    def case(name: str) -> PoolFixture:
+        pdk = pdk_lib.load(name)
+        answer = getattr(signoff_lib.load(pdk), hazard)
+        netlist = Netlist()
+        for k, resistor_class in enumerate(pdk.descriptor.resistor_classes):
+            resistor = pdk.resistor_class(resistor_class.name).resistor(
+                l=resistor_class.min_length_nm
+            )
+            netlist.add(f"R{k}", resistor, a=f"ra{k}", b=f"rb{k}", body=f"rbody{k}")
+        block = fragment(netlist, "resistor_currents", inp)
+        condition = Condition(pdk=pdk, temperature_c=_CELSIUS)
+        devices = [
+            (flat, items.device(instances, device.name), device)
+            for flat, instances, device in operating_point.flat_devices(block)
+            if device.WhichOneof("kind") == "pdk_resistor"
+        ]
+        rest = {flat: {"a": 0.0, "b": 0.0, "body": 0.0} for flat, _, _ in devices}
+        states: dict[At, Currents] = {}
+        for flat, item, device in devices:
+            resistor = device.pdk_resistor
+            held = next(
+                (
+                    f
+                    for f in answer.limits.resistors
+                    if f.device_class == resistor.device_class
+                ),
+                None,
+            )
+            if held is None or held.WhichOneof("figure") != "at_most":
+                continue
+            width_um = resistor.width_nm * max(resistor.multiplier, 1) / 1000
+            ma_per_um = _BEYOND * value_in(held.at_most, "mA/um") + _BEYOND_MA_PER_UM
+            amperes = ma_per_um * width_um * 1e-3
+            states[At(item, condition.describe())] = {
+                **rest,
+                flat: {"a": amperes, "b": -amperes, "body": 0.0},
+            }
+        if answer.WhichOneof("answer") != "limits":
+            # An answer of no figures: a DC state of no current, so that the
+            # check reads the answer.
+            states[At("held", condition.describe())] = rest
+        readings = PoolReadings(spec=True, dut=block.package, read=True)
+        for at in states:
+            readings.declared.states.add(name=at.state)
+        readings.declared.no_activity = "the fixture's resistors, held at DC"
+        readings.use.temperature_c = _CELSIUS
+        readings.use.conditions.append(condition_part(condition))
+        readings.currents.extend(currents_part(states))
+        return PoolFixture(block.package, pdk, readings)
+
+    return case
+
+
+# The programs of the pool checks whose reports of the fixtures the suite
+# reads, each of its hazard, which read the PDK's sign-off file.
+PROGRAMS: Mapping[str, Program] = {
+    resistor_currents_program.HAZARD: Program(
+        resistor_currents_program.PROGRAM, signoff=True
+    ),
+    preferred_resistor_currents_program.HAZARD: Program(
+        preferred_resistor_currents_program.PROGRAM, signoff=True
+    ),
+}
+
+
 CASES: dict[str, fixture_files.Case] = {
     **{hazard: _hazard(hazard) for hazard in hazard_fixtures.FIXTURES},
     "redundant_cuts_two": _redundant(stated=False),
@@ -79,8 +195,10 @@ CASES: dict[str, fixture_files.Case] = {
     "matched_cuts_unmatched": _unmatched,
     "repaired_in_cell": _repaired(in_child=False),
     "repaired_in_child": _repaired(in_child=True),
+    "resistors": _resistors("resistor_currents"),
+    "preferred_resistors": _resistors("preferred_resistor_currents"),
 }
 
 
 if __name__ == "__main__":
-    fixture_files.main(CASES)
+    fixture_files.main(CASES, PROGRAMS)

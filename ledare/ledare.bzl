@@ -2873,7 +2873,7 @@ def ledare_block(
       `known_violations` lists for `resistor_currents`, or, where its
       target's `unchecked` names `electromigration`, whose
       opt-out it follows, that it is unchecked (see
-      ledare/signoff/resistor_currents/resistor_currents.py). It reads the
+      ledare/signoff/resistor_currents/resistor_currents.rs). It reads the
       ResistorCurrentsReport of `name_<pdk>_resistor_currents_report`, which
       its own program writes (ledare/signoff/resistor_currents/resistor_currents_report.rs), as the
       voltage test reads its own.
@@ -5720,7 +5720,7 @@ def _layout_checks(name, block, schematic, pdk, spec_libraries = []):
     # reading the pool beside it,
     # the voltages across each device's terminals against the PDK's figures
     # (ledare/signoff/voltages/voltages.py), each resistor's current per um
-    # of its width (signoff/resistor_currents/resistor_currents.py),
+    # of its width (signoff/resistor_currents/resistor_currents.rs),
     # against the PDK's figure and the
     # current that it prefers, each run of poly's current per um of its
     # width and its width where its DC drop is critical

@@ -1,14 +1,15 @@
-// The sign-off reports that the checks' fixtures must give, a golden file
-// of a check's package (report_goldens.py): each report that the sign-off
-// program wrote of a fixture, by the fixture's name, as its tests read
-// them before the checks' Python was deleted (proposals/layout_in_rust.md,
-// step 15j).
+// The reports that the checks' fixtures must give, a golden file of a
+// check's package (report_goldens.py): each report that a check's program
+// wrote of a fixture, by the fixture's name, as its tests read them before
+// the checks' Python was deleted (proposals/layout_in_rust.md, steps 15j
+// and 16j).
 
 syntax = "proto3";
 
 package ledare;
 
 import "ledare/signoff/report.proto";
+import "ledare/signoff/resistor_currents/resistor_currents_report.proto";
 
 // A package's fixtures' reports, in the order that its test gives them.
 message ReportGoldens {
@@ -16,8 +17,15 @@ message ReportGoldens {
 }
 
 // A fixture's report: the fixture's name, "<case>_<pdk>", and the report
-// that the program wrote of it.
+// that the program wrote of it, in the field of its type, one field for
+// each type of report that a golden test holds (report_goldens.py's
+// `field_of`).
 message ReportGolden {
   string name = 1;
+  // The sign-off program's, of which the golden file holds the part that
+  // the package's checks write.
   SignoffReport report = 2;
+  // The resistor currents' programs', the resistor current check's or its
+  // guideline's, whole.
+  ResistorCurrentsReport resistor_currents = 3;
 }

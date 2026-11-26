@@ -1296,7 +1296,25 @@ Each MR's hand-in bar, for its review's findings:
       done. 7b, done: catalogue.py's judging (the crate `catalogue`), its
       hazards found from the catalogue's descriptors, as `signoff_hazards` finds
       them.
-    - **16j. The tests move,** as 15j's do.
+    - **16j. The tests move,** as 15j's do. The tests of plain data moved into
+      each check's crate first. The resistor currents' MR made the means of the
+      fixtures of the checks that read the pool, which the others reuse
+      (verification.md, "A check that reads the electromigration check's pool
+      has fixtures of what its program reads, ..."): a fixture's readings and
+      the other files that the check's program reads, and the reports that each
+      check's own program writes of them, run as its action runs it
+      (fixture_files.py's `PoolFixture`, `pool_report`); the golden test of
+      whole reports of a type that `--message` names (report_goldens.py, a field
+      of `ReportGolden` for each type); and the Rust tests' reading of them
+      (fixture_reading.rs's `pool_report`). It moved the check's tests and the
+      conformance suite's resistor cases to them, `resistor_fixture` into the
+      suite's generator, the pool program's test comparing the program on a part
+      read in process with the program on the readings' file, and deleted
+      resistor_currents.py, its binding and the binding's cases, the program's
+      own case of a block under test without its top module kept in a test of
+      its own; the programs' `REPORTED` became pool_measuring.py's `ERRORS`, as
+      their check's own error, a ResistorCurrentsError, was raised by the
+      binding alone, which reading the pool never raises.
 
     Which checks are in 15 and which in 16 is settled: 15 has those that read
     the drawn cell, its circuit and the PDK alone; 16 those that read a pool or
@@ -1382,6 +1400,16 @@ is an MR of its own, at the point that it names.
   the sign-off report's extension, which the seventh deleted; an edit of it
   reruns every block's matching check, so 16g, which deletes that extension,
   removes it.
+- **The comments that name the resistor currents' deleted Python** (16j's
+  resistor currents MR): signoff/resistor_currents/resistor_currents.rs's
+  docstrings name resistor_currents.py and its extension throughout, as
+  resistor_currents_report.rs and resistor_currents_report.proto name
+  resistor_currents.py; ledare/pdk/signoff.proto's `ResistorCurrentFigures`,
+  signoff/python_int.rs and signoff/poly_currents/poly_currents.py name it too.
+  An edit of the crate, the program or its report reruns every block's resistor
+  currents' reports, of signoff.proto every check that reads it, of
+  python_int.rs every program that links it, and of poly_currents.py the poly
+  checks' reports, so the next MR that edits each names the crate in its place.
 - **The hot carriers' frontier's arrays** (`signoff_hot_carriers`' `frontier`),
   each of NumPy's steps an array of its own, as base's were, and each conducting
   sample's rows taken as arrays of their own: a file of four million samples

@@ -1,9 +1,9 @@
 //! A check's fixtures as its Rust tests read them: the files that its
 //! package's test-only generator wrote (fixture_files.py), in the test's
 //! runfiles under `<package>/fixtures/`, each decoded as the sign-off
-//! program decodes it (proposals/layout_in_rust.md, step 15j). A file that
-//! isn't there, or doesn't decode, fails the test that asked for it, naming
-//! it.
+//! program, or a pool check's own program, decodes it
+//! (proposals/layout_in_rust.md, steps 15j and 16j). A file that isn't
+//! there, or doesn't decode, fails the test that asked for it, naming it.
 
 use buffa::Message;
 use cell_rust_proto::ledare::{Geometry, Library};
@@ -12,6 +12,7 @@ use circuit_rust_proto::ledare::Package;
 use geometry::Rect;
 use model_bins_rust_proto::ledare::ModelBins;
 use pdk_rust_proto::ledare::Pdk;
+use readings_rust_proto::ledare::PoolReadings;
 use report_rust_proto::ledare::SignoffReport;
 use signoff_cells::Cells;
 use signoff_rust_proto::ledare::Signoff;
@@ -176,4 +177,23 @@ pub fn pdk(package: &str, pdk: &str) -> Pdk {
 /// estimates of what it leaves out, as the action's answers file holds it.
 pub fn answers(package: &str, pdk: &str) -> Signoff {
     decoded(package, &format!("{pdk}.answers.binpb"))
+}
+
+/// The readings of the pool check's fixture `fixture`, as its programs
+/// read them (proposals/layout_in_rust.md, step 16j).
+pub fn readings(package: &str, fixture: &str) -> PoolReadings {
+    decoded(package, &format!("{fixture}.readings.binpb"))
+}
+
+/// The PDK's sign-off file that the pool check's fixture `fixture` is
+/// measured by, as its programs that read one are given it.
+pub fn signoff_file(package: &str, fixture: &str) -> Signoff {
+    decoded(package, &format!("{fixture}.signoff_file.binpb"))
+}
+
+/// The report that the program of the check of `hazard`, its field of
+/// `Signoff`, wrote of the pool check's fixture `fixture`, decoded as `M`,
+/// the type of that program's report.
+pub fn pool_report<M: Message>(package: &str, fixture: &str, hazard: &str) -> M {
+    decoded(package, &format!("{fixture}.{hazard}_report.binpb"))
 }

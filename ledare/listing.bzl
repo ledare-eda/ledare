@@ -391,7 +391,7 @@ CHECKS = {
     ),
     # Each resistor's current per um of its width against the PDK's figure,
     # at the DC states that the electromigration check's pool simulates
-    # (ledare/signoff/resistor_currents/resistor_currents.py): a hazard of the
+    # (ledare/signoff/resistor_currents/resistor_currents.rs): a hazard of the
     # catalogue that Ledare's check answers, whose opt-out is the
     # electromigration check's.
     "resistor_currents": struct(

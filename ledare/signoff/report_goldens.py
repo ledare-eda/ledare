@@ -1,27 +1,39 @@
-"""The golden test of a check's fixtures' sign-off reports (report_golden.proto):
-the part of each report that the sign-off program wrote of a fixture, a
-build's output (fixture_files.py), that the package's checks write,
-held to the package's golden file, `testdata/<check>_reports_golden.txtpb`,
-message by message, so that a change of what the program writes of the
-check fails the test with the two files' differences; run with `--update`
-through `bazel run`, it writes the golden file into the source tree, which
-the MR then shows as a diff (proposals/layout_in_rust.md, step 15j).
+"""The golden test of a check's fixtures' reports (report_golden.proto): of
+the sign-off reports, the part of each report that the sign-off program
+wrote of a fixture, a build's output (fixture_files.py), that the
+package's checks write; of a report of another type, as a check that reads
+the electromigration check's pool writes with a program of its own, each
+report whole; held to the package's golden file,
+`testdata/<check>_reports_golden.txtpb`, or of a pool check's programs'
+reports `testdata/<check>_pool_reports_golden.txtpb`
+(check_fixtures.bzl), message by message, so that a
+change of what the program writes of the check fails the test with the two
+files' differences; run with `--update` through `bazel run`, it writes the
+golden file into the source tree, which the MR then shows as a diff
+(proposals/layout_in_rust.md, steps 15j and 16j).
 
-A report's part (`part`) is read by the report's own structure: its cell
-and PDK; of each list whose messages name a hazard (the findings, the
-unchecked hazards, the errors, the estimates) and of the hazards that ran
-(`checked`), those of the package's hazards, `--hazard`, each one of the
-catalogue's; and the records that the package's checks write, each a field
-of the report named by `--record`, one of `RECORDS`, whole. A field of the
-report that is none of these is refused (`classified`), so that what a
-check's new field holds is never left out unseen. Nothing of another check
-is kept, so that a change of another check's output leaves the golden file
-as it is; the program's test holds the whole reports of the conformance
-fixtures (signoff/program/program_test.py). The file and the reports are
-compared as protobuf's text format writes them (`same`), as the file holds
-them, so that a report that `--update` wrote passes on the same input.
+The reports' type is `--message`, its full name, the sign-off report's,
+`ledare.SignoffReport`, unless given. A sign-off report's part (`part`) is
+read by the report's own structure: its cell and PDK; of each list whose
+messages name a hazard (the findings, the unchecked hazards, the errors,
+the estimates) and of the hazards that ran (`checked`), those of the
+package's hazards, `--hazard`, each one of the catalogue's; and the
+records that the package's checks write, each a field of the report named
+by `--record`, one of `RECORDS`, whole. A field of the report that is none
+of these is refused (`classified`), so that what a check's new field holds
+is never left out unseen. Nothing of another check is kept, so that a
+change of another check's output leaves the golden file as it is; the
+program's test holds the whole reports of the conformance fixtures
+(signoff/program/program_test.py). A report of another type is one
+check's alone, and is held whole (`whole`): every field of it, and none
+that its schema doesn't name, which the text would leave out, so that
+nothing of it is left out unseen; it takes no `--hazard` or `--record`. Its
+type is one that a field of `ReportGolden` holds (`field_of`), each in a
+field of its own. The file and the reports are compared as protobuf's text
+format writes them (`same`), as the file holds them, so that a report that
+`--update` wrote passes on the same input.
 
-It judges the program's output against what the package expects, so it is
+It judges the programs' output against what the package expects, so it is
 tagged `judges` and listed in //ledare:judges: no action's program may
 contain it (decisions/verification.md, "No action's program contains a
 test's judging code").
@@ -40,8 +52,9 @@ import sys
 from collections.abc import Collection, Sequence
 from pathlib import Path
 
-from google.protobuf import text_format
+from google.protobuf import message_factory, text_format
 from google.protobuf.descriptor import Descriptor, FieldDescriptor
+from google.protobuf.message import Message
 from python.runfiles import runfiles
 
 from ledare.layout import golden
@@ -59,6 +72,22 @@ HEADER = """\
 # that is meant to change them, update this file with
 #   bazel run {target} -- --update
 """
+
+# The golden file of reports of another type, which it holds whole.
+WHOLE_HEADER = """\
+# proto-file: ledare/signoff/report_golden.proto
+# proto-message: ledare.ReportGoldens
+#
+# The reports of the fixtures of
+#   {target}
+# whole, as their checks' programs wrote them. After a change that is meant
+# to change them, update this file with
+#   bazel run {target} -- --update
+"""
+
+# The sign-off report's type, whose reports a golden test holds the part
+# of that its package's checks write, the reports' type unless given.
+SIGNOFF_REPORT = "ledare.SignoffReport"
 
 
 def _located(rlocation: str) -> Path:
@@ -89,6 +118,12 @@ def parser() -> argparse.ArgumentParser:
         action="append",
         default=[],
         help="a field of the report that the package's checks write, kept whole",
+    )
+    p.add_argument(
+        "--message",
+        default=SIGNOFF_REPORT,
+        help="the reports' type, its full name; of another than the sign-off "
+        "report's, each report is held whole",
     )
     return p
 
@@ -182,13 +217,62 @@ def part(
     return kept
 
 
+def field_of(message: str) -> FieldDescriptor:
+    """The field of `ReportGolden` that holds a report of the type
+    `message`, its full name. Raises ValueError where no field holds one,
+    or several do."""
+    descriptor = report_golden_pb2.ReportGolden.DESCRIPTOR
+    assert descriptor is not None
+    found = [
+        field
+        for field in descriptor.fields
+        if field.message_type is not None and field.message_type.full_name == message
+    ]
+    if len(found) != 1:
+        raise ValueError(
+            f"report_golden.proto's ReportGolden holds {len(found)} fields of "
+            f"{message}: a golden test's reports are of a type that one field "
+            "holds; add one for a check's new report"
+        )
+    return found[0]
+
+
+def whole(report: Message) -> Message:
+    """`report`, held whole. Raises ValueError where it holds a field that
+    its schema doesn't name, which protobuf's text format, as the golden
+    file holds it, would leave out: the size of what the text gives again
+    isn't the report's, which every field that it names keeps, a NaN's
+    sign and payload among them."""
+    again = text_format.Parse(text_format.MessageToString(report), type(report)())
+    if again.ByteSize() != report.ByteSize():
+        descriptor = report.DESCRIPTOR
+        assert descriptor is not None
+        raise ValueError(
+            f"the {descriptor.full_name} holds fields that its schema "
+            "doesn't name, which the golden file would leave out: is the "
+            "program's report of another schema?"
+        )
+    return report
+
+
 def made(
-    reports: Sequence[str], hazards: Collection[str], records: Collection[str]
+    reports: Sequence[str],
+    hazards: Collection[str],
+    records: Collection[str],
+    message: str = SIGNOFF_REPORT,
 ) -> report_golden_pb2.ReportGoldens:
-    """The part of each of the reports given as `<name>=<rlocation>` that
-    the checks of `hazards` write, with `records`, in their order."""
-    if not hazards:
+    """Of the reports given as `<name>=<rlocation>`, of the type `message`,
+    in their order: of the sign-off report's, the part of each that the
+    checks of `hazards` write, with `records`; of another, each whole, of
+    no hazards or records."""
+    field = field_of(message)
+    if message == SIGNOFF_REPORT and not hazards:
         raise ValueError("a golden test needs its package's hazards, --hazard")
+    if message != SIGNOFF_REPORT and (hazards or records):
+        raise ValueError(
+            f"a {message} is held whole, of no --hazard or --record: those "
+            "select a sign-off report's part"
+        )
     found = report_golden_pb2.ReportGoldens()
     names: set[str] = set()
     for given in reports:
@@ -198,14 +282,27 @@ def made(
                 f"a report must be given once, as <name>=<rlocation>: {given}"
             )
         names.add(name)
-        whole = report_pb2.SignoffReport.FromString(_located(rlocation).read_bytes())
-        found.reports.add(name=name, report=part(whole, hazards, records))
+        data = _located(rlocation).read_bytes()
+        if message == SIGNOFF_REPORT:
+            report = report_pb2.SignoffReport.FromString(data)
+            found.reports.add(name=name, report=part(report, hazards, records))
+            continue
+        read = message_factory.GetMessageClass(field.message_type).FromString(data)
+        into = getattr(found.reports.add(name=name), field.name)
+        into.SetInParent()
+        into.MergeFrom(whole(read))
     return found
 
 
-def text(goldens: report_golden_pb2.ReportGoldens, target: str) -> str:
-    """The golden file of `goldens`, of the test `target`."""
-    return HEADER.format(target=target) + text_format.MessageToString(goldens)
+def text(
+    goldens: report_golden_pb2.ReportGoldens,
+    target: str,
+    message: str = SIGNOFF_REPORT,
+) -> str:
+    """The golden file of `goldens`, of the test `target`, of reports of the
+    type `message`."""
+    header = HEADER if message == SIGNOFF_REPORT else WHOLE_HEADER
+    return header.format(target=target) + text_format.MessageToString(goldens)
 
 
 def same(golden_text: str, new: report_golden_pb2.ReportGoldens) -> bool:
@@ -221,7 +318,7 @@ def same(golden_text: str, new: report_golden_pb2.ReportGoldens) -> bool:
 def run(args: argparse.Namespace) -> int:
     """Compares the reports with the golden file, or writes it with
     `--update`; returns the exit status (`check`)."""
-    new = made(args.report, args.hazard, args.record)
+    new = made(args.report, args.hazard, args.record, args.message)
     golden_text = _located(args.golden).read_text() if args.golden else None
     return check(args, new, golden_text)
 
@@ -235,7 +332,7 @@ def check(
     it doesn't exist yet, or writes the file with `--update`; returns the
     exit status. Where they differ, the golden file that `--update` would
     write goes into the test's outputs."""
-    content = text(new, args.target)
+    content = text(new, args.target, args.message)
     old: report_golden_pb2.ReportGoldens | None = None
     unreadable = ""
     matches = False
@@ -273,7 +370,7 @@ def check(
     elif old is None:
         print(f"{args.source} doesn't exist yet: create it with")
     else:
-        before = text(old, args.target).splitlines(keepends=True)
+        before = text(old, args.target, args.message).splitlines(keepends=True)
         after = content.splitlines(keepends=True)
         print(f"{args.source} differs from the reports that the program wrote:")
         sys.stdout.writelines(
