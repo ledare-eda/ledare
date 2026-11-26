@@ -1288,6 +1288,38 @@ passive row's place found by a procedural layout's host alone, from a problem's
 path (a passive row's refusals carry no path, and a source on the declaration
 serves Python's and Stick's errors too).
 
+**A step that reads a declarations message whole reads it as
+`Layout.place_declarations` read it, through rows/from_message.rs: each value of
+the type that Python took, an unset one its default, refused otherwise in
+rows/from_message.py's words and order.** The rows step (rows/placing.rs) reads
+Stick's front end's message so before it places the rows, and so will the
+drawing program (proposals/layout_in_rust.md, step 6), after stating the
+statements, where the drawing step read it. Its order is from_message.py's: the
+gaps between the frames first; then one frame of no name, `place_rows`'s, its
+rows each read and then made by its constructor's checks, and its gaps; or each
+frame's rows, gaps and frame, then the alignment. It gives the message back as
+Python's declarations wrote it into the placement's request, the same bytes:
+dummies 0, butted False and contact rows 1 where unset, a resistor's flipped
+names a tuple with its names, an alignment's list a tuple; the declarations,
+their frames, rows, values and gaps written again of their known fields, a field
+that the schema doesn't know left out, and the meets and fill groups copied
+whole, as Python copied them. A declaration's source given as "" is none, in
+both readers, where Python's constructor put its caller's line, one of Ledare's
+own, in its place. The crate's own reading of a message took values that only a
+message can hold otherwise than Python did: it placed `butted` of an int and
+gaps between frames of one frame, which the drawing step then refused; refused
+an unset `contact_rows`, which Python took as 1; and refused the rest in other
+words (rows/from_message_test.py holds the rows step to `place_declarations` on
+each, its request byte for byte). A layout's own `place_rows` and the script
+host aren't read so: they give Python's or the host's declarations, whose values
+were typed as they were made, the host's at each word's call. *Rejected:* the
+crate's own reading for every step (the checks of from_message.py, which step 8
+deletes, would be lost, and the rows step would place what the drawing refused);
+a reader of the drawing program's own (two readers in Rust, the rows step still
+placing what the drawing refuses); the checks in `rows::messages::place` (a
+layout's own `place_rows`, whose values Python typed, would be refused in the
+reader's words, not its constructors').
+
 **Native placement's problems are plain data, which the rows' crate says in
 words and `DeclarationError` raises.** The rows' checks
 (`checking::native_problems`) return `Problem`s, a row's path, what is wrong and

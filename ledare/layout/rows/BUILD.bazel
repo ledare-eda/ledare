@@ -561,6 +561,8 @@ rust_library(
         "declarations.rs",
         "declarations_tests.rs",
         "fixtures_tests.rs",
+        "from_message.rs",
+        "from_message_tests.rs",
         "instances.rs",
         "instances_tests.rs",
         "matched.rs",
@@ -795,6 +797,71 @@ rust_binary(
     ],
     rustc_flags = ["-Coverflow-checks=on"],
     deps = [
+        ":placement_rust_proto",
+        ":rows_placing_rust",
+        ":stated_parameters",
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout:python_format_rust",
+        "//ledare/layout/model:part_rust_proto",
+        "@crates//:buffa",
+        "@crates//:buffa-descriptor",
+    ],
+)
+
+# The step's flags and its refusal's words; the rows that it places and
+# refuses are rows_placing_rust_test's, and how the parameters' statements
+# are found and written is stated_parameters_test's.
+rust_test(
+    name = "place_rows_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":place_rows",
+)
+
+# The rows step's reading of a declarations message against the drawing
+# step's, `Layout.place_declarations` through from_message.py, on an
+# inverter's rows and on messages of values that the front end never
+# writes: each refused in the same words, or placed into the same rows.
+# Small: some thirty runs of the step, each a few milliseconds.
+py_test(
+    name = "from_message_test",
+    size = "small",
+    srcs = ["from_message_test.py"],
+    data = [
+        ":place_rows",
+        "//ledare/layout/stick:stated_descriptors",
+    ],
+    env = {
+        "PLACE_ROWS": "$(rlocationpath :place_rows)",
+        "STATED": "$(rlocationpath //ledare/layout/stick:stated_descriptors)",
+    },
+    deps = [
+        ":placement",
+        ":placement_py_pb2",
+        ":testing",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout",
+        "//ledare/layout:statements_py_pb2",
+        "//ledare/schematic",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# The rows of a stick diagram placed as the drawing step places them
+# (placing.rs): the rows step's placement, which the drawing program
+# places again, each refusal in the drawing step's words.
+rust_library(
+    name = "rows_placing_rust",
+    srcs = [
+        "placing.rs",
+        "placing_tests.rs",
+    ],
+    crate_name = "rows_placing",
+    crate_root = "placing.rs",
+    rustc_flags = ["-Coverflow-checks=on"],
+    deps = [
         ":placed_rust_proto",
         ":placement_rust_proto",
         ":rows_inputs_rust",
@@ -814,17 +881,16 @@ rust_binary(
     ],
 )
 
-# The step's refusals of the parameters, in the Python's words, on
-# layout_test.proto's parameters, and the rows that it places and refuses
-# on gf180mcuD, of circuits written by hand; how the parameters' statements
-# are found and written is stated_parameters_test's.
+# The rows that it places and refuses on gf180mcuD, of circuits written by
+# hand, the parameters' refusals in the Python's words on
+# layout_test.proto's parameters.
 rust_test(
-    name = "place_rows_test",
+    name = "rows_placing_rust_test",
     size = "small",
     # One thread, as every test uses one CPU unless it declares more
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
-    crate = ":place_rows",
+    crate = ":rows_placing_rust",
     data = [
         "//ledare/layout/stick:stated_descriptors",
         "//ledare/pdk:gf180mcuD_descriptor_binpb",
@@ -929,8 +995,10 @@ rows_dependencies(allow = {
     "//ledare/layout/rows:capacitor_units_test -> //ledare/layout/stick/cases:script_rows": "a fixture: the scripts' rows of capacitor units that the test places",
     "//ledare/layout/rows:capacitor_units_test -> //ledare/layout:layout": "a test that draws its rows through `Layout`, the drawing, which draw/ takes",
     "//ledare/layout/rows:diode_rows_test -> //ledare/layout:layout": "a test that draws its rows through `Layout`, the drawing, which draw/ takes",
-    "//ledare/layout/rows:place_rows_test -> //ledare/layout/stick:stated_descriptors": "a fixture: the descriptors that Stick's front end states, which the test reads",
+    "//ledare/layout/rows:from_message_test -> //ledare/layout/stick:stated_descriptors": "a fixture: the descriptors that Stick's front end states, which the rows step reads",
+    "//ledare/layout/rows:from_message_test -> //ledare/layout:layout": "a test that compares the rows step's reader with `Layout.place_declarations`, the Python reader that it replaces, until step 8 deletes it",
     "//ledare/layout/rows:placed -> //ledare/layout:core_extension": "the Python calls the extension (`_core`), which compat/ holds, until the rows' Python is ported",
     "//ledare/layout/rows:placement_extension_test -> //ledare/layout:core_extension": "a test of the placement extension's values against the core extension's, which it compares",
+    "//ledare/layout/rows:rows_placing_rust_test -> //ledare/layout/stick:stated_descriptors": "a fixture: the descriptors that Stick's front end states, which the test reads",
     "//ledare/layout/rows:stated_parameters_test -> //ledare/layout/stick:stated_descriptors": "a fixture: the descriptors that Stick's front end states, which the test reads",
 })

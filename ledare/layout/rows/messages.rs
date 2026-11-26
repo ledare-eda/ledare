@@ -464,7 +464,7 @@ fn at_statement(gap: &message::StatedGap, words: &str) -> Failure {
 }
 
 /// Refuse a row that its Python class's constructor refuses.
-fn declared_row(row: &Native) -> Result<(), Failure> {
+pub(crate) fn declared_row(row: &Native) -> Result<(), Failure> {
     let refused = |words: String| Failure::Error(Error::Rows(words));
     match row {
         Native::Cell(CellRow::Taps(taps)) => declarations::check_taps(taps).map_err(|wrong| {
