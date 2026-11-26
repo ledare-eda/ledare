@@ -1310,13 +1310,13 @@ provenance:
   load.x.gate.0: miller_ota.stk:247:49: one of `load`'s gate straps of "x"
   strap.x.load-load.gate/load.x.sd.6.joint: miller_ota.stk:247:28: the joint of the diode strap.x.load-load.gate beside one of `load`'s contacts of "x", at its gate straps' height
   strap.x.load-load.gate/load.x.sd.7.joint: miller_ota.stk:247:28: the joint of the diode strap.x.load-load.gate beside one of `load`'s contacts of "x", at its gate straps' height
-  cc.CC.a: miller_ota.stk:364:21: one of `cc`'s terminals of "n"
-  rz.RZ.b: miller_ota.stk:365:21: one of `rz`'s terminals of "n"
-  strap.n.cc-rz/rz.RZ.b.via: miller_ota.stk:365:21: the via of the strap strap.n.cc-rz on one of `rz`'s terminals of "n"
-  strap.vss.ground-ground3/ground.pin: miller_ota.stk:375:9: the pin where the strap strap.vss.ground-ground3 lands on `ground`
-  strap.vss.ground-ground3/ground: miller_ota.stk:375:9: the via where the strap strap.vss.ground-ground3 lands on `ground`
-  strap.vss.ground-ground3/ground3.pin: miller_ota.stk:375:9: the pin where the strap strap.vss.ground-ground3 lands on `ground3`
-  strap.vss.ground-ground3/ground3: miller_ota.stk:375:9: the via where the strap strap.vss.ground-ground3 lands on `ground3`
+  cc.CC.a: miller_ota.stk:368:21: one of `cc`'s terminals of "n"
+  rz.RZ.b: miller_ota.stk:369:21: one of `rz`'s terminals of "n"
+  strap.n.cc-rz/rz.RZ.b.via: miller_ota.stk:369:21: the via of the strap strap.n.cc-rz on one of `rz`'s terminals of "n"
+  strap.vss.ground-ground3/ground.pin: miller_ota.stk:379:9: the pin where the strap strap.vss.ground-ground3 lands on `ground`
+  strap.vss.ground-ground3/ground: miller_ota.stk:379:9: the via where the strap strap.vss.ground-ground3 lands on `ground`
+  strap.vss.ground-ground3/ground3.pin: miller_ota.stk:379:9: the pin where the strap strap.vss.ground-ground3 lands on `ground3`
+  strap.vss.ground-ground3/ground3: miller_ota.stk:379:9: the via where the strap strap.vss.ground-ground3 lands on `ground3`
   vss_left/substrate-top: miller_ota.stk:132:17: a piece of `vss_left`
   vss_left/ground-substrate: miller_ota.stk:132:17: a piece of `vss_left`
   vss_left/bottom-ground: miller_ota.stk:132:17: a piece of `vss_left`
@@ -1503,9 +1503,9 @@ provenance:
   strap.x.load-load.gate/load.x.sd.7: miller_ota.stk:247:28: the diode strap.x.load-load.gate's strap from one of `load`'s contacts of "x" to its gate straps
   strap.x.load-load.gate/load.x.sd.6-load.x.gate.0: miller_ota.stk:247:17: a piece of the diode strap.x.load-load.gate's bus
   strap.x.load-load.gate/load.x.gate.0-load.x.sd.7: miller_ota.stk:247:17: a piece of the diode strap.x.load-load.gate's bus
-  strap.n.cc-rz/rz.RZ.b-cc.CC.a: miller_ota.stk:362:17: the piece of the strap strap.n.cc-rz from one of `rz`'s terminals of "n" up to the one of `cc`'s terminals of "n" that faces it
-  strap.vss.ground-ground3/ground-vss_right: miller_ota.stk:375:9: a piece of the strap strap.vss.ground-ground3
-  strap.vss.ground-ground3/vss_right-ground3: miller_ota.stk:375:9: a piece of the strap strap.vss.ground-ground3
+  strap.n.cc-rz/rz.RZ.b-cc.CC.a: miller_ota.stk:366:17: the piece of the strap strap.n.cc-rz from one of `rz`'s terminals of "n" up to the one of `cc`'s terminals of "n" that faces it
+  strap.vss.ground-ground3/ground-vss_right: miller_ota.stk:379:9: a piece of the strap strap.vss.ground-ground3
+  strap.vss.ground-ground3/vss_right-ground3: miller_ota.stk:379:9: a piece of the strap strap.vss.ground-ground3
   t_out_source.out/source.out.sd.1: miller_ota.stk:192:61: the access from the wire of "out" on `t_out_source` to one of `source`'s contacts of "out"
   t_out_source.out/source.out.sd.2: miller_ota.stk:192:61: the access from the wire of "out" on `t_out_source` to one of `source`'s contacts of "out"
   t_out_source.out/source.out.sd.3: miller_ota.stk:192:61: the access from the wire of "out" on `t_out_source` to one of `source`'s contacts of "out"
@@ -2032,9 +2032,9 @@ provenance:
   core.mirror_x(nets = {"inn": "inp"}, columns = {inn_left: inp_right, inp_left: inn_right, ibias: ibias}, within = [t0, t0]): miller_ota.stk:255:17: the correspondence of a mirror_x of `core`
   core.mirror_x(nets = {"inn": "inp"}, columns = {vss_left: vss_right, out_left: out_right, vdd_left: vdd_right, inn_left: inp_right, inp_left: inn_right, tail_left: tail_right, ibias: ibias, inn_step: inp_step}): miller_ota.stk:260:17: the correspondence of a mirror_x of `core`
   core.half_turn(nets = {"inn": "inp"}, columns = {inn_left: inp_right, inp_left: inn_right, inn_step: inp_step, ibias: ibias}, within = [t3, t0]): miller_ota.stk:273:17: the correspondence of a half_turn of `core`
-  same_metal(["M3", "M4"], coverage = "equal", when = not gf180): miller_ota.stk:391:9: the statement same_metal(["M3", "M4"], coverage = "equal", when = not gf180)
-  right_end(ground)/strap.vss.ground-ground3/ground: miller_ota.stk:375:9: the landing strap.vss.ground-ground3/ground held at `ground`'s right end, as the rows place it
-  left_end(ground3)/strap.vss.ground-ground3/ground3: miller_ota.stk:375:9: the landing strap.vss.ground-ground3/ground3 held at `ground3`'s left end, as the rows place it
+  same_metal(["M3", "M4"], coverage = "equal", when = not gf180): miller_ota.stk:395:9: the statement same_metal(["M3", "M4"], coverage = "equal", when = not gf180)
+  right_end(ground)/strap.vss.ground-ground3/ground: miller_ota.stk:379:9: the landing strap.vss.ground-ground3/ground held at `ground`'s right end, as the rows place it
+  left_end(ground3)/strap.vss.ground-ground3/ground3: miller_ota.stk:379:9: the landing strap.vss.ground-ground3/ground3 held at `ground3`'s left end, as the rows place it
   left_end(top), vdd_left, right_end(top)/vdd_left/top-top: miller_ota.stk:141:17: the hold of `vdd_left` within the width of `top`, as `columns` writes it between the band's ends
   left_end(well_tail), vdd_left, right_end(well_tail)/vdd_left/top-top: miller_ota.stk:141:17: the hold of `vdd_left` within the width of `well_tail`, as `columns` writes it between the band's ends
   left_end(well), vdd_left, right_end(well)/vdd_left/top-top: miller_ota.stk:141:17: the hold of `vdd_left` within the width of `well`, as `columns` writes it between the band's ends
@@ -2183,8 +2183,8 @@ provenance:
   native.cc.CC.a: miller_ota.stk:358:17: the support of one of `cc`'s terminals of "n", as the rows place it
   native.cc.CC.b: miller_ota.stk:358:17: the support of one of `cc`'s terminals of "out", as the rows place it
   row.cc: miller_ota.stk:358:17: the bound of `cc`, as the rows place it
-  native.rz.RZ.b: miller_ota.stk:359:17: the support of one of `rz`'s terminals of "n", as the rows place it
   native.rz.RZ.a: miller_ota.stk:359:17: the support of one of `rz`'s terminals of "y", as the rows place it
+  native.rz.RZ.b: miller_ota.stk:359:17: the support of one of `rz`'s terminals of "n", as the rows place it
   native.rz.rail: miller_ota.stk:359:17: the rail of `rz`, as the rows place it
   row.rz: miller_ota.stk:359:17: the bound of `rz`, as the rows place it
   metal.rz.n: miller_ota.stk:359:17: the metal on "n" of `rz`, as the rows place it

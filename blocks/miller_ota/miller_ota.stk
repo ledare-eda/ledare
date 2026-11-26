@@ -356,7 +356,11 @@ layout(
             ],
             rows = [
                 cc := capacitors("CC", contacts = "left"),
-                rz := resistors("RZ", ground3 := rail("vss"), turned = ["RZ"]),
+                rz := resistors(
+                    "RZ",
+                    ground3 := rail("vss"),
+                    turned = {"RZ": 180 if gf180 else 90},
+                ),
             ],
             straps = [
                 strap(

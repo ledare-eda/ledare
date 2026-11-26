@@ -188,28 +188,32 @@ extraction.
   `2 * source_ratio / tail_ratio` times the mirror load's, preserving the DC
   balance. Finger counts are even and unit widths legal; finger width changes
   the device model as well as the drawing.
-- CC is 19.5 µm square, about 0.77 pF, against the original 20 µm square. It
+- CC is 14.615 × 26 µm, about 0.773 pF, matched on the 5 nm grid to the 19.5 µm
+  square that the 1 pF sweep chose against the original 20 µm square. It
   balances phase margin at low capacitance against bandwidth at high
-  capacitance. Halving the load did not justify halving CC or current: the first
-  stage, its mirror pole and the feedback network still matter.
-- RZ is three parallel 4.3 µm poly strips, about 1.8 kΩ in total. The model's
+  capacitance; drawing it taller and narrower uses the height freed by laying RZ
+  across (90°) while stopping at 26 µm to keep an `m4` lane below the cell's top
+  edge (see [Layout](#layout)). Halving the load did not justify halving CC or
+  current: the first stage, its mirror pole and the feedback network still
+  matter.
+- RZ is three parallel 4.3 µm poly strips, about 1.8 kΩ in total, laid across
+  (90°) under CC on sky130A (and turned over, 180°, on gf180mcuD). The model's
   head contribution gives short strips a larger relative global resistance
   spread. Longer strips reduce that contribution; parallel strips recover the
   desired total resistance. Their process variation is correlated, so this is
   not statistical averaging. The existing resistor multiplier and compensation
   layout draw and connect all three.
-- The compensation stands at least 5 µm from the core's rows
-  (`compensation_gap`), which keeps CC's one-sided output plate from the input
-  wiring, so that `inp`'s and `inn`'s couplings to `out` pass the symmetry test
-  (see [Layout](#layout), and the restated
-  [spacing sweep](sweeps/sky130A_spacing.txtpb)). The rows engine's layout added
-  5 µm to its lane's room before the compensation (`compensation_extra_gap`):
-  narrower rows had brought the compensation's output metal close enough to the
-  input wiring to fail the test, `inn`–`out` at 1.00538 fF against `inp`–`out`
-  at 1.03953 fF; its spacing sweep gave 1.00448 against 1.02172 fF at 3 µm,
-  1.00448 against 1.02007 fF at 5 µm, and the same coupling at 7 µm, and 5 µm
-  took the cell from 1208 to 1366 µm². The mirrored-net tolerance remains 0.01
-  fF plus 1 % of the larger value; no waiver was added.
+- `compensation_gap` is 0 on sky130A (auto; routing sets 1.66 µm between the
+  core's rows and the compensation's box), where `inn`–`out` is 0.5131 fF
+  against `inp`–`out` at 0.5216 fF, 0.56 of the symmetry limit (see
+  [Layout](#layout) and the [spacing sweep](sweeps/sky130A_spacing.txtpb)).
+  Earlier layouts had needed 5 µm — the pre-dummy picture failed at 0 and 3 µm,
+  and the rows engine's layout added 5 µm to its lane's room
+  (`compensation_extra_gap`) when narrower rows brought `inn`–`out` to 1.00538
+  fF against `inp`–`out` at 1.03953 fF (1.00448 against 1.02172 fF at 3 µm,
+  1.00448 against 1.02007 fF at 5 µm, taking the cell from 1208 to 1366 µm²).
+  The mirrored-net tolerance remains 0.01 fF plus 1 % of the larger value; no
+  waiver was added.
 
 A shorter single RZ in the original sizing improves nominal-passive midpoint
 phase margin from 66.5° to 81.3°, but its worst actual passive corner is 49.8°.
@@ -279,67 +283,74 @@ checks below use the same gain, speed, current and area limits.
 
 The fixed selected geometry passes all 5048 functional measurements across the
 four passive corners, before and after layout, with no simulation errors, in the
-picture's layout as in the rows engine's (the `sky130_passive_sweep`,
-`sweeps/sky130A_passives.txtpb`). The table gives each quantity's worst value
-over those 180 PVT conditions, by its margin to its limit; offset statistics are
-the separate nominal-passive, 50-sample Monte Carlo check. The rows engine's
-column is of its layout with the pair and the mirror kept clear, on 2026-10-19,
-at up to 1.98 V; the others are of the pictures' layout before its dummies and
-the stress, at up to 1.95 V, on 2026-10-30.
+stick diagram's layout as in the picture's and the rows engine's (the
+`sky130_passive_sweep`, `sweeps/sky130A_passives.txtpb`). The table gives each
+quantity's worst value over those 180 PVT conditions, by its margin to its
+limit; offset statistics are the separate nominal-passive, 50-sample Monte Carlo
+check. The rows engine's column is of its layout with the pair and the mirror
+kept clear, on 2026-10-19, at up to 1.98 V; the picture's column is of the
+picture's layout before its dummies and stress, at up to 1.95 V, on 2026-10-30;
+the schematic and stick-diagram columns are of the adopted layout (CC 14.615 ×
+26 µm, RZ laid across, `compensation_gap = 0`, with dummies, fill and stress),
+at up to 1.95 V, on 2026-11-26.
 
-|  | Schematic | Extracted, rows engine | Extracted, picture | Limit |
-| -- | -- | -- | -- | -- |
-| DC gain, midpoint | 63.47 dB | 63.41 dB | 63.39 dB | 54.19 dB |
-| DC gain, low output | 55.15 dB | 54.88 dB | 54.81 dB | 54.19 dB |
-| DC gain, high output | 58.70 dB | 58.50 dB | 58.49 dB | 54.19 dB |
-| Unity-gain frequency, midpoint | 72.85 MHz | 69.42 MHz | 69.39 MHz | 66.19 MHz |
-| Phase margin, midpoint | 64.76° | 64.16° | 64.45° | 60° |
-| Phase margin, low output | 65.14° | 64.52° | 64.80° | 60° |
-| Phase margin, high output | 64.11° | 63.56° | 63.87° | 60° |
-| Slew rate, rising | 88.86 V/µs | 83.99 V/µs | 84.77 V/µs | Full scale / 20 ns, up to 58.5 V/µs |
-| Slew rate, falling | 109.8 V/µs | 103.3 V/µs | 103.7 V/µs | As rising |
-| Settling, rising step | 39.925 ns | 42.025 ns | 41.725 ns | 50 ns |
-| Settling, falling step | 30.025 ns | 31.375 ns | 31.375 ns | 50 ns |
-| Supply current, highest | 317.7 µA | 317.5 µA | 317.7 µA | 560 µA; within 20 % of 320 µA |
-| Offset without mismatch | −0.280 mV | −0.281 mV | −0.285 mV | ±0.972 to ±1.188 mV |
-| 3-sigma offset, nominal passives (its 95 % bound) | 8.61 mV (10.35) | 8.63 mV (10.38) | 8.63 mV (10.38) | 10.8 mV |
-| Mean offset, nominal passives (its 95 % bound) | 0.28 mV (0.96) | 0.29 mV (0.98) | 0.29 mV (0.97) | 1.08 mV |
-| Area | 1263 µm² | 1443 µm² | 1263 µm² | 3500 µm² |
+|  | Schematic | Extracted, rows engine | Extracted, picture | Extracted, diagram | Limit |
+| -- | -- | -- | -- | -- | -- |
+| DC gain, midpoint | 63.47 dB | 63.41 dB | 63.39 dB | 63.43 dB | 54.19 dB |
+| DC gain, low output | 55.15 dB | 54.88 dB | 54.81 dB | 54.75 dB | 54.19 dB |
+| DC gain, high output | 58.70 dB | 58.50 dB | 58.49 dB | 58.25 dB | 54.19 dB |
+| Unity-gain frequency, midpoint | 72.80 MHz | 69.42 MHz | 69.39 MHz | 70.48 MHz | 66.19 MHz |
+| Phase margin, midpoint | 64.74° | 64.16° | 64.45° | 64.74° | 60° |
+| Phase margin, low output | 65.12° | 64.52° | 64.80° | 65.07° | 60° |
+| Phase margin, high output | 64.09° | 63.56° | 63.87° | 64.18° | 60° |
+| Slew rate, rising | 88.86 V/µs | 83.99 V/µs | 84.77 V/µs | 87.80 V/µs | Full scale / 20 ns, up to 58.5 V/µs |
+| Slew rate, falling | 109.7 V/µs | 103.3 V/µs | 103.7 V/µs | 96.70 V/µs | As rising |
+| Settling, rising step | 39.975 ns | 42.025 ns | 41.725 ns | 41.025 ns | 50 ns |
+| Settling, falling step | 30.025 ns | 31.375 ns | 31.375 ns | 31.275 ns | 50 ns |
+| Supply current, highest | 317.7 µA | 317.5 µA | 317.7 µA | 328.3 µA | 560 µA; within 20 % of 320 µA |
+| Offset without mismatch | −0.280 mV | −0.281 mV | −0.285 mV | −0.323 mV | ±0.972 to ±1.188 mV |
+| 3-sigma offset, nominal passives (its 95 % bound) | 8.61 mV (10.35) | 8.63 mV (10.38) | 8.63 mV (10.38) | 8.65 mV (10.40) | 10.8 mV |
+| Mean offset, nominal passives (its 95 % bound) | 0.28 mV (0.96) | 0.29 mV (0.98) | 0.29 mV (0.97) | 0.36 mV (1.04) | 1.08 mV |
+| Area | 1051 µm² | 1443 µm² | 1263 µm² | 1051 µm² | 3500 µm² |
 
 The lowest phase margins are at `ll`, sf, 125 °C and 1.95 V; minimum bandwidth
-at `lh`, ss, 125 °C and 1.62 V. The longest extracted settling times are at
-`hh`: 41.725 ns rising at ss, −40 °C and 1.95 V, and 31.375 ns falling at fs,
-125 °C and 1.62 V. The low-output gain remains the tightest gain margin, 0.62
-dB, 0.07 dB less than in the rows engine's layout. The current falls from the
-original sizing's 439.0 µA maximum schematic current (2026-10-18, at up to 1.98
-V) to 317.7 µA, 27.6 % less, and the area from the original 1544 µm² to 1263
-µm², 18 % less (the rows engine's layout of these sizes took 1366 µm², and 1443
-µm² kept clear). GF180's sizing is unchanged. The schematic's and the layouts'
+at `lh`, ss, 125 °C and 1.62 V. The longest extracted settling times in the
+adopted diagram are at `hh`: 41.025 ns rising at ss, 27 °C and 1.95 V, and
+31.275 ns falling at fs, 125 °C and 1.62 V (41.725 ns and 31.375 ns in the
+picture's layout). The low-output gain remains the tightest gain margin, 0.56
+dB. The schematic current falls from the original sizing's 439.0 µA maximum
+(2026-10-18, at up to 1.98 V) to 317.7 µA, 27.6 % less (328.3 µA after layout
+with stress), and the area from the original 1544 µm² to 1051 µm², 31.9 % less
+(1309 µm² on the stick diagram before the 2026-11-26 compensation change, 1263
+µm² on the pre-dummy picture, 1366 µm² on the rows engine's layout and 1443 µm²
+kept clear). GF180's sizing is unchanged. The schematic's and the layouts'
 offsets are of the same 50 samples, each device's values dealt by its identity
 (ledare/sim/mismatch.py), and differ by what the layout does. These 50 samples
 are low: 400 of ngspice's, in scratch code, gave 9.32 mV before layout, and 9.53
 and 9.38 mV after it in the rows engine's layouts, without and with the rows
 kept clear, 12 to 13 % below the limit, where a bound of 50 samples, 1.20 times
-the estimate, would be over it. The 3-sigma offset's bound is 3.9 % within its
+the estimate, would be over it. The 3-sigma offset's bound is 3.7 % within its
 limit after layout because these samples are, so a change that deals other
 values (a device renamed or resized) may fail it.
 
 The known MIM extraction artifact in
 [finding 5](#5-on-sky130a-extraction-counts-the-mim-capacitors-top-plate-metal-as-coupling-to-its-bottom-plate)
-matters to this choice. The picture's extraction adds 33.5868 fF between `n` and
-`out` (the rows engine's 33.5817 fF), beside CC's explicit MIM model. Three 3.9
-µm RZ strips passed the native extraction of the rows engine's layout but, with
-that parasitic capacitance removed, the high-output phase margin was only 59.70°
-at `ll`, sf, 125 °C and 1.98 V (2026-10-18). The 4.3 µm strips pass this
-conservative AC check over all four passive corners and all 45 PVT conditions at
-0.2, 0.5 and 0.8 VDD: 540 operating points and 1260 passing expectations,
-without errors. In the picture's layout the minima are 62.53° at the midpoint,
-62.91° at the low endpoint and 61.96° at the high endpoint (`ll`, sf, 125 °C,
-1.95 V), and the minimum midpoint bandwidth 71.51 MHz (`lh`, ss, 125 °C, 1.62
-V); in the rows engine's, on 2026-10-19 at up to 1.98 V, 62.24°, 62.62° and
-61.65° and 71.55 MHz, kept clear, and 62.26°, 62.64°, 61.67° and 71.41 MHz
-without the groups. These deliberately perturbed circuits are kept separate from
-the verified source extraction, as the reproduction instructions below describe.
+matters to this choice. The adopted diagram's extraction adds 38.4017 fF between
+`n` and `out` (the pre-dummy picture's 33.5868 fF, the rows engine's 33.5817
+fF), beside CC's explicit MIM model. Three 3.9 µm RZ strips passed the native
+extraction of the rows engine's layout but, with that parasitic capacitance
+removed, the high-output phase margin was only 59.70° at `ll`, sf, 125 °C and
+1.98 V (2026-10-18). The 4.3 µm strips pass this conservative AC check over all
+four passive corners and all 45 PVT conditions at 0.2, 0.5 and 0.8 VDD: 540
+operating points and 1260 passing expectations, without errors. In the adopted
+diagram's layout (2026-11-26) the minima are 62.52° at the midpoint, 62.90° at
+the low endpoint and 62.00° at the high endpoint (`ll`, sf, 125 °C, 1.95 V), and
+the minimum midpoint bandwidth 72.94 MHz (`lh`, ss, 125 °C, 1.62 V); in the
+pre-dummy picture's layout 62.53°, 62.91°, 61.96° and 71.51 MHz; in the rows
+engine's, on 2026-10-19 at up to 1.98 V, 62.24°, 62.62°, 61.65° and 71.55 MHz,
+kept clear, and 62.26°, 62.64°, 61.67° and 71.41 MHz without the groups. These
+deliberately perturbed circuits are kept separate from the verified source
+extraction, as the reproduction instructions below describe.
 
 ### Reproducing the re-sizing
 
@@ -621,13 +632,16 @@ and sky130A's are alternatives of one label, each under its `when`, the second
 stage's frame is gf180mcuD's alone, and the compensation is shared
 (docs/decisions/routing.md, "A frame takes `when`, as an entry does, ..."). The
 sections below describe the pictures that it replaced, whose constructions it
-keeps. Its cells are 70.01 × 35.05 µm (2454 µm²) on gf180mcuD, 0.5 % larger than
-the pictures' 2443 µm², and 41.67 × 31.41 µm (1309 µm²) on sky130A, 4.6 %
-smaller than 1373 µm². Every expectation of the spec passes after layout, each
-figure within 0.2 % of the pictures' (sky130A's gain at a low output 54.75 dB
-against 54.74, its tightest), and the sign-off's ratings are unchanged;
-gf180mcuD's route end pads (DMF.5) leave 28 landings without a pad since the
-lowering keeps their room (38 at the port), where the pictures left 26.
+keeps. At the port its cells were 70.01 × 35.05 µm (2454 µm²) on gf180mcuD, 0.5
+% larger than the pictures' 2443 µm², and 41.67 × 31.41 µm (1309 µm²) on
+sky130A, 4.6 % smaller than 1373 µm². On 2026-11-26, laying RZ across (`90°`),
+drawing CC taller and narrower (`14.615 × 26 µm`) and closing `compensation_gap`
+to `0` on sky130A brought sky130A's cell to **33.445 × 31.435 µm (1051 µm²)**,
+19.7 % smaller than 1309 µm² (`gf180mcuD` is unchanged, 2346 µm²). Every
+expectation of the spec passes after layout (sky130A's gain at a low output
+54.75 dB, its tightest), and the sign-off's ratings are unchanged; gf180mcuD's
+route end pads (DMF.5) leave 28 landings without a pad since the lowering keeps
+their room (38 at the port), where the pictures left 26.
 
 **What it writes otherwise than the pictures:**
 
@@ -707,8 +721,11 @@ each placed about an axis of its own:
   are interdigitated, `M1 M2 | M1 M2` and `M3 M4 | M3 M4`.
 - **The second stage**, in a well of its own: M7 in two rows with a well tap
   above, between and below them, then M6 between substrate taps.
-- **The compensation**: CC over RZ, turned over, both centred on its frame's
-  axis, CC's bottom plate's contacts on the left.
+- **The compensation**: on gf180mcuD, CC over RZ turned over (`180°`); on
+  sky130A, the stick diagram lays RZ across (`turned = {"RZ": 90}`) under a
+  taller, narrower CC (`14.615 × 26 µm`), where the pictures drew a `19.5 µm`
+  square CC over RZ turned over. Both are centred on the compensation frame's
+  axis, with CC's bottom plate's contacts on the left.
 
 The gaps between the frames hold the lanes that join them, columns that the
 lowering places: `vdd`'s step (G), `ibias`'s (B) and `y`'s (L) between the core
@@ -789,23 +806,29 @@ What they draw, and why:
   M7's rows in the core's well, as sky130A's picture draws them, would mean
   rewriting the picture.
 
-- **sky130A's compensation stands at least 5 µm from the core**
-  (`compensation_gap`), which keeps CC's bottom plate, on `out`, from the
-  inputs' wiring on the core's right (the
-  [spacing sweep](sweeps/sky130A_spacing.txtpb), the core's rows to CC's box;
-  the symmetry test's limit is 0.01 fF and 1 % of the larger):
+- **sky130A's compensation closes `compensation_gap` to 0** (auto; routing sets
+  1.66 µm between the core's rows and the compensation's box; the
+  [spacing sweep](sweeps/sky130A_spacing.txtpb), measured on the adopted layout
+  on 2026-11-26; the symmetry test's limit is 0.01 fF and 1 % of the larger):
 
   | `compensation_gap` | Cell | `inn` to `out` | `inp` to `out` | Apart, of the limit |
   | -- | -- | -- | -- | -- |
-  | 0 (the 1.87 µm that the routing needs) | 37.19 × 30.76 µm | 0.3495 fF | 0.3655 fF | 1.17, fails |
-  | 3 µm | 38.32 × 30.76 µm | 0.3422 fF | 0.3576 fF | 1.14, fails |
-  | 5 µm | 40.32 × 30.76 µm | 0.3393 fF | 0.3468 fF | 0.56 |
-  | 7 µm | 42.32 × 30.76 µm | 0.3393 fF | 0.3366 fF | 0.20 |
-  | 9 µm | 44.32 × 30.76 µm | 0.3393 fF | 0.3366 fF | 0.20 |
+  | 0 (the 1.66 µm that the routing needs) | 33.445 × 31.435 µm (1051 µm²) | 0.5131 fF | 0.5216 fF | 0.56 |
+  | 3 µm | 34.785 × 31.435 µm (1093 µm²) | 0.5089 fF | 0.5161 fF | 0.48 |
+  | 5 µm | 36.785 × 31.435 µm (1156 µm²) | 0.5089 fF | 0.5071 fF | 0.12 |
+  | 7 µm | 38.785 × 31.435 µm (1219 µm²) | 0.5089 fF | 0.5034 fF | 0.36 |
+  | 9 µm | 40.785 × 31.435 µm (1282 µm²) | 0.5089 fF | 0.5058 fF | 0.20 |
 
-  `inn`'s coupling, the far side's, settles at 5 µm; 5 µm is the least that
-  passes. On gf180mcuD the compensation stands beside the second stage, and
-  `out` couples nothing to the inputs.
+  All five variants pass DRC (0 rule violations, 0 guideline findings), LVS and
+  symmetry. On the earlier pre-dummy picture, gap 0 (1.87 µm) measured 0.3495 fF
+  for `inn`–`out` against 0.3655 fF for `inp`–`out` (1.17 of the limit,
+  failing), 3 µm measured 0.3422 against 0.3576 fF (1.14, failing) and 5 µm
+  measured 0.3393 against 0.3468 fF (0.56). On today's stick diagram with the
+  previous 19.5 × 19.5 µm CC and upright RZ, gap 0 (1.66 µm) already measured
+  0.5131 against 0.5210 fF (0.52 of the 0.0152 fF limit), and on the adopted
+  14.615 × 26 µm layout gap 0 measures 0.5131 against 0.5216 fF (0.56 of 0.0152
+  fF). On gf180mcuD the compensation stands beside the second stage, and `out`
+  couples nothing to the inputs.
 
 - **sky130A's frames align at the ground rail and RZ's tap's rail**
   (`align=("ground", "rz")`), whose middles so stand level, and `vss`'s run
@@ -864,13 +887,20 @@ What they draw, and why:
   joined the three top-edge pins with a trunk across the cell on both PDKs: a
   scratch parent that placed the block, the inputs and `ibias` its ports, joined
   each at y = 25.92 µm on gf180mcuD and 30.63 µm on sky130A, the trunk's middle
-  (measured at !293; no test pinned it). On sky130A the compensation's `m4`
-  stands just below the top edge, CC's `n` plate to y = 29.965 µm and `out`'s
-  column to 30.165 µm, 0.875 µm short of the edge at 31.04 µm. Until the well
-  tap between the tail and the pair stood the edge 0.57 µm higher, it was 0.305
-  µm short, less than an `m4` wire and its spacing, and the trunk found no room
-  on sky130A (proposals/framework_feedback.md, "A parent's `connect` across a
-  block needs a free `m4` lane below the edge that its pins reach, ...").
+  (measured at !293; no test pinned it). On sky130A's adopted layout (14.615 ×
+  26 µm CC, `compensation_gap = 0`), the compensation's `m4` stands below the
+  cell's top edge at y = 31.155 µm: CC's `n` plate reaches y = 29.865 µm (1.290
+  µm short) and `out`'s column reaches y = 30.065 µm (1.090 µm short; `capm`
+  reaches 30.100 µm, 1.055 µm short), against 29.805 µm (1.325 µm short of
+  31.130 µm) with the 19.5 µm square CC before it. Matching CC's height to the
+  core's (14.115 × 26.915 µm) put `out`'s `m4` at y = 31.120 µm, only 0.035 µm
+  short of the edge, so CC stops at 26 µm. Earlier, before the well tap between
+  the tail and the pair stood the edge 0.57 µm higher (to 31.04 µm, with `out`'s
+  column at 30.165 µm and CC's `n` plate at 29.965 µm, 0.875 µm short), it had
+  been 0.305 µm short, less than an `m4` wire and its spacing, and the trunk
+  found no room on sky130A (proposals/framework_feedback.md, "A parent's
+  `connect` across a block needs a free `m4` lane below the edge that its pins
+  reach, ...").
 
 Neither picture's labels depend on a device's finger count, so neither refuses
 one by name, as the folded cascode's and the resistor-load preamplifier's do
@@ -880,21 +910,21 @@ The framework tests' size variants (`framework_tests`,
 fingers or length doubled, and the bias's length doubled, on both PDKs; every
 change of the driver's on gf180mcuD; and on sky130A every one of the 1 pF
 sweep's variants (`sweeps/sky130A_1pf.txtpb`), their compensations CC 19.5 or 20
-µm square over one RZ strip 0.69 to 1 µm long, two of 2.2 µm or three of 3.9 or
-4.3 µm. A mirror with twice the fingers or twice as long, and on sky130A a
-driver, reaches as wide as the tap rows, leaving no room for the supplies'
-straps that the picture stands beside it, which `draw` refuses as a claim that
-the contacts contradict; M8's fingers doubled leave its gates' access too near
-its diode's bus for the proof (proposals/framework_feedback.md, "`draw` can't
-order an access's escape"), on gf180mcuD since its frames align at their bottom
-rails: at their tops the core's gap between its tail and its pair stood 1.11 µm
-wide to meet the second stage's bias's gates, which kept the access apart. With
-that gap stated `at_least(825)` it draws, 2612 µm², and the cell at the
-parameter files' sizes is 2047 µm², 26 more (800 fails), which the block doesn't
-state: a number that holds one size's proof
-([decisions/blocks.md](../../docs/decisions/blocks.md), "On gf180mcuD the Miller
-OTA's frames align at their bottom rails, ..."). An odd finger count where a
-mirrored row splits a device is placement's to refuse.
+µm square, or the selected variant's 14.615 × 26 µm, over one RZ strip 0.69 to 1
+µm long, two of 2.2 µm or three of 3.9 or 4.3 µm. A mirror with twice the
+fingers or twice as long, and on sky130A a driver, reaches as wide as the tap
+rows, leaving no room for the supplies' straps that the picture stands beside
+it, which `draw` refuses as a claim that the contacts contradict; M8's fingers
+doubled leave its gates' access too near its diode's bus for the proof
+(proposals/framework_feedback.md, "`draw` can't order an access's escape"), on
+gf180mcuD since its frames align at their bottom rails: at their tops the core's
+gap between its tail and its pair stood 1.11 µm wide to meet the second stage's
+bias's gates, which kept the access apart. With that gap stated `at_least(825)`
+it draws, 2612 µm², and the cell at the parameter files' sizes is 2047 µm², 26
+more (800 fails), which the block doesn't state: a number that holds one size's
+proof ([decisions/blocks.md](../../docs/decisions/blocks.md), "On gf180mcuD the
+Miller OTA's frames align at their bottom rails, ..."). An odd finger count
+where a mirrored row splits a device is placement's to refuse.
 
 ### Before and after
 

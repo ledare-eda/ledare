@@ -43,10 +43,12 @@ driver {
   l { um: 1 }
   fingers: 8
 }
-# About 0.77 pF. CC and RZ balance passive-corner phase margin against
-# bandwidth at high capacitance (README.md and the checked-in sweeps).
-cc_width { um: 19.5 }
-cc_length { um: 19.5 }
+# About 0.773 pF (matched to the 19.5 um square). Taller and narrower to
+# use the height freed by laying RZ across (90 deg), stopped at 26 um to
+# keep 1.09 um of m4 clearance below the cell's top edge for a parent's
+# trunk (README.md, "Layout").
+cc_width { um: 14.615 }
+cc_length { um: 26 }
 # About 1.8 kohm total, in three longer poly strips. They share global
 # process variation: the benefit is the model's smaller relative spread
 # at longer length, not averaging independent errors. The extra strips
@@ -54,12 +56,9 @@ cc_length { um: 19.5 }
 # probe that failed with 3.9 um strips (README.md).
 rz_length { um: 4.3 }
 rz_multiplier: 3
-# The compensation at least 5 um from the core's rows, which keeps CC's
-# one-sided output plate from the inputs' wiring: at the 1.87 um that the
-# routing needs, and at 3 um, inn's and inp's couplings to out differ by
-# more than the symmetry test allows (0.3495 against 0.3669 fF, and 0.3422
-# against 0.3584 fF); at 5 um by 0.57 of it (0.3393 against 0.3470 fF),
-# inn's settled; at 7 and 9 um by 0.20. sweeps/sky130A_spacing.txtpb;
+# Auto (0 um least gap; routing sets 1.66 um between the core and the
+# compensation). Passes symmetry at 0.56 of the limit (inn to out 0.5131
+# against inp to out 0.5216 fF); sweeps/sky130A_spacing.txtpb;
 # README.md, "Layout".
-compensation_gap { um: 5 }
+compensation_gap { um: 0 }
 bias_current { value: 20e-6 unit: "A" }

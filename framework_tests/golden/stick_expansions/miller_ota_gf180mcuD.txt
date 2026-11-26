@@ -1420,19 +1420,19 @@ provenance:
   rz.RZ.a: miller_ota.stk:346:37: one of `rz`'s terminals of "y"
   vss2@ground2.pin: miller_ota.stk:348:40: the pin of `ground2` where `vss2` lands on `ground2`
   vss2@ground2: miller_ota.stk:348:40: the via where `vss2` lands on `ground2`
-  cc.CC.a: miller_ota.stk:364:21: one of `cc`'s terminals of "n"
-  rz.RZ.b: miller_ota.stk:365:21: one of `rz`'s terminals of "n"
-  strap.n.cc-rz/rz.RZ.b.via: miller_ota.stk:365:21: the via of the strap strap.n.cc-rz on one of `rz`'s terminals of "n"
-  strap.vss.ground-ground2/ground.pin: miller_ota.stk:372:9: the pin where the strap strap.vss.ground-ground2 lands on `ground`
-  strap.vss.ground-ground2/ground: miller_ota.stk:372:9: the via where the strap strap.vss.ground-ground2 lands on `ground`
-  strap.vss.ground-ground2/ground2.pin: miller_ota.stk:372:9: the pin where the strap strap.vss.ground-ground2 lands on `ground2`
-  strap.vss.ground-ground2/ground2: miller_ota.stk:372:9: the via where the strap strap.vss.ground-ground2 lands on `ground2`
-  strap.vss.ground2-ground3/ground2.pin: miller_ota.stk:373:9: the pin where the strap strap.vss.ground2-ground3 lands on `ground2`
-  strap.vss.ground2-ground3/ground2: miller_ota.stk:373:9: the via where the strap strap.vss.ground2-ground3 lands on `ground2`
-  strap.vss.ground2-ground3/ground3.pin: miller_ota.stk:373:9: the pin where the strap strap.vss.ground2-ground3 lands on `ground3`
-  strap.vss.ground2-ground3/ground3: miller_ota.stk:373:9: the via where the strap strap.vss.ground2-ground3 lands on `ground3`
-  cc.CC.b: miller_ota.stk:374:48: one of `cc`'s terminals of "out"
-  out_cc_cc: miller_ota.stk:374:22: the via where `out_cc` joins the strap strap.out.out_cc_cc-cc
+  cc.CC.a: miller_ota.stk:368:21: one of `cc`'s terminals of "n"
+  rz.RZ.b: miller_ota.stk:369:21: one of `rz`'s terminals of "n"
+  strap.n.cc-rz/rz.RZ.b.via: miller_ota.stk:369:21: the via of the strap strap.n.cc-rz on one of `rz`'s terminals of "n"
+  strap.vss.ground-ground2/ground.pin: miller_ota.stk:376:9: the pin where the strap strap.vss.ground-ground2 lands on `ground`
+  strap.vss.ground-ground2/ground: miller_ota.stk:376:9: the via where the strap strap.vss.ground-ground2 lands on `ground`
+  strap.vss.ground-ground2/ground2.pin: miller_ota.stk:376:9: the pin where the strap strap.vss.ground-ground2 lands on `ground2`
+  strap.vss.ground-ground2/ground2: miller_ota.stk:376:9: the via where the strap strap.vss.ground-ground2 lands on `ground2`
+  strap.vss.ground2-ground3/ground2.pin: miller_ota.stk:377:9: the pin where the strap strap.vss.ground2-ground3 lands on `ground2`
+  strap.vss.ground2-ground3/ground2: miller_ota.stk:377:9: the via where the strap strap.vss.ground2-ground3 lands on `ground2`
+  strap.vss.ground2-ground3/ground3.pin: miller_ota.stk:377:9: the pin where the strap strap.vss.ground2-ground3 lands on `ground3`
+  strap.vss.ground2-ground3/ground3: miller_ota.stk:377:9: the via where the strap strap.vss.ground2-ground3 lands on `ground3`
+  cc.CC.b: miller_ota.stk:378:48: one of `cc`'s terminals of "out"
+  out_cc_cc: miller_ota.stk:378:22: the via where `out_cc` joins the strap strap.out.out_cc_cc-cc
   vss_left/substrate-top: miller_ota.stk:7:17: a piece of `vss_left`
   vss_left/ground-substrate: miller_ota.stk:7:17: a piece of `vss_left`
   vss_left/bottom-ground: miller_ota.stk:7:17: a piece of `vss_left`
@@ -1651,11 +1651,11 @@ provenance:
   t_y_driver_0.y.y_link_driver/y_link-driver_0.y.gate.0: miller_ota.stk:345:21: a piece of the wire of "y" on `t_y_driver_0`
   t_y_driver_0.y.y_link_driver/driver_0.y.gate.0-y_rz: miller_ota.stk:345:21: a piece of the wire of "y" on `t_y_driver_0`
   t_y_driver_0.y.y_rz/y_rz-rz.RZ.a: miller_ota.stk:346:21: a piece of the wire of "y" on `t_y_driver_0`
-  strap.n.cc-rz/rz.RZ.b-cc.CC.a: miller_ota.stk:362:17: the piece of the strap strap.n.cc-rz from one of `rz`'s terminals of "n" up to the one of `cc`'s terminals of "n" that faces it
-  strap.vss.ground-ground2/ground-vss_right: miller_ota.stk:372:9: a piece of the strap strap.vss.ground-ground2
-  strap.vss.ground-ground2/vss_right-ground2: miller_ota.stk:372:9: a piece of the strap strap.vss.ground-ground2
-  strap.vss.ground2-ground3/ground2-ground3: miller_ota.stk:373:9: a piece of the strap strap.vss.ground2-ground3
-  strap.out.out_cc_cc-cc/out_cc-cc.CC.b: miller_ota.stk:374:9: a piece of the strap strap.out.out_cc_cc-cc
+  strap.n.cc-rz/rz.RZ.b-cc.CC.a: miller_ota.stk:366:17: the piece of the strap strap.n.cc-rz from one of `rz`'s terminals of "n" up to the one of `cc`'s terminals of "n" that faces it
+  strap.vss.ground-ground2/ground-vss_right: miller_ota.stk:376:9: a piece of the strap strap.vss.ground-ground2
+  strap.vss.ground-ground2/vss_right-ground2: miller_ota.stk:376:9: a piece of the strap strap.vss.ground-ground2
+  strap.vss.ground2-ground3/ground2-ground3: miller_ota.stk:377:9: a piece of the strap strap.vss.ground2-ground3
+  strap.out.out_cc_cc-cc/out_cc-cc.CC.b: miller_ota.stk:378:9: a piece of the strap strap.out.out_cc_cc-cc
   t_tail_tail.tail/tail.tail.sd.2: miller_ota.stk:56:52: the access from the wire of "tail" on `t_tail_tail` to one of `tail`'s contacts of "tail"
   t_tail_tail.tail/tail.tail.sd.3: miller_ota.stk:56:52: the access from the wire of "tail" on `t_tail_tail` to one of `tail`'s contacts of "tail"
   t_tail_tail.tail/tail.tail.sd.4: miller_ota.stk:56:52: the access from the wire of "tail" on `t_tail_tail` to one of `tail`'s contacts of "tail"
@@ -2130,12 +2130,12 @@ provenance:
   core.mirror_x(nets = {"inn": "inp"}, columns = {inn_left: inp_right, inp_left: inn_right, ibias: ibias}, within = [t0, t0]): miller_ota.stk:100:17: the correspondence of a mirror_x of `core`
   core.mirror_x(nets = {"inn": "inp"}, columns = {vss_left: vss_right, vdd_left: vdd_right, inn_left: inp_right, inp_left: inn_right, tail_left: tail_right, ibias: ibias, inn_step: inp_step}): miller_ota.stk:105:17: the correspondence of a mirror_x of `core`
   core.half_turn(nets = {"inn": "inp"}, columns = {inn_left: inp_right, inp_left: inn_right, inn_step: inp_step, ibias: ibias}, within = [t3, t0]): miller_ota.stk:117:17: the correspondence of a half_turn of `core`
-  width(["vdd", "vss"], p().wire_width): miller_ota.stk:387:9: the statement width(["vdd", "vss"], p().wire_width)
-  width(["out"], p().wire_width, layers = ["m2", "m3"]): miller_ota.stk:388:9: the statement width(["out"], p().wire_width, layers = ["m2", "m3"])
-  right_end(ground)/strap.vss.ground-ground2/ground: miller_ota.stk:372:9: the landing strap.vss.ground-ground2/ground held at `ground`'s right end, as the rows place it
-  left_end(ground2)/strap.vss.ground-ground2/ground2: miller_ota.stk:372:9: the landing strap.vss.ground-ground2/ground2 held at `ground2`'s left end, as the rows place it
-  right_end(ground2)/strap.vss.ground2-ground3/ground2: miller_ota.stk:373:9: the landing strap.vss.ground2-ground3/ground2 held at `ground2`'s right end, as the rows place it
-  left_end(ground3)/strap.vss.ground2-ground3/ground3: miller_ota.stk:373:9: the landing strap.vss.ground2-ground3/ground3 held at `ground3`'s left end, as the rows place it
+  width(["vdd", "vss"], p().wire_width): miller_ota.stk:391:9: the statement width(["vdd", "vss"], p().wire_width)
+  width(["out"], p().wire_width, layers = ["m2", "m3"]): miller_ota.stk:392:9: the statement width(["out"], p().wire_width, layers = ["m2", "m3"])
+  right_end(ground)/strap.vss.ground-ground2/ground: miller_ota.stk:376:9: the landing strap.vss.ground-ground2/ground held at `ground`'s right end, as the rows place it
+  left_end(ground2)/strap.vss.ground-ground2/ground2: miller_ota.stk:376:9: the landing strap.vss.ground-ground2/ground2 held at `ground2`'s left end, as the rows place it
+  right_end(ground2)/strap.vss.ground2-ground3/ground2: miller_ota.stk:377:9: the landing strap.vss.ground2-ground3/ground2 held at `ground2`'s right end, as the rows place it
+  left_end(ground3)/strap.vss.ground2-ground3/ground3: miller_ota.stk:377:9: the landing strap.vss.ground2-ground3/ground3 held at `ground3`'s left end, as the rows place it
   left_end(top), vdd_left, right_end(top)/vdd_left/top-top: miller_ota.stk:9:17: the hold of `vdd_left` within the width of `top`, as `columns` writes it between the band's ends
   left_end(well), vdd_left, right_end(well)/vdd_left/top-top: miller_ota.stk:9:17: the hold of `vdd_left` within the width of `well`, as `columns` writes it between the band's ends
   left_end(top), inn_left, right_end(top)/inn_left/t3-top: miller_ota.stk:16:17: the hold of `inn_left` within the width of `top`, as `columns` writes it between the band's ends
