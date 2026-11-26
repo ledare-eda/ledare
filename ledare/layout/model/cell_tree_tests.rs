@@ -80,7 +80,7 @@ fn library(cells: Vec<CellMessage>, top: &str) -> Vec<u8> {
 }
 
 fn read(cells: Vec<CellMessage>, top: &str) -> Result<Tree, Refusal> {
-    Tree::read(&library(cells, top))
+    Tree::read(library(cells, top))
 }
 
 /// The tree's walk at `path`, each cell's path and name.
@@ -619,7 +619,7 @@ fn every_refusal_is_the_pythons_in_its_words_and_order() {
     };
     assert!(read(recorded(mosfet), "top").is_ok());
     // Bytes that aren't a library, as protobuf's DecodeError.
-    let refusal = Tree::read(b"\xff").err().expect("refused");
+    let refusal = Tree::read(b"\xff".to_vec()).err().expect("refused");
     assert_eq!(
         (refusal.kind(), refusal.to_string().as_str()),
         (
@@ -695,7 +695,7 @@ fn every_cells_file_is_read_alike_by_both_readers() {
     for (name, bytes) in &files {
         let mut bodies = Vec::new();
         let read = cell_library::read_library(bytes, &mut bodies).expect(name);
-        let tree = Tree::read(bytes).expect(name);
+        let tree = Tree::read(bytes.to_vec()).expect(name);
         let library = tree.library();
         assert_eq!(
             (read.top, read.pdk),
@@ -865,7 +865,7 @@ fn a_wide_librarys_cells_and_names_are_found_by_their_hash() {
     const N: usize = 50_000;
     let bytes = wide(N);
     compared();
-    let tree = Tree::read(&bytes).expect("made");
+    let tree = Tree::read(bytes.clone()).expect("made");
     let found = compared();
     assert_eq!(tree.cells().len(), N + 2);
     assert_eq!(tree.cells()[0].instances.len(), 2 * N);
@@ -902,7 +902,7 @@ fn a_deep_library_is_made_walked_and_flattened_on_a_small_stack() {
         .stack_size(256 * 1024)
         .spawn(move || {
             compared();
-            let tree = Tree::read(&bytes).expect("made");
+            let tree = Tree::read(bytes.clone()).expect("made");
             let found = compared();
             let walk: Vec<(Rc<str>, usize)> = tree.walk(0, "").collect();
             let flat: Vec<(String, Rect)> = tree
@@ -958,7 +958,7 @@ fn a_deep_chains_paths_of_empty_names_are_made_a_step_a_shape() {
         library(cells, "c0")
     };
     let frames = || FRAMES.with(|read| read.replace(0));
-    let tree = Tree::read(&chain(100_000, "")).expect("made");
+    let tree = Tree::read(chain(100_000, "")).expect("made");
     frames();
     let mut count = 0;
     for item in tree.flat(0) {
@@ -967,7 +967,7 @@ fn a_deep_chains_paths_of_empty_names_are_made_a_step_a_shape() {
         count += 1;
     }
     assert_eq!((count, frames()), (100_000, 0));
-    let tree = Tree::read(&chain(1_000, "X")).expect("made");
+    let tree = Tree::read(chain(1_000, "X")).expect("made");
     let paths: Vec<Rc<str>> = tree
         .flat(0)
         .map(|item| item.expect("placed").path)
@@ -1038,8 +1038,8 @@ fn the_deepest_groups_that_buffa_reads_are_read_on_a_small_stack() {
         .stack_size(256 * 1024)
         .spawn(move || {
             (
-                Tree::read(&deepest).map(|tree| tree.cells().len()),
-                Tree::read(&past).err(),
+                Tree::read(deepest.clone()).map(|tree| tree.cells().len()),
+                Tree::read(past.clone()).err(),
             )
         })
         .expect("the thread")
@@ -1375,7 +1375,7 @@ fn a_deep_librarys_nets_are_named_on_a_small_stack_with_no_paths_made() {
     let found = std::thread::Builder::new()
         .stack_size(256 * 1024)
         .spawn(move || {
-            let tree = Tree::read(&bytes).expect("made");
+            let tree = Tree::read(bytes.clone()).expect("made");
             counted();
             let nets = Nets::new(&tree, 0, &package);
             let made = counted();
@@ -1483,4 +1483,45 @@ fn a_cell_placed_many_times_reads_its_modules_netlist_once() {
         assert_eq!(mapped, if places { 2 * N } else { N }, "{places}");
         assert_eq!(nets.net("X7", "p"), "q");
     }
+}
+
+#[test]
+fn each_cells_message_is_kept_as_the_bytes_that_the_library_held() {
+    // Of every cells file: each made cell's bytes are a range of the file's,
+    // and decode to its message.
+    for (name, bytes) in cells_files() {
+        let tree = Tree::read(bytes.clone()).expect(&name);
+        for at in 0..tree.cells().len() {
+            let held = tree.bytes(at);
+            let start = held.as_ptr() as usize - tree.bytes.as_ptr() as usize;
+            assert_eq!(&bytes[start..start + held.len()], held, "{name}");
+            assert_eq!(
+                &CellMessage::decode_from_slice(held).expect(&name),
+                tree.message(at)
+            );
+        }
+    }
+    // A cell's unknown field, which buffa would write again where it keeps
+    // it, is kept as it was, in its place among the cell's fields; a group
+    // of the library's own, before the cells, is skipped; and the last
+    // cell of a name, the one made, is the one whose bytes are given.
+    let leaf = drawn("leaf", vec![shape(0, 0, 1, 1)], vec![]).encode_to_vec();
+    let mut unknown = key(900, 0);
+    unknown.push(5);
+    let cell: Vec<u8> = [unknown.clone(), leaf.clone()].concat();
+    let other = drawn("leaf", vec![shape(0, 0, 2, 2)], vec![]).encode_to_vec();
+    let mut group = key(901, 3);
+    group.extend(key(1, 0));
+    group.push(1);
+    group.extend(key(901, 4));
+    let library = [
+        group,
+        delimited(1, &other),
+        delimited(1, &cell),
+        delimited(2, b"leaf"),
+    ]
+    .concat();
+    let tree = Tree::read(library.clone()).expect("made");
+    assert_eq!(tree.bytes(0), cell.as_slice());
+    assert_eq!(tree.cells()[0].message, 1);
 }

@@ -1,0 +1,258 @@
+"""The drawing program (`draw`) against stick_layout.py's `draw` step on one
+command line, as draw_test.py and draw_comparison.py hold it: each run's
+outcome, compared whole.
+
+The Python is run in the caller's process, as `stick_layout.main`, up to
+where it has read every input and would place the rows (`diagram.place`)
+or draw a script's layout (`script_layout.drawn_on`), which it is stopped
+at, having seen what the step read; the program is run as a process with
+`--read`, which writes what it read (read.proto).
+
+Two outcomes are alike where their exit statuses, their stdout and their
+stderr are the same bytes, and what they read the same; or, where the
+Python ended in a traceback, which the program writes as its last line,
+`draw: <input>: <class>: <words>`, where their statuses, their stdout and
+their stderr before the traceback's own words are the same bytes, and the
+program ends of the same class, and of the same input where it is known:
+an OSError's file, or the one that the caller names."""
+
+from __future__ import annotations
+
+import contextlib
+import io
+import os
+import subprocess
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+from unittest import mock
+
+from ledare.layout.draw import read_pb2
+from ledare.layout.procedural import script_layout
+from ledare.layout.stick import diagram, stick_layout
+from ledare.schematic.schematic import Block
+
+# The classes of the errors that ended the Python in a traceback, which the
+# program names.
+CLASSES = (
+    "DecodeError",
+    "FileNotFoundError",
+    "IndexError",
+    "IsADirectoryError",
+    "KeyError",
+    "NotADirectoryError",
+    "OSError",
+    "OverflowError",
+    "PermissionError",
+    "RecursionError",
+    "StopIteration",
+    "TypeError",
+    "ValueError",
+    "ZeroDivisionError",
+)
+
+
+class _Stop(Exception):
+    """Where the Python is stopped, having read every input."""
+
+
+@dataclass(frozen=True)
+class Outcome:
+    """A run's exit status, its stdout and stderr, what it read where it
+    read every input, and, of a traceback, its class and the input that
+    failed, where it is known."""
+
+    status: int
+    stdout: bytes
+    stderr: bytes
+    read: read_pb2.Read | None = None
+    failed: tuple[str, str | None] | None = None
+
+
+def printed(text: str) -> str:
+    """`text` as Python's stderr writes it, each lone surrogate, a byte of
+    no UTF-8 of an argument, as `\\udcXX`."""
+    return text.encode("utf-8", "backslashreplace").decode("utf-8")
+
+
+def held(path: str | bytes | os.PathLike[str]) -> str:
+    """`path` as `pathlib` holds it, printed."""
+    return printed(str(Path(os.fsdecode(path))))
+
+
+class _Seen:
+    """What the Python's step read, as the comparison saw it."""
+
+    def __init__(self) -> None:
+        self.children: list[tuple[str, str, str]] = []
+        self.subcells: list[tuple[str, str]] = []
+        self.top = ""
+        self.source = ""
+        self.part = ""
+        self.parameters = ""
+
+
+def python(argv: list[bytes]) -> Outcome:
+    """`stick_layout.main` of `argv`, each word as Python's str of its
+    bytes, stopped where it has read every input."""
+    words = [os.fsdecode(word) for word in argv]
+    seen = _Seen()
+    children_of = stick_layout.children_of
+    subcells_given = stick_layout._subcells_given  # noqa: SLF001
+    of_package = Block.of_package
+
+    def children(arguments: Any) -> Any:
+        found = children_of(arguments)
+        seen.children = [
+            (printed(c.source), c.library.top, c.library.pdk) for c in found
+        ]
+        return found
+
+    def subcells(args: Any, part: Any) -> Any:
+        found = subcells_given(args, part)
+        seen.subcells = [(s.part.name, s.cells.top) for s in found]
+        return found
+
+    def block(package: Any) -> Any:
+        found = of_package(package)
+        seen.top = package.top
+        return found
+
+    def placed(
+        _layout: Any, parameters: Any, _d: Any, _s: Any, _b: Any, subcell: str
+    ) -> Any:
+        seen.parameters = parameters.DESCRIPTOR.full_name
+        seen.part = subcell
+        raise _Stop
+
+    def drawn(_layout: Any, parameters: Any, script: Any, _o: Any, subcell: str) -> Any:
+        seen.parameters = parameters.DESCRIPTOR.full_name
+        seen.source = printed(script.path.name)
+        seen.part = subcell
+        raise _Stop
+
+    out, errors = io.StringIO(), io.StringIO()
+    with (
+        mock.patch.object(stick_layout, "children_of", children),
+        mock.patch.object(stick_layout, "_subcells_given", subcells),
+        mock.patch.object(Block, "of_package", staticmethod(block)),
+        mock.patch.object(diagram, "place", placed),
+        mock.patch.object(script_layout, "drawn_on", drawn),
+        contextlib.redirect_stdout(out),
+        contextlib.redirect_stderr(errors),
+    ):
+        try:
+            status = stick_layout.main(words)
+        except _Stop:
+            return Outcome(0, _bytes(out), _bytes(errors), _read(words, seen), None)
+        except SystemExit as exit_:
+            if isinstance(exit_.code, int):
+                status = exit_.code
+            else:
+                # The interpreter's printing of a SystemExit's words.
+                errors.write(f"{exit_.code}\n")
+                status = 1
+        except Exception as error:  # noqa: BLE001
+            # What the Python didn't catch, which ended it in a traceback.
+            # Its status is the interpreter's, 1, and its stderr what was
+            # written before the traceback.
+            filename = getattr(error, "filename", None)
+            failed = None if filename is None else held(filename)
+            return Outcome(
+                1, _bytes(out), _bytes(errors), None, (type(error).__name__, failed)
+            )
+    return Outcome(status, _bytes(out), _bytes(errors), None, None)
+
+
+def _bytes(written: io.StringIO) -> bytes:
+    return written.getvalue().encode("utf-8", "backslashreplace")
+
+
+def _read(words: list[str], seen: _Seen) -> read_pb2.Read:
+    args = stick_layout._parser().parse_args(words)  # noqa: SLF001
+    script = args.script is not None
+    if not script:
+        seen.source = printed(stick_layout._diagram(args).name)  # noqa: SLF001
+    return read_pb2.Read(
+        block=printed(args.block),
+        pdk=printed(args.pdk),
+        variant=printed(args.variant),
+        script=script,
+        source=seen.source,
+        part=seen.part,
+        parameters=seen.parameters,
+        top=seen.top,
+        children=[
+            read_pb2.Read.Child(source=s, top=t, pdk=p) for s, t, p in seen.children
+        ],
+        subcells=[read_pb2.Read.Subcell(part=p, top=t) for p, t in seen.subcells],
+    )
+
+
+def rust(program: str, argv: list[bytes], work: Path) -> Outcome:
+    """The program run on `argv`, with `--read` into `work`, given first, so
+    that no `--` of `argv` makes it an argument."""
+    written = work / "read.binpb"
+    written.unlink(missing_ok=True)
+    ran = subprocess.run(
+        [program, b"--read=" + bytes(written), *argv],
+        capture_output=True,
+        check=False,
+    )
+    read = read_pb2.Read.FromString(written.read_bytes()) if written.exists() else None
+    failed = None
+    # A traceback's own words are the program's last line, `draw: ...`.
+    last = ran.stderr.removesuffix(b"\n").rpartition(b"\n")[2]
+    if ran.returncode == 1 and last.startswith(b"draw: "):
+        line = last.decode("utf-8").removeprefix("draw: ")
+        at = [
+            (line.find(f": {name}: "), name)
+            for name in CLASSES
+            if line.find(f": {name}: ") >= 0
+        ]
+        if at:
+            where, name = min(at)
+            failed = (name, line[:where])
+    return Outcome(ran.returncode, ran.stdout, ran.stderr, read, failed)
+
+
+def differences(
+    expected: Outcome, found: Outcome, failing: str | None = None
+) -> list[str]:
+    """How the program's outcome `found` differs from the Python's,
+    `expected`: of a traceback, in its status, its stdout, its stderr before
+    the traceback's own words, its class, and its input where the Python's
+    error names it, or else where `failing` does; else in its status, its
+    output and what it read."""
+    if expected.failed is not None:
+        if found.failed is None:
+            return [f"Python ended in a {expected.failed[0]}, the program: {found}"]
+        found_differs = []
+        before = found.stderr.removesuffix(b"\n").rpartition(b"\n")[0]
+        if before:
+            before += b"\n"
+        if (expected.status, expected.stdout, expected.stderr) != (
+            found.status,
+            found.stdout,
+            before,
+        ):
+            found_differs.append(f"Python: {expected}\nthe program: {found}")
+        if found.failed[0] != expected.failed[0]:
+            found_differs.append(
+                f"Python ended in a {expected.failed[0]}, the program in a "
+                f"{found.failed[0]}"
+            )
+        wanted = expected.failed[1] if expected.failed[1] is not None else failing
+        if wanted is not None and found.failed[1] != wanted:
+            found_differs.append(
+                f"Python failed on {wanted}, the program on {found.failed[1]}"
+            )
+        return found_differs
+    if (expected.status, expected.stdout, expected.stderr, expected.read) != (
+        found.status,
+        found.stdout,
+        found.stderr,
+        found.read,
+    ):
+        return [f"Python: {expected}\nthe program: {found}"]
+    return []

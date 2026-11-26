@@ -1,7 +1,10 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_binary.bzl", "py_binary")
+load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//tools/buffa:defs.bzl", "buffa_rust_library")
 
 # `Layout` and the drawing program, for diagrams and scripts
 # (proposals/layout_in_rust.md, steps 5 and 6, and "The directory
@@ -94,6 +97,163 @@ py_test(
         ":harvested_py_pb2",
         "//ledare/layout",
         "//ledare/layout:statements",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# The drawing program (proposals/layout_in_rust.md, step 6), beside
+# stick_layout.py's `draw` step, which it replaces at step 7: so far its
+# command line and its inputs, read as the Python's step reads them.
+
+# The command line, as stick_layout.py's parser and its `run` read a `draw`
+# step's, each refusal in its words.
+rust_library(
+    name = "draw_arguments_rust",
+    srcs = [
+        "draw_arguments.rs",
+        "draw_arguments_tests.rs",
+    ],
+    crate_name = "draw_arguments",
+    deps = [
+        "//ledare/layout:python_format_rust",
+        "//ledare/layout:python_text_rust",
+    ],
+)
+
+rust_test(
+    name = "draw_arguments_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":draw_arguments_rust",
+)
+
+# Each input that the command line names, read in the Python's order and
+# words: the diagram, the parameters, the PDK's descriptor, the circuit,
+# the children's cells, the subcells and the front end's files.
+rust_library(
+    name = "draw_inputs_rust",
+    srcs = [
+        "draw_inputs.rs",
+        "draw_inputs_tests.rs",
+    ],
+    crate_name = "draw_inputs",
+    deps = [
+        ":draw_arguments_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout:python_text_rust",
+        "//ledare/layout:statements_rust_proto",
+        "//ledare/layout:tech_rust",
+        "//ledare/layout/model:cell_tree_rust",
+        "//ledare/layout/model:child_cells_rust",
+        "//ledare/layout/rows:placement_rust_proto",
+        "//ledare/layout/rows:stated_parameters",
+        "//ledare/layout/stick/frontend:part_rust_proto",
+        "//ledare/pdk:pdk_rust_proto",
+        "@crates//:buffa",
+        "@crates//:buffa-descriptor",
+    ],
+)
+
+rust_test(
+    name = "draw_inputs_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":draw_inputs_rust",
+)
+
+# What the program read, for the test that holds it to the Python's reading.
+proto_library(
+    name = "read_proto",
+    srcs = ["read.proto"],
+)
+
+buffa_rust_library(
+    name = "read_rust_proto",
+    proto = ":read_proto",
+)
+
+py_proto_library(
+    name = "read_py_pb2",
+    testonly = True,
+    deps = [":read_proto"],
+)
+
+rust_binary(
+    name = "draw",
+    srcs = ["draw.rs"],
+    deps = [
+        ":draw_arguments_rust",
+        ":draw_inputs_rust",
+        ":read_rust_proto",
+        "//ledare/layout:python_text_rust",
+        "//ledare/layout/stick/frontend:part_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+# The program against stick_layout.py's `draw` step on one command line:
+# each run's outcome, compared whole, which the test and the comparison on
+# the build's own command lines share.
+py_library(
+    name = "draw_compare",
+    testonly = True,
+    srcs = ["draw_compare.py"],
+    deps = [
+        ":read_py_pb2",
+        "//ledare/layout/procedural:script",
+        "//ledare/layout/stick:diagram",
+        "//ledare/layout/stick:stick_layout_lib",
+        "//ledare/schematic",
+    ],
+)
+
+# The program against stick_layout.py's `draw` step on the same command
+# lines: what each reads, a diagram's and a script's, a block's and a
+# subcell's, and each refusal, its exit status and its whole output, on
+# made command lines and seeded changes to them.
+py_test(
+    name = "draw_test",
+    size = "small",
+    srcs = ["draw_test.py"],
+    data = [
+        ":draw",
+        "//ledare/pdk:sky130A_descriptor_binpb",
+    ],
+    env = {
+        "DRAW": "$(rlocationpath :draw)",
+        "PDK": "$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)",
+    },
+    deps = [
+        ":draw_compare",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/layout:statements_py_pb2",
+        "//ledare/layout/rows:placement_py_pb2",
+        "//ledare/layout/stick:stick_layout_lib",
+        "//ledare/layout/stick/frontend:part_py_pb2",
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# The same comparison on the build's own command lines, of an aquery's
+# drawing actions and of an execution log's subcells' drawings, run in the
+# execution root (draw_comparison.py says how). Manual: it reads what a
+# build wrote, which no test may.
+py_binary(
+    name = "draw_comparison",
+    testonly = True,
+    srcs = ["draw_comparison.py"],
+    data = [":draw"],
+    env = {"DRAW": "$(rlocationpath :draw)"},
+    tags = ["manual"],
+    deps = [
+        ":draw_compare",
         "@rules_python//python/runfiles",
     ],
 )

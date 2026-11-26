@@ -1,5 +1,6 @@
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//tools/pyo3:defs.bzl", "pyo3_module")
 
 # The cell model's crates (proposals/layout_in_rust.md, step 2, and "The
@@ -100,6 +101,50 @@ rust_library(
     ],
 )
 
+# cell.proto's descriptors, with its imports', by which the children's
+# libraries are compared as Python's protobuf compares them
+# (library_key.rs).
+descriptor_set(
+    name = "cell_descriptors",
+    visibility = ["//visibility:private"],
+    deps = ["//ledare/layout:cell_proto"],
+)
+
+# The cells of the blocks that a layout places, as a program that draws it
+# is given them, each found by its module with child_cells.py's refusals
+# (`ChildCells.of_module`), each library compared as Python's protobuf
+# compares it and read as a tree when first asked.
+rust_library(
+    name = "child_cells_rust",
+    srcs = [
+        "child_cells.rs",
+        "child_cells_tests.rs",
+        "library_key.rs",
+    ],
+    compile_data = [":cell_descriptors"],
+    crate_name = "child_cells",
+    rustc_env = {"CELL_DESCRIPTORS": "$(execpath :cell_descriptors)"},
+    deps = [
+        ":cell_tree_rust",
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout:python_text_rust",
+        "@crates//:buffa",
+        "@crates//:buffa-descriptor",
+    ],
+)
+
+# Children kept once, found by their module, refused in the Python's words,
+# and the count test of many.
+rust_test(
+    name = "child_cells_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":child_cells_rust",
+    deps = ["//ledare/layout:cell_rust_proto"],
+)
+
 # Cells files that layouts' actions wrote, frozen here, as model/ may read
 # no package's outputs below it: each holds a hierarchy or records of a
 # kind that the others don't. The tests compare readers to each other and
@@ -149,6 +194,7 @@ pyo3_module(
     visibility = ["//visibility:private"],
     deps = [
         ":cell_tree_rust",
+        ":child_cells_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout:cell_rust_proto",
         "@crates//:buffa",
@@ -174,9 +220,12 @@ py_test(
     deps = [
         ":cell_tree_testing_extension",
         "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout",
         "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",
+        "//ledare/layout:errors",
         "//ledare/layout:names",
+        "//ledare/pdk",
         "//tools/python:protobuf",
         "@rules_python//python/runfiles",
     ],
