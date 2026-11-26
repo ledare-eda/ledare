@@ -6,6 +6,7 @@
 //!         --descriptor=<path> --block=<label> --readings=<path>
 //!         --pool-answers=<path> --answers=<path> --report=<path>
 //!         [--pool-part=deferred | --pool=<path>] [--pool-error=<path>]
+//!         [--unrecorded=<k> [--unrecorded-error=<k>:<path>]]... [--in-process]
 //!
 //! (the last, of readings built in process: their pool's part deferred,
 //! given apart, or what reading it raised, pool_program.rs's `pool`)
@@ -38,7 +39,7 @@ const TAKES: Takes = Takes {
     answers: true,
     cells: false,
     channels: false,
-    records: false,
+    records: true,
 };
 
 fn main() {
@@ -91,7 +92,14 @@ fn report(given: &Arguments) -> Result<(), Raised> {
         dut: || -> Result<Cow<'_, Package>, Fault> {
             Ok(Cow::Borrowed(Readings(&readings).dut()?))
         },
-        record: |k: usize| -> Result<EstimatedFigure, Fault> { Ok(filled.fills[k].clone()) },
+        // The fill's record, where the check asks for it: the answers
+        // file's, or what making it in process raised (`unrecorded`).
+        record: |k: usize| -> Result<EstimatedFigure, Fault> {
+            match signoff_pool_program::unrecorded(given, k)? {
+                Some(words) => Err(Fault::Reported(words)),
+                None => Ok(filled.fills[k].clone()),
+            }
+        },
     };
     let mut found = signoff_voltages::measure_target(
         &package,

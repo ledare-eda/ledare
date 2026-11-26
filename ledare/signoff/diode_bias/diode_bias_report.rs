@@ -7,6 +7,7 @@
 //!         --readings=<path> --pool-answers=<path> --answers=<path>
 //!         --report=<path> [--pool-part=deferred | --pool=<path>]
 //!         [--pool-error=<path>]
+//!         [--unrecorded=<k> [--unrecorded-error=<k>:<path>]]... [--in-process]
 //!
 //! It reads what the voltage check's program reads, and the PDK's sign-off
 //! file (`--signoff`), whose answer to the hazard it holds the diodes
@@ -33,7 +34,7 @@ const TAKES: Takes = Takes {
     answers: true,
     cells: false,
     channels: false,
-    records: false,
+    records: true,
 };
 
 fn main() {
@@ -94,7 +95,14 @@ fn report(given: &Arguments) -> Result<(), Raised> {
         dut: || -> Result<Cow<'_, Package>, Fault> {
             Ok(Cow::Borrowed(Readings(&readings).dut()?))
         },
-        record: |k: usize| -> Result<EstimatedFigure, Fault> { Ok(filled.fills[k].clone()) },
+        // The fill's record, where the check asks for it: the answers
+        // file's, or what making it in process raised (`unrecorded`).
+        record: |k: usize| -> Result<EstimatedFigure, Fault> {
+            match signoff_pool_program::unrecorded(given, k)? {
+                Some(words) => Err(Fault::Reported(words)),
+                None => Ok(filled.fills[k].clone()),
+            }
+        },
     };
     let mut found = signoff_diode_bias::measure_target(
         &package,

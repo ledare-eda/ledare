@@ -1118,9 +1118,13 @@ Each MR's hand-in bar, for its review's findings:
       the hot carriers' own pool of channels likewise, read after the
       electromigration check's (`--channels-part`, `--channels`), anew each time
       the check reads it, its arrays of their NumPy shapes
-      (channels_part.proto), and their answers' fills' records made in process
-      where the check asks for them (`--unrecorded`). A sweep's program is told
-      so (`--in-process`), and its error is the check's own, as the Python's
+      (channels_part.proto). Answers filled in process, every check's, make each
+      fill's record where the check asks for it: the program is told each fill
+      whose record couldn't be made (`--unrecorded`), and reports what making it
+      raised where its check reports it, or names the fill and exits 3, for
+      pool_program.py to raise it; from 16d to 16f a sweep made every record
+      first, which base never did. A sweep's program is told so
+      (`--in-process`), and its error is the check's own, as the Python's
       `measure` gave it, where the action's names a declined column that would
       have covered the use, as pool.py's `main` named it; from 16d to 16f a
       sweep's named it too, which base's never did. A check that reads the cells

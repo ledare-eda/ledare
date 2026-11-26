@@ -71,14 +71,15 @@ pub struct Arguments {
     /// The file of the words of what reading them in process raised that
     /// the check reports (`--channels-error`).
     pub channels_error: Option<PathBuf>,
-    /// The first fill whose record a sweep couldn't make in process, of
-    /// the check's answers (`--unrecorded`), and the words of what making
-    /// it raised that the check reports (`--unrecorded-error`): where the
-    /// check asks for that record, the program reports them, or exits
-    /// `DEFERRED`, for its caller to raise what making it raised
+    /// Each fill whose record a sweep couldn't make in process, of the
+    /// check's answers (`--unrecorded`, once for each), and of those whose
+    /// error the check reports where it asks for the record, the file of
+    /// its words (`--unrecorded-error=<k>:<path>`): where the check asks
+    /// for that record, the program reports them, or exits `DEFERRED`,
+    /// naming the fill, for its caller to raise what making it raised
     /// (`unrecorded`).
-    pub unrecorded: Option<usize>,
-    pub unrecorded_error: Option<PathBuf>,
+    pub unrecorded: Vec<usize>,
+    pub unrecorded_error: Vec<(usize, PathBuf)>,
     /// That the program runs for a sweep or a test, of readings built in
     /// process (`--in-process`, a flag), whose report is the check's
     /// Python's `measure`'s: its error as the check gave it, never naming a
@@ -96,7 +97,7 @@ pub struct Arguments {
 /// read it in process (`--channels-part`, `--channels`,
 /// `--channels-error`), as the pool's own (`pool`); and, of a check whose
 /// own answers file holds its fills' records, which a sweep makes in
-/// process, the first that it couldn't make (`records`, `--unrecorded`,
+/// process, each that it couldn't make (`records`, `--unrecorded`,
 /// `--unrecorded-error`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Takes {
@@ -229,7 +230,7 @@ pub fn arguments(argv: &[OsString], takes: Takes) -> Result<Arguments, Usage> {
             }
             b"--unrecorded" if takes.records => {
                 let words = words("--unrecorded")?;
-                found.unrecorded = Some(words.parse().map_err(|_| {
+                found.unrecorded.push(words.parse().map_err(|_| {
                     Usage(format!(
                         "argument --unrecorded: invalid int value: {}",
                         repr(&words)
@@ -238,7 +239,23 @@ pub fn arguments(argv: &[OsString], takes: Takes) -> Result<Arguments, Usage> {
                 "--unrecorded"
             }
             b"--unrecorded-error" if takes.records => {
-                found.unrecorded_error = Some(PathBuf::from(value));
+                // `<k>:<path>`: the fill, of digits, then its file, any
+                // bytes.
+                let bytes = value.as_bytes();
+                let at = bytes.iter().position(|&b| b == b':');
+                let k = at
+                    .and_then(|at| std::str::from_utf8(&bytes[..at]).ok())
+                    .and_then(|k| k.parse::<usize>().ok());
+                let (Some(at), Some(k)) = (at, k) else {
+                    return Err(Usage(format!(
+                        "argument --unrecorded-error: not <fill>:<path>: {}",
+                        fs_words(bytes)
+                    )));
+                };
+                found.unrecorded_error.push((
+                    k,
+                    PathBuf::from(OsString::from_vec(bytes[at + 1..].to_vec())),
+                ));
                 "--unrecorded-error"
             }
             b"--pool" => {
@@ -294,10 +311,14 @@ pub fn arguments(argv: &[OsString], takes: Takes) -> Result<Arguments, Usage> {
             "argument --pool: not allowed with argument --pool-part=deferred".to_string(),
         ));
     }
-    if found.unrecorded_error.is_some() && found.unrecorded.is_none() {
-        return Err(Usage(
-            "argument --unrecorded-error: not allowed without argument --unrecorded".to_string(),
-        ));
+    if let Some((k, _)) = found
+        .unrecorded_error
+        .iter()
+        .find(|(k, _)| !found.unrecorded.contains(k))
+    {
+        return Err(Usage(format!(
+            "argument --unrecorded-error: not allowed without argument --unrecorded={k}"
+        )));
     }
     if found.channels_deferred && found.channels.is_some() {
         return Err(Usage(
@@ -624,20 +645,31 @@ pub fn channels(given: &Arguments) -> Result<Part, Raised> {
     })
 }
 
-/// Of the check's own answers, whose `k`th fill's record it asks for: None
-/// where the answers file holds it; else, of a fill at or past the first
-/// whose record a sweep couldn't make in process (`--unrecorded`), the
-/// words of what making it raised that the check reports
-/// (`--unrecorded-error`), or, of what it raised else, the program exits
-/// `DEFERRED`, having written nothing, for pool_program.py to raise it, as
-/// the Python raised it where its check made that record and nowhere else.
+/// The line that the program writes to stderr where its check asks for a
+/// record that a sweep couldn't make, of `k`, its fill, before it exits
+/// `DEFERRED` (`unrecorded`), which pool_program.py reads.
+pub fn unrecorded_line(k: usize) -> String {
+    format!("unrecorded fill {k}")
+}
+
+/// Of the check's answers, whose `k`th fill's record it asks for: None
+/// where the answers file holds it; else, of a fill whose record a sweep
+/// couldn't make in process (`--unrecorded`), the words of what making it
+/// raised that the check reports there (`--unrecorded-error`), or, of
+/// what it raised else, the program writes the fill (`unrecorded_line`)
+/// and exits `DEFERRED`, having written nothing, for pool_program.py to
+/// raise it, as the Python raised it where its check made that record and
+/// nowhere else.
 pub fn unrecorded(given: &Arguments, k: usize) -> Result<Option<String>, Raised> {
-    match given.unrecorded {
-        Some(first) if k >= first => match &given.unrecorded_error {
-            Some(path) => Ok(Some(String::from_utf8_lossy(&read(path)?).into_owned())),
-            None => defer(),
-        },
-        _ => Ok(None),
+    if !given.unrecorded.contains(&k) {
+        return Ok(None);
+    }
+    match given.unrecorded_error.iter().find(|(fill, _)| *fill == k) {
+        Some((_, path)) => Ok(Some(String::from_utf8_lossy(&read(path)?).into_owned())),
+        None => {
+            eprintln!("{}", unrecorded_line(k));
+            defer()
+        }
     }
 }
 

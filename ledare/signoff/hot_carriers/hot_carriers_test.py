@@ -1280,6 +1280,34 @@ class ProgramTest(unittest.TestCase):
         self.assertEqual(program.exception.args, binding.exception.args)
         self.assertEqual(program.exception.args, (123,))
 
+    def test_a_later_fills_words_raise_only_where_asked(self) -> None:
+        """The first fill's record raising a KeyError and the second's an
+        error whose words raise: the inverter's report raises the first,
+        where the check asks for it, and a block without a MOSFET's report
+        is the binding's, neither asked for."""
+        first = KeyError("first record")
+
+        class Unworded(HotCarriersError):
+            def __str__(self) -> str:
+                raise RuntimeError("second words formatted")
+
+        def record(fill: check_estimates.Fill) -> Any:
+            if fill.name == "estimated_hot_carriers":
+                raise first
+            raise Unworded()
+
+        with unittest.mock.patch.object(
+            check_estimates.Fill, "record", property(record)
+        ):
+            with self.assertRaises(KeyError) as raised:
+                self._program([])
+            self.assertIs(raised.exception, first)
+            bare = circuit_pb2.Package(
+                top="t", modules=[circuit_pb2.Module(name="t", netlist={})]
+            )
+            found, expected, _ = self._both(package=bare)
+            self.assertEqual(found, expected)
+
     def test_a_records_refusal_that_the_check_reports(self) -> None:
         """What making a fill's record raised that the check reports, of
         words or none, is its error, the findings dropped, as the Python's

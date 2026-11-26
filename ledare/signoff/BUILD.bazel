@@ -962,6 +962,7 @@ py_test(
         ":readings_py_pb2",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk",
+        "//ledare/pdk:check_estimates",
         "//ledare/pdk:gf180mcuD",
         "//ledare/pdk:gf180mcuD_signoff",
         "//ledare/pdk:signoff",
@@ -995,6 +996,8 @@ py_library(
         ":readings",
         "//ledare/pdk:check_estimates",
         "//ledare/pdk:descriptor_answers",
+        "//ledare/pdk:descriptor_answers_py_pb2",
+        "//ledare/pdk:estimated_figure_py_pb2",
         "//ledare/pdk:planned_estimates",
     ],
 )

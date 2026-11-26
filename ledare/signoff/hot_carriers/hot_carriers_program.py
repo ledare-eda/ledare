@@ -21,7 +21,6 @@ import numpy.typing as npt
 
 from ledare.pdk import (
     check_estimates,
-    estimated_figure_pb2,
     estimates_pb2,
     signoff_answers_pb2,
     signoff_pb2,
@@ -89,7 +88,7 @@ def channels_file(found: Mapping[At, Channels]) -> Iterator[bytes]:
 
 def _channels(
     readings: ChannelReadings,
-) -> Callable[[], tuple[Callable[[], Iterator[bytes]] | None, str | None]] | None:
+) -> Callable[[], tuple[Callable[[], Iterator[bytes]] | None, bytes | None]] | None:
     """What reads the channels of `readings` built in process where the
     check reads them, as `ChannelReadings.channels` read them, each time
     anew: what writes them, or the words of what reading them raised that
@@ -98,11 +97,11 @@ def _channels(
         return None
     read = readings._channels
 
-    def reading() -> tuple[Callable[[], Iterator[bytes]] | None, str | None]:
+    def reading() -> tuple[Callable[[], Iterator[bytes]] | None, bytes | None]:
         try:
             found = dict(read())
         except REPORTED as error:
-            return None, str(error)
+            return None, pool_program.words_of(error)
         return (lambda: channels_file(found)), None
 
     return reading
@@ -110,26 +109,14 @@ def _channels(
 
 def _recorded(
     filled: check_estimates.Filled[signoff_pb2.Signoff],
-) -> tuple[bytes, tuple[int, Exception] | None]:
-    """`filled` as its answers file keeps it, of the hazard's fills, in
-    order, each record made before the first that couldn't be, and that
-    fill and what making its record raised; that fill's record, and each
-    later one's, unmade, as the Python made each only where its check
-    asked for it (check_estimates.py's `Fill.words`), which the program
-    asks for there (pool_program.py's `run`). Another hazard's fill holds
-    its hazard alone, which the check reads of it."""
-    records: list[estimated_figure_pb2.EstimatedFigure] = []
-    unrecorded: tuple[int, Exception] | None = None
-    for k, fill in enumerate(filled.fills):
-        if fill.hazard == HAZARD and unrecorded is None:
-            try:
-                records.append(fill.record)
-                continue
-            except Exception as error:
-                unrecorded = (k, error)
-        records.append(estimated_figure_pb2.EstimatedFigure(hazard=fill.hazard))
+) -> tuple[bytes, dict[int, Exception]]:
+    """`filled` as its answers file keeps it, each fill's record made, and
+    each that couldn't be with what making it raised, which the program
+    raises where its check asks for that record, as the Python made each
+    only there (pool_program.py's `recorded`)."""
+    records, unmade = pool_program.recorded(filled.fills)
     found = signoff_answers_pb2.SignoffAnswers(answers=filled.answers, fills=records)
-    return found.SerializeToString(), unrecorded
+    return found.SerializeToString(), unmade
 
 
 def measure(given: pool.Given) -> hot_carriers_report_pb2.HotCarriersReport:
@@ -155,7 +142,7 @@ def measure(given: pool.Given) -> hot_carriers_report_pb2.HotCarriersReport:
             f"the hot carrier check of {given.target} reads its channels, which "
             "its readings don't give"
         )
-    unrecorded = None
+    unrecorded: dict[int, Exception] = {}
     if filled is not None:
         answers, unrecorded = _recorded(filled)
     return hot_carriers_report_pb2.HotCarriersReport.FromString(

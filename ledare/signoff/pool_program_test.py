@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from ledare.circuit import circuit_pb2
+from ledare.pdk import check_estimates
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
 from ledare.signoff import pool, pool_program, programs
@@ -407,6 +408,360 @@ class InProcessTest(unittest.TestCase):
         for program, given in cases:
             with self.subTest(program=program.__name__):
                 self.assertEqual(program.measure(given).error, words)
+
+
+def _outcome(run: Callable[[], Any]) -> tuple[Any, ...]:
+    """What `run` gives: its report's bytes, or what it raised, of its
+    class and args."""
+    try:
+        return ("report", run().SerializeToString())
+    except Exception as error:  # noqa: BLE001 - compared
+        return (type(error), error.args)
+
+
+class RecordsTest(unittest.TestCase):
+    """Each fill's record made in process where the check asks for it, as
+    the Python made it (check_estimates.py's `Fill.words`): an estimate
+    whose record raises refuses nothing where the check never asks for it,
+    and where it does, what it raised is raised, or reported where the
+    check reports it. Each program's report, or what it raised, that of
+    its check's binding of the same readings and answers."""
+
+    def _cases(
+        self, reads: list[int]
+    ) -> dict[str, Callable[[], tuple[circuit_pb2.Package, Readings]]]:
+        """Each case's block and its readings, each read of its pool counted
+        in `reads`."""
+
+        def refusing() -> PoolReadings:
+            raise ElectromigrationError("pool refused")
+
+        def raising() -> PoolReadings:
+            raise ValueError("pool raises")
+
+        def made(
+            diode: bool = True,
+            declared: bool = True,
+            read: Callable[[PoolReadings], PoolReadings] | None = None,
+            top: str = "top",
+            device_class: str = "ndiode",
+        ) -> Callable[[], tuple[circuit_pb2.Package, Readings]]:
+            def make() -> tuple[circuit_pb2.Package, Readings]:
+                package, message = _block(diode)
+                if not declared:
+                    message.ClearField("declared")
+                package.top = message.dut.top = top
+                for found in (package, message.dut):
+                    for device in found.modules[0].netlist.devices:
+                        device.pdk_diode.device_class = device_class
+
+                def part() -> PoolReadings:
+                    reads.append(1)
+                    return read(message) if read is not None else _part(message)
+
+                return package, Readings(message, part)
+
+            return make
+
+        return {
+            "a diode": made(),
+            "no diode": made(diode=False),
+            "no DC state": made(declared=False),
+            "a pool refused": made(read=lambda m: refusing()),
+            "a pool that raises": made(read=lambda m: raising()),
+            "an absent top": made(top="absent"),
+            # A P+ diffusion in an n-well, whose junction is the PMOS's, a
+            # later fill than the NMOS's, which its check never asks for.
+            "a PMOS's junction": made(device_class="pdiode"),
+        }
+
+    def _check(self, refusal: Any) -> dict[tuple[str, str], tuple[Any, ...]]:
+        """Each case's program's outcome, held to its binding's, with
+        `refusal` patched in; by program and case."""
+        answer = signoff_lib.load(GF180).diode_bias
+        found: dict[tuple[str, str], tuple[Any, ...]] = {}
+        reads: list[int] = []
+        for case, make in self._cases(reads).items():
+            for program in (diode_bias_program, voltages_program):
+
+                def binding(program: Any = program, make: Any = make) -> Any:
+                    package, readings = make()
+                    given = _given(package, readings)
+                    filled = pool.filled_descriptor(given, program.ESTIMATES)
+                    if program is diode_bias_program:
+                        return diode_bias.measure_target(
+                            package, GF180, answer, readings, "//t:b", filled
+                        )
+                    return voltages.measure_target(
+                        package, GF180, readings, "//t:b", filled
+                    )
+
+                def measured(program: Any = program, make: Any = make) -> Any:
+                    package, readings = make()
+                    return program.measure(_given(package, readings))
+
+                with self.subTest(case=case, program=program.__name__), refusal:
+                    expected = _outcome(binding)
+                    read = len(reads)
+                    reads.clear()
+                    self.assertEqual(_outcome(measured), expected)
+                    # The pool read as often, once or never.
+                    self.assertEqual(len(reads), read)
+                    reads.clear()
+                    found[(program.__name__.split(".")[-1], case)] = expected
+        return found
+
+    def test_an_estimates_words_that_no_firmness_names(self) -> None:
+        """An estimate of a firmness that no words name: the diode bias
+        refuses it only where a fill of it holds a finding, the voltage
+        check where it puts every fill in words, after counting the
+        block's devices."""
+        original = check_estimates.load
+
+        def firmness_123(*args: Any, **kwargs: Any) -> Any:
+            found = []
+            for estimate in original(*args, **kwargs):
+                copy = type(estimate)()
+                copy.CopyFrom(estimate)
+                setattr(copy, "firmness", 123)
+                found.append(copy)
+            return found
+
+        found = self._check(
+            unittest.mock.patch.object(check_estimates, "load", firmness_123)
+        )
+        self.assertEqual(found[("diode_bias_program", "a diode")], (KeyError, (123,)))
+        self.assertEqual(found[("diode_bias_program", "no diode")][0], "report")
+        self.assertEqual(found[("diode_bias_program", "a pool refused")][0], "report")
+        self.assertEqual(
+            found[("diode_bias_program", "a pool that raises")],
+            (ValueError, ("pool raises",)),
+        )
+        self.assertEqual(found[("voltages_program", "a diode")], (KeyError, (123,)))
+        self.assertEqual(
+            found[("voltages_program", "an absent top")], (KeyError, ("absent",))
+        )
+
+    def test_a_record_that_raises_what_the_check_reports(self) -> None:
+        """A record whose making raises one of the check's errors: the
+        diode bias, which made it within its `try`, reports it; the voltage
+        check, which made it before, raises it."""
+
+        def refused(fill: check_estimates.Fill) -> Any:
+            raise ElectromigrationError("record refused")
+
+        found = self._check(
+            unittest.mock.patch.object(
+                check_estimates.Fill, "record", property(refused)
+            )
+        )
+        report = found[("diode_bias_program", "a diode")]
+        self.assertEqual(report[0], "report")
+        self.assertIn(b"record refused", report[1])
+        self.assertEqual(
+            found[("voltages_program", "a diode")],
+            (ElectromigrationError, ("record refused",)),
+        )
+
+    def test_a_fill_never_asked_for_before_one_asked(self) -> None:
+        """The NMOS junction's fill, whose record raises, before the PMOS
+        junction's: the diode bias of a P+ diffusion in an n-well never
+        asks for the first, and puts the second in words."""
+
+        def nmos_refused(fill: check_estimates.Fill) -> Any:
+            if fill.figure == "core: nmos":
+                raise KeyError(123)
+            return original.fget(fill)
+
+        original = check_estimates.Fill.record
+        assert isinstance(original, property)
+        found = self._check(
+            unittest.mock.patch.object(
+                check_estimates.Fill, "record", property(nmos_refused)
+            )
+        )
+        report = found[("diode_bias_program", "a PMOS's junction")]
+        self.assertEqual(report[0], "report")
+        self.assertIn(b"estimated_forward_bias", report[1])
+
+
+class _Words(ElectromigrationError):
+    """An error that the check reports, whose words are formatted by
+    `words`, each formatting counted in `formatted`."""
+
+    def __init__(self, words: Callable[[], str], formatted: list[str]) -> None:
+        super().__init__()
+        self.words = words
+        self.formatted = formatted
+
+    def __str__(self) -> str:
+        self.formatted.append("formatted")
+        return self.words()
+
+
+class AskedRecordsTest(unittest.TestCase):
+    """What making a fill's record raised, raised where the diode bias asks
+    for that record and nowhere else, with what its words raise there: of
+    an NMOS's junction, its first fill; of a P+ diffusion in an n-well, the
+    PMOS's, its second; of a block without a diode, none."""
+
+    def _measured(
+        self,
+        case: str,
+        by_figure: Mapping[str, BaseException],
+        within: BaseException | None = None,
+    ) -> Any:
+        """The diode bias's report of `case`, each fill of a figure in
+        `by_figure` raising its error, or what it raised."""
+        original = check_estimates.Fill.record
+        assert isinstance(original, property)
+
+        def record(fill: check_estimates.Fill) -> Any:
+            if fill.figure in by_figure:
+                if within is None:
+                    raise by_figure[fill.figure]
+                try:
+                    raise within
+                except type(within):
+                    raise by_figure[fill.figure]  # noqa: B904 - its context
+
+            return original.fget(fill)
+
+        package, message = _block(diode=case != "no diode")
+        if case == "pmos":
+            for found in (package, message.dut):
+                found.modules[0].netlist.devices[0].pdk_diode.device_class = "pdiode"
+        given = _given(package, Readings(message, lambda: _part(message)))
+        with unittest.mock.patch.object(
+            check_estimates.Fill, "record", property(record)
+        ):
+            try:
+                return diode_bias_program.measure(given)
+            except Exception as error:  # noqa: BLE001 - compared
+                return error
+
+    def test_two_fills_of_two_errors_each_raised_where_asked(self) -> None:
+        nmos, pmos = KeyError("nmos"), KeyError("pmos")
+        errors = {"core: nmos": nmos, "core: pmos": pmos}
+        self.assertIs(self._measured("nmos", errors), nmos)
+        self.assertIs(self._measured("pmos", errors), pmos)
+        report = self._measured("no diode", errors)
+        self.assertEqual((report.diodes, report.error), (0, ""))
+
+    def test_words_that_raise_where_they_are_formatted(self) -> None:
+        """Words whose formatting raises: of a fill asked for, what it
+        raised, its context the error, as where the Python assigned them;
+        of one not asked for, nothing. Each formatted once, at most."""
+        formatted: list[str] = []
+
+        def raising() -> str:
+            raise RuntimeError("words refused")
+
+        broken = _Words(raising, formatted)
+        found = self._measured("nmos", {"core: nmos": broken})
+        self.assertIsInstance(found, RuntimeError)
+        self.assertEqual(found.args, ("words refused",))
+        self.assertIs(found.__context__, broken)
+        self.assertEqual(len(formatted), 1)
+        formatted.clear()
+        report = self._measured("pmos", {"core: nmos": broken})
+        self.assertEqual(report.error, "")
+        self.assertLessEqual(len(formatted), 1)
+        # Words that format, formatted once, and reported where asked.
+        formatted.clear()
+        fine = _Words(lambda: "record refused", formatted)
+        report = self._measured("nmos", {"core: nmos": fine})
+        self.assertEqual(report.error, "record refused")
+        self.assertEqual(len(formatted), 1)
+
+    def test_words_raised_of_a_handler_within_their_formatting(self) -> None:
+        """Words whose formatting raises within a handler of its own: the
+        error's context that handler's, whose context the record's error,
+        as the Python formatted them within its `except`."""
+
+        def handled() -> str:
+            try:
+                {}["inner"]
+            except KeyError:
+                raise RuntimeError("words refused") from None
+            return ""
+
+        def chained() -> str:
+            try:
+                {}["inner"]
+            except KeyError:
+                raise RuntimeError("words refused")
+            return ""
+
+        broken = _Words(chained, [])
+        found = self._measured("nmos", {"core: nmos": broken})
+        self.assertIsInstance(found, RuntimeError)
+        self.assertIsInstance(found.__context__, KeyError)
+        self.assertIs(found.__context__.__context__, broken)
+        found = self._measured("nmos", {"core: nmos": _Words(handled, [])})
+        self.assertTrue(found.__suppress_context__)
+
+    def test_words_of_a_str_of_its_own_encode(self) -> None:
+        """Words of a `str` whose `encode` raises: reported, as protobuf
+        encoded the text itself."""
+
+        class Text(str):
+            def encode(self, *args: Any, **kwargs: Any) -> bytes:
+                raise RuntimeError("encoded")
+
+        found = self._measured(
+            "nmos", {"core: nmos": _Words(lambda: Text("record refused"), [])}
+        )
+        self.assertEqual(found.error, "record refused")
+
+    def test_a_records_error_raised_within_a_callers_handler(self) -> None:
+        """What a record raised within a handler of its own, raised again
+        within a handler of the caller's: its context its own handler's, as
+        where the Python raised it."""
+        raised, inner = KeyError("failed record"), LookupError("inner")
+        try:
+            raise ValueError("the caller's")
+        except ValueError:
+            found = self._measured("nmos", {"core: nmos": raised}, within=inner)
+        self.assertIs(found, raised)
+        self.assertIs(found.__context__, inner)
+        # Of words that raise, likewise: their context the record's error.
+        try:
+            raise ValueError("the caller's")
+        except ValueError:
+            broken = _Words(lambda: str({}["inner"]), [])
+            found = self._measured("nmos", {"core: nmos": broken})
+        self.assertIsInstance(found, KeyError)
+        self.assertIs(found.__context__, broken)
+
+    def test_words_of_a_lone_surrogate(self) -> None:
+        """Words that UTF-8 can't hold: of a fill asked for, the
+        UnicodeEncodeError of assigning them to the report, as the Python
+        raised it; of one not asked for, nothing; and of a refusal of the
+        pool, the same."""
+        surrogate = ElectromigrationError("bad byte \udcff")
+        found = self._measured("nmos", {"core: nmos": surrogate})
+        self.assertIsInstance(found, UnicodeEncodeError)
+        self.assertIs(found.__context__, surrogate)
+        report = self._measured("pmos", {"core: nmos": surrogate})
+        self.assertEqual(report.error, "")
+        package, message = _block(diode=True)
+
+        def refusing() -> PoolReadings:
+            raise ElectromigrationError("bad byte \udcff")
+
+        with self.assertRaises(UnicodeEncodeError):
+            diode_bias_program.measure(_given(package, Readings(message, refusing)))
+
+    def test_what_a_record_raised_keeps_its_cause(self) -> None:
+        cause = RuntimeError("an invalid estimate")
+        try:
+            raise KeyError("failed record") from cause
+        except KeyError as error:
+            caused = error
+        found = self._measured("nmos", {"core: nmos": caused})
+        self.assertIs(found, caused)
+        self.assertIs(found.__cause__, cause)
 
 
 class PoolErrorTest(unittest.TestCase):

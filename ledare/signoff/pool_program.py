@@ -42,12 +42,19 @@ from __future__ import annotations
 import contextlib
 import contextvars
 import os
+import re
 import tempfile
-from collections.abc import Callable, Iterable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from ledare.pdk import check_estimates, descriptor_answers, planned_estimates
+from ledare.pdk import (
+    check_estimates,
+    descriptor_answers,
+    descriptor_answers_pb2,
+    estimated_figure_pb2,
+    planned_estimates,
+)
 from ledare.signoff import pool, programs
 from ledare.signoff.readings import Readings
 
@@ -137,13 +144,39 @@ def _file(shared: _Shared, of: object, kind: str, data: Data) -> Path:
     return shared.files[key][1]
 
 
+def words_of(error: BaseException) -> bytes:
+    """The words of `error`, which a check reports, as its report's message
+    holds them: `str(error)` in UTF-8, strictly, so that what formatting
+    them raises, or encoding them, as a lone surrogate, raises as where the
+    Python assigned them to its report, within its `except`; a `str` of
+    an `encode` of its own encoded as `str`, as protobuf encoded the text
+    itself."""
+    return str.encode(str(error), "utf-8")
+
+
+def _handling(error: BaseException) -> bytes:
+    """`words_of(error)`, formatted while `error` is the exception being
+    handled, as the Python formatted the words within its `except`, so that
+    what formatting them raises has the context that it had there; the
+    error's own traceback and context kept as they were."""
+    kept = (error.__traceback__, error.__context__, error.__suppress_context__)
+    try:
+        try:
+            raise error
+        except BaseException:
+            return words_of(error)
+    finally:
+        error.__traceback__, error.__context__, error.__suppress_context__ = kept
+
+
 def _part(
     readings: Readings, reported: tuple[type[BaseException], ...]
-) -> tuple[Callable[[], bytes] | None, str | None]:
+) -> tuple[Callable[[], bytes] | None, bytes | None]:
     """The pool's part of `readings` built in process, read once and kept,
     as what serializes it; or, of what reading it raises of `reported`, the
-    error's words, which the check reports where it reads the pool, empty
-    or not, as the Python's `except` did (the program's `--pool-error`)."""
+    error's words (`words_of`), which the check reports where it reads the
+    pool, empty or not, as the Python's `except` did (the program's
+    `--pool-error`)."""
     assert readings._pool is not None, "readings built in process"
     try:
         if readings._read is None:
@@ -151,14 +184,14 @@ def _part(
         part = readings._read
     except reported as error:
         # Not kept, as the Python read the pool again where it raised.
-        return None, str(error)
+        return None, words_of(error)
     return part.SerializeToString, None
 
 
 # What reads a part of readings built in process where the check reads it:
 # what serializes the part, or the words of what reading it raised that the
 # check reports (`_part`).
-Reading = Callable[[], tuple[Data | None, str | None]]
+Reading = Callable[[], tuple[Data | None, bytes | None]]
 
 
 @dataclass
@@ -202,8 +235,39 @@ class _Lazy:
         else:
             assert refused is not None
             arguments.append(f"--{self.name}-error={{{self.name}_error}}")
-            inputs[f"{self.name}_error"] = refused.encode("utf-8", "surrogateescape")
+            inputs[f"{self.name}_error"] = refused
         self.deferred = False
+
+
+# The line that a program writes where its check asks for a record that
+# couldn't be made, before it exits `DEFERRED` (pool_program.rs's
+# `unrecorded_line`).
+_UNRECORDED = re.compile(r"^unrecorded fill (\d+)$", re.MULTILINE)
+
+
+def recorded(
+    fills: Sequence[check_estimates.Fill],
+) -> tuple[list[estimated_figure_pb2.EstimatedFigure], dict[int, Exception]]:
+    """`fills`, made in process, as an answers file keeps them: each fill's
+    record, and of each whose record couldn't be made, what making it
+    raised, by its index, its record holding its hazard, figure and field
+    alone, which a check reads of it before it asks for its record; so that
+    the program raises what the Python raised where its check made that
+    record, and nowhere else (check_estimates.py's `Fill.words`)."""
+    records: list[estimated_figure_pb2.EstimatedFigure] = []
+    unmade: dict[int, Exception] = {}
+    for k, fill in enumerate(fills):
+        try:
+            records.append(fill.record)
+            continue
+        except Exception as error:  # noqa: BLE001 - raised where it's asked
+            unmade[k] = error
+        records.append(
+            estimated_figure_pb2.EstimatedFigure(
+                hazard=fill.hazard, figure=fill.figure, field=fill.field
+            )
+        )
+    return records, unmade
 
 
 def run(
@@ -217,7 +281,8 @@ def run(
     answers: bytes | Path | None = None,
     message: Callable[[], bytes] | None = None,
     channels: Reading | None = None,
-    unrecorded: tuple[int, Exception] | None = None,
+    unrecorded: Mapping[int, Exception] | None = None,
+    records_reported: tuple[type[BaseException], ...] | None = None,
 ) -> bytes:
     """The report's bytes that the program at `name`, a path in the
     runfiles, writes of `given`, the check's answers filled from Ledare's
@@ -233,12 +298,15 @@ def run(
     check of readings of its own writes them of `message` (the hot carriers'
     `HotCarriersReadings`, which hold the pool's readings), its own pool's
     part, of readings built in process, read where the check reads it,
-    after the electromigration check's (`channels`). Of such answers made in
-    process, the first fill whose record couldn't be made, and what making
-    it raised (`unrecorded`): the program asks for it where its check makes
-    that record, and reports what of `reported` it raised, and else it is
-    raised there. Raises what the program failed with, as its Python raised
-    it."""
+    after the electromigration check's (`channels`). Of answers made in
+    process, `listing`'s or such a check's own, each fill whose record
+    couldn't be made, and what making it raised (`recorded`; `unrecorded`,
+    of the check's own): where the program's check asks for that record,
+    it reports what it raised of `records_reported`, the errors that the
+    check reports where it makes its records (`reported` unless given; none
+    of the voltage check, which made them before its `try`), and else it
+    is raised there, as the Python raised it. Raises what the program
+    failed with, as its Python raised it."""
     # The cells first, as the Python's `measure` asked for them.
     drawn = given.drawn() if cells else None
     own = check_estimates.Filled(given.pdk.descriptor.signoff, ())
@@ -257,25 +325,43 @@ def run(
         "descriptor": given.pdk.descriptor.SerializeToString(),
         "pool_answers": pool_answers.SerializeToString(),
     }
+    unmade: dict[int, Exception] = dict(unrecorded or {})
     if listing is not None:
         filled = pool.filled_descriptor(given, listing)
-        recorded = descriptor_answers.record(planned_estimates.Taken(filled, {}, {}))
+        records, unmade = recorded(filled.fills)
+        found = descriptor_answers_pb2.DescriptorAnswers(
+            answers=filled.answers, fills=records
+        )
         arguments.append("--answers={answers}")
-        inputs["answers"] = recorded.SerializeToString()
+        inputs["answers"] = found.SerializeToString()
     if answers is not None:
         arguments.append("--answers={answers}")
         inputs["answers"] = answers
     if signoff is not None:
         arguments.append("--signoff={signoff}")
         inputs["signoff"] = signoff
-    if unrecorded is not None:
-        first, error = unrecorded
-        arguments.append(f"--unrecorded={first}")
-        if isinstance(error, reported):
-            # Empty or not, the words stop the measuring, as the Python's
-            # `except` did.
-            arguments.append("--unrecorded-error={unrecorded_error}")
-            inputs["unrecorded_error"] = str(error).encode("utf-8", "surrogateescape")
+    reports = reported if records_reported is None else records_reported
+    # What each unmade fill raises where the check asks for its record: what
+    # making it raised, of an error that the check doesn't report there; or
+    # of one that it reports, what formatting or encoding its words raised
+    # (`words_of`), as the Python raised it within its `except`, where it
+    # assigned them. Of the others the words, which the program reports.
+    refusals: dict[int, BaseException] = {}
+    for k, error in sorted(unmade.items()):
+        arguments.append(f"--unrecorded={k}")
+        if not isinstance(error, reports):
+            refusals[k] = error
+            continue
+        try:
+            words = _handling(error)
+        except Exception as failure:  # noqa: BLE001 - raised where it's asked
+            # Another `BaseException`, as an interrupt, isn't held back.
+            refusals[k] = failure
+            continue
+        # Empty or not, the words stop the measuring, as the Python's
+        # `except` did.
+        arguments.append(f"--unrecorded-error={k}:{{unrecorded_error_{k}}}")
+        inputs[f"unrecorded_error_{k}"] = words
     with contextlib.ExitStack() as stack:
         shared = _shared.get()
         if shared is None:
@@ -317,16 +403,28 @@ def run(
         while True:
             deferred = [lazy for lazy in parts if lazy.deferred]
             asked = [f"--{lazy.name}-part=deferred" for lazy in deferred]
+            refused: BaseException | None = None
             try:
                 found = programs.run(name, [*arguments, *asked], inputs, ["report"])
                 return found["report"]
             except programs.ProgramError as error:
                 if error.status != DEFERRED:
                     raise
-                if not deferred:
-                    # The check made the record that couldn't be made, all
-                    # its parts given: what making it raised, as there.
-                    if unrecorded is None or isinstance(unrecorded[1], reported):
-                        raise
-                    raise unrecorded[1] from None
+                asked_fill = _UNRECORDED.search(str(error))
+                if asked_fill is not None and int(asked_fill[1]) in refusals:
+                    # The check asked for a record that couldn't be made,
+                    # whatever parts it has yet to read: what it raised
+                    # there, raised below, outside this handler, its cause
+                    # and context its own.
+                    refused = refusals[int(asked_fill[1])]
+                elif not deferred:
+                    raise
+            if refused is not None:
+                # Its context its own, as where the Python raised it, not
+                # a caller's whose handler is active.
+                kept = (refused.__context__, refused.__suppress_context__)
+                try:
+                    raise refused
+                finally:
+                    refused.__context__, refused.__suppress_context__ = kept
             deferred[0].give(shared, readings, arguments, inputs, fresh)
