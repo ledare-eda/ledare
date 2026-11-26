@@ -296,24 +296,111 @@ def _exactly_higher(
     time, can be above `least_most`, the least its most can be, or below
     `most_least`, the most its least can be. A value of no error is exact,
     as each of its terms is 0, and those are compared as they are; any
-    other is summed exactly."""
-
-    def exact(times: npt.NDArray[np.intp], largest: bool) -> Fraction:
-        known = current[times[error[times] == 0]]
-        values = [
-            sum(
-                (Fraction(a) * Fraction(b) for a, b in zip(coefficients, w[:, t])),
-                Fraction(0),
-            )
-            for t in times[error[times] != 0]
-        ]
-        if known.size:
-            values.append(Fraction(float(known.max() if largest else known.min())))
-        return max(values) if largest else min(values)
-
-    most = exact(np.flatnonzero(current + error >= least_most), largest=True)
-    least = exact(np.flatnonzero(current - error <= most_least), largest=False)
+    other is summed exactly, first rounded once (`_rounded`): exact values
+    compare as their roundings do but where those are equal and not 0, and
+    then as their `Fraction`s do, at the times so rounded."""
+    most_times = np.flatnonzero(current + error >= least_most)
+    least_times = np.flatnonzero(current - error <= most_least)
+    rounded = _rounded(coefficients, w, np.union1d(most_times, least_times))
+    if rounded is None:
+        most = _exact(coefficients, w, current, error, most_times, largest=True)
+        least = _exact(coefficients, w, current, error, least_times, largest=False)
+        return most >= -least
+    exactly = np.where(error == 0, current, rounded)
+    top, bottom = exactly[most_times].max(), exactly[least_times].min()
+    # A rounding of an exact sum of doubles is 0 only where the sum is, as a
+    # sum of doubles is a whole number of the least subnormal.
+    if top != -bottom or top == 0:
+        return bool(top >= -bottom)
+    most = _exact(
+        coefficients,
+        w,
+        current,
+        error,
+        most_times[exactly[most_times] == top],
+        largest=True,
+    )
+    least = _exact(
+        coefficients,
+        w,
+        current,
+        error,
+        least_times[exactly[least_times] == bottom],
+        largest=False,
+    )
     return most >= -least
+
+
+def _exact(
+    coefficients: npt.NDArray[np.float64],
+    w: npt.NDArray[np.float64],
+    current: npt.NDArray[np.float64],
+    error: npt.NDArray[np.float64],
+    times: npt.NDArray[np.intp],
+    largest: bool,
+) -> Fraction:
+    """The most, or the least, of the exact current at `times`: a value of
+    no error as it is, any other summed as `Fraction`s."""
+    known = current[times[error[times] == 0]]
+    values = [
+        sum(
+            (Fraction(a) * Fraction(b) for a, b in zip(coefficients, w[:, t])),
+            Fraction(0),
+        )
+        for t in times[error[times] != 0]
+    ]
+    if known.size:
+        values.append(Fraction(float(known.max() if largest else known.min())))
+    return max(values) if largest else min(values)
+
+
+# Veltkamp's splitter for doubles, 2^27 + 1, which splits a double into two
+# halves whose products are exact; and the bounds within which Dekker's
+# product's error is a double, of the products and of the factors.
+_SPLITTER = 134217729.0
+_LEAST = 2.0**-960
+_MOST = 2.0**995
+
+
+def _rounded(
+    coefficients: npt.NDArray[np.float64],
+    w: npt.NDArray[np.float64],
+    times: npt.NDArray[np.intp],
+) -> npt.NDArray[np.float64] | None:
+    """The exact current `coefficients @ w` at each of `times`, rounded once
+    to the nearest double (an array of every time, NaN at the others): each
+    product's exact value a double and its error (Dekker's product), whose
+    sum `math.fsum` rounds correctly. None where a product or a factor is
+    beyond the bounds of that exactness (`_LEAST`, `_MOST`)."""
+    found = np.full(w.shape[1], np.nan)
+    terms = np.flatnonzero(coefficients)
+    if not times.size or not terms.size:
+        found[times] = 0.0
+        return found
+    a = coefficients[terms][:, None]
+    b = w[terms][:, times]
+    product = a * b
+    nonzero = product != 0
+    if (
+        (np.abs(product[nonzero]) < _LEAST).any()
+        or (np.abs(a) > _MOST).any()
+        or (np.abs(b) > _MOST).any()
+        or ((b != 0) & ~nonzero).any()
+    ):
+        return None
+
+    def split(
+        x: npt.NDArray[np.float64],
+    ) -> tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]:
+        scaled = _SPLITTER * x
+        high = scaled - (scaled - x)
+        return high, x - high
+
+    (ah, al), (bh, bl) = split(a), split(b)
+    lost = al * bl - (((product - ah * bh) - al * bh) - ah * bl)
+    for column, t in enumerate(times):
+        found[t] = math.fsum([*product[:, column], *lost[:, column]])
+    return found
 
 
 def _gram(

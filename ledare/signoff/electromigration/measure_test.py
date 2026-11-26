@@ -523,13 +523,18 @@ class FlatTest(unittest.TestCase):
                     )
                     self.assertEqual(problems, [])
                     for net in alone.nets:
+                        # A figure within 1e-9 of its net's largest: a layer
+                        # that carries next to nothing carries the rounding
+                        # of its net's currents, which the factorization's
+                        # order, another for the flat cell, moves.
+                        largest = max(m.worst.value_ma for m in net.layers)
                         for measured in net.layers:
                             got = layer_of(report, to_parent[net.net], measured.layer)
                             expected = measured.worst.value_ma
                             self.assertAlmostEqual(
                                 got.worst.value_ma,
                                 expected,
-                                delta=max(1e-9 * expected, 1e-12),
+                                delta=max(1e-9 * largest, 1e-12),
                             )
                             if expected > 1e-9:
                                 self.assertEqual(got.worst.instance, "X2")

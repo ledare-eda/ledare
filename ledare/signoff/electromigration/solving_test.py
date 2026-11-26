@@ -5,13 +5,17 @@ exits, each edge's current and each cross-section's."""
 
 from __future__ import annotations
 
+import dataclasses
 import unittest
+from fractions import Fraction
 
 import numpy as np
 from scipy import sparse
+from scipy.sparse import linalg as sparse_linalg
 
 from ledare.layout.cell import Cell
 from ledare.layout.geometry import Rect
+from ledare.signoff.electromigration import _network as _crate
 from ledare.signoff.electromigration.network import (
     Cut,
     Exit,
@@ -156,7 +160,9 @@ class SolvingTest(unittest.TestCase):
         self.assertEqual(list(inverse), [0, 1, 0, 2, 1])
         self.assertEqual(sections.shape[1], 3)
         potentials, _, _ = factored.potentials(feeds.nodes, feeds.shares @ amperes)
-        self.assertNotEqual(potentials[:, 0].tobytes(), potentials[:, 1].tobytes())
+        # A column each of the three, solved; the two a unit in the last
+        # place apart may solve to the same bits.
+        self.assertEqual(potentials.shape[1], 3)
         np.testing.assert_allclose(sections[:, 2], 2 * sections[:, 0], rtol=1e-12)
         np.testing.assert_allclose(cuts[:, 2], 2 * cuts[:, 0], rtol=1e-12)
 
@@ -444,6 +450,211 @@ class NetworkCurrentsTest(unittest.TestCase):
         )
         np.testing.assert_allclose(potentials[:, 0], [1.5, 0.5])
 
+    def test_the_crate_reads_vectors_and_refuses_others(self) -> None:
+        """The crate reads a network's edges and conductances as contiguous
+        vectors, in place; one of another shape, or a node outside the
+        network, is a ValueError, and a piece that reaches no node at 0 V
+        a RuntimeError, as SciPy's LU raised on its singular matrix."""
+        a = np.array([0, 1, 2], dtype=np.int64)
+        b = np.array([1, 2, 3], dtype=np.int64)
+        g = np.ones(3)
+        solver = _crate.factor(a, b, 4, [0, 1, 2, 3], [0], g)
+        assert solver is not None
+        self.assertEqual(solver.size, 3)
+        right = np.array([[0.0], [0.0], [1.0]])
+        solver.solve(right)
+        np.testing.assert_allclose(right[:, 0], [1, 2, 3])
+        with self.assertRaisesRegex(ValueError, "a of shape"):
+            _crate.factor(np.repeat(a, 2)[::2], b, 4, [0, 1, 2, 3], [0], g)
+        with self.assertRaisesRegex(ValueError, "node 4 of 4"):
+            _crate.factor(a, b, 4, [0, 4], [0], g)
+        with self.assertRaisesRegex(RuntimeError, "reaches no node held at 0 V"):
+            _crate.factor(a, b, 4, [0, 1, 2, 3], [], g)
+        # Another byte order, another type or no axis is a ValueError.
+        with self.assertRaisesRegex(ValueError, "big-endian"):
+            _crate.factor(a.astype(">i8"), b, 4, [0, 1, 2, 3], [0], g)
+        with self.assertRaisesRegex(ValueError, "big-endian"):
+            _crate.factor(a, b, 4, [0, 1, 2, 3], [0], g.astype(">f8"))
+        with self.assertRaisesRegex(ValueError, "conductances"):
+            _crate.factor(a, b, 4, [0, 1, 2, 3], [0], g.astype(np.float32))
+        with self.assertRaisesRegex(ValueError, "^a: "):
+            _crate.factor(np.int64(0), b, 4, [0, 1, 2, 3], [0], g)
+
+    def test_the_solve_s_refusals_are_the_python_s(self) -> None:
+        """A piece joined to the node at 0 V only by an edge of 0 S is
+        refused, as SciPy's singular factor was, naming a node of it, not a
+        matrix's row; a NaN conductance is a RuntimeError naming its edge;
+        and a network too large to hold a MemoryError."""
+        zero = _network(3, [(0, 1), (1, 2)])
+        with self.assertRaisesRegex(
+            RuntimeError, "^Factor is exactly singular: .* holds node 1 "
+        ):
+            factor(zero, {0, 1, 2}, [0], np.array([0.0, 0.5]))
+        island = _network(4, [(0, 1), (2, 3)])
+        with self.assertRaisesRegex(RuntimeError, "holds node 2 "):
+            factor(island, {0, 1, 2, 3}, [0], np.array([1.0, 1.0]))
+        with self.assertRaisesRegex(RuntimeError, "edge 0's conductance"):
+            factor(zero, {0, 1, 2}, [0], np.array([np.nan, 0.5]))
+        with self.assertRaises(MemoryError):
+            _crate.factor(np.array([0]), np.array([1]), 2**62, [0, 1], [0], np.ones(1))
+
+    def test_misaligned_arrays_and_a_loop_solve_as_before(self) -> None:
+        """Arrays of a network that aren't aligned in memory solve, copied;
+        and an edge from a node to itself carries nothing, as it did."""
+
+        def unaligned(values: np.ndarray) -> np.ndarray:
+            raw = np.zeros(values.nbytes + 1, dtype=np.uint8)
+            raw[1:] = values.view(np.uint8)
+            found = np.frombuffer(
+                raw.data, dtype=values.dtype, count=len(values), offset=1
+            )
+            self.assertFalse(found.flags.aligned)
+            return found
+
+        chain = _network(4, [(0, 1), (1, 2), (2, 3)])
+        g = np.array([1.0, 2.0, 4.0])
+        nodes = np.array([1, 2, 3], dtype=np.int64)
+        into = np.array([[0.0], [0.0], [1.0]])
+        plain = factor(chain, {0, 1, 2, 3}, [0], g).potentials(nodes, into)[0]
+        np.testing.assert_allclose(plain[:, 0], [1, 1.5, 1.75])
+        shifted = dataclasses.replace(chain, a=unaligned(chain.a), b=unaligned(chain.b))
+        moved = factor(shifted, {0, 1, 2, 3}, [0], unaligned(g)).potentials(
+            nodes, into
+        )[0]
+        np.testing.assert_array_equal(moved, plain)
+        looped = _network(4, [(0, 1), (1, 2), (2, 3), (2, 2)])
+        with_loop = factor(looped, {0, 1, 2, 3}, [0], np.append(g, 8.0))
+        np.testing.assert_array_equal(with_loop.potentials(nodes, into)[0], plain)
+
+    def test_what_base_solved_the_lu_solves(self) -> None:
+        """Matrices that a Cholesky refuses and SciPy's LU solved: a negative
+        conductance, a chain alternating 1e12 and 1e-12 S, and a grid of 24
+        decades. Each potential is within 1e-7 of the largest of its
+        solution of base's, SciPy's, or no farther from the exact answer
+        than base's is. The grid's edge currents aren't, past 8 decades
+        (`test_a_grid_s_edge_currents_within_eight_decades`)."""
+        rng = np.random.default_rng(5)
+        side = 5
+        grid = [
+            (r * side + c, r * side + c + 1)
+            for r in range(side)
+            for c in range(side - 1)
+        ] + [
+            (r * side + c, (r + 1) * side + c)
+            for r in range(side - 1)
+            for c in range(side)
+        ]
+        cases = {
+            "a negative conductance": (
+                4,
+                [(0, 1), (1, 2), (2, 3), (1, 3)],
+                np.array([1.0, 2.0, 3.0, -0.5]),
+            ),
+            "an alternating chain": (
+                13,
+                [(k, k + 1) for k in range(12)],
+                np.array([1e12 if k % 2 else 1e-12 for k in range(12)]),
+            ),
+            "a grid of 24 decades": (
+                side * side,
+                grid,
+                10.0 ** rng.uniform(-12, 12, size=len(grid)),
+            ),
+        }
+        for name, (nodes, edges, g) in cases.items():
+            with self.subTest(name):
+                network = _network(nodes, edges)
+                factored = factor(network, set(range(nodes)), [0], g)
+                into = np.eye(nodes - 1)
+                found = factored.potentials(np.arange(1, nodes, dtype=np.int64), into)[
+                    0
+                ]
+                base, exact = _base_and_exact(nodes, edges, g)
+                largest = np.abs(base).max()
+                for head_v, base_v, exact_v in zip(found.flat, base.flat, exact):
+                    near = abs(head_v - base_v) <= 1e-7 * largest
+                    better = abs(Fraction(head_v) - exact_v) <= abs(
+                        Fraction(base_v) - exact_v
+                    )
+                    self.assertTrue(
+                        near or better, (name, head_v, base_v, float(exact_v))
+                    )
+
+    def test_a_grid_s_edge_currents_within_eight_decades(self) -> None:
+        """On a grid whose conductances span 3 decades, as buck_stage's
+        meshes' span 757 to 1, or 8, each edge's current for an ampere into
+        each node is within 1e-7 of the largest of its solution of base's,
+        or no farther from the exact answer than base's is. Past 8 they
+        miss: the 24 decades above hold their potentials, not their
+        currents, a network beyond any block's."""
+        side = 5
+        grid = [
+            (r * side + c, r * side + c + 1)
+            for r in range(side)
+            for c in range(side - 1)
+        ] + [
+            (r * side + c, (r + 1) * side + c)
+            for r in range(side - 1)
+            for c in range(side)
+        ]
+        nodes, size = side * side, side * side - 1
+        for decades in (3, 8):
+            rng = np.random.default_rng(decades)
+            g = 10.0 ** rng.uniform(-decades / 2, decades / 2, size=len(grid))
+            network = dataclasses.replace(
+                _network(nodes, grid),
+                sections=[Section("m1", "x", 0.0, 0.0, 1000.0)] * len(grid),
+                crossing=sparse.identity(len(grid), format="csr"),
+            )
+            factored = factor(network, set(range(nodes)), [0], g)
+            _, found, _, _ = factored.currents(
+                np.arange(1, nodes, dtype=np.int64), np.eye(size)
+            )
+            base, exact = _base_and_exact(nodes, grid, g)
+            for column in range(size):
+                volts = [0.0, *base[:, column]]
+                exact_volts = [Fraction(0), *exact[column::size]]
+                base_i = [g[e] * (volts[a] - volts[b]) for e, (a, b) in enumerate(grid)]
+                largest = max(abs(i) for i in base_i)
+                for e, (a, b) in enumerate(grid):
+                    head_i, exact_i = (
+                        found[e, column],
+                        Fraction(float(g[e])) * (exact_volts[a] - exact_volts[b]),
+                    )
+                    # The crossing's sign is the face's, from a to b.
+                    near = abs(head_i - base_i[e]) <= 1e-7 * largest
+                    better = abs(Fraction(head_i) - exact_i) <= abs(
+                        Fraction(base_i[e]) - exact_i
+                    )
+                    self.assertTrue(
+                        near or better,
+                        (decades, column, e, head_i, base_i[e], float(exact_i)),
+                    )
+
+    def test_a_long_chain_s_currents_are_exact(self) -> None:
+        """A chain of 20,000 edges, an ampere into its far end: each edge
+        carries it, a cross-section each, within 1e-7 A, and the far end's
+        potential is the sum of the edges' resistances."""
+        count = 20_000
+        edges = [(k, k + 1) for k in range(count)]
+        network = dataclasses.replace(
+            _network(count + 1, edges),
+            sections=[Section("m1", "x", 0.0, 0.0, 1000.0)] * count,
+            crossing=sparse.identity(count, format="csr"),
+        )
+        g = 1.0 + (np.arange(count) % 7)
+        factored = factor(network, set(range(count + 1)), [0], g)
+        cuts, sections, _, _ = factored.currents(
+            np.array([count], dtype=np.int64), np.array([[1.0]])
+        )
+        self.assertEqual((cuts.shape, sections.shape), ((0, 1), (count, 1)))
+        self.assertLessEqual(float(np.abs(np.abs(sections[:, 0]) - 1.0).max()), 1e-7)
+        potentials, _, _ = factored.potentials(
+            np.array([count], dtype=np.int64), np.array([[1.0]])
+        )
+        exact = float(np.sum(1.0 / g))
+        self.assertLessEqual(abs(potentials[-1, 0] - exact), 1e-7 * exact)
+
     def test_the_current_through_each_cross_section(self) -> None:
         """Each cross-section's current, by its faces' signs, of the edges'
         currents, the cuts first, which no cross-section takes: of a vector,
@@ -458,6 +669,39 @@ class NetworkCurrentsTest(unittest.TestCase):
             through(network, np.array([[9.0, 0.0], [2.0, 1.0], [3.0, 1.0]])),
             [[5.0, 2.0], [-3.0, -1.0]],
         )
+
+
+def _base_and_exact(
+    nodes: int, edges: list[tuple[int, int]], g: np.ndarray
+) -> tuple[np.ndarray, list[Fraction]]:
+    """The potentials of nodes 1 on, node 0 at 0 V, for an ampere into each
+    in turn: as base solved them, by SciPy's LU, and exactly, by Gaussian
+    elimination in `Fraction`s, each solution after the last."""
+    size = nodes - 1
+    matrix = [[Fraction(0)] * size for _ in range(size)]
+    dense = np.zeros((size, size))
+    for (a, b), conductance in zip(edges, g):
+        for i, j in ((a, b), (b, a)):
+            if i:
+                matrix[i - 1][i - 1] += Fraction(float(conductance))
+                dense[i - 1, i - 1] += conductance
+                if j:
+                    matrix[i - 1][j - 1] -= Fraction(float(conductance))
+                    dense[i - 1, j - 1] -= conductance
+    base = sparse_linalg.splu(sparse.csc_matrix(dense)).solve(np.eye(size))
+    exact: list[Fraction] = []
+    for column in range(size):
+        rows = [row[:] + [Fraction(int(k == column))] for k, row in enumerate(matrix)]
+        for k in range(size):
+            pivot = next(r for r in range(k, size) if rows[r][k] != 0)
+            rows[k], rows[pivot] = rows[pivot], rows[k]
+            for r in range(size):
+                if r != k and rows[r][k] != 0:
+                    ratio = rows[r][k] / rows[k][k]
+                    rows[r] = [x - ratio * y for x, y in zip(rows[r], rows[k])]
+        exact.extend(rows[r][size] / rows[r][r] for r in range(size))
+    order = [exact[c * size + r] for r in range(size) for c in range(size)]
+    return base, order
 
 
 if __name__ == "__main__":

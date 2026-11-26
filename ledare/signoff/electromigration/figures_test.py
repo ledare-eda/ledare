@@ -265,6 +265,55 @@ class FiguresTest(unittest.TestCase):
         exactly.assert_not_called()
         np.testing.assert_array_equal(higher, [False, True, True] * 300)
 
+    def test_cancelled_terms_and_residue_need_no_fractions(self) -> None:
+        """Rows whose terms cancel exactly at every time, a current of 0 that
+        a sparse solve's rounding leaves terms of, and rows of a residue a
+        few roundings of their terms, compare as exact arithmetic does,
+        from exact sums rounded once, with no `Fraction` sum."""
+        rng = np.random.default_rng(11)
+        times = 48
+        x = np.sin(np.linspace(0.0, 3.0, times)) - 0.25 * np.cos(
+            np.linspace(0.0, 7.0, times)
+        )
+        w = np.stack([x, x, np.zeros(times)])
+        lost = rng.integers(0, 9, size=300) * np.spacing(1.0)
+        part = np.stack([[0.7, -0.7 * (1 + d), 0.0] for d in lost])
+        part[::2] *= -1
+        with mock.patch.object(
+            figures_lib, "_exact", wraps=figures_lib._exact
+        ) as exact:
+            higher = figures_lib._higher(part, w, part @ w)
+        exact.assert_not_called()
+        for row, found in zip(part, higher):
+            values = [
+                sum(
+                    (Fraction(a) * Fraction(b) for a, b in zip(row, w[:, t])),
+                    Fraction(0),
+                )
+                for t in range(times)
+            ]
+            self.assertEqual(bool(found), max(values) >= -min(values))
+
+    def test_an_exact_sum_rounded_once(self) -> None:
+        """Each time's exact sum rounded to the nearest double, as a
+        `Fraction` sum rounds; None where a product is too small for its
+        error to be a double."""
+        rng = np.random.default_rng(3)
+        coefficients = rng.normal(size=12) * 10.0 ** rng.integers(-20, 3, size=12)
+        w = rng.normal(size=(12, 10))
+        found = figures_lib._rounded(coefficients, w, np.arange(10))
+        assert found is not None
+        for t in range(10):
+            exact = sum(
+                (Fraction(a) * Fraction(b) for a, b in zip(coefficients, w[:, t])),
+                Fraction(0),
+            )
+            self.assertEqual(found[t], float(exact))
+        tiny = np.array([1e-300, 1.0])
+        self.assertIsNone(
+            figures_lib._rounded(tiny, np.array([[1e-300], [1.0]]), np.arange(1))
+        )
+
     def test_periods_must_match_both_currents_and_time_samples(self) -> None:
         a = np.array([[0.0, 2.0, 1.0]])
         b = a.copy()
