@@ -7,12 +7,12 @@ cell as its layout action drew it, whose children are turned a quarter.
 - The matching test reads the turned child's group where the parent places
   it: its gates run along x in the parent's report, along y in the child's
   own.
-- On gf180mcuD, which answers them by its rules: the source taps' check
-  measures M5, whose source is off its body, against its nearest tap, the
-  turned matched pair's, at its row's top, the tap where XM's placement
-  puts it; and the guard rings' check reads the turned child right above
-  M6's ring, which leaves the ring's top no room for another row of
-  contacts: moved away, it does.
+- On gf180mcuD, which answers it by its rules, the guard rings' check
+  reads the turned child right above M6's ring, which leaves the ring's top
+  no room for another row of contacts: moved away, it does. The source
+  taps' check of M5, which measures it against its nearest tap, the turned
+  matched pair's, is turned_checks_sources_test's, which reads the sources
+  that the program measures.
 
     turned_checks_test <pdk>|<cells>|<circuit>|<report>|<child report> ...
 """
@@ -30,12 +30,10 @@ from python.runfiles import runfiles
 from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2
 from ledare.layout.cell import Cell, Instance, from_library
-from ledare.layout.geometry import Rect, Transform
-from ledare.layout.tech import Tech
+from ledare.layout.geometry import Transform
 from ledare.pdk import pdk as pdk_lib
 from ledare.signoff import measuring
 from ledare.signoff.matching import matching_report_pb2
-from ledare.signoff.source_taps import source_taps
 
 
 def _runfile(rlocation: str) -> Path:
@@ -81,15 +79,6 @@ def _instance(cell: Cell, name: str) -> Instance:
     return found
 
 
-def _taps(instance: Instance) -> list[Rect]:
-    """The child's taps where its instance stands."""
-    return [
-        instance.transform.rect(s.rect)
-        for s in instance.cell.shapes
-        if s.layer == "tap"
-    ]
-
-
 def _gate_direction(report: matching_report_pb2.MatchingReport) -> str:
     (group,) = [g for g in report.groups if g.name.endswith("M1/M2")]
     (rule,) = [r for r in group.rules if r.rule == "gate direction"]
@@ -123,26 +112,6 @@ class TurnedChecksTest(unittest.TestCase):
             with self.subTest(pdk=pdk):
                 self.assertEqual(_gate_direction(d.child_report), "every gate along y")
                 self.assertEqual(_gate_direction(d.report), "every gate along x")
-
-    def test_m5s_nearest_tap_is_the_turned_childs(self) -> None:
-        d = self.drawn["gf180mcuD"]
-        cell = d.cell()
-        tech = Tech(pdk_lib.load("gf180mcuD"))
-        found = [
-            s for s in source_taps.sources(cell, d.package, tech) if s.device == "M5"
-        ]
-        self.assertTrue(found)
-        worst = max(found, key=lambda s: s.ratio)
-        assert worst.tap is not None
-        # The tap of XM, turned 90: the child's tap row, across its top,
-        # stands upright at its left after the turn, above M5's row.
-        self.assertIn(worst.tap, _taps(_instance(cell, "XM")))
-        self.assertEqual(worst.side, "top")
-        # As far from it as the fixture stands M5, further than a tap row
-        # stacked beside its row would stand: a finding, which its BUILD
-        # declines.
-        self.assertEqual(worst.least, 390)
-        self.assertGreater(worst.ratio, 1)
 
     def test_the_guard_ring_reads_the_turned_child_above_it(self) -> None:
         d = self.drawn["gf180mcuD"]

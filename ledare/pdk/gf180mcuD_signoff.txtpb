@@ -426,7 +426,7 @@ u_shaped_diffusion {
 # distance between source active region and the substrate-tap active
 # regions." Ledare's check holds each source off its body to stand no
 # further from the nearest tap of its region than the rows stack a tap row
-# beside its row (ledare/signoff/source_taps/source_taps.py); its butted
+# beside its row (the crate ledare/signoff/source_taps); its butted
 # half is LU.8's (`butted_taps`).
 source_tap_distance {
   source: "GF180MCU design manual, 14.3.4 item 3"

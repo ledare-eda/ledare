@@ -645,7 +645,6 @@ pyo3_module(
         "//ledare/signoff/cells:cells_rust",
         "//ledare/signoff/guard_rings:guard_rings_rust",
         "//ledare/signoff/records:records_rust",
-        "//ledare/signoff/source_taps:source_taps_rust",
         "//ledare/signoff/well_bias:well_bias_rust",
         "@crates//:buffa",
     ],
@@ -679,7 +678,6 @@ py_library(
         "//ledare/pdk:model_bins_py_pb2",
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:signoff_py_pb2",
-        "//ledare/signoff/source_taps",
     ],
 )
 

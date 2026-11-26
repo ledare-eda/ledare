@@ -1,4 +1,4 @@
-//! The source's distance to its taps (source_taps.py's `sources`,
+//! The source's distance to its taps (the source taps' Python's `sources`,
 //! `findings` and `held`) read of the cells' tree (proposals/layout_in_rust.md,
 //! step 15g5b): each of the top's own fingers whose source is off its body,
 //! by its region and the nearest tap of its region, against the least
@@ -6,7 +6,7 @@
 //! and the taps drawn again from what the cells record, through the rows'
 //! crate, as the Python drew them through its wrappers of it.
 //!
-//! The drawing's cells are its parts (`Part`, source_taps.py's `_Part`):
+//! The drawing's cells are its parts (`Part`, the Python's `_Part`):
 //! each cell placed that has a module, at any depth, and each subcell that
 //! its drawing flattened, in its own frame; each holds what it draws again,
 //! a row by its diffusion and a tap by its rectangle, once, and holds it to
@@ -46,7 +46,7 @@ const IDENTITY: Transform = Transform {
 };
 
 /// How a side's shapes are turned so that what stands there is above
-/// (source_taps.py's `_TURNS`).
+/// (the source taps' Python's `_TURNS`).
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 enum Turn {
     Top,
@@ -67,7 +67,7 @@ impl Turn {
 
     /// `r` turned, as the Python's `Rect` made it, refused past 64 bits in
     /// its words: an edge of -2^63 turned to 2^63, the one value that a
-    /// negation takes past them (source_taps.py's `_flip`, `_left`,
+    /// negation takes past them (the source taps' Python's `_flip`, `_left`,
     /// `_right`).
     fn rect(self, r: &Rect) -> Result<Rect, Failure> {
         let neg = |v: i64| {
@@ -109,7 +109,7 @@ fn placed_rect(t: &Transform, r: &Rect) -> Result<Rect, Failure> {
 }
 
 /// A row or a tap drawn again as the rows draw it, where it stands in its
-/// cell (source_taps.py's `_Again`): its shapes, its diffusion or tap, its
+/// cell (the source taps' Python's `_Again`): its shapes, its diffusion or tap, its
 /// kind, its rows of contacts, a tap's, and its butted taps, a row's.
 struct Again {
     shapes: Vec<devices::Shape>,
@@ -188,7 +188,7 @@ fn as_read(mut row: mos::Row) -> mos::Row {
 
 /// A cell of the drawing, the top's or a block's that it places, or a
 /// subcell that a drawing flattened, where `transform` places it in the
-/// top's, and what the check draws again of it (source_taps.py's `_Part`).
+/// top's, and what the check draws again of it (the source taps' Python's `_Part`).
 struct Part<'c> {
     transistor_rows: &'c [TransistorRow],
     guard_rings: &'c [GuardRing],
@@ -586,7 +586,7 @@ impl<'c> Part<'c> {
 /// What the check draws again of the drawing's rows and taps, by the parts
 /// that draw them, the top's and its subcells' first among them; and where
 /// each tap of the drawing stands in the part whose records drew it
-/// (source_taps.py's `_Rows`).
+/// (the source taps' Python's `_Rows`).
 struct Redrawing<'c> {
     tech: &'c Tech,
     parts: Vec<Part<'c>>,
@@ -655,23 +655,28 @@ impl<'c> Redrawing<'c> {
     }
 }
 
-/// A finger's source off its body (source_taps.py's `Source`): its device,
-/// its net and its body's, its region of diffusion, the nearest tap of its
-/// region, how far it is, and how far a tap row that the rows stack beside
-/// its row would stand from it, on the side that the tap stands.
-struct Source {
-    device: String,
-    net: String,
-    body: String,
-    region: Rect,
-    tap: Option<Rect>,
-    distance: f64,
-    least: i128,
-    side: &'static str,
+/// A finger's source off its body (the source taps' Python's `Source`): its
+/// device, its net and its body's, its region of diffusion, the nearest tap
+/// of its region, how far it is, and how far a tap row that the rows stack
+/// beside its row would stand from it, on the side that the tap stands, in
+/// nm. The check's findings are of these, and its tests read them whole
+/// (`Cells::sources`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Source {
+    pub device: String,
+    pub net: String,
+    pub body: String,
+    pub region: Rect,
+    pub tap: Option<Rect>,
+    pub distance: f64,
+    pub least: i128,
+    pub side: &'static str,
 }
 
 impl Source {
-    fn ratio(&self) -> f64 {
+    /// The distance's ratio to the least; infinite where its region has no
+    /// tap, or the least is 0.
+    pub fn ratio(&self) -> f64 {
         if self.tap.is_none() || self.least == 0 {
             return f64::INFINITY;
         }
@@ -702,7 +707,7 @@ fn distance(a: &Rect, b: &Rect) -> f64 {
 }
 
 /// Whether a finger's source, on `side`, is on its low side, of a gate
-/// along y or along x (source_taps.py's `_low_side`): left of one along y,
+/// along y or along x (the source taps' Python's `_low_side`): left of one along y,
 /// below one along x; any other side the high side's.
 fn low_side(along_y: bool, side: Option<&str>) -> bool {
     if along_y {
@@ -712,7 +717,7 @@ fn low_side(along_y: bool, side: Option<&str>) -> bool {
     }
 }
 
-/// Where `tap` stands of `finger`'s row (source_taps.py's `_side`).
+/// Where `tap` stands of `finger`'s row (the source taps' Python's `_side`).
 fn side_of(along_y: bool, region: &Rect, tap: &Rect) -> &'static str {
     if along_y {
         if (tap.x1 <= region.x0 || tap.x0 >= region.x1) && tap.y0 < region.y1 && region.y0 < tap.y1
@@ -736,7 +741,7 @@ fn side_of(along_y: bool, region: &Rect, tap: &Rect) -> &'static str {
 }
 
 impl Cells {
-    /// The parts of the drawing (source_taps.py's `_Rows.of`): each cell
+    /// The parts of the drawing (the source taps' Python's `_Rows.of`): each cell
     /// placed, at any depth, that has a module and isn't drawn elsewhere,
     /// none below one that hasn't, then the subcells that its drawing
     /// flattened, each in its own frame, depth first, in the order placed;
@@ -849,7 +854,7 @@ impl Cells {
     }
 
     /// The part of `scope`, a subcell that the cell's drawing flattened, in
-    /// its frame (source_taps.py's `_scope_cell`): the cell's shapes of its
+    /// its frame (the source taps' Python's `_scope_cell`): the cell's shapes of its
     /// scope taken back, the cell's dummies and the subcell's records, where
     /// its placement then the cell's places it; and the placement's inverse.
     #[allow(clippy::too_many_arguments)]
@@ -892,7 +897,7 @@ impl Cells {
     }
 
     /// The source's distance to its taps' findings and how many devices it
-    /// holds (source_taps.py's `findings` and `held` of `sources`) by
+    /// holds (the source taps' Python's `findings` and `held` of `sources`) by
     /// `hazard`: none where the PDK doesn't answer it by its rule.
     pub fn source_taps(
         &self,
@@ -967,9 +972,10 @@ impl Cells {
 
     /// Each finger of the top's own MOSFETs whose source and drain are off
     /// its body, with the nearest tap of its region, flat, and the least
-    /// distance at which the rows stack one beside its row
-    /// (source_taps.py's `sources`).
-    fn sources(&self) -> Result<Vec<Source>, Failure> {
+    /// distance at which the rows stack one beside its row (the source taps'
+    /// Python's `sources`): what `source_taps` holds to the PDK's rule, which
+    /// the check's tests read whole.
+    pub fn sources(&self) -> Result<Vec<Source>, Failure> {
         let package = self.package()?;
         let modules: HashMap<&str, &Module> = package
             .modules

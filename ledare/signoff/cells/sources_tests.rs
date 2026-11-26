@@ -1,13 +1,13 @@
-//! What source_taps_test.py gives the Python path alone as made-up data,
-//! given here as data: a source's side by its gate's axis, where a tap
-//! stands of a source's region, and a distance and a turn at the edges of
-//! 64 bits, which no drawing reaches.
+//! What the source taps' Python tests gave their Python alone as made-up data,
+//! given here as data: a source's side by its gate's axis, where a tap stands
+//! of a source's region, and a distance and a turn at the edges of 64 bits,
+//! which no drawing reaches.
 
 use super::*;
 
 /// A source's low side by its gate's axis: left of one along y, below one
 /// along x; a side of the other axis is the high side's, as the Python read
-/// it (source_taps_test.py's `test_a_source_s_side_by_its_gate_s_axis`).
+/// it (the Python test `test_a_source_s_side_by_its_gate_s_axis`).
 #[test]
 fn a_source_s_side_by_its_gate_s_axis() {
     assert!(low_side(true, Some("left")));

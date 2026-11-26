@@ -1141,12 +1141,13 @@ placement's copy of the PDK's rules (`rules`); sign-off draws again what a cell
 records of the rows in Rust, its crate `signoff_cells` calling the crate's
 `building::redrawn`, `building::shifted`, `rings::recorded` and
 `stacking::least_gap` itself (signoff/cells/sources.rs), and redrawing.py, their
-Python wrappers, serves only source_taps.py's tests, until they move; the
-stacking and the rows' taps have no Python, as the placement calls them whole.
-native.py also holds the transistor row as planned, `MosRow`, a value in both
-languages (layout_library.md, "A value type's data may be in both languages,
-..."), and rows/testing.py the tests' seams (`place`, `place_frames`,
-`parse_row`). The placement's entry is one function on messages,
+Python wrappers, serves only mos_test since step 15j deleted source_taps.py,
+until proposals/layout_in_rust.md's follow-up removes it; the stacking and the
+rows' taps have no Python, as the placement calls them whole. native.py also
+holds the transistor row as planned, `MosRow`, a value in both languages
+(layout_library.md, "A value type's data may be in both languages, ..."), and
+rows/testing.py the tests' seams (`place`, `place_frames`, `parse_row`). The
+placement's entry is one function on messages,
 `place(PlaceRequest) -> PlaceResult` (rows/placement.proto, which imports
 declarations.proto and placed.proto, the lowering's rows): native.py's `request`
 writes the declarations as given into a request, and `placed` reads its result

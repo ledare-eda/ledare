@@ -1,6 +1,6 @@
 //! The source's taps' kernels on shapes made up for them, and the work
-//! that many taps, sources, fingers and shapes cost. source_taps_test holds
-//! the rest, through the binding, on rows that the rows draw.
+//! that many taps, sources, fingers and shapes cost.
+//! source_taps_fixtures_test holds the rest, on rows that the rows draw.
 
 use super::*;
 
@@ -295,4 +295,24 @@ fn runs_apart_hold_their_own_edges() {
     let edges = source_edges(&fingers);
     assert_eq!(edges[1], [450, 0, 1400, 100]);
     assert_eq!(ALLOCATED.with(std::cell::Cell::get), 2 * n as usize);
+}
+
+/// A source's region by its gate's axis, from its gate to its run's end on
+/// its source's side: left or right of a gate along y, below or above one
+/// along x, a side of the other axis the high side's, as the cells read
+/// the low side (signoff/cells/sources_tests.rs's
+/// `a_source_s_side_by_its_gate_s_axis`; the Python test of the same name).
+#[test]
+fn a_sources_region_by_its_gates_axis() {
+    let (run_y, run_x) = (rect(0, 0, 1000, 100), rect(0, 0, 100, 1000));
+    let (along_y, along_x) = (rect(400, 0, 450, 100), rect(0, 400, 100, 450));
+    for (channel, run, y, low, region) in [
+        (along_y, run_y, true, true, rect(0, 0, 400, 100)),
+        (along_y, run_y, true, false, rect(450, 0, 1000, 100)),
+        (along_x, run_x, false, true, rect(0, 0, 100, 400)),
+        (along_x, run_x, false, false, rect(0, 450, 100, 1000)),
+    ] {
+        let [x0, y0, x1, y1] = source_edges(&[(channel, run, y, low)])[0];
+        assert_eq!(rect(x0, y0, x1, y1), region, "{y} {low}");
+    }
 }

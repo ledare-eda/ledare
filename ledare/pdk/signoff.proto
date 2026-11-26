@@ -704,8 +704,8 @@ message UShapedDiffusionRule {
 
 // How near a source off its body stands to a tap of its region, which
 // Ledare's check reads from the drawn cell and the circuit
-// (ledare/signoff/source_taps/source_taps.py). Only that check and the tests
-// read it, in the PDK's sign-off file.
+// (the crate ledare/signoff/source_taps, through signoff/cells/sources.rs).
+// Only that check and the tests read it, in the PDK's sign-off file.
 message SourceTapDistance {
   oneof answer {
     SourceTapRule limits = 1;

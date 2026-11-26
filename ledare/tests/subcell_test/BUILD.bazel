@@ -1,6 +1,7 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("@rules_rust//rust:defs.bzl", "rust_test")
 load("//ledare:layout_check_test.bzl", "layout_action_test")
 load("//ledare:ledare.bzl", "layout_golden_test", "ledare_block", "rules_for_tests", "spec_of_data")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
@@ -248,6 +249,39 @@ py_test(
     ],
 )
 
+# The source taps' check on `cut_turned`'s cells as its layout action drew
+# them, on both PDKs, read as the sign-off program reads them
+# (cut_turned_sources_test.rs): each subcell's taps where it stands.
+rust_test(
+    name = "cut_turned_sources_test",
+    size = "small",
+    srcs = ["cut_turned_sources_test.rs"],
+    args = ["--test-threads=1"],
+    data = [
+        ":cut_turned_%s_%s" % (pdk, output)
+        for pdk in ("gf180mcuD", "sky130A")
+        for output in ("cells.binpb", "circuit.binpb")
+    ] + [
+        "//ledare/pdk:gf180mcuD_descriptor_binpb",
+        "//ledare/pdk:sky130A_descriptor_binpb",
+    ],
+    env = {
+        "CELLS_GF180MCUD": "$(rlocationpath :cut_turned_gf180mcuD_cells.binpb)",
+        "CELLS_SKY130A": "$(rlocationpath :cut_turned_sky130A_cells.binpb)",
+        "CIRCUIT_GF180MCUD": "$(rlocationpath :cut_turned_gf180mcuD_circuit.binpb)",
+        "CIRCUIT_SKY130A": "$(rlocationpath :cut_turned_sky130A_circuit.binpb)",
+        "DESCRIPTOR_GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
+        "DESCRIPTOR_SKY130A": "$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)",
+    },
+    deps = [
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout:geometry_rust",
+        "//ledare/signoff/cells:cells_rust",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
 # What cut_turned's checks read of its subcells turned a quarter, on both
 # PDKs (cut_turned_test.py): each scope's placement, the source taps' check
 # measuring M2 and M3 against their subcells' taps where the turn puts them,
@@ -287,7 +321,6 @@ py_test(
         "//ledare/signoff:estimated",
         "//ledare/signoff:measuring",
         "//ledare/signoff/matching:matching_report_py_pb2",
-        "//ledare/signoff/source_taps",
         "@rules_python//python/runfiles",
     ],
 )

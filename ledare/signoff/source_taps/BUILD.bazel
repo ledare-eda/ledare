@@ -1,58 +1,11 @@
-load("@rules_python//python:py_library.bzl", "py_library")
-load("@rules_python//python:py_test.bzl", "py_test")
+load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("//ledare/signoff:check_fixtures.bzl", "check_fixtures")
 
 package(default_visibility = ["//ledare:users"])
 
-py_library(
-    name = "source_taps",
-    srcs = ["source_taps.py"],
-    deps = [
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout:cells",
-        "//ledare/layout:fingers",
-        "//ledare/layout/devices",
-        "//ledare/layout/rows:placement",
-        "//ledare/layout/rows:redrawing",
-        "//ledare/layout/rows/taps",
-        "//ledare/pdk:signoff_py_pb2",
-        "//ledare/signoff:cell_tree",
-        "//ledare/signoff:report_extension",
-        "//ledare/signoff:report_py_pb2",
-    ],
-)
-
-# The source's distance to its taps' check of rows that the rows stack
-# beside their taps and apart from them, on both PDKs, and its run by each
-# PDK's answer in the sign-off checks' report.
-py_test(
-    name = "source_taps_test",
-    size = "small",
-    srcs = ["source_taps_test.py"],
-    deps = [
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout",
-        "//ledare/layout:cell_py_pb2",
-        "//ledare/layout:cells",
-        "//ledare/layout:fingers",
-        "//ledare/layout/devices",
-        "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_signoff",
-        "//ledare/pdk:signoff",
-        "//ledare/pdk:signoff_py_pb2",
-        "//ledare/pdk:sky130A_signoff",
-        "//ledare/schematic",
-        "//ledare/signoff",
-        "//ledare/signoff:diagrams",
-        "//ledare/signoff:estimated",
-        "//ledare/signoff:measuring",
-        "//ledare/signoff:report_extension",
-        "//ledare/signoff:report_py_pb2",
-    ],
-)
-
-# The source's taps' geometry in Rust (source_taps.rs), which
-# source_taps.py calls through the sign-off report's extension.
+# The source's taps' kernels in Rust (source_taps.rs), which the sign-off
+# program runs on a block's cells (signoff/cells/sources.rs).
 rust_library(
     name = "source_taps_rust",
     srcs = [
@@ -78,4 +31,123 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":source_taps_rust",
+)
+
+# Rows that the rows draw on both PDKs, their rows recorded, and cells made
+# of them, that the check's tests read, and the program's reports of them
+# (source_taps_fixtures.py).
+py_binary(
+    name = "source_taps_fixtures",
+    testonly = True,
+    srcs = ["source_taps_fixtures.py"],
+    visibility = ["//visibility:private"],
+    deps = [
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout",
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/layout:cells",
+        "//ledare/layout:fingers",
+        "//ledare/layout/devices",
+        "//ledare/pdk",
+        "//ledare/pdk:signoff",
+        "//ledare/pdk:signoff_py_pb2",
+        "//ledare/schematic",
+        "//ledare/signoff:diagrams",
+        "//ledare/signoff:fixture_files",
+        "//ledare/signoff:measuring",
+    ],
+)
+
+_GF180 = ["gf180mcuD"]
+
+_BOTH = [
+    "gf180mcuD",
+    "sky130A",
+]
+
+# The cases drawn on both PDKs.
+_CASES = [
+    "butted",
+    "butted_off",
+    "drawn_cut",
+    "drawn_down",
+    "drawn_flipped",
+    "drawn_gap",
+    "drawn_up",
+    "flat180",
+    "flat180_gap",
+    "flatmirror",
+    "flatmirror_gap",
+    "framed",
+    "framed_20",
+    "framed_bare",
+    "gates_mirrored",
+    "gates_mirrored_unrecorded",
+    "grown",
+    "headed",
+    "headed_20",
+    "headed_poly",
+    "headed_poly_5",
+    "headed_reach",
+    "headed_rows4",
+    "headed_rows4_20",
+    "headed_wide",
+    "lost180",
+    "lostmirror",
+    "mixed",
+    "own_alone",
+    "own_left",
+    "own_right",
+    "placed",
+    "placed_20",
+    "placed_butted",
+    "placed_butted_20",
+    "rail_taller",
+    "ringed",
+    "scoped_diff",
+    "single_alone",
+    "single_beside",
+    "trimmed_head",
+    "trimmed_strap",
+    "twice_shared",
+    "wired",
+    "wired_wide",
+]
+
+check_fixtures(
+    name = "fixtures",
+    catalogues = _BOTH,
+    check = "source_taps",
+    drawn = dict(
+        {case: _BOTH for case in _CASES},
+        deep = _GF180,
+    ),
+    generator = ":source_taps_fixtures",
+    hazards = ["source_tap_distance"],
+    # Every fixture's report but the deep chain's, by the tests' rule on
+    # both PDKs, and `drawn_gap`'s by each PDK's own answer.
+    reports = [
+        "%s_%s" % (case, pdk)
+        for case in _CASES
+        for pdk in _BOTH
+    ],
+)
+
+# The check on the fixtures, read as the sign-off program reads them, and
+# the program's reports of them.
+rust_test(
+    name = "source_taps_fixtures_test",
+    size = "small",
+    srcs = ["source_taps_fixtures_test.rs"],
+    args = ["--test-threads=1"],
+    data = [":fixtures"],
+    deps = [
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout:geometry_rust",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/pdk:signoff_rust_proto",
+        "//ledare/signoff:fixture_reading_rust",
+        "//ledare/signoff:report_rust_proto",
+        "//ledare/signoff/cells:cells_rust",
+    ],
 )

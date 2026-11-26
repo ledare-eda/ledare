@@ -89,11 +89,12 @@ py_library(
     ],
 )
 
-# What sign-off's check of a source's distance to its taps
-# (//ledare/signoff/source_taps) draws again of the rows, from what a
-# cell records, as the rows' crate draws them (redrawing.py): a transistor
-# row from its plan, a tap row moved, a guard ring's columns and the least
-# gap between two rows. Apart from :placement, so that its other users
+# What sign-off's check of a source's distance to its taps drew again of
+# the rows in its Python, from what a cell records, as the rows' crate draws
+# them (redrawing.py): a transistor row from its plan, a tap row moved, a
+# guard ring's columns and the least gap between two rows. Only mos_test
+# reads it since step 15j deleted that Python; proposals/layout_in_rust.md's
+# follow-ups remove it. Apart from :placement, so that its other users
 # don't carry it.
 py_library(
     name = "redrawing",

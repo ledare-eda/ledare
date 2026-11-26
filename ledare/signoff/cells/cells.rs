@@ -56,6 +56,7 @@ mod tests;
 #[path = "matched.rs"]
 mod matched;
 pub use matched::{MatchedCut, StripError};
+pub use sources::Source;
 
 #[path = "rings.rs"]
 mod rings;
@@ -86,7 +87,8 @@ pub mod python;
 /// (`guard_rings::Error`); the well bias's (the Python's WellBiasError,
 /// and Python's own); a cell that bounds nothing (cell.py's CellError, by
 /// the cell's name); a row or a tap drawn again that isn't the cell's
-/// (source_taps.py's RebuildError); a row's drawing's error, as the rows'
+/// (ValueError, as the source taps' Python's RebuildError was one); a
+/// row's drawing's error, as the rows'
 /// binding raised it (`rows::Error`); Python's AssertionError and
 /// ValueError, in their words; the KeyError of a tap that no part drew,
 /// by its rectangle; and a `Rect`'s edge past 64 bits, in its words
