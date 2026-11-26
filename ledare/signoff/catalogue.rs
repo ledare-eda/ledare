@@ -144,6 +144,22 @@ fn member_message<'a>(
     }
 }
 
+/// A hazard's source, "" where it is unset, and whether it is a guideline,
+/// of its answer's message (`answer.source`, `answer.guideline`).
+pub fn source_of<'a>(answer: &Answer<'a>) -> (&'a str, bool) {
+    let (pool, _) = &*POOL;
+    let descriptor = pool.message(answer.hazard.message_index());
+    let guideline = descriptor
+        .fields()
+        .iter()
+        .find(|f| f.name() == "guideline")
+        .and_then(|f| answer.hazard.field_by_number(f.number()));
+    (
+        text_of(answer.hazard, "source"),
+        matches!(guideline, Some(Value::Bool(true))),
+    )
+}
+
 /// The hazards that `catalogue` answers by a deck, by their fields' names,
 /// in the catalogue's order, with the deck and its rules (`decked`).
 pub fn decked(catalogue: &DynamicMessage) -> Vec<(&str, DeckRules)> {

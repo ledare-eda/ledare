@@ -43,7 +43,8 @@ class DeclineTest(unittest.TestCase):
                     cell="hand", pdk="gf180mcuD", findings=found
                 )
                 for pinned in (1, 2):
-                    known = {HAZARD: {"n": listing.Entry("a test's", pinned)}}
+                    # A float, as the exceptions file's `at_most` is.
+                    known = {HAZARD: {"n": listing.Entry("a test's", float(pinned))}}
                     problems = answers_reading.signoff_problems(report, known)
                     if pinned == count:
                         self.assertEqual(problems, [])

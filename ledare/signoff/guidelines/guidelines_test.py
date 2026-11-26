@@ -826,6 +826,70 @@ class CollectionsTest(unittest.TestCase):
         )
 
 
+class ExactTest(unittest.TestCase):
+    """A refusal names the type without its metaclass's hooks; a message
+    of another type, which would cross as its bytes, is refused; and so is
+    a str's subclass, whose `encode` would run."""
+
+    def test_a_refusal_s_words_run_no_metaclass_hook(self) -> None:
+        class Meta(type):
+            def __getattribute__(cls, name: str) -> object:
+                raise RuntimeError(f"{name} read")
+
+        class Ids(list, metaclass=Meta):
+            pass
+
+        class Declines(dict, metaclass=Meta):
+            pass
+
+        report = _report("DMF.5_Via1_Metal1", [cell_pb2.Shape.BLOCK])
+        with self.assertRaisesRegex(TypeError, "not Ids"):
+            guidelines.problems(report, {}, Ids(), ())
+
+        class Name(str):
+            def __format__(self, spec: str) -> str:
+                raise RuntimeError("__format__ ran")
+
+        class Odd:
+            pass
+
+        Odd.__name__ = Name("Odd")
+        with self.assertRaisesRegex(TypeError, "not Odd"):
+            guidelines.problems(report, {}, Odd(), ())  # ty: ignore[invalid-argument-type]
+        with self.assertRaisesRegex(TypeError, "not Declines"):
+            guidelines.problems(report, Declines(), (), ())
+        with self.assertRaisesRegex(TypeError, "not Declines"):
+            guidelines.problems(report, {"G": (Declines(), "w")}, (), ())
+
+    def test_other_messages_and_strs_are_refused(self) -> None:
+        called: list[str] = []
+
+        class Text(str):
+            def encode(self, *args, **kwargs) -> bytes:  # noqa: ANN002, ANN003
+                called.append("encode")
+                return b"x"
+
+        report = _report("DMF.5_Via1_Metal1", [cell_pb2.Shape.BLOCK])
+        (finding,) = guidelines.grouped(report)["DMF.5"]
+        signoff = report_pb2.SignoffReport()
+        for call in (
+            lambda: guidelines.grouped(signoff),  # ty: ignore[invalid-argument-type]
+            lambda: guidelines.scope(report, report, ()),  # ty: ignore[invalid-argument-type]
+            lambda: guidelines.problems(report, {}, (), (), report),  # ty: ignore[invalid-argument-type]
+            lambda: guidelines.stated_pad_why(finding, report),  # ty: ignore[invalid-argument-type]
+            lambda: guidelines.places(
+                [guidelines.Finding(finding.output, (), report, 2)]  # ty: ignore[invalid-argument-type]
+            ),
+            lambda: guidelines.places(
+                [guidelines.Finding(Text("o"), (), finding.violation, 2)]
+            ),
+            lambda: guidelines.problems(report, {Text("G"): ({}, "w")}, (), ()),
+        ):
+            with self.assertRaises(TypeError):
+                call()
+        self.assertEqual(called, [])
+
+
 class TypesTest(unittest.TestCase):
     """The binding reads its arguments as exact lists, tuples, bytes and
     ints before anything runs: a subclass's hook runs not, and a list of

@@ -8,7 +8,7 @@ from pathlib import Path
 
 from google.protobuf.message import DecodeError
 
-from ledare import _listing, exceptions_pb2
+from ledare import _listing, exceptions_pb2, listing
 from ledare.listing import (
     Entry,
     TransientFigure,
@@ -421,6 +421,36 @@ class BoundaryTest(unittest.TestCase):
                 ),
                 ({"drops": {}}, {}),
             )
+
+
+class TypeNameTest(unittest.TestCase):
+    """A refused value's type is named as an exact str, without a hook of
+    its metaclass's or of its name's (`type_name`), so that `a_float` and
+    `a_pin` refuse with their TypeError."""
+
+    def test_no_hook_runs(self) -> None:
+        class Meta(type):
+            def __getattribute__(cls, name: str) -> object:
+                raise RuntimeError(f"{name} read")
+
+        class Figure(metaclass=Meta):
+            pass
+
+        class Name(str):
+            def __format__(self, spec: str) -> str:
+                raise RuntimeError("__format__ ran")
+
+        class Pin:
+            pass
+
+        Pin.__name__ = Name("Pin")
+        self.assertEqual(listing.type_name(Figure()), "Figure")
+        self.assertIs(type(listing.type_name(Pin())), str)
+        for value in (Figure(), Pin()):
+            with self.assertRaisesRegex(TypeError, "is a float, not (Figure|Pin)"):
+                listing.a_float(value, "a figure")
+            with self.assertRaises(TypeError):
+                listing.a_pin(value)  # ty: ignore[invalid-argument-type]
 
 
 if __name__ == "__main__":

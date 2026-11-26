@@ -26,7 +26,7 @@ from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from google.protobuf.message import DecodeError
+from google.protobuf.message import DecodeError, Message
 from python.runfiles import runfiles
 
 from drc import report_pb2
@@ -54,22 +54,44 @@ class Finding:
     source: int
 
 
+def _named(value: object) -> str:
+    """The name of `value`'s type for a refusal's words, without a hook
+    (`listing.type_name`)."""
+    return listing.type_name(value)
+
+
 def _code(text: str) -> bytes:
-    """`text`'s code points, as the binding takes a str."""
+    """`text`'s code points, as the binding takes a str: a TypeError of
+    another type, a str's subclass among them, whose `encode` would run."""
+    if type(text) is not str:
+        raise TypeError(f"a name is a str, not {_named(text)}")
     return text.encode("utf-8", "surrogatepass")
 
 
+def _message(value: Message, kind: type[Message], what: str) -> bytes:
+    """`value`'s known fields, as the binding takes a message: a TypeError
+    of a message of another type, which would cross as its bytes, read as
+    the other's."""
+    if type(value) is not kind:
+        raise TypeError(f"{what} is a {kind.__name__}, not {_named(value)}")
+    return listing.known_fields(value)
+
+
 def _finding(finding: Finding) -> tuple[bytes, bytes, int]:
-    """`finding` as the binding takes it."""
+    """`finding` as the binding takes it: a TypeError of another type."""
+    if type(finding) is not Finding:
+        raise TypeError(f"a finding is a Finding, not {_named(finding)}")
     return (
         _code(finding.output),
-        listing.known_fields(finding.violation),
+        _message(finding.violation, report_pb2.Violation, "a finding's violation"),
         finding.source,
     )
 
 
 def _signoff(signoff: signoff_pb2.SignoffReport | None) -> bytes | None:
-    return None if signoff is None else listing.known_fields(signoff)
+    if signoff is None:
+        return None
+    return _message(signoff, signoff_pb2.SignoffReport, "a sign-off report")
 
 
 # The collections of guideline IDs that the binding takes, as the callers
@@ -92,7 +114,7 @@ def _ids(names: Collection[str], what: str) -> list[bytes]:
     if not any(type(names) is kind for kind in _IDS):
         raise TypeError(
             f"{what} are a set, a frozenset, a tuple, a list or a repeated "
-            f"field of strs, not {type(names).__name__}"
+            f"field of strs, not {_named(names)}"
         )
     found = list(names)
     if any(type(name) is not str for name in found):
@@ -106,13 +128,11 @@ def _accepted(
     """A block's declines as the binding takes them: a TypeError of a
     mapping that isn't a dict, or of counts that aren't."""
     if type(accepted) is not dict:
-        raise TypeError(f"the declines are a dict, not {type(accepted).__name__}")
+        raise TypeError(f"the declines are a dict, not {_named(accepted)}")
     found = []
     for name, (counts, _) in accepted.items():
         if type(counts) is not dict:
-            raise TypeError(
-                f"a decline's counts are a dict, not {type(counts).__name__}"
-            )
+            raise TypeError(f"a decline's counts are a dict, not {_named(counts)}")
         found.append((_code(name), [(_code(o), count) for o, count in counts.items()]))
     return found
 
@@ -130,7 +150,9 @@ def grouped(report: drc_report_pb2.DrcReport) -> dict[str, list[Finding]]:
     merging their places. Raises ValueError of an output that isn't a
     guideline's or names no ID, or of origins or a count that don't count
     the findings."""
-    found = _raised(_guidelines.grouped(listing.known_fields(report)))
+    found = _raised(
+        _guidelines.grouped(_message(report, drc_report_pb2.DrcReport, "a report"))
+    )
     assert isinstance(found, list)
     return {
         name: [
@@ -225,7 +247,7 @@ def unflagged_ends(
         signoff.end_pads[k]
         for k in _guidelines.unflagged_ends(
             [_finding(f) for f in findings],
-            listing.known_fields(signoff),
+            _message(signoff, signoff_pb2.SignoffReport, "a sign-off report"),
             _code(cell),
         )
     ]
@@ -288,8 +310,8 @@ def scope(
     ids = _ids(matched, "the matched cuts' guideline IDs")
     found = _raised(
         _guidelines.scope(
-            listing.known_fields(report),
-            listing.known_fields(signoff),
+            _message(report, drc_report_pb2.DrcReport, "a report"),
+            _message(signoff, signoff_pb2.SignoffReport, "a sign-off report"),
             ids,
         )
     )
@@ -331,7 +353,7 @@ def problems(
     )
     found = _raised(
         _guidelines.problems(
-            listing.known_fields(report),
+            _message(report, drc_report_pb2.DrcReport, "a report"),
             declined,
             ids[0],
             ids[1],
