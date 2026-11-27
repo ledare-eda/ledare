@@ -1016,8 +1016,11 @@ fn own_lines(report: &Report) -> Vec<String> {
     lines
 }
 
-/// What a kind of figures is, for people (`KINDS`), by its number.
-fn kind(kind: i32) -> &'static str {
+/// What a kind of figures is, for people, as the test and the sign-off
+/// table say it, by its number of `VoltageFigures.Kind`: `KINDS`' words,
+/// or "figures" of a kind that it doesn't name, as both read it
+/// (`KINDS.get(report.kind, "figures")`).
+pub fn kind(kind: i32) -> &'static str {
     match kind {
         1 => "limits for a device's life",
         2 => "model validity, not limits for a device's life",

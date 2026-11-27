@@ -1,0 +1,2202 @@
+//! A voltage row's words held to table.py's: table_test.py's cases of the
+//! voltages, at the row, on the report that the split gives the row
+//! (`row_of`, the split's copy of these cases, which MR 11 ports whole),
+//! held and judged by the crate `voltages_reading` as the split holds and
+//! judges it; and the row's branches that no case reaches.
+
+use std::collections::{BTreeMap, BTreeSet, HashSet};
+
+use estimated_figure_rust_proto::ledare::EstimatedFigure;
+use listing::{Dict, Entry, Taken};
+use pdk_rust_proto::ledare::voltage_figures::Kind;
+use signoff_table_rust_proto::ledare::signoff::table::{
+    Basis, Part, ProcessTable, SignoffTable, held_estimate, sentence::Of as Says,
+};
+use symmetry_report_rust_proto::ledare::{GroupParasitics, ParasiticRule, SymmetryReport};
+use voltages_reading::{TransientFigure, apply_held, hold, known_issues};
+use voltages_report_rust_proto::ledare::{ForwardBiasStatement, TimePast, VoltageCause};
+
+use super::*;
+use crate::arguments::Estimate;
+use crate::gate::consistent;
+use crate::heading::{marked, summary};
+use crate::lines::Slot;
+
+const GATE_BODY: &str = "estimated_gate_body_voltage";
+const SKY130A: &str = "sky130A";
+
+/// table_test.py's toy block on sky130A: its devices' voltages, two
+/// devices at the DC state midway, which pass (`_reports().voltages`).
+fn toy() -> Report {
+    let terminal = |item: &str, quantity: &str, volts: f64, limit_v: f64, ratio: f64| Finding {
+        item: item.into(),
+        quantity: quantity.into(),
+        volts,
+        limit_v,
+        ratio,
+        sources: vec!["SkyWater's ranges".into()],
+        ..Finding::default()
+    };
+    Report {
+        cell: "toy".into(),
+        pdk: SKY130A.into(),
+        device_count: 2,
+        declared: vec!["the DC state midway".into()],
+        no_activity: "biased at DC".into(),
+        kind: Kind::MODEL_VALIDITY.into(),
+        source: "SkyWater's ranges".into(),
+        conditions: "tt, 90 °C, vdd 1.62, 1.8 and 1.949 V".into(),
+        supply_v: 1.949,
+        states: vec!["midway".into()],
+        supplies: vec![terminal("core: supply", "", 1.949, 1.95, 0.99949)],
+        terminals: vec![
+            terminal("M1: reverse V_DB", "reverse V_DB", 1.949, 1.95, 0.99949),
+            Finding {
+                unchecked: "SkyWater's ranges give none".into(),
+                sources: Vec::new(),
+                ..terminal("M1: V_GB", "V_GB", 1.4, 0.0, 0.0)
+            },
+            terminal("M2: V_GS", "V_GS", 0.9, 1.95, 0.46),
+        ],
+        ..Report::default()
+    }
+}
+
+/// sky130A's estimate of a MOSFET's gate-to-body voltage, of a class and
+/// polarity, with how many items it held, as its report says it.
+fn gate_body(figure: &str, held: i32) -> EstimatedFigure {
+    EstimatedFigure {
+        hazard: "voltages".into(),
+        figure: figure.into(),
+        field: "gate_body".into(),
+        estimate: GATE_BODY.into(),
+        firmness: "Ledare's rough estimate".into(),
+        basis: "another PDK's rule".into(),
+        source: "GF180MCU's gate maximum to any node, and IHP's VGB_MAX".into(),
+        missing: "SkyWater's ranges give none".into(),
+        held,
+        ..EstimatedFigure::default()
+    }
+}
+
+/// The toy block's report where Ledare's estimate holds its NMOS's |V_GB|,
+/// within it (`_estimated_reports().voltages`).
+fn estimated_toy() -> Report {
+    let mut report = toy();
+    let gate = &mut report.terminals[1];
+    gate.unchecked.clear();
+    gate.device_class = "core".into();
+    gate.kind = "nmos".into();
+    gate.limit_v = 1.95;
+    gate.ratio = 1.4 / 1.95;
+    gate.beyond_v = 1.4;
+    gate.estimate = GATE_BODY.into();
+    report.estimated = [
+        "core: nmos",
+        "core: pmos",
+        "thick_oxide: nmos",
+        "thick_oxide: pmos",
+    ]
+    .iter()
+    .map(|figure| gate_body(figure, i32::from(*figure == "core: nmos")))
+    .collect();
+    report
+}
+
+/// A block whose voltage check reads sky130A's estimate of |V_GB|.
+fn block() -> Block {
+    Block {
+        estimates: vec![Estimate {
+            name: GATE_BODY.into(),
+            pdks: vec![SKY130A.into()],
+            answers: "voltages".into(),
+            unit: "V".into(),
+        }],
+        readers: vec![("voltages".into(), vec!["voltages".into()])],
+        ..Block::default()
+    }
+}
+
+/// What the block lists of the voltages on the row, `<item>|<at_most>|<why>`
+/// as table_test.py's `known` gives it, "" for no bound, and what it takes
+/// of Ledare's estimates.
+fn listed(known: &[&str], taken: Taken) -> Listed {
+    let mut entries: Dict<Entry> = Dict::new();
+    for line in known {
+        let [item, at_most, why] = line.splitn(3, '|').collect::<Vec<_>>()[..] else {
+            panic!("{line}")
+        };
+        entries.set(
+            item.as_bytes(),
+            Entry {
+                why: why.to_string(),
+                at_most: (!at_most.is_empty()).then(|| at_most.parse().unwrap()),
+            },
+        );
+    }
+    let mut listed_entries = Dict::new();
+    listed_entries.set(b"voltages", entries);
+    Listed {
+        listed_entries,
+        taken,
+        ..Listed::default()
+    }
+}
+
+/// The block's own figure for `core`'s transients, as `hold` takes it.
+fn core_figure(peak: f64, duty: f64, why: &str) -> Dict<TransientFigure> {
+    let mut figures = Dict::new();
+    figures.set(
+        b"core",
+        TransientFigure {
+            peak,
+            duty,
+            why: why.as_bytes().to_vec(),
+        },
+    );
+    figures
+}
+
+/// What the block takes of sky130A's estimate of |V_GB|: its own figure of
+/// `core: nmos`, with why.
+fn overridden(why: &str, figure: f64) -> Taken {
+    let mut taken = Taken::default();
+    taken
+        .overridden
+        .set(GATE_BODY.as_bytes(), why.as_bytes().to_vec());
+    let mut own = Dict::new();
+    own.set(b"core: nmos", figure);
+    taken.figures.set(GATE_BODY.as_bytes(), own);
+    taken
+}
+
+/// `report` as its test holds it, `hold`'s marks made on a copy.
+fn held(report: &Report, taken: &Taken, figures: &Dict<TransientFigure>) -> Report {
+    let mut copy = report.clone();
+    apply_held(&mut copy, &hold(report, taken, figures).events);
+    copy
+}
+
+/// What fails `report` by what the block lists, `known` as `listed` takes
+/// it, which marks it (`known_issues`), each with the item or the entry
+/// that it concerns.
+fn issues(report: &mut Report, known: &[&str]) -> Vec<(String, String)> {
+    let entries: Vec<(Vec<u8>, pool_reading::Listed)> = listed(known, Taken::default())
+        .entries("voltages")
+        .items
+        .into_iter()
+        .map(|(item, entry)| {
+            (
+                item,
+                pool_reading::Listed {
+                    why: entry.why.into_bytes(),
+                    at_most: entry.at_most,
+                },
+            )
+        })
+        .collect();
+    known_issues(report, &entries, &mut Vec::new())
+        .unwrap()
+        .into_iter()
+        .map(|(item, message)| {
+            (
+                String::from_utf8(item).unwrap(),
+                String::from_utf8(message).unwrap(),
+            )
+        })
+        .collect()
+}
+
+/// The problems of `issues` of the row `row`: those of an item that the
+/// row has, a finding or a statement, as the split gives them a row in
+/// these cases.
+fn problems_of(issues: &[(String, String)], row: &Report) -> Vec<String> {
+    let items: HashSet<&str> = row
+        .supplies
+        .iter()
+        .chain(&row.terminals)
+        .chain(&row.transients)
+        .map(|f| f.item.as_str())
+        .chain(row.forward_biased.iter().map(|s| s.item.as_str()))
+        .collect();
+    issues
+        .iter()
+        .filter(|(item, _)| items.contains(item.as_str()))
+        .map(|(_, message)| message.clone())
+        .collect()
+}
+
+/// Ledare's estimated figure of each finding that an estimate held, as the
+/// action held it (`voltages_lines`' `estimated`).
+fn estimated_of(report: &Report) -> BTreeMap<(String, String), f64> {
+    report
+        .terminals
+        .iter()
+        .chain(&report.transients)
+        .filter(|f| !f.estimate.is_empty() && f.unchecked.is_empty())
+        .map(|f| ((f.estimate.clone(), figure_of(f)), f.limit_v))
+        .collect()
+}
+
+/// The row of a quantity (`_voltage_part`).
+fn part_of(quantity: &str) -> &'static str {
+    if quantity == "supply" {
+        "supply"
+    } else if quantity.starts_with("forward ")
+        || quantity.starts_with("reverse ")
+        || ["V_AC", "forward_bias", "reverse_bias"].contains(&quantity)
+    {
+        "junctions"
+    } else if quantity == "V_AB" || quantity == "across" {
+        "passives"
+    } else {
+        "gate and channel"
+    }
+}
+
+/// The report of `part`'s row of `held`, as table.py's split gives it in
+/// these cases: its findings of the row's quantities, a supply's in Supply
+/// and those that the block's own figure for their class's transients holds
+/// in Transients, the estimates that hold them, the junctions' statements in
+/// Junctions, and the DC states and the activities where it has findings
+/// of them.
+fn row_of(held: &Report, part: &str) -> Report {
+    let mut row = Report {
+        supplies: Vec::new(),
+        terminals: Vec::new(),
+        transients: Vec::new(),
+        estimated: Vec::new(),
+        junction_diodes: Vec::new(),
+        forward_biased: Vec::new(),
+        stale_forward_bias: Vec::new(),
+        ..held.clone()
+    };
+    let of = |f: &Finding, supply: bool| {
+        if f.transient_figure.is_set() {
+            "transients"
+        } else if supply {
+            "supply"
+        } else {
+            part_of(&f.quantity)
+        }
+    };
+    row.supplies = held
+        .supplies
+        .iter()
+        .filter(|f| of(f, true) == part)
+        .cloned()
+        .collect();
+    row.terminals = held
+        .terminals
+        .iter()
+        .filter(|f| of(f, false) == part)
+        .cloned()
+        .collect();
+    row.transients = held
+        .transients
+        .iter()
+        .filter(|f| of(f, false) == part)
+        .cloned()
+        .collect();
+    if part == "junctions" {
+        row.forward_biased = held.forward_biased.clone();
+        row.stale_forward_bias = held.stale_forward_bias.clone();
+    }
+    let here: HashSet<(String, String)> = row
+        .supplies
+        .iter()
+        .chain(&row.terminals)
+        .chain(&row.transients)
+        .map(|f| (f.estimate.clone(), figure_of(f)))
+        .collect();
+    row.estimated = held
+        .estimated
+        .iter()
+        .filter(|e| here.contains(&(e.estimate.clone(), e.figure.clone())))
+        .cloned()
+        .collect();
+    if row.terminals.is_empty() {
+        row.states.clear();
+    }
+    if row.transients.is_empty() {
+        row.activities.clear();
+    }
+    row
+}
+
+/// The row of `part` of `report` as held already, by what `listed` lists
+/// of it, failed by `problems`, Ledare's figures `estimated`'s.
+fn line_of(
+    report: &Report,
+    part: &str,
+    listed: &Listed,
+    problems: &[String],
+    estimated: &BTreeMap<(String, String), f64>,
+) -> Line {
+    voltages_line(
+        &row_of(report, part),
+        &block(),
+        listed,
+        part,
+        problems,
+        estimated,
+    )
+    .unwrap()
+}
+
+const PARTS: [&str; 5] = [
+    "supply",
+    "gate and channel",
+    "junctions",
+    "passives",
+    "transients",
+];
+
+/// table_test.py's "voltage sources belong only to their quantities": each
+/// row names the sources of its own findings' figures, those that the PDK
+/// publishes, never the report's joined summary nor a source that an
+/// estimate's finding carries, and Ledare's estimate on the row that it
+/// holds.
+#[test]
+fn voltage_sources_belong_only_to_their_quantities() {
+    let mut report = estimated_toy();
+    report.source = "a joined summary that no row should copy".into();
+    report.supplies[0].sources = vec!["Supply rules".into()];
+    for finding in &mut report.terminals {
+        finding.sources = vec![if finding.quantity.starts_with("reverse ") {
+            "Junction rules".into()
+        } else {
+            "Gate rules".into()
+        }];
+        if !finding.estimate.is_empty() {
+            finding.sources = vec!["not a PDK figure's source".into()];
+        }
+    }
+    report.terminals.push(Finding {
+        item: "C1: V_AB".into(),
+        quantity: "V_AB".into(),
+        kind: "capacitor".into(),
+        device_class: "mim".into(),
+        volts: 1.0,
+        limit_v: 6.6,
+        ratio: 1.0 / 6.6,
+        sources: vec!["MIM specifications, 6.2(c)".into()],
+        ..Finding::default()
+    });
+    let estimated = estimated_of(&report);
+    let sources = [
+        ("supply", "Supply rules"),
+        ("gate and channel", "Gate rules"),
+        ("junctions", "Junction rules"),
+        ("passives", "MIM specifications, 6.2(c)"),
+    ];
+    for (part, source) in sources {
+        let line = line_of(
+            &report,
+            part,
+            &listed(&[], Taken::default()),
+            &[],
+            &estimated,
+        );
+        let by = &line.by;
+        assert!(by.contains(source), "{part}: {by}");
+        assert!(!by.contains(&report.source), "{part}: {by}");
+        assert!(!by.contains("not a PDK figure's source"), "{part}: {by}");
+        for (_, other) in sources {
+            if other != source {
+                assert!(!by.contains(other), "{part}: {by}");
+            }
+        }
+        assert_eq!(
+            by.contains("Ledare's rough estimate"),
+            part == "gate and channel",
+            "{part}: {by}"
+        );
+        assert_eq!(
+            line.checked_by
+                .sources
+                .iter()
+                .map(|s| s.words.as_str())
+                .collect::<Vec<_>>(),
+            [source],
+        );
+    }
+}
+
+/// table_test.py's "voltage transients do not copy DC hooks or refusals":
+/// Transients names the activities alone, the DC rows the DC states alone,
+/// and Transients doesn't say that the spec refuses a DC state.
+#[test]
+fn voltage_transients_do_not_copy_dc_hooks_or_refusals() {
+    let mut report = toy();
+    report.activities = vec!["cycling".into()];
+    report.no_activity.clear();
+    report.transients.push(Finding {
+        item: "M3: V_DS".into(),
+        quantity: "V_DS".into(),
+        device_class: "core".into(),
+        kind: "nmos".into(),
+        volts: 2.1,
+        limit_v: 1.95,
+        ratio: 2.1 / 1.95,
+        beyond_v: 2.096,
+        over: true,
+        time_s: Some(1e-9),
+        past: TimePast {
+            fraction: 0.02,
+            ..TimePast::default()
+        }
+        .into(),
+        ..Finding::default()
+    });
+    let figure = core_figure(1.1, 0.05, "brief excursion");
+    let by_part = |report: &Report| -> BTreeMap<&str, Line> {
+        let held = held(report, &Taken::default(), &figure);
+        PARTS
+            .iter()
+            .map(|part| {
+                let line = line_of(&held, part, &Listed::default(), &[], &BTreeMap::new());
+                (*part, line)
+            })
+            .collect()
+    };
+    let found = by_part(&report);
+    let transient = &found["transients"];
+    assert!(
+        transient.by.contains("activity cycling"),
+        "{}",
+        transient.by
+    );
+    assert!(!transient.by.contains("midway"), "{}", transient.by);
+    assert!(!found["gate and channel"].by.contains("cycling"));
+    assert!(!found["supply"].by.contains("activity"));
+    report.no_operating_point = "switching only".into();
+    report.terminals.clear();
+    report.states.clear();
+    let transient = &by_part(&report)["transients"];
+    assert!(
+        !transient.result.contains("No DC state"),
+        "{}",
+        transient.result
+    );
+    assert!(transient.result.contains("Its activities put 1 item past"));
+}
+
+/// table_test.py's "voltage override does not relabel another class or
+/// row": the block's own figure of the NMOS's |V_GB| is the gate row's
+/// alone, a PMOS's transient on Transients is still against Ledare's
+/// estimate, and a second class on the gate row keeps its basis.
+#[test]
+fn voltage_override_does_not_relabel_another_class_or_row() {
+    let mut report = estimated_toy();
+    for estimate in &mut report.estimated {
+        if estimate.figure == "core: pmos" {
+            estimate.held = 1;
+        }
+    }
+    report.transients.push(Finding {
+        item: "M3: V_GB".into(),
+        quantity: "V_GB".into(),
+        device_class: "core".into(),
+        kind: "pmos".into(),
+        volts: 2.0,
+        limit_v: 1.95,
+        ratio: 2.0 / 1.95,
+        beyond_v: 1.996,
+        over: true,
+        time_s: Some(1e-9),
+        estimate: GATE_BODY.into(),
+        past: TimePast {
+            fraction: 0.02,
+            ..TimePast::default()
+        }
+        .into(),
+        ..Finding::default()
+    });
+    let taken = overridden("NMOS only", 2.0);
+    let figure = core_figure(1.1, 0.05, "brief");
+    let listed = listed(&[], taken.clone());
+    let row_line = |report: &Report, part: &str| {
+        let estimated = estimated_of(report);
+        line_of(
+            &held(report, &taken, &figure),
+            part,
+            &listed,
+            &[],
+            &estimated,
+        )
+    };
+    let (gate, transient) = (
+        row_line(&report, "gate and channel"),
+        row_line(&report, "transients"),
+    );
+    assert!(
+        gate.resting.contains("against the block's own figure"),
+        "{}",
+        gate.resting
+    );
+    assert!(
+        transient
+            .resting
+            .contains("against Ledare's rough estimate"),
+        "{}",
+        transient.resting
+    );
+    assert!(
+        !transient
+            .by
+            .contains("by the block's own figure, in place of Ledare")
+    );
+    assert!(!transient.result.contains("NMOS only"));
+    assert!(!transient.result.contains("core: nmos"));
+    // A second class on the same quantity row keeps its original basis.
+    report.terminals.push(Finding {
+        item: "M4: V_GB".into(),
+        quantity: "V_GB".into(),
+        device_class: "core".into(),
+        kind: "pmos".into(),
+        volts: 1.4,
+        limit_v: 1.95,
+        ratio: 1.4 / 1.95,
+        beyond_v: 1.4,
+        estimate: GATE_BODY.into(),
+        ..Finding::default()
+    });
+    let gate = row_line(&report, "gate and channel");
+    assert!(gate.resting.contains("against Ledare's rough estimate"));
+    assert!(gate.resting.contains("against the block's own figure"));
+    assert!(
+        gate.by.contains("`core: pmos` by Ledare's rough estimate"),
+        "{}",
+        gate.by
+    );
+    assert!(
+        gate.by.contains("`core: nmos` by the block's own figure"),
+        "{}",
+        gate.by
+    );
+    let taken: Vec<held_estimate::Taken> = gate
+        .checked_by
+        .estimates
+        .iter()
+        .map(|e| e.taken.as_known().unwrap())
+        .collect();
+    assert_eq!(
+        taken,
+        [
+            held_estimate::Taken::AS_LEDARES,
+            held_estimate::Taken::OVERRIDDEN
+        ]
+    );
+}
+
+/// table_test.py's "the voltages line names the block's forward-biased
+/// junctions": a stated junction past its figure is said marked and ringed,
+/// the row OK; a statement of which the bench gives no evidence fails, Not
+/// OK, and where listed is said so, with the entry's reason, Not OK still.
+#[test]
+fn the_voltages_line_names_the_block_s_forward_biased_junctions() {
+    let mut report = toy();
+    report.latchup_marked = true;
+    report.terminals.push(Finding {
+        item: "M2: forward V_SB".into(),
+        device: "M2".into(),
+        kind: "nmos".into(),
+        quantity: "forward V_SB".into(),
+        volts: 0.5,
+        limit_v: 0.35,
+        ratio: 0.5 / 0.35,
+        over: true,
+        beyond_v: 0.5,
+        ..Finding::default()
+    });
+    report.forward_biased.push(ForwardBiasStatement {
+        item: "M2: forward V_SB".into(),
+        why: "a pad's".into(),
+        ..ForwardBiasStatement::default()
+    });
+    let row = |report: &Report, known: &[&str]| {
+        let mut held = held(report, &Taken::default(), &Dict::new());
+        let issues = issues(&mut held, known);
+        let problems = problems_of(&issues, &row_of(&held, "junctions"));
+        line_of(
+            &held,
+            "junctions",
+            &listed(known, Taken::default()),
+            &problems,
+            &BTreeMap::new(),
+        )
+    };
+    let stated = row(&report, &[]);
+    assert_eq!(stated.rating, Rating::OK, "{}", stated.result);
+    assert!(
+        stated
+            .result
+            .contains("`M2: forward V_SB` stated forward-biased, marked and ringed"),
+        "{}",
+        stated.result
+    );
+    assert!(!stated.result.contains("tolerance"));
+    report.forward_biased.push(ForwardBiasStatement {
+        item: "M1: forward V_DB".into(),
+        why: "a pad's".into(),
+        ..ForwardBiasStatement::default()
+    });
+    let stale = row(&report, &[]);
+    assert_eq!(stale.rating, Rating::NOT_OK);
+    assert!(
+        stale.result.starts_with("Fails: M1: forward V_DB is "),
+        "{}",
+        stale.result
+    );
+    assert!(
+        stale
+            .result
+            .contains("no condition of the bench forward-biases it")
+    );
+    // Its problems decide a failing row, which names no stated junction,
+    // though its item is its statement's.
+    assert_eq!(inconsistent(&stale), Vec::<String>::new());
+    let listed = row(&report, &["M1: forward V_DB|1|no bench drives the pad"]);
+    assert_eq!(listed.rating, Rating::NOT_OK);
+    assert!(
+        listed
+            .result
+            .contains("for which the bench gives no evidence, accepted: no bench drives the pad"),
+        "{}",
+        listed.result
+    );
+}
+
+/// Two items over their figures at the DC states, each listed.
+fn over(report: &mut Report, items: &[&str]) {
+    for item in items {
+        report.terminals.push(Finding {
+            item: item.to_string(),
+            quantity: "V_DS".into(),
+            volts: 2.0,
+            limit_v: 1.95,
+            ratio: 1.02,
+            over: true,
+            ..Finding::default()
+        });
+    }
+}
+
+/// table_test.py's "the items at the worst ratio": those over their figures
+/// first, each in natural order, M9 before M10.
+#[test]
+fn the_items_at_the_worst_ratio() {
+    let mut report = toy();
+    over(&mut report, &["M10: V_DS", "M9: V_DS"]);
+    let known = ["M10: V_DS|1.05|kicked", "M9: V_DS|1.05|kicked"];
+    let line = line_of(
+        &report,
+        "gate and channel",
+        &listed(&known, Taken::default()),
+        &[],
+        &BTreeMap::new(),
+    );
+    assert!(
+        line.result
+            .starts_with("Worst 1.0 of 1.95 V, `M9: V_DS` and `M10: V_DS`"),
+        "{}",
+        line.result
+    );
+}
+
+/// table_test.py's "a Not OK line's worst is of what falls short": not an
+/// item that meets its figure within the tolerance of the analysis that
+/// gave it at a higher ratio, a forward bias on the junctions' row.
+#[test]
+fn a_not_ok_lines_worst_is_of_what_falls_short() {
+    let mut report = toy();
+    over(&mut report, &["M9: V_DS"]);
+    report.terminals.push(Finding {
+        item: "M3: forward V_DB".into(),
+        quantity: "forward V_DB".into(),
+        volts: 0.107,
+        limit_v: 0.1,
+        ratio: 1.07,
+        ..Finding::default()
+    });
+    let line = line_of(
+        &report,
+        "gate and channel",
+        &listed(&["M9: V_DS|1.05|kicked"], Taken::default()),
+        &[],
+        &BTreeMap::new(),
+    );
+    assert_eq!(line.rating, Rating::NOT_OK);
+    assert!(
+        line.result
+            .starts_with("Worst 1.0 of 1.95 V, `M9: V_DS`. Accepts"),
+        "{}",
+        line.result
+    );
+    assert!(!line.result.contains("forward V_DB"));
+}
+
+/// table_test.py's "a worst within its tolerance says that it meets it":
+/// alone at a ratio that reads above 1, or beside items at most their
+/// figures at one that reads 1.0; and a Not OK line names it nowhere.
+#[test]
+fn a_worst_within_its_tolerance_says_that_it_meets_it() {
+    let mut report = toy();
+    report.terminals.push(Finding {
+        item: "M3: forward V_DB".into(),
+        quantity: "forward V_DB".into(),
+        volts: 0.107,
+        limit_v: 0.1,
+        ratio: 1.07,
+        ..Finding::default()
+    });
+    let none = listed(&[], Taken::default());
+    let junctions = |report: &Report, listed: &Listed| {
+        line_of(report, "junctions", listed, &[], &BTreeMap::new())
+    };
+    let line = junctions(&report, &none);
+    assert_eq!(line.rating, Rating::OK);
+    assert!(
+        line.result.starts_with(
+            "Worst 1.1 of 0.1 V, `M3: forward V_DB`, which meets it within the tolerance of \
+             the analysis that gave it. "
+        ),
+        "{}",
+        line.result
+    );
+    let within = report.terminals.len() - 1;
+    report.terminals[within].volts = 0.1004;
+    report.terminals[within].ratio = 1.004;
+    let line = junctions(&report, &none);
+    assert!(
+        line.result.starts_with(
+            "Worst 1.0 of their figures, `M1: reverse V_DB` and `M3: forward V_DB`; `M3: \
+             forward V_DB` meets it within the tolerance of the analysis that gave it. "
+        ),
+        "{}",
+        line.result
+    );
+    report.terminals[within].volts = 0.107;
+    report.terminals[within].ratio = 1.07;
+    let mut over = report.terminals[within].clone();
+    over.item = "M4: forward V_DB".into();
+    over.ratio = 1.12;
+    over.over = true;
+    report.terminals.push(over);
+    let line = junctions(
+        &report,
+        &listed(&["M4: forward V_DB|1.15|kicked"], Taken::default()),
+    );
+    assert_eq!(line.rating, Rating::NOT_OK);
+    assert!(
+        line.result
+            .starts_with("Worst 1.1 of 0.1 V, `M4: forward V_DB`. Accepts"),
+        "{}",
+        line.result
+    );
+    assert!(!line.result.contains("M3: forward V_DB"));
+}
+
+/// table_test.py's "a node and its cause that the block accepts": the node
+/// that puts items over their figures, by a cause, with its why and bound.
+#[test]
+fn a_node_and_its_cause_that_the_block_accepts() {
+    let mut report = toy();
+    for item in ["M3: V_DS", "M4: V_GD"] {
+        report.transients.push(Finding {
+            item: item.into(),
+            quantity: item.split(": ").nth(1).unwrap().into(),
+            volts: 2.1,
+            limit_v: 1.95,
+            ratio: 1.077,
+            over: true,
+            state: "cycling".into(),
+            time_s: Some(1e-9),
+            causes: vec![VoltageCause {
+                node: "x".into(),
+                beyond_v: 0.15,
+                volts: 2.1,
+                ..VoltageCause::default()
+            }],
+            ..Finding::default()
+        });
+    }
+    let line = line_of(
+        &report,
+        "gate and channel",
+        &listed(
+            &["x: overshoot|1.09|kicked past the rail"],
+            Taken::default(),
+        ),
+        &[],
+        &BTreeMap::new(),
+    );
+    assert!(
+        line.result
+            .contains("Accepts `x: overshoot` (at most 1.09): kicked past the rail"),
+        "{}",
+        line.result
+    );
+    let nets: Vec<&str> = line
+        .items
+        .iter()
+        .flat_map(|item| item.places.iter().flat_map(|p| p.nets.iter()))
+        .map(String::as_str)
+        .collect();
+    assert_eq!(nets, ["x", "x"]);
+}
+
+/// The toy block's report, its activity putting two items past their DC
+/// figures, the second for `longest` of a period, and, where `forward`, a
+/// PMOS's forward bias (table_test.py's `kicked`).
+fn kicked(longest: f64, forward: bool) -> Report {
+    let mut report = toy();
+    let mut kicks = vec![
+        ("M3: V_GS", 2.1, 1.95, 0.03),
+        ("M4: V_DS", 2.0, 1.95, longest),
+    ];
+    if forward {
+        kicks.push(("M5: forward V_DB", 0.15, 0.1, 0.01));
+    }
+    for (item, volts, limit, fraction) in kicks {
+        let (device, quantity) = item.split_once(": ").unwrap();
+        report.transients.push(Finding {
+            item: item.into(),
+            device: device.into(),
+            device_class: "core".into(),
+            kind: if device == "M5" { "pmos" } else { "nmos" }.into(),
+            quantity: quantity.into(),
+            volts,
+            beyond_v: volts - 0.004,
+            limit_v: limit,
+            ratio: volts / limit,
+            over: true,
+            state: "cycling".into(),
+            condition: "ss".into(),
+            time_s: Some(1e-9),
+            past: TimePast {
+                fraction,
+                seconds: fraction * 2e-9,
+                state: "cycling".into(),
+                ..TimePast::default()
+            }
+            .into(),
+            ..Finding::default()
+        });
+    }
+    report
+}
+
+/// Every row of `report` held by the block's own `figure` and judged by
+/// `known`, Unlisted ones left out, each marked as `Slot::line` marks it.
+fn rows(report: &Report, known: &[&str], figure: &Dict<TransientFigure>) -> Vec<Line> {
+    let mut held = held(report, &Taken::default(), figure);
+    let issues = issues(&mut held, known);
+    let estimated = estimated_of(report);
+    PARTS
+        .iter()
+        .map(|part| {
+            let problems = problems_of(&issues, &row_of(&held, part));
+            let listed = listed(known, Taken::default());
+            let mut line = line_of(&held, part, &listed, &problems, &estimated);
+            marked(&mut line);
+            line
+        })
+        .filter(|line| line.rating.as_known() != Some(UNLISTED))
+        .collect()
+}
+
+fn row<'a>(rows: &'a [Line], part: &str) -> &'a Line {
+    rows.iter()
+        .find(|line| line.part == part)
+        .unwrap_or_else(|| panic!("no row of {part}"))
+}
+
+/// table_test.py's "transients against the block's own figure": the items
+/// of a class over their DC figures over the activities' periods that the
+/// block's own figure holds: rated against it where they meet it, said
+/// apart with the figure and why, and counted in the process's heading; a
+/// row Not OK for what the figure doesn't hold, a forward bias, plainly; one
+/// Not OK for an item beyond the figure, against it.
+#[test]
+fn transients_against_the_blocks_own_figure() {
+    let figure = core_figure(1.1, 0.05, "the models a little past them");
+    let found = rows(&kicked(0.02, false), &[], &figure);
+    let line = row(&found, "transients");
+    assert_eq!(
+        (line.rating.as_known().unwrap(), line.resting.as_str()),
+        (Rating::OK, "transients against the block's own figure")
+    );
+    assert!(
+        line.result.contains(
+            "Its activities put 2 items past 1.95 V, within the block's own figure for \
+             `core`'s transients, at most 1.1 of the figure that holds each at DC for at most \
+             5 % of a period: worst 1.08 of 1.95 V, `M3: V_GS`, and past it for at most 3 % of \
+             a period, `M3: V_GS`. Its BUILD.bazel gives it in place of the DC figure: the \
+             models a little past them"
+        ),
+        "{}",
+        line.result
+    );
+    assert!(!line.result.contains("Worst 1.1"));
+    assert!(
+        line.by.ends_with(
+            "; the transients of `core` by the block's own figure, in place of the figures \
+             that hold them at DC"
+        ),
+        "{}",
+        line.by
+    );
+    assert!(
+        summary(&found)
+            .0
+            .contains("OK (1 with transients against the block's own figure)"),
+        "{}",
+        summary(&found).0
+    );
+    // One item, said so.
+    let mut alone = kicked(0.02, false);
+    alone.transients.remove(1);
+    assert!(
+        row(&rows(&alone, &[], &figure), "transients")
+            .result
+            .contains("Its activities put 1 item past 1.95 V,")
+    );
+    // Without its figure, the same report fails, its items unlisted.
+    assert_eq!(
+        row(
+            &rows(&kicked(0.02, false), &[], &Dict::new()),
+            "gate and channel"
+        )
+        .rating,
+        Rating::NOT_OK
+    );
+    let listed = ["M5: forward V_DB|1.6|a forward bias"];
+    let found = rows(&kicked(0.02, true), &listed, &figure);
+    assert_eq!(row(&found, "junctions").rating, Rating::NOT_OK);
+    assert_eq!(row(&found, "junctions").resting, "");
+    let line = row(&found, "transients");
+    assert_eq!(line.rating, Rating::OK);
+    assert!(line.result.contains("within the block's own figure"));
+    assert!(
+        summary(&found)
+            .0
+            .contains("1 with transients against the block's own figure"),
+        "{}",
+        summary(&found).0
+    );
+    let found = rows(
+        &kicked(0.08, true),
+        &[listed[0], "M4: V_DS|1.03|longer"],
+        &figure,
+    );
+    let line = row(&found, "transients");
+    assert_eq!(
+        (line.rating.as_known().unwrap(), line.resting.as_str()),
+        (Rating::NOT_OK, "transients against the block's own figure")
+    );
+    assert!(
+        line.result
+            .contains("`M4: V_DS` beyond the block's own figure for `core`'s transients"),
+        "{}",
+        line.result
+    );
+}
+
+/// table_test.py's "voltage estimates are counted on each row that holds
+/// them": Ledare's estimate of |V_GB| holds a DC state's item on the gate
+/// row and an activity's on Transients, which the heading counts on each.
+#[test]
+fn voltage_estimates_are_counted_on_each_row_that_holds_them() {
+    let mut report = estimated_toy();
+    let mut transient = report
+        .terminals
+        .iter()
+        .find(|f| f.quantity == "V_GB")
+        .unwrap()
+        .clone();
+    transient.volts = 2.1;
+    transient.beyond_v = 2.096;
+    transient.ratio = 2.1 / 1.95;
+    transient.over = true;
+    transient.time_s = Some(1e-9);
+    transient.past = TimePast {
+        fraction: 0.02,
+        ..TimePast::default()
+    }
+    .into();
+    report.transients.push(transient);
+    let found = rows(&report, &[], &core_figure(1.1, 0.05, "the block's claim"));
+    assert_eq!(
+        found
+            .iter()
+            .filter(|line| line.resting.contains("against Ledare's rough estimate"))
+            .count(),
+        2
+    );
+    assert!(
+        summary(&found).0.contains(
+            "2 against Ledare's estimates, 1 with transients against the block's own figure"
+        ),
+        "{}",
+        summary(&found).0
+    );
+}
+
+// The row's branches that table_test.py's cases reach through the split
+// alone, or not at all.
+
+/// A row that its problems fail says them, and rests only on the estimates
+/// of which an item falls short; one that the block opts out of says why,
+/// Unchecked, or the report's reason alone, Unlisted; and one of a block
+/// without a device has nothing at risk.
+#[test]
+fn a_failing_an_opted_out_and_an_empty_row() {
+    let report = estimated_toy();
+    let estimated = estimated_of(&report);
+    let failed = line_of(
+        &report,
+        "gate and channel",
+        &listed(&[], Taken::default()),
+        &["one".into(), "two".into()],
+        &estimated,
+    );
+    assert_eq!(failed.rating, Rating::NOT_OK);
+    assert_eq!(failed.result, "Fails: one; two");
+    assert_eq!(failed.resting, "");
+    assert!(
+        failed.by.contains("`V_GB` by Ledare's rough estimate"),
+        "{}",
+        failed.by
+    );
+    let mut unchecked = toy();
+    unchecked.unchecked = "no spec".into();
+    let mut opted = listed(&[], Taken::default());
+    opted
+        .listed_unchecked
+        .set(b"voltages", "no spec yet".into());
+    let line = voltages_line(
+        &unchecked,
+        &block(),
+        &opted,
+        "supply",
+        &[],
+        &BTreeMap::new(),
+    )
+    .unwrap();
+    assert_eq!(
+        (
+            line.rating.as_known().unwrap(),
+            line.result.as_str(),
+            line.by.as_str()
+        ),
+        (
+            Rating::UNCHECKED,
+            "Unchecked, as its exceptions file lists: no spec yet",
+            ""
+        )
+    );
+    let line = voltages_line(
+        &unchecked,
+        &block(),
+        &Listed::default(),
+        "supply",
+        &[],
+        &BTreeMap::new(),
+    )
+    .unwrap();
+    assert_eq!(line.rating.as_known(), Some(UNLISTED));
+    assert_eq!(line.result, "no spec");
+    let none = Report {
+        device_count: 0,
+        ..toy()
+    };
+    let line = voltages_line(
+        &none,
+        &block(),
+        &Listed::default(),
+        "supply",
+        &[],
+        &BTreeMap::new(),
+    )
+    .unwrap();
+    assert_eq!(
+        (
+            line.rating.as_known().unwrap(),
+            line.result.as_str(),
+            line.by.as_str()
+        ),
+        (Rating::OK, "No device", "Circuit inventory: no device")
+    );
+}
+
+/// The supply's row names the use's highest supply and no hook; a row that
+/// no figure holds an item of is Unlisted; a declined estimate leaves its
+/// items unchecked, the block's reason, and the row Unchecked; and a row
+/// Not OK for the PDK's figures says that every item of an estimate meets
+/// it.
+#[test]
+fn a_supply_a_declined_estimate_and_an_estimate_met() {
+    let report = estimated_toy();
+    let supply = line_of(
+        &report,
+        "supply",
+        &listed(&[], Taken::default()),
+        &[],
+        &BTreeMap::new(),
+    );
+    assert_eq!(
+        supply.by,
+        "SkyWater's ranges (model validity, not limits for a device's life): the use's highest \
+         supply, 1.949 V, against each class"
+    );
+    assert_eq!(supply.result, "Worst 1.0 of 1.95 V, `core: supply`");
+    assert_eq!(supply.rating, Rating::OK);
+    let mut unheld = toy();
+    unheld.terminals.truncate(2);
+    unheld.terminals.remove(0);
+    let line = line_of(
+        &unheld,
+        "gate and channel",
+        &Listed::default(),
+        &[],
+        &BTreeMap::new(),
+    );
+    assert_eq!(line.rating.as_known(), Some(UNLISTED));
+    assert_eq!(
+        line.result,
+        "`V_GB` unchecked: SkyWater's ranges give none. No activity: \"biased at DC\", as the \
+         spec says"
+    );
+    let mut declined = Taken::default();
+    declined
+        .declined
+        .set(GATE_BODY.as_bytes(), b"too rough for it".to_vec());
+    let held = held(&report, &declined, &Dict::new());
+    let line = line_of(
+        &held,
+        "gate and channel",
+        &listed(&[], declined),
+        &[],
+        &estimated_of(&report),
+    );
+    assert_eq!(line.rating, Rating::UNCHECKED);
+    assert!(
+        line.result.contains(
+            "`V_GB` unchecked: Ledare's rough estimate declined, as its BUILD.bazel lists: too \
+             rough for it. No activity"
+        ),
+        "{}",
+        line.result
+    );
+    assert!(!line.by.contains("Ledare's rough estimate"), "{}", line.by);
+    let left_out: Vec<Whose> = line
+        .sentences
+        .iter()
+        .filter_map(|s| match &s.of {
+            Some(Says::LeftOut(left_out)) => left_out.whose.as_known(),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(left_out, [Whose::BLOCK, Whose::SPEC]);
+    let mut short = estimated_toy();
+    over(&mut short, &["M9: V_DS"]);
+    let line = line_of(
+        &short,
+        "gate and channel",
+        &listed(&["M9: V_DS|1.05|kicked"], Taken::default()),
+        &[],
+        &estimated_of(&short),
+    );
+    assert_eq!(line.rating, Rating::NOT_OK);
+    assert_eq!(line.resting, "");
+    assert!(
+        line.result
+            .ends_with("`V_GB` by Ledare's rough estimate, which every item that it holds meets"),
+        "{}",
+        line.result
+    );
+}
+
+/// The block's own figure in place of Ledare's estimate: said with both
+/// figures and why, held against it, and refused where the block gives no
+/// reason for it, in Python's words.
+#[test]
+fn an_estimate_overridden_and_its_refusal() {
+    let report = estimated_toy();
+    let taken = overridden("measured on silicon", 2.0);
+    let held = held(&report, &taken, &Dict::new());
+    let line = line_of(
+        &held,
+        "gate and channel",
+        &listed(&[], taken.clone()),
+        &[],
+        &estimated_of(&report),
+    );
+    assert_eq!(line.rating, Rating::OK);
+    assert_eq!(
+        line.resting,
+        "V_GB against the block's own figure, in place of Ledare's estimate"
+    );
+    assert!(
+        line.result.contains(
+            "Its BUILD.bazel gives 2 V for core: nmos in place of Ledare's rough estimate, 1.95 V \
+             for core: nmos: measured on silicon"
+        ),
+        "{}",
+        line.result
+    );
+    let given = &line.checked_by.estimates[0];
+    assert_eq!(
+        (
+            given.ledares[0].value,
+            given.blocks[0].value,
+            given.unit.as_str()
+        ),
+        (1.95, 2.0, "V")
+    );
+    let mut reasonless = taken;
+    reasonless.overridden = Dict::new();
+    reasonless.overridden.set(b"another", b"why".to_vec());
+    assert_eq!(
+        voltages_line(
+            &row_of(&held, "gate and channel"),
+            &block(),
+            &listed(&[], reasonless),
+            "gate and channel",
+            &[],
+            &estimated_of(&report),
+        ),
+        Err("'estimated_gate_body_voltage'".to_string())
+    );
+}
+
+/// A one-part table of `line`, as `Slot::line` takes it.
+fn table_of(line: &Line) -> SignoffTable {
+    let marked = Slot::line(line.clone()).listed().cloned().unwrap();
+    let lines = vec![marked];
+    let (summary, counts) = summary(&lines);
+    SignoffTable {
+        processes: vec![ProcessTable {
+            pdk: SKY130A.into(),
+            parts: vec![Part {
+                basis: Basis::RULE.into(),
+                summary,
+                counts,
+                lines,
+                ..Part::default()
+            }],
+            ..ProcessTable::default()
+        }],
+        ..SignoffTable::default()
+    }
+}
+
+/// A row's structure holds its own words: what checked it its sources',
+/// their kind's, what it measured and the hooks and the conditions read,
+/// the junctions stated forward-biased their acceptance's, each item that
+/// its worst names among its items, and each estimate that its rating
+/// rests on among those that checked it (`inconsistent`); and the hooks
+/// said in what checked it, as `gate::consistent` holds every line's.
+#[test]
+fn a_row_s_structure_holds_its_words() {
+    let figure = core_figure(1.1, 0.05, "brief");
+    for line in rows(&kicked(0.08, true), &["M5: forward V_DB|1.6|a"], &figure) {
+        assert_eq!(inconsistent(&line), Vec::<String>::new(), "{}", line.check);
+        assert_eq!(
+            consistent(&table_of(&line)),
+            Vec::<String>::new(),
+            "{}",
+            line.check
+        );
+    }
+    let gate = || {
+        line_of(
+            &estimated_toy(),
+            "gate and channel",
+            &Listed::default(),
+            &[],
+            &estimated_of(&estimated_toy()),
+        )
+    };
+    assert_eq!(inconsistent(&gate()), Vec::<String>::new());
+    assert_eq!(consistent(&table_of(&gate())), Vec::<String>::new());
+    // A 0 and a -0 bound, one clause in the first's words (the probe's).
+    let zeros = listed(
+        &["fn: overshoot|-0|w2", "outn: overshoot|0|w2"],
+        Taken::default(),
+    );
+    let line = line_of(
+        &estimated_toy(),
+        "gate and channel",
+        &zeros,
+        &[],
+        &estimated_of(&estimated_toy()),
+    );
+    assert!(
+        line.result
+            .contains("Accepts `fn: overshoot` and `outn: overshoot` (each at most -0): w2"),
+        "{}",
+        line.result
+    );
+    assert_eq!(consistent(&table_of(&line)), Vec::<String>::new());
+    let mut line = gate();
+    line.items.clear();
+    line.checked_by = CheckedBy::default().into();
+    line.part = "supply".into();
+    assert_eq!(
+        inconsistent(&line),
+        [
+            "its check isn't its part's",
+            "what follows its rating names an estimate that didn't check it",
+            "its worst isn't its items'",
+            "what follows its rating, `V_GB against Ledare's rough estimate`, isn't its kind's",
+        ]
+    );
+    let names: BTreeSet<&str> = line.rests_on.iter().map(|r| r.estimate.as_str()).collect();
+    assert_eq!(names, BTreeSet::from([GATE_BODY]));
+    let mut line = gate();
+    line.by = line.by.replace("midway", "typical");
+    assert_eq!(
+        inconsistent(&line),
+        ["what checked it isn't its structure's"]
+    );
+    assert_eq!(
+        consistent(&table_of(&line)),
+        [
+            "sky130A Voltages: gate and channel: what checked it doesn't say its hooks",
+            "sky130A Voltages: gate and channel: what checked it isn't its structure's",
+        ]
+    );
+    // A junction stated forward-biased, named so.
+    let mut report = toy();
+    report.terminals.push(Finding {
+        item: "M2: forward V_SB".into(),
+        quantity: "forward V_SB".into(),
+        volts: 0.5,
+        limit_v: 0.35,
+        ratio: 0.5 / 0.35,
+        stated: "a pad's".into(),
+        ..Finding::default()
+    });
+    let mut line = line_of(
+        &report,
+        "junctions",
+        &Listed::default(),
+        &[],
+        &BTreeMap::new(),
+    );
+    assert_eq!(inconsistent(&line), Vec::<String>::new());
+    let stated = line
+        .sentences
+        .iter_mut()
+        .find(|s| matches!(&s.of, Some(Says::Acceptance(a)) if a.statement == FORWARD_BIAS))
+        .unwrap();
+    assert_eq!(
+        stated.words,
+        "`M2: forward V_SB` stated forward-biased, marked and ringed"
+    );
+    stated.words = "`M3: forward V_SB` stated forward-biased, marked and ringed".into();
+    assert_eq!(
+        inconsistent(&line),
+        ["its stated junctions' words aren't their acceptance's"]
+    );
+}
+
+/// A row's items are its report's findings, in the report's order, the
+/// use's supply against each class, then the DC states', then the
+/// activities', each of the finding's own fields.
+#[test]
+fn a_row_s_items_are_its_report_s_findings_in_its_order() {
+    let figure = core_figure(1.1, 0.05, "brief");
+    let mut held = held(&kicked(0.08, true), &Taken::default(), &figure);
+    let known = ["M5: forward V_DB|1.6|a", "M4: V_DS|1.03|longer"];
+    issues(&mut held, &known);
+    let listed = listed(&known, Taken::default());
+    for part in PARTS {
+        let report = row_of(&held, part);
+        let line = line_of(&held, part, &listed, &[], &BTreeMap::new());
+        let findings: Vec<&Finding> = report
+            .supplies
+            .iter()
+            .chain(&report.terminals)
+            .chain(&report.transients)
+            .collect();
+        assert_eq!(line.items.len(), findings.len(), "{part}");
+        for (item, f) in line.items.iter().zip(findings) {
+            assert_eq!(
+                (
+                    item.item.as_str(),
+                    item.quantity.as_str(),
+                    item.value,
+                    item.limit,
+                    item.ratio,
+                    item.over,
+                    item.least,
+                ),
+                (
+                    f.item.as_str(),
+                    f.quantity.as_str(),
+                    f.volts,
+                    f.limit_v,
+                    f.ratio,
+                    f.over,
+                    false,
+                ),
+                "{part}"
+            );
+            let met = f.transient_figure.as_option().filter(|t| t.met);
+            // Why, what accepts it where that isn't the entry of its own
+            // name, and the entry's bound, each entry the row's listing's.
+            let (why, by, at_most) = match (f.stated.is_empty(), met) {
+                (false, _) => (f.stated.as_str(), FORWARD_BIAS, None),
+                (true, Some(t)) => (t.why.as_str(), OWN_FIGURE, None),
+                (true, None) if !f.known_by.is_empty() => {
+                    let by = if f.known_by == f.item {
+                        ""
+                    } else {
+                        f.known_by.as_str()
+                    };
+                    (f.known.as_str(), by, Some(f.at_most))
+                }
+                _ => ("", "", None),
+            };
+            assert_eq!(
+                (
+                    item.state.as_str(),
+                    item.condition.as_str(),
+                    item.time_s,
+                    item.accepted.as_str(),
+                    item.accepted_by.as_str(),
+                    item.at_most,
+                    item.estimate.as_str(),
+                    item.unchecked.as_str(),
+                    item.detail.as_str(),
+                ),
+                (
+                    f.state.as_str(),
+                    f.condition.as_str(),
+                    f.time_s,
+                    why,
+                    by,
+                    at_most,
+                    f.estimate.as_str(),
+                    f.unchecked.as_str(),
+                    "",
+                ),
+                "{part}"
+            );
+            let nets: Vec<&str> = item
+                .places
+                .iter()
+                .flat_map(|p| p.nets.iter())
+                .map(String::as_str)
+                .collect();
+            let causes: Vec<&str> = f.causes.iter().map(|c| c.node.as_str()).collect();
+            assert_eq!(nets, causes, "{part}");
+            let devices: Vec<&str> = item
+                .places
+                .iter()
+                .flat_map(|p| p.devices.iter())
+                .map(String::as_str)
+                .collect();
+            let device: Vec<&str> = if f.kind.is_empty() {
+                Vec::new()
+            } else {
+                vec![f.device.as_str()]
+            };
+            assert_eq!(devices, device, "{part}");
+        }
+    }
+}
+
+/// The structure is the view's contract: each kind of it that the words
+/// don't say, mutated with the words left as they are, fails
+/// `inconsistent`: an item's figure as a least; the worst's ratio, an item
+/// at it, and the order of those over their figures; an accepted item's
+/// bound; a clause of what follows the rating of another kind, or of
+/// another firmness; and a quantity left unchecked of another's reason.
+#[test]
+fn a_row_s_structure_mutated_without_its_words_fails() {
+    let says = |line: &Line, problem: &str| {
+        let found = inconsistent(line);
+        assert!(found.iter().any(|p| p.contains(problem)), "{found:?}");
+    };
+    let figure = core_figure(1.1, 0.05, "the models a little past them");
+    let found = rows(&kicked(0.02, true), &["M5: forward V_DB|1.6|a"], &figure);
+    let junctions = row(&found, "junctions").clone();
+    assert_eq!(inconsistent(&junctions), Vec::<String>::new());
+    let mut line = junctions.clone();
+    line.items[0].least = true;
+    says(&line, "an item's figure isn't a most in volts");
+    let mut line = junctions.clone();
+    worst_of(&mut line).ratio += 1e-12;
+    says(&line, "its worst isn't its items'");
+    let mut line = junctions.clone();
+    let named = worst_of(&mut line).items[0].clone();
+    for item in &mut line.items {
+        if item.item == named {
+            item.ratio = 9.0;
+        }
+    }
+    says(&line, "its worst isn't its items'");
+    // A non-worst item over its figure past the worst's moves the worst;
+    // one within it, which an item over decides, moves nothing.
+    let mut line = junctions.clone();
+    let other = line
+        .items
+        .iter()
+        .position(|i| i.item == "M1: reverse V_DB")
+        .unwrap();
+    line.items[other].ratio = 5.0;
+    assert_eq!(inconsistent(&line), Vec::<String>::new());
+    line.items[other].over = true;
+    says(&line, "its worst isn't its items'");
+    // `held` and `over` are of the figure.
+    let mut line = junctions.clone();
+    line.items[other].held = false;
+    says(&line, "an item is held where no figure holds it");
+    let mut line = junctions.clone();
+    line.items[other].over = true;
+    says(
+        &line,
+        "an item is over a figure that doesn't hold it, or within it",
+    );
+    let mut line = junctions.clone();
+    for item in &mut line.items {
+        if item.item == "M5: forward V_DB" && item.at_most.is_some() {
+            item.at_most = Some(1.5);
+        }
+    }
+    says(
+        &line,
+        "an item that `M5: forward V_DB` accepts isn't of its reason and bound",
+    );
+    let mut line = junctions.clone();
+    for item in &mut line.items {
+        if item.item == "M5: forward V_DB" && item.at_most.is_some() {
+            item.accepted = "another reason".into();
+        }
+    }
+    says(
+        &line,
+        "an item that `M5: forward V_DB` accepts isn't of its reason and bound",
+    );
+    // Items over their figures first: one over and one within, at 1.0.
+    let mut report = toy();
+    report.terminals[2].ratio = 0.99949;
+    report.terminals.push(Finding {
+        item: "M9: V_DS".into(),
+        quantity: "V_DS".into(),
+        volts: 1.95,
+        limit_v: 1.95,
+        ratio: 1.000_000_000_1,
+        over: true,
+        ..Finding::default()
+    });
+    let mut line = line_of(
+        &report,
+        "gate and channel",
+        &Listed::default(),
+        &[],
+        &BTreeMap::new(),
+    );
+    assert!(
+        line.result
+            .starts_with("Worst 1.0 of 1.95 V, `M9: V_DS` and `M2: V_GS`"),
+        "{}",
+        line.result
+    );
+    assert_eq!(inconsistent(&line), Vec::<String>::new());
+    for item in &mut line.items {
+        item.over = item.item == "M2: V_GS";
+    }
+    says(&line, "its worst isn't its items'");
+    // What follows the rating, of its estimate as it checked the row.
+    let gate = line_of(
+        &estimated_toy(),
+        "gate and channel",
+        &Listed::default(),
+        &[],
+        &estimated_of(&estimated_toy()),
+    );
+    let mut line = gate.clone();
+    line.rests_on[0].kind = resting::Kind::AGAINST_OWN_FIGURE.into();
+    says(&line, "isn't its kind's");
+    let mut line = gate.clone();
+    line.checked_by.get_or_insert_default().estimates[0].firmness = "Ledare's estimate".into();
+    says(&line, "isn't its kind's");
+    // A quantity left unchecked, the block's where it declines the
+    // estimate.
+    let mut declined = Taken::default();
+    declined
+        .declined
+        .set(GATE_BODY.as_bytes(), b"too rough for it".to_vec());
+    let report = held(&estimated_toy(), &declined, &Dict::new());
+    let mut line = line_of(
+        &report,
+        "gate and channel",
+        &listed(&[], declined),
+        &[],
+        &estimated_of(&estimated_toy()),
+    );
+    assert_eq!(inconsistent(&line), Vec::<String>::new());
+    for sentence in &mut line.sentences {
+        if let Some(Says::LeftOut(left_out)) = &mut sentence.of
+            && left_out.whose == Whose::BLOCK
+        {
+            left_out.whose = Whose::REPORT.into();
+        }
+    }
+    says(&line, "unchecked isn't BLOCK's");
+}
+
+/// The worst of `line`'s sentences.
+fn worst_of(line: &mut Line) -> &mut signoff_table_rust_proto::ledare::signoff::table::Worst {
+    line.sentences
+        .iter_mut()
+        .find_map(|s| match &mut s.of {
+            Some(Says::Worst(worst)) => Some(&mut **worst),
+            _ => None,
+        })
+        .unwrap()
+}
+
+/// A bound accepted is the entry's to the bit, as the check marks an item
+/// with it: a -0 of an entry marks its items 0, which a -0 on the item
+/// isn't.
+#[test]
+fn an_accepted_bound_is_the_entry_s_to_the_bit() {
+    let mut report = toy();
+    over(&mut report, &["M9: V_DS"]);
+    let mut held = report.clone();
+    issues(&mut held, &["M9: V_DS|-0|kicked"]);
+    let line = line_of(
+        &held,
+        "gate and channel",
+        &listed(&["M9: V_DS|-0|kicked"], Taken::default()),
+        &[],
+        &BTreeMap::new(),
+    );
+    let item = line.items.iter().find(|i| i.item == "M9: V_DS").unwrap();
+    assert_eq!(item.at_most.map(f64::to_bits), Some(0.0f64.to_bits()));
+    assert_eq!(inconsistent(&line), Vec::<String>::new());
+    let mut line = line.clone();
+    for item in &mut line.items {
+        if item.item == "M9: V_DS" {
+            item.at_most = Some(-0.0);
+        }
+    }
+    assert_eq!(
+        inconsistent(&line),
+        ["an item that `M9: V_DS` accepts isn't of its reason and bound"]
+    );
+}
+
+/// A junction that the block states forward-biased is accepted by its
+/// statement, on the item and on the acceptance's item alike, with the
+/// statement's reason, which the words don't say; either changed alone
+/// fails.
+#[test]
+fn a_stated_junction_carries_its_statement_s_reason() {
+    let mut report = toy();
+    report.latchup_marked = true;
+    report.terminals.push(Finding {
+        item: "M2: forward V_SB".into(),
+        device: "M2".into(),
+        kind: "nmos".into(),
+        quantity: "forward V_SB".into(),
+        volts: 0.5,
+        limit_v: 0.35,
+        ratio: 0.5 / 0.35,
+        over: true,
+        beyond_v: 0.5,
+        ..Finding::default()
+    });
+    report.forward_biased.push(ForwardBiasStatement {
+        item: "M2: forward V_SB".into(),
+        why: "a pad's ESD diode".into(),
+        ..ForwardBiasStatement::default()
+    });
+    let held = held(&report, &Taken::default(), &Dict::new());
+    let line = line_of(
+        &held,
+        "junctions",
+        &Listed::default(),
+        &[],
+        &BTreeMap::new(),
+    );
+    let item = line
+        .items
+        .iter()
+        .find(|i| i.item == "M2: forward V_SB")
+        .unwrap();
+    assert_eq!(
+        (
+            item.accepted.as_str(),
+            item.accepted_by.as_str(),
+            item.at_most
+        ),
+        ("a pad's ESD diode", FORWARD_BIAS, None)
+    );
+    assert!(
+        !line.result.contains("a pad's ESD diode"),
+        "{}",
+        line.result
+    );
+    assert_eq!(inconsistent(&line), Vec::<String>::new());
+    let mut changed = line.clone();
+    stated_of(&mut changed).why = "another".into();
+    assert!(
+        inconsistent(&changed)
+            .iter()
+            .any(|p| p.contains("isn't of its reason and bound")),
+        "{:?}",
+        inconsistent(&changed)
+    );
+    let mut changed = line.clone();
+    for item in &mut changed.items {
+        if item.item == "M2: forward V_SB" {
+            item.accepted.clear();
+            item.accepted_by.clear();
+        }
+    }
+    assert!(
+        inconsistent(&changed)
+            .iter()
+            .any(|p| p.contains("its stated junctions' items aren't their acceptance's")),
+        "{:?}",
+        inconsistent(&changed)
+    );
+}
+
+/// A quantity left unchecked is the block's where an item of its reason
+/// carries an estimate that the block declines, of the row's structure,
+/// never by its words: a report's reason that reads as a decline is the
+/// report's (MR 10's review).
+#[test]
+fn an_unchecked_quantity_s_owner_is_of_the_structure() {
+    let mut report = toy();
+    report.terminals[1].unchecked = "Model declined, as its BUILD.bazel lists: too rough".into();
+    let line = line_of(
+        &report,
+        "gate and channel",
+        &Listed::default(),
+        &[],
+        &BTreeMap::new(),
+    );
+    let owners: Vec<Whose> = line
+        .sentences
+        .iter()
+        .filter_map(|s| match &s.of {
+            Some(Says::LeftOut(l)) if l.what != [CHECK] && l.whose != Whose::SPEC => {
+                l.whose.as_known()
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(owners, [Whose::REPORT]);
+    assert_eq!(inconsistent(&line), Vec::<String>::new());
+    // A decline of an estimate that the report counts none held is the
+    // block's, said so in what checked it.
+    let mut report = estimated_toy();
+    for e in &mut report.estimated {
+        e.held = 0;
+    }
+    let mut declined = Taken::default();
+    declined
+        .declined
+        .set(GATE_BODY.as_bytes(), b"too rough for it".to_vec());
+    let held = held(&report, &declined, &Dict::new());
+    let line = line_of(
+        &held,
+        "gate and channel",
+        &listed(&[], declined),
+        &[],
+        &estimated_of(&report),
+    );
+    let taken: Vec<(&str, held_estimate::Taken)> = line
+        .checked_by
+        .estimates
+        .iter()
+        .map(|e| (e.estimate.as_str(), e.taken.as_known().unwrap()))
+        .collect();
+    assert_eq!(taken, [(GATE_BODY, held_estimate::Taken::DECLINED)]);
+    assert_eq!(inconsistent(&line), Vec::<String>::new());
+}
+
+/// The hooks that a line read are held in what checked it of the families
+/// whose words write them so alone: a line of the drops', which names its
+/// typical state otherwise, passes (MR 10's review).
+#[test]
+fn the_hooks_are_held_of_the_families_that_write_them() {
+    let report = SymmetryReport {
+        cell: "toy".into(),
+        pdk: "sky130A".into(),
+        symmetric: true,
+        typical_state: "the DC state midway".into(),
+        groups: vec![GroupParasitics {
+            group: "M1/M2".into(),
+            level: "precise".into(),
+            rules: vec![ParasiticRule {
+                rule: "same drops".into(),
+                compared: 1,
+                ..ParasiticRule::default()
+            }],
+            ..GroupParasitics::default()
+        }],
+        ..SymmetryReport::default()
+    };
+    let (_, drops) = crate::symmetry::symmetry_lines(&report, &Listed::default()).unwrap();
+    assert_eq!(drops.checked_by.states, ["the DC state midway"]);
+    assert_eq!(consistent(&table_of(&drops)), Vec::<String>::new());
+    let mut voltages = line_of(
+        &estimated_toy(),
+        "gate and channel",
+        &Listed::default(),
+        &[],
+        &estimated_of(&estimated_toy()),
+    );
+    voltages.by = voltages.by.replace("the DC state midway", "midway");
+    assert!(
+        consistent(&table_of(&voltages))
+            .iter()
+            .any(|p| p.ends_with("what checked it doesn't say its hooks")),
+        "{:?}",
+        consistent(&table_of(&voltages))
+    );
+}
+
+/// The first item of `line`'s acceptance of its stated junctions.
+fn stated_of(line: &mut Line) -> &mut AcceptedItem {
+    line.sentences
+        .iter_mut()
+        .find_map(|s| match &mut s.of {
+            Some(Says::Acceptance(a)) if a.statement == FORWARD_BIAS => Some(&mut a.items[0]),
+            _ => None,
+        })
+        .unwrap()
+}
+
+/// A junction is named stated by its item's judged finding, as the row's
+/// words name it: an item stated at a DC state whose activity's finding,
+/// within its figure, is worse, isn't, though its stated finding's item is
+/// its statement's (the probe's).
+#[test]
+fn a_stated_junction_is_its_judged_finding_s() {
+    let mut report = toy();
+    report.latchup_marked = true;
+    let stated = Finding {
+        item: "M2: forward V_SB".into(),
+        device: "M2".into(),
+        kind: "nmos".into(),
+        quantity: "forward V_SB".into(),
+        volts: 0.5,
+        limit_v: 0.35,
+        ratio: 0.5 / 0.35,
+        over: true,
+        beyond_v: 0.5,
+        ..Finding::default()
+    };
+    report.terminals.push(stated.clone());
+    report.transients.push(Finding {
+        ratio: 2.0,
+        over: false,
+        time_s: Some(1e-9),
+        ..stated
+    });
+    report.forward_biased.push(ForwardBiasStatement {
+        item: "M2: forward V_SB".into(),
+        why: "a pad's".into(),
+        ..ForwardBiasStatement::default()
+    });
+    let held = held(&report, &Taken::default(), &Dict::new());
+    let line = line_of(
+        &held,
+        "junctions",
+        &Listed::default(),
+        &[],
+        &BTreeMap::new(),
+    );
+    assert!(
+        !line.result.contains("marked and ringed"),
+        "{}",
+        line.result
+    );
+    assert_eq!(
+        line.items
+            .iter()
+            .filter(|i| i.accepted_by == FORWARD_BIAS)
+            .count(),
+        1
+    );
+    assert_eq!(inconsistent(&line), Vec::<String>::new());
+}
+
+/// What accepts an item and why are its kind's: a node's entry accepts an
+/// item of another name, said by name with its reason and bound; the entry
+/// of its own name, by none; and an item that something accepts without a
+/// reason is refused, as no source of one gives an empty reason.
+#[test]
+fn what_accepts_an_item_and_why() {
+    let mut report = toy();
+    report.transients.push(Finding {
+        item: "M3: V_DS".into(),
+        quantity: "V_DS".into(),
+        volts: 2.1,
+        limit_v: 1.95,
+        ratio: 1.077,
+        over: true,
+        time_s: Some(1e-9),
+        causes: vec![VoltageCause {
+            node: "x".into(),
+            beyond_v: 0.15,
+            volts: 2.1,
+            ..VoltageCause::default()
+        }],
+        ..Finding::default()
+    });
+    over(&mut report, &["M9: V_DS"]);
+    let known = [
+        "x: overshoot|1.09|kicked past the rail",
+        "M9: V_DS|1.05|kicked",
+    ];
+    let mut held = report.clone();
+    issues(&mut held, &known);
+    let line = line_of(
+        &held,
+        "gate and channel",
+        &listed(&known, Taken::default()),
+        &[],
+        &BTreeMap::new(),
+    );
+    let of = |name: &str| line.items.iter().find(|i| i.item == name).unwrap();
+    assert_eq!(
+        (
+            of("M3: V_DS").accepted.as_str(),
+            of("M3: V_DS").accepted_by.as_str(),
+            of("M3: V_DS").at_most
+        ),
+        ("kicked past the rail", "x: overshoot", Some(1.09))
+    );
+    assert_eq!(
+        (
+            of("M9: V_DS").accepted.as_str(),
+            of("M9: V_DS").accepted_by.as_str(),
+            of("M9: V_DS").at_most
+        ),
+        ("kicked", "", Some(1.05))
+    );
+    assert_eq!(
+        (
+            of("M2: V_GS").accepted.as_str(),
+            of("M2: V_GS").accepted_by.as_str(),
+            of("M2: V_GS").at_most
+        ),
+        ("", "", None)
+    );
+    assert_eq!(inconsistent(&line), Vec::<String>::new());
+    let mut changed = line.clone();
+    for item in &mut changed.items {
+        if item.item == "M3: V_DS" {
+            item.accepted.clear();
+        }
+    }
+    assert!(
+        inconsistent(&changed)
+            .iter()
+            .any(|p| p == "an item that `x: overshoot` accepts isn't of its reason and bound"),
+        "{:?}",
+        inconsistent(&changed)
+    );
+    // A reason where nothing accepts the item is of no kind.
+    let mut changed = line.clone();
+    for item in &mut changed.items {
+        if item.item == "M2: V_GS" {
+            item.accepted = "a reason".into();
+        }
+    }
+    assert!(
+        inconsistent(&changed)
+            .iter()
+            .any(|p| p == "an item's acceptance isn't of its kind"),
+        "{:?}",
+        inconsistent(&changed)
+    );
+}
+
+/// An empty reason, which a report may carry though the listings and the
+/// circuit's validation refuse it, renders as table.py renders it and is
+/// consistent: an entry's, "Accepts `M9: V_DS` (at most 1.05):", its item
+/// accepted with no reason and its bound; the block's own figure's, whose
+/// sentence ends after its colon, "...in place of the DC figure:. No
+/// activity" as `_join` joins it, its items accepted by it with no reason;
+/// and a statement's, which states nothing, as `hold` marks its junction
+/// with the empty reason, so that the junction is held, not stated (MR 10's
+/// re-check).
+#[test]
+fn an_empty_reason_renders_as_table_py_renders_it() {
+    let mut report = toy();
+    over(&mut report, &["M9: V_DS"]);
+    let mut judged = report.clone();
+    issues(&mut judged, &["M9: V_DS|1.05|"]);
+    let line = line_of(
+        &judged,
+        "gate and channel",
+        &listed(&["M9: V_DS|1.05|"], Taken::default()),
+        &[],
+        &BTreeMap::new(),
+    );
+    assert!(
+        line.result.contains("Accepts `M9: V_DS` (at most 1.05):"),
+        "{}",
+        line.result
+    );
+    let item = line.items.iter().find(|i| i.item == "M9: V_DS").unwrap();
+    assert_eq!(
+        (
+            item.accepted.as_str(),
+            item.accepted_by.as_str(),
+            item.at_most
+        ),
+        ("", "", Some(1.05))
+    );
+    assert_eq!(inconsistent(&line), Vec::<String>::new());
+    assert_eq!(consistent(&table_of(&line)), Vec::<String>::new());
+    // The block's own figure with no reason.
+    let figure = core_figure(1.1, 0.05, "");
+    let transients = row(&rows(&kicked(0.02, false), &[], &figure), "transients").clone();
+    assert!(
+        transients
+            .result
+            .contains("Its BUILD.bazel gives it in place of the DC figure:. No activity"),
+        "{}",
+        transients.result
+    );
+    assert!(
+        transients
+            .items
+            .iter()
+            .filter(|i| i.accepted_by == OWN_FIGURE)
+            .all(|i| i.accepted.is_empty())
+    );
+    assert_eq!(inconsistent(&transients), Vec::<String>::new());
+    assert_eq!(consistent(&table_of(&transients)), Vec::<String>::new());
+    // A statement with no reason.
+    let mut report = toy();
+    report.latchup_marked = true;
+    report.terminals.push(Finding {
+        item: "M2: forward V_SB".into(),
+        device: "M2".into(),
+        kind: "nmos".into(),
+        quantity: "forward V_SB".into(),
+        volts: 0.5,
+        limit_v: 0.35,
+        ratio: 0.5 / 0.35,
+        over: true,
+        beyond_v: 0.5,
+        ..Finding::default()
+    });
+    report.forward_biased.push(ForwardBiasStatement {
+        item: "M2: forward V_SB".into(),
+        ..ForwardBiasStatement::default()
+    });
+    let held = held(&report, &Taken::default(), &Dict::new());
+    let line = line_of(
+        &held,
+        "junctions",
+        &Listed::default(),
+        &[],
+        &BTreeMap::new(),
+    );
+    assert!(
+        !line.result.contains("stated forward-biased"),
+        "{}",
+        line.result
+    );
+    let item = line
+        .items
+        .iter()
+        .find(|i| i.item == "M2: forward V_SB")
+        .unwrap();
+    assert_eq!(
+        (item.accepted.as_str(), item.accepted_by.as_str(), item.over),
+        ("", "", false)
+    );
+    assert_eq!(inconsistent(&line), Vec::<String>::new());
+    assert_eq!(consistent(&table_of(&line)), Vec::<String>::new());
+}
+
+/// A bound is an entry's of the row's listing: an item that nothing
+/// accepts, given a bound with the words left as they are, fails (MR 10's
+/// second re-check); and an item that an entry marks, which the row
+/// doesn't list, as the split lists the entry on the rows of the findings
+/// that it covers over their figures alone, is accepted by nothing on its
+/// row.
+#[test]
+fn a_bound_is_an_entry_s_of_the_row() {
+    let line = line_of(
+        &toy(),
+        "gate and channel",
+        &Listed::default(),
+        &[],
+        &BTreeMap::new(),
+    );
+    assert_eq!(inconsistent(&line), Vec::<String>::new());
+    let mut orphan = line.clone();
+    for item in &mut orphan.items {
+        if item.item == "M2: V_GS" {
+            item.at_most = Some(1.05);
+        }
+    }
+    assert_eq!(
+        inconsistent(&orphan),
+        ["an item's bound is no entry's of the row, `M2: V_GS`'s"]
+    );
+    let mut orphan = line.clone();
+    for item in &mut orphan.items {
+        if item.item == "M2: V_GS" {
+            item.accepted_by = "x: overshoot".into();
+            item.accepted = "kicked".into();
+            item.at_most = Some(1.05);
+        }
+    }
+    assert_eq!(
+        inconsistent(&orphan),
+        ["an item's bound is no entry's of the row, `M2: V_GS`'s"]
+    );
+    // An entry that the row doesn't list accepts nothing on it.
+    let mut report = toy();
+    report.terminals[2].known = "kicked".into();
+    report.terminals[2].known_by = "M2: V_GS".into();
+    report.terminals[2].at_most = 1.05;
+    let line = line_of(
+        &report,
+        "gate and channel",
+        &Listed::default(),
+        &[],
+        &BTreeMap::new(),
+    );
+    let item = line.items.iter().find(|i| i.item == "M2: V_GS").unwrap();
+    assert_eq!(
+        (
+            item.accepted.as_str(),
+            item.accepted_by.as_str(),
+            item.at_most
+        ),
+        ("", "", None)
+    );
+    assert_eq!(inconsistent(&line), Vec::<String>::new());
+    let listed = listed(&["M2: V_GS|1.05|kicked"], Taken::default());
+    let line = line_of(&report, "gate and channel", &listed, &[], &BTreeMap::new());
+    let item = line.items.iter().find(|i| i.item == "M2: V_GS").unwrap();
+    assert_eq!(
+        (
+            item.accepted.as_str(),
+            item.accepted_by.as_str(),
+            item.at_most
+        ),
+        ("kicked", "", Some(1.05))
+    );
+}

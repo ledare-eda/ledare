@@ -200,7 +200,7 @@ its binding's tests and each block's test of its check.
 | `matching_reading` | `as_taken`, `mark_known`, `rules_of`, `problems`, `CHECK` | crate `matching_reading` (266, 132, 70, 581) | apply: `as_taken`'s `Taking`s and `mark_known`'s marks |
 | `matching_rules.three_digits` | one call | crate `matching_rules::three_digits` (261) | nothing |
 | `mirror_rules.DROPS` | a constant | `layout_reading::DROPS` (36) | nothing; mirror_rules.py stays, its API untouched (16j MR 7 is asked to leave it) |
-| `voltages_reading` | `hold`, `judged`, `known_issues`, `coverage`, `figure_of`, `given_figure`, `cause`, `node_entry`, `percent`, `CHECK`, `READS`, `SUBJECT`, `KINDS` | crate `voltages_reading` (`hold` 547, `figure_of` 147, `given_figure` 188, `cause` 202; voltages_words.rs `percent` 169, `judged` 262, `node_entry` 296, `coverage` 329, `known_issues` 480) | `hold` mutates a copy and returns its events, dropping the copy: return the copy too; apply `known_issues`' marks; `KINDS` (two entries) is Python's alone: copy it into the crate |
+| `voltages_reading` | `hold`, `judged`, `known_issues`, `coverage`, `figure_of`, `given_figure`, `cause`, `node_entry`, `percent`, `CHECK`, `READS`, `SUBJECT`, `KINDS` | crate `voltages_reading` (`hold` 547, `figure_of` 147, `given_figure` 188, `cause` 202; voltages_words.rs `percent` 169, `judged` 262, `node_entry` 296, `coverage` 329, `known_issues` 480) | `hold` mutates a copy and returns its events, dropping the copy: MR 10's `apply_held` makes them on the caller's copy; `known_issues` marks its `&mut` report in place already, as the Python replays its marks (MR 10 found, and holds by a test); `KINDS` is the crate's `kind`, private until MR 10 |
 | `resistor_currents_reading` | `judge`, `KINDS`, `PREFERRED`, `CHECK` | crate (`judge` 204 on `&Report`, `kind` 55) | apply: `judge` returns `Marks` |
 | `high_voltage_wells_reading` | `judge`, `CHECK` | crate (`judge` 157 on `&Report`) | apply: `Marks` |
 | `hot_carriers_reading` | `judge`, `as_taken`, `findings`, `applied`, `CURRENT_FIELD`, `CHECK` | crate (`judge` 600 on `&mut Report`, which it marks as it records events; `findings` 178; `applied` 751) | verify that the marked `&mut Report` equals the Python's replay; likely nothing |
@@ -614,6 +614,12 @@ message AcceptedItem {
   // a matching waiver's drawing, "" of the cell's own (`MatchingWaiver`).
   string path = 8;
   repeated string devices = 9;
+  // Why the block accepts this item, where the reason is the item's own
+  // rather than the acceptance's (`Acceptance.why`): of a junction that the
+  // block states forward-biased, its statement's (`ForwardBiased`, the
+  // voltage finding's `stated`), which the row's words don't say
+  // (`voltages_line`); "" else.
+  string why = 10;
 }
 
 message Unfinishing {
@@ -777,9 +783,29 @@ message Item {
   string state = 10;
   string condition = 11;
   optional double time_s = 12;
-  // The entry that accepts it, and its bound (`known`, `at_most`).
+  // Why the block accepts it, as the source of what accepts it gives the
+  // reason: of a voltage finding, its entry's (`known`), its junction's
+  // statement's (`stated`) or the block's own figure's for its class's
+  // transients (`OwnTransientFigure.why`, `voltages_line`); of the other
+  // families' items, the entry's of its name (`drc`, `signoff`, `symmetry`,
+  // `spec_held`), a statement's or an outcome's (`relaxed`,
+  // `deck_guidelines`, `signoff`'s stated cuts), the block's decline's of
+  // the guideline (`relaxed`, `deck_guidelines`) or its rule's (`matching`,
+  // `known`). "" where nothing accepts it, or where the source's reason is
+  // empty, which a report may carry though the exceptions' extraction, the
+  // circuit's validation and `transient_figures` refuse a blank one.
   string accepted = 13;
+  // The bound of the entry that accepts it (`at_most`); unset of none.
   optional double at_most = 14;
+  // What accepts it, of a voltage finding, the first of these that does:
+  // "forward_bias" where the block's statement of its junction does;
+  // "transient_figure" where it meets the block's own figure for its
+  // class's transients; another item's name where that name's entry does,
+  // a node's by its cause, "fn: overshoot" (`known_by`), an entry
+  // accepting it only on a row that lists the entry. "" where its own
+  // name's entry accepts it, or nothing does, and of every other family's
+  // item.
+  string accepted_by = 19;
   // The estimate whose figure holds it.
   string estimate = 15;
   // Why no figure holds it (`unchecked`).
@@ -1395,7 +1421,8 @@ says how the two are told apart.
 | 5 | `answers_reading` (`apply_taken`, `as_taken`'s marks applied) | answers_reading's binding's tests; each block's DRC and sign-off tests |
 | 6 | `matching_reading` (`Taking`, `mark_known`) | each block's matching test |
 | 7, 8, 9 | none |  |
-| 10, 11 | `voltages_reading` (`hold`'s copy, `known_issues`' marks, `KINDS`) | each block's voltage test, and the diode bias's |
+| 10 | `voltages_reading` (`apply_held`, `kind` made public) | each block's voltage test, and the diode bias's |
+| 11 | none |  |
 | 12 | `resistor_currents_reading`, `high_voltage_wells_reading`, `diode_bias_reading` (marks); `hot_carriers_reading` verified | those checks' tests |
 | 13 | none: (b) and (c) mark a `&mut` report, which MR 13's probe held to their Python replays |  |
 
@@ -1479,6 +1506,104 @@ As built, on MR 8:
   ground" or "Resistor size for accuracy", is the check of any other line, nor
   does either start with another line's check (the probe, below).
 - No judging crate edited.
+
+### MRs 10 and 11: the voltages
+
+MR 10, as built, a row's words and structure, which no slot holds yet:
+
+- `voltages.rs`: `voltages_line`, table.py's `_voltages_line`, of a report that
+  holds the row's findings alone, held and judged already, as the split gives
+  it, with the row's listing (`Listed` whose `voltages` entries are the row's),
+  its problems and Ledare's figure of each finding that an estimate held
+  (`estimated`, a `BTreeMap` by estimate and figure key, sorted as `sorted()`
+  sorts the tuples); and `own_transients`, `_own_transients`, a note a class.
+  What follows the rating is `rests_on`'s clauses of the estimates at Ledare's
+  figures and at the block's own (`row`'s and `original`'s `Taken`, as
+  table.py's two) and `OWN_TRANSIENTS`. `checked_by`: the findings' sources,
+  `voltages_reading::kind`, what it measured, the hooks and the conditions, and
+  a `HeldEstimate` of each estimate held, `AS_LEDARES`, `OVERRIDDEN` with
+  Ledare's figures and the block's in volts, or `DECLINED`. The stated junctions
+  are an `Acceptance` of statement `forward_bias`; the stale statements, the
+  items beyond the block's own figure and the own transients are notes; a
+  quantity left unchecked is a `LeftOut`, the report's, or the block's where it
+  declines the estimate. `items`: every finding of the row's report, its device
+  and its causes' nodes a `Place`. Refused, in Python's words, where table.py
+  raises: `_given`'s KeyError, a name's natural order, a ratio, a bound of the
+  listing.
+- `voltages::inconsistent`, which `gate::consistent` calls of a voltage row:
+  what checked it begins with its structure's words (sources, kind, measured,
+  hooks, conditions), the stated junctions' words their acceptance's, and each
+  estimate that its rating rests on among those that checked it; and the
+  structure that the words don't say, the view's contract: each item's figure a
+  most in volts, `held` of a figure and no reason against it, `over` only where
+  held and above it; of a row composed of its findings, its worst as
+  `worst_of_items` derives it of the items, the function of which the composer
+  writes it, every field by bits, and its stated junctions those of each item's
+  judged finding; why the block accepts each item (`Item.accepted`, the reason,
+  as every family's is, and a stated junction's on its acceptance's item too,
+  `AcceptedItem.why`), what does where that isn't the entry of its own name
+  (`Item.accepted_by`: another name's entry, a node's by its cause, the
+  junction's statement `forward_bias` or the block's own figure for the class's
+  transients `transient_figure`) and an entry's bound, each its acceptance's,
+  the bound to the bit as the check marks it, an entry accepting an item only on
+  a row that lists the entry, so that every bound is of an entry of the row, a
+  reason only where something accepts it, the source's, an empty one too, as
+  table.py renders it; each clause after the rating its kind's of its estimate's
+  `HeldEstimate` ("<holds> against <firmness>" of `AS_LEDARES`, the block's own
+  figure of `OVERRIDDEN`, `OWN_TRANSIENTS`); and each quantity left unchecked
+  "<quantities> unchecked: <why>", the block's where an item of the reason
+  carries an estimate that a `DECLINED` `HeldEstimate` names, which the row
+  gives of every estimate that it declines. A Rust test mutates each with the
+  words left as they are. The items are the report's findings, field for field,
+  in its order, which a test and the probe hold, as no word decides an item's
+  value, place or order. `consistent` holds the hooks in what checked it of the
+  families whose words write them so (`gate::HOOKED`, the voltages' rows; the
+  electromigration check's pool's lines hold theirs in their own checks).
+- `voltages_reading`: `apply_held(&mut report, &events)`, voltages_reading.py's
+  `_held`, which makes `hold`'s events on a copy, and `kind`, made public, which
+  is `KINDS.get(kind, "figures")`; `hold`, `known_issues` and `python_sort` are
+  unchanged. `known_issues` marks its `&mut Report` in place, mark for mark as
+  `_marked` replays them, so a Rust caller reads it marked; a crate test holds
+  both, and `hold`'s events on a copy equal to `hold`'s own copy.
+- Not in `lines::slots`: a row's inputs are the split's, MR 11's, so the parity
+  tests compare no voltage row before it. The probe (G4, scratch/voltages_row in
+  MR 10's worktree) holds the row to table.py's, words and refusals' words, on
+  every row that `voltages_lines` composes of every table's real voltage
+  reports, of 12 mutations of each report and listing, and of mutations of the
+  rows' own inputs, and `consistent` on each listed row; and `hold` and
+  `known_issues`, the Rust-applied reports to the Python's replays: on two
+  seeds, on main at `b6fa2a95b` and on MR 13 alike, 37,935 rows (1,230 of the
+  real reports, 35 refused alike) and 5,642 holdings, 5,635 of them marked by
+  `known_issues`, 6 refused alike by it and 1 by `hold`, none differing.
+
+What MR 11 needs, of `voltages_lines`, `_voltage_part`, `_voltage_inventory` and
+the slots:
+
+- In `lines::slots`, the five `Slot::unported(Family::VOLTAGES, ...)` become
+  `Slot::line` of each row, listed or `UNLISTED`, in `_VOLTAGE_PARTS`' order,
+  after `need(&reports.voltages, ...)`. Each row's check is "Voltages: <part>",
+  which no other slot's words read as rated, so each row has one owner. A row's
+  `key` is "voltages" and its `part` the part's.
+- Its inputs to `voltages_line`: `taken` is
+  `estimates::taken(listed, block, "voltages", pdk, "")`; `hold` of it and the
+  block's transient figures (listing's `TransientFigure` as voltages_reading's,
+  field for field), refused where `held.refused` is a kind, in table.py's words
+  (`repr` of the kind, as `str(KeyError(kind))`), after the marks; the held
+  report `apply_held` of its events on a copy; `known_issues(&mut held, ...)`,
+  whose `Raised::Key` is the same refusal; `coverage`, `cause`, `node_entry`,
+  `pool_reading:: opt_out_verdict` and `figure_of` are the crate's; `estimated`
+  is of the report before `hold`, the last value of a key kept, as a dict's.
+- A row's problems are `dict.fromkeys([*common, *problems[part]])`, in order;
+  its listing replaces the `voltages` entries alone (`replace(listed, ...)`).
+- `_voltage_inventory` recurses: a loop refusing at 300 levels, as
+  [Parity hazards](#7-parity-hazards) says.
+- `row_of` in voltages_tests.rs is the split's copy for MR 10's cases; MR 11
+  ports the cases whole on its split and drops it. table_test.py's cases of the
+  split are MR 11's: an estimate error that fails only its row, one shared by
+  quantities once, a whole voltage error on every applicable row, an unheld
+  estimate's scope, a stale entry beside an opt-out, the rows' isolation of
+  findings and accepted nodes, the empty rows, the opt-out's inventory, and the
+  report unmutated.
 
 ### MR 13: electromigration, the poly currents and narrow poly
 

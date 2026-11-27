@@ -80,6 +80,10 @@
 //! Its ninth MR, the guidelines that only a limit of the spec holds
 //! (`spec_held`).
 //!
+//! Its tenth MR, a voltage row's words and structure, of the report that
+//! the split into rows gives it (`voltages`'s `voltages_line`), which MR
+//! 11's split puts in the dispatcher's slots.
+//!
 //! Its thirteenth MR, the lines of the electromigration check and of the
 //! poly checks, each a check of the electromigration check's pool
 //! (`electromigration`, `poly`).
@@ -111,5 +115,6 @@ pub mod spec_held;
 pub mod spec_listing;
 pub mod symmetry;
 pub mod table;
+pub mod voltages;
 pub mod words;
 pub mod worst;

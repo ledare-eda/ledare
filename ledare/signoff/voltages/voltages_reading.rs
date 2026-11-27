@@ -13,10 +13,11 @@
 //! `hold` holds a copy of the report, as the Python held one: here, and
 //! each mark of the copy, in the Python's order (`Event`), which the binding
 //! gives back for the Python to make on its own copy, so that a str that
-//! the message refuses, a lone surrogate, raises as the Python's did. Every
-//! str that the Python gives is its code points, as pool_reading.rs takes
-//! it; the copy here holds such a str's text where it is valid, and the
-//! message refuses it where it isn't.
+//! the message refuses, a lone surrogate, raises as the Python's did, and
+//! which `apply_held` makes on a Rust caller's copy alike. Every str that
+//! the Python gives is its code points, as pool_reading.rs takes it; the
+//! copy here holds such a str's text where it is valid, and the message
+//! refuses it where it isn't.
 
 use std::collections::HashSet;
 
@@ -553,6 +554,69 @@ pub fn hold(report: &Report, taken: &Taken, figures: &Dict<TransientFigure>) -> 
         Err(NoKind(kind)) => found.refused = Some(kind),
     }
     found
+}
+
+/// Makes `hold`'s marks of its copy, `events`, on `report`, one at a time,
+/// in their order, as voltages_reading.py's `_held` makes them on the
+/// Python's copy: so that a Rust caller of `hold`, as the sign-off table
+/// (proposals/signoff_table_in_rust.md, MRs 10 and 11), holds the report
+/// that the Python's `Held.report` is, made of a copy of the report that
+/// `hold` held. A mark of a finding that `report` doesn't have panics, as
+/// none of `hold`'s of that report is.
+pub fn apply_held(report: &mut Report, events: &[Event]) {
+    for event in events {
+        match event {
+            Event::Declined { list, at, why } => {
+                let finding = &mut list_mut(report, *list)[*at];
+                finding.unchecked = lossy(why);
+                finding.limit_v = 0.0;
+                finding.ratio = 0.0;
+                finding.over = false;
+            }
+            Event::Held {
+                list,
+                at,
+                limit,
+                ratio,
+                over,
+            } => {
+                let finding = &mut list_mut(report, *list)[*at];
+                finding.limit_v = *limit;
+                finding.ratio = *ratio;
+                finding.over = *over;
+            }
+            Event::Transient {
+                at,
+                peak,
+                duty,
+                why,
+                met,
+            } => {
+                let finding = &mut report.transients[*at];
+                *finding.transient_figure.get_or_insert_default() = OwnTransientFigure {
+                    peak: *peak,
+                    duty: *duty,
+                    why: lossy(why),
+                    met: *met,
+                    ..Default::default()
+                };
+                if *met {
+                    finding.over = false;
+                }
+            }
+            Event::StaleCleared => report.stale_forward_bias.clear(),
+            Event::Stated { list, at, why } => {
+                let finding = &mut list_mut(report, *list)[*at];
+                finding.over = false;
+                finding.stated = why.clone();
+            }
+            Event::Stale { item, why } => report.stale_forward_bias.push(ForwardBiasStatement {
+                item: item.clone(),
+                why: why.clone(),
+                ..Default::default()
+            }),
+        }
+    }
 }
 
 #[cfg(test)]

@@ -282,6 +282,12 @@ message AcceptedItem {
   // a matching waiver's drawing, "" of the cell's own (`MatchingWaiver`).
   string path = 8;
   repeated string devices = 9;
+  // Why the block accepts this item, where the reason is the item's own
+  // rather than the acceptance's (`Acceptance.why`): of a junction that the
+  // block states forward-biased, its statement's (`ForwardBiased`, the
+  // voltage finding's `stated`), which the row's words don't say
+  // (`voltages_line`); "" else.
+  string why = 10;
 }
 
 message Unfinishing {
@@ -445,9 +451,29 @@ message Item {
   string state = 10;
   string condition = 11;
   optional double time_s = 12;
-  // The entry that accepts it, and its bound (`known`, `at_most`).
+  // Why the block accepts it, as the source of what accepts it gives the
+  // reason: of a voltage finding, its entry's (`known`), its junction's
+  // statement's (`stated`) or the block's own figure's for its class's
+  // transients (`OwnTransientFigure.why`, `voltages_line`); of the other
+  // families' items, the entry's of its name (`drc`, `signoff`, `symmetry`,
+  // `spec_held`), a statement's or an outcome's (`relaxed`,
+  // `deck_guidelines`, `signoff`'s stated cuts), the block's decline's of
+  // the guideline (`relaxed`, `deck_guidelines`) or its rule's (`matching`,
+  // `known`). "" where nothing accepts it, or where the source's reason is
+  // empty, which a report may carry though the exceptions' extraction, the
+  // circuit's validation and `transient_figures` refuse a blank one.
   string accepted = 13;
+  // The bound of the entry that accepts it (`at_most`); unset of none.
   optional double at_most = 14;
+  // What accepts it, of a voltage finding, the first of these that does:
+  // "forward_bias" where the block's statement of its junction does;
+  // "transient_figure" where it meets the block's own figure for its
+  // class's transients; another item's name where that name's entry does,
+  // a node's by its cause, "fn: overshoot" (`known_by`), an entry
+  // accepting it only on a row that lists the entry. "" where its own
+  // name's entry accepts it, or nothing does, and of every other family's
+  // item.
+  string accepted_by = 19;
   // The estimate whose figure holds it.
   string estimate = 15;
   // Why no figure holds it (`unchecked`).

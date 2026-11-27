@@ -22,7 +22,7 @@
 
 use answers_reading::COUNTED;
 use signoff_table_rust_proto::ledare::signoff::table::{
-    Acceptance, AcceptedItem, Basis, Family, Line, SignoffTable, Worst as WorstData,
+    Acceptance, AcceptedItem, Basis, CheckedBy, Family, Line, SignoffTable, Worst as WorstData,
     left_out::Whose, sentence::Of as Says,
 };
 
@@ -33,7 +33,7 @@ use crate::relaxed::counted;
 use crate::heading::{heading, summary};
 use crate::lines::{Composed as Held, Slot};
 use crate::render::{ESTIMATES_INTRO, INTRO, OWN_TRANSIENTS_INTRO, cell, render, row};
-use crate::words::{and, code, fails, join, ratio, words};
+use crate::words::{and, code, fails, hooks, join, ratio, words};
 use crate::worst::{Of, Worst, at_worst};
 
 #[cfg(test)]
@@ -45,6 +45,14 @@ mod tests;
 /// sets it. Until then a table's whole text is compared where every slot of
 /// it is ported, and a part's heading where every slot of the part is.
 pub const WHOLE: bool = false;
+
+/// The families whose "What checked it" says the DC states and the
+/// activities that they read, both, as `_hooks` writes them, which
+/// `consistent` holds there: the voltages' rows (MR 10). The drops name
+/// their typical state otherwise (`_drops_line`), and the electromigration
+/// check's pool's lines, whose words `_hooks` writes too, hold theirs in
+/// their own checks (`electromigration::problems`, `poly::problems`).
+const HOOKED: [Family; 1] = [Family::VOLTAGES];
 
 /// The ratings, as a row's first cell says them after its check.
 const RATINGS: [&str; 5] = ["OK", "Not OK", "Not followed", "Unchecked", "Unsupported"];
@@ -824,8 +832,11 @@ fn drc_family_problems(line: &Line) -> Vec<String> {
 /// its sentences' words joined (`words::join`); each sentence that its
 /// structure says whole, a failure's or a worst's (`sentence_problems`);
 /// what follows its rating, its clauses' words joined by "; " where it has
-/// clauses; the flags that its heading and the introduction read, as
-/// table.py reads them of its words; and the data rendered.
+/// clauses; the DC states and the activities that it read said in what
+/// checked it (`_hooks`), and a voltage row's own structure
+/// (`voltages::inconsistent`); the flags that its heading and the
+/// introduction read, as table.py reads them of its words; and the data
+/// rendered.
 pub fn consistent(table: &SignoffTable) -> Vec<String> {
     let mut found = Vec::new();
     for process in &table.processes {
@@ -897,6 +908,22 @@ pub fn consistent(table: &SignoffTable) -> Vec<String> {
                         {
                             found.push(format!("{at}: an omission isn't its words"));
                         }
+                    }
+                }
+                // The DC states and the activities that a line read, which
+                // `_hooks` says in what checked it of the families that write
+                // it so (`HOOKED`), and a voltage row's own structure (MR 10).
+                let read = &line.checked_by;
+                let hooked = line.family.as_known().is_some_and(|f| HOOKED.contains(&f));
+                if hooked && !(read.states.is_empty() && read.activities.is_empty()) {
+                    let hooks = hooks(&read.states, &read.activities, &mut CheckedBy::default());
+                    if !line.by.contains(&hooks) {
+                        found.push(format!("{at}: what checked it doesn't say its hooks"));
+                    }
+                }
+                if line.family.as_known() == Some(Family::VOLTAGES) {
+                    for problem in crate::voltages::inconsistent(line) {
+                        found.push(format!("{at}: {problem}"));
                     }
                 }
                 let mut marked = line.clone();
