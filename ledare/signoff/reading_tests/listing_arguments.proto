@@ -1,0 +1,91 @@
+// What a block's arguments say it takes of Ledare's estimates, its own
+// figures for its devices' transients and the checks that its listings and
+// its children's opt out of, as listing.rs reads them, which the tests'
+// program writes for the Python that reads them, the qualification table,
+// the sweep and the children test (`reading arguments`,
+// ledare/signoff/reading_tests/arguments.rs; proposals/layout_in_rust.md,
+// step 16i-14), each in the order that its arguments give it.
+
+syntax = "proto3";
+
+package ledare;
+
+message ListingArguments {
+  // Of `--declined-estimate=<estimate>|<why>`.
+  repeated DeclinedEstimate declined = 1;
+  // Of `--estimate-override=<pdk>|<estimate>|<why>`.
+  repeated OverriddenEstimate overridden = 2;
+  // Of `--transient-figure=<pdk>|<class>|<peak>|<duty>|<why>`.
+  repeated GivenTransientFigure transient_figures = 3;
+  // Of `--listed=<check>|<rlocation>`, of the checks of `--check`: each
+  // that the block opts out of, with why.
+  repeated OptedOut opted_out = 4;
+  // Of `--listed-child=<target>|<check>|<rlocation>`, of the checks of
+  // `--check`: each that a child opts out of, by its target.
+  repeated ChildOptedOut child_opted_out = 5;
+  // What the mode refused, where it refused, as listing.py raised it, in
+  // its class and its words, which may be of several lines; the rest
+  // empty.
+  Refusal refused = 6;
+  // What listing.py raised it from, where it did: the OSError of a listing
+  // that couldn't be read, or protobuf's DecodeError of one that doesn't
+  // decode.
+  Refusal cause = 7;
+}
+
+// An exception, by the name that Python's traceback gives its class, and
+// its words, a str's code points. Of an OSError that a read raised, its
+// errno, its words and its file, as `OSError(errno, strerror, filename)`
+// makes it.
+message Refusal {
+  string class_name = 1;
+  bytes words = 2;
+  optional int32 errno = 3;
+  string strerror = 4;
+  optional bytes filename = 5;
+}
+
+// The arguments that the mode reads of a file (`--in`), given alone, so
+// that a value may be of any length and hold any code point, a
+// NUL or a lone surrogate among them: each an option and its value, in
+// order. What the mode writes of them is code points too: each `bytes` a
+// str's, as UTF-8 with surrogates passed.
+message GivenArguments {
+  repeated GivenArgument arguments = 1;
+}
+
+message GivenArgument {
+  string option = 1;
+  // A str's code points, as UTF-8 with surrogates passed.
+  bytes value = 2;
+}
+
+message OptedOut {
+  bytes check = 1;
+  bytes why = 2;
+}
+
+message ChildOptedOut {
+  bytes target = 1;
+  bytes check = 2;
+  bytes why = 3;
+}
+
+message DeclinedEstimate {
+  bytes estimate = 1;
+  bytes why = 2;
+}
+
+message OverriddenEstimate {
+  bytes pdk = 1;
+  bytes estimate = 2;
+  bytes why = 3;
+}
+
+message GivenTransientFigure {
+  bytes pdk = 1;
+  bytes device_class = 2;
+  double peak = 3;
+  double duty = 4;
+  bytes why = 5;
+}

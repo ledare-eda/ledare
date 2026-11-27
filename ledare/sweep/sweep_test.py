@@ -26,7 +26,7 @@ from google.protobuf import text_format
 from google.protobuf.message import Message
 from python.runfiles import runfiles
 
-from ledare import listing, parameters, parameters_pb2, units
+from ledare import parameters, parameters_pb2, units
 from ledare.circuit import circuit_pb2
 from ledare.layout.tech import Tech
 from ledare.parameters_pb2 import MosfetSize
@@ -56,6 +56,7 @@ from ledare.signoff.electromigration.testing_pb2 import Use
 from ledare.signoff.high_voltage_wells import high_voltage_wells_report_pb2
 from ledare.signoff.hot_carriers import hot_carriers_report_pb2
 from ledare.signoff.pool import Given
+from ledare.signoff.reading_tests import arguments as listing_arguments
 from ledare.signoff.resistor_currents import resistor_currents_report_pb2
 from ledare.signoff.voltages import voltages_report_pb2
 from ledare.sim import kernel, session_cache, session_pb2
@@ -657,7 +658,7 @@ class ElectromigrationTest(unittest.TestCase):
         resistors.resistors.add(item="R1", over=True)
         self.assertEqual(sweep.shortfalls("voltages", report, {}), ["y: overshoot"])
         for why in ("x" * 131072, "a\0b"):
-            figures = {"core": listing.TransientFigure(1.1, 0.05, why)}
+            figures = {"core": listing_arguments.TransientFigure(1.1, 0.05, why)}
             self.assertEqual(sweep.shortfalls("voltages", report, figures), [])
             self.assertEqual(
                 sweep.shortfalls("resistor_currents", resistors, figures), ["R1"]
@@ -2326,12 +2327,15 @@ class TableTest(unittest.TestCase):
             ),
         )
         self.assertEqual(column(variant, {}), "2")
-        (figures,) = listing.transient_figures(
+        (figures,) = listing_arguments.transient_figures(
             ["sky130A|core|1.1|0.05|a test's"]
         ).values()
         self.assertEqual(column(variant, figures), "1")
         self.assertEqual(
-            column(variant, {"core": listing.TransientFigure(1.1, 0.3, "a test's")}),
+            column(
+                variant,
+                {"core": listing_arguments.TransientFigure(1.1, 0.3, "a test's")},
+            ),
             "ok",
         )
 

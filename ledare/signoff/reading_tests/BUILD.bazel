@@ -1,5 +1,7 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
@@ -42,6 +44,25 @@ py_proto_library(
 buffa_rust_library(
     name = "shortfalls_rust_proto",
     proto = ":shortfalls_proto",
+)
+
+# What a block's arguments say of what it takes of Ledare's estimates, of
+# its own figures for its transients and of what its listings and its
+# children's opt out of, which the program writes for the Python that
+# reads them (`reading arguments`, arguments.rs).
+proto_library(
+    name = "listing_arguments_proto",
+    srcs = ["listing_arguments.proto"],
+)
+
+py_proto_library(
+    name = "listing_arguments_py_pb2",
+    deps = [":listing_arguments_proto"],
+)
+
+buffa_rust_library(
+    name = "listing_arguments_rust_proto",
+    proto = ":listing_arguments_proto",
 )
 
 # What the tests' programs share, reading.py's and answers_reading.py's in
@@ -107,6 +128,8 @@ rust_test(
 rust_library(
     name = "reading_program_rust",
     srcs = [
+        "arguments.rs",
+        "arguments_tests.rs",
         "checks.rs",
         "checks_tests.rs",
         "counts.rs",
@@ -123,6 +146,7 @@ rust_library(
     rustc_flags = ["-Coverflow-checks=on"],
     tags = ["judges"],
     deps = [
+        ":listing_arguments_rust_proto",
         ":shortfalls_rust_proto",
         ":tests_program_rust",
         "//ledare:listing_rust",
@@ -131,6 +155,7 @@ rust_library(
         "//ledare/signoff:layout_reading_rust",
         "//ledare/signoff:pool_reading_rust",
         "//ledare/signoff:python_os_rust",
+        "//ledare/signoff:python_runfiles_rust",
         "//ledare/signoff:report_files_rust",
         "//ledare/signoff/diode_bias:diode_bias_report_rust_proto",
         "//ledare/signoff/electromigration:electromigration_reading_rust",
@@ -168,4 +193,31 @@ rust_binary(
     srcs = ["main.rs"],
     tags = ["judges"],
     deps = [":reading_program_rust"],
+)
+
+# What a block's arguments say of what it takes and lists, as the program's
+# `arguments` mode reads them, for the Python that reads them but judges
+# nothing: the qualification table, the sweep and the children test
+# (arguments.py), each call the program run as a process.
+py_library(
+    name = "arguments",
+    srcs = ["arguments.py"],
+    data = [":reading"],
+    deps = [
+        ":listing_arguments_py_pb2",
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+py_test(
+    name = "arguments_test",
+    size = "small",
+    srcs = ["arguments_test.py"],
+    deps = [
+        ":arguments",
+        "//ledare:exceptions_py_pb2",
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
 )

@@ -41,7 +41,7 @@ from collections.abc import Mapping, Sequence
 
 from google.protobuf import text_format
 
-from ledare import listing
+from ledare.signoff.reading_tests import arguments as listing_arguments
 from ledare.spec import datasheet, reading, spec_report_pb2
 from ledare.tables import table_file
 
@@ -72,8 +72,8 @@ def main(argv: Sequence[str]) -> int:
     args = parser.parse_args(argv)
     try:
         found = reading.read(args.reports)
-        declined = listing.declined(args.declined_estimate)
-        overridden = listing.overridden(args.estimate_override)
+        declined = listing_arguments.declined(args.declined_estimate)
+        overridden = listing_arguments.overridden(args.estimate_override)
         rendered = table(
             found,
             args.target,

@@ -47,6 +47,7 @@
 
 use std::io::Write;
 
+pub mod arguments;
 pub mod checks;
 pub mod counts;
 
@@ -85,6 +86,32 @@ pub fn run(argv: &[std::ffi::OsString]) -> Ended {
 /// stderr, which it writes where the Python's traceback would be.
 pub fn run_into(argv: &[std::ffi::OsString], out: &mut dyn Write) -> (i32, Vec<u8>) {
     // A sweep's counts, a mode of its own, of its own parser (`counts`).
+    // What a block's arguments say of what it takes and lists, a mode of its
+    // own too (`arguments`).
+    if argv
+        .first()
+        .is_some_and(|first| first == arguments::COMMAND)
+    {
+        let none = |_: &str| String::new();
+        let args = match command_line(
+            PROG,
+            arguments::ARGUMENTS,
+            &[arguments::COMMAND],
+            &none,
+            argv,
+        ) {
+            Ok(args) => args,
+            Err(ended) => return (ended.status, ended.stderr),
+        };
+        if let Some(words) = arguments::alone(&args) {
+            return (
+                2,
+                format!("{PROG} {}: error: {words}\n", arguments::COMMAND).into_bytes(),
+            );
+        }
+        let ended = ended(arguments::arguments(&args, out), Vec::new());
+        return (ended.status, ended.stderr);
+    }
     if argv.first().is_some_and(|first| first == counts::COMMAND) {
         let none = |_: &str| String::new();
         let args = match command_line(PROG, counts::COUNTS, &[counts::COMMAND], &none, argv) {
