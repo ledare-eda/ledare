@@ -16,7 +16,11 @@ doesn't.
 
 Its cases are those of the pictures' list whose families are on Stick so
 far, which are all of its families now. Its arguments give the
-diagrams and Stick's programs (fixture_goldens.configured)."""
+diagrams and Stick's programs (fixture_goldens.configured). Each is drawn
+by the Python's drawing step (`Fixture.drawn_by_python`), whose snapshot
+and first request it patches, until it becomes a test of the lowering's
+crate, on its requests (proposals/layout_in_rust.md, "The tests of the
+Python drawing's own state")."""
 
 from __future__ import annotations
 
@@ -97,10 +101,10 @@ class ShapesBeforeTest(unittest.TestCase):
             f for f in fixture_goldens.fixtures(self.family) if f.name == self.name
         )
         with first_gaps() as gaps:
-            derived = fixture.drawn(self.pdk)
+            derived = fixture.drawn_by_python(self.pdk)
         cells = derived.cell.library(self.pdk)
         with reversed_shapes():
-            again = fixture.drawn(self.pdk).cell.library(self.pdk)
+            again = fixture.drawn_by_python(self.pdk).cell.library(self.pdk)
         self.assertEqual(
             again.SerializeToString(deterministic=True),
             cells.SerializeToString(deterministic=True),
@@ -111,7 +115,7 @@ class ShapesBeforeTest(unittest.TestCase):
         if not native.any_free:
             return
         with reversed_shapes(), stated(placed(native)), first_gaps() as pinned_gaps:
-            pinned = fixture.drawn(self.pdk)
+            pinned = fixture.drawn_by_python(self.pdk)
         result = compared(derived, pinned, self.pdk)
         self.assertTrue(result.same_cells, f"at the gaps pinned: {result.unlike}")
         # The rows stand elsewhere at the derived gaps than where the first

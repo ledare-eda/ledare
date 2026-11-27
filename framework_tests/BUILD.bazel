@@ -940,7 +940,9 @@ _DOUBLE_TAIL_SCRIPT = [
 # Records the lowering's requests, on demand, as the program is handed them
 # (lowering_requests_record.py): every test's of the lowering's package and of
 # Ledare's cases on Stick, outside the source tree, the cases' given the
-# diagrams and Stick's programs, as each of their tests is.
+# diagrams, Stick's programs and the drawing program, as each of their tests
+# is. A case drawn by the drawing program hands its requests within it,
+# which runs the lowering as its own process, unrecorded.
 py_binary(
     name = "lowering_requests_record",
     testonly = True,
@@ -953,8 +955,10 @@ py_binary(
         "--stick-expand=$(rlocationpath //ledare/layout/stick:stick_expand)",
         "--stick-check=$(rlocationpath //ledare/layout/stick/frontend:stick_check)",
         "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
+        "--draw=$(rlocationpath //ledare/layout/draw)",
     ],
     data = [
+        "//ledare/layout/draw",
         "//ledare/layout/stick:stick_declarations",
         "//ledare/layout/stick:stick_expand",
         "//ledare/layout/stick/cases:cases_descriptors",

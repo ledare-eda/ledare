@@ -12,12 +12,15 @@ ledare/layout and its picture's case reads there, as a generator here
 on (`Fixture.pdks`), which no test draws it beside. The library keeps the
 pictures' fixture_goldens.py's interface, `FAMILIES`, `PDKS`,
 `fixtures(family)`, `Fixture.drawn(pdk)` and `Fixture.entry(pdk)`, so that
-the tests of the lowering's invariants read either set alike.
+the tests of the lowering's invariants read either set alike; a case is
+drawn by the drawing program, as the build's actions draw.
 
-A test gets the diagrams, their descriptor set and Stick's programs by its
-arguments, as //framework_tests:derived_gaps_test gets a block's diagram,
-each file by its rlocation path (`ARGUMENTS`, `configured`): its BUILD
-gives them as the package's `_STICK_ARGS` and `_STICK_DATA` do."""
+A test gets the diagrams, their descriptor set, Stick's programs and the
+drawing program by its arguments, as //framework_tests:derived_gaps_test
+gets a block's diagram, each file by its rlocation path (`ARGUMENTS`,
+`configured`): its BUILD gives them as the package's `_STICK_ARGS` and
+`_STICK_DATA` do, the drawing program a test-only data dependency, which
+links nothing of draw/'s (proposals/layout_in_rust.md, "Its rules", 4)."""
 
 from __future__ import annotations
 
@@ -57,6 +60,7 @@ from ledare.layout.stick.cases import (
     widths,
 )
 from ledare.layout.stick.cases.cases_pb2 import CaseParameters
+from ledare.layout.stick.edited_steps import TestEdits, drawn_with_test_edits
 from ledare.layout.stick.expansion import expansion_pb2
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
@@ -135,8 +139,8 @@ _FROM_RUNFILES = {
     "declarations": f"{_STICK}/expansion/stick_declarations",
     "expand": f"{_STICK}/expansion/stick_expand",
     "pdk_descriptors": f"{_STICK}/frontend/pdk_descriptors.binpb",
-    # The drawing program, where a test of another package carries it
-    # (cases.bzl), as this package may not (ledare/layout/draw's `users`).
+    # The drawing program, where a test carries it (cases.bzl, and this
+    # package's `_STICK_DATA`, as a test-only data dependency).
     "draw": "_main/ledare/layout/draw/draw",
 }
 
@@ -209,9 +213,9 @@ def configured(argv: Sequence[str]) -> list[str]:
     parser.add_argument("--diagram", action="append", default=[])
     for flag in ARGUMENTS[1:]:
         parser.add_argument(flag, required=True)
-    # The drawing program, which a test of another package is given
-    # (cases.bzl) and this package's own tests aren't, as it may not depend
-    # on ledare/layout/draw.
+    # The drawing program, which a test is given (cases.bzl, and this
+    # package's `_STICK_ARGS`), as a test-only data dependency; none for a
+    # test that draws no case.
     parser.add_argument("--draw")
     args, rest = parser.parse_known_args(argv)
     for rlocation in args.diagram:
@@ -333,13 +337,32 @@ class Fixture:
             golden.cell_drawing(layout.cell, layout.drawn, layout.describe()),
         )
 
-    def drawn(self, pdk_name: str) -> Layout:
-        """The case drawn on ``pdk_name`` and finished: the four steps of
-        `diagram.drawn`, through `Layout.place_declarations`, so that
-        derived_gaps.py's `stated` pins its rows' gaps, and the lowering
-        through `lowered.lower`, which its `lowerings` records: the Python's
-        drawing, which derived_gaps.py patches (proposals/layout_in_rust.md,
-        7c-2a's follow-up)."""
+    def drawn(self, pdk_name: str) -> diagram.DrawnLayout:
+        """The case drawn on ``pdk_name`` by the build's steps, the drawing
+        program's drawing among them, and read back from what it wrote
+        (`DiagramLayout.drawn`): the cell, the rows that it drew on, and
+        what its lowering drew and chose (`DrawnLayout.lowered`). A test
+        that draws it again with its rows' gaps pinned or its choices
+        stated edits the program's data between the steps
+        (stick/edited_steps.py, `drawn_with_test_edits`, on `layout()`)."""
+        pdk = self.pdk(pdk_name)
+        return self.layout().drawn(self.on(pdk_name), pdk)
+
+    def edited(self, pdk_name: str, edits: TestEdits) -> diagram.DrawnLayout:
+        """The case drawn on ``pdk_name`` as `drawn` draws it, with ``edits``
+        of the program's data between the steps: its rows' gaps pinned in
+        their declarations, or statements before its `Expanded`'s
+        (stick/edited_steps.py)."""
+        pdk = self.pdk(pdk_name)
+        return drawn_with_test_edits(self.layout(), self.on(pdk_name), pdk, edits)
+
+    def drawn_by_python(self, pdk_name: str) -> Layout:
+        """The case drawn on ``pdk_name`` by the Python's drawing step, its
+        `Layout` finished, for shapes_before_test, which patches the
+        snapshot that the lowering reads and the lowering's first request,
+        until it becomes a test of the lowering's crate
+        (proposals/layout_in_rust.md, "The tests of the Python drawing's own
+        state")."""
         pdk = self.pdk(pdk_name)
         return self.layout().drawn_by_python(self.on(pdk_name), pdk).layout
 

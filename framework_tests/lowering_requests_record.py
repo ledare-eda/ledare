@@ -7,9 +7,11 @@ nothing runs it in `//...`:
 The output's path is relative to where `bazel run` was invoked. Each test
 of the lowering's package and of Ledare's cases on Stick
 (ledare/layout/stick/cases), run in this process, is an entry of each that
-lowers, the cases' given the diagrams and Stick's programs that the
-target's arguments give (fixture_goldens.configured), `<dir>/tests/<test's id>.binpb`, failing ones
-included. No block's layout of Python's lowers since the resistor-load
+lowers, the cases' given the diagrams, Stick's programs and the drawing
+program that the target's arguments give (fixture_goldens.configured),
+`<dir>/tests/<test's id>.binpb`, failing ones included. A case that a test
+draws by the drawing program hands its requests within it, which runs
+`lower` as its own process, and makes no entry. No block's layout of Python's lowers since the resistor-load
 preamplifier, the last, draws from its stick diagram
 (proposals/done/stick_blocks.md, step 5): a block's lowerings are its layout
 actions'. Each request is the one that the caller's side hands the program

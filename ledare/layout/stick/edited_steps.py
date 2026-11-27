@@ -47,10 +47,14 @@ class TestEdits:
     that the rows read too, as a net's single cuts, which its gates' heads
     keep, would change the rows that the program places past the pins of
     the `Expanded`, which the lowering refuses, as the drawing program
-    states the `Expanded`'s statements with the rows' own."""
+    states the `Expanded`'s statements with the rows' own; and `expanded`,
+    of the `Expanded` that the expansion wrote, edited before the
+    statements are put in, as distances added to its graph, None to keep
+    it."""
 
     declarations: Callable[[Declarations], Declarations] | None = None
     statements: Sequence[Stated] = ()
+    expanded: Callable[[expansion_pb2.Expanded], expansion_pb2.Expanded] | None = None
 
 
 def declarations_edited(path: Path, edits: TestEdits) -> None:
@@ -61,15 +65,18 @@ def declarations_edited(path: Path, edits: TestEdits) -> None:
 
 
 def expanded_edited(path: Path, edits: TestEdits) -> None:
-    """The `Expanded` at `path` with `edits`' statements before its own, in
-    place."""
-    if edits.statements:
-        expanded = expansion_pb2.Expanded.FromString(path.read_bytes())
-        own = list(expanded.statements)
-        del expanded.statements[:]
-        expanded.statements.extend(message_of(s) for s in edits.statements)
-        expanded.statements.extend(own)
-        path.write_bytes(expanded.SerializeToString())
+    """The `Expanded` at `path` edited as `edits` says, then with its
+    statements before its own, in place."""
+    if edits.expanded is None and not edits.statements:
+        return
+    expanded = expansion_pb2.Expanded.FromString(path.read_bytes())
+    if edits.expanded is not None:
+        expanded = edits.expanded(expanded)
+    own = list(expanded.statements)
+    del expanded.statements[:]
+    expanded.statements.extend(message_of(s) for s in edits.statements)
+    expanded.statements.extend(own)
+    path.write_bytes(expanded.SerializeToString())
 
 
 def no_subcells(levels: Sequence[Sequence[Path]], block: str) -> None:

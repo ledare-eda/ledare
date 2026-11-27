@@ -1,9 +1,9 @@
 """What a test of another package that draws Stick's diagrams in its process
 is given, as this package's own tests are (BUILD.bazel's `_STICK_ARGS` and
 `_STICK_DATA`): its diagrams, the cases' descriptor set and Stick's programs,
-each by its rlocation path, which fixture_goldens.configured reads; and the
-drawing program, which this package's own tests aren't given, as the package
-may not depend on ledare/layout/draw."""
+each by its rlocation path, which fixture_goldens.configured reads, and the
+drawing program, which this package's own tests take as a test-only data
+dependency (`draw_for_tests`), linking nothing of ledare/layout/draw's."""
 
 _DESCRIPTORS = "//ledare/layout/stick/cases:cases_descriptors"
 

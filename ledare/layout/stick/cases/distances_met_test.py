@@ -13,35 +13,37 @@ drawn the same: its cell byte for byte, the ways of its vias' cuts, the
 gaps where it stood its rows, and every node's point; and each order that
 it took is one that it took without the distances, of the same pair and
 relation, on its layers or some of them, as the distances' differences may
-prove a pair apart where it needed an order (the landings' `between` takes
-four fewer on sky130A, and on gf180mcuD one on m2 alone where it took it on
-via1, m1 and m2). No diagram's word states a distance yet (proposals/done/stick_column_places.md,
-step 4), so the test adds them to the graph that the expansion gives, where
-`lowered.lower` takes it.
+prove a pair apart where it needed an order: the landings' `between` takes
+four fewer on sky130A, and on gf180mcuD three fewer and one on m2 alone
+where it took it on via1, m1 and m2, and the frames' `top` on gf180mcuD one
+fewer and one on fewer layers, which the test holds (`PROVED_APART`), as a
+drawing given no distances draws the cell that the test expects. No
+diagram's word states a distance yet (proposals/done/stick_column_places.md,
+step 4), so the test adds them to the graph of the `Expanded` that the
+expansion writes, before the drawing program draws it (`Fixture.edited`,
+`TestEdits.expanded`). Each case is drawn by the drawing program, what its
+lowering drew read from what it wrote (`--drawn`, `DrawnLayout.lowered`).
 
 It imports derived_gaps.py from ledare/layout/routing. Its arguments give the
-diagrams and Stick's programs (fixture_goldens.configured).
+diagrams, Stick's programs and the drawing program
+(fixture_goldens.configured).
 """
 
 from __future__ import annotations
 
 import sys
 import unittest
-from collections.abc import Iterator, Sequence
-from contextlib import contextmanager
-from dataclasses import replace
-from typing import Any
-from unittest import mock
+from collections.abc import Callable, Sequence
 
-from ledare.layout.layout import Layout
-from ledare.layout.routing import lowered
-from ledare.layout.routing.derived_gaps import (
-    compared,
-    ways_taken,
-)
+from ledare.layout.choices import Choices
+from ledare.layout.routing import graph_pb2
+from ledare.layout.routing.derived_gaps import Drawing, compared, ways_taken
 from ledare.layout.routing.graph import Distance, Graph
-from ledare.layout.routing.lowered import DrawnGraph
+from ledare.layout.routing.graph_messages import graph_of_message
+from ledare.layout.routing.lowering.results import Drawn
 from ledare.layout.stick.cases import fixture_goldens
+from ledare.layout.stick.edited_steps import TestEdits
+from ledare.layout.stick.expansion import expansion_pb2
 from tools.python import sharded_unittest
 
 # The cases, by family and name, whose solve leaves choices open: rooms of
@@ -59,35 +61,41 @@ CASES = (
     ("resistors", "between"),
 )
 
+# The orders that the distances prove apart, by case and PDK, as many as
+# measured: those that the drawing no longer takes, and those that it takes
+# on fewer layers; none for a case and PDK that isn't listed. These tell
+# whether the drawing program drew with the distances, which the cells,
+# ways, gaps and points, the same, don't.
+PROVED_APART = {
+    ("landings", "between", "sky130A"): (4, 0),
+    ("landings", "between", "gf180mcuD"): (3, 1),
+    ("frames", "top gaps=auto", "gf180mcuD"): (1, 1),
+}
+
 # How much looser than where they stand the nearer pair is held: off the
 # 5 nm grid, so that the bound, rounded down, is where they stand.
 LOOSER = 3
 
 
-@contextmanager
-def lowered_graphs(
-    added: Sequence[tuple[Distance, ...]] = (),
-) -> Iterator[list[tuple[Graph, DrawnGraph]]]:
-    """Each graph that `lowered.lower` lowers within it, in the order
-    lowered, with what it drew; with ``added``, the graph of the ``i``th
-    lowering with ``added[i]``'s distances added to it before it lowers."""
-    found: list[tuple[Graph, DrawnGraph]] = []
-    lower = lowered.lower
+def with_distances(
+    added: Sequence[Distance],
+) -> Callable[[expansion_pb2.Expanded], expansion_pb2.Expanded]:
+    """The edit of an `Expanded` that adds ``added`` to its graph's
+    distances, after its own, as a graph that held them would list them."""
 
-    def lowering(*args: Any, **kwargs: Any) -> DrawnGraph:
-        snapshot, graph, *rest = args
-        i = len(found)
-        if i < len(added):
-            graph = replace(graph, distances=graph.distances + added[i])
-        drawn = lower(snapshot, graph, *rest, **kwargs)
-        found.append((graph, drawn))
-        return drawn
+    def edited(expanded: expansion_pb2.Expanded) -> expansion_pb2.Expanded:
+        expanded.graph.distances.extend(
+            graph_pb2.Distance(
+                name=d.name, first=d.first, second=d.second, most=d.most, label=d.label
+            )
+            for d in added
+        )
+        return expanded
 
-    with mock.patch.object(lowered, "lower", lowering):
-        yield found
+    return edited
 
 
-def distances_met(graph: Graph, drawn: DrawnGraph) -> tuple[Distance, ...]:
+def distances_met(graph: Graph, drawn: Drawn) -> tuple[Distance, ...]:
     """Two distances that ``drawn`` meets, of ``graph``'s vertical segments
     by the x of their start's point as drawn: the first's and the farthest
     other's, at most as far apart as they stand, and the first's and the
@@ -106,13 +114,16 @@ def distances_met(graph: Graph, drawn: DrawnGraph) -> tuple[Distance, ...]:
     )
 
 
-def orders_by_pair(layout: Layout) -> dict[tuple[str, str, str], frozenset[str]]:
-    """The orders that ``layout``'s lowerings took, the forced and the
-    stated among them (`OrderTaken`), by their two objects and their
-    relation, each with the layers that it holds them apart on, empty for
-    every layer, as `order` states them (statements.py's `Ordered`)."""
+def orders_by_pair(
+    lowered_choices: Sequence[Choices],
+) -> dict[tuple[str, str, str], frozenset[str]]:
+    """The orders that a layout's lowerings took, as they reported their
+    choices, ``lowered_choices``, the forced and the stated among them
+    (`OrderTaken`), by their two objects and their relation, each with the
+    layers that it holds them apart on, empty for every layer, as `order`
+    states them (statements.py's `Ordered`)."""
     found: dict[tuple[str, str, str], frozenset[str]] = {}
-    for choices in layout.lowered_choices:
+    for choices in lowered_choices:
         for taken in choices.orders:
             o = taken.order
             found[o.first, o.second, o.relation] = frozenset(o.layers)
@@ -133,25 +144,29 @@ class DistancesMetTest(unittest.TestCase):
                 continue
             drawn += 1
             with self.subTest(pdk=pdk):
-                with lowered_graphs() as first:
-                    derived = fixture.drawn(pdk)
+                derived = fixture.drawn(pdk)
+                first = [(graph_of_message(derived.expanded.graph), derived.lowered)]
                 added = tuple(distances_met(g, d) for g, d in first)
                 # The farther pair stands apart: a bound of 0 alone would
                 # say nothing of whether a distance that binds draws the
                 # same.
                 self.assertTrue(any(d[0].most > 0 for d in added), added)
-                with lowered_graphs(added) as again:
-                    held = fixture.drawn(pdk)
+                (distances,) = added
+                held = fixture.edited(
+                    pdk, TestEdits(expanded=with_distances(distances))
+                )
+                again = [(graph_of_message(held.expanded.graph), held.lowered)]
                 self.assertEqual(
                     [g.distances[-2:] for g, _ in again], [tuple(d) for d in added]
                 )
-                result = compared(derived, held, pdk)
+                result = compared(
+                    Drawing.of_program(derived), Drawing.of_program(held), pdk
+                )
                 self.assertTrue(result.same_cells, result.unlike)
                 self.assertEqual(result.stated_gaps, result.derived_gaps)
-                self.assertEqual(
-                    ways_taken(held.lowered_choices),
-                    ways_taken(derived.lowered_choices),
-                )
+                derived_choices = (derived.lowered.choices,)
+                held_choices = (held.lowered.choices,)
+                self.assertEqual(ways_taken(held_choices), ways_taken(derived_choices))
                 # Each order that it took is one that it took without the
                 # distances, of the same pair and relation, on the same
                 # layers or some of them: the distances' differences may
@@ -159,7 +174,8 @@ class DistancesMetTest(unittest.TestCase):
                 # an order, as rows held where the solve stood them do
                 # (derived_gaps.py's `Compared.same_orders`), and leave the
                 # cell as it was.
-                taken, derived_taken = orders_by_pair(held), orders_by_pair(derived)
+                taken = orders_by_pair(held_choices)
+                derived_taken = orders_by_pair(derived_choices)
                 for pair, layers in taken.items():
                     self.assertIn(pair, derived_taken)
                     every = derived_taken[pair]
@@ -167,6 +183,14 @@ class DistancesMetTest(unittest.TestCase):
                     self.assertTrue(
                         not every or (layers and layers <= every), (pair, layers, every)
                     )
+                self.assertEqual(
+                    (
+                        len(derived_taken.keys() - taken.keys()),
+                        sum(layers != derived_taken[p] for p, layers in taken.items()),
+                    ),
+                    PROVED_APART.get((self.family, self.name, pdk), (0, 0)),
+                    "orders that the distances prove apart: dropped, narrowed",
+                )
                 self.assertEqual(
                     [d.points for _, d in again], [d.points for _, d in first]
                 )

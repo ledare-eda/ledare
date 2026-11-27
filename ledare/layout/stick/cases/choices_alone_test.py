@@ -17,8 +17,13 @@ orders, and on stacks of rows with gaps that the lowering may widen.
 
 Its cases are the pictures' list's, each with its inventory measured anew
 on the case (proposals/done/stick_blocks.md, 7d); choices_alone_sharding_test.py
-holds that the buckets deal every choice to one shard. Its
-arguments give the diagrams and Stick's programs
+holds that the buckets deal every choice to one shard. Each is drawn by the
+drawing program (`Fixture.drawn`), and again with a choice stated, or a
+gap pinned in its rows' declarations, by the same steps with the program's
+data edited between them (`Fixture.edited`), which must have drawn with
+the gap pinned or the choice stated (`assert_requested`), as a drawing that
+missed the edit draws the cell that the test expects. Its arguments give the
+diagrams, Stick's programs and the drawing program
 (fixture_goldens.configured).
 """
 
@@ -28,19 +33,23 @@ import sys
 import unittest
 from collections.abc import Callable, Sequence
 
-from ledare.layout.layout import Layout, Stated
+from ledare.layout.layout import Stated
 from ledare.layout.routing.derived_gaps import (
+    Drawing,
     Gaps,
     chosen,
     compared,
     orders_taken,
+    pinned_declarations,
     pinned_gaps,
-    stated,
     ways_taken,
 )
 from ledare.layout.routing.pins import Pins
+from ledare.layout.rows.declarations_pb2 import Declarations
+from ledare.layout.stick import diagram
 from ledare.layout.stick.cases import fixture_goldens
-from ledare.layout.techniques import SingleCuts
+from ledare.layout.stick.edited_steps import TestEdits
+from ledare.layout.techniques import Ordered, SingleCuts, TwoCuts
 from tools.python import sharded_unittest
 
 # Each case: a fixture's family and name, a PDK, whether its solve gives a
@@ -97,7 +106,7 @@ class ChoicesAloneTest(unittest.TestCase):
     kinds: frozenset[str]
     counts: tuple[int, int, int]
     fixture: fixture_goldens.Fixture
-    derived: Layout
+    derived: diagram.DrawnLayout
     pins: Pins
     gaps: Gaps
     ways: dict[str, str]
@@ -109,36 +118,72 @@ class ChoicesAloneTest(unittest.TestCase):
             f for f in fixture_goldens.fixtures(cls.family) if f.name == cls.name
         )
         cls.derived = cls.fixture.drawn(cls.pdk)
-        cls.pins = chosen(cls.derived.lowered_choices)
-        native = cls.derived.native_rows
-        assert native is not None
-        cls.gaps = pinned_gaps(cls.pins, native)
-        cls.ways = ways_taken(cls.derived.lowered_choices)
-        cls.orders = orders_taken(cls.derived.lowered_choices)
+        lowered_choices = (cls.derived.lowered.choices,)
+        cls.pins = chosen(lowered_choices)
+        cls.gaps = pinned_gaps(cls.pins, cls.derived.native_rows)
+        cls.ways = ways_taken(lowered_choices)
+        cls.orders = orders_taken(lowered_choices)
 
     def assert_drawn_alike(
         self,
         what: str,
         statements: Sequence[Stated] = (),
         only: int | None = None,
-    ) -> Layout:
+    ) -> diagram.DrawnLayout:
         """The fixture drawn with ``statements``, a room's or an order's, or
-        the gap at place ``only``, stated alone (`stated`), its cell the one
+        the gap at place ``only`` pinned in its rows' declarations
+        (`pinned_declarations`), alone (`Fixture.edited`), its cell the one
         that the fixture draws open, and the ways of the cuts and the orders
         that its solve took those that the open solve took."""
-        with stated(
-            self.gaps,
-            statements,
-            pin=only is not None,
-            only=only,
-        ) as changed:
-            alone = self.fixture.drawn(self.pdk)
-        self.assertEqual(len(changed), 1, f"{what}: {changed}")
-        result = compared(self.derived, alone, self.pdk)
+        gaps = self.gaps
+
+        def pinned(declared: Declarations) -> Declarations:
+            return pinned_declarations(declared, gaps, only=only)
+
+        edits = TestEdits(
+            declarations=pinned if only is not None else None, statements=statements
+        )
+        alone = self.fixture.edited(self.pdk, edits)
+        self.assert_requested(what, alone, statements, only)
+        result = compared(
+            Drawing.of_program(self.derived), Drawing.of_program(alone), self.pdk
+        )
         self.assertTrue(result.same_cells, f"{what} stated alone: {result.unlike}")
-        self.assertEqual(ways_taken(alone.lowered_choices), self.ways, what)
-        self.assertEqual(orders_taken(alone.lowered_choices), self.orders, what)
+        choices = (alone.lowered.choices,)
+        self.assertEqual(ways_taken(choices), self.ways, what)
+        self.assertEqual(orders_taken(choices), self.orders, what)
         return alone
+
+    def assert_requested(
+        self,
+        what: str,
+        alone: diagram.DrawnLayout,
+        statements: Sequence[Stated],
+        only: int | None,
+    ) -> None:
+        """That ``alone`` drew with what was asked of it: the gap at place
+        ``only`` pinned in its rows as placed, a room of ``statements``
+        stated at each via that it names and an order stated, as its
+        lowering reported them, which the open drawing reports as its
+        solve's choices (`chosen`), so that a drawing that missed the edit,
+        whose cell is the open one, fails."""
+        if only is not None:
+            native = alone.native_rows
+            self.assertFalse(
+                (*native.free, *native.frames_free)[only],
+                f"{what} isn't pinned in the rows as placed",
+            )
+        choices = alone.lowered.choices
+        stated_vias = {v.via for r in choices.rooms if r.stated for v in r.vias}
+        stated_orders = [o.order for o in choices.orders if o.stated]
+        for statement in statements:
+            if isinstance(statement, SingleCuts | TwoCuts):
+                missing = sorted(set(statement.at) - stated_vias)
+                self.assertFalse(missing, f"{what}: {missing} not reported stated")
+            elif isinstance(statement, Ordered):
+                self.assertIn(statement, stated_orders, f"{what} not reported stated")
+            else:
+                self.fail(f"{what}: neither a room nor an order")
 
     def stating(self, kind: str) -> None:
         """Skip the test unless the case states its choices of ``kind``
@@ -148,7 +193,6 @@ class ChoicesAloneTest(unittest.TestCase):
 
     def free_gaps(self) -> tuple[int, ...]:
         native = self.derived.native_rows
-        assert native is not None
         return tuple(i for i, f in enumerate((*native.free, *native.frames_free)) if f)
 
     def test_choice_inventory(self) -> None:
