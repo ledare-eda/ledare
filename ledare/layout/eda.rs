@@ -545,6 +545,30 @@ puts \"{MARK} CELL $cell\"
     ))
 }
 
+/// A new directory of the program's own in `root`, the system's temporary
+/// directory as a program gives it, named after `prefix`, the process and
+/// the time: made at once, of its owner's alone, mode 0700 as the umask
+/// leaves it, as Python's `tempfile.mkdtemp` makes one, so that no other
+/// user reads what a tool writes there; a name that is taken tried again,
+/// and what Python raised where none can be made.
+pub fn temporary_directory(root: &Path, prefix: &str) -> Result<PathBuf, Raised> {
+    use std::os::unix::fs::DirBuilderExt;
+    let mut tried = 0u32;
+    loop {
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_nanos());
+        let path = absolute(&root.join(format!("{prefix}_{}_{stamp}_{tried}", std::process::id())));
+        match std::fs::DirBuilder::new().mode(0o700).create(&path) {
+            Ok(()) => return Ok(path),
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists && tried < 100 => {
+                tried += 1;
+            }
+            Err(error) => return Err(os_raised(&error, &path)),
+        }
+    }
+}
+
 /// A path as `pathlib.Path(path).absolute()` makes it: joined to the
 /// working directory where it is relative, and kept as a `Path` keeps it,
 /// not resolved, as a tool's wrapper finds its tool in its runfiles beside

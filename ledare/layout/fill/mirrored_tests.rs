@@ -1,7 +1,8 @@
 // Tests of mirrored.rs: the regions of rectangles, their parts, growing
 // and shrinking them, the rings, the rectangles of a rectilinear polygon,
 // and the refusal of one that isn't; the images of a polygon's key.
-// fill_parity.bzl holds the mirrored blocks' fill to fill.py's bytes.
+// fill_test.py and fill_pattern_test.py hold the mirrored fill on the
+// PDKs' own generators.
 
 use super::*;
 
@@ -271,7 +272,7 @@ fn shapes_across_the_axis_are_sure_only_as_rectangles_that_reach_right_of_it() {
         None
     );
     // Two squares that meet at the axis: gdstk may give the left as its own
-    // polygon, which fill.py didn't mirror.
+    // polygon, which the Python fill didn't mirror.
     assert_eq!(
         unsure_of(&[r(0, 0, 10, 10), r(-10, 0, 0, 10)], 0, false),
         Some((1, "which ends at or left of the axis", "it"))
@@ -374,7 +375,8 @@ fn the_reviews_wells_across_the_axis_are_refused() {
             "c's mirrored fill: a shape on 21/0, a boundary that a fill rule measures, which ends \
              at or left of the axis, joined to shapes across it, which gdstk may cut into \
              polygons otherwise than at their parts, and the fill doesn't read which it \
-             mirrored: {points}"
+             mirrored; draw each shape there as a rectangle that reaches past the line, one \
+             across it or two that overlap past it: {points}"
         )))
     };
     let shapes = wells(&cells, 4_000, 0);
@@ -458,15 +460,15 @@ fn a_ring_past_64_bits_is_refused() {
 }
 
 #[test]
-fn a_top_on_the_middle_row_is_above_it_as_fill_pys_floats_have_it() {
+fn a_top_on_the_middle_row_is_above_it_as_the_python_fills_floats_have_it() {
     // 13 nm, 0.013000000000000001 um, times 2000 is 26.000000000000004.
     assert!(above_row(INVSCALING * 13.0, 26));
     assert!(!above_row(INVSCALING * 14.0, 28));
     assert!(above_row(INVSCALING * 15.0, 28) && !above_row(INVSCALING * 13.0, 27));
     let r = |x0, y0, x1, y1| rect(x0, y0, x1, y1).points();
-    // A square that ends on the row at 13 nm is above it, as fill.py's test
-    // of gdstk's polygon of it has it; one that ends on the row at 14 nm
-    // isn't.
+    // A square that ends on the row at 13 nm is above it, as the Python
+    // fill's test of gdstk's polygon of it has it; one that ends on the row
+    // at 14 nm isn't.
     assert_eq!(
         unsure_of(&[r(0, 0, 10, 13), r(0, 13, 10, 30)], 26, true),
         None
@@ -579,8 +581,8 @@ fn a_turned_childs_box_is_where_gdstks_floating_point_puts_it() {
     found.sort_by_key(key);
     gdstk.sort_by_key(key);
     assert_eq!(found, gdstk);
-    // So fill.py imaged the child's top, exactly at y = 0, across a middle
-    // row at y = 0, turned 90 degrees.
+    // So the Python fill imaged the child's top, exactly at y = 0, across a
+    // middle row at y = 0, turned 90 degrees.
     assert!(above_row(1.8369701987210297e-16, 0));
 }
 

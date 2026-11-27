@@ -41,7 +41,7 @@ layout being drawn knows: what it drew of each device and its rows'
 description.""",
         "gds": """The File of the layout, GDS: as drawn, with the PDK's
 own fill and the marks that keep a chip's fill off it
-(layout/fill/fill.py).""",
+(layout/fill/fill.rs).""",
         "pdk": "The process, one of the block's.",
         "spice": """The File of the netlist that LVS compares the layout
 with: the schematic's, with the cells' dummies, and each MIM capacitor
@@ -1245,7 +1245,7 @@ def _fill(ctx, pdk, drawn):
 # their modules (child_cells.py), never drawing them again: the
 # LedareBlockInfo's `children` has them. The GDS is the drawn layout filled
 # by a second action with the PDK's own fill, and its box marked so that a
-# chip's fill keeps off it (layout/fill/fill_layout.py), which every check
+# chip's fill keeps off it (layout/fill/fill_main.rs), which every check
 # reads. Its outputs are named by the macro that makes it, so that
 # other targets name them as files. A layout that can't be drawn or filled
 # fails its action, and with it every check that reads the layout.
@@ -1274,7 +1274,7 @@ block_layout = rule(
         # from a stick diagram or a procedural layout (_stick_actions,
         # _script_actions).
         "_draw": attr.label(default = "//ledare/layout/draw:draw", executable = True, cfg = "exec"),
-        "_fill": attr.label(default = "//ledare/layout/fill:fill_layout", executable = True, cfg = "exec"),
+        "_fill": attr.label(default = "//ledare/layout/fill:fill_program", executable = True, cfg = "exec"),
         "_klayout": attr.label(default = "//tools/klayout:strmrun", executable = True, cfg = "exec"),
         "_magic": attr.label(default = "//tools/magic", executable = True, cfg = "exec"),
         # Stick's programs and the actions' own (_stick_actions).

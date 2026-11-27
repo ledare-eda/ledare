@@ -1,16 +1,22 @@
 //! Fills a block's layout, as its layout drew it, with its PDK's fill, and
-//! gives its box the marks that keep a chip's fill off it (fill.rs), as
-//! fill_layout.py does, of its arguments:
+//! gives its box the marks that keep a chip's fill off it (fill.rs): the
+//! layout's fill action (ledare/layout/layout.bzl), of its arguments:
 //!
 //!     fill_program --drawn=<path> --cells=<path> --circuit=<path>
-//!         --pdk=gf180mcuD --klayout=<strmrun> --magic=<path> --gds=<out.gds>
+//!         (--pdk=gf180mcuD | --descriptor=<path>) --klayout=<strmrun>
+//!         --magic=<path> --gds=<out.gds> [--workdir=<path>]
 //!
-//! The PDK's descriptor and files are in its runfiles, found as a Python
-//! program finds its own (`eda::Runfiles`): `ledare/pdk/<pdk>.binpb`, and
-//! its root, the directory of `<family>/PDK_ROOT`. Where the fill fails,
-//! the generators' logs are printed, each after its path, and then the
-//! fill's words; where Python raised, its class and words; and the status
-//! is 1.
+//! The PDK's descriptor is the file `--descriptor`, as a sweep gives the
+//! one that it holds, or `--pdk`'s in the runfiles,
+//! `ledare/pdk/<pdk>.binpb`, as the action gives it; the PDK's files are in
+//! the runfiles, found as a Python program finds its own (`eda::Runfiles`),
+//! its root the directory of `<family>/PDK_ROOT`. The generators run in
+//! `--workdir`, which is kept, each generator's log there, as a sweep gives
+//! it; else, as the action runs it, in a temporary directory of the owner's
+//! alone (`eda::temporary_directory`), removed after, whose logs are
+//! printed where the fill fails, each after its path.
+//! Then, where the fill fails, its words; where Python raised, its class
+//! and words; and the status is 1.
 
 use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};
@@ -29,13 +35,14 @@ use pdk_rust_proto::ledare::Pdk;
 const OWN: &str = "_main/ledare/layout/fill/fill_program";
 
 /// The arguments of `given`, the program's but its own path, by name, each
-/// given once as `--name=value`, each value as the system gave it.
+/// given once as `--name=value`, each value as the system gave it: the PDK
+/// by its name or its descriptor's file, one of them, and a working
+/// directory where one is given.
 fn arguments(
     given: impl IntoIterator<Item = OsString>,
 ) -> Result<BTreeMap<String, OsString>, String> {
-    let names = [
-        "drawn", "cells", "circuit", "pdk", "klayout", "magic", "gds",
-    ];
+    let names = ["drawn", "cells", "circuit", "klayout", "magic", "gds"];
+    let optional = ["pdk", "descriptor", "workdir"];
     let mut found = BTreeMap::new();
     for argument in given {
         let bytes = argument.as_bytes();
@@ -51,7 +58,7 @@ fn arguments(
             ));
         };
         let name = String::from_utf8_lossy(name).into_owned();
-        if !names.contains(&name.as_str()) {
+        if !names.contains(&name.as_str()) && !optional.contains(&name.as_str()) {
             return Err(format!("unrecognized argument: --{name}"));
         }
         found.insert(name, OsStr::from_bytes(&value[1..]).to_owned());
@@ -60,6 +67,11 @@ fn arguments(
         if !found.contains_key(name) {
             return Err(format!("the following argument is required: --{name}"));
         }
+    }
+    if found.contains_key("pdk") == found.contains_key("descriptor") {
+        return Err(
+            "one of the arguments --pdk and --descriptor is required, not both".to_string(),
+        );
     }
     Ok(found)
 }
@@ -95,7 +107,7 @@ fn read(path: &OsStr) -> Result<Vec<u8>, String> {
 }
 
 /// The generators' logs under `workdir`, each `<workdir>/<run>/<tool>.log`,
-/// in their paths' order, as fill_layout.py prints them.
+/// in their paths' order.
 fn logs(workdir: &Path) -> Vec<PathBuf> {
     let mut found = Vec::new();
     for run in std::fs::read_dir(workdir).into_iter().flatten().flatten() {
@@ -117,11 +129,17 @@ fn logs(workdir: &Path) -> Vec<PathBuf> {
 fn run() -> Result<(), Stop> {
     let given = arguments(std::env::args_os().skip(1))?;
     let files = eda::Runfiles::of_program(OWN)?;
-    let pdk_name = given["pdk"].to_string_lossy().into_owned();
-    let descriptor = runfile(&files, &format!("_main/ledare/pdk/{pdk_name}.binpb"))?;
-    let bytes = read(descriptor.as_os_str())?;
-    let pdk = Pdk::decode_from_slice(&bytes)
-        .map_err(|error| format!("the descriptor of {pdk_name}: {error}"))?;
+    let pdk = match (given.get("pdk"), given.get("descriptor")) {
+        (Some(name), _) => {
+            let name = name.to_string_lossy().into_owned();
+            let descriptor = runfile(&files, &format!("_main/ledare/pdk/{name}.binpb"))?;
+            Pdk::decode_from_slice(&read(descriptor.as_os_str())?)
+                .map_err(|error| format!("the descriptor of {name}: {error}"))?
+        }
+        (None, Some(file)) => Pdk::decode_from_slice(&read(file)?)
+            .map_err(|error| format!("{}: {error}", Path::new(file).display()))?,
+        (None, None) => unreachable!("`arguments` gives one"),
+    };
     // As pdk.py's `root` gives it, the directory of a file of the
     // runfiles, under their tree where they are a directory.
     let pdk_root = runfile(&files, &format!("{}/PDK_ROOT", pdk.family))?
@@ -143,15 +161,17 @@ fn run() -> Result<(), Stop> {
     let drawn_path = std::fs::canonicalize(&given["drawn"])
         .map_err(|error| format!("{}: {error}", Path::new(&given["drawn"]).display()))?;
     let drawn = read(&given["drawn"])?;
-    let stamp = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_nanos());
-    let temporary = eda::absolute(
-        &std::env::temp_dir().join(format!("ledare_fill_{}_{stamp}", std::process::id())),
-    );
-    let _ = std::fs::remove_dir_all(&temporary);
+    // The working directory given, kept; else a temporary one of the
+    // owner's alone, as Python's `TemporaryDirectory` made it, removed.
+    let (workdir, kept) = match given.get("workdir") {
+        Some(given) => (eda::absolute(Path::new(given)), true),
+        None => (
+            eda::temporary_directory(&std::env::temp_dir(), "ledare_fill").map_err(Stop::Raised)?,
+            false,
+        ),
+    };
     let places = Places {
-        workdir: temporary.clone(),
+        workdir: workdir.clone(),
         pdk_root,
         runfiles: files.variables().to_vec(),
     };
@@ -170,7 +190,7 @@ fn run() -> Result<(), Stop> {
                 .map_err(|error| Stop::Other(format!("{}: {error}", out.display())))
         }
         Err(Failure::Fill(error)) => {
-            for log in logs(&temporary) {
+            for log in logs(&workdir).into_iter().filter(|_| !kept) {
                 let text =
                     String::from_utf8_lossy(&std::fs::read(&log).unwrap_or_default()).into_owned();
                 eprintln!("{}:\n{text}", log.display());
@@ -179,7 +199,9 @@ fn run() -> Result<(), Stop> {
         }
         Err(Failure::Raised(raised)) => Err(Stop::Raised(raised)),
     };
-    let _ = std::fs::remove_dir_all(&temporary);
+    if !kept {
+        let _ = std::fs::remove_dir_all(&workdir);
+    }
     outcome
 }
 
@@ -222,5 +244,22 @@ mod tests {
             given(&[b"--other=1"]),
             Err("unrecognized argument: --other".to_string())
         );
+        // The PDK by its descriptor's file instead, with a working directory;
+        // by both, or neither, refused.
+        let mut by_file: Vec<&[u8]> = refs
+            .iter()
+            .filter(|r| !r.starts_with(b"--pdk"))
+            .copied()
+            .collect();
+        by_file.extend([b"--descriptor=d.binpb".as_slice(), b"--workdir=w"]);
+        let found = given(&by_file).expect("read");
+        assert_eq!(found["descriptor"].as_bytes(), b"d.binpb");
+        assert_eq!(found["workdir"].as_bytes(), b"w");
+        let refused =
+            Err("one of the arguments --pdk and --descriptor is required, not both".to_string());
+        assert_eq!(given(&by_file[..by_file.len() - 2]), refused);
+        let mut both = refs.clone();
+        both.push(b"--descriptor=d.binpb");
+        assert_eq!(given(&both), refused);
     }
 }

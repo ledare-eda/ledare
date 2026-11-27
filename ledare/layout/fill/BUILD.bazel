@@ -1,4 +1,3 @@
-load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
@@ -6,29 +5,9 @@ load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 package(default_visibility = ["//ledare:users"])
 
 # Each block's own fill, from its PDK's generator, and the marks that keep a
-# chip's fill off it (fill.py); `:fill_layout` runs it as the layout's
-# fill action.
-py_library(
-    name = "fill",
-    srcs = ["fill.py"],
-    deps = [
-        ":fill_cells",
-        "//ledare/circuit",
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout:cell_py_pb2",
-        "//ledare/layout:eda",
-        "//ledare/layout:gds",
-        "//ledare/pdk",
-        "//ledare/pdk:pdk_py_pb2",
-        "@pypi//gdstk",
-    ],
-)
-
-# The fill in Rust (fill.rs, mirrored.rs), which fills a drawn GDS as
-# fill.py does, to the byte, through the crate `gds` and the PDKs'
-# generators, which the crate `eda` runs (proposals/layout_in_rust.md, step
-# 10a). `:fill_program` runs it; the layout's fill action runs fill.py's
-# `:fill_layout` until 10b.
+# chip's fill off it (fill.rs, mirrored.rs): a drawn GDS filled through the
+# crate `gds` and the PDKs' generators, which the crate `eda` runs.
+# `:fill_program` runs it as the layout's fill action.
 rust_library(
     name = "fill_rust",
     srcs = [
@@ -57,14 +36,15 @@ rust_test(
     deps = ["@crates//:buffa"],
 )
 
-# The fill as a program, of fill_layout.py's arguments, with every PDK's
-# fill generator and descriptor in its runfiles, as fill_layout's.
+# The layout's fill action (ledare/layout/layout.bzl): the PDK's fill of a
+# drawn layout. It carries every PDK's fill generator and descriptor's file,
+# as LVS's program carries every PDK's Magic files, but no Python.
 rust_binary(
     name = "fill_program",
     srcs = ["fill_main.rs"],
     data = [
-        "//ledare/pdk:gf180mcuD_fill",
-        "//ledare/pdk:sky130A_fill",
+        "//ledare/pdk:gf180mcuD_fill_files",
+        "//ledare/pdk:sky130A_fill_files",
     ],
     deps = [
         ":fill_rust",
@@ -83,26 +63,27 @@ rust_test(
     crate = ":fill_program",
 )
 
-# What a block's own fill is called in its GDS, which extraction reads
-# without fill.py's tools.
+# What a block's own fill is called in its GDS (fill.rs's `SUFFIX`), which
+# extraction reads without the fill's tools.
 py_library(
     name = "fill_cells",
     srcs = ["fill_cells.py"],
 )
 
-# The layout's fill action (ledare/layout/layout.bzl): the PDK's fill of
-# a drawn layout. It carries every PDK's fill generator, as LVS's program
-# carries every PDK's Magic files.
-py_binary(
-    name = "fill_layout",
-    srcs = ["fill_layout.py"],
+# What the fill's tests on the PDKs' generators share: a drawn library
+# filled by `:fill_program`, run as the layout's fill action runs it, of
+# cells and a circuit that state each block's plan, read back by gdstk.
+py_library(
+    name = "fill_testing",
+    testonly = True,
+    srcs = ["fill_testing.py"],
+    data = [":fill_program"],
     deps = [
-        ":fill",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout:cell_py_pb2",
-        "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_fill",
-        "//ledare/pdk:sky130A_fill",
+        "//ledare/layout:gds",
+        "@pypi//gdstk",
+        "@rules_python//python/runfiles",
     ],
 )
 
@@ -125,8 +106,8 @@ py_binary(
         ],
         main = "fill_test.py",
         deps = [
-            ":fill",
-            "//ledare/layout:gds",
+            ":fill_cells",
+            ":fill_testing",
             "//ledare/pdk",
             "//ledare/pdk:" + pdk + "_fill",
             "//ledare/pdk:pdk_py_pb2",
@@ -159,8 +140,8 @@ py_binary(
         ],
         main = "fill_pattern_test.py",
         deps = [
-            ":fill",
-            "//ledare/layout:gds",
+            ":fill_cells",
+            ":fill_testing",
             "//ledare/pdk",
             "//ledare/pdk:" + pdk + "_fill",
             "@pypi//gdstk",

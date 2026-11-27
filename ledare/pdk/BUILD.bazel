@@ -224,13 +224,22 @@ py_library(
 )
 
 # What the layout's fill action runs: the PDK's fill generator
-# (`Verification.fill`).
+# (`Verification.fill`) and its descriptor's file, which the fill's program
+# carries without pdk.py, so that an edit of pdk.py reruns no fill. A
+# py_library of data alone, as the generator holds Python scripts, which
+# the pdk_names aspect reads of a py_library.
 py_library(
-    name = "sky130A_fill",
+    name = "sky130A_fill_files",
     data = [
+        ":sky130A_descriptor_binpb",
         "@sky130//:PDK_ROOT",
         "@sky130//:sky130A_magic",
     ],
+)
+
+py_library(
+    name = "sky130A_fill",
+    data = [":sky130A_fill_files"],
     deps = [":sky130A_descriptor"],
 )
 
@@ -296,13 +305,22 @@ py_library(
 )
 
 # What the layout's fill action runs: the PDK's fill generator
-# (`Verification.fill`).
+# (`Verification.fill`) and its descriptor's file, which the fill's program
+# carries without pdk.py, so that an edit of pdk.py reruns no fill. A
+# py_library of data alone, as the generator holds Python scripts, which
+# the pdk_names aspect reads of a py_library.
 py_library(
-    name = "gf180mcuD_fill",
+    name = "gf180mcuD_fill_files",
     data = [
+        ":gf180mcuD_descriptor_binpb",
         "@gf180mcu//:PDK_ROOT",
         "@gf180mcu//:gf180mcuD_klayout_fill",
     ],
+)
+
+py_library(
+    name = "gf180mcuD_fill",
+    data = [":gf180mcuD_fill_files"],
     deps = [":gf180mcuD_descriptor"],
 )
 
