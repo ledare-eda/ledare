@@ -827,17 +827,21 @@ These depend on no other step, start at once, and run beside Part A.
    program on the same command line, and every layout's outputs are the same
    bytes, so that no check after the drawing runs again, the extraction, the
    fill, DRC, LVS and sign-off among them; the program's errors keep the
-   Python's words, `stick_layout draw:` among them, until step 8. 7c-1, done,
-   the drawers' cells: `DiagramLayout` and `ScriptLayout` draw the cell that
-   they give (`__call__`) by the program, on the command lines that the build's
-   actions give it, the rows placed in the process, so that `child_cells`, the
-   sweep, the DUT's block and sign-off's fixtures take the program's cells; the
-   program is given by the block's reference (`draw=`), as Stick's programs are,
-   so that stick/ and procedural/, which the drawers stand in until step 8 moves
-   them to draw/, carry no dependency on draw/, which they may not; a fixture's
-   lines and cells are held to the build's (ledare/layout/ drawer_lines.py), and
-   every declared layout's cells were, once; and the profile went with the
-   Python drawing (step 13). 7c-2a, done, the drawers' `draw` and `drawn` by the
+   Python's words, `stick_layout draw:` among them, while draw_test compares the
+   program with the Python (step 8, Follow-ups). 7c-1, done, the drawers' cells:
+   `DiagramLayout` and `ScriptLayout` draw the cell that they give (`__call__`)
+   by the program, on the command lines that the build's actions give it, the
+   rows placed in the process, so that `child_cells`, the sweep, the DUT's block
+   and sign-off's fixtures take the program's cells; the program is given by the
+   block's reference (`draw=`), as Stick's programs are, so that stick/ and
+   procedural/, which the drawers stand in until step 8 moves them to draw/,
+   carry no direct dependency on draw/, which they may not (they reach two of
+   its crates, `draw_state` and `finish_order`, only through the core extension,
+   ledare/layout's `core_extension`, which the Python `Layout` takes its own
+   state and `finish`'s order from since steps 5 and 6); a fixture's lines and
+   cells are held to the build's (ledare/layout/ drawer_lines.py), and every
+   declared layout's cells were, once; and the profile went with the Python
+   drawing (step 13). 7c-2a, done, the drawers' `draw` and `drawn` by the
    program, as data: a `DrawnLayout` read back from what it wrote, its cell and
    Library, the golden's Drawing, the choices, what the lowering drew in its own
    types and the rows that it drew on, beside the rows placed in the process and
@@ -895,13 +899,20 @@ These depend on no other step, start at once, and run beside Part A.
      (layout.bzl's `_drawing_lines`, the layout's output groups `drawing_lines`
      and `drawing_lines_files`, ledare/layout/draw/drawing_lines.py), as 7c-1's
      line tests (ledare/layout/drawer_lines.py) hold a drawer's lines to it.
-   - **8b, stick_layout.py's draw step:** its block, subcell and script modes,
-     which no build action runs since 7b, move to a test-only
+   - **8b, done, stick_layout.py's draw step:** its block, subcell and script
+     modes, which no build action runs since 7b, moved to a test-only
      draw/draw_reference.py, which draw_test's comparator (draw_compare.py)
      runs, so that draw_test holds the program to the Python until the Python
      drawing goes (Follow-ups). stick_layout.py keeps the declarations and
-     expansion steps, and drawer_lines parses a child's cells itself. Every
-     layout's declarations and expansion actions run again, on the same bytes.
+     expansion steps, and the command line and failure's words that the
+     reference takes, as the program does: its parser, its refusals of any step
+     and its banner (`failed`). The parser keeps `draw` as a choice, with its
+     flags, until 8c or the follow-up, and `run` refuses it in words of its own:
+     draw_test holds the program's usage, which names the three steps and every
+     flag, to that parser, and room_test's case of a located limit's words holds
+     the banner on a `draw` line, so that one parser serves both and nothing is
+     copied. drawer_lines reads a child's cells itself. Every layout's
+     declarations and expansion actions ran again, on the same bytes.
    - **8c, stick_layout.py's last two steps:** LedareStickDeclarations and
      LedareStickExpand run Rust, as programs of their own or as the drawing
      program's subcommands, every layout's declarations and expansion outputs
@@ -1813,7 +1824,7 @@ is an MR of its own, at the point that it names.
       solve met, where a test reads a failure's structure.
   - **draw_test, as recorded expectations**, once the Python drawing goes:
     draw_test holds the program to draw/draw_reference.py, stick_layout.py's
-    draw step, which 8b moves there for it, case by case through the whole
+    draw step, which 8b moved there for it, case by case through the whole
     command. When the Python drawing goes, each case's outcome, the files that
     the program writes, its exit status and its failure's words, becomes an
     expectation that the test records, as a golden is, by `--update`, and

@@ -2031,9 +2031,9 @@ given every child's, would refuse what the layout, given those that its rows
 place, places).
 
 A child's Library that holds a subcell's cell is refused where it is read
-(`children_of`, stick_layout.py's and the drawing program's alike): a child's
-own layout flattens its subcells, so that only a corrupted file holds one, and
-the layout would take the cell for a subcell of its own (layout.py's
+(`children_of`, the drawing program's and its Python reference's alike): a
+child's own layout flattens its subcells, so that only a corrupted file holds
+one, and the layout would take the cell for a subcell of its own (layout.py's
 `_flattened`), naming its nets as its placer's. *Rejected:* refusing only a
 flagged top (a flagged cell within would be left to the rows and the drawing).
 

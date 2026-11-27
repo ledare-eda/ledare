@@ -156,12 +156,12 @@ py_test(
 
 # The drawing program (proposals/layout_in_rust.md, step 6), which the
 # build's drawing steps run in place of stick_layout.py's `draw` step since
-# step 7b (ledare/layout/layout.bzl), beside it until step 8: its command
-# line and its inputs, read as the Python's step reads them, and the rows
-# placed on step 5's state.
+# step 7b (ledare/layout/layout.bzl), held to that step by draw_test
+# (draw_reference.py): its command line and its inputs, read as the
+# Python's step reads them, and the rows placed on step 5's state.
 
-# The command line, as stick_layout.py's parser and its `run` read a `draw`
-# step's, each refusal in its words.
+# The command line, as stick_layout.py's parser and draw_reference.py's
+# `run` read a `draw` step's, each refusal in its words.
 rust_library(
     name = "draw_arguments_rust",
     srcs = [
@@ -603,14 +603,44 @@ py_test(
     ],
 )
 
-# The program against stick_layout.py's `draw` step on one command line:
-# each run's outcome, compared whole, which draw_test holds.
+# stick_layout.py's `draw` step, the Python's drawing that the build's
+# actions ran until step 7b (draw_reference.py; proposals/layout_in_rust.md,
+# step 8b): what draw_test holds the program to, on stick_layout's command
+# line, until the Python drawing goes.
+py_library(
+    name = "draw_reference",
+    testonly = True,
+    srcs = ["draw_reference.py"],
+    deps = [
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout",
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/layout:generate",
+        "//ledare/layout:statements_py_pb2",
+        "//ledare/layout/model:part_py_pb2",
+        "//ledare/layout/procedural:script",
+        "//ledare/layout/routing/lowering",
+        "//ledare/layout/rows:placement_py_pb2",
+        "//ledare/layout/stick:diagram",
+        "//ledare/layout/stick:diagram_choices",
+        "//ledare/layout/stick:stick_layout_lib",
+        "//ledare/layout/stick/expansion:expansion_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/schematic",
+        "//tools/python:protobuf",
+    ],
+)
+
+# The program against the Python's drawing step, draw_reference.py, on one
+# command line: each run's outcome, compared whole, which draw_test holds.
 py_library(
     name = "draw_compare",
     testonly = True,
     srcs = ["draw_compare.py"],
     deps = [
         ":draw_placed_py_pb2",
+        ":draw_reference",
         ":read_py_pb2",
         "//ledare/layout",
         "//ledare/layout:cell_py_pb2",
@@ -624,8 +654,8 @@ py_library(
     ],
 )
 
-# The program against stick_layout.py's `draw` step on the same command
-# lines: what each reads, a diagram's and a script's, a block's and a
+# The program against the Python's drawing step, draw_reference.py, on the
+# same command lines: what each reads, a diagram's and a script's, a block's and a
 # subcell's, and each refusal, its exit status and its whole output, on
 # made command lines and seeded changes to them; and the rows that each
 # places, the drawing's state field by field, and each refusal of them, on
@@ -673,6 +703,7 @@ py_test(
     deps = [
         ":draw_compare",
         ":draw_placed_py_pb2",
+        ":draw_reference",
         ":drawing_lines",
         "//ledare:parameters_py_pb2",
         "//ledare:units",

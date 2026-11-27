@@ -732,7 +732,7 @@ pub fn children_of(arguments: &[OsString]) -> Result<Children, Failure> {
 }
 
 /// The refusal of a child's cells, given by `argument`, that hold a
-/// subcell's cell, `library`'s, as stick_layout.py's `children_of` refuses
+/// subcell's cell, `library`'s, as draw_reference.py's `children_of` refuses
 /// them: a child's own layout flattens its subcells, so that no child's
 /// cells hold one, and the Python would take the cell for a subcell of the
 /// layout's own (`_flattened`), naming its nets as its placer's. None where

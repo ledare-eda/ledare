@@ -227,6 +227,35 @@ ledare_block(
     deps = [":placing_py_pb2"],
 )
 
+# parent_drawn, a diagram whose row of cells places a child, drawn by its
+# drawer in the test's process, its drawing's command line held to the
+# build's, but for its files (ledare/layout/drawer_lines.py): at the
+# parameters, on the PDK and with the child's cells that the build's own
+# line gives, read from it as stick_layout read them; and the block's cells
+# held to the build's, byte for byte (Sol's review of !1447). Medium, as it
+# draws the block once.
+py_test(
+    name = "parent_drawn_drawer_lines_test",
+    size = "medium",
+    args = [
+        "$(rlocationpath :parent_drawn_gf180mcuD_drawing_lines)",
+        "$(rlocationpath :parent_drawn_gf180mcuD_layout_reference)",
+        "$(rlocationpath :parent_drawn_gf180mcuD_cells.binpb)",
+    ],
+    data = [
+        ":parent_drawn_gf180mcuD_cells.binpb",
+        ":parent_drawn_gf180mcuD_drawing_lines",
+        ":parent_drawn_gf180mcuD_drawing_lines_files",
+        ":parent_drawn_gf180mcuD_layout_reference",
+    ],
+    main_module = "ledare.layout.drawer_lines",
+    deps = [
+        ":parent_drawn",
+        "//ledare/layout:drawer_lines",
+        "//ledare/pdk:gf180mcuD_descriptor",
+    ],
+)
+
 # The parent's rows' step and its drawing are given its child's cells, as
 # its own layout action drew them, the rows' step as `--cells` and the
 # drawing as `--child-cells` with the child's target, which its errors

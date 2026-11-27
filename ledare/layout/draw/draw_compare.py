@@ -1,8 +1,9 @@
-"""The drawing program (`draw`) against stick_layout.py's `draw` step on one
-command line, as draw_test.py holds it: each run's outcome, compared whole,
-at three points of the step.
+"""The drawing program (`draw`) against the Python's drawing step,
+stick_layout.py's `draw` as draw_reference.py keeps it, on one command line,
+as draw_test.py holds it: each run's outcome, compared whole, at three
+points of the step.
 
-The Python is run in the caller's process, as `stick_layout.main`. Its
+The Python is run in the caller's process, as `draw_reference.main`. Its
 reading (`python`) is stopped where it has read every input and would
 place the rows (`diagram.place`, `script_layout.placed`), having seen what
 the step read; the program is run as a process with `--read`, which writes
@@ -48,7 +49,7 @@ from unittest import mock
 
 from ledare.layout import cell_pb2, statements_messages
 from ledare.layout import layout as layout_module
-from ledare.layout.draw import placed_pb2, read_pb2
+from ledare.layout.draw import draw_reference, placed_pb2, read_pb2
 from ledare.layout.layout import Layout
 from ledare.layout.procedural import script_layout
 from ledare.layout.routing import lowered as lowering
@@ -129,12 +130,12 @@ class _Seen:
 
 
 def python(argv: list[bytes]) -> Outcome:
-    """`stick_layout.main` of `argv`, each word as Python's str of its
+    """`draw_reference.main` of `argv`, each word as Python's str of its
     bytes, stopped where it has read every input."""
     words = [os.fsdecode(word) for word in argv]
     seen = _Seen()
-    children_of = stick_layout.children_of
-    subcells_given = stick_layout._subcells_given  # noqa: SLF001
+    children_of = draw_reference.children_of
+    subcells_given = draw_reference._subcells_given  # noqa: SLF001
     of_package = Block.of_package
 
     def children(arguments: Any) -> Any:
@@ -162,8 +163,8 @@ def python(argv: list[bytes]) -> Outcome:
         raise _Stop
 
     with (
-        mock.patch.object(stick_layout, "children_of", children),
-        mock.patch.object(stick_layout, "_subcells_given", subcells),
+        mock.patch.object(draw_reference, "children_of", children),
+        mock.patch.object(draw_reference, "_subcells_given", subcells),
         mock.patch.object(Block, "of_package", staticmethod(block)),
         mock.patch.object(diagram, "place", placed),
         mock.patch.object(script_layout, "placed", placed),
@@ -174,12 +175,12 @@ def python(argv: list[bytes]) -> Outcome:
 
 
 def _run(words: list[str], stopped: Callable[[bytes, bytes], Outcome]) -> Outcome:
-    """`stick_layout.main` of `words`, its outcome: where it is stopped,
+    """`draw_reference.main` of `words`, its outcome: where it is stopped,
     what `stopped` gives of its stdout and its stderr."""
     out, errors = io.StringIO(), io.StringIO()
     with contextlib.redirect_stdout(out), contextlib.redirect_stderr(errors):
         try:
-            status = stick_layout.main(words)
+            status = draw_reference.main(words)
         except _Stop:
             return stopped(_bytes(out), _bytes(errors))
         except SystemExit as exit_:
@@ -216,7 +217,7 @@ class _Unread(Path):
 
 
 def python_placed(argv: list[bytes]) -> Outcome:
-    """`stick_layout.main` of `argv`, each word as Python's str of its
+    """`draw_reference.main` of `argv`, each word as Python's str of its
     bytes, stopped where it has placed the rows and checked them against
     the build's, as it would read the expansion: of a diagram, after
     `_same_rows`, of a script, as `drawn_on` reads its `Expanded`; with its
@@ -225,7 +226,7 @@ def python_placed(argv: list[bytes]) -> Outcome:
     layouts: list[Layout] = []
     place = diagram.place
     script_placed = script_layout.placed
-    same_rows = stick_layout._same_rows  # noqa: SLF001
+    same_rows = draw_reference._same_rows  # noqa: SLF001
     outputs = script_layout.Outputs
 
     def placed(layout: Layout, *given: Any) -> Any:
@@ -248,7 +249,7 @@ def python_placed(argv: list[bytes]) -> Outcome:
     with (
         mock.patch.object(diagram, "place", placed),
         mock.patch.object(script_layout, "placed", script),
-        mock.patch.object(stick_layout, "_same_rows", checked),
+        mock.patch.object(draw_reference, "_same_rows", checked),
         mock.patch.object(script_layout, "Outputs", written),
     ):
         return _run(
@@ -410,7 +411,7 @@ def _described(left: Left) -> str:
 def python_written(
     argv: list[bytes], runs: dict[bytes, Ran], into: Path
 ) -> tuple[Outcome, dict[str, Left]]:
-    """`stick_layout.main` of `argv` run whole, its files written into
+    """`draw_reference.main` of `argv` run whole, its files written into
     `into`, each request that it hands the lowering's program replayed from
     `runs` where they hold it: its outcome, with each request in its order,
     and the files that it wrote."""
@@ -512,7 +513,7 @@ def python_lowered(
     *,
     checked: bool = False,
 ) -> Outcome:
-    """`stick_layout.main` of `argv`, each word as Python's str of its
+    """`draw_reference.main` of `argv`, each word as Python's str of its
     bytes, stopped where it would finish the cell (`Layout.finish`), once
     what its lowering drew is applied and the expansion's sayings of the
     drawn cell and of its rows of cells are done: its `Layout`'s state then
@@ -857,10 +858,10 @@ def _bytes(written: io.StringIO) -> bytes:
 
 
 def _read(words: list[str], seen: _Seen) -> read_pb2.Read:
-    args = stick_layout._parser().parse_args(words)  # noqa: SLF001
+    args = stick_layout.parser().parse_args(words)
     script = args.script is not None
     seen.source = printed(
-        Path(args.script).name if script else stick_layout._diagram(args).name  # noqa: SLF001
+        Path(args.script).name if script else stick_layout.diagram_of(args).name
     )
     return read_pb2.Read(
         block=printed(args.block),

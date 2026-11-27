@@ -1,9 +1,10 @@
-"""The drawing program (`draw`) against stick_layout.py's `draw` step, on the
-same command lines (draw_compare.py): what each reads of its arguments and
-inputs, a diagram's and a script's, a block's and a subcell's, its
-children's cells and its subcells, and each refusal, its exit status and its
-whole output, or, where the Python ended in a traceback, its class and the
-input that failed; on made command lines and on seeded changes to them.
+"""The drawing program (`draw`) against the Python's drawing step,
+stick_layout.py's `draw` as draw_reference.py keeps it, on the same command
+lines (draw_compare.py): what each reads of its arguments and inputs, a
+diagram's and a script's, a block's and a subcell's, its children's cells
+and its subcells, and each refusal, its exit status and its whole output,
+or, where the Python ended in a traceback, its class and the input that
+failed; on made command lines and on seeded changes to them.
 What the program refuses where the Python took it, which the build never
 gives, is held to its own words. And the rows that each places, the
 drawing's state field by field, and each refusal of them, of a made
@@ -34,7 +35,7 @@ from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2, layout_test_pb2
 from ledare.layout.cell import CellError
 from ledare.layout.child_cells import ChildCell, ChildCells
-from ledare.layout.draw import draw_compare, drawing_lines, placed_pb2
+from ledare.layout.draw import draw_compare, draw_reference, drawing_lines, placed_pb2
 from ledare.layout.draw.draw_compare import Outcome, held
 from ledare.layout.draw_failure_pb2 import DrawFailure
 from ledare.layout.errors import LayoutError
@@ -395,7 +396,7 @@ class DrawTest(unittest.TestCase):
             with self.subTest(given):
                 self.assertDeparted(
                     [*base, os.fsencode(given)],
-                    f"{stick_layout._parser().format_usage()}"  # noqa: SLF001
+                    f"{stick_layout.parser().format_usage()}"
                     f"stick_layout: error: unrecognized arguments: {given}\n",
                 )
 
@@ -755,7 +756,7 @@ class DrawTest(unittest.TestCase):
         layout = Layout(
             Block.of_package(package),
             self.pdk(),
-            stick_layout.children_of(list(children)),
+            draw_reference.children_of(list(children)),
             part=cut if part else None,
         )
         parameters = diagram.parameters_of(
@@ -1488,7 +1489,7 @@ class DrawTest(unittest.TestCase):
         if kind not in ("paired", "empty child"):
             # The rows as the build's own step places them, which the two
             # place again and hold to.
-            children = stick_layout.children_of(
+            children = draw_reference.children_of(
                 [] if kind == "drawing" else [child_arg]
             )
             placed_subcells = (

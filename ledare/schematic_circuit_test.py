@@ -2,7 +2,7 @@
 that its generator builds from its parameters, and the same bytes as the
 circuit that its layout's action writes, for a leaf, the shared chain's
 stage, an inverter, and for a parent that places others, the chain, each
-drawn from its stick diagram (layout/stick/stick_layout.py), as its build
+drawn from its stick diagram (layout/layout.bzl, `_stick_actions`), as its build
 wrote both; and a schematic that can't be built fails the action,
 saying whose."""
 

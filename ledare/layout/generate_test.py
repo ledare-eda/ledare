@@ -2,7 +2,7 @@
 writes it, and the checks that read it rather than drawing the layout
 again, on Ledare's shared chain, a parent drawn from its stick diagram, and
 its stage, a leaf: what their builds' draw steps wrote
-(layout/stick/stick_layout.py, which writes as `generate.write` does),
+(the drawing program, layout/draw, which writes as `generate.write` does),
 against the diagrams drawn here. The Drawing is the golden test's of the
 layout drawn in process, and the cells and the circuit the layout's; the
 golden test's entries read from those files are the ones that it would

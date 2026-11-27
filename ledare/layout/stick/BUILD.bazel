@@ -94,30 +94,30 @@ py_library(
 
 # The program of the build's actions that draw a block's layout from its
 # diagram, a step an action (stick_layout.py), which `block_layout` runs
-# (ledare/layout/layout.bzl): the front end's declarations and the expansion;
-# the drawing, its `draw` step, is the drawing program's in the build
-# (//ledare/layout/draw:draw), and this step's in a tool's or a test's process.
+# (ledare/layout/layout.bzl): the front end's declarations and the expansion.
+# The drawing is the drawing program's (//ledare/layout/draw:draw), and the
+# Python's `draw` step, which draw_test holds the program to, is
+# //ledare/layout/draw:draw_reference's.
 py_binary(
     name = "stick_layout",
     srcs = ["stick_layout.py"],
     deps = [":stick_layout_lib"],
 )
 
-# That the program carries no spec library, spec.py and bench.py: it reads
-# a child's generator alone, never its use, so that an edit of the spec
-# library redraws no layout, as no block's code carries it either.
+# That the program carries no spec library, spec.py and bench.py, so that
+# an edit of the spec library reruns none of a diagram's declarations and
+# expansion actions, as no block's code carries it either.
 no_dependency_test(
     name = "stick_layout_imports_test",
     size = "small",
     forbidden_targets = ["//ledare/spec"],
     programs = [":stick_layout"],
-    why = "The program that draws a stick or procedural layout reads a child's generator alone (//ledare:child), never a child's use, whose spec and requirements children.py reads, so that an edit of the spec library, spec.py and bench.py, redraws no layout (decisions/blocks.md, \"A block's layout code is apart from its other code, ...\")",
+    why = "The program of a stick diagram's declarations and expansion steps carries no spec library, spec.py and bench.py, so that an edit of it reruns none of their actions (decisions/blocks.md, \"A block's layout code is apart from its other code, ...\")",
 )
 
 # That the program carries neither the netlister, which deals a Monte
-# Carlo sample's values, nor the simulator: it writes a layout's reference
-# netlist with the SPICE writer alone (ledare/sim/spice_writer.py), so that
-# an edit of either redraws no layout.
+# Carlo sample's values, nor the simulator, so that an edit of either
+# reruns none of a diagram's declarations and expansion actions.
 no_dependency_test(
     name = "stick_layout_simulation_imports_test",
     size = "small",
@@ -126,31 +126,19 @@ no_dependency_test(
         "ledare/sim/simulator.py",
     ],
     programs = [":stick_layout"],
-    why = "The program that draws a stick or procedural layout writes its reference netlist with the SPICE writer (ledare/layout/dummies.py, ledare/sim/spice_writer.py), apart from the netlister's dealing of a sample's values and from the simulator, so that an edit of either redraws no layout",
+    why = "The program of a stick diagram's declarations and expansion steps carries neither the netlister's dealing of a sample's values nor the simulator, so that an edit of either reruns none of their actions",
 )
 
-# Its main, which a test runs as the actions run it.
+# Its main, which a test runs as the actions run it, and its command line
+# and failure's words, which draw/draw_reference.py takes.
 py_library(
     name = "stick_layout_lib",
     srcs = ["stick_layout.py"],
     deps = [
         ":diagram",
-        ":diagram_choices",
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout",
-        "//ledare/layout:cell_py_pb2",
         "//ledare/layout:errors",
-        "//ledare/layout:generate",
-        "//ledare/layout:statements_py_pb2",
         "//ledare/layout/model:part_py_pb2",
-        "//ledare/layout/procedural:script",
         "//ledare/layout/routing/lowering",
-        "//ledare/layout/rows:placement_py_pb2",
-        "//ledare/layout/stick/expansion:expansion_py_pb2",
-        "//ledare/pdk",
-        "//ledare/pdk:pdk_py_pb2",
-        "//ledare/schematic",
-        "//tools/python:protobuf",
     ],
 )
 

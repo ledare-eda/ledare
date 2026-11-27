@@ -25,7 +25,7 @@ place:
    that it leaves open and each name's provenance;
 4. `draw`: the rows placed again in a `Layout` of the variant's circuit,
    which must place them as step 2 did, a row of cells' cells as
-   instances of the layout's cell (ledare/layout/stick/stick_layout.py),
+   instances of the layout's cell (ledare/layout/draw/draw_reference.py),
    the expansion's statements, edges
    and pins stated, the graph lowered once, through routing/lowered.py,
    which runs the lowering's program, and the layout finished; the action
@@ -661,7 +661,7 @@ def chosen(
     subcell's by its def's name, and with the statements that would state
     its rooms and its gaps (proposals/done/stick_blocks.md, 6e). The build's
     drawing writes it beside the cell, a subcell's in its level's
-    directory (stick_layout.py, `--choices`)."""
+    directory (the drawing program's `--choices`)."""
     if not layout.lowered_choices:
         raise RuntimeError(
             f"{diagram.block}: its {diagram.kind}, {diagram.name}, was drawn "
@@ -1707,7 +1707,7 @@ def drawn_with_subcells(
 class DrawingRefused(LayoutError):
     """The drawing program's refusal of a layout drawn in a tool's process
     (`run_drawing`): its words, as the build's drawing action prints them
-    after the banner that names the step, which stick_layout.py's `main`
+    after the banner that names the step, which stick_layout.py's `failed`
     prints in the same words."""
 
 

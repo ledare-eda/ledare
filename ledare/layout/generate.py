@@ -10,8 +10,9 @@ knows: what it drew of each device and its rows' description. The block's
 checks read these rather than drawing the layout again: the golden test the
 Drawing, the cells and the circuit, the matching test and the spec checks
 the cells (decisions/specs.md, "Area, power and delay"). A stick diagram's
-and a procedural layout's drawing steps write them so
-(ledare/layout/stick/stick_layout.py).
+and a procedural layout's drawing steps write them so: the drawing program
+(ledare/layout/draw), and its Python reference by these
+(ledare/layout/draw/draw_reference.py).
 """
 
 from __future__ import annotations
@@ -41,7 +42,7 @@ class Outputs:
 
 def write(layout: Layout, outputs: Outputs) -> None:
     """Writes the finished `layout` to `outputs`, as every layout action
-    writes it (ledare/layout/stick/stick_layout.py), so that the checks read
+    writes it (the drawing program, ledare/layout/draw), so that the checks read
     the same files of every layout."""
     pdk = layout.pdk
     cell = layout.cell
@@ -73,7 +74,7 @@ def write_cells(layout: Layout, cells: str, drawing: str) -> cell_pb2.Library:
     """Writes the finished `layout`'s cells, a binary Library, to `cells`,
     and the golden test's Drawing of it to `drawing`, as `write` writes
     them; alone, of a subcell's own drawing (stick_format.md, "Subcells";
-    ledare/layout/stick/stick_layout.py), which its placer's row of cells
+    ledare/layout/draw/draw_reference.py), which its placer's row of cells
     places, and which no GDS, netlist or circuit holds apart. Gives the
     Library."""
     library = layout.cell.library(layout.pdk.name)
