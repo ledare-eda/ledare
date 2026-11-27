@@ -1,10 +1,11 @@
-"""Tests that a block's fill, as fill.py draws it with each PDK's own
-generator, keeps the pattern of the PDK's fill rules that the rules index
-answers as held by the generator's construction: on fixtures of Ledare's
-own, a block's fill alone, mirrored across its axis, mirrored across its
-middle row too, mirrored in a box off its centre, beyond whose band about
-the axis fill.py runs the generator apart, and a parent's around the
-blocks that it places.
+"""Tests that a block's fill, as the fill's program (fill.rs) draws it
+with each PDK's own generator, run as the layout's fill action runs it
+(fill_testing.py), keeps the pattern of the PDK's fill rules that the rules
+index answers as held by the generator's construction: on fixtures of
+Ledare's own, a block's fill alone, mirrored across its axis, mirrored
+across its middle row too, mirrored in a box off its centre, beyond whose
+band about the axis the fill runs the generator apart, and a parent's
+around the blocks that it places.
 
 On gf180mcuD, GF180MCU's dummy fill rules (51_Dummy_COMP_136.csv,
 52_Dummy_Poly2_141.csv and 53_Dummy_Metal_145.csv), each square whole, of
@@ -82,7 +83,6 @@ from __future__ import annotations
 import math
 import re
 import sys
-import tempfile
 import unittest
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
@@ -92,8 +92,8 @@ from pathlib import Path
 import gdstk
 from python.runfiles import runfiles
 
-from ledare.layout import gds as gds_lib
-from ledare.layout.fill import fill
+from ledare.layout.fill import fill_cells, fill_testing
+from ledare.layout.fill.fill_testing import Plan
 from ledare.pdk import pdk as pdk_lib
 
 PDK = pdk_lib.load(sys.argv[1])
@@ -101,7 +101,7 @@ _files = runfiles.Create()
 assert _files is not None
 _tools = [_files.Rlocation(path) for path in sys.argv[2:4]]
 assert all(_tools)
-TOOLS = fill.Tools(klayout=Path(str(_tools[0])), magic=Path(str(_tools[1])))
+KLAYOUT, MAGIC = Path(str(_tools[0])), Path(str(_tools[1]))
 SPEC = PDK.descriptor.verification.fill
 LAYERS = {layer.name: layer for layer in PDK.descriptor.layout.layers}
 # The block's box, in um: room for each fill layer inside its ring on both
@@ -179,20 +179,15 @@ def _block(name: str, box: tuple[float, float, float, float] = BOX) -> gdstk.Cel
     return cell
 
 
-def _filled(top: gdstk.Cell, planned: dict[str, fill.Plan]) -> gdstk.Library:
-    with tempfile.TemporaryDirectory() as directory:
-        drawn, out = Path(directory) / "drawn.gds", Path(directory) / "out.gds"
-        library = gdstk.Library(unit=gds_lib.UNIT, precision=gds_lib.PRECISION)
-        library.add(top, *top.dependencies(True))
-        library.write_gds(str(drawn), timestamp=gds_lib.TIMESTAMP)
-        fill.fill(drawn, out, PDK, TOOLS, planned, Path(directory) / "work")
-        return gdstk.read_gds(str(out), unit=gds_lib.UNIT)
+def _filled(top: gdstk.Cell, planned: dict[str, Plan]) -> gdstk.Library:
+    """`top` filled by the fill's program, as `planned` says."""
+    return fill_testing.filled(top, planned, PDK.name, KLAYOUT, MAGIC)
 
 
 def _squares(library: gdstk.Library, name: str) -> dict[str, list[Square]]:
     """The fill squares of block `name`'s fill cell, by the descriptor's
     layer that each fills, as their corners in nm."""
-    (cell,) = [c for c in library.cells if c.name == name + fill.SUFFIX]
+    (cell,) = [c for c in library.cells if c.name == name + fill_cells.SUFFIX]
     assert isinstance(cell, gdstk.Cell)
     layers = {(f.gds.layer, f.gds.datatype): f.layer for f in SPEC.layers}
     found: dict[str, list[Square]] = {}
@@ -207,7 +202,7 @@ def _squares(library: gdstk.Library, name: str) -> dict[str, list[Square]]:
     return found
 
 
-def _images(square: Square, plan: fill.Plan) -> list[Square]:
+def _images(square: Square, plan: Plan) -> list[Square]:
     """`square` and, as the plan mirrors the fill, its images across the
     axis and the middle row."""
     x0, y0, x1, y1 = square
@@ -247,7 +242,7 @@ def _row_step(squares: Sequence[Square], size: int) -> Vector:
     return step
 
 
-def _generated(squares: Iterable[Square], plan: fill.Plan) -> list[Square]:
+def _generated(squares: Iterable[Square], plan: Plan) -> list[Square]:
     """The squares of the generator's part: left of the axis, and below the
     middle row, where the plan mirrors the fill across them."""
     return [
@@ -264,7 +259,7 @@ class Lattice:
     row: Vector
     column: Vector
 
-    def holds(self, square: Square, plan: fill.Plan) -> bool:
+    def holds(self, square: Square, plan: Plan) -> bool:
         """Whether `square` is on it, or its image as the plan mirrors."""
         return any(
             _on((s[0], s[1]), self.origin, self.row, self.column)
@@ -272,7 +267,7 @@ class Lattice:
         )
 
 
-def _lattice(squares: Sequence[Square], plan: fill.Plan, rule: Rule) -> Lattice:
+def _lattice(squares: Sequence[Square], plan: Plan, rule: Rule) -> Lattice:
     """The lattice of a layer's squares (see the module's docstring): of
     the rule's steps where it states its space exactly, else of those that
     the squares show."""
@@ -345,7 +340,7 @@ class FillPatternTest(unittest.TestCase):
     def check(
         self,
         squares: dict[str, list[Square]],
-        plan: fill.Plan,
+        plan: Plan,
         whole: bool = True,
         box: tuple[float, float, float, float] = BOX,
     ) -> None:
@@ -360,9 +355,7 @@ class FillPatternTest(unittest.TestCase):
         else:
             self.check_passes(squares, plan, box)
 
-    def check_gf180mcud(
-        self, squares: dict[str, list[Square]], plan: fill.Plan
-    ) -> None:
+    def check_gf180mcud(self, squares: dict[str, list[Square]], plan: Plan) -> None:
         lattices: dict[str, Lattice] = {}
         for layer, rule in GF180MCU.items():
             if layer not in squares:
@@ -421,7 +414,7 @@ class FillPatternTest(unittest.TestCase):
     def check_passes(
         self,
         squares: dict[str, list[Square]],
-        plan: fill.Plan,
+        plan: Plan,
         box: tuple[float, float, float, float] = BOX,
     ) -> None:
         passes = _magic_passes()
@@ -452,23 +445,23 @@ class FillPatternTest(unittest.TestCase):
                     )
 
     def test_a_block_s_fill(self) -> None:
-        plan = fill.Plan()
+        plan = Plan()
         self.check(_squares(_filled(_block("blk"), {"blk": plan}), "blk"), plan)
 
     def test_mirrored(self) -> None:
         for across_middle in (False, True):
             with self.subTest(across_middle=across_middle):
-                plan = fill.Plan(mirrored=True, across_middle=across_middle)
+                plan = Plan(mirrored=True, across_middle=across_middle)
                 library = _filled(_block("blk"), {"blk": plan})
                 self.check(_squares(library, "blk"), plan)
 
     def test_mirrored_off_centre(self) -> None:
         """A box that reaches further right of the axis than left, as the
         Miller OTA's does: the band about the axis mirrored, and beyond it
-        the generator's own, which fill.py generates apart, on the same
+        the generator's own, which the fill generates apart, on the same
         lattice, its squares the band's space from the band's."""
         box = (BOX[0], BOX[1], 2 * BOX[2], BOX[3])
-        plan = fill.Plan(mirrored=True)
+        plan = Plan(mirrored=True)
         library = _filled(_block("blk", box), {"blk": plan})
         squares = _squares(library, "blk")
         self.check(squares, plan, box=box)
@@ -488,10 +481,10 @@ class FillPatternTest(unittest.TestCase):
         m3 = LAYERS["m3"].gds
         reach = 2 * apart
         top.add(gdstk.rectangle((-reach, -40), (reach, -39), m3.layer, m3.datatype))
-        child = fill.Plan(mirrored=True)
-        library = _filled(top, {"blk": child, "top": fill.Plan()})
+        child = Plan(mirrored=True)
+        library = _filled(top, {"blk": child, "top": Plan()})
         own = _squares(library, "top")
-        self.check(own, fill.Plan(), whole=False)
+        self.check(own, Plan(), whole=False)
         placed = _squares(library, "blk")
         self.check(placed, child)
         for layer, found in own.items():
@@ -746,7 +739,7 @@ class FillSpacesTest(unittest.TestCase):
                     )
 
     def test_a_block_s_fill(self) -> None:
-        library = _filled(_spaces_block("blk"), {"blk": fill.Plan()})
+        library = _filled(_spaces_block("blk"), {"blk": Plan()})
         self.check(
             _rects(library, "blk"),
             {layer: _nm(box) for layer, box in PROBES.items()},
@@ -756,10 +749,10 @@ class FillSpacesTest(unittest.TestCase):
         """The fill mirrored across the axis, and across the middle row
         too: AXIS_WELL, and the wells across the middle row, none its own
         image there, keep their boundaries' spaces, which their images'
-        union with them takes inside it (fill.py's blocks)."""
+        union with them takes inside it (mirrored.rs's `hidden_rings`)."""
         for across_middle in (False, True):
             with self.subTest(across_middle=across_middle):
-                plan = fill.Plan(mirrored=True, across_middle=across_middle)
+                plan = Plan(mirrored=True, across_middle=across_middle)
                 library = _filled(_spaces_block("blk"), {"blk": plan})
                 self.check(_rects(library, "blk"))
 
@@ -779,7 +772,7 @@ class FillSpacesTest(unittest.TestCase):
         _draw(top, "PMNDMY", (-5, 220, 5, 240))
         _draw(top, "Poly2", (-5, 100, 5, 106))
         _draw(top, "COMP", (-5, 50, 5, 56))
-        planned = {"blk": fill.Plan(mirrored=True), "top": fill.Plan()}
+        planned = {"blk": Plan(mirrored=True), "top": Plan()}
         self.check(_rects(_filled(top, planned), "top"))
 
 

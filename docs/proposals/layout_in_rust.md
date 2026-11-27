@@ -982,16 +982,16 @@ These depend on no other step, start at once, and run beside Part A.
 Detailed into its MRs once Part A's step 7 is in. In order:
 
 10. **The fill,** which writes GDS, through `gds/`, and reads the block's
-    exclusions, as the drawn GDS holds them. In two:
-    - **10a: the fill in Rust beside fill.py,** switched nowhere, in three.
-      10a-1: ledare/layout/fill's crate `fill` and `:fill_program`, of
+    exclusions, as the drawn GDS holds them. Done, in two:
+    - **10a, done: the fill in Rust beside fill.py,** switched nowhere, in
+      three. 10a-1: ledare/layout/fill's crate `fill` and `:fill_program`, of
       fill_layout.py's arguments: each block's plan, its marks, the Magic tech
       file's copy, the bottom-up order, the PDKs' generators run by the tools'
       runners in Rust beside eda.py (the crate `eda`; pdks_and_tools.md, "Tools
       get the runfiles environment, ..."), what each wrote read back as gdstk
       read it, and the library written by `gds/` as gdstk wrote it, a mirrored
-      block refused. fill_parity.bzl, an aspect, runs it beside each layout's
-      fill action and holds its GDS to fill.py's bytes. 10a-1b, its review's
+      block refused. fill_parity.bzl, an aspect, ran it beside each layout's
+      fill action and held its GDS to fill.py's bytes. 10a-1b, its review's
       fixes: Python's answer where it gave another, the drawn GDS written as
       gdstk read and wrote it, a cell's box of its labels too, an array's of its
       corners, the cells ordered in one walk, the tools' runfiles and errors
@@ -1004,13 +1004,16 @@ Detailed into its MRs once Part A's step 7 is in. In order:
       that draw to fill.py's bytes. One departure: a mirrored block's shape on a
       boundary layer that isn't rectilinear is refused, where gdstk offset it,
       which none of the 217 has.
-    - **10b: the switch.** The layout's fill action, the sweep, which runs it as
-      a process, and the known failure's test run the program; fill.py,
-      fill_layout.py and eda.py's runners of the fill are deleted. Gate: every
-      layout's filled GDS the same bytes, so that no extraction, DRC, LVS or
-      sign-off reruns. fill_test.py and fill_pattern_test.py stay Python, run
-      the program and read its output with gdstk, as an independent check, until
-      gdstk leaves with the extraction (step 11).
+    - **10b, done: the switch.** The layout's fill action, the sweep, which runs
+      it as a process, and the known failure's test run the program; fill.py,
+      fill_layout.py and fill_parity.bzl are deleted, and eda.py's runners of
+      the fill go with step 11 (Follow-ups, "The comments that name the fill's
+      deleted Python"). Gate: every layout's filled GDS the same bytes, so that
+      no extraction, DRC, LVS or sign-off reruns. A fill that fails is the
+      sweep's refusal in the program's words. fill_test.py and
+      fill_pattern_test.py stay Python, run the program as the fill action does
+      (fill_testing.py) and read its output with gdstk, as an independent check,
+      until gdstk leaves with the extraction (step 11).
 11. **The extraction,** which reads the filled GDS through `gds/` and takes its
     booleans of polygons from the crate `geometry`, with its marks, parasitics
     and floating metal, and the runners of the tools, in `extraction/`; and
@@ -2137,6 +2140,22 @@ is an MR of its own, at the point that it names.
   the rows step: a walk on a stack of its own, which changes no result, or the
   walk's bound of 300, which refuses from 300 levels in the rows step too, a
   departure to state.
+
+- **The comments that name the fill's deleted Python** (10b): ledare/layout/
+  eda.py's docstring names layout/fill/fill.py as what runs `run_klayout` and
+  `run_magic_with_tech`, which have no caller since; fill/fill_cells.py's
+  docstring, extraction.py's `_stated_exclusions` and extracted_marks.py's
+  `OWN_FILL` name fill.py, and so do core_extension.rs's `fingerprint`,
+  rows/instances.rs's `declares_pairs`, stick/diagram.py's `mark`,
+  fill/fill_exclusion.py's `over_reserved`, and the comments of
+  ledare/layout/cell.proto's and stick/expansion/expansion.proto's
+  `top_to_bottom`. An edit of eda.py reruns every block's LVS and extraction,
+  whose programs carry it; of fill_cells.py, extraction.py or
+  extracted_marks.py, every block's extraction; of core_extension.rs,
+  instances.rs, diagram.py or fill_exclusion.py, every block's layout; and of
+  either proto, every action that reads it. So the next MR that edits each names
+  fill.rs in its place, and step 11, which moves the extraction's runners into
+  the crate `eda`, deletes eda.py's two.
 
 - **The fixture generators' simulator and models** (!1406): the pool checks'
   fixture generators read their simulated readings as recorded, but each still

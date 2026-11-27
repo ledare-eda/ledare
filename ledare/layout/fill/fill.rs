@@ -1,7 +1,6 @@
 //! Each block's own dummy fill, from its PDK's generator, and the marks
-//! that keep a chip's fill off the block once it is filled, as fill.py
-//! fills it, to the byte (proposals/layout_in_rust.md, step 10;
-//! decisions/layout_library.md, "A block carries its own fill, ...").
+//! that keep a chip's fill off the block once it is filled
+//! (decisions/layout_library.md, "A block carries its own fill, ...").
 //!
 //! The PDK's generator (`Verification.fill`: GF180MCU's fill_all.rb, which
 //! KLayout runs, or SKY130's Magic fill style, wafflefill) fills each block's
@@ -20,14 +19,13 @@
 //! rectangle from its lower left, anticlockwise; the cells added after the
 //! drawn ones, bottom up. The marks that the PDK's layer table doesn't define
 //! (`stripped`) leave every cell's but the top's. The rest of the GDS is as
-//! drawn, as gdstk read it and wrote it again (`as_gdstk_wrote`), every
-//! structure's dates and the library's those that gdstk wrote, so that the
-//! file is the one that fill.py's gdstk wrote, which every check reads
-//! (`gds`, which writes a library as gdstk held it). A cell's box is
-//! gdstk's: of its polygons, its labels' positions and what it places, an
-//! array's of its cell's box at its corners (`bounding_box`).
+//! drawn, as gdstk read it and wrote it again (`as_gdstk_wrote`), and every
+//! structure's dates and the library's are gdstk's (`DATES`), as of every
+//! GDS that Ledare writes (`gds`, which writes a library as gdstk held it).
+//! A cell's box is gdstk's: of its polygons, its labels' positions and what
+//! it places, an array's of its cell's box at its corners (`bounding_box`).
 //!
-//! What the fill doesn't read as fill.py did, it refuses, each in its own
+//! What the fill doesn't read as gdstk did, it refuses, each in its own
 //! words, none of which a layout that Ledare draws reaches: a drawn GDS of
 //! another unit than 1 nm, or with a path, or an array that gdstk wrote
 //! otherwise, which cell_gds writes only of a cell drawn elsewhere, which
@@ -118,7 +116,7 @@ fn failed(words: impl Into<String>) -> FillError {
 }
 
 /// Why a fill failed: a FillError, or what Python raised running a
-/// generator, which fill.py let through (`eda::Raised`).
+/// generator, which eda.py's runners let through (`eda::Raised`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Failure {
     Fill(FillError),
@@ -184,8 +182,7 @@ fn magic(spec: &Fill) -> Option<&MagicFill> {
 /// `package`, where the PDK mirrors a declaring block's fill
 /// (`mirrored`): the top cell's and those of the blocks that it places, at
 /// whatever depth, but cells drawn elsewhere, which are no block of
-/// Ledare's and are filled as part of the cell that places them (fill.py's
-/// `plans`).
+/// Ledare's and are filled as part of the cell that places them.
 pub fn plans(
     cells: &Cells,
     package: &Package,
@@ -253,8 +250,7 @@ pub struct Places {
 /// `drawn`, a block's GDS as its layout drew it, of the file `name`, with
 /// each block's fill and marks as `planned` (`plans`) says, the blocks that
 /// it places bottom up and then its top cell, and the marks that are
-/// stripped taken off every cell but the top's: the file's bytes (fill.py's
-/// `fill`).
+/// stripped taken off every cell but the top's: the file's bytes.
 pub fn fill(
     drawn: &[u8],
     name: &str,
@@ -372,9 +368,9 @@ fn units() -> Units {
     }
 }
 
-/// `drawn`, a GDS of the file `name`, as fill.py's gdstk read it at 1 µm
-/// and wrote it again at its database unit, of 1 nm, as
-/// ledare/layout/cell_gds_externals.rs gives gdstk's reading: version 600,
+/// `drawn`, a GDS of the file `name`, as gdstk read it at 1 µm and wrote
+/// it again at its database unit, of 1 nm, as
+/// ledare/layout/model/cell_gds_externals.rs gives gdstk's reading: version 600,
 /// none of the library's optional records, gdstk's units, no structure's
 /// class; and in each structure its polygons, a box's too, each its
 /// vertices but a last that repeats its first, closed again, then its
@@ -460,7 +456,7 @@ fn as_gdstk_wrote(mut drawn: Library, name: &str) -> Result<Library, FillError> 
 const ALONG: f64 = 1e-12;
 
 /// Whether gdstk wrote `reference`, of the array `array`, as the file has
-/// it, as ledare/layout/cell_gds_externals.rs gives gdstk's reading and
+/// it, as ledare/layout/model/cell_gds_externals.rs gives gdstk's reading and
 /// writing of an array (`references`): of a column and a row at least, its
 /// vectors as gdstk read them, which took a column end of y 0 and a row
 /// end of x 0 of an array unturned and unreflected as lying along the axes,
@@ -719,10 +715,10 @@ fn word_ends(c: Option<char>) -> bool {
     c.is_none_or(|c| !(c.is_alphanumeric() || c == '_'))
 }
 
-/// A copy of the PDK's Magic tech file in `workdir` whose fill style's
-/// output layers keep only `magic.passes`, where it names any, and whose
-/// obstructions take the types of `magic.keep_outs` besides theirs; the copy's path (fill.py's `_magic_tech`), of the PDK's Magic
-/// fill style `magic`.
+/// The path of a copy, in `workdir`, of the PDK's Magic tech file, of its
+/// fill style `magic`, whose output layers keep only `magic.passes`, where
+/// it names any, and whose obstructions take the types of
+/// `magic.keep_outs` besides theirs.
 pub fn magic_tech(
     pdk_root: &Path,
     magic: &MagicFill,
@@ -917,8 +913,8 @@ fn walked(
 
 /// The cells of `blocks` under `top`, deepest first, those of a depth by
 /// name, and then `top`: each cell's blocks come before it, a cell's depth
-/// its longest way down from `top`, as fill.py's `_bottom_up` found it of
-/// every way down. Refused where a cell of the GDS `name` places itself.
+/// its longest way down from `top`, of every way down. Refused where a
+/// cell of the GDS `name` places itself.
 pub fn bottom_up(
     library: &Library,
     top: &str,
@@ -1242,7 +1238,7 @@ fn extent(points: impl Iterator<Item = (i64, i64)>) -> Option<BoxNm> {
 
 /// `points`, a polygon's, from its lowest-left point and turning
 /// anticlockwise, so that a polygon gives the same points whichever tool
-/// wrote it (fill.py's `_canonical`).
+/// wrote it.
 pub fn canonical(points: &[(i64, i64)]) -> Vec<(i64, i64)> {
     let Some(k) = (0..points.len()).min_by_key(|&k| points[k]) else {
         return Vec::new();
@@ -1269,7 +1265,7 @@ fn keys(polygons: &[Polygon], layers: &BTreeSet<(u16, u16)>) -> BTreeSet<Key> {
         .collect()
 }
 
-/// `frame` less `allowed`, as up to four rectangles (fill.py's `_outside`).
+/// `frame` less `allowed`, as up to four rectangles.
 fn outside(frame: BoxNm, allowed: Option<BoxNm>) -> Vec<BoxNm> {
     let Some((ax0, ay0, ax1, ay1)) = allowed.filter(|a| a.0 < a.2 && a.1 < a.3) else {
         return vec![frame];
@@ -1328,7 +1324,7 @@ impl Run<'_> {
     /// The squares that the PDK's generator draws over the cell with
     /// `extra` standing beside it, each fill layer only within
     /// `allowed(layer)` and outside `exclude`, and none on a layer that the
-    /// plan leaves open (fill.py's `_generated`).
+    /// plan leaves open.
     fn generated(
         &self,
         library: &Library,
@@ -1422,6 +1418,15 @@ impl Run<'_> {
             .map(|l| Ok((gds_layer(l.gds.layer)?, gds_layer(l.gds.datatype)?)))
             .collect::<Result<_, FillError>>()?;
         let result = workdir.join("filled.gds");
+        // What an earlier run left in a working directory given again taken
+        // away first, so that a generator that writes nothing is refused,
+        // not read for the old fill.
+        match std::fs::remove_file(&result) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                return Err(failed(format!("{}: {error}", result.display())).into());
+            }
+            _ => {}
+        }
         let words = format!("{}'s fill of {}", self.pdk.name, self.cell);
         let before = if let Some(klayout) = klayout(self.spec) {
             let mut variables: BTreeMap<String, String> = (klayout.variables.iter())
@@ -1491,8 +1496,7 @@ impl Run<'_> {
 }
 
 /// A library of `runner`, the cell `cell` and every cell that it places,
-/// at the drawn library's units, as fill.py's gdstk wrote the generator's
-/// input.
+/// at the drawn library's units: the generator's input.
 fn alone(library: &Library, cell: &str, runner: Structure) -> Result<Library, FillError> {
     let indices = library.indices();
     let mut wanted: Vec<usize> = Vec::new();

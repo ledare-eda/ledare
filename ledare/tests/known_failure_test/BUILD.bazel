@@ -801,7 +801,7 @@ layout_action_test(
     arguments = ["--pdk=gf180mcuD"],
     block = "//ledare/tests/known_failure_test:mismatched",
     environment = {"PATH": "/bin:/usr/bin:/usr/local/bin"},
-    executable = "ledare/layout/fill/fill_layout",
+    executable = "ledare/layout/fill/fill_program",
     inputs = {
         "--cells": "ledare/tests/known_failure_test/mismatched_gf180mcuD_cells.binpb",
         "--circuit": "ledare/tests/known_failure_test/mismatched_gf180mcuD_circuit.binpb",

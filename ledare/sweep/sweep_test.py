@@ -19,7 +19,7 @@ import unittest
 from collections.abc import Iterator, Mapping, Sequence
 from pathlib import Path
 from types import SimpleNamespace
-from typing import NoReturn
+from typing import Any, NoReturn, cast
 from unittest.mock import Mock, patch
 
 from google.protobuf import text_format
@@ -1613,7 +1613,7 @@ class PoolChecksTest(unittest.TestCase):
         )
         with (
             patch.object(sweep, "spec_report"),
-            patch.object(sweep.fill, "fill"),
+            patch.object(sweep, "_fill"),
             patch.object(sweep.matching_program, "report", side_effect=report),
         ):
             variant = sweep.check_variant(
@@ -1697,6 +1697,79 @@ class PoolChecksTest(unittest.TestCase):
                 jobs=1,
                 workers=1,
             )
+
+
+class FillTest(unittest.TestCase):
+    """The fill's program as a sweep runs it (`_fill`), not a stand-in: of
+    the descriptor that the sweep holds, not the stock one of its name, and
+    its generators' logs kept in the variant's directory, which a failure
+    names."""
+
+    def setUp(self) -> None:
+        self.directory = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        # KLayout and Magic that refuse to run, each saying so.
+        self.tools = SimpleNamespace()
+        for tool in ("klayout", "magic"):
+            stub = self.directory / tool
+            stub.write_text(f"#!/bin/sh\necho 'the {tool} stub refuses' >&2\nexit 1\n")
+            stub.chmod(0o755)
+            setattr(self.tools, tool, stub)
+
+    def _fill(self, pdk: Pdk) -> Path:
+        """A block of one rectangle, drawn, filled on `pdk` by the sweep's
+        `_fill` in the variant's directory: its working directory."""
+        import gdstk
+
+        from ledare.layout import cell_pb2
+        from ledare.layout import gds as gds_lib
+
+        top = gdstk.Cell("blk")
+        top.add(gdstk.rectangle((-5, -5), (5, 5), layer=34, datatype=0))
+        library = gdstk.Library(unit=gds_lib.UNIT, precision=gds_lib.PRECISION)
+        library.add(top)
+        drawn = self.directory / "drawn.gds"
+        library.write_gds(str(drawn), timestamp=gds_lib.TIMESTAMP)
+        cells = self.directory / "cells.binpb"
+        cells.write_bytes(
+            cell_pb2.Library(
+                top="blk", pdk=pdk.name, cells=[cell_pb2.Cell(name="blk")]
+            ).SerializeToString()
+        )
+        circuit = self.directory / "circuit.binpb"
+        package = circuit_pb2.Package(top="blk")
+        package.modules.add(name="blk").netlist.SetInParent()
+        circuit.write_bytes(package.SerializeToString())
+        workdir = self.directory / "fill"
+        # The block's tools alone, which is all that `_fill` reads of it.
+        sweep._fill(
+            cast(Any, self.tools),
+            pdk,
+            drawn,
+            cells,
+            circuit,
+            self.directory / "layout.gds",
+            workdir,
+        )
+        return workdir
+
+    def test_the_sweeps_descriptor_is_the_fills(self) -> None:
+        # A descriptor that names no fill generator, as the sweep holds it:
+        # refused, where the stock one's KLayout would run.
+        descriptor = pdk_pb2.Pdk()
+        descriptor.CopyFrom(pdk_lib.load("gf180mcuD").descriptor)
+        descriptor.verification.ClearField("fill")
+        with self.assertRaisesRegex(
+            sweep.SweepError, "gf180mcuD's descriptor names no fill generator"
+        ):
+            self._fill(Pdk(descriptor))
+
+    def test_a_failed_fill_names_its_generators_log_kept(self) -> None:
+        with self.assertRaises(sweep.SweepError) as raised:
+            self._fill(pdk_lib.load("gf180mcuD"))
+        words = str(raised.exception)
+        log = self.directory / "fill" / "0" / "klayout.log"
+        self.assertIn(f"KLayout failed; see {log}", words)
+        self.assertIn("the klayout stub refuses", log.read_text())
 
 
 class SignoffTest(unittest.TestCase):

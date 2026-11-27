@@ -68,7 +68,6 @@ from ledare.layout import child_cells, dummies, extracted, references, verified
 from ledare.layout import gds as gds_lib
 from ledare.layout.cell import Cell
 from ledare.layout.child_cells import ChildLayout, Drawer
-from ledare.layout.fill import fill
 from ledare.layout.tech import Tech
 from ledare.pdk import (
     check_estimates,
@@ -230,6 +229,11 @@ READING = "_main/ledare/signoff/reading_tests/reading"
 # shortfalls (`answers_reading counts`, ledare/signoff/answers_tests/
 # counts.rs), whose code the program of the other checks doesn't carry.
 ANSWERS = "_main/ledare/signoff/answers_tests/answers_reading"
+
+# The fill's program, which fills a drawn layout with its PDK's fill as a
+# block's fill action does (ledare/layout/fill/fill_main.rs), by its path in
+# the runfiles.
+FILL = "_main/ledare/layout/fill/fill_program"
 
 
 def _code(text: str) -> bytes:
@@ -732,6 +736,51 @@ def check_variant(
     return report
 
 
+def _fill(
+    block: Block,
+    pdk: pdk_lib.Pdk,
+    drawn: Path,
+    cells: Path,
+    circuit: Path,
+    gds: Path,
+    workdir: Path,
+) -> None:
+    """`drawn`, a variant's layout as drawn, of `cells` and the schematic
+    `circuit`, filled with `pdk`'s fill, of the descriptor that the sweep
+    holds, into `gds` by the fill's program, by the block's KLayout and
+    Magic, as a block's fill action fills it: the generators run in
+    `workdir`, which keeps their logs, the descriptor's file there too; a
+    SweepError of the program's words where it fails, which name the logs
+    there."""
+    workdir.mkdir(parents=True, exist_ok=True)
+    descriptor = workdir / "descriptor.binpb"
+    descriptor.write_bytes(pdk.descriptor.SerializeToString())
+    done = subprocess.run(
+        [
+            str(_runfile(FILL)),
+            f"--drawn={drawn}",
+            f"--cells={cells}",
+            f"--circuit={circuit}",
+            f"--descriptor={descriptor}",
+            f"--klayout={block.klayout}",
+            f"--magic={block.magic}",
+            f"--gds={gds}",
+            f"--workdir={workdir}",
+        ],
+        capture_output=True,
+        text=True,
+    )
+    if done.returncode != 0:
+        said = done.stderr.strip()
+        if done.returncode < 0:
+            said = f"the fill's program was stopped by {_signal(-done.returncode)}" + (
+                f": {said}" if said else ""
+            )
+        elif not said:
+            said = f"the fill's program exited with {done.returncode}"
+        raise SweepError(f"the layout couldn't be filled: {said}")
+
+
 def _check_variant(
     block: Block,
     sweep: sweep_pb2.Sweep,
@@ -836,15 +885,12 @@ def _check_variant(
     # action and fill action do (ledare/layout/layout.bzl).
     drawn = directory / "drawn.gds"
     gds_lib.write(cell, Tech(pdk), drawn)
+    cells = directory / "cells.binpb"
+    cells.write_bytes(cell.library(pdk.name).SerializeToString())
+    circuit = directory / "circuit.binpb"
+    circuit.write_bytes(schematic.package.SerializeToString())
     gds = directory / "layout.gds"
-    fill.fill(
-        drawn,
-        gds,
-        pdk,
-        fill.Tools(klayout=block.klayout, magic=block.magic),
-        fill.plans(cell.library(pdk.name), schematic.package, pdk),
-        directory / "fill",
-    )
+    _fill(block, pdk, drawn, cells, circuit, gds, directory / "fill")
     box = cell.bbox
     report.width_um, report.height_um = box.width / 1000, box.height / 1000
     # Without the cells that blocks' own tests check, which a sweep doesn't

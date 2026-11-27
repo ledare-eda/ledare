@@ -2464,7 +2464,7 @@ stand at mirrored places, but neither is mirrored: ..."). So the rows' pairs'
 check reads it as it reads a row of resistors (rows.md, "A row's axis mirrors
 the schematic's pairs."). A row without `|` of one cell whose module declares
 pairs, symmetric or mirrored, has its axis at its x = 0, where the fill takes a
-block's axis to be (fill/fill.py mirrors a block's fill about it); it stands
+block's axis to be (fill/mirrored.rs mirrors a block's fill about it); it stands
 with that x = 0 on the frame's axis, not its box's middle, which differs where
 the cell has a column or a frame on one side, so that its own symmetry holds
 about its parent's axis. Turned a quarter, its axis lies across, and it is

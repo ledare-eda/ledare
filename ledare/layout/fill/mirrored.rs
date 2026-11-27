@@ -1,43 +1,42 @@
-//! A mirrored block's fill (fill.py's `_Run.filled` and `_hidden_rings`):
-//! where the PDK asks for it (`Fill.mirrored`), a block whose schematic
-//! declares mirror images gets fill that is its own image across its axis,
-//! x = 0: the fill of the side left of the axis, mirrored, over the band
-//! that its box spans on both sides, and the generator's own beyond it; one
-//! whose drawing is also its own image top to bottom (`Plan::across_middle`)
-//! gets fill that is its own image across its box's middle row too. The
-//! generator fills that part with the images of the rest standing beside
-//! it, so that its squares, mirrored, keep its spaces from what stands
-//! there, and the images never hide a boundary that a rule measures from
-//! either side: where an image's union with the shapes, or with another
-//! image, takes such a boundary inside it, around which the generator keeps
-//! nothing, the fill blocks the part of that boundary's ring that it misses
+//! A mirrored block's fill: where the PDK asks for it (`Fill.mirrored`), a
+//! block whose schematic declares mirror images gets fill that is its own image
+//! across its axis, x = 0: the fill of the side left of the axis, mirrored,
+//! over the band that its box spans on both sides, and the generator's own
+//! beyond it; one whose drawing is also its own image top to bottom
+//! (`Plan::across_middle`) gets fill that is its own image across its box's
+//! middle row too. The generator fills that part with the images of the rest
+//! standing beside it, so that its squares, mirrored, keep its spaces from what
+//! stands there, and the images never hide a boundary that a rule measures from
+//! either side: where an image's union with the shapes, or with another image,
+//! takes such a boundary inside it, around which the generator keeps nothing,
+//! the fill blocks the part of that boundary's ring that it misses
 //! (decisions/layout_library.md, "A block carries its own fill, ...").
 //!
 //! The rings are regions of rectangles, as the generator reads only their
-//! region: a boundary's shapes grown by its outside space less them shrunk
-//! by its inside one, each with square corners, as gdstk's mitred offset of
-//! a rectilinear region gives it, each region kept as the rows of a sweep
+//! region: a boundary's shapes grown by its outside space less them shrunk by
+//! its inside one, each with square corners, as a mitred offset of a
+//! rectilinear region gives it, each region kept as the rows of a sweep
 //! (`Region::covering`). A shape of a boundary that isn't rectilinear is
 //! refused, as no block draws one. So is a boundary's shape, in a group of
-//! their parts joined at their edges or corners that reaches across the
-//! axis or the middle row, that isn't a rectangle reaching past it, right
-//! of the axis or above the row (`unsure`): fill.py mirrored each polygon
-//! of gdstk's union of the shapes by its box, gdstk may cut a group into
-//! polygons otherwise than at its parts, which the fill doesn't read, and
-//! only so does a polygon of a group across the axis or the row keep to
-//! one side of it. And a boundary's measures that take a ring past 64 bits
+//! their parts joined at their edges or corners that reaches across the axis or
+//! the middle row, that isn't a rectangle reaching past it, right of the axis
+//! or above the row (`unsure`): the Python fill that this replaced mirrored
+//! each polygon of gdstk's union of the shapes by its box, gdstk may cut a
+//! group into polygons otherwise than at its parts, which the fill doesn't
+//! read, and only so does a polygon of a group across the axis or the row keep
+//! to one side of it. And a boundary's measures that take a ring past 64 bits
 //! are refused.
 //!
-//! What is mirrored is chosen by fill.py's tests, in its floating point:
-//! a box's largest x past 0, and its largest y times 2000 past twice the
-//! middle row's height (`right_of_axis`, `above_row`), each of the floats
-//! that gdstk gave fill.py, of a shape as gdstk flattened it (`imaged`)
-//! and of a part as a polygon of gdstk's union (`INVSCALING`). They differ
-//! from exact tests only where a box ends on the axis or the row, where a
-//! float a few units of the last place off decides. There gdstk's builds
-//! differ too, its arm64 wheel fusing what its Linux wheel computes apart,
-//! and a shape whose images they would choose otherwise is refused.
-//! A part's float is a product alone, the same on every build.
+//! What is mirrored is chosen by the Python fill's tests, in its floating
+//! point: a box's largest x past 0, and its largest y times 2000 past twice the
+//! middle row's height (`right_of_axis`, `above_row`), each of the floats that
+//! gdstk gave it, of a shape as gdstk flattened it (`imaged`) and of a part as
+//! a polygon of gdstk's union (`INVSCALING`). They differ from exact tests only
+//! where a box ends on the axis or the row, where a float a few units of the
+//! last place off decides. There gdstk's builds differ too, its arm64 wheel
+//! fusing what its Linux wheel computes apart, and a shape whose images they
+//! would choose otherwise is refused. A part's float is a product alone, the
+//! same on every build.
 
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -87,21 +86,21 @@ fn image(key: &Key, middle: i64, x: bool, y: bool) -> Key {
 /// (clipper_tools.cpp's `path_to_polygon`).
 const INVSCALING: f64 = 1.0 / (1.0 / 0.001);
 
-/// fill.py's test that a polygon reaches right of the axis, its box's
+/// The Python fill's test that a polygon reaches right of the axis, its box's
 /// largest x in µm, `x1`, against 0.
 fn right_of_axis(x1: f64) -> bool {
     x1 > 0.0
 }
 
-/// fill.py's test that a polygon reaches above the middle row, at half
-/// `middle` nm: its box's largest y in µm, `y1`, times 2000, in floating
-/// point, against `middle`, which Python compares exactly. A top on the
-/// row, `y1` a float near it, may so be above it or not.
+/// The Python fill's test that a polygon reaches above the middle row, at half
+/// `middle` nm: its box's largest y in µm, `y1`, times 2000, in floating point,
+/// against `middle`, which Python compares exactly. A top on the row, `y1` a
+/// float near it, may so be above it or not.
 fn above_row(y1: f64, middle: i64) -> bool {
     y1 * 2000.0 > middle as f64
 }
 
-/// A build of gdstk 0.9.62 whose floating point fill.py's tests of a
+/// A build of gdstk 0.9.62 whose floating point the Python fill's tests of a
 /// shape's box read: the x86-64 Linux wheel's, which computes each sum and
 /// product of a placement apart, as the program does; or the arm64 macOS
 /// wheel's, which fuses a product into a sum where its machine code does
@@ -315,12 +314,12 @@ impl Span {
     }
 }
 
-/// The placements of `reference` as gdstk reads and flattens them, of
-/// `factor` µm a database unit, in the order of `placements`, each column
-/// of each row: its angle in radians, `M_PI / 180` times its degrees, and
-/// an array's offsets from its pitches. A multiple of 90 degrees, as
-/// `Turn` holds every angle, reads back the same in the GDS that fill.rs
-/// normalised, so the angle is fill.py's.
+/// The placements of `reference` as gdstk reads and flattens them, of `factor`
+/// µm a database unit, in the order of `placements`, each column of each row:
+/// its angle in radians, `M_PI / 180` times its degrees, and an array's offsets
+/// from its pitches. A multiple of 90 degrees, as `Turn` holds every angle,
+/// reads back the same in the GDS that fill.rs normalised, so the angle is the
+/// one that the Python fill flattened by.
 fn moved(reference: &Reference, factor: f64) -> Vec<Moved> {
     let transform = reference.transform.as_ref();
     let magnification = transform
@@ -494,11 +493,11 @@ fn flat_shapes(library: &Library, name: &str, factor: f64) -> Result<Vec<Flat>, 
     Ok(found)
 }
 
-/// Where fill.py imaged `flat`, a shape of a mirrored block, across the
-/// axis and, where `across_middle`, across the row at half `middle` nm:
-/// whether its box reached right of the axis and above the row, in the
-/// floats that the Linux wheel's flattening gave it (`right_of_axis`,
-/// `above_row`); or which line a build's floating point decides otherwise.
+/// Where the Python fill imaged `flat`, a shape of a mirrored block, across the
+/// axis and, where `across_middle`, across the row at half `middle` nm: whether
+/// its box reached right of the axis and above the row, in the floats that the
+/// Linux wheel's flattening gave it (`right_of_axis`, `above_row`); or which
+/// line a build's floating point decides otherwise.
 ///
 /// Why only a box that ends exactly on the line is in doubt. Every float
 /// that a build computes of a point is its exact µm off by its roundings
@@ -566,8 +565,7 @@ fn top_right(points: &[(i64, i64)]) -> (i64, i64) {
     })
 }
 
-/// The fill of a mirrored block's cell (fill.py's `_Run.filled`, its plan
-/// mirrored).
+/// The fill of a mirrored block's cell (`Run::filled` of a mirrored plan).
 pub(crate) fn filled(
     run: &Run<'_>,
     library: &Library,
@@ -578,7 +576,8 @@ pub(crate) fn filled(
     let half = (-x0).min(x1);
     // Twice the middle row's height.
     let middle = y0 + y1;
-    // fill.py read the drawn GDS at 1 µm: of a unit in metres, over 1e-6.
+    // The Python fill read the drawn GDS at 1 µm: of a unit in metres, over
+    // 1e-6.
     let factor = gdstk_real(library.units.metres_per_database_unit) / 1e-6;
     let flats = flat_shapes(library, run.cell, factor)?;
     let shapes: Vec<Polygon> = flats.iter().map(|flat| flat.shape.clone()).collect();
@@ -588,8 +587,8 @@ pub(crate) fn filled(
         let (right, above) = imaged(flat, factor, middle, plan.across_middle).map_err(|line| {
             failed(format!(
                 "{}'s mirrored fill: a shape on {layer}/{datatype} ends on {line}, where whether \
-                 fill.py imaged it rests on floating point that gdstk's builds compute \
-                 otherwise, which the fill doesn't choose between: {points:?}",
+                 the Python fill imaged it rests on floating point that gdstk's builds \
+                 compute otherwise, which the fill doesn't choose between: {points:?}",
                 run.cell
             ))
         })?;
@@ -664,15 +663,14 @@ pub(crate) fn filled(
 }
 
 /// What a mirrored fill blocks, on each fill layer's `block`, while the
-/// generator fills its part with a cell's `shapes` and their `images`
-/// beside it, mirrored across the axis, and where `across_middle` across
-/// the middle row too, at half `middle` nm: of a boundary that a rule
-/// measures from either side (`FillLayer.boundaries`), what the generator,
-/// which reads the shapes and the images as one merged region and keeps
-/// only the ring of their union, misses of the rings of the layer's merged
-/// region and of each of its images, mirrored one way, where the union
-/// takes them inside it (fill.py's `_hidden_rings`). The images are of the
-/// merged region's parts, each as a whole, so that a seam between two
+/// generator fills its part with a cell's `shapes` and their `images` beside
+/// it, mirrored across the axis, and where `across_middle` across the middle
+/// row too, at half `middle` nm: of a boundary that a rule measures from either
+/// side (`FillLayer.boundaries`), what the generator, which reads the shapes
+/// and the images as one merged region and keeps only the ring of their union,
+/// misses of the rings of the layer's merged region and of each of its images,
+/// mirrored one way, where the union takes them inside it. The images are of
+/// the merged region's parts, each as a whole, so that a seam between two
 /// shapes that touch is no boundary.
 fn hidden_rings(
     spec: &Fill,
@@ -706,7 +704,8 @@ fn hidden_rings(
                     "{cell}'s mirrored fill: a shape on {}/{}, a boundary that a fill rule \
                      measures, {why}, joined to shapes across {across}, which gdstk may cut into \
                      polygons otherwise than at their parts, and the fill doesn't read which it \
-                     mirrored: {points:?}",
+                     mirrored; draw each shape there as a rectangle that reaches past the line, \
+                     one across it or two that overlap past it: {points:?}",
                     key.0, key.1
                 )));
             }
@@ -723,7 +722,8 @@ fn hidden_rings(
             for &(x, y) in &flips {
                 let mirrored: Vec<Rect> = (region.parts().iter())
                     .filter(|part| {
-                        // As fill.py tested gdstk's polygon of the part.
+                        // As the Python fill tested gdstk's polygon of the
+                        // part.
                         let (px1, py1) = part.top_right();
                         (!x || right_of_axis(INVSCALING * px1 as f64))
                             && (!y || above_row(INVSCALING * py1 as f64, middle))
@@ -764,47 +764,44 @@ fn hidden_rings(
 /// A shape's points that `unsure` refuses, why, and across what.
 type Unsure<'a> = (&'a [(i64, i64)], &'static str, &'static str);
 
-/// A shape of `drawn`, a boundary's whose shapes cover `region`, that
-/// may make fill.py's selection of gdstk's polygons other than that of
-/// their parts, why, and across what: in a group of the parts joined at
-/// their corners that reaches across the axis, x = 0, a shape that isn't a
-/// rectangle or that ends at or left of the axis; or, where
-/// `across_middle`, in a group across the row at half `middle` nm, one
-/// that isn't a rectangle or that ends at or below that row. None where
-/// there is none, and then each polygon is mirrored where its part is.
-/// "Left of the axis" and "below the row" are fill.py's tests of a
-/// polygon of gdstk's union (`right_of_axis` and `above_row` of its
-/// largest x and y, each `INVSCALING` times an integer): a top on the row
-/// may be above it, as fill.py's floating point has it.
+/// A shape of `drawn`, a boundary's whose shapes cover `region`, that may make
+/// the Python fill's selection of gdstk's polygons other than that of their
+/// parts, why, and across what: in a group of the parts joined at their corners
+/// that reaches across the axis, x = 0, a shape that isn't a rectangle or that
+/// ends at or left of the axis; or, where `across_middle`, in a group across
+/// the row at half `middle` nm, one that isn't a rectangle or that ends at or
+/// below that row. None where there is none, and then each polygon is mirrored
+/// where its part is. "Left of the axis" and "below the row" are the Python
+/// fill's tests of a polygon of gdstk's union (`right_of_axis` and `above_row`
+/// of its largest x and y, each `INVSCALING` times an integer): a top on the
+/// row may be above it, as the Python fill's floating point has it.
 ///
-/// Why that holds. fill.py mirrored each polygon of gdstk's union of the
-/// shapes whose box reaches right of the axis, and above the middle row
-/// for the images across it (`hidden_rings`). gdstk gives Clipper each
-/// shape turning anticlockwise, so that a shape's winding is 1 inside it,
-/// and unions them by the nonzero rule. Clipper's sweep keeps an edge of a
-/// shape only where the winding on the shape's side of it is 1 and on the
-/// other 0, the two sides of edges that coincide counted apart, and each
-/// outer contour that it returns runs along such edges with its inside on
-/// their shapes' side. gdstk then links each contour's holes into it by
-/// edges through its inside (clipper_tools.cpp's `link_holes`), which
-/// reach no further than the contour, so a polygon's box is its outer
-/// contour's. So a polygon that keeps left of the axis has a rightmost
-/// edge of its contour, its inside to the left, on an edge of a shape at
-/// or left of the axis with the shape to its left; and as its contour is
-/// connected, that shape is of its group. In a group across the axis
-/// whose shapes are each a rectangle that reaches right of it, there is no
-/// such edge, and every polygon reaches right of it, as every part does.
-/// In a group to one side of it, every polygon and every part keeps to
-/// that side. So in each group gdstk's polygons are mirrored all or none,
-/// as its parts are, and the two mirror the same region. The middle row
-/// likewise, by a polygon's topmost edge: fill.py's test of a top, an
-/// integer times `INVSCALING`, is false up to some integer and true past
-/// it, as each step of it rounds a larger number to no smaller one, and
-/// that integer stands for the row; a part or a polygon of a group above
-/// it, whose top is at least one past the group's bottom, is above it.
-/// gdstk may cut a group so: it gave two squares under a row as polygons
-/// of their own, though each shares an edge with the row, where the row's
-/// squares and theirs were drawn apart.
+/// Why that holds. The Python fill that this replaced mirrored each polygon of
+/// gdstk's union of the shapes whose box reaches right of the axis, and above
+/// the middle row for the images across it (`hidden_rings`). gdstk gives
+/// Clipper each shape turning anticlockwise, so that a shape's winding is 1
+/// inside it, and unions them by the nonzero rule. Clipper's sweep keeps an
+/// edge of a shape only where the winding on the shape's side of it is 1 and on
+/// the other 0, the two sides of edges that coincide counted apart, and each
+/// outer contour that it returns runs along such edges with its inside on their
+/// shapes' side. gdstk then links each contour's holes into it by edges through
+/// its inside (clipper_tools.cpp's `link_holes`), which reach no further than
+/// the contour, so a polygon's box is its outer contour's. So a polygon that
+/// keeps left of the axis has a rightmost edge of its contour, its inside to
+/// the left, on an edge of a shape at or left of the axis with the shape to its
+/// left; and as its contour is connected, that shape is of its group. In a
+/// group across the axis whose shapes are each a rectangle that reaches right
+/// of it, there is no such edge, and every polygon reaches right of it, as
+/// every part does. In a group to one side of it, every polygon and every part
+/// keeps to that side. So in each group gdstk's polygons are mirrored all or
+/// none, as its parts are, and the two mirror the same region. The middle row
+/// likewise, by a polygon's topmost edge: the Python fill's test of a top, an
+/// integer times `INVSCALING`, is false up to some integer and true past it, as
+/// each step of it rounds a larger number to no smaller one, and that integer
+/// stands for the row; a part or a polygon of a group above it, whose top is at
+/// least one past the group's bottom, is above it. gdstk may cut a group so: it
+/// gave two squares under a row as polygons of their own, though each shares an
+/// edge with the row, where the row's squares and theirs were drawn apart.
 fn unsure<'a>(
     drawn: &[&'a [(i64, i64)]],
     region: &Region,
@@ -836,8 +833,8 @@ fn unsure<'a>(
         // Its box, where it is a rectangle.
         let rectangle = Region::of(cells.clone()).rects;
         let rectangle = (rectangle.len() == 1).then(|| rectangle[0]);
-        // Of a top or a rightmost edge at an integer, whether fill.py's test
-        // of a polygon of gdstk's would put it past the line.
+        // Of a top or a rightmost edge at an integer, whether the Python fill's
+        // test of a polygon of gdstk's would put it past the line.
         let right = |x: i64| right_of_axis(INVSCALING * x as f64);
         let above = |y: i64| above_row(INVSCALING * y as f64, middle);
         if !right(group.x0.saturating_add(1)) && right(group.x1) {
@@ -862,10 +859,9 @@ fn unsure<'a>(
     None
 }
 
-/// What stands within `boundary`'s figures of the boundary of `region`:
-/// outside it by `outside_nm`, inside it by `inside_nm`, with the square
-/// corners that a generator's sizing gives (fill.py's `_ring`); none where
-/// that takes a rectangle past 64 bits.
+/// What stands within `boundary`'s figures of the boundary of `region`: outside
+/// it by `outside_nm`, inside it by `inside_nm`, with the square corners that a
+/// generator's sizing gives; none where that takes a rectangle past 64 bits.
 fn ring(region: &Region, boundary: &FillBoundary) -> Option<Region> {
     Some(
         region

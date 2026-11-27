@@ -1,13 +1,13 @@
-"""Tests fill.py on a PDK, with its own generator: a block's fill stands
-inside its ring and gets the PDK's marks over its box; a layer that it
-leaves open gets neither; a mirrored fill is its own image across the axis,
-and across the middle row too where the drawing is its own image top to
-bottom; a mirrored fill keeps each boundary that it measures from either
-side (`FillLayer.boundaries`) where the boundary's image would hide it,
-and fills as before where the drawing is its own image, in two shapes or
-one;
-and a parent's fill keeps out of the blocks that it places, whose stripped
-marks are gone.
+"""Tests the fill's program (fill.rs, fill_main.rs) on a PDK, with its own
+generator, run as the layout's fill action runs it (fill_testing.py): a
+block's fill stands inside its ring and gets the PDK's marks over its box;
+a layer that it leaves open gets neither; a mirrored fill is its own image
+across the axis, and across the middle row too where the drawing is its own
+image top to bottom; a mirrored fill keeps each boundary that it measures
+from either side (`FillLayer.boundaries`) where the boundary's image would
+hide it, and fills as before where the drawing is its own image, in two
+shapes or one; and a parent's fill keeps out of the blocks that it places,
+whose stripped marks are gone.
 
 Usage: fill_test.py <pdk> <klayout rlocation> <magic rlocation>
 """
@@ -15,15 +15,14 @@ Usage: fill_test.py <pdk> <klayout rlocation> <magic rlocation>
 from __future__ import annotations
 
 import sys
-import tempfile
 import unittest
 from pathlib import Path
 
 import gdstk
 from python.runfiles import runfiles
 
-from ledare.layout import gds as gds_lib
-from ledare.layout.fill import fill
+from ledare.layout.fill import fill_cells, fill_testing
+from ledare.layout.fill.fill_testing import Plan
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2
 
@@ -32,7 +31,7 @@ _files = runfiles.Create()
 assert _files is not None
 _tools = [_files.Rlocation(path) for path in sys.argv[2:4]]
 assert all(_tools)
-TOOLS = fill.Tools(klayout=Path(str(_tools[0])), magic=Path(str(_tools[1])))
+KLAYOUT, MAGIC = Path(str(_tools[0])), Path(str(_tools[1]))
 SPEC = PDK.descriptor.verification.fill
 LAYERS = {layer.name: layer for layer in PDK.descriptor.layout.layers}
 # The block's box, in um: 80 wide about the axis, 60 tall.
@@ -84,18 +83,13 @@ def _image(key: Key, *, x: bool, y: bool) -> Key:
     return (layer, datatype, ((x0, y0), (x1, y1)))
 
 
-def _filled(top: gdstk.Cell, planned: dict[str, fill.Plan]) -> gdstk.Library:
-    with tempfile.TemporaryDirectory() as directory:
-        drawn, out = Path(directory) / "drawn.gds", Path(directory) / "out.gds"
-        library = gdstk.Library(unit=gds_lib.UNIT, precision=gds_lib.PRECISION)
-        library.add(top, *top.dependencies(True))
-        library.write_gds(str(drawn), timestamp=gds_lib.TIMESTAMP)
-        fill.fill(drawn, out, PDK, TOOLS, planned, Path(directory) / "work")
-        return gdstk.read_gds(str(out), unit=gds_lib.UNIT)
+def _filled(top: gdstk.Cell, planned: dict[str, Plan]) -> gdstk.Library:
+    """`top` filled by the fill's program, as `planned` says."""
+    return fill_testing.filled(top, planned, PDK.name, KLAYOUT, MAGIC)
 
 
 def _holder(library: gdstk.Library, name: str) -> gdstk.Cell:
-    (cell,) = [c for c in library.cells if c.name == name + fill.SUFFIX]
+    (cell,) = [c for c in library.cells if c.name == name + fill_cells.SUFFIX]
     assert isinstance(cell, gdstk.Cell)
     return cell
 
@@ -129,7 +123,7 @@ def _to_boundary(corners: Corners, rect: tuple[int, int, int, int]) -> tuple[int
 def _boundary_fill(
     boundary: pdk_pb2.FillBoundary,
     rects: list[tuple[float, float, float, float]],
-    plan: fill.Plan,
+    plan: Plan,
 ) -> dict[tuple[int, int], set[Corners]]:
     """The fill of a block in BOUNDARY_BOX that draws `rects` on
     `boundary`'s layer, as `plan` fills it, by each fill layer."""
@@ -150,7 +144,7 @@ def _boundary_fill(
 
 class FillTest(unittest.TestCase):
     def test_inside_its_ring_and_marked(self) -> None:
-        holder = _holder(_filled(_block("blk"), {"blk": fill.Plan()}), "blk")
+        holder = _holder(_filled(_block("blk"), {"blk": Plan()}), "blk")
         squares = _squares(holder)
         self.assertTrue(squares)
         edges = {(f.gds.layer, f.gds.datatype): f.edge_nm for f in SPEC.layers}
@@ -175,7 +169,7 @@ class FillTest(unittest.TestCase):
         """A layer left open gets no squares, and its marks none either;
         the others theirs."""
         holder = _holder(
-            _filled(_block("blk"), {"blk": fill.Plan(open=frozenset({"m3"}))}), "blk"
+            _filled(_block("blk"), {"blk": Plan(open=frozenset({"m3"}))}), "blk"
         )
         (m3,) = [f.gds for f in SPEC.layers if f.layer == "m3"]
         on = {(layer, datatype) for layer, datatype, _ in _squares(holder)}
@@ -195,7 +189,7 @@ class FillTest(unittest.TestCase):
         says, none of it on LOW's image either."""
         for across_middle in (False, True):
             with self.subTest(across_middle=across_middle):
-                plan = fill.Plan(mirrored=True, across_middle=across_middle)
+                plan = Plan(mirrored=True, across_middle=across_middle)
                 squares = _squares(
                     _holder(_filled(_block("blk"), {"blk": plan}), "blk")
                 )
@@ -240,7 +234,7 @@ class FillTest(unittest.TestCase):
         of what stands right of the axis reach past the box's left edge,
         and no square stands outside the box."""
         box = (-40.0, 0.0, 120.0, 60.0)
-        plan = fill.Plan(mirrored=True)
+        plan = Plan(mirrored=True)
         holder = _holder(_filled(_block("blk", box), {"blk": plan}), "blk")
         squares = _squares(holder)
         self.assertTrue(squares)
@@ -269,7 +263,7 @@ class FillTest(unittest.TestCase):
                 with self.subTest(
                     fill=layer.layer, boundary=boundary.name, mirrored=mirrored
                 ):
-                    plan = fill.Plan(mirrored=mirrored)
+                    plan = Plan(mirrored=mirrored)
                     on = (layer.gds.layer, layer.gds.datatype)
                     squares = _boundary_fill(boundary, [crossing], plan)[on]
                     near = []
@@ -303,14 +297,27 @@ class FillTest(unittest.TestCase):
     def test_a_compound_boundary(self) -> None:
         """A layer whose boundary a fill keeps from, drawn as one rectangle
         that is its own image across the axis and across the middle row, and
-        again as two that touch at the axis, or at the middle row: the same
-        fill, mirrored across the axis, and across the middle row too, as
-        the seam between the two is no boundary; and some of it near the
-        rectangle."""
+        again as two that overlap across the axis, or across the middle row,
+        each reaching past it: the same fill, mirrored across the axis, and
+        across the middle row too, as the seams between the two are no
+        boundary; and some of it near the rectangle. Two that only touch at
+        the axis, or at the middle row, are refused by name: gdstk may cut
+        such shapes into polygons that keep to one side (mirrored.rs's
+        `unsure`)."""
         whole = (-20.0, 50.0, 20.0, 90.0)
         halves = {
-            False: [(-20.0, 50.0, 0.0, 90.0), (0.0, 50.0, 20.0, 90.0)],
-            True: [(-20.0, 50.0, 20.0, 70.0), (-20.0, 70.0, 20.0, 90.0)],
+            False: [(-20.0, 50.0, 5.0, 90.0), (-5.0, 50.0, 20.0, 90.0)],
+            True: [(-20.0, 50.0, 20.0, 75.0), (-20.0, 65.0, 20.0, 90.0)],
+        }
+        touching = {
+            False: (
+                [(-20.0, 50.0, 0.0, 90.0), (0.0, 50.0, 20.0, 90.0)],
+                "which ends at or left of the axis, joined to shapes across it",
+            ),
+            True: (
+                [(-20.0, 50.0, 20.0, 70.0), (-20.0, 70.0, 20.0, 90.0)],
+                "which ends at or below the middle row, joined to shapes across it",
+            ),
         }
         by_layer = {
             (b.gds.layer, b.gds.datatype): b for f in SPEC.layers for b in f.boundaries
@@ -324,9 +331,12 @@ class FillTest(unittest.TestCase):
             ]
             for across_middle, split in halves.items():
                 with self.subTest(boundary=boundary.name, across_middle=across_middle):
-                    plan = fill.Plan(mirrored=True, across_middle=across_middle)
+                    plan = Plan(mirrored=True, across_middle=across_middle)
                     one = _boundary_fill(boundary, [whole], plan)
                     self.assertEqual(_boundary_fill(boundary, split, plan), one)
+                    rects, refusal = touching[across_middle]
+                    with self.assertRaisesRegex(AssertionError, refusal):
+                        _boundary_fill(boundary, rects, plan)
                     self.assertTrue(
                         any(
                             _to_boundary(corners, _nm(whole))[0] < 20000
@@ -345,7 +355,7 @@ class FillTest(unittest.TestCase):
         top.add(gdstk.Reference(blk, (-45, 0)), gdstk.Reference(blk, (45, 0)))
         m3 = LAYERS["m3"].gds
         top.add(gdstk.rectangle((-90, -40), (90, -39), m3.layer, m3.datatype))
-        library = _filled(top, {"blk": fill.Plan(), "top": fill.Plan()})
+        library = _filled(top, {"blk": Plan(), "top": Plan()})
         own = _squares(_holder(library, "top"))
         self.assertTrue(own)
         for _, _, ((sx0, sy0), (sx1, sy1)) in own:

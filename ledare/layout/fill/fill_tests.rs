@@ -1,8 +1,6 @@
-// Tests of the crate `fill`: its pieces as fill.py computes them, and a
-// fill of a library by a fake generator, whose output the test gives, as
-// fill.py assembles it. fill_test.py and fill_pattern_test.py hold the
-// program on the PDKs' own generators, and fill_parity.bzl every layout to
-// fill.py's bytes.
+// Tests of the crate `fill`: its pieces, and a fill of a library by a fake
+// generator, whose output the test gives. fill_test.py and
+// fill_pattern_test.py hold the program on the PDKs' own generators.
 
 use super::*;
 use cell_rust_proto::ledare::{OpenLayers, Placement};
@@ -646,6 +644,12 @@ fn filled_by(
     let filled_gds = at.join("generated.gds");
     std::fs::write(&filled_gds, generated.write().unwrap()).unwrap();
     let tool = klayout.unwrap_or_else(|| fake_klayout(&at, &filled_gds));
+    filled_in(&at, drawn, tool, edge_nm)
+}
+
+/// `drawn` filled as `filled_by` fills it, by the KLayout `tool`, in the
+/// working directory `work` in `at`, which may hold an earlier run's.
+fn filled_in(at: &Path, drawn: &[u8], tool: PathBuf, edge_nm: i64) -> Result<Vec<u8>, Failure> {
     let mut fill_spec = spec(vec![
         mark("Metal1_BLK", 34, &["m1"], false),
         mark("COMP_BLK", 22, &[], true),
@@ -667,10 +671,40 @@ fn filled_by(
     };
     let places = Places {
         workdir: at.join("work"),
-        pdk_root: at.clone(),
+        pdk_root: at.to_path_buf(),
         runfiles: Vec::new(),
     };
     fill(drawn, "t.gds", &pdk, &tools, &planned, &places)
+}
+
+#[test]
+fn a_generator_that_writes_nothing_where_a_fill_was_left_is_refused() {
+    let drawn = library(vec![structure(
+        "t",
+        vec![square(1, 0, 1000, 1000, 16_000, 16_000)],
+    )])
+    .write()
+    .unwrap();
+    filled_by("again", &drawn, &nothing(), None, 100).expect("filled");
+    let at = std::env::var_os("TEST_TMPDIR")
+        .map_or_else(std::env::temp_dir, PathBuf::from)
+        .join("again");
+    let left = at.join("work/0/filled.gds");
+    assert!(left.exists(), "{}", left.display());
+    // The same working directory again, by a generator that exits
+    // successfully but writes nothing: the fill that the first run left
+    // isn't read as the second's.
+    let silent = at.join("silent");
+    std::fs::write(&silent, "#!/bin/sh\nexit 0\n").unwrap();
+    std::fs::set_permissions(&silent, std::fs::Permissions::from_mode(0o755)).unwrap();
+    assert_eq!(
+        filled_in(&at, &drawn, silent, 100),
+        Err(Failure::Fill(FillError(format!(
+            "gf180mcuD's fill of t wrote nothing; see {}",
+            at.join("work/0").display()
+        ))))
+    );
+    assert!(!left.exists(), "{}", left.display());
 }
 
 /// What a generator writes of nothing: its runner, empty.
@@ -727,8 +761,8 @@ fn a_cells_box_takes_its_labels_as_gdstks_does() {
     ]);
     // (x, y) turned to (-y, x), at (100, 0).
     assert_eq!(bounding_box(&placing, "t").unwrap(), Some((90, 0, 100, 30)));
-    // A top of a label alone is filled, and marked at its point, as
-    // fill.py marked it.
+    // A top of a label alone is filled, and marked at its point, as gdstk's
+    // box gives it.
     let bytes = filled_by("label", &alone.write().unwrap(), &nothing(), None, 100).unwrap();
     let point = |x, y| Point { x, y };
     let at_point = vec![point(15_000, 20_000); 5];

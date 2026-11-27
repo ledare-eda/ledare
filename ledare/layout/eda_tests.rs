@@ -438,6 +438,30 @@ fn a_path_is_kept_as_pathlib_keeps_it() {
 }
 
 #[test]
+fn a_temporary_directory_is_new_and_its_owners_alone() {
+    let root = directory("temporary");
+    let made = temporary_directory(&root, "ledare_test").expect("made");
+    let other = temporary_directory(&root, "ledare_test").expect("made");
+    assert_ne!(made, other);
+    for path in [&made, &other] {
+        assert_eq!(path.parent(), Some(root.as_path()));
+        let mode = std::fs::metadata(path).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o700, "{}: {mode:o}", path.display());
+    }
+    let missing = root.join("missing");
+    let refused = temporary_directory(&missing, "ledare_test").expect_err("no root");
+    assert_eq!(refused.class, "FileNotFoundError");
+    assert!(
+        refused.words.starts_with(&format!(
+            "[Errno 2] No such file or directory: '{}/ledare_test_",
+            missing.display()
+        )),
+        "{}",
+        refused.words
+    );
+}
+
+#[test]
 fn tcl_words_are_eda_pys() {
     assert_eq!(tcl_string("/a b/c.gds"), Ok("{/a b/c.gds}".to_string()));
     assert!(tcl_string("a{b").is_err());

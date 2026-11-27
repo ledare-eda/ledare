@@ -48,8 +48,10 @@ py_library(
     srcs = ["sweep.py"],
     # The tests' programs, whose modes count a check's shortfalls, which the
     # `em`, `volts`, `symmetry`, `matching` and `signoff` columns count
-    # (`counted` in sweep.py).
+    # (`counted` in sweep.py); and the fill's, which fills each variant's
+    # layout (`_fill`).
     data = [
+        "//ledare/layout/fill:fill_program",
         "//ledare/signoff/answers_tests:answers_reading",
         "//ledare/signoff/reading_tests:reading",
     ],
@@ -77,7 +79,6 @@ py_library(
         "//ledare/signoff/drc:drc_check",
         "//ledare/layout:dummies",
         "//ledare/layout:extracted",
-        "//ledare/layout/fill",
         "//ledare/layout:gds",
         "//ledare/signoff/matching:matching_program",
         "//ledare/signoff/symmetry:mirror",
