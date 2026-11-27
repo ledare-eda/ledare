@@ -130,7 +130,7 @@ fn a_blocks_lines_in_order() {
             "Voltages: transients",
         ]
     );
-    assert!(at("Tap distance") < at("Spec") && at("Electromigration") < at("Spec"));
+    assert!(at("Tap distance (ported)") < at("Spec") && at("Electromigration") < at("Spec"));
     assert_eq!(
         names[at("Spec")..],
         [
@@ -139,7 +139,7 @@ fn a_blocks_lines_in_order() {
             "Relaxed step gate end (ported)"
         ]
     );
-    let well_bias = &found[at("Well bias")];
+    let well_bias = &found[at("Well bias (ported)")];
     assert_eq!(
         (well_bias.family, well_bias.basis),
         (Family::SIGNOFF, Basis::GUIDELINE)
@@ -149,9 +149,27 @@ fn a_blocks_lines_in_order() {
         Family::ELECTROMIGRATION
     );
     assert_eq!(found[at("Antenna (ported)")].family, Family::DECK);
-    // DRC, LVS, the gaps held equal, which no cell states, Unlisted, the
-    // antenna's deck, and G13's and the rows' lines.
-    assert_eq!(found.iter().filter(|s| s.ported()).count(), 6);
+    // Ported: LVS, MR 4's DRC, deck, gaps, G13's and the rows' lines, and
+    // MR 5's sign-off report's hazards and those that the PDK answers
+    // unchecked but the pool checks', a guideline's through `as_guideline`.
+    assert!(found.iter().filter(|s| s.ported()).all(|s| {
+        [
+            Family::LVS,
+            Family::DRC,
+            Family::DECK,
+            Family::GAPS_ALIKE,
+            Family::G13,
+            Family::ROWS,
+            Family::SIGNOFF,
+            Family::UNANSWERED,
+        ]
+        .contains(&s.family)
+    }));
+    assert!(
+        well_bias
+            .listed()
+            .is_some_and(|line| line.basis.as_known() == Some(Basis::GUIDELINE))
+    );
 }
 
 /// gf180mcuD's spec-held guidelines follow its rows' lines, each by its
@@ -171,7 +189,7 @@ fn the_spec_held_guidelines_last() {
 
 /// A block without a layout: the Layout line, the hazards that the PDK
 /// answers unchecked, which table.py lists only where their tests fail,
-/// and the Spec line of a block without a spec, both ported.
+/// Unlisted here, and the Spec line of a block without a spec, all ported.
 #[test]
 fn a_block_without_a_layout_or_a_spec() {
     let on = inputs("SKY130A_ANSWERS");
@@ -193,7 +211,7 @@ fn a_block_without_a_layout_or_a_spec() {
     assert!(
         found[1..found.len() - 1]
             .iter()
-            .all(|slot| slot.family == Family::UNANSWERED && !slot.ported())
+            .all(|slot| slot.family == Family::UNANSWERED && slot.composed == Composed::Unlisted)
     );
 }
 

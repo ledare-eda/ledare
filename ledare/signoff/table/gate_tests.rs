@@ -1237,3 +1237,81 @@ fn the_drc_familys_items_rechecked() {
         ["its item `M1.1` isn't accepted as its listing says"]
     );
 }
+
+/// MR 5's block: a sign-off hazard's line as `signoff_line` composes it is
+/// consistent, and one whose structure says other than its words isn't;
+/// and the PDK's omissions on DRC's line read "<what> <reason>", which the
+/// block holds of DRC's line alone (signoff.rs' tests hold each of the
+/// family's checks).
+#[test]
+fn a_sign_off_hazards_structure_and_drc_s_omissions() {
+    use report_rust_proto::ledare::{SignoffReport, StatedMatchedCuts};
+    use signoff_rust_proto::ledare::Omission;
+
+    let report = SignoffReport {
+        pdk: "sky130A".into(),
+        checked: vec!["matched_cuts".into()],
+        stated_matched_cuts: vec![StatedMatchedCuts {
+            path: "X1".into(),
+            devices: vec!["X1:M1".into(), "X1:M2".into()],
+            cuts: 4,
+            why: "room".into(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let hazard = crate::signoff::signoff_line(
+        "matched_cuts",
+        "the manual",
+        true,
+        &report,
+        &crate::inputs::Listed::default(),
+        &crate::arguments::Block::default(),
+    )
+    .expect("a line");
+    let omissions = crate::drc::left_out(&[Omission {
+        what: "Density".into(),
+        reason: "isn't checked: a die's".into(),
+        ..Default::default()
+    }]);
+    let drc = Line {
+        family: Family::DRC.into(),
+        key: "drc".into(),
+        ..crate::words::line("DRC", "", omissions, Rating::OK)
+    };
+    let ours = |found: Vec<String>| {
+        found
+            .into_iter()
+            .filter(|p| !p.contains("\"What checked it\""))
+            .collect::<Vec<_>>()
+    };
+    let slots = [Slot::line(hazard.clone()), Slot::line(drc.clone())];
+    assert_eq!(ours(consistent(&table_of(&slots))), Vec::<String>::new());
+    let mut broken = hazard;
+    broken.items[0].places[0].devices[0] = "X1:M9".into();
+    let mut said = drc;
+    said.sentences[0].words = "Density: a die's".into();
+    // An omission of another family's, matching's "`M1/M2` not checked:
+    // ...", isn't held to DRC's form.
+    let mut other = said.clone();
+    other.family = Family::MATCHING.into();
+    other.check = "Matching".into();
+    let found = consistent(&table_of(&[
+        Slot::line(broken),
+        Slot::line(said),
+        Slot::line(other),
+    ]));
+    for problem in [
+        "Matched cuts: a statement's acceptance isn't its items'",
+        "DRC: an omission isn't its words",
+    ] {
+        assert!(
+            found.iter().any(|p| p.contains(problem)),
+            "{problem}: {found:?}"
+        );
+    }
+    assert!(
+        !found.iter().any(|p| p.contains("Matching: an omission")),
+        "{found:?}"
+    );
+}

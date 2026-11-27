@@ -39,6 +39,7 @@ use crate::drc::{deck_line, drc_line, drc_verdict};
 use crate::heading::marked;
 use crate::inputs::ProcessInputs;
 use crate::relaxed::{G13, ROWS, g13_line, gaps_alike_line, rows_line};
+use crate::signoff::{signoff_line, unanswered_line, unchecked_reason};
 use crate::words::{UNLISTED, and, capitalize, failing, note, purposes, single, title};
 
 #[cfg(test)]
@@ -448,17 +449,24 @@ pub fn slots(block: &Block, inputs: &ProcessInputs) -> Result<Vec<Slot>, String>
         let made = match (how, own_family) {
             (None, _) => Made::Line(unanswered_by_descriptor(hazard)?),
             (Some("unchecked"), _) => {
-                // MR 5's `_unanswered_line(hazard, answer, mine, listed,
-                // pdk)`: `mine`, of a block with a layout, the pool's
-                // check's line (`own`), whose failure it keeps; where that
-                // check's family isn't ported yet (`Own::Unported`), this
-                // place stays unported.
-                let _mine = if block.layout {
+                // `_unanswered_line(hazard, answer, mine, listed, pdk)`:
+                // `mine`, of a block with a layout, the pool's check's line
+                // (`own`), whose failure it keeps; where that check's
+                // family isn't ported yet (`Own::Unported`), this place
+                // stays unported.
+                let mine = if block.layout {
                     own(hazard, block, inputs)?
                 } else {
                     None
                 };
-                Made::Unported(Family::UNANSWERED)
+                let reason = answer.as_ref().map(unchecked_reason).unwrap_or_default();
+                let unanswered =
+                    |mine| unanswered_line(hazard, &reason, mine, &inputs.listed, &inputs.pdk);
+                match mine {
+                    Some(Own::Unported) => Made::Unported(Family::UNANSWERED),
+                    Some(Own::Line(mine)) => Made::Line(unanswered(Some(mine))?),
+                    None => Made::Line(unanswered(None)?),
+                }
             }
             (Some(_), _) if !block.layout => continue,
             (Some(_), Some(family)) => match own(hazard, block, inputs)? {
@@ -478,8 +486,18 @@ pub fn slots(block: &Block, inputs: &ProcessInputs) -> Result<Vec<Slot>, String>
                 )?)
             }
             (Some(_), None) => {
-                need(&reports.signoff, "signoff")?;
-                Made::Unported(Family::SIGNOFF)
+                let report = need(&reports.signoff, "signoff")?;
+                let (source, guideline) = answer.as_ref().map_or(("", false), source_of);
+                // The Matched cuts line gets its intent scope after the
+                // hazards, where table.py's `lines` adds it (`scoped`).
+                Made::Line(signoff_line(
+                    hazard,
+                    source,
+                    guideline,
+                    report,
+                    &inputs.listed,
+                    block,
+                )?)
             }
         };
         found.push(match made {

@@ -854,6 +854,25 @@ pub fn consistent(table: &SignoffTable) -> Vec<String> {
                 if !clauses.is_empty() && clauses.join("; ") != line.resting {
                     found.push(format!("{at}: what follows its rating isn't its clauses"));
                 }
+                // MR 5's: what a sign-off hazard's line holds of its own;
+                // and the PDK's omissions on DRC's line, each "<what>
+                // <reason>" (`left_out`).
+                if line.family.as_known() == Some(Family::SIGNOFF) {
+                    for problem in crate::signoff::problems(line) {
+                        found.push(format!("{at}: {problem}"));
+                    }
+                }
+                if line.family.as_known() == Some(Family::DRC) {
+                    for sentence in &line.sentences {
+                        if let Some(Says::LeftOut(left_out)) = &sentence.of
+                            && left_out.whose == Whose::PDK
+                            && !matches!(left_out.what.as_slice(),
+                                [what] if format!("{what} {}", left_out.why) == sentence.words)
+                        {
+                            found.push(format!("{at}: an omission isn't its words"));
+                        }
+                    }
+                }
                 let mut marked = line.clone();
                 crate::heading::marked(&mut marked);
                 if (

@@ -906,12 +906,18 @@ item's bound in words its bound's; `Unfinishing`; and `_refusals`, the
 `LeftOut`s whose reason is the spec's. Each family MR adds the kinds that it
 writes: MR 4 G13's, the rows' and the package guidelines' counts and their
 acceptances (`guideline_decline`, `least_*`, `no_end_pads`, `no_notch_fill`),
-and DRC's decks; MR 5 `_stated`'s and `_stated_enclosures`' acceptances, which
-`signoff_line` writes, the `LeftOut`s of the form "<what> unchecked: <why>" and
-the PDK's omissions; MR 6 the matching waivers' acceptances; MRs 10, 12 and 13
-`_hooks` of the voltages' and the electromigration check's pool's lines; MRs 10
-and 11 the stated junctions' (`forward_bias`); and every family every worst item
-among its line's `items`.
+and DRC's decks; MR 5 `_stated`'s and `_stated_enclosures`' acceptances
+(`redundant_cuts`, `no_matched_enclosures`), which `signoff_line` writes, and
+the PDK's omissions on DRC's line (`left_out`, "<what> <reason>"), which MR 4
+writes (MR 5's block of `consistent`, done); MR 6 the matching waivers'
+acceptances and the PDK's omissions on its lines (`matching_left_out`); MRs 10,
+12 and 13 the `LeftOut`s of the form "<what> unchecked: <why>", which the
+voltages', the resistor currents' and electromigration's lines write
+(table.py:2335, 2420 and 1532), and `_hooks` of the voltages' and the
+electromigration check's pool's lines; MRs 10 and 11 the stated junctions'
+(`forward_bias`); and every family every worst item among its line's `items`. No
+listed line of MR 5's has a `LeftOut`: an unanswered hazard's reason is a line
+that the table doesn't list.
 
 ## 4. The MR split
 
@@ -1164,6 +1170,41 @@ As built, on MR 2 (LVS, which the split names with this family, MR 2 ported):
   their refusals among them (decline files unread, corrupt and invalid, unknown
   decks and purposes, origins that don't count the findings).
 
+### MR 5: the sign-off report's hazards
+
+As built, on MR 4 at `1b559b971`, with its review's fix:
+
+- `signoff.rs`: `signoff_line`, `stated`, `stated_enclosures` and `NONE_HELD`,
+  the lines of every hazard that the sign-off checks' action answers by figures
+  or rules, each with its findings, as the block takes the estimates, and its
+  statements as items, each statement's with its count, its reason and its
+  listed bound, its source and its estimates in `checked_by`; `unanswered_line`,
+  `_unanswered_line` of a hazard that the PDK answers unchecked, its `own` the
+  pool check's line where its family gives one; `unchecked_reason`, an unchecked
+  answer's reason by reflection; and `problems`, what the gate holds of the
+  family's structure: what its words or its other structure decide (each item's
+  held and over, the worst derived again from the items by `signoff_line`'s own
+  `worst_part`, each acceptance's items, reasons, bounds, counts and devices,
+  what checked it, each estimate's unit, figure, shortfall and the block's
+  figure, each clause and note), each check with a test that changes the
+  structure and leaves the words; what only the report decides (a finding's
+  value, state, condition, estimate, context and point) its tests hold from
+  known reports.
+- `answers_reading::apply_taken` (ledare/signoff/answers_reading.rs): `as_taken`
+  with its marks applied to a `&mut SignoffReport`, as answers_reading.py
+  replays them, with a test in that crate's package; nothing that the binding
+  uses changes.
+- `lines::slots`: the arms `(Some(_), None)`, the sign-off report's hazards, and
+  `(Some("unchecked"), _)`, `Made::Line` of each, a guideline's through MR 2's
+  `as_guideline`, the Matched cuts line given its intent scope by MR 4's
+  `scoped`; but a pool check's unchecked hazard whose own line is
+  `Own::Unported`.
+- `gate::consistent`, a block of the family's own: `signoff::problems`, and the
+  PDK's omissions on DRC's line, each "<what> <reason>".
+- Gate: the crate's tests, table_test.py's cases of the family among them; all
+  146 parity tests; and the probe (`scratch/hazards`, G4) on two seeds. Its
+  description gives the counts.
+
 ### MRs 4 to 13: the families
 
 How a family plugs in, on MR 2's dispatcher and gate and MR 3's words. A family
@@ -1266,14 +1307,20 @@ outputs, G13's) gives a slot each, in table.py's order:
   dispatch: `own` is called where table.py calls it, of an answered hazard of
   the pool, whose `Own::Line` the loop takes as any hazard's, and of an
   unchecked one where the block has a layout.
-- The unchecked hazards are MR 5's (`_unanswered_line`), in the arm
-  `(Some("unchecked"), _)`, which has `_mine`, `own`'s result: None where the
-  hazard isn't the pool's or the block has no layout, so that MR 5 composes
-  `_unanswered_line(..., None, ...)`; `Some(Own::Line(mine))`, which it passes
-  as table.py's `mine`, whose failure the line keeps; and `Some(Own::Unported)`,
+- The unchecked hazards are MR 5's (`signoff::unanswered_line`, table.py's
+  `_unanswered_line`, its reason `signoff::unchecked_reason(answer)`), in the
+  arm `(Some("unchecked"), _)`, which matches `mine`, `own`'s result: None where
+  the hazard isn't the pool's or the block has no layout, which composes
+  `unanswered_line(..., None, ...)`; `Some(Own::Line(mine))`, which it passes as
+  table.py's `mine`, whose failure the line keeps; and `Some(Own::Unported)`,
   where the place stays `Made::Unported(UNANSWERED)` until that check's family
   lands. So MRs 12 and 13 start after MR 5, and their arms of `own` compose both
-  their answered and their unchecked hazards' lines.
+  their answered and their unchecked hazards' lines: they edit nothing of the
+  unchecked arm.
+- The matched cuts' line, MR 5's, is a hazard's like any other; after the
+  hazards, where table.py's `lines` appends the guideline deck's findings
+  outside the matched cuts' intent scope to it, MR 4's `scoped` does so to the
+  listed line whose check is "Matched cuts".
 
 Nothing else names the family: the gate compares a ported slot's rows wherever
 the slot is, so there is no list of ported families to edit, and families built
@@ -1313,7 +1360,7 @@ says how the two are told apart.
 | MR | Judging crates edited | Reruns besides the crate's and the parity tests |
 | -- | -- | -- |
 | 4 | none |  |
-| 5 | `answers_reading` (`as_taken`'s apply) | answers_reading's binding's tests; each block's DRC and sign-off tests |
+| 5 | `answers_reading` (`apply_taken`, `as_taken`'s marks applied) | answers_reading's binding's tests; each block's DRC and sign-off tests |
 | 6 | `matching_reading` (`Taking`, `mark_known`) | each block's matching test |
 | 7, 8, 9 | none |  |
 | 10, 11 | `voltages_reading` (`hold`'s copy, `known_issues`' marks, `KINDS`) | each block's voltage test, and the diode bias's |

@@ -1,0 +1,1458 @@
+//! The lines of the sign-off report's hazards and of the hazards that the
+//! PDK answers unchecked, ported from table_test.py's cases of them, on
+//! reports made up for them, against each PDK's answers of the table's set.
+//! A case of table_test.py's that calls `signoff_line` holds its line as
+//! that makes it; one that reads `lines`, as the hazard loop takes it: a
+//! guideline's through `as_guideline`, then `Slot::line`.
+
+use std::collections::BTreeSet;
+use std::path::PathBuf;
+
+use buffa::Message;
+use estimated_figure_rust_proto::ledare::EstimatedFigure;
+use listing::{Dict, Entry, Taken};
+use report_rust_proto::ledare::{
+    SignoffError, SignoffFinding, SignoffReport, StatedMatchedCuts, StatedSingleCuts,
+};
+use signoff_rust_proto::ledare::Signoff;
+use signoff_table_rust_proto::ledare::signoff::table::{
+    Acceptance, Basis, Family, HeldEstimate, Rating, held_estimate, resting, sentence::Of as Says,
+};
+
+use super::*;
+use crate::arguments::{Block, Estimate};
+use crate::inputs::ProcessInputs;
+use crate::lines::{Composed, Slot, as_guideline, slots};
+
+/// The checks whose listed shortfall marks the block unfinished
+/// (`_UNFINISHING`).
+const UNFINISHING: [&str; 4] = ["antenna", "drc", "postlayout", "tap_distance"];
+
+/// A PDK's answers of the table's set, its catalogue's bytes.
+fn catalogue_bytes(pdk: &str) -> Vec<u8> {
+    let variable = match pdk {
+        "gf180mcuD" => "GF180MCUD_ANSWERS",
+        _ => "SKY130A_ANSWERS",
+    };
+    let rlocation = std::env::var(variable).expect("set");
+    let path: PathBuf = runfiles::Runfiles::create()
+        .expect("the test's runfiles")
+        .rlocation(&rlocation)
+        .expect("in the runfiles");
+    let filled = signoff_answers_rust_proto::ledare::SignoffAnswers::decode_from_slice(
+        &std::fs::read(path).expect("read"),
+    )
+    .expect("decoded");
+    filled
+        .answers
+        .as_option()
+        .cloned()
+        .expect("a catalogue")
+        .encode_to_vec()
+}
+
+/// A hazard's answer on `pdk`: how it answers, its source, whether it is a
+/// guideline, and its reason where it is unchecked.
+fn answer(pdk: &str, hazard: &str) -> (String, String, bool, String) {
+    let catalogue = catalogue::read(&catalogue_bytes(pdk)).expect("a catalogue");
+    let (_, found) = catalogue::hazards(&catalogue)
+        .into_iter()
+        .find(|(name, _)| *name == hazard)
+        .expect("a hazard");
+    let found = found.expect("answered");
+    let (source, guideline) = catalogue::source_of(&found);
+    let how = found
+        .member
+        .map(|m| m.name().to_string())
+        .unwrap_or_default();
+    (how, source.to_string(), guideline, unchecked_reason(&found))
+}
+
+/// What a block lists, `<check>|<item>|<at_most>|<why>` (`_listed`), with
+/// what it takes of the estimates and whether it draws from a diagram.
+fn listed(known: &[&str], diagram: bool, taken: Taken) -> Listed {
+    let mut found = Listed {
+        unfinishing: UNFINISHING
+            .iter()
+            .map(|s| s.to_string())
+            .collect::<BTreeSet<_>>(),
+        diagram,
+        taken,
+        ..Listed::default()
+    };
+    for line in known {
+        let parts: Vec<&str> = line.splitn(4, '|').collect();
+        let [check, item, at_most, why] = parts[..] else {
+            panic!("{line}");
+        };
+        let entry = Entry {
+            why: why.to_string(),
+            at_most: (!at_most.is_empty()).then(|| at_most.parse().expect("a float")),
+        };
+        let mut entries = found
+            .listed_entries
+            .get(check.as_bytes())
+            .cloned()
+            .unwrap_or_default();
+        entries.set(item.as_bytes(), entry);
+        found.listed_entries.set(check.as_bytes(), entries);
+    }
+    found
+}
+
+/// A report of `pdk` whose checks of `checked` ran.
+fn report(pdk: &str, checked: &[&str]) -> SignoffReport {
+    SignoffReport {
+        cell: "toy".into(),
+        pdk: pdk.into(),
+        checked: checked.iter().map(|s| s.to_string()).collect(),
+        ..SignoffReport::default()
+    }
+}
+
+/// The estimates of the sign-off checks' reader, as the build's arguments
+/// give sky130A's and gf180mcuD's.
+fn block() -> Block {
+    let estimate = |name: &str, pdks: &[&str], answers: &str, unit: &str| Estimate {
+        name: name.into(),
+        pdks: pdks.iter().map(|s| s.to_string()).collect(),
+        answers: answers.into(),
+        unit: unit.into(),
+    };
+    Block {
+        estimates: vec![
+            estimate(
+                "estimated_mos_capacitor_area",
+                &["gf180mcuD", "sky130A"],
+                "mos_capacitor_area",
+                "um^2",
+            ),
+            estimate(
+                "estimated_speed_critical_fanout",
+                &["sky130A"],
+                "speed_critical_fanout",
+                "devices",
+            ),
+            estimate("estimated_tap_contacts", &["sky130A"], "tap_contacts", "%"),
+            estimate("estimated_well_bias", &["sky130A"], "well_bias", ""),
+        ],
+        readers: vec![(
+            "signoff".into(),
+            [
+                "well_bias",
+                "tap_contacts",
+                "mos_capacitor_area",
+                "speed_critical_fanout",
+            ]
+            .iter()
+            .map(|s| s.to_string())
+            .collect(),
+        )],
+        ..Block::default()
+    }
+}
+
+/// `hazard`'s line on `pdk` of `found`, by what `known` lists.
+fn line_of(pdk: &str, hazard: &str, found: &SignoffReport, listed: &Listed) -> Line {
+    let (_, source, guideline, _) = answer(pdk, hazard);
+    signoff_line(hazard, &source, guideline, found, listed, &block()).expect("a line")
+}
+
+fn finding(hazard: &str, item: &str, value: f64, limit: f64, unit: &str) -> SignoffFinding {
+    SignoffFinding {
+        hazard: hazard.into(),
+        item: item.into(),
+        value,
+        limit,
+        ratio: value / limit,
+        unit: unit.into(),
+        ..SignoffFinding::default()
+    }
+}
+
+/// The matched cuts' check finds the nearest item where none falls short,
+/// so no finding means no matched device, which its line says; another
+/// check's says that none falls short
+/// (`test_matched_cuts_without_a_matched_device_say_so`).
+#[test]
+fn matched_cuts_without_a_matched_device_say_so() {
+    let none = line_of(
+        "gf180mcuD",
+        "matched_cuts",
+        &report("gf180mcuD", &["matched_cuts"]),
+        &listed(&[], false, Taken::default()),
+    );
+    assert_eq!(
+        (none.result.as_str(), none.rating.as_known()),
+        ("No matched devices", Some(Rating::OK))
+    );
+    let cuts = line_of(
+        "gf180mcuD",
+        "redundant_cuts",
+        &report("gf180mcuD", &["redundant_cuts"]),
+        &listed(&[], false, Taken::default()),
+    );
+    assert_eq!(cuts.result, "None falls short");
+    assert_eq!(cuts.family.as_known(), Some(Family::SIGNOFF));
+    assert_eq!(cuts.key, "redundant_cuts");
+}
+
+/// A block that states its matched devices' least enclosures declines the
+/// matched cuts' guideline there: its line is Not OK, and accepts each
+/// statement's cuts that fall short, how many of how many devices, with
+/// its reason, a placed block's with its path; beside a finding of the
+/// others' cuts, after it
+/// (`test_matched_cuts_that_a_block_declines_read_accepted`).
+#[test]
+fn matched_cuts_that_a_block_declines_read_accepted() {
+    let mut found = report("sky130A", &["matched_cuts"]);
+    found.stated_matched_cuts = vec![
+        StatedMatchedCuts {
+            devices: vec!["M1".into(), "M2".into()],
+            cuts: 12,
+            why: "a test's".into(),
+            ..StatedMatchedCuts::default()
+        },
+        StatedMatchedCuts {
+            path: "X1".into(),
+            devices: vec!["X1:M1".into(), "X1:M2".into()],
+            cuts: 4,
+            why: "a child's".into(),
+            ..StatedMatchedCuts::default()
+        },
+    ];
+    let accepts = "Accepts no_matched_enclosures (12 cuts of 2 devices): a test's. \
+                   Accepts no_matched_enclosures of X1 (4 cuts of 2 devices): a child's";
+    let none = listed(&[], false, Taken::default());
+    let alone = line_of("sky130A", "matched_cuts", &found, &none);
+    assert_eq!(
+        (alone.result.as_str(), alone.rating.as_known()),
+        (accepts, Some(Rating::NOT_OK))
+    );
+    assert!(problems(&alone).is_empty());
+    found.findings.push(SignoffFinding {
+        ratio: 1.0,
+        at_least: true,
+        may_equal: true,
+        ..finding("matched_cuts", "M3: mcon", 0.12, 0.12, "um")
+    });
+    let beside = line_of("sky130A", "matched_cuts", &found, &none);
+    assert_eq!(beside.rating.as_known(), Some(Rating::NOT_OK));
+    assert!(beside.result.ends_with(accepts), "{}", beside.result);
+    assert!(problems(&beside).is_empty());
+}
+
+/// The MOS capacitors' line, by its title: where the circuit has no MOSFET
+/// wired as a capacitor, its finding is none, which it says; and their gate
+/// area against Ledare's figure in µm², by its one item
+/// (`test_the_mos_capacitors_line_names_their_area`).
+#[test]
+fn the_mos_capacitors_line_names_their_area() {
+    let mut found = report("gf180mcuD", &["mos_capacitor_area"]);
+    let none = line_of(
+        "gf180mcuD",
+        "mos_capacitor_area",
+        &found,
+        &listed(&[], false, Taken::default()),
+    );
+    assert_eq!(
+        (
+            none.check.as_str(),
+            none.result.as_str(),
+            none.rating.as_known()
+        ),
+        (
+            "MOS capacitors' gate area",
+            "No MOSFET wired as a capacitor",
+            Some(Rating::OK)
+        )
+    );
+    found.findings.push(SignoffFinding {
+        ratio: 1.1,
+        ..finding(
+            "mos_capacitor_area",
+            "MOS capacitors",
+            11_000.0,
+            10_000.0,
+            "um^2",
+        )
+    });
+    let known = ["mos_capacitor_area|MOS capacitors|1.2|a test's"];
+    let short = line_of(
+        "gf180mcuD",
+        "mos_capacitor_area",
+        &found,
+        &listed(&known, false, Taken::default()),
+    );
+    assert_eq!(short.rating.as_known(), Some(Rating::NOT_OK));
+    assert!(
+        short
+            .result
+            .contains("Worst 1.1 of 10000 µm², `MOS capacitors`"),
+        "{}",
+        short.result
+    );
+    assert!(problems(&short).is_empty());
+}
+
+/// The speed-critical fanout's line, by its title: where the block states
+/// no net speed-critical, OK, which it says; a stated net within the figure
+/// is OK too, by its ratio; one over it Not OK, failing where the block
+/// doesn't decline it and, declined, with the block's reason. In the
+/// Guidelines part, by the hazard loop's step
+/// (`test_the_speed_critical_fanout_line_names_each_stated_net`).
+#[test]
+fn the_speed_critical_fanout_line_names_each_stated_net() {
+    let found = report("gf180mcuD", &["speed_critical_fanout"]);
+    let none_listed = listed(&[], false, Taken::default());
+    let none = line_of("gf180mcuD", "speed_critical_fanout", &found, &none_listed);
+    assert_eq!(
+        (
+            none.check.as_str(),
+            none.result.as_str(),
+            none.rating.as_known()
+        ),
+        (
+            "Speed-critical fanout",
+            "No net stated speed-critical",
+            Some(Rating::OK)
+        )
+    );
+    assert!(
+        none.by.contains("GF180MCU design manual, 14.1.4.1 c"),
+        "{}",
+        none.by
+    );
+    let stated = |count: f64| {
+        let mut report = found.clone();
+        report.findings.push(SignoffFinding {
+            guideline: true,
+            ..finding("speed_critical_fanout", "clk", count, 10.0, "devices")
+        });
+        report
+    };
+    let within = line_of(
+        "gf180mcuD",
+        "speed_critical_fanout",
+        &stated(5.0),
+        &none_listed,
+    );
+    assert_eq!(
+        (within.result.as_str(), within.rating.as_known()),
+        ("Worst 0.50 of 10 devices, `clk`", Some(Rating::OK))
+    );
+    let unlisted = line_of(
+        "gf180mcuD",
+        "speed_critical_fanout",
+        &stated(11.0),
+        &none_listed,
+    );
+    assert_eq!(unlisted.rating.as_known(), Some(Rating::NOT_OK));
+    assert!(
+        unlisted
+            .result
+            .contains("clk: 11.000 devices, 1.10 of 10 devices"),
+        "{}",
+        unlisted.result
+    );
+    let known = ["speed_critical_fanout|clk|1.1|a test's decline"];
+    let declined = line_of(
+        "gf180mcuD",
+        "speed_critical_fanout",
+        &stated(11.0),
+        &listed(&known, false, Taken::default()),
+    );
+    assert_eq!(declined.rating.as_known(), Some(Rating::NOT_OK));
+    assert!(declined.result.contains("Worst 1.1 of 10 devices, `clk`"));
+    assert!(declined.result.contains("a test's decline"));
+}
+
+/// The guard rings' line, by its title and its rules: OK where no stated
+/// ring falls short; Not OK where a ring has room beside it, failing where
+/// the block doesn't decline it and, declined, with the block's reason;
+/// sky130A answers it unchecked
+/// (`test_the_guard_rings_line_is_rated_by_its_rings_findings`).
+#[test]
+fn the_guard_rings_line_is_rated_by_its_rings_findings() {
+    let found = report("gf180mcuD", &["guard_rings"]);
+    let none_listed = listed(&[], false, Taken::default());
+    let none = line_of("gf180mcuD", "guard_rings", &found, &none_listed);
+    assert_eq!(
+        (
+            none.check.as_str(),
+            none.result.as_str(),
+            none.rating.as_known()
+        ),
+        ("Guard rings", "None falls short", Some(Rating::OK))
+    );
+    assert!(none.by.contains("14.3.4 items 4 and 5"), "{}", none.by);
+    let mut room = found.clone();
+    room.findings.push(SignoffFinding {
+        hazard: "guard_rings".into(),
+        item: "guard: top room".into(),
+        guideline: true,
+        context: "the cell leaves room within its top side".into(),
+        ..SignoffFinding::default()
+    });
+    let unlisted = line_of("gf180mcuD", "guard_rings", &room, &none_listed);
+    assert_eq!(unlisted.rating.as_known(), Some(Rating::NOT_OK));
+    assert!(unlisted.result.contains("guard: top room"));
+    let known = ["guard_rings|guard: top room||a test's decline"];
+    let declined = line_of(
+        "gf180mcuD",
+        "guard_rings",
+        &room,
+        &listed(&known, false, Taken::default()),
+    );
+    assert_eq!(declined.rating.as_known(), Some(Rating::NOT_OK));
+    assert!(declined.result.contains("a test's decline"));
+    assert_eq!(answer("sky130A", "guard_rings").0, "unchecked");
+}
+
+/// Single cuts stated with `why` on `pdk`'s report, each listed by its count.
+fn single_cuts(stated: Vec<StatedSingleCuts>) -> SignoffReport {
+    SignoffReport {
+        stated,
+        ..report("gf180mcuD", &["redundant_cuts"])
+    }
+}
+
+fn cut(item: &str, cuts: i32, why: &str, at: &[&str]) -> StatedSingleCuts {
+    StatedSingleCuts {
+        item: item.into(),
+        cuts,
+        why: why.into(),
+        at: at.iter().map(|s| s.to_string()).collect(),
+        ..StatedSingleCuts::default()
+    }
+}
+
+/// Each statement listed at its count, as a block declines it.
+fn listing_each(found: &SignoffReport) -> Vec<String> {
+    found
+        .stated
+        .iter()
+        .map(|s| format!("redundant_cuts|{}|{}|{}", s.item, s.cuts, s.why))
+        .collect()
+}
+
+/// A single cut on a net that the block states keeps single cuts is a
+/// connection by one cut that the block accepts, with its reason: Not OK,
+/// its result saying what it accepts, each item with how many single cuts
+/// it has, a sentence a reason
+/// (`test_stated_single_cuts_are_accepted_shortfalls`).
+#[test]
+fn stated_single_cuts_are_accepted_shortfalls() {
+    let found = single_cuts(vec![
+        cut("vdd: via2", 2, "room", &[]),
+        cut("out: via1", 1, "coupling", &[]),
+        cut("vdd: via1", 3, "room", &[]),
+    ]);
+    let known = listing_each(&found);
+    let known: Vec<&str> = known.iter().map(String::as_str).collect();
+    let cuts = line_of(
+        "gf180mcuD",
+        "redundant_cuts",
+        &found,
+        &listed(&known, false, Taken::default()),
+    );
+    assert_eq!(
+        cuts.result,
+        "Every other connection holds two cuts. Accepts `out: via1` (1): coupling. Accepts \
+         `vdd: via1` (3) and `vdd: via2` (2): room"
+    );
+    assert_eq!(cuts.rating.as_known(), Some(Rating::NOT_OK));
+    assert!(problems(&cuts).is_empty());
+    assert_eq!(cuts.items.len(), 3);
+}
+
+/// A block on a stick diagram states its single cuts there without a
+/// reason, which its BUILD's entry for each item gives: the line gives the
+/// entries' reasons, a sentence each, never the statement's. A block on a
+/// picture keeps its statement's
+/// (`test_a_diagrams_single_cuts_take_their_reasons_from_the_build`).
+#[test]
+fn a_diagrams_single_cuts_take_their_reasons_from_the_build() {
+    let given = "the block's stick diagram states it; the block's BUILD gives the reason";
+    let found = single_cuts(vec![
+        cut("d: via1", 1, given, &[]),
+        cut("s: via1", 2, given, &[]),
+        cut("d: contact", 1, given, &[]),
+    ]);
+    let known = [
+        "redundant_cuts|d: contact|1|narrow",
+        "redundant_cuts|d: via1|1|narrow",
+        "redundant_cuts|s: via1|2|the rail's landing",
+    ];
+    for (diagram, result) in [
+        (
+            true,
+            "Every other connection holds two cuts. Accepts `d: contact` (1) and `d: via1` \
+             (1): narrow. Accepts `s: via1` (2): the rail's landing"
+                .to_string(),
+        ),
+        (
+            false,
+            format!(
+                "Every other connection holds two cuts. Accepts `d: contact` (1), `d: via1` \
+                 (1) and `s: via1` (2): {given}"
+            ),
+        ),
+    ] {
+        let cuts = line_of(
+            "gf180mcuD",
+            "redundant_cuts",
+            &found,
+            &listed(&known, diagram, Taken::default()),
+        );
+        assert_eq!(cuts.result, result, "diagram {diagram}");
+        assert_eq!(cuts.rating.as_known(), Some(Rating::NOT_OK));
+        assert!(problems(&cuts).is_empty());
+    }
+}
+
+/// Single cuts that a statement accepts at the vias that it names: each
+/// item with how many and its vias, a sentence a reason
+/// (`test_single_cuts_stated_at_vias_name_each_via`).
+#[test]
+fn single_cuts_stated_at_vias_name_each_via() {
+    let found = single_cuts(vec![
+        cut("f1: via1", 2, "pins", &["via.E.f1", "via.W.f1"]),
+        cut("f1: via2", 1, "contradict", &["via.E.f1+1"]),
+        cut("vss: mcon", 2, "room", &[]),
+    ]);
+    let known = listing_each(&found);
+    let known: Vec<&str> = known.iter().map(String::as_str).collect();
+    let cuts = line_of(
+        "gf180mcuD",
+        "redundant_cuts",
+        &found,
+        &listed(&known, false, Taken::default()),
+    );
+    assert_eq!(
+        cuts.result,
+        "Every other connection holds two cuts. Accepts `f1: via1` (2, at `via.E.f1` and \
+         `via.W.f1`): pins. Accepts `f1: via2` (1, at `via.E.f1+1`): contradict. Accepts \
+         `vss: mcon` (2): room"
+    );
+    assert_eq!(cuts.rating.as_known(), Some(Rating::NOT_OK));
+    assert!(problems(&cuts).is_empty());
+}
+
+/// A stated single cut needs a decline that pins its count
+/// (`test_stated_single_cut_count_requires_a_guideline_pin`).
+#[test]
+fn stated_single_cut_count_requires_a_guideline_pin() {
+    let found = single_cuts(vec![cut("vdd: via1", 2, "room", &[])]);
+    let unlisted = line_of(
+        "gf180mcuD",
+        "redundant_cuts",
+        &found,
+        &listed(&[], false, Taken::default()),
+    );
+    assert!(
+        unlisted.result.contains(
+            "decline them with that count in the target's exceptions file: guideline_decline \
+             { check: \"redundant_cuts\" pdk: \"gf180mcuD\" target: \"<target>\" why: \
+             \"<why>\" item { name: \"vdd: via1\" at_most: 2 } }"
+        ),
+        "{}",
+        unlisted.result
+    );
+    let changed = line_of(
+        "gf180mcuD",
+        "redundant_cuts",
+        &found,
+        &listed(
+            &["redundant_cuts|vdd: via1|1|room"],
+            false,
+            Taken::default(),
+        ),
+    );
+    assert!(changed.result.contains("not the 1"), "{}", changed.result);
+}
+
+/// A figure that is the least that a value may be, GF180MCU's LU.7: the
+/// worst value's ratio to it, below 1 where it falls short, and the items
+/// at it (`test_a_least_reads_as_the_value_s_ratio_to_it`).
+#[test]
+fn a_least_reads_as_the_value_s_ratio_to_it() {
+    let line = |values: &[(&str, f64)], known: &[&str]| {
+        let mut found = report("gf180mcuD", &["tap_contacts"]);
+        found.findings = values
+            .iter()
+            .map(|&(item, value)| SignoffFinding {
+                ratio: 3.0 / value,
+                at_least: true,
+                ..finding("tap_contacts", item, value, 3.0, "%")
+            })
+            .collect();
+        line_of(
+            "gf180mcuD",
+            "tap_contacts",
+            &found,
+            &listed(known, false, Taken::default()),
+        )
+    };
+    let within = line(&[("substrate", 4.1)], &[]);
+    assert_eq!(
+        (within.result.as_str(), within.rating.as_known()),
+        ("Worst 1.4 of at least 3 %, `substrate`", Some(Rating::OK))
+    );
+    let short = line(&[("n-well of M7", 2.69), ("substrate", 2.69)], &[]);
+    assert_eq!(short.rating.as_known(), Some(Rating::NOT_OK));
+    assert!(
+        short
+            .result
+            .starts_with("Fails: tap_contacts: n-well of M7: 2.690 %, 0.90 of at least 3 %"),
+        "{}",
+        short.result
+    );
+    // At the figure exactly, it falls short: LU.7 asks for more than 3 %.
+    let at = line(&[("substrate", 3.0)], &[]);
+    assert!(at.result.starts_with("Fails: tap_contacts: substrate"));
+    // A listed least's bound reads in its terms: the value's least ratio to
+    // the figure that the block accepts, 1 / at_most.
+    let listed_least = line(
+        &[("n-well of M7", 2.69)],
+        &["tap_contacts|n-well of M7|1.12|a test's"],
+    );
+    assert_eq!(
+        (listed_least.result.as_str(), listed_least.rating.as_known()),
+        (
+            "Worst 0.90 of at least 3 %, `n-well of M7`. Accepts `n-well of M7` (at least 0.89 \
+             of the figure): a test's",
+            Some(Rating::NOT_OK)
+        )
+    );
+    assert!(problems(&listed_least).is_empty());
+    // Two items of different least figures read their figures, without "at
+    // least " (MR 3's review).
+    let mut found = report("gf180mcuD", &["tap_contacts"]);
+    found.findings = [("a", 3.3, 3.0), ("b", 4.4, 4.0)]
+        .iter()
+        .map(|&(item, value, limit)| SignoffFinding {
+            ratio: limit / value,
+            at_least: true,
+            ..finding("tap_contacts", item, value, limit, "%")
+        })
+        .collect();
+    let two = line_of(
+        "gf180mcuD",
+        "tap_contacts",
+        &found,
+        &listed(&[], false, Taken::default()),
+    );
+    assert_eq!(two.result, "Worst 1.1 of their figures, `a` and `b`");
+}
+
+/// A hazard that the PDK answers unchecked says its test's verdict, so
+/// that a listing can't hide behind the PDK's reason
+/// (`test_a_listing_of_what_the_pdk_leaves_unchecked_fails`); unlisted,
+/// it is its reason alone, Unlisted, though a check of Ledare's reports on
+/// it (`test_a_hazard_that_the_pdk_leaves_unchecked_isn_t_listed`); and a
+/// check's own failing line is kept.
+#[test]
+fn a_listing_of_what_the_pdk_leaves_unchecked_fails() {
+    let reason = "SkyWater's latch-up rules are under NDA";
+    let known = listed(
+        &["well_bias|M1||a source-tied pair"],
+        false,
+        Taken::default(),
+    );
+    let found = unanswered_line("well_bias", reason, None, &known, "sky130A").expect("a line");
+    assert!(
+        found.result.starts_with(
+            "Fails: known_violations lists M1 for well_bias, which sky130A answers unchecked"
+        ),
+        "{}",
+        found.result
+    );
+    assert_eq!(found.rating.as_known(), Some(Rating::NOT_OK));
+    assert_eq!(
+        (found.family.as_known(), found.key.as_str()),
+        (Some(Family::UNANSWERED), "well_bias")
+    );
+    let (how, _, _, reason) = answer("gf180mcuD", "high_voltage_wells");
+    assert_eq!(how, "unchecked");
+    let none = listed(&[], false, Taken::default());
+    let ok = single("High-voltage wells", "", note("No well"), Rating::OK);
+    let unlisted = unanswered_line("high_voltage_wells", &reason, Some(ok), &none, "gf180mcuD")
+        .expect("a line");
+    assert_eq!(unlisted.rating, UNLISTED);
+    assert_eq!(unlisted.result, reason);
+    let own = failing("High-voltage wells", "", &["it fails".to_string()]);
+    let kept = unanswered_line(
+        "high_voltage_wells",
+        &reason,
+        Some(own.clone()),
+        &none,
+        "gf180mcuD",
+    )
+    .expect("a line");
+    assert_eq!(kept, own);
+}
+
+/// The toy block's sign-off report on sky130A where Ledare's estimates fill
+/// what sky130A leaves out: its bodies on its rails and its regions' tap
+/// contacts against them, all within (`_estimated_reports`' signoff), each
+/// estimate's words as its library gives them.
+fn estimated_report() -> SignoffReport {
+    let mut found = report(
+        "sky130A",
+        &[
+            "tap_distance",
+            "well_bias",
+            "tap_contacts",
+            "contact_coverage",
+            "redundant_cuts",
+            "matched_cuts",
+            "device_sizes",
+            "mos_capacitor_area",
+            "speed_critical_fanout",
+            "routing_over_resistors",
+        ],
+    );
+    found.findings = vec![
+        SignoffFinding {
+            ratio: 0.3167,
+            ..finding("tap_distance", "M3", 4.75, 15.0, "um")
+        },
+        SignoffFinding {
+            ratio: 0.15,
+            ..finding("contact_coverage", "vss: li", 1.5, 10.0, "squares")
+        },
+    ];
+    for (item, value) in [("n-well of M2", 9.6), ("substrate", 19.3)] {
+        found.findings.push(SignoffFinding {
+            ratio: 3.0 / value,
+            at_least: true,
+            source: "GF180MCU design manual, 14.3.1 (LU.7)".into(),
+            guideline: true,
+            estimate: "estimated_tap_contacts".into(),
+            ..finding("tap_contacts", item, value, 3.0, "%")
+        });
+    }
+    let figure =
+        |hazard: &str, estimate: &str, source: &str, missing: &str, held: i32| EstimatedFigure {
+            hazard: hazard.into(),
+            estimate: estimate.into(),
+            firmness: "Ledare's rough estimate".into(),
+            basis: "another PDK's rule".into(),
+            source: source.into(),
+            missing: missing.into(),
+            held,
+            ..EstimatedFigure::default()
+        };
+    found.estimated = vec![
+        figure(
+            "well_bias",
+            "estimated_well_bias",
+            "GF180MCU's LU.9 and LU.10",
+            "SkyWater's latch-up rules are under NDA (known_issues, \"Latchup and soft design \
+             rules\")",
+            4,
+        ),
+        figure(
+            "tap_contacts",
+            "estimated_tap_contacts",
+            "GF180MCU's LU.7",
+            "SkyWater's latch-up rules are under NDA",
+            2,
+        ),
+        figure(
+            "mos_capacitor_area",
+            "estimated_mos_capacitor_area",
+            "GF180MCU's MOS capacitor area",
+            "SkyWater gives none",
+            0,
+        ),
+        figure(
+            "speed_critical_fanout",
+            "estimated_speed_critical_fanout",
+            "GF180MCU's 14.1.4.1 c",
+            "SkyWater gives none",
+            0,
+        ),
+    ];
+    found
+}
+
+/// What the block takes: its declines, `<estimate>|<why>`, and its own
+/// figures, `<estimate>|<why>|<figure>`, of an estimate of one figure.
+fn taking(declined: &[&str], overridden: &[(&str, &str, f64)]) -> Taken {
+    let mut taken = Taken::default();
+    for decline in declined {
+        let (name, why) = decline.split_once('|').expect("a decline");
+        taken.declined.set(name.as_bytes(), why.as_bytes().to_vec());
+    }
+    for &(name, why, figure) in overridden {
+        taken
+            .overridden
+            .set(name.as_bytes(), why.as_bytes().to_vec());
+        let mut figures = Dict::new();
+        figures.set(b"", figure);
+        taken.figures.set(name.as_bytes(), figures);
+    }
+    taken
+}
+
+/// `hazard`'s line on sky130A, as the hazard loop takes it (table.py's
+/// `lines`): a guideline's basis and purposes, and its Not OK Not followed.
+fn estimated_line(hazard: &str, found: &SignoffReport, taken: Taken) -> Line {
+    let line = line_of("sky130A", hazard, found, &listed(&[], false, taken));
+    let line = if answer("sky130A", hazard).2 {
+        let answers = Signoff::decode_from_slice(&catalogue_bytes("sky130A")).expect("decoded");
+        as_guideline(hazard, &answers, line).expect("a guideline's")
+    } else {
+        line
+    };
+    Slot::line(line).listed().cloned().expect("listed")
+}
+
+/// A hazard that sky130A answers unchecked and Ledare estimates is listed
+/// and rated by its check, against the estimate, which checked it, with
+/// why the PDK has none (`EstimatesTest.test_each_is_rated_against_ledares_
+/// estimate`, its sign-off hazards).
+#[test]
+fn each_is_rated_against_ledares_estimate() {
+    let found = estimated_report();
+    let well = estimated_line("well_bias", &found, Taken::default());
+    assert_eq!(
+        (
+            well.check.as_str(),
+            well.by.as_str(),
+            well.result.as_str(),
+            well.rating.as_known(),
+            well.resting.as_str(),
+            well.basis.as_known()
+        ),
+        (
+            "Well bias",
+            "Ledare's rough estimate, from another PDK's rule, GF180MCU's LU.9 and LU.10, as \
+             SkyWater's latch-up rules are under NDA (known_issues, \"Latchup and soft design \
+             rules\"); for reliability",
+            "None falls short",
+            Some(Rating::OK),
+            "against Ledare's rough estimate",
+            Some(Basis::GUIDELINE)
+        )
+    );
+    assert_eq!(well.checked_by.estimates.len(), 1);
+    let taps = estimated_line("tap_contacts", &found, Taken::default());
+    assert_eq!(taps.result, "Worst 3.2 of at least 3 %, `n-well of M2`");
+    assert_eq!(taps.resting, "against Ledare's rough estimate");
+    assert!(problems(&taps).is_empty());
+}
+
+/// Declined, the line is Unchecked, with the block's reason, and what
+/// checked it the estimate that it declines
+/// (`EstimatesTest.test_a_declined_estimate_leaves_its_line_unchecked`,
+/// its Well bias).
+#[test]
+fn a_declined_estimate_leaves_its_line_unchecked() {
+    let well = estimated_line(
+        "well_bias",
+        &estimated_report(),
+        taking(&["estimated_well_bias|a test's"], &[]),
+    );
+    assert_eq!(
+        (well.result.as_str(), well.rating.as_known()),
+        (
+            "Ledare's rough estimate declined, as its BUILD.bazel lists: a test's",
+            Some(Rating::UNCHECKED)
+        )
+    );
+    assert!(well.by.starts_with("Ledare's rough estimate, from"));
+    assert_eq!(well.resting, "");
+    assert_eq!(well.basis.as_known(), Some(Basis::GUIDELINE));
+}
+
+/// sky130A's speed-critical fanout against Ledare's estimate: a block that
+/// states no net has nothing at risk, OK, no line against the estimate; one
+/// that states a net is rated against it, and, declining it, Unchecked,
+/// with the block's reason (`EstimatesTest.test_the_speed_critical_fanout_
+/// against_ledare_s_estimate`).
+#[test]
+fn the_speed_critical_fanout_against_ledare_s_estimate() {
+    let line = estimated_line(
+        "speed_critical_fanout",
+        &estimated_report(),
+        Taken::default(),
+    );
+    assert_eq!(
+        (
+            line.result.as_str(),
+            line.rating.as_known(),
+            line.resting.as_str()
+        ),
+        ("No net stated speed-critical", Some(Rating::OK), "")
+    );
+    assert_eq!(line.basis.as_known(), Some(Basis::GUIDELINE));
+    assert!(line.by.ends_with("; for reliability"), "{}", line.by);
+    assert!(
+        line.by.starts_with("Ledare's rough estimate, from"),
+        "{}",
+        line.by
+    );
+    let mut found = estimated_report();
+    found.findings.push(SignoffFinding {
+        ratio: 0.5,
+        guideline: true,
+        estimate: "estimated_speed_critical_fanout".into(),
+        ..finding("speed_critical_fanout", "clk", 5.0, 10.0, "devices")
+    });
+    for e in &mut found.estimated {
+        if e.hazard == "speed_critical_fanout" {
+            e.held = 1;
+        }
+    }
+    let line = estimated_line("speed_critical_fanout", &found, Taken::default());
+    assert_eq!(
+        (
+            line.result.as_str(),
+            line.rating.as_known(),
+            line.resting.as_str()
+        ),
+        (
+            "Worst 0.50 of 10 devices, `clk`",
+            Some(Rating::OK),
+            "against Ledare's rough estimate"
+        )
+    );
+    let line = estimated_line(
+        "speed_critical_fanout",
+        &found,
+        taking(&["estimated_speed_critical_fanout|a test's"], &[]),
+    );
+    assert_eq!(
+        (line.result.as_str(), line.rating.as_known()),
+        (
+            "Ledare's rough estimate declined, as its BUILD.bazel lists: a test's",
+            Some(Rating::UNCHECKED)
+        )
+    );
+}
+
+/// Overridden, the line is rated against the block's figure, which it
+/// gives with the estimate's and the reason (`EstimatesTest.test_an_
+/// overridden_estimate_is_the_blocks_own_figure`, its Tap contacts).
+#[test]
+fn an_overridden_estimate_is_the_blocks_own_figure() {
+    let line = estimated_line(
+        "tap_contacts",
+        &estimated_report(),
+        taking(&[], &[("estimated_tap_contacts", "a test's", 5.0)]),
+    );
+    assert_eq!(
+        line.resting,
+        "against the block's own figure, in place of Ledare's estimate"
+    );
+    assert_eq!(
+        line.result,
+        "Worst 1.9 of at least 5 %, `n-well of M2`. Its BUILD.bazel gives 5 % in place of \
+         Ledare's rough estimate, 3 %: a test's"
+    );
+    assert!(line.by.starts_with("The block's own figure, in place of"));
+    assert!(problems(&line).is_empty());
+}
+
+/// A check that couldn't measure the cell fails its line, which names the
+/// estimate that it would have held, not the source of the estimate's
+/// basis (`EstimatesTest.test_an_errored_check_names_its_estimate`).
+#[test]
+fn an_errored_check_names_its_estimate() {
+    let mut found = estimated_report();
+    found.findings.retain(|f| f.hazard != "tap_contacts");
+    found.checked.retain(|c| c != "tap_contacts");
+    found.errors.push(SignoffError {
+        hazard: "tap_contacts".into(),
+        reason: "a test's fingers".into(),
+        ..SignoffError::default()
+    });
+    for e in &mut found.estimated {
+        if e.hazard == "tap_contacts" {
+            e.held = 0;
+        }
+    }
+    let line = estimated_line("tap_contacts", &found, Taken::default());
+    assert_eq!(line.rating.as_known(), Some(Rating::NOT_FOLLOWED));
+    assert!(line.result.contains("a test's fingers"), "{}", line.result);
+    assert!(
+        line.by.starts_with("Ledare's rough estimate, from"),
+        "{}",
+        line.by
+    );
+}
+
+/// A decline of an estimate that the check held nothing to, or an
+/// override of its own figure, fails the line (`EstimatesTest.test_a_
+/// decline_of_what_nothing_rests_on_fails`).
+#[test]
+fn a_decline_of_what_nothing_rests_on_fails() {
+    let mut found = estimated_report();
+    for e in &mut found.estimated {
+        if e.hazard == "well_bias" {
+            e.held = 0;
+        }
+    }
+    let line = estimated_line(
+        "well_bias",
+        &found,
+        taking(&["estimated_well_bias|why"], &[]),
+    );
+    assert_eq!(line.rating.as_known(), Some(Rating::NOT_FOLLOWED));
+    assert!(
+        line.result.contains("held nothing in the block to it"),
+        "{}",
+        line.result
+    );
+    let line = estimated_line(
+        "tap_contacts",
+        &estimated_report(),
+        taking(&[], &[("estimated_tap_contacts", "why", 3.0)]),
+    );
+    assert_eq!(line.rating.as_known(), Some(Rating::NOT_FOLLOWED));
+    assert!(line.result.contains("own figure, 3 %"), "{}", line.result);
+}
+
+/// Where table.py raises, the line is refused in Python's words: a block's
+/// own figure of nought that a value is divided by, and a ratio of a NaN.
+#[test]
+fn what_table_py_raises_is_refused() {
+    let found = estimated_report();
+    let taken = taking(&[], &[("estimated_tap_contacts", "why", 0.0)]);
+    let mut nought = found.clone();
+    for f in &mut nought.findings {
+        if f.hazard == "tap_contacts" {
+            f.at_least = false;
+        }
+    }
+    assert_eq!(
+        signoff_line(
+            "tap_contacts",
+            "",
+            false,
+            &nought,
+            &listed(&[], false, taken),
+            &block()
+        ),
+        Err("float division by zero".to_string())
+    );
+    let mut nan = report("gf180mcuD", &["tap_contacts"]);
+    nan.findings.push(SignoffFinding {
+        at_least: true,
+        ..finding("tap_contacts", "substrate", f64::NAN, 3.0, "%")
+    });
+    assert_eq!(
+        signoff_line(
+            "tap_contacts",
+            "",
+            false,
+            &nan,
+            &listed(&[], false, Taken::default()),
+            &block()
+        ),
+        Err("cannot convert float NaN to integer".to_string())
+    );
+}
+
+/// The dispatcher's places of the family: a rule's hazard ported, its line
+/// the family's; a hazard that the PDK answers unchecked and no block
+/// lists Unlisted; a guideline's line made one by the hazard loop; and a
+/// check of the pool's answered unchecked waiting for its own family's
+/// line.
+#[test]
+fn the_family_s_slots() {
+    let bytes = catalogue_bytes("gf180mcuD");
+    let mut on = ProcessInputs {
+        pdk: "gf180mcuD".into(),
+        answers: Signoff::decode_from_slice(&bytes).expect("decoded"),
+        answers_bytes: bytes,
+        ..ProcessInputs::default()
+    };
+    let reports = &mut on.reports;
+    reports.drc = Some(Default::default());
+    reports.lvs = Some(Default::default());
+    reports.matching = Some(Default::default());
+    reports.symmetry = Some(Default::default());
+    reports.signoff = Some(report("gf180mcuD", &["tap_distance", "well_bias"]));
+    reports.voltages = Some(Default::default());
+    reports.high_voltage_wells = Some(Default::default());
+    reports.electromigration = Some(Default::default());
+    reports.resistor_currents = Some(Default::default());
+    reports.preferred_resistor_currents = Some(Default::default());
+    reports.poly_currents = Some(Default::default());
+    reports.narrow_poly = Some(Default::default());
+    reports.hot_carriers = Some(Default::default());
+    reports.diode_bias = Some(Default::default());
+    reports.circuit = Some(Default::default());
+    let found = slots(
+        &Block {
+            layout: true,
+            spec: true,
+            ..Block::default()
+        },
+        &on,
+    )
+    .expect("slots");
+    let slot = |key: &str| {
+        found
+            .iter()
+            .find(|slot| slot.key == key)
+            .unwrap_or_else(|| panic!("{key}"))
+    };
+    let tap = slot("tap_distance").listed().expect("ported");
+    assert_eq!(
+        (
+            tap.check.as_str(),
+            tap.result.as_str(),
+            tap.family.as_known()
+        ),
+        ("Tap distance", "None falls short", Some(Family::SIGNOFF))
+    );
+    assert_eq!(slot("aging").composed, Composed::Unlisted);
+    let well = slot("well_bias").listed().expect("ported");
+    assert_eq!(well.basis.as_known(), Some(Basis::GUIDELINE));
+    assert!(well.by.ends_with("; for reliability"), "{}", well.by);
+    assert_eq!(slot("high_voltage_wells").composed, Composed::Unported);
+}
+
+/// Each mutation of a composed line's structure that leaves its words is a
+/// problem of `problems`, named by `problem`.
+fn caught(line: &Line, problem: &str, mutate: impl Fn(&mut Line)) {
+    assert_eq!(problems(line), Vec::<String>::new(), "{line:?}");
+    let mut changed = line.clone();
+    mutate(&mut changed);
+    let words = (&changed.check, &changed.by, &changed.result);
+    assert_eq!(words, (&line.check, &line.by, &line.result), "{problem}");
+    let found = problems(&changed);
+    assert!(found.iter().any(|p| p == problem), "{problem}: {found:?}");
+}
+
+/// A finding's line: its item's held, over, figure, ratio, unit and least
+/// as its worst and its words say them; its acceptance's reason and bound
+/// on the item that it names; its source as what checked it says; and
+/// nothing on an item that no sign-off finding gives.
+#[test]
+fn a_finding_s_structure_is_its_words() {
+    let mut found = report("gf180mcuD", &["tap_distance"]);
+    found.findings.push(SignoffFinding {
+        x_um: Some(1.25),
+        y_um: Some(-3.5),
+        state: "midway".into(),
+        condition: "tt".into(),
+        context: "n-well 1.75 um from n-diffusion".into(),
+        ..finding("tap_distance", "M1", 3.0, 6.0, "um")
+    });
+    let none = listed(&[], false, Taken::default());
+    let line = line_of("gf180mcuD", "tap_distance", &found, &none);
+    assert_eq!(line.result, "Worst 0.50 of 6 µm, `M1`");
+    // What only the report decides, as it gives it.
+    let item = &line.items[0];
+    assert_eq!(
+        (
+            item.value,
+            item.state.as_str(),
+            item.condition.as_str(),
+            item.detail.as_str(),
+            item.places[0].x_um,
+            item.places[0].y_um,
+            item.estimate.as_str(),
+            item.over,
+        ),
+        (
+            3.0,
+            "midway",
+            "tt",
+            "n-well 1.75 um from n-diffusion",
+            Some(1.25),
+            Some(-3.5),
+            "",
+            false
+        )
+    );
+    caught(&line, "its worst isn't its items'", |l| {
+        l.items[0].ratio = 5.0
+    });
+    caught(&line, "its worst isn't its items'", |l| {
+        l.items[0].limit = 12.0
+    });
+    caught(&line, "its worst isn't its items'", |l| {
+        l.items[0].unit = "V".into()
+    });
+    caught(&line, "its worst isn't its items'", |l| {
+        l.items[0].least = true
+    });
+    caught(&line, "an item's held isn't its figure's", |l| {
+        l.items[0].held = false
+    });
+    caught(&line, "an item's over isn't its ratio's", |l| {
+        l.items[0].over = true
+    });
+    caught(&line, "an item has what no sign-off finding gives", |l| {
+        l.items[0].unchecked = "x".into()
+    });
+    caught(&line, "an item's place isn't a point", |l| {
+        l.items[0].places[0].role = "gate".into()
+    });
+    caught(&line, "an item's quantity is no statement's", |l| {
+        l.items[0].quantity = "bogus".into()
+    });
+    caught(&line, "an item's reason is named by no acceptance", |l| {
+        l.items[0].accepted = "a reason".into()
+    });
+    caught(&line, "what checked it isn't its source", |l| {
+        l.checked_by.get_or_insert_default().sources[0].words = "another".into()
+    });
+    caught(&line, "what checked it isn't its source", |l| {
+        let source = &mut l.checked_by.get_or_insert_default().sources[0];
+        source.guideline = !source.guideline;
+    });
+    // A least at its figure is over or not as its `may_equal` says, which
+    // the report alone gives.
+    let mut at = report("gf180mcuD", &["tap_contacts"]);
+    at.findings.push(SignoffFinding {
+        ratio: 1.0,
+        at_least: true,
+        may_equal: true,
+        ..finding("tap_contacts", "substrate", 3.0, 3.0, "%")
+    });
+    let line = line_of("gf180mcuD", "tap_contacts", &at, &none);
+    assert!(!line.items[0].over);
+    assert!(problems(&line).is_empty());
+    // An accepted item carries its acceptance's reason and bound.
+    let mut short = report("gf180mcuD", &["mos_capacitor_area"]);
+    short.findings.push(SignoffFinding {
+        ratio: 1.1,
+        ..finding(
+            "mos_capacitor_area",
+            "MOS capacitors",
+            11_000.0,
+            10_000.0,
+            "um^2",
+        )
+    });
+    let known = ["mos_capacitor_area|MOS capacitors|1.2|a test's"];
+    let line = line_of(
+        "gf180mcuD",
+        "mos_capacitor_area",
+        &short,
+        &listed(&known, false, Taken::default()),
+    );
+    assert_eq!(
+        (line.items[0].accepted.as_str(), line.items[0].at_most),
+        ("a test's", Some(1.2))
+    );
+    let carried = "an accepted item doesn't carry its acceptance's reason and bound";
+    caught(&line, carried, |l| l.items[0].accepted = "another".into());
+    caught(&line, carried, |l| l.items[0].at_most = Some(1.3));
+    caught(&line, carried, |l| l.items[0].at_most = None);
+}
+
+/// A statement's line: each statement's item carries its reason, its
+/// listed bound and its count, as its acceptance says them (the review of
+/// MR 5: a diagram's single cut accepted at a count for the listing's
+/// reason); and an acceptance whose statement, items, devices or bound the
+/// line's items don't bear out is a problem.
+#[test]
+fn a_statement_s_items_are_its_acceptance_s() {
+    let found = single_cuts(vec![cut("inn: via1", 1, "cell's reason", &["via.E.f1"])]);
+    let known = ["redundant_cuts|inn: via1|1|narrow"];
+    let line = line_of(
+        "gf180mcuD",
+        "redundant_cuts",
+        &found,
+        &listed(&known, true, Taken::default()),
+    );
+    assert_eq!(
+        line.result,
+        "Every other connection holds two cuts. Accepts `inn: via1` (1, at `via.E.f1`): narrow"
+    );
+    let item = &line.items[0];
+    assert_eq!(
+        (
+            item.quantity.as_str(),
+            item.value,
+            item.accepted.as_str(),
+            item.at_most,
+            item.detail.as_str()
+        ),
+        ("redundant_cuts", 1.0, "narrow", Some(1.0), "1 single cut")
+    );
+    let Some(Says::Acceptance(acceptance)) = &line.sentences[1].of else {
+        panic!("an acceptance");
+    };
+    assert_eq!(acceptance.items[0].at_most, Some(1.0));
+    // A picture's statement keeps its own reason, and the listing's bound.
+    let picture = line_of(
+        "gf180mcuD",
+        "redundant_cuts",
+        &found,
+        &listed(&known, false, Taken::default()),
+    );
+    assert_eq!(
+        (picture.items[0].accepted.as_str(), picture.items[0].at_most),
+        ("cell's reason", Some(1.0))
+    );
+    let theirs = "a statement's acceptance isn't its items'";
+    caught(&line, theirs, |l| l.items.clear());
+    caught(&line, theirs, |l| l.items[0].accepted = "room".into());
+    caught(&line, theirs, |l| l.items[0].at_most = Some(2.0));
+    caught(&line, theirs, |l| {
+        acceptance_of(l, 1).items[0].at_most = None
+    });
+    caught(&line, "a statement's detail isn't its count's", |l| {
+        l.items[0].value = 2.0
+    });
+    caught(
+        &line,
+        "an acceptance's statement is none that the family writes",
+        |l| acceptance_of(l, 1).statement = "bogus".into(),
+    );
+    caught(&line, "a statement's item isn't accepted", |l| {
+        let mut twin = l.items[0].clone();
+        twin.item = "out: via1".into();
+        l.items.push(twin);
+    });
+    // The matched cuts' statement: its reason and its devices.
+    let mut matched = report("sky130A", &["matched_cuts"]);
+    matched.stated_matched_cuts.push(StatedMatchedCuts {
+        path: "X1".into(),
+        devices: vec!["X1:M1".into(), "X1:M2".into()],
+        cuts: 4,
+        why: "room".into(),
+        ..StatedMatchedCuts::default()
+    });
+    let none = listed(&[], false, Taken::default());
+    let line = line_of("sky130A", "matched_cuts", &matched, &none);
+    assert_eq!(
+        (
+            line.items[0].accepted.as_str(),
+            line.items[0].places[0].devices.clone()
+        ),
+        ("room", vec!["X1:M1".to_string(), "X1:M2".to_string()])
+    );
+    caught(&line, theirs, |l| l.items[0].accepted = "".into());
+    caught(&line, theirs, |l| {
+        l.items[0].places[0].devices[1] = "X1:M3".into()
+    });
+    caught(&line, theirs, |l| {
+        acceptance_of(l, 0).items[0].devices[0] = "X1:M9".into()
+    });
+}
+
+/// A line's first estimate that its check held.
+fn held_of(line: &mut Line) -> &mut HeldEstimate {
+    &mut line.checked_by.get_or_insert_default().estimates[0]
+}
+
+/// The `n`th sentence's acceptance.
+fn acceptance_of(line: &mut Line, n: usize) -> &mut Acceptance {
+    match &mut line.sentences[n].of {
+        Some(Says::Acceptance(acceptance)) => acceptance,
+        _ => panic!("an acceptance"),
+    }
+}
+
+/// An estimate's structure: its words what checked it reads, its unit,
+/// figure and shortfall its items', the block's figure on its items, each
+/// clause of what the rating rests on its taking's, and its notes' words.
+#[test]
+fn an_estimate_s_structure_is_its_words() {
+    let found = estimated_report();
+    let line = line_of(
+        "sky130A",
+        "tap_contacts",
+        &found,
+        &listed(&[], false, Taken::default()),
+    );
+    assert_eq!(line.resting, "against Ledare's rough estimate");
+    let by = "what checked it isn't its estimate's";
+    caught(&line, by, |l| {
+        held_of(l).firmness = "Ledare's estimate".into()
+    });
+    caught(&line, by, |l| held_of(l).basis = "a rule".into());
+    caught(&line, by, |l| held_of(l).source = "a source".into());
+    caught(&line, by, |l| held_of(l).missing = "none".into());
+    caught(&line, "an estimate's unit isn't its items'", |l| {
+        held_of(l).unit = "V".into()
+    });
+    caught(&line, "an estimate's figure isn't its items'", |l| {
+        held_of(l).ledares[0].value = 4.0
+    });
+    caught(&line, "an estimate's shortfall isn't its items'", |l| {
+        held_of(l).short = true
+    });
+    caught(&line, "a clause names no estimate that it held", |l| {
+        held_of(l).estimate = "another".into()
+    });
+    caught(&line, "a clause isn't its estimate's", |l| {
+        l.rests_on[0].kind = resting::Kind::AGAINST_OWN_FIGURE.into()
+    });
+    caught(&line, "a clause names no estimate that it held", |l| {
+        l.rests_on[0].estimate = "another".into()
+    });
+    caught(&line, "a clause isn't its estimate's", |l| {
+        held_of(l).taken = held_estimate::Taken::DECLINED.into()
+    });
+    // The block's own figure: on its items, and its note's words.
+    let given = line_of(
+        "sky130A",
+        "tap_contacts",
+        &found,
+        &listed(
+            &[],
+            false,
+            taking(&[], &[("estimated_tap_contacts", "a test's", 5.0)]),
+        ),
+    );
+    caught(&given, "the block's figure isn't on its items", |l| {
+        held_of(l).blocks[0].value = 6.0
+    });
+    caught(&given, "a note isn't its estimate's", |l| {
+        held_of(l).why = "another".into()
+    });
+    caught(&given, "a clause isn't its estimate's", |l| {
+        held_of(l).taken = held_estimate::Taken::AS_LEDARES.into()
+    });
+    // A decline beside an override of the same estimate, as the estimates'
+    // fixture `transistor` has: the block's own figure in what checked it,
+    // though its taking is the decline's (MR 5's probe).
+    let both = line_of(
+        "sky130A",
+        "well_bias",
+        &found,
+        &listed(
+            &[],
+            false,
+            taking(
+                &["estimated_well_bias|a test's"],
+                &[("estimated_well_bias", "measured", 1.0)],
+            ),
+        ),
+    );
+    assert!(
+        both.by.starts_with("The block's own figure, in place of"),
+        "{}",
+        both.by
+    );
+    assert_eq!(both.rating.as_known(), Some(Rating::UNCHECKED));
+    assert_eq!(problems(&both), Vec::<String>::new());
+    caught(&both, "what checked it isn't its estimate's", |l| {
+        held_of(l).taken = held_estimate::Taken::AS_LEDARES.into()
+    });
+    // A decline: its note's words.
+    let declined = line_of(
+        "sky130A",
+        "well_bias",
+        &found,
+        &listed(&[], false, taking(&["estimated_well_bias|a test's"], &[])),
+    );
+    caught(&declined, "a note isn't its estimate's", |l| {
+        held_of(l).why = "another".into()
+    });
+    caught(&declined, "a note isn't its estimate's", |l| {
+        held_of(l).taken = held_estimate::Taken::AS_LEDARES.into()
+    });
+}
