@@ -71,6 +71,8 @@
 //! guidance's, on the matching report as the block takes Ledare's
 //! estimates and lists its rules (`matching`).
 //!
+//! Its eighth MR, the spec's line, before and after layout (`spec`).
+//!
 //! A judge's crate, tagged `judges`: no action's program may link it
 //! (decisions/verification.md, "No action's program contains a test's
 //! judging code"); the table is a binary, which no action runs. Where its
@@ -91,6 +93,7 @@ pub mod python_round;
 pub mod relaxed;
 pub mod render;
 pub mod signoff;
+pub mod spec;
 pub mod spec_listing;
 pub mod table;
 pub mod words;

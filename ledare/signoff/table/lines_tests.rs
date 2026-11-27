@@ -9,6 +9,7 @@ use std::path::PathBuf;
 use buffa::Message;
 use lvs_report_rust_proto::ledare::LvsReport;
 use signoff_rust_proto::ledare::Signoff;
+use spec_report_rust_proto::ledare::{SpecReport, spec_report::Netlist};
 
 use super::*;
 use crate::inputs::ProcessInputs;
@@ -58,7 +59,23 @@ fn inputs(variable: &str) -> ProcessInputs {
     reports.hot_carriers = Some(Default::default());
     reports.diode_bias = Some(Default::default());
     reports.circuit = Some(Default::default());
+    reports.spec = vec![spec_report(Netlist::SCHEMATIC)];
+    reports.postlayout = vec![spec_report(Netlist::EXTRACTED)];
     found
+}
+
+/// A spec check's report of `netlist`, of one expectation, met.
+fn spec_report(netlist: Netlist) -> SpecReport {
+    SpecReport {
+        netlist: netlist.into(),
+        measurements: vec![measurement_rust_proto::ledare::Measurement {
+            test: "test_delay".to_string(),
+            label: "delay".to_string(),
+            passed: true,
+            ..Default::default()
+        }],
+        ..Default::default()
+    }
 }
 
 fn block(layout: bool, spec: bool) -> Block {
@@ -130,11 +147,12 @@ fn a_blocks_lines_in_order() {
             "Voltages: transients",
         ]
     );
-    assert!(at("Tap distance (ported)") < at("Spec") && at("Electromigration") < at("Spec"));
+    let spec = at("Spec (ported)");
+    assert!(at("Tap distance (ported)") < spec && at("Electromigration") < spec);
     assert_eq!(
-        names[at("Spec")..],
+        names[at("Spec (ported)")..],
         [
-            "Spec",
+            "Spec (ported)",
             "Relaxed metal line width (ported)",
             "Relaxed step gate end (ported)"
         ]
@@ -152,7 +170,7 @@ fn a_blocks_lines_in_order() {
     // Ported: LVS, MR 4's DRC, deck, gaps, G13's and the rows' lines, and
     // MR 5's sign-off report's hazards and those that the PDK answers
     // unchecked but the pool checks', a guideline's through `as_guideline`,
-    // and MR 6's matching lines.
+    // MR 6's matching lines and MR 8's spec.
     assert!(found.iter().filter(|s| s.ported()).all(|s| {
         [
             Family::LVS,
@@ -164,6 +182,7 @@ fn a_blocks_lines_in_order() {
             Family::ROWS,
             Family::SIGNOFF,
             Family::UNANSWERED,
+            Family::SPEC,
         ]
         .contains(&s.family)
     }));

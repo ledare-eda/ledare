@@ -855,6 +855,9 @@ pub fn consistent(table: &SignoffTable) -> Vec<String> {
                 for problem in crate::matching::problems_of_line(line) {
                     found.push(format!("{at}: {problem}"));
                 }
+                for problem in spec_problems(line) {
+                    found.push(format!("{at}: {problem}"));
+                }
                 let clauses: Vec<&str> = line.rests_on.iter().map(|r| r.words.as_str()).collect();
                 if !clauses.is_empty() && clauses.join("; ") != line.resting {
                     found.push(format!("{at}: what follows its rating isn't its clauses"));
@@ -896,6 +899,67 @@ pub fn consistent(table: &SignoffTable) -> Vec<String> {
     }
     if let Err(why) = render(table) {
         found.push(format!("it doesn't render: {why}"));
+    }
+    found
+}
+
+/// What is inconsistent in the spec's line (MR 8; spec.rs): each clause
+/// after its rating a mismatch of Ledare's choosing in `_resting`'s words,
+/// "with ..." or "without ...", or a run's netlist, said of its run, the
+/// mismatches first and each run once in its order; each sentence of what its checks leave out, the
+/// block's, `describe_unsimulated`'s words of its kinds and why; and no
+/// item, as the spec view shows its expectations. Of any other line,
+/// nothing.
+fn spec_problems(line: &Line) -> Vec<String> {
+    use signoff_table_rust_proto::ledare::signoff::table::{Family, left_out::Whose, resting};
+    let mut found = Vec::new();
+    if line.family.as_known() != Some(Family::SPEC) || line.check != "Spec" {
+        return found;
+    }
+    // The runs whose netlists a clause may be of, in their order; a
+    // mismatch's clause, as `_resting` writes it, "with ..." or "without
+    // ...", comes before them, and each run's once, after its heading.
+    const RUNS: [&str; 2] = ["before layout, ", "after layout, "];
+    let mut after: Option<usize> = None;
+    for clause in &line.rests_on {
+        let run = RUNS.iter().position(|run| clause.words.starts_with(run));
+        let fits = match (clause.kind.as_known(), run) {
+            (Some(resting::Kind::MISMATCH), None) => {
+                after.is_none()
+                    && ["with ", "without "]
+                        .iter()
+                        .any(|lead| clause.words.starts_with(lead))
+            }
+            (Some(resting::Kind::NETLIST), Some(run)) => {
+                let later = after.is_none_or(|last| run > last);
+                after = Some(run);
+                later
+            }
+            _ => false,
+        };
+        if !fits {
+            found.push(format!(
+                "a clause after its rating, {:?}, isn't a mismatch's or a run's netlist's, in \
+                 their order",
+                clause.words
+            ));
+        }
+    }
+    for sentence in &line.sentences {
+        if let Some(Says::LeftOut(left)) = &sentence.of {
+            let said = crate::spec::unsimulated_words(&left.what, &left.why);
+            if left.whose.as_known() != Some(Whose::BLOCK)
+                || said.as_deref() != Some(sentence.words.as_str())
+            {
+                found.push(format!(
+                    "what its checks leave out, {:?}, isn't its kinds' and why",
+                    sentence.words
+                ));
+            }
+        }
+    }
+    if !line.items.is_empty() {
+        found.push("it has items, which the spec view shows".to_string());
     }
     found
 }

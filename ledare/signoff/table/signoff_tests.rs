@@ -18,6 +18,7 @@ use signoff_rust_proto::ledare::Signoff;
 use signoff_table_rust_proto::ledare::signoff::table::{
     Acceptance, Basis, Family, HeldEstimate, Rating, held_estimate, resting, sentence::Of as Says,
 };
+use spec_report_rust_proto::ledare::{SpecReport, spec_report::Netlist};
 
 use super::*;
 use crate::arguments::{Block, Estimate};
@@ -1087,6 +1088,23 @@ fn the_family_s_slots() {
     reports.hot_carriers = Some(Default::default());
     reports.diode_bias = Some(Default::default());
     reports.circuit = Some(Default::default());
+    // A spec's report before and after layout, of one expectation met, as
+    // a block with a spec has them (MR 8's spec line reads them).
+    for (netlist, run) in [
+        (Netlist::SCHEMATIC, &mut reports.spec),
+        (Netlist::EXTRACTED, &mut reports.postlayout),
+    ] {
+        run.push(SpecReport {
+            netlist: netlist.into(),
+            measurements: vec![measurement_rust_proto::ledare::Measurement {
+                test: "test_delay".into(),
+                label: "delay".into(),
+                passed: true,
+                ..Default::default()
+            }],
+            ..Default::default()
+        });
+    }
     let found = slots(
         &Block {
             layout: true,

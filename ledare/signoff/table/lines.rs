@@ -41,6 +41,7 @@ use crate::inputs::ProcessInputs;
 use crate::matching::matching_lines;
 use crate::relaxed::{G13, ROWS, g13_line, gaps_alike_line, rows_line};
 use crate::signoff::{signoff_line, unanswered_line, unchecked_reason};
+use crate::spec::spec_line;
 use crate::words::{UNLISTED, and, capitalize, failing, note, purposes, single, title};
 
 #[cfg(test)]
@@ -504,12 +505,13 @@ pub fn slots(block: &Block, inputs: &ProcessInputs) -> Result<Vec<Slot>, String>
     }
 
     if block.spec {
-        found.push(Slot::unported(
-            Family::SPEC,
-            "spec",
-            rule,
-            checks(&["Spec"]),
-        ));
+        let spec = spec_line(
+            &reports.spec,
+            &reports.postlayout,
+            &inputs.listed,
+            block.layout,
+        )?;
+        found.push(Slot::line(spec));
     } else {
         found.push(Slot::line(no_spec_line()));
     }

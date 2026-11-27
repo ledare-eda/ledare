@@ -1376,6 +1376,45 @@ has started by then, take them over, which the layout_in_rust thread offers, as
 two 16i MRs in that thread's method (a crate behind a binding, gates G1 and G4),
 each about 700 and 500 lines of Rust with tests, xhigh, then MR 13.
 
+### MR 8: the spec line
+
+As built, on MR 6 at `2869bbd7b`:
+
+- `spec.rs`: `spec_line` (`spec_line`), `resting_clauses` (`_resting`),
+  `chosen_sentence` (`_chosen`) and `stressed_sentence` (`_stressed`), the
+  spec's own words the crate `reading`'s, which spec/reading.py's binding calls,
+  so that the merge, the problems, a mismatch's resting words and what the
+  checks leave out are the same code as the Python's. Its structure: `rests_on`,
+  a `MISMATCH` clause for each of `_resting`'s groups, with the estimate's name
+  where the clause says one alone, and a `NETLIST` clause for each run's
+  netlist; a `Failure` of the spec's problems; the listing's `Acceptance` and
+  `Unfinishing`; a `LeftOut` of the block's for each reason that its checks
+  leave tests out, its `what` the kinds' keys ("monte_carlo"), and an
+  `Unfinishing` of `"unsimulated"`; an `EstimateNote`, `DECLINED` or `GIVEN`, of
+  each mismatch and each stress that the block declines or gives its own figure
+  or scale for; notes for the lead, the capped supplies and the mismatches that
+  Ledare deals; no item.
+- `lines::slots`: the spec's `Slot::line`, at its place, its row's words "Spec"
+  alone. lines_tests' `inputs()` gained a spec report before and after layout,
+  met, as a block with a spec now needs them.
+- `gate::consistent`: of the spec's line, each clause after its rating a
+  mismatch's or a run's netlist, said of its run; each of its `LeftOut`s the
+  block's and `describe_unsimulated`'s words of its kinds and why
+  (`spec::unsimulated_words`); and no item.
+- No judging crate edited.
+
+**What MR 9 reuses of it.** The spec-held guidelines read the same shards:
+`spec::merged` is `spec_held_lines`'
+`for report in spec_reading.merge(reports): summarize(report)` (each check's
+shards merged, then each summarized, the refusals in their `ValueError`s'
+words), `spec::known` is
+`spec_reading.expectations_of(listed.entries(_POSTLAYOUT))` as the spec's
+`problems` takes it (`_short`), and `spec::faulted` gives the words of the
+exception that spec/reading.py's binding raises of a `reading::words::Fault`
+(`describe_condition` in `_incomplete`). `spec_line` itself merges and
+summarizes inline, as table.py refuses a check's shards of other than one check
+before it summarizes them.
+
 ### MR 14: the switch
 
 - The parity test compares whole files on every table: the headings and the
