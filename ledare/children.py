@@ -74,7 +74,7 @@ from google.protobuf import text_format
 from google.protobuf.message import Message
 from python.runfiles import runfiles
 
-from ledare import arguments, listing, parameters
+from ledare import arguments, parameters
 from ledare import child as child_lib
 from ledare import requirements as requirements_lib
 from ledare.block_spec import spec_class
@@ -84,6 +84,7 @@ from ledare.parameters_pb2 import Lifetime
 from ledare.pdk import pdk as pdk_lib
 from ledare.quantity import quantity
 from ledare.schematic.schematic import Block, Generator, Origin
+from ledare.signoff.reading_tests import arguments as listing_arguments
 from ledare.spec import spec as spec_lib
 from ledare.spec.conditions import nominal
 
@@ -578,12 +579,14 @@ def main(argv: Sequence[str]) -> int:
     # children from `cooler`.
     opted_out = False
     if args.listed:
-        _, listed_unchecked = listing.listed(args.listed, ("electromigration",))
+        listed_unchecked = listing_arguments.opted_out(
+            args.listed, ("electromigration",)
+        )
         opted_out = "electromigration" in listed_unchecked
     parent_exempt = args.no_layout or opted_out or not args.spec
     exempt: set[str] = set()
     if args.listed_child and not parent_exempt:
-        _, child_unchecked = listing.listed_children(
+        child_unchecked = listing_arguments.children_opted_out(
             args.listed_child, ("electromigration",)
         )
         exempt = {

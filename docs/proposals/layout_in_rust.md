@@ -1432,7 +1432,17 @@ Each MR's hand-in bar, for its review's findings:
       figure's reason can stop a count's launch; signoff/shortfalls.py deleted.
       A count that fails is a SweepError of the program's error, or of the
       signal or status that stopped it, where the Python's exception escaped;
-      each count costs about 5 ms a report.
+      each count costs about 5 ms a report. 16i-14a: what a block's arguments
+      say it takes of Ledare's estimates, of its own figures for its transients
+      and of what its listings and its children's opt out of, read by a mode of
+      the tests' program (`reading arguments`,
+      signoff/reading_tests/arguments.rs) that the Python that judges nothing
+      runs as a process on files, through one helper
+      (signoff/reading_tests/arguments.py): the qualification table's declines
+      and overrides, the sweep's figures and the children test's opt-outs, so
+      that listing.py's binding has no caller left but the readers that 16i-15
+      deletes (the choice of 2026-11-27: the callers take the program's mode,
+      not a binding of their own).
     - **16j. The tests move,** as 15j's do. The tests of plain data moved into
       each check's crate first. The resistor currents' MR made the means of the
       fixtures of the checks that read the pool, which the others reuse

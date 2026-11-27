@@ -367,7 +367,7 @@ py_library(
         ":datasheet",
         ":reading",
         ":spec_report_py_pb2",
-        "//ledare:listing",
+        "//ledare/signoff/reading_tests:arguments",
         "//ledare/tables:table_file",
         "//tools/python:protobuf",
     ],

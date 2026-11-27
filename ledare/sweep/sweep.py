@@ -58,7 +58,7 @@ from google.protobuf import text_format
 from google.protobuf.message import Message
 from python.runfiles import runfiles
 
-from ledare import arguments, block_spec, listing, parameters
+from ledare import arguments, block_spec, parameters
 from ledare import child as child_lib
 from ledare import children as children_lib
 from ledare import requirements as requirements_lib
@@ -110,6 +110,7 @@ from ledare.signoff.electromigration.simulation import (
 from ledare.signoff.lvs import lvs_report_pb2
 from ledare.signoff.matching import matching, matching_reading
 from ledare.signoff.pool import Given, Simulations
+from ledare.signoff.reading_tests import arguments as listing_arguments
 from ledare.signoff.reading_tests import shortfalls_pb2
 from ledare.signoff.readings import Readings
 from ledare.signoff.symmetry import mirror, operating_point, symmetry_program
@@ -218,9 +219,9 @@ def merged(
 
 
 # A block's own figures for its devices' transients on a process, by device
-# class (`listing.transient_figures`), by which the tests' program counts
+# class (`listing_arguments.transient_figures`), by which the tests' program counts
 # the voltages' shortfalls (`shortfalls`).
-Figures = Mapping[str, listing.TransientFigure]
+Figures = Mapping[str, listing_arguments.TransientFigure]
 
 # The tests' program of a layout's checks, whose mode counts a check's
 # shortfalls (`reading counts`, ledare/signoff/reading_tests/counts.rs), by
@@ -2077,7 +2078,7 @@ def block_of(args: argparse.Namespace) -> Block:
         pool_checks=tuple(PoolCheck.parse(entry) for entry in args.pool_checks),
         declined_estimates=declined,
         estimate_overrides=overrides,
-        transient_figures=listing.transient_figures(args.transient_figure),
+        transient_figures=listing_arguments.transient_figures(args.transient_figure),
         process=args.process,
     )
 
