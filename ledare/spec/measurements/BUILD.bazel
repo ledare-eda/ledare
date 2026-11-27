@@ -631,13 +631,28 @@ py_library(
     ],
 )
 
+proto_library(
+    name = "figure_test_proto",
+    testonly = True,
+    srcs = ["figure_test.proto"],
+    deps = ["//ledare/quantity:quantity_proto"],
+)
+
+py_proto_library(
+    name = "figure_test_py_pb2",
+    testonly = True,
+    deps = [":figure_test_proto"],
+)
+
 py_test(
     name = "figure_test",
     size = "small",
     srcs = ["figure_test.py"],
     deps = [
         ":amplifier_offset_py_pb2",
+        ":comparator_cycles_py_pb2",
         ":figure_py_pb2",
+        ":figure_test_py_pb2",
         ":measurements",
         ":operating_point_py_pb2",
         ":output_noise_py_pb2",

@@ -28,6 +28,7 @@ from blocks.cdac.measurements.capacitor_weights_pb2 import (
 from ledare.quantity.quantity import Quantity, value_in
 from ledare.sim.simulator import Ac
 from ledare.spec.conditions import Condition
+from ledare.spec.measurements import figure as shown
 from ledare.spec.measurements import program
 from ledare.spec.measurements.measurement_type import (
     Fixture,
@@ -146,6 +147,73 @@ class CapacitorWeights:
         into = [complex(np.asarray(ac.i(plate.name))[0]) for plate in parameters.plates]
         return capacitor_weights(
             top, into, value_in(parameters.frequency, "Hz"), magnitude
+        )
+
+    def show(
+        self,
+        parameters: CapacitorWeightsParameters,
+        fixture: Fixture,
+        results: Results,
+        result: CapacitorWeightsResult,
+    ) -> shown.Figure:
+        """DNL and INL magnitudes by code (excluding code 0 from DNL, as no
+        step reaches it), and each plate's weight with their running sum ending
+        at `gain`."""
+        n_bits = len(result.bits)
+        count = len(result.inl_magnitude)
+        dnl_mag = [value_in(q, "LSB") for q in result.dnl_magnitude]
+        inl_mag = [value_in(q, "LSB") for q in result.inl_magnitude]
+        # Code 0 has no preceding step; draw DNL from code 1 only.
+        step_codes = np.arange(1, count, dtype=float)
+        all_codes = np.arange(count, dtype=float)
+        plate_axis = np.arange(n_bits + 1, dtype=float)
+        plate_weights = [*result.bits, result.dummy]
+        cumulative = np.cumsum(plate_weights)
+        gain_vv = value_in(result.gain, "V/V")
+        dnl_markers = [
+            shown.marker(float(k), dnl_mag[k], f"code {k}", "dnl_magnitude", key=str(k))
+            for k in range(1, count)
+        ]
+        inl_markers = [
+            shown.marker(float(k), inl_mag[k], f"code {k}", "inl_magnitude", key=str(k))
+            for k in range(count)
+        ]
+        code_axis = shown.axis("code", "1")
+        return shown.figure(
+            [
+                shown.panel(
+                    code_axis,
+                    shown.axis("|DNL|", "LSB"),
+                    [shown.points("|DNL|", step_codes, dnl_mag[1:])],
+                    markers=dnl_markers,
+                ),
+                shown.panel(
+                    code_axis,
+                    shown.axis("|INL|", "LSB"),
+                    [shown.points("|INL|", all_codes, inl_mag)],
+                    markers=inl_markers,
+                ),
+                shown.panel(
+                    shown.axis("plate", "1"),
+                    shown.axis("weight", "V/V"),
+                    [
+                        shown.points("cumulative weight", plate_axis, cumulative),
+                        shown.points("plate weight", plate_axis, plate_weights),
+                    ],
+                    markers=[shown.marker(float(n_bits), gain_vv, "gain", "gain")],
+                    references=[shown.reference("y", 1.0, "ideal 1 V/V")],
+                ),
+            ],
+            f"|DNL| is drawn from code 1 to {count - 1} (no step reaches code "
+            f"0) and |INL| from code 0 to {count - 1}, in fitted LSB, from "
+            f"the reciprocity weights of the {n_bits} bits (plates 0 to "
+            f"{n_bits - 1}, LSB first) and dummy (plate {n_bits}); their "
+            "running sum ends at gain.",
+            [
+                shown.place("dnl_magnitude", 0, "y"),
+                shown.place("inl_magnitude", 1, "y"),
+                shown.place("gain", 2, "y"),
+            ],
         )
 
 

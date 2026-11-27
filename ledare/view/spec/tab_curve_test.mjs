@@ -2,6 +2,8 @@
 // controls, what a figure leaves out.
 // Of js/tab_curve.mjs, in jsdom (testing.mjs).
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import test from "node:test";
 import {
   descriptionOf,
@@ -234,7 +236,7 @@ test("the Curve tab shows the type's figure: its markers, references and the lin
   assert.equal(gain.querySelectorAll("line.lim:not(.sib)").length, 1);
   assert.equal(gain.querySelectorAll("rect.zonef").length, 1);
   assert.ok(gain.querySelectorAll("line.hatch").length > 0);
-  // The sibling's, high's, at the chosen condition, thinner and unhatched.
+  // The sibling's, high's, at the chosen condition and stage, thinner and unhatched.
   assert.ok(texts(high, "text.badt").includes("high ≥ 1.62 V"));
   assert.equal(high.querySelectorAll("line.lim.sib").length, 1);
   assert.equal(high.querySelectorAll("rect.zonef").length, 0);
@@ -1316,4 +1318,444 @@ test("a dropped figure whose axis does not match the fallback figure draws no li
   const [gain] = figureTab(root).querySelectorAll("svg.plot");
   assert.equal(gain.querySelectorAll("line.lim").length, 0);
   assert.equal(gain.querySelectorAll("rect.zonef").length, 0);
+});
+
+// Extracts the embedded page JSON written by Rust (`html::render`) from a
+// generated fixture HTML fragment (`tab_curve_fixtures.rs`).
+function rustFixtureData(filename) {
+  const html = fs.readFileSync(
+    path.join(import.meta.dirname, filename),
+    "utf8",
+  );
+  const matches = Array.from(
+    html.matchAll(/<script type="application\/json">([\s\S]*?)<\/script>/g),
+  );
+  assert.ok(matches.length > 0, `no embedded JSON in ${filename}`);
+  return JSON.parse(matches[matches.length - 1][1]);
+}
+
+// Dispatches a hover at SVG viewBox x `vx` (and optional `vy`) on `svg` and
+// returns the active `.tip` text (or null when hidden).
+async function hoverPlot(dom, root, svg, vx, vy = null) {
+  const [, , w, h] = svg.getAttribute("viewBox").split(/\s+/).map(Number);
+  svg.getBoundingClientRect = () => ({
+    left: 0,
+    top: 0,
+    width: w,
+    height: h,
+    right: w,
+    bottom: h,
+  });
+  svg.dispatchEvent(
+    new dom.window.MouseEvent("mousemove", {
+      bubbles: true,
+      composed: true,
+      clientX: vx,
+      clientY: vy === null ? h / 2 : vy,
+    }),
+  );
+  await tick(dom);
+  const tip = pane(root).querySelector(".tip");
+  return tip && tip.style.display !== "none" ? tip.textContent : null;
+}
+
+test("Rust-encoded dotted map-of-messages, keyed curves, and sliced every lines agree with their reports", async () => {
+  const data = rustFixtureData("tab_curve_keyed_and_sliced.html");
+  const midX = 76 + (470 - 76 - 12) / 2;
+
+  // 1. Open compliance_outb@0 (after layout): outb curve is chosen (.main),
+  // outa is quiet sibling (.cor), other stage (.oth) and other condition (.fam)
+  // filter to outb alone (1 each), only outb low marker shows and matches the
+  // after-layout report cell (300 mV), own limit <= 600 mV and collapsed
+  // sibling highest_{} >= 2.4 V show. Panel 2 (keyed on `linearity`, not
+  // `outputs`) stays unkeyed (all 4 curves .main).
+  const dom = await load(specView("a", "range/compliance_outb@0", false, data));
+  const root = viewOf(dom.window.document, "a");
+  const [comp, dnlPlot, linCurvePlot] =
+    figureTab(root).querySelectorAll("svg.plot");
+  assert.equal(comp.querySelectorAll("polyline.main").length, 1);
+  assert.equal(comp.querySelectorAll("polyline.cor").length, 1);
+  assert.equal(comp.querySelectorAll("polyline.oth").length, 1);
+  assert.equal(comp.querySelectorAll("polyline.fam").length, 1);
+  assert.equal(comp.querySelectorAll("circle.mk").length, 1);
+  const outbLineX = data.results.x.lines.find((l) => l.l === "compliance_outb");
+  assert.equal(outbLineX.c[0].t, "300");
+  assert.ok(
+    texts(comp, "text.lab").includes("outb low 300 mV"),
+    texts(comp, "text.lab").join("|"),
+  );
+  assert.deepEqual(texts(comp, "text.badt").sort(), [
+    "highest_{} ≥ 2.4 V",
+    "limit ≤ 600 mV",
+  ]);
+  assert.equal(dnlPlot.querySelectorAll("circle.mk").length, 0);
+  assert.equal(linCurvePlot.querySelectorAll("polyline.main").length, 4);
+  assert.equal(linCurvePlot.querySelectorAll("polyline.cor").length, 0);
+
+  // 2. Dropped condition 2 on compliance_outb keeps its limit from fg.dp and
+  // filters faint curves to outb alone.
+  await click(dom, pane(root).querySelector('.cgrid td[data-cond="2"]'));
+  const [compDrop] = figureTab(root).querySelectorAll("svg.plot");
+  assert.equal(compDrop.querySelectorAll("polyline.main").length, 0);
+  assert.equal(compDrop.querySelectorAll("polyline.fam").length, 2);
+  assert.equal(compDrop.querySelectorAll("line.lim:not(.sib)").length, 1);
+  assert.ok(
+    texts(compDrop, "text.badt").includes("limit ≤ 600 mV"),
+    texts(compDrop, "text.badt").join("|"),
+  );
+
+  // 3. Open sliced every(gain.linearity[1:]) line after layout: line data
+  // carries collection `mc === "linearity"` in both stages; opens at worst
+  // cond 0 where report cell has ek="2" and value 0.007; ring marks code 2 at
+  // 0.007, panel 0 (keyed on `outputs`) stays unkeyed (both curves .main), and
+  // panel 2 (keyed on `linearity`) highlights and reads out code 2 alone.
+  await click(dom, cells(row(root, "range/dnl"))[0]);
+  const [comp3, dnl3, lin3] = figureTab(root).querySelectorAll("svg.plot");
+  assert.equal(comp3.querySelectorAll("polyline.main").length, 2);
+  assert.equal(comp3.querySelectorAll("polyline.cor").length, 0);
+  const dnlLineX = data.results.x.lines.find((l) => l.l === "dnl");
+  const dnlLineS = data.results.s.lines.find((l) => l.l === "dnl");
+  assert.equal(dnlLineX.mc, "linearity");
+  assert.equal(dnlLineS.mc, "linearity");
+  assert.equal(dnlLineX.c[0].ek, "2");
+  assert.equal(dnlLineX.c[0].v, 0.007);
+  const ring3 = dnl3.querySelectorAll("circle.mk.ring");
+  assert.equal(ring3.length, 1);
+  assert.ok(
+    texts(dnl3, "text.lab").includes("code 2 0.007"),
+    texts(dnl3, "text.lab").join("|"),
+  );
+  // Ring coordinate matches the plotted point for code 2 in the figure data.
+  const host3 = figureTab(root).querySelector(".lv-figure");
+  const desc3 = descriptionOf(host3);
+  const dnlSeries3 = desc3.panels[1].series.find((s) => s.role === "chosen");
+  const dnlMarker3 = desc3.panels[1].markers[0];
+  assert.equal(dnlMarker3.x, 2);
+  assert.equal(dnlMarker3.y, dnlLineX.c[0].v);
+  assert.equal(dnlSeries3.y[1], dnlLineX.c[0].v);
+  assert.ok(
+    texts(dnl3, "text.badt").includes("limit ≤ 0.05"),
+    texts(dnl3, "text.badt").join("|"),
+  );
+  // Panel 2 keyed curves: code 2 is chosen and read out; siblings are plain;
+  // other condition and other stage filter to code 2 alone.
+  const chosenNames = (desc, panelIndex) =>
+    Array.from(
+      desc.panels[panelIndex].series.filter((s) => s.role === "chosen"),
+      (s) => s.name,
+    );
+  const readoutNames = (desc, panelIndex) =>
+    Array.from(
+      desc.panels[panelIndex].series.filter((s) => s.readout),
+      (s) => s.name,
+    );
+  assert.equal(lin3.querySelectorAll("polyline.main").length, 1);
+  assert.equal(lin3.querySelectorAll("polyline.cor").length, 3);
+  assert.equal(lin3.querySelectorAll("polyline.fam").length, 1);
+  assert.equal(lin3.querySelectorAll("polyline.oth").length, 1);
+  assert.deepEqual(chosenNames(desc3, 2), ["code 2"]);
+  assert.deepEqual(readoutNames(desc3, 2), ["code 2"]);
+  assert.equal(await hoverPlot(dom, root, lin3, midX), "1: 0.007");
+
+  // Condition 1 after layout: report cell has ek="3" and value 0.006; ring,
+  // chosen series and hover readout follow code 3.
+  await click(dom, pane(root).querySelector('.cgrid td[data-cond="1"]'));
+  assert.equal(dnlLineX.c[1].ek, "3");
+  assert.equal(dnlLineX.c[1].v, 0.006);
+  const descCond1 = descriptionOf(figureTab(root).querySelector(".lv-figure"));
+  assert.equal(descCond1.panels[1].markers[0].x, 3);
+  assert.equal(descCond1.panels[1].markers[0].y, 0.006);
+  const [, dnlCond1, linCond1] = figureTab(root).querySelectorAll("svg.plot");
+  assert.ok(
+    texts(dnlCond1, "text.lab").includes("code 3 0.006"),
+    texts(dnlCond1, "text.lab").join("|"),
+  );
+  assert.equal(linCond1.querySelectorAll("polyline.main").length, 1);
+  assert.equal(linCond1.querySelectorAll("polyline.cor").length, 3);
+  assert.deepEqual(chosenNames(descCond1, 2), ["code 3"]);
+  assert.deepEqual(readoutNames(descCond1, 2), ["code 3"]);
+  assert.equal(await hoverPlot(dom, root, linCond1, midX), "1: 0.006");
+
+  // Switch to before layout (stage s) while on cond 1: ek changes from "3" to
+  // "2" (value 0.004); chosen series, ring and hover readout follow code 2.
+  await click(dom, pane(root).querySelector('[data-set="stage"][data-v="s"]'));
+  assert.equal(dnlLineS.c[1].ek, "2");
+  assert.equal(dnlLineS.c[1].v, 0.004);
+  const descSCond1 = descriptionOf(figureTab(root).querySelector(".lv-figure"));
+  assert.equal(descSCond1.panels[1].markers[0].x, 2);
+  assert.equal(descSCond1.panels[1].markers[0].y, 0.004);
+  const [, dnlSCond1, linSCond1] = figureTab(root).querySelectorAll("svg.plot");
+  assert.ok(
+    texts(dnlSCond1, "text.lab").includes("code 2 0.004"),
+    texts(dnlSCond1, "text.lab").join("|"),
+  );
+  assert.equal(linSCond1.querySelectorAll("polyline.main").length, 1);
+  assert.equal(linSCond1.querySelectorAll("polyline.cor").length, 3);
+  assert.deepEqual(chosenNames(descSCond1, 2), ["code 2"]);
+  assert.deepEqual(readoutNames(descSCond1, 2), ["code 2"]);
+  assert.equal(await hoverPlot(dom, root, linSCond1, midX), "1: 0.004");
+
+  // Condition 0 before layout: ek="1" and value 0.005 (differs from after
+  // layout's ek="2" at cond 0); chosen series, ring and hover follow code 1.
+  await click(dom, pane(root).querySelector('.cgrid td[data-cond="0"]'));
+  assert.equal(dnlLineS.c[0].ek, "1");
+  assert.equal(dnlLineS.c[0].v, 0.005);
+  const descSCond0 = descriptionOf(figureTab(root).querySelector(".lv-figure"));
+  assert.equal(descSCond0.panels[1].markers[0].x, 1);
+  assert.equal(descSCond0.panels[1].markers[0].y, 0.005);
+  const [, dnlS, linS] = figureTab(root).querySelectorAll("svg.plot");
+  assert.ok(
+    texts(dnlS, "text.lab").includes("code 1 0.005"),
+    texts(dnlS, "text.lab").join("|"),
+  );
+  assert.equal(linS.querySelectorAll("polyline.main").length, 1);
+  assert.equal(linS.querySelectorAll("polyline.cor").length, 3);
+  assert.deepEqual(chosenNames(descSCond0, 2), ["code 1"]);
+  assert.deepEqual(readoutNames(descSCond0, 2), ["code 1"]);
+  assert.equal(await hoverPlot(dom, root, linS, midX), "1: 0.005");
+
+  // Switching stage back to after layout at cond 0 moves ek from "1" to "2"
+  // and moves chosen series and hover readout back to code 2 (0.007).
+  await click(dom, pane(root).querySelector('[data-set="stage"][data-v="x"]'));
+  const descXCond0 = descriptionOf(figureTab(root).querySelector(".lv-figure"));
+  const [, , linXCond0] = figureTab(root).querySelectorAll("svg.plot");
+  assert.deepEqual(chosenNames(descXCond0, 2), ["code 2"]);
+  assert.deepEqual(readoutNames(descXCond0, 2), ["code 2"]);
+  assert.equal(await hoverPlot(dom, root, linXCond0, midX), "1: 0.007");
+
+  // Dropped condition 2 on dnl (ek="2") filters faint curves on panel 2 to
+  // code 2 alone (1 per kept condition) with no missing-member note.
+  await click(dom, pane(root).querySelector('.cgrid td[data-cond="2"]'));
+  const descXDrop = descriptionOf(figureTab(root).querySelector(".lv-figure"));
+  const [, , linXDrop] = figureTab(root).querySelectorAll("svg.plot");
+  assert.equal(linXDrop.querySelectorAll("polyline.main").length, 0);
+  assert.equal(linXDrop.querySelectorAll("polyline.fam").length, 2);
+  assert.deepEqual(Array.from(descXDrop.notes), [
+    "No curve was kept for ff, 27 °C; faint, the conditions that have one: tt; ss.",
+  ]);
+});
+
+test("unkeyed background curve first in a keyed panel does not steal hover readout from the judged member", async () => {
+  const data = rustFixtureData("tab_curve_background_first.html");
+  const dom = await load(specView("a", "range/compliance_outa@0", false, data));
+  const root = viewOf(dom.window.document, "a");
+  const [svg] = figureTab(root).querySelectorAll("svg.plot");
+  // Only outa is chosen (.main); background and outb stay quiet (.cor).
+  assert.equal(svg.querySelectorAll("polyline.main").length, 1);
+  assert.equal(svg.querySelectorAll("polyline.cor").length, 2);
+  const host = figureTab(root).querySelector(".lv-figure");
+  const readable = Array.from(
+    descriptionOf(host).panels[0].series.filter((s) => s.readout),
+    (s) => s.name,
+  );
+  assert.deepEqual(readable, ["outa"]);
+  // Hovering at mid-plot (x = 1 V) reads outa (1 A/A), never background (0.5 A/A).
+  const tip = await hoverPlot(dom, root, svg, 76 + (470 - 76 - 12) / 2);
+  assert.equal(tip, "1 V: 1 A/A");
+});
+
+test("a keyed panel missing the judged member's curve leaves siblings quiet with no readout and a note", async () => {
+  const data = rustFixtureData("tab_curve_missing_member.html");
+  const dom = await load(specView("a", "range/compliance_outa@0", false, data));
+  const root = viewOf(dom.window.document, "a");
+  const tab = figureTab(root);
+  const [svg] = tab.querySelectorAll("svg.plot");
+  // outb stays quiet (.cor); no curve is highlighted (.main) or read out;
+  // outa's marker remains and the note under the figure says so explicitly.
+  assert.equal(svg.querySelectorAll("polyline.main").length, 0);
+  assert.equal(svg.querySelectorAll("polyline.cor").length, 1);
+  assert.equal(svg.querySelectorAll("circle.mk").length, 1);
+  assert.ok(
+    texts(svg, "text.lab").includes("outa low 250 mV"),
+    texts(svg, "text.lab").join("|"),
+  );
+  const host = tab.querySelector(".lv-figure");
+  assert.deepEqual(
+    Array.from(
+      descriptionOf(host).panels[0].series.filter((s) => s.readout),
+      (s) => s.name,
+    ),
+    [],
+  );
+  assert.equal(svg.querySelector(".ch"), null);
+  const tipMissing = await hoverPlot(dom, root, svg, 76 + (470 - 76 - 12) / 2);
+  assert.equal(tipMissing, null);
+  assert.deepEqual(Array.from(descriptionOf(host).notes), [
+    "The figure shows no curve for outa at the chosen condition and stage.",
+  ]);
+  assert.ok(
+    texts(host, ":scope > .fcap").includes(
+      "The figure shows no curve for outa at the chosen condition and stage.",
+    ),
+  );
+
+  // Opening outb highlights and reads out outb with no missing-member note.
+  await click(dom, cells(row(root, "range/compliance_outb"))[0]);
+  const tabB = figureTab(root);
+  const [svgB] = tabB.querySelectorAll("svg.plot");
+  assert.equal(svgB.querySelectorAll("polyline.main").length, 1);
+  assert.equal(svgB.querySelectorAll("polyline.cor").length, 0);
+  const hostB = tabB.querySelector(".lv-figure");
+  assert.deepEqual(Array.from(descriptionOf(hostB).notes), []);
+  const tipB = await hoverPlot(dom, root, svgB, 76 + (470 - 76 - 12) / 2);
+  assert.equal(tipB, "1 V: 0.9 A/A");
+});
+
+test("two collections sharing a key highlight and read out only the open line's collection", async () => {
+  const data = rustFixtureData("tab_curve_two_collections.html");
+  const dom = await load(specView("a", "range/compliance_outa@0", false, data));
+  const root = viewOf(dom.window.document, "a");
+  const tab = figureTab(root);
+  const midX = 76 + (470 - 76 - 12) / 2;
+
+  // Open outputs.low for outa:
+  // - Panel 0 (outputs): highlights outputs outa, dims outputs outb.
+  // - Panel 1 (alt_outputs): left unkeyed for this line (both curves .main).
+  // - Panel 2 (both collections): highlights only outputs outa (1 .main, 3 .cor).
+  const [p0, p1, p2] = tab.querySelectorAll("svg.plot");
+  assert.equal(p0.querySelectorAll("polyline.main").length, 1);
+  assert.equal(p0.querySelectorAll("polyline.cor").length, 1);
+  assert.equal(p1.querySelectorAll("polyline.main").length, 2);
+  assert.equal(p1.querySelectorAll("polyline.cor").length, 0);
+  assert.equal(p2.querySelectorAll("polyline.main").length, 1);
+  assert.equal(p2.querySelectorAll("polyline.cor").length, 3);
+  const descA = descriptionOf(tab.querySelector(".lv-figure"));
+  assert.deepEqual(
+    Array.from(
+      descA.panels[0].series.filter((s) => s.readout),
+      (s) => s.name,
+    ),
+    ["outputs outa"],
+  );
+  assert.deepEqual(
+    Array.from(
+      descA.panels[2].series.filter((s) => s.readout),
+      (s) => s.name,
+    ),
+    ["shared outputs outa"],
+  );
+  assert.equal(await hoverPlot(dom, root, p0, midX), "1 V: 1 A/A");
+  assert.equal(await hoverPlot(dom, root, p2, midX), "1 V: 1 A/A");
+
+  // Open alt_outputs.low for outa:
+  // - Panel 0 (outputs): left unkeyed for this line (both curves .main).
+  // - Panel 1 (alt_outputs): highlights alt outa, dims alt outb.
+  // - Panel 2 (both collections): highlights only alt outa (1 .main, 3 .cor).
+  await click(dom, cells(row(root, "range/alt_outa"))[0]);
+  const tabAlt = figureTab(root);
+  const [q0, q1, q2] = tabAlt.querySelectorAll("svg.plot");
+  assert.equal(q0.querySelectorAll("polyline.main").length, 2);
+  assert.equal(q0.querySelectorAll("polyline.cor").length, 0);
+  assert.equal(q1.querySelectorAll("polyline.main").length, 1);
+  assert.equal(q1.querySelectorAll("polyline.cor").length, 1);
+  assert.equal(q2.querySelectorAll("polyline.main").length, 1);
+  assert.equal(q2.querySelectorAll("polyline.cor").length, 3);
+  const descAlt = descriptionOf(tabAlt.querySelector(".lv-figure"));
+  assert.deepEqual(
+    Array.from(
+      descAlt.panels[1].series.filter((s) => s.readout),
+      (s) => s.name,
+    ),
+    ["alt outa"],
+  );
+  assert.deepEqual(
+    Array.from(
+      descAlt.panels[2].series.filter((s) => s.readout),
+      (s) => s.name,
+    ),
+    ["shared alt outa"],
+  );
+  assert.equal(await hoverPlot(dom, root, q1, midX), "1 V: 0.6 A/A");
+  assert.equal(await hoverPlot(dom, root, q2, midX), "1 V: 0.6 A/A");
+});
+
+test("when one of two keyed panels lacks the judged member, the note names that panel", async () => {
+  const data = rustFixtureData("tab_curve_partial_missing_member.html");
+  const midX = 76 + (470 - 76 - 12) / 2;
+
+  // Open outa: panel 0 has outa (highlighted and read out); panel 1 ("output
+  // current") lacks outa (no chosen curve, no readout); note names panel 1.
+  const dom = await load(specView("a", "range/compliance_outa@0", false, data));
+  const root = viewOf(dom.window.document, "a");
+  const tab = figureTab(root);
+  const [p0, p1] = tab.querySelectorAll("svg.plot");
+  assert.equal(p0.querySelectorAll("polyline.main").length, 1);
+  assert.equal(p0.querySelectorAll("polyline.cor").length, 1);
+  assert.equal(p1.querySelectorAll("polyline.main").length, 0);
+  assert.equal(p1.querySelectorAll("polyline.cor").length, 1);
+  const host = tab.querySelector(".lv-figure");
+  const desc = descriptionOf(host);
+  assert.deepEqual(
+    Array.from(
+      desc.panels[0].series.filter((s) => s.readout),
+      (s) => s.name,
+    ),
+    ["outa"],
+  );
+  assert.deepEqual(
+    Array.from(
+      desc.panels[1].series.filter((s) => s.readout),
+      (s) => s.name,
+    ),
+    [],
+  );
+  assert.equal(p1.querySelector(".ch"), null);
+  assert.equal(await hoverPlot(dom, root, p0, midX), "1 V: 1 A/A");
+  assert.equal(await hoverPlot(dom, root, p1, midX), null);
+  const expectedNote =
+    "The output current panel shows no curve for outa at the chosen condition and stage.";
+  assert.deepEqual(Array.from(desc.notes), [expectedNote]);
+  assert.ok(texts(host, ":scope > .fcap").includes(expectedNote));
+
+  // Open outb: both keyed panels have outb, so both highlight and read out with
+  // no missing-member note.
+  await click(dom, cells(row(root, "range/compliance_outb"))[0]);
+  const tabB = figureTab(root);
+  const [b0, b1] = tabB.querySelectorAll("svg.plot");
+  assert.equal(b0.querySelectorAll("polyline.main").length, 1);
+  assert.equal(b0.querySelectorAll("polyline.cor").length, 1);
+  assert.equal(b1.querySelectorAll("polyline.main").length, 1);
+  assert.equal(b1.querySelectorAll("polyline.cor").length, 0);
+  const hostB = tabB.querySelector(".lv-figure");
+  assert.deepEqual(Array.from(descriptionOf(hostB).notes), []);
+  assert.equal(await hoverPlot(dom, root, b0, midX), "1 V: 0.9 A/A");
+  assert.equal(await hoverPlot(dom, root, b1, midX), "1 V: 100 µA");
+
+  // Open outc: neither keyed panel has outc, so the note applies to the whole
+  // figure.
+  await click(dom, cells(row(root, "range/compliance_outc"))[0]);
+  const tabC = figureTab(root);
+  const [c0, c1] = tabC.querySelectorAll("svg.plot");
+  assert.equal(c0.querySelectorAll("polyline.main").length, 0);
+  assert.equal(c1.querySelectorAll("polyline.main").length, 0);
+  assert.equal(await hoverPlot(dom, root, c0, midX), null);
+  assert.equal(await hoverPlot(dom, root, c1, midX), null);
+  const hostC = tabC.querySelector(".lv-figure");
+  assert.deepEqual(Array.from(descriptionOf(hostC).notes), [
+    "The figure shows no curve for outc at the chosen condition and stage.",
+  ]);
+});
+
+test("when several keyed panels lack the judged member, the note lists them", async () => {
+  const data = rustFixtureData("tab_curve_multi_missing_member.html");
+  const midX = 76 + (470 - 76 - 12) / 2;
+
+  const dom = await load(specView("a", "range/compliance_outa@0", false, data));
+  const root = viewOf(dom.window.document, "a");
+  const tab = figureTab(root);
+  const [p0, p1, p2] = tab.querySelectorAll("svg.plot");
+  assert.equal(p0.querySelectorAll("polyline.main").length, 1);
+  assert.equal(p0.querySelectorAll("polyline.cor").length, 1);
+  assert.equal(p1.querySelectorAll("polyline.main").length, 0);
+  assert.equal(p1.querySelectorAll("polyline.cor").length, 1);
+  assert.equal(p2.querySelectorAll("polyline.main").length, 0);
+  assert.equal(p2.querySelectorAll("polyline.cor").length, 1);
+  assert.equal(await hoverPlot(dom, root, p0, midX), "1 V: 1 A/A");
+  assert.equal(await hoverPlot(dom, root, p1, midX), null);
+  assert.equal(await hoverPlot(dom, root, p2, midX), null);
+  const host = tab.querySelector(".lv-figure");
+  const expectedNote =
+    "These panels show no curve for outa at the chosen condition and stage: output current; output power.";
+  assert.deepEqual(Array.from(descriptionOf(host).notes), [expectedNote]);
+  assert.ok(texts(host, ":scope > .fcap").includes(expectedNote));
 });

@@ -11,7 +11,7 @@
 //! (`fill::significant`), for the reader (`display`): its units' µ, powers
 //! and degrees, and a true minus sign.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::fmt::Write as _;
 
 use crate::display;
@@ -247,6 +247,7 @@ pub fn json(view: &BenchView, out: &mut String, lean: bool) {
     }
     out.push_str("},\"results\":{");
     let before = view.schematic.as_option();
+    let collections = curve_collections(view);
     let mut first = true;
     for (key, results) in CHECKS.into_iter().zip([before, view.extracted.as_option()]) {
         let Some(results) = results else { continue };
@@ -272,7 +273,7 @@ pub fn json(view: &BenchView, out: &mut String, lean: bool) {
             }
             let unit = shown_unit(line, earlier(line));
             units.insert((&line.test, &line.label), (&line.unit, unit));
-            line_json(view, line, unit, &places, ranks[i], out);
+            line_json(view, line, unit, &places, &collections, ranks[i], out);
         }
         out.push_str("],\"smp\":{");
         for (i, s) in results.samples.iter().enumerate() {
@@ -582,67 +583,181 @@ pub(crate) fn field_limits(
     )
 }
 
-/// How an expectation judges a single field of one measure: bare
-/// (`measure.field`), per member (`each(measure.field)`), or across every
-/// member (`every(measure.field)`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// How an expectation judges a single field path of one measure: bare
+/// (`measure.path`), per member (`each(measure.path)`), or across every
+/// member (`every(measure.path)`), with any single list slice (`[start:stop]`)
+/// inside `each(...)` or `every(...)` stripped so the path matches the
+/// collection's `FieldPlace`.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum JudgedField<'a> {
-    Bare(&'a str, &'a str),
-    Each(&'a str, &'a str),
-    Every(&'a str, &'a str),
+    Bare(&'a str, String),
+    Each(&'a str, String),
+    Every(&'a str, String),
 }
 
 impl<'a> JudgedField<'a> {
-    pub(crate) fn pair(self) -> (&'a str, &'a str) {
+    pub(crate) fn pair(&self) -> (&'a str, &str) {
         match self {
-            Self::Bare(m, f) | Self::Each(m, f) | Self::Every(m, f) => (m, f),
+            Self::Bare(m, f) | Self::Each(m, f) | Self::Every(m, f) => (m, f.as_str()),
         }
     }
+}
+
+/// Whether `text` is a slice bound expression `start:stop` without a step,
+/// matching `spec_format::expression::subscript_part`: each side empty or an
+/// optional `-` followed by ASCII digits.
+fn is_slice(text: &str) -> bool {
+    let Some((start, stop)) = text.split_once(':') else {
+        return false;
+    };
+    if stop.contains(':') {
+        return false;
+    }
+    let bound = |side: &str| {
+        let s = side.trim();
+        if s.is_empty() {
+            return true;
+        }
+        let digits = s.strip_prefix('-').unwrap_or(s);
+        !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit())
+    };
+    bound(start) && bound(stop)
 }
 
 fn measure_field<'a>(
     expectation: &'a proto::Expectation,
     text: &'a str,
-) -> Option<(&'a str, &'a str)> {
-    let (measure, field) = text.split_once('.')?;
+    allow_slice: bool,
+) -> Option<(&'a str, String)> {
+    let (measure, rest) = text.split_once('.')?;
     let word = |w: &str| !w.is_empty() && w.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
-    (word(measure) && word(field) && expectation.measures.iter().any(|m| m == measure))
-        .then_some((measure, field))
+    if !word(measure) || !expectation.measures.iter().any(|m| m == measure) {
+        return None;
+    }
+    let mut parts: Vec<&str> = Vec::new();
+    let mut sliced = false;
+    for segment in rest.split('.') {
+        if let Some((name, bracket)) = segment.split_once('[') {
+            if !allow_slice || sliced || !word(name) {
+                return None;
+            }
+            let inner = bracket.strip_suffix(']')?;
+            if !is_slice(inner) {
+                return None;
+            }
+            sliced = true;
+            parts.push(name);
+        } else {
+            if !word(segment) {
+                return None;
+            }
+            parts.push(segment);
+        }
+    }
+    (!parts.is_empty()).then(|| (measure, parts.join(".")))
 }
 
-/// The measure and field that an expectation judges directly: bare
-/// `measure.field`, `each(measure.field)` or `every(measure.field)`; none of
-/// any expression of fields, such as `each(3 * sigma(curves.linearity))`.
+/// The measure and field path that an expectation judges directly: bare
+/// `measure.path`, `each(measure.path)` or `every(measure.path)` (with an
+/// optional single slice `[start:stop]` stripped from `each`/`every`); none
+/// of any expression of fields, such as `each(3 * sigma(curves.linearity))`,
+/// or of a single-element subscript such as `step.outputs["outa"].settling[0]`.
 pub(crate) fn judged_field(expectation: &proto::Expectation) -> Option<JudgedField<'_>> {
     let text = expectation.value.trim();
     if let Some(inner) = text
         .strip_prefix("each(")
         .and_then(|rest| rest.strip_suffix(')'))
     {
-        let (measure, field) = measure_field(expectation, inner.trim())?;
+        let (measure, field) = measure_field(expectation, inner.trim(), true)?;
         return Some(JudgedField::Each(measure, field));
     }
     if let Some(inner) = text
         .strip_prefix("every(")
         .and_then(|rest| rest.strip_suffix(')'))
     {
-        let (measure, field) = measure_field(expectation, inner.trim())?;
+        let (measure, field) = measure_field(expectation, inner.trim(), true)?;
         return Some(JudgedField::Every(measure, field));
     }
-    let (measure, field) = measure_field(expectation, text)?;
+    let (measure, field) = measure_field(expectation, text, false)?;
     Some(JudgedField::Bare(measure, field))
+}
+
+/// The keyed-curve collections carried by each `(test, measure)`'s figures
+/// across the view's checks (`curve_collections`).
+pub(crate) type CurveCollections = HashMap<(String, String), BTreeSet<String>>;
+
+/// Every non-empty `Curve.collection` paired with a `Curve.key` across the
+/// figures of `view`'s schematic and extracted checks, grouped by
+/// `(test, measure)`.
+pub(crate) fn curve_collections(view: &BenchView) -> CurveCollections {
+    let mut found: CurveCollections = HashMap::new();
+    for results in [view.schematic.as_option(), view.extracted.as_option()]
+        .into_iter()
+        .flatten()
+    {
+        for call in &results.figures {
+            let Some(figure) = call.figure.as_option() else {
+                continue;
+            };
+            for panel in &figure.panels {
+                for curve in &panel.curves {
+                    if curve.key.is_some() && !curve.collection.is_empty() {
+                        found
+                            .entry((call.test.clone(), call.measure.clone()))
+                            .or_default()
+                            .insert(curve.collection.clone());
+                    }
+                }
+            }
+        }
+    }
+    found
+}
+
+/// Whether a judged field path `field` crosses the collection `collection`:
+/// either `field == collection` (a collection of quantities, such as
+/// `dnl_magnitude`) or `collection` is a dot-delimited prefix of `field`
+/// (a collection of messages, such as `outputs` in `outputs.low` or
+/// `nested.outputs` in `nested.outputs.low`). Because proto field names are
+/// unique within each message and `figure.check` verifies `collection` is a
+/// collection field while a judged path crosses at most one collection, this
+/// matches if and only if `field` crosses `collection`.
+pub(crate) fn path_crosses_collection(field: &str, collection: &str) -> bool {
+    !collection.is_empty()
+        && (field == collection
+            || field
+                .strip_prefix(collection)
+                .is_some_and(|rest| rest.starts_with('.')))
+}
+
+/// The keyed-curve collection of `(test, measure)` that `field` crosses, if
+/// any (`path_crosses_collection`), written on the line's JSON as `mc` so the
+/// script matches curves by equality without path parsing.
+pub(crate) fn matched_collection<'a>(
+    collections: &'a CurveCollections,
+    test: &str,
+    measure: &str,
+    field: &str,
+) -> Option<&'a str> {
+    collections
+        .get(&(test.to_string(), measure.to_string()))?
+        .iter()
+        .find(|col| path_crosses_collection(field, col))
+        .map(String::as_str)
 }
 
 /// A line of a check, its figures in `unit`, its rank tightest first and
 /// its group (`results::tightest_first`), each cell's tightness where it
 /// has one and whether it is of a margin in dB; the field that its
-/// expectation judges bare, where it does, `bf`; and where a figure places
+/// expectation judges bare, where it does, `bf`; where it crosses a
+/// keyed-curve collection, `mc`; and where a figure places
 /// that field on an axis, its limit at each condition in that axis's unit.
 fn line_json(
     view: &BenchView,
     line: &proto::Line,
     unit: &str,
     places: &Places,
+    collections: &CurveCollections,
     (rank, group): (usize, u8),
     out: &mut String,
 ) {
@@ -789,7 +904,7 @@ fn line_json(
         );
     }
     let judged = expectation.and_then(judged_field);
-    if let Some(found) = judged {
+    if let Some(found) = judged.as_ref() {
         let (measure, field) = found.pair();
         let _ = write!(out, ",\"bf\":[{},{}]", js(measure), js(field));
         if matches!(found, JudgedField::Each(..))
@@ -797,8 +912,13 @@ fn line_json(
         {
             let _ = write!(out, ",\"mk\":{}", js(key));
         }
+        if matches!(found, JudgedField::Each(..) | JudgedField::Every(..))
+            && let Some(collection) = matched_collection(collections, &line.test, measure, field)
+        {
+            let _ = write!(out, ",\"mc\":{}", js(collection));
+        }
     }
-    if let Some((measure, field)) = judged.map(JudgedField::pair)
+    if let Some((measure, field)) = judged.as_ref().map(JudgedField::pair)
         && let Some(cells) = field_limits(line, unit, places, measure, field)
     {
         // Each cell's places, `[panel, "x" or "y", low, high]`.

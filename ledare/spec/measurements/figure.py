@@ -15,11 +15,11 @@ from __future__ import annotations
 
 import math
 from collections.abc import Sequence
-from typing import Literal
+from typing import Literal, NamedTuple
 
 import numpy as np
 import numpy.typing as npt
-from google.protobuf.descriptor import FieldDescriptor
+from google.protobuf.descriptor import Descriptor, FieldDescriptor
 from google.protobuf.message import Message
 
 from ledare.quantity.quantity import Quantity, value_in
@@ -63,23 +63,36 @@ def curve(
     name: str,
     x: Sequence[float] | npt.NDArray[np.float64],
     y: Sequence[float] | npt.NDArray[np.float64],
+    *,
+    collection: str = "",
+    key: str | None = None,
 ) -> Curve:
-    """A named curve of points, its x and y in its panel's axes' units."""
+    """A named curve of points, its x and y in its panel's axes' units;
+    `collection` and `key`, where given together, name the result's
+    collection and member that it belongs to."""
     xs = [float(v) for v in x]
     ys = [float(v) for v in y]
     if len(xs) != len(ys):
         raise ValueError(f"the curve {name!r} has {len(xs)} x and {len(ys)} y")
-    return Curve(name=name, x=xs, y=ys)
+    found = Curve(name=name, x=xs, y=ys, collection=collection)
+    if key is not None:
+        found.key = key
+    return found
 
 
 def points(
     name: str,
     x: Sequence[float] | npt.NDArray[np.float64],
     y: Sequence[float] | npt.NDArray[np.float64],
+    *,
+    collection: str = "",
+    key: str | None = None,
 ) -> Curve:
     """A named series of discrete points, its x and y in its panel's axes'
-    units, drawn without segments between them."""
-    found = curve(name, x, y)
+    units, drawn without segments between them; `collection` and `key`, where
+    given together, name the result's collection and member that it belongs
+    to."""
+    found = curve(name, x, y, collection=collection, key=key)
     found.kind = CurveKind.POINTS
     return found
 
@@ -157,28 +170,70 @@ def figure(
     )
 
 
-def _field_kind(
-    field: FieldDescriptor | None,
-) -> Literal["singular", "list", "map"] | None:
-    """Whether `field` is a singular `ledare.Quantity`, a repeated one, or a
-    string-keyed map of them; None of any other field."""
-    if field is None or field.message_type is None:
-        return None
-    if field.message_type.GetOptions().map_entry:
-        key = field.message_type.fields_by_name.get("key")
-        value = field.message_type.fields_by_name.get("value")
-        if (
-            key is not None
-            and key.type == FieldDescriptor.TYPE_STRING
-            and value is not None
-            and value.message_type is not None
-            and value.message_type.full_name == "ledare.Quantity"
-        ):
-            return "map"
-        return None
-    if field.message_type.full_name != "ledare.Quantity":
-        return None
-    return "list" if field.is_repeated else "singular"
+class _ResolvedPath(NamedTuple):
+    """A dot-separated field path resolved against a result descriptor:
+    singular message segments before any collection (`prefix`, ending in the
+    singular `ledare.Quantity` field when `collection` is None), at most one
+    collection `(name, "list" | "map")`, and singular segments after it
+    (`suffix`, empty when the collection holds quantities directly, else ending
+    in the member's singular `ledare.Quantity` field)."""
+
+    prefix: tuple[str, ...]
+    collection: tuple[str, Literal["list", "map"]] | None
+    suffix: tuple[str, ...]
+
+
+def _resolve_path(descriptor: Descriptor, path: str, kind: str) -> _ResolvedPath:
+    """Resolves `path` (dot-separated proto field names, crossing at most one
+    collection — repeated field or string-keyed map — and ending in a
+    `ledare.Quantity`) against `descriptor`, raising ValueError otherwise."""
+    segments = path.split(".")
+    if not path or any(not segment for segment in segments):
+        raise ValueError(f"{kind}'s figure names {path!r}, no quantity of its result")
+    current = descriptor
+    prefix: list[str] = []
+    collection: tuple[str, Literal["list", "map"]] | None = None
+    suffix: list[str] = []
+    for segment in segments:
+        field = current.fields_by_name.get(segment)
+        if field is None or field.message_type is None:
+            raise ValueError(
+                f"{kind}'s figure names {path!r}, no quantity of its result"
+            )
+        if field.message_type.GetOptions().map_entry:
+            key = field.message_type.fields_by_name.get("key")
+            value = field.message_type.fields_by_name.get("value")
+            if (
+                key is None
+                or key.type != FieldDescriptor.TYPE_STRING
+                or value is None
+                or value.message_type is None
+            ):
+                raise ValueError(
+                    f"{kind}'s figure names {path!r}, no quantity of its result"
+                )
+            if collection is not None:
+                raise ValueError(
+                    f"{kind}'s figure names {path!r}, which has more than one collection"
+                )
+            collection = (segment, "map")
+            current = value.message_type
+        elif field.is_repeated:
+            if collection is not None:
+                raise ValueError(
+                    f"{kind}'s figure names {path!r}, which has more than one collection"
+                )
+            collection = (segment, "list")
+            current = field.message_type
+        else:
+            if collection is None:
+                prefix.append(segment)
+            else:
+                suffix.append(segment)
+            current = field.message_type
+    if current.full_name != "ledare.Quantity":
+        raise ValueError(f"{kind}'s figure names {path!r}, no quantity of its result")
+    return _ResolvedPath(tuple(prefix), collection, tuple(suffix))
 
 
 def _quantity_set(quantity: Quantity) -> bool:
@@ -193,82 +248,192 @@ _VALUE_REL_TOL = 1e-9
 _VALUE_ABS_TOL = 1e-15
 
 
-def _member(
-    result: Message,
-    name: str,
-    field_kind: Literal["singular", "list", "map"],
-    key: str | None,
-    kind: str,
+def _walk_messages(
+    start: Message, segments: Sequence[str], unset_error: str
+) -> Message:
+    """Follows singular message fields `segments` from `start`, raising
+    ValueError with `unset_error` if any field is unset."""
+    current = start
+    for segment in segments:
+        if not current.HasField(segment):
+            raise ValueError(unset_error)
+        current = getattr(current, segment)
+    return current
+
+
+def _read_quantity(
+    start: Message, segments: Sequence[str], unset_error: str
 ) -> Quantity:
-    """The quantity of `result` named by `name` and `key`, raising ValueError
-    where the key doesn't match the field's kind, doesn't exist, or is unset."""
-    if field_kind == "singular":
-        if key is not None:
+    """Follows singular fields `segments` (possibly empty when `start` is
+    already the quantity) and checks that the resulting quantity has both
+    value and unit set."""
+    found = _walk_messages(start, segments, unset_error)
+    assert isinstance(found, Quantity)
+    if not _quantity_set(found):
+        raise ValueError(unset_error)
+    return found
+
+
+def _resolve_collection(
+    descriptor: Descriptor, path: str, kind: str
+) -> tuple[tuple[str, ...], tuple[str, Literal["list", "map"]]]:
+    """Resolves `path` (dot-separated proto field names through singular
+    messages ending at one repeated message or string-keyed map of messages)
+    against `descriptor`, raising ValueError otherwise."""
+    segments = path.split(".")
+    if not path or any(not segment for segment in segments):
+        raise ValueError(f"{kind}'s figure names {path!r}, no collection of its result")
+    current = descriptor
+    prefix: list[str] = []
+    for segment in segments[:-1]:
+        field = current.fields_by_name.get(segment)
+        if (
+            field is None
+            or field.message_type is None
+            or field.message_type.GetOptions().map_entry
+            or field.is_repeated
+        ):
             raise ValueError(
-                f"{kind}'s figure gives key {key!r} of {name!r}, which is no collection"
+                f"{kind}'s figure names {path!r}, no collection of its result"
             )
-        if not result.HasField(name):
+        prefix.append(segment)
+        current = field.message_type
+    last = segments[-1]
+    field = current.fields_by_name.get(last)
+    if field is None or field.message_type is None:
+        raise ValueError(f"{kind}'s figure names {path!r}, no collection of its result")
+    if field.message_type.GetOptions().map_entry:
+        key = field.message_type.fields_by_name.get("key")
+        value = field.message_type.fields_by_name.get("value")
+        if (
+            key is None
+            or key.type != FieldDescriptor.TYPE_STRING
+            or value is None
+            or value.message_type is None
+        ):
             raise ValueError(
-                f"{kind}'s figure names {name!r}, which its result leaves unset"
+                f"{kind}'s figure names {path!r}, no collection of its result"
             )
-        quantity: Quantity = getattr(result, name)
-        if not _quantity_set(quantity):
-            raise ValueError(
-                f"{kind}'s figure names {name!r}, which its result leaves unset"
-            )
-        return quantity
-    if key is None:
-        raise ValueError(
-            f"{kind}'s figure names collection {name!r} on a marker with no key"
-        )
-    if field_kind == "list":
+        return tuple(prefix), (last, "map")
+    if field.is_repeated:
+        return tuple(prefix), (last, "list")
+    raise ValueError(f"{kind}'s figure names {path!r}, no collection of its result")
+
+
+def _collection_item(
+    parent: Message,
+    path: str,
+    collection: tuple[str, Literal["list", "map"]],
+    key: str,
+    kind: str,
+) -> Message:
+    """The item of `collection` on `parent` named by `key`, raising ValueError
+    where the key doesn't match the collection's kind or doesn't exist."""
+    col_name, col_kind = collection
+    if col_kind == "list":
         if not (key.isascii() and key.isdigit() and str(int(key)) == key):
             raise ValueError(
-                f"{kind}'s figure gives key {key!r} of repeated {name!r}, "
+                f"{kind}'s figure gives key {key!r} of repeated {path!r}, "
                 "which is no decimal index"
             )
-        items = getattr(result, name)
+        items = getattr(parent, col_name)
         index = int(key)
         if index >= len(items):
             raise ValueError(
-                f"{kind}'s figure names {name!r}[{key}], out of {len(items)}"
+                f"{kind}'s figure names {path!r}[{key}], out of {len(items)}"
             )
-        quantity = items[index]
-    else:
-        mapping = getattr(result, name)
-        if key not in mapping:
-            raise ValueError(
-                f"{kind}'s figure names {name!r}[{key!r}], "
-                "which its result doesn't have"
-            )
-        quantity = mapping[key]
-    if not _quantity_set(quantity):
+        item: Message = items[index]
+        return item
+    mapping = getattr(parent, col_name)
+    if key not in mapping:
         raise ValueError(
-            f"{kind}'s figure names {name!r}[{key!r}], which its result leaves unset"
+            f"{kind}'s figure names {path!r}[{key!r}], which its result doesn't have"
         )
-    return quantity
+    item = mapping[key]
+    return item
+
+
+def _member(
+    result: Message,
+    path: str,
+    resolved: _ResolvedPath,
+    key: str | None,
+    kind: str,
+) -> Quantity:
+    """The quantity of `result` named by `path` and `key`, raising ValueError
+    where the key doesn't match the path's kind, doesn't exist, or any field
+    along the path is unset."""
+    if resolved.collection is None:
+        if key is not None:
+            raise ValueError(
+                f"{kind}'s figure gives key {key!r} of {path!r}, which is no collection"
+            )
+        return _read_quantity(
+            result,
+            resolved.prefix,
+            f"{kind}'s figure names {path!r}, which its result leaves unset",
+        )
+    if key is None:
+        raise ValueError(
+            f"{kind}'s figure names collection {path!r} on a marker with no key"
+        )
+    parent = _walk_messages(
+        result,
+        resolved.prefix,
+        f"{kind}'s figure names {path!r}, which its result leaves unset",
+    )
+    item = _collection_item(parent, path, resolved.collection, key, kind)
+    return _read_quantity(
+        item,
+        resolved.suffix,
+        f"{kind}'s figure names {path!r}[{key!r}], which its result leaves unset",
+    )
+
+
+def _placed_values(
+    result: Message, path: str, resolved: _ResolvedPath, kind: str
+) -> list[Quantity]:
+    """Every quantity of `result` at `path`; raises ValueError where the path
+    is unset, a collection is empty, or any member's quantity is unset."""
+    if resolved.collection is None:
+        return [_member(result, path, resolved, None, kind)]
+    parent = _walk_messages(
+        result,
+        resolved.prefix,
+        f"{kind}'s figure places {path!r}, which its result leaves unset",
+    )
+    col_name, col_kind = resolved.collection
+    container = getattr(parent, col_name)
+    if not container:
+        raise ValueError(
+            f"{kind}'s figure places {path!r}, which its result leaves empty"
+        )
+    if col_kind == "list":
+        items: Sequence[Message] = list(container)
+    else:
+        items = [container[k] for k in sorted(container)]
+    unset = f"{kind}'s figure places {path!r}, which has an unset quantity"
+    return [_read_quantity(item, resolved.suffix, unset) for item in items]
 
 
 def check(figure: Figure, result: Message, kind: str) -> None:
-    """Raises ValueError where `figure` names a field that `result`, a
-    `kind`'s, doesn't hold as a set quantity or non-empty collection of
-    quantities whose units convert to its axis's, or to a marker's value's,
-    or a collection member that doesn't exist or is unset, or a panel or an
-    axis that it doesn't have, or gives the value of a field that it places,
-    or places a field's marker at a coordinate or explicit value that
-    disagrees with the result's quantity beyond float round-trip tolerance,
-    or marks a field on a panel that places it on no axis without giving
-    its value."""
+    """Raises ValueError where `figure` names a field path (dot-separated proto
+    field names crossing at most one collection) that `result`, a `kind`'s,
+    doesn't hold as a set quantity or non-empty collection of set quantities
+    whose units convert to its axis's, or to a marker's value's, or a
+    collection member that doesn't exist or is unset, or a curve with only one
+    of `collection` and `key`, or a curve's `collection` that is no collection
+    of `result` or doesn't hold `key`, or a panel or an axis that it doesn't
+    have, or gives the value of a field that it places, or places a field's
+    marker at a coordinate or explicit value that disagrees with the result's
+    quantity beyond float round-trip tolerance, or marks a field on a panel
+    that places it on no axis without giving its value."""
     descriptor = result.DESCRIPTOR
     assert descriptor is not None
     placed = {f.field for f in figure.fields}
     placed_on: dict[tuple[int, str], list[tuple[int, str]]] = {}
     for found in figure.fields:
-        field_kind = _field_kind(descriptor.fields_by_name.get(found.field))
-        if field_kind is None:
-            raise ValueError(
-                f"{kind}'s figure names {found.field!r}, no quantity of its result"
-            )
+        resolved = _resolve_path(descriptor, found.field, kind)
         if found.panel >= len(figure.panels):
             raise ValueError(
                 f"{kind}'s figure places {found.field} on no panel {found.panel}"
@@ -277,31 +442,8 @@ def check(figure: Figure, result: Message, kind: str) -> None:
         if found.axis not in (Side.X, Side.Y):
             raise ValueError(f"{kind}'s figure places {found.field} on no axis")
         unit = on.x.unit if found.axis == Side.X else on.y.unit
-        if field_kind == "singular":
-            values: Sequence[Quantity] = [
-                _member(result, found.field, "singular", None, kind)
-            ]
-        elif field_kind == "list":
-            values = list(getattr(result, found.field))
-            if not values:
-                raise ValueError(
-                    f"{kind}'s figure places {found.field!r}, "
-                    "which its result leaves empty"
-                )
-        else:
-            mapping = getattr(result, found.field)
-            if not mapping:
-                raise ValueError(
-                    f"{kind}'s figure places {found.field!r}, "
-                    "which its result leaves empty"
-                )
-            values = [mapping[k] for k in sorted(mapping)]
+        values = _placed_values(result, found.field, resolved, kind)
         for value in values:
-            if not _quantity_set(value):
-                raise ValueError(
-                    f"{kind}'s figure places {found.field!r}, "
-                    "which has an unset quantity"
-                )
             try:
                 value_in(value, unit)
             except ValueError as error:
@@ -311,6 +453,28 @@ def check(figure: Figure, result: Message, kind: str) -> None:
                 ) from error
         placed_on.setdefault((found.panel, found.field), []).append((found.axis, unit))
     for panel_index, panel in enumerate(figure.panels):
+        for c in panel.curves:
+            has_key = c.HasField("key")
+            has_collection = bool(c.collection)
+            if has_key and not has_collection:
+                raise ValueError(
+                    f"{kind}'s figure gives key {c.key!r} on curve {c.name!r} "
+                    "with no collection"
+                )
+            if has_collection and not has_key:
+                raise ValueError(
+                    f"{kind}'s figure gives collection {c.collection!r} on curve "
+                    f"{c.name!r} with no key"
+                )
+            if has_key and has_collection:
+                prefix, collection = _resolve_collection(descriptor, c.collection, kind)
+                parent = _walk_messages(
+                    result,
+                    prefix,
+                    f"{kind}'s figure names {c.collection!r}, "
+                    "which its result leaves unset",
+                )
+                _collection_item(parent, c.collection, collection, c.key, kind)
         for m in panel.markers:
             key = m.key if m.HasField("key") else None
             if key is not None and not m.field:
@@ -324,12 +488,8 @@ def check(figure: Figure, result: Message, kind: str) -> None:
                 )
             if not m.field:
                 continue
-            field_kind = _field_kind(descriptor.fields_by_name.get(m.field))
-            if field_kind is None:
-                raise ValueError(
-                    f"{kind}'s figure names {m.field!r}, no quantity of its result"
-                )
-            target = _member(result, m.field, field_kind, key, kind)
+            resolved = _resolve_path(descriptor, m.field, kind)
+            target = _member(result, m.field, resolved, key, kind)
             named = f"{m.field!r}[{key!r}]" if key is not None else f"{m.field!r}"
             if m.HasField("value"):
                 try:

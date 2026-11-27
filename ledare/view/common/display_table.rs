@@ -35,6 +35,12 @@ const TABLE: &[(f64, &str)] = &[
     (-0.0025, "LSB"),
     (0.5, "%"),
     (50.0, "ppm"),
+    (0.97, "V/V"),
+    (0.9803, "V/V"),
+    (1.34e-9, "V/V"),
+    (-1.662e-10, "V/V"),
+    (0.975, "A/A"),
+    (50.0, "mV/V"),
 ];
 
 /// Each row of `TABLE`, tab-separated: the value, exactly; its unit as the

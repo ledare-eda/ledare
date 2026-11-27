@@ -151,7 +151,7 @@ export function fieldLimits(row, measure, pick) {
 
 const hasMarkerKey = (mk) => mk.length > 6 && typeof mk[6] === "string";
 
-// The figure that a measure's type shows at the chosen condition: its
+// The figure that a measure's type shows at the chosen condition and stage: its
 // panels, the chosen condition's curves highlighted, its markers and its
 // references; the line's other conditions' faint, the other check's
 // dashed; and the limits of the lines that judge its fields bare, or
@@ -219,10 +219,22 @@ function figureOf(row, measure, pick) {
           ? stageCell.ek
           : null
       : null;
+  // Matched in Rust (`results_html.rs`, `matched_collection`) between the
+  // open line's judged field path and the measure's keyed-curve collections.
+  const openCollection =
+    openField && openField[0] === measure && typeof openLine.mc === "string"
+      ? openLine.mc
+      : null;
+  const belongsToOpenCol = (c) =>
+    openCollection !== null && c.collection === openCollection;
+  const isJudgedMember = (c) =>
+    belongsToOpenCol(c) && openKey !== null && c.key === openKey;
   const shownMarker = (mk) =>
     !hasMarkerKey(mk) ||
     (mk[3] === openFieldName && openKey !== null && mk[6] === openKey);
   const anyPoints = chosen.p.some((p) => p.c.some((c) => c[2] === "p"));
+  let keyedPanels = 0;
+  const missingPanels = [];
   const panels = chosen.p.map((panel, k) => {
     const faint = [];
     for (let i = 0; i < n; i++) {
@@ -251,6 +263,25 @@ function figureOf(row, measure, pick) {
           }
         : { kind: "curve", role, name: c.name, x: c.x, y: c.y };
     const hasPoints = mains.some((c) => c.kind === "points");
+    // A panel is keyed for the open line only when the open line judges a
+    // member of a collection that appears on this panel's curves. A line of
+    // another collection leaves the panel as a panel without keyed curves.
+    const panelKeyed =
+      openCollection !== null &&
+      openKey !== null &&
+      (mains.some(belongsToOpenCol) ||
+        faint.some(belongsToOpenCol) ||
+        dashed.some(belongsToOpenCol));
+    const judgedMains = panelKeyed ? mains.filter(isJudgedMember) : [];
+    const otherMains = panelKeyed
+      ? mains.filter((c) => !isJudgedMember(c))
+      : [];
+    const judgedHasPoints = judgedMains.some((c) => c.kind === "points");
+    if (panelKeyed) {
+      keyedPanels++;
+      if (own ? judgedMains.length === 0 : !faint.some(isJudgedMember))
+        missingPanels.push(k);
+    }
     const padX =
       !panel.x[2] && (anyPoints || panel.c.some((c) => c[2] === "p"))
         ? 0.03
@@ -358,21 +389,34 @@ function figureOf(row, measure, pick) {
         include: own ? [] : panel.m.filter(shownMarker).map((mk) => mk[1]),
         ticks: { count: 4 },
       },
-      series: faint
+      series: (panelKeyed ? faint.filter(isJudgedMember) : faint)
         .map(seriesOf("faint"))
-        .concat(dashed.map(seriesOf("other")))
         .concat(
-          mains.map((c, i) => ({
-            ...seriesOf("chosen")(c),
-            readout: hasPoints ? c.kind === "points" : i === 0,
-          })),
+          (panelKeyed ? dashed.filter(isJudgedMember) : dashed).map(
+            seriesOf("other"),
+          ),
+        )
+        .concat(
+          panelKeyed
+            ? otherMains.map(seriesOf("plain")).concat(
+                judgedMains.map((c, i) => ({
+                  ...seriesOf("chosen")(c),
+                  readout: judgedHasPoints ? c.kind === "points" : i === 0,
+                })),
+              )
+            : mains.map((c, i) => ({
+                ...seriesOf("chosen")(c),
+                readout: hasPoints ? c.kind === "points" : i === 0,
+              })),
         ),
       markers,
       lines,
     };
   });
-  // Where the chosen condition keeps no curve, which ones do; then what
-  // is drawn how, a row of swatches, the type's sentence behind it.
+  // Where the chosen condition keeps no curve, which ones do; where keyed
+  // panels lack a curve for the judged member, say so (whole figure if none
+  // has one, else the missing panel or panels); then what is drawn how, a
+  // row of swatches, the type's sentence behind it.
   const notes = own
     ? []
     : [
@@ -382,6 +426,10 @@ function figureOf(row, measure, pick) {
           keptWords(row, kept) +
           ".",
       ];
+  if (missingPanels.length > 0)
+    notes.push(
+      missingMemberNote(chosen.p, keyedPanels, missingPanels, openKey, own),
+    );
   // Of a figure whose panels share their x axis, one axis, the first
   // panel's, every other panel's values across brought onto it where only
   // a prefix differs; where any panel's is another quantity, unit or
@@ -429,6 +477,55 @@ function figureOf(row, measure, pick) {
     }),
   );
   return box;
+}
+
+// Note under a figure when keyed panels lack a curve for the judged member.
+// Says the figure shows no curve only when no keyed panel has one; otherwise
+// names the missing panel or panels by their y axis label.
+function missingMemberNote(
+  rawPanels,
+  keyedPanels,
+  missingPanels,
+  openKey,
+  own,
+) {
+  // Of the chosen condition's own figure, the check is of its curves at
+  // this condition and stage: other conditions' and the other stage's
+  // curves of the member may still be drawn, faint or dashed.
+  const member =
+    (openKey || "this member") +
+    (own ? " at the chosen condition and stage" : "");
+  if (missingPanels.length === keyedPanels)
+    return "The figure shows no curve for " + member + ".";
+  const counts = new Map();
+  for (const p of rawPanels) {
+    const label = p.y[0];
+    if (label) counts.set(label, (counts.get(label) || 0) + 1);
+  }
+  const uniqueLabel = (k) => {
+    const label = rawPanels[k].y[0];
+    return label && counts.get(label) === 1 ? label : null;
+  };
+  if (missingPanels.length === 1) {
+    const k = missingPanels[0];
+    const unique = uniqueLabel(k);
+    const label = rawPanels[k].y[0];
+    const subject = unique
+      ? "The " + unique + " panel"
+      : label
+        ? "Panel " + (k + 1) + " (" + label + ")"
+        : "Panel " + (k + 1);
+    return subject + " shows no curve for " + member + ".";
+  }
+  const names = missingPanels.map((k) => {
+    const unique = uniqueLabel(k);
+    const label = rawPanels[k].y[0];
+    if (unique) return unique;
+    return label ? "panel " + (k + 1) + " (" + label + ")" : "panel " + (k + 1);
+  });
+  return (
+    "These panels show no curve for " + member + ": " + names.join("; ") + "."
+  );
 }
 
 // How a figure is read, its sentences, open as the reader left it.

@@ -70,6 +70,13 @@ test("a scale's prefix is its largest value's, f to G", () => {
   assert.equal(eng(-0.0025, "LSB", 0.05), "−0.0025 LSB");
   assert.equal(eng(0.5, "%", 0.5), "0.5 %");
   assert.equal(eng(50, "ppm", 50), "50 ppm");
+  assert.equal(eng(0.97, "V/V"), "0.97 V/V");
+  assert.equal(eng(0.9803, "V/V"), "0.9803 V/V");
+  assert.equal(eng(1.34e-9, "V/V"), "1.34e−9 V/V");
+  assert.equal(eng(-1.662e-10, "V/V"), "−1.662e−10 V/V");
+  assert.equal(eng(0.03125, "V/V"), "0.03125 V/V");
+  assert.equal(eng(0.975, "A/A", 1.0), "0.975 A/A");
+  assert.equal(eng(50, "mV/V"), "50 mV/V");
 });
 
 test("a unit's prefix and what it prefixes; units that take none", () => {

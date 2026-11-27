@@ -168,16 +168,35 @@ function figureAxis(stage, index) {
   return figureAxes.get(key);
 }
 
-// A figure's curve `[name, abscissa, values...]` or discrete points
-// `[name, abscissa, "p", values...]` as `{name, kind, x, y}`.
+// A figure's curve `[name, abscissa, values..., collection?, key?]` or
+// discrete points `[name, abscissa, "p", values..., collection?, key?]` as
+// `{name, kind, x, y}` (with `collection` and `key` where the curve belongs
+// to a collection member).
 export function figureCurve(stage, curve) {
   const x = figureAxis(stage, curve[1]);
   const points = curve[2] === "p";
+  const start = points ? 3 : 2;
+  const encoding = curve[start];
+  const end = start + (encoding === "q" ? 4 : 2);
   const y = valuesOf(
-    [null, null, null].concat(curve.slice(points ? 3 : 2)),
+    [null, null, null].concat(curve.slice(start, end)),
     x.length,
   );
-  return { name: curve[0], kind: points ? "points" : "curve", x, y };
+  const keyed =
+    curve.length > end + 1 &&
+    typeof curve[end] === "string" &&
+    curve[end] !== "" &&
+    typeof curve[end + 1] === "string";
+  return keyed
+    ? {
+        name: curve[0],
+        kind: points ? "points" : "curve",
+        x,
+        y,
+        collection: curve[end],
+        key: curve[end + 1],
+      }
+    : { name: curve[0], kind: points ? "points" : "curve", x, y };
 }
 
 // Whether the page keeps a curve or a figure of condition `i` of a row,

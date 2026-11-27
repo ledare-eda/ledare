@@ -5,11 +5,17 @@ helpers (`curve`, `points`, `marker`, `reference`, `place`, `panel`,
 from __future__ import annotations
 
 import unittest
+from collections.abc import Sequence
 
 from ledare.quantity.quantity import Quantity
 from ledare.spec.measurements import figure
 from ledare.spec.measurements.amplifier_offset_pb2 import AmplifierOffsetResult
+from ledare.spec.measurements.comparator_cycles_pb2 import (
+    ComparatorCycle,
+    ComparatorCyclesResult,
+)
 from ledare.spec.measurements.figure_pb2 import CurveKind, Side
+from ledare.spec.measurements.figure_test_pb2 import Group, Nested, NestedResult, Span
 from ledare.spec.measurements.operating_point_pb2 import OperatingPointResult
 from ledare.spec.measurements.output_noise_pb2 import OutputNoiseResult
 from ledare.spec.measurements.switched_capacitor_step_pb2 import (
@@ -55,10 +61,25 @@ class HelpersTest(unittest.TestCase):
         self.assertEqual(discrete.kind, CurveKind.POINTS)
         self.assertEqual(list(discrete.x), [0.0, 7.0])
         self.assertEqual(list(discrete.y), [-40e-6, 30e-6])
-        # Leaving kind unset on line curves adds no bytes on the wire.
+        # Leaving kind, key and collection unset on line curves adds no bytes on the wire.
         self.assertLess(
             len(line.SerializeToString()), len(discrete.SerializeToString())
         )
+        keyed = figure.curve(
+            "fit", [0.0, 7.0], [-40e-6, 30e-6], collection="outputs", key="outa"
+        )
+        self.assertFalse(line.HasField("key"))
+        self.assertEqual(line.collection, "")
+        self.assertTrue(keyed.HasField("key"))
+        self.assertEqual(keyed.collection, "outputs")
+        self.assertEqual(keyed.key, "outa")
+        self.assertLess(len(line.SerializeToString()), len(keyed.SerializeToString()))
+        empty_keyed = figure.points(
+            "codes", [0.0, 7.0], [-40e-6, 30e-6], collection="outputs", key=""
+        )
+        self.assertTrue(empty_keyed.HasField("key"))
+        self.assertEqual(empty_keyed.collection, "outputs")
+        self.assertEqual(empty_keyed.key, "")
 
     def test_mismatched_lengths_and_unknown_side_are_refused(self) -> None:
         with self.assertRaisesRegex(ValueError, "2 x and 1 y"):
@@ -515,6 +536,499 @@ class CheckTest(unittest.TestCase):
                 op,
                 "OperatingPoint",
             )
+
+    def test_dotted_paths_through_repeated_map_and_singular_messages(self) -> None:
+        # Repeated message: ComparatorCyclesResult.cycles.decision_time and cycles.energy.
+        cycles = ComparatorCyclesResult(
+            cycles=[
+                ComparatorCycle(
+                    decision_time=Quantity(value=1.2e-9, unit="s"),
+                    energy=Quantity(value=50e-15, unit="J"),
+                ),
+                ComparatorCycle(
+                    decision_time=Quantity(value=1.5e-9, unit="s"),
+                    energy=Quantity(value=60e-15, unit="J"),
+                ),
+            ]
+        )
+        cycles_fig = figure.figure(
+            [
+                figure.panel(
+                    figure.axis("cycle", "1"),
+                    figure.axis("decision time", "ns"),
+                    [
+                        figure.points("decision time", [0.0, 1.0], [1.2, 1.5]),
+                        figure.curve(
+                            "c0", [0.0, 1.0], [1.2, 1.5], collection="cycles", key="0"
+                        ),
+                    ],
+                    markers=[
+                        figure.marker(0.0, 1.2, "c0", "cycles.decision_time", key="0"),
+                        figure.marker(1.0, 1.5, "c1", "cycles.decision_time", key="1"),
+                        figure.marker(
+                            0.0,
+                            1.2,
+                            "e0",
+                            "cycles.energy",
+                            value=Quantity(value=50.0, unit="fJ"),
+                            key="0",
+                        ),
+                    ],
+                )
+            ],
+            "Cycle decision times.",
+            [figure.place("cycles.decision_time", 0, "y")],
+        )
+        figure.check(cycles_fig, cycles, "ComparatorCycles")
+
+        # Repeated quantity and map of quantities as keyed-curve collections.
+        noise = OutputNoiseResult(
+            output_density=[Quantity(value=1e-8, unit="V/Hz^(1/2)")]
+        )
+        figure.check(
+            figure.figure(
+                [
+                    figure.panel(
+                        figure.axis("spot", "1"),
+                        figure.axis("density", "nV/Hz^(1/2)"),
+                        [
+                            figure.curve(
+                                "s0",
+                                [0.0, 1.0],
+                                [10.0, 10.0],
+                                collection="output_density",
+                                key="0",
+                            )
+                        ],
+                    )
+                ],
+                "Spot densities.",
+            ),
+            noise,
+            "OutputNoise",
+        )
+        op = OperatingPointResult(
+            voltages={
+                "": Quantity(value=0.9, unit="V"),
+                "out": Quantity(value=1.2, unit="V"),
+            }
+        )
+        figure.check(
+            figure.figure(
+                [
+                    figure.panel(
+                        figure.axis("x", "1"),
+                        figure.axis("voltage", "V"),
+                        [
+                            figure.curve(
+                                "def",
+                                [0.0, 1.0],
+                                [0.9, 0.9],
+                                collection="voltages",
+                                key="",
+                            ),
+                            figure.curve(
+                                "out",
+                                [0.0, 1.0],
+                                [1.2, 1.2],
+                                collection="voltages",
+                                key="out",
+                            ),
+                        ],
+                    )
+                ],
+                "Voltages.",
+            ),
+            op,
+            "OperatingPoint",
+        )
+
+        # Map of messages (including empty map key ""), singular submessage,
+        # map inside a singular submessage, and two collections sharing a key.
+        nested = NestedResult(
+            outputs={
+                "": Span(
+                    low=Quantity(value=0.1, unit="V"),
+                    high=Quantity(value=1.5, unit="V"),
+                ),
+                "outa": Span(
+                    low=Quantity(value=0.25, unit="V"),
+                    high=Quantity(value=1.6, unit="V"),
+                ),
+            },
+            nested=Nested(
+                gain=Quantity(value=0.98, unit="V/V"),
+                outputs={
+                    "outb": Span(low=Quantity(value=0.3, unit="V")),
+                },
+            ),
+            alt_outputs={
+                "outa": Span(
+                    low=Quantity(value=0.4, unit="V"),
+                    high=Quantity(value=1.4, unit="V"),
+                ),
+            },
+        )
+        nested_fig = figure.figure(
+            [
+                figure.panel(
+                    figure.axis("output voltage", "mV"),
+                    figure.axis("gain", "V/V"),
+                    [
+                        figure.curve(
+                            "default",
+                            [0.0, 1500.0],
+                            [0.98, 0.98],
+                            collection="outputs",
+                            key="",
+                        ),
+                        figure.curve(
+                            "outa",
+                            [0.0, 1600.0],
+                            [0.98, 0.98],
+                            collection="outputs",
+                            key="outa",
+                        ),
+                        figure.curve(
+                            "nested outb",
+                            [0.0, 1600.0],
+                            [0.98, 0.98],
+                            collection="nested.outputs",
+                            key="outb",
+                        ),
+                        figure.curve(
+                            "alt outa",
+                            [0.0, 1400.0],
+                            [0.98, 0.98],
+                            collection="alt_outputs",
+                            key="outa",
+                        ),
+                    ],
+                    markers=[
+                        figure.marker(100.0, 0.98, "def", "outputs.low", key=""),
+                        figure.marker(250.0, 0.98, "outa", "outputs.low", key="outa"),
+                        figure.marker(
+                            1600.0,
+                            0.98,
+                            "outa hi",
+                            "outputs.high",
+                            value=Quantity(value=1.6, unit="V"),
+                            key="outa",
+                        ),
+                        figure.marker(300.0, 0.98, "gain", "nested.gain"),
+                        figure.marker(
+                            300.0, 0.98, "outb", "nested.outputs.low", key="outb"
+                        ),
+                        figure.marker(
+                            400.0, 0.98, "alt", "alt_outputs.low", key="outa"
+                        ),
+                    ],
+                )
+            ],
+            "Nested outputs.",
+            [
+                figure.place("outputs.low", 0, "x"),
+                figure.place("nested.gain", 0, "y"),
+                figure.place("nested.outputs.low", 0, "x"),
+                figure.place("alt_outputs.low", 0, "x"),
+            ],
+        )
+        figure.check(nested_fig, nested, "Nested")
+
+    def test_invalid_dotted_paths_and_curve_keys_are_refused(self) -> None:
+        nested = NestedResult(
+            outputs={
+                "outa": Span(
+                    low=Quantity(value=0.25, unit="V"),
+                    high=Quantity(value=1.6, unit="V"),
+                    samples=[Quantity(value=0.5, unit="V")],
+                    note="ok",
+                ),
+            },
+            nested=Nested(
+                gain=Quantity(value=0.98, unit="V/V"),
+                outputs={"outb": Span(low=Quantity(value=0.3, unit="V"))},
+            ),
+            groups=[Group(items=[Quantity(value=1e-6, unit="A")])],
+            by_code={0: Span(low=Quantity(value=0.2, unit="V"))},
+            alt_outputs={"outa": Span(low=Quantity(value=0.4, unit="V"))},
+        )
+        cycles = ComparatorCyclesResult(
+            cycles=[ComparatorCycle(decision_time=Quantity(value=1.0e-9, unit="s"))]
+        )
+
+        def panel_with(
+            *,
+            places: Sequence[figure.FieldPlace] = (),
+            markers: Sequence[figure.Marker] = (),
+            curves: Sequence[figure.Curve] = (),
+            x_unit: str = "V",
+            y_unit: str = "1",
+        ) -> figure.Figure:
+            return figure.figure(
+                [
+                    figure.panel(
+                        figure.axis("x", x_unit),
+                        figure.axis("y", y_unit),
+                        list(curves),
+                        markers=list(markers),
+                    )
+                ],
+                "Check.",
+                list(places),
+            )
+
+        # Malformed paths, non-quantity terminals, non-string map keys, and
+        # paths crossing two collections are refused.
+        for bad_path, regex in (
+            ("", "no quantity"),
+            (".outputs", "no quantity"),
+            ("outputs.", "no quantity"),
+            ("outputs..low", "no quantity"),
+            ("outputs.missing", "no quantity"),
+            ("outputs.note", "no quantity"),
+            ("by_code.low", "no quantity"),
+            ("outputs.samples", "more than one collection"),
+            ("groups.items", "more than one collection"),
+        ):
+            with self.subTest(bad_path=bad_path):
+                with self.assertRaisesRegex(ValueError, regex):
+                    figure.check(
+                        panel_with(places=[figure.place(bad_path, 0, "x")]),
+                        nested,
+                        "Nested",
+                    )
+
+        # Missing map key, missing repeated-message index, unset member quantity,
+        # unset intermediate singular message, incompatible unit, wrong coordinate.
+        with self.assertRaisesRegex(ValueError, "doesn't have"):
+            figure.check(
+                panel_with(
+                    places=[figure.place("outputs.low", 0, "x")],
+                    markers=[figure.marker(0.25, 0.0, "m", "outputs.low", key="outb")],
+                ),
+                nested,
+                "Nested",
+            )
+        with self.assertRaisesRegex(ValueError, "out of 1"):
+            figure.check(
+                panel_with(
+                    places=[figure.place("cycles.decision_time", 0, "x")],
+                    markers=[
+                        figure.marker(1.0, 0.0, "c", "cycles.decision_time", key="1")
+                    ],
+                    x_unit="ns",
+                ),
+                cycles,
+                "ComparatorCycles",
+            )
+        with self.assertRaisesRegex(ValueError, "with no key"):
+            figure.check(
+                panel_with(
+                    places=[figure.place("outputs.low", 0, "x")],
+                    markers=[figure.marker(0.25, 0.0, "m", "outputs.low")],
+                ),
+                nested,
+                "Nested",
+            )
+        with self.assertRaisesRegex(ValueError, "no collection"):
+            figure.check(
+                panel_with(
+                    places=[figure.place("nested.gain", 0, "y")],
+                    markers=[figure.marker(0.0, 0.98, "g", "nested.gain", key="0")],
+                    y_unit="V/V",
+                ),
+                nested,
+                "Nested",
+            )
+        with self.assertRaisesRegex(ValueError, "unset quantity"):
+            partial = NestedResult(
+                outputs={"outa": Span(low=Quantity(value=0.25, unit="V"))}
+            )
+            figure.check(
+                panel_with(places=[figure.place("outputs.high", 0, "x")]),
+                partial,
+                "Nested",
+            )
+        with self.assertRaisesRegex(ValueError, "leaves unset"):
+            figure.check(
+                panel_with(places=[figure.place("nested.gain", 0, "y")], y_unit="V/V"),
+                NestedResult(),
+                "Nested",
+            )
+        with self.assertRaisesRegex(ValueError, "on an axis in A"):
+            figure.check(
+                panel_with(places=[figure.place("outputs.low", 0, "x")], x_unit="A"),
+                nested,
+                "Nested",
+            )
+        with self.assertRaisesRegex(
+            ValueError, r"marks 'outputs\.low'\['outa'\] at 0\.9 V, not 0\.25 V"
+        ):
+            figure.check(
+                panel_with(
+                    places=[figure.place("outputs.low", 0, "x")],
+                    markers=[figure.marker(0.9, 0.0, "m", "outputs.low", key="outa")],
+                ),
+                nested,
+                "Nested",
+            )
+
+        # Curve.key without Curve.collection, and Curve.collection without
+        # Curve.key, are both refused.
+        for bad_key in ("outa", ""):
+            with self.assertRaisesRegex(ValueError, "with no collection"):
+                figure.check(
+                    panel_with(
+                        places=[figure.place("outputs.low", 0, "x")],
+                        curves=[
+                            figure.curve("outa", [0.0, 1.0], [0.0, 1.0], key=bad_key)
+                        ],
+                    ),
+                    nested,
+                    "Nested",
+                )
+        with self.assertRaisesRegex(ValueError, "with no key"):
+            figure.check(
+                panel_with(
+                    places=[figure.place("outputs.low", 0, "x")],
+                    curves=[
+                        figure.curve(
+                            "outa", [0.0, 1.0], [0.0, 1.0], collection="outputs"
+                        )
+                    ],
+                ),
+                nested,
+                "Nested",
+            )
+        # Non-collection paths, malformed paths, non-string maps, and paths past
+        # a collection are refused on Curve.collection.
+        for bad_col in (
+            ".outputs",
+            "outputs.",
+            "outputs..low",
+            "missing",
+            "nested",
+            "nested.gain",
+            "outputs.low",
+            "outputs.samples",
+            "groups.items",
+            "by_code",
+        ):
+            with self.subTest(bad_col=bad_col):
+                with self.assertRaisesRegex(ValueError, "no collection"):
+                    figure.check(
+                        panel_with(
+                            curves=[
+                                figure.curve(
+                                    "c",
+                                    [0.0, 1.0],
+                                    [0.0, 1.0],
+                                    collection=bad_col,
+                                    key="outa",
+                                )
+                            ]
+                        ),
+                        nested,
+                        "Nested",
+                    )
+        # Repeated scalar field is no collection of messages or quantities.
+        with self.assertRaisesRegex(ValueError, "no collection"):
+            figure.check(
+                panel_with(
+                    curves=[
+                        figure.curve(
+                            "c", [0.0, 1.0], [0.0, 1.0], collection="x", key="0"
+                        )
+                    ],
+                    x_unit="1",
+                ),
+                figure.curve("r", [1.0, 2.0], [3.0, 4.0]),
+                "RawDoubles",
+            )
+        # Unset intermediate singular message is refused.
+        with self.assertRaisesRegex(ValueError, "leaves unset"):
+            figure.check(
+                panel_with(
+                    curves=[
+                        figure.curve(
+                            "c",
+                            [0.0, 1.0],
+                            [0.0, 1.0],
+                            collection="nested.outputs",
+                            key="outb",
+                        )
+                    ]
+                ),
+                NestedResult(),
+                "Nested",
+            )
+        # Key missing from the curve's own collection is refused even when
+        # another placed collection in the same figure holds that key.
+        with self.assertRaisesRegex(ValueError, "doesn't have"):
+            figure.check(
+                panel_with(
+                    places=[
+                        figure.place("outputs.low", 0, "x"),
+                        figure.place("nested.outputs.low", 0, "x"),
+                    ],
+                    curves=[
+                        figure.curve(
+                            "wrong",
+                            [0.0, 1.0],
+                            [0.0, 1.0],
+                            collection="outputs",
+                            key="outb",
+                        )
+                    ],
+                ),
+                nested,
+                "Nested",
+            )
+        with self.assertRaisesRegex(ValueError, "doesn't have"):
+            figure.check(
+                panel_with(
+                    places=[
+                        figure.place("outputs.low", 0, "x"),
+                        figure.place("nested.outputs.low", 0, "x"),
+                    ],
+                    curves=[
+                        figure.curve(
+                            "wrong",
+                            [0.0, 1.0],
+                            [0.0, 1.0],
+                            collection="nested.outputs",
+                            key="outa",
+                        )
+                    ],
+                ),
+                nested,
+                "Nested",
+            )
+        # Repeated collection curve keys must be canonical decimal indices in range.
+        for bad_idx, regex in (
+            ("abc", "no decimal index"),
+            ("-1", "no decimal index"),
+            ("00", "no decimal index"),
+            ("1", "out of 1"),
+        ):
+            with self.subTest(bad_idx=bad_idx):
+                with self.assertRaisesRegex(ValueError, regex):
+                    figure.check(
+                        panel_with(
+                            curves=[
+                                figure.curve(
+                                    "c",
+                                    [0.0, 1.0],
+                                    [0.0, 1.0],
+                                    collection="cycles",
+                                    key=bad_idx,
+                                )
+                            ]
+                        ),
+                        cycles,
+                        "ComparatorCycles",
+                    )
 
 
 if __name__ == "__main__":
