@@ -1396,26 +1396,24 @@ Each MR's hand-in bar, for its review's findings:
       `reports::text_format`. 16i-11a, done: the tests' Rust program,
       reading.py's (the crate `reading_program`, signoff/reading_tests), its
       command line argparse's of all twelve commands, its words and their
-      wrapping, its files of arguments read through a stand-in for the shared
-      expansion, and the tests of `lvs`, `electromigration`, `poly_currents`,
-      `narrow_poly` and `hot_carriers` switched to it, a report read by its
-      known fields as Python's protobuf reads it (`report_files::known_fields`),
-      and its stdout as CPython 3.12's. The stand-in for the expansion is the
-      program's own, private and temporary: once the sign-off table's MR 2 gives
-      the shared crate of the `@file` expansion, a follow-up MR deletes
-      reading_tests/expanded.rs and changes the one `use` of it. 16i-12's drc
-      part: the tests' answers program, answers_reading.py's (the crate
-      `answers_program`, signoff/answers_tests), of the parser, files and stdout
-      that both programs share, a crate that holds no check (`tests_program`,
-      signoff/reading_tests), so that an edit of one program's check reruns no
-      test of the other's; its `drc` judged by the answers', the catalogue's,
-      the guidelines' and KLayout's crates, the PDK's descriptor read by its
-      name and its sign-off file by the name that the descriptor gives, each by
-      its known fields, as pdk.py and signoff.py read them, KLayout's files
-      copied as CPython 3.12's `shutil.copytree` copies them, and the DRC tests
-      switched to it; `signoff` waits for the answers' crate's apply. 16i-13:
-      the sweep's counts of the pool checks' shortfalls and of the
-      electromigration check's, the tests' program's mode (`reading counts`,
+      wrapping, its files of arguments read as the sign-off table reads its, by
+      the crate that both use (`argument_files`, moved out of the table's
+      arguments.rs, the program's own stand-in deleted), and the tests of `lvs`,
+      `electromigration`, `poly_currents`, `narrow_poly` and `hot_carriers`
+      switched to it, a report read by its known fields as Python's protobuf
+      reads it (`report_files::known_fields`), and its stdout as CPython 3.12's.
+      16i-12's drc part: the tests' answers program, answers_reading.py's (the
+      crate `answers_program`, signoff/answers_tests), of the parser, files and
+      stdout that both programs share, a crate that holds no check
+      (`tests_program`, signoff/reading_tests), so that an edit of one program's
+      check reruns no test of the other's; its `drc` judged by the answers', the
+      catalogue's, the guidelines' and KLayout's crates, the PDK's descriptor
+      read by its name and its sign-off file by the name that the descriptor
+      gives, each by its known fields, as pdk.py and signoff.py read them,
+      KLayout's files copied as CPython 3.12's `shutil.copytree` copies them,
+      and the DRC tests switched to it; `signoff` waits for the answers' crate's
+      apply. 16i-13: the sweep's counts of the pool checks' shortfalls and of
+      the electromigration check's, the tests' program's mode (`reading counts`,
       signoff/reading_tests/counts.rs), a parser of its own beside reading.py's,
       run by the sweep as a process on a file of the report, which writes the
       keys as a `Shortfalls`; the voltages held by the voltages' crate, the

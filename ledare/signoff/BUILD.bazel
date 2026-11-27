@@ -1274,6 +1274,37 @@ rust_test(
     crate = ":python_int_rust",
 )
 
+# A program's files of arguments read in place, as ledare/arguments.py's
+# `expanded` reads them, the crate `argument_files` (argument_files.rs):
+# the sign-off table's and the tests' programs', each a judge's.
+rust_library(
+    name = "argument_files_rust",
+    srcs = [
+        "argument_files.rs",
+        "argument_files_tests.rs",
+    ],
+    crate_name = "argument_files",
+    crate_root = "argument_files.rs",
+    tags = ["judges"],
+    visibility = [
+        "//ledare:__pkg__",
+        "//ledare/signoff:__subpackages__",
+    ],
+    deps = [
+        ":python_os_rust",
+        "//ledare/layout:python_format_rust",
+    ],
+)
+
+rust_test(
+    name = "argument_files_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":argument_files_rust",
+)
+
 # A program's paths and files as Python's took them, and the system's
 # errors in Python's classes and words, which the sign-off program and the
 # pool checks' programs share (python_os.rs).

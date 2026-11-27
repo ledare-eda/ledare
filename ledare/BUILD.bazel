@@ -319,6 +319,7 @@ judging_libraries(
         "//ledare/signoff:answers_reading",
         "//ledare/signoff:answers_reading_extension",
         "//ledare/signoff:answers_reading_rust",
+        "//ledare/signoff:argument_files_rust",
         "//ledare/signoff:catalogue",
         "//ledare/signoff:catalogue_extension",
         "//ledare/signoff:catalogue_rust",
