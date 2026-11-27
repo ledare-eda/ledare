@@ -1926,6 +1926,87 @@ drift); txtpbfmt (a separate Go toolchain and dependency graph for a language
 the repository's pinned LLVM already formats); protobuf's parse-and-print (loses
 comments).
 
+**A textproto that the build compiles to binary is compiled by one C++ program
+on protobuf's own text-format parser, `binary_proto` (tools/proto), which reads
+the message's descriptor sets and its full proto name.** The rule
+(tools/proto/binary_proto.bzl) takes the message's `proto_library`, whose
+transitive descriptor sets it passes, and the name, as the file's
+`# proto-message` header gives it. A rule that derives the message or its
+descriptors runs the same action through `binary_proto_action`: ledare.bzl
+compiles a block's merged requirements, for its bench and spec views, by the
+descriptor set of its spec of data, which holds its requirements' message, and
+each shard of a spec check's report, for the sign-off table and the spec views,
+by `//ledare/spec:spec_report_proto`. The program builds a `DescriptorPool` of
+the sets, refusing a file that two of them define differently, parses the file
+with `TextFormat::Parser` into a `DynamicMessage`, and writes it serialized
+deterministically, by a file that it renames, so that a failed run leaves no
+output; of every textproto that the build compiled when it replaced Python's
+compiler (`text_format.Parse`, `SerializeToString(deterministic=True)`), it
+wrote the same bytes.
+
+Protobuf's C++ parser defines the format (the owner's decision, 2026-11-27): the
+program doesn't imitate Python's parser. It adds refusals of its own only where
+the parser would otherwise write something other than what the text plainly
+says, or drop part of it, without an error, each failing as
+`<source>:<line>:<column>: <reason>`: a file that isn't UTF-8 and a string
+field's value that isn't; a carriage return that no line feed follows, anywhere,
+in a string and at the file's end too, by one rule (the format ends a comment
+only at a line feed, so that a comment would swallow what an editor shows as the
+next line; CRLF is a line's end), which is stricter than Python's compiler,
+which took a bare carriage return as a line's end, and than the specification,
+which takes it as whitespace; an octal escape above `\377` (wrapped to a byte),
+a `\U` escape beyond U+10FFFF (written as its own text) and a surrogate's escape
+without its pair (written as bytes that aren't UTF-8); a number beyond a
+double's range, or a float field's value beyond a float's (written as infinity,
+as the specification says; `inf` is written `inf`); a singular field given twice
+where the parser keeps the last, a field without presence first given its
+default; an extension, and an `Any` in its expanded form
+(`[type.googleapis.com/Name] { ... }`), which no compiled message has and the
+checks after the parse don't reach inside (an `Any` by its fields, `type_url`
+and `value`, is bytes, and taken); and a name that its message reserves, which
+the specification and the parser skip with its value. A missing required field
+fails as `<source>: Message missing required fields: <paths>`; the parser gives
+no place. A number below a double's range, and an integer past 2^53 for a
+double, round, as a float given more digits than it holds does. The other silent
+cases that the parser could have are loud errors in it: control characters and
+NUL outside a string, an unterminated or multi-line string, a byte-order mark,
+an unknown field, extension or enum name, a closed enum's unknown number, field
+numbers, a field with presence or a oneof given twice, text after the last
+field; no "allow unknown" or partial switch is on. (A singular field given
+twice, and a float's overflow, are found by parsing the text a second time by
+descriptors in which every field is repeated and every float a double; a
+refusal's place is the offending token's own, a list's value's too.)
+
+Where it parts from Python's parser, which the specification (protobuf.dev,
+"Text Format Language Specification") or C++ decides, as tools/proto's test
+holds: a bool takes any unsigned integer spelling of 0 or 1 (`0x1`, `01`); a
+minus may have whitespace or a comment before its number (`- 1e-14`); a leading
+plus is refused (`+1e-14`); `\?` is `?`, where Python kept the backslash; a
+surrogate pair's escapes (`\ud83d\ude00`) are one character, where Python
+refused them; a map is written each key once with its last value, sorted by the
+keys, where Python wrote its sorted entries from the end (numbers' largest
+first), as the program sorts it, the text parser leaving a map the list of its
+entries; a message without a required field fails as a parse, where Python's
+serialization failed; an error's column is at the token after a field's name,
+where Python's was at the name. As the expanded `Any` is refused, its type URLs
+and the strings within it are no difference. No compiled message reaches a map,
+an extension or an `Any`, and no checked-in textproto, spec report or merged
+requirements file holds a bare carriage return or a refused escape.
+tools/proto/binary_proto_test.py holds each refusal and difference, and the
+program to Python's bytes on random messages of every kind of field of proto3
+and of edition 2023 (required fields, closed enums, delimited messages), as the
+blocks' requirements are, and on texts where the parsers could part. The PDK's
+files keep their own compiler, which checks quantities and splits a file
+(ledare/pdk/binary_proto.py, run by ledare/pdk/binary_proto.bzl; "A PDK's
+descriptor and sign-off file are compiled to binary protos, ..."). *Rejected:* a
+Python compiler of the message's `py_proto_library`, as there was (Python on the
+build path; a compiler per message, whose Python module a macro had to guess
+from the message's name where the message is derived, as a block's requirements'
+is); imitating Python's parser where it parts from C++'s (the specification and
+protobuf's own implementation define the format, and Python's compiler is gone);
+a hand-written parser (protobuf's own defines the format); protoc's `--encode`
+(its errors name the file `input`).
+
 **C and C++ follow Google's C++ Style Guide: the pinned LLVM toolchain's
 clang-format formats them in Google's style through `//:format` and
 `//:format.check`, and its clang-tidy holds Google's checks and names in

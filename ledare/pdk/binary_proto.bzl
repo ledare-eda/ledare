@@ -2,9 +2,25 @@
 load (binary_proto.py)."""
 
 load("//ledare:users.bzl", "USERS")
-load("//tools/proto:binary_proto.bzl", _binary_proto = "binary_proto")
 
 visibility(USERS)
+
+def _binary_proto_impl(ctx):
+    out = ctx.actions.declare_file(ctx.attr.out)
+    ctx.actions.run(
+        executable = ctx.executable.compiler,
+        arguments = [
+            "--message=" + ctx.attr.message,
+            "--source=" + ctx.file.src.short_path,
+            ctx.file.src.path,
+            out.path,
+        ],
+        inputs = [ctx.file.src],
+        outputs = [out],
+        mnemonic = "BinaryProto",
+        progress_message = "Compiling %{input}",
+    )
+    return [DefaultInfo(files = depset([out]), runfiles = ctx.runfiles(files = [out]))]
 
 # `src`, a textproto of `message`, as `out`, its binary serialization,
 # written deterministically by `compiler`, a binary of binary_proto.py that
@@ -12,8 +28,18 @@ visibility(USERS)
 # an edit of signoff.proto reruns no descriptor's compile. An edit of `src`
 # that changes no answer, as a comment's, writes the same `out`, so that no
 # action that reads it runs again; one that doesn't parse fails here,
-# naming `src` and the line, as does a hazard in the wrong file.
-binary_proto = _binary_proto
+# naming `src` and the line, as does a hazard in the wrong file. (The
+# repository's other textprotos compile with //tools/proto:binary_proto.bzl,
+# whose compiler validates nothing beyond protobuf's parser.)
+binary_proto = rule(
+    implementation = _binary_proto_impl,
+    attrs = {
+        "compiler": attr.label(mandatory = True, executable = True, cfg = "exec"),
+        "message": attr.string(mandatory = True),
+        "out": attr.string(mandatory = True),
+        "src": attr.label(allow_single_file = [".txtpb"], mandatory = True),
+    },
+)
 
 def _split_binary_proto_impl(ctx):
     checked = ctx.actions.declare_file(ctx.label.name + ".checked")

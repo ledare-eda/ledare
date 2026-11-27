@@ -1,6 +1,4 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
-load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
-load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 load("//tools/proto:binary_proto.bzl", "binary_proto")
@@ -17,25 +15,9 @@ proto_library(
     srcs = ["formats.proto"],
 )
 
-py_proto_library(
-    name = "formats_py_pb2",
-    deps = [":formats_proto"],
-)
-
 buffa_rust_library(
     name = "formats_rust_proto",
     proto = ":formats_proto",
-)
-
-py_binary(
-    name = "formats_compiler",
-    srcs = ["//tools/proto:binary_proto.py"],
-    main = "//tools/proto:binary_proto.py",
-    visibility = ["//visibility:private"],
-    deps = [
-        ":formats_py_pb2",
-        "//tools/python:protobuf",
-    ],
 )
 
 # Compiles `formats.txtpb` (the suffix/name -> badge + grammar table) to its
@@ -44,8 +26,8 @@ binary_proto(
     name = "formats_binpb",
     src = "formats.txtpb",
     out = "formats.binpb",
-    compiler = ":formats_compiler",
-    message = "ledare.view.code.formats_pb2.Formats",
+    message = "ledare.view.code.Formats",
+    proto = ":formats_proto",
 )
 
 # The crate `code_view`: a syntax-highlighted source file as a self-contained

@@ -375,17 +375,6 @@ buffa_rust_library(
     ],
 )
 
-py_binary(
-    name = "statements_compiler",
-    testonly = True,
-    srcs = ["//tools/proto:binary_proto.py"],
-    main = "//tools/proto:binary_proto.py",
-    deps = [
-        ":statements_py_pb2",
-        "//tools/python:protobuf",
-    ],
-)
-
 # A statement of every kind, each field set and left at its default, written
 # by hand, which Python encodes for the Rust test.
 binary_proto(
@@ -393,8 +382,8 @@ binary_proto(
     testonly = True,
     src = "testdata/statements.txtpb",
     out = "statements.binpb",
-    compiler = ":statements_compiler",
-    message = "ledare.layout.statements_pb2.Statements",
+    message = "ledare.Statements",
+    proto = ":statements_proto",
 )
 
 # That statements_rust_proto decodes testdata/statements.txtpb, which Python
@@ -799,25 +788,14 @@ py_test(
     ],
 )
 
-py_binary(
-    name = "cornered_compiler",
-    testonly = True,
-    srcs = ["//tools/proto:binary_proto.py"],
-    main = "//tools/proto:binary_proto.py",
-    deps = [
-        ":cornered_py_pb2",
-        "//tools/python:protobuf",
-    ],
-)
-
 # KLayout's answers in binary, for the crate's test.
 binary_proto(
     name = "cornered_binpb",
     testonly = True,
     src = "testdata/cornered.txtpb",
     out = "cornered.binpb",
-    compiler = ":cornered_compiler",
-    message = "ledare.layout.cornered_pb2.CorneredCases",
+    message = "ledare.CorneredCases",
+    proto = ":cornered_proto",
 )
 
 # ledare.layout._core: the layout's geometric core in Rust, as the rows'

@@ -1,18 +1,86 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("@rules_python//python:py_test.bzl", "py_test")
+load(":binary_proto.bzl", "binary_proto")
 
 package(default_visibility = ["//visibility:public"])
 
-exports_files([
-    "binary_proto.bzl",
-    "binary_proto.py",
-])
+exports_files(["binary_proto.bzl"])
 
+# The compiler of every `binary_proto` (binary_proto.bzl): a textproto to
+# its message's deterministic binary serialization, on protobuf's own
+# text-format parser and the message's descriptor sets. In the exec
+# configuration it links the same protobuf that protoc does there.
+cc_binary(
+    name = "binary_proto",
+    srcs = ["binary_proto.cc"],
+    deps = [
+        "@abseil-cpp//absl/container:flat_hash_map",
+        "@abseil-cpp//absl/status",
+        "@abseil-cpp//absl/status:statusor",
+        "@abseil-cpp//absl/strings",
+        "@protobuf",
+        "@protobuf//third_party/utf8_range:utf8_validity",
+    ],
+)
+
+proto_library(
+    name = "binary_proto_test_proto",
+    testonly = True,
+    srcs = [
+        "binary_proto_test.proto",
+        "binary_proto_test_editions.proto",
+    ],
+    visibility = ["//visibility:private"],
+    deps = [
+        "@protobuf//:any_proto",
+        "@protobuf//:struct_proto",
+    ],
+)
+
+py_proto_library(
+    name = "binary_proto_test_py_pb2",
+    testonly = True,
+    visibility = ["//visibility:private"],
+    deps = [":binary_proto_test_proto"],
+)
+
+binary_proto(
+    name = "example_binpb",
+    testonly = True,
+    src = "testdata/example.txtpb",
+    out = "example.binpb",
+    message = "tools.proto.binary_proto_test.Proto3",
+    proto = ":binary_proto_test_proto",
+    visibility = ["//visibility:private"],
+)
+
+# A proto_library's default output is the descriptor set of its own files;
+# the test passes any.proto's and struct.proto's beside it, as the rule
+# passes the transitive sets. 1,200 random messages, each a run of the
+# compiler, take about 25 s.
 py_test(
     name = "binary_proto_test",
     size = "small",
-    srcs = [
-        "binary_proto.py",
-        "binary_proto_test.py",
+    srcs = ["binary_proto_test.py"],
+    data = [
+        "testdata/example.txtpb",
+        ":binary_proto",
+        ":binary_proto_test_proto",
+        ":example_binpb",
+        "@protobuf//:any_proto",
+        "@protobuf//:struct_proto",
     ],
-    deps = ["//tools/python:protobuf"],
+    env = {
+        "BINARY_PROTO": "$(rlocationpath :binary_proto)",
+        "DESCRIPTOR_SETS": "$(rlocationpaths :binary_proto_test_proto) $(rlocationpaths @protobuf//:any_proto) $(rlocationpaths @protobuf//:struct_proto)",
+        "EXAMPLE_BINPB": "$(rlocationpath :example_binpb)",
+        "EXAMPLE_TXTPB": "$(rlocationpath testdata/example.txtpb)",
+    },
+    deps = [
+        ":binary_proto_test_py_pb2",
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
 )

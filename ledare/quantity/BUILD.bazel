@@ -1,6 +1,5 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
-load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
@@ -50,24 +49,13 @@ buffa_rust_library(
     visibility = ["//visibility:private"],
 )
 
-py_binary(
-    name = "registry_compiler",
-    srcs = ["//tools/proto:binary_proto.py"],
-    main = "//tools/proto:binary_proto.py",
-    visibility = ["//visibility:private"],
-    deps = [
-        ":registry_py_pb2",
-        "//tools/python:protobuf",
-    ],
-)
-
 # The registry, compiled to binary, which the crate compiles in.
 binary_proto(
     name = "registry_binpb",
     src = "registry.txtpb",
     out = "registry.binpb",
-    compiler = ":registry_compiler",
-    message = "ledare.quantity.registry_pb2.Registry",
+    message = "ledare.registry.Registry",
+    proto = ":registry_proto",
     visibility = ["//visibility:private"],
 )
 

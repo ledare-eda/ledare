@@ -97,7 +97,11 @@ Each claim below says how it is known: **(read)** from the code at `8c5643d32`,
    `ledare.SpecReport`, in actions that `_compiled_reports` in ledare.bzl
    writes**, the compiler and the action's code those of the spec view's branch,
    `origin/t3/bench-view`, so that the views and the table share them
-   ([The spec's reports](#the-specs-reports)).
+   ([The spec's reports](#the-specs-reports)). Since then the one C++ compiler
+   of tools/proto compiles them, by the descriptors of
+   `//ledare/spec:spec_report_proto`, and `report_compiler` is gone
+   (pdks_and_tools.md, "A textproto that the build compiles to binary is
+   compiled by one C++ program ...").
 
 ## Where the code stands
 

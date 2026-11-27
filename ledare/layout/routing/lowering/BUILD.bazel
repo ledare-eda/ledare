@@ -1,6 +1,5 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
-load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
@@ -82,17 +81,6 @@ buffa_rust_library(
     ],
 )
 
-py_binary(
-    name = "lowering_compiler",
-    testonly = True,
-    srcs = ["//tools/proto:binary_proto.py"],
-    main = "//tools/proto:binary_proto.py",
-    deps = [
-        ":lowering_py_pb2",
-        "//tools/python:protobuf",
-    ],
-)
-
 # A drawing request with its first request and its decision, every field of
 # each message set, written by hand, which Python encodes for the Rust test.
 binary_proto(
@@ -100,8 +88,8 @@ binary_proto(
     testonly = True,
     src = "testdata/drawing.txtpb",
     out = "drawing.binpb",
-    compiler = ":lowering_compiler",
-    message = "ledare.layout.routing.lowering.lowering_pb2.Drawing",
+    message = "ledare.lowering.Drawing",
+    proto = ":lowering_proto",
 )
 
 # That lowering_rust_proto decodes testdata/drawing.txtpb, which Python
@@ -236,12 +224,6 @@ proto_library(
     srcs = ["metric_expectations.proto"],
 )
 
-py_proto_library(
-    name = "metric_expectations_py_pb2",
-    visibility = ["//visibility:private"],
-    deps = [":metric_expectations_proto"],
-)
-
 buffa_rust_library(
     name = "metric_expectations_rust_proto",
     proto = ":metric_expectations_proto",
@@ -249,24 +231,13 @@ buffa_rust_library(
     visibility = ["//ledare/layout/routing/lowering:__subpackages__"],
 )
 
-py_binary(
-    name = "metric_expectations_compiler",
-    testonly = True,
-    srcs = ["//tools/proto:binary_proto.py"],
-    main = "//tools/proto:binary_proto.py",
-    deps = [
-        ":metric_expectations_py_pb2",
-        "//tools/python:protobuf",
-    ],
-)
-
 binary_proto(
     name = "metric_expectations_binpb",
     testonly = True,
     src = "metric_expectations.txtpb",
     out = "metric_expectations.binpb",
-    compiler = ":metric_expectations_compiler",
-    message = "ledare.layout.routing.lowering.metric_expectations_pb2.MetricExpectations",
+    message = "ledare.routing.MetricExpectations",
+    proto = ":metric_expectations_proto",
 )
 
 # Metric solves of the ten profiled layouts and HiGHS's faults, which the
@@ -628,24 +599,13 @@ buffa_rust_library(
     visibility = ["//ledare/layout/routing/lowering:__subpackages__"],
 )
 
-py_binary(
-    name = "metric_cases_compiler",
-    testonly = True,
-    srcs = ["//tools/proto:binary_proto.py"],
-    main = "//tools/proto:binary_proto.py",
-    deps = [
-        ":metric_cases_py_pb2",
-        "//tools/python:protobuf",
-    ],
-)
-
 binary_proto(
     name = "metric_cases_binpb",
     testonly = True,
     src = "metric_cases.txtpb",
     out = "metric_cases.binpb",
-    compiler = ":metric_cases_compiler",
-    message = "ledare.layout.routing.lowering.metric_cases_pb2.MetricCases",
+    message = "ledare.routing.MetricCases",
+    proto = ":metric_cases_proto",
 )
 
 # The program's refusal of a first request whose spacing's distance passes
@@ -850,8 +810,8 @@ binary_proto(
     testonly = True,
     src = "testdata/cells.txtpb",
     out = "cells.binpb",
-    compiler = ":lowering_compiler",
-    message = "ledare.layout.rows.placed_pb2.Rows",
+    message = "ledare.rows.Rows",
+    proto = "//ledare/layout/rows:placed_proto",
 )
 
 # testdata/mim_cells.txtpb, a row of cells on gf180mcuD of a MIM capacitor
@@ -862,8 +822,8 @@ binary_proto(
     testonly = True,
     src = "testdata/mim_cells.txtpb",
     out = "mim_cells.binpb",
-    compiler = ":lowering_compiler",
-    message = "ledare.layout.rows.placed_pb2.Rows",
+    message = "ledare.rows.Rows",
+    proto = "//ledare/layout/rows:placed_proto",
 )
 
 # testdata/rows.txtpb, room_request.txtpb, room.txtpb, drawn.txtpb and
@@ -873,8 +833,8 @@ binary_proto(
     testonly = True,
     src = "testdata/rows.txtpb",
     out = "rows.binpb",
-    compiler = ":lowering_compiler",
-    message = "ledare.layout.rows.placed_pb2.Rows",
+    message = "ledare.rows.Rows",
+    proto = "//ledare/layout/rows:placed_proto",
 )
 
 binary_proto(
@@ -882,8 +842,8 @@ binary_proto(
     testonly = True,
     src = "testdata/room_request.txtpb",
     out = "room_request.binpb",
-    compiler = ":lowering_compiler",
-    message = "ledare.layout.routing.lowering.lowering_pb2.RoomRequest",
+    message = "ledare.lowering.RoomRequest",
+    proto = ":lowering_proto",
 )
 
 binary_proto(
@@ -891,8 +851,8 @@ binary_proto(
     testonly = True,
     src = "testdata/room.txtpb",
     out = "room.binpb",
-    compiler = ":lowering_compiler",
-    message = "ledare.layout.routing.lowering.lowering_pb2.Room",
+    message = "ledare.lowering.Room",
+    proto = ":lowering_proto",
 )
 
 binary_proto(
@@ -900,8 +860,8 @@ binary_proto(
     testonly = True,
     src = "testdata/drawn.txtpb",
     out = "drawn.binpb",
-    compiler = ":lowering_compiler",
-    message = "ledare.layout.routing.lowering.lowering_pb2.Drawn",
+    message = "ledare.lowering.Drawn",
+    proto = ":lowering_proto",
 )
 
 binary_proto(
@@ -909,8 +869,8 @@ binary_proto(
     testonly = True,
     src = "testdata/failure.txtpb",
     out = "failure.binpb",
-    compiler = ":lowering_compiler",
-    message = "ledare.layout.routing.lowering.lowering_pb2.Failure",
+    message = "ledare.lowering.Failure",
+    proto = ":lowering_proto",
 )
 
 # The arrays' rule's readings of given cuts, for Python's tests: the decks'

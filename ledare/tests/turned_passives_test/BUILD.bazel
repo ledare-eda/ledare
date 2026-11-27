@@ -202,7 +202,7 @@ py_test(
 # narrow exemption for manual views: `//ledare/signoff/table:signoff_data`
 # (the sign-off view's data action) and `//ledare/view/spec:bench_view` (the
 # spec and bench views' program). Every other program in their graphs
-# (`figure_requests`, `report_compiler`, `requirements_compiler`, `answer`,
+# (`figure_requests`, `binary_proto`, `answer`,
 # `layout_view`, `bench_scenes`, and every check report) must contain no judge,
 # and each exempt program is verified to contain one and to be reached by
 # `actions` so the exemption cannot go stale (decisions/verification.md,
