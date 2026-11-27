@@ -110,7 +110,7 @@ test("a third axis is a switch, which opens on the worst and follows the choice"
   ]);
   assert.deepEqual(gridOfPage(root).worst, ["10"]);
   // A condition chosen elsewhere sets the switch: a dot in the strip.
-  await click(dom, row(root, "grid/x").querySelector('.dot[data-cond="17"]'));
+  await click(dom, row(root, "grid/x").querySelectorAll(".lv-strip .dot")[17]);
   assert.deepEqual(switchesOf(root)[0][1], [
     "0.9x worst",
     "nominal",
@@ -285,7 +285,7 @@ test("a line of different quantities shows its evaluations in their own units, n
     "✕ 2 evaluations of different quantities",
   );
   assert.equal(mixed.querySelector(".unit").textContent, "");
-  assert.equal(mixed.querySelectorAll(".strip .dot").length, 0);
+  assert.equal(mixed.querySelectorAll(".lv-strip .dot").length, 0);
   // The detail says why, and lists each in its own unit.
   assert.ok(
     pane(root)

@@ -99,7 +99,7 @@ test("a view without results is the same view: Line and Limit, the heading rows,
     ["Line", "Limit"],
   );
   assert.equal(
-    shownOf(pane(root).querySelectorAll(".strip, .rbar, .rlegend")).length,
+    shownOf(pane(root).querySelectorAll(".lv-strip, .rbar, .rlegend")).length,
     0,
   );
   assert.equal(pane(root).querySelectorAll("tr.group button.more").length, 4);

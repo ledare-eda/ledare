@@ -1,0 +1,269 @@
+/* In-cell horizontal strips (js/strip.mjs), in any view that shows them
+ * and adds this stylesheet to its shadow root after the shared chrome:
+ * limits and their hatched forbidden bands, extra scale marks, a
+ * comparison series (range with typical tick, or single open dot), an
+ * estimate stretch, and the main series' dots and picked state; each rule
+ * under the strip's host, `.lv-strip`, so that none reaches another
+ * element of a view. */
+
+/* A strip's inks: the text's (`--lv-strip-fg`), a quieter one
+ * (`--lv-strip-ink-2`), the series' (`--lv-strip-hue`), a failure's
+ * (`--lv-strip-bad`) and an extra mark's (`--lv-strip-mark`), each
+ * overridable on `.lv-strip` or any ancestor, falling back to the views'
+ * shared `--lv-*` tokens and the host page's theme variables. */
+.lv-strip {
+  --_fg: var(--lv-strip-fg, var(--lv-fg, var(--foreground, currentColor)));
+  --_ink-2: var(
+    --lv-strip-ink-2,
+    var(
+      --lv-ink-2,
+      var(--muted-foreground, color-mix(in srgb, var(--_fg) 62%, transparent))
+    )
+  );
+  --_hue: var(
+    --lv-strip-hue,
+    var(--lv-hue, var(--chart-1, var(--primary, #2563eb)))
+  );
+  --_bad: var(--lv-strip-bad, var(--lv-bad, var(--destructive, #d03b3b)));
+  --_mark: var(--lv-strip-mark, var(--_ink-2));
+  position: relative;
+  height: 22px;
+}
+
+.lv-strip,
+.lv-strip * {
+  box-sizing: border-box;
+}
+
+.lv-strip .zone {
+  position: absolute;
+  top: 1px;
+  bottom: 1px;
+  background: repeating-linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--_bad) 34%, transparent) 0 2px,
+    color-mix(in srgb, var(--_bad) 9%, transparent) 2px 5px
+  );
+}
+
+.lv-strip .lim {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1.5px;
+  margin-left: -0.75px;
+  background: var(--_bad);
+}
+
+.lv-strip .mark {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 7px;
+  margin-left: -3.5px;
+}
+
+.lv-strip .mark:not([data-tip]) {
+  pointer-events: none;
+}
+
+.lv-strip .mark::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 0;
+  margin-left: -0.75px;
+  border-left: 1.5px dashed var(--_mark);
+  pointer-events: none;
+}
+
+.lv-strip .rng {
+  position: absolute;
+  height: 2px;
+  border-radius: 1px;
+}
+
+.lv-strip .rng.o {
+  top: 5px;
+  background: var(--_ink-2);
+}
+
+.lv-strip .rng.c {
+  top: 14px;
+  background: color-mix(in srgb, var(--_hue) 45%, transparent);
+}
+
+.lv-strip .otyp {
+  position: absolute;
+  width: 1.5px;
+  height: 8px;
+  margin-left: -0.75px;
+  top: 2px;
+  background: var(--_ink-2);
+}
+
+.lv-strip .dot {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  margin-left: -4px;
+  border-radius: 50%;
+  top: 11px;
+  background: var(--_hue);
+  opacity: 0.7;
+}
+
+.lv-strip .dot.pickable {
+  cursor: pointer;
+}
+
+.lv-strip .dot:hover {
+  opacity: 1;
+  transform: scale(1.35);
+}
+
+.lv-strip .dot.typ1 {
+  opacity: 1;
+  outline: 1.5px solid var(--_fg);
+}
+
+.lv-strip .dot.w {
+  opacity: 1;
+}
+
+.lv-strip .dot.out {
+  background: var(--_bad);
+  opacity: 1;
+}
+
+.lv-strip .dot.pick {
+  opacity: 1;
+  outline: 2px solid var(--_fg);
+  outline-offset: 2px;
+  z-index: 2;
+}
+
+.lv-strip .bbreak {
+  position: absolute;
+  top: 0;
+  width: 5px;
+  height: 22px;
+  pointer-events: none;
+  stroke: var(--_ink-2);
+  stroke-width: 1.15;
+  stroke-linecap: round;
+}
+
+.lv-strip .bbreak-lo {
+  left: 16.5px;
+}
+
+.lv-strip .bbreak-hi {
+  right: 16.5px;
+}
+
+.lv-strip .dot.beyond {
+  width: 13px;
+  height: 12px;
+  margin-left: -6.5px;
+  top: 9px;
+  border-radius: 0;
+  background: transparent;
+  outline: none;
+}
+
+.lv-strip .dot.beyond > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.lv-strip .dot.beyond .shape {
+  fill: var(--_hue);
+}
+
+.lv-strip .dot.beyond.out {
+  background: transparent;
+}
+
+.lv-strip .dot.beyond.out .shape {
+  fill: var(--_bad);
+}
+
+.lv-strip .dot.beyond.typ1 {
+  outline: none;
+}
+
+.lv-strip .dot.beyond.typ1 .shape {
+  stroke: var(--_fg);
+  stroke-width: 1.4;
+  stroke-linejoin: round;
+}
+
+.lv-strip .dot.beyond .ring {
+  display: none;
+  fill: none;
+  stroke: var(--_fg);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+
+.lv-strip .dot.beyond.pick {
+  outline: none;
+}
+
+.lv-strip .dot.beyond.pick .ring {
+  display: block;
+}
+
+.lv-strip .dot.beyond:hover {
+  opacity: 1;
+  transform: scale(1.15);
+}
+
+.lv-strip .bcount {
+  position: absolute;
+  top: 1px;
+  font: 600 10px/10px var(--lv-mono, var(--font-mono, ui-monospace, monospace));
+  font-variant-numeric: tabular-nums;
+  color: var(--_hue);
+  pointer-events: none;
+  user-select: none;
+  white-space: nowrap;
+}
+
+.lv-strip .bcount.out {
+  color: var(--_bad);
+}
+
+.lv-strip .bcount-lo {
+  left: 2px;
+}
+
+.lv-strip .bcount-hi {
+  right: 2px;
+}
+
+.lv-strip .odot {
+  position: absolute;
+  width: 5px;
+  height: 5px;
+  margin-left: -2.5px;
+  border-radius: 50%;
+  top: 3px;
+  border: 1px solid var(--_ink-2);
+}
+
+.lv-strip .est {
+  position: absolute;
+  top: 15px;
+  height: 0;
+  border-top: 1.5px dashed var(--_hue);
+}
+
+.lv-strip.even .dot {
+  top: 7px;
+}

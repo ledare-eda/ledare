@@ -94,6 +94,7 @@ rust_library(
         "//ledare/spec/runner:session_rust_proto",
         "//ledare/view/common:view_common",
         "//ledare/view/common/figure:view_figure",
+        "//ledare/view/common/strip:view_strip",
         "//ledare/view/schematic:schematic_view_library",
         "@crates//:buffa",
         "@crates//:buffa-descriptor",
@@ -284,6 +285,7 @@ view_js_bundle(
     deps = [
         "//ledare/view/common:common_js",
         "//ledare/view/common/figure:figure_js",
+        "//ledare/view/common/strip:strip_js",
     ],
 )
 
@@ -339,6 +341,7 @@ js_library(
             "//:node_modules/jsdom",
             "//ledare/view/common:common_js",
             "//ledare/view/common/figure:figure_js",
+            "//ledare/view/common/strip:strip_js",
             "//ledare/view/layout:square_fragment",
             "//ledare/view/schematic:schematic_view_bundle",
         ],

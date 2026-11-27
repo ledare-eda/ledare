@@ -2,6 +2,7 @@
 // Of js/detail.mjs, in jsdom (testing.mjs).
 import assert from "node:assert/strict";
 import test from "node:test";
+import { pickOf as stripPickOf } from "../common/strip/js/strip.mjs";
 import {
   FIGURES,
   button,
@@ -135,7 +136,7 @@ test("each line keeps its detail as it was left, closed and opened again, across
   // The chosen condition, as the open row's strip marks it (under How it
   // is measured the detail shows no grid).
   const pick = () =>
-    pane(root).querySelector("tr.row.open .strip .dot.pick").dataset.cond;
+    String(stripPickOf(pane(root).querySelector("tr.row.open .lv-strip")));
   await click(dom, cells(row(root, "response/gain"))[0]);
   await click(
     dom,

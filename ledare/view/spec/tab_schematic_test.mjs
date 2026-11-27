@@ -90,8 +90,7 @@ test("Schematic: the call's operating point on the block, a device table and its
   // It follows the condition: a failed solve says so in place.
   await click(
     dom,
-    pane(root).querySelector('.conds [data-cond="1"]') ||
-      pane(root).querySelector('[data-cond="1"]'),
+    pane(root).querySelectorAll("tr.row.open .lv-strip .dot")[1],
   );
   const failed = pane(root).querySelector(".optab").textContent;
   assert.ok(failed.includes("no operating point"), failed);

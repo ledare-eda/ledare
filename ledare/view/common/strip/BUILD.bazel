@@ -1,0 +1,44 @@
+load("@aspect_rules_js//js:defs.bzl", "js_library", "js_test")
+load("@rules_rust//rust:defs.bzl", "rust_library")
+
+# The strip widget: an in-cell horizontal strip drawn from a plain-data
+# description (js/strip.mjs) and its stylesheet (strip.css), which a view
+# that shows strips adds to its shadow root (decisions/specs.md, "In-cell
+# strips of every view are drawn by the shared widget from a plain-data
+# description"). It builds on the views' shared modules
+# (//ledare/view/common), which know nothing of it.
+package(default_visibility = ["//ledare/view:__subpackages__"])
+
+# The crate `view_strip`: the stylesheet's text, `STRIP_CSS`.
+rust_library(
+    name = "view_strip",
+    srcs = ["lib.rs"],
+    compile_data = ["strip.css"],
+    crate_name = "view_strip",
+)
+
+# The widget's ES module, bundled into the script of each view that shows
+# strips.
+js_library(
+    name = "strip_js",
+    srcs = ["js/strip.mjs"],
+    deps = ["//ledare/view/common:common_js"],
+)
+
+# The widget's tests, in Node with jsdom.
+js_test(
+    name = "strip_test",
+    size = "small",
+    data = [
+        "js/strip_test.mjs",
+        ":strip_js",
+        "//:node_modules/jsdom",
+        "//ledare/view/common:common_js",
+    ],
+    entry_point = "js/strip_test.mjs",
+    node_options = [
+        "--test",
+        "--test-concurrency=1",
+        "--test-isolation=none",
+    ],
+)
