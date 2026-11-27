@@ -1241,11 +1241,22 @@ def _bench_view_impl(ctx):
     ] + checked.args
 
     # The block's own drawn scene, of a `.schi` block, on which a spec
-    # view's line shows its calls' operating points.
+    # view's line shows its calls' operating points; with its declarations,
+    # its `.schi` file and its drawn children's, which the schematic view's
+    # provider gives (`_BlockViewChildrenInfo`, read by the views' rules
+    # alone), its levels, which the page holds once and its fixtures'
+    # blocks under test open: the view's own inputs, which no check reads.
     scene = []
-    if circ.scene and checked.args:
-        scene = [circ.scene]
-        args.append("--block-scene=" + circ.scene.path)
+    if circ.scene:
+        view_children = ctx.attr.block[_BlockViewChildrenInfo].children if _BlockViewChildrenInfo in ctx.attr.block else {}
+        hierarchy = _schematic_view_hierarchy(view_children, pdk)
+        scene = [circ.scene, circ.declarations, info.script.file] + hierarchy.files
+        args += [
+            "--block-scene=" + circ.scene.path,
+            "--block-declarations=" + circ.declarations.path,
+            "--block-schematic=" + info.script.file.path,
+            "--block-title=" + (info.block.rpartition(":")[2] or info.block),
+        ] + hierarchy.args
 
     # The layout's view alone, the `fragment` of its `name_<pdk>_gds_view`,
     # which a line that reads the layout shows under its "Layout" tab.

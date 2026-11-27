@@ -56,6 +56,12 @@ message BenchView {
   // fixtures' and the block's views of the page share, and whose
   // `ledare:select` alone the view follows.
   string probe_group = 17;
+  // The levels that the page holds once (`schematic_view::html::
+  // shared_levels`): the block's own drawing, the first, and each distinct
+  // drawn module below it, which each fixture's block under test and the
+  // block's picture open, a picture whose drawing is the first level itself;
+  // empty where the block has no drawn schematic.
+  string block_levels = 18;
 }
 
 message BlockPart {

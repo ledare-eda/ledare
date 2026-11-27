@@ -133,12 +133,16 @@ export function resolve(selector) {
 export let selected = null;
 // What the selection names in `fixture`: `{kind, name}` in its own
 // names, or null; and the net inside the block that it names, `inner`.
+// A fixture's view that tells no `local` shows the block's drawing, which
+// its block under test opened: what it names is the block's, as any other
+// view's is.
 function namedIn(fixture) {
   if (!selected) return null;
   // The view that told it, where it is a copy in this view's shadow root.
   const holder = selected.source && sr.getElementById(selected.source);
   const slot = holder && holder.closest(".slot");
-  if (slot && slot.dataset.fixture === fixture) return selected.local;
+  if (slot && slot.dataset.fixture === fixture && selected.local !== undefined)
+    return selected.local;
   if (selected.kind !== "net") return null;
   const ports = (data.fixtures[fixture] || {}).p || {};
   const net = Object.keys(ports).find(

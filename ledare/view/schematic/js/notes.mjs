@@ -9,26 +9,39 @@ const SVG_NS = "http://www.w3.org/2000/svg";
 // estimated where the browser measures none.
 const TEXT_SIZE = 12;
 
-// Draws a host's annotations, `notes`, over the drawing, in place of those
-// that it drew before: each a tag of its `text`, of the classes `note` and
-// its `class`, at its anchor, `net`, `part`, `part` and `pin`, or `point`
-// ([x, y] in the drawing's user units), clear of the drawing's own texts
-// and of each other (`tag`). Where `mark` is set, the net's or the part's
-// elements are marked `is-note`.
+// Draws a host's annotations, `notes`, over the drawing of the level
+// shown (`view.level`, levels.mjs), in place of those that it drew before:
+// each a tag of its `text`, of the classes `note` and its `class`, at its
+// anchor, `net`, `part`, `part` and `pin`, or `point` ([x, y] in the
+// drawing's user units), clear of the drawing's own texts and of each other
+// (`tag`). Where `mark` is set, the net's or the part's elements are marked
+// `is-note`. Each level keeps its own: they replace those that the level
+// shown had, and the other levels keep theirs, which show again with them.
+// A level without a layer of its own for tags shows none, but marks.
 export function annotator(view) {
-  const { sr, doc, data, index, svg } = view;
-  const layer = sr.querySelector("svg.notes");
-  const anchors = data.anchors || {};
-  let marked = [];
-  let texts = null;
+  const { sr, doc } = view;
+  // The elements marked of each drawing.
+  const marks = new WeakMap();
+  // Each drawing's own texts, measured once.
+  const texts = new WeakMap();
   return (notes) => {
-    for (const el of marked) el.classList.remove("is-note");
-    marked = [];
+    const shown = view.level || {
+      svg: view.svg,
+      index: view.index,
+      data: view.data,
+      notes: sr.querySelector("svg.notes"),
+    };
+    const { svg, index, data } = shown;
+    const layer = shown.notes;
+    const anchors = data.anchors || {};
+    for (const el of marks.get(svg) || []) el.classList.remove("is-note");
+    const marked = [];
+    marks.set(svg, marked);
     if (layer) while (layer.firstChild) layer.removeChild(layer.firstChild);
     // What a tag keeps clear of: the drawing's own texts, its labels and
     // names, and the tags placed before it.
-    if (!texts) texts = textBoxes(svg);
-    const taken = texts.slice();
+    if (!texts.has(svg)) texts.set(svg, textBoxes(svg));
+    const taken = texts.get(svg).slice();
     for (const note of notes || []) {
       let at;
       if (Array.isArray(note.point)) {
@@ -64,6 +77,9 @@ export function annotator(view) {
         tag(doc, at, String(note.text), note.class, taken, drawn),
       );
     }
+    // A fit that counts the annotations is taken anew (zoom.mjs).
+    if (view.zoom && typeof view.zoom.notesChanged === "function")
+      view.zoom.notesChanged();
   };
 }
 

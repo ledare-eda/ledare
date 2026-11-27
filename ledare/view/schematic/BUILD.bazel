@@ -114,13 +114,15 @@ js_library(
     testonly = True,
     srcs = [
         # The annotations' geometry, which the tests hold to each part's
-        # strokes.
+        # strokes, and the zoom's fit below a breadcrumb's row.
         "js/notes.mjs",
+        "js/zoom.mjs",
         "schematic_view_test.mjs",
     ],
     deps = [
         "//:node_modules/alpinejs",
         "//:node_modules/jsdom",
+        "//ledare/view/common:common_js",
     ],
 )
 
@@ -131,7 +133,8 @@ js_library(
 # arithmetic, which a trackpad's feel rests on; and of a scene alone, with
 # no Alpine, pointing, selecting and following by its outside names,
 # annotations, their leaders ending on each kind of part's strokes, copies
-# of a shared view, and a wheel that only Ctrl or ⌘ keeps from the page.
+# of a shared view, levels that a host holds once and its views open, and a
+# wheel that only Ctrl or ⌘ keeps from the page.
 js_test(
     name = "schematic_view_test",
     size = "small",
@@ -140,6 +143,7 @@ js_test(
         ":schematic_view_test_source",
         "//:node_modules/alpinejs",
         "//:node_modules/jsdom",
+        "//ledare/tests/schematic_view_test:hier_top_sky130A_scene_levels",
         "//ledare/tests/schematic_view_test:hier_top_sky130A_schematic_view_fragment",
         "//ledare/tests/schematic_view_test:hier_top_unsupplied_sky130A_schematic_view_fragment",
         "//ledare/tests/schematic_view_test:latch_short_sky130A_schematic_view_fragment",

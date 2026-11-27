@@ -1,0 +1,17 @@
+Title: * the buffer's noise totals, a test's fixture
+Plotname: Integrated Noise
+Flags: real
+No. Variables: 8
+No. Points: 1
+Variables:
+	0	v(onoise_total)	voltage
+	1	v(inoise_total)	voltage
+	2	v(onoise_total.m.xdut.xx1.xmn.msky130_fd_pr__nfet_01v8)	voltage
+	3	v(onoise_total.m.xdut.xx1.xmn.msky130_fd_pr__nfet_01v8.id)	voltage
+	4	v(onoise_total.m.xdut.xx1.xmn.msky130_fd_pr__nfet_01v8.1overf)	voltage
+	5	v(onoise_total.m.xdut.xx1.xmp.msky130_fd_pr__pfet_01v8)	voltage
+	6	v(onoise_total.m.xdut.xx2.xmn.msky130_fd_pr__nfet_01v8)	voltage
+	7	v(onoise_total_rrl)	voltage
+Binary:
+-Cëâ6?ü©ñÒMb`?iUMu?-Cëâ6
+?iUMuÿ>ñhãˆµø?iUMuÿ>ñhãˆµøô>

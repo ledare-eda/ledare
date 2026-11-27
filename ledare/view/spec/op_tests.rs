@@ -114,6 +114,110 @@ fn before_layout_a_card_is_its_schematic_device() {
     assert_eq!(join.part_of("m.xdut.xm9.m0", dut), Some(Err(())));
 }
 
+/// The cards of a buffer, `X1` and `X2` instances of `inv`, whose
+/// devices are `MP` and `MN`, on SKY130's subcircuit MOSFETs.
+fn buffer_modules() -> BTreeMap<String, ModuleCards> {
+    let inv = ModuleCards {
+        instances: BTreeMap::new(),
+        devices: [("xmp", "MP"), ("xmn", "MN")]
+            .map(|(c, d)| (c.to_string(), d.to_string()))
+            .into(),
+        nets: ["a", "y", "vdd", "vss"].map(String::from).into(),
+    };
+    let buffer = ModuleCards {
+        instances: [("xx1", "X1"), ("xx2", "X2")]
+            .map(|(c, i)| (c.to_string(), (i.to_string(), "inv".to_string())))
+            .into(),
+        devices: BTreeMap::new(),
+        nets: ["a", "mid", "y", "vdd", "vss"].map(String::from).into(),
+    };
+    [("buffer".to_string(), buffer), ("inv".to_string(), inv)].into()
+}
+
+#[test]
+fn before_layout_a_device_or_net_inside_an_instance_is_kept_by_its_path() {
+    let join = Join::schematic(
+        [("xx1", "X1"), ("xx2", "X2")],
+        ["a", "mid", "y", "vdd", "vss"],
+    )
+    .with_modules("buffer", buffer_modules());
+    let dut = "xdut";
+    // The instance's still, at the block's level, and by its path inside.
+    assert_eq!(
+        join.part_of("m.xdut.xx1.xmn.msky130_fd_pr__nfet_01v8", dut),
+        Some(Ok(("X1", false)))
+    );
+    assert_eq!(
+        join.nested_of("m.xdut.xx1.xmn.msky130_fd_pr__nfet_01v8", dut),
+        Some("X1/MN".to_string())
+    );
+    assert_eq!(
+        join.nested_of("m.xdut.xx2.xmp.m0", dut),
+        Some("X2/MP".into())
+    );
+    // Deeper than its cell's device, none of the block's own, and none of
+    // a card that the child has no device of.
+    assert_eq!(join.nested_of("m.xdut.xx1.xmn.m0.m1", dut), None);
+    assert_eq!(join.nested_of("m.xdut.xx9.xmn.m0", dut), None);
+    assert_eq!(join.nested_of("m.xdut.xx1.xq.m0", dut), None);
+    assert_eq!(join.nested_net("xx1.y", dut), Some("xdut.x1/y".into()));
+    assert_eq!(join.nested_net("mid", dut), None);
+    assert_eq!(join.nested_net("xx1.nowhere", dut), None);
+    // In a snapshot: the instance listed by neither, its devices and its
+    // own nets by their paths, the block's as before.
+    let listing = mosfets(&[
+        ("m.xdut.xx1.xmn.msky130_fd_pr__nfet_01v8", 1e-6, 0.3, 0.1),
+        ("m.xdut.xx2.xmn.msky130_fd_pr__nfet_01v8", 2e-6, 0.4, 0.1),
+    ]);
+    let found = snapshot(
+        &outputs(&[
+            (
+                "0_op.raw",
+                raw(
+                    "Operating Point",
+                    &[("v(xdut.mid)", 0.9), ("v(xdut.xx1.y)", 0.7), ("v(a)", 0.1)],
+                ),
+            ),
+            ("0_devices.show", listing.into_bytes()),
+        ]),
+        0,
+        dut,
+        &join,
+    )
+    .unwrap();
+    assert_eq!(found.nets, ["a", "xdut.mid", "xdut.x1/y"]);
+    let parts: Vec<&str> = found.devices.iter().map(|d| d.part.as_str()).collect();
+    assert_eq!(parts, ["X1/MN", "X2/MN"]);
+    assert!((found.devices[1].id - 2e-6).abs() < 1e-12);
+}
+
+#[test]
+fn after_layout_a_device_inside_an_instance_is_kept_by_its_places_path() {
+    let fixture = protocol::Fixture {
+        annotated: vec![protocol::Annotated {
+            module: "buffer_extracted".into(),
+            places: buffa::MessageField::some(protocol::Places {
+                places: vec![protocol::Place {
+                    device: "X1.MN".into(),
+                    instance: "X7".into(),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let join = Join::extracted(&fixture);
+    assert_eq!(
+        join.part_of("m.xdut.x7.m0", "xdut"),
+        Some(Ok(("X1", false)))
+    );
+    assert_eq!(join.nested_of("m.xdut.x7.m0", "xdut"), Some("X1/MN".into()));
+    // No net inside an instance has a name after layout.
+    assert_eq!(join.nested_net("x7.y", "xdut"), None);
+}
+
 #[test]
 fn after_layout_a_card_is_the_device_that_its_places_or_units_name() {
     let fixture = protocol::Fixture {
@@ -679,6 +783,7 @@ fn a_calls_condition_is_the_one_its_own_request_ran_at_in_full() {
         &Devices::Schematic {
             cards: Vec::new(),
             nets: Vec::new(),
+            modules: (String::new(), BTreeMap::new()),
         },
         &|_| None,
     );
@@ -740,4 +845,99 @@ fn a_dotted_net_of_the_block_is_kept_and_a_childs_net_is_not() {
     let join = Join::schematic([("xm1", "M1")], ["M1.d", "tail", "OUT"]);
     let found = snapshot(&files, 0, "xdut", &join).expect("a snapshot");
     assert_eq!(found.nets, ["out", "xdut.m1.d", "xdut.tail"]);
+}
+
+/// The cards of `halves`, whose `X1` is an instance of `pair`, two
+/// resistors and their own net `mid` (ledare/sim/capture_test.py, "an
+/// extracted module keeps its schematic's nets").
+fn halves_modules() -> BTreeMap<String, ModuleCards> {
+    let pair = ModuleCards {
+        instances: BTreeMap::new(),
+        devices: [("r1", "R1"), ("r2", "R2")]
+            .map(|(c, d)| (c.to_string(), d.to_string()))
+            .into(),
+        nets: ["a", "mid", "y"].map(String::from).into(),
+    };
+    let halves = ModuleCards {
+        instances: [("xx1".to_string(), ("X1".to_string(), "pair".to_string()))].into(),
+        devices: BTreeMap::new(),
+        nets: ["a", "y"].map(String::from).into(),
+    };
+    [("halves".to_string(), halves), ("pair".to_string(), pair)].into()
+}
+
+#[test]
+fn after_layout_a_net_inside_an_instance_is_kept_by_its_path_as_the_capture_names_it() {
+    let join =
+        Join::extracted(&protocol::Fixture::default()).with_modules("halves", halves_modules());
+    let dut = "xdut";
+    // The capture's node of X1's own net, the extraction's `XX1.mid`, by
+    // the instance's path; a piece of wire between nets, never.
+    assert_eq!(join.nested_net("xx1.mid", dut), Some("xdut.x1/mid".into()));
+    assert_eq!(join.nested_net("xx1.mid.n0", dut), None);
+    let found = snapshot(
+        &outputs(&[
+            (
+                "0_op.raw",
+                raw(
+                    "Operating Point",
+                    &[
+                        ("v(in)", 1.0),
+                        ("v(out)", 1.0 / 3.0),
+                        ("v(xdut.xx1.mid)", 2.0 / 3.0),
+                    ],
+                ),
+            ),
+            ("0_devices.show", Vec::new()),
+        ]),
+        0,
+        dut,
+        &join,
+    )
+    .unwrap();
+    assert_eq!(found.nets, ["in", "out", "xdut.x1/mid"]);
+    assert!((found.volts[2] - 2.0 / 3.0).abs() < 1e-12);
+}
+
+/// A capture's noise totals of the buffer's devices inside its instances,
+/// by their listed paths, and of a load outside it (testdata,
+/// BUILD.bazel), beside the crate's sources as the build copies them.
+const BUFFER_NOISE: &[u8] = include_bytes!("testdata/buffer_noise_0_0_noise.raw");
+
+#[test]
+fn inside_an_instance_its_devices_noise_shares_by_their_paths() {
+    let join = Join::schematic(
+        [("xx1", "X1"), ("xx2", "X2")],
+        ["a", "mid", "y", "vdd", "vss"],
+    )
+    .with_modules("buffer", buffer_modules());
+    let totals = op_point::noise_totals(BUFFER_NOISE).unwrap();
+    let shares = noise_shares(&totals, "xdut", &join);
+    let power = |part: &str| {
+        shares
+            .devices
+            .iter()
+            .find(|d| d.part == part)
+            .map(|d| (d.power, d.thermal, d.flicker))
+    };
+    let close = |a: f64, b: f64| (a - b).abs() < 1e-15;
+    // The block's own: each instance its devices' sum, as before.
+    let (x1, _, _) = power("X1").unwrap();
+    assert!(close(x1, 3.6e-9 + 1.6e-9), "{x1}");
+    assert!(close(power("X2").unwrap().0, 0.9e-9));
+    // Inside each instance, each device by its path, with its parts.
+    let (mn, thermal, flicker) = power("X1/MN").unwrap();
+    assert!(close(mn, 3.6e-9) && close(thermal, 2.5e-9) && close(flicker, 0.9e-9));
+    assert!(close(power("X1/MP").unwrap().0, 1.6e-9));
+    assert!(close(power("X2/MN").unwrap().0, 0.9e-9));
+    // The rest, "wiring and other", the block's: of the total less its own
+    // instances' shares, which count their devices once; the load's among
+    // it, outside the block.
+    assert!(close(shares.output, 1e-8));
+    assert!(
+        close(shares.rest, 1e-8 - 5.2e-9 - 0.9e-9),
+        "{}",
+        shares.rest
+    );
+    assert!(power("RL").is_none());
 }

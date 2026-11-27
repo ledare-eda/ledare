@@ -3820,6 +3820,83 @@ test's and the measurement's (a second account of what the plan did, beside its
 record); a card guessed as `x<part>` and `<part>` (a native diode, `dD1`, went
 unjoined); the nets inside the block of no dot (a net `M1.d` was dropped).
 
+**A spec view's drawings descend into the block under test and its children, as
+the schematic view's do: a fixture's block under test opens the block's own
+drawing, and the block's drawing, in "How it is measured" and under "Schematic",
+its drawn children's; the page holds each distinct drawn module once, and keeps
+where each drawing was left per line; each level shows what the page can
+truthfully say of it.** The owner's request of 2026-11-27: a bench often has
+little in it, and its block under test is what a reader opens next. The levels
+are the schematic view's of a scene alone (schematics.md, "A view of a scene
+alone opens the levels that its host holds once, ..."): the page's
+`.schematic-views` holds the block's drawing and each distinct drawn module
+below it once (`BenchView.block_levels`), each fixture's view opens the first
+from its block under test, and the block's view under "Schematic" is that level
+itself, so that a page grows by the hierarchy once, however many fixtures and
+tabs show it. The view's rules give `bench_view` the block's declarations, its
+`.schi` file and its children's, through the schematic view's provider
+(`_BlockViewChildrenInfo`, `_schematic_view_hierarchy`), the view's own inputs,
+which no check reads. Where a drawing was left, the instances entered from its
+root, is kept by its line and its drawing (embedded.mjs, `paths`), so that a
+copy placed anew at another condition, or after another tab, shows the same
+level; going up within a copy restores its parent's zoom and scroll. The
+breadcrumb stands in the drawing's own frame, and the page gains no bar or
+panel. Each drawing's box is its column's whole width, and of one height at
+every level: of the tallest proportion among its own drawing and the block's
+levels, within the least and most heights that it had (140 to 240 px of a
+fixture's, 140 to 250 px of the block's), so that the box stays as it is while
+the reader descends (schematics.md, "A view of a scene alone opens the levels
+that its host holds once, ..."); a change of level takes the page's hover text
+anew, as the block that was opened no longer stands under the pointer. At the
+block's level inside a fixture the drawing shows the measurement's own call's
+operating point inside its block under test, as the Schematic tab shows a
+line's: its nets' voltages and its devices' currents and margins; at the
+fixture's level, its roles, values and readings, as before. Inside an instance
+it shows that instance's own: the join (op.rs) keeps each device inside a child
+block's instance by its path, `X1/MN` (after layout, those that the places name
+by their paths, `X1.M3`), and each net inside one, `xdut.x1/mid`, through each
+module's cards of the block's circuit, beside the block's own devices and the
+instance's share of the noise, which stay as they were, so that the summary and
+the device table are the block's. The capture keeps the schematic's nets inside
+an instance before layout and after it alike, after it by the nodes that the
+extraction names them by, the same path (`v(xdut.xx1.mid)`,
+ledare/sim/capture_test.py, "an extracted module keeps its schematic's nets"),
+and none of the pieces of wire between them (`y.t0`); a net of which it holds no
+reading shows nothing, and its hover text says that the capture holds none. A
+port, the block's own as an instance's, is no node of its own in a capture below
+the level that names its net: before layout it is one node with the net that it
+is on, the fixture's or the parent's, whose voltage is the port's, plainly;
+after layout the extraction's wiring parts the block's or the instance's own
+node at the port from that net, so at every level below the one whose capture
+names the net, the block's level inside a fixture and under "Schematic"
+included, its tag names the net whose reading it is ("out: 3.279 mV"), and its
+hover text says so and whose it is ("y: the net out of transfer, which this port
+is on: ..."), as the owner's review found the outer net's reading taken for the
+voltage at the transistor, first inside an instance and then at the block's own
+port. Every hover text that states a snapshot's value, a net's, a port's, a
+device's, a source's, an instance's pins' or a share of the noise, at every
+level and in both tabs, the device table's margin's too, says whose it is: the
+condition that its call ran at (its measurement's own where it sets one,
+`CallSnapshot.ran`), its check and its call, from the snapshot that the value
+came from, by one helper that all of them call (`whoseOf`), so that no new one
+states a value without it; and a net's range over the line's conditions counts
+the distinct conditions that its values are of, so that a call pinned to its own
+condition gives one value, not a range over the line's. Two instances of one
+block show each its own values; inside an instance, its devices' shares of the
+noise by their paths, and the rest of the total, "wiring and other", the block's
+alone. A device chosen in the device table is the block's: where the block's
+drawing shows an instance's level, it goes back to the block's first, and while
+it shows one the table marks the instance entered; what a fixture's view selects
+at the block's level is the block's, so that a port's net lights the roles that
+bind the fixture's net that it is on, as another view's does, and below it no
+role. *Rejected:* a bar for the breadcrumb (the page's views have none, and the
+bench view's test holds that it has no bar); the block's drawing held once a
+view (each fixture's view and the block's would grow the page by the hierarchy);
+a level's place lost to a condition's change (the view is placed anew at each,
+and the reader would climb down again); the device table of the level shown (the
+table is the block's line's, and its order and its words are the block's
+devices').
+
 **The page's interaction is an Alpine component of the selection's state alone,
 its data plain objects outside it, a line's detail opening in a row under its
 own, one at a time, and the page a shadow host.** The spec view's fragment, as

@@ -55,9 +55,10 @@
   display: none;
 }
 
-/* Hierarchy breadcrumb in the head bar */
+/* Hierarchy breadcrumb: in the head bar, or over the frame's top left
+ * corner in a view without a bar. */
 
-.bar > .crumbs {
+.crumbs {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -66,11 +67,11 @@
   font-size: 11.5px;
 }
 
-.bar > .crumbs[hidden] {
+.crumbs[hidden] {
   display: none;
 }
 
-.bar > .crumbs > .crumb {
+.crumbs > .crumb {
   appearance: none;
   border: 1px solid transparent;
   border-radius: 4px;
@@ -83,23 +84,45 @@
   white-space: nowrap;
 }
 
-.bar > .crumbs > .crumb:hover:not(.current) {
+/* A path too long for its row shortens its names with an ellipsis, whole
+ * on hover: the level shown gives way first, down to a few characters, then
+ * the levels above it, each down to its name or about five characters,
+ * whichever is less, so that each is told apart and clicked; half an em a
+ * character, under any name's own width, so that none grows. */
+.crumbs > .crumb {
+  min-width: min(calc(var(--crumb-chars, 6) * 0.5em + 12px), 5.5em);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex-shrink: 1;
+}
+
+.crumbs > .crumb.current {
+  min-width: min(calc(var(--crumb-chars, 6) * 0.5em + 12px), 3.5em);
+  flex-shrink: 1000;
+}
+
+.crumbs > .sep {
+  flex-shrink: 0;
+}
+
+.crumbs > .crumb:hover:not(.current) {
   background: var(--accent-surface, rgba(128, 128, 128, 0.2));
   border-color: var(--lv-border);
 }
 
-.bar > .crumbs > .crumb.current {
+.crumbs > .crumb.current {
   font-weight: 600;
   cursor: default;
   background: var(--secondary, rgba(128, 128, 128, 0.16));
 }
 
-.bar > .crumbs > .crumb:focus-visible {
+.crumbs > .crumb:focus-visible {
   outline: 2px solid var(--ring, #60a5fa);
   outline-offset: 1px;
 }
 
-.bar > .crumbs > .sep {
+.crumbs > .sep {
   opacity: 0.5;
   padding: 0 1px;
   user-select: none;
@@ -270,7 +293,12 @@ svg.notes .note text {
  * of `strong` what the host emphasizes, in the colour `--sv-note`; of `bad`
  * a value past a bound that fails, in the destructive colour; of `near` and
  * `past` a value near a bound of no failure and past it, in the warning
- * colour (a device near leaving saturation, and past it).
+ * colour (a device near leaving saturation, and past it). Every one writes
+ * its text in the page's foreground on its ground, or on no more than a
+ * tint of its state's colour over it, and marks its state by its outline:
+ * a state's colour filling the chip, with a text colour of a host's theme,
+ * let the text fall to 1.7:1 on a host whose warning foreground is a
+ * warning-coloured text tone, as no token says which text stands on it.
  */
 
 svg.notes .note.value rect {
@@ -307,21 +335,31 @@ svg.notes .note.value.near rect {
 }
 
 svg.notes .note.value.bad rect {
-  fill: var(--destructive, #d03b3b);
-  stroke: none;
+  fill: color-mix(
+    in srgb,
+    var(--destructive, #d03b3b) 18%,
+    var(--background, Canvas)
+  );
+  stroke: var(--destructive, #d03b3b);
+  stroke-width: 2.2;
 }
 
-svg.notes .note.value.bad text {
-  fill: #fff;
+svg.notes .note.value.bad line {
+  stroke: var(--destructive, #d03b3b);
 }
 
 svg.notes .note.value.past rect {
-  fill: var(--warning, #d97706);
-  stroke: none;
+  fill: color-mix(
+    in srgb,
+    var(--warning, #d97706) 18%,
+    var(--background, Canvas)
+  );
+  stroke: var(--warning, #d97706);
+  stroke-width: 2.2;
 }
 
-svg.notes .note.value.past text {
-  fill: var(--warning-foreground, #1c1917);
+svg.notes .note.value.past line {
+  stroke: var(--warning, #d97706);
 }
 
 svg.schematic .wire.is-note {
@@ -718,6 +756,30 @@ svg.schematic .part.is-intent .part-name {
 
 .body.alone > .frame {
   position: relative;
+}
+
+/* A view of a scene alone has its breadcrumb over its drawing's top left
+ * corner, on the view's surface as the zoom's buttons are, once the reader
+ * has descended (hidden at the root). */
+/* One line, clear of the zoom's buttons, as a narrow frame would otherwise
+ * wrap the path over the drawing; its names shortened as above. */
+.frame > .crumbs {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  z-index: 1;
+  flex-wrap: nowrap;
+  width: max-content;
+  max-width: calc(100% - 96px);
+  overflow: hidden;
+  padding: 1px;
+  border: 1px solid var(--border, rgba(128, 128, 128, 0.35));
+  border-radius: var(--radius, 6px);
+  background: var(--background, Canvas);
+}
+
+.frame > .crumbs > .crumb {
+  padding: 2px 5px;
 }
 
 .frame > .float {

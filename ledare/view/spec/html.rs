@@ -227,7 +227,7 @@ pub fn fragment(
             // which shows none of it: the script places their copies, or
             // the layout's view, in the shadow root, where a line shows them.
             @if !views.is_empty() {
-                (PreEscaped(schematic_view::html::shared(&views)))
+                (PreEscaped(schematic_view::html::shared_with_levels(&views, &view.block_levels)))
             }
             @if let Some(layout) = layout {
                 div.layout-embed hidden { (PreEscaped(layout)) }

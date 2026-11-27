@@ -269,7 +269,7 @@ fn a_scene_view_has_no_bar_nor_panel_and_holds_its_hosts_annotations() {
         r#"<div id="scene-1" class="ledare-view schematic-view" tabindex="-1" style="display:block" data-probe-group="pair@sky130A"><template shadowrootmode="open">"#
     ));
     assert!(html.contains(
-        r#"<div class="frame" style="aspect-ratio:600 / 300;min-height:160px;max-height:420px">"#
+        r#"<div class="frame" style="width:100%;aspect-ratio:600 / 300;min-height:160px;max-height:420px">"#
     ));
     // No bar and no panel; the zoom's buttons over the drawing's corner.
     let markup = html.split("<script").next().unwrap();
@@ -424,4 +424,253 @@ fn hierarchical_fragment_embeds_levels_with_unique_marks_and_parent_net_rows() {
     assert!(html.contains(r#"class="row parent-net" data-port="vss""#));
     assert!(!html.contains(r#"class="row parent-net" data-port="x""#));
     assert!(!html.contains(r#"class="row parent-net" data-port="y""#));
+}
+
+#[test]
+fn levels_are_held_once_and_views_of_a_scene_open_them() {
+    use super::{SceneChild, SceneOptions};
+    let mut root_model = model::model(&scene(), &declarations(), TEXT, "pair.schi").unwrap();
+    root_model.intents.clear();
+    let mut x1 = root_model.parts[0].clone();
+    x1.name = "X1".into();
+    x1.kind = "instance".into();
+    x1.child = Some(model::ChildLink::Drawn {
+        module_index: 1,
+        title: "leaf".into(),
+    });
+    root_model.parts.push(x1);
+    let child_model = model::scene_model(&scene());
+    let levels = [
+        super::Level {
+            model: &root_model,
+            title: "pair",
+            probe_group: "//pkg:pair@sky130A".into(),
+            svg: r#"<svg class="schematic" viewBox="0 0 600 300"></svg>"#,
+            view_box: [0.0, 0.0, 600.0, 300.0],
+        },
+        super::Level {
+            model: &child_model,
+            title: "leaf",
+            probe_group: "//pkg:leaf@sky130A".into(),
+            svg: r#"<svg class="schematic" viewBox="0 0 400 200"></svg>"#,
+            view_box: [0.0, 0.0, 400.0, 200.0],
+        },
+    ];
+    let held = super::shared_levels(&levels);
+    // Each level once, numbered from 1, the root's first, each with its own
+    // layer for a host's annotations in its drawing's coordinates.
+    assert!(held.starts_with(
+        r#"<template class="level-tpl" data-module="1"><div class="content" data-module="1"><svg class="schematic" viewBox="0 0 600 300">"#
+    ));
+    assert!(held.contains(r#"<template class="level-tpl" data-module="2">"#));
+    assert!(held.contains(
+        r#"<svg class="notes" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 200" aria-hidden="true"></svg>"#
+    ));
+    // An instance that the model links to the child of index 1 opens the
+    // level 2; each module with its anchors and its probe group.
+    let json = held
+        .split(r#"<script class="levels" type="application/json">"#)
+        .nth(1)
+        .unwrap();
+    assert!(json.starts_with(r#"{"modules":[{"title":"pair","probeGroup":"//pkg:pair@sky130A""#));
+    assert!(
+        json.contains(r#""X1":{"module":2,"title":"leaf","pins":{"#),
+        "{json}"
+    );
+    assert!(json.contains(r#""probeGroup":"//pkg:leaf@sky130A""#));
+    assert_eq!(json.matches(r#""anchors":{"#).count(), 2);
+
+    // A scene's view whose part opens a level: its title, the opening,
+    // and a breadcrumb in its frame, hidden.
+    let options = SceneOptions {
+        script: false,
+        title: "fixture".into(),
+        children: vec![SceneChild {
+            part: "M1".into(),
+            level: 1,
+            title: "pair".into(),
+        }],
+        ..SceneOptions::default()
+    };
+    let opening = scene_view("scene-o", &options);
+    assert!(opening.contains(r#"<nav class="crumbs" aria-label="Hierarchy" hidden></nav>"#));
+    assert!(opening.contains(r#""title":"fixture""#));
+    assert!(opening.contains(r#""instances":{"M1":{"module":1,"title":"pair","pins":{"#));
+    // One that opens nothing has neither.
+    let plain = scene_view(
+        "scene-p",
+        &SceneOptions {
+            script: false,
+            ..SceneOptions::default()
+        },
+    );
+    assert!(!plain.contains(r#"class="crumbs""#) && !plain.contains("\"instances\""));
+    assert!(!plain.contains("\"title\""));
+
+    // A view whose drawing is a level: an empty content that names it,
+    // the level in its JSON, and nothing of the level's own.
+    let level = super::level_fragment(1, [0.0, 0.0, 600.0, 300.0], "scene-l", &options);
+    assert!(
+        level.contains(r#"<div class="scroller"><div class="content" data-level="1"></div></div>"#)
+    );
+    assert!(level.contains(r#""level":1"#));
+    assert!(!level.contains("<svg class=\"schematic\""));
+
+    // A host that holds levels holds them after its views, before its
+    // script; without levels, as it was.
+    let views = vec![opening, level];
+    let with = super::shared_with_levels(&views, &held);
+    assert_eq!(with.matches(r#"<template class="level-tpl""#).count(), 2);
+    assert!(with.find(r#"<script class="levels""#).unwrap() < with.rfind("<script>").unwrap());
+    assert_eq!(super::shared(&views), super::shared_with_levels(&views, ""));
+}
+
+/// A colour of the stylesheet, `value`, resolved under the theme `tokens`
+/// (`--name` to a hex colour; `Canvas` and `CanvasText` its background and
+/// foreground): a hex colour, a `var(--name, fallback)`, or a
+/// `color-mix(in srgb, A P%, B)`; as sRGB in 0 to 255.
+fn colour(value: &str, tokens: &[(&str, &str)]) -> [f64; 3] {
+    let value = value.trim();
+    let token = |name: &str| tokens.iter().find(|(k, _)| *k == name).map(|(_, v)| *v);
+    if let Some(inner) = value.strip_prefix("var(").and_then(|v| v.strip_suffix(')')) {
+        let (name, fallback) = inner.split_once(',').unwrap_or((inner, ""));
+        return match token(name.trim()) {
+            Some(found) => colour(found, tokens),
+            None => colour(fallback, tokens),
+        };
+    }
+    if let Some(inner) = value
+        .strip_prefix("color-mix(")
+        .and_then(|v| v.strip_suffix(')'))
+    {
+        // Its arguments at the top level, past "in srgb".
+        let mut args = Vec::new();
+        let (mut depth, mut start) = (0, 0);
+        for (i, c) in inner.char_indices() {
+            match c {
+                '(' => depth += 1,
+                ')' => depth -= 1,
+                ',' if depth == 0 => {
+                    args.push(&inner[start..i]);
+                    start = i + 1;
+                }
+                _ => {}
+            }
+        }
+        args.push(&inner[start..]);
+        assert_eq!(args[0].trim(), "in srgb", "{value}");
+        let first = args[1].trim();
+        let (a, share) = first.rsplit_once(' ').expect("a share");
+        let p: f64 = share.trim_end_matches('%').parse::<f64>().unwrap() / 100.0;
+        let [a, b] = [colour(a, tokens), colour(args[2], tokens)];
+        return [0, 1, 2].map(|i| a[i] * p + b[i] * (1.0 - p));
+    }
+    match value {
+        "Canvas" => return colour(token("--background").unwrap(), tokens),
+        "CanvasText" => return colour(token("--foreground").unwrap(), tokens),
+        _ => {}
+    }
+    let hex = value
+        .strip_prefix('#')
+        .unwrap_or_else(|| panic!("a colour: {value}"));
+    let hex: String = if hex.len() == 3 {
+        hex.chars().flat_map(|c| [c, c]).collect()
+    } else {
+        hex.to_owned()
+    };
+    [0, 2, 4].map(|i| f64::from(u8::from_str_radix(&hex[i..i + 2], 16).unwrap()))
+}
+
+/// The contrast of two sRGB colours, as WCAG 2 states it.
+fn contrast(a: [f64; 3], b: [f64; 3]) -> f64 {
+    let lum = |c: [f64; 3]| {
+        let f = |v: f64| {
+            let v = v / 255.0;
+            if v <= 0.039_28 {
+                v / 12.92
+            } else {
+                ((v + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2])
+    };
+    let (x, y) = (lum(a), lum(b));
+    (x.max(y) + 0.05) / (x.min(y) + 0.05)
+}
+
+#[test]
+fn every_value_tags_text_reads_at_least_4_5_to_1_in_every_state_and_theme() {
+    // The stylesheet's rules of a value tag's chip and text, in their order:
+    // each its classes besides `value`, what it styles, and its fill.
+    let css = super::CSS;
+    let mut rules: Vec<(Vec<&str>, &str, String)> = Vec::new();
+    for rule in css.split('}') {
+        let Some((selector, body)) = rule.split_once('{') else {
+            continue;
+        };
+        let selector = selector.rsplit("*/").next().unwrap().trim();
+        let Some(rest) = selector.strip_prefix("svg.notes .note.value") else {
+            continue;
+        };
+        let Some((classes, part)) = rest.rsplit_once(' ') else {
+            continue;
+        };
+        let fill = body
+            .split(';')
+            .filter_map(|d| d.split_once(':'))
+            .find(|(k, _)| k.trim() == "fill")
+            .map(|(_, v)| v.split_whitespace().collect::<Vec<_>>().join(" "));
+        if let Some(fill) = fill {
+            let classes: Vec<&str> = classes.split('.').filter(|c| !c.is_empty()).collect();
+            rules.push((classes, part, fill));
+        }
+    }
+    // A tag's fill of `part` with the classes `of`: of the rules that it
+    // matches, the most specific, and of those the last.
+    let fill = |of: &[&str], part: &str| -> String {
+        rules
+            .iter()
+            .enumerate()
+            .filter(|(_, (classes, p, _))| *p == part && classes.iter().all(|c| of.contains(c)))
+            .max_by_key(|(i, (classes, _, _))| (classes.len(), *i))
+            .map(|(_, (_, _, f))| f.clone())
+            .unwrap_or_else(|| panic!("no {part} rule of {of:?}"))
+    };
+    // The page's own light and dark tokens, its fallbacks for the rest, and
+    // a host's that sets warning and destructive colours of its own, its
+    // warning foreground a warning-coloured text tone, as the owner's did.
+    let host: &[(&str, &str)] = &[
+        ("--warning", "#f6a64b"),
+        ("--warning-foreground", "#fde8c8"),
+        ("--destructive", "#f87171"),
+    ];
+    let themes: Vec<Vec<(&str, &str)>> = [("#ffffff", "#0a0a0a"), ("#0a0a0a", "#fafafa")]
+        .into_iter()
+        .flat_map(|(bg, fg)| {
+            let page = vec![("--background", bg), ("--foreground", fg)];
+            let hosted = page.iter().chain(host).copied().collect();
+            [page, hosted]
+        })
+        .collect();
+    // Every state a tag can be in: each of `strong`, `near`, `past` and
+    // `bad`, alone and together (selection, pointing and a role mark the
+    // drawing's elements, never a tag).
+    let states = ["strong", "near", "past", "bad"];
+    for mask in 0..16u32 {
+        let of: Vec<&str> = states
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| mask & (1 << i) != 0)
+            .map(|(_, s)| *s)
+            .collect();
+        for tokens in &themes {
+            let chip = colour(&fill(&of, "rect"), tokens);
+            let text = colour(&fill(&of, "text"), tokens);
+            let ratio = contrast(chip, text);
+            assert!(
+                ratio >= 4.5,
+                "{of:?} under {tokens:?}: {ratio:.2}:1 ({chip:?} under {text:?})"
+            );
+        }
+    }
 }

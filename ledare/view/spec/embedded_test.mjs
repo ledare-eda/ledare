@@ -1,5 +1,7 @@
 // The views that the page holds: the layout's under its tab, the fixtures'
-// annotations, their wheel and their fit.
+// annotations, their wheel and their fit, and their levels: a fixture's
+// block under test and the block's instances opened, each drawing's level
+// kept per line, annotated with what the line's call shows there.
 // Of js/embedded.mjs, in jsdom (testing.mjs).
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -9,6 +11,7 @@ import {
   chosen,
   click,
   layoutPage,
+  levelsView,
   load,
   opView,
   pane,
@@ -259,3 +262,140 @@ test(
     assert.equal(chosen(b), "response/gain");
   },
 );
+
+// A line's strip's dot of its `i`th condition, which picks it.
+const stripDot = (root, line, i) =>
+  row(root, line).querySelectorAll(".lv-strip .dot")[i];
+
+// The breadcrumb of a schematic view's copy, as its buttons say it.
+const crumbsOf = (copy) => {
+  const nav = copy.querySelector(".frame > .crumbs");
+  return !nav || nav.hidden
+    ? []
+    : Array.from(nav.querySelectorAll("button.crumb")).map(
+        (b) => b.textContent,
+      );
+};
+const dblclick = async (dom, el) => {
+  el.dispatchEvent(new dom.window.MouseEvent("dblclick", { bubbles: true }));
+  await tick(dom);
+};
+// The level shown of a schematic view's copy.
+const shown = (copy) =>
+  copy.querySelector(".scroller > .content:not([hidden])");
+const shownPart = (copy, name) =>
+  shown(copy).querySelector(`.part[data-part="${name}"]`);
+
+test("a fixture's block under test opens the block's drawing, with its call's values, kept per line", async () => {
+  const dom = await load(levelsView(), "#result:response/gain@0");
+  const root = viewOf(dom.window.document, "a");
+  await click(dom, button(root, "tab", "how"));
+  const fixture = () =>
+    pane(root).querySelector(".rdetail .slot[data-pic] > .schematic-view");
+  // At the root nothing new is drawn: the breadcrumb hidden.
+  assert.deepEqual(crumbsOf(fixture()), []);
+  // Pointed at, its hover text is the page's; opened, no longer.
+  shownPart(fixture(), "DUT").dispatchEvent(
+    new dom.window.Event("pointerover", { bubbles: true }),
+  );
+  fixture().dispatchEvent(
+    new dom.window.MouseEvent("mousemove", { bubbles: true }),
+  );
+  await tick(dom);
+  const tip = () => root.querySelector(".tip");
+  const shownTip = () => !!tip() && tip().style.display !== "none";
+  await dblclick(dom, shownPart(fixture(), "DUT"));
+  assert.deepEqual(crumbsOf(fixture()), ["follower", "DUT \u{00b7} amp"]);
+  assert.ok(!fixture().hasAttribute("data-tip"));
+  assert.ok(!shownTip(), "no hover text of the block left over");
+  assert.ok(shownPart(fixture(), "M1"), "the block's drawing");
+  // The measurement's own call's operating point inside the block, as the
+  // Schematic tab shows it: the read net strong, each MOSFET's values.
+  const inside = tags(shown(fixture()));
+  assert.ok(
+    inside.some(([t, c]) => t === "out: 900 mV" && /strong/.test(c)),
+    inside,
+  );
+  assert.ok(
+    inside.some(([t]) => t === "10 µA · +200 mV"),
+    inside,
+  );
+  // Another condition places the fixture's view anew, at the block still.
+  await click(dom, stripDot(root, "response/gain", 2));
+  assert.deepEqual(crumbsOf(fixture()), ["follower", "DUT \u{00b7} amp"]);
+  // So does another tab and back.
+  await click(dom, button(root, "tab", "schem"));
+  await click(dom, button(root, "tab", "how"));
+  assert.deepEqual(crumbsOf(fixture()), ["follower", "DUT \u{00b7} amp"]);
+  // Up again: the fixture's own roles and values.
+  await click(dom, fixture().querySelector(".frame > .crumbs > button.crumb"));
+  assert.deepEqual(crumbsOf(fixture()), []);
+  const own = tags(shown(fixture()));
+  assert.ok(
+    own.some(([t]) => t.startsWith("output")),
+    own,
+  );
+  assert.ok(!own.some(([t]) => t === "10 µA · +200 mV"), own);
+});
+
+test("the block's drawing opens its instances, kept across conditions, and the device table goes back to the block", async () => {
+  const dom = await load(levelsView(), "#result:response/gain@0");
+  const root = viewOf(dom.window.document, "a");
+  await click(dom, button(root, "tab", "schem"));
+  const block = () => pane(root).querySelector(".opslot > .schematic-view");
+  assert.ok(shownPart(block(), "X1"), "the block's level, imported");
+  assert.deepEqual(crumbsOf(block()), []);
+  await dblclick(dom, shownPart(block(), "X1"));
+  assert.deepEqual(crumbsOf(block()), ["amp", "X1 \u{00b7} cell"]);
+  assert.ok(shownPart(block(), "MA"));
+  // That instance's own values: its device by its path; its port `a`,
+  // after layout, the reading of the net `out` that it is on, named so.
+  const values = tags(shown(block()));
+  assert.ok(
+    values.some(([t]) => t === "5 µA · +100 mV"),
+    values,
+  );
+  assert.ok(
+    values.some(([t]) => t === "out: 900 mV"),
+    values,
+  );
+  // The device table marks the instance entered.
+  const pick = () =>
+    Array.from(pane(root).querySelectorAll("table.devs tr.pick")).map(
+      (tr) => tr.dataset.dev,
+    );
+  assert.deepEqual(pick(), ["X1"]);
+  // Another condition: the block's view placed anew, inside X1 still.
+  await click(dom, stripDot(root, "response/gain", 2));
+  assert.deepEqual(crumbsOf(block()), ["amp", "X1 \u{00b7} cell"]);
+  // A device chosen in the table: the block's drawing again, it selected.
+  await click(dom, pane(root).querySelector('table.devs tr[data-dev="M1"]'));
+  assert.deepEqual(crumbsOf(block()), []);
+  assert.ok(shownPart(block(), "M1").classList.contains("is-sel"));
+  assert.deepEqual(pick(), ["M1"]);
+});
+
+test("a kept path whose first instance is gone shows the root, with its annotations, and is dropped", async () => {
+  const dom = await load(levelsView(), "#result:response/gain@0");
+  const root = viewOf(dom.window.document, "a");
+  await click(dom, button(root, "tab", "schem"));
+  const block = () => pane(root).querySelector(".opslot > .schematic-view");
+  await dblclick(dom, shownPart(block(), "X1"));
+  assert.deepEqual(crumbsOf(block()), ["amp", "X1 \u{00b7} cell"]);
+  // The page's levels no longer have X1: placed anew, the block's view
+  // opens nothing of its kept path.
+  const held = root.host.querySelector(":scope > .schematic-views")._levels;
+  const x1 = held.modules[0].instances.X1;
+  delete held.modules[0].instances.X1;
+  await click(dom, stripDot(root, "response/gain", 2));
+  assert.deepEqual(crumbsOf(block()), []);
+  assert.ok(tags(shown(block())).length > 0, "the root's annotations");
+  // Dropped: with X1 back, placed again, still the root, where a path kept
+  // would have opened X1 again.
+  held.modules[0].instances.X1 = x1;
+  await click(dom, stripDot(root, "response/gain", 0));
+  assert.deepEqual(crumbsOf(block()), []);
+  // X1 itself still opens.
+  await dblclick(dom, shownPart(block(), "X1"));
+  assert.deepEqual(crumbsOf(block()), ["amp", "X1 \u{00b7} cell"]);
+});

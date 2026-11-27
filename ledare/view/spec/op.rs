@@ -13,7 +13,11 @@
 //! and units name the schematic device of. One level inside the card is the
 //! device that a PDK cell builds (`ledare/pdk/<pdk>_cell_devices.txtpb`),
 //! `msky130_fd_pr__nfet_01v8`; deeper ones are inside a child block, whose
-//! devices count toward the child's instance in its noise and nothing else.
+//! devices count toward the child's instance in its noise at the block's
+//! level, and are kept by their path too, `X1/MN`, the instance's name, a
+//! slash and the child's device, as the nets inside an instance are,
+//! `xdut.x1/y` (where the netlist names them, before layout), so that a
+//! child's drawing shows the instance's own values.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -32,6 +36,23 @@ use crate::proto;
 pub struct Join {
     cards: BTreeMap<String, String>,
     nets: BTreeSet<String>,
+    /// Before layout, the block's own module and each module's cards, by
+    /// the module's name, through which a name inside an instance is the
+    /// instance's device or net.
+    inside: Option<(String, BTreeMap<String, ModuleCards>)>,
+    /// After layout, whether its places name the devices inside an
+    /// instance by their paths, `X1.M3`.
+    nested_places: bool,
+}
+
+/// A module's cards: each instance's, `x<instance>` in lower case, its
+/// instance's name and module; each device's, its device's name; and its
+/// nets in lower case.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ModuleCards {
+    pub instances: BTreeMap<String, (String, String)>,
+    pub devices: BTreeMap<String, String>,
+    pub nets: BTreeSet<String>,
 }
 
 impl Join {
@@ -49,7 +70,18 @@ impl Join {
                 .map(|(card, part)| (card.to_ascii_lowercase(), part.to_string()))
                 .collect(),
             nets: nets.into_iter().map(str::to_ascii_lowercase).collect(),
+            inside: None,
+            nested_places: false,
         }
+    }
+
+    /// The join, which also knows each module's cards, `modules`, by its
+    /// name, the block's own `top`: of the names inside an instance, before
+    /// layout.
+    #[must_use]
+    pub fn with_modules(mut self, top: &str, modules: BTreeMap<String, ModuleCards>) -> Join {
+        self.inside = Some((top.to_string(), modules));
+        self
     }
 
     /// After layout, of the block under test's fixture: each card that its
@@ -74,7 +106,69 @@ impl Join {
         Join {
             cards,
             nets: BTreeSet::new(),
+            inside: None,
+            nested_places: true,
         }
+    }
+
+    /// The path of the device inside a child block's instance that the
+    /// listed device `name` is a piece of, `X1/MN`, the instance's name,
+    /// a slash, the child's device's, and deeper alike; none of a device of
+    /// the block's own, outside `dut` or of no known card.
+    fn nested_of(&self, name: &str, dut: &str) -> Option<String> {
+        let mut words = name.split('.');
+        let _letter = words.next()?;
+        if words.next()? != dut {
+            return None;
+        }
+        let rest: Vec<&str> = words.collect();
+        // After layout, the places name the devices inside an instance;
+        // before it, the cards of each module do.
+        if let (false, Some((top, modules))) = (self.nested_places, &self.inside) {
+            let mut module = modules.get(top)?;
+            let mut path: Vec<&str> = Vec::new();
+            let mut at = 0;
+            while let Some((instance, child)) = rest.get(at).and_then(|w| module.instances.get(*w))
+            {
+                path.push(instance);
+                module = modules.get(child)?;
+                at += 1;
+            }
+            let device = module.devices.get(*rest.get(at)?)?;
+            // The device that its card's cell builds, not one deeper.
+            if path.is_empty() || rest.len() - at - 1 > 1 {
+                return None;
+            }
+            return Some(format!("{}/{device}", path.join("/")));
+        }
+        if !self.nested_places {
+            return None;
+        }
+        let device = self.cards.get(*rest.first()?)?;
+        (device.contains('.') && rest.len() <= 2).then(|| device.replace('.', "/"))
+    }
+
+    /// The key of a net inside a child block's instance, `<dut>.x1/y`,
+    /// of its name in the snapshot below the DUT's instance, `xx1.y`:
+    /// before layout the netlist's path of instances, after it the node by
+    /// which the extraction names the child's net, the same words, which
+    /// the capture keeps of the schematic's nets (ledare/sim/capture_test.py,
+    /// "an extracted module keeps its schematic's nets"); none of the
+    /// block's own nets, of a piece of wire between them (`xx1.mid.n0`), or
+    /// of no module's cards given (`with_modules`).
+    fn nested_net(&self, rest: &str, dut: &str) -> Option<String> {
+        let (top, modules) = self.inside.as_ref()?;
+        let mut module = modules.get(top)?;
+        let mut path: Vec<String> = Vec::new();
+        let mut words = rest.split('.').peekable();
+        while let Some((instance, child)) = words.peek().and_then(|w| module.instances.get(*w)) {
+            path.push(instance.to_ascii_lowercase());
+            module = modules.get(child)?;
+            words.next();
+        }
+        let net = words.collect::<Vec<_>>().join(".");
+        (!path.is_empty() && module.nets.contains(&net))
+            .then(|| format!("{dut}.{}/{net}", path.join("/")))
     }
 
     /// The schematic device of the top schematic that the listed device
@@ -154,26 +248,36 @@ pub fn snapshot(
             if kept {
                 found.nets.push(net.to_string());
                 found.volts.push(*value);
+            } else if let Some(key) = net
+                .strip_prefix(&inner)
+                .and_then(|rest| join.nested_net(rest, dut))
+            {
+                found.nets.push(key);
+                found.volts.push(*value);
             }
         } else if let Some(source) = name.strip_prefix("i(").and_then(|n| n.strip_suffix(')')) {
             found.sources.push(source.to_string());
             found.amps.push(*value);
         }
     }
-    let mut pieces: BTreeMap<&str, Vec<&Device>> = BTreeMap::new();
+    let mut pieces: BTreeMap<String, Vec<&Device>> = BTreeMap::new();
     let mut nested: BTreeSet<&str> = BTreeSet::new();
     for device in &devices {
         match join.part_of(&device.name, dut) {
             None => {}
             Some(Err(())) => found.unjoined.push(device.name.clone()),
-            Some(Ok((part, true))) => pieces.entry(part).or_default().push(device),
+            Some(Ok((part, true))) => pieces.entry(part.to_string()).or_default().push(device),
             Some(Ok((part, false))) => {
                 nested.insert(part);
+                // Inside the instance, by its path, for the child's drawing.
+                if let Some(path) = join.nested_of(&device.name, dut) {
+                    pieces.entry(path).or_default().push(device);
+                }
             }
         }
     }
     for (part, listed) in &pieces {
-        if !nested.contains(part) {
+        if !nested.contains(part.as_str()) {
             found.devices.push(device_point(part, listed));
         }
     }
@@ -261,17 +365,26 @@ fn device_point(part: &str, listed: &[&Device]) -> proto::DevicePoint {
 /// the order of the largest first; and the rest of the total.
 fn noise_shares(totals: &NoiseTotals, dut: &str, join: &Join) -> proto::NoiseShares {
     let mut by_part: BTreeMap<String, (f64, f64, f64)> = BTreeMap::new();
+    // The devices inside instances, by their paths, which the block's
+    // shares count toward their instances already.
+    let mut by_path: BTreeMap<String, (f64, f64, f64)> = BTreeMap::new();
     for (name, noise) in &totals.devices {
         let Some(Ok((part, _))) = join.part_of(name, dut) else {
             continue;
         };
-        let entry = by_part.entry(part.to_string()).or_default();
-        entry.0 += noise.total * noise.total;
-        entry.1 += noise.thermal.map_or(0.0, |v| v * v);
-        entry.2 += noise.flicker.map_or(0.0, |v| v * v);
+        let add = |entry: &mut (f64, f64, f64)| {
+            entry.0 += noise.total * noise.total;
+            entry.1 += noise.thermal.map_or(0.0, |v| v * v);
+            entry.2 += noise.flicker.map_or(0.0, |v| v * v);
+        };
+        add(by_part.entry(part.to_string()).or_default());
+        if let Some(path) = join.nested_of(name, dut) {
+            add(by_path.entry(path).or_default());
+        }
     }
     let output = totals.output * totals.output;
     let joined: f64 = by_part.values().map(|v| v.0).sum();
+    by_part.extend(by_path);
     let mut devices: Vec<proto::NoiseShare> = by_part
         .into_iter()
         .map(|(part, (power, thermal, flicker))| proto::NoiseShare {
@@ -299,8 +412,16 @@ pub enum Devices<'a> {
     Schematic {
         cards: Vec<(String, String)>,
         nets: Vec<String>,
+        /// The block's own module's name and each module's cards.
+        modules: (String, BTreeMap<String, ModuleCards>),
     },
-    Extracted(&'a protocol::Fixture),
+    /// The block under test's fixture, and as before layout the block's own
+    /// module's name and each module's cards, by which the nets inside its
+    /// instances are named.
+    Extracted {
+        dut: &'a protocol::Fixture,
+        modules: (String, BTreeMap<String, ModuleCards>),
+    },
 }
 
 /// The operating points of `calls` of `pool`, those of `first` first, the
@@ -323,13 +444,20 @@ pub fn read(
         }
     };
     let join = match devices {
-        Devices::Schematic { cards, nets } => Join::schematic(
+        Devices::Schematic {
+            cards,
+            nets,
+            modules,
+        } => Join::schematic(
             cards
                 .iter()
                 .map(|(card, part)| (card.as_str(), part.as_str())),
             nets.iter().map(String::as_str),
-        ),
-        Devices::Extracted(dut) => Join::extracted(dut),
+        )
+        .with_modules(&modules.0, modules.1.clone()),
+        Devices::Extracted { dut, modules } => {
+            Join::extracted(dut).with_modules(&modules.0, modules.1.clone())
+        }
     };
     let invocations: HashMap<&str, &preparation_rust_proto::ledare::spec::PreparedInvocation> =
         plan.invocations
@@ -560,9 +688,12 @@ fn summary_of<'s>(
     at: &dyn Fn(i32) -> Option<&'s proto::Snapshot>,
 ) -> Option<String> {
     if let Some(noise) = at(call.noise).and_then(|s| s.noise.as_option()) {
+        // The block's own devices, not those inside its instances, which
+        // its instances' shares count already.
         let named: Vec<String> = noise
             .devices
             .iter()
+            .filter(|d| !d.part.contains('/'))
             .take(SUMMARY_DEVICES)
             .map(|d| format!("{} {:.1}%", d.part, 100.0 * d.power / noise.output))
             .collect();
@@ -572,7 +703,11 @@ fn summary_of<'s>(
     if !snap.error.is_empty() {
         return Some(snap.error.clone());
     }
-    let mut mosfets: Vec<&proto::DevicePoint> = snap.devices.iter().filter(|d| d.mosfet).collect();
+    let mut mosfets: Vec<&proto::DevicePoint> = snap
+        .devices
+        .iter()
+        .filter(|d| d.mosfet && !d.part.contains('/'))
+        .collect();
     mosfets.sort_by(|a, b| (a.vds - a.vdsat).total_cmp(&(b.vds - b.vdsat)));
     if mosfets.is_empty() {
         return None;

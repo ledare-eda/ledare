@@ -23,6 +23,68 @@ const MAX_SIDE = 40000;
 // How far a mouse moves before its press is a drag, not a click.
 const DRAG_SLOP = 3;
 
+// The union of the boxes, [x, y, width, height], of the tags that a
+// host's annotations draw in `notes` (notes.mjs), each tag's rect and its
+// leader, in the drawing's user units; null where there are none.
+export function notesExtent(notes) {
+  if (!notes) return null;
+  let box = null;
+  const add = (x0, y0, x1, y1) => {
+    if (![x0, y0, x1, y1].every(Number.isFinite)) return;
+    box = box
+      ? [
+          Math.min(box[0], x0, x1),
+          Math.min(box[1], y0, y1),
+          Math.max(box[2], x0, x1),
+          Math.max(box[3], y0, y1),
+        ]
+      : [
+          Math.min(x0, x1),
+          Math.min(y0, y1),
+          Math.max(x0, x1),
+          Math.max(y0, y1),
+        ];
+  };
+  const num = (el, name) => Number(el.getAttribute(name));
+  for (const r of notes.querySelectorAll("g.note > rect")) {
+    const x = num(r, "x");
+    const y = num(r, "y");
+    add(x, y, x + num(r, "width"), y + num(r, "height"));
+  }
+  for (const l of notes.querySelectorAll("g.note > line"))
+    add(num(l, "x1"), num(l, "y1"), num(l, "x2"), num(l, "y2"));
+  return box && [box[0], box[1], box[2] - box[0], box[3] - box[1]];
+}
+
+// The box that a view fits in its frame of `width` x `height` CSS pixels
+// whose top `inset` pixels a breadcrumb's row keeps: the drawing's `box`
+// joined with its annotations' `extent`, fitted whole into the frame below
+// the row and centred there; as a view box of the frame's own proportion,
+// which at the fit fills the frame, so that the zoom works from it as from
+// any drawing's. The drawing's `box` itself where nothing is inset.
+export function insetBox(box, extent, width, height, inset) {
+  if (!(inset > 0) || !(width > 0) || !(height > inset)) return box;
+  const x0 = extent ? Math.min(box[0], extent[0]) : box[0];
+  const y0 = extent ? Math.min(box[1], extent[1]) : box[1];
+  const x1 = extent
+    ? Math.max(box[0] + box[2], extent[0] + extent[2])
+    : box[0] + box[2];
+  const y1 = extent
+    ? Math.max(box[1] + box[3], extent[1] + extent[3])
+    : box[1] + box[3];
+  const bw = Math.max(x1 - x0, 1e-6);
+  const bh = Math.max(y1 - y0, 1e-6);
+  const scale = Math.min(width / bw, (height - inset) / bh);
+  const w = width / scale;
+  const h = height / scale;
+  return [
+    x0 - (w - bw) / 2,
+    y0 - inset / scale - ((height - inset) / scale - bh) / 2,
+    w,
+    h,
+  ];
+}
+
 export function viewBoxOf(svg) {
   const numbers = (svg.getAttribute("viewBox") || "")
     .trim()
@@ -59,6 +121,15 @@ export function zoomer(view) {
   const fitButton = sr.querySelector(".seg.zoom > .fit");
   const zoomIn = sr.querySelector(".seg.zoom > .zoom-in");
   let [vx, vy, vw, vh] = viewBoxOf(svg);
+  // The pixels at the frame's top that a breadcrumb's row keeps at the fit,
+  // or what measures them at each fit (`setInset`), and each drawing's own
+  // view box, as its file wrote it,
+  // which an inset fit widens for its drawing, marks and notes alike.
+  let inset = 0;
+  const ownBox = (el) => {
+    if (el._ownBox === undefined) el._ownBox = el.getAttribute("viewBox");
+    return el._ownBox;
+  };
   const cleanups = [];
   const state = {
     // CSS pixels per user unit of the drawing.
@@ -167,7 +238,36 @@ export function zoomer(view) {
         : 0;
   }
 
+  // The view box of the drawing shown, its marks and its notes: their own,
+  // or, where a breadcrumb's row is kept, the drawing and its annotations
+  // fitted below it (`insetBox`); the zoom's world after it.
+  function frame() {
+    const own = ownBox(svg);
+    const layers = Array.from(content.querySelectorAll(":scope > svg"));
+    const top = typeof inset === "function" ? inset() : inset;
+    if (!(top > 0)) {
+      if (svg.getAttribute("viewBox") !== own)
+        for (const layer of layers)
+          layer.setAttribute("viewBox", ownBox(layer));
+      [vx, vy, vw, vh] = viewBoxOf(svg);
+      return;
+    }
+    const box = viewBoxOf({ getAttribute: () => own });
+    const extent = notesExtent(content.querySelector(":scope > svg.notes"));
+    const framed = insetBox(box, extent, state.width, state.height, top);
+    const text = framed.map((v) => Number(v.toFixed(3))).join(" ");
+    for (const layer of layers) {
+      ownBox(layer);
+      layer.setAttribute("viewBox", text);
+    }
+    [vx, vy, vw, vh] = viewBoxOf(svg);
+  }
+
   function fit() {
+    // The frame's size, then the view box framed in it, then its scale.
+    measure();
+    frame();
+    measure();
     const changed =
       !state.fitted || state.scale !== state.fitScale || !!state.hiddenCamera;
     state.scale = state.fitScale;
@@ -501,6 +601,7 @@ export function zoomer(view) {
     svg = nextSvg;
     [vx, vy, vw, vh] = viewBoxOf(svg);
     state.hiddenCamera = null;
+    // Fitted, it is framed anew (`fit`); restored, as it was left.
     state.press = null;
     state.dragged = false;
     state.pinch = null;
@@ -563,6 +664,15 @@ export function zoomer(view) {
     snapshot,
     capture,
     setTarget,
+    // The pixels at the frame's top that a breadcrumb's row keeps at the
+    // fit, or a function that measures them at each fit (`frame`).
+    setInset(px) {
+      inset = px;
+    },
+    // The host's annotations changed: a fit that counts them is taken anew.
+    notesChanged() {
+      if (state.fitted && inset) fit();
+    },
     // Whether the press that ends in this click dragged, which the click
     // then doesn't select by.
     takeDrag() {

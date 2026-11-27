@@ -1110,3 +1110,102 @@ export function placedLimits(m, f, lo, hi, panel, side) {
     ),
   };
 }
+
+// A spec page whose fixture's block under test opens the block's own
+// drawing, and the block's drawing an instance's, as html.rs writes them of
+// a block of a hierarchy: the levels held once in the page's
+// `.schematic-views` (schematic_view::html::shared_levels), the fixture's
+// view opening the first, and the block's view the first level itself
+// (`level_fragment`). The block, `amp`: M1, M2 and X1, an instance of
+// `cell`, whose MA's drain is its port `a`, on the block's `out`.
+export function levelsView() {
+  const data = JSON.parse(JSON.stringify(RESULTS));
+  data.fixtures.follower = { ...data.fixtures.follower, d: "DUT", g: "gnd" };
+  data.bv = "a-block";
+  data.bp = {
+    M1: ["nmos", "2/1", { d: "out", g: "inp", s: "tail" }],
+    M2: ["nmos", "2/1", { d: "out", g: "inp", s: "tail" }],
+    X1: ["instance", "", { a: "out" }],
+  };
+  data.results.x.op = opPoints(1);
+  data.results.s.op = opPoints(1.1);
+  // The device inside X1, by its path (op.rs), at each solved snapshot.
+  for (const op of [data.results.x.op, data.results.s.op]) {
+    op.p.push("X1/MA");
+    for (const snap of op.s)
+      if (snap.d) snap.d.push([1, 1, 5e-6, 0.7, 0.2, 0.1, 0.5, 1e-4, 1e-6, 0]);
+  }
+  // A second condition with an operating point, at which the page places
+  // its views anew.
+  data.results.x.op.c["response/2/gain"] = [0, -1, ""];
+  data.results.s.op.c["response/2/gain"] = [0, -1, ""];
+  const crumbs = `<nav class="crumbs" aria-label="Hierarchy" hidden></nav>`;
+  const fixture = `<div id="FIXTURE-ID" class="ledare-view schematic-view" tabindex="-1" data-probe-group="${GROUP}">
+<div class="body alone"><div class="frame" style="aspect-ratio:600 / 400"><div class="scroller"><div class="content">${PICTURE.replace(
+    "</g></svg>",
+    '<g class="part" data-part="DUT"><path class="outline" d="M0 0"/></g></g></svg>',
+  )}
+<svg class="marks" viewBox="0 0 600 400"></svg><svg class="notes" viewBox="0 0 600 400"></svg>
+</div></div>${crumbs}<div class="float"><div class="seg zoom"><button class="zoom-out">-</button><button class="fit">Fit</button><button class="zoom-in">+</button></div></div></div></div>
+<script type="application/json">${JSON.stringify({
+    parts: ["VIN", "CL", "DUT"],
+    nets: ["out", "inp"],
+    intents: [],
+    anchors: {
+      "net:out": [150, 100],
+      "net:inp": [30, 10],
+      "part:VIN": [40, 60],
+      "part:CL": [300, 200],
+      "part:DUT": [400, 200],
+    },
+    outside: { "net:out": ["net:out"] },
+    title: "follower",
+    instances: { DUT: { module: 1, title: "amp", pins: { out: "out" } } },
+  })}</script></div>`;
+  const block = `<div id="BLOCK-ID" class="ledare-view schematic-view" tabindex="-1" data-probe-group="${GROUP}">
+<div class="body alone"><div class="frame" style="aspect-ratio:400 / 300"><div class="scroller"><div class="content" data-level="1"></div></div>${crumbs}<div class="float"><div class="seg zoom"><button class="zoom-out">-</button><button class="fit">Fit</button><button class="zoom-in">+</button></div></div></div></div>
+<script type="application/json">${JSON.stringify({ title: "amp", level: 1 })}</script></div>`;
+  const level = (index, svg, box) =>
+    `<template class="level-tpl" data-module="${index}"><div class="content" data-module="${index}">${svg}<svg class="marks" viewBox="${box}"></svg><svg class="notes" viewBox="${box}"></svg></div></template>`;
+  const amp = `<svg class="schematic" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300">
+<g class="wires"><polyline class="wire" data-net="out" points="0,0 10,0"/><polyline class="wire" data-net="tail" points="0,50 10,50"/>
+<polyline class="wire" data-net="inp" points="0,90 10,90"/></g>
+<g class="parts"><g class="part" data-part="M1"><path class="outline" d="M0 0"/></g><g class="part" data-part="M2"><path class="outline" d="M0 0"/></g><g class="part" data-part="X1"><path class="outline" d="M0 0"/></g></g></svg>`;
+  const cell = `<svg class="schematic" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100">
+<g class="wires"><polyline class="wire" data-net="a" points="0,0 10,0"/></g>
+<g class="parts"><g class="part" data-part="MA"><path class="outline" d="M0 0"/></g></g></svg>`;
+  const levels = `${level(1, amp, "0 0 400 300")}${level(2, cell, "0 0 200 100")}<script class="levels" type="application/json">${JSON.stringify(
+    {
+      modules: [
+        {
+          title: "amp",
+          probeGroup: GROUP,
+          parts: ["M1", "M2", "X1"],
+          nets: ["out", "tail", "inp"],
+          intents: [],
+          instances: { X1: { module: 2, title: "cell", pins: { a: "out" } } },
+          anchors: {
+            "net:out": [5, 0],
+            "net:tail": [5, 50],
+            "net:inp": [5, 90],
+            "part:M1": [100, 100],
+            "part:M2": [200, 100],
+            "part:X1": [300, 100],
+          },
+        },
+        {
+          title: "cell",
+          probeGroup: "//amp:cell@test",
+          parts: ["MA"],
+          nets: ["a"],
+          intents: [],
+          anchors: { "net:a": [5, 0], "part:MA": [50, 50] },
+        },
+      ],
+    },
+  )}</script>`;
+  return specView("a", "", false, data).replace(
+    `${FIXTURE_VIEW.replaceAll("FIXTURE-ID", "a-fixture-0")}</template>`,
+    `${fixture.replaceAll("FIXTURE-ID", "a-fixture-0")}${block.replaceAll("BLOCK-ID", "a-block")}</template>${levels}`,
+  );
+}
