@@ -24,6 +24,7 @@ use circuit_rust_proto::ledare::Package;
 use diode_bias_report_rust_proto::ledare::DiodeBiasReport;
 use drc_report_rust_proto::ledare::DrcReport;
 use electromigration_report_rust_proto::ledare::ElectromigrationReport;
+use guidelines::{Decline, GuidelineDeclines};
 use high_voltage_wells_report_rust_proto::ledare::HighVoltageWellsReport;
 use hot_carriers_report_rust_proto::ledare::HotCarriersReport;
 use klayout_report::read_categories;
@@ -149,7 +150,7 @@ pub struct Reports {
 }
 
 /// What the table reads of one process.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct ProcessInputs {
     pub pdk: String,
     /// The PDK's descriptor.
@@ -161,6 +162,24 @@ pub struct ProcessInputs {
     pub answers_bytes: Vec<u8>,
     pub reports: Reports,
     pub listed: Listed,
+    /// The block's guideline declines there, by guideline ID, of its
+    /// `--listed-guidelines` files, or the refusal of them, which the lines
+    /// give where table.py reads them (`guidelines.listed_declines`).
+    pub declines: Result<Vec<Decline>, String>,
+}
+
+impl Default for ProcessInputs {
+    fn default() -> Self {
+        ProcessInputs {
+            pdk: String::new(),
+            descriptor: Pdk::default(),
+            answers: Signoff::default(),
+            answers_bytes: Vec::new(),
+            reports: Reports::default(),
+            listed: Listed::default(),
+            declines: Ok(Vec::new()),
+        }
+    }
 }
 
 /// `bytes` decoded as a `T`, as Python's protobuf reads them: within
@@ -379,6 +398,36 @@ fn listed(
     listing::listed(&arguments, &checks, &mut reader).map_err(failure_words)
 }
 
+/// The block's guideline declines of `process`, by guideline ID, each with
+/// its outputs' counts and why, file after file (`guidelines.
+/// listed_declines`, `locate=_located`), or the words of its ValueError: of
+/// a file that can't be read, or doesn't decode, or whose declines
+/// `guidelines::declines` refuses.
+pub fn declines(process: &Process, find: &Find<'_>) -> Result<Vec<Decline>, String> {
+    let mut found: Vec<Decline> = Vec::new();
+    for rlocation in &process.listed_guidelines {
+        let resolved = located(rlocation, find);
+        let raw = std::fs::read(&resolved).map_err(|error| {
+            format!(
+                "cannot read GuidelineDeclines from {rlocation}: {}",
+                python_os::os_error(&error, &resolved).1
+            )
+        })?;
+        let message: GuidelineDeclines = decoded(&raw).map_err(|_| {
+            format!(
+                "corrupt GuidelineDeclines in {}: Error parsing message with type \
+                 'ledare.GuidelineDeclines'",
+                resolved.display()
+            )
+        })?;
+        let earlier: Vec<&str> = found.iter().map(|(name, _, _)| name.as_str()).collect();
+        let read = guidelines::declines(rlocation.as_bytes(), &message.declines, &earlier)
+            .map_err(|words| String::from_utf8_lossy(&words).into_owned())?;
+        found.extend(read);
+    }
+    Ok(found)
+}
+
 /// The Rust table's file of `process` given by `flag`, by its path.
 fn given<'a>(
     process: &'a Process,
@@ -451,7 +500,9 @@ pub fn read_process(
         .get(pdk)
         .cloned()
         .unwrap_or_default();
+    let declines = declines(process, find);
     Ok(ProcessInputs {
+        declines,
         pdk: process.pdk.clone(),
         descriptor,
         answers,

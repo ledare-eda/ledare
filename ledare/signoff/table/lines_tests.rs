@@ -103,7 +103,7 @@ fn a_blocks_lines_in_order() {
     assert_eq!(
         names[..8],
         [
-            "DRC",
+            "DRC (ported)",
             "LVS (ported)",
             "Matching",
             "Matching guidance",
@@ -135,9 +135,8 @@ fn a_blocks_lines_in_order() {
         names[at("Spec")..],
         [
             "Spec",
-            PACKAGE_DECK,
-            "Relaxed metal line width",
-            "Relaxed step gate end"
+            "Relaxed metal line width (ported)",
+            "Relaxed step gate end (ported)"
         ]
     );
     let well_bias = &found[at("Well bias")];
@@ -149,8 +148,10 @@ fn a_blocks_lines_in_order() {
         found[at("Electromigration")].family,
         Family::ELECTROMIGRATION
     );
-    assert_eq!(found[at("Antenna")].family, Family::DECK);
-    assert!(found.iter().filter(|s| s.ported()).count() == 1);
+    assert_eq!(found[at("Antenna (ported)")].family, Family::DECK);
+    // DRC, LVS, the gaps held equal, which no cell states, Unlisted, the
+    // antenna's deck, and G13's and the rows' lines.
+    assert_eq!(found.iter().filter(|s| s.ported()).count(), 6);
 }
 
 /// gf180mcuD's spec-held guidelines follow its rows' lines, each by its
@@ -447,5 +448,46 @@ fn the_guideline_step() {
     assert_eq!(
         (none.basis.as_known(), none.by.as_str()),
         (Some(Basis::GUIDELINE), "")
+    );
+}
+
+/// The table lists the gaps held equal on a line of their own after the
+/// drops, where a cell states them, and none where none does
+/// (table_test.py's `test_gaps_held_equal_follow_the_drops_where_a_cell_
+/// states_them`).
+#[test]
+fn gaps_held_equal_follow_the_drops_where_a_cell_states_them() {
+    let mut on = inputs("SKY130A_ANSWERS");
+    let gaps = |on: &ProcessInputs| {
+        let found = slots(&block(true, true), on).expect("slots");
+        let drops = found
+            .iter()
+            .position(|slot| slot.family == Family::DROPS)
+            .expect("the drops");
+        found[drops + 1].clone()
+    };
+    assert_eq!(gaps(&on).composed, Composed::Unlisted);
+    on.reports.signoff = Some(report_rust_proto::ledare::SignoffReport {
+        stated_gaps_alike: vec![report_rust_proto::ledare::StatedGapsAlike {
+            path: "X1".into(),
+            why: "images".into(),
+            gaps: ["a", "c"]
+                .iter()
+                .map(|upper| report_rust_proto::ledare::StatedGap {
+                    upper: upper.to_string(),
+                    lower: "b".into(),
+                    width: 600,
+                    ..Default::default()
+                })
+                .collect(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    });
+    let held = gaps(&on);
+    let line = held.listed().expect("listed");
+    assert_eq!(
+        (line.check.as_str(), line.rating.as_known()),
+        ("Gaps held equal", Some(Rating::OK))
     );
 }

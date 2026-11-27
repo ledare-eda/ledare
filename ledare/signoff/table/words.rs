@@ -397,7 +397,7 @@ pub fn capitalize(text: &str) -> Result<String, String> {
 
 /// A guideline's purpose's name in words, "manufacturing yield", as
 /// Python's `GuidelinePurpose.Name(...).replace("_", " ")` writes it.
-fn purpose_name(purpose: GuidelinePurpose) -> &'static str {
+pub fn purpose_name(purpose: GuidelinePurpose) -> &'static str {
     match purpose {
         GuidelinePurpose::purpose_unspecified => "purpose unspecified",
         GuidelinePurpose::manufacturing_yield => "manufacturing yield",

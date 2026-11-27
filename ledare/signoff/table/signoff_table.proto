@@ -429,7 +429,8 @@ message Item {
   double value = 4;
   double limit = 5;
   // Its ratio to its figure, as its report gives it: above 1 falls short; of
-  // a figure that is a least, the figure's to the value (`at_least`).
+  // a figure that is a least, the figure's to the value (`at_least`), which
+  // is infinite of a value of 0.
   double ratio = 6;
   string unit = 7;
   bool least = 8;
