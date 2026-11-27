@@ -16,10 +16,7 @@
 //! a guideline's where the answer says so (`as_guideline`) before
 //! `Slot::line`; and a check of the electromigration check's pool, its arm
 //! of `own` (proposals/signoff_table_in_rust.md, "MRs 4 to 13: the
-//! families"). `Slot::unported`, a slot of a family not ported, which says
-//! what its rows may say, the check's words or how their "What checked it"
-//! begins, is no slot of `slots` now; the gate keeps its handling of them
-//! (gate.rs), which MR 14 decides of.
+//! families").
 //!
 //! The refusals of a report that the block has but its arguments don't
 //! name are table.py's (`need`), at its places, so that the first refusal
@@ -55,59 +52,37 @@ use crate::words::{UNLISTED, and, capitalize, failing, note, purposes, single, t
 #[path = "lines_tests.rs"]
 mod tests;
 
-/// What a slot holds: its family's line, listed; ported, but Unlisted,
-/// which the table neither lists nor counts; or of a family not ported yet.
+#[cfg(test)]
+#[path = "whole_table_tests.rs"]
+pub(crate) mod whole_table_tests;
+
+/// What a slot holds: its family's line, listed, or Unlisted, which the
+/// table neither lists nor counts.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Composed {
     Listed(Box<Line>),
     Unlisted,
-    Unported,
 }
 
-/// A place of the table's lines on a process: its family, key and part,
-/// what its rows may say, the check's words, any of `checks`, or a "What
-/// checked it" that begins with `by_prefix`, and what its family's port
-/// composed.
+/// A place of the table's lines on a process: its family, key, part and
+/// check, listed or not, and what its family composed.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Slot {
     pub family: Family,
     pub key: String,
     pub basis: Basis,
-    pub checks: Vec<String>,
-    pub by_prefix: Option<String>,
+    pub check: String,
     pub composed: Composed,
 }
 
 impl Slot {
-    /// A slot of a family not ported yet, whose rows say one of `checks`.
-    pub fn unported(family: Family, key: &str, basis: Basis, checks: Vec<String>) -> Slot {
-        Slot {
-            family,
-            key: key.to_string(),
-            basis,
-            checks,
-            by_prefix: None,
-            composed: Composed::Unported,
-        }
-    }
-
-    /// A slot of a family not ported yet, whose rows' "What checked it"
-    /// begins with `by_prefix`.
-    pub fn unported_by(family: Family, key: &str, basis: Basis, by_prefix: &str) -> Slot {
-        Slot {
-            by_prefix: Some(by_prefix.to_string()),
-            ..Slot::unported(family, key, basis, Vec::new())
-        }
-    }
-
-    /// A ported line's slot, as table.py's `lines` takes a family's line:
-    /// in the Guidelines part, Not OK is Not followed; the flags that the
-    /// heading and the introduction read are set from what its rating rests
-    /// on (`heading::marked`), here alone, so that no family sets them; and
-    /// a line rated Unlisted (`words::UNLISTED`) is held as one, no row, its
-    /// check the words by which a row that table.py lists of it is told; and
-    /// each item names the sentence that accepts it (`accepts::link`), here
-    /// alone too.
+    /// A line's slot, as table.py's `lines` takes a family's line: in the
+    /// Guidelines part, Not OK is Not followed; the flags that the heading
+    /// and the introduction read are set from what its rating rests on
+    /// (`heading::marked`), here alone, so that no family sets them; a line
+    /// rated Unlisted (`words::UNLISTED`) is held as one, no row; and each
+    /// item names the sentence that accepts it (`accepts::link`), here alone
+    /// too.
     pub fn line(mut line: Line) -> Slot {
         let basis = line.basis.as_known().unwrap_or_default();
         if basis == Basis::GUIDELINE && line.rating.as_known() == Some(Rating::NOT_OK) {
@@ -120,8 +95,7 @@ impl Slot {
             family: line.family.as_known().unwrap_or_default(),
             key: line.key.clone(),
             basis,
-            checks: vec![line.check.clone()],
-            by_prefix: None,
+            check: line.check.clone(),
             composed: if line.rating.as_known() == Some(UNLISTED) {
                 Composed::Unlisted
             } else {
@@ -130,17 +104,12 @@ impl Slot {
         }
     }
 
-    /// The ported line, where it has a row.
+    /// The line, where it has a row.
     pub fn listed(&self) -> Option<&Line> {
         match &self.composed {
             Composed::Listed(line) => Some(line.as_ref()),
-            _ => None,
+            Composed::Unlisted => None,
         }
-    }
-
-    /// Whether its family is ported.
-    pub fn ported(&self) -> bool {
-        !matches!(self.composed, Composed::Unported)
     }
 }
 

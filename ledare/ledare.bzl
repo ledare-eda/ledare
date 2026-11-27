@@ -11,7 +11,7 @@ load("//ledare/lint:pdk_names.bzl", "BLOCK_CODE")
 load("//ledare/pdk:answers.bzl", "ANSWERS", "ANSWERS_ATTRS", "answers_action", "answers_inputs")
 load("//ledare/pdk:pdks.bzl", "PDKS", "REPOSITORIES")
 load("//ledare/schematic/procedural:script.bzl", "FINISH", "SCHEMATIC_KINDS", "generated_module", "schematic_kind", "schematic_problems", "schematic_stem", "script_circuit_actions", "shared_module_problems")
-load("//ledare/signoff/table:parity.bzl", "signoff_table_parity_test")
+load("//ledare/signoff/table:table.bzl", "signoff_table_binary", "signoff_table_consistency_test")
 load("//ledare/spec:report.bzl", "spec_report")
 load("//ledare/spec:simulation.bzl", "RunnerPoolInfo", "SimulationsInfo", "channel_simulations", "electromigration_simulations", "spec_simulations", "symmetry_simulations", _simulation_schedule = "simulation_schedule")
 load("//ledare/spec/runner:runner.bzl", "LedareSpecDataInfo", "hooks_spec", "spec_data", _spec_of_data = "spec_of_data")
@@ -3236,15 +3236,19 @@ def ledare_block(
       for, but those that the PDK can't support in the block, rated OK, Not
       OK, Unchecked or Unsupported, what came of it and what checked the
       block, from every check's report, the PDK's answers to what sign-off
-      checks and what the block lists (see
-      ledare/signoff/table.py). `bazel run` it to print the
+      checks and what the block lists (the crate signoff_table,
+      ledare/signoff/table). `bazel run` it to print the
       table, which it builds the reports for first, or with `--
-      --output=<path>` to write it there; no table is in the source tree.
+      --output=<path>` to write it there, and `--data=<path>` to write
+      its data, a `SignoffTable`; no table is in the source tree.
       A rule writes its arguments (`name_signoff_table_arguments`) from the
       LedareBlockInfo of `name` and the reports.
       `name_signoff_table_launcher`, tagged `ledare_table`, writes it as
       `name_signoff.md` at the package of the directory that
       `//ledare/tables:render` gives it (ledare/tables/tables.bzl).
+      `name_signoff_table_consistency_test` holds its markdown and its
+      data to the table that the crate composes, and the data's words to
+      its structure.
     * `name_<pdk>_signoff_data`: for each PDK, a private `manual` target whose
       action (`LedareSignoffData`) writes `name_<pdk>_signoff_data.binpb`,
       the binary `SignoffTable` protobuf for that PDK alone from every
@@ -7698,7 +7702,6 @@ def _execpath(_ctx, file):
 
 def _signoff_table_arguments_impl(ctx):
     info = ctx.attr.block[LedareBlockInfo]
-    rust = ctx.attr.rust
     path_of = _execpath if ctx.attr.exec_paths else _rlocationpath
     for pdk in ctx.attr.processes:
         check_process(info, pdk)
@@ -7716,33 +7719,32 @@ def _signoff_table_arguments_impl(ctx):
     args += estimate_reason_arguments(info.declined_estimates, info.estimate_overrides, processes)
     args += estimate_figure_arguments(info.estimate_overrides, processes)
     args += transient_figure_arguments(info.transient_figures, processes)
-    if rust:
-        # Each estimate of a check's figures and each of its readers, which
-        # table.py reads of its generated listings (`_ESTIMATED`).
-        args += [
-            "--estimate=%s|%s|%s|%s" % (name, ",".join(estimate.pdks), estimate.answers, estimate.unit)
-            for name, estimate in sorted(ESTIMATES.items())
-            if estimate.fills == "signoff"
-        ]
-        args += [
-            "--estimate-reader=%s|%s" % (reader, ",".join(answers))
-            for reader, answers in sorted(ESTIMATE_READERS.items())
-        ]
+
+    # Each estimate of a check's figures and each of its readers.
+    args += [
+        "--estimate=%s|%s|%s|%s" % (name, ",".join(estimate.pdks), estimate.answers, estimate.unit)
+        for name, estimate in sorted(ESTIMATES.items())
+        if estimate.fills == "signoff"
+    ]
+    args += [
+        "--estimate-reader=%s|%s" % (reader, ",".join(answers))
+        for reader, answers in sorted(ESTIMATE_READERS.items())
+    ]
     files = []
     for pdk in processes:
         args.append("--process=" + pdk)
-        if rust:
-            # The PDK's answers as the table's set fills them, and its
-            # descriptor, which table.py loads by the PDK's name.
-            for flag, attribute in (("--answers", "answers"), ("--descriptor", "descriptors")):
-                file = _one_file(ctx, attribute, pdk)
-                args.append("%s=%s" % (flag, path_of(ctx, file)))
-                files.append(file)
+
+        # The PDK's answers as the table's set fills them, and its
+        # descriptor.
+        for flag, attribute in (("--answers", "answers"), ("--descriptor", "descriptors")):
+            file = _one_file(ctx, attribute, pdk)
+            args.append("%s=%s" % (flag, path_of(ctx, file)))
+            files.append(file)
         for key, target in ctx.attr.reports.items():
             process, _, check = key.partition("|")
             if process != pdk:
                 continue
-            if rust and check in ("spec", "postlayout"):
+            if check in ("spec", "postlayout"):
                 found = _compiled_reports(ctx, pdk + "_" + check, target[DefaultInfo].files.to_list())
                 args += ["--report=%s|%s" % (check, path_of(ctx, file)) for file in found]
                 files += found
@@ -7785,28 +7787,26 @@ def _signoff_table_arguments_impl(ctx):
     ]
 
 # The sign-off table's arguments, a file of them, one a line, which its
-# binary and its launcher read (`@` and its path in the runfiles; see
-# ledare/signoff/table.py): what the block is (its label, whether
+# binary reads (`@` and its path in the runfiles; see
+# ledare/signoff/table/arguments.rs): what the block is (its label, whether
 # it has a layout and a spec), the checks whose listed shortfall marks a
-# block unfinished, from `CHECKS`, and what it takes of Ledare's estimates,
-# with why; then, on each of its processes, every check's report there, the
-# circuit that its layout drew and its extracted exceptions and guideline
-# declines, from its LedareBlockInfo. With the reports and extracted
-# exceptions in its runfiles. With `rust`, the Rust table's
-# (ledare/signoff/table, proposals/signoff_table_in_rust.md), a file of its
-# own, so that table.py's stays as it is: the same, but the spec's shards
-# compiled to binary (`_compiled_reports`), with each estimate of a check's
-# figures and each of their readers (`--estimate`, `--estimate-reader`),
-# and on each process the PDK's answers of the table's set and its
-# descriptor (`--answers`, `--descriptor`). With `exec_paths`, paths are
-# written relative to the execution root (`file.path`) for build actions
-# (`_signoff_data`); with `processes`, only the named PDKs are emitted.
+# block unfinished, from `CHECKS`, what it takes of Ledare's estimates,
+# with why, and each estimate of a check's figures and each of their
+# readers (`--estimate`, `--estimate-reader`); then, on each of its
+# processes, the PDK's answers of the table's set and its descriptor
+# (`--answers`, `--descriptor`), every check's report there, the spec's
+# shards compiled to binary (`_compiled_reports`), the circuit that its
+# layout drew and its extracted exceptions and guideline declines, from its
+# LedareBlockInfo. With the reports and extracted exceptions in its
+# runfiles. With `exec_paths`, paths are written relative to the execution
+# root (`file.path`) for build actions (`_signoff_data`); with `processes`,
+# only the named PDKs are emitted.
 _signoff_table_arguments = rule(
     implementation = _signoff_table_arguments_impl,
     attrs = {
-        # The Rust table's: each process's answers file of the table's set
-        # (`table` of ANSWERS in ledare/pdk/answers.bzl) and its compiled
-        # descriptor, by the PDK's name.
+        # Each process's answers file of the table's set (`table` of
+        # ANSWERS in ledare/pdk/answers.bzl) and its compiled descriptor,
+        # by the PDK's name.
         "answers": attr.string_keyed_label_dict(allow_files = [".binpb"]),
         "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
         "descriptors": attr.string_keyed_label_dict(allow_files = [".binpb"]),
@@ -7820,8 +7820,6 @@ _signoff_table_arguments = rule(
         # with the directory of its files, as `drc_files`; and the
         # layout's circuit, as `circuit`.
         "reports": attr.string_keyed_label_dict(mandatory = True),
-        # Whether the file is the Rust table's.
-        "rust": attr.bool(default = False),
         "_binary_proto_compiler": BINARY_PROTO_COMPILER,
         # The proto of a spec check's report, whose descriptors its
         # reports compile by.
@@ -7833,25 +7831,28 @@ _signoff_table_arguments = rule(
 )
 
 def _signoff_table(name, block, processes, reports):
-    """The binary that renders a block's sign-off table, and its launcher.
+    """The binary that renders a block's sign-off table, its launcher and its test.
 
     The binary, `name_signoff_table`, prints the sign-off table of the
     block's checks' reports on every process, by what the block lists, or
-    writes it where its `--output` says; the launcher,
-    `name_signoff_table_launcher`, writes it as `name_signoff.md` at the
-    package in the directory that `//ledare/tables:render` gives it
-    (ledare/tables/tables.bzl). Both run ledare/signoff/table.py
-    on a file of arguments that a rule writes from the block's
-    LedareBlockInfo and the reports, so that `bazel run` of the binary
-    builds the reports first, and neither reads a report that an earlier
-    build left in `bazel-testlogs` or `bazel-bin`, as the qualification
-    table's (`_qualification_table`). Neither is an action: what the block
-    lists reaches tests and binaries alone (decisions/verification.md, "A
-    check's action measures, and its test judges by what the block lists").
-    While table.py is ported to Rust (proposals/signoff_table_in_rust.md),
-    the Rust table's file of arguments, `name_signoff_table_rust_arguments`,
-    and `name_signoff_table_parity_test`, which holds the Rust table's rows
-    to table.py's, come with them.
+    writes it where its `--output` says, and its data, a `SignoffTable`
+    (ledare/signoff/table/signoff_table.proto), where its `--data` says; the
+    launcher, `name_signoff_table_launcher`, writes it as `name_signoff.md`
+    at the package in the directory that `//ledare/tables:render` gives it
+    (ledare/tables/tables.bzl). Both run the crate signoff_table's binary,
+    //ledare/signoff/table:signoff_table (`signoff_table_binary`,
+    ledare/signoff/table/table.bzl), on a file of arguments that a rule
+    writes from the block's LedareBlockInfo and the reports, so that `bazel
+    run` of the binary builds the reports first, and neither reads a report
+    that an earlier build left in `bazel-testlogs` or `bazel-bin`, as the
+    qualification table's (`_qualification_table`). Neither is an action:
+    what the block lists reaches tests and binaries alone
+    (decisions/verification.md, "A check's action measures, and its test
+    judges by what the block lists"). The test,
+    `name_signoff_table_consistency_test`, runs the binary and holds its
+    markdown and its data to the table that the crate composes, and the
+    data's words to its structure (decisions/verification.md, "The sign-off
+    table is data: ...").
 
     Args:
       name: The block's name.
@@ -7863,69 +7864,36 @@ def _signoff_table(name, block, processes, reports):
     """
     package = native.package_name()
     binary = name + "_signoff_table"
+    target = "//%s:%s" % (package, binary)
     _signoff_table_arguments(
         name = binary + "_arguments",
         testonly = True,
         block = block,
         reports = reports,
-        tags = ["manual"],
-        visibility = ["//visibility:private"],
-    )
-
-    # The Rust table's, which the crate signoff_table reads
-    # (proposals/signoff_table_in_rust.md), and the parity test (below).
-    _signoff_table_arguments(
-        name = binary + "_rust_arguments",
-        testonly = True,
-        block = block,
-        reports = reports,
-        rust = True,
         answers = {pdk: "//ledare/pdk:%s_table_answers" % pdk for pdk in processes},
         descriptors = {pdk: "//ledare/pdk:%s_descriptor_binpb" % pdk for pdk in processes},
         tags = ["manual"],
         visibility = ["//visibility:private"],
     )
-    args = [
-        "--target=//%s:%s" % (package, binary),
-        "@$(rlocationpath :%s_arguments)" % binary,
-    ]
-
-    # The PDKs' answers, the descriptors' and the sign-off files', whose
-    # sources and reasons the table gives.
-    deps = ["//ledare/signoff:table"] + ["//ledare/pdk:" + pdk + "_signoff" for pdk in processes] + [
-        # And Ledare's estimates of the figures that they leave out, with
-        # which the checks' programs fill them.
-        "//ledare/pdk:%s_%s" % (pdk, estimate)
-        for pdk in processes
-        for estimate in estimates_of(pdk, "signoff")
-    ]
-    py_binary(
+    signoff_table_binary(
         name = binary,
         testonly = True,
-        main_module = "ledare.signoff.table",
-        args = args,
-        data = [":" + binary + "_arguments"],
-        deps = deps,
+        arguments = ":" + binary + "_arguments",
+        target = target,
     )
     ledare_table(
         name = binary + "_launcher",
         testonly = True,
         writer = ":" + binary,
         path = name + "_signoff.md",
-        writer_args = args,
-        data = [":" + binary + "_arguments"],
         visibility = ["//visibility:private"],
     )
-
-    # The Rust table's rows held to table.py's while both exist
-    # (proposals/signoff_table_in_rust.md, "The gate").
-    signoff_table_parity_test(
-        name = binary + "_parity_test",
+    signoff_table_consistency_test(
+        name = binary + "_consistency_test",
         size = "small",
-        python = ":" + binary,
-        python_arguments = ":" + binary + "_arguments",
-        rust_arguments = ":" + binary + "_rust_arguments",
-        target = "//%s:%s" % (package, binary),
+        arguments = ":" + binary + "_arguments",
+        table = ":" + binary,
+        target = target,
     )
 
 def _signoff_data_impl(ctx):
@@ -7954,8 +7922,7 @@ def _signoff_data_impl(ctx):
 # the binary `SignoffTable` protobuf for one block (or variant) and one PDK,
 # as the sign-off view's data. Exempted from the no-judging rule as a manual
 # view data action (decisions/verification.md, "No action's program contains
-# a test's judging code"); `testonly` as the checks' reports are (and while
-# //ledare/signoff/table:signoff_data is testonly).
+# a test's judging code"); `testonly` as the checks' reports are.
 _signoff_data = rule(
     implementation = _signoff_data_impl,
     attrs = {
@@ -8039,7 +8006,6 @@ def _signoff_data_targets(name, block, processes, reports, layout = False):
             exec_paths = True,
             processes = [pdk],
             reports = pdk_reports,
-            rust = True,
             tags = ["manual"],
             visibility = ["//visibility:private"],
         )

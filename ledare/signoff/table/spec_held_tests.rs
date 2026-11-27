@@ -2,8 +2,6 @@
 //! SpecHeldTest holds them, on its fixtures: two guidelines of the test's
 //! own, a toy circuit and the spec's reports of a spread and a drop.
 
-use std::path::PathBuf;
-
 use buffa::{Message, MessageField};
 use circuit_rust_proto::ledare::{
     Device, Instance, Module, Netlist as CircuitNetlist, PdkResistor, Port, port,
@@ -18,7 +16,6 @@ use spec_report_rust_proto::ledare::TestError;
 use super::*;
 use crate::arguments::Block;
 use crate::heading::{heading, summary};
-use crate::inputs::ProcessInputs;
 use crate::lines::{Slot, slots};
 
 const BLOCK: &str = "//blocks/toy:toy";
@@ -717,54 +714,15 @@ fn a_block_without_what_they_are_of_has_no_lines() {
     );
 }
 
-/// sky130A's answers of the table's set, with `extra` spec-held guidelines.
-fn sky130a(extra: Vec<SpecHeldGuideline>) -> ProcessInputs {
-    let rlocation = std::env::var("SKY130A_ANSWERS").expect("set");
-    let path: PathBuf = runfiles::Runfiles::create()
-        .expect("the test's runfiles")
-        .rlocation(&rlocation)
-        .expect("in the runfiles");
-    let filled = signoff_answers_rust_proto::ledare::SignoffAnswers::decode_from_slice(
-        &std::fs::read(path).expect("read"),
-    )
-    .expect("decoded");
-    let mut answers = filled.answers.as_option().cloned().expect("a catalogue");
-    answers.spec_held_guidelines.extend(extra);
-    let mut found = ProcessInputs {
-        pdk: "sky130A".to_string(),
-        answers_bytes: answers.encode_to_vec(),
-        answers,
-        ..Default::default()
-    };
-    let r = &mut found.reports;
-    r.drc = Some(Default::default());
-    r.lvs = Some(lvs_report_rust_proto::ledare::LvsReport {
-        netlists_match: true,
-        properties_match: true,
-        ..Default::default()
-    });
-    r.signoff = Some(Default::default());
-    r.matching = Some(Default::default());
-    r.symmetry = Some(Default::default());
-    r.electromigration = Some(Default::default());
-    r.voltages = Some(Default::default());
-    r.resistor_currents = Some(Default::default());
-    r.preferred_resistor_currents = Some(Default::default());
-    r.high_voltage_wells = Some(Default::default());
-    r.poly_currents = Some(Default::default());
-    r.narrow_poly = Some(Default::default());
-    r.hot_carriers = Some(Default::default());
-    r.diode_bias = Some(Default::default());
-    found
-}
-
 /// In the Guidelines part of the table's lines, last, and counted in its
-/// heading by their ratings; the circuit's report needed. The heading is
-/// of the ported guideline lines alone, as the rest of the part is ported
-/// by other families' MRs.
+/// heading by their ratings with the part's every other line, of
+/// table_test.py's toy block's reports (whole_table_tests.rs's `unfilled`),
+/// each of them OK; the circuit's report needed.
 #[test]
 fn the_guidelines_heading_counts_them() {
-    let mut on = sky130a(guidelines());
+    let mut on = crate::lines::whole_table_tests::unfilled();
+    on.answers.spec_held_guidelines.extend(guidelines());
+    on.answers_bytes = on.answers.encode_to_vec();
     on.descriptor.simulation = MessageField::some(Simulation {
         mismatch_cells: vec![MismatchCell {
             cell: "sky130_fd_pr__res_high_po_0p35".to_string(),
@@ -792,11 +750,8 @@ fn the_guidelines_heading_counts_them() {
         .filter_map(Slot::listed)
         .cloned()
         .collect();
-    // The other guideline lines are other families', MR 5's among them,
-    // whose ratings these reports don't decide; the last two are these.
-    let guidelines = &every[every.len() - 2..];
     assert_eq!(
-        guidelines
+        every[every.len() - 2..]
             .iter()
             .map(|l| (l.check.as_str(), rated(l)))
             .collect::<Vec<_>>(),
@@ -806,9 +761,16 @@ fn the_guidelines_heading_counts_them() {
         ]
     );
     assert_eq!(found.last().map(|s| s.family), Some(Family::SPEC_HELD));
+    // The whole part, as table_test.py counted it: every other guideline
+    // line of the toy block OK, so "<OK> OK, 1 Unchecked".
+    let ok = every
+        .iter()
+        .filter(|l| rated(l) == Some(Rating::OK))
+        .count();
+    assert!(ok > 1, "{ok}");
     assert_eq!(
-        heading("sky130A", "guidelines", &summary(guidelines).0),
-        "## sky130A guidelines: 1 OK, 1 Unchecked"
+        heading("sky130A", "guidelines", &summary(&every).0),
+        format!("## sky130A guidelines: {ok} OK, 1 Unchecked")
     );
     on.reports.circuit = None;
     assert_eq!(

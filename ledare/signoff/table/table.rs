@@ -22,8 +22,8 @@ use crate::render::{introduction, render};
 #[path = "table_tests.rs"]
 mod tests;
 
-/// A block's table, and each process's places of its lines, by the PDK,
-/// which the parity test reads (gate.rs).
+/// A block's table, and each process's places of its lines, Unlisted ones
+/// too, by the PDK.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Composed {
     pub table: SignoffTable,

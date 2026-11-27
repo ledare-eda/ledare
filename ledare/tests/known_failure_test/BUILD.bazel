@@ -7,7 +7,7 @@ load("@rules_rust//rust:defs.bzl", "rust_test")
 load("//ledare:block_info_test.bzl", "block_info_test")
 load("//ledare:layout_check_test.bzl", "check_arguments_test", "gds_test", "layout_action_test")
 load("//ledare:ledare.bzl", "layout_golden_test", "ledare_block", "ledare_layout_edit", "ledare_variant", "rules_for_tests", "simulation_schedule", "spec_of_data")
-load("//ledare:listing.bzl", "CHECKS")
+load("//ledare:listing.bzl", "CHECKS", "ESTIMATES", "ESTIMATE_READERS")
 load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV")
 load("//ledare:spec_check_test.bzl", "spec_runner_report_test", "spec_runner_simulations_test", "spec_simulations_test")
 load("//ledare/layout:layout.bzl", "block_layout", "layout_gds")
@@ -977,11 +977,14 @@ check_arguments_test(
     target_under_test = ":unfinished_sky130A_postlayout_arguments",
 )
 
-# The sign-off table's: what the block is and the checks whose listed
-# shortfall marks a block unfinished; then on each process every check's
-# report, which the table's binary and launcher read, the spec's before
-# layout first and after it last, DRC's with its files, the layout's
-# circuit, and the extracted exception and guideline files on that process.
+# The sign-off table's: what the block is, the checks whose listed
+# shortfall marks a block unfinished, and each estimate of a check's
+# figures and each of their readers; then on each process the PDK's
+# answers of the table's set and its descriptor, and every check's report,
+# which the table's binary reads, the spec's before layout first and after
+# it last, each compiled to binary by the arguments' rule, DRC's with its
+# files, the layout's circuit, and the extracted exception and guideline
+# files on that process.
 _TABLE_REPORTS = [
     ("spec", "report_0.txtpb"),
     ("drc", "drc_report.binpb"),
@@ -1020,10 +1023,31 @@ check_arguments_test(
         "--unfinishing=postlayout",
         "--unfinishing=tap_distance",
     ] + [
+        "--estimate=%s|%s|%s|%s" % (
+            name,
+            ",".join(estimate.pdks),
+            estimate.answers,
+            estimate.unit,
+        )
+        for name, estimate in sorted(ESTIMATES.items())
+        if estimate.fills == "signoff"
+    ] + [
+        "--estimate-reader=%s|%s" % (
+            reader,
+            ",".join(answers),
+        )
+        for reader, answers in sorted(ESTIMATE_READERS.items())
+    ] + [
         arg
         for pdk in ("gf180mcuD", "sky130A")
-        for arg in ["--process=" + pdk] + [
-            "--report=%s|_main/ledare/tests/known_failure_test/unfinished_%s_%s" % (check, pdk, file)
+        for arg in [
+            "--process=" + pdk,
+            "--answers=_main/ledare/pdk/%s_table_answers.binpb" % pdk,
+            "--descriptor=_main/ledare/pdk/%s.binpb" % pdk,
+        ] + [
+            (
+                "--report=%s|_main/ledare/tests/known_failure_test/unfinished_signoff_table_arguments_%s_%s_report_0.binpb" % (check, pdk, check) if check in ("spec", "postlayout") else "--report=%s|_main/ledare/tests/known_failure_test/unfinished_%s_%s" % (check, pdk, file)
+            )
             for check, file in _TABLE_REPORTS
         ] + [
             "--listed=%s|_main/ledare/tests/known_failure_test/unfinished_exceptions/%s/%s.binpb" % (check, pdk, check)
@@ -1033,6 +1057,8 @@ check_arguments_test(
         ]
     ],
     files = [
+        "--answers",
+        "--descriptor",
         "--listed",
         "--listed-guidelines",
         "--report",
@@ -2643,8 +2669,8 @@ rust_test(
     # One thread, as every test uses one CPU unless it declares more
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
-    data = [":mismatched_signoff_table_rust_arguments"],
-    env = {"ARGUMENTS": "$(rlocationpath :mismatched_signoff_table_rust_arguments)"},
+    data = [":mismatched_signoff_table_arguments"],
+    env = {"ARGUMENTS": "$(rlocationpath :mismatched_signoff_table_arguments)"},
     deps = ["//ledare/signoff/table:signoff_table_rust"],
 )
 
@@ -2659,19 +2685,19 @@ rust_test(
     args = ["--test-threads=1"],
     data = [
         ":mismatched_gf180mcuD_signoff_data",
-        ":mismatched_signoff_table_rust_arguments",
+        ":mismatched_signoff_table_arguments",
         ":unfinished_gf180mcuD_signoff_data",
-        ":unfinished_signoff_table_rust_arguments",
+        ":unfinished_signoff_table_arguments",
         ":unfinished_sky130A_signoff_data",
         "//ledare/signoff/table:signoff_data",
         "//ledare/signoff/table:signoff_table",
     ],
     env = {
-        "MISMATCHED_ARGS": "$(rlocationpath :mismatched_signoff_table_rust_arguments)",
+        "MISMATCHED_ARGS": "$(rlocationpath :mismatched_signoff_table_arguments)",
         "MISMATCHED_GF180_DATA": "$(rlocationpath :mismatched_gf180mcuD_signoff_data)",
         "SIGNOFF_DATA_BIN": "$(rlocationpath //ledare/signoff/table:signoff_data)",
         "SIGNOFF_TABLE_BIN": "$(rlocationpath //ledare/signoff/table:signoff_table)",
-        "UNFINISHED_ARGS": "$(rlocationpath :unfinished_signoff_table_rust_arguments)",
+        "UNFINISHED_ARGS": "$(rlocationpath :unfinished_signoff_table_arguments)",
         "UNFINISHED_GF180_DATA": "$(rlocationpath :unfinished_gf180mcuD_signoff_data)",
         "UNFINISHED_SKY130_DATA": "$(rlocationpath :unfinished_sky130A_signoff_data)",
     },
@@ -2792,6 +2818,21 @@ layout_action_test(
         "ledare/pdk/gf180mcuD.binpb",
         "ledare/pdk/gf180mcuD_table_answers.binpb",
     ],
+)
+
+# Its table's binary, as `bazel run` runs it: printed, or written where
+# `--output` says and printing nothing, the same table; and an argument that
+# it doesn't take refused.
+rust_test(
+    name = "mismatched_signoff_table_output_test",
+    size = "small",
+    srcs = ["mismatched_signoff_table_output_test.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    data = [":mismatched_signoff_table"],
+    env = {"TABLE": "$(rlocationpath :mismatched_signoff_table)"},
+    deps = ["@rules_rust//rust/runfiles"],
 )
 
 # A placed child's shortfall, which its own test checks, is the parent's

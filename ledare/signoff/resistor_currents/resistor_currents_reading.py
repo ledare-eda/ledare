@@ -52,7 +52,7 @@ READS = "its resistors' currents"
 SUBJECT = "resistor"
 
 # What a kind of figures is, for people, as the test and the sign-off table
-# (signoff/table.py) say it.
+# (the crate ledare/signoff/table, by the reading crate's copy) say it.
 KINDS = {
     pdk_pb2.VoltageFigures.RELIABILITY: "a limit for a resistor's life",
     pdk_pb2.VoltageFigures.MODEL_VALIDITY: (

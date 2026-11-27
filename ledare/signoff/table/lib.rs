@@ -1,16 +1,19 @@
-//! The sign-off table in Rust (docs/proposals/signoff_table_in_rust.md):
-//! the crate that will compose each process's lines of a block's sign-off
-//! table as `ProcessTable` messages (signoff_table.proto), which its binary
-//! renders as ledare/signoff/table.py's markdown, byte for byte, and a view
-//! reads. table.py stays the table until the port's last MR; each MR adds
-//! what it ports here, held to table.py's lines by a parity test of every
-//! table.
+//! The sign-off table (docs/proposals/signoff_table_in_rust.md): the crate
+//! that composes each process's lines of a block's sign-off table as
+//! `ProcessTable` messages (signoff_table.proto), which its binary renders
+//! as markdown, and a view reads. It is a port of ledare/signoff/table.py,
+//! whose markdown it rendered byte for byte on every table when the Python
+//! was deleted (the port's MR 14), so that its words and refusals are
+//! described here by the Python's that they keep. Each table's consistency
+//! test holds its binary's markdown and data to what the crate composes,
+//! and the data's words to its structure (`gate::consistent`).
 //!
-//! This is the port's first MR, its inputs, as table.py takes them:
+//! The port's first MR, its inputs, as table.py took them:
 //!
 //! - `arguments`: the command line and its files of arguments, which
 //!   `_signoff_table_arguments` in ledare/ledare.bzl writes, the Rust
-//!   table's own file (`name_signoff_table_rust_arguments`), which is
+//!   table's own file (since MR 14 the only one,
+//!   `name_signoff_table_arguments`), which is
 //!   table.py's with the spec's shards compiled to binary, the estimates of
 //!   a check's figures and their readers, and each process's answers and
 //!   descriptor (`parse`, `read_command`);
@@ -27,18 +30,16 @@
 //! Its second MR, the table's frame and its gate, on the third's words:
 //!
 //! - `lines`: the table's lines on a process, in table.py's order, each a
-//!   `Slot`, the line of a family ported so far, Layout, LVS, Spec without
-//!   a spec and a hazard that the descriptor doesn't answer, made with
-//!   `words`' constructors and taken as table.py's `lines` takes a family's
-//!   line (`Slot::line`), or the words by which the gate tells a row of a
-//!   family not ported yet (`slots`);
+//!   `Slot`, a family's line, Layout, LVS, Spec without a spec and a
+//!   hazard that the descriptor doesn't answer made with `words`'
+//!   constructors, taken as table.py's `lines` takes a family's line
+//!   (`Slot::line`, `slots`);
 //! - `table`: each process read and composed in table.py's order, the
 //!   table's data, each part's counts `heading`'s, and the table written
 //!   (`compose`, `write`);
 //! - `render`: the markdown of the data alone (`render`);
-//! - `gate`: the parity test's comparison of table.py's markdown with the
-//!   crate's (`compare`), and of the data's words with its structure
-//!   (`consistent`); the port's scaffold, deleted with table.py.
+//! - `gate`: the data's words held to its structure (`consistent`), which
+//!   each family's MR extends with what its structure holds.
 //!
 //! Its third MR adds the words that every family of lines shares, each
 //! function giving a sentence's words and the structure that the proto

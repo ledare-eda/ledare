@@ -817,7 +817,8 @@ py_test(
 )
 
 # report.py's binding of the crate `electromigration_reading`, which goes
-# with it (16i-15), and its own `judged_of`, which table.py reads.
+# with it (16i-15), and its own `judged_of`, which table.py read (the Rust
+# table reads the crate's).
 py_test(
     name = "report_test",
     size = "small",

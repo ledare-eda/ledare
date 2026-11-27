@@ -86,19 +86,15 @@ fn block(layout: bool, spec: bool) -> Block {
     }
 }
 
-/// The words of each slot: the ported line's check, or an unported one's
-/// first check, or its "What checked it"'s start.
+/// The words of each slot: a listed line's check, "(listed)" after it, or
+/// an Unlisted one's.
 fn named(slots: &[Slot]) -> Vec<String> {
     slots
         .iter()
-        .map(
-            |slot| match (&slot.composed, slot.checks.first(), &slot.by_prefix) {
-                (Composed::Listed(line), _, _) => format!("{} (ported)", line.check),
-                (_, Some(check), _) => check.clone(),
-                (_, None, Some(by)) => by.clone(),
-                (_, None, None) => String::new(),
-            },
-        )
+        .map(|slot| match &slot.composed {
+            Composed::Listed(line) => format!("{} (listed)", line.check),
+            Composed::Unlisted => slot.check.clone(),
+        })
         .collect()
 }
 
@@ -120,12 +116,12 @@ fn a_blocks_lines_in_order() {
     assert_eq!(
         names[..8],
         [
-            "DRC (ported)",
-            "LVS (ported)",
-            "Matching (ported)",
-            "Matched pair size (ported)",
-            "Symmetry (ported)",
-            "Drops (ported)",
+            "DRC (listed)",
+            "LVS (listed)",
+            "Matching (listed)",
+            "Matched pair size (listed)",
+            "Symmetry (listed)",
+            "Drops (listed)",
             "Gaps held equal",
             names[7].as_str(),
         ]
@@ -147,33 +143,31 @@ fn a_blocks_lines_in_order() {
             "Voltages: transients",
         ]
     );
-    let spec = at("Spec (ported)");
-    assert!(at("Tap distance (ported)") < spec && at("Electromigration (ported)") < spec);
+    let spec = at("Spec (listed)");
+    assert!(at("Tap distance (listed)") < spec && at("Electromigration (listed)") < spec);
     assert_eq!(
-        names[at("Spec (ported)")..],
+        names[at("Spec (listed)")..],
         [
-            "Spec (ported)",
-            "Relaxed metal line width (ported)",
-            "Relaxed step gate end (ported)"
+            "Spec (listed)",
+            "Relaxed metal line width (listed)",
+            "Relaxed step gate end (listed)"
         ]
     );
-    let well_bias = &found[at("Well bias (ported)")];
+    let well_bias = &found[at("Well bias (listed)")];
     assert_eq!(
         (well_bias.family, well_bias.basis),
         (Family::SIGNOFF, Basis::GUIDELINE)
     );
     assert_eq!(
-        found[at("Electromigration (ported)")].family,
+        found[at("Electromigration (listed)")].family,
         Family::ELECTROMIGRATION
     );
-    assert_eq!(found[at("Antenna (ported)")].family, Family::DECK);
-    // Every slot ported: LVS, MR 4's DRC, deck, gaps, G13's and the rows'
-    // lines, MR 5's sign-off report's hazards and those that the PDK
-    // answers unchecked but the pool checks', a guideline's through
-    // `as_guideline`, MR 6's matching lines, MR 7's symmetry and drops, MR
-    // 8's spec, MR 11's voltage rows, Unlisted of an empty report, MR 12's
-    // checks of the pool and MR 13's electromigration and poly lines.
-    assert!(found.iter().all(|s| s.ported()));
+    assert_eq!(found[at("Antenna (listed)")].family, Family::DECK);
+    // Every family's lines: LVS, DRC, the deck's, the gaps', G13's and the
+    // rows', the sign-off report's hazards and those that the PDK answers
+    // unchecked, a guideline's through `as_guideline`, the matching lines,
+    // symmetry and the drops, the spec, the voltage rows, Unlisted of an
+    // empty report, the checks of the pool, electromigration and poly.
     assert!(found.iter().all(|s| {
         [
             Family::LVS,
@@ -413,8 +407,8 @@ fn a_slots_line_marked_or_unlisted() {
     line.rating = crate::words::UNLISTED.into();
     let unlisted = Slot::line(line);
     assert_eq!(unlisted.composed, Composed::Unlisted);
-    assert!(unlisted.ported() && unlisted.listed().is_none());
-    assert_eq!(unlisted.checks, ["Spec"]);
+    assert!(unlisted.listed().is_none());
+    assert_eq!(unlisted.check, "Spec");
 }
 
 /// A hazard whose answer is a guideline's is in the Guidelines part, its

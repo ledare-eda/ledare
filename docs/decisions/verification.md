@@ -186,18 +186,19 @@ and on the PDK's sign-off file, by which it tells a hazard's rules, which no
 action's program loads but those of the checks that read it (pdks_and_tools.md,
 "A sign-off answer is in a file that only its readers load, ..."). A library
 that holds a test's judging code, as a check's test's reader, the sign-off
-table's, `//ledare:listing` or the spec test's with its Rust, is tagged `judges`
-and listed in the inventory `//ledare:judges`, which a new one joins. Each
-block's `name_judging_imports_test`, judged at analysis, holds that none of its
-actions' programs contains a tagged library, nor names as a file of its own (a
-`data` file, say) a source of a listed library or of the tagged targets of its
-package that it is made of: an aspect follows every attribute of its layout's,
-its layout's render's, its checks' reports', its circuits' and its parameters'
-targets, and through a generated file to the rule that generates it, so through
-the executables and tools of the actions before them too, and names a path to
-each one that it finds (ledare/dependency_test.bzl, `no_judging_test`); a
-check's new tool is held with no edit of the test. A schematic's render and
-view, whose programs are their rules' own, are held once, on a fixture
+table's crate (`signoff_table`), `//ledare:listing` or the spec test's with its
+Rust, is tagged `judges` and listed in the inventory `//ledare:judges`, which a
+new one joins. Each block's `name_judging_imports_test`, judged at analysis,
+holds that none of its actions' programs contains a tagged library, nor names as
+a file of its own (a `data` file, say) a source of a listed library or of the
+tagged targets of its package that it is made of: an aspect follows every
+attribute of its layout's, its layout's render's, its checks' reports', its
+circuits' and its parameters' targets, and through a generated file to the rule
+that generates it, so through the executables and tools of the actions before
+them too, and names a path to each one that it finds
+(ledare/dependency_test.bzl, `no_judging_test`); a check's new tool is held with
+no edit of the test. A schematic's render and view, whose programs are their
+rules' own, are held once, on a fixture
 (`//ledare/tests/schi_block_test:schematic_render_judging_imports_test`), as
 they fail analysis for a variant of a block without a schematic file. Two
 programs that link judges are exempt, each a manual view's, by name in `exempt`
@@ -5430,28 +5431,31 @@ on the reports; no table is in the source tree, nor a test that holds one there
 which prints the table, or writes it where its `--output` says, and its
 launcher, `name_signoff_table_launcher`, by which `//ledare/tables:render`
 writes it as `name_signoff.md` at the target's package in a directory ("The
-renderer discovers the tables' launchers by tag ..."). The binary runs
-ledare/signoff/table.py on a file of arguments that a rule writes from the
-target's LedareBlockInfo (its label, whether it has a layout and a spec, and, on
-each process, its extracted exception and guideline-decline binaries), from
-`CHECKS` (the valid check keys and the checks whose listed shortfall marks a
-block unfinished) and from every report that its checks' actions wrote: DRC's,
-with the KLayout report among its files, LVS's, the sign-off checks', the
+renderer discovers the tables' launchers by tag ..."). The binary is a script
+that runs the binary of the crate `signoff_table` (ledare/signoff/table, one for
+every table) on a file of arguments that a rule writes from the target's
+LedareBlockInfo (its label, whether it has a layout and a spec, and, on each
+process, its extracted exception and guideline-decline binaries), from `CHECKS`
+(the valid check keys and the checks whose listed shortfall marks a block
+unfinished), from `ESTIMATES` and `ESTIMATE_READERS` (each estimate of a check's
+figures and its readers) and from every report that its checks' actions wrote:
+DRC's, with the KLayout report among its files, LVS's, the sign-off checks', the
 matching, symmetry and electromigration checks', the voltage, resistor current,
 high-voltage wells', poly and hot carrier checks', and the spec's before and
-after layout; and the circuit that the layout drew, by which the guidelines that
-only a spec's limit holds find the blocks that they are of ("A guideline of the
-PDK's that only a limit of the block's spec can hold ..."). The program loads
-each process's whole catalogue (`signoff.load`), for the source of the figures
-that a check holds where its report doesn't carry it (the electromigration
-limits'), and which hazards nothing checks, with why. It judges each report with
-its test's own verdict, the functions that the test calls:
-signoff/answers_reading.py's, DRC's by key (`drc_problems`), as DRC and each
-hazard that a deck answers have a line each, and the sign-off checks';
-signoff/reading.py's, the symmetry check's;
-signoff/matching/matching_reading.py's; the electromigration package's
-signoff/electromigration/report.py's; the pool checks' readers'; and the spec's
-reading.py's. So a line says what the test decides, and a check that fails says
+after layout, compiled to binary; and the circuit that the layout drew, by which
+the guidelines that only a spec's limit holds find the blocks that they are of
+("A guideline of the PDK's that only a limit of the block's spec can hold ...").
+It reads each process's whole catalogue as the table's set of answers fills it
+(pdks_and_tools.md, "A check's figure that the PDK leaves out is filled from
+Ledare's estimate ..."), for the source of the figures that a check holds where
+its report doesn't carry it (the electromigration limits'), and which hazards
+nothing checks, with why, and the PDK's compiled descriptor. It judges each
+report with its test's own verdict, the judging crates that the tests' bindings
+wrap, linked as libraries: `answers_reading`'s, DRC's by key (`drc_problems`),
+as DRC and each hazard that a deck answers have a line each, and the sign-off
+checks'; `layout_reading`'s, the symmetry check's; `matching_reading`'s;
+`electromigration_reading`'s; the pool checks' readers'; and the spec's
+`reading`. So a line says what the test decides, and a check that fails says
 what fails it, in its test's words; a hazard that the PDK answers as unchecked
 shows its test's failure too, a listing of it among them, rather than no line;
 and the block's own opt-out reads as the block's ("Unchecked, as its exceptions
@@ -5464,17 +5468,20 @@ never from `bazel-testlogs`. From decision 9, of 2026-10-30, each table was a
 file in its package, which a test held to the reports, until the user decided on
 2026-11-05 that they leave the source tree: "it causes conflicts between MRs
 which triggers rebases upon rebases, recalculating the signoffs quadratically to
-the number of open MRs". The checks cost little (in a full test run, the 52
-sign-off tables' checks took 77 s of 10,096 s of tests), but a table moved with
-most changes to its block or to Ledare, so open merge requests that moved one
-conflicted, and each rebase built its reports again. An agent renders the tables
-when it judges it useful, as before and after a change, to say in its merge
-request's description what the change moved of a block's sign-off, figures or
-area; it is no rule of a change, as the specs' and the checks' tests are there
-to catch what must not pass. A case of the table that no block has, as a block
-without a layout, is held by a fixture's test of the lines of its tables that
-the case is about (`rendered_table_test`, ledare/tables/tables.bzl), never of
-its whole table; a block's tables have no test. *Rejected:* - the tables in the
+the number of open MRs". The checks cost little (in a full test run then, the 52
+sign-off tables' checks took 77 s of 10,096 s of tests; there are 152 since,
+Ledare's fixtures' among them), but a table moved with most changes to its block
+or to Ledare, so open merge requests that moved one conflicted, and each rebase
+built its reports again. An agent renders the tables when it judges it useful,
+as before and after a change, to say in its merge request's description what the
+change moved of a block's sign-off, figures or area; it is no rule of a change,
+as the specs' and the checks' tests are there to catch what must not pass. A
+case of the table that no block has, as a block without a layout, is held by a
+fixture's test of the lines of its tables that the case is about
+(`rendered_table_test`, ledare/tables/tables.bzl), 17 of them, never of its
+whole table; no test pins a block's rendered table, whose consistency test holds
+its data's structure to its words and its markdown to its data, not its words to
+any text ("The sign-off table is data: ..."). *Rejected:* - the tables in the
 source tree, each held by a test, as decision 9 had them (the conflicts above);
 \- the tables posted to the merge request as a comment (the user rejected it); -
 a `--base <commit>` option that renders the tables at another commit too (agents
@@ -5502,28 +5509,44 @@ composes, each line's words beside the structure that they were composed from,
 which its binary renders as markdown and a view reads; the crate links the
 judging crates as libraries, as no check's action runs it (the manual
 `name_<pdk>_signoff_data` action runs it under an exemption of "No action's
-program contains a test's judging code").** The repo owner decided on 2026-11-26
-to port ledare/signoff/table.py to Rust ahead of a sign-off view, whose "table
-and data that this view program reads is protobuf, with no major complex logic
-in the view program" (proposals/signoff_table_in_rust.md). A line keeps the
-words that the markdown has, so that the port can't move a table, and its part,
-rating, what follows the rating, its sentences each with what it says (the worst
-ratio with its figure and items, what the block accepts with its bound and
-reason, what the check left out and why), what checked it (sources, decks,
-estimates, purposes, states, activities, conditions), and every item of the
-check, not only the worst, with what a layout view can show it by, from the
-reports' fields alone. Its figures are doubles with the unit that their report
-states beside them, as the reports' records are (proposals/done/units.md), not
-`ledare.Quantity`: no spec compares them and no block is given them. table.py
-renders every table until the port's last MR, a parity test of each table
-holding the crate's markdown to table.py's as it grows. *Rejected:* the table
-kept in Python, running the judges' programs as processes
-(proposals/layout_in_rust.md, Decided 18 until 2026-11-26: the programs don't
-exist yet, and each judge would need a mode for the table); the words rendered
-from the structure alone (the families' own sentences, as matching's waivers or
-the voltages' transients, would each need a structure that only the table reads,
-and a slip would move the markdown); the view parsing the markdown, as the
-approved mock did (its regular expressions read a reason's words as structure).
+program contains a test's judging code"); and each table's consistency test
+holds the structure to the words.** The repo owner decided on 2026-11-26 to port
+ledare/signoff/table.py to Rust ahead of a sign-off view, whose "table and data
+that this view program reads is protobuf, with no major complex logic in the
+view program" (proposals/signoff_table_in_rust.md). A line keeps the words that
+the markdown has, so that the port can't move a table, and its part, rating,
+what follows the rating, its sentences each with what it says (the worst ratio
+with its figure and items, what the block accepts with its bound and reason,
+what the check left out and why), what checked it (sources, decks, estimates,
+purposes, states, activities, conditions), and every item of the check, not only
+the worst, with what a layout view can show it by, from the reports' fields
+alone. Its figures are doubles with the unit that their report states beside
+them, as the reports' records are (proposals/done/units.md), not
+`ledare.Quantity`: no spec compares them and no block is given them. The crate
+replaced ledare/signoff/table.py (the port's MR 14) when its markdown was
+table.py's byte for byte on every table, as a parity test of each table held it
+while the port grew. Each table has a consistency test
+(`name_signoff_table_consistency_test`, ledare/signoff/table/table.bzl), which
+runs its binary on the table's real inputs and holds its markdown and its data
+to the table that the crate composes, the data compared by its encoded bytes, as
+a NaN figure is no NaN's equal, and the data's words to its structure
+(`gate::consistent`): each kind of sentence whose words follow from its
+structure re-rendered, and each family's items, acceptances, omissions and what
+checked it held to its words. The view reads the structure and never the words,
+and the markdown can't show a field that contradicts them, so no other test
+would see a wrong one: the port's reviews found more than a dozen such defects
+that only this check saw. A family's change extends its block of `consistent`
+with what its structure holds. *Rejected:* the table kept in Python, running the
+judges' programs as processes (proposals/layout_in_rust.md, Decided 18 until
+2026-11-26: the programs don't exist yet, and each judge would need a mode for
+the table); the words rendered from the structure alone (the families' own
+sentences, as matching's waivers or the voltages' transients, would each need a
+structure that only the table reads, and a slip would move the markdown); the
+view parsing the markdown, as the approved mock did (its regular expressions
+read a reason's words as structure); the structure's check deleted with
+table.py, as the port's plan had it (what the view reads would be held by
+nothing); a golden of each fixture's whole data (every change of a figure would
+move it, as the tables' goldens did).
 
 **A block's or variant's sign-off view is a page per process that lays out the
 sign-off table's data and judges nothing: `name_<pdk>_signoff_view`, a manual
@@ -5755,81 +5778,82 @@ lines after a semicolon, each only where a line is of it, as the user asked on
 Not followed" and "sky130A guidelines: 12 OK; 3 Unsupported". No line of the
 chip's, as it is neither the block's gap nor Ledare's, and the count after a
 semicolon, as !305 had it, were proposed with !309, for the user to confirm.
-`lines` (ledare/signoff/table.py) rates every line and drops the Unlisted ones
-as it returns them, in one place, so that the rule is one line of code and each
-check's rating stays what its tests pin. A line checked in part, as the voltages
-with a quantity that no figure holds, is rated on what was checked, and Unlisted
-where that is nothing, but Unchecked where the block's BUILD.bazel leaves the
-rest out, as the Spec line of a target that leaves its Monte Carlo or gradients
-unsimulated, which the legend says. A line unchecked through the block and
-through the PDK or Ledare too is rated by whether the block could change it:
-Unchecked, as the resistor currents of a spec that refuses DC states, which a DC
-state would hold, though no figure holds its activities' currents; Unlisted, as
-a hazard that the PDK answers unchecked, which the block's `unchecked` names
-too. A line that the PDK and Ledare both leave unchecked is rated by which of
-them would have to change for it to be checked: Unsupported where Ledare would,
-whether or not the PDK would too; Unlisted where the PDK alone would. A failing
-test's line, and a listing of a hazard that the PDK answers unchecked, are Not
-OK (or Not followed in Guidelines) whatever else the line is, so listed. A check
-with nothing at risk in the block, no matched group, no resistor, no well,
-identifies no issue: OK. So does a check of the electromigration check's pool
-where the block has none of what it holds, with a spec or without one ("No
-MOSFET", "No poly"), as the MOS capacitors' gate area's "No MOSFET wired as a
-capacitor": the check runs on every layout, and its line says that nothing is at
-risk, what checked it the count that found so ("Circuit inventory: no MOSFET",
-"Flattened layout: no poly"), not the hazard's source, whose figure held
-nothing. A guideline that only a limit of the spec can hold has no line in a
-block without what it is of ("A guideline of the PDK's that only a limit of the
-block's spec can hold ..."), as no check of Ledare's runs there: its line would
-rate a limit of what the block doesn't have. A placed block's shortfall that its
-own block's test checks and lists is an issue of the parent's cell too: Not OK
-(or Not followed in Guidelines). Each process has a line for DRC, LVS, matching,
-symmetry and the drops, for each hazard of its catalogue in the catalogue's
-order, and for the spec, but those rated Unlisted, as a hazard that the PDK
-answers unchecked is, unless the block lists it or its test fails, where it is
-Not OK (or Not followed in Guidelines); a check's named by its key, the drops'
-of their own as they are a check of their own ("The symmetry test reads
-`symmetry` and `drops`, ..."). So no process is left without a line: DRC's, or,
-of a block without a layout, the line that says so, and the spec's are never
-Unlisted. What checked it: the decks with their options, a hazard's deck on its
-own line, the figures' source and their kind where it isn't a rule's (model
-validity, a guideline), and the DC states, the activities and the conditions
-read. What came of it: a check that passed says so ("No violations", "Every rule
-met", "None falls short"); a check that holds a figure gives its worst ratio and
-the items at it, those that its test holds over their figures first (within the
-analysis's tolerance, so that an item at its figure exactly comes after them),
-each in natural order, M9 before M10, the first three and how many more where
-there are more than four; where an item is over, the worst is the most of those
-that are, and an item above its figure that meets it within that tolerance isn't
-named beside them, so that a Not OK line names what falls short; where none is,
-such an item at the worst says that it meets its figure within the tolerance of
-the analysis that gave it (!341); what the block lists, by why, each item with
-the `at_most` that it accepts, a node and its cause where the block lists that
-(step 7c), and, of every check, that listing it marks the block unfinished where
-it does; what the check left out, and why (a layer that no source limits, a
-quantity that the PDK gives no figure for, a hook that the spec refuses, the
-supplies that the spec's tests state above the cap, and, since 8b, what the
-PDK's answers say that DRC's decks as they run and the matching test's rules
-leave out of its sources, `Signoff.left_out`, a sentence each, "Density isn't
-checked: its rules are a die's, ..." on the DRC line, "MP.6 is held in part:
-..." on gf180mcuD's matching line, where a group was checked: pdks_and_tools.md,
-"What a check leaves out of a PDK's sources is the PDK's answer, ...", and,
-since 8b-4, the non-minimum size from each PDK's `matching` answer, on a
-separate Matched pair size guideline line, with its source on gf180mcuD and
-Ledare's rough estimate on sky130A: "A PDK's matched sizes are a multiple of
-each device class's least L and W, ..."); a figure that is a least, the tap
-contacts', as the worst value's ratio to it, below 1 where it falls short and at
-1 too ("Worst 1.1 of at least 3 %"), and a bound that the block accepts of it in
-the same terms ("at least 0.89 of the figure"); and, for a block without a
-layout, one line that its layout's checks don't apply. A passing line gives no
-place, no worst item's value, state or condition, no count of what was compared,
-and not the cell's name, whose content hash every change of the circuit moves; a
-failing line gives its test's words, which do. So a change that moves a ratio by
-less than its second figure leaves the table as it was, unless the ratio sits at
-a rounding boundary, which a small change crosses, moving the ratio and the
-items at it; two mirror images that round alike are both named, whichever the
-solver puts ahead, and two that straddle a boundary are not, as
-proposals/done/signoff.md's step 7c found of its mirror nodes. *Rejected:*
+`Slot::line` (ledare/signoff/table/lines.rs) takes every line of `slots` and
+holds the Unlisted ones apart, which the table neither lists nor counts, in one
+place, so that the rule is one line of code and each check's rating stays what
+its tests pin. A line checked in part, as the voltages with a quantity that no
+figure holds, is rated on what was checked, and Unlisted where that is nothing,
+but Unchecked where the block's BUILD.bazel leaves the rest out, as the Spec
+line of a target that leaves its Monte Carlo or gradients unsimulated, which the
+legend says. A line unchecked through the block and through the PDK or Ledare
+too is rated by whether the block could change it: Unchecked, as the resistor
+currents of a spec that refuses DC states, which a DC state would hold, though
+no figure holds its activities' currents; Unlisted, as a hazard that the PDK
+answers unchecked, which the block's `unchecked` names too. A line that the PDK
+and Ledare both leave unchecked is rated by which of them would have to change
+for it to be checked: Unsupported where Ledare would, whether or not the PDK
+would too; Unlisted where the PDK alone would. A failing test's line, and a
+listing of a hazard that the PDK answers unchecked, are Not OK (or Not followed
+in Guidelines) whatever else the line is, so listed. A check with nothing at
+risk in the block, no matched group, no resistor, no well, identifies no issue:
+OK. So does a check of the electromigration check's pool where the block has
+none of what it holds, with a spec or without one ("No MOSFET", "No poly"), as
+the MOS capacitors' gate area's "No MOSFET wired as a capacitor": the check runs
+on every layout, and its line says that nothing is at risk, what checked it the
+count that found so ("Circuit inventory: no MOSFET", "Flattened layout: no
+poly"), not the hazard's source, whose figure held nothing. A guideline that
+only a limit of the spec can hold has no line in a block without what it is of
+("A guideline of the PDK's that only a limit of the block's spec can hold ..."),
+as no check of Ledare's runs there: its line would rate a limit of what the
+block doesn't have. A placed block's shortfall that its own block's test checks
+and lists is an issue of the parent's cell too: Not OK (or Not followed in
+Guidelines). Each process has a line for DRC, LVS, matching, symmetry and the
+drops, for each hazard of its catalogue in the catalogue's order, and for the
+spec, but those rated Unlisted, as a hazard that the PDK answers unchecked is,
+unless the block lists it or its test fails, where it is Not OK (or Not followed
+in Guidelines); a check's named by its key, the drops' of their own as they are
+a check of their own ("The symmetry test reads `symmetry` and `drops`, ..."). So
+no process is left without a line: DRC's, or, of a block without a layout, the
+line that says so, and the spec's are never Unlisted. What checked it: the decks
+with their options, a hazard's deck on its own line, the figures' source and
+their kind where it isn't a rule's (model validity, a guideline), and the DC
+states, the activities and the conditions read. What came of it: a check that
+passed says so ("No violations", "Every rule met", "None falls short"); a check
+that holds a figure gives its worst ratio and the items at it, those that its
+test holds over their figures first (within the analysis's tolerance, so that an
+item at its figure exactly comes after them), each in natural order, M9 before
+M10, the first three and how many more where there are more than four; where an
+item is over, the worst is the most of those that are, and an item above its
+figure that meets it within that tolerance isn't named beside them, so that a
+Not OK line names what falls short; where none is, such an item at the worst
+says that it meets its figure within the tolerance of the analysis that gave it
+(!341); what the block lists, by why, each item with the `at_most` that it
+accepts, a node and its cause where the block lists that (step 7c), and, of
+every check, that listing it marks the block unfinished where it does; what the
+check left out, and why (a layer that no source limits, a quantity that the PDK
+gives no figure for, a hook that the spec refuses, the supplies that the spec's
+tests state above the cap, and, since 8b, what the PDK's answers say that DRC's
+decks as they run and the matching test's rules leave out of its sources,
+`Signoff.left_out`, a sentence each, "Density isn't checked: its rules are a
+die's, ..." on the DRC line, "MP.6 is held in part: ..." on gf180mcuD's matching
+line, where a group was checked: pdks_and_tools.md, "What a check leaves out of
+a PDK's sources is the PDK's answer, ...", and, since 8b-4, the non-minimum size
+from each PDK's `matching` answer, on a separate Matched pair size guideline
+line, with its source on gf180mcuD and Ledare's rough estimate on sky130A: "A
+PDK's matched sizes are a multiple of each device class's least L and W, ...");
+a figure that is a least, the tap contacts', as the worst value's ratio to it,
+below 1 where it falls short and at 1 too ("Worst 1.1 of at least 3 %"), and a
+bound that the block accepts of it in the same terms ("at least 0.89 of the
+figure"); and, for a block without a layout, one line that its layout's checks
+don't apply. A passing line gives no place, no worst item's value, state or
+condition, no count of what was compared, and not the cell's name, whose content
+hash every change of the circuit moves; a failing line gives its test's words,
+which do. So a change that moves a ratio by less than its second figure leaves
+the table as it was, unless the ratio sits at a rounding boundary, which a small
+change crosses, moving the ratio and the items at it; two mirror images that
+round alike are both named, whichever the solver puts ahead, and two that
+straddle a boundary are not, as proposals/done/signoff.md's step 7c found of its
+mirror nodes. *Rejected:*
 
 - the worst item alone, as the tests print it (which of two mirror images that
   round alike is worst is the solver's noise, so the file would change with a

@@ -852,7 +852,8 @@ pub fn matching_lines(
 ///   bound only of an accepted rule; a drawing's crossing a share in %, of
 ///   one cell; none of the fields that the report doesn't give.
 ///
-/// Left to the parity test's words: the items' order and any item deleted,
+/// Left to the matching tests' known reports, as the parity tests' words held
+/// them until MR 14: the items' order and any item deleted,
 /// whose report the line doesn't carry; the guidance line's groups, which
 /// its words don't name; and an estimate's basis, source and what the PDK
 /// leaves out, which only a sentence of Ledare's sizes names.

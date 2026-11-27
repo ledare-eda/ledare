@@ -2501,10 +2501,10 @@ sign-off checks, matching, symmetry, electromigration, the voltages, the
 resistors' currents, the high-voltage wells, and the spec before and after
 layout), as the qualification table's does, with what the target's exceptions
 file lists (`known_violation`, `guideline_decline` and `unchecked`), and the
-PDK's answers to what sign-off checks (ledare/signoff/table.py). Each line's
-words are the reports' and the PDK's, and the block's only where they say what
-it accepts and why, or why a check has nothing to read in it ("Unchecked, as its
-exceptions file lists: ..."):
+PDK's answers to what sign-off checks (the crate signoff_table,
+ledare/signoff/table). Each line's words are the reports' and the PDK's, and the
+block's only where they say what it accepts and why, or why a check has nothing
+to read in it ("Unchecked, as its exceptions file lists: ..."):
 
 ```markdown
 ## sky130A rules: 16 OK (2 against Ledare's estimates), 1 Not OK (1 against Ledare's estimate)

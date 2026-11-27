@@ -17,12 +17,11 @@ buffa_rust_library(
     proto = ":signoff_table_proto",
 )
 
-# The sign-off table in Rust, which ledare/signoff/table.py's port builds
-# family by family until it renders every table as table.py does: so far its
-# inputs, the command line, each process's files and reports, KLayout's
-# rules and the spec's listings, the words that its lines share, its frame
-# and gate, and the families' lines ported so far (lib.rs). A judge's crate,
-# which no action's program may link (decisions/verification.md, "No action's program
+# The sign-off table in Rust (lib.rs): its inputs, the command line, each
+# process's files and reports, KLayout's rules and the spec's listings,
+# every family's lines, the words that they share, the data's consistency
+# with its words, and the markdown. A judge's crate, which no action's
+# program may link (decisions/verification.md, "No action's program
 # contains a test's judging code").
 rust_library(
     name = "signoff_table_rust",
@@ -82,6 +81,7 @@ rust_library(
         "table_tests.rs",
         "voltages.rs",
         "voltages_tests.rs",
+        "whole_table_tests.rs",
         "words.rs",
         "words_tests.rs",
         "worst.rs",
@@ -157,22 +157,30 @@ rust_test(
     args = ["--test-threads=1"],
     crate = ":signoff_table_rust",
     # Each PDK's answers of the table's set, the catalogue whose hazards the
-    # lines' order reads; and sky130A's of the sign-off checks' set, which
-    # no estimate of the matching check's fills, for the matching lines'
-    # tests (matching_tests.rs).
+    # lines' order reads; sky130A's of the sign-off checks' set, which no
+    # estimate of the matching check's fills, for the matching lines' tests
+    # (matching_tests.rs); and, for the whole table's tests, which
+    # table_test.py ran on each PDK's catalogue as no estimate fills it
+    # (whole_table_tests.rs), the sets that fill the least of it: sky130A's
+    # of the poly current check's, which only its estimate fills, and
+    # gf180mcuD's of the matching check's, which none fills there.
     data = [
         # What each check's entries bound, which accepts.rs's FIGURE_CHECKS
         # copies (accepts_tests.rs).
         "//ledare:listing.bzl",
+        "//ledare/pdk:gf180mcuD_matching_answers",
         "//ledare/pdk:gf180mcuD_table_answers",
+        "//ledare/pdk:sky130A_poly_currents_answers",
         "//ledare/pdk:sky130A_signoff_answers",
         "//ledare/pdk:sky130A_table_answers",
     ],
     env = {
         "GF180MCUD_ANSWERS": "$(rlocationpath //ledare/pdk:gf180mcuD_table_answers)",
+        "GF180MCUD_UNFILLED_ANSWERS": "$(rlocationpath //ledare/pdk:gf180mcuD_matching_answers)",
         "LISTING_BZL": "$(rlocationpath //ledare:listing.bzl)",
         "SKY130A_ANSWERS": "$(rlocationpath //ledare/pdk:sky130A_table_answers)",
         "SKY130A_OWN_ANSWERS": "$(rlocationpath //ledare/pdk:sky130A_signoff_answers)",
+        "SKY130A_POLY_ANSWERS": "$(rlocationpath //ledare/pdk:sky130A_poly_currents_answers)",
     },
     deps = [
         "//ledare:exceptions_rust_proto",
@@ -183,12 +191,13 @@ rust_test(
     ],
 )
 
-# The sign-off table's binary in Rust, one for every table (main.rs), which
-# the parity tests run beside table.py's until the port's last MR makes it
-# each table's binary.
+# The sign-off table's binary, one for every table (main.rs), which each
+# block's and variant's `name_signoff_table` runs on the table's file of
+# arguments (table.bzl, `_signoff_table` in ledare/ledare.bzl). Not
+# testonly: what it reads, the checks' reports, is, so each table's
+# binary is.
 rust_binary(
     name = "signoff_table",
-    testonly = True,
     srcs = ["main.rs"],
     tags = ["judges"],
     deps = [
@@ -207,29 +216,41 @@ rust_binary(
 # `:signoff_table` above keeps `tags = ["judges"]` because it is a `bazel run`
 # binary that is never exempted (so tagging it also refuses any attempt to put
 # it in `exempt`).
-# `testonly` stays until the sign-off table's Rust port finishes all line
-# families and switches `_signoff_table` to Rust (matching `:signoff_table`;
-# note that each block's `name_<pdk>_signoff_data` target remains `testonly`
-# as long as the check reports it reads are `testonly`).
+# Not testonly, as `:signoff_table` isn't; each block's
+# `name_<pdk>_signoff_data` target is, as the check reports it reads are.
 rust_binary(
     name = "signoff_data",
-    testonly = True,
     srcs = ["data_main.rs"],
     deps = [
         ":signoff_table_rust",
     ],
 )
 
-# The program of each table's parity test (parity_main.rs, parity.bzl): the
-# port's scaffold, deleted with table.py.
+# The program of each table's consistency test (consistency_main.rs,
+# table.bzl): the binary's markdown and data the table that the crate
+# composes, and the data's words its structure's (gate.rs, `consistent`).
 rust_binary(
-    name = "parity",
+    name = "consistency",
     testonly = True,
-    srcs = ["parity_main.rs"],
+    srcs = [
+        "consistency_main.rs",
+        "consistency_tests.rs",
+    ],
+    crate_root = "consistency_main.rs",
     tags = ["judges"],
     deps = [
         ":signoff_table_rust",
         ":signoff_table_rust_proto",
         "@crates//:buffa",
     ],
+)
+
+# Its guard against a table that holds nothing to judge (consistency_tests.rs).
+rust_test(
+    name = "consistency_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":consistency",
 )

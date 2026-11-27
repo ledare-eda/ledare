@@ -1589,17 +1589,19 @@ reports name: the catalogue of those that load the sign-off file
 checks' and the hot carrier check's, and the descriptor's answers of those that
 don't (descriptor_answers.proto, which imports nothing of signoff.proto), the
 voltage and diode bias checks', the pool's programs' and the electromigration
-report's; and the sign-off table's in Rust, the catalogue filled from every
-estimate of a check's figures, every reader's of `ESTIMATE_READERS`, as table.py
-fills it in its process (`answers_of`; proposals/signoff_table_in_rust.md, "The
-answers: a set of the table's own"), as the table reads every hazard's answer.
-Each action of those programs is given its file and reads it in place of filling
-it; what reads the descriptor or the sign-off file itself still does, as the cap
-of a test's supplies, the matching check's poly resistance and the diode bias
-check's own answer. A sweep, which runs the checks in its process (Decided 18),
-is the one exception: it fills them there, through the same functions as the
-actions (`check_estimates.filled`, ledare/pdk/planned_estimates.py's `take`). A
-check's code reads figures as before; its report keeps each fill in words
+report's; and the sign-off table's, the catalogue filled from every estimate of
+a check's figures, every reader's of `ESTIMATE_READERS`, which the table's
+binary, the crate `signoff_table`'s, reads as its file (`--answers`;
+proposals/signoff_table_in_rust.md, "The answers: a set of the table's own"), as
+the table reads every hazard's answer; table.py filled it so in its process
+(`answers_of`) until the crate replaced it. Each action of those programs is
+given its file and reads it in place of filling it; what reads the descriptor or
+the sign-off file itself still does, as the cap of a test's supplies, the
+matching check's poly resistance and the diode bias check's own answer. A sweep,
+which runs the checks in its process (Decided 18), is the one exception: it
+fills them there, through the same functions as the actions
+(`check_estimates.filled`, ledare/pdk/planned_estimates.py's `take`). A check's
+code reads figures as before; its report keeps each fill in words
 (`EstimatedFigure`, estimated_figure.proto, which imports nothing) with how many
 items it held, each item's `estimate`, and, where an estimate holds the figure,
 every item's value, so that a test holds it to a block's own figure as the

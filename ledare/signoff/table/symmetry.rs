@@ -19,7 +19,8 @@
 //! each with the members as devices and the net that they share. Every
 //! item that an entry of the block's names keeps the entry's reason and
 //! bound. `problems_of_line` holds that structure to the line's words for
-//! the parity test's consistency check (gate.rs).
+//! the gate's consistency check (gate.rs), which each table's consistency
+//! test runs.
 //!
 //! An entry without a reason, which the exceptions files' extraction
 //! refuses, leaves its items' `accepted` empty, and `accepted_by` says
@@ -731,7 +732,7 @@ fn group_of(item: &Item, drops: bool) -> Option<&str> {
 }
 
 /// What is inconsistent in a Symmetry or a Drops line's structure with its
-/// words, for the parity test's consistency check (gate.rs), of the
+/// words, for the gate's consistency check (gate.rs), of the
 /// mistakes that markdown can't show. Each item is told by its role
 /// (`Item.role`), never by its words, which a rule's name could forge:
 ///
