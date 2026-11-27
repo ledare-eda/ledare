@@ -569,3 +569,168 @@ fn a_refusal_gives_its_python_class_and_words() {
         assert_eq!(raised.python(), (class, words.as_bytes().to_vec()));
     }
 }
+
+// What a Rust caller reads of the Python's marks (the sign-off table's,
+// proposals/signoff_table_in_rust.md, MRs 10 and 11).
+
+/// `hold`'s copy, as `as_taken` and `own_figures` mark it in `hold`.
+fn held_copy(report: &Report, taken: &Taken, figures: &Dict<TransientFigure>) -> Report {
+    let mut copy = report.clone();
+    let mut events = Vec::new();
+    as_taken(&mut copy, taken, &mut events);
+    let _ = own_figures(&mut copy, figures, taken, &mut events);
+    copy
+}
+
+fn figure(peak: f64, duty: f64, why: &[u8]) -> Dict<TransientFigure> {
+    let mut figures = Dict::new();
+    figures.set(
+        b"core",
+        TransientFigure {
+            peak,
+            duty,
+            why: why.to_vec(),
+        },
+    );
+    figures
+}
+
+/// `hold`'s events made on a copy of the report are the copy that `hold`
+/// held, as voltages_reading.py's `_held` makes them on the Python's: of a
+/// decline, an own figure of an estimate's, a class's own figure for its
+/// transients met and not, statements that hold a junction or are stale,
+/// and a refusal after the marks before it.
+#[test]
+fn hold_s_events_made_on_a_copy_are_its_copy() {
+    let mut declined = Taken::default();
+    declined.declined.set(b"e", b"for speed".to_vec());
+    let mut stated = report();
+    stated.stale_forward_bias = vec![ForwardBiasStatement {
+        item: "an earlier judging's".into(),
+        ..Default::default()
+    }];
+    stated.forward_biased = vec![
+        ForwardBiasStatement {
+            item: "M1: V_GS".into(),
+            why: "a pump".into(),
+            ..Default::default()
+        },
+        ForwardBiasStatement {
+            item: "M9: forward V_DB".into(),
+            why: "gone".into(),
+            ..Default::default()
+        },
+    ];
+    let mut odd = report();
+    odd.transients[0].quantity = "forward V_DB".into();
+    odd.transients[0].kind = "res".into();
+    let cases: [(Report, Taken, Dict<TransientFigure>); 6] = [
+        (report(), declined, Dict::new()),
+        (report(), own(b"core: nmos", 2.0), Dict::new()),
+        (report(), Taken::default(), figure(1.3, 0.05, b"brief")),
+        (report(), Taken::default(), figure(1.3, 0.01, b"brief")),
+        (stated, own(b"core: nmos", 1.2), figure(1.3, 0.05, b"")),
+        (odd, own(b"core: nmos", 2.0), figure(1.3, 0.05, b"")),
+    ];
+    for (report, taken, figures) in cases {
+        let held = hold(&report, &taken, &figures);
+        let mut copy = report.clone();
+        apply_held(&mut copy, &held.events);
+        assert_eq!(copy, held_copy(&report, &taken, &figures), "{held:?}");
+        assert_ne!(copy, report, "{held:?}");
+    }
+}
+
+/// Makes `marks` on `report` as voltages_reading.py's `_marked` makes them.
+fn replay(report: &mut Report, marks: &[Mark]) {
+    for mark in marks {
+        match mark {
+            Mark::Unchecked(why) => report.unchecked = String::from_utf8(why.clone()).unwrap(),
+            Mark::Cleared => {
+                for finding in report
+                    .supplies
+                    .iter_mut()
+                    .chain(&mut report.terminals)
+                    .chain(&mut report.transients)
+                {
+                    finding.known.clear();
+                    finding.at_most = 0.0;
+                    finding.known_by.clear();
+                }
+                for statement in &mut report.stale_forward_bias {
+                    statement.known.clear();
+                }
+            }
+            Mark::StaleKnown { at, why } => {
+                report.stale_forward_bias[*at].known = String::from_utf8(why.clone()).unwrap();
+            }
+            Mark::Known {
+                at,
+                why,
+                at_most,
+                by,
+            } => {
+                let marked = &mut list_mut(report, at.0)[at.1];
+                marked.known = String::from_utf8(why.clone()).unwrap();
+                marked.at_most = *at_most;
+                marked.known_by = String::from_utf8(by.clone()).unwrap();
+            }
+        }
+    }
+}
+
+/// `known_issues` marks the report that it judges as voltages_reading.py's
+/// `_marked` makes its marks on the Python's, so that a Rust caller reads
+/// it marked: of a node's entry, an item's, a stale statement's, an earlier
+/// judging's marks cleared, and a refusal after the marks before it.
+#[test]
+fn known_issues_marks_its_report_as_the_python_makes_its_marks() {
+    let mut covered = report();
+    covered.terminals[0].causes = vec![cause_of("y", 0.5, 2.0)];
+    covered.transients[0].known = "an earlier judging's".into();
+    covered.transients[0].known_by = "M2: V_GS".into();
+    covered.transients[0].at_most = 1.3;
+    let mut stale = report();
+    stale.stale_forward_bias = vec![ForwardBiasStatement {
+        item: "M9: forward V_DB".into(),
+        why: "gone".into(),
+        known: "earlier".into(),
+        ..Default::default()
+    }];
+    let mut odd = covered.clone();
+    odd.terminals[0].quantity = "forward V_DB".into();
+    odd.terminals[0].kind = "res".into();
+    let cases = [
+        (
+            covered.clone(),
+            entries_of(&[("y: overshoot", "kicked", Some(1.6))]),
+        ),
+        (covered, entries_of(&[("M2: V_GS", "why", Some(1.25))])),
+        (
+            stale,
+            entries_of(&[
+                ("M9: forward V_DB", "no bench", None),
+                ("M1: V_GS", "w", None),
+            ]),
+        ),
+        (odd, entries_of(&[])),
+    ];
+    for (report, known) in cases {
+        let mut marked = report.clone();
+        let mut marks = Vec::new();
+        let _ = known_issues(&mut marked, &known, &mut marks);
+        let mut replayed = report.clone();
+        replay(&mut replayed, &marks);
+        assert_eq!(marked, replayed, "{marks:?}");
+    }
+}
+
+/// The kinds of figures in words, as voltages_reading.py's `KINDS` gives
+/// them and the sign-off table reads them, "figures" of another.
+#[test]
+fn a_kind_of_figures_in_words() {
+    assert_eq!(kind(1), "limits for a device's life");
+    assert_eq!(kind(2), "model validity, not limits for a device's life");
+    assert_eq!(kind(0), "figures");
+    assert_eq!(kind(3), "figures");
+}
