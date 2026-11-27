@@ -97,9 +97,10 @@ step 1's to measure.
     program's actions and tests and no other's, and no drawing. A rule that
     programs with different readers share, a measuring program and a test's
     judging or two measuring programs, is a crate with a binding of its own:
-    holding.py's tolerance, hazards.py's hazards, items.py's item. A binding is
-    shared by every program that needs its crate, and links no crate that one of
-    its readers mustn't load, so that no judge loads a measuring crate
+    holding.rs's tolerance (the crate `signoff_holding`, which every program
+    that holds a value links), hazards.py's hazards, items.py's item. A binding
+    is shared by every program that needs its crate, and links no crate that one
+    of its readers mustn't load, so that no judge loads a measuring crate
     (verification.md, "No action's program contains a test's judging code") and
     no program the catalogue that it doesn't read; `no_target_test` holds what
     each program links, through any extension.
@@ -929,10 +930,11 @@ Each MR's hand-in bar, for its review's findings:
         `_report`'s (`voltages_signoff_crates_test`), so that a new hazard
         reruns none of its actions.
       - `signoff_holding`, the pool checks' tolerance (holding.py), through
-        `_holding`, which the pool programs and their judges load. It computes
-        over a quantity's own arithmetic, so that the binding holds numpy's
-        arrays with Python's operators, to the type and the bit, and Rust's
-        checks hold `f64`s.
+        `_holding`, which the pool programs and their judges loaded then. It
+        computes over a quantity's own arithmetic, so that the binding held
+        numpy's arrays with Python's operators, to the type and the bit, and
+        Rust's checks hold `f64`s; the binding went in 16i-15a, the crate linked
+        by the Rust that holds a value.
 
       Gate: every block's and fixture's sign-off report the same bytes; the
       judging programs' import tests (`reading_measuring_imports_test` and the
@@ -1455,7 +1457,34 @@ Each MR's hand-in bar, for its review's findings:
       and overrides, the sweep's figures and the children test's opt-outs, so
       that listing.py's binding has no caller left but the readers that 16i-15
       deletes (the choice of 2026-11-27: the callers take the program's mode,
-      not a binding of their own).
+      not a binding of their own). 16i-15, the judges' bindings deleted, in two
+      parts (planned on 2026-11-27): first, before the sign-off table's last MR
+      deletes table.py, which imports reading.py, answers_reading.py and every
+      `*_reading.py`, every other caller moved off them; then the deletions.
+      15a, done: holding.py, its binding and its test, which nothing else
+      called. 15b: the sweep's counts of the symmetry and matching reports,
+      `measured_rules` and `shortfalls`, by the tests' program's `counts` mode,
+      and of the sign-off report, `falls_short`, by a `counts` mode of the
+      answers program's own, so that the reading program carries none of the
+      answers' code (not a Python copy held to the crate, Decided 16). 15c:
+      spec/reading.py's listing, the postlayout entries, by the `arguments`
+      mode, which gives a check's listed entries, its declines and its overrides
+      as it gives the others. 15d: the tests that run a reader's `main` in
+      process, check_test.py, known_failure_test's reports_test.py,
+      electromigration_report_test.py and matching_test.py, run the programs as
+      processes. 15e: the hazards' tests run the answers program, and read what
+      falls short and fails from what it writes. 15f: the tests that call a
+      judge's functions move, package by package, to the crate's Rust tests
+      where they hold a verdict, or to the program where they hold the test's
+      words, each in the package of the code that it covers. 15g:
+      report_files.py's callers in a block's and a framework test read their
+      files without it. Then, after table.py is deleted: 15h, reading.py, the
+      symmetry verdict's binding and the program's Python; 15i,
+      answers_reading.py, catalogue.py and guidelines.py and their bindings;
+      15j, every `*_reading.py`, electromigration/report.py and pool_reading.py
+      and their bindings; 15k, last, listing.py and report_files.py and theirs.
+      Each MR's gates: every check test's verdict and words the same, the tables
+      the same, and of 15b a sweep's columns.
     - **16j. The tests move,** as 15j's do. The tests of plain data moved into
       each check's crate first. The resistor currents' MR made the means of the
       fixtures of the checks that read the pool, which the others reuse
@@ -1810,6 +1839,19 @@ is an MR of its own, at the point that it names.
   the simulator and the PDK's descriptor apart from its models, so that a
   fixture generator carries neither, as an aquery of each generator's runfiles
   shows.
+- **The comments that name holding.py** (16i-15a): the reports' schemas of the
+  voltage, diode bias, hot carrier, poly current and resistor current checks
+  (their .proto files), signoff/voltages/voltages_tests.rs and
+  signoff/pool_measuring.py name holding.py's `tolerance` and `held`, its test
+  or its rule; holding.rs is the rule now. An edit of a schema reruns every
+  block's reports of its check, of a crate's tests its programs, and of
+  pool_measuring.py every pool check's actions, so the next MR that edits each
+  names holding.rs in its place. voltages_reading.py's go with it, in 15j.
+- **The comments that name table.py** (the sign-off table's MR 14): ledare/pdk/
+  signoff.proto's (lines 171 and 201) and ledare/spec/holds.proto's (line 8),
+  which the next MR that edits either rewrites; ledare/spec/reports.py's, in
+  16i-15c; resistor_currents_reading.py's and voltages_reading.py's, deleted
+  with them in 15j; ledare/pdk/answers_test.py's, rewritten in 16i-15a.
 
 ## What stays Python
 

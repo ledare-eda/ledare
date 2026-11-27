@@ -171,29 +171,30 @@ load and hold in its runfiles to read a report: what a check and its test share
 that the check's measuring holds is in a library of its own, which measures
 nothing, as signoff/symmetry/mirror_rules.py holds the symmetry check's rules
 and the names of its groups, signoff/drc/klayout_report.py the rules that a
-KLayout deck checked, which the DRC test reads, signoff/holding.py, with
-ledare/sim/tolerances.py, a node's tolerance, which the voltage test reads, and
-the electromigration package's signoff/electromigration/at.py where its check
-takes a block's currents; `//ledare/signoff:reading_measuring_imports_test`
-holds it. And the DRC test depends on the sign-off catalogue
-(`catalogue.claims`), a library of its own, `//ledare/signoff:catalogue`, which
-no action's program contains, so that a check of the signoff package that the
-rows call (step 5 of proposals/done/signoff.md), a library of its own, brings it
-into no layout's; and on the PDK's sign-off file, by which it tells a hazard's
-rules, which no action's program loads but those of the checks that read it
-(pdks_and_tools.md, "A sign-off answer is in a file that only its readers load,
-..."). A library that holds a test's judging code, as a check's test's reader,
-the sign-off table's, `//ledare:listing` or the spec test's with its Rust, is
-tagged `judges` and listed in the inventory `//ledare:judges`, which a new one
-joins. Each block's `name_judging_imports_test`, judged at analysis, holds that
-none of its actions' programs contains a tagged library, nor names as a file of
-its own (a `data` file, say) a source of a listed library or of the tagged
-targets of its package that it is made of: an aspect follows every attribute of
-its layout's, its layout's render's, its checks' reports', its circuits' and its
-parameters' targets, and through a generated file to the rule that generates it,
-so through the executables and tools of the actions before them too, and names a
-path to each one that it finds (ledare/dependency_test.bzl, `no_judging_test`);
-a check's new tool is held with no edit of the test. A schematic's render and
+KLayout deck checked, which the DRC test reads, signoff/holding.rs, with
+ledare/sim/tolerances.py's, a node's tolerance, which the voltage test reads,
+and the electromigration package's signoff/electromigration/at.py where its
+check takes a block's currents;
+`//ledare/signoff:reading_measuring_imports_test` holds it. And the DRC test
+depends on the sign-off catalogue (`catalogue.claims`), a library of its own,
+`//ledare/signoff:catalogue`, which no action's program contains, so that a
+check of the signoff package that the rows call (step 5 of
+proposals/done/signoff.md), a library of its own, brings it into no layout's;
+and on the PDK's sign-off file, by which it tells a hazard's rules, which no
+action's program loads but those of the checks that read it (pdks_and_tools.md,
+"A sign-off answer is in a file that only its readers load, ..."). A library
+that holds a test's judging code, as a check's test's reader, the sign-off
+table's, `//ledare:listing` or the spec test's with its Rust, is tagged `judges`
+and listed in the inventory `//ledare:judges`, which a new one joins. Each
+block's `name_judging_imports_test`, judged at analysis, holds that none of its
+actions' programs contains a tagged library, nor names as a file of its own (a
+`data` file, say) a source of a listed library or of the tagged targets of its
+package that it is made of: an aspect follows every attribute of its layout's,
+its layout's render's, its checks' reports', its circuits' and its parameters'
+targets, and through a generated file to the rule that generates it, so through
+the executables and tools of the actions before them too, and names a path to
+each one that it finds (ledare/dependency_test.bzl, `no_judging_test`); a
+check's new tool is held with no edit of the test. A schematic's render and
 view, whose programs are their rules' own, are held once, on a fixture
 (`//ledare/tests/schi_block_test:schematic_render_judging_imports_test`), as
 they fail analysis for a variant of a block without a schematic file. Two
@@ -591,7 +592,7 @@ electromigration check each define `measure`, their function of what they
 measure from (signoff/pool.py's `Given`), which runs their Rust program, the
 action's, as a process on the files that the action reads
 (signoff/pool_program.py), with a sweep's variant's, and share
-signoff/pool_measuring.py's steps of measuring and signoff/holding.py's rule of
+signoff/pool_measuring.py's steps of measuring and signoff/holding.rs's rule of
 tolerance; the eight tests share signoff/pool_reading.py's verdict on an
 opt-out, which names the check by its key, as the diode bias test does.
 
@@ -4226,7 +4227,7 @@ figures allow, ..."), so that a use beyond a figure fails, or lists its
 shortfall.
 
 A value meets its figure within the tolerance of the analysis that gave it
-(signoff/holding.py's `tolerance`): the held devices' `Op` converges each node
+(signoff/holding.rs's `tolerance`): the held devices' `Op` converges each node
 to ngspice's reltol, 1e-6 for an `Op`, of its voltage, and its vntol, 1 µV, and
 each quantity is the difference of two terminals' voltages, V1 and V2, each with
 that error, so a value at most reltol × (|V1| + |V2|) + 2 vntol over the figure,
@@ -4662,7 +4663,7 @@ simulating nothing (proposals/done/signoff.md, "Resistor current density"):
 - each resistor's worst over the DC states and conditions, every MOSFET corner
   with every passive corner, which matters here, as a resistor at its low corner
   draws more, held to its class's figure within the operating point's reltol of
-  itself (signoff/holding.py's `tolerance`), an item a resistor, `R1`, `X1:R1`
+  itself (signoff/holding.rs's `tolerance`), an item a resistor, `R1`, `X1:R1`
   (signoff/items.py, as every check names a device), with `at_most`;
 - over the activities, each resistor's peak, the highest of an average, an RMS
   and a peak, reported with why no figure holds it: neither PDK's source says
@@ -4756,7 +4757,7 @@ program doesn't contain, so that an edit of it reruns the poly checks alone):
   current that runs sideways to its contacts, a run of their own, as wide as the
   head is long;
 - each net's worst run against the figure, within the operating point's reltol
-  of itself (signoff/holding.py's `tolerance`), an item a net, `vdd`, `X1/mid`,
+  of itself (signoff/holding.rs's `tolerance`), an item a net, `vdd`, `X1/mid`,
   with `at_most`, as the resistor current check holds a resistor.
 
 GF180MCU's PL.10 states its figure in HRES.11's form, without a temperature, and
