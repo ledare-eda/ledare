@@ -42,8 +42,10 @@ py_test(
     size = "small",
     srcs = ["mirror_test.py"],
     deps = [
+        ":group_comparisons",
         ":mirror",
         ":symmetry_program",
+        ":symmetry_readings",
         ":symmetry_report_py_pb2",
         "//ledare:exceptions_py_pb2",
         "//ledare:parameters_py_pb2",
@@ -218,14 +220,17 @@ py_library(
 # The symmetry groups' gate (gate.py), a tool run by hand:
 # `signoff_symmetry`'s groups and `symmetric` (gate.rs) held to mirror.py's
 # `compare_groups` and `symmetric` on every block's readings, with the
-# groups' least margins, until 16j's groups' MR replaces it with a test. Its
-# invocation is gate.py's docstring; its test holds how it compares the two's
-# lines (gate_test.py).
+# groups' least margins, until 16j's planner asks the check's program what
+# the comparison uses. Its invocation is gate.py's docstring; its test holds
+# how it compares the two's lines (gate_test.py). The tests read every member
+# comparison of the crate's groups of gate.rs's lines too
+# (group_comparisons.py), which the report keeps the shortfalls of alone.
 rust_binary(
     name = "gate_rust",
+    testonly = True,
     srcs = ["gate.rs"],
-    tags = ["manual"],
     deps = [
+        ":calibration_asked_rust_proto",
         ":symmetry_readings_rust_proto",
         ":symmetry_rust",
         "//ledare/circuit:circuit_rust_proto",
@@ -235,6 +240,7 @@ rust_binary(
 
 py_library(
     name = "gate_library",
+    testonly = True,
     srcs = ["gate.py"],
     deps = [
         ":mirror",
@@ -248,6 +254,7 @@ py_library(
 
 py_binary(
     name = "gate",
+    testonly = True,
     data = [
         ":gate_rust",
         "//ledare/pdk:gf180mcuD_descriptor_binpb",
@@ -263,6 +270,27 @@ py_test(
     size = "small",
     srcs = ["gate_test.py"],
     deps = [":gate_library"],
+)
+
+# Every member comparison of the crate's groups, of readings built in
+# process with a test's operating point and units, for the tests
+# (group_comparisons.py).
+py_library(
+    name = "group_comparisons",
+    testonly = True,
+    srcs = ["group_comparisons.py"],
+    data = [":gate_rust"],
+    deps = [
+        ":mirror",
+        ":symmetry_program",
+        ":symmetry_readings",
+        ":symmetry_report_py_pb2",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout:eda",
+        "//ledare/pdk",
+        "//ledare/spec",
+        "@rules_python//python/runfiles",
+    ],
 )
 
 # The program of a block's symmetry readings action (read.py), which

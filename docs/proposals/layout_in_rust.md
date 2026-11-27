@@ -1411,8 +1411,14 @@ Each MR's hand-in bar, for its review's findings:
       used. `compare_groups` stays, the symmetry planner's (Decided 16), with
       what it uses of mirror.py, and so does 16h's gate of the groups, which
       holds the crate's groups and `symmetric` to mirror.py's, the only check
-      that holds the two alike, until the groups' MR replaces it with a test;
-      its half of the pairs went with `compare`.
+      that holds the two alike, until the planner asks the check's program what
+      the comparison uses; its half of the pairs went with `compare`. The
+      symmetry groups' first MR moved the tests of `compare_groups` to the
+      check's program, of readings built in process with each case's operating
+      point and units, every member comparison read of the gate's Rust lines
+      (group_comparisons.py), each rule's shortfalls and figures the report's;
+      the case of mirror images of other sizes, which reached the comparison
+      only past the circuit's refusal, holds the refusal.
 
     Which checks are in 15 and which in 16 is settled: 15 has those that read
     the drawn cell, its circuit and the PDK alone; 16 those that read a pool or

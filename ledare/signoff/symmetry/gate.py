@@ -13,7 +13,9 @@ fraction of the limit, of every comparison and of those of solved figures,
 and every one within the tolerance of its limit, the sum of its solved
 figures' tolerances, which a solver's rounding could decide (Decided 8).
 Its half of the pairs went with mirror.py's `compare` (16j), whose tests run
-the check's program; 16j's groups' MR replaces the rest with a test.
+the check's program, as `compare_groups`' do, every member comparison read of
+gate.rs's lines (group_comparisons.py); the rest goes with `compare_groups`
+once the planner asks the check's program what the comparison uses (16j).
 A tool run by hand, whose comparison of the lines gate_test.py tests; its
 invocation, from the repository's root:
 
