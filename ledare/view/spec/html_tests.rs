@@ -372,7 +372,14 @@ fn the_frame_panels_secondary_tabs_and_chips_are_the_other_views_rules() {
         assert!(has(selector), "the chrome has no rule of {selector}");
     }
     assert!(html::shadow_style().starts_with(view_common::html::CHROME_CSS));
+    assert!(html::shadow_style().contains(view_strip::STRIP_CSS));
     let style = rules(html::STYLE);
+    assert!(
+        !style.iter().any(|(selector, _)| selector == ".strip"
+            || selector.starts_with(".strip ")
+            || selector.starts_with(".strip.")),
+        "strip rules belong in view_strip::STRIP_CSS"
+    );
     assert!(style.iter().any(|(selector, body)| {
         selector.ends_with("td[data-whole]:hover::after") && body.contains("pointer-events: none;")
     }));

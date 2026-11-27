@@ -32,16 +32,10 @@ import { claimForms, fitForms, followDetail, readoutForms } from "./fit.mjs";
 import { chosenRow, measuredBy, ordered, pickOf, rows } from "./model.mjs";
 import { fillPane, saidOf } from "./panes.mjs";
 import { crosshair } from "../../common/figure/js/figure.mjs";
+import { PICK_EVENT, isPickClick } from "../../common/strip/js/strip.mjs";
 import { changed, resolve, show, toggleLine } from "./selectors.mjs";
-import {
-  R,
-  quiet,
-  setDetail,
-  setR,
-  setUnwatched,
-  unwatchedState,
-} from "./state.mjs";
-import { markPick, strip } from "./strip.mjs";
+import { R, setDetail, setR, setUnwatched, unwatchedState } from "./state.mjs";
+import { fillStrip, markPick } from "./strip.mjs";
 import { sampleFigures } from "./tab_samples.mjs";
 import { opModel } from "./tab_schematic.mjs";
 import {
@@ -105,6 +99,7 @@ export function component() {
     init() {
       setR(this);
       setResults(this.$el);
+      results.addEventListener(PICK_EVENT, (event) => this.stripPick(event));
       const hold = results.querySelector(":scope > .dhold");
       setDetail(hold && hold.querySelector(".rdetail"), hold);
       followDetail();
@@ -176,16 +171,17 @@ export function component() {
       row.mode === "margin" && row.spec ? row.spec.claim : null,
     stripCell(target, row) {
       if (!stages.length) return;
-      fillIn(target, strip(row));
-      // A strip drawn anew (a sort, a stage) keeps its pick, read quietly
-      // so that a selection redraws no strip.
-      const now = quiet();
-      if (row.key === now.sel && row.c) {
-        const dot = target.querySelector(
-          '.dot[data-cond="' + pickOf(row, now) + '"]',
-        );
-        if (dot) dot.classList.add("pick");
-      }
+      fillStrip(target, row);
+    },
+    stripPick(event) {
+      if (inEmbedded(event.target)) return;
+      const tr = event.target.closest && event.target.closest("tr.row");
+      const line = tr && tr.dataset.line ? tr.dataset.line : this.sel;
+      if (line === null || line === undefined) return;
+      event.stopPropagation();
+      openLine(line, { cond: Number(event.detail.id), user: true });
+      changed();
+      focusRow(tr);
     },
     valueCell(target, row) {
       if (stages.length) fillIn(target, figuresOf(row)[0]);
@@ -249,7 +245,7 @@ export function component() {
       changed();
     },
     click(event) {
-      if (inEmbedded(event.target)) return;
+      if (inEmbedded(event.target) || isPickClick(event)) return;
       // A disclosure's summary: opened or closed with its height animated.
       const summary = event.target.closest("summary");
       if (summary && summary.parentElement.tagName === "DETAILS") {
@@ -269,8 +265,7 @@ export function component() {
         this.set(set.dataset.set, set.dataset.v);
         return;
       }
-      // A condition: a strip's dot, which opens its line's detail at it,
-      // a cell of the conditions, a switch or a plot's point.
+      // A condition: a cell of the conditions, a switch or a plot's point.
       const cond = event.target.closest("[data-cond]");
       if (cond) {
         const host = cond.closest("[data-line]");

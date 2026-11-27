@@ -117,13 +117,14 @@ pub(crate) fn style() -> String {
 }
 
 /// What the view's shadow root's `<style>` holds: the shared chrome, the
-/// figures' stylesheet, as the view draws figures (`view_figure`), then the
+/// figures' and strips' stylesheets (`view_figure`, `view_strip`), then the
 /// view's own stylesheet (`style`).
 pub fn shadow_style() -> String {
     format!(
-        "{}{}\n{}",
+        "{}{}{}\n{}",
         view_common::html::CHROME_CSS,
         view_figure::FIGURE_CSS,
+        view_strip::STRIP_CSS,
         style()
     )
 }

@@ -3822,31 +3822,33 @@ the selection and its keys, and the hover text; what is computation stays the
 script's functions, which fill the elements that call them (`x-effect`): the
 plots' descriptions (drawn by the views' shared renderer, see "Plots of every
 view are drawn by the shared renderer from a plain-data description"), the
-strips, the numbers' formatting, the snapshot's join, the annotations handed to
-the fixtures' and the block's views, and the whole-pixel padding. Only the
-selection is reactive (the stage, the order, the open line, its condition, tab,
-vector and device, the focused line, and what is open); the page's data and the
-models made of it stay plain objects outside Alpine's proxies, and a strip reads
-the selection unwatched, so opening a line redraws no strip. A line's detail
-opens in a row of the table under the line's own row, as the owner found a
-detail below the table too far from the row clicked, and one at a time, by the
-owner's decision: opening a line closes the open one, a click on the open row or
-Escape closes it, and at the opening none is open; `--focus` and the hash open
-exactly the line that they name, at its condition and tab where they say, and
-scroll nothing, and the hash names the line last opened or changed, `results`
-closing the open one. The detail is one element, which the script moves into the
-open line's detail row; the closing row keeps a static copy of what it showed
-(inert, its Alpine directives removed) while it closes, so that the closing and
-the opening animate together and the page's height changes in one step. Each
-line keeps its detail's state while closed (its condition, tab, vector or
-figure, overlay, device and disclosures), and shows it again when opened; the
-stage and the order are the page's. A detail row, and a test's facts under its
-"+", animate their height, 180 ms ease-out, none where the reader prefers
-reduced motion: their wrapper clips (`overflow: clip`) and never scrolls, its
-content laid out at its final width from the start; the animations of a change
-start together after Alpine has drawn it, every height read and then written,
-and follow content that grows while opening; at rest the wrapper has no height
-of its own, its views are measured again, and the page ends on a whole pixel,
+strips' descriptions (drawn by the views' shared widget, see "In-cell strips of
+every view are drawn by the shared widget from a plain-data description"), the
+numbers' formatting, the snapshot's join, the annotations handed to the
+fixtures' and the block's views, and the whole-pixel padding. Only the selection
+is reactive (the stage, the order, the open line, its condition, tab, vector and
+device, the focused line, and what is open); the page's data and the models made
+of it stay plain objects outside Alpine's proxies, and a strip reads the
+selection unwatched, so opening a line redraws no strip. A line's detail opens
+in a row of the table under the line's own row, as the owner found a detail
+below the table too far from the row clicked, and one at a time, by the owner's
+decision: opening a line closes the open one, a click on the open row or Escape
+closes it, and at the opening none is open; `--focus` and the hash open exactly
+the line that they name, at its condition and tab where they say, and scroll
+nothing, and the hash names the line last opened or changed, `results` closing
+the open one. The detail is one element, which the script moves into the open
+line's detail row; the closing row keeps a static copy of what it showed (inert,
+its Alpine directives removed) while it closes, so that the closing and the
+opening animate together and the page's height changes in one step. Each line
+keeps its detail's state while closed (its condition, tab, vector or figure,
+overlay, device and disclosures), and shows it again when opened; the stage and
+the order are the page's. A detail row, and a test's facts under its "+",
+animate their height, 180 ms ease-out, none where the reader prefers reduced
+motion: their wrapper clips (`overflow: clip`) and never scrolls, its content
+laid out at its final width from the start; the animations of a change start
+together after Alpine has drawn it, every height read and then written, and
+follow content that grows while opening; at rest the wrapper has no height of
+its own, its views are measured again, and the page ends on a whole pixel,
 however the transition ended (a timer ends it where no `transitionend` comes).
 When a detail has opened, its row and the top of the detail are brought into the
 host's view (`scrollIntoView`, nearest) where the row isn't wholly in it, as a
@@ -3967,33 +3969,33 @@ where they stand, which inside a shadow root no script can).
 **The spec view looks as the layout's and the schematic's views do, by their
 rules: its frame, panels, secondary tabs, chips, legend row and tokens are the
 views' shared chrome's (view_common's chrome.css), its plots the figure
-renderer's (figure.css), and a look that only another view had moves into the
-chrome, never copied.** Its table stands in the views' frame (`.frame`) flush
-with both inside edges. Its legend row (`div.legend`) stands above it to explain
-the strips before they are read. A measurement's account and what the results
-rest on are panels on the views' surface (`.card`, `.inspector`, the token
-`--lv-card`), the last one headed by its title and its count as the views'
-panels are (`.head > .title`, `.count`), closed by default; a detail's tabs are
-the layout view's secondary tabs in a strip (`.tabs.pills`), and its small
-switches the quieter bordered group of the same family; identifiers that stand
-as tokens (a test's conditions and measures, a role and its nets, the device
-table's names, the lists of what the results rest on) are the views' bordered
-monospace chips (`.chip`, the look of the inspector's jumps). An open detail has
-no box of its own: it stands in the table's frame, where a panel's rounded
-border read as a box in a box. The blue rule at its left ties it to its row and
-meets the frame's border. The frame clips the rule at its rounded corners; it
-scrolls only a table that is wider than the pane with its names at their
-shortest, and a fitted table never, so that what the fit leaves of a pixel is no
-scroll range. The test's plus box and the line's chevron share a centre, with
-both names starting after the same 24 px gutter in spec order. The layout view's
-secondary tabs and legend row, the schematic view's heading count, and the
-inspector's surface and chip became shared classes, and those views stay the
-same to the pixel. The table keeps its own type, 12.5 px, to give its names room
-at 728 px. _Rejected:_ the values copied into the view's stylesheet (they drift
-apart); a table inset from the frame (a 2 px inset left a gap by the blue rule,
-and at 6 px the Schematic tab's caption wrapped once more and its detail passed
-420 px); a legend rule of any `.legend` (it reached a schematic's own legend, an
-SVG group).
+renderer's (figure.css), its strips the strip widget's (strip.css), and a look
+that only another view had moves into the chrome, never copied.** Its table
+stands in the views' frame (`.frame`) flush with both inside edges. Its legend
+row (`div.legend`) stands above it to explain the strips before they are read. A
+measurement's account and what the results rest on are panels on the views'
+surface (`.card`, `.inspector`, the token `--lv-card`), the last one headed by
+its title and its count as the views' panels are (`.head > .title`, `.count`),
+closed by default; a detail's tabs are the layout view's secondary tabs in a
+strip (`.tabs.pills`), and its small switches the quieter bordered group of the
+same family; identifiers that stand as tokens (a test's conditions and measures,
+a role and its nets, the device table's names, the lists of what the results
+rest on) are the views' bordered monospace chips (`.chip`, the look of the
+inspector's jumps). An open detail has no box of its own: it stands in the
+table's frame, where a panel's rounded border read as a box in a box. The blue
+rule at its left ties it to its row and meets the frame's border. The frame
+clips the rule at its rounded corners; it scrolls only a table that is wider
+than the pane with its names at their shortest, and a fitted table never, so
+that what the fit leaves of a pixel is no scroll range. The test's plus box and
+the line's chevron share a centre, with both names starting after the same 24 px
+gutter in spec order. The layout view's secondary tabs and legend row, the
+schematic view's heading count, and the inspector's surface and chip became
+shared classes, and those views stay the same to the pixel. The table keeps its
+own type, 12.5 px, to give its names room at 728 px. _Rejected:_ the values
+copied into the view's stylesheet (they drift apart); a table inset from the
+frame (a 2 px inset left a gap by the blue rule, and at 6 px the Schematic tab's
+caption wrapped once more and its detail passed 420 px); a legend rule of any
+`.legend` (it reached a schematic's own legend, an SVG group).
 
 **Plots of every view are drawn by the shared renderer from a plain-data
 description.** A view says what a figure shows, and the renderer, a package of
@@ -4085,6 +4087,77 @@ picture (its lines, labels and ticks would grow with it, and nothing past the
 domains' samples could be drawn again); a modifier to pan (a gesture to learn,
 where scrolling already pans everything else on the page); a slight zoom snapped
 back to the domains (a slow pinch's small steps were each dropped).
+
+**In-cell strips of every view are drawn by the shared widget from a plain-data
+description.** A view says what a table row's horizontal strip shows, and the
+widget, a package of its own (`ledare/view/common/strip`: `js/strip.mjs`,
+`strip.css`, crate `view_strip`), beside `figure`, decides how it looks. The
+description is what JSON can hold: `mode` (`"scale"` or `"even"`, where `null`
+entries preserve their slot positions), an optional explicit `domain`
+(`[lo, hi]` of finite numbers with `lo <= hi`; anything else is treated as
+absent), optional lower and upper `limits` whose forbidden sides are hatched,
+optional extra `marks` on the scale without a forbidden side (such as an
+accepted bound), the main series' `dots` in their visual stacking order (each
+with an opaque string or finite-number `id`, `value` or plain-data `beyond` edge
+side for values JSON cannot carry such as `±Infinity`, `failing`, `worst`,
+`typical`, and hover text `tip`), an optional `comparison` series drawn thin
+above (a range with an optional typical tick, or a single open dot), an optional
+dashed `estimate` stretch, and an overall `tip`; non-finite numeric values
+(without a `beyond` side) and non-string/non-finite-number ids are ignored so a
+trip through JSON changes nothing. The widget owns the scale rule (`resolve`):
+when a valid explicit `domain` is given, the scale spans it directly with fixed
+edge room (the same on each side, independent of dots and limits) so rows in one
+column given the same domain align at the same x, limits and marks still draw
+with no dots, ranges and estimates clip to it, and dots past either edge (or
+naming `beyond`) draw past a `//` axis break as outward-pointing vector
+arrowheads in a clear edge bay (with a count when more than one stacks there);
+without a valid `domain`, the scale spans every finite value of the in-scale
+dots, comparison, estimate, limits and marks (widening a limit's band to the
+true place of any failing value, mark or estimate so nothing draws outside the
+strip), keeps `0` in view for a single positive slot with no lower limit, widens
+a one-value domain by a tenth each way, draws nothing when neither finite data
+nor `beyond` dots are present, and gives each edge the room that what it carries
+needs: most for `beyond` dots, less for an in-domain limit, least otherwise.
+Every rule in `strip.css` is scoped under the host class `.lv-strip` and added
+to a view's shadow root after the shared chrome (`view_strip::STRIP_CSS`) only
+by views that show strips; the widget exposes its own ink custom properties
+(`--lv-strip-fg`, `--lv-strip-ink-2`, `--lv-strip-hue`, `--lv-strip-bad`,
+`--lv-strip-mark`), each falling back to the views' shared `--lv-*` tokens and
+the host page's theme variables so a view can restyle strips without knowing
+their insides. The widget's state (`{description, pick, ids}`) lives as plain
+data on its host (`host.ledareStrip`) with no global registration and no
+module-private per-host table, so separate bundled copies on one page
+interoperate freely and drawn dot ids stay pinned to what was rendered even if a
+caller mutates its description in place; a view updates a strip in place through
+`update`, sets its chosen id through `setPick` (which holds the id as the view's
+state and marks whichever drawn dot matches now or after a later `update`,
+without redrawing), listens once on its table for the bubbling, composed
+`CustomEvent` (`ledare:strip-pick`, `detail: { id }`) emitted when a pickable
+dot is clicked, checks `isPickClick(event)` to skip its own row click without
+inspecting strip DOM while letting the raw click keep propagating to page-level
+handlers, and lets its chrome display the widget's `data-tip` hover texts
+unchanged. The widget builds on `ledare/view/common`, which knows nothing of it,
+nor does `figure`. What stays in the spec view (`ledare/view/spec/js/strip.mjs`)
+is filling a description from a spec row (value, margin or holds mode, stage
+comparison, Monte Carlo estimate stretch, hover words) and driving `setPick`
+from the selection; its strip rules live in `strip.css` rather than
+`bench_view.css`. _Rejected:_ a strip implementation per view (the sign-off view
+would copy the spec view's scale, hatching and dot styles and the two would
+drift); the strip as a kind of figure in `ledare/view/common/figure` (an in-cell
+strip is a 22 px HTML bar positioned by CSS `calc()` across a fluid table cell
+with no SVG axes, ticks, legend or crosshair, whereas figures are multi-panel
+SVGs, so merging them would couple unrelated renderers and stylesheets); a
+custom element with a shadow root per strip (the global `customElements`
+registry is shared across the document and collides when several bundled view
+fragments coexist on one page, tooltips via `data-tip` and pick marking would
+have to cross a nested shadow boundary, and because every view is already a
+shadow host, a nested shadow root per table cell would only shield a strip from
+its own view's stylesheet, whereas `.lv-strip` scoping already keeps the strip's
+rules out of the view and each view's stylesheet is authored in this repository
+to stay clear of `.lv-strip`); stopping raw click propagation inside the widget
+(hides dot clicks from outside-click handlers on the host page); views querying
+`.dot` elements or view-specific `data-*` attributes inside a strip (couples
+callers to internal DOM and breaks opaque ids for other views).
 
 **What the spec view defers: a bench shown on its own, all of a block's fixtures
 without going through a line, which the owner deferred.** A bench shown on its

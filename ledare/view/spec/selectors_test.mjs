@@ -26,7 +26,7 @@ test("a dot chooses its line and condition, and the page's hash names them", asy
   const root = viewOf(dom.window.document, "a");
   await click(
     dom,
-    row(root, "response/gain").querySelector('.dot[data-cond="2"]'),
+    row(root, "response/gain").querySelectorAll(".lv-strip .dot")[2],
   );
   assert.equal(chosen(root), "response/gain");
   assert.equal(dom.window.location.hash, "#result:response/gain@2");
