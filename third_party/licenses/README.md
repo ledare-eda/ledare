@@ -76,12 +76,12 @@ a test generates from the interpreter, and translate none of its code:
   by the rules of floatobject.c's `float___round___impl` and `double_round`,
   written anew, its exact decimal written and its rounded one read by Rust's own
   conversions.
-- ledare/layout/cornered.rs: where one net's merged metal meets itself corner to
-  corner, as KLayout's width and space checks find it, which the DRC decks run,
-  by the checks' geometry in exact integer arithmetic, written anew from what
-  they find, none of KLayout's source read; held to KLayout's recorded answers
-  but where KLayout's arithmetic parts from the exact, each such case named in
-  its tests.
+- ledare/layout/model/cornered.rs: where one net's merged metal meets itself
+  corner to corner, as KLayout's width and space checks find it, which the DRC
+  decks run, by the checks' geometry in exact integer arithmetic, written anew
+  from what they find, none of KLayout's source read; held to KLayout's recorded
+  answers but where KLayout's arithmetic parts from the exact, each such case
+  named in its tests.
 - ledare/layout/python_words.rs, ledare/layout/python_printable.rs and
   ledare/signoff/unicode_digits.rs: Unicode tables of Python 3.12's, which a
   test holds to the interpreter's `unicodedata`.

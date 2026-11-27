@@ -658,28 +658,6 @@ rust_test(
     crate = ":python_hash_rust",
 )
 
-# The pieces that a layer's shapes of one net make, touching, as shapes are
-# added: relaxed_rules.py's `_Joined` and `_pieces`, in Rust, the crate
-# `joined`, which relaxed_rules.py calls through ledare.layout._core.
-rust_library(
-    name = "joined_rust",
-    srcs = [
-        "joined.rs",
-        "joined_tests.rs",
-    ],
-    crate_name = "joined",
-    deps = [":geometry_rust"],
-)
-
-rust_test(
-    name = "joined_rust_test",
-    size = "small",
-    # One thread, as every test uses one CPU unless it declares more
-    # (decisions/netlists_and_simulation.md).
-    args = ["--test-threads=1"],
-    crate = ":joined_rust",
-)
-
 # Geometry's algorithms over many rectangles, of geometry.py, in Rust
 # (proposals/done/rows_in_rust.md, step 6): the crate `geometry`, which
 # geometry.py calls through ledare.layout._core.
@@ -752,75 +730,6 @@ rust_test(
     ],
 )
 
-# The connections that cuts make and the pieces of a layer's shapes
-# (proposals/done/lowering_in_rust.md, "Helpers outside the package"): the
-# crate `cut_connections`, canonical, which the lowering's crates read and
-# cut_connections.py calls through `_core` for the redundant and matched
-# cuts' checks.
-rust_library(
-    name = "cut_connections_rust",
-    srcs = [
-        "cut_connections.rs",
-        "cut_connections_tests.rs",
-    ],
-    crate_name = "cut_connections",
-    # Overflow checks, as Python's ints don't wrap: a length past 64 bits
-    # panics rather than wraps.
-    rustc_flags = ["-Coverflow-checks=on"],
-    deps = [":geometry_rust"],
-)
-
-# redundant_cuts_test.py's connections, by sky130A's via1, and what the
-# callers' tests don't reach: the index's squares at negative coordinates,
-# the pieces' joins and the conductors below in their order.
-rust_test(
-    name = "cut_connections_rust_test",
-    size = "small",
-    # One thread, as every test uses one CPU unless it declares more
-    # (decisions/netlists_and_simulation.md).
-    args = ["--test-threads=1"],
-    crate = ":cut_connections_rust",
-)
-
-# Where one net's merged metal meets itself corner to corner under a rule
-# (proposals/done/lowering_in_rust.md, "Helpers outside the package"): the
-# crate `cornered`, canonical, the decks' width and space checks of a merged
-# layer computed exactly, in integers, from their geometry, which the
-# lowering's proofs read and connectivity.py's `cornered` calls through
-# `_core` for `finish`.
-rust_library(
-    name = "cornered_rust",
-    srcs = [
-        "cornered.rs",
-        "cornered_tests.rs",
-    ],
-    crate_name = "cornered",
-    # Overflow checks, as Python's ints don't wrap: a length past 64 bits
-    # panics rather than wraps.
-    rustc_flags = ["-Coverflow-checks=on"],
-    deps = [":geometry_rust"],
-)
-
-# corner_cases.py's cases at sky130A's m1, with their kinds as
-# connectivity_test.py holds them, each behaviour of the crate's doc, and
-# coordinates at the ends of 64 bits; and every case of KLayout's answers
-# (testdata/cornered.txtpb), read through the runfiles.
-rust_test(
-    name = "cornered_rust_test",
-    size = "small",
-    # One thread, as every test uses one CPU unless it declares more
-    # (decisions/netlists_and_simulation.md).
-    args = ["--test-threads=1"],
-    crate = ":cornered_rust",
-    data = [":cornered_binpb"],
-    env = {"CORNERED": "$(rlocationpath :cornered_binpb)"},
-    deps = [
-        ":cornered_rust_proto",
-        "@crates//:buffa",
-        "@rules_rust//rust/runfiles",
-    ],
-)
-
 # KLayout's answers that the crate `cornered` is held to (cornered.proto):
 # cases chosen by what they tell apart, each with the meetings that
 # connectivity.py's `cornered` finds through KLayout (cornered_answers.py),
@@ -839,7 +748,8 @@ py_proto_library(
 buffa_rust_library(
     name = "cornered_rust_proto",
     proto = ":cornered_proto",
-    visibility = ["//visibility:private"],
+    # For the crate's test, in model/.
+    visibility = ["//ledare/layout/model:__pkg__"],
 )
 
 py_library(
@@ -902,53 +812,6 @@ binary_proto(
     out = "cornered.binpb",
     compiler = ":cornered_compiler",
     message = "ledare.layout.cornered_pb2.CorneredCases",
-)
-
-# How far a cell's shapes keep from an abutting edge (proposals/done/
-# lowering_in_rust.md, "Helpers outside the package"): the crate `margins`,
-# canonical, on the rules of the crate `tech` and the crate `spacing`,
-# which the lowering's crates read and abutment.py's `margins` calls
-# through `_core` for `Layout.finish`.
-rust_library(
-    name = "margins_rust",
-    srcs = [
-        "margins.rs",
-        "margins_tests.rs",
-    ],
-    crate_name = "margins",
-    # Overflow checks, as Python's ints don't wrap: a length past 64 bits
-    # panics rather than wraps.
-    rustc_flags = ["-Coverflow-checks=on"],
-    deps = [
-        ":spacing_rust",
-        ":tech_rust",
-    ],
-)
-
-# supplies_test.py's m3, a narrow and a wide shape of every layer and cut
-# of each PDK, a capacitor's bottom plate and a grid of 0, each as
-# abutment.py gives it.
-rust_test(
-    name = "margins_rust_test",
-    size = "small",
-    # One thread, as every test uses one CPU unless it declares more
-    # (decisions/netlists_and_simulation.md).
-    args = ["--test-threads=1"],
-    crate = ":margins_rust",
-    data = [
-        "//ledare/pdk:gf180mcuD_descriptor_binpb",
-        "//ledare/pdk:sky130A_descriptor_binpb",
-    ],
-    env = {
-        "GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
-        "SKY130A": "$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)",
-    },
-    deps = [
-        ":geometry_rust",
-        "//ledare/pdk:pdk_rust_proto",
-        "@crates//:buffa",
-        "@rules_rust//rust/runfiles",
-    ],
 )
 
 # The fingers that a cell's channels are (proposals/done/
@@ -1074,12 +937,8 @@ pyo3_module(
     deps = [
         ":cell_gds_rust",
         ":cell_rust_proto",
-        ":cornered_rust",
-        ":cut_connections_rust",
         ":fingers_rust",
         ":geometry_rust",
-        ":joined_rust",
-        ":margins_rust",
         ":mirrored_rust",
         ":python_format_rust",
         ":python_hash_rust",
@@ -1095,6 +954,7 @@ pyo3_module(
         "//ledare/layout/draw:finish_order_rust",
         "//ledare/layout/finish:connectivity_rust",
         "//ledare/layout/finish:fill_exclusion_rust",
+        "//ledare/layout/finish:joined_rust",
         "//ledare/layout/finish:latchup_rust",
         "//ledare/layout/finish:pinning_rust",
         "//ledare/layout/finish:placed_gates_rust",
@@ -1106,8 +966,11 @@ pyo3_module(
         "//ledare/layout/finish:techniques_rust",
         "//ledare/layout/model:cell_flat_rust",
         "//ledare/layout/model:cell_library_rust",
+        "//ledare/layout/model:cornered_rust",
+        "//ledare/layout/model:cut_connections_rust",
         "//ledare/layout/model:cuts_rust",
         "//ledare/layout/model:end_pads_rust",
+        "//ledare/layout/model:margins_rust",
         "//ledare/layout/rows:intervening_rows_rust",
         "//ledare/layout/rows:placed_rust",
         "//ledare/layout/rows/taps:taps_rust",

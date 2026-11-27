@@ -92,12 +92,12 @@ rust_library(
     # panics rather than wraps.
     rustc_flags = ["-Coverflow-checks=on"],
     deps = [
-        "//ledare/layout:cornered_rust",
-        "//ledare/layout:cut_connections_rust",
         "//ledare/layout:geometry_rust",
         "//ledare/layout:python_format_rust",
         "//ledare/layout:spacing_rust",
         "//ledare/layout:tech_rust",
+        "//ledare/layout/model:cornered_rust",
+        "//ledare/layout/model:cut_connections_rust",
     ],
 )
 
@@ -183,9 +183,9 @@ rust_library(
     # panics rather than wraps.
     rustc_flags = ["-Coverflow-checks=on"],
     deps = [
-        "//ledare/layout:cornered_rust",
         "//ledare/layout:geometry_rust",
         "//ledare/layout:python_format_rust",
+        "//ledare/layout/model:cornered_rust",
     ],
 )
 
@@ -266,10 +266,10 @@ rust_library(
     rustc_flags = ["-Coverflow-checks=on"],
     deps = [
         "//ledare/layout:geometry_rust",
-        "//ledare/layout:margins_rust",
         "//ledare/layout:spacing_rust",
         "//ledare/layout:statements_rust",
         "//ledare/layout:tech_rust",
+        "//ledare/layout/model:margins_rust",
     ],
 )
 
@@ -313,9 +313,9 @@ rust_library(
     # panics rather than wraps.
     rustc_flags = ["-Coverflow-checks=on"],
     deps = [
+        ":joined_rust",
         ":relaxed_room_rust",
         "//ledare/layout:geometry_rust",
-        "//ledare/layout:joined_rust",
         "//ledare/layout:statements_rust",
         "//ledare/layout:tech_rust",
     ],
@@ -362,9 +362,9 @@ rust_library(
     # panics rather than wraps.
     rustc_flags = ["-Coverflow-checks=on"],
     deps = [
+        ":joined_rust",
         ":relaxed_room_rust",
         "//ledare/layout:geometry_rust",
-        "//ledare/layout:joined_rust",
         "//ledare/layout:tech_rust",
         "//ledare/layout/model:end_pads_rust",
         "//ledare/layout/model:meeting_rust",
@@ -480,11 +480,11 @@ rust_library(
     rustc_flags = ["-Coverflow-checks=on"],
     deps = [
         ":connectivity_rust",
+        ":joined_rust",
         ":relaxed_fill_rust",
         ":relaxed_room_rust",
         ":relaxed_widths_rust",
         "//ledare/layout:geometry_rust",
-        "//ledare/layout:joined_rust",
         "//ledare/layout:spacing_rust",
         "//ledare/layout:statements_rust",
         "//ledare/layout:tech_rust",
@@ -566,6 +566,28 @@ rust_test(
         "@crates//:buffa",
         "@rules_rust//rust/runfiles",
     ],
+)
+
+# The pieces that a layer's shapes of one net make, touching, as shapes are
+# added: relaxed_rules.py's `_Joined` and `_pieces`, in Rust, the crate
+# `joined`, which relaxed_rules.py calls through ledare.layout._core.
+rust_library(
+    name = "joined_rust",
+    srcs = [
+        "joined.rs",
+        "joined_tests.rs",
+    ],
+    crate_name = "joined",
+    deps = ["//ledare/layout:geometry_rust"],
+)
+
+rust_test(
+    name = "joined_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":joined_rust",
 )
 
 # Every dependency of finish/'s crates, each a crate of this package

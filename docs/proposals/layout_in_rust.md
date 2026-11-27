@@ -402,8 +402,8 @@ come before `finish/`, which none of `routing/` may depend on, and sign-off
 reads end_pads and cut_connections, so `model/` is visible to it. cornered's
 licence is settled: it is written from the checks' geometry, translating none of
 KLayout's GPL source (decisions/layout_library.md, "The corner check is the
-decks' checks' geometry in exact integer arithmetic, ..."), and it moves to
-`model/` in an MR of its own.
+decks' checks' geometry in exact integer arithmetic, ..."), and it is in
+`model/`.
 
 **The lowering's directories**, settled when their moves were taken (step 9),
 each a package under the lowering's, in this order (routing/lowering's
@@ -848,7 +848,11 @@ These depend on no other step, start at once, and run beside Part A.
 9. **Move what is Rust already** and not yet in its directory: the root's
    crates, `cuts`, `taps`, part.proto, and the lowering's crates into their
    directories. One MR per directory, each a move alone. It can run beside any
-   step above that doesn't touch the same directory.
+   step above that doesn't touch the same directory. Done: `cuts` and part.proto
+   into `model/`, and `taps` into `rows/`; the crates of finish's checks that
+   the lowering reads too, end_pads, cut_connections, margins and cornered, into
+   `model/`, and joined into `finish/`, each crate's name and source as they
+   were.
 
 ### Part B: the rest of `ledare/layout`
 
@@ -1622,8 +1626,8 @@ is an MR of its own, at the point that it names.
   ledare/layout/rows/rings.rs's `recorded` and building.rs's `redrawn`
   signoff/source_taps/source_taps.py; ledare/schematic/intents.py's
   `SpeedCritical` signoff/speed_critical_fanout/speed_critical_fanout.py; and
-  ledare/layout/cut_connections.py, cut_connections.rs, its tests and
-  ledare/layout/BUILD.bazel's comment on them
+  ledare/layout/cut_connections.py, model/cut_connections.rs, its tests and
+  ledare/layout/model/BUILD.bazel's comment on them
   signoff/redundant_cuts/redundant_cuts.py and its test. An edit of any reruns
   every block's layout, so the next MR that edits it names the crate in their
   place. ledare/signoff/matching/matching_extension.rs's `PythonDigits` names

@@ -17,8 +17,8 @@ rust_library(
     crate_root = "matched_cuts.rs",
     rustc_flags = ["-Coverflow-checks=on"],
     deps = [
-        "//ledare/layout:cut_connections_rust",
         "//ledare/layout:geometry_rust",
+        "//ledare/layout/model:cut_connections_rust",
         "//ledare/layout/model:meeting_rust",
     ],
 )

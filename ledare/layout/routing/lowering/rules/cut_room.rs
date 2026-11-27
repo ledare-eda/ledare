@@ -4,7 +4,7 @@
 //! the lowering draws a via's cuts after the solve ([`places`], which the
 //! crate `cuts`' `contact_cuts` reads), and whether two fit ([`fits`]). The
 //! connections that cuts make, which the redundant cuts' check reads, are
-//! the crate `cut_connections`' (ledare/layout/cut_connections.rs).
+//! the crate `cut_connections`' (ledare/layout/model/cut_connections.rs).
 //!
 //! A cut lies within one shape of the conductor below and one of the
 //! conductor above, each enclosing it by its sides on two opposite sides

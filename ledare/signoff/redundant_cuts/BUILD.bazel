@@ -16,9 +16,9 @@ rust_library(
     crate_root = "redundant_cuts.rs",
     rustc_flags = ["-Coverflow-checks=on"],
     deps = [
-        "//ledare/layout:cut_connections_rust",
         "//ledare/layout:geometry_rust",
         "//ledare/layout:python_format_rust",
+        "//ledare/layout/model:cut_connections_rust",
     ],
 )
 
