@@ -23,7 +23,7 @@ pub const SCRIPT: &str = include_str!(env!("LAYOUT_VIEW_SCRIPT"));
 /// [`view_common::html::CHROME_CSS`].
 pub const CSS: &str = include_str!("layout_view.css");
 
-/// Alpine's self-contained build for a standalone page (`ledare/view/alpine`).
+/// Alpine's self-contained build for a standalone page (`ledare/view/common/alpine`).
 pub const ALPINE: &str = view_common::html::ALPINE;
 
 /// Fragment options: optional explicit root id and height in CSS pixels.
