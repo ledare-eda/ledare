@@ -2072,10 +2072,6 @@ is an MR of its own, at the point that it names.
   sums of primitives.rs, with a test at each edge, in one MR, as their fixes run
   past the arrays' small one.
 
-- **The rows' crate's sums past 64 bits** (`rows/rings.rs`'s `standing`, and
-  `Rect::grown` in the redraw), which panic at the 64-bit edges, as base's did
-  (!1271). Alone, rerunning the rows step.
-
 - **The matched cuts' shapes read twice** in `signoff_cells`, for their findings
   (`measured`, the shapes that touch each cut's reach) and for their judgements
   (`matched_judgements`, those that overlap it), as base read them (!1277): each
@@ -2298,14 +2294,22 @@ is an MR of its own, at the point that it names.
   step 8, as the program makes the message itself.
 
 - **The rows' placement of a long row of cells** (`rows/instances.rs`'s
-  `abutted`), which clones the shapes of every cell placed before each that it
-  places (`others`), so that a row's placement grows as the square of its cells.
-  The rows step, the Python's drawing step and the drawing program call it
-  alike; !1292's re-check placed rows of 2,500, 5,000 and 10,000 cells, the
-  program's own work to the lowering 33, 52 and 87 ms once its names were
-  indexed, the whole draw superlinear in the placement's. Alone, rerunning the
-  rows step: the earlier cells' shapes borrowed, or held once as they grow,
-  which changes no result.
+  `side_by_side` and `abutted`), which grows as the square of its cells: each
+  placement of a cell beside another clones the shapes of every cell before it
+  and holds it to them by `beside_cells`, and where the two abut edge to edge,
+  by the cut-array pass and `joins_more` too. Rows of the fixtures' `unit` cell
+  abutting on both sides, gf180mcuD, the placement timed in an optimized build,
+  the earlier cells' shapes cloned as now and borrowed: 21.7 s and 25.9 s of
+  2,500 cells, 125.6 s and 102.0 s of 5,000, 555.0 s and 546.5 s of 10,000, so
+  that the clone of `others`, which this entry first named, costs nothing that
+  shows, and borrowing was dropped. !1292's re-check's 33, 52 and 87 ms at
+  2,500, 5,000 and 10,000 cells were the drawing program's own work to the
+  lowering once its names were indexed, apart from the placement. The plan: each
+  check of a placement reads only the earlier cells within the rules' reach of
+  the cell that it places, which changes no result where every check is bounded
+  by the largest space, enclosure and array reach that it reads, and
+  `joins_more` by the neighbourhood that its joined metal chains through; both
+  to prove before it is changed, the chain the harder.
 
 - **The comment that names the render's old path** (13):
   ledare/view/layout/gds_view_klayout_test.mjs names ledare/layout/render.py,

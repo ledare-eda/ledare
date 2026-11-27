@@ -119,6 +119,28 @@ impl Error {
     pub fn tech(words: impl Into<String>) -> Error {
         Error::Devices(devices::Error::Tech(tech::Error::Rules(words.into())))
     }
+
+    /// Python's `OverflowError` of a coordinate that a sum puts past 64
+    /// bits ([`PAST_64_BITS`]), where the crate's overflow checks would
+    /// panic.
+    pub fn past_64_bits() -> Error {
+        Error::Overflow(PAST_64_BITS.to_string())
+    }
+}
+
+/// The words of a coordinate that a sum of the crate's puts past 64 bits,
+/// which it refuses, as the redraw of a cell's records refuses a move of
+/// its own past them (signoff/cells/python.rs's `PAST_64_BITS`).
+pub const PAST_64_BITS: &str = "a coordinate past the 64 bits that a Rect or a Transform holds";
+
+/// `a + b`, refused past 64 bits ([`Error::past_64_bits`]).
+pub(crate) fn sum(a: i64, b: i64) -> Result<i64> {
+    a.checked_add(b).ok_or_else(Error::past_64_bits)
+}
+
+/// `a - b`, refused past 64 bits ([`Error::past_64_bits`]).
+pub(crate) fn difference(a: i64, b: i64) -> Result<i64> {
+    a.checked_sub(b).ok_or_else(Error::past_64_bits)
 }
 
 impl fmt::Display for Error {

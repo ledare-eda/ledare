@@ -2087,3 +2087,38 @@ fn a_piece_of_metal_is_wide_by_its_box_corner_to_corner_too() {
     let found = pieces(&rects);
     assert!(found[0] == found[1] && found[1] == found[2] && found[3] != found[0]);
 }
+
+/// A row's implant and well as far as they reach past its diffusion
+/// ([`reaching`]), at the 64-bit edges: each edge exactly at the edge
+/// drawn, and a nanometre past it refused as past 64 bits, the implant's
+/// below and above an NMOS's diffusion, and the well's beside a PMOS's,
+/// where the crate's overflow checks panicked: rows that the rows step,
+/// within `REACH`, doesn't give, its refusals held for any caller.
+#[test]
+fn a_row_reaching_past_64_bits_is_refused() {
+    for name in PDKS {
+        let tech = tech(name);
+        let at = |kind: &str, active: Rect| reaching(&tech, &row(kind, active, Vec::new()));
+        let nmos = row("nmos", r(0, 0, 1000, 1000), Vec::new());
+        let (below, above) = implant_reach(&tech, &nmos).unwrap();
+        let past = Err(Error::past_64_bits());
+        let low = i64::MIN + below;
+        assert!(at("nmos", r(0, low, 1000, low + 1000)).is_ok(), "{name}");
+        assert_eq!(at("nmos", r(0, low - 1, 1000, low + 1000)), past, "{name}");
+        let high = i64::MAX - above;
+        assert!(at("nmos", r(0, high - 1000, 1000, high)).is_ok(), "{name}");
+        assert_eq!(
+            at("nmos", r(0, high - 1000, 1000, high + 1)),
+            past,
+            "{name}"
+        );
+        let reach = well_reach(&tech, &nmos).unwrap();
+        let left = i64::MIN + reach;
+        assert!(at("pmos", r(left, 0, left + 1000, 1000)).is_ok(), "{name}");
+        assert_eq!(
+            at("pmos", r(left - 1, 0, left + 1000, 1000)),
+            past,
+            "{name}"
+        );
+    }
+}
