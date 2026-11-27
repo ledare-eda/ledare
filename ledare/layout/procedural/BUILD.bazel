@@ -125,11 +125,11 @@ rust_binary(
 )
 
 # A block's procedural layout drawn (script_layout.py): the drawing step's
-# script mode, which the build's drawing action, Stick's own
-# (//ledare/layout/stick:stick_layout), calls, and `ScriptLayout`, which
-# runs the host's program on the variant's files and the drawing in a
-# tool's or a test's process. The host is given to it by its path, never
-# found by it.
+# script mode, which Stick's drawing step (//ledare/layout/stick:stick_layout)
+# calls, as the build's drawing program draws (//ledare/layout/draw:draw),
+# and `ScriptLayout`, which runs the host's program on the variant's files
+# and the drawing in a tool's or a test's process. The host is given to it
+# by its path, never found by it.
 py_library(
     name = "script",
     srcs = ["script_layout.py"],

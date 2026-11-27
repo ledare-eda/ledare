@@ -710,8 +710,8 @@ layout_action_test(
         "--block=//ledare/tests/known_failure_test:mismatched",
     ],
     block = "//ledare/tests/known_failure_test:mismatched",
-    environment = {"PATH": "/bin:/usr/bin:/usr/local/bin"},
-    executable = "ledare/layout/stick/stick_layout",
+    environment = {},
+    executable = "ledare/layout/draw/draw",
     gds = "ledare/tests/known_failure_test/mismatched_gf180mcuD.gds",
     inputs = {
         # The directory of the block's own layout's derived source
@@ -743,8 +743,8 @@ layout_action_test(
     ],
     block = "//ledare/tests/known_failure_test:unfinished",
     edited = True,
-    environment = {"PATH": "/bin:/usr/bin:/usr/local/bin"},
-    executable = "ledare/layout/stick/stick_layout",
+    environment = {},
+    executable = "ledare/layout/draw/draw",
     gds = "ledare/tests/known_failure_test/unfinished_gf180mcuD.gds",
     inputs = {
         # The directory of the block's own layout's derived source

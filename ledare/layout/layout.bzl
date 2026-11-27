@@ -261,13 +261,13 @@ def _subcells_level(template_ctx, *, input_directories, output_directories, tool
     name of each def's and step's own. Of a diagram's subcell
     (`_diagram_subcell`): its rows placed, of its part (`place_rows
     --part`), in `work`; its expansion on them (`stick_layout expand
-    --part`), in `work`; and its drawing (`stick_layout draw --part`), its
-    cells in `cells`, its Drawing in `drawings` and what its lowering chose
+    --part`), in `work`; and its drawing by the drawing program
+    (ledare/layout/draw, `draw --part`), its cells in `cells`, its Drawing in `drawings` and what its lowering chose
     in `choices`, as text (`--choices`), which no placer reads. Of a
     script's (`_script_subcell`): the host's run of its function, given its
     part (`script_layout --part`), which writes what the diagram's first
     three steps write, in `work`; and the same drawing in its script mode
-    (`stick_layout draw --script --part`), its cells and its Drawing, as a
+    (`draw --script --part`), its cells and its Drawing, as a
     script's drawing writes no choices. Its callees stand at the level
     below, each named by an empty `call.<callee>`, as the template sees
     file names and not their contents: each is given to the steps that read
@@ -285,8 +285,8 @@ def _subcells_level(template_ctx, *, input_directories, output_directories, tool
         `below`.
       output_directories: The level's `work`, `cells`, `drawings` and
         `lines`, and a diagram's `choices`.
-      tools: Stick's programs and the rows' step, or the host and Stick's
-        drawing step, by name.
+      tools: Stick's programs, the rows' step and the drawing program, or
+        the host and the drawing program, by name.
       additional_inputs: The variant's files and the children's cells.
       additional_params: The level, `level`, and the arguments that every
         step takes of the variant, `chain`, as json.encode gives a struct
@@ -426,7 +426,7 @@ def _diagram_subcell(template_ctx, subcell, chain, output_directories, tools, ad
         "--choices=" + choices.path,
     ] + called
     template_ctx.run(
-        executable = program,
+        executable = tools["draw"],
         inputs = depset([source, declarations, statements, rows, expanded, part] + parts + cells_of_callees, transitive = [variant, children]),
         outputs = [cells, drawing, choices],
         arguments = arguments,
@@ -471,7 +471,7 @@ def _script_subcell(template_ctx, subcell, chain, output_directories, tools, add
     """The host's run and the drawing of a script's subcell.
 
     As `_subcells_level` chains them: the host in place of the diagram's
-    first three steps, writing what they write, and Stick's drawing step,
+    first three steps, writing what they write, and the drawing program,
     as for the block's own layout (`_script_actions`).
 
     Args:
@@ -481,7 +481,7 @@ def _script_subcell(template_ctx, subcell, chain, output_directories, tools, add
       chain: The arguments that the host's run and the drawing take of the
         variant.
       output_directories: The level's directories.
-      tools: The host and Stick's drawing step, by name.
+      tools: The host and the drawing program, by name.
       additional_inputs: The variant's files, the script among them, and
         the children's cells.
 
@@ -529,7 +529,7 @@ def _script_subcell(template_ctx, subcell, chain, output_directories, tools, add
         "--drawing=" + drawing.path,
     ] + called
     template_ctx.run(
-        executable = tools["stick_layout"],
+        executable = tools["draw"],
         inputs = depset([declarations, statements, rows, expanded, part] + subcell.parts + subcell.cells, transitive = [variant, children]),
         outputs = [cells, drawing],
         arguments = arguments,
@@ -591,8 +591,9 @@ def _subcell_levels(ctx, prefix, depth, subcells, chain, tools, variant, cells):
                 "chain": json.encode(chain),
                 "level": level,
             },
-            # With the PATH that genrules have, as the block's drawing: a
-            # level's steps share it, as they share the mnemonic.
+            # With the PATH that genrules have, in which the Python steps'
+            # wrappers find bash: a level's steps share it, as they share the
+            # mnemonic.
             use_default_shell_env = True,
             mnemonic = "LedareSubcellsLevel%d" % level,
             implementation = _subcells_level,
@@ -607,7 +608,8 @@ def _stick_actions(ctx, info, pdk, made):
     on build outputs, so that each is cached by what it reads and an edit
     reruns only the steps whose inputs it changes: the front end's
     declarations, the rows placed by a program of Rust's, `place_rows`,
-    which runs no Python, the expansion on them, and the drawing,
+    which runs no Python, the expansion on them, and the drawing, by the
+    drawing program (ledare/layout/draw), which runs no Python either,
     whose lowering is the costly CP-SAT solve, which the layout's outputs
     then hold (decisions/routing.md, "A block's stick diagram is
     drawn by a chain of build actions, ..."). A parent's children's cells,
@@ -719,6 +721,7 @@ def _stick_actions(ctx, info, pdk, made):
     expand = ctx.attr._stick_expand[DefaultInfo].files_to_run
     place_rows = ctx.attr._place_rows[DefaultInfo].files_to_run
     written_line = ctx.attr._written_line[DefaultInfo].files_to_run
+    draw = ctx.attr._draw[DefaultInfo].files_to_run
     ctx.actions.run(
         executable = program,
         tools = [declare],
@@ -747,7 +750,7 @@ def _stick_actions(ctx, info, pdk, made):
         diagram.subcell_depth,
         subcells,
         struct(script = False, common = common, rows = rows_variant, children = child_cells, diagram = diagram.file.path),
-        {"place_rows": place_rows, "stick_expand": expand, "stick_layout": program, "written_line": written_line},
+        {"draw": draw, "place_rows": place_rows, "stick_expand": expand, "stick_layout": program, "written_line": written_line},
         variant,
         cells,
     )
@@ -805,16 +808,13 @@ def _stick_actions(ctx, info, pdk, made):
     inputs = [source, declarations, statements, rows, expanded, parts, levels[0].cells] + variant + cells
     outputs = [made.gds, made.cells, made.drawing, made.drawn_circuit, ctx.outputs.circuit, choices, lowered_drawn, lowered_rows]
     ctx.actions.run(
-        executable = program,
+        executable = draw,
         arguments = arguments,
         # Every subcell's cells, so that every subcell's chain runs, as an
         # expanded action runs only where an output that is asked for needs
         # it.
         inputs = inputs,
         outputs = outputs,
-        # With the PATH that genrules have, in which the tools' wrappers
-        # find bash.
-        use_default_shell_env = True,
         mnemonic = "LedareLayout",
         progress_message = "Drawing the layout of %{label} from its stick diagram",
     )
@@ -843,8 +843,9 @@ def _script_actions(ctx, info, pdk, made):
     that runs no Python, which evaluates the script in the variant and
     writes what Stick's first three steps write of a diagram, the rows'
     declarations, the statements that they draw by, the rows placed and
-    the `Expanded`, with its outputs as text; and the drawing, Stick's own
-    step, `stick_layout draw` with `--script=` in place of `--diagram=`,
+    the `Expanded`, with its outputs as text; and the drawing, the drawing
+    program's (ledare/layout/draw), `draw` with `--script=` in place of
+    `--diagram=`, as a diagram's,
     which places the rows again, fails where they differ from the host's,
     states the statements, lowers the graph once and finishes
     (decisions/routing.md, "A block's procedural layout is drawn
@@ -911,7 +912,7 @@ def _script_actions(ctx, info, pdk, made):
         for _, child, c in children
     ]
     host = ctx.attr._script_layout[DefaultInfo].files_to_run
-    program = ctx.attr._stick_layout[DefaultInfo].files_to_run
+    draw = ctx.attr._draw[DefaultInfo].files_to_run
     written_line = ctx.attr._written_line[DefaultInfo].files_to_run
     hosted = [
         "--script=" + script.file.path,
@@ -954,7 +955,7 @@ def _script_actions(ctx, info, pdk, made):
         script.subcell_depth,
         subcells,
         struct(script = True, host = hosted, draw = drawing, children = child_cells),
-        {"script_layout": host, "stick_layout": program, "written_line": written_line},
+        {"draw": draw, "script_layout": host, "written_line": written_line},
         variant,
         cells,
     )
@@ -989,16 +990,13 @@ def _script_actions(ctx, info, pdk, made):
     inputs = [declarations, statements, rows, expanded, parts, levels[0].cells] + variant + cells
     outputs = [made.gds, made.cells, made.drawing, made.drawn_circuit, ctx.outputs.circuit, lowered_drawn, lowered_rows]
     ctx.actions.run(
-        executable = program,
+        executable = draw,
         arguments = arguments,
         # The script too, which it reads to place a conflict of the
         # lowering's at its lines, as a diagram's drawing reads the diagram;
         # and every subcell's cells, so that every subcell's chain runs.
         inputs = inputs,
         outputs = outputs,
-        # With the PATH that genrules have, in which the tools' wrappers
-        # find bash.
-        use_default_shell_env = True,
         mnemonic = "LedareLayout",
         progress_message = "Drawing the layout of %{label} from its procedural layout",
     )
@@ -1270,6 +1268,10 @@ block_layout = rule(
         "pdk_descriptor": attr.label(allow_single_file = [".binpb"]),
         "schematic_circuit": attr.label(),
         "spice": attr.output(mandatory = True),
+        # The drawing program, which draws a block and each of its subcells
+        # from a stick diagram or a procedural layout (_stick_actions,
+        # _script_actions).
+        "_draw": attr.label(default = "//ledare/layout/draw:draw", executable = True, cfg = "exec"),
         "_fill": attr.label(default = "//ledare/layout/fill:fill_layout", executable = True, cfg = "exec"),
         "_klayout": attr.label(default = "//tools/klayout:strmrun", executable = True, cfg = "exec"),
         "_magic": attr.label(default = "//tools/magic", executable = True, cfg = "exec"),

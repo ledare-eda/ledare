@@ -367,8 +367,8 @@ layout_action_test(
         "--pdk=gf180mcuD",
     ],
     block = "//ledare/tests/stick_block_test:parent_drawn",
-    environment = {"PATH": "/bin:/usr/bin:/usr/local/bin"},
-    executable = "ledare/layout/stick/stick_layout",
+    environment = {},
+    executable = "ledare/layout/draw/draw",
     files = ["--child-cells=//ledare/tests/stick_block_test:drawn_opened|ledare/tests/stick_block_test/drawn_opened_gf180mcuD_cells.binpb"],
     gds = "ledare/tests/stick_block_test/parent_drawn_gf180mcuD.gds",
     # The directory of the block's own layout's derived source, which the

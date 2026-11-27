@@ -709,8 +709,8 @@ decisions/routing.md, "A diagram's subcells are drawn by chains of their own,
 2. **each level**, from the block's `subcell_depth` down to 1, the deepest
    first, a `map_directory` template that runs, for each of its subcells, the
    host's run of its function (`--part`, a `--callee` for each subcell that it
-   places) and the drawing step in its script mode
-   (`stick_layout draw --script --part`), which writes its cells,
+   places) and the drawing program in its script mode (ledare/layout/draw,
+   `draw --script --part`), which writes its cells,
    `<block>_<pdk>_layout_script_level_<k>_cells/<subcell>/`, and its Drawing,
    and nothing else;
 3. **the block's** host run and drawing, given level 1's parts and the cells
@@ -1181,10 +1181,11 @@ the plan finds none
    by, the rows placed and the routing IR, Stick's `Expanded`, which
    `bazel build :<block>_<pdk>_layout_script` shows, with them all as text
    (`<block>_<pdk>_layout_script_outputs.txt`);
-2. **the drawing** (`LedareLayout`), Stick's own step in its script mode, given
-   the children's cells (`--child-cells`), places the rows again, states the
-   statements, lowers the graph once, draws what the `Expanded` says of rows of
-   cells and finishes, and writes what a diagram's drawing writes, which the
+2. **the drawing** (`LedareLayout`), the drawing program in its script mode
+   (ledare/layout/draw, `draw --script=…` in place of a diagram's `--diagram=`),
+   given the children's cells (`--child-cells`), places the rows again, states
+   the statements, lowers the graph once, draws what the `Expanded` says of rows
+   of cells and finishes, and writes what a diagram's drawing writes, which the
    block's checks, golden, tables and parents read.
 
 `bazel build :<block>_<pdk>_layout` draws it. A sweep, a standalone golden test
