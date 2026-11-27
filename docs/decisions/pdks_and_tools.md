@@ -2076,16 +2076,17 @@ each crate is built once per platform with the union of the features that its
 users ask for. So a large dependency that one program alone uses, such as the
 schematic host's `starlark` (`@starlark_crates`, lockfiles in
 `//third_party/rust/starlark`) or the interactive viewers' `maud`, `serde`, and
-`serde_json` (`@view_crates`, lockfiles in `//third_party/rust/view`), gets a
-repository of its own, and its features change nothing that the solver kernel,
-the lowering or Stick link; a crate in both repositories builds once for each.
-Its `use_extension` is isolated, as a `crate.spec` that names no repository
-applies to every repository of its usage. *Rejected:* one shared repository
-(adding `starlark` to `@crates` changed the features of libc, which the kernel
-links on ARM64 Macs through `cpufeatures`, so that every simulation there would
-rerun, and rebuilt the lowering and Stick's front end); one usage whose specs
-each name their repository (a spec that forgot would enter both); a SHA-256 of
-Ledare's own (a few dozen lines, checkable against the standard's vectors, but
+`serde_json`, whose `serde_json` golden_update reads the build's events with too
+(`@view_crates`, lockfiles in `//third_party/rust/view`), gets a repository of
+its own, and its features change nothing that the solver kernel, the lowering or
+Stick link; a crate in both repositories builds once for each. Its
+`use_extension` is isolated, as a `crate.spec` that names no repository applies
+to every repository of its usage. *Rejected:* one shared repository (adding
+`starlark` to `@crates` changed the features of libc, which the kernel links on
+ARM64 Macs through `cpufeatures`, so that every simulation there would rerun,
+and rebuilt the lowering and Stick's front end); one usage whose specs each name
+their repository (a spec that forgot would enter both); a SHA-256 of Ledare's
+own (a few dozen lines, checkable against the standard's vectors, but
 cryptographic code to review and keep, and a portable one several times slower
 than the SHA instructions); the crates' sources vendored into the repository
 (`crates_vendor`: thousands of lines of others' code in review, for what a

@@ -1076,7 +1076,12 @@ Detailed into its MRs once Part A's step 7 is in. In order:
       the same; `--update`, `--written` and `--dump` writing the same; and
       golden_update's run over the blocks unchanged. golden.py and
       block_golden.py stay, for the others.
-    - **12b, golden_update,** after 12a.
+    - **12b, golden_update,** after 12a: a Rust program,
+      golden/golden_update.rs, which //ledare/layout:golden_update, an alias
+      that every golden file's header names, runs. Gate: its runs over the
+      blocks, over a stale golden file, over a test that fails to build beside
+      one that builds, and over patterns with one taken away, the same in
+      status, words and files as golden_update.py's. Done.
     - **12c, the `cell_drawing` users and the size variants' and drawn goldens**
       (`layout_golden_test`), after step 8 and its follow-up, once nothing in
       Python draws them.
@@ -2315,7 +2320,7 @@ Each in the step that makes it untrue, by editing the entry:
   and the procedural layouts' entries that name it.
 - layout_library.md's entries on the golden tests, at step 12, where they name
   the Python that hashes and updates: a block's own golden test's program at
-  12a; golden_update's at 12b; the others' at 12c.
+  12a; golden_update's at 12b, done; the others' at 12c.
 - verification.md, "The checks that read the electromigration check's pool,
   ...", as its programs move: at 16c, that they read the readings' file; at 16d,
   that a check's command and the sweep no longer call one Python `measure`, as
