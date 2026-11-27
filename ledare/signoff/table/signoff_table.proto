@@ -456,6 +456,16 @@ message Item {
   // What else the report gives of it, in words: "0.45 µm wide", "2 cuts",
   // "193 cuts of 14 devices".
   string detail = 18;
+  // What the item is of its line's check, which nothing else of an item
+  // tells apart. Only the Symmetry and the Drops lines set it
+  // (`symmetry_lines`), whose items are of five kinds: "mirror comparison"
+  // (a parasitic compared with its mirror image's), "mismatch" (a parasitic
+  // that differs from its mirror image's, which no comparison holds),
+  // "group" (a matched group's own item), "rule" (one of its parasitic
+  // rules) and "comparison" (two of its members compared by that rule).
+  // Every other family leaves it "". Field 19 is left to the voltages'
+  // port, whose branch takes it.
+  string role = 20;
 }
 
 // What a layout view can show an item by, from the report's fields alone,

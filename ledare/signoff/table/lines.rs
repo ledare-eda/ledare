@@ -42,6 +42,7 @@ use crate::relaxed::{G13, ROWS, g13_line, gaps_alike_line, rows_line};
 use crate::signoff::{signoff_line, unanswered_line, unchecked_reason};
 use crate::spec::spec_line;
 use crate::spec_held::spec_held_lines;
+use crate::symmetry::symmetry_lines;
 use crate::words::{UNLISTED, and, capitalize, failing, note, purposes, single, title};
 
 #[cfg(test)]
@@ -377,7 +378,6 @@ pub fn slots(block: &Block, inputs: &ProcessInputs) -> Result<Vec<Slot>, String>
     let mut found: Vec<Slot> = Vec::new();
     let rule = Basis::RULE;
     let guideline = Basis::GUIDELINE;
-    let checks = |words: &[&str]| words.iter().map(|w| w.to_string()).collect::<Vec<_>>();
     let catalogue = read_catalogue(&inputs.answers_bytes)
         .ok_or("the PDK's answers don't decode as its catalogue")?;
     let decked = catalogue::decked(&catalogue);
@@ -399,19 +399,10 @@ pub fn slots(block: &Block, inputs: &ProcessInputs) -> Result<Vec<Slot>, String>
         for line in matching_lines(matching, &inputs.answers, &inputs.listed, block)? {
             found.push(Slot::line(line));
         }
-        need(&reports.symmetry, "symmetry")?;
-        found.push(Slot::unported(
-            Family::SYMMETRY,
-            "symmetry",
-            rule,
-            checks(&["Symmetry"]),
-        ));
-        found.push(Slot::unported(
-            Family::DROPS,
-            "drops",
-            rule,
-            checks(&["Drops"]),
-        ));
+        let (symmetry, drops) =
+            symmetry_lines(need(&reports.symmetry, "symmetry")?, &inputs.listed)?;
+        found.push(Slot::line(symmetry));
+        found.push(Slot::line(drops));
         if let Some(signoff) = &reports.signoff {
             found.push(Slot::line(gaps_alike_line(signoff)));
         }

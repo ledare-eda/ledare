@@ -71,6 +71,10 @@
 //! guidance's, on the matching report as the block takes Ledare's
 //! estimates and lists its rules (`matching`).
 //!
+//! Its seventh MR, the symmetry test's lines, the Symmetry line and the
+//! Drops line, on the symmetry report by what the block lists under
+//! `symmetry` and `drops` (`symmetry`).
+//!
 //! Its eighth MR, the spec's line, before and after layout (`spec`).
 //!
 //! Its ninth MR, the guidelines that only a limit of the spec holds
@@ -99,6 +103,7 @@ pub mod signoff;
 pub mod spec;
 pub mod spec_held;
 pub mod spec_listing;
+pub mod symmetry;
 pub mod table;
 pub mod words;
 pub mod worst;

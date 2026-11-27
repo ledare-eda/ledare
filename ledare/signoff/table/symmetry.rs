@@ -1,0 +1,1137 @@
+//! The symmetry test's two lines, as table.py writes them
+//! (`symmetry_lines`, `_symmetry_line`, `_drops_line`, `_drops`,
+//! `_units_rest`): Symmetry, the parasitics of the mirrored pairs' nets
+//! against their mirror images' and the matched groups' parasitic rules
+//! but the drops, by what the block lists under `symmetry`; and Drops, the
+//! groups' drops at the typical DC state, by what it lists under `drops`
+//! and its opt-out of them. The verdict is the crate `layout_reading`'s,
+//! the symmetry test's own (decisions/verification.md, "The symmetry test
+//! reads `symmetry` and `drops`, ..."), whose marks the lines read only to
+//! say which item each entry accepts.
+//!
+//! Each line keeps every item of its check, in the report's order
+//! (`items`): the mirror comparisons, then the mismatches that no
+//! comparison holds, a net's paths numbering differently from its image's;
+//! then each group that isn't compared or has a rule of the line's kind,
+//! as often as the report has it: the group's own item, with why it isn't
+//! compared if it isn't, then each of its rules of the kind, the rule
+//! first, then its worst comparison of two members and its shortfalls,
+//! each with the members as devices and the net that they share. Every
+//! item that an entry of the block's names keeps the entry's reason and
+//! bound. `problems_of_line` holds that structure to the line's words for
+//! the parity test's consistency check (gate.rs).
+//!
+//! An entry without a reason, which the exceptions files' extraction
+//! refuses, leaves its items' `accepted` empty, so that only its bound,
+//! where it states one, says that the block lists them.
+
+use std::collections::HashMap;
+
+use layout_reading::{
+    DROPS, DROPS_CHECK, Mark, SYMMETRY, describe, drops_problems, group_name, listing_of,
+    parasitic_problems, rule_problems,
+};
+use listing::Bytes;
+use pool_reading::first_upper;
+use python_format::format_general;
+use signoff_items::DEFAULT_MAX_DIGITS;
+use signoff_table_rust_proto::ledare::signoff::table::{
+    CheckedBy, Family, Group, Item, LeftOut, Line, Place, Rating, Resting, left_out::Whose,
+    resting, sentence::Of as Says,
+};
+use symmetry_report_rust_proto::ledare::{
+    GroupParasitics, MemberComparison, ParasiticRule, SymmetryReport,
+};
+
+use crate::accepts::{KNOWN_VIOLATION, listing, opted_out};
+use crate::inputs::Listed;
+use crate::words::{and, code, failing, line, note, sentence, single};
+
+#[cfg(test)]
+#[path = "symmetry_tests.rs"]
+mod tests;
+
+/// What a mirror comparison's or a mismatch's item measured: a parasitic
+/// against its mirror image's.
+pub const MIRROR_IMAGE: &str = "mirror image";
+
+/// The kinds of the lines' items (`Item.role`): a parasitic compared with
+/// its mirror image's; one that differs from it, which no comparison holds;
+/// a matched group's own item; one of its rules; and two of its members
+/// compared by that rule. A rule's name, which the report gives, can be
+/// any words, so only the role tells a rule's item from the others.
+pub const MIRROR_COMPARISON: &str = "mirror comparison";
+pub const MISMATCH: &str = "mismatch";
+pub const GROUP: &str = "group";
+pub const RULE: &str = "rule";
+pub const COMPARISON: &str = "comparison";
+
+/// Why the mirrored pairs leave a net uncompared, as the line says it.
+const NO_IMAGE: &str = "the pairs give them none";
+
+/// The words before a group's drops in what checked the drops' line.
+const SAME_DROPS_OF: &str = "The same drops of ";
+
+/// The words of `bytes`, which are a str's code points, UTF-8 here.
+fn text(bytes: &[u8]) -> String {
+    String::from_utf8_lossy(bytes).into_owned()
+}
+
+/// Whether `group`'s intents ask for the drops (`_drops`).
+fn asks_for_drops(group: &GroupParasitics) -> bool {
+    group.rules.iter().any(|rule| rule.rule == DROPS)
+}
+
+/// What the drops' rules (`drops`), or the other rules, of `report`'s
+/// groups of resistors and capacitors rest on of Ledare's choosing, the
+/// spread of two units that their limits are a fraction of, each once, in
+/// the order that they first come, as clauses of what follows a line's
+/// rating (`_units_rest`).
+fn units_rest(report: &SymmetryReport, drops: bool) -> (String, Vec<Resting>) {
+    let mut found: Vec<&str> = Vec::new();
+    for group in &report.groups {
+        for rule in &group.rules {
+            if !rule.resting.is_empty()
+                && (rule.rule == DROPS) == drops
+                && !found.contains(&rule.resting.as_str())
+            {
+                found.push(&rule.resting);
+            }
+        }
+    }
+    let clauses = found
+        .iter()
+        .map(|words| Resting {
+            words: (*words).to_string(),
+            kind: resting::Kind::UNITS.into(),
+            ..Resting::default()
+        })
+        .collect();
+    (found.join("; "), clauses)
+}
+
+/// A group of `name` and rule `rule` that `item` of the `symmetry` listing
+/// names, its members in order, as the symmetry test's listing reads it
+/// (`_group_and_rule`); None of a parasitic's item.
+fn group_and_rule(item: &[u8]) -> Result<Option<(Bytes, Bytes)>, String> {
+    let Some(at) = item.windows(2).rposition(|w| w == b": ") else {
+        return Ok(None);
+    };
+    let group = &item[..at];
+    if group.is_empty() || group.contains(&b' ') {
+        return Ok(None);
+    }
+    Ok(Some((
+        group_name(group, DEFAULT_MAX_DIGITS).map_err(|why| text(&why))?,
+        item[at + 2..].to_vec(),
+    )))
+}
+
+/// The bound of each entry that accepts an item of the report, by the
+/// item's name in the report: a parasitic's, a group's rule's, "M1/M2:
+/// same coupling", or a group's drops', "M1/M2".
+#[derive(Default)]
+struct Bounds {
+    named: HashMap<String, Option<f64>>,
+}
+
+impl Bounds {
+    fn symmetry(listed: &Listed) -> Result<Bounds, String> {
+        let mut found = Bounds::default();
+        for (item, entry) in &listed.entries(SYMMETRY).items {
+            let name = match group_and_rule(item)? {
+                Some((group, rule)) => format!("{}: {}", text(&group), text(&rule)),
+                None => text(item),
+            };
+            found.named.insert(name, entry.at_most);
+        }
+        Ok(found)
+    }
+
+    fn drops(listed: &Listed) -> Result<Bounds, String> {
+        let mut found = Bounds::default();
+        for (item, entry) in &listed.entries(DROPS_CHECK).items {
+            let group = group_name(item, DEFAULT_MAX_DIGITS).map_err(|why| text(&why))?;
+            found.named.insert(text(&group), entry.at_most);
+        }
+        Ok(found)
+    }
+
+    fn of(&self, name: &str) -> Option<f64> {
+        self.named.get(name).copied().flatten()
+    }
+}
+
+/// The ratio of a difference of two values to its limit, as the symmetry
+/// check holds it (`MemberComparison.excess`): over 1 falls short; a limit
+/// of 0 infinitely over where they differ at all, else 0.
+pub fn excess(difference: f64, limit: f64) -> f64 {
+    if limit > 0.0 {
+        difference / limit
+    } else if difference != 0.0 {
+        f64::INFINITY
+    } else {
+        0.0
+    }
+}
+
+/// A comparison of two values within `limit`, its difference held against
+/// it: `held`, its value the difference, its ratio its excess, and over
+/// where the values differ by more, as the check finds a mismatch or a
+/// shortfall.
+fn compared(item: &str, quantity: &str, (a, b): (f64, f64), limit: f64, unit: &str) -> Item {
+    let difference = (a - b).abs();
+    Item {
+        item: item.to_string(),
+        quantity: quantity.to_string(),
+        held: true,
+        value: difference,
+        limit,
+        ratio: excess(difference, limit),
+        unit: unit.to_string(),
+        over: difference > limit,
+        ..Item::default()
+    }
+}
+
+/// The items of the mirror comparisons and of the mismatches that no
+/// comparison holds, each accepted where the block lists its parasitic.
+fn mirror_items(report: &SymmetryReport, marks: &[Mark], bounds: &Bounds) -> Vec<Item> {
+    let mut accepted: HashMap<&str, String> = HashMap::new();
+    for mark in marks {
+        if let Mark::Mismatch { at, why } = mark {
+            accepted.insert(report.mismatches[*at].quantity.as_str(), text(why));
+        }
+    }
+    let accept = |mut item: Item| {
+        if let Some(why) = accepted.get(item.item.as_str()) {
+            item.accepted = why.clone();
+            item.at_most = bounds.of(&item.item);
+        }
+        item
+    };
+    let mut found = Vec::new();
+    for c in &report.comparisons {
+        let mut item = compared(
+            &c.quantity,
+            MIRROR_IMAGE,
+            (c.value, c.mirror_value),
+            c.limit,
+            &c.unit,
+        );
+        item.role = MIRROR_COMPARISON.to_string();
+        item.detail = format!(
+            "{} {} against its mirror image's, {}, {} {}",
+            format_general(c.value, 4),
+            c.unit,
+            c.mirror,
+            format_general(c.mirror_value, 4),
+            c.unit
+        );
+        found.push(accept(item));
+    }
+    for m in &report.mismatches {
+        if report
+            .comparisons
+            .iter()
+            .any(|c| c.quantity == m.quantity && c.mirror == m.mirror)
+        {
+            continue;
+        }
+        found.push(accept(Item {
+            item: m.quantity.clone(),
+            role: MISMATCH.to_string(),
+            quantity: MIRROR_IMAGE.to_string(),
+            unit: m.unit.clone(),
+            over: true,
+            detail: format!(
+                "{} {} against its mirror image's, {}, {} {}",
+                format_general(m.value, 4),
+                m.unit,
+                m.mirror,
+                format_general(m.mirror_value, 4),
+                m.unit
+            ),
+            ..Item::default()
+        }));
+    }
+    found
+}
+
+/// The item of two members compared on a net, or of a passive's drops.
+fn member_item(
+    name: &str,
+    rule: &ParasiticRule,
+    c: &MemberComparison,
+    state: &str,
+    accepted: &(String, Option<f64>),
+) -> Item {
+    let mut item = compared(name, &rule.rule, (c.value, c.other_value), c.limit, &c.unit);
+    item.role = COMPARISON.to_string();
+    item.state = state.to_string();
+    item.accepted = accepted.0.clone();
+    item.at_most = accepted.1;
+    item.detail = describe(c, rule.passive);
+    item.places = vec![Place {
+        devices: vec![c.member.clone(), c.other.clone()],
+        nets: if c.net.is_empty() {
+            Vec::new()
+        } else {
+            vec![c.net.clone()]
+        },
+        ..Place::default()
+    }];
+    item
+}
+
+/// The name of a group's rule's items: of the symmetry line, the group and
+/// the rule, "M1/M2: same coupling", as `symmetry` lists it; of the drops',
+/// the group, as `drops` lists it.
+fn rule_name(group: &GroupParasitics, rule: &ParasiticRule, drops: bool) -> String {
+    if drops {
+        group.group.clone()
+    } else {
+        format!("{}: {}", group.group, rule.rule)
+    }
+}
+
+/// The items of `report`'s groups of the line's kind (`drops`), in the
+/// report's order, and the groups that they name, with their levels, each
+/// group that isn't compared or has a rule of the kind, as often as the
+/// report has it: the group first, by its name, with why it isn't compared,
+/// if it isn't; then each of its rules of the kind, by its name in the
+/// listing (`rule_name`): the rule, with why it isn't measured and how many
+/// comparisons it made, then its worst comparison and each of its
+/// shortfalls that isn't the worst. Every item of a rule that an entry of
+/// the block's names, as the symmetry test reads its entries, says why it
+/// accepts it, with its bound, whichever of its group's rules of that name
+/// the test marked.
+fn group_items(
+    report: &SymmetryReport,
+    drops: bool,
+    marks: &[Mark],
+    bounds: &Bounds,
+) -> (Vec<Item>, Vec<Group>) {
+    let mut accepted: HashMap<String, String> = HashMap::new();
+    for mark in marks {
+        if let Mark::Rule { group, rule, why } = mark {
+            let group = &report.groups[*group];
+            let rule = &group.rules[*rule];
+            if (rule.rule == DROPS) == drops {
+                accepted.insert(rule_name(group, rule, drops), text(why));
+            }
+        }
+    }
+    let state = if drops {
+        report.typical_state.as_str()
+    } else {
+        ""
+    };
+    let mut items = Vec::new();
+    let mut groups = Vec::new();
+    for group in &report.groups {
+        let of_kind: Vec<&ParasiticRule> = group
+            .rules
+            .iter()
+            .filter(|rule| (rule.rule == DROPS) == drops)
+            .collect();
+        if group.not_checked.is_empty() && of_kind.is_empty() {
+            continue;
+        }
+        groups.push(Group {
+            name: group.group.clone(),
+            level: group.level.clone(),
+            ..Group::default()
+        });
+        items.push(Item {
+            item: group.group.clone(),
+            role: GROUP.to_string(),
+            unchecked: group.not_checked.clone(),
+            ..Item::default()
+        });
+        for rule in of_kind {
+            let name = rule_name(group, rule, drops);
+            let marked = accepted.get(&name);
+            let at_most = marked.and_then(|_| bounds.of(&name));
+            let why = marked.cloned().unwrap_or_default();
+            items.push(Item {
+                item: name.clone(),
+                role: RULE.to_string(),
+                quantity: rule.rule.clone(),
+                state: state.to_string(),
+                accepted: why.clone(),
+                at_most,
+                unchecked: rule.not_checked.clone(),
+                detail: format!(
+                    "{} compared, {} left to the mirrored pairs",
+                    rule.compared, rule.covered
+                ),
+                ..Item::default()
+            });
+            let known = (why, at_most);
+            let worst = rule.worst.as_option();
+            if let Some(worst) = worst {
+                items.push(member_item(&name, rule, worst, state, &known));
+            }
+            for shortfall in &rule.shortfalls {
+                if worst != Some(shortfall) {
+                    items.push(member_item(&name, rule, shortfall, state, &known));
+                }
+            }
+        }
+    }
+    (items, groups)
+}
+
+/// A group that the symmetry check doesn't compare, with why, as both
+/// lines name it: Ledare's gap.
+fn uncompared(
+    report: &SymmetryReport,
+) -> Vec<signoff_table_rust_proto::ledare::signoff::table::Sentence> {
+    report
+        .groups
+        .iter()
+        .filter(|group| !group.not_checked.is_empty())
+        .map(|group| {
+            sentence(
+                format!("{} not compared: {}", code(&group.group), group.not_checked),
+                LeftOut {
+                    what: vec![group.group.clone()],
+                    why: group.not_checked.clone(),
+                    whose: Whose::LEDARE.into(),
+                    ..LeftOut::default()
+                },
+            )
+        })
+        .collect()
+}
+
+/// The symmetry test's two lines (`symmetry_lines`): the parasitics of its
+/// mirrored pairs' nets against their mirror images', with the matched
+/// groups' parasitic rules but the drops (`symmetry`); and the matched
+/// groups' drops at the typical DC state (`drops`); each followed by what
+/// its passive groups' units' spread rests on (`_units_rest`). Refused, in
+/// the words of Python's ValueError, where the symmetry test's listing
+/// refuses what the block lists: a group's rule or drops listed twice, in
+/// two orders of its members, or a name whose number Python's `int`
+/// refuses.
+pub fn symmetry_lines(report: &SymmetryReport, listed: &Listed) -> Result<(Line, Line), String> {
+    let pairs = |check: &str| -> Vec<(Bytes, Bytes)> {
+        listed
+            .entries(check)
+            .items
+            .iter()
+            .map(|(item, entry)| (item.clone(), entry.why.as_bytes().to_vec()))
+            .collect()
+    };
+    let known = listing_of(&pairs(SYMMETRY), &pairs(DROPS_CHECK), DEFAULT_MAX_DIGITS)
+        .map_err(|why| text(&why))?;
+    let no_drops = listed.why_unchecked(DROPS_CHECK);
+    let mut marks = Vec::new();
+    let mut problems = parasitic_problems(report, &known.parasitics, &mut marks);
+    problems.extend(
+        rule_problems(report, &known.rules, DEFAULT_MAX_DIGITS, &mut marks)
+            .map_err(|why| text(&why))?,
+    );
+    let drops_problems = drops_problems(
+        report,
+        &known.drops,
+        no_drops.as_bytes(),
+        DEFAULT_MAX_DIGITS,
+        &mut marks,
+    )
+    .map_err(|why| text(&why))?;
+    let problems: Vec<String> = problems.iter().map(|p| text(p)).collect();
+    let drops_problems: Vec<String> = drops_problems.iter().map(|p| text(p)).collect();
+
+    let mut symmetry = symmetry_line(report, listed, &problems)?;
+    let mirrors = mirror_items(report, &marks, &Bounds::symmetry(listed)?);
+    let (rules, groups) = group_items(report, false, &marks, &Bounds::symmetry(listed)?);
+    symmetry.items = mirrors.into_iter().chain(rules).collect();
+    symmetry.checked_by.get_or_insert_default().groups = groups;
+    (symmetry.resting, symmetry.rests_on) = units_rest(report, false);
+
+    let mut drops = drops_line(report, listed, &drops_problems, no_drops)?;
+    let (items, groups) = group_items(report, true, &marks, &Bounds::drops(listed)?);
+    drops.items = items;
+    let by = drops.checked_by.get_or_insert_default();
+    by.groups = groups;
+    if !drops.by.is_empty() {
+        by.states = vec![report.typical_state.clone()];
+    }
+    (drops.resting, drops.rests_on) = units_rest(report, true);
+    Ok((symmetry, drops))
+}
+
+/// The symmetry line (`_symmetry_line`): what it compared, the mirrored
+/// pairs' parasitics and each rule but the drops of the groups that ask for
+/// it; Not OK where its test fails, `problems`; where it compared nothing,
+/// OK, or Unsupported where a group that Ledare can't compare asks for a
+/// rule; else every rule met, OK, or every other rule, Not OK, where the
+/// block lists what it accepts, with the nets that the pairs give no image
+/// and the groups not compared.
+fn symmetry_line(
+    report: &SymmetryReport,
+    listed: &Listed,
+    problems: &[String],
+) -> Result<Line, String> {
+    let made = symmetry_made(report, listed, problems)?;
+    Ok(Line {
+        family: Family::SYMMETRY.into(),
+        key: SYMMETRY.to_string(),
+        ..made
+    })
+}
+
+/// The groups of each rule but the drops, by rule in the order that they
+/// first come, each group as code, once for each time it asks.
+fn rules_of<'a>(groups: impl IntoIterator<Item = (&'a str, &'a str)>) -> String {
+    let mut rules: Vec<(&str, Vec<String>)> = Vec::new();
+    for (group, rule) in groups {
+        match rules.iter_mut().find(|(r, _)| *r == rule) {
+            Some((_, of)) => of.push(code(group)),
+            None => rules.push((rule, vec![code(group)])),
+        }
+    }
+    let clauses: Vec<String> = rules
+        .iter()
+        .map(|(rule, groups)| format!("the {rule} of {}", and(groups)))
+        .collect();
+    and(&clauses)
+}
+
+/// The mirrored pairs' part of what checked the symmetry line.
+const PAIRS: &str = "the parasitics of its mirrored pairs' nets, each against its mirror image's";
+
+/// What checked the symmetry line, of what it compared, `compared`, and
+/// whether the block has mirrored pairs: "" where it compared nothing.
+fn symmetry_by(compared: &str, symmetric: bool) -> String {
+    let compared = if symmetric {
+        if compared.is_empty() {
+            PAIRS.to_string()
+        } else {
+            format!("{PAIRS}, and {compared}")
+        }
+    } else {
+        compared.to_string()
+    };
+    first_upper(&compared)
+}
+
+fn symmetry_made(
+    report: &SymmetryReport,
+    listed: &Listed,
+    problems: &[String],
+) -> Result<Line, String> {
+    let compared = rules_of(report.groups.iter().flat_map(|group| {
+        group
+            .rules
+            .iter()
+            .filter(|rule| rule.rule != DROPS)
+            .map(|rule| (group.group.as_str(), rule.rule.as_str()))
+    }));
+    let by = symmetry_by(&compared, report.symmetric);
+    if !problems.is_empty() {
+        return Ok(failing("Symmetry", &by, problems));
+    }
+    let uncompared = uncompared(report);
+    if by.is_empty() {
+        // Nothing at risk is OK; a group that Ledare can't compare, which
+        // asks for a rule, leaves it unsupported.
+        if !uncompared.is_empty() {
+            let mut sentences = vec![note(
+                "No mirrored pairs, and no group compared by a parasitic rule but the drops",
+            )];
+            sentences.extend(uncompared);
+            return Ok(line("Symmetry", "", sentences, Rating::UNSUPPORTED));
+        }
+        return Ok(single(
+            "Symmetry",
+            "",
+            note(
+                "No mirrored pairs, nor a matched group whose intents ask for a parasitic rule \
+                 but the drops: nothing to compare",
+            ),
+            Rating::OK,
+        ));
+    }
+    let entries = listed.entries(SYMMETRY);
+    let lead = if entries.is_empty() {
+        "Every rule met"
+    } else {
+        "Every other rule met"
+    };
+    let mut sentences = vec![note(lead)];
+    sentences.extend(listing(SYMMETRY, listed, &HashMap::new(), false)?);
+    if !report.unmirrored.is_empty() {
+        let nets: Vec<String> = report.unmirrored.iter().map(|net| code(net)).collect();
+        sentences.push(sentence(
+            format!(
+                "Not compared as mirror images, as {NO_IMAGE}: {}",
+                and(&nets)
+            ),
+            LeftOut {
+                what: report.unmirrored.clone(),
+                why: NO_IMAGE.to_string(),
+                whose: Whose::REPORT.into(),
+                ..LeftOut::default()
+            },
+        ));
+    }
+    sentences.extend(uncompared);
+    let rating = if entries.is_empty() {
+        Rating::OK
+    } else {
+        Rating::NOT_OK
+    };
+    Ok(line("Symmetry", &by, sentences, rating))
+}
+
+/// What checked the drops' line, of the groups that ask for them, each as
+/// code, and the typical DC state; "" where none asks or the spec declares
+/// none.
+fn drops_by(asking: &[String], state: &str) -> String {
+    if asking.is_empty() || state.is_empty() {
+        return String::new();
+    }
+    format!(
+        "{SAME_DROPS_OF}{} across their wiring, at {state}",
+        and(asking)
+    )
+}
+
+/// The drops' line (`_drops_line`): Not OK where its test fails,
+/// `problems`; the block's opt-out, `no_drops`, where it names one;
+/// Unsupported where no compared group asks for them and one that Ledare
+/// can't compare might, OK where none asks; else within their limits, OK,
+/// or every other group, Not OK, where the block lists what it accepts.
+fn drops_line(
+    report: &SymmetryReport,
+    listed: &Listed,
+    problems: &[String],
+    no_drops: &str,
+) -> Result<Line, String> {
+    let asking: Vec<String> = report
+        .groups
+        .iter()
+        .filter(|group| asks_for_drops(group))
+        .map(|group| code(&group.group))
+        .collect();
+    let by = drops_by(&asking, &report.typical_state);
+    let made = if !problems.is_empty() {
+        failing("Drops", &by, problems)
+    } else if !no_drops.is_empty() {
+        opted_out("Drops", DROPS_CHECK, listed, no_drops)
+    } else {
+        // A group that the symmetry check doesn't compare, which asks for
+        // a parasitic rule, may ask for the drops too.
+        let uncompared = uncompared(report);
+        if asking.is_empty() && !uncompared.is_empty() {
+            let mut sentences = vec![note("No compared group asks for the same drops")];
+            sentences.extend(uncompared);
+            line("Drops", "", sentences, Rating::UNSUPPORTED)
+        } else if asking.is_empty() {
+            single(
+                "Drops",
+                "",
+                note("No matched group asks for the same drops"),
+                Rating::OK,
+            )
+        } else {
+            let entries = listed.entries(DROPS_CHECK);
+            let lead = if entries.is_empty() {
+                "Within their limits"
+            } else {
+                "Every other group within its limit"
+            };
+            let mut sentences = vec![note(lead)];
+            sentences.extend(listing(DROPS_CHECK, listed, &HashMap::new(), false)?);
+            sentences.extend(uncompared);
+            let rating = if entries.is_empty() {
+                Rating::OK
+            } else {
+                Rating::NOT_OK
+            };
+            line("Drops", &by, sentences, rating)
+        }
+    };
+    Ok(Line {
+        family: Family::DROPS.into(),
+        key: DROPS_CHECK.to_string(),
+        ..made
+    })
+}
+
+/// Whether two bounds are alike: both none, or equal, or both NaN.
+fn same_bound(a: Option<f64>, b: Option<f64>) -> bool {
+    match (a, b) {
+        (None, None) => true,
+        (Some(a), Some(b)) => a == b || (a.is_nan() && b.is_nan()),
+        _ => false,
+    }
+}
+
+/// Whether two doubles are alike, NaN alike with NaN.
+fn same(a: f64, b: f64) -> bool {
+    a == b || (a.is_nan() && b.is_nan())
+}
+
+/// The group that an item of a group's names, by its role: a group's own
+/// item and a rule's or a comparison's of the drops, the item itself; a
+/// rule's or a comparison's of the symmetry line, "M1/M2: same coupling",
+/// less ": " and its rule, `quantity`, whatever words the rule is; None of
+/// a mirror image's or of a role that isn't the lines'.
+fn group_of(item: &Item, drops: bool) -> Option<&str> {
+    match item.role.as_str() {
+        GROUP => Some(&item.item),
+        RULE | COMPARISON if drops => Some(&item.item),
+        RULE | COMPARISON => item
+            .item
+            .strip_suffix(item.quantity.as_str())
+            .and_then(|rest| rest.strip_suffix(": ")),
+        _ => None,
+    }
+}
+
+/// What is inconsistent in a Symmetry or a Drops line's structure with its
+/// words, for the parity test's consistency check (gate.rs), of the
+/// mistakes that markdown can't show. Each item is told by its role
+/// (`Item.role`), never by its words, which a rule's name could forge:
+///
+/// - an item's comparison misstated: a held item, a mirror comparison or a
+///   member comparison, with its value a difference, its ratio its excess
+///   over its limit (`excess`), over where it exceeds it, never a least; an
+///   item of another role with none of those, over only where it is a
+///   mismatch that no comparison holds; a mirror image's item with no place
+///   or state, a member comparison with its two members as its one place;
+///   no item with a condition, a time or an estimate, which no symmetry
+///   figure has;
+/// - an acceptance's reason or bound not copied to the items that it
+///   names, by their names in the report; or, in a line that lists what the
+///   block accepts, an item accepted, or bound, that no acceptance names
+///   with that reason and bound, or a mismatch that no comparison holds or
+///   a rule not measured that no acceptance names, as the test fails each;
+///   a measured item that says why it wasn't;
+/// - items out of the report's order: the mirror images' first, the
+///   mismatches that no comparison holds after the comparisons, then the
+///   groups', each with its own item first, in `checked_by.groups`' order;
+///   each rule's comparisons after it, with its rule, its name and its
+///   state, and of the drops every state the line's DC state, of symmetry
+///   none;
+/// - a clause of the wrong kind: what it left out, of the groups not
+///   compared (Ledare's), each with its group's item, in the order of the
+///   groups' items that say why, of the nets without an image (the
+///   report's), or of the drops opted out (the block's), in its words; what
+///   follows its rating the units' spread; and what checked it the groups'
+///   and the state's of its structure.
+pub fn problems_of_line(line: &Line) -> Vec<String> {
+    let family = line.family.as_known();
+    if family != Some(Family::SYMMETRY) && family != Some(Family::DROPS) {
+        return Vec::new();
+    }
+    let drops = family == Some(Family::DROPS);
+    let mut found = Vec::new();
+    let by = line.checked_by.as_option().cloned().unwrap_or_default();
+    item_problems(line, drops, &mut found);
+    acceptance_problems(line, drops, &mut found);
+    order_problems(line, drops, &by, &mut found);
+    clause_problems(line, drops, &mut found);
+    by_problems(line, drops, &by, &mut found);
+    found
+}
+
+fn item_problems(line: &Line, drops: bool, found: &mut Vec<String>) {
+    for item in &line.items {
+        let at = &item.item;
+        let role = item.role.as_str();
+        let mirror = matches!(role, MIRROR_COMPARISON | MISMATCH);
+        if !matches!(
+            role,
+            MIRROR_COMPARISON | MISMATCH | GROUP | RULE | COMPARISON
+        ) || (drops && mirror)
+        {
+            found.push(format!("its item `{at}` is of a role that its line hasn't"));
+            continue;
+        }
+        if item.least {
+            found.push(format!(
+                "its item `{at}` is a least, which no symmetry figure is"
+            ));
+        }
+        if !item.condition.is_empty() || item.time_s.is_some() || !item.estimate.is_empty() {
+            found.push(format!(
+                "its item `{at}` has a condition, a time or an estimate, which no symmetry \
+                 figure has"
+            ));
+        }
+        if mirror && item.quantity != MIRROR_IMAGE {
+            found.push(format!(
+                "its mirror image's item `{at}` says another quantity"
+            ));
+        }
+        if role == GROUP
+            && (!item.quantity.is_empty() || !item.accepted.is_empty() || item.at_most.is_some())
+        {
+            found.push(format!(
+                "its group's item `{at}` has a rule or an acceptance of its own"
+            ));
+        }
+        if matches!(role, MIRROR_COMPARISON | MISMATCH | COMPARISON) && !item.unchecked.is_empty() {
+            found.push(format!(
+                "its item `{at}` was measured, but says why it wasn't"
+            ));
+        }
+        if role != COMPARISON && (!item.places.is_empty() || (mirror && !item.state.is_empty())) {
+            found.push(format!(
+                "its item `{at}` has a place or a state of no member's"
+            ));
+        }
+        if role == COMPARISON
+            && !matches!(item.places.as_slice(), [place] if place.devices.len() == 2)
+        {
+            found.push(format!(
+                "its comparison `{at}` hasn't its two members as its one place"
+            ));
+        }
+        let held = matches!(role, MIRROR_COMPARISON | COMPARISON);
+        if item.held != held {
+            found.push(format!("its item `{at}` is held, or not, against its role"));
+        }
+        if item.held {
+            if item.value < 0.0 {
+                found.push(format!("its item `{at}`'s value isn't a difference"));
+            }
+            if !same(item.ratio, excess(item.value, item.limit)) {
+                found.push(format!(
+                    "its item `{at}`'s ratio isn't its excess over its limit"
+                ));
+            }
+            if item.over != (item.value > item.limit) {
+                found.push(format!(
+                    "its item `{at}` is over where it doesn't exceed its limit, or not where it \
+                     does"
+                ));
+            }
+        } else {
+            if item.value != 0.0 || item.limit != 0.0 || item.ratio != 0.0 {
+                found.push(format!("its item `{at}` has figures that no figure holds"));
+            }
+            if item.over != (role == MISMATCH) {
+                found.push(format!(
+                    "its item `{at}` without a figure is over, or a mismatch without one isn't"
+                ));
+            }
+        }
+    }
+}
+
+/// The name in the report of an item that the block lists: of `symmetry`,
+/// a group's rule with its members in order, or a parasitic's as it is; of
+/// `drops`, the group with its members in order. None where the listing
+/// would refuse it.
+fn report_name(item: &str, drops: bool) -> Option<String> {
+    if drops {
+        return group_name(item.as_bytes(), DEFAULT_MAX_DIGITS)
+            .ok()
+            .map(|g| text(&g));
+    }
+    match group_and_rule(item.as_bytes()).ok()? {
+        Some((group, rule)) => Some(format!("{}: {}", text(&group), text(&rule))),
+        None => Some(item.to_string()),
+    }
+}
+
+fn acceptance_problems(line: &Line, drops: bool, found: &mut Vec<String>) {
+    let failing = line
+        .sentences
+        .iter()
+        .any(|s| matches!(s.of, Some(Says::Failure(_))));
+    let mut named: Vec<(String, String, Option<f64>)> = Vec::new();
+    for sentence in &line.sentences {
+        let Some(Says::Acceptance(acceptance)) = &sentence.of else {
+            continue;
+        };
+        if acceptance.statement != KNOWN_VIOLATION {
+            found.push(format!(
+                "its acceptance is of {}, not of its exceptions file",
+                acceptance.statement
+            ));
+            continue;
+        }
+        for accepted in &acceptance.items {
+            let Some(name) = report_name(&accepted.item, drops) else {
+                found.push(format!(
+                    "its acceptance names `{}`, which no listing reads",
+                    accepted.item
+                ));
+                continue;
+            };
+            let items: Vec<&Item> = line
+                .items
+                .iter()
+                .filter(|i| i.item == name && i.role != GROUP)
+                .collect();
+            if items.is_empty() {
+                found.push(format!(
+                    "its acceptance of `{}` names no item",
+                    accepted.item
+                ));
+            }
+            for item in items {
+                if item.accepted != acceptance.why || !same_bound(item.at_most, accepted.at_most) {
+                    found.push(format!(
+                        "its item `{name}` hasn't the reason and bound of the acceptance that names it"
+                    ));
+                }
+            }
+            named.push((name, acceptance.why.clone(), accepted.at_most));
+        }
+    }
+    // A line that names nothing that the block lists, as one that fails,
+    // or that compared nothing (table.py's words then list nothing), keeps
+    // its items' acceptances unsaid.
+    if failing || line.by.is_empty() {
+        return;
+    }
+    // The test fails a line where a mismatch that no comparison holds, or
+    // a rule that isn't measured, isn't listed: so a line that lists names
+    // each. Whether a comparison is one of its rule's shortfalls is the
+    // report's list, which the items don't keep apart from their figures'
+    // `over`, so a comparison's listing is left to the test's words. Of
+    // the drops, the test reads a group's first rule of them alone.
+    let mut first = true;
+    for item in &line.items {
+        let unlisted = match item.role.as_str() {
+            MISMATCH => true,
+            RULE => {
+                let read = !drops || first;
+                first = false;
+                read && !item.unchecked.is_empty()
+            }
+            GROUP => {
+                first = true;
+                false
+            }
+            _ => false,
+        };
+        if unlisted && !named.iter().any(|(name, _, _)| *name == item.item) {
+            found.push(format!(
+                "its item `{}` isn't measured, or differs, but no acceptance names it",
+                item.item
+            ));
+        }
+    }
+    for item in &line.items {
+        if (!item.accepted.is_empty() || item.at_most.is_some())
+            && !named.iter().any(|(name, why, at_most)| {
+                *name == item.item && *why == item.accepted && same_bound(*at_most, item.at_most)
+            })
+        {
+            found.push(format!(
+                "its item `{}` is accepted, but no acceptance names it so",
+                item.item
+            ));
+        }
+    }
+}
+
+fn order_problems(line: &Line, drops: bool, by: &CheckedBy, found: &mut Vec<String>) {
+    let mut groups_begun = false;
+    let mut lone_begun = false;
+    let mut next = 0;
+    let mut current: Option<&str> = None;
+    let mut rule: Option<&Item> = None;
+    // Of the drops, the line's DC state, where what checked it names one.
+    let state = if drops {
+        by.states.first().map_or("", String::as_str)
+    } else {
+        ""
+    };
+    for item in &line.items {
+        match item.role.as_str() {
+            MIRROR_COMPARISON | MISMATCH => {
+                if groups_begun {
+                    found.push(format!(
+                        "its mirror image's item `{}` comes after a group's",
+                        item.item
+                    ));
+                }
+                if item.role == MIRROR_COMPARISON && lone_begun {
+                    found.push(format!(
+                        "its comparison `{}` comes after a mismatch that none holds",
+                        item.item
+                    ));
+                }
+                lone_begun |= item.role == MISMATCH;
+            }
+            GROUP => {
+                groups_begun = true;
+                match by.groups.get(next) {
+                    Some(named) if named.name == item.item => {
+                        current = Some(&item.item);
+                        next += 1;
+                    }
+                    _ => {
+                        current = None;
+                        found.push(format!(
+                            "its group `{}` is out of the report's order, or not named",
+                            item.item
+                        ));
+                    }
+                }
+                rule = None;
+            }
+            RULE | COMPARISON => {
+                groups_begun = true;
+                let group = group_of(item, drops);
+                if group.is_none() || current != group {
+                    found.push(format!(
+                        "its item `{}` doesn't follow its group's",
+                        item.item
+                    ));
+                }
+                if item.state != state {
+                    found.push(format!(
+                        "its item `{}` is of a state that isn't its line's",
+                        item.item
+                    ));
+                }
+                if item.role == RULE {
+                    rule = Some(item);
+                } else if !rule.is_some_and(|r| {
+                    r.item == item.item
+                        && r.quantity == item.quantity
+                        && r.accepted == item.accepted
+                        && same_bound(r.at_most, item.at_most)
+                }) {
+                    found.push(format!(
+                        "its comparison `{}` doesn't follow its rule, or isn't of it",
+                        item.item
+                    ));
+                }
+            }
+            _ => {}
+        }
+    }
+    if next != by.groups.len() {
+        found.push("what checked it names a group that has no item".to_string());
+    }
+}
+
+fn clause_problems(line: &Line, drops: bool, found: &mut Vec<String>) {
+    let mut uncompared: Vec<(&str, &str)> = Vec::new();
+    for sentence in &line.sentences {
+        let Some(Says::LeftOut(left_out)) = &sentence.of else {
+            continue;
+        };
+        let whose = left_out.whose.as_known();
+        let said = match (whose, left_out.what.as_slice()) {
+            (Some(Whose::LEDARE), [group]) => {
+                uncompared.push((group, &left_out.why));
+                format!("{} not compared: {}", code(group), left_out.why)
+            }
+            (Some(Whose::REPORT), nets)
+                if !drops && !nets.is_empty() && left_out.why == NO_IMAGE =>
+            {
+                let nets: Vec<String> = nets.iter().map(|n| code(n)).collect();
+                format!(
+                    "Not compared as mirror images, as {NO_IMAGE}: {}",
+                    and(&nets)
+                )
+            }
+            (Some(Whose::BLOCK), [what]) if drops && what == DROPS_CHECK => {
+                format!("Unchecked, as its exceptions file lists: {}", left_out.why)
+            }
+            (Some(Whose::PDK), [what]) if drops && what == DROPS_CHECK => left_out.why.clone(),
+            _ => {
+                found.push("what it leaves out is of a kind that its line doesn't say".to_string());
+                continue;
+            }
+        };
+        if said != sentence.words {
+            found.push("what it leaves out isn't its structure's words".to_string());
+        }
+    }
+    // Where the line names the groups not compared, it names each of them,
+    // in the report's order, as their groups' items say why.
+    if !uncompared.is_empty() {
+        let items: Vec<(&str, &str)> = line
+            .items
+            .iter()
+            .filter(|i| i.role == GROUP && !i.unchecked.is_empty())
+            .map(|i| (i.item.as_str(), i.unchecked.as_str()))
+            .collect();
+        if items != uncompared {
+            found
+                .push("the groups that it leaves out aren't those whose items say why".to_string());
+        }
+    }
+    let mut seen: Vec<&str> = Vec::new();
+    for clause in &line.rests_on {
+        if clause.kind.as_known() != Some(resting::Kind::UNITS)
+            || !clause.holds.is_empty()
+            || !clause.estimate.is_empty()
+            || clause.words.is_empty()
+            || seen.contains(&clause.words.as_str())
+        {
+            found.push("what follows its rating isn't its units' spread, each once".to_string());
+        }
+        seen.push(&clause.words);
+    }
+}
+
+fn by_problems(line: &Line, drops: bool, by: &CheckedBy, found: &mut Vec<String>) {
+    let rules: Vec<(&str, &str)> = line
+        .items
+        .iter()
+        .filter(|item| item.role == RULE)
+        .filter_map(|item| group_of(item, drops).map(|g| (g, item.quantity.as_str())))
+        .collect();
+    if rules.iter().any(|(_, rule)| (*rule == DROPS) != drops) {
+        found.push("its rule's item is of the other line's rules".to_string());
+    }
+    if drops {
+        // The groups that ask, each as often as the report has it, each
+        // once however many of its rules ask, as table.py names them: each
+        // group's own item, then its rules'.
+        let mut occurrences: Vec<(&str, bool)> = Vec::new();
+        for item in &line.items {
+            if item.role == GROUP {
+                occurrences.push((&item.item, false));
+            } else if item.role == RULE
+                && let Some(last) = occurrences.last_mut()
+            {
+                last.1 = true;
+            }
+        }
+        let asking: Vec<String> = occurrences
+            .iter()
+            .filter(|(_, asks)| *asks)
+            .map(|(group, _)| code(group))
+            .collect();
+        let state = match by.states.as_slice() {
+            [] => "",
+            [state] => state.as_str(),
+            _ => {
+                found.push("what checked it names more than one DC state".to_string());
+                return;
+            }
+        };
+        if line.by.is_empty() {
+            if !state.is_empty() {
+                found.push("what checked it names a DC state that its words don't".to_string());
+            }
+        } else if drops_by(&asking, state) != line.by {
+            found.push("what checked it isn't its groups' and its state's words".to_string());
+        }
+    } else {
+        let compared = rules_of(rules.iter().copied());
+        if line.by != symmetry_by(&compared, false) && line.by != symmetry_by(&compared, true) {
+            found.push("what checked it isn't its groups' rules' words".to_string());
+        }
+        if !by.states.is_empty() {
+            found
+                .push("what checked it names a DC state, which no symmetry rule reads".to_string());
+        }
+    }
+}
