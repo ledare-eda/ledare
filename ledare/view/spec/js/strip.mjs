@@ -4,7 +4,7 @@
 
 import { MARGIN_NOTE, STAGES, results } from "./context.mjs";
 import { el } from "./dom.mjs";
-import { capital, sig, withUnit } from "./format.mjs";
+import { capital, sig, withUnit } from "../../common/js/format.mjs";
 import {
   conditionName,
   limitOf,

@@ -126,7 +126,7 @@ test("a third axis is a switch, which opens on the worst and follows the choice"
   assert.equal(plot.querySelectorAll("circle.pt").length, 6);
   assert.ok(
     pane(root)
-      .querySelector(".rdetail .dright details.howread .cap")
+      .querySelector(".rdetail .dright details.howread .fcap")
       .textContent.startsWith(
         "One line for each corner against temperature at 1.1x supply",
       ),

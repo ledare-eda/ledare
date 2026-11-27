@@ -3807,111 +3807,112 @@ heading's "+", the tabs, the stage's and the order's switches, the conditions'
 grid, list and switches, the device table, the disclosures, the detail's texts,
 the selection and its keys, and the hover text; what is computation stays the
 script's functions, which fill the elements that call them (`x-effect`): the
-plots and their labels, the strips, the numbers' formatting, the snapshot's
-join, the annotations handed to the fixtures' and the block's views, and the
-whole-pixel padding. Only the selection is reactive (the stage, the order, the
-open line, its condition, tab, vector and device, the focused line, and what is
-open); the page's data and the models made of it stay plain objects outside
-Alpine's proxies, and a strip reads the selection unwatched, so opening a line
-redraws no strip. A line's detail opens in a row of the table under the line's
-own row, as the owner found a detail below the table too far from the row
-clicked, and one at a time, by the owner's decision: opening a line closes the
-open one, a click on the open row or Escape closes it, and at the opening none
-is open; `--focus` and the hash open exactly the line that they name, at its
-condition and tab where they say, and scroll nothing, and the hash names the
-line last opened or changed, `results` closing the open one. The detail is one
-element, which the script moves into the open line's detail row; the closing row
-keeps a static copy of what it showed (inert, its Alpine directives removed)
-while it closes, so that the closing and the opening animate together and the
-page's height changes in one step. Each line keeps its detail's state while
-closed (its condition, tab, vector or figure, overlay, device and disclosures),
-and shows it again when opened; the stage and the order are the page's. A detail
-row, and a test's facts under its "+", animate their height, 180 ms ease-out,
-none where the reader prefers reduced motion: their wrapper clips
-(`overflow: clip`) and never scrolls, its content laid out at its final width
-from the start; the animations of a change start together after Alpine has drawn
-it, every height read and then written, and follow content that grows while
-opening; at rest the wrapper has no height of its own, its views are measured
-again, and the page ends on a whole pixel, however the transition ended (a timer
-ends it where no `transitionend` comes). When a detail has opened, its row and
-the top of the detail are brought into the host's view (`scrollIntoView`,
-nearest) where the row isn't wholly in it, as a detail closing above the clicked
-row moves the row up by the old detail's height; the host's view is asked of an
-observer without a root, as a frame of its natural height shows all of itself,
-and nothing scrolls while the animations run. A row's chevron at its left turns
-where its detail is open; the arrows move a focus marker over the lines' rows,
-which Enter or Space opens or closes; the marker that meant the chosen line
-marks the focused one, and an open row has its own look, its chevron and the
-rule that runs down its detail. A strip's dot opens its row at that condition. A
-row's chevron stands a clear gap after the rule, and a heading's "+" at the
-table's edge, so that the tests' names, the lines' names and the "Line" heading
-begin at one edge with the "+" half again as far from its name as the chevron
-from its: a "+" of 13 px centred on the chevrons' column would leave its name
-nearer than the chevron's. The detail is compact by design, as one under its row
-must be, measured at 728 px: its claim on one line, the rest of what it says
-(what measures it, where its limit comes from, its test, what its value is of)
-behind one "more", closed; no title, as its row names it; the chosen condition's
-sentence, which repeated the row and the grid, a readout at the tab row's end
-(the condition, its value and margin, the other check's value), the sentence on
-its hover; an axis's switch in the conditions' caption row, the unit at its
-other end, and what the ◂ marks mean on their hover; a figure's legend on one
-row, its type's sentence behind "how this is read". Its two columns stand side
-by side down to a page of 600 px (a container query), the left one the tab's
-(the conditions beside the curves, the device table beside the drawing, a
-measurement's description and roles beside its fixture, the rest of its account
-behind a disclosure), as a right column of 400 px or more wrapped them below 711
-px once the detail was inset in its row; the drawings are capped in height and
-zoom. Where the claim or the readout doesn't fit its line, it takes a shorter
-form, never an ellipsis inside a number: the claim its limit's expression left
-out, then its value's expression shortened in its middle, its comparison and its
-value always at its end, and whole on hover and under "more"; the readout
-without its relative figure, then without the other check's value. The page's
-top row is the layout's and the schematic's views' toolbar, its rules taken from
-their own stylesheet (`view_common`'s chrome, by `html::chrome_bar`) so that the
-three can't drift apart: the switches at the left, the chosen one in their blue
-and bold, and at the right the block's pill, "miller_ota · sky130A"; a short
-notice of the failures beside it where any line fails or errs ("✕ 2 of 17 lines
-fail after layout"), as a failing line far down the table must not be missed,
-and none where all pass, as the table says so; the tightest line is what
-"Tightest first" shows (the summary still names it); the files and the nominal
-supply are the first line of what the results rest on; the page's title and the
-fragment's name say the block, the PDK and what the page is. A detail's tab row
-takes the same chosen look; its smaller switches (an axis's, a figure's or its
-vectors, noise or voltages) a quieter one, their chosen one bold on a tint of
-the blue. The component owns no embedded view: the fixtures', the block's and
-the layout's views are placed in its slots as their own scripts make them, and
-keep their state; two fragments on one page are two components that share
-nothing, and the component names nothing globally
-(`x-data="$el.ledareSpecView()"`, a property of its own element). Without Alpine
-the fragment shows what the server wrote, its lines, their limits and, of a
-check, their worst values and margins under their tests, and says that the view
-is interactive where its host provides Alpine; the embedded views keep their own
-behaviour without it. A test's heading is a heading: bold, of the column
-headings' size, in the text's colour, the column headings bold and muted, so
-that the two levels differ by colour and the lines' names by their monospace
-type. It is one button the row's width, its "+" and its name, the name its label
-and `aria-expanded` its state, so that a click on the name opens the test's
-facts as one on the "+" does; the "+" is shown always in one look, at rest, on
-hover and open (its glyph a "−" then), its cross or bar drawn on whole pixels
-rather than a font's glyph, whose metrics vary. _Rejected:_ the interaction as
-plain script that builds its own markup (the owner's choice of Alpine for the
-views' interaction); the whole data reactive (a change of line would redraw
-every strip, and 45 conditions' curves would be proxied); several details open
-at once (the owner chose one); pinning the clicked row under the pointer by
-scrolling while the animations run (a page in a frame can't keep the host's
-scroll in step). A view of its natural height ends on a whole pixel, its bottom
-padded up to the next one after every change of its content (`wholePixels`),
-computed only by a ResizeObserver on its root, which the browser calls after
-every layout that changes the root's size and before it paints, so that the
-padding follows the last change whatever made it and whenever it ends; a timer
-of the script's own, run after a change, could run before a later layout (an
-animation's end, a view placed), and is kept only where there is no
-ResizeObserver; and none of its panes scrolls, so that a host that fits its
-frame in whole pixels is left with no scroll range of a fraction of a pixel,
-which would spend a trackpad's first gesture in each direction; and a click
-updates the results in place, never replacing the element that it was on, to
-which a browser may latch the next wheel gesture. The role table follows a
-`ledare:select` of its probe group alone (the host's `data-probe-group`, its
+plots' descriptions (drawn by the views' shared renderer, see "Plots of every
+view are drawn by the shared renderer from a plain-data description"), the
+strips, the numbers' formatting, the snapshot's join, the annotations handed to
+the fixtures' and the block's views, and the whole-pixel padding. Only the
+selection is reactive (the stage, the order, the open line, its condition, tab,
+vector and device, the focused line, and what is open); the page's data and the
+models made of it stay plain objects outside Alpine's proxies, and a strip reads
+the selection unwatched, so opening a line redraws no strip. A line's detail
+opens in a row of the table under the line's own row, as the owner found a
+detail below the table too far from the row clicked, and one at a time, by the
+owner's decision: opening a line closes the open one, a click on the open row or
+Escape closes it, and at the opening none is open; `--focus` and the hash open
+exactly the line that they name, at its condition and tab where they say, and
+scroll nothing, and the hash names the line last opened or changed, `results`
+closing the open one. The detail is one element, which the script moves into the
+open line's detail row; the closing row keeps a static copy of what it showed
+(inert, its Alpine directives removed) while it closes, so that the closing and
+the opening animate together and the page's height changes in one step. Each
+line keeps its detail's state while closed (its condition, tab, vector or
+figure, overlay, device and disclosures), and shows it again when opened; the
+stage and the order are the page's. A detail row, and a test's facts under its
+"+", animate their height, 180 ms ease-out, none where the reader prefers
+reduced motion: their wrapper clips (`overflow: clip`) and never scrolls, its
+content laid out at its final width from the start; the animations of a change
+start together after Alpine has drawn it, every height read and then written,
+and follow content that grows while opening; at rest the wrapper has no height
+of its own, its views are measured again, and the page ends on a whole pixel,
+however the transition ended (a timer ends it where no `transitionend` comes).
+When a detail has opened, its row and the top of the detail are brought into the
+host's view (`scrollIntoView`, nearest) where the row isn't wholly in it, as a
+detail closing above the clicked row moves the row up by the old detail's
+height; the host's view is asked of an observer without a root, as a frame of
+its natural height shows all of itself, and nothing scrolls while the animations
+run. A row's chevron at its left turns where its detail is open; the arrows move
+a focus marker over the lines' rows, which Enter or Space opens or closes; the
+marker that meant the chosen line marks the focused one, and an open row has its
+own look, its chevron and the rule that runs down its detail. A strip's dot
+opens its row at that condition. A row's chevron stands a clear gap after the
+rule, and a heading's "+" at the table's edge, so that the tests' names, the
+lines' names and the "Line" heading begin at one edge with the "+" half again as
+far from its name as the chevron from its: a "+" of 13 px centred on the
+chevrons' column would leave its name nearer than the chevron's. The detail is
+compact by design, as one under its row must be, measured at 728 px: its claim
+on one line, the rest of what it says (what measures it, where its limit comes
+from, its test, what its value is of) behind one "more", closed; no title, as
+its row names it; the chosen condition's sentence, which repeated the row and
+the grid, a readout at the tab row's end (the condition, its value and margin,
+the other check's value), the sentence on its hover; an axis's switch in the
+conditions' caption row, the unit at its other end, and what the ◂ marks mean on
+their hover; a figure's legend on one row, its type's sentence behind "how this
+is read". Its two columns stand side by side down to a page of 600 px (a
+container query), the left one the tab's (the conditions beside the curves, the
+device table beside the drawing, a measurement's description and roles beside
+its fixture, the rest of its account behind a disclosure), as a right column of
+400 px or more wrapped them below 711 px once the detail was inset in its row;
+the drawings are capped in height and zoom. Where the claim or the readout
+doesn't fit its line, it takes a shorter form, never an ellipsis inside a
+number: the claim its limit's expression left out, then its value's expression
+shortened in its middle, its comparison and its value always at its end, and
+whole on hover and under "more"; the readout without its relative figure, then
+without the other check's value. The page's top row is the layout's and the
+schematic's views' toolbar, its rules taken from their own stylesheet
+(`view_common`'s chrome, by `html::chrome_bar`) so that the three can't drift
+apart: the switches at the left, the chosen one in their blue and bold, and at
+the right the block's pill, "miller_ota · sky130A"; a short notice of the
+failures beside it where any line fails or errs ("✕ 2 of 17 lines fail after
+layout"), as a failing line far down the table must not be missed, and none
+where all pass, as the table says so; the tightest line is what "Tightest first"
+shows (the summary still names it); the files and the nominal supply are the
+first line of what the results rest on; the page's title and the fragment's name
+say the block, the PDK and what the page is. A detail's tab row takes the same
+chosen look; its smaller switches (an axis's, a figure's or its vectors, noise
+or voltages) a quieter one, their chosen one bold on a tint of the blue. The
+component owns no embedded view: the fixtures', the block's and the layout's
+views are placed in its slots as their own scripts make them, and keep their
+state; two fragments on one page are two components that share nothing, and the
+component names nothing globally (`x-data="$el.ledareSpecView()"`, a property of
+its own element). Without Alpine the fragment shows what the server wrote, its
+lines, their limits and, of a check, their worst values and margins under their
+tests, and says that the view is interactive where its host provides Alpine; the
+embedded views keep their own behaviour without it. A test's heading is a
+heading: bold, of the column headings' size, in the text's colour, the column
+headings bold and muted, so that the two levels differ by colour and the lines'
+names by their monospace type. It is one button the row's width, its "+" and its
+name, the name its label and `aria-expanded` its state, so that a click on the
+name opens the test's facts as one on the "+" does; the "+" is shown always in
+one look, at rest, on hover and open (its glyph a "−" then), its cross or bar
+drawn on whole pixels rather than a font's glyph, whose metrics vary.
+_Rejected:_ the interaction as plain script that builds its own markup (the
+owner's choice of Alpine for the views' interaction); the whole data reactive (a
+change of line would redraw every strip, and 45 conditions' curves would be
+proxied); several details open at once (the owner chose one); pinning the
+clicked row under the pointer by scrolling while the animations run (a page in a
+frame can't keep the host's scroll in step). A view of its natural height ends
+on a whole pixel, its bottom padded up to the next one after every change of its
+content (`wholePixels`), computed only by a ResizeObserver on its root, which
+the browser calls after every layout that changes the root's size and before it
+paints, so that the padding follows the last change whatever made it and
+whenever it ends; a timer of the script's own, run after a change, could run
+before a later layout (an animation's end, a view placed), and is kept only
+where there is no ResizeObserver; and none of its panes scrolls, so that a host
+that fits its frame in whole pixels is left with no scroll range of a fraction
+of a pixel, which would spend a trackpad's first gesture in each direction; and
+a click updates the results in place, never replacing the element that it was
+on, to which a browser may latch the next wheel gesture. The role table follows
+a `ledare:select` of its probe group alone (the host's `data-probe-group`, its
 fixtures' and its block's views'), and a window listener leaves as soon as its
 view's host, or a shadow host that encloses it, leaves the page, which observers
 of each root along that chain see, the host's own root node's to the document's,
@@ -3946,27 +3947,71 @@ where they stand, which inside a shadow root no script can).
 
 **The spec view looks as the layout's and the schematic's views do, by their
 rules: its frame, panels, secondary tabs, chips, legend row and tokens are the
-views' shared chrome's (view_common's chrome.css), and a look that only another
-view had moves into the chrome, never copied.** Its table stands in the views'
-frame (`.frame`), 2 px inside it, its legend row (`div.legend`) above it, as it
-explains the strips before they are read; a measurement's account and what the
-results rest on are panels on the views' surface (`.card`, `.inspector`, the
-token `--lv-card`), the last one headed by its title and its count as the views'
-panels are (`.head > .title`, `.count`), closed by default; a detail's tabs are
-the layout view's secondary tabs in a strip (`.tabs.pills`), and its small
-switches the quieter bordered group of the same family; identifiers that stand
-as tokens (a test's conditions and measures, a role and its nets, the device
-table's names, the lists of what the results rest on) are the views' bordered
-monospace chips (`.chip`, the look of the inspector's jumps). An open detail has
-no box of its own: it stands in the table's frame, where a panel's rounded
-border read as a box in a box, and the blue rule at its left ties it to its row.
-The layout view's secondary tabs and legend row, the schematic view's heading
-count, and the inspector's surface and chip became shared classes, and those
-views stay the same to the pixel. The table keeps its own type, 12.5 px, as its
-names fit whole at 728 px by it. _Rejected:_ the values copied into the view's
-stylesheet (they drift apart); a frame 6 px inside (the Schematic tab's caption
-wrapped once more, and its detail passed 420 px); a legend rule of any `.legend`
-(it reached a schematic's own legend, an SVG group).
+views' shared chrome's (view_common's chrome.css), its plots the figure
+renderer's (figure.css), and a look that only another view had moves into the
+chrome, never copied.** Its table stands in the views' frame (`.frame`), 2 px
+inside it, its legend row (`div.legend`) above it, as it explains the strips
+before they are read; a measurement's account and what the results rest on are
+panels on the views' surface (`.card`, `.inspector`, the token `--lv-card`), the
+last one headed by its title and its count as the views' panels are
+(`.head > .title`, `.count`), closed by default; a detail's tabs are the layout
+view's secondary tabs in a strip (`.tabs.pills`), and its small switches the
+quieter bordered group of the same family; identifiers that stand as tokens (a
+test's conditions and measures, a role and its nets, the device table's names,
+the lists of what the results rest on) are the views' bordered monospace chips
+(`.chip`, the look of the inspector's jumps). An open detail has no box of its
+own: it stands in the table's frame, where a panel's rounded border read as a
+box in a box, and the blue rule at its left ties it to its row. The layout
+view's secondary tabs and legend row, the schematic view's heading count, and
+the inspector's surface and chip became shared classes, and those views stay the
+same to the pixel. The table keeps its own type, 12.5 px, as its names fit whole
+at 728 px by it. _Rejected:_ the values copied into the view's stylesheet (they
+drift apart); a frame 6 px inside (the Schematic tab's caption wrapped once
+more, and its detail passed 420 px); a legend rule of any `.legend` (it reached
+a schematic's own legend, an SVG group).
+
+**Plots of every view are drawn by the shared renderer from a plain-data
+description.** A view says what a figure shows, and the renderer, a package of
+its own (ledare/view/common/figure: js/figure.mjs, with plot.mjs and
+labels.mjs), decides how it looks. The description is what JSON can hold: panels
+stacked in one plot frame (the figure's `left`, a hint, as the view knows its
+longest labels), with one x axis stated once where they share it, else each its
+own, as two axes of one stack in s and ms would label the upper panel's curves
+wrongly; each axis's label, unit, scale and domain (given, or taken from what is
+drawn, or from the chosen curves alone, of a log axis their positive values);
+curves, points and bars with a role that picks their look (chosen, faint, other,
+plain), a gap being null, as anything but a finite number is, so that a trip
+through JSON changes nothing; markers, lines with their role and forbidden side,
+row labels, a legend and a caption. The renderer owns the layout, the ticks and
+how they are written in the axis's unit (format.mjs, the twin of
+`view_common::display`, held to it by a shared table, display_table.rs and
+format_test.mjs), where labels go, the legend row, the crosshair and its
+readout, and drawing again at another range (`redraw`): curves, bars and bands
+cut to the plot area, markers, points, lines and labels outside it left out,
+ticks taken anew. A figure's state, its description, its visible range and
+whether its caption is open, is its host's (`ledareFigure`), changed through the
+renderer (`update`, `redraw`) and never by swapping the host's children, as a
+view that morphed them in place kept an earlier condition's description to be
+drawn again. Its rules (figure.css, with the figures' inks) are under the host's
+class, `.lv-figure`, so they reach nothing else, and a view that draws figures
+adds them to its shadow root after the shared chrome
+(`view_figure::FIGURE_CSS`), as the spec view does; they ride in no chrome, so a
+view without figures carries none of them. The renderer builds on the views'
+shared modules (ledare/view/common: the element builder and the writing of
+numbers), which know nothing of it. What is a view's own stays in the code that
+fills in the description: of the spec view, a line's limit and its sibling's,
+the chosen condition highlighted, the others faint, the other stage dashed,
+which conditions keep curves, and whether "how this is read" first opens. The
+spec view's plots became descriptions without a pixel of change, measured on
+four blocks' pages at 728 px, dark and light. _Rejected:_ a plotting library (a
+dependency in every page for what a few hundred lines draw, in a look that isn't
+the chrome's, and zoom on its terms); each view its own plot code (the next view
+would copy the spec view's, and zoom would be written once per copy); a
+description that holds callbacks (a Rust writer could not emit it, and the
+renderer could not draw it again at another range without calling back into the
+view); a shared x axis as a flag over each panel's own (their units and frames
+could differ); a left margin from the tick labels (the spec view's tabs align
+figures whose labels differ, and the page would change).
 
 **What the spec view defers: a bench shown on its own, all of a block's fixtures
 without going through a line, which the owner deferred.** A bench shown on its

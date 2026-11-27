@@ -855,7 +855,8 @@ table.cgrid {
   text-overflow: ellipsis;
 }
 
-/* Tab rows, captions and a figure's legend row (plot.mjs, `legendRow`).
+/* Tab rows and captions; a figure's legend row is the shared figures'
+ * (ledare/view/common/figure's figure.css).
  */
 .rtabs {
   display: flex;
@@ -869,74 +870,6 @@ table.cgrid {
   margin-top: 3px;
   font-size: 11.5px;
 }
-.clegend {
-  display: flex;
-  gap: 12px;
-  flex-wrap: nowrap;
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  margin-top: 3px;
-  font-size: 11.5px;
-  color: var(--bv-ink-2);
-}
-.clegend > span {
-  flex: 0 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.clegend > span:first-child {
-  flex-shrink: 0;
-}
-details.howread {
-  margin-top: 3px;
-  font-size: 11.5px;
-  color: var(--bv-ink-2);
-}
-details.howread > summary {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  cursor: pointer;
-  list-style: none;
-}
-details.howread > summary::-webkit-details-marker {
-  display: none;
-}
-details.howread > summary > .clegend {
-  flex: 1 1 auto;
-  margin: 0;
-}
-details.howread > summary > .hr {
-  flex: none;
-  margin-left: auto;
-}
-details.howread > summary > .hr::before {
-  content: "\25B8\00A0";
-}
-details.howread[open] > summary > .hr::before {
-  content: "\25BE\00A0";
-}
-details.howread > .cap {
-  margin-top: 2px;
-}
-.clegend i {
-  display: inline-block;
-  width: 18px;
-  height: 0;
-  margin-right: 5px;
-  vertical-align: middle;
-  border-top: 2px solid var(--bv-hue);
-}
-.clegend i.d {
-  border-top: 1.5px dashed var(--bv-ink-2);
-}
-.clegend i.f {
-  border-top: 1px solid var(--bv-ink-2);
-  opacity: 0.45;
-}
-
 /* The Schematic tab: its device table and its drawing (tab_schematic.mjs).
  */
 details.about {
@@ -1026,131 +959,13 @@ table.devs .share {
   margin-right: 6px;
 }
 
-/* Plots (plot.mjs) and the Curve tab (tab_curve.mjs).
+/* The Curve tab (tab_curve.mjs); its plots are the shared figures'
+ * (ledare/view/common/figure's figure.css).
  */
-svg.plot {
-  display: block;
-  width: 100%;
-  max-width: 480px;
-  height: auto;
-}
-.plot text {
-  font: 10.5px var(--font-sans, system-ui, sans-serif);
-  fill: var(--bv-ink-2);
-}
-.plot text.lab {
-  fill: var(--bv-fg);
-}
-.plot text.badt {
-  fill: var(--bv-bad);
-}
-.plot .gridl {
-  stroke: var(--bv-bd);
-  stroke-width: 1;
-}
-.plot .cor {
-  fill: none;
-  stroke: var(--bv-ink-2);
-  stroke-width: 1.2;
-  opacity: 0.65;
-}
-.plot .main {
-  fill: none;
-  stroke: var(--bv-hue);
-  stroke-width: 2;
-  stroke-linejoin: round;
-}
-.plot .lim {
-  stroke: var(--bv-bad);
-  stroke-width: 1.2;
-  stroke-dasharray: 3 3;
-}
-.plot .ref {
-  stroke: var(--bv-ink-2);
-  stroke-width: 1;
-  stroke-dasharray: 2 3;
-}
-.plot .refh {
-  stroke: var(--bv-hue);
-  stroke-width: 1.2;
-  stroke-dasharray: 5 3;
-}
-.plot .pt {
-  fill: var(--bv-ink-2);
-  stroke: var(--bv-solid);
-  stroke-width: 1.5;
-  cursor: pointer;
-}
-.plot .pt.on {
-  fill: var(--bv-hue);
-}
-.plot .pt.pick {
-  stroke: var(--bv-fg);
-  stroke-width: 2;
-}
-.plot .pt.out {
-  fill: var(--bv-bad);
-}
-.plot .barx {
-  fill: var(--bv-hue);
-}
-.plot .fam {
-  fill: none;
-  stroke: var(--bv-ink-2);
-  stroke-width: 1;
-  opacity: 0.32;
-}
-.plot .oth {
-  fill: none;
-  stroke: var(--bv-ink-2);
-  stroke-width: 1.5;
-  stroke-dasharray: 5 4;
-}
-.plot .ch {
-  stroke: var(--bv-ink-2);
-  stroke-width: 1;
-  display: none;
-  pointer-events: none;
-}
-.plot .chd {
-  fill: var(--bv-fg);
-  stroke: var(--bv-solid);
-  stroke-width: 2;
-  display: none;
-  pointer-events: none;
-}
 .curves h4 {
   margin: 2px 0 1px;
   font-size: 12.5px;
   font-weight: 600;
-}
-.curves .ptitle {
-  color: var(--bv-ink-2);
-  font-size: 11.5px;
-  margin: 2px 0 0 2px;
-}
-.plot .mk {
-  fill: var(--bv-hue);
-  stroke: var(--bv-solid);
-  stroke-width: 2;
-}
-.plot .lim.sib {
-  stroke-width: 0.8;
-  opacity: 0.6;
-}
-.plot .zonef {
-  fill: color-mix(in srgb, var(--bv-bad) 8%, transparent);
-  stroke: none;
-}
-.plot .hatch {
-  stroke: color-mix(in srgb, var(--bv-bad) 34%, transparent);
-  stroke-width: 0.8;
-}
-.plot text.halo {
-  paint-order: stroke;
-  stroke: var(--bv-solid);
-  stroke-width: 3px;
-  stroke-linejoin: round;
 }
 .curves > .rtabs {
   margin: 0 0 6px;

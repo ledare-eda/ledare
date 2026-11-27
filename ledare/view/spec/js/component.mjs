@@ -30,7 +30,7 @@ import {
   rows,
 } from "./model.mjs";
 import { fillPane, saidOf } from "./panes.mjs";
-import { crosshair } from "./plot.mjs";
+import { crosshair } from "../../common/figure/js/figure.mjs";
 import { changed, resolve, show, toggleLine } from "./selectors.mjs";
 import {
   R,

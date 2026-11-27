@@ -3,7 +3,7 @@
 
 import { STAGES, data, listen, results, stages, win } from "./context.mjs";
 import { el } from "./dom.mjs";
-import { capital, withUnit } from "./format.mjs";
+import { capital, withUnit } from "../../common/js/format.mjs";
 import {
   conditionName,
   decibels,

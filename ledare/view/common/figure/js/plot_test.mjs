@@ -1,0 +1,772 @@
+// One panel of a figure: its domains and ticks, what it draws and how it
+// keeps that within its plot area, and its crosshair's readout.
+// Of plot.mjs, in jsdom.
+import assert from "node:assert/strict";
+import test from "node:test";
+import { JSDOM } from "jsdom";
+
+import {
+  WIDTH,
+  axisTicks,
+  clipRun,
+  crosshair,
+  familyShade,
+  fitted,
+  isValue,
+  nice,
+  padded,
+  panelSvg,
+  spanOf,
+  ticksOf,
+} from "./plot.mjs";
+
+globalThis.document = new JSDOM(
+  "<!DOCTYPE html><html><body></body></html>",
+).window.document;
+
+const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, a + " ≠ " + b);
+const nearAll = (a, b) => {
+  assert.equal(a.length, b.length, a + " ≠ " + b);
+  a.forEach((v, i) => near(v, b[i]));
+};
+
+// The domains and ticks of an axis.
+
+test("ticks at round steps of 1, 2 or 5 of a power of ten, about as many as asked, -0 written 0", () => {
+  nearAll(nice(0, 10, 5), [0, 2, 4, 6, 8, 10]);
+  nearAll(nice(0, 0.002, 4), [0, 0.0005, 0.001, 0.0015, 0.002]);
+  nearAll(nice(-2, 2, 4), [-2, -1, 0, 1, 2]);
+  nearAll(nice(0.3, 7.7, 3), [2, 4, 6]);
+  assert.ok(Object.is(nice(-1, 1, 2)[1], 0));
+  // An empty span: its one value.
+  assert.deepEqual(nice(3, 3, 5), [3]);
+});
+
+test("a domain padded by a share of its span, and of one value by a tenth of it, or 0.1", () => {
+  assert.deepEqual(padded([1, 3], 0.5), [0, 4]);
+  assert.deepEqual(padded([3, 1, 2], 0), [1, 3]);
+  nearAll(padded([5], 0), [4.5, 5.5]);
+  nearAll(padded([0], 0), [-0.1, 0.1]);
+  nearAll(padded([-5], 0.5), [-6, -4]);
+});
+
+test("a value is a finite number; null, a gap, is none, nor is anything else", () => {
+  assert.ok(isValue(0) && isValue(-1.5));
+  for (const v of [null, undefined, NaN, Infinity, "1", [1], true])
+    assert.ok(!isValue(v), String(v));
+});
+
+test("the extent of the finite values, of a log axis the positive ones; none of none", () => {
+  const values = [3, NaN, null, -1, undefined, Infinity, "7"];
+  assert.deepEqual(spanOf(values, false), [-1, 3]);
+  assert.deepEqual(spanOf(values, true), [3, 3]);
+  assert.equal(spanOf([], false), null);
+  assert.equal(spanOf([0, -2], true), null);
+});
+
+test("values fitted up an axis: 5% of their extent either side, of a log one ×1.3, of none 0 to 1 or 1 to 10", () => {
+  nearAll(fitted([0, 10], false), [-0.5, 10.5]);
+  nearAll(fitted([10, 1000, -4, 0], true), [10 / 1.3, 1300]);
+  // One value: of a log axis halved and doubled, of a linear one a tenth.
+  assert.deepEqual(fitted([5], true), [2.5, 10]);
+  nearAll(fitted([5, 5], false), [4.45, 5.55]);
+  assert.deepEqual(fitted([], false), [0, 1]);
+  // A gap, null, is no 0.
+  nearAll(fitted([null, 5, null], false), [4.45, 5.55]);
+  assert.deepEqual(fitted([NaN, Infinity], true), [1, 10]);
+});
+
+test("a log axis's ticks are its decades, every so many where they are many, each written in its unit", () => {
+  assert.deepEqual(ticksOf([1, 1000], true, "Hz", 5), [
+    [1, "1 Hz"],
+    [10, "10 Hz"],
+    [100, "100 Hz"],
+    [1000, "1 kHz"],
+  ]);
+  // Twelve decades: every second one.
+  const many = ticksOf([1, 1e12], true, "Hz", 5).map(([v]) => Math.log10(v));
+  nearAll(many, [0, 2, 4, 6, 8, 10, 12]);
+  // Of a domain within a decade, none.
+  assert.deepEqual(ticksOf([2, 8], true, "Hz", 5), []);
+});
+
+test("a linear axis's ticks are written with one prefix, its largest value's", () => {
+  assert.deepEqual(
+    ticksOf([0, 0.002], false, "V", 4).map(([, label]) => label),
+    ["0 mV", "0.5 mV", "1 mV", "1.5 mV", "2 mV"],
+  );
+  assert.deepEqual(
+    ticksOf([-60, 60], false, "dB", 3).map(([, label]) => label),
+    ["−50 dB", "0 dB", "50 dB"],
+  );
+});
+
+test("an axis's ticks as its description asks: given ones within the domain, engineering ones, or plain numbers", () => {
+  const given = [
+    [0, "a"],
+    [5, "b"],
+    [10, "c"],
+  ];
+  // Of a reversed domain too, as of the rows of a list.
+  assert.deepEqual(axisTicks({ ticks: given }, [10, 2]), given.slice(1));
+  assert.deepEqual(axisTicks({ ticks: [] }, [0, 1]), []);
+  assert.deepEqual(
+    axisTicks({ ticks: { count: 4, style: "number" } }, [-2, 2]).map(
+      ([, label]) => label,
+    ),
+    ["−2", "−1", "0", "1", "2"],
+  );
+  // Engineering, of about 5, by default.
+  assert.deepEqual(
+    axisTicks({ unit: "A" }, [0, 1e-6]).map(([, label]) => label),
+    ["0 µA", "0.2 µA", "0.4 µA", "0.6 µA", "0.8 µA", "1 µA"],
+  );
+  assert.deepEqual(
+    axisTicks({ unit: "Hz", log: true }, [10, 1000]).map(([v]) => v),
+    [10, 100, 1000],
+  );
+});
+
+test("a family of a few faint curves is shaded by its CSS alone; of many each fainter, within a group's opacity", () => {
+  assert.equal(familyShade(4), null);
+  assert.deepEqual(familyShade(16), { group: 0.6, each: 0.377 });
+  // All together no darker than the group, one alone no fainter than about
+  // half the CSS's .32.
+  const many = familyShade(45);
+  assert.ok(many.each * many.group > 0.32 / 2 - 0.05);
+});
+
+// A curve kept within the plot area.
+
+const BOX = [0, 0, 10, 10];
+
+test("a run within the box is kept whole; of one point, none", () => {
+  assert.deepEqual(
+    clipRun(
+      [
+        [1, 1],
+        [2, 2],
+      ],
+      BOX,
+    ),
+    [
+      [
+        [1, 1],
+        [2, 2],
+      ],
+    ],
+  );
+  assert.deepEqual(clipRun([[1, 1]], BOX), []);
+  assert.deepEqual(clipRun([], BOX), []);
+});
+
+test("a run is cut where it leaves the box and begun again where it comes back", () => {
+  assert.deepEqual(
+    clipRun(
+      [
+        [5, 5],
+        [15, 5],
+        [15, 8],
+        [5, 8],
+      ],
+      BOX,
+    ),
+    [
+      [
+        [5, 5],
+        [10, 5],
+      ],
+      [
+        [10, 8],
+        [5, 8],
+      ],
+    ],
+  );
+  // Through it from outside to outside: the part within.
+  assert.deepEqual(
+    clipRun(
+      [
+        [-5, 5],
+        [15, 5],
+      ],
+      BOX,
+    ),
+    [
+      [
+        [0, 5],
+        [10, 5],
+      ],
+    ],
+  );
+  // Never in it, or touching its corner alone: none.
+  assert.deepEqual(
+    clipRun(
+      [
+        [20, 20],
+        [30, 30],
+      ],
+      BOX,
+    ),
+    [],
+  );
+  assert.deepEqual(
+    clipRun(
+      [
+        [5, 5],
+        [10, 10],
+        [20, 0],
+      ],
+      BOX,
+    ),
+    [
+      [
+        [5, 5],
+        [10, 10],
+      ],
+    ],
+  );
+});
+
+// One panel drawn. Of a height of 210 and a left of 52, without titles,
+// its plot area is 52 to 458 across and 8 to 180 down.
+
+const FRAME = [52, 8, 458, 180];
+const axis = (dom, more = {}) => ({
+  dom,
+  ticks: [],
+  title: "",
+  hide: false,
+  log: false,
+  unit: "",
+  ...more,
+});
+const draw = (panel, xdom = [0, 1], ydom = [0, 1], x = {}, y = {}) =>
+  panelSvg(panel, axis(xdom, x), axis(ydom, y), { height: 210, left: 52 });
+const pointsOf = (node) =>
+  node
+    .getAttribute("points")
+    .split(" ")
+    .map((p) => p.split(",").map(Number));
+const within = (p, frame = FRAME) =>
+  p[0] >= frame[0] - 0.05 &&
+  p[0] <= frame[2] + 0.05 &&
+  p[1] >= frame[1] - 0.05 &&
+  p[1] <= frame[3] + 0.05;
+const curve = (x, y, role = "chosen", more = {}) => ({
+  kind: "curve",
+  role,
+  x,
+  y,
+  ...more,
+});
+const num = (node, name) => Number(node.getAttribute(name));
+
+test("a panel is an SVG of the width's 470 units by its height, its ticks a grid line and a label each", () => {
+  const svg = draw(
+    {},
+    [0, 10],
+    [0, 1],
+    {
+      ticks: [
+        [0, "0"],
+        [5, "5"],
+        [10, "10"],
+      ],
+    },
+    {
+      ticks: [
+        [0, "low"],
+        [1, "high"],
+      ],
+    },
+  );
+  assert.equal(WIDTH, 470);
+  assert.equal(svg.getAttribute("viewBox"), "0 0 470 210");
+  assert.equal(svg.getAttribute("class"), "plot");
+  const grid = [...svg.querySelectorAll("line.gridl")];
+  assert.equal(grid.length, 5);
+  // Across at y's ticks, the plot area's bottom and top; up at x's.
+  assert.deepEqual(
+    grid.slice(0, 2).map((l) => num(l, "y1")),
+    [180, 8],
+  );
+  assert.deepEqual(
+    grid.slice(2).map((l) => num(l, "x1")),
+    [52, 255, 458],
+  );
+  const texts = [...svg.querySelectorAll("text")].map((t) => t.textContent);
+  assert.deepEqual(texts, ["low", "high", "0", "5", "10"]);
+  // The label at the frame's right end ends there.
+  const last = svg.querySelectorAll("text")[4];
+  assert.equal(last.getAttribute("text-anchor"), "end");
+});
+
+test("an axis's titles: x's under the plot at its right, y's above it at its left, which takes room from the plot", () => {
+  const svg = draw(
+    {},
+    [0, 1],
+    [0, 1],
+    { title: "frequency, Hz", ticks: [[0, "0"]] },
+    { title: "gain, dB", ticks: [[1, "1"]] },
+  );
+  const title = svg.querySelector("text.ytitle");
+  assert.equal(title.textContent, "gain, dB");
+  // The plot's top moves down by the title's room, 14.
+  assert.equal(num(svg.querySelector("line.gridl"), "y1"), 22);
+  const xTitle = [...svg.querySelectorAll("text")].find(
+    (t) => t.textContent === "frequency, Hz",
+  );
+  assert.equal(num(xTitle, "x"), 458);
+  assert.equal(num(xTitle, "y"), 207);
+  assert.equal(xTitle.getAttribute("text-anchor"), "end");
+});
+
+test("an x axis whose labels the next panel shows has neither labels nor title, and its plot reaches to 6 from the bottom", () => {
+  const svg = draw({}, [0, 1], [0, 1], {
+    hide: true,
+    title: "time",
+    ticks: [[0.5, "0.5"]],
+  });
+  assert.equal(svg.querySelectorAll("text").length, 0);
+  assert.equal(num(svg.querySelector("line.gridl"), "y2"), 204);
+});
+
+test("each curve is a polyline of its role's class, its values placed on the axes' scales", () => {
+  const svg = draw({
+    series: [
+      curve([0, 1], [0, 1], "faint"),
+      curve([0, 1], [1, 0], "other"),
+      curve([0, 0.5], [0.5, 0.5], "plain"),
+      curve([0, 1], [0.5, 1], "chosen"),
+    ],
+  });
+  const lines = [...svg.querySelectorAll("polyline")];
+  assert.deepEqual(
+    lines.map((l) => l.getAttribute("class")),
+    ["fam", "oth", "cor", "main"],
+  );
+  assert.equal(lines[0].getAttribute("points"), "52.0,180.0 458.0,8.0");
+  assert.equal(lines[2].getAttribute("points"), "52.0,94.0 255.0,94.0");
+});
+
+test("a curve wider and taller than the domain is cut to the plot area, touching its edges", () => {
+  const x = [];
+  const y = [];
+  for (let k = 0; k <= 200; k++) {
+    x.push(k / 20);
+    y.push(Math.sin(k / 10) * 3);
+  }
+  const svg = draw({ series: [curve(x, y)] }, [2, 6], [-1, 1]);
+  const runs = [...svg.querySelectorAll("polyline")].map(pointsOf);
+  assert.ok(runs.length > 1, "it leaves the area and comes back");
+  for (const run of runs) for (const p of run) assert.ok(within(p), p);
+  const all = runs.flat();
+  assert.ok(all.some((p) => Math.abs(p[1] - 8) < 0.06));
+  assert.ok(all.some((p) => Math.abs(p[1] - 180) < 0.06));
+});
+
+test("a curve wider than the domain is cut at the plot area's sides", () => {
+  const svg = draw({ series: [curve([-1, 2], [0.5, 0.5])] });
+  assert.equal(
+    svg.querySelector("polyline").getAttribute("points"),
+    "52.0,94.0 458.0,94.0",
+  );
+});
+
+test("a value a scale can't place is a gap in its curve: not finite, or not positive on a log axis", () => {
+  const svg = draw(
+    {
+      series: [
+        curve([1, 10, 0, 100, 1000], [0, 0.5, 0.5, 0.5, 1]),
+        curve([1, 10, 100, 1000], [0.1, NaN, 0.2, 0.3], "plain"),
+      ],
+    },
+    [1, 1000],
+    [0, 1],
+    { log: true },
+  );
+  const runs = [...svg.querySelectorAll("polyline")].map(pointsOf);
+  assert.equal(runs.length, 3);
+  // A decade a third of the width: 1 and 10 at 52 and 187.3.
+  assert.deepEqual(
+    runs[0].map((p) => p[0]),
+    [52, 187.3],
+  );
+  assert.deepEqual(
+    runs[1].map((p) => p[0]),
+    [322.7, 458],
+  );
+  // Of the curve with a NaN, the two points after it alone.
+  assert.equal(runs[2].length, 2);
+});
+
+test("an empty curve, one of one point and one of no placeable value draw nothing", () => {
+  const svg = draw({
+    series: [
+      curve([], []),
+      curve([0.5], [0.5], "plain"),
+      curve([NaN, Infinity], [0, 1], "faint"),
+      { kind: "points", points: [] },
+      { kind: "bars", bars: [] },
+    ],
+  });
+  assert.equal(svg.querySelectorAll("polyline, circle, rect").length, 0);
+});
+
+test("of more than four faint curves, a group whose opacity caps them, each at its share", () => {
+  const faint = [0, 1, 2, 3, 4].map((k) =>
+    curve([0, 1], [k / 5, k / 5], "faint"),
+  );
+  const svg = draw({ series: [...faint, curve([0, 1], [0, 1])] });
+  const group = svg.querySelector("g.famg");
+  assert.equal(group.getAttribute("opacity"), "0.6");
+  assert.equal(group.querySelectorAll("polyline.fam").length, 5);
+  assert.equal(
+    group.querySelector("polyline").style.opacity,
+    String(familyShade(5).each),
+  );
+  // The chosen curve is not in the group.
+  assert.equal(group.querySelectorAll("polyline.main").length, 0);
+  assert.equal(draw({ series: faint.slice(0, 4) }).querySelector("g"), null);
+});
+
+test("bars stand from 0 to their count, a pixel in from their edges, cut to the plot area; one outside is left out", () => {
+  const svg = draw(
+    {
+      series: [
+        {
+          kind: "bars",
+          bars: [
+            { x0: 0.25, x1: 0.5, n: 0.5, tip: "in" },
+            { x0: -1, x1: 0.25, n: 2, tip: "cut" },
+            { x0: 2, x1: 3, n: 1, tip: "out" },
+          ],
+        },
+      ],
+    },
+    [0, 1],
+    [0, 1],
+  );
+  const bars = [...svg.querySelectorAll("rect.barx")];
+  assert.deepEqual(
+    bars.map((b) => b.getAttribute("data-tip")),
+    ["in", "cut"],
+  );
+  const [x, y, w, h] = ["x", "y", "width", "height"].map((a) =>
+    num(bars[0], a),
+  );
+  assert.deepEqual([x, y, w, h], [154.5, 94, 99.5, 86]);
+  assert.deepEqual(
+    ["x", "y", "width", "height"].map((a) => num(bars[1], a)),
+    [52, 8, 100.5, 172],
+  );
+});
+
+test("lines across and up the plot, of their role's class, labelled; one outside the domain is left out with its label", () => {
+  const svg = draw({
+    lines: [
+      { axis: "y", at: 0.5, role: "limit", label: "limit ≥ 0.5" },
+      { axis: "y", at: 5, role: "limit", label: "far away" },
+      { axis: "x", at: 0.25, role: "sibling", label: "theirs" },
+      { axis: "x", at: 0.75, role: "ref", label: "mean" },
+      { axis: "x", at: 0.9, role: "bound" },
+      { axis: "x", at: -1, role: "ref", label: "before" },
+    ],
+  });
+  const lines = [...svg.querySelectorAll("line:not(.gridl)")];
+  assert.deepEqual(
+    lines.map((l) => l.getAttribute("class")),
+    ["lim", "lim sib", "ref", "refh"],
+  );
+  assert.deepEqual(
+    [num(lines[0], "x1"), num(lines[0], "y1"), num(lines[0], "x2")],
+    [52, 94, 458],
+  );
+  assert.deepEqual([num(lines[1], "x1"), num(lines[1], "y1")], [153.5, 8]);
+  const labels = [...svg.querySelectorAll("text")];
+  // A limit's label in the bad ink; the others' in the label's; each
+  // haloed; the line's own limit placed first, a sibling's last.
+  assert.deepEqual(
+    labels.map((t) => [t.textContent, t.getAttribute("class")]),
+    [
+      ["limit ≥ 0.5", "badt halo"],
+      ["mean", "lab halo"],
+      ["theirs", "badt halo"],
+    ],
+  );
+  for (const t of labels) assert.ok(within([num(t, "x"), num(t, "y")]));
+});
+
+test("a line's forbidden side is a tinted band of 10 beside it, hatched within it; of a line outside, none", () => {
+  const svg = draw({
+    lines: [
+      { axis: "y", at: 0.5, role: "limit", forbidden: "lower" },
+      { axis: "x", at: 0.5, role: "limit", forbidden: "upper" },
+      { axis: "y", at: 2, role: "limit", forbidden: "lower" },
+    ],
+  });
+  const bands = [...svg.querySelectorAll("rect.zonef")];
+  assert.equal(bands.length, 2);
+  const box = (b) => ["x", "y", "width", "height"].map((a) => num(b, a));
+  assert.deepEqual(box(bands[0]), [52, 94, 406, 10]);
+  assert.deepEqual(box(bands[1]), [255, 8, 10, 172]);
+  const hatch = [...svg.querySelectorAll("line.hatch")];
+  assert.ok(hatch.length > 10);
+  for (const h of hatch)
+    for (const end of [
+      [num(h, "x1"), num(h, "y1")],
+      [num(h, "x2"), num(h, "y2")],
+    ])
+      assert.ok(
+        within(end, [52, 94, 458, 104]) || within(end, [255, 8, 265, 180]),
+        end,
+      );
+  // An upper bound's band above its line, cut to the plot area at its top.
+  const top = draw({
+    lines: [{ axis: "y", at: 0.99, role: "limit", forbidden: "upper" }],
+  }).querySelector("rect.zonef");
+  nearAll(box(top), [52, 8, 406, 9.72 - 8]);
+});
+
+test("markers and their labels, points with their states, data and tips; those outside the plot area left out", () => {
+  const svg = draw({
+    markers: [
+      { x: 0.5, y: 0.5, label: "unity gain" },
+      { x: 2, y: 0.5, label: "beyond" },
+      { x: 0.5, y: NaN, label: "nowhere" },
+    ],
+    series: [
+      {
+        kind: "points",
+        points: [
+          {
+            x: 0.25,
+            y: 0.25,
+            tip: "a",
+            on: true,
+            chosen: true,
+            data: { cond: 3 },
+          },
+          { x: 0.75, y: 0.75, size: 5, tip: "b", failing: true },
+          { x: 0.75, y: -3, tip: "below" },
+        ],
+      },
+    ],
+  });
+  const markers = [...svg.querySelectorAll("circle.mk")];
+  assert.equal(markers.length, 1);
+  assert.deepEqual([num(markers[0], "cx"), num(markers[0], "cy")], [255, 94]);
+  assert.deepEqual(
+    [...svg.querySelectorAll("text")].map((t) => t.textContent),
+    ["unity gain"],
+  );
+  const points = [...svg.querySelectorAll("circle.pt")];
+  assert.deepEqual(
+    points.map((p) => [
+      p.getAttribute("class"),
+      p.getAttribute("r"),
+      p.getAttribute("data-tip"),
+      p.getAttribute("data-cond"),
+    ]),
+    [
+      ["pt on pick", "4", "a", "3"],
+      ["pt out", "5", "b", null],
+    ],
+  );
+});
+
+test("a row's label at the plot's left, a row outside left out", () => {
+  const svg = draw(
+    {
+      rowLabels: [
+        { y: 0, text: "tt, 27 °C" },
+        { y: 1, text: "ss, 125 °C" },
+        { y: 4, text: "past the end" },
+      ],
+    },
+    [0, 1],
+    [2, -1],
+  );
+  const rows = [...svg.querySelectorAll("text.lab")];
+  assert.deepEqual(
+    rows.map((t) => [
+      t.textContent,
+      num(t, "x"),
+      t.getAttribute("text-anchor"),
+    ]),
+    [
+      ["tt, 27 °C", 46, "end"],
+      ["ss, 125 °C", 46, "end"],
+    ],
+  );
+  // The domain runs down: row 0 above row 1.
+  assert.ok(num(rows[0], "y") < num(rows[1], "y"));
+});
+
+// The crosshair.
+
+// A panel in the document, as wide on screen as in its units, whose
+// curve's values are read out.
+function readable(xdom = [0, 1]) {
+  const svg = draw(
+    {
+      series: [
+        curve([0, 0.5, 1], [0, 0.25, 1], "chosen", { readout: true }),
+        curve([0, 1], [1, 0], "faint"),
+      ],
+    },
+    xdom,
+    [0, 1],
+    { unit: "Hz" },
+    { unit: "V" },
+  );
+  svg.getBoundingClientRect = () => ({ left: 0, top: 0, width: WIDTH });
+  document.body.appendChild(svg);
+  return svg;
+}
+
+test("the crosshair reads out the point of its curve nearest the pointer, in its axes' units", () => {
+  document.body.replaceChildren();
+  const svg = readable();
+  const line = svg.querySelector(".ch");
+  const dot = svg.querySelector(".chd");
+  assert.equal(svg.querySelectorAll(".ch, .chd").length, 2);
+  assert.equal(crosshair({ target: svg, clientX: 250 }), "500 mHz: 250 mV");
+  assert.equal(line.getAttribute("x1"), "255");
+  assert.equal(line.style.display, "block");
+  assert.deepEqual([num(dot, "cx"), num(dot, "cy")], [255, 137]);
+  assert.equal(crosshair({ target: svg, clientX: 457 }), "1 Hz: 1 V");
+});
+
+test("the crosshair hides off its plot area, on a plot without a readout, and on every other plot of the root", () => {
+  document.body.replaceChildren();
+  const first = readable();
+  const second = readable();
+  crosshair({ target: first, clientX: 250 });
+  assert.equal(first.querySelector(".ch").style.display, "block");
+  assert.equal(crosshair({ target: second, clientX: 100 }), "0 Hz: 0 V");
+  assert.equal(first.querySelector(".ch").style.display, "none");
+  assert.equal(first.querySelector(".chd").style.display, "none");
+  // At the margin, left of the plot area.
+  assert.equal(crosshair({ target: second, clientX: 20 }), null);
+  assert.equal(second.querySelector(".ch").style.display, "none");
+  // A plot whose curves read nothing out has no crosshair.
+  const plain = draw({ series: [curve([0, 1], [0, 1])] });
+  document.body.appendChild(plain);
+  assert.equal(plain.querySelector(".ch"), null);
+  assert.equal(crosshair({ target: plain, clientX: 250 }), null);
+  assert.equal(crosshair({ target: document.body, clientX: 250 }), null);
+});
+
+test("the crosshair reads out only the points within the domain", () => {
+  document.body.replaceChildren();
+  const svg = readable([0, 0.5]);
+  // At the plot's right edge, the curve's point at 0.5, not the one at 1.
+  assert.equal(crosshair({ target: svg, clientX: 458 }), "500 mHz: 250 mV");
+});
+
+// What the move from the spec view's own plots must keep, and ranges that
+// a zoom may ask for.
+
+test("a bin narrower than two units still shows as a bar a unit wide, as before the shared renderer", () => {
+  // Samples at 1 V and 1.001 V, a limit at 2 V: bins of 0.5 mV on an axis
+  // of 1.2 V.
+  const svg = draw(
+    {
+      series: [
+        {
+          kind: "bars",
+          bars: [
+            { x0: 1, x1: 1.0005, n: 1, tip: "at 1 V" },
+            { x0: 1.0005, x1: 1.001, n: 1, tip: "at 1.001 V" },
+          ],
+        },
+      ],
+    },
+    [0.9, 2.1],
+    [0, 1.5],
+  );
+  const bars = [...svg.querySelectorAll("rect.barx")];
+  assert.deepEqual(
+    bars.map((b) => b.getAttribute("data-tip")),
+    ["at 1 V", "at 1.001 V"],
+  );
+  const X = (v) => 52 + ((v - 0.9) / 1.2) * 406;
+  for (const [k, at] of [
+    [0, 1],
+    [1, 1.0005],
+  ]) {
+    near(num(bars[k], "x"), X(at) + 1);
+    near(num(bars[k], "width"), 1);
+  }
+});
+
+test("a narrow bin at the plot area's edge keeps its unit inside it", () => {
+  const svg = draw({
+    series: [
+      {
+        kind: "bars",
+        bars: [
+          { x0: 0.9999, x1: 1, n: 0.5, tip: "right" },
+          { x0: -0.5, x1: 0.0001, n: 0.5, tip: "left" },
+        ],
+      },
+    ],
+  });
+  const [right, left] = svg.querySelectorAll("rect.barx");
+  near(num(right, "x"), 457);
+  near(num(right, "width"), 1);
+  near(num(left, "x"), 52);
+  near(num(left, "width"), 1);
+});
+
+test("ticks of a range whose ends are adjacent floats: few, at once, linear and log", () => {
+  const lo = 1;
+  const hi = 1 + Number.EPSILON;
+  const linear = nice(lo, hi, 5);
+  assert.ok(linear.length >= 1 && linear.length <= 24, String(linear.length));
+  assert.ok(ticksOf([lo, hi], false, "V", 5).length <= 24);
+  assert.ok(ticksOf([lo, hi], true, "Hz", 5).length <= 7);
+  assert.ok(
+    ticksOf([1e300, 1e300 * (1 + Number.EPSILON)], true, "Hz", 5).length <= 7,
+  );
+  // Of a span too wide for its count, at most four times as many.
+  assert.ok(nice(0, 1, 1000).length <= 4004);
+  // Of ends that aren't values, or a log domain that isn't positive, none.
+  assert.deepEqual(nice(NaN, 1, 5), []);
+  assert.deepEqual(nice(0, Infinity, 5), []);
+  assert.deepEqual(ticksOf([0, 100], true, "Hz", 5), []);
+  assert.deepEqual(ticksOf([-1, 100], true, "Hz", 5), []);
+  // A panel over it is drawn, its curve within the plot area.
+  for (const log of [false, true]) {
+    const svg = draw(
+      { series: [curve([0.5, 1, hi, 2], [0, 0.5, 0.5, 1], "chosen")] },
+      [lo, hi],
+      [0, 1],
+      { log, ticks: ticksOf([lo, hi], log, "Hz", 5) },
+    );
+    for (const line of svg.querySelectorAll("polyline"))
+      for (const p of pointsOf(line)) assert.ok(within(p), p);
+  }
+});
+
+test("a gap, null, breaks a curve; it is never read out", () => {
+  document.body.replaceChildren();
+  const svg = draw({
+    series: [
+      curve([0, 0.25, 0.5, 0.75, 1], [0, 0.2, null, 0.7, 1], "chosen", {
+        readout: true,
+      }),
+    ],
+  });
+  const runs = [...svg.querySelectorAll("polyline")].map(pointsOf);
+  assert.equal(runs.length, 2);
+  assert.deepEqual(
+    runs.map((r) => r.length),
+    [2, 2],
+  );
+  svg.getBoundingClientRect = () => ({ left: 0, top: 0, width: WIDTH });
+  document.body.appendChild(svg);
+  // At the gap's x, the nearest point read out, not 0.
+  assert.equal(crosshair({ target: svg, clientX: 255 }), "0.25: 0.2");
+});

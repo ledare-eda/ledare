@@ -3,7 +3,7 @@
 
 import { CORNERS, STAGES, stages } from "./context.mjs";
 import { keptAt, samplesOf } from "./data.mjs";
-import { num, sig, withUnit } from "./format.mjs";
+import { num, sig, withUnit } from "../../common/js/format.mjs";
 import {
   chosenRow,
   conditionName,

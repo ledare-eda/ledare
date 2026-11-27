@@ -1,13 +1,17 @@
 load("@aspect_rules_js//js:defs.bzl", "js_library", "js_test")
-load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 
-# Shared HTML, Shadow DOM fragment, CSS chrome, and safe inline-script JSON
-# helpers for every interactive viewer under `ledare/view/`.
+# Shared HTML, Shadow DOM fragment, CSS chrome, safe inline-script JSON and
+# the reader's writing of numbers and units (display.rs) for every
+# interactive viewer under `ledare/view/`. The figure renderer is a package
+# of its own beneath it (figure/), which builds on this one.
 package(default_visibility = ["//ledare/view:__subpackages__"])
 
 rust_library(
     name = "view_common",
     srcs = [
+        "display.rs",
+        "display_tests.rs",
         "html.rs",
         "json.rs",
         "lib.rs",
@@ -15,6 +19,7 @@ rust_library(
     compile_data = ["chrome.css"],
     crate_name = "view_common",
     deps = [
+        "//ledare/quantity:quantity_rust",
         "//ledare/view/alpine:alpine_js_library",
         "@crates//:sha2",
         "@view_crates//:maud",
@@ -32,19 +37,64 @@ rust_test(
     crate = ":view_common",
 )
 
+# The Rust's writing of a table of figures (display.rs), which the script's
+# own (js/format.mjs) is held to (js/format_test.mjs).
+rust_binary(
+    name = "display_table",
+    testonly = True,
+    srcs = ["display_table.rs"],
+    deps = [":view_common"],
+)
+
+genrule(
+    name = "display_table_tsv",
+    testonly = True,
+    outs = ["js/display_table.tsv"],
+    cmd = "$(execpath :display_table) --output=$@",
+    tools = [":display_table"],
+)
+
 # Shared browser ES modules (Alpine Shadow DOM lifecycle, cross-probing,
-# Declarative Shadow DOM upgrade, listener bag, viewport/keyboard helpers)
-# bundled into every viewer's inline script.
+# Declarative Shadow DOM upgrade, listener bag, viewport/keyboard helpers,
+# the element builder and number formatting) bundled into every viewer's
+# inline script.
 js_library(
     name = "common_js",
     srcs = [
         "js/alpine.mjs",
+        "js/dom.mjs",
+        "js/format.mjs",
         "js/listeners.mjs",
         "js/probe.mjs",
         "js/shadow.mjs",
         "js/viewport.mjs",
     ],
 )
+
+# The element builder's and the number formatting's tests, in Node, jsdom
+# where it builds elements.
+[
+    js_test(
+        name = test[:-len(".mjs")],
+        size = "small",
+        data = [
+            ":common_js",
+            ":display_table_tsv",
+            "js/" + test,
+            "//:node_modules/jsdom",
+        ],
+        entry_point = "js/" + test,
+        node_options = [
+            "--test",
+            "--test-concurrency=1",
+            "--test-isolation=none",
+        ],
+    )
+    for test in [
+        "dom_test.mjs",
+        "format_test.mjs",
+    ]
+]
 
 js_library(
     name = "common_js_test_source",

@@ -116,10 +116,16 @@ pub(crate) fn style() -> String {
     chrome_bar() + &uncommented(STYLE)
 }
 
-/// What the view's shadow root's `<style>` holds: the shared chrome, then
-/// the view's own stylesheet (`style`).
+/// What the view's shadow root's `<style>` holds: the shared chrome, the
+/// figures' stylesheet, as the view draws figures (`view_figure`), then the
+/// view's own stylesheet (`style`).
 pub fn shadow_style() -> String {
-    format!("{}\n{}", view_common::html::CHROME_CSS, style())
+    format!(
+        "{}{}\n{}",
+        view_common::html::CHROME_CSS,
+        view_figure::FIGURE_CSS,
+        style()
+    )
 }
 
 /// The top row's rules, taken from the layout's and the schematic's views'

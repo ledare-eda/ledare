@@ -1,0 +1,251 @@
+/* Figures (js/figure.mjs, js/plot.mjs), in any view that draws them and
+ * adds this stylesheet to its shadow root after the shared chrome: a
+ * panel's title and its plot, the notes under the panels, and the legend
+ * row with how the figure is read behind its disclosure; each rule under
+ * the figure's host, `.lv-figure`, so that none reaches another element of
+ * a view. */
+
+/* A figure's inks: the text's, a quieter one, the chosen series', a
+ * failure's and the surface under a label's halo, of the host page's
+ * tokens where it has them. */
+.lv-figure {
+  --lv-fg: var(--foreground, currentColor);
+  --lv-ink-2: var(
+    --muted-foreground,
+    color-mix(in srgb, var(--lv-fg) 62%, transparent)
+  );
+  --lv-hue: var(--chart-1, var(--primary, #2563eb));
+  --lv-bad: var(--destructive, #d03b3b);
+  --lv-solid: var(--background, Canvas);
+}
+
+.lv-figure > .ptitle {
+  color: var(--lv-ink-2);
+  font-size: 11.5px;
+  margin: 2px 0 0 2px;
+}
+
+.lv-figure .fcap {
+  color: var(--lv-ink-2);
+  margin-top: 3px;
+  font-size: 11.5px;
+}
+
+.lv-figure .clegend {
+  display: flex;
+  gap: 12px;
+  flex-wrap: nowrap;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  margin-top: 3px;
+  font-size: 11.5px;
+  color: var(--lv-ink-2);
+}
+
+.lv-figure .clegend > span {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lv-figure .clegend > span:first-child {
+  flex-shrink: 0;
+}
+
+.lv-figure .clegend i {
+  display: inline-block;
+  width: 18px;
+  height: 0;
+  margin-right: 5px;
+  vertical-align: middle;
+  border-top: 2px solid var(--lv-hue);
+}
+
+.lv-figure .clegend i.d {
+  border-top: 1.5px dashed var(--lv-ink-2);
+}
+
+.lv-figure .clegend i.f {
+  border-top: 1px solid var(--lv-ink-2);
+  opacity: 0.45;
+}
+
+.lv-figure details.howread {
+  margin-top: 3px;
+  font-size: 11.5px;
+  color: var(--lv-ink-2);
+}
+
+.lv-figure details.howread > summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.lv-figure details.howread > summary::-webkit-details-marker {
+  display: none;
+}
+
+.lv-figure details.howread > summary > .clegend {
+  flex: 1 1 auto;
+  margin: 0;
+}
+
+.lv-figure details.howread > summary > .hr {
+  flex: none;
+  margin-left: auto;
+}
+
+.lv-figure details.howread > summary > .hr::before {
+  content: "\25B8\00A0";
+}
+
+.lv-figure details.howread[open] > summary > .hr::before {
+  content: "\25BE\00A0";
+}
+
+.lv-figure details.howread > .fcap {
+  margin-top: 2px;
+}
+
+.lv-figure svg.plot {
+  display: block;
+  width: 100%;
+  max-width: 480px;
+  height: auto;
+}
+
+.lv-figure .plot text {
+  font: 10.5px var(--font-sans, system-ui, sans-serif);
+  fill: var(--lv-ink-2);
+}
+
+.lv-figure .plot text.lab {
+  fill: var(--lv-fg);
+}
+
+.lv-figure .plot text.badt {
+  fill: var(--lv-bad);
+}
+
+.lv-figure .plot .gridl {
+  stroke: var(--lv-border-subtle);
+  stroke-width: 1;
+}
+
+.lv-figure .plot .cor {
+  fill: none;
+  stroke: var(--lv-ink-2);
+  stroke-width: 1.2;
+  opacity: 0.65;
+}
+
+.lv-figure .plot .main {
+  fill: none;
+  stroke: var(--lv-hue);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.lv-figure .plot .lim {
+  stroke: var(--lv-bad);
+  stroke-width: 1.2;
+  stroke-dasharray: 3 3;
+}
+
+.lv-figure .plot .ref {
+  stroke: var(--lv-ink-2);
+  stroke-width: 1;
+  stroke-dasharray: 2 3;
+}
+
+.lv-figure .plot .refh {
+  stroke: var(--lv-hue);
+  stroke-width: 1.2;
+  stroke-dasharray: 5 3;
+}
+
+.lv-figure .plot .pt {
+  fill: var(--lv-ink-2);
+  stroke: var(--lv-solid);
+  stroke-width: 1.5;
+  cursor: pointer;
+}
+
+.lv-figure .plot .pt.on {
+  fill: var(--lv-hue);
+}
+
+.lv-figure .plot .pt.pick {
+  stroke: var(--lv-fg);
+  stroke-width: 2;
+}
+
+.lv-figure .plot .pt.out {
+  fill: var(--lv-bad);
+}
+
+.lv-figure .plot .barx {
+  fill: var(--lv-hue);
+}
+
+.lv-figure .plot .fam {
+  fill: none;
+  stroke: var(--lv-ink-2);
+  stroke-width: 1;
+  opacity: 0.32;
+}
+
+.lv-figure .plot .oth {
+  fill: none;
+  stroke: var(--lv-ink-2);
+  stroke-width: 1.5;
+  stroke-dasharray: 5 4;
+}
+
+.lv-figure .plot .ch {
+  stroke: var(--lv-ink-2);
+  stroke-width: 1;
+  display: none;
+  pointer-events: none;
+}
+
+.lv-figure .plot .chd {
+  fill: var(--lv-fg);
+  stroke: var(--lv-solid);
+  stroke-width: 2;
+  display: none;
+  pointer-events: none;
+}
+
+.lv-figure .plot .mk {
+  fill: var(--lv-hue);
+  stroke: var(--lv-solid);
+  stroke-width: 2;
+}
+
+.lv-figure .plot .lim.sib {
+  stroke-width: 0.8;
+  opacity: 0.6;
+}
+
+.lv-figure .plot .zonef {
+  fill: color-mix(in srgb, var(--lv-bad) 8%, transparent);
+  stroke: none;
+}
+
+.lv-figure .plot .hatch {
+  stroke: color-mix(in srgb, var(--lv-bad) 34%, transparent);
+  stroke-width: 0.8;
+}
+
+.lv-figure .plot text.halo {
+  paint-order: stroke;
+  stroke: var(--lv-solid);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}

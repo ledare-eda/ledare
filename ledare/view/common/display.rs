@@ -1,8 +1,11 @@
 //! Figures as the page writes them, for a reader rather than a parser: µ for
 //! the micro prefix, ² and ³ for powers, ° for degrees ("80.63°", "125 °C"),
 //! and a true minus sign (−) in numbers. The summary and the view's content
-//! keep the units' own spelling, which the quantities' library reads; the
-//! script writes its axes' ticks alike (js/format.mjs, `num`).
+//! keep the units' own spelling, which the quantities' library reads. And a
+//! figure's significant digits and its engineering form (`significant`,
+//! `engineering`). The twin of the views' script's own writing
+//! (js/format.mjs), to which a table of the Rust's writing holds it
+//! (display_table.rs, js/format_test.mjs).
 
 /// The units that a micro prefix stands before, as the quantities' library
 /// writes them: "uA", "um", "us".
@@ -160,6 +163,58 @@ pub fn text(phrase: &str) -> String {
         after_number = false;
     }
     out
+}
+
+/// `value` to four significant digits, without trailing zeros, as the
+/// script's `sig` writes it (js/format.mjs): "1.235e7" past six digits or
+/// before four decimal places, else its decimals; 0 and what isn't finite
+/// as they are.
+pub fn significant(value: f64) -> String {
+    if value == 0.0 || !value.is_finite() {
+        return plain(value);
+    }
+    let magnitude = value.abs().log10().floor() as i32;
+    if !(-4..=6).contains(&magnitude) {
+        let text = format!("{value:.3e}");
+        let (mantissa, exponent) = text.split_once('e').unwrap_or((&text, "0"));
+        let mantissa = trim_zeros(mantissa);
+        return format!("{mantissa}e{exponent}");
+    }
+    let decimals = usize::try_from((3 - magnitude).max(0)).unwrap_or(0);
+    trim_zeros(&format!("{value:.decimals$}"))
+}
+
+fn trim_zeros(text: &str) -> String {
+    if text.contains('.') {
+        text.trim_end_matches('0').trim_end_matches('.').to_string()
+    } else {
+        text.to_string()
+    }
+}
+
+/// A number as Python writes an integer or a short float.
+fn plain(value: f64) -> String {
+    if value.fract() == 0.0 && value.abs() < 1e15 {
+        format!("{value:.0}")
+    } else {
+        format!("{value}")
+    }
+}
+
+/// `value` in `unit` in engineering form, the prefix its size's, as the
+/// quantities' library chooses it (`quantity::with_prefix`), in the units'
+/// own spelling: "1.2 MHz", "-40 °C" ("degC"), a ratio's number alone. The
+/// page writes it for the reader (`text`), as the script's `eng` does.
+pub fn engineering(value: f64, unit: &str) -> String {
+    let (shown, unit) = quantity::with_prefix(value, unit);
+    let number = significant(shown);
+    if unit == "1" || unit.is_empty() {
+        number
+    } else if unit == "degC" {
+        format!("{number} °C")
+    } else {
+        format!("{number} {unit}")
+    }
 }
 
 #[cfg(test)]

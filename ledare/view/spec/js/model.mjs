@@ -5,7 +5,7 @@
 
 import { NONE, STAGES, data, lineOf, stages } from "./context.mjs";
 import { el } from "./dom.mjs";
-import { article, capital, num, withUnit } from "./format.mjs";
+import { article, capital, num, withUnit } from "../../common/js/format.mjs";
 import { R, unwatched } from "./state.mjs";
 
 export const other = () =>

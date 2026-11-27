@@ -751,7 +751,7 @@ export const figureTab = (root) => pane(root).querySelector(".rdetail .curves");
 export const texts = (node, selector) =>
   Array.from(node.querySelectorAll(selector)).map((t) => t.textContent);
 
-// A label's box as the page estimates it (js/labels.mjs, `textBox`): 6.2
+// A label's box as the page estimates it (common/figure/js/labels.mjs, `textBox`): 6.2
 // px a character, 12 px a line, from its baseline.
 export function labelBox(text) {
   const x = Number(text.getAttribute("x"));

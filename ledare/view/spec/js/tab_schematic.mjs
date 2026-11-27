@@ -16,7 +16,7 @@ import {
   voltsAt,
 } from "./data.mjs";
 import { el } from "./dom.mjs";
-import { capital, eng, num } from "./format.mjs";
+import { capital, eng, num } from "../../common/js/format.mjs";
 import {
   chosenRow,
   conditionName,

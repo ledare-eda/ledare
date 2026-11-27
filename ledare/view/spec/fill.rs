@@ -1544,45 +1544,18 @@ fn ranged(values: &[Value]) -> proto::evaluated::Value {
 /// `value` as the view shows it, with the engineering prefix that a table
 /// writes, to four significant digits.
 pub fn figure(value: &Value) -> proto::Figure {
-    let (shown, unit) = quantity::with_prefix(value.value, &value.unit);
-    let number = significant(shown);
-    let text = if unit == "1" || unit.is_empty() {
-        number
-    } else if unit == "degC" {
-        format!("{number} °C")
-    } else {
-        format!("{number} {unit}")
-    };
     proto::Figure {
         value: value.value,
         unit: value.unit.clone(),
-        text,
+        text: crate::display::engineering(value.value, &value.unit),
         ..Default::default()
     }
 }
 
-/// `value` to four significant digits, without trailing zeros.
+/// `value` to four significant digits, without trailing zeros, as the
+/// page writes a figure (`display::significant`).
 pub fn significant(value: f64) -> String {
-    if value == 0.0 || !value.is_finite() {
-        return number(value);
-    }
-    let magnitude = value.abs().log10().floor() as i32;
-    if !(-4..=6).contains(&magnitude) {
-        let text = format!("{value:.3e}");
-        let (mantissa, exponent) = text.split_once('e').unwrap_or((&text, "0"));
-        let mantissa = trim_zeros(mantissa);
-        return format!("{mantissa}e{exponent}");
-    }
-    let decimals = usize::try_from((3 - magnitude).max(0)).unwrap_or(0);
-    trim_zeros(&format!("{value:.decimals$}"))
-}
-
-fn trim_zeros(text: &str) -> String {
-    if text.contains('.') {
-        text.trim_end_matches('0').trim_end_matches('.').to_string()
-    } else {
-        text.to_string()
-    }
+    crate::display::significant(value)
 }
 
 /// A number as Python writes an integer or a short float.

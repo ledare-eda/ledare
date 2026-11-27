@@ -19,7 +19,7 @@
 //! - [`select`] resolves what a view opens with (`--focus`, the hash).
 
 pub mod curves;
-pub mod display;
+pub use view_common::display;
 pub mod figures;
 pub mod fill;
 pub mod fixture_view;
