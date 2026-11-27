@@ -26,6 +26,7 @@ js_library(
         "js/figure.mjs",
         "js/labels.mjs",
         "js/plot.mjs",
+        "js/range.mjs",
     ],
     deps = ["//ledare/view/common:common_js"],
 )
@@ -52,5 +53,6 @@ js_library(
         "figure_test.mjs",
         "labels_test.mjs",
         "plot_test.mjs",
+        "range_test.mjs",
     ]
 ]

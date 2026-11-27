@@ -13,6 +13,7 @@ import {
   descriptionOf,
   figure,
   isFigure,
+  opened,
   rangeOf,
   redraw,
   resolve,
@@ -113,9 +114,9 @@ test("a figure is each panel's title and plot, top to bottom, its notes, then it
     [...node.children].map((c) => c.localName + "." + c.getAttribute("class")),
     [
       "div.ptitle",
-      "svg.plot",
+      "div.lv-plot",
       "div.ptitle",
-      "svg.plot",
+      "div.lv-plot",
       "div.fcap",
       "details.howread",
     ],
@@ -523,7 +524,7 @@ test("drawn again at a narrower range: curves and bars cut to the plot area, wha
   assert.deepEqual(rangeOf(node), { panels: [{ x: [2, 4], y: [2, 4] }] });
   const svg = node.querySelector("svg");
   assert.notEqual(svg, before);
-  assert.equal(node.querySelectorAll("svg").length, 1);
+  assert.equal(node.querySelectorAll("svg.plot").length, 1);
   const all = texts(svg);
   // Both axes' ticks at 0.5 apart.
   for (const tick of ["2", "2.5", "3", "3.5", "4"])
@@ -684,10 +685,15 @@ test("a figure updated is drawn of its new description, and drawn again of it, n
   redraw(host, { panels: [{ x: [0.5, 1.5] }] });
   assert.equal(point().getAttribute("data-cond"), "6");
   assert.equal(point().getAttribute("data-tip"), "at 6");
-  // Updated, it is drawn at the new description's domains.
+  // Updated of the same axes, it keeps its range; of others, it is drawn
+  // at the new description's domains.
   update(host, OF([0, 1, 2]));
-  assert.deepEqual(rangeOf(host), {});
+  assert.deepEqual(rangeOf(host), { panels: [{ x: [0.5, 1.5] }] });
   assert.equal(point().getAttribute("data-cond"), "1");
+  const other = OF([0, 1, 2]);
+  other.panels[0].x.unit = "s";
+  update(host, other);
+  assert.deepEqual(rangeOf(host), {});
 });
 
 test("a caption that the reader opened stays open across a redraw and an update, one closed stays closed", () => {
@@ -842,23 +848,35 @@ test("a caption opened or closed by its reader is in the host's state at once, b
   assert.equal(host.ledareFigure.open, false);
 });
 
-test("a redraw or update finishes a caption's closing transition before replacing it", () => {
-  for (const replace of [redraw, (host) => update(host, OF([1, 2, 3]))]) {
+test("an update finishes a caption's closing transition before replacing it; a redraw, of the plots alone, leaves it closing", () => {
+  const closing = () => {
     const host = figure(OF([0, 1, 2], { text: "Read me.", open: true }));
     const details = host.querySelector("details.howread");
-    let finished = false;
+    const run = { host, details, finished: false };
     setCaptionOpen(details, false, () => {
-      finished = true;
+      run.finished = true;
       details.open = false;
       setCaptionOpen(details, false);
     });
     details.dispatchEvent(new document.defaultView.Event("toggle"));
     assert.ok(details.open);
     assert.equal(host.ledareFigure.open, false);
-    replace(host);
-    assert.ok(finished);
-    assert.ok(!host.querySelector("details.howread").open);
-  }
+    return run;
+  };
+  const updated = closing();
+  update(updated.host, OF([1, 2, 3]));
+  assert.ok(updated.finished);
+  assert.ok(!updated.host.querySelector("details.howread").open);
+  // A redraw, as a zoom or a pan draws, replaces the plots alone: the same
+  // caption goes on closing, the reader's intent in the host's state.
+  const redrawn = closing();
+  redraw(redrawn.host, { panels: [{ x: [0.5, 1.5] }] });
+  assert.equal(redrawn.host.querySelector("details.howread"), redrawn.details);
+  assert.ok(!redrawn.finished);
+  assert.equal(redrawn.host.ledareFigure.open, false);
+  update(redrawn.host, OF([1, 2, 3]));
+  assert.ok(redrawn.finished);
+  assert.ok(!redrawn.host.querySelector("details.howread").open);
 });
 
 test("a range whose ends are adjacent floats is drawn at once, of a linear and of a log axis", () => {
@@ -871,5 +889,648 @@ test("a range whose ends are adjacent floats is drawn at once, of a linear and o
     for (const line of svg.querySelectorAll("polyline"))
       for (const p of pointsOf(line)) assert.ok(p.every(Number.isFinite), p);
     assert.ok(svg.querySelectorAll("text").length < 40);
+  }
+});
+
+// Zoom and pan, by the reader's own input, in jsdom: each plot as wide and
+// tall on screen as its viewBox, at the page's top left.
+
+const win = document.defaultView;
+win.SVGElement.prototype.getBoundingClientRect = function () {
+  const box = (this.getAttribute("viewBox") || "0 0 0 0").split(" ");
+  const [width, height] = [Number(box[2]), Number(box[3])];
+  return { left: 0, top: 0, width, height, right: width, bottom: height };
+};
+
+// One panel of 0 to 10 on both axes, its plot area 52 to 458 across and 8
+// to 180 down; or two on a shared x axis.
+const ZOOMABLE = () => ({
+  panels: [
+    {
+      x: { domain: [0, 10] },
+      y: { domain: [0, 10] },
+      series: [
+        curve([0, 5, 10], [0, 5, 10], "chosen", { readout: true }),
+        {
+          kind: "points",
+          points: [{ x: 5, y: 5, tip: "the middle", data: { cond: 3 } }],
+        },
+      ],
+    },
+  ],
+  caption: { text: "Read me.", open: false },
+});
+const X = (v) => 52 + v * 40.6;
+const Y = (v) => 180 - v * 17.2;
+const mounted = (description) => {
+  const host = figure(description);
+  document.body.replaceChildren(host);
+  return host;
+};
+const plotOf = (host, k = 0) => host.querySelectorAll("svg.plot")[k];
+const wheel = (target, x, y, more) =>
+  target.dispatchEvent(
+    new win.WheelEvent("wheel", {
+      clientX: x,
+      clientY: y,
+      bubbles: true,
+      cancelable: true,
+      ...more,
+    }),
+  );
+// A mouse's event, its first button held while it is pressed and moved.
+const mouse = (target, type, x, y, more = {}) =>
+  target.dispatchEvent(
+    new win.MouseEvent(type, {
+      clientX: x,
+      clientY: y,
+      button: 0,
+      buttons: type === "pointerdown" || type === "pointermove" ? 1 : 0,
+      bubbles: true,
+      cancelable: true,
+      ...more,
+    }),
+  );
+// The share of a range at which `value` stands.
+const share = (range, value) => (value - range[0]) / (range[1] - range[0]);
+
+test("at its domains, a panel's wrapper is no scroller: no zoomed class, no style", () => {
+  const host = mounted(ZOOMABLE());
+  const wrapper = host.querySelector(".lv-plot");
+  assert.ok(!wrapper.classList.contains("zoomed"));
+  for (const node of [wrapper, wrapper.firstChild, plotOf(host)])
+    assert.equal(node.getAttribute("style"), null);
+});
+
+test("Ctrl or ⌘ and the wheel zoom both axes about the point under the pointer; the wheel alone does nothing", () => {
+  const host = mounted(ZOOMABLE());
+  assert.ok(wheel(plotOf(host), X(2.5), Y(7.5), { deltaY: -100 }));
+  assert.deepEqual(rangeOf(host), {});
+  assert.ok(
+    !wheel(plotOf(host), X(2.5), Y(7.5), { deltaY: -100, ctrlKey: true }),
+  );
+  const { x, y } = rangeOf(host).panels[0];
+  // By e^0.5, the values under the pointer where they were.
+  near(10 / (x[1] - x[0]), Math.exp(0.5));
+  near(share(x, 2.5), 0.25);
+  near(share(y, 7.5), 0.75);
+  const wrapper = host.querySelector(".lv-plot");
+  assert.ok(wrapper.classList.contains("zoomed"));
+  assert.equal(wrapper.style.aspectRatio, "470 / 210");
+  // The surface's size in shares of the wrapper's, the plot as wide as it.
+  const across = 100 * (1 + ((Math.exp(0.5) - 1) * 406) / 470);
+  assert.ok(
+    Math.abs(parseFloat(wrapper.firstChild.style.width) - across) < 1e-3,
+  );
+  assert.ok(
+    Math.abs(parseFloat(plotOf(host).style.width) - 10000 / across) < 1e-3,
+  );
+  // ⌘ the same; and out again, past the domains, at them.
+  wheel(plotOf(host), X(5), Y(5), { deltaY: -100, metaKey: true });
+  wheel(plotOf(host), X(5), Y(5), { deltaY: 400, ctrlKey: true });
+  assert.deepEqual(rangeOf(host), {});
+  assert.ok(!wrapper.classList.contains("zoomed"));
+});
+
+test("a zoom stops at its most, 64 times; one of under two pixels' scroll range stands, its panel no scroller", () => {
+  const host = mounted(ZOOMABLE());
+  for (let i = 0; i < 40; i++)
+    wheel(plotOf(host), X(5), Y(5), { deltaY: -300, ctrlKey: true });
+  const { x, y } = rangeOf(host).panels[0];
+  near(x[1] - x[0], 10 / 64);
+  near(y[1] - y[0], 10 / 64);
+  const other = mounted(ZOOMABLE());
+  // e^0.001: a scroll range of 0.4 px across, 0.17 down.
+  wheel(plotOf(other), X(5), Y(5), { deltaY: -0.2, ctrlKey: true });
+  const slight = rangeOf(other).panels[0];
+  near(10 / (slight.x[1] - slight.x[0]), Math.exp(0.001));
+  const wrapper = other.querySelector(".lv-plot");
+  assert.ok(!wrapper.classList.contains("zoomed"));
+  assert.equal(wrapper.getAttribute("style"), null);
+  assert.equal(wrapper.getAttribute("tabindex"), null);
+});
+
+test("a slow pinch's many small steps add up: each stands, and their sum zooms", () => {
+  const host = mounted(ZOOMABLE());
+  // Sixty steps of e^0.001 each: e^0.06 in all.
+  for (let i = 0; i < 60; i++)
+    assert.ok(
+      !wheel(plotOf(host), X(5), Y(5), { deltaY: -0.2, ctrlKey: true }),
+    );
+  const { x } = rangeOf(host).panels[0];
+  near(10 / (x[1] - x[0]), Math.exp(0.06));
+  const wrapper = host.querySelector(".lv-plot");
+  assert.ok(wrapper.classList.contains("zoomed"));
+  // A scroller, but no tab stop of its own.
+  assert.equal(wrapper.getAttribute("tabindex"), "-1");
+});
+
+test("an axis whose ticks are given zooms no narrower than to show two of them", () => {
+  const description = ZOOMABLE();
+  description.panels[0].x = {
+    domain: [-0.5, 4.5],
+    ticks: [0, 1, 2, 3, 4].map((v) => [v, "c" + v]),
+  };
+  const host = mounted(description);
+  for (let i = 0; i < 20; i++)
+    wheel(plotOf(host), 255, Y(5), { deltaY: -300, ctrlKey: true });
+  const { x, y } = rangeOf(host).panels[0];
+  near(x[1] - x[0], 2);
+  near(y[1] - y[0], 10 / 64);
+  const labels = texts(plotOf(host)).filter((t) => /^c\d$/.test(t));
+  assert.ok(labels.length >= 2, String(labels));
+});
+
+test("panels on a shared x axis zoom across together, up each its own, and stay aligned", () => {
+  const host = mounted({
+    x: {},
+    panels: [
+      { series: [curve([0, 10], [0, 10])] },
+      { series: [curve([0, 10], [100, 200])] },
+    ],
+  });
+  const second = plotOf(host, 1);
+  const frame = { top: 8, bottom: 142 - 30 };
+  wheel(second, X(2.5), (frame.top + frame.bottom) / 2, {
+    deltaY: -100,
+    ctrlKey: true,
+  });
+  const range = rangeOf(host);
+  near(share(range.x, 2.5), 0.25);
+  assert.equal(range.panels[0], null);
+  assert.ok(range.panels[1].y);
+  // The same x at the same place in both.
+  const across = (svg) =>
+    [...svg.querySelectorAll("line.gridl")]
+      .filter((l) => l.getAttribute("x1") === l.getAttribute("x2"))
+      .map((l) => l.getAttribute("x1"));
+  assert.ok(across(plotOf(host, 0)).length >= 2);
+  assert.deepEqual(across(plotOf(host, 0)), across(plotOf(host, 1)));
+});
+
+test("a native scroll of a zoomed panel pans it: its range from its scroll position, of a shared x axis every panel's", () => {
+  const host = mounted({
+    x: {},
+    panels: [
+      { series: [curve([0, 10], [0, 10])] },
+      { series: [curve([0, 10], [100, 200])] },
+    ],
+  });
+  wheel(plotOf(host, 0), X(5), 60, { deltaY: -139, ctrlKey: true });
+  const before = rangeOf(host).x;
+  const width = before[1] - before[0];
+  const wrapper = host.querySelectorAll(".lv-plot")[0];
+  // jsdom lays nothing out: the scroll position as the browser would set it.
+  const left = 100;
+  Object.defineProperty(wrapper, "scrollLeft", {
+    value: left,
+    configurable: true,
+  });
+  Object.defineProperty(wrapper, "scrollTop", {
+    value: wrapper.expected[1],
+    configurable: true,
+  });
+  wrapper.dispatchEvent(new win.Event("scroll"));
+  const after = rangeOf(host).x;
+  near(after[1] - after[0], width);
+  // 100 px of a plot area of 406 px, of the zoomed domain's 406 / width·10.
+  near(after[0], (left / 406) * width);
+  const across = (svg) =>
+    [...svg.querySelectorAll("line.gridl")]
+      .filter((l) => l.getAttribute("x1") === l.getAttribute("x2"))
+      .map((l) => l.getAttribute("x1"));
+  assert.ok(across(plotOf(host, 0)).length >= 2);
+  assert.deepEqual(across(plotOf(host, 0)), across(plotOf(host, 1)));
+  // A scroll that the host placed itself is none.
+  const drawn = plotOf(host, 0);
+  wrapper.dispatchEvent(new win.Event("scroll"));
+  assert.equal(plotOf(host, 0), drawn);
+});
+
+test("a dragged rectangle zooms to what it encloses; its click reaches no one", () => {
+  const host = mounted(ZOOMABLE());
+  const clicks = [];
+  document.body.addEventListener("click", (e) => clicks.push(e.target));
+  mouse(plotOf(host), "pointerdown", X(2.5), Y(7.5));
+  mouse(win, "pointermove", X(4), Y(4));
+  mouse(win, "pointermove", X(5), Y(2.5));
+  // While it is dragged the host says so, and the crosshair reads
+  // nothing out, as its text would stand over the rectangle.
+  assert.ok(host.hasAttribute("data-dragging"));
+  assert.equal(crosshair({ target: plotOf(host), clientX: X(4) }), null);
+  // The rectangle drawn while it is dragged.
+  const box = plotOf(host).querySelector("rect.zbox");
+  near(Number(box.getAttribute("x")), X(2.5));
+  near(Number(box.getAttribute("width")), X(5) - X(2.5));
+  mouse(win, "pointerup", X(5), Y(2.5));
+  mouse(plotOf(host), "click", X(5), Y(2.5));
+  const { x, y } = rangeOf(host).panels[0];
+  nearAll(x, [2.5, 5]);
+  nearAll(y, [2.5, 7.5]);
+  assert.equal(clicks.length, 0);
+  assert.equal(host.querySelector("rect.zbox"), null);
+  // Released: the readout again.
+  assert.ok(!host.hasAttribute("data-dragging"));
+  assert.notEqual(crosshair({ target: plotOf(host), clientX: X(4) }), null);
+  // A drag across alone zooms across alone.
+  const across = mounted(ZOOMABLE());
+  mouse(plotOf(across), "pointerdown", X(2), Y(5));
+  mouse(win, "pointermove", X(6), Y(5) + 1);
+  mouse(win, "pointerup", X(6), Y(5) + 1);
+  const only = rangeOf(across).panels[0];
+  nearAll(only.x, [2, 6]);
+  assert.equal(only.y, undefined);
+});
+
+test("a press that moves less than 3 px stays a click: a point is chosen, nothing zooms", () => {
+  const host = mounted(ZOOMABLE());
+  const clicks = [];
+  document.body.addEventListener("click", (e) =>
+    clicks.push(e.target.getAttribute("data-cond")),
+  );
+  const point = plotOf(host).querySelector("circle.pt");
+  mouse(point, "pointerdown", X(5), Y(5));
+  mouse(win, "pointermove", X(5) + 2, Y(5));
+  // No drag yet: the readout stays.
+  assert.ok(!host.hasAttribute("data-dragging"));
+  mouse(win, "pointerup", X(5) + 2, Y(5));
+  mouse(point, "click", X(5) + 2, Y(5));
+  assert.deepEqual(clicks, ["3"]);
+  assert.deepEqual(rangeOf(host), {});
+  // Zoomed, its point still there to be clicked.
+  wheel(plotOf(host), X(5), Y(5), { deltaY: -200, ctrlKey: true });
+  mouse(plotOf(host).querySelector("circle.pt"), "click", X(5), Y(5));
+  assert.deepEqual(clicks, ["3", "3"]);
+});
+
+test("a double-click zooms all the way out, to the figure's domains, as it was drawn", () => {
+  const host = mounted(ZOOMABLE());
+  const html = host.outerHTML;
+  wheel(plotOf(host), X(3), Y(3), { deltaY: -300, ctrlKey: true });
+  assert.notEqual(host.outerHTML, html);
+  mouse(plotOf(host), "dblclick", X(3), Y(3));
+  assert.deepEqual(rangeOf(host), {});
+  assert.equal(host.outerHTML, html);
+  // A touchscreen's double tap is the page's: the zoom stays.
+  wheel(plotOf(host), X(3), Y(3), { deltaY: -300, ctrlKey: true });
+  const zoomed = JSON.stringify(rangeOf(host));
+  const touch = (type) => {
+    const event = new win.MouseEvent(type, {
+      clientX: X(3),
+      clientY: Y(3),
+      bubbles: true,
+      cancelable: true,
+    });
+    Object.defineProperty(event, "pointerType", { value: "touch" });
+    plotOf(host).dispatchEvent(event);
+  };
+  touch("pointerdown");
+  mouse(plotOf(host), "dblclick", X(3), Y(3));
+  assert.equal(JSON.stringify(rangeOf(host)), zoomed);
+  // A mouse's press after it: its double-click zooms out again.
+  mouse(plotOf(host), "pointerdown", X(3), Y(3));
+  mouse(win, "pointerup", X(3), Y(3));
+  mouse(plotOf(host), "dblclick", X(3), Y(3));
+  assert.deepEqual(rangeOf(host), {});
+});
+
+test("the crosshair reads out at any zoom, between samples out of view too", () => {
+  const host = mounted(ZOOMABLE());
+  for (let i = 0; i < 3; i++)
+    wheel(plotOf(host), X(2.5), Y(2.5), { deltaY: -300, ctrlKey: true });
+  const read = crosshair({ target: plotOf(host), clientX: X(2.5) });
+  const [x, y] = read.split(": ").map(Number);
+  near(x, 2.5);
+  near(y, 2.5);
+});
+
+test("a caption opened by its reader stays open through a zoom, a pan and a zoom out", () => {
+  const host = mounted(ZOOMABLE());
+  const details = () => host.querySelector(":scope > details.howread");
+  details().setAttribute("open", "");
+  details().dispatchEvent(new win.Event("toggle"));
+  wheel(plotOf(host), X(5), Y(5), { deltaY: -300, ctrlKey: true });
+  assert.ok(details().hasAttribute("open"));
+  mouse(plotOf(host), "dblclick", X(5), Y(5));
+  assert.ok(details().hasAttribute("open"));
+});
+
+test("a turned domain of no width on its scale is widened its own way round", () => {
+  const turned = opened([1e15 + 0.125, 1e15], true);
+  assert.ok(turned[0] > turned[1], String(turned));
+  nearAll(opened([1e15, 1e15], true), [5e14, 2e15]);
+  const linear = opened([3, 3], false);
+  nearAll(linear, [2.7, 3.3]);
+});
+
+// The review's cases.
+
+test("a panel is laid out anew where it is drawn: an axis whose scroll range is now under two pixels isn't scrolled", () => {
+  const host = mounted(ZOOMABLE());
+  // Up alone, by a fiftieth: 3.4 px of a 172 px plot area.
+  host.ledareFigure.range = { panels: [{ y: [0.1, 9.9] }] };
+  redraw(host, rangeOf(host));
+  const wrapper = host.querySelector(".lv-plot");
+  assert.ok(wrapper.classList.contains("zoomed"));
+  assert.deepEqual(wrapper.scrolls, [false, true]);
+  // At a third of the width, the same range: 1.1 px, none.
+  const before = win.SVGElement.prototype.getBoundingClientRect;
+  win.SVGElement.prototype.getBoundingClientRect = function () {
+    const box = before.call(this);
+    return { ...box, width: box.width / 3, height: box.height / 3 };
+  };
+  try {
+    redraw(host, rangeOf(host));
+    assert.ok(!wrapper.classList.contains("zoomed"));
+    assert.equal(wrapper.getAttribute("style"), null);
+    // Its range stands.
+    nearAll(rangeOf(host).panels[0].y, [0.1, 9.9]);
+  } finally {
+    win.SVGElement.prototype.getBoundingClientRect = before;
+  }
+});
+
+test("drawn again under a resting pointer, its host is told by a mousemove there, after the drawing, once a frame, never of its own handling, and only while it is shown", async () => {
+  const host = mounted(ZOOMABLE());
+  // jsdom lays nothing out: what is under the pointer is the plot, and
+  // the host is laid out, unless it is hidden.
+  const svg = () => plotOf(host);
+  document.elementFromPoint = () => svg();
+  let hidden = false;
+  host.getClientRects = () => (hidden ? [] : [{ width: 470, height: 210 }]);
+  const frame = () => new Promise((r) => setTimeout(r, 40));
+  const seen = [];
+  let depth = 0;
+  let deepest = 0;
+  let redrawing = false;
+  const hear = (e) => {
+    if (e.isTrusted !== false && e.clientX === undefined) return;
+    seen.push([e.clientX, e.clientY, e.target.localName]);
+    depth += 1;
+    deepest = Math.max(deepest, depth);
+    // A host whose hover handler draws the figure again.
+    if (redrawing) redraw(host, rangeOf(host));
+    depth -= 1;
+  };
+  document.body.addEventListener("mousemove", hear);
+  try {
+    mouse(svg(), "pointermove", X(3), Y(3), { buttons: 0 });
+    wheel(svg(), X(3), Y(3), { deltaY: -100, ctrlKey: true });
+    // Not within the drawing.
+    assert.deepEqual(seen, []);
+    // Three drawings in one frame: one mousemove after them.
+    redraw(host, rangeOf(host));
+    redraw(host, rangeOf(host));
+    await frame();
+    assert.deepEqual(seen, [[X(3), Y(3), "svg"]]);
+    // A handler that draws again: no nesting, no loop.
+    redrawing = true;
+    redraw(host, {});
+    await frame();
+    await frame();
+    assert.equal(seen.length, 2);
+    assert.equal(deepest, 1);
+    redrawing = false;
+    // Hidden: none.
+    hidden = true;
+    redraw(host, { panels: [{ x: [1, 2] }] });
+    await frame();
+    assert.equal(seen.length, 2);
+    hidden = false;
+    // Off the figure, or the pointer gone: none.
+    document.elementFromPoint = () => document.body;
+    redraw(host, {});
+    await frame();
+    assert.equal(seen.length, 2);
+    document.elementFromPoint = () => svg();
+    host.dispatchEvent(new win.MouseEvent("pointerleave"));
+    redraw(host, { panels: [{ x: [1, 2] }] });
+    await frame();
+    assert.equal(seen.length, 2);
+  } finally {
+    document.body.removeEventListener("mousemove", hear);
+    delete document.elementFromPoint;
+  }
+});
+
+test("a drag ends without zooming on Escape, which reaches nothing else, and its listeners go with it", () => {
+  const host = mounted(ZOOMABLE());
+  const keys = [];
+  document.body.addEventListener("keydown", (e) => keys.push(e.key));
+  mouse(plotOf(host), "pointerdown", X(2), Y(8));
+  mouse(win, "pointermove", X(5), Y(4));
+  assert.ok(host.hasAttribute("data-dragging"));
+  document.body.dispatchEvent(
+    new win.KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+  );
+  assert.deepEqual(keys, []);
+  assert.ok(!host.hasAttribute("data-dragging"));
+  assert.equal(host.querySelector("rect.zbox"), null);
+  // Its release afterwards zooms nothing.
+  mouse(win, "pointerup", X(5), Y(4));
+  assert.deepEqual(rangeOf(host), {});
+  // Without a rectangle, Escape goes on as ever.
+  mouse(plotOf(host), "pointerdown", X(2), Y(8));
+  document.body.dispatchEvent(
+    new win.KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+  );
+  assert.deepEqual(keys, ["Escape"]);
+});
+
+test("a drag ends without zooming on a cancelled pointer, the window's blur, a move with the button no longer held, or its host leaving", () => {
+  const ends = [
+    () => mouse(win, "pointercancel", X(5), Y(4)),
+    () => win.dispatchEvent(new win.Event("blur")),
+    () => mouse(win, "pointermove", X(6), Y(3), { buttons: 0 }),
+    (host) => {
+      host.remove();
+      mouse(win, "pointermove", X(6), Y(3));
+    },
+  ];
+  for (const end of ends) {
+    const host = mounted(ZOOMABLE());
+    mouse(plotOf(host), "pointerdown", X(2), Y(8));
+    mouse(win, "pointermove", X(5), Y(4));
+    assert.ok(host.querySelector("rect.zbox"));
+    end(host);
+    assert.ok(!host.hasAttribute("data-dragging"));
+    assert.equal(host.querySelector("rect.zbox"), null);
+    // Nothing of it is left: a later move draws nothing, a release zooms
+    // nothing.
+    mouse(win, "pointermove", X(7), Y(2));
+    mouse(win, "pointerup", X(7), Y(2));
+    assert.equal(host.querySelector("rect.zbox"), null);
+    assert.deepEqual(rangeOf(host), {});
+  }
+});
+
+test("a second pointer's events are not the drag's", () => {
+  const host = mounted(ZOOMABLE());
+  // jsdom's MouseEvent has no pointer id: one is set on each event.
+  const at = (type, x, y, id) => {
+    const e = new win.MouseEvent(type, {
+      clientX: x,
+      clientY: y,
+      button: 0,
+      buttons: type === "pointerup" ? 0 : 1,
+      bubbles: true,
+    });
+    Object.defineProperty(e, "pointerId", { value: id });
+    return e;
+  };
+  plotOf(host).dispatchEvent(at("pointerdown", X(2), Y(8), 1));
+  win.dispatchEvent(at("pointermove", X(5), Y(4), 1));
+  // Another pointer's release ends nothing.
+  win.dispatchEvent(at("pointerup", X(9), Y(1), 2));
+  assert.ok(host.hasAttribute("data-dragging"));
+  win.dispatchEvent(at("pointerup", X(5), Y(4), 1));
+  const { x } = rangeOf(host).panels[0];
+  nearAll(x, [2, 5]);
+});
+
+test("input that is not over a plot area, or that another listener took, is left alone", () => {
+  const host = mounted(ZOOMABLE());
+  // A Ctrl-wheel already cancelled zooms nothing.
+  const take = (e) => e.preventDefault();
+  document.body.addEventListener("wheel", take, {
+    capture: true,
+    passive: false,
+  });
+  wheel(plotOf(host), X(5), Y(5), { deltaY: -100, ctrlKey: true });
+  document.body.removeEventListener("wheel", take, { capture: true });
+  assert.deepEqual(rangeOf(host), {});
+  // Safari's gesture on the caption is not cancelled; on a plot, it is.
+  const gesture = (target) => {
+    const e = new win.Event("gesturechange", {
+      bubbles: true,
+      cancelable: true,
+    });
+    target.dispatchEvent(e);
+    return e.defaultPrevented;
+  };
+  assert.equal(gesture(host.querySelector("summary")), false);
+  assert.equal(gesture(plotOf(host)), true);
+  // A Ctrl-wheel on the caption: neither zooms nor is cancelled.
+  assert.ok(
+    wheel(host.querySelector("summary"), 5, 5, { deltaY: -100, ctrlKey: true }),
+  );
+});
+
+test("an update of the same axes keeps its range within the new axes' limits", () => {
+  const host = mounted(ZOOMABLE());
+  for (let i = 0; i < 40; i++)
+    wheel(plotOf(host), X(5), Y(5), { deltaY: -300, ctrlKey: true });
+  near(rangeOf(host).panels[0].x[1] - rangeOf(host).panels[0].x[0], 10 / 64);
+  const wider = ZOOMABLE();
+  wider.panels[0].x.domain = [0, 1000];
+  update(host, wider);
+  const { x } = rangeOf(host).panels[0];
+  near(x[1] - x[0], 1000 / 64);
+});
+
+test("the pointer gone from a figure, its crosshair goes too", () => {
+  const host = mounted(ZOOMABLE());
+  const svg = plotOf(host);
+  svg.getBoundingClientRect = () => ({
+    left: 0,
+    top: 0,
+    width: 470,
+    height: 210,
+  });
+  assert.ok(crosshair({ target: svg, clientX: X(5) }));
+  assert.equal(svg.querySelector(".ch").style.display, "block");
+  host.dispatchEvent(new win.MouseEvent("pointerleave"));
+  assert.equal(svg.querySelector(".ch").style.display, "none");
+  assert.equal(svg.querySelector(".chd").style.display, "none");
+});
+
+test("a Ctrl-wheel over a plot's margins is the page's: nothing zooms, nothing is cancelled", () => {
+  const host = mounted(ZOOMABLE());
+  // Over the tick labels at the left, and under the plot area.
+  assert.ok(wheel(plotOf(host), 20, Y(5), { deltaY: -100, ctrlKey: true }));
+  assert.ok(wheel(plotOf(host), X(5), 200, { deltaY: -100, ctrlKey: true }));
+  assert.deepEqual(rangeOf(host), {});
+});
+
+test("a second button during a drag ends it, zooming nothing; no click of its releases reaches the page until no button is held", async () => {
+  const host = mounted(ZOOMABLE());
+  const clicks = [];
+  const count = (e) => clicks.push(e.type);
+  document.body.addEventListener("click", count);
+  document.body.addEventListener("auxclick", count);
+  try {
+    mouse(plotOf(host), "pointerdown", X(2), Y(8));
+    mouse(win, "pointermove", X(5), Y(4));
+    assert.ok(host.hasAttribute("data-dragging"));
+    // The right button pressed with the left: a move with both held.
+    mouse(win, "pointermove", X(5), Y(4), { buttons: 3 });
+    assert.ok(!host.hasAttribute("data-dragging"));
+    assert.equal(host.querySelector("rect.zbox"), null);
+    // The left released first, then the right: their clicks reach no one.
+    mouse(win, "pointermove", X(5), Y(4), { buttons: 2 });
+    mouse(plotOf(host), "click", X(5), Y(4));
+    mouse(win, "pointerup", X(5), Y(4), { buttons: 0 });
+    mouse(plotOf(host), "auxclick", X(5), Y(4), { button: 2 });
+    assert.deepEqual(clicks, []);
+    assert.deepEqual(rangeOf(host), {});
+    // After a moment, a click is a click again.
+    await new Promise((r) => setTimeout(r, 5));
+    mouse(plotOf(host), "click", X(5), Y(4));
+    assert.deepEqual(clicks, ["click"]);
+  } finally {
+    document.body.removeEventListener("click", count);
+    document.body.removeEventListener("auxclick", count);
+  }
+});
+
+test("equal and opposite small steps end exactly at the domains", () => {
+  const host = mounted(ZOOMABLE());
+  for (let i = 0; i < 7; i++) {
+    wheel(plotOf(host), X(5.3), Y(4.1), { deltaY: -0.37, ctrlKey: true });
+    wheel(plotOf(host), X(5.3), Y(4.1), { deltaY: 0.37, ctrlKey: true });
+  }
+  assert.deepEqual(rangeOf(host), {});
+});
+
+test("the click that a drag's release makes reaches no one wherever it lands, even a listener at the window", () => {
+  // The page's window listeners, added after the figures came.
+  const host = mounted(ZOOMABLE());
+  const heard = [];
+  const capture = (e) => heard.push(["capture", e.target.localName]);
+  const bubble = (e) => heard.push(["bubble", e.target.localName]);
+  win.addEventListener("click", capture, true);
+  win.addEventListener("click", bubble);
+  try {
+    mouse(plotOf(host), "pointerdown", X(2), Y(8));
+    mouse(win, "pointermove", X(5), Y(4));
+    document.body.dispatchEvent(
+      new win.KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+    );
+    // Released over the page, the click that this makes lands on its body.
+    mouse(document.body, "pointerup", 900, 900);
+    mouse(document.body, "click", 900, 900);
+    assert.deepEqual(heard, []);
+  } finally {
+    win.removeEventListener("click", capture, true);
+    win.removeEventListener("click", bubble);
+  }
+});
+
+test("after a blur ends a drag, its button released elsewhere, the next press's click is a click", () => {
+  const host = mounted(ZOOMABLE());
+  const heard = [];
+  const hear = (e) => heard.push(e.target.localName);
+  win.addEventListener("click", hear);
+  try {
+    mouse(plotOf(host), "pointerdown", X(2), Y(8));
+    mouse(win, "pointermove", X(5), Y(4));
+    win.dispatchEvent(new win.Event("blur"));
+    // Back a moment later: a press and its click.
+    mouse(plotOf(host), "pointerdown", X(5), Y(5));
+    mouse(win, "pointerup", X(5), Y(5));
+    mouse(plotOf(host), "click", X(5), Y(5));
+    assert.deepEqual(heard, ["svg"]);
+  } finally {
+    win.removeEventListener("click", hear);
   }
 });

@@ -112,6 +112,54 @@
   margin-top: 2px;
 }
 
+/* A panel's plot in its wrapper, which zooms it (js/figure.mjs): at its
+ * domains no scroller, so that a wheel over it scrolls the page from its
+ * first gesture; zoomed, a scroller over a surface of the zoomed size,
+ * without scrollbars, its plot pinned in view, so that it pans natively
+ * and a scroll begun at its edge goes on to the page. A touch does what it
+ * does anywhere on the page; a drag draws a rectangle, not a selection of
+ * its labels. */
+.lv-figure .lv-plot {
+  position: relative;
+  max-width: 480px;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.lv-figure .lv-plot.zoomed {
+  overflow: auto;
+  overscroll-behavior: auto;
+  scrollbar-width: none;
+}
+
+.lv-figure .lv-plot.zoomed::-webkit-scrollbar {
+  display: none;
+}
+
+.lv-figure .lv-plot.zoomed > .lv-surface {
+  position: relative;
+}
+
+.lv-figure .lv-plot.zoomed > .lv-surface > svg.plot {
+  position: sticky;
+  left: 0;
+  top: 0;
+}
+
+.lv-figure .plot .zbox {
+  fill: color-mix(in srgb, var(--lv-hue) 10%, transparent);
+  stroke: var(--lv-hue);
+  stroke-width: 1;
+  stroke-dasharray: 3 2;
+  pointer-events: none;
+}
+
+/* While a zoom's rectangle is dragged, the pointer meets no point or bar,
+ * so that a host shows no hover text of theirs over the rectangle. */
+.lv-figure[data-dragging] [data-tip] {
+  pointer-events: none;
+}
+
 .lv-figure svg.plot {
   display: block;
   width: 100%;
