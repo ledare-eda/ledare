@@ -56,6 +56,23 @@ pub fn tree(package: &str, fixture: &str) -> Tree {
         .unwrap_or_else(|e| panic!("{fixture}'s cells can't be read: {e:?}"))
 }
 
+/// A drawn fixture as a pool check's Rust tests measure it: its cells as a
+/// tree, its circuit and the descriptor that it is read on.
+pub struct Drawn {
+    pub tree: Tree,
+    pub package: Package,
+    pub pdk: Pdk,
+}
+
+/// The drawn fixture `fixture`, "<case>_<pdk>", of the package `package`.
+pub fn drawn(package: &str, fixture: &str) -> Drawn {
+    Drawn {
+        tree: tree(package, fixture),
+        package: circuit(package, fixture),
+        pdk: descriptor(package, fixture),
+    }
+}
+
 /// A shape of a fixture's cell: its layer, its rectangle and its net.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Shape {
@@ -200,3 +217,7 @@ pub fn signoff_file(package: &str, fixture: &str) -> Signoff {
 pub fn pool_report<M: Message>(package: &str, fixture: &str, hazard: &str) -> M {
     decoded(package, &format!("{fixture}.{hazard}_report.binpb"))
 }
+
+#[cfg(test)]
+#[path = "fixture_reading_tests.rs"]
+mod tests;

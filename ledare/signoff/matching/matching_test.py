@@ -2942,8 +2942,8 @@ class ReportTest(unittest.TestCase):
 
     def test_a_cell_drawn_elsewhere_refuses_the_wiring(self) -> None:
         """A cell drawn elsewhere among the cells, which the same wiring
-        can't read flat, is network.py's ElectromigrationError, which the
-        report's error says, where a group asks for the same wiring."""
+        can't read flat, is the electromigration check's error of it, which
+        the report's error says, where a group asks for the same wiring."""
         block = _shapes_pair(self.pdk, level="moderate")
         cell = _two(block)
         cell.place("X9", Cell.from_gds("external", b"", []))
@@ -2955,8 +2955,8 @@ class ReportTest(unittest.TestCase):
         self.assertIn("drawn elsewhere", report.error)
 
     def test_a_descriptor_without_poly_refuses_the_wiring(self) -> None:
-        """A descriptor without poly, a TechError, as network.py's rules
-        raised it, where the wiring is first crossed, of a group whose
+        """A descriptor without poly, a TechError, as the network's rules
+        raise it, where the wiring is first crossed, of a group whose
         members share a net."""
         descriptor = pdk_pb2.Pdk()
         descriptor.CopyFrom(self.pdk.descriptor)

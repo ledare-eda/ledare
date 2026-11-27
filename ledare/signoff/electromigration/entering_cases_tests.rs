@@ -2,8 +2,8 @@
 //! a resistor's at its strips' heads, a capacitor's at its plates and a
 //! diode's at its diffusion and its tap, in a cell and in the cells that
 //! it places; a cell's regions, its capacitors' plates and the cell read
-//! flat: what entering_test.py and shapes_test.py held inlets.py's and
-//! shapes.py's to, held here to the crate's, which the check's program
+//! flat: what entering_test.py and shapes_test.py held inlets.py's, since
+//! deleted, and shapes.py's to, held here to the crate's, which the check's program
 //! measures with (check.rs's `inlets`, `entering_of` and `Flat`). Each
 //! cell is one that the check's fixtures' generator drew as the Python
 //! test drew it (electromigration_fixtures.py), or one drawn here shape by
@@ -38,23 +38,11 @@ const FIXTURES: &str = "ledare/signoff/electromigration";
 /// A milliampere, in amperes.
 const MA: f64 = 1e-3;
 
-/// A drawn fixture's cells, its circuit and its PDK's descriptor, as
-/// check_tests.rs's `Fixture` holds them (a copy, apart from that crate's
-/// own tests, for the network's fourth tests-move MR to fold together).
-struct Fixture {
-    tree: Tree,
-    package: Package,
-    pdk: Pdk,
-}
-
-/// The fixture `name`'s cells, circuit and descriptor on gf180mcuD.
-fn fixture(name: &str) -> Fixture {
-    let name = format!("{name}_gf180mcuD");
-    Fixture {
-        tree: signoff_fixtures::tree(FIXTURES, &name),
-        package: signoff_fixtures::circuit(FIXTURES, &name),
-        pdk: signoff_fixtures::descriptor(FIXTURES, &name),
-    }
+/// The fixture `name`'s cells, circuit and descriptor on gf180mcuD
+/// (signoff_fixtures' `drawn`, of which check_tests.rs's `fixture` holds a
+/// copy of its own until the next MR that edits it).
+fn fixture(name: &str) -> signoff_fixtures::Drawn {
+    signoff_fixtures::drawn(FIXTURES, &format!("{name}_gf180mcuD"))
 }
 
 /// gf180mcuD's descriptor, as the fixtures hold it.
@@ -711,7 +699,8 @@ fn a_passive_that_draws_less_than_a_picoampere() {
 
 /// Any of a device's currents of 1 pA or more, either way, at any time,
 /// draws; less is none (entering_test.py's `test_what_draws_current`, of
-/// inlets.py's `_draws`, held here through what a capacitor lets in).
+/// the deleted inlets.py's `_draws`, held here through what a capacitor
+/// lets in).
 #[test]
 fn what_draws_current() {
     let f = fixture("plates");

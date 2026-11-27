@@ -3274,13 +3274,11 @@ places, the first is named, ..."):
 - The check builds the networks of the shared nets of the groups that ask for
   the rule, and a cell whose nets the electromigration check can't read, as a
   MIM's top plate over no bottom plate, has the report say why rather than
-  measure. The modules that it reads are electromigration's libraries apart from
-  what that check simulates, so that the matching check holds no simulator. They
-  are `:network` (signoff/electromigration/mesh.py and
-  signoff/electromigration/network.py, with the extension of the crate that
-  builds the network) and `:entering` (signoff/electromigration/shapes.py and
-  signoff/electromigration/entering.py). The electromigration check's planner
-  reads only `:entering`, so that an edit of the network reruns no plan.
+  measure. It builds them with the electromigration check's crate `em_network`
+  (matching_measures' wiring.rs), apart from what that check simulates, so that
+  the matching check holds no simulator. The electromigration check's planner
+  links no network crate (`plan_crates_test`), so that an edit of the network
+  reruns no plan.
 
 As intents are part of a module's content, the intent renames every module with
 a moderate or a precise group, whose simulations rerun, the cost that the user
