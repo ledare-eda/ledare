@@ -573,17 +573,6 @@ no_dependency_test(
     ],
 )
 
-# That the tests' program carries the tolerance's extension, which their
-# verdicts hold a value within its tolerance by, apart from the measuring
-# that reading_measuring_imports_test forbids.
-no_dependency_test(
-    name = "reading_holding_imports_found_test",
-    size = "small",
-    expected = True,
-    forbidden_targets = [":holding_extension_pyo3"],
-    programs = [":reading_program"],
-)
-
 # That every library of the inventory of judging libraries (//ledare:judges)
 # carries the tag `judges`, which every block's `name_judging_imports_test`
 # holds no action's program to contain, and that the tests' programs are
@@ -1049,22 +1038,6 @@ pyo3_module(
     deps = [":items_rust"],
 )
 
-# How a check holds a simulated value to a figure, within the tolerance of
-# the analysis that gave it, in a unit, at its reltol: a library of its own
-# that depends on the simulator's tolerances and its extension alone, the
-# crate `signoff_holding`'s, so that a test's verdict that holds a value
-# within its tolerance, as the voltage test's, holds none of the checks'
-# measuring, nor numpy, whose arrays it holds by what it asks of them
-# (`_Quantity`), with their own arithmetic.
-py_library(
-    name = "holding",
-    srcs = ["holding.py"],
-    deps = [
-        ":holding_extension",
-        "//ledare/sim:tolerances",
-    ],
-)
-
 # NumPy's operations on float64 arrays, to the bit, as the checks that read
 # the electromigration check's pool computed with them: the crate
 # `signoff_numpy` (numpy.rs), held to NumPy's bits by its Rust test and by
@@ -1126,14 +1099,6 @@ rust_test(
     size = "small",
     args = ["--test-threads=1"],
     crate = ":holding_rust",
-)
-
-pyo3_module(
-    name = "holding_extension",
-    srcs = ["holding_extension.rs"],
-    module = "_holding",
-    visibility = ["//visibility:private"],
-    deps = [":holding_rust"],
 )
 
 # A program of Ledare's run as a process, on files, as the build runs it,
@@ -1805,19 +1770,6 @@ py_test(
         "//ledare/sim:simulator",
         "//ledare/spec",
         "//ledare/spec:preparation",
-        "@pypi//numpy",
-    ],
-)
-
-# A value's tolerance and a value held to a limit, on values made up for
-# them.
-py_test(
-    name = "holding_test",
-    size = "small",
-    srcs = ["holding_test.py"],
-    deps = [
-        ":holding",
-        "//ledare/sim:tolerances",
         "@pypi//numpy",
     ],
 )

@@ -403,7 +403,6 @@ py_library(
         ":voltages_report_py_pb2",
         "//ledare:listing",
         "//ledare/pdk:pdk_py_pb2",
-        "//ledare/signoff:holding",
         "//ledare/signoff:pool_reading",
         "//ledare/sim:tolerances",
     ],

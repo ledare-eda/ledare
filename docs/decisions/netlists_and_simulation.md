@@ -804,7 +804,7 @@ finger, a current factor's along x with every finger at x=0, leaves the netlist
 as it is without one, so its deck shares its lines with decks without a
 gradient, which a session may simulate after it (a test of simulator.py
 simulates such a session). Every other analysis is as it was. No check that
-holds a value within its analysis's tolerance (signoff/holding.py) simulates
+holds a value within its analysis's tolerance (signoff/holding.rs) simulates
 under a gradient. The deck says `.options klu` after its title, which
 `mc_source` reads again with the circuit; each analysis's command says
 `option reltol=...` first, as ngspice keeps it across analyses, as a transient

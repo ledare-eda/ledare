@@ -29,7 +29,8 @@ pub const STATIC_RELTOL: f64 = 1e-6;
 pub const TRANSIENT_RELTOL: f64 = 1e-3;
 
 /// ngspice's absolute tolerance of a node's voltage, in volts (tolerances.py's
-/// `VNTOL`), holding.py's `VOLTS`.
+/// `VNTOL`), the unit's absolute tolerance by which holding.rs's `tolerance`
+/// holds a voltage.
 pub const VNTOL: f64 = 1e-6;
 
 /// A device of the block, as the check holds it: by its name in the

@@ -4,18 +4,15 @@
 //! every check that reads the electromigration check's pool and holds a
 //! value to a figure, and of the tests' verdicts that hold a value within
 //! its tolerance. A crate of its own, which depends on `signoff_numpy`'s
-//! arithmetic alone, with a binding of its own, `ledare.signoff._holding`,
-//! which the pool's checks' programs and their judges load, so that a judge
-//! loads no measuring code
-//! (Decided 15; decisions/verification.md, "No action's program contains a
-//! test's judging code").
+//! arithmetic alone, which the pool's checks' programs and their judges'
+//! crates link, so that a judge links no measuring code (Decided 15;
+//! decisions/verification.md, "No action's program contains a test's
+//! judging code").
 //!
-//! The rule is written over a `Quantity`, a value at a time or at each, so
-//! that the checks' measuring holds a numpy array at every time of a period
-//! by the same rule as a single value: the binding's quantity is a Python
-//! object, whose arithmetic is Python's own, operation by operation, in
-//! holding.py's order, so that every result is of the type and has the bits
-//! that holding.py gave; `f64` is a single value's.
+//! The rule is written over a `Quantity`, a value at a time or at each, with
+//! Python's operators' names, in holding.py's order, as its binding, which
+//! 16i-15 deleted, computed Python's objects by it; `f64` is a single
+//! value's.
 
 use std::convert::Infallible;
 
