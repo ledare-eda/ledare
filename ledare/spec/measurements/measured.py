@@ -1,11 +1,12 @@
-"""A type's instance measured by its program on a fixture of a test's
-own: planned, simulated by the solver with a PDK's models, of a search
-advanced stage by stage, and extracted, each call given the PDK's
-descriptor, as the runner gives it, at the nominal condition or one that
-the test gives; and a block under test of a PDK's devices whose middle no
-port reaches, which a probe reads (the library's tests: library_test.py,
-swept_offset_test.py, input_recovery_test.py, comparator_test.py; and a
-block's tests of the library's types on its fixtures)."""
+"""A type's instance measured (and shown) by its program on a fixture of a
+test's own: planned, simulated by the solver with a PDK's models, of a
+search advanced stage by stage, extracted, and optionally shown, each call
+given the PDK's descriptor, as the runner gives it, at the nominal
+condition or one that the test gives; and a block under test of a PDK's
+devices whose middle no port reaches, which a probe reads (the library's
+tests: library_test.py, logic_transfer_test.py, swept_offset_test.py,
+input_recovery_test.py, comparator_cycles_test.py; and a block's tests of
+the library's types on its fixtures)."""
 
 from __future__ import annotations
 
@@ -18,6 +19,7 @@ from ledare.sim import kernel
 from ledare.sim.simulator import _ngspice
 from ledare.spec.conditions import Condition, nominal
 from ledare.spec.measurements import protocol_pb2
+from ledare.spec.measurements.figure_pb2 import Figure
 from ledare.spec.measurements.harness import program, run
 from ledare.spec.measurements.protocol import (
     condition_proto,
@@ -25,6 +27,7 @@ from ledare.spec.measurements.protocol import (
     pack,
     simulation_result,
 )
+from ledare.spec.preparation_pb2 import WorkflowState
 
 _FIXTURE = "fixture"
 
@@ -98,18 +101,15 @@ def _simulated(
     ]
 
 
-def measured(
+def _executed(
     kind: str,
     parameters: Message,
     testbench: Block,
     pdk: pdk_lib.Pdk,
     condition: Condition | None = None,
-) -> protocol_pb2.Packed:
-    """The result of an instance of type `kind`, a library type's name or a
-    program's runfiles path, at `condition`, the nominal one where it is
-    None: its program planning its simulations, the solver simulating them,
-    of a search its program advancing from each stage's results until it
-    ends, and its program extracting the result from the last stage's."""
+) -> tuple[WorkflowState, list[protocol_pb2.SimulationResult], protocol_pb2.Packed]:
+    """Plans, simulates, advances and extracts an instance of type `kind`,
+    returning the final state, simulation results and packed result."""
     if condition is None:
         (condition,) = nominal.resolve(pdk)
     plan = planned(kind, parameters, testbench, pdk, condition)
@@ -158,7 +158,52 @@ def measured(
         ),
     )
     assert extracted.WhichOneof("outcome") == "result", extracted
-    return extracted.result
+    return state, results, extracted.result
+
+
+def measured(
+    kind: str,
+    parameters: Message,
+    testbench: Block,
+    pdk: pdk_lib.Pdk,
+    condition: Condition | None = None,
+) -> protocol_pb2.Packed:
+    """The result of an instance of type `kind`, a library type's name or a
+    program's runfiles path, at `condition`, the nominal one where it is
+    None: its program planning its simulations, the solver simulating them,
+    of a search its program advancing from each stage's results until it
+    ends, and its program extracting the result from the last stage's."""
+    _, _, extracted = _executed(kind, parameters, testbench, pdk, condition)
+    return extracted
+
+
+def shown(
+    kind: str,
+    parameters: Message,
+    testbench: Block,
+    pdk: pdk_lib.Pdk,
+    condition: Condition | None = None,
+) -> tuple[protocol_pb2.Packed, Figure]:
+    """An instance's extracted result and the figure that its type's program
+    shows of it, as a spec view's actions call it."""
+    state, results, extracted = _executed(kind, parameters, testbench, pdk, condition)
+    response = _call(
+        kind,
+        testbench,
+        pdk,
+        protocol_pb2.Request(
+            id="show",
+            parameters=pack(parameters),
+            fixture=_FIXTURE,
+            show=protocol_pb2.Show(
+                state=state if state.type_name else None,
+                results=results,
+                result=extracted,
+            ),
+        ),
+    )
+    assert response.WhichOneof("outcome") == "figure", response
+    return extracted, response.figure
 
 
 def divider(pdk: pdk_lib.Pdk) -> Block:

@@ -12,12 +12,14 @@ too (`open_loop_figure`, `loop_figure`) (decisions/specs.md, "A measurement
 type measures one thing of one kind of fixture; ..."). LowPassResponse
 reads its response as OpenLoopResponse does, and DifferentialLowPassResponse
 its own, of a pair of outputs per volt of a pair of sources' difference;
-both report a low-pass response's figures of it (low_pass_response.py,
+both report a low-pass response's figures of it and show its magnitude
+against frequency (`low_pass_figure`) (low_pass_response.py,
 differential_low_pass_response.py).
 """
 
 from __future__ import annotations
 
+import math
 from typing import Protocol
 
 import numpy as np
@@ -120,6 +122,12 @@ def figures(
     return found
 
 
+# How far below its passband gain a low-pass response falls at its bandwidth,
+# matching `analysis.cutoff_frequency`'s default and shared by `low_pass` and
+# `low_pass_figure`.
+_CUTOFF_DROP_DB = 3.0
+
+
 def low_pass(
     frequency: npt.NDArray[np.float64], response: npt.NDArray[np.complex128]
 ) -> LowPassResponseResult:
@@ -133,11 +141,60 @@ def low_pass(
         gain=Quantity(value=float(np.abs(response)[0]), unit="V/V")
     )
     try:
-        bandwidth_hz = analysis.cutoff_frequency(frequency, response)
+        bandwidth_hz = analysis.cutoff_frequency(
+            frequency, response, drop_db=_CUTOFF_DROP_DB
+        )
     except ValueError:
         return found
     found.bandwidth.CopyFrom(Quantity(value=bandwidth_hz, unit="Hz"))
     return found
+
+
+def low_pass_figure(
+    frequency: npt.NDArray[np.float64],
+    response: npt.NDArray[np.complex128],
+    result: LowPassResponseResult,
+    name: str = "gain",
+) -> shown.Figure:
+    """A low-pass response's magnitude in dB against frequency, as `low_pass`
+    reads it: `result`'s gain at the lowest frequency, the drop below it,
+    and its bandwidth where it crosses that, each placed on its axis where
+    its coordinates are finite."""
+    x = shown.axis("frequency", "Hz", log=True)
+    magnitude = analysis.db(response)
+    passband = float(magnitude[0])
+    target = passband - _CUTOFF_DROP_DB
+    markers: list[shown.Marker] = []
+    fields: list[shown.FieldPlace] = []
+    references: list[shown.Reference] = []
+    if math.isfinite(passband):
+        if math.isfinite(float(frequency[0])):
+            markers.append(shown.marker(frequency[0], passband, "gain", "gain"))
+        fields.append(shown.place("gain", 0, "y"))
+        if math.isfinite(target):
+            references.append(
+                shown.reference("y", target, f"gain − {_CUTOFF_DROP_DB:g} dB")
+            )
+    if result.HasField("bandwidth"):
+        bandwidth = value_in(result.bandwidth, "Hz")
+        if math.isfinite(bandwidth) and math.isfinite(target):
+            markers.append(shown.marker(bandwidth, target, "bandwidth", "bandwidth"))
+            fields.append(shown.place("bandwidth", 0, "x"))
+    subject = "response" if name == "gain" else name
+    return shown.figure(
+        [
+            shown.panel(
+                x,
+                shown.axis(name, "dB"),
+                [shown.curve(name, frequency, magnitude)],
+                markers=markers,
+                references=references,
+            )
+        ],
+        f"gain is the {subject} at the lowest frequency of the sweep, and "
+        f"bandwidth where it has fallen {_CUTOFF_DROP_DB:g} dB below that.",
+        fields,
+    )
 
 
 def unity_gain(

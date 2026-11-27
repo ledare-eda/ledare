@@ -200,6 +200,16 @@ def _low_pass() -> Block:
     return netlist.build("low_pass", [ground("gnd")])
 
 
+def _zero_low_pass() -> Block:
+    """An AC source beside an output tied to ground through a resistor,
+    so the output is 0 V at every frequency."""
+    netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+    netlist.add("VIN", parts.vsource(0.0, ac=_FILTER_AC), p="in", n="gnd")
+    netlist.add("RIN", parts.resistor(_R_FILTER), a="in", b="gnd")
+    netlist.add("ROUT", parts.resistor(_R_FILTER), a="out", b="gnd")
+    return netlist.build("zero_low_pass", [ground("gnd")])
+
+
 def _differential_low_pass(negative_phase: float = 180.0) -> Block:
     """The differential RC low-pass, its outputs unloaded: VINP of 0.5 V of
     AC at phase 0, and VINN of 0.5 V at `negative_phase`."""
@@ -819,8 +829,9 @@ class LibraryTest(unittest.TestCase):
         places on no axis, so that a gap is a list here, not an accident: a
         rate that is no position on a figure against time, which a marker
         gives instead, and an input-referred noise, of which the figure
-        shows the output's. The OTA's own type is its package's
-        (blocks/ota/measurements/amplifier_swing_test.py)."""
+        shows the output's. LogicTransfer and SweptOffset hold the same
+        property in their own test files, and the OTA's own type in its
+        package's (blocks/ota/measurements/amplifier_swing_test.py)."""
         cases: list[tuple[str, Message, Block, type[Message], list[str]]] = [
             (
                 "open_loop_response",
@@ -830,6 +841,20 @@ class LibraryTest(unittest.TestCase):
                 [],
             ),
             ("loop_gain", _loop_gain(), _amplifier(closed=True), GainFigures, []),
+            (
+                "low_pass_response",
+                _low_pass_response(start_hz=1e6, stop_hz=10e9),
+                _low_pass(),
+                LowPassResponseResult,
+                [],
+            ),
+            (
+                "differential_low_pass_response",
+                _differential_response(stop_hz=10e9),
+                _differential_low_pass(),
+                LowPassResponseResult,
+                [],
+            ),
             (
                 "output_noise",
                 _noise(),
@@ -946,6 +971,115 @@ class LibraryTest(unittest.TestCase):
                 _differential_response(stop_hz=10e9),
                 _differential_low_pass(negative_phase=0.0),
             ),
+        )
+
+    def _assert_low_pass_figure(
+        self,
+        kind: str,
+        parameters: Message,
+        testbench: Block,
+        expected_y_label: str,
+        *,
+        expect_bandwidth: bool,
+    ) -> None:
+        packed, shown = _shown(kind, parameters, testbench)
+        found = unpack(packed, LowPassResponseResult)
+        self.assertEqual(found.HasField("bandwidth"), expect_bandwidth)
+        self.assertFalse(shown.shared_x)
+        (panel,) = shown.panels
+        self.assertEqual(
+            (panel.x.label, panel.x.unit, panel.x.log), ("frequency", "Hz", True)
+        )
+        self.assertEqual(
+            (panel.y.label, panel.y.unit, panel.y.log), (expected_y_label, "dB", False)
+        )
+        (curve,) = panel.curves
+        gain_db = value_in(found.gain, "dB")
+        self.assertAlmostEqual(curve.y[0], gain_db, places=9)
+        target = gain_db - 3.0
+        (ref,) = panel.references
+        self.assertEqual((ref.axis, ref.label), (Side.Y, "gain − 3 dB"))
+        self.assertAlmostEqual(ref.value, target, places=9)
+        self.assertIn("lowest frequency", shown.caption)
+        self.assertIn("bandwidth", shown.caption)
+        if expect_bandwidth:
+            gain_mk, bw_mk = panel.markers
+            bw_hz = value_in(found.bandwidth, "Hz")
+            self.assertEqual((gain_mk.x, gain_mk.field), (curve.x[0], "gain"))
+            self.assertAlmostEqual(gain_mk.y, gain_db, places=9)
+            self.assertEqual((bw_mk.x, bw_mk.field), (bw_hz, "bandwidth"))
+            self.assertAlmostEqual(bw_mk.y, target, places=9)
+            at_bw = float(np.interp(math.log10(bw_hz), np.log10(curve.x), curve.y))
+            self.assertAlmostEqual(at_bw, target, places=6)
+            self.assertEqual(
+                [(f.field, f.panel, f.axis) for f in shown.fields],
+                [("gain", 0, Side.Y), ("bandwidth", 0, Side.X)],
+            )
+        else:
+            (gain_mk,) = panel.markers
+            self.assertEqual((gain_mk.x, gain_mk.field), (curve.x[0], "gain"))
+            self.assertAlmostEqual(gain_mk.y, gain_db, places=9)
+            self.assertEqual(
+                [(f.field, f.panel, f.axis) for f in shown.fields],
+                [("gain", 0, Side.Y)],
+            )
+
+    def test_low_pass_response_shows_its_gain_and_bandwidth(self) -> None:
+        """The low-pass magnitude in dB against frequency, with gain at the
+        lowest frequency, the 3 dB reference line, and bandwidth where it
+        crosses (or neither marker nor place when bandwidth is unset)."""
+        self._assert_low_pass_figure(
+            "low_pass_response",
+            _low_pass_response(start_hz=1e6, stop_hz=10e9),
+            _low_pass(),
+            "gain",
+            expect_bandwidth=True,
+        )
+        self._assert_low_pass_figure(
+            "low_pass_response",
+            _low_pass_response(start_hz=1e6, stop_hz=10e6),
+            _low_pass(),
+            "gain",
+            expect_bandwidth=False,
+        )
+
+    def test_low_pass_response_of_zero_output_omits_non_finite_markers(self) -> None:
+        """A zero-magnitude response gives gain = 0 V/V whose dB is -inf:
+        the figure passes `figure.check` with no marker, place or reference
+        at a non-finite position, while the curve keeps its non-finite samples."""
+        packed, shown = _shown(
+            "low_pass_response",
+            _low_pass_response(start_hz=1e6, stop_hz=10e6),
+            _zero_low_pass(),
+        )
+        found = unpack(packed, LowPassResponseResult)
+        self.assertTrue(found.HasField("gain"))
+        self.assertEqual(value_in(found.gain, "V/V"), 0.0)
+        self.assertFalse(found.HasField("bandwidth"))
+        (panel,) = shown.panels
+        (curve,) = panel.curves
+        self.assertGreater(len(curve.x), 0)
+        self.assertTrue(all(not math.isfinite(y) for y in curve.y))
+        self.assertEqual(list(panel.markers), [])
+        self.assertEqual(list(panel.references), [])
+        self.assertEqual(list(shown.fields), [])
+
+    def test_differential_low_pass_response_shows_its_gain_and_bandwidth(self) -> None:
+        """The differential low-pass magnitude in dB against frequency, with
+        gain, the 3 dB reference line, and bandwidth when it crosses."""
+        self._assert_low_pass_figure(
+            "differential_low_pass_response",
+            _differential_response(stop_hz=10e9),
+            _differential_low_pass(),
+            "differential gain",
+            expect_bandwidth=True,
+        )
+        self._assert_low_pass_figure(
+            "differential_low_pass_response",
+            _differential_response(stop_hz=10e6),
+            _differential_low_pass(),
+            "differential gain",
+            expect_bandwidth=False,
         )
 
     def test_an_operating_point_reads_a_probe_by_its_net_s_name(self) -> None:
