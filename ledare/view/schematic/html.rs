@@ -421,7 +421,7 @@ pub fn shared(views: &[String]) -> String {
             script {
                 (PreEscaped("(function(__ledareHost,__ledareHostId){"))
                 (PreEscaped(script))
-                (PreEscaped("\n})(null,null);"))
+                (PreEscaped("\n})(this&&this.nodeType===1?this:null,null);"))
             }
         }
     }

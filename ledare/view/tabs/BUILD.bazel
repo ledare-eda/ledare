@@ -1,0 +1,101 @@
+load("@aspect_rules_js//js:defs.bzl", "js_library", "js_test")
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//ledare/view:bundle.bzl", "view_js_bundle")
+
+package(default_visibility = ["//ledare:users"])
+
+view_js_bundle(
+    name = "tab_view_bundle",
+    srcs = ["js/main.mjs"],
+    out = "tab_view.bundle.js",
+    entry_point = "js/main.mjs",
+    deps = ["//ledare/view/common:common_js"],
+)
+
+# The crate `tab_view`: composes multiple Ledare view fragments under a
+# page-level document tab bar, writing a self-contained HTML page (with Alpine
+# supplied once) or a composable Declarative Shadow DOM fragment.
+rust_library(
+    name = "tab_view_library",
+    srcs = [
+        "html.rs",
+        "html_tests.rs",
+        "lib.rs",
+    ],
+    compile_data = [
+        "tab_view.css",
+        ":tab_view_bundle",
+    ],
+    crate_name = "tab_view",
+    rustc_env = {
+        "TAB_VIEW_SCRIPT": "$(execpath :tab_view_bundle)",
+    },
+    deps = [
+        "//ledare/view/common:view_common",
+        "@view_crates//:maud",
+    ],
+)
+
+# Composes titled HTML view fragments into one tabbed HTML page (or with
+# `--fragment`, a composable fragment without Alpine):
+#   bazel run //ledare/view/tabs:tab_view -- \
+#       --tab=Schematic=<frag1.html> --tab=Layout=<frag2.html> --output=<out.html>
+rust_binary(
+    name = "tab_view",
+    srcs = ["tab_view.rs"],
+    deps = [":tab_view_library"],
+)
+
+rust_test(
+    name = "tab_view_library_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":tab_view_library",
+)
+
+rust_test(
+    name = "tab_view_cli_test",
+    size = "small",
+    srcs = ["cli_test.rs"],
+    args = ["--test-threads=1"],
+    data = [":tab_view"],
+    env = {"TAB_VIEW_BIN": "$(rootpath :tab_view)"},
+)
+
+js_library(
+    name = "tab_view_test_source",
+    testonly = True,
+    srcs = ["tab_view_test.mjs"],
+    deps = [
+        "//:node_modules/@napi-rs/canvas",
+        "//:node_modules/alpinejs",
+        "//:node_modules/jsdom",
+    ],
+)
+
+# Interactive behavior in jsdom with Alpine on real Ledare schematic and layout
+# fragments: tab switching, ARIA attributes, keyboard navigation, independent
+# instances, cross-probing (`ledare:select`) across tabs, and embedding a tab
+# view fragment inside another host or Shadow Root.
+js_test(
+    name = "tab_view_test",
+    size = "small",
+    data = [
+        ":tab_view",
+        ":tab_view_test_source",
+        "//:node_modules/@napi-rs/canvas",
+        "//:node_modules/alpinejs",
+        "//:node_modules/jsdom",
+        "//ledare/tests/schematic_view_test:latch_sky130A_schematic_view_fragment",
+        "//ledare/tests/turned_passives_test:turned_rc_drawn_sky130A_bench_view_fragment",
+        "//ledare/view/layout:square_fragment",
+    ],
+    entry_point = "tab_view_test.mjs",
+    node_options = [
+        "--test",
+        "--test-concurrency=1",
+        "--test-isolation=none",
+    ],
+)

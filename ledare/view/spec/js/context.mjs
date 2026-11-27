@@ -4,7 +4,11 @@
 // page's data, the templates and the embedded views that the server wrote,
 // and the words that every module shares.
 
-import { attachShadow, findMountHost } from "../../common/js/shadow.mjs";
+import {
+  activateEmbeddedViews,
+  attachShadow,
+  findMountHost,
+} from "../../common/js/shadow.mjs";
 
 export const SVG_NS = "http://www.w3.org/2000/svg";
 export const CORNERS = ["tt", "ff", "ss", "fs", "sf"];
@@ -25,6 +29,9 @@ export const root = findMountHost(
 // The shadow root, which holds the view's style and markup; its data, the
 // fixtures' views and the layout's stay in the host's light DOM.
 export const sr = root && attachShadow(root);
+// When dynamically inserted (via `innerHTML` or inside an outer Shadow Root),
+// activate `.schematic-views` and `.layout-embed` before reading `placer`.
+if (root) activateEmbeddedViews(root);
 // The views that the page holds, the fixtures' and the layout's, where
 // it waits or shows, whose elements, classes and events are their own.
 const EMBEDDED = ".schematic-view, .layout-embed, .layout-slot";

@@ -1628,9 +1628,13 @@ def _layout_view_impl(ctx):
         progress_message = progress,
     )
 
-    # The view alone, for a page that holds it (a spec view's "Layout"
-    # tab), in the `fragment` output group: an action of its own, which
-    # runs only where a build asks for it, and leaves the page's alone.
+    # The view alone, for a page that holds it (a spec view's "Layout" tab or
+    # a composed tab view), in the `fragment` output group: an action of its
+    # own, which runs only where a build asks for it, and leaves the page's
+    # alone. The compact Mask-only GDS view (`mask_only = True`, embedded in a
+    # spec view's table row) uses `_GDS_FRAGMENT_HEIGHT`; the full interactive
+    # layout view (`name_<pdk>_view`) keeps `layout_view`'s default height so
+    # its toolbar, inspector, canvas, and sidebar are not cramped.
     fragment = ctx.actions.declare_file(ctx.label.name + "_fragment.html")
     ctx.actions.run(
         executable = ctx.attr._layout_view[DefaultInfo].files_to_run,
@@ -1640,7 +1644,7 @@ def _layout_view_impl(ctx):
             if not arg.startswith("--output=") and not arg.startswith("--summary=")
         ] + [
             "--fragment",
-            "--height=%d" % _FRAGMENT_HEIGHT,
+        ] + (["--height=%d" % _GDS_FRAGMENT_HEIGHT] if ctx.attr.mask_only else []) + [
             "--output=" + fragment.path,
         ],
         inputs = inputs,
@@ -1656,9 +1660,9 @@ def _layout_view_impl(ctx):
         OutputGroupInfo(**groups),
     ]
 
-# The height of a layout view's fragment, in CSS pixels, as a spec view's
-# "Layout" tab holds it.
-_FRAGMENT_HEIGHT = 480
+# The height of a Mask-only GDS view's fragment (`mask_only = True`), in CSS
+# pixels, as a spec view's "Layout" tab holds it.
+_GDS_FRAGMENT_HEIGHT = 480
 
 # Interactive layout view (`name_<pdk>_view` and `name_<pdk>_gds_view`,
 # docs/proposals/routing_view.md): one self-contained HTML page drawn on

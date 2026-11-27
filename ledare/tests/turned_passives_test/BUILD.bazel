@@ -233,3 +233,13 @@ no_judging_test(
         "//ledare/view/spec:bench_view",
     ],
 )
+
+# Real bench view fragment (with embedded `.schematic-views` fixture placer),
+# used by ledare/view/tabs's jsdom integration tests without depending on any
+# block under //blocks/.
+filegroup(
+    name = "turned_rc_drawn_sky130A_bench_view_fragment",
+    srcs = [":turned_rc_drawn_sky130A_bench_view"],
+    output_group = "fragment",
+    visibility = ["//ledare/view/tabs:__pkg__"],
+)

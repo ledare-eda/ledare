@@ -68,6 +68,15 @@ export function zoomer(view) {
     // The frame's size, which the fit is of.
     width: 0,
     height: 0,
+    // Last visible scroll offsets, retained because browsers immediately zero
+    // `scroller.scrollLeft`/`scrollTop` when an ancestor becomes `display: none`
+    // before `ResizeObserver` runs.
+    scrollLeft: 0,
+    scrollTop: 0,
+    // Last visible camera preserved while hidden (e.g., an inactive tab panel
+    // delivering a 0x0 ResizeObserver notification) so returning restores zoom
+    // and pan instead of resetting to Fit.
+    hiddenCamera: null,
     // A mouse's press, and whether it became a drag.
     press: null,
     dragged: false,
@@ -100,20 +109,43 @@ export function zoomer(view) {
     content.style.height = `${height}px`;
   }
 
+  function visibleScroll() {
+    if (scroller.clientWidth > 0 && scroller.clientHeight > 0) {
+      state.scrollLeft = scroller.scrollLeft;
+      state.scrollTop = scroller.scrollTop;
+    }
+    return [state.scrollLeft, state.scrollTop];
+  }
+
+  function setScroll(left, top) {
+    scroller.scrollLeft = left;
+    scroller.scrollTop = top;
+    if (scroller.clientWidth > 0 && scroller.clientHeight > 0) {
+      state.scrollLeft = scroller.scrollLeft;
+      state.scrollTop = scroller.scrollTop;
+    } else {
+      state.scrollLeft = Math.max(0, left);
+      state.scrollTop = Math.max(0, top);
+    }
+  }
+
   // The point of the drawing, in its user units, at a point of the frame.
   function worldAt(px, py) {
     const [, , ox, oy] = offsets();
+    const [scrollLeft, scrollTop] = visibleScroll();
     return [
-      vx + (scroller.scrollLeft + px - ox) / state.scale,
-      vy + (scroller.scrollTop + py - oy) / state.scale,
+      vx + (scrollLeft + px - ox) / state.scale,
+      vy + (scrollTop + py - oy) / state.scale,
     ];
   }
 
   // Scrolls so that the drawing's point (wx, wy) is at (px, py).
   function place(wx, wy, px, py) {
     const [, , ox, oy] = offsets();
-    scroller.scrollLeft = ox + (wx - vx) * state.scale - px;
-    scroller.scrollTop = oy + (wy - vy) * state.scale - py;
+    setScroll(
+      ox + (wx - vx) * state.scale - px,
+      oy + (wy - vy) * state.scale - py,
+    );
   }
 
   function syncControls() {
@@ -136,13 +168,14 @@ export function zoomer(view) {
   }
 
   function fit() {
-    const changed = !state.fitted || state.scale !== state.fitScale;
+    const changed =
+      !state.fitted || state.scale !== state.fitScale || !!state.hiddenCamera;
     state.scale = state.fitScale;
     state.fitted = true;
+    state.hiddenCamera = null;
     content.style.width = "100%";
     content.style.height = "100%";
-    scroller.scrollLeft = 0;
-    scroller.scrollTop = 0;
+    setScroll(0, 0);
     syncControls();
     return changed;
   }
@@ -199,21 +232,61 @@ export function zoomer(view) {
 
   // After the frame's size changes: the same zoom of its fit about the
   // same point of the drawing at its centre, as the layout view's
-  // `captureCamera` and `applyCamera` keep it.
+  // `captureCamera` and `applyCamera` keep it. Zero-size observations (when an
+  // ancestor panel hides the view) preserve the last visible camera instead of
+  // resetting to Fit.
   function resize() {
+    const nextWidth = scroller.clientWidth;
+    const nextHeight = scroller.clientHeight;
+    if (!(nextWidth > 0 && nextHeight > 0)) {
+      if (!state.fitted && state.fitScale > 0 && !state.hiddenCamera) {
+        state.hiddenCamera = snapshot();
+      }
+      measure();
+      if (!state.hiddenCamera) fit();
+      return;
+    }
     const width = root.clientWidth;
     root.classList.toggle("compact", width > 0 && width < COMPACT_WIDTH);
     root.classList.toggle("narrow", width > 0 && width < NARROW_WIDTH);
-    const before =
-      state.fitted || !(state.fitScale > 0)
+    const restored = state.hiddenCamera;
+    state.hiddenCamera = null;
+    const [scrollLeft, scrollTop] = visibleScroll();
+    const before = restored
+      ? restored
+      : state.fitted || !(state.fitScale > 0)
         ? null
         : {
             ratio: state.scale / state.fitScale,
-            at: worldAt(...centre()),
+            centre: worldAt(...centre()),
+            width: state.width,
+            height: state.height,
+            scale: state.scale,
+            scrollLeft,
+            scrollTop,
           };
     measure();
     if (!before || !(state.fitScale > 0)) {
       fit();
+      return;
+    }
+    if (
+      restored &&
+      state.width === before.width &&
+      state.height === before.height
+    ) {
+      state.scale = Math.min(
+        maxScale(),
+        Math.max(state.fitScale, before.scale),
+      );
+      state.fitted = state.scale <= state.fitScale * 1.001;
+      if (state.fitted) {
+        fit();
+        return;
+      }
+      layout();
+      setScroll(before.scrollLeft, before.scrollTop);
+      syncControls();
       return;
     }
     state.scale = Math.min(
@@ -226,7 +299,7 @@ export function zoomer(view) {
       return;
     }
     layout();
-    place(before.at[0], before.at[1], ...centre());
+    if (before.centre) place(before.centre[0], before.centre[1], ...centre());
     syncControls();
   }
 
@@ -241,6 +314,15 @@ export function zoomer(view) {
     zoom(wheelZoomFactor(event), ...framePoint(event));
   };
   addListener(cleanups, scroller, "wheel", onWheel, { passive: false });
+  addListener(
+    cleanups,
+    scroller,
+    "scroll",
+    () => {
+      visibleScroll();
+    },
+    { passive: true },
+  );
 
   // A mouse pans by dragging; a click that didn't drag reaches the
   // panel's selection. One finger scrolls natively; two pinch.
@@ -264,8 +346,7 @@ export function zoomer(view) {
       scroller.classList.add("dragging");
     }
     state.press = { x: event.clientX, y: event.clientY };
-    scroller.scrollLeft -= dx;
-    scroller.scrollTop -= dy;
+    setScroll(scroller.scrollLeft - dx, scroller.scrollTop - dy);
   };
   const onPointerUp = () => {
     if (!state.press) return;
@@ -389,16 +470,29 @@ export function zoomer(view) {
   addListener(cleanups, win, "keydown", onKeyDown);
 
   function snapshot() {
+    if (state.hiddenCamera && !(state.fitScale > 0)) {
+      return { ...state.hiddenCamera };
+    }
+    const [scrollLeft, scrollTop] = visibleScroll();
     return {
       fitted: state.fitted,
       scale: state.scale,
       width: state.width,
       height: state.height,
-      scrollLeft: scroller.scrollLeft,
-      scrollTop: scroller.scrollTop,
+      scrollLeft,
+      scrollTop,
       ratio: state.fitScale > 0 ? state.scale / state.fitScale : 1,
       centre: state.fitScale > 0 ? worldAt(...centre()) : null,
     };
+  }
+
+  // Refreshes the retained visible scroll offsets right before a host hides the
+  // view (e.g., switching tabs synchronously after a scroll before browsers
+  // zero scroll offsets on `display: none`). Does not create `hiddenCamera`
+  // until `resize()` actually observes a zero-size frame, so a same-frame
+  // hide-and-show round trip never leaves a stale snapshot behind.
+  function capture() {
+    visibleScroll();
   }
 
   function setTarget(nextContent, nextSvg, saved = null) {
@@ -406,6 +500,7 @@ export function zoomer(view) {
     content = nextContent;
     svg = nextSvg;
     [vx, vy, vw, vh] = viewBoxOf(svg);
+    state.hiddenCamera = null;
     state.press = null;
     state.dragged = false;
     state.pinch = null;
@@ -423,8 +518,7 @@ export function zoomer(view) {
         return;
       }
       layout();
-      scroller.scrollLeft = saved.scrollLeft;
-      scroller.scrollTop = saved.scrollTop;
+      setScroll(saved.scrollLeft, saved.scrollTop);
       syncControls();
       return;
     }
@@ -467,6 +561,7 @@ export function zoomer(view) {
     worldAt,
     maxScale,
     snapshot,
+    capture,
     setTarget,
     // Whether the press that ends in this click dragged, which the click
     // then doesn't select by.

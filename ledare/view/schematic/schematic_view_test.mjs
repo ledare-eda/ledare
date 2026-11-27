@@ -2165,3 +2165,112 @@ test("a host's annotations mark the root's drawing alone, never a child's", asyn
   assert.ok(!noted(rootSvg, '.wire[data-net="vin"]'));
   window.close();
 });
+
+test("zero-size resize observations preserve zoom and pan even when browsers zero scroll offsets on hide", async () => {
+  const { window, root } = await mounted();
+  const scroller = sr(root).querySelector(".frame > .scroller");
+  let visibleWidth = 700;
+  let visibleHeight = 420;
+  let scrollLeft = 0;
+  let scrollTop = 0;
+  Object.defineProperty(root, "clientWidth", {
+    get: () => visibleWidth,
+    configurable: true,
+  });
+  Object.defineProperty(scroller, "clientWidth", {
+    get: () => visibleWidth,
+    configurable: true,
+  });
+  Object.defineProperty(scroller, "clientHeight", {
+    get: () => visibleHeight,
+    configurable: true,
+  });
+  // Mimic Chromium: `scrollLeft`/`scrollTop` read as 0 and lose their values
+  // as soon as an ancestor becomes `display: none`, before ResizeObserver runs.
+  Object.defineProperty(scroller, "scrollLeft", {
+    get: () => (visibleWidth > 0 ? scrollLeft : 0),
+    set: (v) => {
+      scrollLeft = visibleWidth > 0 ? Number(v) : 0;
+    },
+    configurable: true,
+  });
+  Object.defineProperty(scroller, "scrollTop", {
+    get: () => (visibleHeight > 0 ? scrollTop : 0),
+    set: (v) => {
+      scrollTop = visibleHeight > 0 ? Number(v) : 0;
+    },
+    configurable: true,
+  });
+  const zoom = root._schematicView.zoom;
+  zoom.resize();
+  assert.equal(zoom.state.fitted, true);
+  assert.ok(zoom.zoom(3, 350, 210));
+  scroller.scrollLeft = 200;
+  scroller.scrollTop = 220;
+  scroller.dispatchEvent(new window.Event("scroll"));
+  const savedScale = zoom.state.scale;
+  assert.equal(zoom.state.fitted, false);
+
+  // Hiding the view zeroes both dimensions and browser scroll offsets BEFORE
+  // `resize()` is delivered.
+  visibleWidth = 0;
+  visibleHeight = 0;
+  scrollLeft = 0;
+  scrollTop = 0;
+  zoom.resize();
+  // Repeated 0x0 observations while still hidden must not clobber the camera.
+  zoom.resize();
+
+  // Showing the panel again at the same size restores exact scale and scroll.
+  visibleWidth = 700;
+  visibleHeight = 420;
+  zoom.resize();
+  assert.equal(zoom.state.fitted, false);
+  assert.equal(zoom.state.scale, savedScale);
+  assert.equal(scroller.scrollLeft, 200);
+  assert.equal(scroller.scrollTop, 220);
+
+  // Hiding again and showing at a wider size preserves the zoom ratio and
+  // drawing centre rather than resetting to Fit or (0, 0).
+  const ratio = zoom.state.scale / zoom.state.fitScale;
+  const centreBefore = zoom.worldAt(350, 210);
+  visibleWidth = 0;
+  visibleHeight = 0;
+  scrollLeft = 0;
+  scrollTop = 0;
+  zoom.resize();
+  visibleWidth = 900;
+  visibleHeight = 540;
+  zoom.resize();
+  assert.equal(zoom.state.fitted, false);
+  assert.ok(Math.abs(zoom.state.scale / zoom.state.fitScale - ratio) < 1e-6);
+  const centreAfter = zoom.worldAt(450, 270);
+  assert.ok(Math.abs(centreAfter[0] - centreBefore[0]) < 1e-3);
+  assert.ok(Math.abs(centreAfter[1] - centreBefore[1]) < 1e-3);
+
+  // Calling `capture()` without a subsequent zero-size `resize()` (e.g., a
+  // same-frame tab switch away and back) must not leave a stale camera that
+  // overrides a later pan on the next visible resize or hide/show cycle.
+  scroller.scrollLeft = 200;
+  scroller.scrollTop = 220;
+  zoom.capture();
+  scroller.scrollLeft = 540;
+  scroller.scrollTop = 350;
+  scroller.dispatchEvent(new window.Event("scroll"));
+  visibleWidth = 900;
+  visibleHeight = 540;
+  zoom.resize();
+  assert.ok(Math.abs(scroller.scrollLeft - 540) < 1e-6);
+  assert.ok(Math.abs(scroller.scrollTop - 350) < 1e-6);
+  visibleWidth = 0;
+  visibleHeight = 0;
+  scrollLeft = 0;
+  scrollTop = 0;
+  zoom.resize();
+  visibleWidth = 900;
+  visibleHeight = 540;
+  zoom.resize();
+  assert.ok(Math.abs(scroller.scrollLeft - 540) < 1e-6);
+  assert.ok(Math.abs(scroller.scrollTop - 350) < 1e-6);
+  window.close();
+});

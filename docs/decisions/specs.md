@@ -3706,6 +3706,20 @@ text-format reader of the view's own (a second parser of the files); the picture
 as an image (no net could be lit by a role); the layout as a link to its own
 page (the line's detail is where its reader asks what was measured).
 
+**Each bench and spec view target (`<block>_<pdk>_bench_view`,
+`<block>_<pdk>_prelayout_spec_view`, and `<block>_<pdk>_spec_view`) exposes its
+view alone in its `fragment` output group via a separate
+`LedareBenchViewFragment` action.** Keeping the fragment in a separate action
+that runs only when `--output_groups=fragment` (or a downstream target) asks for
+it leaves the existing `LedareBenchView` page action's inputs, arguments, and
+cache keys untouched, while letting hosts such as `//ledare/view/tabs:tab_view`
+compose any block's bench or spec view alongside its schematic and layout
+fragments; on blocks without a layout, the `_spec_view` alias forwards the
+`fragment` output group from `_prelayout_spec_view`. _Rejected:_ adding the
+fragment as a fourth output of `LedareBenchView` (would invalidate every cached
+bench and spec view action and run `--fragment` even when only the standalone
+page is requested).
+
 **A line's figures are its type's (`show`) and its calls' saved curves, within a
 budget, each limit, reference line and marker on the axes of the panel that it
 is drawn in.** A line's "Curve" tab shows the figure that the line's type shows

@@ -100,6 +100,13 @@ class BenchViewBlocksTest(unittest.TestCase):
         _, mirror = self._page("current_mirror")
         self.assertIn("× iin 5 uA, 20 uA", mirror)
 
+    def test_fragment_output_group_is_composable_without_alpine(self) -> None:
+        fragment = _read(self._paths["ota_fragment"])
+        self.assertFalse(fragment.lstrip().startswith("<!DOCTYPE"))
+        self.assertNotIn("Alpine has already been initialized", fragment)
+        self.assertIn('class="ledare-view bench-view"', fragment)
+        self.assertIn('<div class="results"', fragment)
+
 
 if __name__ == "__main__":
     remaining = [sys.argv[0]]

@@ -1253,27 +1253,55 @@ def _bench_view_impl(ctx):
     if getattr(ctx.attr, "layout_view", None):
         layout = ctx.attr.layout_view[OutputGroupInfo].fragment.to_list()
         args += ["--layout=" + found.path for found in layout]
+    inputs = [
+        data.bench,
+        data.spec,
+        data.descriptors,
+        circ.circuit,
+        ctx.file.parameters_binary,
+        requirements,
+        ctx.file.pdk_descriptor,
+        scenes.scenes_dir,
+    ] + [found.description for found in data.types] + checked.inputs + layout + scene
     single_cpu_action(
         ctx,
         runner = ctx.attr._bench_view[DefaultInfo].files_to_run,
         args = args,
-        inputs = [
-            data.bench,
-            data.spec,
-            data.descriptors,
-            circ.circuit,
-            ctx.file.parameters_binary,
-            requirements,
-            ctx.file.pdk_descriptor,
-            scenes.scenes_dir,
-        ] + [found.description for found in data.types] + checked.inputs + layout + scene,
+        inputs = inputs,
         outputs = [out.html, out.summary, out.data],
         mnemonic = "LedareBenchView",
         progress_message = "Writing the view of the bench and spec of %{label}",
     )
+
+    # The view alone, for a page that holds several (e.g. ledare/view/tabs),
+    # in the `fragment` output group: an action of its own, which runs only
+    # where a build asks for it, leaving the page action's cache key intact.
+    fragment = ctx.actions.declare_file(ctx.label.name + "_fragment.html")
+    single_cpu_action(
+        ctx,
+        runner = ctx.attr._bench_view[DefaultInfo].files_to_run,
+        args = [
+            arg
+            for arg in args
+            if not arg.startswith("--output=") and
+               not arg.startswith("--summary=") and
+               not arg.startswith("--data=")
+        ] + [
+            "--fragment",
+            "--output=" + fragment.path,
+        ],
+        inputs = inputs,
+        outputs = [fragment],
+        mnemonic = "LedareBenchViewFragment",
+        progress_message = "Writing the view of the bench and spec of %{label} as a fragment",
+    )
     return [
         DefaultInfo(files = depset([out.html]), data_runfiles = ctx.runfiles(files = [out.html])),
-        OutputGroupInfo(summary = depset([out.summary]), data = depset([out.data])),
+        OutputGroupInfo(
+            summary = depset([out.summary]),
+            data = depset([out.data]),
+            fragment = depset([fragment]),
+        ),
     ]
 
 # The modules of the framework's own messages that a block's requirements
@@ -1418,7 +1446,8 @@ def _view_figures(ctx, check, pool):
 
 # A block's bench and spec as a page (`name_<pdk>_bench_view`, manual;
 # ledare/view/spec): `<name>_<pdk>_bench_view.html`, and in its output groups
-# its plain-text summary (`summary`) and its content in binary (`data`). Of
+# the view alone (`fragment`, `<name>_<pdk>_bench_view_fragment.html`), its
+# plain-text summary (`summary`), and its content in binary (`data`). Of
 # what a spec check reads, its bench, spec, descriptors and types'
 # descriptions, beside the block's circuit from its schematic, its parameters
 # in binary and its requirements, compiled to binary by binary_proto's
@@ -3524,15 +3553,17 @@ def ledare_block(
       to look at. Tagged "manual": `bazel build` it by name. See "Looking at
       a layout" in docs/writing_a_block.md.
     * `name_<pdk>_gds_view`: a Mask-only page that shows the filled GDS,
-      `name_<pdk>_gds_view.html`, with KLayout `.lyp` layer groups plus Devices
-      and Nets highlighting from the block's cells and circuit, to pan and zoom
-      in a browser. Tagged "manual", as the render is.
+      `name_<pdk>_gds_view.html` (the view alone, for a page that holds it, in
+      its `fragment` output group), with KLayout `.lyp` layer groups plus
+      Devices and Nets highlighting from the block's cells and circuit, to pan
+      and zoom in a browser. Tagged "manual", as the render is.
     * `name_<pdk>_view`: an interactive layout viewer page,
-      `name_<pdk>_view.html` (with a plain-text summary in its `summary`
-      output group), showing Logical, Proportional, and Mask modes together
-      with statements, nets, devices, and lowering choices on stick-diagram and
-      procedural-layout blocks (falling back to Mask-only with Devices and Nets
-      on blocks without routing IR). Tagged "manual".
+      `name_<pdk>_view.html` (with the view alone in its `fragment` output
+      group and a plain-text summary in its `summary` output group), showing
+      Logical, Proportional, and Mask modes together with statements, nets,
+      devices, and lowering choices on stick-diagram and procedural-layout
+      blocks (falling back to Mask-only with Devices and Nets on blocks without
+      routing IR). Tagged "manual".
     * `name_<pdk>_gds`: the layout, for use outside the package, and its
       cells (LedareCellsInfo), which the layout actions of the blocks that
       name it as a child place. The targets above are private to the

@@ -3162,6 +3162,41 @@ already stores them); addressing child cells' internal devices and nets now
 (instance-footprint fallback plus `cellBoxes` covers child-cell findings without
 expanding the mask scene schema).
 
+**Multiple block view fragments are composed into one tabbed page by
+`//ledare/view/tabs:tab_view`, whose tab buttons and semantic `role="tabpanel"`
+wrappers sit in an open Declarative Shadow DOM while each child fragment stays
+in light DOM through its own named `<slot name="panel-<i>">`; every block view
+target exposes its view alone in its `fragment` output group, with full layout
+views (`name_<pdk>_view`) keeping `layout_view`'s 640 px default height and
+Mask-only GDS views (`name_<pdk>_gds_view`) keeping 480 px for spec-view rows.**
+Putting both tab buttons (`id="tab-<i>"`, `aria-controls="panel-<i>"`) and
+`role="tabpanel"` wrappers (`id="panel-<i>"`, `aria-labelledby="tab-<i>"`,
+`tabindex="0"`) inside the same Shadow Root keeps WAI-ARIA tab-panel linkage in
+one ID scope and gives static panels a keyboard tab stop, while projecting each
+child fragment from light DOM preserves native Declarative Shadow DOM parsing,
+Alpine mounting, and `ledare:select` cross-probing across tabs. For dynamic
+`innerHTML` and outer-Shadow-Root embedding (where browsers leave parsed
+`<template shadowrootmode>` templates inert and set `document.currentScript` to
+`null`), `activateEmbeddedViews` (`ledare/view/common/js/shadow.mjs`) upgrades
+and mounts nested Ledare views in document order with explicit host binding —
+including `.schematic-views` fixture placers inside `spec_view`. Cross-probing
+tags each `ledare:select` detail with a non-enumerable `Symbol.for` per-instance
+origin (`ledare/view/common/js/probe.mjs`) while keeping string `detail.source`
+(`root.id`), so repeated copies of the same fragment with the same `id` still
+cross-probe each other without breaking fixture lookup or JSON serialization.
+The CLI accepts repeated `--tab=<title>=<fragment.html>` inputs, supplies Alpine
+once after the fragment via `view_common::html::page_with_alpine` (or omits it
+with `--fragment`), and is not wired as a per-block Bazel target. *Rejected:*
+placing child fragments inside the tab view's Shadow Root (HTML5 sets
+`document.currentScript` to `null` inside shadow trees and breaks static
+`<script>` discovery); relying on `detail.source !== root.id` alone for
+self-event filtering (repeated GDS or schematic fragments share an identical
+`root.id` and drop each other's events); forcing 480 px onto full
+`name_<pdk>_view` fragments (the toolbar, legend, inspector, and compact sidebar
+strip leave under 300 px for the canvas, whereas 640 px matches the standalone
+layout view while keeping `name_<pdk>_gds_view` at 480 px so spec views stay
+compact and cached).
+
 ## Golden tests
 
 **Golden hashes pin the blocks' layouts.** So that a change meant to draw the

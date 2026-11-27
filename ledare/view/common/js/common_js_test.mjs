@@ -7,6 +7,7 @@ import { mountAlpineTemplate } from "./alpine.mjs";
 import { addListener, clearListeners } from "./listeners.mjs";
 import { announceProbe, matchesProbe, probeGroupOf } from "./probe.mjs";
 import {
+  activateEmbeddedViews,
   closestAcrossShadows,
   containsAcrossShadows,
   deepActiveElement,
@@ -665,4 +666,107 @@ test("probe helpers require matching non-empty group and distinct source", () =>
     matchesProbe(root, { source: "v2", group: "", kind: "net" }, ""),
     false,
   );
+
+  // Per-instance identity: two distinct DOM nodes sharing the same `root.id`
+  // cross-probe each other, while self-events are still ignored and
+  // `JSON.stringify(detail)` preserves the plain schema.
+  const copy = { id: "v1", dataset: { probeGroup: "//a:ota@sky130A" } };
+  const realDetail = sent[0].detail;
+  assert.equal(matchesProbe(root, realDetail, "//a:ota@sky130A"), false);
+  assert.equal(matchesProbe(copy, realDetail, "//a:ota@sky130A"), true);
+  assert.deepEqual(JSON.parse(JSON.stringify(realDetail)), {
+    kind: "net",
+    name: "vdd",
+    source: "v1",
+    group: "//a:ota@sky130A",
+  });
+});
+
+test("activateEmbeddedViews upgrades shadow templates and mounts nested scripts in document order", () => {
+  const ran = [];
+  const makeClassList = (names) => {
+    const set = new Set(names);
+    return { contains: (name) => set.has(name) };
+  };
+  let tplRemoved = false;
+  const tpl = {
+    content: "shadow-content",
+    remove() {
+      tplRemoved = true;
+    },
+  };
+  const codeView = {
+    shadowRoot: null,
+    querySelector(sel) {
+      return sel === ":scope > template[shadowrootmode]" && !tplRemoved
+        ? tpl
+        : null;
+    },
+    attachShadow() {
+      const sr = { appended: [] };
+      sr.appendChild = (node) => sr.appended.push(node);
+      this.shadowRoot = sr;
+      return sr;
+    },
+  };
+  const sharedViews = {
+    classList: makeClassList(["schematic-views"]),
+    ledareSchematicViews: null,
+  };
+  const benchView = {
+    classList: makeClassList(["ledare-view", "bench-view"]),
+    _benchView: false,
+    shadowRoot: {},
+    querySelector() {
+      return null;
+    },
+  };
+  const sharedScript = {
+    parentElement: sharedViews,
+    textContent: "this.ledareSchematicViews = { ok: true };",
+  };
+  const benchScript = {
+    parentElement: benchView,
+    textContent: "this._benchView = true;",
+  };
+  const outer = {
+    ownerDocument: {
+      defaultView: {
+        Function: function FakeFunction(code) {
+          return function invoke() {
+            ran.push({ host: this, code });
+            if (this === sharedViews) this.ledareSchematicViews = { ok: true };
+            if (this === benchView) this._benchView = true;
+          };
+        },
+      },
+    },
+    querySelectorAll(sel) {
+      if (sel === ".ledare-view") return [codeView, benchView];
+      if (sel === "script:not([type])") {
+        return [
+          sharedScript,
+          benchScript,
+          { parentElement: outer, textContent: "outer" },
+        ];
+      }
+      return [];
+    },
+  };
+
+  activateEmbeddedViews(outer);
+  assert.ok(codeView.shadowRoot, "code-view template upgraded");
+  assert.deepEqual(codeView.shadowRoot.appended, ["shadow-content"]);
+  assert.equal(tplRemoved, true);
+  assert.deepEqual(
+    ran.map((r) => r.host),
+    [sharedViews, benchView],
+    "descendants ran in document order, outer script skipped",
+  );
+  assert.deepEqual(sharedViews.ledareSchematicViews, { ok: true });
+  assert.equal(benchView._benchView, true);
+
+  // Idempotent on second call (already mounted children are not re-executed).
+  activateEmbeddedViews(outer);
+  assert.equal(ran.length, 2);
 });
