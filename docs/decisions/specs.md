@@ -4740,11 +4740,15 @@ key, with the report's cell, process, error and why it had nothing to measure,
 which the sweep refuses to start without; so a check that joins `_POOL_CHECKS`
 and the mode joins `volts` with no change to the sweep's code (verification.md,
 "The checks that read the electromigration check's pool, ..."). Each column
-counts as `em` does: a hazard's item for `signoff`; for `volts` a resistor, a
-net, and the voltages by the node and the cause that put items over their
-figures, as a block lists them (verification.md, "A switching block lists each
-node that its activities kick past a rail, ..."), a small set that covers them,
-as signoff/voltages/voltages_reading.py's `cover` chooses it, and by its item an
+counts as `em` does: a hazard's item for `signoff`, which the answers program's
+mode counts (`answers_reading counts`, signoff/answers_tests/counts.rs), as the
+tests' program's mode counts `symmetry`'s measured rules and `matching`'s rules,
+so that the sweep imports no sign-off check's judge (its spec summaries still
+read the spec test's ledare/spec/reading.py); for `volts` a resistor, a net, and
+the voltages by the node and the cause that put items over their figures, as a
+block lists them (verification.md, "A switching block lists each node that its
+activities kick past a rail, ..."), a small set that covers them, as
+signoff/voltages/voltages_reading.py's `cover` chooses it, and by its item an
 item that no node puts there. `volts` holds the voltages to the block's own
 figure for a class's transients where it gives one, as its voltage test does, an
 item within it counting no entry (decided by the user on !380): ledare.bzl gives

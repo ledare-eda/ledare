@@ -1491,15 +1491,15 @@ Each MR's hand-in bar, for its review's findings:
       deletes table.py, which imports reading.py, answers_reading.py and every
       `*_reading.py`, every other caller moved off them; then the deletions.
       15a, done: holding.py, its binding and its test, which nothing else
-      called. 15b: the sweep's counts of the symmetry and matching reports,
-      `measured_rules` and `shortfalls`, by the tests' program's `counts` mode,
-      and of the sign-off report, `falls_short`, by a `counts` mode of the
-      answers program's own, so that the reading program carries none of the
-      answers' code (not a Python copy held to the crate, Decided 16). 15c:
-      spec/reading.py's listing, the postlayout entries, by the `arguments`
-      mode, which gives a check's listed entries, its declines and its overrides
-      as it gives the others. 15d: the tests that run a reader's `main` in
-      process, check_test.py, known_failure_test's reports_test.py,
+      called. 15b, done: the sweep's counts of the symmetry and matching
+      reports, `measured_rules` and `shortfalls`, by the tests' program's
+      `counts` mode, and of the sign-off report, `falls_short`, by a `counts`
+      mode of the answers program's own, so that the reading program carries
+      none of the answers' code (not a Python copy held to the crate, Decided
+      16). 15c: spec/reading.py's listing, the postlayout entries, by the
+      `arguments` mode, which gives a check's listed entries, its declines and
+      its overrides as it gives the others. 15d: the tests that run a reader's
+      `main` in process, check_test.py, known_failure_test's reports_test.py,
       electromigration_report_test.py and matching_test.py, run the programs as
       processes. 15e: the hazards' tests run the answers program, and read what
       falls short and fails from what it writes. 15f: the tests that call a

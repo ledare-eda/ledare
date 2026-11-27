@@ -30,6 +30,8 @@ rust_library(
     srcs = [
         "answers.rs",
         "answers_tests.rs",
+        "counts.rs",
+        "counts_tests.rs",
         "drc.rs",
         "drc_tests.rs",
         "signoff.rs",
@@ -59,6 +61,7 @@ rust_library(
         "//ledare/signoff/drc:drc_report_rust_proto",
         "//ledare/signoff/drc:klayout_report_rust",
         "//ledare/signoff/guidelines:guidelines_rust",
+        "//ledare/signoff/reading_tests:shortfalls_rust_proto",
         "//ledare/signoff/reading_tests:tests_program_rust",
         "@crates//:buffa",
         "@crates//:buffa-descriptor",

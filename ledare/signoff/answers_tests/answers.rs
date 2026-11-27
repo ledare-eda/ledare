@@ -16,9 +16,12 @@
 //!     [--declined-estimate=<estimate>|<why> ...]
 //!     [--estimate-override=<pdk>|<estimate>|<why> ...]
 //!     [--estimate-figure=<pdk>|<estimate>|<figure>|<value> ...]
+//! answers_reading counts --check=signoff --report=<path> --out=<path>
 //! ```
 //!
-//! Its command line is answers_reading.py's, of both its commands, as
+//! `counts`, a mode of its own, which answers_reading.py has none of, gives
+//! a sweep the sign-off report's shortfalls (`counts`), as the tests'
+//! program's `counts` gives the other checks'. Its command line is answers_reading.py's, of both its commands, as
 //! argparse reads it, and its files of arguments as reading_tests read
 //! them. `drc` judges DRC's report (`drc`), and `signoff` the sign-off
 //! checks' (`signoff`), what the target takes of Ledare's estimates
@@ -30,6 +33,7 @@
 use tests_program::command::{Option_, Program};
 use tests_program::{Ended, command_line, ended, files, raised};
 
+pub mod counts;
 pub mod drc;
 pub mod signoff;
 
@@ -87,6 +91,16 @@ pub fn run(argv: &[std::ffi::OsString]) -> Ended {
 /// `run`, printing to `out`: its exit status, and what it writes to
 /// stderr, which it writes where the Python's traceback would be.
 pub fn run_into(argv: &[std::ffi::OsString], out: &mut dyn std::io::Write) -> (i32, Vec<u8>) {
+    // A sweep's counts, a mode of its own, of its own parser (`counts`).
+    if argv.first().is_some_and(|first| first == counts::COMMAND) {
+        let none = |_: &str| String::new();
+        let args = match command_line(PROG, counts::COUNTS, &[counts::COMMAND], &none, argv) {
+            Ok(args) => args,
+            Err(ended) => return (ended.status, ended.stderr),
+        };
+        let ended = ended(counts::counts(&args, out), Vec::new());
+        return (ended.status, ended.stderr);
+    }
     // Each command is judged here: no words of one that isn't.
     let unjudged = |_: &str| String::new();
     let args = match command_line(PROG, ANSWERS, &COMMANDS, &unjudged, argv) {

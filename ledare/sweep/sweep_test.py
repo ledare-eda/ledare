@@ -623,12 +623,66 @@ class ElectromigrationTest(unittest.TestCase):
             (-signal.SIGKILL, "the tests' program was stopped by SIGKILL"),
             (3, "the tests' program exited with 3"),
         ]:
-            done = subprocess.CompletedProcess([], ended, "", "")
+            done = subprocess.CompletedProcess([], ended, b"", b"")
             with patch.object(sweep.subprocess, "run", return_value=done):
                 with self.assertRaisesRegex(
                     sweep.SweepError, f"couldn't be counted: {said}$"
                 ):
                     sweep.shortfalls("resistor_currents", report, {})
+
+    def test_a_count_in_a_directory_of_any_name(self) -> None:
+        """A count whose temporary directory's name isn't UTF-8, as the
+        system's may be, counts as any other, as the sweep's Python counted
+        it in process."""
+        report = verification_pb2.MatchingReport(cell="pair")
+        group = report.groups.add(name="M1/M2")
+        group.rules.add(rule="dummies", passed=False)
+        root = os.fsencode(os.environ.get("TEST_TMPDIR", tempfile.gettempdir()))
+        if not _takes_undecodable_names(root):
+            self.skipTest(
+                "the file system refuses a name that isn't UTF-8, as APFS does, "
+                "where Linux's take any bytes, and takes an ASCII one"
+            )
+        undecodable = root + b"/counts-\xff"
+        os.makedirs(undecodable, exist_ok=True)
+        with patch.object(tempfile, "tempdir", os.fsdecode(undecodable)):
+            self.assertEqual(
+                list(sweep.counted(sweep.READING, "matching", report).keys),
+                ["M1/M2: dummies"],
+            )
+            self.assertEqual(
+                sweep.shortfalls(
+                    "resistor_currents",
+                    resistor_currents_report_pb2.ResistorCurrentsReport(),
+                    {},
+                ),
+                [],
+            )
+
+    def test_a_count_that_crashed_or_wrote_nothing_is_a_sweep_error(self) -> None:
+        """A count's program that wrote bytes of no UTF-8 before a signal
+        stopped it, that isn't there, or that exited 0 and wrote no counts,
+        is a SweepError that says so, its words as UTF-8 can show them."""
+        report = verification_pb2.MatchingReport(cell="pair")
+        directory = Path(os.environ.get("TEST_TMPDIR", tempfile.gettempdir()))
+        crashed = directory / "crashed.sh"
+        crashed.write_text("#!/bin/sh\nprintf 'a\\377b' >&2\nkill -TERM $$\n")
+        crashed.chmod(0o755)
+        silent = directory / "silent.sh"
+        silent.write_text("#!/bin/sh\nexit 0\n")
+        silent.chmod(0o755)
+        for program, said in [
+            (crashed, "the tests' program was stopped by SIGTERM: a\ufffdb"),
+            (directory / "no_such_program", "the tests' program couldn't run: "),
+            (silent, "the tests' program exited with 0 and wrote no counts"),
+        ]:
+            with patch.object(sweep, "_runfile", return_value=program):
+                with self.assertRaises(sweep.SweepError) as raised:
+                    sweep.counted(sweep.READING, "matching", report)
+            self.assertIn(
+                f"the shortfalls of matching's report couldn't be counted: {said}",
+                str(raised.exception),
+            )
 
     def test_a_figure_holds_whatever_its_reason(self) -> None:
         """The block's own figures reach the voltages' count whatever their
@@ -663,6 +717,32 @@ class ElectromigrationTest(unittest.TestCase):
             self.assertEqual(
                 sweep.shortfalls("resistor_currents", resistors, figures), ["R1"]
             )
+
+
+def _takes_undecodable_names(directory: bytes) -> bool:
+    """Whether the file system takes, in `directory`, a name that holds a
+    byte of no UTF-8, found by making one (signoff/program/program_test.py's
+    probe). Linux's file systems take any bytes, so there a refusal fails
+    the test rather than skipping its case; elsewhere a refusal is the
+    name's encoding only where an ASCII name in the same place is made and
+    the other is refused with EPERM or EILSEQ; any other error is raised."""
+    import errno
+    import sys
+
+    plain = directory + b"/probe-ascii"
+    os.makedirs(plain, exist_ok=True)
+    os.rmdir(plain)
+    undecodable = directory + b"/probe-\xff"
+    try:
+        os.makedirs(undecodable, exist_ok=True)
+    except OSError as refused:
+        if sys.platform.startswith("linux"):
+            raise
+        if refused.errno in (errno.EPERM, errno.EILSEQ):
+            return False
+        raise
+    os.rmdir(undecodable)
+    return True
 
 
 class LimitsTest(unittest.TestCase):
