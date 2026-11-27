@@ -24,24 +24,24 @@ binary_proto(
     name = "decks",
     src = "decks.txtpb",
     out = "decks.binpb",
-    compiler = "//drc:compile_data",
-    message = "drc.decks_pb2.Decks",
+    message = "drc.Decks",
+    proto = "//drc:decks_proto",
 )
 
 binary_proto(
     name = "rules_binpb",
     src = "rules.txtpb",
     out = "rules.binpb",
-    compiler = "//drc:compile_data",
-    message = "drc.rules_pb2.RuleLedger",
+    message = "drc.RuleLedger",
+    proto = "//drc:rules_proto",
 )
 
 binary_proto(
     name = "not_yet_read_binpb",
     src = "not_yet_read.txtpb",
     out = "not_yet_read.binpb",
-    compiler = "//drc:compile_data",
-    message = "drc.rules_pb2.NotYetRead",
+    message = "drc.NotYetRead",
+    proto = "//drc:rules_proto",
 )
 
 # What the runner reads of the ledger: each output's kind, purposes, title
@@ -283,23 +283,13 @@ py_test(
     ],
 )
 
-py_binary(
-    name = "compile_library_findings",
-    srcs = ["//tools/proto:binary_proto.py"],
-    main = "//tools/proto:binary_proto.py",
-    deps = [
-        ":library_findings_py_pb2",
-        "//tools/python:protobuf",
-    ],
-)
-
 [
     binary_proto(
         name = name + "_binpb",
         src = name + ".txtpb",
         out = name + ".binpb",
-        compiler = ":compile_library_findings",
-        message = "drc.gf180mcuD.library_findings_pb2.LibraryFindings",
+        message = "drc.gf180mcu.LibraryFindings",
+        proto = ":library_findings_proto",
     )
     for name in [
         "library_findings",

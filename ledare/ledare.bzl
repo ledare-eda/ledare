@@ -16,6 +16,7 @@ load("//ledare/spec:report.bzl", "spec_report")
 load("//ledare/spec:simulation.bzl", "RunnerPoolInfo", "SimulationsInfo", "channel_simulations", "electromigration_simulations", "spec_simulations", "symmetry_simulations", _simulation_schedule = "simulation_schedule")
 load("//ledare/spec/runner:runner.bzl", "LedareSpecDataInfo", "hooks_spec", "spec_data", _spec_of_data = "spec_of_data")
 load("//ledare/tables:tables.bzl", "ledare_table")
+load("//tools/proto:binary_proto.bzl", "BINARY_PROTO_COMPILER", "binary_proto_action")
 load(":block_attributes.bzl", "children_problem", "processes_of")
 load(":block_info.bzl", "LedareBlockInfo", "check_layout", "check_process", "spec_arguments")
 load(":dependency_test.bzl", "no_dependency_test", "no_judging_test")
@@ -1186,32 +1187,16 @@ def _bench_view_impl(ctx):
     scenes = ctx.attr.scenes[_BenchScenesInfo]
 
     # Its requirements in binary, the merged ones that its spec checks read
-    # (`name_<pdk>_requirements.txtpb`), written by binary_proto's compiler
-    # (//tools/proto:binary_proto.py), as `binary_proto` runs it, with the
-    # block's code for the message's module, which a variant's macro can't
-    # name when BUILD files load: its module is the generated one of the
-    # file of its package's last part, as every block's is
-    # (`blocks.ota.OtaRequirements` of blocks/ota/ota.proto,
-    # `blocks.ota.ota_pb2`), which the compiler fails to import otherwise.
-    package, _, message = data.requirements_type.rpartition(".")
-    module = _FRAMEWORK_MESSAGES.get(
-        data.requirements_type,
-        "%s.%s_pb2" % (package, package.rpartition(".")[2]),
-    )
-    requirements_text = ctx.file.requirements
+    # (`name_<pdk>_requirements.txtpb`), compiled as `binary_proto` compiles
+    # a textproto, by the descriptors of the block's messages, which hold
+    # its requirements' message, as its spec of data names it.
     requirements = ctx.actions.declare_file(ctx.label.name + "_requirements.binpb")
-    ctx.actions.run(
-        executable = ctx.executable.requirements_compiler,
-        arguments = [
-            "--message=%s.%s" % (module, message),
-            "--source=" + requirements_text.short_path,
-            requirements_text.path,
-            requirements.path,
-        ],
-        inputs = [requirements_text],
-        outputs = [requirements],
-        mnemonic = "BinaryProto",
-        progress_message = "Compiling %{input}",
+    binary_proto_action(
+        ctx,
+        src = ctx.file.requirements,
+        out = requirements,
+        message = data.requirements_type,
+        descriptor_sets = depset([data.descriptors]),
     )
     out = ctx.outputs
     block = ctx.label.name.removesuffix(ctx.attr.suffix).removesuffix("_" + pdk)
@@ -1315,18 +1300,12 @@ def _bench_view_impl(ctx):
         ),
     ]
 
-# The modules of the framework's own messages that a block's requirements
-# may be, which the blocks' naming of their files doesn't give.
-_FRAMEWORK_MESSAGES = {
-    "ledare.NoRequirements": "ledare.parameters_pb2",
-}
-
 def _view_checks(ctx):
     """The flags and inputs of the spec checks whose results a view shows.
 
-    Each check's reports, its shards' textprotos, compiled to binary by
-    binary_proto's compiler of `ledare.SpecReport` (`_report_compiler`), as
-    `binary_proto` runs it, its pool's extractions, `RunnerPoolInfo`'s
+    Each check's reports, its shards' textprotos, compiled to binary as
+    `binary_proto` compiles them (`_compiled_reports`), its pool's
+    extractions, `RunnerPoolInfo`'s
     `extracted`, after layout its `block_under_test`, and its pool's last
     plan and results, `SimulationsInfo`'s:
     `schematic`'s, before layout, and `postlayout`'s, after it, where the
@@ -1339,21 +1318,7 @@ def _view_checks(ctx):
         pool = getattr(ctx.attr, check + "_simulations", None)
         if not report:
             continue
-        for index, text in enumerate(report[DefaultInfo].files.to_list()):
-            binary = ctx.actions.declare_file("%s_%s_report_%d.binpb" % (ctx.label.name, check, index))
-            ctx.actions.run(
-                executable = ctx.executable._report_compiler,
-                arguments = [
-                    "--message=ledare.spec.spec_report_pb2.SpecReport",
-                    "--source=" + text.short_path,
-                    text.path,
-                    binary.path,
-                ],
-                inputs = [text],
-                outputs = [binary],
-                mnemonic = "BinaryProto",
-                progress_message = "Compiling %{input}",
-            )
+        for binary in _compiled_reports(ctx, check, report[DefaultInfo].files.to_list()):
             args.append("--report=%s=%s" % (check, binary.path))
             inputs.append(binary)
         extracted = pool[RunnerPoolInfo].extracted
@@ -1461,8 +1426,8 @@ def _view_figures(ctx, check, pool):
 # plain-text summary (`summary`), and its content in binary (`data`). Of
 # what a spec check reads, its bench, spec, descriptors and types'
 # descriptions, beside the block's circuit from its schematic, its parameters
-# in binary and its requirements, compiled to binary by binary_proto's
-# compiler, the PDK's descriptor and the fixtures' checked pictures: no
+# in binary and its requirements, compiled to binary as `binary_proto`
+# compiles a textproto, the PDK's descriptor and the fixtures' checked pictures: no
 # layout, no simulation and no check (decisions/specs.md, "A
 # block's bench and spec are shown by `<block>_<pdk>_bench_view`, ...").
 _VIEW_ATTRS = {
@@ -1474,10 +1439,8 @@ _VIEW_ATTRS = {
     "pdk": attr.string(mandatory = True),
     "pdk_descriptor": attr.label(mandatory = True, allow_single_file = [".binpb"]),
     # The block's built requirements on the process, which its spec checks
-    # read, `name_<pdk>_requirements`, and binary_proto's compiler with the
-    # block's code, `name_requirements_compiler`.
+    # read, `name_<pdk>_requirements`.
     "requirements": attr.label(mandatory = True, allow_single_file = [".txtpb"]),
-    "requirements_compiler": attr.label(mandatory = True, executable = True, cfg = "exec"),
     "scenes": attr.label(mandatory = True, providers = [_BenchScenesInfo]),
     # What the target's name ends with after the process, which the view's
     # block is named without.
@@ -1488,6 +1451,7 @@ _VIEW_ATTRS = {
         executable = True,
         cfg = "exec",
     ),
+    "_binary_proto_compiler": BINARY_PROTO_COMPILER,
 }
 
 _bench_view = rule(
@@ -1527,11 +1491,11 @@ _spec_view = rule(
             executable = True,
             cfg = "exec",
         ),
-        # binary_proto's compiler of a spec check's report.
-        "_report_compiler": attr.label(
-            default = "//ledare/view/spec:report_compiler",
-            executable = True,
-            cfg = "exec",
+        # The proto of a spec check's report, whose descriptors its
+        # reports compile by.
+        "_spec_report_proto": attr.label(
+            default = "//ledare/spec:spec_report_proto",
+            providers = [ProtoInfo],
         ),
     },
 )
@@ -1559,7 +1523,6 @@ def _view_attributes(name, block, pdk, kind):
         pdk = pdk,
         pdk_descriptor = "//ledare/pdk:%s_descriptor_binpb" % pdk,
         requirements = ":" + prefix + "_requirements",
-        requirements_compiler = ":" + name + "_requirements_compiler",
         scenes = ":" + prefix + "_bench_scenes",
         summary = prefix + "_" + kind + "_summary.txt",
         tags = ["manual"],
@@ -7137,7 +7100,6 @@ def _block_checks(
                 pdk = pdk,
                 pdk_descriptor = "//ledare/pdk:%s_descriptor_binpb" % pdk,
                 requirements = ":" + name + "_" + pdk + "_requirements",
-                requirements_compiler = ":" + name + "_requirements_compiler",
                 scenes = ":" + name + "_" + pdk + "_bench_scenes",
                 suffix = "_bench_view",
                 summary = name + "_" + pdk + "_bench_view_summary.txt",
@@ -7146,16 +7108,6 @@ def _block_checks(
             )
 
     if spec:
-        # binary_proto's compiler of the block's requirements, for its bench
-        # views, with the block's code, which carries their message's module.
-        py_binary(
-            name = name + "_requirements_compiler",
-            srcs = ["//tools/proto:binary_proto.py"],
-            main = "//tools/proto:binary_proto.py",
-            tags = ["manual"],
-            visibility = ["//visibility:private"],
-            deps = [schematic, "//ledare:parameters_py_pb2", "//tools/python:protobuf"],
-        )
         _bench_scenes_test(
             name = name + "_bench_scenes_test",
             size = "small",
@@ -7687,14 +7639,15 @@ def _draws_diagram(info):
 def _compiled_reports(ctx, check, reports):
     """A spec check's reports, compiled to binary for a program that reads them.
 
-    Each shard's textproto, compiled by binary_proto's compiler of
-    `ledare.SpecReport` (`_report_compiler`, //ledare/spec:report_compiler),
-    as `binary_proto` runs it, `<label>_<check>_report_<shard>.binpb`: what
-    the sign-off table's Rust reads (proposals/signoff_table_in_rust.md, "The
-    spec's reports"), and the spec views'.
+    Each shard's textproto of `ledare.SpecReport`, compiled as `binary_proto`
+    compiles a textproto, by the descriptors of `_spec_report_proto`,
+    `<label>_<check>_report_<shard>.binpb`: what the sign-off table's Rust
+    reads (proposals/signoff_table_in_rust.md, "The spec's reports"), and
+    the spec views'.
 
     Args:
-      ctx: The rule's context, with `_report_compiler`.
+      ctx: The rule's context, with `_spec_report_proto` and
+        `_binary_proto_compiler`.
       check: The check, as the files' names say it.
       reports: The check's shards' textprotos, in their order.
 
@@ -7704,18 +7657,12 @@ def _compiled_reports(ctx, check, reports):
     binaries = []
     for index, text in enumerate(reports):
         binary = ctx.actions.declare_file("%s_%s_report_%d.binpb" % (ctx.label.name, check, index))
-        ctx.actions.run(
-            executable = ctx.executable._report_compiler,
-            arguments = [
-                "--message=ledare.spec.spec_report_pb2.SpecReport",
-                "--source=" + text.short_path,
-                text.path,
-                binary.path,
-            ],
-            inputs = [text],
-            outputs = [binary],
-            mnemonic = "BinaryProto",
-            progress_message = "Compiling %{input}",
+        binary_proto_action(
+            ctx,
+            src = text,
+            out = binary,
+            message = "ledare.SpecReport",
+            descriptor_sets = ctx.attr._spec_report_proto[ProtoInfo].transitive_descriptor_sets,
         )
         binaries.append(binary)
     return binaries
@@ -7867,11 +7814,12 @@ _signoff_table_arguments = rule(
         "reports": attr.string_keyed_label_dict(mandatory = True),
         # Whether the file is the Rust table's.
         "rust": attr.bool(default = False),
-        # binary_proto's compiler of a spec check's report.
-        "_report_compiler": attr.label(
-            default = "//ledare/spec:report_compiler",
-            executable = True,
-            cfg = "exec",
+        "_binary_proto_compiler": BINARY_PROTO_COMPILER,
+        # The proto of a spec check's report, whose descriptors its
+        # reports compile by.
+        "_spec_report_proto": attr.label(
+            default = "//ledare/spec:spec_report_proto",
+            providers = [ProtoInfo],
         ),
     },
 )

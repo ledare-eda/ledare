@@ -1,0 +1,74 @@
+// Every kind of field of proto3, on which binary_proto_test holds the
+// compiler's bytes (binary_proto.cc) to Python's protobuf's deterministic
+// serialization: each scalar type, an open enum, nested messages, repeated
+// fields, maps of each kind of key, `optional`, a oneof, a message of an
+// imported file, an Any, and a reserved name and a deprecated field, which
+// the compiler refuses and takes as Python's parser does. For the tests
+// alone.
+
+syntax = "proto3";
+
+package tools.proto.binary_proto_test;
+
+import "google/protobuf/any.proto";
+import "google/protobuf/struct.proto";
+
+message Proto3 {
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    ONE = 1;
+    TWO = 2;
+  }
+  message Nested {
+    reserved 2;
+    reserved "retired_in_nested";
+    string name = 1;
+  }
+  reserved 39;
+  reserved "retired";
+  double double_field = 1;
+  float float_field = 2;
+  int32 int32_field = 3;
+  int64 int64_field = 4;
+  uint32 uint32_field = 5;
+  uint64 uint64_field = 6;
+  sint32 sint32_field = 7;
+  sint64 sint64_field = 8;
+  fixed32 fixed32_field = 9;
+  fixed64 fixed64_field = 10;
+  sfixed32 sfixed32_field = 11;
+  sfixed64 sfixed64_field = 12;
+  bool bool_field = 13;
+  string string_field = 14;
+  bytes bytes_field = 15;
+  Kind kind = 16;
+  Proto3 child = 17;
+  repeated double doubles = 18;
+  repeated string strings = 19;
+  repeated Proto3 children = 20;
+  map<string, int32> string_ints = 21;
+  map<int32, Proto3> int_messages = 22;
+  map<bool, string> bool_strings = 23;
+  map<int64, double> int_doubles = 24;
+  map<uint32, Kind> uint_kinds = 25;
+  map<string, bytes> string_bytes = 26;
+  optional double optional_double = 27;
+  oneof choice {
+    double chosen_double = 28;
+    string chosen_string = 29;
+    Proto3 chosen_message = 30;
+  }
+  repeated Kind kinds = 31;
+  repeated float floats = 32;
+  map<sint64, float> sint_floats = 33;
+  repeated bytes bytes_list = 34;
+  map<uint64, string> uint_strings = 35;
+  repeated int64 int64s = 36;
+  google.protobuf.Struct imported = 37;
+  repeated Nested nested = 38;
+  int32 deprecated_field = 40 [deprecated = true];
+  repeated sint32 packed_sint32s = 41;
+  repeated fixed64 packed_fixed64s = 42;
+  repeated bool bools = 43;
+  google.protobuf.Any any = 44;
+}

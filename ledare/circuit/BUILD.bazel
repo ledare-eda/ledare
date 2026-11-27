@@ -1,6 +1,5 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
-load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
@@ -151,24 +150,13 @@ rust_test(
     deps = ["@crates//:buffa"],
 )
 
-py_binary(
-    name = "circuit_compiler",
-    testonly = True,
-    srcs = ["//tools/proto:binary_proto.py"],
-    main = "//tools/proto:binary_proto.py",
-    deps = [
-        ":circuit_py_pb2",
-        "//tools/python:protobuf",
-    ],
-)
-
 binary_proto(
     name = "inverter_binpb",
     testonly = True,
     src = "testdata/inverter.txtpb",
     out = "inverter.binpb",
-    compiler = ":circuit_compiler",
-    message = "ledare.circuit.circuit_pb2.Package",
+    message = "ledare.Package",
+    proto = ":circuit_proto",
 )
 
 # That circuit_rust_proto decodes a circuit that Python encoded, and encodes

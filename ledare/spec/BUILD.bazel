@@ -976,19 +976,6 @@ py_proto_library(
     deps = [":spec_report_proto"],
 )
 
-# binary_proto's compiler of a spec check's report, a shard's textproto,
-# which the programs that read reports in binary read: the sign-off table's
-# (`_compiled_reports` in ledare/ledare.bzl) and the spec views'.
-py_binary(
-    name = "report_compiler",
-    srcs = ["//tools/proto:binary_proto.py"],
-    main = "//tools/proto:binary_proto.py",
-    deps = [
-        ":spec_report_py_pb2",
-        "//tools/python:protobuf",
-    ],
-)
-
 alias(
     name = "bench",
     actual = ":spec",

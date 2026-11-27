@@ -1,0 +1,28 @@
+# proto-file: tools/proto/binary_proto_test.proto
+# proto-message: tools.proto.binary_proto_test.Proto3
+
+# A message with a field of an imported file's message (struct.proto's),
+# which the rule compiles of the transitive descriptor sets, for
+# binary_proto_test.
+double_field: -0.0
+float_field: 0.1
+int32_field: -1
+sint64_field: -9223372036854775808
+fixed64_field: 18446744073709551615
+string_field: "µm"
+bytes_field: "\377\000"
+kind: TWO
+child { kinds: [ ONE, 7 ] }
+string_ints { key: "b" value: 2 }
+string_ints { key: "a" value: 1 }
+imported {
+  fields {
+    key: "z"
+    value { number_value: 1.5 }
+  }
+  fields {
+    key: "a"
+    value { list_value { values { string_value: "x" } } }
+  }
+}
+packed_sint32s: [ -1, 0, 1 ]

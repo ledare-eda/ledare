@@ -61,25 +61,12 @@ py_proto_library(
     deps = [":decks_proto"],
 )
 
-py_binary(
-    name = "compile_data",
-    srcs = ["//tools/proto:binary_proto.py"],
-    main = "//tools/proto:binary_proto.py",
-    deps = [
-        ":decks_py_pb2",
-        ":magic_retirement_py_pb2",
-        ":rules_py_pb2",
-        ":upstream_bugs_py_pb2",
-        "//tools/python:protobuf",
-    ],
-)
-
 binary_proto(
     name = "upstream_bugs_binpb",
     src = "upstream_bugs.txtpb",
     out = "upstream_bugs.binpb",
-    compiler = ":compile_data",
-    message = "drc.upstream_bugs_pb2.UpstreamBugs",
+    message = "drc.UpstreamBugs",
+    proto = ":upstream_bugs_proto",
 )
 
 proto_library(
