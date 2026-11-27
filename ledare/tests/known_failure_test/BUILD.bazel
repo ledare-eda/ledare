@@ -1198,7 +1198,10 @@ check_arguments_test(
 layout_action_test(
     name = "mismatched_matching_report_test",
     absent = [
+        "--layout",
         "--listed",
+        "--other",
+        "--parameters-file",
         "--tested",
     ],
     arguments = [
@@ -1209,15 +1212,14 @@ layout_action_test(
     executable = "ledare/tests/known_failure_test/mismatched_gf180mcuD_matching_tool",
     inputs = {
         "--cells": "ledare/tests/known_failure_test/mismatched_gf180mcuD_cells.binpb",
-        "--parameters-file": "ledare/tests/known_failure_test/mismatched_gf180mcuD_parameters.txtpb",
+        "--circuit": "ledare/tests/known_failure_test/mismatched_gf180mcuD_circuit.binpb",
+        "--origins": "ledare/tests/known_failure_test/mismatched_gf180mcuD_matching_origins.binpb",
     },
     mnemonic = "LedareMatchingReport",
     outputs = {"--report": "ledare/tests/known_failure_test/mismatched_gf180mcuD_matching_report.binpb"},
-    reference = "--layout=stick:generator=ledare.tests.known_failure_test.mismatched:mismatched;block=//ledare/tests/known_failure_test:mismatched;diagram=ledare/tests/known_failure_test/mismatched.stk;descriptors=ledare/tests/known_failure_test/mismatched_parameters_descriptors.binpb;pdks=gf180mcuD;declarations=ledare/layout/stick/expansion/stick_declarations;expand=ledare/layout/stick/expansion/stick_expand;pdk_descriptors=ledare/layout/stick/frontend/pdk_descriptors.binpb;draw=ledare/layout/draw/draw;subcell_depth=1",
     target_under_test = ":mismatched_gf180mcuD_matching_report",
-    # Its reference names the drawing program, which the check never runs,
-    # so that an edit of the program reruns no matching report (Sol's review
-    # of !1379).
+    # Nor the drawing program, which the check never runs, so that an edit
+    # of the program reruns no matching report (Sol's review of !1379).
     unread = ["ledare/layout/draw/draw"],
 )
 
@@ -1899,28 +1901,58 @@ layout_action_test(
     name = "mismatched_parent_matching_report_test",
     absent = [
         "--child-layout",
+        "--layout",
         "--listed",
+        "--other",
+        "--parameters-file",
     ],
     arguments = [
         "report",
         "--pdk=gf180mcuD",
-        "--other=//ledare/tests/known_failure_test:mismatched|ledare.tests.known_failure_test.mismatched:mismatched|ledare.tests.known_failure_test.mismatched",
     ],
     environment = SINGLE_CPU_ENV,
     executable = "ledare/tests/known_failure_test/mismatched_parent_gf180mcuD_matching_tool",
     files = ["--tested=ledare/tests/known_failure_test/mismatched_gf180mcuD_cells.binpb"],
     inputs = {
         "--cells": "ledare/tests/known_failure_test/mismatched_parent_gf180mcuD_cells.binpb",
-        "--parameters-file": "ledare/tests/known_failure_test/mismatched_parent_gf180mcuD_parameters.txtpb",
+        "--circuit": "ledare/tests/known_failure_test/mismatched_parent_gf180mcuD_circuit.binpb",
+        "--origins": "ledare/tests/known_failure_test/mismatched_parent_gf180mcuD_matching_origins.binpb",
     },
     mnemonic = "LedareMatchingReport",
     outputs = {"--report": "ledare/tests/known_failure_test/mismatched_parent_gf180mcuD_matching_report.binpb"},
-    reference = "--layout=stick:generator=ledare.tests.known_failure_test.mismatched_parent:mismatched_parent;block=//ledare/tests/known_failure_test:mismatched_parent;diagram=ledare/tests/known_failure_test/mismatched_parent.stk;descriptors=ledare/tests/known_failure_test/mismatched_parent_parameters_descriptors.binpb;pdks=gf180mcuD;declarations=ledare/layout/stick/expansion/stick_declarations;expand=ledare/layout/stick/expansion/stick_expand;pdk_descriptors=ledare/layout/stick/frontend/pdk_descriptors.binpb;draw=ledare/layout/draw/draw;subcell_depth=1",
     target_under_test = ":mismatched_parent_gf180mcuD_matching_report",
-    # Its reference names the drawing program, which the check never runs,
-    # so that an edit of the program reruns no matching report (Sol's review
-    # of !1379).
+    # Nor the drawing program, which the check never runs, so that an edit
+    # of the program reruns no matching report (Sol's review of !1379).
     unread = ["ledare/layout/draw/draw"],
+)
+
+# The parent's origins, which its matching report reads: whose code each
+# module that it places is, of the block that it depends on (`--other`),
+# from the parent's schematic, which its schematic generator builds of its
+# parameters; nothing of its layout, its diagram, its descriptors or its
+# programs among its inputs, so that an edit of the layout reruns no
+# origins (Sol's review of !1408).
+layout_action_test(
+    name = "mismatched_parent_matching_origins_test",
+    absent = ["--layout"],
+    arguments = [
+        "origins",
+        "--generator=ledare.tests.known_failure_test.mismatched_parent:mismatched_parent",
+        "--pdk=gf180mcuD",
+        "--other=//ledare/tests/known_failure_test:mismatched|ledare.tests.known_failure_test.mismatched:mismatched|ledare.tests.known_failure_test.mismatched",
+    ],
+    environment = SINGLE_CPU_ENV,
+    executable = "ledare/tests/known_failure_test/mismatched_parent_gf180mcuD_matching_origins_tool",
+    inputs = {"--parameters-file": "ledare/tests/known_failure_test/mismatched_parent_gf180mcuD_parameters.txtpb"},
+    mnemonic = "LedareMatchingOrigins",
+    outputs = {"--origins": "ledare/tests/known_failure_test/mismatched_parent_gf180mcuD_matching_origins.binpb"},
+    target_under_test = ":mismatched_parent_gf180mcuD_matching_origins",
+    unread = [
+        "ledare/layout/draw/draw",
+        "ledare/layout/stick/expansion/stick_expand",
+        "ledare/tests/known_failure_test/mismatched_parent.stk",
+        "ledare/tests/known_failure_test/mismatched_parent_parameters_descriptors.binpb",
+    ],
 )
 
 check_arguments_test(

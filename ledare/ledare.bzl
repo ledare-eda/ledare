@@ -3981,6 +3981,7 @@ def ledare_block(
         declined_estimates = declined_estimates,
         estimate_overrides = estimate_overrides,
         schematic_render = bool(schematic),
+        own_code = ":" + name + "_code" if srcs or schematic else None,
     )
 
     # The circuit that a schematic file's generated module builds from the
@@ -5006,15 +5007,65 @@ def _tested_cells(children, pdk):
         fail("a block's children are nested more than 100 deep")
     return found
 
-def _matching_report_impl(ctx):
+def _matching_origins_impl(ctx):
     info = ctx.attr.block[LedareBlockInfo]
     pdk = ctx.attr.pdk
     check_process(info, pdk)
     parameters_file = info.parameters_files[pdk]
     check_layout(info)
 
+    # The schematic generator alone: the action builds the schematic and
+    # reads nothing of the layout, so that an edit of the layout's source,
+    # its descriptors or its programs reruns no origins.
+    origins = ctx.actions.declare_file(ctx.label.name + ".binpb")
+    single_cpu_action(
+        ctx,
+        runner = ctx.attr.runner[DefaultInfo].files_to_run,
+        args = [
+            "origins",
+            "--generator=" + info.generator,
+            "--parameters-file=" + parameters_file.path,
+            "--pdk=" + pdk,
+        ] + _other_arguments(ctx.attr.block) + [
+            "--origins=" + origins.path,
+        ],
+        inputs = [parameters_file],
+        outputs = [origins],
+        mnemonic = "LedareMatchingOrigins",
+        progress_message = "Finding whose code the modules of %{label} are",
+    )
+    return [DefaultInfo(files = depset([origins]))]
+
+# Whose code each module that a block places is, `<name>.binpb`, a binary
+# MatchingOrigins, which the block's matching report reads (`origins` of
+# ledare/signoff/matching/matching_origins.py, run by `runner`, which
+# imports the block's code): the block's schematic built of its schematic
+# generator and parameters on the process, from its LedareBlockInfo, each
+# module that it places classified by `--other`, whose code each other
+# block that it depends on is, as the children test gets them, as the
+# `_depended_on` aspect gathers them. An action of its own, so that an edit
+# of a block's code reruns the report only where it changes what this
+# writes (decisions/verification.md, "The matching check reads whose code
+# each placed module is from a file of its own, ...").
+_matching_origins = rule(
+    implementation = _matching_origins_impl,
+    attrs = {
+        "block": attr.label(mandatory = True, providers = [LedareBlockInfo], aspects = [_depended_on]),
+        "pdk": attr.string(mandatory = True),
+        # The origins' program, ledare/signoff/matching/matching_origins.py
+        # as a binary that imports the block's code and its PDK's
+        # descriptor.
+        "runner": attr.label(executable = True, cfg = "exec", mandatory = True),
+    },
+)
+
+def _matching_report_impl(ctx):
+    info = ctx.attr.block[LedareBlockInfo]
+    pdk = ctx.attr.pdk
+    check_process(info, pdk)
+
     # The block's layout, which its layout action drew: the check reads its
-    # cells rather than drawing it.
+    # cells and the circuit beside them rather than drawing it.
     drawn = ctx.attr.drawn[LedareLayoutInfo]
     process = layout_process(ctx.label, info, drawn)
     if process != pdk:
@@ -5024,28 +5075,24 @@ def _matching_report_impl(ctx):
     # layout actions drew them, which their own tests check: the check
     # reads them rather than drawing them again.
     tested = _tested_cells(info.children, pdk)
-
-    # The reference alone, of the generator that made the cells: the check
-    # draws nothing, so its inputs hold no drawing program.
-    own = _drawer_reference(info, _path, draws = False)
     report = ctx.actions.declare_file(ctx.label.name + ".binpb")
     single_cpu_action(
         ctx,
         runner = ctx.attr.runner[DefaultInfo].files_to_run,
         args = [
             "report",
-            "--layout=" + own.reference,
-            "--parameters-file=" + parameters_file.path,
             "--pdk=" + pdk,
             "--cells=" + drawn.cells.path,
+            "--circuit=" + drawn.circuit.path,
         ] + [
             "--tested=" + file.path
             for file in tested
-        ] + _other_arguments(ctx.attr.block) + [
+        ] + [
+            "--origins=" + ctx.file.origins.path,
             "--answers=" + ctx.file.answers.path,
             "--report=" + report.path,
         ],
-        inputs = depset([parameters_file, drawn.cells, ctx.file.answers] + own.files + tested).to_list(),
+        inputs = depset([drawn.cells, drawn.circuit, ctx.file.origins, ctx.file.answers] + tested).to_list(),
         outputs = [report],
         mnemonic = "LedareMatchingReport",
         progress_message = "Measuring the matched groups of %{label}",
@@ -5054,18 +5101,17 @@ def _matching_report_impl(ctx):
 
 # The matching check's report, `<name>.binpb`, a build action that
 # writes it whether or not the layout passes (`report` of
-# ledare/signoff/matching/matching.py, run by `runner`): of the block's layout
-# generator and parameters on the process, from its LedareBlockInfo; as
-# `--cells`, the cells that the block's layout action drew, from its
-# LedareLayoutInfo, which the check reads rather than drawing the layout; as
-# `--tested`, the cells that the layout actions of the blocks that it places,
-# at any depth, drew at their targets' parameters, which their own tests
-# check, from its LedareBlockInfo's children (`_tested_cells`), which the
-# check reads rather than drawing them again; and as `--other`, whose code
-# each other block that it depends on is, as the children test gets them,
-# so that a cell that another block's code made and that no test of its own
-# checks fails it, as the `_depended_on` aspect gathers them. Not what the
-# block lists, which its test reads.
+# ledare/signoff/matching/matching.py, run by `runner`, which imports no
+# block's code): as `--cells` and `--circuit`, the cells that the block's
+# layout action drew and the circuit beside them, from its
+# LedareLayoutInfo, which the check reads rather than drawing the layout;
+# as `--tested`, the cells that the layout actions of the blocks that it
+# places, at any depth, drew at their targets' parameters, which their own
+# tests check, from its LedareBlockInfo's children (`_tested_cells`), which
+# the check reads rather than drawing them again; and as `--origins`, whose
+# code each module that it places is (`_matching_origins`), so that a cell
+# that another block's code made and that no test of its own checks fails
+# it. Not what the block lists, which its test reads.
 _matching_report = rule(
     implementation = _matching_report_impl,
     attrs = {
@@ -5073,12 +5119,15 @@ _matching_report = rule(
         # figures, `//ledare/pdk:<pdk>_matching_answers`
         # (ledare/pdk/answers.bzl).
         "answers": attr.label(mandatory = True, allow_single_file = [".binpb"]),
-        "block": attr.label(mandatory = True, providers = [LedareBlockInfo], aspects = [_depended_on]),
-        # The block's `name_<pdk>_layout`, whose cells the check reads.
+        "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
+        # The block's `name_<pdk>_layout`, whose cells and circuit the check
+        # reads.
         "drawn": attr.label(mandatory = True, providers = [LedareLayoutInfo]),
+        # The block's `name_origins`, whose code each placed module is.
+        "origins": attr.label(mandatory = True, allow_single_file = [".binpb"]),
         "pdk": attr.string(mandatory = True),
-        # The check's program, ledare/signoff/matching/matching.py as a binary that
-        # imports the block's code and its PDK's descriptor.
+        # The check's program, ledare/signoff/matching/matching.py as a binary
+        # with its PDK's descriptor and sign-off file.
         "runner": attr.label(executable = True, cfg = "exec", mandatory = True),
     },
 )
@@ -5111,31 +5160,53 @@ _matching_arguments = rule(
     },
 )
 
-def _matching_check(name, block, pdk, deps, drawn):
-    """A matching check: its program, its report and its test.
+def _matching_check(name, block, pdk, drawn):
+    """A matching check: its origins, its program, its report and its test.
 
     Args:
-      name: The test; its targets are `name_tool`, `name_report` and
-        `name_arguments`.
+      name: The test; its targets are `name_origins_tool`, `name_origins`,
+        `name_tool`, `name_report` and `name_arguments`.
       block: The block's `name`.
       pdk: The process.
-      deps: The program's dependencies beside the check's: the block and
-        its PDK's descriptor.
-      drawn: The block's `name_<pdk>_layout`, whose cells the check reads.
+      drawn: The block's `name_<pdk>_layout`, whose cells and circuit the
+        check reads.
     """
     private = ["//visibility:private"]
+    descriptor = "//ledare/pdk:" + pdk + "_descriptor"
 
-    # The check's program, which imports the block's code, by whose layout
-    # it builds the schematic, and its PDK's descriptor and sign-off file,
-    # whose poly's resistance its wiring reads. It draws nothing: it reads
-    # the cells that the block's and its children's layout actions drew,
-    # and the `matching` that it holds the groups to, filled from Ledare's
-    # estimates, from the PDK's answers file of it.
+    # The origins' program, which imports the block's code, by whose layout
+    # it builds the schematic, to say whose code each module that it places
+    # is: the check's program imports no block's code.
+    py_binary(
+        name = name + "_origins_tool",
+        testonly = True,
+        main_module = "ledare.signoff.matching.matching_origins",
+        deps = ["//ledare/signoff/matching:matching_origins", block, descriptor],
+        tags = ["manual"],
+        visibility = private,
+    )
+    _matching_origins(
+        name = name + "_origins",
+        testonly = True,
+        block = block,
+        pdk = pdk,
+        runner = ":" + name + "_origins_tool",
+        tags = ["manual"],
+        visibility = private,
+    )
+
+    # The check's program, with its PDK's descriptor and sign-off file,
+    # whose poly's resistance its wiring reads. It draws nothing and
+    # imports no block's code: it reads the cells and the circuit that the
+    # block's layout action wrote, the cells that its children's drew,
+    # whose code each placed module is, and the `matching` that it holds
+    # the groups to, filled from Ledare's estimates, from the PDK's answers
+    # file of it.
     py_binary(
         name = name + "_tool",
         testonly = True,
         main_module = "ledare.signoff.matching.matching_run",
-        deps = ["//ledare/signoff/matching:matching_run", "//ledare/pdk:" + pdk + "_signoff"] + deps,
+        deps = ["//ledare/signoff/matching:matching_run", "//ledare/pdk:" + pdk + "_signoff", descriptor],
         tags = ["manual"],
         visibility = private,
     )
@@ -5145,6 +5216,7 @@ def _matching_check(name, block, pdk, deps, drawn):
         answers = "//ledare/pdk:%s_matching_answers" % pdk,
         block = block,
         drawn = drawn,
+        origins = ":" + name + "_origins",
         pdk = pdk,
         runner = ":" + name + "_tool",
         tags = ["manual"],
@@ -6062,13 +6134,13 @@ def _layout_checks(name, block, schematic, pdk, spec_libraries = []):
     # layout action drew, as the golden test reads them; see
     # ledare/signoff/matching/matching.py. The blocks that the block depends on,
     # each with the parameters that its own test checks it at, say which
-    # placed cells' shortfalls are their own tests'; the check draws those
-    # cells in its process, to compare them with those placed.
+    # placed cells' shortfalls are their own tests'; the check reads the
+    # cells that their layout actions drew, to compare them with those
+    # placed.
     _matching_check(
         name = name + "_matching",
         block = block,
         pdk = pdk,
-        deps = [block, "//ledare/pdk:" + pdk + "_descriptor"],
         drawn = layout,
     )
 
@@ -6679,7 +6751,8 @@ def _block_checks(
         unsimulated = {},
         declined_estimates = {},
         estimate_overrides = {},
-        schematic_render = False):
+        schematic_render = False,
+        own_code = None):
     """Every check of a block, its sweep and its parameters library.
 
     And its parameters in binary and its circuit from its schematic alone,
@@ -6741,6 +6814,10 @@ def _block_checks(
         targets on each process (true for schematic file blocks, `.schi`
         and `.schi.star`, and variants; the view fails analysis for a
         script's).
+      own_code: The block's code library of files of its own, `name_code`,
+        which its matching reports' programs may not carry
+        (`name_matching_imports_test`); None for a block whose code is all
+        its dependencies', and for a variant, whose code is its block's.
     """
 
     _package_check_suites()
@@ -6930,6 +7007,9 @@ def _block_checks(
     # block under test (`planners`), which `name_check_imports_test` and
     # `name_planner_imports_test` hold.
     checking = []
+
+    # Each process's matching report's program, which carries no block's code.
+    matching_tools = []
     planners = []
     for pdk in processes:
         # The block places other blocks' modules only at its children's
@@ -7026,6 +7106,7 @@ def _block_checks(
             pdk = pdk,
             spec_libraries = spec_libraries,
         )
+        matching_tools.append(":%s_%s_matching_tool" % (name, pdk))
         for check in _TABLE_CHECKS:
             signoff_reports[pdk + "|" + check] = ":%s_%s_%s_report" % (name, pdk, check)
 
@@ -7120,6 +7201,21 @@ def _block_checks(
             forbidden = layout_files,
             forbidden_targets = pdk_files + drawing,
             why = "The programs of its checks, which read what its layout's action drew and draw nothing, depend on its code without its layout's (name_schematic) and on its PDK's descriptor, no PDK file nor copy of the models (decisions/blocks.md, \"A block's layout code is apart from its other code, ...\"; decisions/pdks_and_tools.md, \"DRC, LVS and extraction depend on the PDK's files that their tools read, ...\")",
+        )
+
+    # That its matching reports' programs carry none of its code, which
+    # their origins' action alone imports, so that an edit of the block's
+    # code reruns no matching report (decisions/verification.md, "The
+    # matching check reads whose code each placed module is from a file of
+    # its own, ...").
+    if matching_tools and own_code:
+        no_dependency_test(
+            name = name + "_matching_imports_test",
+            size = "small",
+            tags = ["ledare_check_check_imports"],
+            programs = matching_tools,
+            forbidden_targets = [own_code],
+            why = "The matching report's program reads the cells, the circuit and whose code each placed module is, and imports none of the block's code, which its origins' action alone imports (decisions/verification.md, \"The matching check reads whose code each placed module is from a file of its own, ...\")",
         )
     if planners:
         no_dependency_test(
