@@ -372,17 +372,29 @@ types cross the extension as they are, their data is in both languages, and a
 method of theirs is in both only as "A value type's data may be in both
 languages, ..." allows; geometry's algorithms over many rectangles (`regions`,
 `union_area`, `encloses`, ...) move with the first piece that reads them. Python
-retains block APIs, GDS writing and external-tool orchestration; the extension
-includes type stubs for its public types. *Rejected:* porting only the rows'
-placement, with the rules and geometry it shares written again in Rust (two
-implementations of shared rules, which tests of a sample of inputs don't hold
-together); the core ported beside Python and switched whole at the end, the
-lowering aside (each piece would be in both languages for the whole port); the
-lowering in stages behind the extension (above); a subprocess for each geometry
-call (repeats setup on a fine-grained API); moving before the model stabilizes
-(requires porting it twice); staying in Python for good (enumeration and a
-solver need the speed, and Rust's types show what Python's don't, such as which
-stage changes data that other stages read).
+retains the block APIs. A block's drawn and filled layouts are written to GDS in
+Rust: a cell's file by the crate `cell_gds` (step 2), which gds.py calls through
+`_core` for what Python still draws, and the filled layout by the fill's program
+(ledare/layout/fill/fill_main.rs, step 10b) on `gds/`. The external tools that
+the fill and LVS need are run by Rust programs on the crate `eda`
+(ledare/layout/eda.rs): the PDKs' fill generators, KLayout's and Magic's, by the
+fill's program, which the layout's fill action and a sweep run; and batch Magic,
+its extraction for LVS and netgen's comparison by LVS's program
+(signoff/lvs/lvs_main.rs, of the crate `lvs`, step 11a), which `LedareLvs` runs
+and which signoff/lvs/lvs_check.py runs as a process for a sweep (verified.py's
+`extract_verified`) and the tests. The extraction with parasitics stays Python
+until step 11d: extraction.py writes the flattened layout that Magic extracts,
+flat.gds, with gdstk, and runs Magic by eda.py. The extension includes type
+stubs for its public types. *Rejected:* porting only the rows' placement, with
+the rules and geometry it shares written again in Rust (two implementations of
+shared rules, which tests of a sample of inputs don't hold together); the core
+ported beside Python and switched whole at the end, the lowering aside (each
+piece would be in both languages for the whole port); the lowering in stages
+behind the extension (above); a subprocess for each geometry call (repeats setup
+on a fine-grained API); moving before the model stabilizes (requires porting it
+twice); staying in Python for good (enumeration and a solver need the speed, and
+Rust's types show what Python's don't, such as which stage changes data that
+other stages read).
 
 **The drawing program draws into the cells file's message, buffa's generated
 `Geometry`, with step 5's state beside it, and gives a crate that reads the cell
