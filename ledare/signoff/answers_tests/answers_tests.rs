@@ -1,7 +1,6 @@
 //! The program's command line as answers_reading.py's argparse parser
 //! reads it, each refusal's words as Python 3.12.12's argparse writes them
-//! of that parser; its own refusal of the sign-off test, which
-//! answers_reading.py runs until its step.
+//! of that parser; and both its commands run.
 
 use tests_program::command;
 
@@ -97,23 +96,18 @@ fn the_drc_command_s_options() {
     assert_eq!(parsed.one("--signoff-report"), "");
 }
 
-/// The sign-off test refused, as answers_reading.py runs it until its
-/// step ports it.
+/// Both commands run their tests: the sign-off test of a report that the
+/// runfiles don't hold raises as answers_reading.py's raised.
 #[test]
-fn the_signoff_test_is_refused() {
-    let argv: Vec<std::ffi::OsString> = ["signoff", "--report=r"].iter().map(Into::into).collect();
+fn the_signoff_test_runs() {
+    let argv: Vec<std::ffi::OsString> = ["signoff", "--report=_main/no/report"]
+        .iter()
+        .map(Into::into)
+        .collect();
     let ended = run(&argv);
-    assert_eq!(ended.status, 2);
-    let said = String::from_utf8(ended.stderr).unwrap();
-    assert!(
-        said.ends_with(
-            "answers_reading: error: signoff's test runs ledare/signoff/answers_reading.py, not \
-             this program, until proposals/layout_in_rust.md's step 16i-12 ports it\n"
-        ),
-        "{said}"
-    );
+    assert_eq!(ended.status, 1);
     assert_eq!(
-        refused("x".to_string()).printed().lines().last(),
-        Some("answers_reading: error: x")
+        String::from_utf8(ended.stderr).unwrap(),
+        "FileNotFoundError: _main/no/report is not in the runfiles\n"
     );
 }

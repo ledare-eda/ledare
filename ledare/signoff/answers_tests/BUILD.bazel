@@ -32,6 +32,8 @@ rust_library(
         "answers_tests.rs",
         "drc.rs",
         "drc_tests.rs",
+        "signoff.rs",
+        "signoff_tests.rs",
     ],
     compile_data = [":report_descriptors"],
     crate_name = "answers_program",
@@ -59,6 +61,7 @@ rust_library(
         "//ledare/signoff/guidelines:guidelines_rust",
         "//ledare/signoff/reading_tests:tests_program_rust",
         "@crates//:buffa",
+        "@crates//:buffa-descriptor",
         "@crates//:libc",
     ],
 )
@@ -73,7 +76,10 @@ rust_test(
     # (decisions/netlists_and_simulation.md); the tests set the environment.
     args = ["--test-threads=1"],
     crate = ":answers_program_rust",
-    deps = ["//drc:report_rust_proto"],
+    deps = [
+        "//drc:report_rust_proto",
+        "//ledare/pdk:estimated_figure_rust_proto",
+    ],
 )
 
 rust_binary(

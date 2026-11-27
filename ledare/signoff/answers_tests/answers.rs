@@ -12,14 +12,17 @@
 //! answers_reading drc --report=<rlocation> --files=<rlocation>
 //!     [--listed=drc|<rlocation> ...] [--listed=<hazard>|<rlocation> ...]
 //!     [--listed-guidelines=<rlocation> ...] [--signoff-report=<rlocation>]
+//! answers_reading signoff --report=<rlocation> [--listed=<hazard>|<rlocation> ...]
+//!     [--declined-estimate=<estimate>|<why> ...]
+//!     [--estimate-override=<pdk>|<estimate>|<why> ...]
+//!     [--estimate-figure=<pdk>|<estimate>|<figure>|<value> ...]
 //! ```
 //!
 //! Its command line is answers_reading.py's, of both its commands, as
 //! argparse reads it, and its files of arguments as reading_tests read
-//! them. `drc` judges DRC's report (`drc`); `signoff`, whose verdict
-//! applies what the target takes of Ledare's estimates through the answers'
-//! crate, is refused until that crate gives the apply, and its test runs
-//! answers_reading.py. What the Python raised, it raises in the class and
+//! them. `drc` judges DRC's report (`drc`), and `signoff` the sign-off
+//! checks' (`signoff`), what the target takes of Ledare's estimates
+//! applied by the answers' crate. What the Python raised, it raises in the class and
 //! the words of the last line of Python's traceback, exiting 1; what
 //! argparse refused, it refuses in argparse's words, exiting 2. Its usage
 //! names it `answers_reading`, where Python named its module's file.
@@ -28,6 +31,7 @@ use tests_program::command::{Option_, Program};
 use tests_program::{Ended, command_line, ended, files, raised};
 
 pub mod drc;
+pub mod signoff;
 
 #[cfg(test)]
 #[path = "answers_tests.rs"]
@@ -83,13 +87,9 @@ pub fn run(argv: &[std::ffi::OsString]) -> Ended {
 /// `run`, printing to `out`: its exit status, and what it writes to
 /// stderr, which it writes where the Python's traceback would be.
 pub fn run_into(argv: &[std::ffi::OsString], out: &mut dyn std::io::Write) -> (i32, Vec<u8>) {
-    let unjudged = |command: &str| {
-        format!(
-            "{command}'s test runs ledare/signoff/answers_reading.py, not this program, until \
-             proposals/layout_in_rust.md's step 16i-12 ports it"
-        )
-    };
-    let args = match command_line(PROG, ANSWERS, &["drc"], &unjudged, argv) {
+    // Each command is judged here: no words of one that isn't.
+    let unjudged = |_: &str| String::new();
+    let args = match command_line(PROG, ANSWERS, &COMMANDS, &unjudged, argv) {
         Ok(args) => args,
         Err(ended) => return (ended.status, ended.stderr),
     };
@@ -97,12 +97,10 @@ pub fn run_into(argv: &[std::ffi::OsString], out: &mut dyn std::io::Write) -> (i
         Ok(outputs) => outputs,
         Err(error) => return (1, raised(&error, Vec::new()).stderr),
     };
-    let ended = ended(drc::drc(&args, &outputs, out), Vec::new());
+    let judged = match args.command.as_str() {
+        "drc" => drc::drc(&args, &outputs, out),
+        _ => signoff::signoff(&args, &outputs, out),
+    };
+    let ended = ended(judged, Vec::new());
     (ended.status, ended.stderr)
-}
-
-/// The command line's own refusal, of `words`, for the tests.
-#[cfg(test)]
-fn refused(words: String) -> tests_program::command::Refused {
-    tests_program::command::refused(PROG, ANSWERS, words)
 }

@@ -43,10 +43,10 @@ refused where the check held nothing to the estimate (`as_taken`). Each prints w
 textproto to Bazel's undeclared outputs, with KLayout's DRC report, and
 fails if the layout doesn't pass.
 
-The DRC test runs the tests' answers program instead
+The DRC and sign-off tests run the tests' answers program instead
 (ledare/signoff/answers_tests, proposals/layout_in_rust.md, step 16i-12),
 which reads its command line as this module's parser reads it; this module
-keeps `drc` until 16i-15 deletes it, and judges the sign-off test.
+keeps both commands until 16i-15 deletes it.
 
 The tests name their files and get their arguments as reading.py's do
 (report_files.py).

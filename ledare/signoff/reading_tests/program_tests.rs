@@ -220,3 +220,101 @@ fn stdout_writes_as_python_s_file_does() {
         assert_eq!(buffer_size(block), size, "{block}");
     }
 }
+
+/// Python 3.12's stdout's encoding, of the environment and the locale, as
+/// CPython 3.12.12 gave `sys.stdout.encoding` of each case: UTF-8, run, or
+/// another, refused.
+#[test]
+fn stdout_is_refused_where_python_s_isnt_utf8() {
+    let encoding = |vars: &[(&str, &str)], ctype: &str, coerces: bool, codeset: &str| {
+        let env = |name: &str| {
+            vars.iter()
+                .find(|(key, _)| *key == name)
+                .map(|(_, value)| value.to_string())
+        };
+        stdout_encoding_of(&env, &|| ctype.to_string(), &|| coerces, &|| {
+            codeset.to_string()
+        })
+    };
+    let utf8 = "UTF-8";
+    // PYTHONIOENCODING's encoding, whatever the locale, its errors aside.
+    assert!(
+        encoding(&[("PYTHONIOENCODING", "ascii")], "C.UTF-8", true, utf8)
+            .unwrap_err()
+            .contains("ascii (PYTHONIOENCODING=ascii)")
+    );
+    for given in [
+        "utf-8:strict",
+        "UTF8",
+        "cp65001",
+        "utf_8",
+        ":ignore",
+        "utf8-ucs2",
+        "u8",
+        "UTF 8",
+        "utf--8",
+    ] {
+        assert_eq!(
+            encoding(&[("PYTHONIOENCODING", given)], "C.UTF-8", true, utf8),
+            Ok(()),
+            "{given}"
+        );
+    }
+    assert!(encoding(&[("PYTHONIOENCODING", "utf-8-sig")], "C", true, utf8).is_err());
+    assert!(encoding(&[("PYTHONIOENCODING", "latin-1")], "C.UTF-8", true, utf8).is_err());
+    // A latin-1 locale's codeset, unless UTF-8 mode is asked for.
+    let latin = "ISO-8859-1";
+    assert!(
+        encoding(&[], "en_US.ISO-8859-1", false, latin)
+            .unwrap_err()
+            .contains("ISO-8859-1 (the locale en_US.ISO-8859-1)")
+    );
+    assert_eq!(
+        encoding(&[("PYTHONUTF8", "1")], "en_US.ISO-8859-1", false, latin),
+        Ok(())
+    );
+    assert_eq!(encoding(&[], "en_US.UTF-8", false, utf8), Ok(()));
+    // A C or POSIX locale: UTF-8 mode; without it, coerced to C.UTF-8;
+    // without that, its ASCII.
+    for ctype in ["C", "POSIX"] {
+        assert_eq!(
+            encoding(&[], ctype, false, "ANSI_X3.4-1968"),
+            Ok(()),
+            "{ctype}"
+        );
+    }
+    assert_eq!(
+        encoding(&[("PYTHONUTF8", "0")], "C", true, "ANSI_X3.4-1968"),
+        Ok(())
+    );
+    assert!(
+        encoding(
+            &[("PYTHONUTF8", "0"), ("PYTHONCOERCECLOCALE", "0")],
+            "C",
+            true,
+            "ANSI_X3.4-1968"
+        )
+        .is_err()
+    );
+    assert!(
+        encoding(&[("PYTHONUTF8", "x")], "C.UTF-8", true, utf8)
+            .unwrap_err()
+            .contains("PYTHONUTF8=x")
+    );
+}
+
+/// A program whose stdout Python's wouldn't encode as UTF-8 refused when it
+/// starts, exiting 2, before it runs anything.
+#[test]
+fn a_program_of_another_stdout_encoding_runs_nothing() {
+    fn never(_: &[std::ffi::OsString], _: &mut dyn Write) -> (i32, Vec<u8>) {
+        panic!("the program ran");
+    }
+    // SAFETY: the tests run on one thread, which alone reads the
+    // environment.
+    unsafe { std::env::set_var("PYTHONIOENCODING", "ascii") };
+    let ended = main_with(&[], never);
+    // SAFETY: as above.
+    unsafe { std::env::remove_var("PYTHONIOENCODING") };
+    assert_eq!(ended, 2);
+}
