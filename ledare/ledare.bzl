@@ -4877,12 +4877,12 @@ def _layout_targets(name, block, pdk, unfinished_exceptions = "", spec = True, u
         srcs = [gds],
         outs = [name + ".png"],
         cmd = " ".join([
-            "$(execpath //ledare/layout:render)",
+            "$(execpath //ledare/view/layout:render)",
             "--gds=$<",
             "--pdk=" + pdk,
             "--out=$@",
         ]),
-        tools = ["//ledare/layout:render"],
+        tools = ["//ledare/view/layout:render"],
         tags = ["manual"],
         visibility = private,
     )

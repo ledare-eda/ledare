@@ -1,4 +1,6 @@
 load("@aspect_rules_js//js:defs.bzl", "js_binary", "js_library", "js_test")
+load("@rules_python//python:py_binary.bzl", "py_binary")
+load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare/view:bundle.bzl", "view_js_bundle")
 
@@ -485,14 +487,42 @@ js_test(
     ],
 )
 
+# Renders a layout to a PNG, as KLayout shows it, for people and agents to
+# look at (render.py; decisions/layout_library.md, "Layouts are rendered to
+# PNG by KLayout's view, ..."): a block's `<block>_<pdk>_render`
+# (ledare/ledare.bzl), and the images that the view is held to below.
+py_binary(
+    name = "render",
+    srcs = ["render.py"],
+    deps = [
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_klayout_layers",
+        "//ledare/pdk:sky130A_klayout_layers",
+        "@pypi//klayout",
+    ],
+)
+
+py_test(
+    name = "render_test",
+    size = "small",
+    srcs = ["render_test.py"],
+    deps = [
+        ":render",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_klayout_layers",
+        "@pypi//gdstk",
+        "@pypi//klayout",
+    ],
+)
+
 # The view held to KLayout's render (docs/proposals/layout_in_rust.md, step
-# 0d): of each comparison file, the PNG that ledare/layout/render.py writes,
-# KLayout's own view, and the view's page, both of the window that a 400 by
-# 400 view fits it to, at 20 pixels a µm with the origin at (16, 384), whole
-# periods of every stipple, so that KLayout's stipples, which it anchors to
-# the image, and the view's, which it anchors to the origin, fall alike.
-# Each case's PDK, whose descriptor both read, and its own .lyp, where it
-# has one, in place of the PDK's.
+# 0d): of each comparison file, the PNG that render.py writes, KLayout's own
+# view, and the view's page, both of the window that a 400 by 400 view fits
+# it to, at 20 pixels a µm with the origin at (16, 384), whole periods of
+# every stipple, so that KLayout's stipples, which it anchors to the image,
+# and the view's, which it anchors to the origin, fall alike. Each case's
+# PDK, whose descriptor both read, and its own .lyp, where it has one, in
+# place of the PDK's.
 _COMPARED = {
     "frames": ("sky130A", "//ledare/view/layout/gds:testdata/frames.lyp"),
     "gf180mcuD": ("gf180mcuD", None),
@@ -521,7 +551,7 @@ _RENDERS = {
         ),
         outs = ["klayout_%s.png" % name],
         cmd = " ".join([
-            "$(execpath //ledare/layout:render)",
+            "$(execpath :render)",
             "--gds=$(execpath //ledare/view/layout/gds:testdata/klayout_%s.gds)" % case,
             "--pdk=" + _COMPARED[case][0],
             "--out=$@",
@@ -531,7 +561,7 @@ _RENDERS = {
         ] + (
             ["--layer-properties=$(execpath %s)" % _COMPARED[case][1]] if _COMPARED[case][1] else []
         )),
-        tools = ["//ledare/layout:render"],
+        tools = [":render"],
     )
     for name, (case, window) in _RENDERS.items()
 ]

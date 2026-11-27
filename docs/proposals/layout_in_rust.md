@@ -342,11 +342,15 @@ ledare/layout/
   extraction/   the extraction, its rules and marks, parasitics, floating
                 metal, net names, the tools' runners
   golden/       the golden hashes and their update tool
-  view/         what people and agents look at: the GDS view, the render
 
   compat/       the helpers that reproduce Python (its floats, its formatting)
                 and the check of mirrored value types; emptied as Python goes
 ```
+
+What people and agents look at stands outside it, in `ledare/view/layout/`: the
+GDS view, the `.lyp`'s reader and the render, beside Ledare's other views
+(layout_library.md, "A GDS file is shown by Ledare's unified layout viewer
+..."). The view reads a GDS through `gds/` alone.
 
 ### Its rules
 
@@ -382,10 +386,12 @@ of each module's docstring.
 | `finish/` | connectivity, pinning, techniques, latchup, relaxed_rules, joined, placed_gates; fill_exclusion, from `fill/` |
 | `draw/` | layout, layout_state, generate, references, native_ports; diagram, stick_layout and diagram_choices, from `stick/`; script_layout, from `procedural/`; lowered, from `routing/` |
 | `fill/` | its own files; the crate `eda`, from the root, when 11d deletes eda.py (step 9) |
-| `extraction/` | extraction, extract, extracted, extracted_marks, extraction_rules (with its proto), parasitics, floating, verified, names |
+| `extraction/` | extraction, extract, extracted, extracted_marks, extraction_rules (with its proto), parasitics, floating, verified, names; places, beside extracted, its move settled at its port |
 | `golden/` | golden (with golden.proto), golden_update, block_golden, cornered_answers, cornered_update, corner_cases |
-| `view/` | new: the GDS view and the layer properties' reader; render, places; inspection, from `routing/` |
 | `compat/` | python_float, python_format, python_printable, mirrored, core_extension, rust_sources.bzl |
+
+`inspection` (routing/inspection.py, which the double tail's inspection imports)
+stays in `routing/` until its own port settles where it goes.
 
 Moving part.proto to `model/` removes the cycle between `rows` and Stick's front
 end, and moving the drivers to `draw/` the one between `stick` and `procedural`.
@@ -440,10 +446,10 @@ in an MR that changes no code (step 9).
 
 ## The GDS view
 
-A program, `gds_view`, in `view/`, that reads a GDS file and writes one HTML
-page that shows it. It reads the file through `gds/` and nothing of Ledare's
-cells, so it shows any GDS: a block's drawn or filled layout, a PDK's cell, or a
-layout that Ledare didn't draw.
+A program, `gds_view`, in `ledare/view/layout/`, that reads a GDS file and
+writes one HTML page that shows it. It reads the file through `gds/` and nothing
+of Ledare's cells, so it shows any GDS: a block's drawn or filled layout, a
+PDK's cell, or a layout that Ledare didn't draw.
 
 **What the page does.** It holds the layout's geometry as data and draws it as
 vectors on a canvas (Decided 13), so that zooming draws the shapes again, sharp
@@ -1087,11 +1093,14 @@ Detailed into its MRs once Part A's step 7 is in. In order:
       Python draws them.
     - **The cornered answers** (cornered_answers, cornered_update, corner_cases)
       move to `golden/` as they are.
-13. **The render** moved to `view/` as it is: render.py, KLayout's view and
+13. **The render** moved as it is to `ledare/view/layout/`, beside the GDS view
+    that is held to its images: render.py, KLayout's view and
     `<block>_<pdk>_render` stay (Decided 9), with the PNG that agents read and
-    an MR description shows, where a page can't go. The profile went with the
-    Python drawing, at 7c-1: it was cProfile's, of a drawing that no longer runs
-    in Python, and a Rust profile is `perf record` on the drawing program
+    an MR description shows, where a page can't go. Done, a move alone; a
+    comment of the view's test that names its old path waits (Follow-ups, "The
+    comment that names the render's old path"). The profile went with the Python
+    drawing, at 7c-1: it was cProfile's, of a drawing that no longer runs in
+    Python, and a Rust profile is `perf record` on the drawing program
     (layout.md, "Profiling a layout").
 
 ### Part C: sign-off
@@ -2212,6 +2221,11 @@ is an MR of its own, at the point that it names.
   indexed, the whole draw superlinear in the placement's. Alone, rerunning the
   rows step: the earlier cells' shapes borrowed, or held once as they grow,
   which changes no result.
+
+- **The comment that names the render's old path** (13):
+  ledare/view/layout/gds_view_klayout_test.mjs names ledare/layout/render.py,
+  which step 13 moved beside it. An edit of it reruns the view's comparison
+  test, so the next MR that edits that test names render.py in its place.
 
 - **The comments that name the fill's deleted Python** (10b): ledare/layout/
   eda.py's docstring names layout/fill/fill.py as what runs `run_klayout` and

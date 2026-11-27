@@ -130,10 +130,10 @@ timeout 180s bazelisk build \
 ```
 
 The PNGs are in `bazel-bin/blocks/current_mirror/`. Render a sweep variant's GDS
-with `//ledare/layout:render`, for example:
+with `//ledare/view/layout:render`, for example:
 
 ```sh
-timeout 180s bazelisk run //ledare/layout:render -- \
+timeout 180s bazelisk run //ledare/view/layout:render -- \
   --gds="$PWD/scratch/mirror_qualification/sky130A/base/layout.gds" \
   --pdk=sky130A --out="$PWD/scratch/mirror_sky130A.png"
 ```

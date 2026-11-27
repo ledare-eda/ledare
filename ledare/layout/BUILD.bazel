@@ -1702,31 +1702,6 @@ py_binary(
     ],
 )
 
-# Renders a layout to a PNG; see render.py.
-py_binary(
-    name = "render",
-    srcs = ["render.py"],
-    deps = [
-        "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_klayout_layers",
-        "//ledare/pdk:sky130A_klayout_layers",
-        "@pypi//klayout",
-    ],
-)
-
-py_test(
-    name = "render_test",
-    size = "small",
-    srcs = ["render_test.py"],
-    deps = [
-        ":render",
-        "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_klayout_layers",
-        "@pypi//gdstk",
-        "@pypi//klayout",
-    ],
-)
-
 py_library(
     name = "extracted_marks",
     srcs = ["extracted_marks.py"],

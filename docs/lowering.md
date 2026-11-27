@@ -745,7 +745,7 @@ reports with the pinned Bazel version:
 ```sh
 timeout 180s bazelisk run //ledare/layout/routing:inspection_example -- \
   --pdk=gf180mcuD --out="$PWD/scratch/inspection_example"
-timeout 180s bazelisk run //ledare/layout:render -- \
+timeout 180s bazelisk run //ledare/view/layout:render -- \
   --pdk=gf180mcuD --gds="$PWD/scratch/inspection_example/layout.gds" \
   --out="$PWD/scratch/inspection_example/layout.png"
 ```
