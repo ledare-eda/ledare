@@ -48,6 +48,7 @@
 use std::io::Write;
 
 pub mod checks;
+pub mod counts;
 
 use tests_program::{Ended, command, command_line, ended, files, raised};
 
@@ -83,6 +84,16 @@ pub fn run(argv: &[std::ffi::OsString]) -> Ended {
 /// `run`, printing to `out`: its exit status, and what it writes to
 /// stderr, which it writes where the Python's traceback would be.
 pub fn run_into(argv: &[std::ffi::OsString], out: &mut dyn Write) -> (i32, Vec<u8>) {
+    // A sweep's counts, a mode of its own, of its own parser (`counts`).
+    if argv.first().is_some_and(|first| first == counts::COMMAND) {
+        let none = |_: &str| String::new();
+        let args = match command_line(PROG, counts::COUNTS, &[counts::COMMAND], &none, argv) {
+            Ok(args) => args,
+            Err(ended) => return (ended.status, ended.stderr),
+        };
+        let ended = ended(counts::counts(&args, out), Vec::new());
+        return (ended.status, ended.stderr);
+    }
     let unjudged = |command: &str| {
         format!(
             "{command}'s test runs ledare/signoff/reading.py, not this program, until \

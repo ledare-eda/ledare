@@ -38,6 +38,8 @@ import itertools
 import multiprocessing
 import os
 import shutil
+import signal
+import subprocess
 import sys
 import tempfile
 import time
@@ -108,6 +110,7 @@ from ledare.signoff.electromigration.simulation import (
 from ledare.signoff.lvs import lvs_report_pb2
 from ledare.signoff.matching import matching, matching_reading
 from ledare.signoff.pool import Given, Simulations
+from ledare.signoff.reading_tests import shortfalls_pb2
 from ledare.signoff.readings import Readings
 from ledare.signoff.symmetry import mirror, operating_point, symmetry_program
 from ledare.sim import session_cache
@@ -215,46 +218,113 @@ def merged(
 
 
 # A block's own figures for its devices' transients on a process, by device
-# class (`listing.transient_figures`), which a check's function of its
-# report's shortfalls is given (signoff/shortfalls.py).
+# class (`listing.transient_figures`), by which the tests' program counts
+# the voltages' shortfalls (`shortfalls`).
 Figures = Mapping[str, listing.TransientFigure]
+
+# The tests' program of a layout's checks, whose mode counts a check's
+# shortfalls (`reading counts`, ledare/signoff/reading_tests/counts.rs), by
+# its path in the runfiles.
+READING = "_main/ledare/signoff/reading_tests/reading"
+
+
+def _code(text: str) -> bytes:
+    """`text`'s code points, as the crates take a str."""
+    return text.encode("utf-8", "surrogatepass")
+
+
+def _signal(number: int) -> str:
+    """The signal's name, or its number where it has none."""
+    try:
+        return signal.Signals(number).name
+    except ValueError:
+        return f"signal {number}"
+
+
+def shortfalls(check: str, report: Message, figures: Figures) -> list[str]:
+    """The shortfalls of `report`, `check`'s, as the target's
+    `known_violations` keys them, nothing listed, an entry each that the
+    target would list to accept them all, as the tests' program gives them
+    of a file of the report (`reading counts`), run as a process, as the
+    build runs it (proposals/layout_in_rust.md, Decided 18): of the
+    voltages, each held to the block's own figure for its class's
+    transients on the sweep's process where `figures` gives one, as the
+    voltage test holds it. A SweepError of the program's error where it
+    fails, or of the signal or the status that stopped it."""
+    with tempfile.TemporaryDirectory(prefix="ledare_counts_") as directory:
+        written = Path(directory) / "report.binpb"
+        keys = Path(directory) / "shortfalls.binpb"
+        written.write_bytes(report.SerializeToString())
+        # The figures of the sweep's process, which hold whatever the report
+        # names, in a file, so that no reason's size or bytes can stop the
+        # program's launch; the mode reads them of the voltages alone.
+        figured = Path(directory) / "figures.binpb"
+        figured.write_bytes(
+            shortfalls_pb2.BlockTransientFigures(
+                figures=[
+                    shortfalls_pb2.BlockTransientFigure(
+                        device_class=_code(device_class),
+                        peak=figure.peak,
+                        duty=figure.duty,
+                        why=_code(figure.why),
+                    )
+                    for device_class, figure in figures.items()
+                ]
+            ).SerializeToString()
+        )
+        done = subprocess.run(
+            [
+                str(_runfile(READING)),
+                "counts",
+                f"--check={check}",
+                f"--report={written}",
+                f"--out={keys}",
+                f"--figures={figured}",
+            ],
+            capture_output=True,
+            text=True,
+        )
+        if done.returncode != 0:
+            said = done.stderr.strip()
+            if done.returncode < 0:
+                said = (
+                    f"the tests' program was stopped by {_signal(-done.returncode)}"
+                    + (f": {said}" if said else "")
+                )
+            elif not said:
+                said = f"the tests' program exited with {done.returncode}"
+            raise SweepError(
+                f"the shortfalls of {check}'s report couldn't be counted: {said}"
+            )
+        return list(shortfalls_pb2.Shortfalls.FromString(keys.read_bytes()).keys)
 
 
 @dataclass(frozen=True)
 class PoolCheck:
     """A check that reads the electromigration check's pool beside it, as a
     sweep runs it (`--pool-check`, which ledare.bzl writes of each such check
-    of `_POOL_CHECKS`, "<check>|<program>|<shortfalls>|cells"): its key,
-    which names its field of the variant's record; its program's main
-    module, whose `measure`, the check's function of what it measures from,
-    which the program's command line calls with what it loads, the sweep
-    calls with what the variant has (`measure`), and refuses to start
-    without (`run`); the function, "module:function", that gives the
-    shortfalls in its report as the target's `known_violations` keys them,
-    which the `volts` column counts; and whether it reads the cells that the
-    layout draws, which a schematic_only sweep doesn't draw."""
+    of `_POOL_CHECKS`, "<check>|<program>|cells"): its key, which names its
+    field of the variant's record and its check in the tests' program's
+    count of its report's shortfalls, which the `volts` column counts
+    (`count`); its program's main module, whose `measure`, the check's
+    function of what it measures from, which the program's command line
+    calls with what it loads, the sweep calls with what the variant has
+    (`measure`), and refuses to start without (`run`); and whether it reads
+    the cells that the layout draws, which a schematic_only sweep doesn't
+    draw."""
 
     check: str
     program: str
-    shortfalls: str
     cells: bool
 
     @staticmethod
     def parse(argument: str) -> PoolCheck:
         """A `--pool-check` argument."""
         parts = argument.split("|")
-        if (
-            len(parts) != 4
-            or not all(parts[:3])
-            or ":" not in parts[2]
-            or parts[3] not in ("", "cells")
-        ):
-            raise SweepError(
-                f"--pool-check={argument}: not "
-                "<check>|<program>|<module>:<function>|[cells]"
-            )
-        check, program, shortfalls, cells = parts
-        return PoolCheck(check, program, shortfalls, cells == "cells")
+        if len(parts) != 3 or not all(parts[:2]) or parts[2] not in ("", "cells"):
+            raise SweepError(f"--pool-check={argument}: not <check>|<program>|[cells]")
+        check, program, cells = parts
+        return PoolCheck(check, program, cells == "cells")
 
     def measure(self, given: Given) -> Message:
         """The check's report of `given`, as its program, a Rust program
@@ -265,12 +335,11 @@ class PoolCheck:
 
     def count(self, report: Message, figures: Figures) -> int:
         """How many shortfalls `report`, of this check, has, as the target's
-        `known_violations` keys them, nothing listed (`shortfalls`), each
-        held to the block's own figure for its class's transients where
-        `figures`, by class, gives one, which only the voltages read."""
-        module_name, _, function = self.shortfalls.partition(":")
-        found = getattr(importlib.import_module(module_name), function)(report, figures)
-        return len(found)
+        `known_violations` keys them, nothing listed, as the tests' program
+        counts them (`shortfalls`), each held to the block's own figure for
+        its class's transients where `figures`, by class, gives one, which
+        only the voltages read."""
+        return len(shortfalls(self.check, report, figures))
 
 
 @dataclass(frozen=True)
@@ -1489,7 +1558,7 @@ def _electromigration(report: verification_pb2.ElectromigrationReport) -> str:
         return "error"
     if report.unchecked:
         return "-"
-    count = sum(1 for net in report.nets for layer in net.layers if layer.over)
+    count = len(shortfalls("electromigration", report, {}))
     return str(count) if count else "ok"
 
 

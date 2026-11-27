@@ -634,30 +634,30 @@ and its line of the sign-off table (`_TABLE_CHECKS`), as the guideline of a
 resistor's current did, with the resistor current check's report, measuring and
 verdict, given its key; and, for a sweep's `volts` column, which runs and counts
 every check of `_POOL_CHECKS` but the electromigration check without naming one,
-names there the function that gives its report's shortfalls as
-`known_violations` keys them (`shortfalls`, signoff/shortfalls.py), and gives
-its report a field of the sweep's record by its key (VariantReport in
-ledare/sweep/sweep.proto), and the sweep calls its `measure` (specs.md, "A sweep
-has two sign-off columns, ..."). *Rejected:* each check its own copy, as 6c left
-the voltage check's (four copies of the opt-out's verdict, two of the program
-and two pairs of rules, which differed only in their names); the
-electromigration check's program on signoff/pool.py (it reads what no other
-reader does, its own set of answers, and, until step 16b of
-proposals/layout_in_rust.md, it planned the pool too, so that an edit of how a
-reader reads the pool would have rerun every block's planning); one readings
-file for every check (an edit of what one check reads, a voltage or the
-steering, would rerun every check's report), or a readings action for each (the
-pool bound and read eight times); its measuring on signoff/pool_measuring.py
-(its `declare` records the steered states too, every PDK gives its limits, its
-errors include `FingerError`, and its figures hold no tolerance); one skeleton
-of `measure_target` (the checks differ in what they read before the pool and in
-what stops them early: a skeleton would take a hook for each); one skeleton of
-the tests' verdicts beyond the opt-out (the electromigration test's steered
-states, a report that measured nothing, its children); a name for people beside
-the key in the opt-out's failure (two names for one check, where the key is what
-the target writes); the tolerance in one module with the measuring steps (the
-voltage test, which holds a node within its tolerance, would load the checks'
-measuring).
+has its report's shortfalls as `known_violations` keys them counted by the
+tests' program's mode of its key (`reading counts`,
+signoff/reading_tests/counts.rs), and gives its report a field of the sweep's
+record by its key (VariantReport in ledare/sweep/sweep.proto), and the sweep
+calls its `measure` (specs.md, "A sweep has two sign-off columns, ...").
+*Rejected:* each check its own copy, as 6c left the voltage check's (four copies
+of the opt-out's verdict, two of the program and two pairs of rules, which
+differed only in their names); the electromigration check's program on
+signoff/pool.py (it reads what no other reader does, its own set of answers,
+and, until step 16b of proposals/layout_in_rust.md, it planned the pool too, so
+that an edit of how a reader reads the pool would have rerun every block's
+planning); one readings file for every check (an edit of what one check reads, a
+voltage or the steering, would rerun every check's report), or a readings action
+for each (the pool bound and read eight times); its measuring on
+signoff/pool_measuring.py (its `declare` records the steered states too, every
+PDK gives its limits, its errors include `FingerError`, and its figures hold no
+tolerance); one skeleton of `measure_target` (the checks differ in what they
+read before the pool and in what stops them early: a skeleton would take a hook
+for each); one skeleton of the tests' verdicts beyond the opt-out (the
+electromigration test's steered states, a report that measured nothing, its
+children); a name for people beside the key in the opt-out's failure (two names
+for one check, where the key is what the target writes); the tolerance in one
+module with the measuring steps (the voltage test, which holds a node within its
+tolerance, would load the checks' measuring).
 
 **A check's accepted shortfalls and opt-outs live in the target's exceptions
 file; no check adds an attribute of its own for either (decided by the user:

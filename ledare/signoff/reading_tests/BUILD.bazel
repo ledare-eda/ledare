@@ -1,5 +1,8 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
+load("//tools/buffa:defs.bzl", "buffa_rust_library")
 
 package(default_visibility = ["//ledare:users"])
 
@@ -11,11 +14,34 @@ descriptor_set(
     name = "report_descriptors",
     visibility = ["//visibility:private"],
     deps = [
+        ":shortfalls_proto",
+        "//ledare/signoff/diode_bias:diode_bias_report_proto",
         "//ledare/signoff/electromigration:electromigration_report_proto",
+        "//ledare/signoff/high_voltage_wells:high_voltage_wells_report_proto",
         "//ledare/signoff/hot_carriers:hot_carriers_report_proto",
         "//ledare/signoff/lvs:lvs_report_proto",
         "//ledare/signoff/poly_currents:poly_currents_report_proto",
+        "//ledare/signoff/resistor_currents:resistor_currents_report_proto",
+        "//ledare/signoff/voltages:voltages_report_proto",
     ],
+)
+
+# The shortfalls of a check's report that the program writes for a sweep
+# (`reading counts`, counts.rs), which the sweep counts, and the block's own
+# figures for its transients that the sweep gives it.
+proto_library(
+    name = "shortfalls_proto",
+    srcs = ["shortfalls.proto"],
+)
+
+py_proto_library(
+    name = "shortfalls_py_pb2",
+    deps = [":shortfalls_proto"],
+)
+
+buffa_rust_library(
+    name = "shortfalls_rust_proto",
+    proto = ":shortfalls_proto",
 )
 
 # What the tests' programs share, reading.py's and answers_reading.py's in
@@ -83,6 +109,8 @@ rust_library(
     srcs = [
         "checks.rs",
         "checks_tests.rs",
+        "counts.rs",
+        "counts_tests.rs",
         "reading.rs",
         "reading_tests.rs",
     ],
@@ -95,6 +123,7 @@ rust_library(
     rustc_flags = ["-Coverflow-checks=on"],
     tags = ["judges"],
     deps = [
+        ":shortfalls_rust_proto",
         ":tests_program_rust",
         "//ledare:listing_rust",
         "//ledare/layout:python_format_rust",
@@ -103,13 +132,18 @@ rust_library(
         "//ledare/signoff:pool_reading_rust",
         "//ledare/signoff:python_os_rust",
         "//ledare/signoff:report_files_rust",
+        "//ledare/signoff/diode_bias:diode_bias_report_rust_proto",
         "//ledare/signoff/electromigration:electromigration_reading_rust",
         "//ledare/signoff/electromigration:electromigration_report_rust_proto",
+        "//ledare/signoff/high_voltage_wells:high_voltage_wells_report_rust_proto",
         "//ledare/signoff/hot_carriers:hot_carriers_reading_rust",
         "//ledare/signoff/hot_carriers:hot_carriers_report_rust_proto",
         "//ledare/signoff/lvs:lvs_report_rust_proto",
         "//ledare/signoff/poly_currents:poly_currents_reading_rust",
         "//ledare/signoff/poly_currents:poly_currents_report_rust_proto",
+        "//ledare/signoff/resistor_currents:resistor_currents_report_rust_proto",
+        "//ledare/signoff/voltages:voltages_reading_rust",
+        "//ledare/signoff/voltages:voltages_report_rust_proto",
         "@crates//:buffa",
         "@crates//:libc",
     ],

@@ -1397,7 +1397,18 @@ Each MR's hand-in bar, for its review's findings:
       name and its sign-off file by the name that the descriptor gives, each by
       its known fields, as pdk.py and signoff.py read them, KLayout's files
       copied as CPython 3.12's `shutil.copytree` copies them, and the DRC tests
-      switched to it; `signoff` waits for the answers' crate's apply.
+      switched to it; `signoff` waits for the answers' crate's apply. 16i-13:
+      the sweep's counts of the pool checks' shortfalls and of the
+      electromigration check's, the tests' program's mode (`reading counts`,
+      signoff/reading_tests/counts.rs), a parser of its own beside reading.py's,
+      run by the sweep as a process on a file of the report, which writes the
+      keys as a `Shortfalls`; the voltages held by the voltages' crate, the
+      block's figures for its transients as the sweep has them, in a file
+      (`BlockTransientFigures`) that the voltages' count alone reads, so that no
+      figure's reason can stop a count's launch; signoff/shortfalls.py deleted.
+      A count that fails is a SweepError of the program's error, or of the
+      signal or status that stopped it, where the Python's exception escaped;
+      each count costs about 5 ms a report.
     - **16j. The tests move,** as 15j's do. The tests of plain data moved into
       each check's crate first. The resistor currents' MR made the means of the
       fixtures of the checks that read the pool, which the others reuse
