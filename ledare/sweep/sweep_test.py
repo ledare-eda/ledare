@@ -1587,9 +1587,9 @@ class PoolChecksTest(unittest.TestCase):
         self.assertEqual(self.pool.failure, "")
 
     def test_a_variants_matching_reads_its_own_pdk(self) -> None:
-        """The variant's matching is given the layout rules and the Tech of
-        the PDK that the variant is checked on, as the check's action gives
-        them, not those that it would load by the PDK's name: here a copy of
+        """The variant's matching program is given the descriptor of the
+        PDK that the variant is checked on, as the check's action gives it,
+        not the one that it would load by the PDK's name: here a copy of
         gf180mcuD's with a resistor's layout of a cell that only it has."""
         descriptor = pdk_pb2.Pdk()
         descriptor.CopyFrom(self.pdk.descriptor)
@@ -1597,13 +1597,13 @@ class PoolChecksTest(unittest.TestCase):
         own_resistor.CopyFrom(descriptor.layout.resistors[0])
         own_resistor.cell = "only_the_variants"
         own = pdk_lib.Pdk(descriptor)
-        received: dict[str, object] = {}
+        received: list[object] = []
 
         class Seen(Exception):
             pass
 
         def report(*args: object, **kwargs: object) -> NoReturn:
-            received.update(kwargs)
+            received.extend(args)
             raise Seen
 
         # With tools named, which nothing before the matching runs, as its
@@ -1614,7 +1614,7 @@ class PoolChecksTest(unittest.TestCase):
         with (
             patch.object(sweep, "spec_report"),
             patch.object(sweep.fill, "fill"),
-            patch.object(sweep.matching, "report", side_effect=report),
+            patch.object(sweep.matching_program, "report", side_effect=report),
         ):
             variant = sweep.check_variant(
                 block,
@@ -1624,12 +1624,7 @@ class PoolChecksTest(unittest.TestCase):
                 own,
             )
         self.assertIn("Seen", variant.error)
-        layout = received["layout"]
-        assert isinstance(layout, pdk_pb2.LayoutRules)
-        self.assertIn("only_the_variants", [r.cell for r in layout.resistors])
-        tech = received["tech"]
-        assert isinstance(tech, Tech)
-        self.assertIs(tech.pdk, own)
+        self.assertIs(received[2], own)
 
     def test_a_check_that_fails_is_its_reports_error(self) -> None:
         broken = sweep.PoolCheck.parse(f"voltages|{__name__}|")

@@ -3187,16 +3187,15 @@ GF180MCU's 10.6.2 MP.6 reads "Metal connection width and lengths to each
 identical node of the matched pair shall be similar", a guideline that its deck
 doesn't code, with no figure of similar. The moderate and precise presets
 include the intent, as they include `NoMimAbove` and `NonMinimumSize`, and the
-matching test holds it as "same wiring", at moderate in `RULES`, last
-(signoff/matching/matching_wiring.py, which the crate `matching_measures`
-measures, signoff/matching/wiring.rs; a unit's nodes joined by the dense
-elimination of their potentials' block for a current of 1 A into each, whose sum
-is the sum of the block's inverse that NumPy's `inv` gave, its resistances
-within 2.2e-10 of the Python's on every block's worst nets; a verdict within
-that tolerance of its limit may differ from the Python's, as a spread of
-10.0000000001 % does, where the shipped blocks' least margin is 0.144 points;
-and of tied nets, the first is named, "Of tied places, the first is named,
-..."):
+matching test holds it as "same wiring", at moderate in `RULES`, last (the crate
+`matching_measures`' signoff/matching/wiring.rs, which the check's program runs;
+a unit's nodes joined by the dense elimination of their potentials' block for a
+current of 1 A into each, whose sum is the sum of the block's inverse that
+NumPy's `inv` gave, its resistances within 2.2e-10 of the Python's on every
+block's worst nets; a verdict within that tolerance of its limit may differ from
+the Python's, as a spread of 10.0000000001 % does, where the shipped blocks'
+least margin is 0.144 points; and of tied nets, the first is named, "Of tied
+places, the first is named, ..."):
 
 - The nets compared are those that every member is on, as the drops compare
   them: every member's gate, or one of every member's source and drain, a

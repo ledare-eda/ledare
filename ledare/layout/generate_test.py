@@ -27,7 +27,7 @@ from ledare.layout.child_cells import Drawer
 from ledare.layout.layout import LayoutError
 from ledare.layout.stick.diagram import DiagramLayout, DrawnLayout
 from ledare.pdk import pdk as pdk_lib
-from ledare.signoff.matching import matching, matching_report_pb2
+from ledare.signoff.matching import matching_program, matching_report_pb2
 from ledare.tests.chain_fixture import testing
 from ledare.tests.chain_fixture.chain_fixture_pb2 import (
     ChainParameters,
@@ -200,20 +200,23 @@ class GenerateTest(unittest.TestCase):
         drew from `params`, asserting that it is the report of `drawn`, the
         same layout drawn here, and that the cells aren't of the module
         that `other`, other parameters, make."""
-        cell, schematic = matching.layout_of(generator_, params, pdk, str(cells))
+        cell = from_library(_library(cells))
+        schematic = generator_.schematic(params, pdk)
         self.assertEqual(cell.fingerprint(), drawn.cell.fingerprint())
         self.assertIs(schematic, drawn.schematic)
-        read = matching.report(cell, schematic.package, pdk.name, tested)
+        read = matching_program.report(cell, schematic.package, pdk, tested)
         self.assertEqual(
             read,
-            matching.report(drawn.cell, drawn.schematic.package, pdk.name, tested),
+            matching_program.report(drawn.cell, drawn.schematic.package, pdk, tested),
         )
         # The cells of another module than the one that the layout lays
-        # out from the parameters are an error.
+        # out from the parameters, `other`'s, are an error.
         with self.assertRaisesRegex(
-            ValueError, r"has the cells of \w+, not of the module that "
+            ValueError, r"the cells are of \w+, not of \S+'s top module, \w+"
         ):
-            matching.layout_of(generator_, other, pdk, str(cells))
+            matching_program.report(
+                cell, generator_.schematic(other, pdk).package, pdk, tested
+            )
         return read
 
     def test_cells_read_are_the_cells_drawn(self) -> None:

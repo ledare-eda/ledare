@@ -3,7 +3,6 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
-load("//ledare:threads.bzl", "threads_main")
 load("//ledare/signoff:program.bzl", "exec_program")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 load("//tools/pyo3:defs.bzl", "pyo3_module")
@@ -259,22 +258,6 @@ buffa_rust_library(
     deps = ["//ledare/pdk:estimated_figure_rust_proto"],
 )
 
-# The matching check's same wiring, each member's wiring to the nets that
-# a group's members share, by the electromigration check's network of a
-# net's drawn metal, which the crate measures (wiring.rs) through
-# matching's extension.
-py_library(
-    name = "matching_wiring",
-    srcs = ["matching_wiring.py"],
-    deps = [
-        ":matching_extension",
-        ":matching_report_py_pb2",
-        "//ledare/circuit",
-        "//ledare/layout:names",
-        "//ledare/signoff/electromigration:network",
-    ],
-)
-
 # The matching check's rules in Rust, of a group of transistors
 # (matching_measures.rs) and of resistors or capacitors (passives.rs), with
 # Python's arithmetic and words as its Python computed and wrote its
@@ -325,8 +308,7 @@ rust_test(
 )
 
 # The matching check's reading of a cell, as its rules see it, of the cells'
-# message as a tree (cell.rs), which matching_measures.py's `Measured`
-# reads through matching's extension.
+# message as a tree (cell.rs), which the report's crate reads (report.rs).
 rust_library(
     name = "matching_cell_rust",
     srcs = [
@@ -362,115 +344,6 @@ rust_test(
     crate = ":matching_cell_rust",
 )
 
-# matching's own extension, `_matching`, of the crate, which
-# matching_measures.py and matching_passives.py call: the check's program links it, and no test's
-# judging code (matching_reading.py loads none of it).
-pyo3_module(
-    name = "matching_extension",
-    srcs = ["matching_extension.rs"],
-    module = "_matching",
-    visibility = ["//visibility:private"],
-    deps = [
-        ":matching_cell_rust",
-        ":matching_measures_rust",
-        "//ledare/circuit:circuit_rust_proto",
-        "//ledare/layout:geometry_rust",
-        "//ledare/layout:tech_rust",
-        "//ledare/layout/model:cell_tree_rust",
-        "//ledare/pdk:pdk_rust_proto",
-        "//ledare/signoff:items_rust",
-        "//ledare/signoff:readings_rust",
-        "//ledare/signoff/cells:cells_rust",
-        "//ledare/signoff/electromigration:network_rust",
-        "@crates//:buffa",
-    ],
-)
-
-# The matching check's measures: a cell as its rules see it, read and
-# handed to the crate, and the rules of a group of transistors, the
-# crate's.
-py_library(
-    name = "matching_measures",
-    srcs = ["matching_measures.py"],
-    deps = [
-        ":matching_extension",
-        ":matching_report_py_pb2",
-        ":matching_wiring",
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout:cells",
-        "//ledare/pdk",
-        "//ledare/pdk:pdk_py_pb2",
-        "//ledare/pdk:signoff_py_pb2",
-        "//ledare/signoff:passive_units",
-        "//ledare/signoff/electromigration:network",
-    ],
-)
-
-# The matching check's rules as they hold groups of resistors and of
-# capacitors, the crate's, measured from their strips and plates, and which
-# groups of strips aren't checked.
-py_library(
-    name = "matching_passives",
-    srcs = ["matching_passives.py"],
-    deps = [
-        ":matching_measures",
-        ":matching_report_py_pb2",
-        ":matching_rules",
-        ":matching_wiring",
-        "//ledare/circuit",
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/signoff:passive_units",
-    ],
-)
-
-# How well a cell's transistors, resistors and capacitors match, by the
-# rules of its matched groups' levels, measured from their fingers, strips
-# and plates, as the sweep and the tests measure it, in Python, until they
-# run the program (`matching_report`), which blocks' matching report
-# actions run.
-py_library(
-    name = "matching",
-    srcs = ["matching.py"],
-    deps = [
-        ":matching_measures",
-        ":matching_origins_py_pb2",
-        ":matching_passives",
-        ":matching_report_py_pb2",
-        ":matching_rules",
-        ":matching_wiring",
-        "//ledare:arguments",
-        "//ledare/circuit",
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout",
-        "//ledare/layout:cell_py_pb2",
-        "//ledare/layout:cells",
-        "//ledare/layout:fingers",
-        "//ledare/pdk",
-        "//ledare/pdk:check_estimates",
-        "//ledare/pdk:estimates_py_pb2",
-        "//ledare/pdk:matching_estimates_listed",
-        "//ledare/pdk:signoff",
-        "//ledare/pdk:signoff_answers",
-        "//ledare/pdk:signoff_py_pb2",
-        "//ledare/quantity",
-        "//ledare/schematic",
-        "//ledare/signoff:passive_units",
-        "//ledare/signoff/electromigration:network",
-        "//tools/python:protobuf",
-        "@rules_python//python/runfiles",
-    ],
-)
-
-# Its main module, which holds BLAS and OpenMP to one thread before it
-# loads, wherever it runs (ledare/threads.bzl); no action runs it, and
-# electromigration's plan_imports_found_test reads it as a program that
-# carries the network.
-threads_main(
-    name = "matching_run",
-    module = "ledare.signoff.matching.matching",
-    program = ":matching",
-)
-
 # The program as a sweep and a test measure a cell with it, run as a
 # process on the files that its action reads.
 py_library(
@@ -478,13 +351,14 @@ py_library(
     srcs = ["matching_program.py"],
     data = [":matching_report_program"],
     deps = [
-        ":matching_measures",
         ":matching_origins_py_pb2",
         ":matching_report_py_pb2",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout",
         "//ledare/pdk",
         "//ledare/pdk:check_estimates",
+        "//ledare/pdk:estimates_py_pb2",
+        "//ledare/pdk:matching_estimates_listed",
         "//ledare/pdk:signoff",
         "//ledare/pdk:signoff_answers_py_pb2",
         "//ledare/pdk:signoff_py_pb2",
@@ -499,15 +373,14 @@ py_test(
     name = "matching_test",
     size = "medium",
     srcs = ["matching_test.py"],
+    data = glob(["testdata/*.txtpb"]),
     deps = [
-        ":matching",
-        ":matching_measures",
         ":matching_origins",
         ":matching_origins_py_pb2",
         ":matching_program",
         ":matching_reading",
+        ":matching_report_py_pb2",
         ":matching_rules",
-        ":matching_wiring",
         "//ledare:child",
         "//ledare:exceptions_py_pb2",
         "//ledare:parameters_py_pb2",
@@ -521,23 +394,22 @@ py_test(
         "//ledare/pdk",
         "//ledare/pdk:answers_files",
         "//ledare/pdk:check_estimates",
-        "//ledare/pdk:estimates_py_pb2",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:gf180mcuD_signoff",
-        "//ledare/pdk:matching_estimates_listed",
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:signoff",
+        "//ledare/pdk:signoff_py_pb2",
         "//ledare/pdk:sky130A_descriptor",
         "//ledare/pdk:sky130A_estimated_matched_sizes",
         "//ledare/pdk:sky130A_signoff",
         "//ledare/schematic",
         "//ledare/schematic:testing",
         "//ledare/signoff:diagrams",
-        "//ledare/signoff:passive_units",
         "//ledare/signoff:programs",
         "//ledare/signoff:reading",
         "//ledare/signoff:verification_py_pb2",
-        "//ledare/signoff/electromigration:network",
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
     ],
 )
 
@@ -548,16 +420,15 @@ py_test(
     size = "small",
     srcs = ["matching_passives_test.py"],
     deps = [
-        ":matching",
-        ":matching_measures",
+        ":matching_program",
         ":matching_reading",
-        ":matching_wiring",
         "//ledare:units",
         "//ledare/layout",
         "//ledare/layout:cells",
         "//ledare/layout/devices",
         "//ledare/layout/rows:inputs",
         "//ledare/pdk",
+        "//ledare/pdk:check_estimates",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:gf180mcuD_signoff",
         "//ledare/pdk:pdk_py_pb2",

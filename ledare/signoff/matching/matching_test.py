@@ -1,4 +1,5 @@
-"""Tests matching.py: for each rule, a picture that passes it and one that
+"""Tests the matching check's program (matching_program.py, which runs
+matching_report.rs): for each rule, a picture that passes it and one that
 fails it, placed as native rows where rows can place both, and drawn with
 shapes where they can't; blocks placed under a parent's wire, as the cells
 that their own tests check and as others, of the parent's own code or of
@@ -12,10 +13,12 @@ import copy
 import io
 import tempfile
 import unittest
-from collections.abc import Callable, Collection, Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from pathlib import Path
 from typing import Literal
-from unittest import mock
+
+from google.protobuf import text_format
+from python.runfiles import runfiles
 
 from ledare import exceptions_pb2, units
 from ledare.child import Other
@@ -27,18 +30,16 @@ from ledare.layout.cell import (
     CellError,
     Shape,
     SubcellScope,
-    from_library,
 )
-from ledare.layout.fingers import FingerError, fingers
+from ledare.layout.fingers import fingers
 from ledare.layout.geometry import Rect, Transform
 from ledare.layout.layout import Instance, Layout
 from ledare.layout.rows.taps.tap_distance_testing import fixture_pdk
-from ledare.layout.tech import Tech, TechError
+from ledare.layout.tech import TechError
 from ledare.parameters_pb2 import NoParameters
-from ledare.pdk import answers_files, check_estimates, estimates_pb2, pdk_pb2
+from ledare.pdk import answers_files, check_estimates, pdk_pb2, signoff_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
-from ledare.pdk.matching_estimates_listing import ESTIMATES
 from ledare.pdk.pdk import Pdk
 from ledare.schematic.intents import (
     ParasiticSymmetry,
@@ -61,23 +62,25 @@ from ledare.schematic.schematic import (
 )
 from ledare.schematic.testing import fragment
 from ledare.signoff import diagrams, programs, reading, verification_pb2
-from ledare.signoff.electromigration.shapes import ElectromigrationError
 from ledare.signoff.matching import (
-    _matching,
-    matching,
-    matching_measures,
     matching_origins,
     matching_origins_pb2,
     matching_program,
     matching_reading,
+    matching_report_pb2,
     matching_rules,
-    matching_wiring,
 )
-from ledare.signoff.passive_units import UnitError
 
 Level = Literal["minimal", "moderate", "precise"]
 
 PDKS = ("gf180mcuD", "sky130A")
+
+# The rules that the tests name, and a MIM capacitor's top plate, which no
+# MIM above holds the gates from.
+SAME_WIRING = "same wiring"
+NON_MINIMUM = "non-minimum size"
+NO_MIM = "no MIM above"
+MIM = "capm"
 
 _PAIR_PORTS = [
     inp("inp"),
@@ -920,34 +923,32 @@ class ShapesTest(unittest.TestCase):
 
         def with_plate(x: int) -> dict[str, verification_pb2.MatchingRule]:
             cell = _two(block)
-            cell.add(matching_measures.MIM, Rect(x, -1000, x + 5000, 2000), "c")
+            cell.add(MIM, Rect(x, -1000, x + 5000, 2000), "c")
             return _shapes_rules(block, cell)
 
         # Both channels, from x = 0.6 to 1.1 um and from 3.3 to 3.8 um.
         over = with_plate(0)
         self.assertTrue(over["same metal"].passed)
-        self.assertFalse(over[matching_measures.NO_MIM].passed)
-        self.assertEqual(over[matching_measures.NO_MIM].value, 100)
+        self.assertFalse(over[NO_MIM].passed)
+        self.assertEqual(over[NO_MIM].value, 100)
         self.assertEqual(
-            over[matching_measures.NO_MIM].detail,
+            over[NO_MIM].detail,
             "a MIM's top plate (capm) over 100 % of MA's gate area and 100 % of MB's",
         )
         beside = with_plate(5000)
-        self.assertTrue(beside[matching_measures.NO_MIM].passed)
-        self.assertEqual(
-            beside[matching_measures.NO_MIM].detail, "no MIM over the gates"
-        )
+        self.assertTrue(beside[NO_MIM].passed)
+        self.assertEqual(beside[NO_MIM].detail, "no MIM over the gates")
         group = next(
             c.match for c in block.module.netlist.intents if c.HasField("match")
         )
         group.geometry.remove(circuit_pb2.MatchGroup.NO_MIM_ABOVE)
-        self.assertNotIn(matching_measures.NO_MIM, with_plate(0))
+        self.assertNotIn(NO_MIM, with_plate(0))
         self.assertIn("same metal", with_plate(0))
         # A group that asks for the same wiring too: the report can't read
         # the nets, and says why, as the electromigration check would.
         whole = _shapes_pair(self.pdk)
         cell = _two(whole)
-        cell.add(matching_measures.MIM, Rect(0, -1000, 5000, 2000), "c")
+        cell.add(MIM, Rect(0, -1000, 5000, 2000), "c")
         cell.freeze()
         report = _report(cell, whole.package, self.pdk.name)
         self.assertIn("its bottom plate", report.error)
@@ -963,9 +964,7 @@ class ShapesTest(unittest.TestCase):
         block = _shapes_pair(self.pdk, level="moderate")
 
         def rule(width: int = 400, pin: int = 2200) -> verification_pb2.MatchingRule:
-            return _shapes_rules(block, _wired(block, width, pin))[
-                matching_wiring.SAME_WIRING
-            ]
+            return _shapes_rules(block, _wired(block, width, pin))[SAME_WIRING]
 
         alike = rule()
         self.assertTrue(alike.passed)
@@ -994,7 +993,7 @@ class ShapesTest(unittest.TestCase):
         one finger as far from s's pin as the mean of MB's two, one near it
         and one far, which their mean would pass as alike, falls short."""
         block, cell = _ratioed(self.pdk)
-        rule = _shapes_rules(block, cell)[matching_wiring.SAME_WIRING]
+        rule = _shapes_rules(block, cell)[SAME_WIRING]
         self.assertFalse(rule.passed, rule.detail)
         self.assertGreater(rule.value, 10)
         self.assertIn("MA's", rule.detail)
@@ -1008,16 +1007,12 @@ class ShapesTest(unittest.TestCase):
         has some, is a net that the network can't follow: not measured,
         which fails."""
         block = _shapes_pair(self.pdk, level="moderate")
-        both = _shapes_rules(block, _gate_pads(block))[matching_wiring.SAME_WIRING]
+        both = _shapes_rules(block, _gate_pads(block))[SAME_WIRING]
         self.assertFalse(both.passed, both.detail)
         self.assertIn("on g to its pin", both.detail)
-        alone = _shapes_rules(block, _gate_pads(block, local=False))[
-            matching_wiring.SAME_WIRING
-        ]
+        alone = _shapes_rules(block, _gate_pads(block, local=False))[SAME_WIRING]
         self.assertAlmostEqual(alone.value, both.value)
-        apart = _shapes_rules(block, _gate_pads(block, joined_b=False))[
-            matching_wiring.SAME_WIRING
-        ]
+        apart = _shapes_rules(block, _gate_pads(block, joined_b=False))[SAME_WIRING]
         self.assertFalse(apart.passed)
         self.assertIn("1 of MB's 1 fingers", apart.detail)
         self.assertIn("isn't measured", apart.detail)
@@ -1034,7 +1029,7 @@ class ShapesTest(unittest.TestCase):
         block = _shapes_pair(self.pdk, level="moderate")
 
         def rule(cell: Cell) -> verification_pb2.MatchingRule:
-            return _shapes_rules(block, cell)[matching_wiring.SAME_WIRING]
+            return _shapes_rules(block, cell)[SAME_WIRING]
 
         end = rule(_gate_bar(block, -1800))
         self.assertFalse(end.passed, end.detail)
@@ -1049,12 +1044,6 @@ class ShapesTest(unittest.TestCase):
         self.assertTrue(between.passed, between.detail)
         self.assertLess(between.value, 1e-6)
 
-    def test_the_terminals_compared(self) -> None:
-        """A device's terminals but its body, which carries no current
-        between them."""
-        self.assertEqual(matching_wiring.compared_terminals("mosfet"), ("d", "g", "s"))
-        self.assertEqual(matching_wiring.compared_terminals("pdk_resistor"), ("a", "b"))
-
     def test_tied_nets_name_the_first(self) -> None:
         """Two fingers 6.7 um apart, their sources' and drains' routes to
         their pins congruent, the drains' reflected in y: both nets fall
@@ -1062,80 +1051,45 @@ class ShapesTest(unittest.TestCase):
         d, whatever the last bits say (decisions/verification.md, "Of tied
         places, the first is named, ...")."""
         block, cell = _mirrored_routes(self.pdk)
-        rule = _shapes_rules(block, cell)[matching_wiring.SAME_WIRING]
+        rule = _shapes_rules(block, cell)[SAME_WIRING]
         self.assertFalse(rule.passed, rule.detail)
         self.assertAlmostEqual(rule.value, 17.0002, places=3)
         self.assertIn("each member's wiring on d to its pin", rule.detail)
 
     def test_degenerate_sheets_in_scipys_words(self) -> None:
-        """A sheet of poly of nought, infinite or NaN ohms leaves the gates'
+        """A sign-off file whose sheet of poly is infinite leaves the gates'
         net's matrix, whose pads the poly joins, with no finite factor,
-        refused in SciPy's words, as its LU refused each."""
+        refused in SciPy's words, as its LU refused it; one of nought or NaN
+        ohms gives no resistance of poly, which the report's error says, as
+        the check's program reads the file (matching_report.rs's `poly_ohms`)."""
         block = _shapes_pair(self.pdk, level="moderate")
         cell = _gate_pads(block)
         cell.freeze()
-        for sheet in (0.0, float("inf"), float("nan")):
+
+        def report(sheet: float) -> verification_pb2.MatchingReport:
+            signoff = signoff_pb2.Signoff()
+            signoff.CopyFrom(signoff_lib.file_of(self.pdk))
+            signoff.poly_resistance.typical.value = sheet
+            return matching_program.report(
+                cell, block.package, self.pdk, signoff=signoff
+            )
+
+        # An infinite sheet, and one so thin that its conductance is
+        # infinite, the nought that a sign-off file can state.
+        for sheet in (float("inf"), 5e-324):
             with (
                 self.subTest(sheet=sheet),
                 self.assertRaisesRegex(RuntimeError, "^Factor is exactly singular$"),
             ):
-                matching.report(cell, block.package, self.pdk.name, poly=sheet)
-
-    def test_the_binding_reads_exact_types(self) -> None:
-        """The binding reads its arguments of exact types, running none of
-        their code, and refuses a flat name of no member, which the Python
-        never made."""
-
-        class Hooked(list):  # type: ignore[type-arg]
-            def __iter__(self):  # noqa: ANN204
-                raise AssertionError("ran __iter__")
-
-        class Number:
-            def __index__(self) -> int:
-                raise AssertionError("ran __index__")
-
-            def __float__(self) -> float:
-                raise AssertionError("ran __float__")
-
-        class Sheet(float):
-            def __float__(self) -> float:
-                raise AssertionError("ran __float__")
-
-        top = Cell("top")
-        top.freeze()
-        library = top._library_bytes(self.pdk.name)
-        circuit = circuit_pb2.Package(
-            top="top", modules=[circuit_pb2.Module(name="top")]
-        ).SerializeToString()
-        descriptor = self.pdk.descriptor.SerializeToString()
-        with self.assertRaises(TypeError):
-            _matching.shared(Hooked([]))
-        with self.assertRaises(TypeError):
-            _matching.read(
-                library, circuit, None, None, Hooked([]), None, ValueError, ValueError
-            )
-        with self.assertRaises(TypeError):
-            _matching.read(
-                library,
-                circuit,
-                None,
-                None,
-                [],
-                [("", Number(), [], [])],
-                ValueError,
-                ValueError,
-            )
-        _, _, wiring = _matching.read(
-            library, circuit, None, descriptor, [], None, ValueError, ValueError
-        )
-        assert wiring is not None
-        # Poly's figure exactly a float, its subclass's hook never run.
-        with self.assertRaises(TypeError):
-            wiring.cross(Sheet(7.3))
-        with self.assertRaisesRegex(ValueError, "isn't one of the members"):
-            _matching.same_wiring(
-                None, [("MA", "absent")], [("MA", [("s", "s")])], [], {}, "finger"
-            )
+                report(sheet)
+        for sheet in (0.0, float("nan")):
+            with self.subTest(sheet=sheet):
+                self.assertEqual(
+                    report(sheet).error,
+                    "gf180mcuD's sign-off file gives no resistance of poly "
+                    "(signoff.poly_resistance), by which the same wiring meshes a "
+                    "net's poly",
+                )
 
     def test_a_gate_drawn_in_pieces(self) -> None:
         """A gate whose poly is two rectangles that meet along its channel
@@ -1144,11 +1098,9 @@ class ShapesTest(unittest.TestCase):
         through the first rectangle's half of the channel, the rest of the
         channel's poly counted as wiring."""
         block = _shapes_pair(self.pdk, level="moderate")
-        whole = _shapes_rules(block, _gate_pads(block, local=False))[
-            matching_wiring.SAME_WIRING
-        ]
+        whole = _shapes_rules(block, _gate_pads(block, local=False))[SAME_WIRING]
         split = _shapes_rules(block, _gate_pads(block, local=False, split=True))[
-            matching_wiring.SAME_WIRING
+            SAME_WIRING
         ]
         self.assertFalse(whole.passed, whole.detail)
         self.assertFalse(split.passed, split.detail)
@@ -1164,7 +1116,7 @@ class ShapesTest(unittest.TestCase):
         unrouted = _two(block)
         unrouted.add("m1", Rect(0, -3000, 400, -2600), "s")
         unrouted.pin("s", "m1", Rect(0, -3000, 400, -2600))
-        found = _shapes_rules(block, unrouted)[matching_wiring.SAME_WIRING]
+        found = _shapes_rules(block, unrouted)[SAME_WIRING]
         self.assertTrue(found.passed)
         self.assertEqual(
             found.detail,
@@ -1180,16 +1132,21 @@ class ShapesTest(unittest.TestCase):
         cell = _two(block)
         cell.freeze()
         answer = signoff_lib.load(self.pdk).matching.sizes
-        sizes = matching.Sizes.of(self.pdk, answer)
-        assert sizes is not None
-        self.assertEqual(sizes.multiple, 2)
+        self.assertEqual(answer.least_multiple, 2)
 
-        def rule(at: matching.Sizes | None) -> list[verification_pb2.MatchingRule]:
-            report = matching.report(cell, block.package, self.pdk.name, sizes=at)
+        def rule(multiple: float | None) -> list[verification_pb2.MatchingRule]:
+            filled = None
+            if multiple is not None:
+                answers = signoff_pb2.Signoff()
+                answers.matching.sizes.least_multiple = multiple
+                filled = check_estimates.Filled(answers, ())
+            report = matching_program.report(
+                cell, block.package, self.pdk, filled=filled
+            )
             (group,) = report.groups
-            return [r for r in group.rules if r.rule == matching.NON_MINIMUM]
+            return [r for r in group.rules if r.rule == NON_MINIMUM]
 
-        (short,) = rule(sizes)
+        (short,) = rule(2)
         self.assertFalse(short.passed)
         self.assertAlmostEqual(short.value, 500 / 280)
         self.assertEqual(short.limit, 2)
@@ -1197,63 +1154,62 @@ class ShapesTest(unittest.TestCase):
             short.detail,
             "the L of MA and MB, 0.5 um, 1.79 times the least, 0.28 um: below 2 times",
         )
-        (meets,) = rule(matching.Sizes(1.5, sizes.least))
+        (meets,) = rule(1.5)
         self.assertTrue(meets.passed)
         self.assertIn("the nearest, MA's L 0.5 um, 1.79 times 0.28 um", meets.detail)
         self.assertEqual(rule(None), [])
         sky130 = pdk_lib.load("sky130A")
-        self.assertIsNone(
-            matching.Sizes.of(sky130, signoff_lib.load(sky130).matching.sizes)
+        self.assertNotEqual(
+            signoff_lib.load(sky130).matching.sizes.WhichOneof("answer"),
+            "least_multiple",
         )
 
-    def test_the_program_holds_the_answers_sizes(self) -> None:
-        """The program holds the non-minimum size to the answers' multiple
-        and names the estimates that filled it, as the Python's report does:
-        on gf180mcuD, its sign-off file's; on sky130A, Ledare's estimate."""
+    def test_the_answers_sizes_and_their_estimate(self) -> None:
+        """The non-minimum size holds the groups to the answers' multiple,
+        as the PDK's answers file of the check fills it (`answers`): on
+        gf180mcuD, its sign-off file's; on sky130A, Ledare's estimate, which
+        the report names, with the one group that it held, and the rule by
+        it."""
         for name in PDKS:
             with self.subTest(pdk=name):
                 pdk = pdk_lib.load(name)
                 block = _shapes_pair(pdk, level="moderate")
                 cell = _two(block)
                 cell.freeze()
-                estimated = check_estimates.load(
-                    pdk, ESTIMATES, estimates_pb2.PdkEstimate
+                report = matching_program.report(
+                    cell, block.package, pdk, filled=matching_program.answers(pdk)
                 )
-                filled = check_estimates.filled(signoff_lib.load(pdk), estimated)
-                sizes, fills = matching.checked_sizes(pdk, filled)
-                python = matching.report(
-                    cell, block.package, name, sizes=sizes, estimated=fills
-                )
-                program = matching_program.report(
-                    cell, block.package, pdk, filled=filled
-                )
-                self.assertEqual(
-                    program.SerializeToString(deterministic=True),
-                    python.SerializeToString(deterministic=True),
-                )
-                (group,) = program.groups
-                self.assertIn(matching.NON_MINIMUM, [r.rule for r in group.rules])
+                # The whole report, the Python's, its rule's value, limit,
+                # verdict and detail and the estimate's record among it.
+                self.assertEqual(report, _golden(f"sized_{name}"))
+                (group,) = report.groups
+                (rule,) = (r for r in group.rules if r.rule == NON_MINIMUM)
+                if name == "gf180mcuD":
+                    self.assertEqual(list(report.estimated), [])
+                    self.assertEqual(rule.estimate, "")
+                    continue
+                (estimated,) = report.estimated
+                self.assertEqual(estimated.held, 1)
+                self.assertEqual(rule.estimate, estimated.estimate)
+                self.assertEqual(estimated.estimate, "estimated_matched_sizes")
 
     def test_a_rule_that_the_pdk_doesn_t_measure_isn_t_asked(self) -> None:
         """Where the PDK states no multiple of the least, as sky130A, the
         non-minimum size isn't measured, and a group that meets every other
         rule of its level meets the level; where it is measured, a group
-        that falls short of it meets the level below."""
-        passing = [
-            verification_pb2.MatchingRule(rule=rule, passed=True)
+        that falls short of it meets the level below
+        (matching_rules.py's `meets`, as the report's crate holds it)."""
+        passing = {
+            rule: True
             for rule, level in matching_rules.RULES.items()
-            if level in ("minimal", "moderate") and rule != matching.NON_MINIMUM
-        ]
+            if level in ("minimal", "moderate") and rule != NON_MINIMUM
+        }
         self.assertEqual(
-            matching._meets(passing, "moderate", (matching.NON_MINIMUM,)),
-            "moderate",
+            matching_rules.meets(passing, "moderate", (NON_MINIMUM,)), "moderate"
         )
-        self.assertEqual(matching._meets(passing, "moderate"), "minimal")
-        short = [
-            *passing,
-            verification_pb2.MatchingRule(rule=matching.NON_MINIMUM, passed=False),
-        ]
-        self.assertEqual(matching._meets(short, "moderate"), "minimal")
+        self.assertEqual(matching_rules.meets(passing, "moderate"), "minimal")
+        short = {**passing, NON_MINIMUM: False}
+        self.assertEqual(matching_rules.meets(short, "moderate"), "minimal")
 
     def test_a_strip_or_a_plate_in_the_array(self) -> None:
         """A resistor's strip, or a MIM's plate, between a pair's fingers is
@@ -1658,11 +1614,25 @@ def _report(
     tested: Collection[Cell] = (),
     foreign: Mapping[str, str] | None = None,
 ) -> verification_pb2.MatchingReport:
-    """The report of `cell` as its check's action measures it, marked with
-    what the block lists, `known`, as its test marks it."""
-    report = matching.report(cell, package, pdk, tested, foreign)
+    """The report of `cell` as its check's action measures it, by its
+    program (matching_program.py), marked with what the block lists,
+    `known`, as its test marks it."""
+    report = matching_program.report(cell, package, pdk_lib.load(pdk), tested, foreign)
     matching_reading.mark_known(report, known or {})
     return report
+
+
+def _golden(name: str) -> matching_report_pb2.MatchingReport:
+    """The report that the Python's `report` wrote of a case, before 6b-2b
+    deleted it (testdata/<name>.txtpb), which the program's is held to."""
+    rlocation = f"_main/ledare/signoff/matching/testdata/{name}.txtpb"
+    files = runfiles.Create()
+    located = files.Rlocation(rlocation) if files is not None else None
+    if located is None or not Path(located).exists():
+        raise FileNotFoundError(f"{rlocation} is not in the runfiles")
+    return text_format.Parse(
+        Path(located).read_text(), matching_report_pb2.MatchingReport()
+    )
 
 
 def _rules_of(
@@ -1701,7 +1671,7 @@ class PlacedTest(unittest.TestCase):
         # group to, as it gives the report no PDK's sizes.
         self.assertEqual(
             [r.rule for r in x1.rules],
-            [r for r in matching_rules.RULES if r != matching.NON_MINIMUM],
+            [r for r in matching_rules.RULES if r != NON_MINIMUM],
         )
         for group in (x1, x2):
             self.assertEqual([r.rule for r in group.rules if r.inner], SIDE_BY_SIDE)
@@ -1735,26 +1705,6 @@ class PlacedTest(unittest.TestCase):
             ],
         )
 
-    def test_a_cell_crosses_to_the_crate_once(self) -> None:
-        """Each cell measured crosses to the crate once, however many
-        groups are measured in it (`Measured.crossed`, read of the cells'
-        message by `_matching.read`): the parent, whose two groups are
-        measured there, and X1's and X2's cells, in which each group's
-        shortfalls are measured again by themselves."""
-        parent, cell = _parent("parent", [(self.child, self.cell)] * 2, OVER_MA)
-        crossing = mock.patch.object(
-            matching_measures._matching,
-            "read",
-            wraps=matching_measures._matching.read,
-        )
-        measuring = mock.patch.object(
-            matching_measures, "measure", wraps=matching_measures.measure
-        )
-        with crossing as crossed, measuring as measured:
-            _report(cell, parent.package, "gf180mcuD", tested=[self.cell])
-        self.assertEqual(measured.call_count, 4)
-        self.assertEqual(crossed.call_count, 3)
-
     def _beside_another(self) -> tuple[Block, Block, Cell]:
         """X1, the cell that the child's own test checks, and X2, a moderate
         pair's that no test draws: that pair, and the parent and its
@@ -1765,35 +1715,6 @@ class PlacedTest(unittest.TestCase):
         parent, cell = _parent("parent", [(self.child, self.cell), (other, other_cell)])
         return other, parent, cell
 
-    def test_the_program_reports_as_the_python(self) -> None:
-        """The check's Rust program, which the action runs, run as a process
-        on the files that the action reads (matching_program.py), writes
-        the report that the Python writes, byte for byte: of a placed block
-        whose cell its own test checks, of one of another block's code that
-        no test checks, and of the parent's own unit cell."""
-        other, parent, cell = self._beside_another()
-        theirs = {self.child.name: "made by blocks.pair.pair:pair, the code of //p"}
-        for tested, foreign in (
-            ([self.cell], theirs),
-            ([], theirs),
-            (
-                [self.cell],
-                {**theirs, other.name: "made by blocks.o:o, the code of //o"},
-            ),
-            ([], None),
-        ):
-            with self.subTest(tested=len(tested), foreign=foreign):
-                python = matching.report(
-                    cell, parent.package, "gf180mcuD", tested, foreign
-                )
-                program = matching_program.report(
-                    cell, parent.package, self.pdk, tested, foreign
-                )
-                self.assertEqual(
-                    program.SerializeToString(deterministic=True),
-                    python.SerializeToString(deterministic=True),
-                )
-
     def test_the_program_reads_a_librarys_bytes_as_the_python(self) -> None:
         """The program reads the cells' library as the Python read the cell
         that `from_library` made of it: a field that cell.proto doesn't name,
@@ -1802,17 +1723,48 @@ class PlacedTest(unittest.TestCase):
         shape's source that cell.proto doesn't name is refused, as writing
         the cell's library refused it; an instance whose name holds "/" is a
         path's head that no instance is, a KeyError; and a cell that places
-        itself is refused as the library is read, a RecursionError."""
+        itself is refused as the library is read, a RecursionError, each in
+        the Python's words (!1430's review)."""
         block = _shapes_pair(self.pdk, "minimal")
         child = _two(block, gap=20000)
         child.freeze()
         parent, cell = _parent("probe", [(block, child)])
         tested = child.library(self.pdk.name).SerializeToString()
-        theirs = {child.name: "other_block"}
 
-        def outcome(call: Callable[[], verification_pb2.MatchingReport]) -> object:
+        def outcome(library: cell_pb2.Library) -> object:
             try:
-                return call().SerializeToString(deterministic=True)
+                found = programs.run(
+                    matching_program.PROGRAM,
+                    [
+                        "report",
+                        f"--pdk={self.pdk.name}",
+                        "--descriptor={descriptor}",
+                        "--signoff={signoff}",
+                        "--cells={cells}",
+                        "--circuit={circuit}",
+                        "--tested={tested}",
+                        "--origins={origins}",
+                        "--answers={answers}",
+                        "--report={report}",
+                    ],
+                    {
+                        "descriptor": self.pdk.descriptor.SerializeToString(),
+                        "signoff": signoff_lib.file_of(self.pdk).SerializeToString(),
+                        "cells": library.SerializeToString(),
+                        "circuit": parent.package.SerializeToString(),
+                        "tested": tested,
+                        "origins": matching_origins_pb2.MatchingOrigins(
+                            foreign=[
+                                matching_origins_pb2.ForeignModule(
+                                    module=child.name, whose="other_block"
+                                )
+                            ]
+                        ).SerializeToString(),
+                        "answers": b"",
+                    },
+                    ["report"],
+                )
+                return verification_pb2.MatchingReport.FromString(found["report"])
             except Exception as error:  # noqa: BLE001 - compared as it was raised.
                 return (type(error), str(error))
 
@@ -1823,75 +1775,67 @@ class PlacedTest(unittest.TestCase):
             top = next(c for c in library.cells if c.name == cell.name)
             top.geometry.placements[0].name = "X1/1"
 
-        for label, edit in (
+        clean = outcome(cell.library(self.pdk.name))
+        assert isinstance(clean, verification_pb2.MatchingReport)
+        self.assertEqual(list(clean.untested), [])
+        self.assertTrue(any(r.inner for g in clean.groups for r in g.rules))
+        for label, edit, expected in (
             (
                 "unknown field in the placed cell",
                 lambda c: placed(c).MergeFromString(b"\xa0\x06\x01"),
+                clean,
             ),
             (
                 "unknown field in its first shape",
                 lambda c: placed(c).geometry.shapes[0].MergeFromString(b"\xa0\x06\x01"),
+                clean,
             ),
             (
                 "unknown shape source",
                 lambda c: setattr(placed(c).geometry.shapes[0], "source", 99),
+                (
+                    ValueError,
+                    f"{cell.name}'s cells name a shape's source 99, which cell.proto "
+                    "names no source of, so that the matching check, which reads "
+                    "their library, can't read them",
+                ),
             ),
-            ("an instance named X1/1", renamed),
+            ("an instance named X1/1", renamed, (KeyError, "'X1'")),
             (
                 "a placed cell that places itself",
                 lambda c: placed(c).geometry.placements.add(name="X", cell=child.name),
+                (RecursionError, "maximum recursion depth exceeded"),
             ),
         ):
             with self.subTest(label):
                 library = cell.library(self.pdk.name)
                 edit(library)
-                python = outcome(
-                    lambda: matching.report(
-                        from_library(library),
-                        parent.package,
-                        self.pdk.name,
-                        [child],
-                        theirs,
-                    )
+                self.assertEqual(outcome(library), expected)
+
+    def test_the_placed_cells_reports_are_the_pythons(self) -> None:
+        """The report of a placed block whose cell its own test checks, of
+        one of another block's code that no test checks, and of the parent's
+        own unit cell, each the Python's whole report of it, byte for byte."""
+        other, parent, cell = self._beside_another()
+        theirs = {self.child.name: "made by blocks.pair.pair:pair, the code of //p"}
+        for golden, tested, foreign in (
+            ("tested_foreign", [self.cell], theirs),
+            ("untested_foreign", [], theirs),
+            (
+                "tested_both_foreign",
+                [self.cell],
+                {**theirs, other.name: "made by blocks.o:o, the code of //o"},
+            ),
+            ("told_nothing", [], None),
+        ):
+            with self.subTest(golden):
+                report = matching_program.report(
+                    cell, parent.package, self.pdk, tested, foreign
                 )
-                program = outcome(
-                    lambda: verification_pb2.MatchingReport.FromString(
-                        programs.run(
-                            matching_program.PROGRAM,
-                            [
-                                "report",
-                                f"--pdk={self.pdk.name}",
-                                "--descriptor={descriptor}",
-                                "--signoff={signoff}",
-                                "--cells={cells}",
-                                "--circuit={circuit}",
-                                "--tested={tested}",
-                                "--origins={origins}",
-                                "--answers={answers}",
-                                "--report={report}",
-                            ],
-                            {
-                                "descriptor": self.pdk.descriptor.SerializeToString(),
-                                "signoff": signoff_lib.file_of(
-                                    self.pdk
-                                ).SerializeToString(),
-                                "cells": library.SerializeToString(),
-                                "circuit": parent.package.SerializeToString(),
-                                "tested": tested,
-                                "origins": matching_origins_pb2.MatchingOrigins(
-                                    foreign=[
-                                        matching_origins_pb2.ForeignModule(
-                                            module=child.name, whose="other_block"
-                                        )
-                                    ]
-                                ).SerializeToString(),
-                                "answers": b"",
-                            },
-                            ["report"],
-                        )["report"]
-                    )
+                self.assertEqual(
+                    report.SerializeToString(deterministic=True),
+                    _golden(f"placed_{golden}").SerializeToString(deterministic=True),
                 )
-                self.assertEqual(program, python)
 
     def test_a_cell_of_the_parents_own_code(self) -> None:
         """A cell that no test of its own checks, of a module of the parent's
@@ -2447,19 +2391,28 @@ class MainTest(unittest.TestCase):
             )
             self.assertEqual(written, 0)
             report = Path(directory) / "matching_report.binpb"
-            action = matching.main(
+            # The check's program, run on the files as its action runs it.
+            written_report = programs.run(
+                matching_program.PROGRAM,
                 [
                     "report",
                     f"--pdk={pdk.name}",
+                    "--descriptor={descriptor}",
+                    "--signoff={signoff}",
                     f"--cells={library}",
                     f"--circuit={circuit}",
                     f"--origins={origins}",
                     f"--answers={answers_files.path(pdk.name, 'matching')}",
                     *(a for a in given if not a.startswith("--other=")),
-                    f"--report={report}",
-                ]
+                    "--report={report}",
+                ],
+                {
+                    "descriptor": pdk.descriptor.SerializeToString(),
+                    "signoff": signoff_lib.file_of(pdk).SerializeToString(),
+                },
+                ["report"],
             )
-            self.assertEqual(action, 0)
+            report.write_bytes(written_report["report"])
             # The action measures without what the block lists.
             written = verification_pb2.MatchingReport.FromString(report.read_bytes())
             self.assertFalse([r for g in written.groups for r in g.rules if r.known])
@@ -2555,36 +2508,36 @@ class MainTest(unittest.TestCase):
 
     def test_the_tested_cells_are_read(self) -> None:
         """The cells that a child's layout action drew are read, rather than
-        the child drawn again, where the cell measured places them; those of
-        a block that it doesn't place are left out, and cells drawn on
-        another PDK are an error."""
+        the child drawn again, where the cell measured places them: the
+        routed pair's, which its own test checks, so that its shortfalls
+        are its own; those of a block that it doesn't place are left out,
+        and cells drawn on another PDK are an error."""
         pdk = pdk_lib.load("gf180mcuD")
+        tested = "--tested=<routed>"
+        self.assertEqual(self._run(tested)[0], 0)
         cell = child_cells.draw(
             holder_layout, NoParameters(), pdk, [routed_layout]
         ).cell
-        pair = routed_layout(NoParameters(), pdk)
         with tempfile.TemporaryDirectory() as directory:
             files = Path(directory)
-            (files / "pair.binpb").write_bytes(
-                pair.library(pdk.name).SerializeToString(deterministic=True)
-            )
             (files / "holder.binpb").write_bytes(
                 cell.library(pdk.name).SerializeToString(deterministic=True)
             )
-            other = pair.library(pdk.name)
+            other = routed_layout(NoParameters(), pdk).library(pdk.name)
             other.pdk = "sky130A"
             (files / "other.binpb").write_bytes(
                 other.SerializeToString(deterministic=True)
             )
-            found = matching.tested_cells(
-                [str(files / "pair.binpb"), str(files / "holder.binpb")],
-                cell,
-                pdk,
-                Path,
-            )
-            self.assertEqual([c.fingerprint() for c in found], [pair.fingerprint()])
+            # The holder's own cells, which it doesn't place, aren't read:
+            # the pair's shortfalls are the holder's; given in one call with
+            # the pair's, only the pair's are read, and its shortfalls are
+            # its own.
+            holder = f"--tested={files / 'holder.binpb'}"
+            self.assertEqual(self._run(holder)[0], 1)
+            self.assertEqual(self._run(tested, holder)[0], 0)
+            self.assertEqual(self._run(holder, tested)[0], 0)
             with self.assertRaisesRegex(ValueError, "on sky130A, not on gf180mcuD"):
-                matching.tested_cells([str(files / "other.binpb")], cell, pdk, Path)
+                self._run(f"--tested={files / 'other.binpb'}")
 
 
 # --- The report and what the target lists ------------------------------------
@@ -2818,38 +2771,6 @@ class ReportTest(unittest.TestCase):
             )
         )
 
-    def test_refusals_keep_their_problems(self) -> None:
-        """What reading the cell refuses keeps its class, its words and its
-        problems, each as the Python made it: fingers.py's FingerError of a
-        finger missing, passive_units.py's UnitError of a strip with heads
-        on one end."""
-        cell = Cell(self.block.name)
-        _along_y(cell, 0, "s", "g", "a")
-        cell.freeze()
-        with self.assertRaises(FingerError) as fingers:
-            matching_measures.Measured(cell, self.block.package)
-        self.assertEqual(
-            fingers.exception.problems,
-            [f"{self.block.name}: MB has 1 finger in the schematic but 0 in the cell"],
-        )
-        unit = self.pdk.resistor_class("poly_high").resistor(l=units.um(5))
-        netlist = Netlist()
-        netlist.add("R1", unit, a="a", b="m", body="vss")
-        block = netlist.build("lone", [inout("a"), inout("m"), ground("vss")])
-        strip = Cell(block.name)
-        strip.add("resistor", Rect(0, 0, 1000, 5000))
-        strip.add("poly", Rect(0, 5000, 1000, 6000), "a")
-        strip.freeze()
-        with self.assertRaises(UnitError) as units_error:
-            matching_measures.Measured(
-                strip, block.package, rules=self.pdk.descriptor.layout
-            )
-        self.assertEqual(len(units_error.exception.problems), 2)
-        self.assertIn(
-            "heads on upper end, not on two opposite ends",
-            units_error.exception.problems[0],
-        )
-
     def test_what_the_library_cant_hold_is_refused(self) -> None:
         """The cell is read of its library, which holds one cell of a name
         and cell.proto's sources: two cells of one name that draw alike in
@@ -2860,7 +2781,7 @@ class ReportTest(unittest.TestCase):
         resistor that it turns a quarter; ...")."""
 
         def package(*names: str) -> circuit_pb2.Package:
-            found = circuit_pb2.Package()
+            found = circuit_pb2.Package(top=names[0])
             for name in names:
                 found.modules.add(name=name).netlist.SetInParent()
             return found
@@ -2875,7 +2796,7 @@ class ReportTest(unittest.TestCase):
             alias.place(name, child).transform = Transform(offset, 0)
         alias.freeze()
         with self.assertRaisesRegex(ValueError, "two cells named same draw alike"):
-            matching_measures.Measured(alias, package("aliases", "same"))
+            matching_program.report(alias, package("aliases", "same"), self.pdk)
         # Two of other drawings the library refuses itself, by their
         # fingerprints, which the guard leaves to it.
         other = Cell("others")
@@ -2886,58 +2807,83 @@ class ReportTest(unittest.TestCase):
             other.place(name, child)
         other.freeze()
         with self.assertRaisesRegex(CellError, "two different cells are named one"):
-            matching_measures.Measured(other, package("others", "one"))
+            matching_program.report(other, package("others", "one"), self.pdk)
         sourced = Cell("sourced")
         sourced.add("m1", Rect(0, 0, 100, 50), "n", source=123)
         sourced.freeze()
         with self.assertRaisesRegex(ValueError, "source 123, which cell.proto names"):
-            matching_measures.Measured(sourced, package("sourced"))
-        deep = Cell("level0")
+            matching_program.report(sourced, package("sourced"), self.pdk)
+        # A matched pair 1,049 cells deep, which the cell's reading reads
+        # there, as its group asks.
+        pair = _shapes_pair(self.pdk, "minimal")
+        deep = _two(pair)
         deep.freeze()
-        levels = package(deep.name)
+        names = []
         for i in range(1, 1050):
             parent = Cell(f"level{i}")
             parent.place("X", deep)
-            levels.modules.add(name=parent.name).netlist.instances.add(name="X")
             parent.freeze()
+            names.append(parent.name)
             deep = parent
-        self.assertIsNotNone(matching_measures.Measured(deep, levels).crossed)
+        levels = package(*reversed(names))
+        for module in levels.modules:
+            module.netlist.instances.add(name="X")
+        levels.modules.extend(pair.package.modules)
+        report = matching_program.report(deep, levels, self.pdk)
+        self.assertEqual(report.error, "")
+        (group,) = report.groups
+        self.assertEqual(group.name, "/".join(["X"] * 1049) + ":MA/MB")
+        self.assertEqual(group.unchecked, "")
+        self.assertTrue(group.rules)
+        self.assertTrue(all(rule.passed for rule in group.rules))
         # A cell can't place itself (`Cell.place`); a library that holds
         # one is refused as the cells are read, at once.
         loop = Cell("loop")
         with self.assertRaisesRegex(CellError, "must be finished before it is placed"):
             loop.place("X", loop)
-        library = cell_pb2.Library(top="loop")
+        library = cell_pb2.Library(top="loop", pdk=self.pdk.name)
         library.cells.add(name="loop").geometry.placements.add(name="X", cell="loop")
-        with self.assertRaisesRegex(ValueError, "the library"):
-            _matching.read(
-                library.SerializeToString(),
-                package("loop").SerializeToString(),
-                None,
-                None,
-                [],
-                None,
-                ElectromigrationError,
-                TechError,
+        with self.assertRaisesRegex(RecursionError, "maximum recursion depth"):
+            programs.run(
+                matching_program.PROGRAM,
+                [
+                    "report",
+                    f"--pdk={self.pdk.name}",
+                    "--descriptor={descriptor}",
+                    "--signoff={signoff}",
+                    "--cells={cells}",
+                    "--circuit={circuit}",
+                    "--answers={answers}",
+                    "--report={report}",
+                ],
+                {
+                    "descriptor": self.pdk.descriptor.SerializeToString(),
+                    "signoff": signoff_lib.file_of(self.pdk).SerializeToString(),
+                    "cells": library.SerializeToString(),
+                    "circuit": package("loop").SerializeToString(),
+                    "answers": b"",
+                },
+                ["report"],
             )
 
-    def test_wirings_refusals_in_the_pythons_order(self) -> None:
-        """The cell flat, refused for a cell drawn elsewhere, before poly's
-        figure is read, whatever it is; and a descriptor without poly, a
-        TechError, as network.py's rules raised it, where the wiring is
-        first crossed."""
+    def test_a_cell_drawn_elsewhere_refuses_the_wiring(self) -> None:
+        """A cell drawn elsewhere among the cells, which the same wiring
+        can't read flat, is network.py's ElectromigrationError, which the
+        report's error says, where a group asks for the same wiring."""
+        block = _shapes_pair(self.pdk, level="moderate")
+        cell = _two(block)
+        cell.place("X9", Cell.from_gds("external", b"", []))
+        cell.freeze()
+        package = circuit_pb2.Package()
+        package.CopyFrom(block.package)
+        package.modules.add(name="external").netlist.SetInParent()
+        report = matching_program.report(cell, package, self.pdk)
+        self.assertIn("drawn elsewhere", report.error)
 
-        class Sheet(float):
-            def __float__(self) -> float:
-                raise AssertionError("ran __float__")
-
-        external = Cell.from_gds("external", b"", [])
-        circuit = circuit_pb2.Package()
-        circuit.modules.add(name="external").netlist.SetInParent()
-        with self.assertRaisesRegex(ElectromigrationError, "drawn elsewhere"):
-            matching_measures.Measured(
-                external, circuit, tech=Tech(self.pdk), poly=Sheet(3.5)
-            )
+    def test_a_descriptor_without_poly_refuses_the_wiring(self) -> None:
+        """A descriptor without poly, a TechError, as network.py's rules
+        raised it, where the wiring is first crossed, of a group whose
+        members share a net."""
         descriptor = pdk_pb2.Pdk()
         descriptor.CopyFrom(self.pdk.descriptor)
         kept = [
@@ -2947,16 +2893,16 @@ class ReportTest(unittest.TestCase):
         ]
         del descriptor.layout.layers[:]
         descriptor.layout.layers.extend(kept)
-        top = Cell("top")
-        top.freeze()
-        empty = circuit_pb2.Package()
-        empty.modules.add(name="top").netlist.SetInParent()
-        measured = matching_measures.Measured(
-            top, empty, tech=Tech(Pdk(descriptor)), poly=7.3
-        )
-        assert measured.wiring is not None
+        block = _shapes_pair(self.pdk, level="moderate")
+        cell = _gate_pads(block)
+        cell.freeze()
         with self.assertRaisesRegex(TechError, "has no layer 'poly'"):
-            measured.wiring.crossed()
+            matching_program.report(
+                cell,
+                block.package,
+                Pdk(descriptor),
+                signoff=signoff_lib.file_of(self.pdk),
+            )
 
     def test_unrecognised(self) -> None:
         """A layout whose fingers aren't the schematic's can't be measured."""
@@ -2996,16 +2942,56 @@ class ReportTest(unittest.TestCase):
         self.assertIn("MB has 1 finger in the schematic", printed.getvalue())
 
 
-class ArgumentsTest(unittest.TestCase):
-    def test_a_bare_at_names_no_file(self) -> None:
-        """`@` without a path is an error that says what is missing."""
-        printed = io.StringIO()
-        with contextlib.redirect_stderr(printed), self.assertRaises(SystemExit):
-            matching.main(["@"])
-        self.assertIn("@ names no file of arguments", printed.getvalue())
+def _waived(*members: str) -> circuit_pb2.Module:
+    """A module of no device whose group of `members`, instances to the
+    check, which it doesn't measure, is waived by the cells that state it."""
+    module = circuit_pb2.Module()
+    match = module.netlist.intents.add().match
+    match.members.extend(members)
+    match.geometry.append(circuit_pb2.MatchGroup.UNIT_DEVICES)
+    return module
+
+
+def _waiving(name: str, *stated: tuple[str, tuple[str, ...], str]) -> Cell:
+    """A cell `name` whose drawings, "" its own and a subcell's by its
+    path, waive groups by `stated`'s members; unfrozen, to place cells."""
+    cell = Cell(name)
+    cell.allow_unrelated_conductors = [
+        AllowUnrelatedStatement(members, why)
+        for path, members, why in stated
+        if not path
+    ]
+    cell.subcells = [
+        SubcellScope(
+            path,
+            Transform(),
+            Rect(0, 0, 100, 100),
+            allow_unrelated_conductors=(AllowUnrelatedStatement(members, why),),
+        )
+        for path, members, why in stated
+        if path
+    ]
+    return cell
 
 
 class AllowedTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.pdk = pdk_lib.load("gf180mcuD")
+
+    def _waivers(
+        self, top: Cell, modules: dict[str, circuit_pb2.Module]
+    ) -> dict[str, list[tuple[str, str]]]:
+        """Each group's waivers in the report of `top`, whose cells'
+        modules are `modules`, by the cells' names."""
+        package = circuit_pb2.Package(top=top.name)
+        for name, module in modules.items():
+            added = package.modules.add()
+            added.CopyFrom(module)
+            added.name = name
+            added.netlist.SetInParent()
+        report = matching_program.report(top, package, self.pdk)
+        return {g.name: [(w.drawing, w.why) for w in g.waivers] for g in report.groups}
+
     def test_each_drawings_waiver_is_its_own(self) -> None:
         """A flattened subcell's statement that it allows other nets'
         conductors over a group's gates is reported at its path, as it
@@ -3013,38 +2999,30 @@ class AllowedTest(unittest.TestCase):
         cell's, for the cell's own drawing alone, beside it; each by its
         path in the report's cell, a placed block's after its instance's;
         none where neither states it."""
-        held = Cell("block")
-        held.subcells = [
-            SubcellScope(
-                "first",
-                Transform(),
-                Rect(0, 0, 100, 100),
-                allow_unrelated_conductors=(
-                    AllowUnrelatedStatement(("M2", "M1"), "its straps"),
-                ),
-            )
-        ]
+        straps = ("first", ("M2", "M1"), "its straps")
+        own = ("", ("M1", "M2"), "the block's")
         for path in ("", "X1"):
-            with self.subTest(path=path):
-                group = matching.Group(
-                    path, circuit_pb2.Module(), ("M1", "M2"), "precise"
-                )
-                held.allow_unrelated_conductors = []
-                self.assertEqual(
-                    matching._waivers({path: held}, group),
-                    [(f"{path}/first" if path else "first", "its straps")],
-                )
-                held.allow_unrelated_conductors = [
-                    AllowUnrelatedStatement(("M1", "M2"), "the block's")
-                ]
-                self.assertEqual(
-                    matching._waivers({path: held}, group),
-                    [
-                        (path, "the block's"),
-                        (f"{path}/first" if path else "first", "its straps"),
-                    ],
-                )
-                self.assertEqual(matching._waivers({path: Cell("other")}, group), [])
+            for stated, expected in (
+                ((straps,), [("first", "its straps")]),
+                ((own, straps), [("", "the block's"), ("first", "its straps")]),
+                ((), []),
+            ):
+                with self.subTest(path=path, stated=len(stated)):
+                    held = _waiving("block", *stated)
+                    held.freeze()
+                    modules = {"block": _waived("M1", "M2")}
+                    top = held
+                    if path:
+                        top = Cell("top")
+                        top.place(path, held)
+                        top.freeze()
+                        modules["top"] = circuit_pb2.Module()
+                    name = f"{path}:M1/M2" if path else "M1/M2"
+                    prefixed = [
+                        ("/".join(p for p in (path, drawing) if p), why)
+                        for drawing, why in expected
+                    ]
+                    self.assertEqual(self._waivers(top, modules), {name: prefixed})
 
     def test_every_enclosing_cell_waives_by_the_members_paths(self) -> None:
         """A group of X3, placed inside X1, is waived by every cell that
@@ -3054,52 +3032,41 @@ class AllowedTest(unittest.TestCase):
         subcells', at their paths in the report's cell. A cell that names
         them by another path, or names a part of the group, waives
         nothing."""
-
-        def waiving(*stated: tuple[str, tuple[str, ...], str]) -> Cell:
-            """A cell whose drawings, "" its own and a subcell's by its
-            path, waive groups by `stated`'s members."""
-            cell = Cell("cell")
-            cell.allow_unrelated_conductors = [
-                AllowUnrelatedStatement(members, why)
-                for path, members, why in stated
-                if not path
-            ]
-            cell.subcells = [
-                SubcellScope(
-                    path,
-                    Transform(),
-                    Rect(0, 0, 100, 100),
-                    allow_unrelated_conductors=(AllowUnrelatedStatement(members, why),),
-                )
-                for path, members, why in stated
-                if path
-            ]
-            return cell
-
-        holders = {
-            "": waiving(
-                ("", ("X1/X3/M2", "X1/X3/M1"), "the parent's track"),
-                ("core", ("X1/X3/M1", "X1/X3/M2"), "core's column"),
-                ("", ("X3/M1", "X3/M2"), "another path"),
-                ("", ("X1/X3/M1",), "a part"),
-            ),
-            "X1": waiving(
-                ("", ("X3/M1", "X3/M2"), "X1's strap"),
-                ("s/t", ("X3/M1", "X3/M2"), "a nested subcell's"),
-                ("", ("M1", "M2"), "X1's own group's"),
-            ),
-            "X1/X3": waiving(("", ("M1", "M2"), "the pair's own")),
+        x3 = _waiving("x3", ("", ("M1", "M2"), "the pair's own"))
+        x3.freeze()
+        x1 = _waiving(
+            "x1",
+            ("", ("X3/M1", "X3/M2"), "X1's strap"),
+            ("s/t", ("X3/M1", "X3/M2"), "a nested subcell's"),
+            ("", ("M1", "M2"), "X1's own group's"),
+        )
+        x1.place("X3", x3)
+        x1.freeze()
+        top = _waiving(
+            "parent",
+            ("", ("X1/X3/M2", "X1/X3/M1"), "the parent's track"),
+            ("core", ("X1/X3/M1", "X1/X3/M2"), "core's column"),
+            ("", ("X3/M1", "X3/M2"), "another path"),
+            ("", ("X1/X3/M1",), "a part"),
+        )
+        top.place("X1", x1)
+        top.freeze()
+        modules = {
+            "parent": circuit_pb2.Module(),
+            "x1": circuit_pb2.Module(),
+            "x3": _waived("M1", "M2"),
         }
-        group = matching.Group("X1/X3", circuit_pb2.Module(), ("M1", "M2"), "precise")
         self.assertEqual(
-            matching._waivers(holders, group),
-            [
-                ("", "the parent's track"),
-                ("X1", "X1's strap"),
-                ("X1/X3", "the pair's own"),
-                ("X1/s/t", "a nested subcell's"),
-                ("core", "core's column"),
-            ],
+            self._waivers(top, modules),
+            {
+                "X1/X3:M1/M2": [
+                    ("", "the parent's track"),
+                    ("X1", "X1's strap"),
+                    ("X1/X3", "the pair's own"),
+                    ("X1/s/t", "a nested subcell's"),
+                    ("core", "core's column"),
+                ]
+            },
         )
 
     def test_a_parents_waiver_by_path_covers_its_own_crossing(self) -> None:

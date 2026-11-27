@@ -457,7 +457,7 @@ implemented.
 [intents]: intents.md
 [layout-code]: ../ledare/layout/layout.py
 [low-offset]: ../blocks/ota/ota_low_offset.stk
-[match]: ../ledare/signoff/matching/matching.py
+[match]: ../ledare/signoff/matching/report.rs
 [miller-ota]: ../blocks/miller_ota/miller_ota.stk
 [mirror]: ../ledare/signoff/symmetry/mirror.py
 [mirror-bank]: ../blocks/mirror_bank/mirror_bank.stk

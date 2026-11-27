@@ -6278,7 +6278,7 @@ def _layout_checks(name, block, schematic, pdk, spec_libraries = []):
 
     # How well the matched groups match, measured from the cells that the
     # layout action drew, as the golden test reads them; see
-    # ledare/signoff/matching/matching.py. The blocks that the block depends on,
+    # ledare/signoff/matching/report.rs. The blocks that the block depends on,
     # each with the parameters that its own test checks it at, say which
     # placed cells' shortfalls are their own tests'; the check reads the
     # cells that their layout actions drew, to compare them with those

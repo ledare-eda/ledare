@@ -79,7 +79,7 @@ py_library(
         "//ledare/layout:extracted",
         "//ledare/layout/fill",
         "//ledare/layout:gds",
-        "//ledare/signoff/matching",
+        "//ledare/signoff/matching:matching_program",
         "//ledare/signoff/symmetry:mirror",
         "//ledare/signoff/symmetry:operating_point",
         "//ledare/signoff:verification_py_pb2",

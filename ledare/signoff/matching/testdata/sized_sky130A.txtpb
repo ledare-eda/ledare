@@ -1,0 +1,101 @@
+# proto-file: ledare/signoff/matching/matching_report.proto
+# proto-message: ledare.MatchingReport
+#
+# The Python report's (matching.py's `report`) of matching_test.py's case, at
+# main 9440888a9, before 6b-2b deleted it: the program's is held to it.
+
+cell: "shapes_340bba22419b"
+pdk: "sky130A"
+groups {
+  name: "MA/MB"
+  module: "shapes_340bba22419b"
+  level: "moderate"
+  rules {
+    rule: "unit devices"
+    unit: "um"
+    passed: true
+    detail: "every finger 1 x 0.5 um"
+  }
+  rules { rule: "gate direction" passed: true detail: "every gate along y" }
+  rules {
+    rule: "distance"
+    value: 2.2
+    limit: 20.0
+    unit: "um"
+    passed: true
+    detail: "their nearest fingers 2.2 um apart"
+  }
+  rules {
+    rule: "current direction"
+    value: 100.0
+    unit: "%"
+    detail: "sources on the left: 1 of MA\'s 1 finger and 0 of MB\'s 1, 100 % apart"
+  }
+  rules {
+    rule: "interdigitation"
+    value: 1.0
+    limit: 0.4
+    detail: "centroids 2.7 um apart along x, 1.00 of the group\'s extent there (2.7 um)"
+  }
+  rules {
+    rule: "dummies"
+    value: 2.0
+    detail: "at a diffusion\'s end: 1 of MA\'s 1 finger and 1 of MB\'s 1"
+  }
+  rules {
+    rule: "same diffusion lengths"
+    limit: 2.0
+    unit: "%"
+    passed: true
+    detail: "1/(SA + L/2) + 1/(SB + L/2): MA 2.35 and MB 2.35 per um, 0 % apart"
+  }
+  rules {
+    rule: "same metal"
+    limit: 1.0
+    unit: "%"
+    passed: true
+    detail: "no metal over the gates"
+  }
+  rules {
+    rule: "no MIM above"
+    unit: "%"
+    passed: true
+    detail: "no MIM over the gates"
+  }
+  rules {
+    rule: "non-minimum size"
+    value: 2.380952380952381
+    limit: 2.0
+    passed: true
+    detail: "every finger\'s L and W at least 2 times its class\'s least: the nearest, MA\'s W 1 um, 2.38 times 0.42 um"
+    estimate: "estimated_matched_sizes"
+  }
+  rules { rule: "same well" passed: true detail: "every finger in no n-well" }
+  rules {
+    rule: "same wiring"
+    limit: 10.0
+    unit: "%"
+    passed: true
+    detail: "nothing but the members on g and s"
+  }
+  rules {
+    rule: "same contact positions"
+    limit: 0.01
+    unit: "um"
+    passed: true
+    detail: "every member\'s contacts stand alike in its sources and drains, within 0 um"
+  }
+  meets: "minimal"
+}
+estimated {
+  hazard: "matching"
+  field: "sizes"
+  estimate: "estimated_matched_sizes"
+  phrase: "matched sizes"
+  firmness: "Ledare\'s rough estimate"
+  estimated: "Ledare\'s roughly estimated"
+  basis: "another PDK\'s rule"
+  source: "GF180MCU\'s MP.9"
+  missing: "SkyWater publishes no matched-pair size guideline"
+  held: 1
+}
