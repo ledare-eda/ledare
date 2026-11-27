@@ -1470,6 +1470,46 @@ py_library(
     ],
 )
 
+# The parity of the extraction's flattening in Rust
+# (//ledare/layout/extraction) with extraction.py's `_flat`, both ways,
+# which the test runs on fixtures and the aspect on every block's filled GDS
+# (flat_parity.bzl). The aspect is applied by hand, as a gate of an MR that
+# changes either, not by every build: it took 30 s over the 217 at 7 jobs.
+py_library(
+    name = "flat_parity",
+    srcs = ["flat_parity.py"],
+    data = [
+        "//ledare/layout/extraction:flat_probe",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:sky130A_descriptor",
+    ],
+    deps = [
+        ":eda",
+        ":extraction",
+        "//ledare/pdk",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+py_binary(
+    name = "flat_parity_program",
+    srcs = ["flat_parity.py"],
+    main = "flat_parity.py",
+    deps = [":flat_parity"],
+)
+
+# Small: each case flattens a fixture of a few cells four times.
+py_test(
+    name = "flat_parity_test",
+    size = "small",
+    srcs = ["flat_parity_test.py"],
+    deps = [
+        ":flat_parity",
+        "//ledare/pdk",
+        "@pypi//gdstk",
+    ],
+)
+
 py_test(
     name = "extraction_test",
     size = "small",

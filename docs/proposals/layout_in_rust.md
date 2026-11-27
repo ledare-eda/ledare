@@ -1081,11 +1081,36 @@ Detailed into its MRs once Part A's step 7 is in. In order:
       whose `check` passed and whose `dummy_devices` was empty in Python, is
       refused by both (Sol's review of !1497).
     - **11c-1: the extraction beside the Python,** a crate and program in
-      `extraction/`: the flattening through `gds/`, both of Magic's runs, the
-      readers of `.ext` and `.res.ext`, the nets' names
-      (ledare/circuit/net_names.rs), the floating fill, the turned MIM
-      capacitors and the marks. A parity aspect holds every extracted netlist
-      but its diffusions' figures to the Python's.
+      `extraction/`, in two MRs:
+      - **11c-1a: the flattening,** the crate `extraction`'s `flat`: the filled
+        GDS read through `gds/` and flattened into its top cell as
+        extraction.py's `_flat` wrote it with gdstk, both ways, the same bytes,
+        so that Magic reads the same file; gdstk's reading of reals, properties
+        and transforms in a crate of its own, `//ledare/layout/gds:gdstk_held`.
+        Its points are gdstk's floating point, by gdstk's operations in their
+        order, the same bytes by construction: integers composed exactly rounded
+        otherwise where a way down's translations summed past what a double
+        holds to the unit, a chain of 4,550 placements 1 nm off (Sol's review of
+        !1490). Gate: flat_parity.bzl, an aspect, holds every block's flat GDS,
+        217 both ways, to `_flat`'s bytes, a failure of either no parity, and
+        its test fixtures that turn, reflect, array, magnify, label and fill
+        their cells as gdstk reads them. What no layout reaches it refuses in
+        its own words: a path, a polygon that gdstk cut, an absolute
+        magnification or angle, a real that isn't normalized, a label's
+        magnification or angle, composed, past what a GDS real's exponent holds,
+        which gdstk wrapped into another byte, a property's value padded with
+        two NULs. One departure the other way: where `_flat`'s `_labels_inside`
+        recursed past Python's limit, at some 1,000 named levels, the walk
+        writes the copy, as its test of 1,200 levels holds. Each polygon is
+        placed once at each level of its way down, as gdstk placed it: a chain
+        of d levels with a polygon at each takes d(d+1)/2 placements, 1.28 s at
+        4,000 levels (the re-check of !1490), which is inherent to replaying
+        gdstk's roundings at each level. No block's action runs it; only the
+        parity aspect, applied by hand.
+      - **11c-1b: the program,** both of Magic's runs, the readers of `.ext` and
+        `.res.ext`, the nets' names (ledare/circuit/net_names.rs), the floating
+        fill, the turned MIM capacitors and the marks. A parity aspect holds
+        every extracted netlist but its diffusions' figures to the Python's.
     - **11c-2: the diffusions,** `_diffusions`, `_strips` and `_stretch` with
       their booleans, after a probe of the 217 flattened layouts says whether
       every diffusion, poly and tap shape that they read is a rectangle, for
@@ -2385,6 +2410,17 @@ is an MR of its own, at the point that it names.
   either proto, every action that reads it. So the next MR that edits each names
   fill.rs in its place, and step 11, which moves the extraction's runners into
   the crate `eda`, deletes eda.py's two.
+
+- **The fill's copies of gdstk's reading** (11c-1a): layout/fill/fill.rs holds
+  its own `gdstk_real`, `gdstk_real_of`, `held_properties`, `held_transform` and
+  `DATES`, which `//ledare/layout/gds:gdstk_held` holds for the extraction's
+  flattening. An edit of fill.rs reruns every block's fill, its output the same
+  bytes; so the next MR that changes the fill takes them from the crate, and
+  deletes its copies. Its `gdstk_real_of` differs from the crate's `real_of` at
+  a real's edges: it saturates an exponent below 16^-64 to 0, where gdstk
+  wrapped it, and wraps one above 16^63 as gdstk did, where the crate refuses
+  both. So the switch refuses a magnification or an angle that the fill wrote as
+  a corrupt real, which no layout's GDS holds, and its test says so.
 
 - **The fixture generators' simulator kernel** (!1406, Sol's review): seven of
   the 22 checks' fixture generators, conformance's and those of diode_bias,

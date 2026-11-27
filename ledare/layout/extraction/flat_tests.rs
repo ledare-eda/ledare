@@ -1,0 +1,584 @@
+use std::collections::{HashMap, HashSet};
+use std::f64::consts::PI;
+
+use gds::{
+    Array, Boundary, Element, ElementKind, Library, Point, Property, Real, Reference, Structure,
+    Text, Transform, Units,
+};
+/// The real of `value`, which the fixtures' values all encode.
+fn real_of(value: f64) -> Real {
+    gdstk_held::real_of(value).expect("a GDS real")
+}
+
+use crate::flat::{Failure, FillLayers, flat};
+
+fn element(kind: ElementKind, properties: Vec<Property>) -> Element {
+    Element {
+        kind,
+        flags: None,
+        plex: None,
+        properties,
+    }
+}
+
+fn square(layer: u16, x: i32, y: i32, side: i32) -> Element {
+    let points = [
+        (x, y),
+        (x + side, y),
+        (x + side, y + side),
+        (x, y + side),
+        (x, y),
+    ];
+    element(
+        ElementKind::Boundary(Boundary {
+            layer,
+            datatype: 0,
+            points: points.iter().map(|&(x, y)| Point { x, y }).collect(),
+        }),
+        Vec::new(),
+    )
+}
+
+fn label(layer: u16, string: &str, x: i32, y: i32, net: bool) -> Element {
+    let properties = if net {
+        vec![Property {
+            attribute: 1,
+            value: "net".to_string(),
+        }]
+    } else {
+        Vec::new()
+    };
+    element(
+        ElementKind::Text(Text {
+            layer,
+            text_type: 0,
+            presentation: None,
+            path_type: None,
+            width: None,
+            transform: None,
+            position: Point { x, y },
+            string: string.to_string(),
+        }),
+        properties,
+    )
+}
+
+fn turned(degrees: f64, reflected: bool) -> Option<Transform> {
+    Some(Transform {
+        flags: if reflected { Transform::REFLECTED } else { 0 },
+        magnification: None,
+        angle: (degrees != 0.0).then(|| real_of(degrees)),
+    })
+}
+
+fn placed(cell: &str, x: i32, y: i32, transform: Option<Transform>, name: Option<&str>) -> Element {
+    let properties = name.map_or_else(Vec::new, |name| {
+        vec![Property {
+            attribute: 61,
+            value: name.to_string(),
+        }]
+    });
+    element(
+        ElementKind::Reference(Reference {
+            structure: cell.to_string(),
+            transform,
+            origin: Point { x, y },
+            array: None,
+        }),
+        properties,
+    )
+}
+
+fn arrayed(cell: &str, columns: i16, rows: i16, pitch: (i32, i32)) -> Element {
+    element(
+        ElementKind::Reference(Reference {
+            structure: cell.to_string(),
+            transform: None,
+            origin: Point { x: 0, y: 0 },
+            array: Some(Array {
+                columns,
+                rows,
+                columns_end: Point {
+                    x: i32::from(columns) * pitch.0,
+                    y: 0,
+                },
+                rows_end: Point {
+                    x: 0,
+                    y: i32::from(rows) * pitch.1,
+                },
+            }),
+        }),
+        Vec::new(),
+    )
+}
+
+fn library(cells: Vec<(&str, Vec<Element>)>) -> Library {
+    Library {
+        version: 600,
+        dates: gdstk_held::DATES,
+        name: "library".to_string(),
+        options: Vec::new(),
+        units: Units {
+            user_units_per_database_unit: real_of(1e-3),
+            metres_per_database_unit: real_of(1e-9),
+        },
+        structures: (cells.into_iter())
+            .map(|(name, elements)| Structure {
+                name: name.to_string(),
+                dates: gdstk_held::DATES,
+                class: None,
+                elements,
+            })
+            .collect(),
+    }
+}
+
+fn flattened(library: &Library, nets: bool, pins: &[(u16, u16)], fill: &FillLayers) -> Library {
+    let pins: HashSet<(u16, u16)> = pins.iter().copied().collect();
+    let bytes = library.write().expect("a GDS's bytes");
+    flat(&bytes, "cells.gds", nets, &pins, fill).expect("a flat copy")
+}
+
+/// Each polygon of the flat cell: its layer and its first point.
+fn polygons(flat: &Library) -> Vec<(u16, (i32, i32))> {
+    (flat.structures[0].elements.iter())
+        .filter_map(|e| match &e.kind {
+            ElementKind::Boundary(b) => Some((b.layer, (b.points[0].x, b.points[0].y))),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Each label of the flat cell: its string, where it stands, and its
+/// transform.
+fn labels(flat: &Library) -> Vec<(String, (i32, i32), Option<Transform>)> {
+    (flat.structures[0].elements.iter())
+        .filter_map(|e| match &e.kind {
+            ElementKind::Text(t) => {
+                Some((t.string.clone(), (t.position.x, t.position.y), t.transform))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn placements_are_taken_as_gdstk_flattened_them() {
+    // The top's own first, then its first placement, then from its last
+    // back; a placed cell's own before what it places.
+    let cells = library(vec![
+        (
+            "top",
+            vec![
+                placed("a", 0, 0, None, None),
+                placed("b", 0, 0, None, None),
+                square(9, 0, 0, 1),
+                placed("c", 0, 0, None, None),
+            ],
+        ),
+        ("a", vec![square(1, 0, 0, 1), placed("d", 0, 0, None, None)]),
+        ("b", vec![square(2, 0, 0, 1)]),
+        ("c", vec![square(3, 0, 0, 1)]),
+        ("d", vec![square(4, 0, 0, 1)]),
+    ]);
+    let found = polygons(&flattened(&cells, false, &[], &FillLayers::default()));
+    let layers: Vec<u16> = found.iter().map(|p| p.0).collect();
+    assert_eq!(layers, [9, 1, 4, 3, 2]);
+}
+
+#[test]
+fn an_arrays_places_are_each_polygons_columns_first() {
+    let cells = library(vec![
+        ("top", vec![arrayed("unit", 2, 2, (10, 20))]),
+        ("unit", vec![square(1, 0, 0, 1), square(2, 0, 0, 1)]),
+    ]);
+    let found = polygons(&flattened(&cells, false, &[], &FillLayers::default()));
+    assert_eq!(
+        found,
+        [
+            (1, (0, 0)),
+            (1, (0, 20)),
+            (1, (10, 0)),
+            (1, (10, 20)),
+            (2, (0, 0)),
+            (2, (0, 20)),
+            (2, (10, 0)),
+            (2, (10, 20)),
+        ]
+    );
+}
+
+#[test]
+fn turns_and_reflections_place_whole_units() {
+    let cells = library(vec![
+        (
+            "top",
+            vec![placed("unit", 100, 0, turned(90.0, true), None)],
+        ),
+        ("unit", vec![square(1, 3, 5, 2)]),
+    ]);
+    let flat = flattened(&cells, false, &[], &FillLayers::default());
+    let ElementKind::Boundary(b) = &flat.structures[0].elements[0].kind else {
+        panic!("a polygon");
+    };
+    // (3, 5) reflected to (3, -5), turned to (5, 3), moved to (105, 3).
+    assert_eq!(b.points[0], Point { x: 105, y: 3 });
+    assert_eq!(b.points.first(), b.points.last());
+}
+
+#[test]
+fn the_nets_labels_are_named_inside_their_blocks() {
+    let cells = library(vec![
+        (
+            "top",
+            vec![
+                label(5, "out", 0, 0, false),
+                label(5, "mid", 1, 1, true),
+                placed("block", 1000, 0, turned(90.0, false), Some("1")),
+                placed("block", 0, 0, None, None),
+            ],
+        ),
+        (
+            "block",
+            vec![
+                // A pin, its shape on the pin layer, and a net inside.
+                square(6, -5, -5, 10),
+                label(6, "a", 0, 0, false),
+                label(5, "inner", 10, 0, true),
+                label(5, "a", 20, 0, true),
+                placed("leaf", 0, 0, None, Some("2")),
+            ],
+        ),
+        ("leaf", vec![label(5, "deep", 0, 30, true)]),
+    ]);
+    let without = flattened(&cells, false, &[(6, 0)], &FillLayers::default());
+    assert_eq!(labels(&without), [("out".to_string(), (0, 0), None)]);
+    // Both placements' pin shapes are there without the nets.
+    assert_eq!(polygons(&without).len(), 2);
+    let with = flattened(&cells, true, &[(6, 0)], &FillLayers::default());
+    let quarter = gdstk_held::written_transform(false, 1.0, PI / 180.0 * 90.0).unwrap();
+    assert_eq!(
+        labels(&with),
+        [
+            ("out".to_string(), (0, 0), None),
+            ("mid".to_string(), (1, 1), None),
+            // Turned a quarter about (1000, 0); the pin's name left out.
+            ("X1.inner".to_string(), (1000, 10), quarter),
+            ("X1.X2.deep".to_string(), (970, 0), quarter),
+        ]
+    );
+    assert!(polygons(&with).is_empty());
+}
+
+#[test]
+fn a_labels_angle_composes_in_radians() {
+    let mut turned_label = label(5, "n", 0, 0, true);
+    if let ElementKind::Text(text) = &mut turned_label.kind {
+        text.transform = turned(270.0, false);
+    }
+    let cells = library(vec![
+        (
+            "top",
+            vec![placed("block", 0, 0, turned(180.0, true), Some("1"))],
+        ),
+        ("block", vec![turned_label]),
+    ]);
+    let found = labels(&flattened(&cells, true, &[], &FillLayers::default()));
+    let rotation = -(PI / 180.0 * 270.0) + PI / 180.0 * 180.0;
+    assert_eq!(
+        found[0].2,
+        gdstk_held::written_transform(true, 1.0, rotation).unwrap()
+    );
+}
+
+#[test]
+fn the_fill_is_moved_or_left_out() {
+    let cells = library(vec![(
+        "top",
+        vec![square(1, 0, 0, 1), square(2, 0, 0, 1), square(3, 0, 0, 1)],
+    )]);
+    let fill = FillLayers {
+        conductors: HashMap::from([((2, 0), (7, 4))]),
+        marks: HashSet::from([(3, 0)]),
+    };
+    let flat = flattened(&cells, false, &[], &fill);
+    let found: Vec<(u16, u16)> = (flat.structures[0].elements.iter())
+        .filter_map(|e| e.kind.layer())
+        .collect();
+    assert_eq!(found, [(1, 0), (7, 4)]);
+}
+
+fn failure(library: &Library) -> Failure {
+    let bytes = library.write().expect("a GDS's bytes");
+    flat(
+        &bytes,
+        "cells.gds",
+        false,
+        &HashSet::new(),
+        &FillLayers::default(),
+    )
+    .expect_err("a failure")
+}
+
+#[test]
+fn what_gdstk_read_otherwise_is_refused() {
+    let two = library(vec![("a", vec![]), ("b", vec![])]);
+    assert_eq!(
+        failure(&two),
+        Failure::Tool("cells.gds must have one top cell, not 2".to_string())
+    );
+    let looped = library(vec![
+        ("top", vec![placed("a", 0, 0, None, None)]),
+        ("a", vec![placed("a", 0, 0, None, None)]),
+    ]);
+    assert!(matches!(failure(&looped), Failure::Refused(w) if w.contains("places itself: a")));
+    // A cycle outside the top's tree, which neither gdstk nor the walk reads.
+    let apart = library(vec![
+        ("top", vec![square(1, 0, 0, 1)]),
+        ("a", vec![placed("b", 0, 0, None, None)]),
+        ("b", vec![placed("a", 0, 0, None, None)]),
+    ]);
+    assert_eq!(
+        polygons(&flattened(&apart, false, &[], &FillLayers::default())).len(),
+        1
+    );
+    let absolute = library(vec![
+        (
+            "top",
+            vec![placed(
+                "a",
+                0,
+                0,
+                Some(Transform {
+                    flags: Transform::ABSOLUTE_ANGLE,
+                    magnification: None,
+                    angle: Some(real_of(90.0)),
+                }),
+                None,
+            )],
+        ),
+        ("a", vec![]),
+    ]);
+    assert_eq!(
+        failure(&absolute),
+        Failure::Refused(
+            "top's placement of a has an absolute magnification or angle, which gdstk didn't read"
+                .to_string()
+        )
+    );
+    let mut tiny = label(5, "n", 0, 0, false);
+    if let ElementKind::Text(text) = &mut tiny.kind {
+        text.transform = Some(Transform {
+            flags: 0,
+            magnification: Some(Real::from_bytes([0, 0, 0, 0, 0, 0, 0, 1])),
+            angle: None,
+        });
+    }
+    assert!(matches!(
+        failure(&library(vec![("top", vec![tiny])])),
+        Failure::Refused(w) if w.starts_with("top's label n has a MAG of the bytes") && w.ends_with("which isn't a normalized real")
+    ));
+    let missing = library(vec![("top", vec![placed("none", 0, 0, None, None)])]);
+    assert!(matches!(failure(&missing), Failure::Refused(w) if w.contains("that the GDS hasn't")));
+    let many: Vec<(i32, i32)> = (0..200).map(|k| (k, k * k)).collect();
+    let big = library(vec![(
+        "top",
+        vec![element(
+            ElementKind::Boundary(Boundary {
+                layer: 1,
+                datatype: 0,
+                points: many.iter().map(|&(x, y)| Point { x, y }).collect(),
+            }),
+            Vec::new(),
+        )],
+    )]);
+    assert!(matches!(failure(&big), Failure::Refused(w) if w.contains("200 vertices")));
+}
+
+#[test]
+fn a_deep_hierarchy_is_walked_by_a_stack() {
+    // Each cell places the next, named, one unit on: no level is a call of
+    // its own.
+    let depth = 2000;
+    let name = |k: usize| format!("c{k}");
+    let names: Vec<String> = (0..=depth).map(name).collect();
+    let cells = library(
+        (0..=depth)
+            .map(|k| {
+                let mut elements = vec![square(1, 0, 0, 1), label(5, "n", 0, 0, true)];
+                if k < depth {
+                    elements.push(placed(&names[k + 1], 1, 0, None, Some("1")));
+                }
+                (names[k].as_str(), elements)
+            })
+            .collect(),
+    );
+    let flat = flattened(&cells, true, &[], &FillLayers::default());
+    let found = polygons(&flat);
+    assert_eq!(found.len(), depth + 1);
+    assert_eq!(found[depth], (1, (2000, 0)));
+    let found = labels(&flat);
+    assert_eq!(found.len(), depth + 1);
+    let (text, at, _) = &found[depth];
+    assert_eq!((text.len(), *at), (3 * depth + 1, (2000, 0)));
+}
+
+#[test]
+fn a_property_padded_with_two_nuls_is_refused() {
+    let mut named = placed("a", 0, 0, None, Some("ABCD"));
+    named.properties[0].attribute = 7;
+    let cells = library(vec![("top", vec![named]), ("a", vec![])]);
+    let mut bytes = cells.write().expect("a GDS's bytes");
+    // The value's last two bytes NULs: "AB" padded with two.
+    let at = (bytes.windows(4))
+        .position(|w| w == b"ABCD")
+        .expect("the value");
+    bytes[at + 2..at + 4].copy_from_slice(&[0, 0]);
+    let found = flat(
+        &bytes,
+        "cells.gds",
+        false,
+        &HashSet::new(),
+        &FillLayers::default(),
+    );
+    assert!(
+        matches!(found, Err(Failure::Refused(w)) if w.contains("padded with more than one NUL"))
+    );
+}
+
+/// The bytes that the tests' program has allocated and not freed, and the
+/// most since `peak_of` last started counting.
+static LIVE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+static PEAK: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// The system's allocator, counting.
+struct Counting;
+
+// SAFETY: every call is the system allocator's, as given; the counts are
+// only read.
+unsafe impl std::alloc::GlobalAlloc for Counting {
+    unsafe fn alloc(&self, layout: std::alloc::Layout) -> *mut u8 {
+        use std::sync::atomic::Ordering::Relaxed;
+        // SAFETY: the caller's layout, passed on.
+        let found = unsafe { std::alloc::System.alloc(layout) };
+        if !found.is_null() {
+            let now = LIVE.fetch_add(layout.size(), Relaxed) + layout.size();
+            PEAK.fetch_max(now, Relaxed);
+        }
+        found
+    }
+
+    unsafe fn dealloc(&self, at: *mut u8, layout: std::alloc::Layout) {
+        // SAFETY: the caller's pointer and layout, passed on.
+        unsafe { std::alloc::System.dealloc(at, layout) };
+        LIVE.fetch_sub(layout.size(), std::sync::atomic::Ordering::Relaxed);
+    }
+}
+
+#[global_allocator]
+static ALLOCATOR: Counting = Counting;
+
+/// The most bytes that `f` held at once beyond what was held before it.
+/// The tests run on one thread, so only `f` allocates meanwhile.
+fn peak_of<T>(f: impl FnOnce() -> T) -> (T, usize) {
+    use std::sync::atomic::Ordering::Relaxed;
+    let before = LIVE.load(Relaxed);
+    PEAK.store(before, Relaxed);
+    let found = f();
+    (found, PEAK.load(Relaxed) - before)
+}
+
+#[test]
+fn an_arrays_places_are_made_as_they_are_placed() {
+    // 2,000 by 2,000 of an empty cell, as !1490's review drew it, beside a
+    // polygon: its 4,000,000 places, 64 MB as a list, never held.
+    let cells = library(vec![
+        (
+            "top",
+            vec![
+                arrayed("empty", 2000, 2000, (1, 1)),
+                placed("leaf", 0, 0, None, None),
+            ],
+        ),
+        ("empty", vec![]),
+        ("leaf", vec![square(1, 0, 0, 1)]),
+    ]);
+    let (flat, held) = peak_of(|| flattened(&cells, false, &[], &FillLayers::default()));
+    assert_eq!(polygons(&flat).len(), 1);
+    assert!(held < 1 << 20, "{held} bytes held");
+}
+
+#[test]
+fn a_tree_of_nothing_is_passed_by() {
+    // Under a cell of a polygon, 40 levels, each placing the next twice:
+    // 2^40 ways down to a cell of nothing, none of which the walk takes.
+    let names: Vec<String> = (0..=40).map(|k| format!("c{k}")).collect();
+    let cells = library(
+        (0..=40)
+            .map(|k| {
+                let elements = if k < 40 {
+                    let next = &names[k + 1];
+                    vec![
+                        placed(next, 0, 0, None, None),
+                        placed(next, 1, 0, None, None),
+                    ]
+                } else {
+                    Vec::new()
+                };
+                (names[k].as_str(), elements)
+            })
+            .chain([
+                ("top", vec![placed("mid", 0, 0, None, None)]),
+                (
+                    "mid",
+                    vec![square(1, 0, 0, 1), placed("c0", 0, 0, None, None)],
+                ),
+            ])
+            .collect(),
+    );
+    assert_eq!(
+        polygons(&flattened(&cells, false, &[], &FillLayers::default())).len(),
+        1
+    );
+}
+
+#[test]
+fn a_labels_magnification_past_a_reals_range_is_refused() {
+    // Two named placements, each magnified by 1e-60, of a net's label:
+    // 1e-120, below what a GDS real holds (!1490's re-check).
+    let small = || {
+        Some(Transform {
+            flags: 0,
+            magnification: Some(real_of(1e-60)),
+            angle: None,
+        })
+    };
+    let cells = library(vec![
+        ("top", vec![placed("mid", 0, 0, small(), Some("1"))]),
+        ("mid", vec![placed("leaf", 0, 0, small(), Some("2"))]),
+        ("leaf", vec![label(5, "n", 0, 0, true)]),
+    ]);
+    let bytes = cells.write().expect("a GDS's bytes");
+    let found = flat(
+        &bytes,
+        "cells.gds",
+        true,
+        &HashSet::new(),
+        &FillLayers::default(),
+    );
+    assert!(
+        matches!(&found, Err(Failure::Refused(w)) if w.starts_with("the flat layout's label X1.X2.n has a MAG of 1e-120")),
+        "{found:?}"
+    );
+    // Without the nets' labels, no label is placed, and nothing refused.
+    assert!(
+        flat(
+            &bytes,
+            "cells.gds",
+            false,
+            &HashSet::new(),
+            &FillLayers::default()
+        )
+        .is_ok()
+    );
+}
