@@ -1,0 +1,639 @@
+//! What the extraction reads of Magic's `.ext` and `.res.ext` files (see
+//! Magic's ext(5)), as extraction.py read them: each transistor's point
+//! (`points`), each MIM capacitor's top plate (`plate_points`), the
+//! substrate's nodes (`substrates`) and the nodes' locations (`nodes`).
+//! Words are Python's `str.split`'s, quoted nodes `re.findall(r'"([^"]*)"')`'s,
+//! numbers Python's `float`'s and `round`'s; what Python raised, it raises.
+
+use std::collections::{BTreeSet, HashMap, HashSet};
+
+use circuit::devices;
+use external_spice::{Card as Parsed, Spice};
+use net_names::{Card, Raised};
+use pdk_rust_proto::ledare::Pdk;
+
+/// `line`'s words, as Python's `str.split()` parts them: at runs of
+/// whitespace, none empty.
+pub fn words(line: &str) -> Vec<&str> {
+    line.split(python_format::is_space)
+        .filter(|word| !word.is_empty())
+        .collect()
+}
+
+/// The quoted strings of `text`, each between a pair of `"`, left to right,
+/// as `re.findall(r'"([^"]*)"', text)` finds them.
+pub fn quoted(text: &str) -> Vec<&str> {
+    let mut found = Vec::new();
+    let mut rest = text;
+    while let Some(open) = rest.find('"') {
+        let after = &rest[open + 1..];
+        let Some(close) = after.find('"') else {
+            break;
+        };
+        found.push(&after[..close]);
+        rest = &after[close + 1..];
+    }
+    found
+}
+
+/// The kinds of record of a `.ext` file that the extraction reads or
+/// passes by on purpose, each as Magic 8.3 writes it of a flat cell
+/// (ext(5)): its tech, version, style, scale, resistance classes and
+/// timestamp; the devices' parameters' names; its ports, nodes, substrate,
+/// capacitances and devices; and the other names of a node of two labels,
+/// which the extraction passes by, as it names a net by its place. Another
+/// kind is refused, by its name.
+pub const EXT_KINDS: [&str; 13] = [
+    "tech",
+    "version",
+    "style",
+    "scale",
+    "resistclasses",
+    "timestamp",
+    "parameters",
+    "port",
+    "node",
+    "substrate",
+    "cap",
+    "device",
+    "equiv",
+];
+
+/// The kinds of record of a `.res.ext` file, as Magic's resistance
+/// extraction writes them: its scale, the networks' nodes, resistors and
+/// capacitances, the devices on them, and the nodes that the networks
+/// replace.
+pub const RES_EXT_KINDS: [&str; 6] = ["scale", "rnode", "resist", "cap", "device", "killnode"];
+
+/// The cells of the PDK's devices, by the kind of device that Magic writes
+/// of each (`device_cells`): of a MOSFET, a capacitor, a resistor and a
+/// diode.
+#[derive(Debug, Clone, Default)]
+pub struct DeviceCells<'a> {
+    pub mosfets: HashSet<&'a str>,
+    pub capacitors: HashSet<&'a str>,
+    pub resistors: HashSet<&'a str>,
+    pub diodes: HashSet<&'a str>,
+}
+
+/// The cells of `pdk`'s devices: its MOSFETs', its capacitors' as the
+/// schematic and as Magic name them, its resistors' and its diodes'.
+#[must_use]
+pub fn device_cells(pdk: &Pdk) -> DeviceCells<'_> {
+    fn named<'a>(names: impl Iterator<Item = &'a str>) -> HashSet<&'a str> {
+        names.filter(|name| !name.is_empty()).collect()
+    }
+    DeviceCells {
+        mosfets: named(
+            (pdk.device_classes.iter()).flat_map(|c| [c.nmos.cell.as_str(), c.pmos.cell.as_str()]),
+        ),
+        capacitors: named(
+            (pdk.capacitor_classes.iter())
+                .flat_map(|c| [c.cell.as_str(), c.extracted_cell.as_str()]),
+        ),
+        resistors: named(pdk.resistor_classes.iter().map(|c| c.cell.as_str())),
+        diodes: named(pdk.diode_classes.iter().map(|c| c.cell.as_str())),
+    }
+}
+
+fn refused(words: String) -> Raised {
+    Raised::new("refused", words)
+}
+
+/// What a word of a record is, as Magic writes it: a name in quotes, which
+/// opens and closes them, of no other quote; a whole number; a number; a
+/// word of no quote; or two whole numbers, a comma between them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Field {
+    Quoted,
+    Whole,
+    Number,
+    Word,
+    Pair,
+}
+
+impl Field {
+    fn holds(self, word: &str) -> bool {
+        match self {
+            Field::Quoted => {
+                word.len() >= 2
+                    && word.starts_with('"')
+                    && word.ends_with('"')
+                    && !word[1..word.len() - 1].contains('"')
+            }
+            Field::Whole => word.parse::<i64>().is_ok(),
+            Field::Number => python_float::parse(word).is_some_and(f64::is_finite),
+            Field::Word => !word.is_empty() && !word.contains('"'),
+            Field::Pair => word
+                .split_once(',')
+                .is_some_and(|(a, b)| Field::Whole.holds(a) && Field::Whole.holds(b)),
+        }
+    }
+}
+
+/// Whether `given`, a record's words after its kind, are `shape` exactly,
+/// then each of `rest` as many as follow.
+fn shaped(given: &[&str], shape: &[Field], rest: Option<&[Field]>) -> bool {
+    if given.len() < shape.len() || (rest.is_none() && given.len() != shape.len()) {
+        return false;
+    }
+    let (head, tail) = given.split_at(shape.len());
+    head.iter().zip(shape).all(|(w, f)| f.holds(w))
+        && tail
+            .iter()
+            .all(|w| rest.is_some_and(|r| r.iter().any(|f| f.holds(w))))
+}
+
+/// Why a device's record isn't one that Magic writes of Ledare's layouts,
+/// of its words after its kind (`given`), none where it is: its class, its
+/// model, its corners in whole units, its parameters, each a name and a
+/// value, then its terminals, each quoted, of as many as its kind has, the
+/// substrate first where it has one, each with its numbers.
+fn device_problem(given: &[&str], cells: &DeviceCells<'_>) -> Option<String> {
+    use Field::{Pair, Quoted, Whole, Word};
+    if !shaped(
+        &given[..given.len().min(6)],
+        &[Word, Word, Whole, Whole, Whole, Whole],
+        None,
+    ) {
+        return Some("a device without its class, its model and its corners in whole units".into());
+    }
+    let (class, model) = (given[0], given[1]);
+    let terminals = match class {
+        "msubckt" if cells.mosfets.contains(model) => 4,
+        "msubckt" if cells.diodes.contains(model) => 3,
+        "csubckt" if cells.capacitors.contains(model) => 3,
+        "rsubckt" if cells.resistors.contains(model) => 4,
+        "ndiode" | "pdiode" if cells.diodes.contains(model) => 3,
+        _ => {
+            return Some(format!(
+                "a device of class {class} of {model}, which Magic writes of no device of the \
+                 PDK's"
+            ));
+        }
+    };
+    let rest = &given[6..];
+    let first = rest
+        .iter()
+        .position(|w| w.contains('"'))
+        .unwrap_or(rest.len());
+    let parameters = rest[..first]
+        .iter()
+        .all(|w| w.split_once('=').is_some_and(|(n, _)| !n.is_empty()) && !w.contains('"'));
+    let groups = rest[first..]
+        .iter()
+        .all(|w| Quoted.holds(w) || Whole.holds(w) || Pair.holds(w));
+    let quoted = rest[first..].iter().filter(|w| Quoted.holds(w)).count();
+    if !parameters || !groups || rest.get(first).is_none_or(|w| !Quoted.holds(w)) {
+        return Some("a device whose parameters and terminals aren't Magic's".into());
+    }
+    (quoted != terminals).then(|| {
+        format!(
+            "a device of class {class} of {model} of {quoted} quoted terminals, not {terminals}"
+        )
+    })
+}
+
+/// Why `given`, a record's words after its kind `kind`, isn't one that
+/// Magic writes, none where it is: each kind's words, each its field.
+fn record_problem(kind: &str, given: &[&str], cells: &DeviceCells<'_>) -> Option<String> {
+    use Field::{Number, Quoted, Whole, Word};
+    let held = match kind {
+        "tech" | "version" | "style" => shaped(given, &[Word], None),
+        "timestamp" => shaped(given, &[Whole], None),
+        "scale" => shaped(given, &[Number, Number, Number], None),
+        "resistclasses" => shaped(given, &[Whole], Some(&[Whole])),
+        "parameters" => {
+            shaped(given, &[Word], Some(&[Word]))
+                && given.len() > 1
+                && given[1..].iter().all(|w| w.contains('='))
+        }
+        "port" => shaped(
+            given,
+            &[Quoted, Whole, Whole, Whole, Whole, Whole, Word],
+            None,
+        ),
+        "node" | "substrate" => shaped(
+            given,
+            &[Quoted, Number, Number, Whole, Whole, Word],
+            Some(&[Whole]),
+        ),
+        "cap" | "resist" => shaped(given, &[Quoted, Quoted, Number], None),
+        "equiv" => shaped(given, &[Quoted, Quoted], None),
+        "killnode" => shaped(given, &[Quoted], None),
+        "rnode" => shaped(given, &[Quoted, Whole, Number, Whole, Whole, Whole], None),
+        "device" => return device_problem(given, cells),
+        _ => {
+            return Some(format!(
+                "a record of kind {kind}, which the extraction doesn't read"
+            ));
+        }
+    };
+    (!held).then(|| format!("a {kind} record whose words aren't Magic's"))
+}
+
+/// The scale record of `text`, its words, as `check_records` read it; or,
+/// by its file `file`, its line and why, the refusal of a record that the
+/// extraction doesn't read as Magic writes it (ext(5)): of a kind not of
+/// `kinds`, or whose words aren't its kind's, each its field, a name in
+/// quotes that closes them and stands alone, a whole number, a number or a
+/// word (`record_problem`); a device of a class that Magic writes of no
+/// device of the PDK's of its model, `cells`, or of another count of quoted
+/// terminals than that kind's (`device_problem`); and a file of other than
+/// one scale record. The extraction reads lengths at Magic's CIF scale, not
+/// by the scale record, whose units differ from one tech file to another:
+/// it holds that each of its files gives one, three numbers, the same.
+///
+/// # Errors
+///
+/// As said.
+pub fn check_records(
+    text: &str,
+    file: &str,
+    kinds: &[&str],
+    cells: &DeviceCells<'_>,
+) -> Result<Vec<String>, Raised> {
+    let mut scale: Option<Vec<String>> = None;
+    let mut scales = 0;
+    for (k, line) in python_format::splitlines(text).into_iter().enumerate() {
+        let given = words(line);
+        let Some(&kind) = given.first() else {
+            continue;
+        };
+        let problem = if kinds.contains(&kind) {
+            record_problem(kind, &given[1..], cells)
+        } else {
+            Some(format!(
+                "a record of kind {kind}, which the extraction doesn't read"
+            ))
+        };
+        if let Some(why) = problem {
+            return Err(refused(format!("{file}:{}: {why}: {line}", k + 1)));
+        }
+        if kind == "scale" {
+            scales += 1;
+            scale = Some(given.iter().map(|w| w.to_string()).collect());
+        }
+    }
+    match scale {
+        Some(scale) if scales == 1 => Ok(scale),
+        _ => Err(refused(format!(
+            "{file} has {scales} scale records, where Magic writes one"
+        ))),
+    }
+}
+
+/// `text` as Python's `float` reads it; its ValueError else.
+pub fn float(text: &str) -> Result<f64, Raised> {
+    python_float::parse(text).ok_or_else(|| Raised::new("ValueError", python_float::refusal(text)))
+}
+
+/// `value` as Python's `round` makes an int of it: to the nearest, a half
+/// to the even; its ValueError of a NaN and OverflowError of an infinity,
+/// and a refusal past 64 bits, which Python's ints would have held.
+pub fn round(value: f64) -> Result<i64, Raised> {
+    if value.is_nan() {
+        return Err(Raised::new(
+            "ValueError",
+            "cannot convert float NaN to integer",
+        ));
+    }
+    if value.is_infinite() {
+        return Err(Raised::new(
+            "OverflowError",
+            "cannot convert float infinity to integer",
+        ));
+    }
+    let rounded = value.round_ties_even();
+    if rounded.abs() >= 2f64.powi(63) {
+        return Err(Raised::new(
+            "refused",
+            format!("{rounded} is past the 64 bits that the extraction holds"),
+        ));
+    }
+    Ok(rounded as i64)
+}
+
+/// A point of Magic's, `x` and `y` in its units, in nm, `um_per_unit`
+/// micrometres a unit.
+fn nm(x: &str, y: &str, um_per_unit: f64) -> Result<(i64, i64), Raised> {
+    Ok((
+        round(float(x)? * um_per_unit * 1000.0)?,
+        round(float(y)? * um_per_unit * 1000.0)?,
+    ))
+}
+
+/// `word` without the `#` that ends Magic's generated names, all of them,
+/// as `rstrip("#")` strips them.
+pub fn bare(word: &str) -> &str {
+    word.trim_end_matches('#')
+}
+
+/// The transistors of `spice`, the netlist that Magic extracted with
+/// resistance, parsed, before its nets are named, each by its name with a
+/// point of its channel, in nm, sorted (extraction.py's `_points`): from the
+/// `device` lines of the cell's .res.ext file, `res_ext`, each of its model,
+/// its point in Magic's units (`um_per_unit`) and its substrate, gate and
+/// other terminals; a transistor of the netlist is the device of its model
+/// on the same nodes, and devices on the same nodes, which are in parallel,
+/// are paired in the order of their names and points.
+///
+/// # Errors
+///
+/// What Python raised: a point that isn't a number, or a card without its
+/// parts.
+pub fn points(
+    spice: &Spice,
+    res_ext: &str,
+    um_per_unit: f64,
+) -> Result<Vec<(String, i64, i64)>, Raised> {
+    type Key = (String, String, String, BTreeSet<String>);
+    let mut by_nodes: HashMap<Key, Vec<(i64, i64)>> = HashMap::new();
+    for line in python_format::splitlines(res_ext) {
+        let found = words(line);
+        if found.len() < 7 || found[0] != "device" {
+            continue;
+        }
+        let terminals: Vec<&str> = quoted(line).into_iter().map(bare).collect();
+        let [substrate, gate, one, other] = terminals[..] else {
+            continue;
+        };
+        let point = nm(found[3], found[4], um_per_unit)?;
+        let key = (
+            found[2].to_string(),
+            gate.to_string(),
+            substrate.to_string(),
+            [one.to_string(), other.to_string()].into(),
+        );
+        by_nodes.entry(key).or_default().push(point);
+    }
+    let prefixes = devices::facts(devices::Kind::Mosfet).extracted_prefixes;
+    let mut by_device: Vec<(Key, Vec<String>)> = Vec::new();
+    let mut at: HashMap<Key, usize> = HashMap::new();
+    for card in spice.cards() {
+        let nodes = Card::nodes(card);
+        if nodes.len() != 4 || !prefixes.contains(Card::kind(card)?) {
+            continue;
+        }
+        let [d, g, s, b] = [0, 1, 2, 3].map(|k| bare(nodes[k]).to_string());
+        let key = (Card::value(card)?.to_string(), g, b, [d, s].into());
+        let name = Card::name(card)?.to_string();
+        match at.get(&key) {
+            Some(&k) => by_device[k].1.push(name),
+            None => {
+                at.insert(key.clone(), by_device.len());
+                by_device.push((key, vec![name]));
+            }
+        }
+    }
+    let mut found = Vec::new();
+    for (key, mut names) in by_device {
+        let mut places = by_nodes.remove(&key).unwrap_or_default();
+        places.sort_unstable();
+        names.sort();
+        found.extend(
+            names
+                .into_iter()
+                .zip(places)
+                .map(|(name, (x, y))| (name, x, y)),
+        );
+    }
+    found.sort();
+    Ok(found)
+}
+
+/// The cells of `pdk`'s MIM capacitors, as Magic extracts them or as the
+/// schematic names them, each with its width's and its length's
+/// parameters, the last class's of a cell.
+fn capacitor_cells(pdk: &Pdk) -> HashMap<&str, (&str, &str)> {
+    let mut found = HashMap::new();
+    for class in &pdk.capacitor_classes {
+        for name in [&class.cell, &class.extracted_cell] {
+            if !name.is_empty() {
+                found.insert(
+                    name.as_str(),
+                    (class.spice.width.as_str(), class.spice.length.as_str()),
+                );
+            }
+        }
+    }
+    found
+}
+
+/// The MIM capacitors of `spice`, the netlist that Magic extracted with
+/// resistance, parsed, before its nets are named, each by its name with a
+/// point of its top plate, its lower left corner, in nm
+/// (extraction.py's `_plate_points`): the device of its cell of the
+/// .res.ext file, `res_ext`, at the corner that Magic gives it, in its units
+/// (`um_per_unit`), on the card's nodes, of the width and the length that
+/// the .ext file, `ext`, gives at that corner, which the card writes; cards
+/// that share all of these are paired in the order of their names and
+/// corners, and a card that no device is is left out.
+///
+/// # Errors
+///
+/// What Python raised: a corner or a size that isn't a number, or a card
+/// without its parts.
+pub fn plate_points(
+    spice: &Spice,
+    ext: &str,
+    res_ext: &str,
+    um_per_unit: f64,
+    pdk: &Pdk,
+) -> Result<HashMap<String, (i64, i64)>, Raised> {
+    let geometry = capacitor_cells(pdk);
+    let unit = pdk.simulation.length_unit_m;
+    // A capacitor's `device` line: its words and its cell, none of another
+    // line; read with its corner, in nm, line by line, as Python's generator
+    // read them.
+    let device = |line: &str| -> Option<Vec<String>> {
+        let given = words(line);
+        (given.len() >= 7 && given[0] == "device" && geometry.contains_key(given[2]))
+            .then(|| given.into_iter().map(String::from).collect())
+    };
+    let mut read: HashMap<(String, (i64, i64)), (i64, i64)> = HashMap::new();
+    for line in python_format::splitlines(ext) {
+        let Some(given) = device(line) else {
+            continue;
+        };
+        let corner = nm(&given[3], &given[4], um_per_unit)?;
+        let mut parameters: HashMap<&str, &str> = HashMap::new();
+        for word in &given {
+            if let Some((name, value)) = word.split_once('=')
+                && !value.is_empty()
+            {
+                parameters.insert(name, value);
+            }
+        }
+        // Magic writes a capacitor's width and length, which Python read
+        // where both were there: one without them is refused.
+        let (Some(w), Some(l)) = (parameters.get("w"), parameters.get("l")) else {
+            return Err(refused(format!(
+                "a MIM capacitor's device without its width and length: {line}"
+            )));
+        };
+        let size = (
+            round(float(w)? * um_per_unit * 1000.0)?,
+            round(float(l)? * um_per_unit * 1000.0)?,
+        );
+        read.insert((given[2].clone(), corner), size);
+    }
+    type Key = (String, Vec<String>, (i64, i64));
+    let mut by_device: HashMap<Key, Vec<(i64, i64)>> = HashMap::new();
+    for line in python_format::splitlines(res_ext) {
+        let Some(given) = device(line) else {
+            continue;
+        };
+        let corner = nm(&given[3], &given[4], um_per_unit)?;
+        // The substrate, then the terminals, each in quotes, of the words
+        // joined again by blanks.
+        let joined = given.join(" ");
+        let terminals: Vec<String> = quoted(&joined)
+            .into_iter()
+            .skip(1)
+            .map(|node| bare(node).to_string())
+            .collect();
+        let cell = given[2].clone();
+        if let Some(&size) = read.get(&(cell.clone(), corner)) {
+            by_device
+                .entry((cell, terminals, size))
+                .or_default()
+                .push(corner);
+        }
+    }
+    let mut by_card: Vec<(Key, Vec<String>)> = Vec::new();
+    let mut at: HashMap<Key, usize> = HashMap::new();
+    for card in spice.cards() {
+        let cell = Card::value(card)?;
+        let Some(&(width, length)) = geometry.get(cell) else {
+            continue;
+        };
+        let parameters = card.parameters();
+        let given = |name: &str| {
+            parameters
+                .iter()
+                .find(|(known, _)| *known == name)
+                .map(|p| p.1)
+        };
+        let size = |name: &str| -> Result<Option<i64>, Raised> {
+            let Some(value) = given(name) else {
+                return Ok(None);
+            };
+            match external_spice::number(value, 0) {
+                Ok(number) => Ok(Some(round(number * unit * 1e9)?)),
+                Err(_) => Ok(None),
+            }
+        };
+        // The width first, the length only where the width was read.
+        let Some(w) = size(width)? else {
+            continue;
+        };
+        let Some(l) = size(length)? else {
+            continue;
+        };
+        let nodes: Vec<String> = (Card::nodes(card).iter())
+            .map(|node| bare(node).to_string())
+            .collect();
+        let key = (cell.to_string(), nodes, (w, l));
+        let name = Card::name(card)?.to_string();
+        match at.get(&key) {
+            Some(&k) => by_card[k].1.push(name),
+            None => {
+                at.insert(key.clone(), by_card.len());
+                by_card.push((key, vec![name]));
+            }
+        }
+    }
+    let mut found = HashMap::new();
+    for (key, mut names) in by_card {
+        let mut corners = by_device.remove(&key).unwrap_or_default();
+        corners.sort_unstable();
+        names.sort();
+        for (name, corner) in names.into_iter().zip(corners) {
+            found.insert(name, corner);
+        }
+    }
+    Ok(found)
+}
+
+/// Refused, where a capacitor's plate stands turned (`turned`), a MIM
+/// capacitor of `spice` that `plate_points` found no plate of, as which of
+/// them stands turned can't then be told (extraction.py's
+/// `_check_plates`): eda.py's ToolError's words.
+///
+/// # Errors
+///
+/// As said; and a card without its parts, as Python raised it.
+pub fn check_plates(
+    spice: &Spice,
+    points: &HashMap<String, (i64, i64)>,
+    turned: &[turned::Box4],
+    pdk: &Pdk,
+) -> Result<Option<String>, Raised> {
+    if turned.is_empty() {
+        return Ok(None);
+    }
+    let cells = capacitor_cells(pdk);
+    let mut lost = Vec::new();
+    for card in spice.cards() {
+        if cells.contains_key(Card::value(card)?) && !points.contains_key(Card::name(card)?) {
+            lost.push(Card::name(card)?.to_string());
+        }
+    }
+    lost.sort();
+    if lost.is_empty() {
+        return Ok(None);
+    }
+    Ok(Some(format!(
+        "the extraction can't tell the top plates of MIM capacitors {}, so not which of them \
+         stands turned a quarter: Magic's .ext and .res.ext files give no device on their nodes \
+         of their width and length",
+        lost.join(", ")
+    )))
+}
+
+/// The names of the substrate nodes of a .ext file, with and without the
+/// `#` of generated names, as ext2spice may write either (extraction.py's
+/// `_substrates`).
+#[must_use]
+pub fn substrates(ext: &str) -> BTreeSet<String> {
+    let mut found = BTreeSet::new();
+    for line in python_format::splitlines(ext) {
+        let given = words(line);
+        if given.len() > 1 && given[0] == "substrate" {
+            let name = given[1].trim_matches('"');
+            found.insert(name.to_string());
+            found.insert(bare(name).to_string());
+        }
+    }
+    found
+}
+
+/// The nodes of a .ext file, in its order (extraction.py's `_nodes`): their
+/// names, without the `#` of generated names, and locations, a point of the
+/// node and its type, which Magic picks from its shapes, whatever their
+/// labels.
+///
+/// # Errors
+///
+/// Python's IndexError of a `node` line of fewer than seven words.
+pub fn nodes(ext: &str) -> Result<Vec<(String, [String; 3])>, Raised> {
+    let mut found = Vec::new();
+    for line in python_format::splitlines(ext) {
+        let given = words(line);
+        if given.first() != Some(&"node") {
+            continue;
+        }
+        if given.len() < 7 {
+            return Err(Raised::new("IndexError", "list index out of range"));
+        }
+        let name = bare(given[1].trim_matches('"')).to_string();
+        found.push((name, [4, 5, 6].map(|k| given[k].to_string())));
+    }
+    Ok(found)
+}
+
+/// The cards of `spice`, the parser's, as the trait reads them.
+pub fn cards(spice: &Spice) -> Vec<&Parsed> {
+    spice.cards().collect()
+}

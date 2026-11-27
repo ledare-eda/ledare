@@ -1111,10 +1111,26 @@ Detailed into its MRs once Part A's step 7 is in. In order:
         4,000 levels (the re-check of !1490), which is inherent to replaying
         gdstk's roundings at each level. No block's action runs it; only the
         parity aspect, applied by hand.
-      - **11c-1b: the program,** both of Magic's runs, the readers of `.ext` and
-        `.res.ext`, the nets' names (ledare/circuit/net_names.rs), the floating
-        fill, the turned MIM capacitors and the marks. A parity aspect holds
-        every extracted netlist but its diffusions' figures to the Python's.
+      - **11c-1b: the program,** `extract_program` and the crate's `extract`:
+        both of Magic's runs (eda.rs's runners), the readers of `.ext` and
+        `.res.ext` (`readers`), the diodes in the netlists' units, the floating
+        fill (`floating`), the nets' names (`named`, and
+        ledare/circuit/net_names.rs's `check`), the turned MIM capacitors (the
+        crate `turned`), the stated exclusions and the marks, each step in
+        extraction.py's order of operations and of errors. Gate:
+        extract_parity.bzl, an aspect, runs the program beside each block's
+        extraction action and holds its netlist to the action's, the Python's
+        diffusions' words and their mark taken out: 217 the same text, in 34 s.
+        Each sum of floats is CPython 3.12's compensated `sum` (Neumaier's), in
+        Python's order: a plain sum wrote 0.0107304687f where Python wrote
+        0.0107304688f of a floating node's four couplings (Sol's review of
+        !1502), which the 217 blocks happen not to reach. Magic's `.ext` and
+        `.res.ext` records are read by the kinds that Magic writes, each other
+        kind refused by its name, and every field that the extraction reads
+        checked: a node's quoted name and its place in whole units, a device's
+        class and corners, a MOSFET's four quoted terminals, a MIM capacitor's
+        size, one scale record in each file, the same in all. No block's action
+        runs the program yet.
     - **11c-2: the diffusions,** `_diffusions`, `_strips` and `_stretch` with
       their booleans, after a probe of the 217 flattened layouts says whether
       every diffusion, poly and tap shape that they read is a rectangle, for
