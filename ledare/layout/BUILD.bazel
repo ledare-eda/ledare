@@ -1592,7 +1592,10 @@ rust_library(
     ],
     crate_name = "eda",
     crate_root = "eda.rs",
-    deps = ["@rules_rust//rust/runfiles"],
+    deps = [
+        ":python_format_rust",
+        "@rules_rust//rust/runfiles",
+    ],
 )
 
 # A tool run as eda.py runs it, by a fake tool that records what it is

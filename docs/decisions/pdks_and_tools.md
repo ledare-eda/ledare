@@ -2246,12 +2246,20 @@ KLayout find their files in the runfiles. Tests set `RUNFILES_DIR`, but binaries
 run with `bazel run` (such as sweeps) don't pass it to their subprocesses, so
 `eda.py` adds the runfiles variables to the tools' environment. A Rust program
 runs a tool through the crate `eda` (ledare/layout/eda.rs), which adds them as
-Python's runfiles give them (`EnvVars`: of a manifest, its directory beside it;
-else the runfiles' directory, made absolute), with `PDK_ROOT` and UTC (below):
-the fill runs KLayout's strmrun and Magic through it, and the extraction's
-runners join it when the extraction moves (proposals/layout_in_rust.md, steps 10
-and 11). *Rejected:* the runners in the fill's crate (the extraction would carry
-the fill, or a copy of the runners).
+eda.py does, of the runfiles that a Python program has: found as rules_python's
+launcher finds them (the caller's `RUNFILES_DIR` where it holds the program,
+else its own tree) and read as its runfiles library reads them (a manifest where
+the caller names one, else the tree, each file under it, not where its link
+leads), the PDK's root among them; with `PDK_ROOT` and UTC (below). It reads a
+tool's output as `subprocess.run(text=True)` did, and gives what that raised in
+Python's class and words. The fill runs KLayout's strmrun and Magic through it,
+and the extraction's runners join it when the extraction moves
+(proposals/layout_in_rust.md, steps 10 and 11). What Python's launcher and
+interpreter add to every program's environment (`PYTHONSAFEPATH`, a coerced
+`LC_CTYPE`, bash's own) isn't eda.py's, and no tool's output depends on it.
+*Rejected:* the runners in the fill's crate (the extraction would carry the
+fill, or a copy of the runners); rules_rust's runfiles discovery, which reads a
+tree's MANIFEST and so gives the files where their links lead.
 
 **Bazel builds no runfiles trees (`--nobuild_runfile_links`), and a binary run
 from bazel-bin needs `--build_runfile_links`.** A sandboxed action or test links
