@@ -1,7 +1,7 @@
 //! What the Python tests, which test the crate through placed.py,
 //! facing.py and native_ports.py, don't reach: the gaps' words, and
-//! `adjacent`'s and `aligned`'s answers and errors where their rows hold
-//! what no placement gives.
+//! `aligned`'s answers and errors where its rows hold what no placement
+//! gives.
 
 use super::*;
 
@@ -11,18 +11,6 @@ fn gaps_format_pinned_and_minimum_distances() {
     assert_eq!(Gap::Pinned(-5).to_string(), "-5");
     assert_eq!(Gap::AtLeast(0).to_string(), "auto");
     assert_eq!(Gap::AtLeast(250).to_string(), "at_least(250)");
-}
-
-#[test]
-fn adjacent_rows_are_two_neighbours_of_one_frame() {
-    let none: [&str; 0] = [];
-    assert_eq!(adjacent(&none), vec![]);
-    assert_eq!(adjacent(&[""]), vec![]);
-    assert_eq!(adjacent(&["", "", ""]), vec![(0, 1), (1, 2)]);
-    assert_eq!(
-        adjacent(&["a", "a", "b", "b", "b", "a"]),
-        vec![(0, 1), (2, 3), (3, 4)]
-    );
 }
 
 #[test]

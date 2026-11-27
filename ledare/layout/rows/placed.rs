@@ -8,7 +8,8 @@
 //! - The gaps as a layout states them ([`Gap`]), the latch-up reaches and
 //!   steps that placement measures ([`Reach`], [`Apart`], [`StepReach`],
 //!   [`Stepped`]), and what both read of the gaps and the frames
-//!   ([`adjacent`], [`aligned`]).
+//!   ([`aligned`]; which rows each gap lies between, placed.py's
+//!   `adjacent`, is model/'s crate `row_gaps`).
 //! - The records of the blocks that rows of cells place: their matched
 //!   groups with their members' gates ([`MatchedGroup`], [`MatchedMember`])
 //!   and their channels by provenance ([`PlacedChannels`]).
@@ -166,19 +167,6 @@ pub enum Align {
     Top,
     Bottom,
     Named(Vec<String>),
-}
-
-/// The rows of each gap between rows, the one above and the one below it,
-/// by their index among rows top to bottom, frame by frame, whose frames
-/// are `frames`: each two neighbours of one frame (placed.py's
-/// `adjacent`).
-pub fn adjacent(frames: &[impl AsRef<str>]) -> Vec<(usize, usize)> {
-    frames
-        .windows(2)
-        .enumerate()
-        .filter(|(_, pair)| pair[0].as_ref() == pair[1].as_ref())
-        .map(|(i, _)| (i, i + 1))
-        .collect()
 }
 
 /// Why [`aligned`] has no answer: Python's errors where its rows don't

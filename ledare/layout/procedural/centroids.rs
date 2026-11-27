@@ -104,7 +104,7 @@ pub(crate) fn check(inputs: &Inputs, recorder: &Recorder) -> Vec<Diagnostic> {
     let frames_free: Vec<bool> = rows.frame_gaps.iter().map(at_least).collect();
     let names: Vec<&str> = rows.rows.iter().map(|r| r.name.as_str()).collect();
     let row_frames: Vec<&str> = rows.rows.iter().map(|r| r.frame.as_str()).collect();
-    let adjacent = placed::adjacent(&row_frames);
+    let adjacent = row_gaps::adjacent(&row_frames);
     // As Stick's expansion reads the gaps where the placement states them
     // as its rows' neighbours.
     if adjacent.len() != rows.stated.len() {

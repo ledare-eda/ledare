@@ -121,6 +121,7 @@ rust_library(
         "//ledare:units_rust_proto",
         "//ledare/layout:cell_rust_proto",
         "//ledare/layout:statements_rust_proto",
+        "//ledare/layout/model:row_gaps_rust",
         "//ledare/layout/routing:graph_rust_proto",
         "//ledare/layout/routing:straight_runs_rust",
         "//ledare/layout/rows:placed_rust",

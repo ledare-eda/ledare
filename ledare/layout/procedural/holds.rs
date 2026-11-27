@@ -212,7 +212,7 @@ fn pinned_problem(recorder: &Recorder, gaps: &[(String, String)]) -> Option<Stri
     let rows = &recorder.placed.as_ref()?.rows;
     let placed = &rows.rows;
     let frames: Vec<&str> = placed.iter().map(|r| r.frame.as_str()).collect();
-    let adjacent = placed::adjacent(&frames);
+    let adjacent = row_gaps::adjacent(&frames);
     if adjacent.len() != rows.stated.len() {
         return None;
     }

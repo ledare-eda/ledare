@@ -365,6 +365,32 @@ rust_test(
     crate = ":cuts_rust",
 )
 
+# Which rows a gap between rows lies between, of the rows' frames
+# (rows/placed.py's `adjacent`): the crate `row_gaps`, which the
+# statements' checks, the rows' placement, the routing lowering, Stick's
+# expansion and the procedural host read, and placed.py calls through
+# `_core`. Here, before every reader, as the statements come before the
+# rows in the proposal's order (proposals/layout_in_rust.md, step 9).
+rust_library(
+    name = "row_gaps_rust",
+    srcs = [
+        "row_gaps.rs",
+        "row_gaps_tests.rs",
+    ],
+    crate_name = "row_gaps",
+)
+
+# The gaps of frames that no placement gives: none, one row, and frames
+# that come back.
+rust_test(
+    name = "row_gaps_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":row_gaps_rust",
+)
+
 # G13's reading of the PDK's end-pad guideline at a cut, the crate
 # `end_pads`: one definition, which relaxed_rules.py calls through `_core` and
 # the routing lowering's rooms of the end pads call (decisions/

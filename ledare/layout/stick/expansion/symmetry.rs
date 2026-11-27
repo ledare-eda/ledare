@@ -943,7 +943,7 @@ impl Expander<'_> {
     }
 
     /// The gaps between `rows`' rows, each by the rows above and below it
-    /// (`placed::adjacent`), and the sets of them that move together
+    /// (`row_gaps::adjacent`), and the sets of them that move together
     /// ([`gaps::together`]), by their places among those gaps; `None` where
     /// the placement states them otherwise.
     #[allow(clippy::type_complexity)]
@@ -951,7 +951,7 @@ impl Expander<'_> {
         let variant = self.variant;
         let placed = &rows.rows;
         let row_frames: Vec<&str> = placed.iter().map(|r| r.frame.as_str()).collect();
-        let adjacent = placed::adjacent(&row_frames);
+        let adjacent = row_gaps::adjacent(&row_frames);
         if adjacent.len() != rows.stated.len() {
             return None;
         }

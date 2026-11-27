@@ -10,10 +10,10 @@ matched groups and their channels (`MatchedGroup`, `MatchedMember`,
 the frames (`free`, `adjacent`, `aligned`). native.py and declarations.py
 re-export them.
 
-What both read of the gaps and the frames is the crate `placed`'s
-(rows/placed.rs), which `adjacent` and `aligned` call through
-ledare.layout._core; `free` is the type of each gap, which only Python
-tells. The Rust holds the gaps and the reaches as data of its own, and
+What both read of the gaps and the frames is the crates' that `adjacent`
+and `aligned` call through ledare.layout._core: model/'s `row_gaps`
+(model/row_gaps.rs) and the crate `placed` (rows/placed.rs); `free` is the
+type of each gap, which only Python tells. The Rust holds the gaps and the reaches as data of its own, and
 writes a gap as `AtLeast.__repr__` does (`placed::Gap`'s copy, which
 mirrored_test holds to it).
 """

@@ -84,6 +84,7 @@ rust_library(
         "//ledare/layout:tech_rust",
         "//ledare/layout/model:cuts_rust",
         "//ledare/layout/model:part_rust_proto",
+        "//ledare/layout/model:row_gaps_rust",
         "//ledare/layout/routing:graph_rust_proto",
         "//ledare/layout/routing:straight_runs_rust",
         "//ledare/layout/rows:placed_rust",
