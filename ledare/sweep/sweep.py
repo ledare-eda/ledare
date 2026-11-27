@@ -854,8 +854,8 @@ def electromigration_report(
     layout of `package`, whose spec is `instance`, against the PDK's limits
     filled from Ledare's estimates (`filled`, `limits`), at every DC state and
     over every activity's period that the spec declares at every condition
-    that the block's electromigration test simulates
-    (`electromigration.measure_layout`), which `simulate` simulates in
+    that the block's electromigration test simulates (its program, run as a
+    process: `electromigration.measure_target`), which `simulate` simulates in
     process, as many at once as the variant's workers: by default
     signoff/electromigration/simulation.py's `simulated`, or the variant's
     `Pool.simulate`, which keeps them for the checks that read them beside
@@ -869,8 +869,8 @@ def electromigration_report(
         readings = pool_readings.of_spec(
             instance, target, filled.pdk.name, "electromigration", currents=simulate
         )
-        report, _ = electromigration.measure_layout(
-            cell, package, Tech(filled.pdk), readings, target, limits=filled
+        report = electromigration.measure_target(
+            cell, package, Tech(filled.pdk), readings, target, filled, in_process=True
         )
     except Exception:  # noqa: BLE001 - reported, and the variant checked.
         return verification_pb2.ElectromigrationReport(

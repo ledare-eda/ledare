@@ -6,6 +6,36 @@ package(default_visibility = ["//ledare:users"])
 # checks on their crates, which the sign-off program calls, and the checks'
 # tests read of their packages' fixtures (proposals/layout_in_rust.md, steps
 # 15g2 and 15j).
+# A layout's MOSFET fingers of the cells' message read as a tree
+# (tree_fingers.rs), which the sign-off checks' cells and the
+# electromigration check read.
+rust_library(
+    name = "tree_fingers_rust",
+    srcs = [
+        "tree_fingers.rs",
+        "tree_fingers_tests.rs",
+    ],
+    crate_name = "tree_fingers",
+    rustc_flags = ["-Coverflow-checks=on"],
+    deps = [
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout:fingers_rust",
+        "//ledare/layout:geometry_rust",
+        "//ledare/layout/model:cell_tree_rust",
+    ],
+)
+
+rust_test(
+    name = "tree_fingers_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":tree_fingers_rust",
+    deps = ["@crates//:buffa"],
+)
+
 rust_library(
     name = "cells_rust",
     srcs = [
@@ -23,6 +53,7 @@ rust_library(
     crate_root = "cells.rs",
     rustc_flags = ["-Coverflow-checks=on"],
     deps = [
+        ":tree_fingers_rust",
         "//ledare:parameters_rust_proto",
         "//ledare/circuit:circuit_rust",
         "//ledare/circuit:circuit_rust_proto",

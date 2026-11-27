@@ -33,10 +33,11 @@ Its parts are this package's modules, each importing only those before it:
                    and entering.py, another (`:network`), which the
                    matching test's same wiring reads too
                    (ledare/signoff/matching/matching_wiring.py)
-    check.py       the check of a target, as its report action measures it
+    check.py       the check of a target, as its report action measures it:
+                   its Rust program (electromigration_report.rs, of the
+                   crate's check.rs), run as a process
     report.py      the test's verdict on a report, and what it says, a
                    library apart, which no action's program contains
-    main.py        its command line, the report's action
     plan.py        its pool's planner, a program of its own
 
 The test's command line is ledare/signoff/reading.py's, which reads the

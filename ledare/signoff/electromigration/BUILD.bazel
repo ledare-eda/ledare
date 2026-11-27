@@ -2,9 +2,10 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare:dependency_test.bzl", "no_dependency_test", "no_target_test")
 load("//ledare:threads.bzl", "threads_main")
+load("//ledare/signoff:program.bzl", "exec_program")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 load("//tools/pyo3:defs.bzl", "pyo3_module")
 
@@ -90,6 +91,73 @@ rust_test(
     deps = ["@rules_rust//rust/runfiles"],
 )
 
+# The check of a target in Rust (check.rs, check.py's `measure_target`),
+# of the cells' message read as a tree and the readings, which the check's
+# program calls (proposals/layout_in_rust.md, step 16g).
+rust_library(
+    name = "check_rust",
+    srcs = [
+        "check.rs",
+        "check_tests.rs",
+    ],
+    crate_name = "signoff_electromigration",
+    crate_root = "check.rs",
+    rustc_flags = ["-Coverflow-checks=on"],
+    visibility = ["//visibility:private"],
+    deps = [
+        ":electromigration_report_rust_proto",
+        ":network_rust",
+        "//ledare/circuit:circuit_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:python_format_rust",
+        "//ledare/layout:tech_rust",
+        "//ledare/layout/model:cell_tree_rust",
+        "//ledare/pdk:descriptor_answers_rust_proto",
+        "//ledare/pdk:estimated_figure_rust_proto",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/quantity:quantity_rust",
+        "//ledare/signoff:readings_rust",
+        "//ledare/signoff:readings_rust_proto",
+        "//ledare/signoff/cells:tree_fingers_rust",
+        "@crates//:buffa",
+    ],
+)
+
+rust_test(
+    name = "check_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":check_rust",
+)
+
+# The check's program (electromigration_report.rs), which a block's
+# `:<block>_<pdk>_electromigration_report` action runs, given the PDK's
+# descriptor, as main.py was (proposals/layout_in_rust.md, step 16g).
+rust_binary(
+    name = "electromigration_report",
+    srcs = ["electromigration_report.rs"],
+    crate_root = "electromigration_report.rs",
+    rustc_flags = ["-Coverflow-checks=on"],
+    deps = [
+        ":check_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:tech_rust",
+        "//ledare/pdk:descriptor_answers_rust_proto",
+        "//ledare/signoff:pool_program_rust",
+        "//ledare/signoff:readings_rust",
+        "@crates//:buffa",
+    ],
+)
+
+# The program as its action builds it, which a sweep and a test run
+# (ledare/signoff/program.bzl).
+exec_program(
+    name = "electromigration_report_program",
+    program = ":electromigration_report",
+)
+
 # electromigration's own extension, `_network`, of the crate, which
 # network.py calls.
 pyo3_module(
@@ -98,12 +166,14 @@ pyo3_module(
     module = "_network",
     visibility = ["//visibility:private"],
     deps = [
+        ":check_rust",
         ":electromigration_report_rust_proto",
         ":network_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout:geometry_rust",
         "//ledare/layout:tech_rust",
         "//ledare/pdk:pdk_rust_proto",
+        "//ledare/signoff:readings_rust",
         "@crates//:buffa",
     ],
 )
@@ -235,6 +305,8 @@ py_library(
         "solving.py",
         "worst.py",
     ],
+    # The check's program, which `check.measure_target` runs.
+    data = [":electromigration_report_program"],
     deps = [
         ":at",
         ":electromigration_report_py_pb2",
@@ -250,8 +322,12 @@ py_library(
         "//ledare/layout:fingers",
         "//ledare/layout:names",
         "//ledare/pdk:check_estimates",
+        "//ledare/pdk:descriptor_answers",
+        "//ledare/pdk:planned_estimates",
         "//ledare/quantity",
         "//ledare/schematic",
+        "//ledare/signoff:pool",
+        "//ledare/signoff:pool_program",
         "//ledare/signoff:readings",
         "//ledare/spec",
         "@pypi//numpy",
@@ -291,33 +367,6 @@ py_library(
         "//ledare/layout:cells",
         "//ledare/signoff:pool_reading",
     ],
-)
-
-# The check's command line, the program of blocks'
-# `<block>_<pdk>_electromigration_report` actions (see `_layout_checks` in
-# ledare/ledare.bzl).
-py_library(
-    name = "main",
-    srcs = ["main.py"],
-    deps = [
-        ":electromigration",
-        ":limits",
-        "//ledare:arguments",
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout:cell_py_pb2",
-        "//ledare/layout:cells",
-        "//ledare/pdk",
-        "//ledare/pdk:descriptor_answers",
-        "//ledare/signoff:readings",
-    ],
-)
-
-# Its binaries' main module, which holds BLAS and OpenMP to one thread
-# before it loads, wherever it runs (ledare/threads.bzl).
-threads_main(
-    name = "main_run",
-    module = "ledare.signoff.electromigration.main",
-    program = ":main",
 )
 
 # The planner of the check's pool, a program of its own apart from the
@@ -660,6 +709,7 @@ py_test(
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:sky130A_descriptor",
         "//ledare/schematic",
+        "//ledare/signoff:diagrams",
         "//ledare/signoff:pool_readings",
         "//ledare/signoff:readings",
         "//ledare/signoff:readings_py_pb2",
@@ -672,12 +722,13 @@ py_test(
 # plan writes the inverter's requests, whose decks name gf180mcuD's models;
 # nothing is simulated.
 py_test(
-    name = "main_test",
+    name = "electromigration_report_test",
     # Small: 1.2 s on a quiet machine.
     size = "small",
-    srcs = ["main_test.py"],
+    srcs = ["electromigration_report_test.py"],
     deps = [
-        ":main",
+        ":electromigration",
+        ":limits",
         ":plan",
         ":testing",
         ":testing_py_pb2",
@@ -687,11 +738,14 @@ py_test(
         "//ledare/pdk",
         "//ledare/pdk:answers_files",
         "//ledare/pdk:answers_tool",
+        "//ledare/pdk:descriptor_answers",
         "//ledare/pdk:gf180mcuD",
+        "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:sky130A",
         "//ledare/pdk:sky130A_estimated_electromigration_at_125c",
         "//ledare/pdk:sky130A_estimated_licon_electromigration",
         "//ledare/signoff:pool_readings",
+        "//ledare/signoff:programs",
         "//ledare/signoff:reading",
         "//ledare/signoff:verification_py_pb2",
         "//ledare/spec:preparation_py_pb2",
@@ -701,15 +755,15 @@ py_test(
 )
 
 # The planner carries none of the report's measuring, so that the report's
-# program can move to Rust while the planning stays Python
-# (proposals/layout_in_rust.md, step 16b); and the report's program does
-# carry it, so that the test can tell.
+# program could move to Rust while the planning stays Python
+# (proposals/layout_in_rust.md, step 16b); and the poly currents' program,
+# which meshes poly on the check's network, does carry the network, so that
+# the test can tell.
 no_dependency_test(
     name = "plan_imports_test",
     size = "small",
     forbidden = [
         "ledare/signoff/electromigration/check.py",
-        "ledare/signoff/electromigration/main.py",
         "ledare/signoff/electromigration/mesh.py",
         "ledare/signoff/electromigration/network.py",
     ],
@@ -722,12 +776,10 @@ no_dependency_test(
     size = "small",
     expected = True,
     forbidden = [
-        "ledare/signoff/electromigration/check.py",
-        "ledare/signoff/electromigration/main.py",
         "ledare/signoff/electromigration/mesh.py",
         "ledare/signoff/electromigration/network.py",
     ],
-    programs = [":main_run"],
+    programs = ["//ledare/signoff/poly_currents:poly_currents_main_run"],
 )
 
 # The network's crate, which the extension links, in the report's program
@@ -745,5 +797,5 @@ no_target_test(
     size = "small",
     expected = True,
     forbidden = [":network_rust"],
-    programs = [":main_run"],
+    programs = ["//ledare/signoff/poly_currents:poly_currents_main_run"],
 )

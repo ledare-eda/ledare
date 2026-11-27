@@ -58,6 +58,19 @@ pub enum Class {
     /// A bare `StopIteration`, of `next` of no item, as `Block.module` raised
     /// it of a circuit without its top's module; its words are empty.
     StopIteration,
+    /// Python's own, of the electromigration check: an assertion, memory
+    /// that a count past the crate's bounds would have run out of, and the
+    /// solve's matrix that won't factor (solving.py's binding).
+    AssertionError,
+    MemoryError,
+    RuntimeError,
+    /// ledare/circuit/symmetry.py's `SymmetryError`, of a schematic's pairs
+    /// that are no symmetry, where the electromigration check finds a
+    /// block's differential pairs.
+    SymmetryError,
+    /// ledare/layout/tech.py's `TechError`, of a descriptor whose rules
+    /// don't read, as the electromigration check's program reads them.
+    TechError,
     /// A builtin `OSError` of the system's error of a file that a program
     /// reads or writes, by its name, "FileNotFoundError" (python_os.rs's
     /// `os_error`).
@@ -82,6 +95,11 @@ impl Class {
             Class::OverflowError => "OverflowError",
             Class::RecursionError => "RecursionError",
             Class::StopIteration => "StopIteration",
+            Class::AssertionError => "AssertionError",
+            Class::MemoryError => "MemoryError",
+            Class::RuntimeError => "RuntimeError",
+            Class::SymmetryError => "SymmetryError",
+            Class::TechError => "TechError",
             Class::Os(name) => name,
         }
     }
@@ -98,6 +116,8 @@ impl Class {
             Class::CellError => "ledare.layout.cell.",
             Class::ChannelsError => "ledare.signoff.channel_values.",
             Class::RawFileError => "ledare.sim.rawfile.",
+            Class::SymmetryError => "ledare.circuit.symmetry.",
+            Class::TechError => "ledare.layout.tech.",
             _ => "",
         };
         format!("{module}{}", self.name())

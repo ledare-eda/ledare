@@ -283,6 +283,8 @@ def run(
     channels: Reading | None = None,
     unrecorded: Mapping[int, Exception] | None = None,
     records_reported: tuple[type[BaseException], ...] | None = None,
+    limits: bool = False,
+    in_process: bool = True,
 ) -> bytes:
     """The report's bytes that the program at `name`, a path in the
     runfiles, writes of `given`, the check's answers filled from Ledare's
@@ -305,8 +307,12 @@ def run(
     it reports what it raised of `records_reported`, the errors that the
     check reports where it makes its records (`reported` unless given; none
     of the voltage check, which made them before its `try`), and else it
-    is raised there, as the Python raised it. Raises what the program
-    failed with, as its Python raised it."""
+    is raised there, as the Python raised it. A check whose own answers
+    hold the electromigration limits, the electromigration check's, is given
+    no answers of the pool's programs (`limits`); and one run as its action
+    runs it, not `in_process`, names a declined column in its error, as the
+    action's did. Raises what the program failed with, as its Python raised
+    it."""
     # The cells first, as the Python's `measure` asked for them.
     drawn = given.drawn() if cells else None
     own = check_estimates.Filled(given.pdk.descriptor.signoff, ())
@@ -317,14 +323,15 @@ def run(
         "report",
         f"--block={_literal(given.target)}",
         f"--pdk={_literal(given.pdk.name)}",
-        *ARGUMENTS,
-        "--in-process",
+        *(a for a in ARGUMENTS if not (limits and a.startswith("--pool-answers="))),
+        *(["--in-process"] if in_process else []),
     ]
     inputs: dict[str, bytes | Path] = {
         "circuit": given.package.SerializeToString(),
         "descriptor": given.pdk.descriptor.SerializeToString(),
-        "pool_answers": pool_answers.SerializeToString(),
     }
+    if not limits:
+        inputs["pool_answers"] = pool_answers.SerializeToString()
     unmade: dict[int, Exception] = dict(unrecorded or {})
     if listing is not None:
         filled = pool.filled_descriptor(given, listing)

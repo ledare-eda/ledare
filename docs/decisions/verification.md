@@ -64,17 +64,18 @@ did, so making a check an action changes no verdict. As of a spec check,
 calls the functions that the actions call, `drc_check.drc_report`,
 `verified.extract_verified` (LVS and the extraction), the symmetry check's
 program (symmetry_program.py's `symmetry_report`, given the spec's class),
-`matching.report`, `measure_layout` and the sign-off checks' program
-(signoff/program, which the sweep runs on the variant's files through
-measuring.py), and the `measure` of each program of the checks that read the
-electromigration check's pool beside it, which its `main` calls, given the
-variant's pool, without what the block lists, as before (specs.md, "A sweep has
-two sign-off columns, ..."). *Rejected:* the checks in their tests, writing to
-the undeclared outputs (no other target can read a test's outputs, so the table
-could be checked only by hand, from `bazel-testlogs`, which keeps the last
-report that passed); a test that measures again what the action measured (each
-check twice); textproto reports (LVS's are binary, as programs read them; people
-read the test's).
+`matching.report`, the electromigration check's `measure_target`, its Rust
+program run as a process on the variant's readings built in process (check.py),
+and the sign-off checks' program (signoff/program, which the sweep runs on the
+variant's files through measuring.py), and the `measure` of each program of the
+checks that read the electromigration check's pool beside it, which its `main`
+calls, given the variant's pool, without what the block lists, as before
+(specs.md, "A sweep has two sign-off columns, ..."). *Rejected:* the checks in
+their tests, writing to the undeclared outputs (no other target can read a
+test's outputs, so the table could be checked only by hand, from
+`bazel-testlogs`, which keeps the last report that passed); a test that measures
+again what the action measured (each check twice); textproto reports (LVS's are
+binary, as programs read them; people read the test's).
 
 **A check's action measures, and its test judges by what the block lists.** What
 the block lists, and what its children list (in their exceptions files), reaches
@@ -146,7 +147,7 @@ adapter signoff/drc/adapt.rs, LVS's signoff/lvs/lvs.py, the sign-off checks'
 Rust program signoff/program, the symmetry check's
 signoff/symmetry/symmetry_report.rs, the matching check's
 signoff/matching/matching.py, the electromigration check's
-signoff/electromigration/main.py, the voltage check's
+signoff/electromigration/electromigration_report.rs, the voltage check's
 signoff/voltages/voltages_report.rs, the resistor current check's and its
 guideline's signoff/resistor_currents/resistor_currents_report.rs, each of its
 hazard, and the high-voltage wells'
@@ -434,7 +435,7 @@ the DRC package's `//drc:check` and the adapter signoff/drc/adapt.rs, LVS's
 signoff/lvs/lvs.py, through signoff/lvs/lvs_check.py, the symmetry check's
 signoff/symmetry/symmetry_report.rs, the matching check's
 signoff/matching/matching.py, the electromigration check's its package's
-signoff/electromigration/main.py, the voltage check's
+signoff/electromigration/electromigration_report.rs, the voltage check's
 signoff/voltages/voltages_report.rs, the resistor current check's and its
 guideline's signoff/resistor_currents/resistor_currents_report.rs, each of its
 hazard, the high-voltage wells'
@@ -4003,22 +4004,20 @@ lists.** A part goes in the module whose idea it is, and no module imports one
 that comes after it, so that each is tested on its own, in `<module>_test.py`,
 on fixtures of Ledare's own (signoff/electromigration/testing.py). A name that
 another module uses is public, and one that only its own uses is private. The
-command lines, signoff/electromigration/main.py, the report action's main
-module, and signoff/electromigration/plan.py, the pool's planner's
-(proposals/layout_in_rust.md, step 16b), are libraries apart, so that the
-check's library needs no runfiles, and `python -m` runs no module that
-`signoff/electromigration/__init__.py` imports; so is the test's verdict,
-signoff/electromigration/report.py, which the test's program,
-ledare/signoff/reading.py, imports and no action's does ("No action's program
-contains a test's judging code"). `signoff/electromigration/__init__.py`
-re-exports what code outside the package uses, the sweep's `measure_layout` and
-`simulated`, so that it names the check rather than the module that defines
-each, and the package's own modules and tests import each name from its module.
-*Rejected:* one module (3236 lines, its tests 2120, the end-to-end tests the
-only tests of most parts); a library per module (Ledare's packages, as rows' and
-pictures', are a library each, and no caller takes one module without the
-others); every public name re-exported, as pictures' `__init__.py` does for
-blocks (a list to keep in step, for callers that are Ledare's own).
+report action's program, signoff/electromigration/electromigration_report.rs, a
+Rust program (proposals/layout_in_rust.md, step 16g), and the pool's planner's
+command line, signoff/electromigration/plan.py (step 16b), are apart, so that
+`python -m` runs no module that `signoff/electromigration/__init__.py` imports;
+so is the test's verdict, signoff/electromigration/report.py, which the test's
+program, ledare/signoff/reading.py, imports and no action's does ("No action's
+program contains a test's judging code"). `signoff/electromigration/__init__.py`
+re-exports nothing: code outside the package, the package's own modules and its
+tests import each name from its module. *Rejected:* one module (3236 lines, its
+tests 2120, the end-to-end tests the only tests of most parts); a library per
+module (Ledare's packages, as rows' and pictures', are a library each, and no
+caller takes one module without the others); every public name re-exported, as
+pictures' `__init__.py` does for blocks (a list to keep in step, for callers
+that are Ledare's own).
 
 ## The voltage check
 

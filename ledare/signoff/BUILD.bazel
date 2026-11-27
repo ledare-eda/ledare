@@ -1218,7 +1218,9 @@ rust_library(
         ":python_os_rust",
         ":readings_rust",
         ":readings_rust_proto",
+        "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout:python_format_rust",
+        "//ledare/layout/model:cell_tree_rust",
         "//ledare/pdk:descriptor_answers_rust_proto",
         "//ledare/pdk:pdk_rust_proto",
         "//ledare/quantity:quantity_rust",
@@ -1369,7 +1371,7 @@ threads_main(
 _READING_REPORTS = [
     "//ledare/signoff:narrow_poly_main_run",
     "//ledare/signoff/diode_bias:diode_bias_report",
-    "//ledare/signoff/electromigration:main_run",
+    "//ledare/signoff/electromigration:electromigration_report",
     "//ledare/signoff/high_voltage_wells:high_voltage_wells_report",
     "//ledare/signoff/hot_carriers:hot_carriers_report",
     "//ledare/signoff/poly_currents:poly_currents_main_run",

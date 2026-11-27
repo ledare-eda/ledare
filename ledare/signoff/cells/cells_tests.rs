@@ -9,7 +9,7 @@ use buffa::MessageField;
 use cell_rust_proto::ledare::{
     Cell as CellMessage, Geometry, Library, Rect as RectMessage, Shape as ShapeMessage, cell,
 };
-use circuit_rust_proto::ledare::{Device, Module, Netlist};
+use circuit_rust_proto::ledare::{Device, Module, Netlist, device, module};
 use signoff_rust_proto::ledare::{
     TapContactArea, butted_taps as butted_answer, tap_contacts as contacts_answer,
 };

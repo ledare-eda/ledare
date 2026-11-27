@@ -10,6 +10,7 @@ const VOLTAGES: Takes = Takes {
     cells: false,
     channels: false,
     records: false,
+    limits: false,
 };
 
 const DIODE_BIAS: Takes = Takes {
@@ -18,6 +19,7 @@ const DIODE_BIAS: Takes = Takes {
     cells: false,
     channels: false,
     records: false,
+    limits: false,
 };
 
 fn argv(words: &[&str]) -> Vec<OsString> {
@@ -278,6 +280,7 @@ fn the_channels_apart_of_a_check_that_reads_them() {
         cells: false,
         channels: true,
         records: true,
+        limits: false,
     };
     let mut words = argv(&[
         "report",
@@ -328,6 +331,7 @@ fn a_sweeps_run_and_its_unmade_records() {
         cells: false,
         channels: true,
         records: true,
+        limits: false,
     };
     let mut words = argv(&[
         "report",

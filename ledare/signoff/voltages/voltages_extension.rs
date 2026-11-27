@@ -83,6 +83,12 @@ mod _voltages {
             Class::CellError => of("ledare.layout.cell", "CellError"),
             Class::ChannelsError => of("ledare.signoff.channel_values", "ChannelsError"),
             Class::RawFileError => of("ledare.sim.rawfile", "RawFileError"),
+            // The electromigration check's, which these checks never raise.
+            Class::AssertionError | Class::MemoryError | Class::RuntimeError => {
+                of("builtins", raised.class.name())
+            }
+            Class::SymmetryError => of("ledare.circuit.symmetry", "SymmetryError"),
+            Class::TechError => of("ledare.layout.tech", "TechError"),
         }
     }
 

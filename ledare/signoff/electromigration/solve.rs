@@ -130,6 +130,27 @@ pub fn factor(
         })
 }
 
+/// The Python's error of `error`, as solving.py's binding raised it: its
+/// class's name and its words. A ValueError of arrays that aren't a
+/// network's, a MemoryError of one too large to hold, and a RuntimeError of
+/// a matrix that won't factor, in SciPy's words where a piece reaches no
+/// node at 0 V, naming a node of it.
+pub fn python(error: &Error) -> (&'static str, String) {
+    match error {
+        Error::Shape(_) => ("ValueError", error.to_string()),
+        Error::OutOfMemory => ("MemoryError", error.to_string()),
+        Error::Singular => ("RuntimeError", "Factor is exactly singular".to_string()),
+        Error::Ungrounded(node) => (
+            "RuntimeError",
+            format!(
+                "Factor is exactly singular: the piece of the network that holds node {node} \
+                 reaches no node held at 0 V"
+            ),
+        ),
+        _ => ("RuntimeError", error.to_string()),
+    }
+}
+
 /// `n` of `value`, or `OutOfMemory` where they don't fit, before anything
 /// is allocated past what does.
 fn filled<T: Clone>(n: usize, value: T) -> Result<Vec<T>, Error> {

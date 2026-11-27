@@ -32,12 +32,12 @@
 //! drew, as the redundant cuts' Python's `_stated` walked them.
 
 use std::collections::{HashMap, HashSet};
-use std::fmt;
+
 use std::sync::{Arc, Mutex, OnceLock};
 
 use buffa::{DecodeOptions, Message};
 use cell_tree::{Nets, Overflow, Tree};
-use circuit_rust_proto::ledare::{Mosfet, Package, device, module};
+use circuit_rust_proto::ledare::{Mosfet, Package};
 use fingers::Found;
 use geometry::{Empty, Rect};
 use pdk_rust_proto::ledare::{Pdk, tap_distance as tap_answer};
@@ -46,6 +46,8 @@ use signoff_items::{Digits, NotAnInt};
 use signoff_rust_proto::ledare::{ButtedTaps, ContactCoverage, RedundantCuts, TapContacts};
 use taps::{Distances, Drawing};
 use tech::{TapError, Tech};
+pub use tree_fingers::FingerError;
+use tree_fingers::{FlatShape, read_layer};
 
 #[cfg(test)]
 #[path = "cells_tests.rs"]
@@ -129,48 +131,6 @@ impl From<tech::Error> for Failure {
     fn from(error: tech::Error) -> Failure {
         Failure::Tech(error)
     }
-}
-
-/// Channels of a cell that aren't fingers of one device, or devices with
-/// other than their fingers in the cell, as fingers.py's FingerError gives
-/// them: the top's name and every problem (`fingers::recognised`).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct FingerError {
-    pub cell: String,
-    pub problems: Vec<String>,
-}
-
-impl fmt::Display for FingerError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(
-            f,
-            "{}: its fingers aren't the schematic's MOSFETs':\n  {}",
-            self.cell,
-            self.problems.join("\n  ")
-        )
-    }
-}
-
-/// A shape of the cell flat that the recognition reads, of its layers
-/// alone (`fingers_reading::FlatShape`): its place among the cell's every
-/// shape flat, as `Cell.flat` gives them, by which a finger names its source's
-/// and its drain's diffusion; its path; its layer; its rectangle; and the net
-/// of diffusion and poly and the scope of diffusion, else "".
-struct FlatShape {
-    index: usize,
-    path: Arc<str>,
-    layer: &'static str,
-    rect: Rect,
-    net: String,
-    scope: String,
-}
-
-/// The layer of a shape as the recognition reads it: diffusion, poly, an
-/// n-well or an implant; none of another.
-fn read_layer(layer: &str) -> Option<&'static str> {
-    ["diff", "poly", "nwell", "nplus", "pplus"]
-        .into_iter()
-        .find(|l| *l == layer)
 }
 
 /// The cells of a layout, read once, which the checks read: shared, as a
@@ -336,24 +296,7 @@ impl Cells {
                 continue;
             };
             let path = paths.of(&shape.path);
-            // The nets of diffusion and poly, and the scopes of diffusion,
-            // are read; no other.
-            flat.push(FlatShape {
-                index,
-                path,
-                layer,
-                rect: shape.rect,
-                net: if matches!(layer, "diff" | "poly") {
-                    message.net.clone()
-                } else {
-                    String::new()
-                },
-                scope: if layer == "diff" {
-                    message.scope.clone()
-                } else {
-                    String::new()
-                },
-            });
+            flat.push(FlatShape::of(index, path, layer, shape.rect, message));
         }
         let read = taps::read(&drawn);
         let picked =
@@ -434,46 +377,7 @@ impl Cells {
             .map_err(|_| Failure::Unread("the cells' shapes were lost".to_string()))?
             .take()
             .unwrap_or_default();
-        let flat: Vec<fingers::Flat<'_>> = held
-            .iter()
-            .map(|s| fingers::Flat {
-                path: &s.path,
-                layer: s.layer,
-                rect: s.rect,
-                net: &s.net,
-                scope: &s.scope,
-            })
-            .collect();
-        let walked: Vec<(std::rc::Rc<str>, usize)> = self.tree.walk(0, "").collect();
-        let walk: Vec<fingers::Placed<'_>> = walked
-            .iter()
-            .map(|(path, at)| {
-                let external = self.tree.external(*at).is_some();
-                fingers::Placed {
-                    path,
-                    name: self.tree.name(*at),
-                    external,
-                    dummies: if external {
-                        Vec::new()
-                    } else {
-                        self.dummies(*at)
-                    },
-                }
-            })
-            .collect();
-        let mut found =
-            fingers::recognised(&flat, &walk, &modules(package)).map_err(|problems| {
-                Failure::Fingers(FingerError {
-                    cell: self.tree.name(0).to_string(),
-                    problems,
-                })
-            })?;
-        // Each finger's diffusion by its place among the cell's every shape.
-        for finger in &mut found {
-            finger.source_diffusion = held[finger.source_diffusion].index;
-            finger.drain_diffusion = held[finger.drain_diffusion].index;
-        }
-        Ok(found)
+        tree_fingers::recognised(&self.tree, package, &held).map_err(Failure::Fingers)
     }
 
     /// The shapes that the recognition is yet to read, for a test.
@@ -489,18 +393,7 @@ impl Cells {
     /// MOSFET, in its order (`Cell.dummies`); the tree refused a dummy that
     /// isn't a MOSFET.
     fn dummies(&self, at: usize) -> Vec<(String, Mosfet)> {
-        self.tree
-            .geometry(at)
-            .dummies
-            .iter()
-            .map(|d| {
-                let mosfet = match &d.kind {
-                    Some(device::Kind::Mosfet(m)) => (**m).clone(),
-                    _ => Mosfet::default(),
-                };
-                (d.name.clone(), mosfet)
-            })
-            .collect()
+        tree_fingers::dummies(&self.tree, at)
     }
 
     /// The fingers, refused as the checks' modules refused them where they
@@ -690,31 +583,6 @@ fn own_taps(tree: &Tree) -> Vec<(String, Rect)> {
         .zip(&tree.cells()[0].rects)
         .filter(|(s, _)| s.layer == "tap")
         .map(|(s, r)| (s.net.clone(), *r))
-        .collect()
-}
-
-/// The circuit's modules, each its name and its MOSFETs, by name, in its
-/// devices' order (`fingers_reading::modules`).
-fn modules(package: &Package) -> Vec<(&str, Vec<(String, Mosfet)>)> {
-    package
-        .modules
-        .iter()
-        .map(|m| {
-            let mosfets = match &m.body {
-                Some(module::Body::Netlist(netlist)) => netlist
-                    .devices
-                    .iter()
-                    .filter_map(|d| match &d.kind {
-                        Some(device::Kind::Mosfet(mosfet)) => {
-                            Some((d.name.clone(), (**mosfet).clone()))
-                        }
-                        _ => None,
-                    })
-                    .collect(),
-                _ => Vec::new(),
-            };
-            (m.name.as_str(), mosfets)
-        })
         .collect()
 }
 
