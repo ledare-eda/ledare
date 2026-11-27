@@ -1,0 +1,754 @@
+//! The current in a cell's poly at its block's DC states, which the poly
+//! checks hold (poly.py's `measure_poly_entering`), found by the crate
+//! (proposals/layout_in_rust.md, step 16g): each net's network built with
+//! its poly meshed as metal is, at poly's resistance per square
+//! (`Sheets`), joined to its metal by its contacts, a device's current
+//! entering it where the cell's faces say; split over it at every set of
+//! resistances and every exit, as the electromigration check splits a
+//! net's current (measuring.rs, whose parts it shares); and each straight
+//! run of poly, its cross-sections on one axis with unbroken poly between
+//! them (measuring.rs's `wires`), that carries 1 pA or more at a state
+//! (`FLOOR`): at its worst cross-section, the most current per um of its
+//! width, with its narrowest width, and its worst DC drop between its ends,
+//! the spread along it of the potentials on either side of its
+//! cross-sections, each the mean of the solved potentials of the cells on
+//! that side (`Run`).
+//!
+//! A crate apart from the electromigration check's, whose program doesn't
+//! contain it, so that an edit of it reruns the poly checks alone. Its
+//! arithmetic is the Python's, in its order, as measuring.rs's is: a sum
+//! NumPy's, a product of sparse rows SciPy's; what the Python raised it
+//! raises, at its point, with its words (`Refused`). What enters each node
+//! is summed exactly and rounded once (`exactly`), where NumPy's product was
+//! OpenBLAS's, whose order and use of FMA its kernel for the processor
+//! picks, which no fixed order reproduces: the same where one region feeds
+//! a node, as on every block, and within Decided 8's tolerance of base's
+//! where several do, as overlapping faces may (decisions/verification.md,
+//! "The tolerance that a port starts from"); so that whether a net, a piece
+//! of it or a run carries 1 pA at a state follows the exact sums, which no
+//! processor's rounding moves, a sum that cancels to the floor falling on
+//! the side that its exact value does.
+
+use std::collections::{HashMap, HashSet};
+
+use em_network::measuring::{
+    self, Drawn, Entering, FLOOR, Feeds, Potentials, RESISTANCES, Refused, Solved, Store, Units,
+    matrix, product, rested, tied, unbalanced, wires,
+};
+use em_network::worst::{Names, over};
+use em_network::{Cell, Exit, Network, Raised, Rules, Stopped, each_network};
+use signoff_numpy::sum;
+use tech::{Resistances, Tech};
+
+#[cfg(test)]
+#[path = "poly_tests.rs"]
+mod tests;
+
+/// The layer that the poly checks mesh (poly.py's `POLY`).
+pub const POLY: &str = "poly";
+
+/// Poly's resistance per square at each set of resistances, in ohms, as the
+/// PDK's sign-off file gives it (poly_currents.py's `resistances`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Sheets {
+    pub typical: f64,
+    pub high: f64,
+    pub low: f64,
+}
+
+impl Sheets {
+    fn at(&self, resistances: Resistances) -> f64 {
+        match resistances {
+            Resistances::Typical => self.typical,
+            Resistances::High => self.high,
+            Resistances::Low => self.low,
+        }
+    }
+}
+
+/// A straight run of a net's poly that carries 1 pA or more at a DC state
+/// (poly.py's `Run`), at its worst cross-section: its current per um of the
+/// cross-section's length, the run's width there, in mA per um and um,
+/// where its middle is, the DC state at a condition, by its index among the
+/// states measured (`at`), the set of resistances
+/// and the exit that put the most through it, and the drawn shapes that it
+/// crosses; the run's narrowest width, in um, and the instance one level
+/// down whose cell holds every shape that its worst cross-section crosses,
+/// with its net as that cell names it; its worst DC drop between its ends,
+/// in mV, with the state at its condition, by its index, the set of
+/// resistances and the exit
+/// that gave it (`drop_at` None where nothing that it measured gave one);
+/// and the figures that its verdicts read, where they aren't its own.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Run {
+    pub net: String,
+    pub ma_per_um: f64,
+    pub width_um: f64,
+    pub narrowest_um: f64,
+    pub x_um: f64,
+    pub y_um: f64,
+    pub at: usize,
+    pub resistances: &'static str,
+    pub exit: String,
+    pub shapes: Vec<String>,
+    pub instance: String,
+    pub instance_net: String,
+    pub drop_mv: f64,
+    pub drop_at: Option<usize>,
+    pub drop_resistances: &'static str,
+    pub drop_exit: String,
+    pub judged_ma_per_um: Option<f64>,
+    pub judged_drop_mv: Option<f64>,
+}
+
+impl Run {
+    /// Its current per um and its drop as its verdicts read them.
+    pub fn judged(&self) -> (f64, f64) {
+        (
+            self.judged_ma_per_um.unwrap_or(self.ma_per_um),
+            self.judged_drop_mv.unwrap_or(self.drop_mv),
+        )
+    }
+
+    /// The current through its worst cross-section, in mA.
+    pub fn ma(&self) -> f64 {
+        self.ma_per_um * self.width_um
+    }
+}
+
+/// Which DC state, by its index, set of resistances and exit put a figure
+/// in a column.
+type By = (usize, &'static str, String);
+
+/// Python's `max(a, b)`: `a` unless `b` is larger, so that a NaN first
+/// stays.
+fn python_max(a: f64, b: f64) -> f64 {
+    if b > a { b } else { a }
+}
+
+/// Each run of poly of `cell`, which places no other, its faces among its
+/// shapes' (`Cell::faces`, a capacitor's plates and where a device's
+/// current enters its poly), that carries 1 pA or more at any of `states`,
+/// DC states at conditions, what enters its regions (each region's one
+/// value), its poly's resistance per square `poly` at each set of
+/// resistances, by `rules`, poly among their wires, its metal and poly
+/// meshed within `size` and `aspect`, each with the placed cell that holds
+/// it, as `held` says, none if empty; by net, and in each net's order of
+/// its cross-sections, each with its worst DC drop between its ends; and
+/// what its network can't carry as drawn, current into a piece of its
+/// metal and poly that no pin leads out of where it doesn't add up to
+/// nothing, in the Python's order (`Problem`, whose `words` are the
+/// Python's) (poly.py's `measure_poly_entering`). Each run and problem names
+/// its DC state by its place among `states`, whose names the crate doesn't
+/// read.
+#[allow(clippy::too_many_arguments)]
+pub fn measure_poly_entering(
+    cell: &Cell,
+    held: &[(String, String)],
+    rules: &Rules,
+    tech: &Tech,
+    states: &[Entering],
+    poly: Sheets,
+    size: f64,
+    aspect: f64,
+) -> Result<(Vec<Run>, Vec<Problem>), Refused> {
+    let on_poly: HashSet<String> = (cell.shapes.iter())
+        .filter(|s| &*s.layer == POLY && !s.net.is_empty())
+        .map(|s| s.net.to_string())
+        .collect();
+    let mut built: Vec<Network> = Vec::new();
+    each_network(cell, rules, size, aspect, Some(&on_poly), |n| {
+        // Each of the network's shapes' holders, as network.py's
+        // `_network_of` looked them up of `held`, its cuts' first: an
+        // IndexError of a shape past its end.
+        let ks = (n.cuts.iter().flat_map(|c| c.shapes.iter()))
+            .chain(n.shapes.iter().flat_map(|(_, ks)| ks.iter()));
+        if !held.is_empty() && ks.copied().any(|k| k >= held.len()) {
+            return Err(Raised::Index("list index out of range".to_string()));
+        }
+        built.push(n);
+        Ok(())
+    })
+    .map_err(|stopped| match stopped {
+        Stopped::Raised(raised) | Stopped::Sink(raised) => raised,
+    })?;
+    let amperes: Vec<HashMap<i64, &[f64]>> = (states.iter())
+        .map(|at| at.amperes.iter().map(|(r, v)| (*r, v.as_slice())).collect())
+        .collect();
+    let mut runs = Vec::new();
+    let mut problems = Vec::new();
+    for network in &built {
+        let net = Net {
+            network,
+            cell,
+            held,
+            tech,
+            states,
+            amperes: &amperes,
+            poly,
+        };
+        net.measure(&mut runs, &mut problems)?;
+    }
+    Ok((runs, problems))
+}
+
+/// A net's network, of the cell, its holders, the rules, the states and
+/// what enters each region at each, and poly's sheets.
+struct Net<'a> {
+    network: &'a Network,
+    cell: &'a Cell,
+    held: &'a [(String, String)],
+    tech: &'a Tech,
+    states: &'a [Entering],
+    amperes: &'a [HashMap<i64, &'a [f64]>],
+    poly: Sheets,
+}
+
+/// Of a net's runs, which DC drop is the worst yet of each, by whom, and
+/// what may name each (`Names`), with the state, set and exit of each of
+/// its columns.
+struct Drops {
+    most: Vec<f64>,
+    by: Vec<Option<By>>,
+    names: Names,
+    namings: Vec<By>,
+}
+
+impl Net<'_> {
+    /// poly.py's loop over one net: its runs added to `runs` and its
+    /// problems to `problems`.
+    fn measure(&self, runs: &mut Vec<Run>, problems: &mut Vec<Problem>) -> Result<(), Refused> {
+        let network = self.network;
+        let ks: Vec<usize> = (0..network.sections.len())
+            .filter(|&k| network.sections[k].layer == POLY)
+            .collect();
+        if ks.is_empty() || self.states.is_empty() {
+            return Ok(());
+        }
+        let feeds = Feeds::of(network);
+        let every: Vec<usize> = (0..self.states.len()).collect();
+        let summed = product(&feeds, &every, |i, r| {
+            rested(self.amperes[i].get(&r).copied())
+        });
+        // What enters each node at each state, summed exactly and rounded
+        // once (`exactly`), by which the 1 pA floor is decided and the
+        // network solved; the regions'-order sum where it can't be.
+        let exact: Vec<Vec<Option<f64>>> = (0..feeds.nodes.len())
+            .map(|n| {
+                (0..every.len())
+                    .map(|i| {
+                        exactly(&feeds.shares[n], &feeds.regions, |r| {
+                            rested(self.amperes[i].get(&r).copied())
+                        })
+                    })
+                    .collect()
+            })
+            .collect();
+        let into: Vec<Vec<f64>> = (exact.iter().zip(&summed))
+            .map(|(exact, summed)| {
+                (exact.iter().zip(summed))
+                    .map(|(e, s)| e.unwrap_or(*s))
+                    .collect()
+            })
+            .collect();
+        let all: Vec<usize> = (0..feeds.nodes.len()).collect();
+        let carries = |rows: &[usize], j: usize, summed: f64| {
+            floor_sum(&exact, rows, j).unwrap_or(summed) >= FLOOR
+        };
+        if !(0..every.len()).any(|j| carries(&all, j, carried(&into, j))) {
+            // Nothing enters the net at a DC state: its poly carries none.
+            return Ok(());
+        }
+        let sizes = product(&feeds, &every, |i, r| {
+            rested(self.states[i].gross.get(&r).map(Vec::as_slice))
+        });
+        // The net's runs of poly, by their cross-sections, whatever they
+        // carry; the potential on either side of each cross-section, the
+        // mean of its cells' there; and each run's rows of those, and its
+        // cells.
+        let drawn = Drawn::of(network, self.cell, self.held);
+        let groups = wires(network, &ks, &drawn)?;
+        let (low, high) = averaging(network, &ks)?;
+        let row_of: HashMap<usize, usize> = ks.iter().enumerate().map(|(r, &k)| (k, r)).collect();
+        let rows: Vec<Vec<usize>> = (groups.iter())
+            .map(|group| group.iter().map(|k| row_of[k]).collect())
+            .collect();
+        let between: Vec<Vec<usize>> = (rows.iter())
+            .map(|r| {
+                let mut nodes: Vec<usize> = (r.iter())
+                    .flat_map(|&row| low[row].iter().chain(&high[row]).map(|&(n, _)| n))
+                    .collect();
+                nodes.sort_unstable();
+                nodes.dedup();
+                nodes
+            })
+            .collect();
+        let mut drops = Drops {
+            most: vec![-1.0; groups.len()],
+            by: vec![None; groups.len()],
+            names: Names::new(groups.len())?,
+            namings: Vec::new(),
+        };
+        // Each poly cross-section's value is compared, as a layer's that no
+        // source limits is (`record`); nothing else of the network's is.
+        let mut section_limits = vec![f64::NAN; network.sections.len()];
+        for &k in &ks {
+            section_limits[k] = 0.0;
+        }
+        let cut_limits = vec![f64::NAN; network.cuts.len()];
+        let mut section = Store::of(network.sections.len())?;
+        let mut cut = Store::of(network.cuts.len())?;
+        let mut by: Vec<By> = Vec::new();
+        let units = Units::of(network);
+        for component in measuring::components(network) {
+            let mut member = vec![false; network.nodes];
+            for &n in &component {
+                member[n] = true;
+            }
+            let on: Vec<usize> = (0..feeds.nodes.len())
+                .filter(|&n| member[feeds.nodes[n] as usize])
+                .collect();
+            let column =
+                |m: &[Vec<f64>], j: usize| -> Vec<f64> { on.iter().map(|&n| m[n][j]).collect() };
+            let here: Vec<usize> = (0..every.len())
+                .filter(|&j| {
+                    let sizes: Vec<f64> = column(&into, j).iter().map(|v| v.abs()).collect();
+                    carries(&on, j, sum(&sizes))
+                })
+                .collect();
+            if here.is_empty() {
+                continue;
+            }
+            let inside: Vec<usize> = (0..between.len())
+                .filter(|&i| between[i].iter().all(|&n| member[n]))
+                .collect();
+            let mut leaving = measuring::exits(network, &member)?;
+            if leaving.is_empty() {
+                problems.extend(self.no_pin(&feeds, &on, &here, &into, &sizes)?);
+                let first = on
+                    .iter()
+                    .copied()
+                    .find(|&n| here.iter().any(|&j| into[n][j] != 0.0));
+                let Some(first) = first else {
+                    let words = "index 0 is out of bounds for axis 0 with size 0";
+                    return Err(Raised::Index(words.to_string()).into());
+                };
+                leaving = vec![Exit {
+                    nodes: vec![feeds.nodes[first]],
+                    name: "no pin, so what enters it leaves through its other terminals"
+                        .to_string(),
+                }];
+            }
+            let entering: Vec<Vec<f64>> = (into.iter())
+                .map(|row| here.iter().map(|&j| row[j]).collect())
+                .collect();
+            for (resistances, named) in RESISTANCES {
+                let sheet = Some(self.poly.at(resistances));
+                let conductances = measuring::conductances(network, self.tech, resistances, sheet)?;
+                for exit in &leaving {
+                    let grounded: Vec<usize> = exit.nodes.iter().map(|&n| n as usize).collect();
+                    let solved =
+                        Solved::of(network, &component, &member, &grounded, &conductances)?;
+                    let found = solved.potentials(&feeds.nodes, &entering)?;
+                    let (cuts, sections) = solved.read(&found);
+                    let kept = found.kept.len();
+                    let first = by.len() as i64;
+                    by.extend((found.kept.iter()).map(|&c| (here[c], named, exit.name.clone())));
+                    let sections = units.scaled(&sections, &units.per_section, f64::abs);
+                    let cuts = units.scaled(&cuts, &units.per_cut, f64::abs);
+                    let n = network.sections.len();
+                    section.record(
+                        matrix(&sections, n, kept),
+                        matrix(&section_limits, n, 1),
+                        first,
+                    )?;
+                    let n = network.cuts.len();
+                    cut.record(matrix(&cuts, n, kept), matrix(&cut_limits, n, 1), first)?;
+                    let sides = Sides {
+                        solved: &solved,
+                        found: &found,
+                        low: &low,
+                        high: &high,
+                    };
+                    let of = |c: usize| (here[found.kept[c]], named, exit.name.clone());
+                    drops.add(&sides, &rows_inside(&rows, &inside), &inside, &of)?;
+                }
+            }
+        }
+        let zero = section.names.zero();
+        let drop_zero = drops.names.zero();
+        for (i, group) in groups.iter().enumerate() {
+            let carrying: Vec<usize> = (group.iter().copied())
+                .filter(|&k| {
+                    let s = &network.sections[k];
+                    section.key[k] >= 0.0 && section.value[k] * (s.high - s.low) / 1e6 >= FLOOR
+                })
+                .collect();
+            let Some(&start) = carrying.first() else {
+                continue;
+            };
+            // Python's `max` by (value, -k): the first of the largest, of
+            // equal values the least place.
+            let value = &section.value;
+            let judged = (carrying.iter().copied()).fold(start, |best, k| {
+                if value[k] > value[best] || (value[k] == value[best] && k < best) {
+                    k
+                } else {
+                    best
+                }
+            });
+            let (k, ma_per_um, named_by) = named(&section, &carrying, judged, zero);
+            let s = &network.sections[k];
+            let (at, resistances, exit) = by
+                .get(named_by as usize)
+                .ok_or_else(|| Raised::Index("list index out of range".to_string()))?;
+            let along = (s.low + s.high) / 2.0;
+            let (x, y) = match s.axis {
+                em_network::Axis::X => (s.at, along),
+                em_network::Axis::Y => (along, s.at),
+            };
+            let (instance, instance_net) = drawn.holder(s);
+            let drop_mv = python_max(drops.most[i], 0.0);
+            let mut dropped = drops.by[i].clone();
+            // A drop has no limit: no figure of it is over one.
+            let mut shown = drop_mv;
+            if let Some(found) = drops.names.named(i, drop_zero, false)
+                && drops.most[i] >= 0.0
+            {
+                shown = python_max(found.value, 0.0);
+                dropped = Some(drops.namings[found.by as usize].clone());
+            }
+            let narrowest = (group.iter())
+                .map(|&j| network.sections[j].high - network.sections[j].low)
+                // Python's `min`: the first stays unless a later is less.
+                .fold(None, |least: Option<f64>, l| match least {
+                    Some(m) if l < m => Some(l),
+                    Some(m) => Some(m),
+                    None => Some(l),
+                })
+                .unwrap_or(0.0);
+            let judged_ma = section.value[judged];
+            runs.push(Run {
+                net: network.net.clone(),
+                ma_per_um,
+                width_um: (s.high - s.low) / 1000.0,
+                narrowest_um: narrowest / 1000.0,
+                x_um: x / 1000.0,
+                y_um: y / 1000.0,
+                at: *at,
+                resistances,
+                exit: exit.clone(),
+                shapes: drawn.crossed(s).iter().map(|r| r.to_string()).collect(),
+                instance,
+                instance_net,
+                drop_mv: shown,
+                drop_at: dropped.as_ref().map(|(j, _, _)| *j),
+                drop_resistances: dropped.as_ref().map_or("", |(_, r, _)| r),
+                drop_exit: dropped.map(|(_, _, e)| e).unwrap_or_default(),
+                judged_ma_per_um: (judged_ma != ma_per_um).then_some(judged_ma),
+                judged_drop_mv: (drop_mv != shown).then_some(drop_mv),
+            });
+        }
+        Ok(())
+    }
+
+    /// The problems of a piece of the net's metal and poly that no pin
+    /// leads out of, whose nodes of `feeds` are `on`: at each DC state of
+    /// `here`, what enters it, `into`, of what makes it up, `sizes`, where
+    /// it doesn't add up to nothing, what the floor left out of it
+    /// tolerated (poly.py's no-pin balance).
+    fn no_pin(
+        &self,
+        feeds: &Feeds,
+        on: &[usize],
+        here: &[usize],
+        into: &[Vec<f64>],
+        sizes: &[Vec<f64>],
+    ) -> Result<Vec<Problem>, Raised> {
+        let out = left_out_on(feeds, on, here, self.states);
+        let mut found = Vec::new();
+        for (column, &j) in here.iter().enumerate() {
+            let summed =
+                |m: &[Vec<f64>], c: usize| sum(&on.iter().map(|&n| m[n][c]).collect::<Vec<_>>());
+            let left_out = sum(&out.iter().map(|row| row[column]).collect::<Vec<_>>());
+            let left = unbalanced(&[summed(into, j)], &[summed(sizes, j)], &[left_out])?;
+            if let Some(left) = left {
+                found.push(Problem {
+                    at: j,
+                    left,
+                    net: self.network.net.clone(),
+                });
+            }
+        }
+        Ok(found)
+    }
+}
+
+/// What the floor left out of the piece whose nodes of `feeds` are `on`,
+/// at each DC state of `here`, a row for each node on it, each a column
+/// (poly.py's `feeds.shares[on] @ rested(...)`): of the piece's rows alone,
+/// each summed in the regions' order, as `product` sums them.
+fn left_out_on(feeds: &Feeds, on: &[usize], here: &[usize], states: &[Entering]) -> Vec<Vec<f64>> {
+    let rested: Vec<Vec<f64>> = (here.iter())
+        .map(|&j| {
+            (feeds.regions.iter())
+                .map(|r| rested(states[j].left_out.get(r).map(Vec::as_slice)))
+                .collect()
+        })
+        .collect();
+    (on.iter())
+        .map(|&n| {
+            (rested.iter())
+                .map(|values| (feeds.shares[n].iter().zip(values)).fold(0.0, |s, (a, b)| s + a * b))
+                .collect()
+        })
+        .collect()
+}
+
+/// Current into a piece of a net's metal and poly that no pin leads out of
+/// that doesn't add up to nothing: the DC state, by its index among those
+/// measured, what is left, in amperes, and the net.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Problem {
+    pub at: usize,
+    pub left: f64,
+    pub net: String,
+}
+
+impl Problem {
+    /// The problem in the Python's words, of `states`, those measured.
+    pub fn words(&self, states: &[Entering]) -> String {
+        format!(
+            "{}: {} uA enters a piece of {}'s metal and poly that no pin leads out of",
+            states[self.at].describe(),
+            python_format::format_general(self.left * 1e6, 4),
+            self.net
+        )
+    }
+}
+
+/// What enters a node of `shares`, a share of each of `regions`, of what
+/// enters each region, `value`, summed exactly and rounded once: each
+/// share's product with its value exactly, its rounded product and its
+/// error (Dekker's, by a fused multiply-add), summed exactly
+/// (figures.rs's `fsum`), or in integers where they can't be
+/// (`exact_dot`), where NumPy's product was OpenBLAS's, whose rounding of a
+/// sum that cancels its kernel for the processor picks: the exact sum is the
+/// answer that doesn't. None where a value or a share isn't finite, where
+/// the regions'-order sum stands in.
+fn exactly(shares: &[f64], regions: &[i64], value: impl Fn(i64) -> f64) -> Option<f64> {
+    let mut pairs = Vec::with_capacity(shares.len());
+    for (&share, &region) in shares.iter().zip(regions) {
+        let v = value(region);
+        if !(share.is_finite() && v.is_finite()) {
+            return None;
+        }
+        pairs.push((share, v));
+    }
+    // Dekker's products, each exact as a double and its error, where none
+    // overflows or is too small for its error to be exact, summed by `fsum`;
+    // else, or where `fsum`'s partials overflow, in integers.
+    let mut parts = Vec::with_capacity(2 * pairs.len());
+    for &(share, v) in &pairs {
+        let product = share * v;
+        if !product.is_finite()
+            || (product != 0.0 && product.abs() < f64::MIN_POSITIVE * 2f64.powi(54))
+        {
+            return Some(em_network::figures::exact_dot(&pairs));
+        }
+        parts.push(product);
+        parts.push(share.mul_add(v, -product));
+    }
+    Some(
+        em_network::figures::fsum(&parts).unwrap_or_else(|| em_network::figures::exact_dot(&pairs)),
+    )
+}
+
+/// The sizes of what enters each of `rows`, nodes, at state `j`, of each's
+/// exact sum (`exactly`), summed exactly; None where any's isn't known.
+fn floor_sum(exact: &[Vec<Option<f64>>], rows: &[usize], j: usize) -> Option<f64> {
+    let sizes = (rows.iter())
+        .map(|&n| exact[n][j].map(f64::abs))
+        .collect::<Option<Vec<f64>>>()?;
+    em_network::figures::fsum(&sizes)
+}
+
+/// What the net's nodes carry at DC state `j`, of what enters each, `into`,
+/// a row each: NumPy's `np.abs(into).sum(axis=0)`, pairwise where there is
+/// one state, as NumPy sums a single column, else row by row, as it sums
+/// the columns of a C-ordered matrix.
+fn carried(into: &[Vec<f64>], j: usize) -> f64 {
+    let sizes: Vec<f64> = into.iter().map(|row| row[j].abs()).collect();
+    if into.first().is_some_and(|row| row.len() == 1) {
+        sum(&sizes)
+    } else {
+        sizes.iter().fold(0.0, |s, v| s + v)
+    }
+}
+
+/// For each of `ks`, cross-sections of `network`, a row that averages the
+/// potentials of the cells on one side of the faces that it crosses, and
+/// one of those on the other (each face's `a` and `b`, as every face of a
+/// cross-section crosses it the same way), as SciPy's CSR of poly.py's
+/// triplets stored them (poly.py's `_averaging`): of a run, the spread
+/// along it of each side's potential, the cells at its ends among them, is
+/// its drop between its ends. A cross-section of no face is Python's
+/// ZeroDivisionError.
+fn averaging(network: &Network, ks: &[usize]) -> Result<(Vec<Row>, Vec<Row>), Raised> {
+    // Each cross-section's faces, as the crossing's CSR rows hold them,
+    // sorted and each once.
+    let mut faces: Vec<Vec<usize>> = vec![Vec::new(); network.sections.len()];
+    for (&row, &column) in network.rows.iter().zip(&network.columns) {
+        faces[row as usize].push(column as usize);
+    }
+    let cuts = network.cuts.len();
+    let (mut low, mut high) = (Vec::with_capacity(ks.len()), Vec::with_capacity(ks.len()));
+    for &k in ks {
+        let mut crossed = std::mem::take(&mut faces[k]);
+        crossed.sort_unstable();
+        crossed.dedup();
+        if crossed.is_empty() {
+            return Err(Raised::ZeroDivision("division by zero".to_string()));
+        }
+        let share = 1.0 / crossed.len() as f64;
+        let side = |ends: &[i64]| -> Row {
+            measuring::csr_row(
+                crossed
+                    .iter()
+                    .map(|&f| (ends[cuts + f] as usize, share))
+                    .collect(),
+            )
+        };
+        low.push(side(&network.a));
+        high.push(side(&network.b));
+    }
+    Ok((low, high))
+}
+
+/// A row of a sparse matrix, its columns' values in their stored order.
+type Row = Vec<(usize, f64)>;
+
+/// A piece solved at a set of resistances and an exit, its potentials, and
+/// the rows that average them on either side of each poly cross-section.
+struct Sides<'a> {
+    solved: &'a Solved,
+    found: &'a Potentials,
+    low: &'a [Row],
+    high: &'a [Row],
+}
+
+impl Sides<'_> {
+    /// The mean potential on one side, `rows`' row `r`, in each column,
+    /// SciPy's product of the row and the potentials, from 0, each stored
+    /// entry's product added in its order.
+    fn mean(&self, rows: &[Row], r: usize) -> Vec<f64> {
+        (0..self.found.kept.len())
+            .map(|c| {
+                (rows[r].iter()).fold(0.0, |s, &(n, v)| {
+                    s + v * self.solved.potential(self.found, n, c)
+                })
+            })
+            .collect()
+    }
+}
+
+/// The rows of each of `inside`'s runs, of `rows`.
+fn rows_inside<'a>(rows: &'a [Vec<usize>], inside: &[usize]) -> Vec<&'a [usize]> {
+    inside.iter().map(|&i| rows[i].as_slice()).collect()
+}
+
+impl Drops {
+    /// Each run of `inside`, whose rows are `rows`, its drop, in mV, the
+    /// spread along it of its cross-sections' potentials of `sides`, the
+    /// exit's at 0 V, kept where it is the most yet of the run, the
+    /// earliest where several are as large, as `record` names them; each
+    /// column's state, set and exit `of` it.
+    fn add(
+        &mut self,
+        sides: &Sides<'_>,
+        rows: &[&[usize]],
+        inside: &[usize],
+        of: &dyn Fn(usize) -> By,
+    ) -> Result<(), Raised> {
+        let columns = sides.found.kept.len();
+        let mut spreads = Vec::with_capacity(inside.len() * columns);
+        for (&i, run) in inside.iter().zip(rows) {
+            let means: Vec<Vec<f64>> = (run.iter().map(|&r| sides.mean(sides.low, r)))
+                .chain(run.iter().map(|&r| sides.mean(sides.high, r)))
+                .collect();
+            let spread: Vec<f64> = (0..columns)
+                .map(|c| {
+                    let each: Vec<f64> = means.iter().map(|m| m[c]).collect();
+                    (extreme(&each, true) - extreme(&each, false)) * 1e3
+                })
+                .collect();
+            let column = argmax(&spread);
+            if let Some(c) = column
+                && spread[c] > self.most[i]
+            {
+                self.most[i] = spread[c];
+                self.by[i] = Some(of(c));
+            }
+            spreads.extend(spread);
+        }
+        let zeros = vec![0.0; spreads.len()];
+        let first = self.namings.len() as i64;
+        self.names.add(
+            inside,
+            matrix(&spreads, inside.len(), columns),
+            matrix(&spreads, inside.len(), columns),
+            matrix(&zeros, inside.len(), columns),
+            first,
+        )?;
+        self.namings.extend((0..columns).map(of));
+        Ok(())
+    }
+}
+
+/// NumPy's `max` (`most`) or `min` of `values`, none empty: NaN where any
+/// is.
+fn extreme(values: &[f64], most: bool) -> f64 {
+    let mut found = values[0];
+    for &v in values {
+        if v.is_nan() {
+            return v;
+        }
+        if (most && v > found) || (!most && v < found) {
+            found = v;
+        }
+    }
+    found
+}
+
+/// NumPy's `argmax` of `values`: the first NaN, else the first of the
+/// largest; None of none.
+fn argmax(values: &[f64]) -> Option<usize> {
+    let mut best: Option<usize> = None;
+    for (i, &v) in values.iter().enumerate() {
+        if v.is_nan() {
+            return Some(i);
+        }
+        if best.is_none_or(|b| v > values[b]) {
+            best = Some(i);
+        }
+    }
+    best
+}
+
+/// poly.py's `_named`: the cross-section that names a run of `carrying`,
+/// those that carry current, whose worst was judged at `judged`: the first
+/// tied with it by its current per um, with the figure and which column
+/// names it, of its judged verdict (`Names`); its own where none names it,
+/// or where a figure isn't finite.
+fn named(store: &Store, carrying: &[usize], judged: usize, zero: f64) -> (usize, f64, i64) {
+    let value = &store.value;
+    let k = (carrying.iter().copied())
+        .filter(|&k| tied(value[k], value[judged], zero))
+        .min()
+        .unwrap_or(judged);
+    let verdict = over(store.key[k], store.limit[k]);
+    match store.names.named(k, zero, verdict) {
+        Some(found) if found.key.is_finite() && value[k].is_finite() => (k, found.value, found.by),
+        _ => (k, value[k], store.by[k]),
+    }
+}

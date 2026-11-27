@@ -17,12 +17,11 @@ Its parts are this package's modules, each importing only those before it:
     solving.py     the currents in a net's network
     figures.py     the figures of a current that its limits hold, over a
                    period
-    worst.py       the worst of each cross-section and cut, by wire
     measure.py     a cell's currents measured, its report
     poly.py        the current in a cell's poly, meshed as metal, which
-                   the poly checks hold (ledare/signoff): a
-                   library of its own (`:poly`), which the check's program
-                   doesn't contain
+                   the poly checks hold (ledare/signoff), of a crate of
+                   its own (poly.rs): a library of its own (`:poly`),
+                   which the check's program doesn't contain
     limits.py      the PDK's limits filled from Ledare's estimates, and
                    an uncovered use's error: a library of its own
                    (`:limits`), apart from the benches, which the reports'

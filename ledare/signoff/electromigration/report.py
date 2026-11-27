@@ -85,7 +85,7 @@ def judged_of(
     """The figures that a wire's verdicts read, its value, its limit and its
     ratio: those that the check judged, which the report gives apart where
     the wire names a place, a state or a set among tied ones
-    (`judged_value_ma`; worst.py's `_judged`), else the wire's own."""
+    (`judged_value_ma`; measuring.rs's `judge`), else the wire's own."""
     if wire.HasField("judged_value_ma"):
         return wire.judged_value_ma, wire.judged_limit_ma, wire.judged_ratio
     return wire.value_ma, wire.limit_ma, wire.ratio

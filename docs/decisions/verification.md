@@ -3462,15 +3462,15 @@ it.
   `critical`), finding, the 1 pA floor, and every figure that a judge reads (a
   wire's value, limit and ratio, a run's current per um, ratio and drop) are
   computed from the measurements as they always were, within `_ROUNDING`, 1e-9
-  of the figure itself, where the check rounded (worst.py's `record` and
-  `_first_worst`, poly.py's run and drop, poly_currents.py's net).
+  of the figure itself, where the check rounded (worst.rs's `record`,
+  measuring.rs's `first_worst`, poly.rs's run and drop, poly_currents.py's net).
 - **Named apart.** Which place, and which state, condition, set of resistances,
   exit and figure, names each is chosen once every figure is in, against the
   final figures: the first of those tied with the most, by the network's order
   of cross-sections and cuts, the order in which the check takes the states and
   the rest (above), and a net's order of its runs, within the judged verdict, an
-  over-limit place among over-limit ones (worst.py's `Names` and
-  `_first_named`); a state of another verdict than the place's names none, and
+  over-limit place among over-limit ones (worst.rs's `Names`, measuring.rs's
+  `first_named`); a state of another verdict than the place's names none, and
   the judged one names it. Two figures are tied (ties.py) where they are within
   `TIES`, 1e-6, of the larger, or both within `NOISE`, 1e-7, of their net's
   largest of nought, by their kind and its unit: a cross-section's current per
@@ -3859,26 +3859,26 @@ rounding within which the report names the earliest condition, so that it named
 a passive corner rather than the typical one; with the floor, its figures are
 step 8's within 2e-13 of themselves. What such a passive would let in is kept
 apart, by region, the sum of its currents' sizes (`Entering.left_out`), and
-every balance tolerates it (`measure.unbalanced`), of a region that no contact
-joins to metal and of a piece of metal, or of metal and poly, that no pin leads
-out of, at a DC state and at each time of a period: one fails only where what is
-left, less 1.001 times what was left out, is 1 pA or more and more than
-`KCL_TOLERANCE` of the rest's sizes. With every current, what is left differs by
-at most what was left out, and the sizes by exactly it, so a balance fails only
-where it fails with every current too, in exact arithmetic (rounding can tip one
-at the boundary), and the floor never fails one that held: on a piece without a
-pin, a device's 1.2 pA beside a quiet passive's −0.4 pA balance, 0.8 pA
-together, where 1.2 pA alone wouldn't (!1142's review). The price is what it
-lets pass: where Q is what was left out, projected onto the piece, what is left
-may exceed the cutoff without it by up to 1.001 Q, and the cutoff with every
-current by up to 2.001 Q, unseen, as a kept device's +10 pA beside twenty quiet
-passives' +0.9 pA each, 28 pA with every current; a numerical check, it gives
-that up rather than fail a balance that holds. A current that the check reads
-and that isn't finite fails it, as one that compared as none would widen every
-balance that it reaches: every terminal's of a passive and of a kind that it
-doesn't place, and a MOSFET's where it lets current in, not a bulk's whose net
-has no tap in the cell. A pinned net whose current reaches 1 pA only with such
-passives', as 0.8 pA beside 0.4 pA, isn't reported, which this leaves.
+every balance tolerates it (measuring.rs's `unbalanced`), of a region that no
+contact joins to metal and of a piece of metal, or of metal and poly, that no
+pin leads out of, at a DC state and at each time of a period: one fails only
+where what is left, less 1.001 times what was left out, is 1 pA or more and more
+than `KCL_TOLERANCE` of the rest's sizes. With every current, what is left
+differs by at most what was left out, and the sizes by exactly it, so a balance
+fails only where it fails with every current too, in exact arithmetic (rounding
+can tip one at the boundary), and the floor never fails one that held: on a
+piece without a pin, a device's 1.2 pA beside a quiet passive's −0.4 pA balance,
+0.8 pA together, where 1.2 pA alone wouldn't (!1142's review). The price is what
+it lets pass: where Q is what was left out, projected onto the piece, what is
+left may exceed the cutoff without it by up to 1.001 Q, and the cutoff with
+every current by up to 2.001 Q, unseen, as a kept device's +10 pA beside twenty
+quiet passives' +0.9 pA each, 28 pA with every current; a numerical check, it
+gives that up rather than fail a balance that holds. A current that the check
+reads and that isn't finite fails it, as one that compared as none would widen
+every balance that it reaches: every terminal's of a passive and of a kind that
+it doesn't place, and a MOSFET's where it lets current in, not a bulk's whose
+net has no tap in the cell. A pinned net whose current reaches 1 pA only with
+such passives', as 0.8 pA beside 0.4 pA, isn't reported, which this leaves.
 *Rejected:* its current at its plates' cuts, as a resistor's at its heads'
 contacts (the CDAC's units, `passives.capacitor_unit`, reach their bottom plates
 with a wire on the plate's own metal, no cut, and the bottom plate's metal would
@@ -4597,11 +4597,11 @@ program doesn't contain, so that an edit of it reruns the poly checks alone):
   as a capacitor's enters its plates;
 - each cross-section of poly's worst current over the DC states, the conditions,
   the sets of resistances and the exits, as the electromigration check takes a
-  wire's; a run is a straight run of its cross-sections (`worst.wires`), which
-  carries a DC current where 1 pA or more crosses it, as that check reads
-  "carries current"; a head's cross-sections along it carry the current that
-  runs sideways to its contacts, a run of their own, as wide as the head is
-  long;
+  wire's; a run is a straight run of its cross-sections (measuring.rs's
+  `wires`), which carries a DC current where 1 pA or more crosses it, as that
+  check reads "carries current"; a head's cross-sections along it carry the
+  current that runs sideways to its contacts, a run of their own, as wide as the
+  head is long;
 - each net's worst run against the figure, within the operating point's reltol
   of itself (signoff/holding.py's `tolerance`), an item a net, `vdd`, `X1/mid`,
   with `at_most`, as the resistor current check holds a resistor.

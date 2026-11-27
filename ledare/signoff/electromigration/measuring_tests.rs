@@ -839,3 +839,64 @@ fn a_constant_current_over_a_period() {
         "{found:?}"
     );
 }
+
+/// What is left, less 1.001 times the sizes of the currents that the floor
+/// left out, against 1 pA and 0.1 % of the sizes of the rest: 1.2 pA left
+/// beside 0.4 pA left out could be 0.8 pA with it, under 1 pA, and 1.5 uA
+/// of 1 mA beside 0.6 uA could be 0.9 uA of 1.0006 mA, within 0.1 %; 5 pA
+/// beside 0.4 pA, or 2 uA of 1 mA beside 0.6 uA, couldn't. Each time held
+/// to its own (measure_test.py's, of measure.py's `unbalanced`).
+#[test]
+fn what_the_floor_left_out_is_tolerated() {
+    assert_eq!(unbalanced(&[1e-7], &[1e-3], &[0.0]), Ok(None));
+    assert_eq!(unbalanced(&[1e-5], &[1e-3], &[0.0]), Ok(Some(1e-5)));
+    assert_eq!(unbalanced(&[1e-12], &[0.0], &[0.0]), Ok(Some(1e-12)));
+    assert_eq!(unbalanced(&[1e-7, 1e-5], &[1e-3, 1e-1], &[0.0]), Ok(None));
+    assert_eq!(unbalanced(&[1.2e-12], &[1.2e-12], &[4e-13]), Ok(None));
+    assert_eq!(unbalanced(&[-5e-12], &[5e-12], &[4e-13]), Ok(Some(-5e-12)));
+    assert_eq!(unbalanced(&[1.5e-6], &[1e-3], &[6e-7]), Ok(None));
+    assert_eq!(unbalanced(&[2e-6], &[1e-3], &[6e-7]), Ok(Some(2e-6)));
+    let left = [1.2e-12, 5e-12, 1.2e-12];
+    assert_eq!(
+        unbalanced(&left, &left, &[4e-13, 4e-13, 0.0]),
+        Ok(Some(5e-12))
+    );
+    assert_eq!(
+        unbalanced(&[1.2e-12, 0.0], &[1.2e-12, 0.0], &[4e-13]),
+        Ok(None)
+    );
+}
+
+/// A cross-section's current in mA per um of its length, and a cut's in mA
+/// a cut, from below, each row in its own unit (measure_test.py's, of
+/// measure.py's `Units`).
+#[test]
+fn the_units_of_cross_sections_and_cuts() {
+    let section = |high: f64| Section {
+        layer: "m1".to_string(),
+        axis: Axis::X,
+        at: 0.0,
+        low: 0.0,
+        high,
+    };
+    let cut = |cuts: usize| crate::Cut {
+        layer: "via1".to_string(),
+        below: "m1".to_string(),
+        implant: String::new(),
+        x_nm: 0.0,
+        y_nm: 0.0,
+        shapes: (0..cuts).collect(),
+    };
+    let network = Network {
+        sections: vec![section(400.0), section(200.0)],
+        cuts: vec![cut(1), cut(4)],
+        ..Default::default()
+    };
+    let units = Units::of(&network);
+    assert_eq!(units.per_section, [2500.0, 5000.0]);
+    assert_eq!(units.per_cut, [1000.0, 250.0]);
+    let sections = units.scaled(&[vec![1e-3], vec![-2e-3]], &units.per_section, |v| v);
+    assert_eq!(sections, [2.5, -10.0]);
+    let cuts = units.scaled(&[vec![1e-3], vec![-1e-3]], &units.per_cut, f64::abs);
+    assert_eq!(cuts, [1.0, 0.25]);
+}

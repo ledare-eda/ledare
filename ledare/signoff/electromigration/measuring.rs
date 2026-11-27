@@ -20,6 +20,11 @@
 //! Decided 8's tolerance of the Python's (decisions/verification.md, "The
 //! tolerance that a port starts from"). On the blocks every figure,
 //! finding and name is the same.
+//!
+//! The parts that the poly checks' measuring shares, a crate of its own
+//! (poly.rs), are public: where the currents enter, a net's pieces and
+//! their exits, a piece solved, what is kept of its rows, their units, its
+//! wires and its conductances.
 
 use std::collections::{HashMap, HashSet};
 
@@ -38,9 +43,13 @@ use crate::{Amount, Cell, Exit, Index, Network, Raised, Rules, Section, Sets, ea
 /// `FLOOR`).
 pub const FLOOR: f64 = 1e-12;
 
-/// How far the currents into a part of a net's metal that has no pin may be
-/// from adding up to nothing, as a fraction of their sizes (measure.py's
-/// `KCL_TOLERANCE`).
+/// How far the currents into a part of a net's metal that has no pin, or
+/// into diffusion that no contact joins to metal, may be from adding up to
+/// nothing, as a fraction of their sizes: a numerical check that the
+/// simulated currents balance, within the simulator's tolerance on
+/// Kirchhoff's current law, so that none is left where nothing carries it
+/// out; not a design limit (decisions/verification.md, "Each net's current
+/// is split over a mesh of its drawn metal ...").
 pub const KCL_TOLERANCE: f64 = 1e-3;
 
 /// The names of the figures of a wire's current (figures.py's `FIGURES`).
@@ -48,7 +57,7 @@ const FIGURE_NAMES: [&str; FIGURES] = ["average", "bidirectional", "each directi
 
 /// The sets of resistances, in the order the check takes them, and their
 /// names (tech.py's `RESISTANCES`).
-const RESISTANCES: [(Resistances, &str); 3] = [
+pub const RESISTANCES: [(Resistances, &str); 3] = [
     (Resistances::Typical, "typical"),
     (Resistances::High, "high"),
     (Resistances::Low, "low"),
@@ -71,7 +80,7 @@ pub struct Entering {
 
 impl Entering {
     /// at.py's `At.describe`.
-    fn describe(&self) -> String {
+    pub fn describe(&self) -> String {
         if self.condition.is_empty() {
             self.state.clone()
         } else {
@@ -82,7 +91,7 @@ impl Entering {
 
 /// A DC state's value of `values`, a region's: its one value, 0 where it
 /// has none (measure.py's `rested`'s `float(amperes.get(region, 0.0))`).
-fn rested(values: Option<&[f64]>) -> f64 {
+pub fn rested(values: Option<&[f64]>) -> f64 {
     values.and_then(|v| v.first().copied()).unwrap_or(0.0)
 }
 
@@ -160,7 +169,7 @@ fn broadcast(lengths: &[usize]) -> Result<usize, Raised> {
 /// it doesn't, at its worst time; None where it does. Each of `left`,
 /// `scale` and `left_out` is one value or one at each time, broadcast as
 /// NumPy broadcasts them (`broadcast`), its ValueError of others.
-fn unbalanced(left: &[f64], scale: &[f64], left_out: &[f64]) -> Result<Option<f64>, Raised> {
+pub fn unbalanced(left: &[f64], scale: &[f64], left_out: &[f64]) -> Result<Option<f64>, Raised> {
     let n = broadcast(&[left.len(), scale.len(), left_out.len()])?;
     let at = |v: &[f64], i: usize| if v.len() == 1 { v[0] } else { v[i] };
     // NumPy's argmax of each time's size where it is over, else -1: the
@@ -184,14 +193,14 @@ fn unbalanced(left: &[f64], scale: &[f64], left_out: &[f64]) -> Result<Option<f6
 /// `Feeds`): the nodes that any region's contacts or plates are on,
 /// ascending; the regions, ascending; and each node's share of an ampere
 /// into each region, a row each.
-struct Feeds {
-    nodes: Vec<i64>,
-    regions: Vec<i64>,
-    shares: Vec<Vec<f64>>,
+pub struct Feeds {
+    pub nodes: Vec<i64>,
+    pub regions: Vec<i64>,
+    pub shares: Vec<Vec<f64>>,
 }
 
 impl Feeds {
-    fn of(network: &Network) -> Feeds {
+    pub fn of(network: &Network) -> Feeds {
         let mut regions: Vec<i64> = network.contacts.iter().map(|(r, _)| *r).collect();
         regions.sort_unstable();
         let mut nodes: Vec<i64> = (network.contacts.iter())
@@ -267,7 +276,7 @@ fn figure_limits(
 
 /// solving.py's `components`: each piece of the network, its nodes
 /// ascending, the pieces in the order of their least nodes.
-fn components(network: &Network) -> Vec<Vec<usize>> {
+pub fn components(network: &Network) -> Vec<Vec<usize>> {
     let mut sets = Sets::default();
     for _ in 0..network.nodes {
         sets.add();
@@ -295,7 +304,7 @@ fn components(network: &Network) -> Vec<Vec<usize>> {
 /// `member` marks: every pin on it joined at its middle, where there is
 /// more than one, then each pin on it alone, at its middle and at either
 /// end.
-fn exits(network: &Network, member: &[bool]) -> Result<Vec<Exit>, Raised> {
+pub fn exits(network: &Network, member: &[bool]) -> Result<Vec<Exit>, Raised> {
     let on = |node: i64| member[node as usize];
     let pins: Vec<&[Exit; 3]> = network.pins.iter().filter(|p| on(p[0].nodes[0])).collect();
     let mut found = Vec::new();
@@ -325,7 +334,7 @@ fn exits(network: &Network, member: &[bool]) -> Result<Vec<Exit>, Raised> {
 /// A net's shapes as the report names them: each layer's rectangles, and
 /// which instance one level down holds each (`Flat.held`); and which holds
 /// each of the cell's shapes, `none` for any it doesn't say.
-struct Drawn<'a> {
+pub struct Drawn<'a> {
     shapes: HashMap<String, (Vec<Rect>, Vec<usize>)>,
     owners: &'a [Holder],
     none: Holder,
@@ -333,13 +342,13 @@ struct Drawn<'a> {
 
 /// The instance one level down that holds a shape, and its net as that
 /// instance's cell names it: "" and "" for the cell's own.
-type Holder = (String, String);
+pub type Holder = (String, String);
 
 impl<'a> Drawn<'a> {
     /// `network`'s shapes, of `cell`'s, each with its index among them, by
     /// which `owners` says what holds it, each the cell's own where it says
     /// nothing.
-    fn of(network: &Network, cell: &Cell, owners: &'a [Holder]) -> Drawn<'a> {
+    pub fn of(network: &Network, cell: &Cell, owners: &'a [Holder]) -> Drawn<'a> {
         Drawn {
             shapes: (network.shapes.iter())
                 .map(|(layer, ks)| {
@@ -357,12 +366,13 @@ impl<'a> Drawn<'a> {
         self.owners.get(k).unwrap_or(&self.none)
     }
 
-    fn rects(&self, layer: &str) -> &[Rect] {
+    /// The net's drawn shapes on `layer`.
+    pub fn rects(&self, layer: &str) -> &[Rect] {
         self.shapes.get(layer).map_or(&[], |(r, _)| r.as_slice())
     }
 
     /// network.py's `crossed`: the drawn shapes that `section` crosses.
-    fn crossed(&self, section: &Section) -> Vec<Rect> {
+    pub fn crossed(&self, section: &Section) -> Vec<Rect> {
         (self.rects(&section.layer).iter())
             .copied()
             .filter(|r| crosses(section, r))
@@ -371,7 +381,7 @@ impl<'a> Drawn<'a> {
 
     /// network.py's `holder`: the instance that holds every shape that
     /// `section` crosses, "" and "" where they are of more than one.
-    fn holder(&self, section: &Section) -> (String, String) {
+    pub fn holder(&self, section: &Section) -> (String, String) {
         let Some((rects, ks)) = self.shapes.get(&section.layer) else {
             return Default::default();
         };
@@ -412,16 +422,17 @@ fn crosses(section: &Section, rect: &Rect) -> bool {
 /// cuts (worst.py's `Worst`'s): the most of its limit that each row
 /// carried, its value, its limit and which of `Worst.by` put it there, and
 /// what may name it.
-struct Store {
-    key: Vec<f64>,
-    value: Vec<f64>,
-    limit: Vec<f64>,
-    by: Vec<i64>,
-    names: Names,
+pub struct Store {
+    pub key: Vec<f64>,
+    pub value: Vec<f64>,
+    pub limit: Vec<f64>,
+    pub by: Vec<i64>,
+    pub names: Names,
 }
 
 impl Store {
-    fn of(rows: usize) -> Result<Store, Raised> {
+    /// What is kept of `rows` rows, none kept yet.
+    pub fn of(rows: usize) -> Result<Store, Raised> {
         let names = Names::new(rows)?;
         Ok(Store {
             key: vec![-1.0; rows],
@@ -434,7 +445,12 @@ impl Store {
 
     /// worst.py's `record` of this kind: `value`, a row each and a column
     /// for each of `Worst.by` from `first` on, against `limits`.
-    fn record(&mut self, value: Matrix<'_>, limits: Matrix<'_>, first: i64) -> Result<(), Raised> {
+    pub fn record(
+        &mut self,
+        value: Matrix<'_>,
+        limits: Matrix<'_>,
+        first: i64,
+    ) -> Result<(), Raised> {
         if value.rows == 0 {
             return Ok(());
         }
@@ -609,7 +625,7 @@ fn contactless(cell: &Cell, at: &Entering, built: &[Network]) -> Result<Vec<Stri
 /// of each region's `value` (`feeds.shares @ rested(...)`): summed in the
 /// regions' order, where NumPy's product was BLAS's, of a kernel that BLAS
 /// picks for the processor; the same where one region feeds the node.
-fn product(feeds: &Feeds, dc: &[usize], value: impl Fn(usize, i64) -> f64) -> Vec<Vec<f64>> {
+pub fn product(feeds: &Feeds, dc: &[usize], value: impl Fn(usize, i64) -> f64) -> Vec<Vec<f64>> {
     let rested: Vec<Vec<f64>> = (dc.iter())
         .map(|&i| feeds.regions.iter().map(|&r| value(i, r)).collect())
         .collect();
@@ -686,7 +702,7 @@ fn carried_over(times: &[f64], w: &[Vec<f64>]) -> Result<(f64, f64), Raised> {
 }
 
 /// A matrix of `rows` of `columns`, of `values`, row after row.
-fn matrix(values: &[f64], rows: usize, columns: usize) -> Matrix<'_> {
+pub fn matrix(values: &[f64], rows: usize, columns: usize) -> Matrix<'_> {
     Matrix {
         values,
         rows,
@@ -697,13 +713,13 @@ fn matrix(values: &[f64], rows: usize, columns: usize) -> Matrix<'_> {
 /// What turns the currents through a net's cross-sections and cuts into
 /// what they are held to their limits by (measure.py's `Units`): mA per um
 /// of a cross-section's length, and mA per cut.
-struct Units {
-    per_section: Vec<f64>,
-    per_cut: Vec<f64>,
+pub struct Units {
+    pub per_section: Vec<f64>,
+    pub per_cut: Vec<f64>,
 }
 
 impl Units {
-    fn of(network: &Network) -> Units {
+    pub fn of(network: &Network) -> Units {
         Units {
             per_section: (network.sections.iter())
                 .map(|s| 1e6 / (s.high - s.low))
@@ -716,7 +732,12 @@ impl Units {
 
     /// `currents`, a row each, each in its row's unit of `per`, `then`
     /// applied, row after row.
-    fn scaled(&self, currents: &[Vec<f64>], per: &[f64], then: impl Fn(f64) -> f64) -> Vec<f64> {
+    pub fn scaled(
+        &self,
+        currents: &[Vec<f64>],
+        per: &[f64],
+        then: impl Fn(f64) -> f64,
+    ) -> Vec<f64> {
         (currents.iter().zip(per))
             .flat_map(|(row, unit)| row.iter().map(move |v| v * unit))
             .map(then)
@@ -849,7 +870,7 @@ fn measure_net(
             }];
         }
         for (resistances, named) in RESISTANCES {
-            let conductances = conductances(network, reading.tech, resistances)?;
+            let conductances = conductances(network, reading.tech, resistances, None)?;
             for exit in &leaving {
                 let grounded: Vec<usize> = exit.nodes.iter().map(|&n| n as usize).collect();
                 let solved = Solved::of(network, &component, &member, &grounded, &conductances)?;
@@ -1101,11 +1122,14 @@ fn no_pin(
 }
 
 /// network.py's `Network.conductances`: each edge's conductance at
-/// `resistances`, in siemens, the cuts first.
-fn conductances(
+/// `resistances`, in siemens, the cuts first; poly's faces of `poly`, its
+/// resistance per square there, where the poly checks mesh it (poly.rs),
+/// as the descriptor gives none.
+pub fn conductances(
     network: &Network,
     tech: &Tech,
     resistances: Resistances,
+    poly: Option<f64>,
 ) -> Result<Vec<f64>, Refused> {
     let mut found = Vec::with_capacity(network.a.len());
     for cut in &network.cuts {
@@ -1119,7 +1143,10 @@ fn conductances(
         found.push(1.0 / ohms);
     }
     let sheets: Vec<f64> = (network.layers.iter())
-        .map(|layer| tech.resistance(layer, resistances, "", ""))
+        .map(|layer| match poly {
+            Some(sheet) if layer == "poly" => Ok(sheet),
+            _ => tech.resistance(layer, resistances, "", ""),
+        })
         .collect::<Result<_, _>>()?;
     for (layer, factor) in network.face_layer.iter().zip(&network.face_factor) {
         found.push(factor / sheets[*layer as usize]);
@@ -1136,7 +1163,7 @@ type Row = Vec<(usize, f64)>;
 /// one's row, its factored conductance matrix, and the readout of its cuts'
 /// and cross-sections' currents from its unknowns' potentials, each row as
 /// SciPy's sparse matrices stored it.
-struct Solved {
+pub struct Solved {
     unknown: Vec<bool>,
     index: Vec<i64>,
     factored: Option<Factored>,
@@ -1148,10 +1175,22 @@ struct Solved {
 /// distinct column), the kept columns, and each column's distinct one.
 type Currents = (Vec<Vec<f64>>, Vec<Vec<f64>>, Vec<usize>, Vec<usize>);
 
+/// The potentials of a piece's unknown nodes (solving.py's
+/// `Factored.potentials`), a column for each distinct column of what
+/// enters it, one after another, `size` each; the index of each one's
+/// first column, in their order (`kept`); and each column's distinct one
+/// (`inverse`).
+pub struct Potentials {
+    pub right: Vec<f64>,
+    pub size: usize,
+    pub kept: Vec<usize>,
+    pub inverse: Vec<usize>,
+}
+
 impl Solved {
     /// solving.py's `factor`: `component`, a piece of `network` whose nodes
     /// `member` marks, with `grounded` at 0 V, at `conductances`.
-    fn of(
+    pub fn of(
         network: &Network,
         component: &[usize],
         member: &[bool],
@@ -1220,6 +1259,19 @@ impl Solved {
     /// each: distinct by what enters the unknown nodes, by their bits; the
     /// kept columns, and each column's distinct one.
     fn currents(&self, nodes: &[i64], entering: &[Vec<f64>]) -> Result<Currents, solve::Error> {
+        let found = self.potentials(nodes, entering)?;
+        let (cuts, sections) = self.read(&found);
+        Ok((cuts, sections, found.kept, found.inverse))
+    }
+
+    /// solving.py's `Factored.potentials`: the potential of each unknown
+    /// node for each distinct column of `entering` into `nodes`, a row
+    /// each: distinct by what enters the unknown nodes, by their bits.
+    pub fn potentials(
+        &self,
+        nodes: &[i64],
+        entering: &[Vec<f64>],
+    ) -> Result<Potentials, solve::Error> {
         let columns = entering.first().map_or(0, Vec::len);
         let held: Vec<usize> = (0..nodes.len())
             .filter(|&n| self.unknown[nodes[n] as usize])
@@ -1247,22 +1299,50 @@ impl Solved {
         if let Some(factored) = &self.factored {
             factored.solve(&mut right, kept.len())?;
         }
-        // SciPy's product of a CSR matrix and a matrix: each row from 0,
-        // each of its stored entries' products added in their order.
+        Ok(Potentials {
+            right,
+            size,
+            kept,
+            inverse,
+        })
+    }
+
+    /// The current through each cut, from below, and each cross-section,
+    /// across its line, in amperes, a row each, of `found`'s potentials, a
+    /// column each, as solving.py's `readout @ found` gave them: SciPy's
+    /// product of a CSR matrix and a matrix, each row from 0, each of its
+    /// stored entries' products added in their order.
+    pub fn read(&self, found: &Potentials) -> (Vec<Vec<f64>>, Vec<Vec<f64>>) {
         let read = |rows: &[Row]| -> Vec<Vec<f64>> {
             (rows.iter())
                 .map(|row| {
-                    (0..kept.len())
+                    (0..found.kept.len())
                         .map(|c| {
-                            let at = |j: usize| right[c * size + j];
+                            let at = |j: usize| found.right[c * found.size + j];
                             row.iter().fold(0.0, |s, &(j, a)| s + a * at(j))
                         })
                         .collect()
                 })
                 .collect()
         };
-        Ok((read(&self.cuts), read(&self.sections), kept, inverse))
+        (read(&self.cuts), read(&self.sections))
     }
+
+    /// The potential of the network's `node` in `found`'s `column`: its
+    /// solved one where it is unknown, else 0 V, as poly.py placed them.
+    pub fn potential(&self, found: &Potentials, node: usize, column: usize) -> f64 {
+        if self.unknown[node] {
+            found.right[column * found.size + self.index[node] as usize]
+        } else {
+            0.0
+        }
+    }
+}
+
+/// A row of SciPy's CSR made from triplets, of each column's value
+/// summed (`canonical`), for the poly checks' rows of their own (poly.rs).
+pub fn csr_row(row: Vec<(usize, f64)>) -> Vec<(usize, f64)> {
+    canonical(row)
 }
 
 /// A row of SciPy's CSR made from triplets: its columns sorted and the
@@ -1448,7 +1528,7 @@ fn first_worst(ks: &[usize], key: &[f64], limit: &[f64]) -> usize {
 
 /// ties.py's `tied`: within `TIES` of the larger, or both within `zero`
 /// of nought; a figure that isn't finite ties only with itself.
-fn tied(a: f64, b: f64, zero: f64) -> bool {
+pub fn tied(a: f64, b: f64, zero: f64) -> bool {
     if !(a.is_finite() && b.is_finite()) {
         return a == b;
     }
@@ -1515,7 +1595,11 @@ fn ordered(ks: &[usize], value: &[f64], zero: f64) -> Vec<usize> {
 /// worst.py's `wires`: the cross-sections `ks` of a layer by wire, a
 /// straight run of metal: the cross-sections on one axis whose spans
 /// overlap with unbroken metal between them over their overlap.
-fn wires(network: &Network, ks: &[usize], drawn: &Drawn<'_>) -> Result<Vec<Vec<usize>>, Raised> {
+pub fn wires(
+    network: &Network,
+    ks: &[usize],
+    drawn: &Drawn<'_>,
+) -> Result<Vec<Vec<usize>>, Raised> {
     let mut sets = Sets::default();
     for _ in ks {
         sets.add();

@@ -8,6 +8,7 @@ net's current by their resistances, as computed by hand."""
 from __future__ import annotations
 
 import unittest
+from typing import Any
 
 import numpy as np
 
@@ -15,16 +16,17 @@ from ledare import units
 from ledare.layout.cell import Cell
 from ledare.layout.devices import passives
 from ledare.layout.geometry import Rect
-from ledare.layout.tech import Resistances
+from ledare.layout.tech import Resistances, TechError
 from ledare.parameters_pb2 import NoParameters
 from ledare.pdk import pdk as pdk_lib
 from ledare.schematic.schematic import Block, Netlist, generator, inout
+from ledare.signoff.electromigration import _poly
 from ledare.signoff.electromigration.at import At
 from ledare.signoff.electromigration.entering import Entering, Waveforms
 from ledare.signoff.electromigration.inlets import inlets_of
 from ledare.signoff.electromigration.measure import measure_entering
 from ledare.signoff.electromigration.poly import measure_poly, measure_poly_entering
-from ledare.signoff.electromigration.shapes import Flat
+from ledare.signoff.electromigration.shapes import ElectromigrationError, Flat
 from ledare.signoff.electromigration.testing import (
     GF180,
     MA,
@@ -295,6 +297,80 @@ class PolyTest(unittest.TestCase):
         dropped = max(runs, key=lambda r: r.drop_mv)
         self.assertEqual(dropped.drop_resistances, "high")
         self.assertAlmostEqual(dropped.drop_mv, 2.30, delta=0.15 * 2.30)
+
+
+class BindingTest(unittest.TestCase):
+    """What the crate's binding reads: every argument whole, of exact kinds,
+    before it runs any code of theirs; a region's key that names no region
+    passed over, as poly.py read each region's alone; and each state named
+    by the caller's own strings."""
+
+    def _jumper(self) -> tuple[Cell, int]:
+        cell = Cell("jumper")
+        _jumper(cell, 0, 4000, 180)
+        region = diffusion(cell, "a", Rect(-2000, 0, -1000, 1000))
+        cell.add("m1", Rect(-2000, 0, 400, 1000), "a")
+        cell.pin("a", "m1", Rect(3600, 0, 4000, 400))
+        cell.freeze()
+        return cell, region
+
+    def test_no_code_of_an_argument_runs_before_it_is_refused(self) -> None:
+        """A sheet that converts itself to a float is refused for its kind,
+        its conversion never run, beside a face of a shape that the cell
+        doesn't have."""
+        ran: list[str] = []
+
+        class Sheet:
+            def __float__(self) -> float:
+                ran.append("sheet")
+                return 1.0
+
+        with self.assertRaises((TypeError, ValueError)):
+            _poly.measure(
+                [],
+                [],
+                [(0, 0, "poly", (0, 0, 1, 1))],
+                ([], [], [], []),
+                [],
+                TECH.descriptor_bytes,
+                [],
+                (Sheet(), 1.0, 1.0),
+                1.0,
+                3.0,
+                ElectromigrationError,
+                TechError,
+            )
+        self.assertEqual(ran, [])
+
+    def test_a_key_that_names_no_region_is_passed_over(self) -> None:
+        """A key past 64 bits, which no region has, changes nothing."""
+        cell, region = self._jumper()
+        alone = {AT: Entering({region: MA}, {region: MA})}
+        found = {AT: Entering({region: MA, 2**70: MA}, {region: MA})}
+        self.assertEqual(
+            measure_poly_entering(cell, TECH, found, POLY),
+            measure_poly_entering(cell, TECH, alone, POLY),
+        )
+
+    def test_a_key_of_another_kind_is_refused(self) -> None:
+        """A region's key that isn't an int, 100.0, which Python's dict
+        reads as 100, is refused rather than passed over."""
+        cell, region = self._jumper()
+        amperes: dict[Any, float] = {float(region): MA}
+        found = {AT: Entering(amperes, {region: MA})}
+        with self.assertRaisesRegex(TypeError, "a region's key must be an int"):
+            measure_poly_entering(cell, TECH, found, POLY)
+
+    def test_a_state_is_named_by_the_caller_s_own_strings(self) -> None:
+        """A state whose name isn't text, a lone surrogate, names its runs
+        as given."""
+        cell, region = self._jumper()
+        at = At("\ud800", TT)
+        runs, _ = measure_poly_entering(
+            cell, TECH, {at: Entering({region: MA}, {region: MA})}, POLY
+        )
+        self.assertTrue(runs)
+        self.assertTrue(all(run.at is at for run in runs))
 
 
 if __name__ == "__main__":
