@@ -432,6 +432,7 @@ no_target_test(
     programs = [
         ":answers_reading_program",
         ":reading_program",
+        "//ledare/signoff/answers_tests:answers_reading",
         "//ledare/signoff/reading_tests:reading",
         "//ledare/spec:reading_program",
     ],
@@ -543,6 +544,7 @@ no_dependency_test(
     programs = [
         ":answers_reading_program",
         ":reading_program",
+        "//ledare/signoff/answers_tests:answers_reading",
         "//ledare/signoff/reading_tests:reading",
         "//ledare/spec:reading_program",
     ],

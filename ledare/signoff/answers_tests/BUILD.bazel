@@ -1,0 +1,87 @@
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
+
+package(default_visibility = ["//ledare:users"])
+
+# The descriptors of the reports that the program reads and writes as
+# textproto, DRC's and the sign-off checks', and of the PDK's descriptor,
+# its sign-off file and a block's guidelines' declines, which it reads by
+# their known fields, of their files and of those that they import, which
+# it compiles in (report_files.rs's `text` and `known_fields`).
+descriptor_set(
+    name = "report_descriptors",
+    visibility = ["//visibility:private"],
+    deps = [
+        "//ledare:exceptions_proto",
+        "//ledare/pdk:pdk_proto",
+        "//ledare/pdk:signoff_proto",
+        "//ledare/signoff:report_proto",
+        "//ledare/signoff/drc:drc_report_proto",
+    ],
+)
+
+# The tests' program of the checks whose verdicts read the PDK's sign-off
+# answers, answers_reading.py's in Rust, the crate `answers_program`
+# (answers.rs; proposals/layout_in_rust.md, step 16i-12), of the tests'
+# programs' shared code (`tests_program`, signoff/reading_tests), a judge's,
+# which no action's program may contain.
+rust_library(
+    name = "answers_program_rust",
+    srcs = [
+        "answers.rs",
+        "answers_tests.rs",
+        "drc.rs",
+        "drc_tests.rs",
+    ],
+    compile_data = [":report_descriptors"],
+    crate_name = "answers_program",
+    crate_root = "answers.rs",
+    rustc_env = {
+        "ANSWERS_REPORT_DESCRIPTORS": "$(execpath :report_descriptors)",
+    },
+    rustc_flags = ["-Coverflow-checks=on"],
+    tags = ["judges"],
+    deps = [
+        "//ledare:exceptions_rust_proto",
+        "//ledare:listing_rust",
+        "//ledare/layout:python_format_rust",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/pdk:signoff_rust_proto",
+        "//ledare/signoff:answers_reading_rust",
+        "//ledare/signoff:catalogue_rust",
+        "//ledare/signoff:python_os_rust",
+        "//ledare/signoff:python_runfiles_rust",
+        "//ledare/signoff:report_files_rust",
+        "//ledare/signoff:report_rust_proto",
+        "//ledare/signoff:signoff_file_rust",
+        "//ledare/signoff/drc:drc_report_rust_proto",
+        "//ledare/signoff/drc:klayout_report_rust",
+        "//ledare/signoff/guidelines:guidelines_rust",
+        "//ledare/signoff/reading_tests:tests_program_rust",
+        "@crates//:buffa",
+        "@crates//:libc",
+    ],
+)
+
+rust_test(
+    name = "answers_program_rust_test",
+    size = "small",
+    # DRC's report's crate, as the guidelines' crate names it, apart from
+    # the sign-off report's of the same name.
+    aliases = {"//drc:report_rust_proto": "drc_proto"},
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md); the tests set the environment.
+    args = ["--test-threads=1"],
+    crate = ":answers_program_rust",
+    deps = ["//drc:report_rust_proto"],
+)
+
+rust_binary(
+    name = "answers_reading",
+    srcs = ["main.rs"],
+    tags = ["judges"],
+    deps = [
+        ":answers_program_rust",
+        "//ledare/signoff/reading_tests:tests_program_rust",
+    ],
+)

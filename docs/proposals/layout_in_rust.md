@@ -1387,7 +1387,17 @@ Each MR's hand-in bar, for its review's findings:
       and its stdout as CPython 3.12's. The stand-in for the expansion is the
       program's own, private and temporary: once the sign-off table's MR 2 gives
       the shared crate of the `@file` expansion, a follow-up MR deletes
-      reading_tests/expanded.rs and changes the one `use` of it.
+      reading_tests/expanded.rs and changes the one `use` of it. 16i-12's drc
+      part: the tests' answers program, answers_reading.py's (the crate
+      `answers_program`, signoff/answers_tests), of the parser, files and stdout
+      that both programs share, a crate that holds no check (`tests_program`,
+      signoff/reading_tests), so that an edit of one program's check reruns no
+      test of the other's; its `drc` judged by the answers', the catalogue's,
+      the guidelines' and KLayout's crates, the PDK's descriptor read by its
+      name and its sign-off file by the name that the descriptor gives, each by
+      its known fields, as pdk.py and signoff.py read them, KLayout's files
+      copied as CPython 3.12's `shutil.copytree` copies them, and the DRC tests
+      switched to it; `signoff` waits for the answers' crate's apply.
     - **16j. The tests move,** as 15j's do. The tests of plain data moved into
       each check's crate first. The resistor currents' MR made the means of the
       fixtures of the checks that read the pool, which the others reuse

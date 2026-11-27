@@ -2740,8 +2740,8 @@ def ledare_block(
       `name_<pdk>_drc_files/drc.lyrdb`. It succeeds whether or not the
       layout passes, and fails, with the decks' logs, where a deck does.
     * `name_<pdk>_drc` and `name_<pdk>_lvs`: tests that the layout passes DRC
-      and LVS (ledare/signoff/answers_reading.py and the tests' Rust
-      program, signoff/reading_tests). Each
+      and LVS (the tests' Rust programs, ledare/signoff/answers_tests and
+      signoff/reading_tests). Each
       reads its report, prints it, and writes it as a DrcReport or
       LvsReport textproto to the test's undeclared outputs, with KLayout's
       `drc/drc.lyrdb` or netgen's report. Rules write their arguments
@@ -4114,8 +4114,8 @@ def _drc_arguments_impl(ctx):
     )]
 
 # The DRC test's arguments, a file of them, one a line, which the test reads
-# (`@` and its path in the runfiles; see ledare/signoff/reading.py and
-# signoff/answers_reading.py): DRC's
+# (`@` and its path in the runfiles; see the tests' answers program,
+# ledare/signoff/answers_tests, and signoff/answers_reading.py): DRC's
 # report and the directory of KLayout's report of where each violation is,
 # from its LedareDrcInfo, with them in its runfiles, and the target's
 # extracted exceptions for `drc`, the hazards that a deck answers on the
@@ -4463,16 +4463,18 @@ def _layout_targets(name, block, pdk, unfinished_exceptions = "", spec = True, u
         tags = ["manual"],
         visibility = private,
     )
-    _check_test(
+
+    # The tests' answers program, which reads the PDK's descriptor and
+    # sign-off file by its name, as pdk.py and signoff.py read them.
+    _layout_check_test(
         "drc",
         name = name + "_drc",
         size = "small",
-        main_module = "ledare.signoff.answers_reading",
         args = ["@$(rlocationpath :" + name + "_drc_arguments)"],
-        data = [":" + name + "_drc_arguments"],
-        deps = [
-            "//ledare/signoff:answers_reading",
-            "//ledare/pdk:" + pdk + "_signoff",
+        data = [
+            ":" + name + "_drc_arguments",
+            "//ledare/pdk:" + pdk + "_descriptor_binpb",
+            "//ledare/pdk:" + pdk + "_signoff_binpb",
         ],
     )
     _lvs_arguments(
@@ -6942,10 +6944,13 @@ def _check_test(check, **kwargs):
     kwargs["tags"] = kwargs.get("tags", []) + ["ledare_check_" + check]
     py_test(**kwargs)
 
-# The checks whose tests the tests' Rust program judges
-# (//ledare/signoff/reading_tests, proposals/layout_in_rust.md, step
-# 16i-11); the others' run ledare/signoff/reading.py until it ports them.
+# The checks whose tests the tests' Rust programs judge
+# (//ledare/signoff/reading_tests, and //ledare/signoff/answers_tests of
+# `drc`; proposals/layout_in_rust.md, steps 16i-11 and 16i-12); the
+# others' run ledare/signoff/reading.py, and the sign-off test
+# answers_reading.py, until they port them.
 _READING_PROGRAM_CHECKS = [
+    "drc",
     "lvs",
     "electromigration",
     "poly_currents",
@@ -6954,12 +6959,12 @@ _READING_PROGRAM_CHECKS = [
 ]
 
 def _reading_test_impl(ctx):
-    program = ctx.executable._program
+    program = ctx.executable.program
     executable = ctx.actions.declare_file(ctx.label.name)
     ctx.actions.symlink(output = executable, target_file = program, is_executable = True)
     runfiles = ctx.runfiles(files = ctx.files.data).merge_all(
         [target[DefaultInfo].default_runfiles for target in ctx.attr.data] +
-        [ctx.attr._program[DefaultInfo].default_runfiles],
+        [ctx.attr.program[DefaultInfo].default_runfiles],
     )
     return [DefaultInfo(executable = executable, runfiles = runfiles)]
 
@@ -6970,7 +6975,9 @@ _reading_test = rule(
     test = True,
     attrs = {
         "data": attr.label_list(allow_files = True),
-        "_program": attr.label(
+        # The program: the tests' of a layout's checks, or the answers'
+        # program of DRC's.
+        "program": attr.label(
             default = "//ledare/signoff/reading_tests:reading",
             executable = True,
             cfg = "target",
@@ -6991,6 +6998,8 @@ def _layout_check_test(check, **kwargs):
         if check not in BLOCK_TEST_CHECKS:
             fail("no aggregate suite for Ledare check %s" % check)
         kwargs["tags"] = kwargs.get("tags", []) + ["ledare_check_" + check]
+        if check == "drc":
+            kwargs["program"] = "//ledare/signoff/answers_tests:answers_reading"
         _reading_test(**kwargs)
         return
     _check_test(

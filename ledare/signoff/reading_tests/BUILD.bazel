@@ -18,18 +18,71 @@ descriptor_set(
     ],
 )
 
+# What the tests' programs share, reading.py's and answers_reading.py's in
+# Rust, the crate `tests_program` (program.rs; proposals/layout_in_rust.md,
+# steps 16i-11 and 16i-12): a command line as argparse reads it, the files
+# that a test reads and writes, and its stdout as CPython's. It holds no
+# check, so that an edit of one program's check changes no other program's
+# bytes. A judge's, which no action's program may contain.
+rust_library(
+    name = "tests_program_rust",
+    srcs = [
+        "command.rs",
+        "command_tests.rs",
+        "expanded.rs",
+        "files.rs",
+        "files_tests.rs",
+        "program.rs",
+        "program_tests.rs",
+    ],
+    crate_name = "tests_program",
+    crate_root = "program.rs",
+    rustc_flags = ["-Coverflow-checks=on"],
+    tags = ["judges"],
+    deps = [
+        "//ledare:listing_rust",
+        "//ledare/layout:python_format_rust",
+        "//ledare/signoff:items_rust",
+        "//ledare/signoff:python_os_rust",
+        "//ledare/signoff:report_files_rust",
+        "@crates//:buffa",
+        "@crates//:libc",
+    ],
+)
+
+# The descriptors of LVS's report, which the shared crate's tests read and
+# write a report by, as data: a crate's test of generated compile data
+# finds no crate root of the library's.
+descriptor_set(
+    name = "test_descriptors",
+    testonly = True,
+    visibility = ["//visibility:private"],
+    deps = ["//ledare/signoff/lvs:lvs_report_proto"],
+)
+
+rust_test(
+    name = "tests_program_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md); the tests set the environment.
+    args = ["--test-threads=1"],
+    crate = ":tests_program_rust",
+    data = [":test_descriptors"],
+    env = {
+        "TESTS_PROGRAM_TEST_DESCRIPTORS": "$(rootpath :test_descriptors)",
+    },
+    deps = ["//ledare/signoff/lvs:lvs_report_rust_proto"],
+)
+
 # The tests' program of a layout's checks, reading.py's in Rust, the crate
 # `reading_program` (reading.rs; proposals/layout_in_rust.md, step 16i-11):
-# its command line as argparse reads it and the checks that it judges, a
-# judge's, which no action's program may contain.
+# the checks that it judges, of the tests' programs' shared code
+# (`tests_program`), a judge's, which no action's program may contain.
 rust_library(
     name = "reading_program_rust",
     srcs = [
         "checks.rs",
         "checks_tests.rs",
-        "command.rs",
-        "command_tests.rs",
-        "expanded.rs",
         "reading.rs",
         "reading_tests.rs",
     ],
@@ -42,6 +95,7 @@ rust_library(
     rustc_flags = ["-Coverflow-checks=on"],
     tags = ["judges"],
     deps = [
+        ":tests_program_rust",
         "//ledare:listing_rust",
         "//ledare/layout:python_format_rust",
         "//ledare/signoff:items_rust",

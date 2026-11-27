@@ -34,11 +34,12 @@ rust_library(
     crate_name = "klayout_report",
     crate_root = "klayout_report.rs",
     rustc_flags = ["-Coverflow-checks=on"],
-    # Its readers alone: the sign-off table's program, and the sign-off
-    # package's answers_reading program to come (proposals/
-    # layout_in_rust.md, 16i-12).
+    # Its readers alone: the sign-off table's program, and the tests'
+    # answers program (signoff/answers_tests; proposals/layout_in_rust.md,
+    # 16i-12).
     visibility = [
         "//ledare/signoff:__pkg__",
+        "//ledare/signoff/answers_tests:__pkg__",
         "//ledare/signoff/table:__pkg__",
     ],
     deps = [

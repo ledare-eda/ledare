@@ -10,7 +10,7 @@ fn strings(argv: &[&str]) -> Vec<String> {
 }
 
 fn refused_words(argv: &[&str]) -> String {
-    match parse("reading", &strings(argv)) {
+    match parse("reading", READING, &strings(argv)) {
         Err(refused) => refused.printed(),
         Ok(parsed) => panic!("{argv:?} parsed: {parsed:?}"),
     }
@@ -121,6 +121,7 @@ fn a_refusal_is_argparse_s() {
 fn a_command_s_options_are_read_as_argparse_reads_them() {
     let parsed = parse(
         "reading",
+        READING,
         &strings(&[
             "--",
             "electromigration",
@@ -149,6 +150,7 @@ fn a_command_s_options_are_read_as_argparse_reads_them() {
     // A value of a space, and an empty one.
     let parsed = parse(
         "reading",
+        READING,
         &strings(&["lvs", "--report", "-a b", "--netgen_report="]),
     )
     .expect("parsed");
@@ -157,6 +159,7 @@ fn a_command_s_options_are_read_as_argparse_reads_them() {
     // A lone dash, a value.
     let parsed = parse(
         "reading",
+        READING,
         &strings(&["lvs", "--report", "-", "--netgen_report", "n"]),
     )
     .expect("parsed");
@@ -176,7 +179,7 @@ fn help_is_refused_by_its_parser() {
         &["lvs", "-hh"],
     ] {
         assert_eq!(
-            parse("reading", &strings(argv)),
+            parse("reading", READING, &strings(argv)),
             Err(Refused::Help {
                 usage: lvs.to_string(),
                 prog: "reading lvs".to_string()
@@ -184,7 +187,7 @@ fn help_is_refused_by_its_parser() {
             "{argv:?}"
         );
     }
-    let main = parse("reading", &strings(&["-h", "lvs"])).unwrap_err();
+    let main = parse("reading", READING, &strings(&["-h", "lvs"])).unwrap_err();
     assert!(
         main.printed()
             .ends_with("reading: error: -h prints no help in this program: its usage is above\n"),
@@ -192,6 +195,7 @@ fn help_is_refused_by_its_parser() {
     );
     let parsed = parse(
         "reading",
+        READING,
         &strings(&["lvs", "--report", "-\u{663}", "--netgen_report", "-1.5"]),
     )
     .expect("parsed");
@@ -389,7 +393,7 @@ fn the_usage_s_width_is_shutil_s() {
         ),
     ];
     for (columns, argv, words) in cases {
-        let refused = parse("reading", &strings(argv)).unwrap_err();
+        let refused = parse("reading", READING, &strings(argv)).unwrap_err();
         let Refused::Usage {
             usage: _,
             words: said,
@@ -399,7 +403,7 @@ fn the_usage_s_width_is_shutil_s() {
         };
         let options: Vec<String> = match argv.first() {
             Some(command) => std::iter::once(Option_::help())
-                .chain(options(command).into_iter().skip(1))
+                .chain((READING.options)(command).into_iter().skip(1))
                 .flat_map(|option| option.usage())
                 .collect(),
             None => vec!["[-h]".to_string()],
@@ -426,6 +430,7 @@ fn the_usage_s_width_is_shutil_s() {
 fn a_negative_number_s_newline() {
     let parsed = parse(
         "reading",
+        READING,
         &strings(&["lvs", "--report", "-1\n", "--netgen_report", "-.5\n"]),
     )
     .expect("parsed");

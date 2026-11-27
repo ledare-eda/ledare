@@ -1,5 +1,6 @@
-//! The program's command line as reading.py's argparse parser reads it
-//! (Python 3.12's Lib/argparse.py): a command of reading.py's twelve, and
+//! A tests' program's command line as its Python's argparse parser read
+//! it (Python 3.12's Lib/argparse.py), of the parsers that a `Program`
+//! names: reading.py's (`READING`) and answers_reading.py's: a command, and
 //! its options, each a value, `--name=value` or `--name value`, of a name
 //! or of any prefix of one that is no other's, a repeated one appended; the
 //! first `--` making what follows no option's. Where it refuses them, the
@@ -12,7 +13,7 @@
 //! `HelpFormatter._format_usage`), Copyright (c) 2001 Python Software
 //! Foundation; All Rights Reserved; under the PSF License Agreement, as
 //! third_party/licenses/README.md says. Changed: translated into Rust for
-//! the parsers that reading.py makes, of options of one value, appended or
+//! the parsers that reading.py and answers_reading.py make, of options of one value, appended or
 //! stored, and one command, its subparser's; mutually exclusive groups,
 //! types, choices but the command's, and the help that `-h` prints left
 //! out: `-h` is refused (`Refused::Help`).
@@ -102,14 +103,34 @@ enum Kind {
 
 /// An option of a parser: its names, its kind, and whether it is required.
 #[derive(Clone, Debug)]
-struct Option_ {
+pub struct Option_ {
     names: Vec<&'static str>,
     kind: Kind,
     required: bool,
 }
 
 impl Option_ {
-    fn help() -> Option_ {
+    /// An option of one value, the last given: `required`, or None where
+    /// it isn't given.
+    pub fn stored(name: &'static str, required: bool) -> Option_ {
+        Option_ {
+            names: vec![name],
+            kind: Kind::Store,
+            required,
+        }
+    }
+
+    /// An option of each value given, in their order.
+    pub fn appended(name: &'static str) -> Option_ {
+        Option_ {
+            names: vec![name],
+            kind: Kind::Append,
+            required: false,
+        }
+    }
+
+    /// `-h`, `--help`, every parser's first.
+    pub fn help() -> Option_ {
         Option_ {
             names: vec!["-h", "--help"],
             kind: Kind::Help,
@@ -158,19 +179,25 @@ pub const COMMANDS: [&str; 12] = [
     "diode_bias",
 ];
 
+/// A program's parsers: its commands, in the order that it adds them, and
+/// each one's options, in theirs, `-h` first.
+#[derive(Clone, Copy)]
+pub struct Program {
+    pub commands: &'static [&'static str],
+    pub options: fn(&str) -> Vec<Option_>,
+}
+
+/// reading.py's parsers.
+pub const READING: Program = Program {
+    commands: &COMMANDS,
+    options,
+};
+
 /// The options of `command`'s parser, in the order that reading.py adds
 /// them, `-h` first.
 fn options(command: &str) -> Vec<Option_> {
-    let store = |name: &'static str| Option_ {
-        names: vec![name],
-        kind: Kind::Store,
-        required: true,
-    };
-    let append = |name: &'static str| Option_ {
-        names: vec![name],
-        kind: Kind::Append,
-        required: false,
-    };
+    let store = |name: &'static str| Option_::stored(name, true);
+    let append = Option_::appended;
     let taking = || {
         vec![
             append("--declined-estimate"),
@@ -708,12 +735,15 @@ type Command = (String, Taken, Parser);
 /// The program's arguments, `arguments`, of the program named `prog`, as
 /// reading.py's parser reads them (`parse_args`): its command, and the
 /// values of the command's options; or why they are refused.
-pub fn parse(prog: &str, arguments: &[String]) -> Result<Arguments, Refused> {
+pub fn parse(prog: &str, program: Program, arguments: &[String]) -> Result<Arguments, Refused> {
     let main = Parser {
         prog: prog.to_string(),
         options: vec![Option_::help()],
     };
-    let positionals = vec![format!("{{{}}}", COMMANDS.join(",")), "...".to_string()];
+    let positionals = vec![
+        format!("{{{}}}", program.commands.join(",")),
+        "...".to_string(),
+    ];
     let mut found: Option<Result<Command, Refused>> = None;
     let mut sub_extras: Vec<String> = Vec::new();
     let parsed = {
@@ -726,8 +756,8 @@ pub fn parse(prog: &str, arguments: &[String]) -> Result<Arguments, Refused> {
                     return Ok(None);
                 };
                 let name = given[0].clone();
-                if !COMMANDS.contains(&name.as_str()) {
-                    let choices = COMMANDS.join(", ");
+                if !program.commands.contains(&name.as_str()) {
+                    let choices = program.commands.join(", ");
                     return Err(Stop::Words(format!(
                         "argument command: invalid choice: {} (choose from {choices})",
                         python_format::repr(&name)
@@ -735,7 +765,7 @@ pub fn parse(prog: &str, arguments: &[String]) -> Result<Arguments, Refused> {
                 }
                 let sub = Parser {
                     prog: format!("{prog} {name}"),
-                    options: options(&name),
+                    options: (program.options)(&name),
                 };
                 let parsed = match parse_by(&sub, &given[1..], &mut |_, _, _| Ok(None)) {
                     Ok(taken) => {
@@ -797,11 +827,14 @@ pub fn parse(prog: &str, arguments: &[String]) -> Result<Arguments, Refused> {
 
 /// A refusal of the main parser's, of `words`, as `parser.error` prints
 /// it: of reading.py's files of arguments.
-pub fn refused(prog: &str, words: String) -> Refused {
+pub fn refused(prog: &str, program: Program, words: String) -> Refused {
     let main = Parser {
         prog: prog.to_string(),
         options: vec![Option_::help()],
     };
-    let positionals = vec![format!("{{{}}}", COMMANDS.join(",")), "...".to_string()];
+    let positionals = vec![
+        format!("{{{}}}", program.commands.join(",")),
+        "...".to_string(),
+    ];
     main.refused(&positionals, words)
 }
