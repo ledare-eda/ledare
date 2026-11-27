@@ -885,6 +885,87 @@ fn live_item_readout() -> Markup {
     }
 }
 
+fn live_layout_group(section: &str) -> Markup {
+    html! {
+        div.f-group x-bind:data-row="grp.row_id" data-section=(section) {
+            div.f-ghead {
+                div.f-gtop {
+                    span.f-gcheck x-text="grp.check" {}
+                    span x-bind:class="grp.rate_class" x-text="grp.rating" {}
+                }
+                template x-if="grp.shortfall_text" {
+                    div.f-gshort x-bind:class="grp.shortfall_class"
+                        x-text="grp.shortfall_text" {}
+                }
+            }
+            div.f-list-wrap {
+                div.f-list {
+                    template x-for="f in visibleGroupItems(grp)" x-bind:key="f.id" {
+                        div.f-entry x-bind:class="{ pick: isFindingPicked(f.id), 'over-bad': f.over && !f.accepted_flag, 'over-warn': f.over && f.accepted_flag }" {
+                            button.f-btn type="button"
+                                x-bind:data-finding-id="f.id"
+                                x-bind:class="{ pick: isFindingPicked(f.id), over: f.over }"
+                                x-bind:aria-pressed="findingPressed(f.id)"
+                                x-bind:tabindex="findingTabIndex(f.id)"
+                                x-on:click="toggleFinding(f)" {
+                                div.f-head {
+                                    span.f-title {
+                                        code.f-name x-text="f.item" {}
+                                        template x-if="f.quantity_label" {
+                                            span.dim.f-qty x-text="f.quantity_label" {}
+                                        }
+                                        template x-if="f.layer_tag" {
+                                            span.dim.f-layer x-text="f.layer_tag" {}
+                                        }
+                                    }
+                                    template x-if="f.held && f.share_text" {
+                                        b.f-share
+                                            x-bind:class="{ bad: f.over && !f.accepted_flag, warn: f.over && f.accepted_flag }"
+                                            x-text="f.share_text" {}
+                                    }
+                                }
+                                template x-if="f.over && f.accepted_flag" {
+                                    div.f-sub {
+                                        span.chip.acc-chip
+                                            x-bind:data-tip="f.accepted_tip"
+                                            x-text="f.accepted_label" {}
+                                    }
+                                }
+                                template x-if="f.context_text" {
+                                    div.dim.f-where
+                                        x-bind:data-tip="f.context_text"
+                                        x-text="f.context_text" {}
+                                }
+                            }
+                            template x-if="isFindingPicked(f.id)" {
+                                div.f-picked-meta {
+                                    template x-if="pickedMissing" {
+                                        div.f-missing role="status" x-text="pickedMissing" {}
+                                    }
+                                    div.f-actions {
+                                        button.go-line type="button" data-action="open-line"
+                                            x-on:click="openFindingLine(f, $event)" {
+                                            "Open its line"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            template x-if="grp.items.length > 8" {
+                div.f-more-row {
+                    button.f-more type="button" data-toggle="group-all"
+                        x-bind:data-row="grp.row_id"
+                        x-text="moreGroupItemsLabel(grp)"
+                        x-on:click="onToggleGroupAll(grp, $event)" {}
+                }
+            }
+        }
+    }
+}
+
 fn live_layout_tab() -> Markup {
     html! {
         div.tab-panel.layout-panel x-show="isTab('layout')" {
@@ -901,88 +982,16 @@ fn live_layout_tab() -> Markup {
                     div.fp-scroll {
                         template x-if="layoutVisited" {
                             div.fp-body {
-                                template x-if="layoutGroups.length === 0" {
+                                template x-if="layoutShortfalls.length === 0 && layoutWithin.length === 0" {
                                     div.fp-empty {
                                         p.dim { "No items have a layout place." }
                                     }
                                 }
-                                template x-for="grp in layoutGroups" x-bind:key="grp.row_id" {
-                                    div.f-group x-bind:data-row="grp.row_id" {
-                                        div.f-ghead {
-                                            div.f-gtop {
-                                                span.f-gcheck x-text="grp.check" {}
-                                                span x-bind:class="grp.rate_class" x-text="grp.rating" {}
-                                            }
-                                            template x-if="grp.shortfall_text" {
-                                                div.f-gshort x-bind:class="grp.shortfall_class"
-                                                    x-text="grp.shortfall_text" {}
-                                            }
-                                        }
-                                        div.f-list-wrap {
-                                            div.f-list {
-                                                template x-for="f in visibleGroupItems(grp)" x-bind:key="f.id" {
-                                                    div.f-entry x-bind:class="{ pick: isFindingPicked(f.id), 'over-bad': f.over && !f.accepted_flag, 'over-warn': f.over && f.accepted_flag }" {
-                                                        button.f-btn type="button"
-                                                            x-bind:data-finding-id="f.id"
-                                                            x-bind:class="{ pick: isFindingPicked(f.id), over: f.over }"
-                                                            x-bind:aria-pressed="findingPressed(f.id)"
-                                                            x-bind:tabindex="findingTabIndex(f.id)"
-                                                            x-on:click="toggleFinding(f)" {
-                                                            div.f-head {
-                                                                span.f-title {
-                                                                    code.f-name x-text="f.item" {}
-                                                                    template x-if="f.quantity_label" {
-                                                                        span.dim.f-qty x-text="f.quantity_label" {}
-                                                                    }
-                                                                    template x-if="f.layer_tag" {
-                                                                        span.dim.f-layer x-text="f.layer_tag" {}
-                                                                    }
-                                                                }
-                                                                template x-if="f.held && f.share_text" {
-                                                                    b.f-share
-                                                                        x-bind:class="{ bad: f.over && !f.accepted_flag, warn: f.over && f.accepted_flag }"
-                                                                        x-text="f.share_text" {}
-                                                                }
-                                                            }
-                                                            template x-if="f.over && f.accepted_flag" {
-                                                                div.f-sub {
-                                                                    span.chip.acc-chip
-                                                                        x-bind:data-tip="f.accepted_tip"
-                                                                        x-text="f.accepted_label" {}
-                                                                }
-                                                            }
-                                                            template x-if="f.context_text" {
-                                                                div.dim.f-where
-                                                                    x-bind:data-tip="f.context_text"
-                                                                    x-text="f.context_text" {}
-                                                            }
-                                                        }
-                                                        template x-if="isFindingPicked(f.id)" {
-                                                            div.f-picked-meta {
-                                                                template x-if="pickedMissing" {
-                                                                    div.f-missing role="status" x-text="pickedMissing" {}
-                                                                }
-                                                                div.f-actions {
-                                                                    button.go-line type="button" data-action="open-line"
-                                                                        x-on:click="openFindingLine(f, $event)" {
-                                                                        "Open its line"
-                                                                    }
-                                                                }
-                                                            }
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                        }
-                                        template x-if="grp.items.length > 8" {
-                                            div.f-more-row {
-                                                button.f-more type="button" data-toggle="group-all"
-                                                    x-bind:data-row="grp.row_id"
-                                                    x-text="moreGroupItemsLabel(grp)"
-                                                    x-on:click="onToggleGroupAll(grp, $event)" {}
-                                            }
-                                        }
-                                    }
+                                template x-if="layoutShortfalls.length === 0 && layoutWithin.length > 0" {
+                                    div.fp-none-short { "No placed item falls short." }
+                                }
+                                template x-for="grp in layoutShortfalls" x-bind:key="grp.key" {
+                                    (live_layout_group("shortfalls"))
                                 }
                                 template x-if="layoutUnplaced" {
                                     div.f-unplaced role="note" {
@@ -1002,6 +1011,22 @@ fn live_layout_tab() -> Markup {
                                                         span.f-unplaced-n x-text="'\u{00a0}' + ul.count" {}
                                                     }
                                                 }
+                                            }
+                                        }
+                                    }
+                                }
+                                template x-if="layoutWithin.length > 0" {
+                                    details.f-within.inspector {
+                                        summary.head {
+                                            svg width="5" height="7" viewBox="0 0 5 7" aria-hidden="true" {
+                                                path d="M0.5 0.5L4.5 3.5L0.5 6.5z" {}
+                                            }
+                                            span.title { "Within their figures" }
+                                            span.count x-text="withinItemCount" {}
+                                        }
+                                        div.f-within-body {
+                                            template x-for="grp in layoutWithin" x-bind:key="grp.key" {
+                                                (live_layout_group("within"))
                                             }
                                         }
                                     }

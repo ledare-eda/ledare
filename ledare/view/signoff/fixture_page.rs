@@ -283,9 +283,11 @@ fn fixture_voltages_lines(
     block: &Block,
 ) -> Vec<signoff_table_rust_proto::ledare::signoff::table::Line> {
     let mut terminals = Vec::new();
-    // 10 gate-and-channel findings so the detail table exercises "worst 8" / "all 10",
-    // `Item.acceptance`, `at_most`, `accepted_as` ("inn: overshoot"), `Unfinishing`,
-    // and `CheckedBy.estimates` (`estimated_gate_body_voltage`).
+    // 11 gate-and-channel findings (2 accepted shortfalls + 9 passing) so both
+    // the Lines detail table ("worst 8" / "all 11") and the Layout tab's
+    // "Within their figures" section ("first 8" / "all 9") exercise truncation,
+    // `Item.acceptance`, `at_most`, `accepted_as` ("inn: overshoot"),
+    // `Unfinishing`, and `CheckedBy.estimates` (`estimated_gate_body_voltage`).
     terminals.push(VoltageFinding {
         item: "M1: V_GB".into(),
         device: "M1".into(),
@@ -308,8 +310,8 @@ fn fixture_voltages_lines(
         }],
         ..VoltageFinding::default()
     });
-    for i in 2..=10 {
-        // M2: V_GS is over (1.15, listed in `fixture_listed`), M3..M10 are <= 0.95
+    for i in 2..=11 {
+        // M2: V_GS is over (1.15, listed in `fixture_listed`), M3..M11 are <= 0.95
         // so all gate-and-channel shortfalls are listed -> produces Worst,
         // Acceptance (with `at_most` and `accepted_as`), and Unfinishing banner.
         let ratio = if i == 2 {
@@ -421,7 +423,7 @@ fn fixture_voltages_lines(
     let report = VoltagesReport {
         cell: "fixture".into(),
         pdk: PDK.into(),
-        device_count: 10,
+        device_count: 11,
         declared: vec!["the DC state idle".into(), "the activity cycling".into()],
         kind: VoltageKind::MODEL_VALIDITY.into(),
         source: "SkyWater's ranges".into(),
@@ -763,16 +765,38 @@ fn fixture_table() -> SignoffTable {
     }
 }
 
+fn fixture_no_shortfalls_table() -> SignoffTable {
+    let block = fixture_block();
+    let listed = Listed::default();
+    let answers = fixture_answers();
+    let slots = vec![
+        Slot::line(fixture_tap_distance_line(&listed, &block)),
+        Slot::line(fixture_contact_coverage_line(&answers, &listed, &block)),
+    ];
+    let processes = vec![process_table(PDK, &slots)];
+    let intro = introduction(&processes);
+    SignoffTable {
+        target: "//blocks/fixture:fixture_no_shortfalls_signoff_table".into(),
+        block: block.label,
+        introduction: intro,
+        processes,
+        ..SignoffTable::default()
+    }
+}
+
 fn main() -> ExitCode {
     let flag = |name: &str| {
         std::env::args()
             .skip(1)
             .find_map(|a| a.strip_prefix(name).map(str::to_owned))
     };
-    let (Some(page_path), Some(frag_path), Some(two_tabs_path)) =
-        (flag("--page="), flag("--fragment="), flag("--two-tabs="))
-    else {
-        eprintln!("fixture_page: --page, --fragment, and --two-tabs are required");
+    let (Some(page_path), Some(frag_path), Some(two_tabs_path), Some(no_shortfalls_path)) = (
+        flag("--page="),
+        flag("--fragment="),
+        flag("--two-tabs="),
+        flag("--no-shortfalls="),
+    ) else {
+        eprintln!("fixture_page: --page, --fragment, --two-tabs, and --no-shortfalls are required");
         return ExitCode::FAILURE;
     };
     let table = fixture_table();
@@ -781,6 +805,15 @@ fn main() -> ExitCode {
         eprintln!(
             "fixture_page: gate::consistent failed:\n{}",
             problems.join("\n")
+        );
+        return ExitCode::FAILURE;
+    }
+    let no_shortfalls_table = fixture_no_shortfalls_table();
+    let ns_problems = consistent(&no_shortfalls_table);
+    if !ns_problems.is_empty() {
+        eprintln!(
+            "fixture_page: no_shortfalls gate::consistent failed:\n{}",
+            ns_problems.join("\n")
         );
         return ExitCode::FAILURE;
     }
@@ -854,10 +887,19 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+    let no_shortfalls_page =
+        match signoff_view::render(&no_shortfalls_table, PDK, &two_tabs_opts, false) {
+            Ok(html) => html,
+            Err(why) => {
+                eprintln!("fixture_page: {why}");
+                return ExitCode::FAILURE;
+            }
+        };
     for (path, text) in [
         (&page_path, page),
         (&frag_path, frag),
         (&two_tabs_path, two_tabs_page),
+        (&no_shortfalls_path, no_shortfalls_page),
     ] {
         if let Err(err) = std::fs::write(path, text) {
             eprintln!("fixture_page: {path}: {err}");
@@ -875,26 +917,27 @@ mod tests {
 
     #[test]
     fn fixture_table_passes_signoff_table_gate_with_every_family_set() {
-        let table = fixture_table();
-        let problems = consistent(&table);
-        assert!(
-            problems.is_empty(),
-            "fixture SignoffTable failed gate::consistent:\n{}",
-            problems.join("\n")
-        );
-        for process in &table.processes {
-            for part in &process.parts {
-                for line in &part.lines {
-                    let family = line.family.as_known();
-                    assert!(
-                        family.is_some_and(|f| f != Family::FAMILY_UNSPECIFIED),
-                        "line {:?} has unspecified family: {:?}",
-                        line.check,
-                        line.family
-                    );
+        for table in [fixture_table(), fixture_no_shortfalls_table()] {
+            let problems = consistent(&table);
+            assert!(
+                problems.is_empty(),
+                "fixture SignoffTable failed gate::consistent:\n{}",
+                problems.join("\n")
+            );
+            for process in &table.processes {
+                for part in &process.parts {
+                    for line in &part.lines {
+                        let family = line.family.as_known();
+                        assert!(
+                            family.is_some_and(|f| f != Family::FAMILY_UNSPECIFIED),
+                            "line {:?} has unspecified family: {:?}",
+                            line.check,
+                            line.family
+                        );
+                    }
                 }
             }
+            signoff_table::render::render(&table).expect("fixture table renders to markdown");
         }
-        signoff_table::render::render(&table).expect("fixture table renders to markdown");
     }
 }

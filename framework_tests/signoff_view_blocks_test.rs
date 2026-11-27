@@ -62,30 +62,51 @@ fn assert_block_page(rf: &Runfiles, view_env: &str, pdk: &str) -> Value {
     assert_eq!(json["tabs"][1]["id"].as_str(), Some("layout"));
     assert_eq!(json["tabs"][1]["label"].as_str(), Some("On the layout"));
     let layout_groups = json["layout_groups"]
+        .as_object()
+        .expect("layout_groups object present");
+    let shortfalls = layout_groups["shortfalls"]
         .as_array()
-        .expect("layout_groups array present");
+        .expect("layout_groups.shortfalls array present");
+    let within = layout_groups["within"]
+        .as_array()
+        .expect("layout_groups.within array present");
     assert!(
-        !layout_groups.is_empty(),
+        !shortfalls.is_empty() || !within.is_empty(),
         "{pdk}: inverter has placed items in layout_groups"
     );
     let json_parts = json["parts"].as_array().expect("parts array");
-    for grp in layout_groups {
-        let p_idx = usize::try_from(grp["part_index"].as_u64().expect("part_index")).unwrap();
-        let r_idx = usize::try_from(grp["row_index"].as_u64().expect("row_index")).unwrap();
-        let row = &json_parts[p_idx]["rows"][r_idx];
-        let row_items = row["items"].as_array().expect("row items");
-        let items = grp["items"].as_array().expect("group items array");
-        assert!(!items.is_empty(), "{pdk}: empty layout group");
-        for entry in items {
-            assert!(
-                entry.get("focus").is_none() && entry.get("item").is_none(),
-                "{pdk}: layout_groups entry must be a pointer without copied item fields"
-            );
-            let i_idx = usize::try_from(entry["item_index"].as_u64().expect("item_index")).unwrap();
-            assert!(
-                row_items[i_idx]["focus"].is_object(),
-                "{pdk}: every listed layout item has a non-null focus spec"
-            );
+    let mut seen_refs = std::collections::HashSet::new();
+    for (section, expect_over, groups) in
+        [("shortfalls", true, shortfalls), ("within", false, within)]
+    {
+        for grp in groups {
+            let p_idx = usize::try_from(grp["part_index"].as_u64().expect("part_index")).unwrap();
+            let r_idx = usize::try_from(grp["row_index"].as_u64().expect("row_index")).unwrap();
+            let row = &json_parts[p_idx]["rows"][r_idx];
+            let row_items = row["items"].as_array().expect("row items");
+            let items = grp["items"].as_array().expect("group items array");
+            assert!(!items.is_empty(), "{pdk} {section}: empty layout group");
+            for entry in items {
+                assert!(
+                    entry.get("focus").is_none() && entry.get("item").is_none(),
+                    "{pdk} {section}: layout_groups entry must be a pointer without copied item fields"
+                );
+                let i_idx =
+                    usize::try_from(entry["item_index"].as_u64().expect("item_index")).unwrap();
+                assert!(
+                    seen_refs.insert((p_idx, r_idx, i_idx)),
+                    "{pdk}: placed item ({p_idx}, {r_idx}, {i_idx}) listed twice"
+                );
+                assert!(
+                    row_items[i_idx]["focus"].is_object(),
+                    "{pdk} {section}: every listed layout item has a non-null focus spec"
+                );
+                assert_eq!(
+                    row_items[i_idx]["over"].as_bool(),
+                    Some(expect_over),
+                    "{pdk} {section}: item over flag must match section"
+                );
+            }
         }
     }
 

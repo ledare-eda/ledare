@@ -2096,10 +2096,9 @@ fn focus_from_places_maps_every_place_shape_and_drops_non_targets() {
     // A G13 finding's place: a net of its cell, a layer and a box in that cell's frame.
     // The net isn't sent: the top cell may give the name to another net.
     let g13_like = focus_from_places(&[Place {
-        // No composer names a device or an instance in a framed place; were one
-        // to, they would be its cell's too.
+        // No composer names a device in a framed place; were one to, it would
+        // be its cell's too.
         devices: vec!["M1".to_owned()],
-        cell: "X1".to_owned(),
         nets: vec!["y".to_owned()],
         layer: "m1".to_owned(),
         frame: "inverter".to_owned(),
@@ -2123,9 +2122,11 @@ fn focus_from_places_maps_every_place_shape_and_drops_non_targets() {
             boxes: vec![[1, 2, 3, 4]],
         }]
     );
-    // And with no box, a framed place gives the layout view nothing.
+    // And with no box, a framed place gives the layout view nothing — including
+    // its `cell` (an instance in that frame), which `!framed` must suppress.
     assert!(
         focus_from_places(&[Place {
+            cell: "X1".to_owned(),
             nets: vec!["y".to_owned()],
             layer: "m1".to_owned(),
             frame: "inverter".to_owned(),
@@ -2278,7 +2279,7 @@ fn build_with_layout_emits_two_tabs_and_groups_over_findings_only() {
     let no_layout = build(&table, &table.processes[0], None).unwrap();
     assert!(!no_layout.has_layout);
     assert_eq!(no_layout.tabs.len(), 1);
-    assert!(no_layout.layout_groups.is_empty());
+    assert!(no_layout.layout_groups.is_none());
     assert!(no_layout.layout_unplaced.is_none());
     assert!(
         no_layout.parts[0].rows[0]
@@ -2287,29 +2288,47 @@ fn build_with_layout_emits_two_tabs_and_groups_over_findings_only() {
             .all(|i| i.focus.is_none())
     );
 
-    // With layout: 2 tabs, `layout_groups` holds pointer refs to EVERY placed
-    // item (shortfalls first, then passing), while unplaced shortfalls
-    // (`core: supply`) go into `layout_unplaced` alone.
+    // With layout: 2 tabs, `layout_groups` holds pointer refs split into
+    // `shortfalls` (`M1: V_GS`) and `within` (`M2: V_GS`) — so a line with both
+    // appears in both sections — while unplaced shortfalls (`core: supply`) go
+    // into `layout_unplaced` alone.
     let with_layout = build_with_layout(&table, &table.processes[0], None, true).unwrap();
     assert!(with_layout.has_layout);
     assert_eq!(with_layout.tabs.len(), 2);
     assert_eq!(with_layout.tabs[0].id, "lines");
     assert_eq!(with_layout.tabs[1].id, "layout");
     assert_eq!(with_layout.tabs[1].label, "On the layout");
-    assert_eq!(with_layout.layout_groups.len(), 1);
-    let grp = &with_layout.layout_groups[0];
-    let row = &with_layout.parts[grp.part_index].rows[grp.row_index];
-    assert_eq!(row.check, "Voltages: gate and channel");
-    assert_eq!(grp.over_count, 1);
-    assert_eq!(grp.over_unaccepted_count, 1);
-    assert_eq!(grp.shortfall_text, "1 of 2 falls short");
-    assert_eq!(grp.shortfall_class, "bad");
-    assert_eq!(grp.items.len(), 2);
-    let i0 = &row.items[grp.items[0].item_index];
-    let i1 = &row.items[grp.items[1].item_index];
+    let lg = with_layout
+        .layout_groups
+        .as_ref()
+        .expect("layout_groups present");
+    assert_eq!(lg.shortfall_count(), 1);
+    assert_eq!(lg.within_count(), 1);
+    assert_eq!(lg.total_items(), 2);
+    assert_eq!(lg.shortfalls.len(), 1);
+    let s_grp = &lg.shortfalls[0];
+    let s_row = &with_layout.parts[s_grp.part_index].rows[s_grp.row_index];
+    assert_eq!(s_row.check, "Voltages: gate and channel");
+    assert_eq!(s_grp.over_count, 1);
+    assert_eq!(s_grp.over_unaccepted_count, 1);
+    assert_eq!(s_grp.shortfall_text, "1 of 2 falls short");
+    assert_eq!(s_grp.shortfall_class, "bad");
+    assert_eq!(s_grp.items.len(), 1);
+    let i0 = &s_row.items[s_grp.items[0].item_index];
     assert_eq!(i0.item, "M1: V_GS");
     assert!(i0.over);
     assert_eq!(i0.focus.as_ref().unwrap().devices, vec!["M1"]);
+
+    assert_eq!(lg.within.len(), 1);
+    let w_grp = &lg.within[0];
+    let w_row = &with_layout.parts[w_grp.part_index].rows[w_grp.row_index];
+    assert_eq!(w_row.check, "Voltages: gate and channel");
+    assert_eq!(w_grp.over_count, 0);
+    assert_eq!(w_grp.over_unaccepted_count, 0);
+    assert_eq!(w_grp.shortfall_text, "");
+    assert_eq!(w_grp.shortfall_class, "");
+    assert_eq!(w_grp.items.len(), 1);
+    let i1 = &w_row.items[w_grp.items[0].item_index];
     assert_eq!(i1.item, "M2: V_GS");
     assert!(!i1.over);
     assert_eq!(i1.focus.as_ref().unwrap().devices, vec!["M2"]);
@@ -2465,16 +2484,30 @@ fn layout_groups_order_lines_in_attention_order_and_items_shortfalls_first() {
     };
 
     let model = build_with_layout(&table, &table.processes[0], None, true).unwrap();
+    let lg = model.layout_groups.as_ref().expect("layout_groups present");
+    assert_eq!(lg.shortfall_count(), 8);
+    assert_eq!(lg.within_count(), 8);
+    assert_eq!(lg.total_items(), 16);
 
-    // Group order: Rules before Guidelines, attention order within each part,
-    // and `Rule unplaced` omitted because none of its items have a place.
-    let group_checks: Vec<&str> = model
-        .layout_groups
+    // Shortfalls section: Rules before Guidelines, attention order, only lines
+    // with placed shortfalls (`Rule unplaced` and OK lines omitted).
+    let shortfall_checks: Vec<&str> = lg
+        .shortfalls
+        .iter()
+        .map(|g| model.parts[g.part_index].rows[g.row_index].check.as_str())
+        .collect();
+    assert_eq!(shortfall_checks, vec!["Rule mixed", "Guide accepted"]);
+
+    // Within-figures section: Rules before Guidelines, attention order; lines
+    // with both shortfalls and passing items (`Rule mixed`, `Guide accepted`)
+    // appear in both sections.
+    let within_checks: Vec<&str> = lg
+        .within
         .iter()
         .map(|g| model.parts[g.part_index].rows[g.row_index].check.as_str())
         .collect();
     assert_eq!(
-        group_checks,
+        within_checks,
         vec![
             "Rule mixed",
             "Rule OK high",
@@ -2484,22 +2517,22 @@ fn layout_groups_order_lines_in_attention_order_and_items_shortfalls_first() {
         ]
     );
 
-    // Within `Rule mixed`: unaccepted shortfalls (inf, 1.5, 1.1, unheld 1, unheld 2),
-    // then accepted shortfalls (1.9, unheld), then non-shortfalls (0.5 tie in data order:
-    // PASS_B before PASS_TIE_A; then unheld 1, unheld 2 in data order).
-    let mixed = &model.layout_groups[0];
-    let mixed_row = &model.parts[mixed.part_index].rows[mixed.row_index];
-    assert_eq!(mixed.over_count, 7);
-    assert_eq!(mixed.over_unaccepted_count, 5);
-    assert_eq!(mixed.shortfall_text, "7 of 11 fall short");
-    assert_eq!(mixed.shortfall_class, "bad");
-    let item_names: Vec<&str> = mixed
+    // Within `Rule mixed` shortfalls: unaccepted shortfalls (inf, 1.5, 1.1,
+    // unheld 1, unheld 2), then accepted shortfalls (1.9, unheld); header
+    // counts 7 shortfalls out of all 11 placed items on the line.
+    let mixed_short = &lg.shortfalls[0];
+    let mixed_row = &model.parts[mixed_short.part_index].rows[mixed_short.row_index];
+    assert_eq!(mixed_short.over_count, 7);
+    assert_eq!(mixed_short.over_unaccepted_count, 5);
+    assert_eq!(mixed_short.shortfall_text, "7 of 11 fall short");
+    assert_eq!(mixed_short.shortfall_class, "bad");
+    let short_names: Vec<&str> = mixed_short
         .items
         .iter()
         .map(|r| mixed_row.items[r.item_index].item.as_str())
         .collect();
     assert_eq!(
-        item_names,
+        short_names,
         vec![
             "UNACC_INF",
             "UNACC_HIGH",
@@ -2508,18 +2541,38 @@ fn layout_groups_order_lines_in_attention_order_and_items_shortfalls_first() {
             "UNACC_UNHELD_2",
             "ACC_HIGH",
             "ACC_UNHELD",
-            "PASS_B",
-            "PASS_TIE_A",
-            "PASS_UNHELD_1",
-            "PASS_UNHELD_2",
         ]
     );
 
-    // Accepted-only shortfall group gets `"warn"` class; OK group gets empty shortfall text.
-    let g_acc = &model.layout_groups[3];
-    assert_eq!(g_acc.shortfall_text, "1 of 2 falls short");
-    assert_eq!(g_acc.shortfall_class, "warn");
-    let r_ok = &model.layout_groups[1];
+    // Within `Rule mixed` passing group: non-shortfalls (0.5 tie in data order:
+    // PASS_B before PASS_TIE_A; then unheld 1, unheld 2 in data order), with
+    // empty shortfall header metadata.
+    let mixed_within = &lg.within[0];
+    assert_eq!(mixed_within.over_count, 0);
+    assert_eq!(mixed_within.over_unaccepted_count, 0);
+    assert_eq!(mixed_within.shortfall_text, "");
+    assert_eq!(mixed_within.shortfall_class, "");
+    let within_names: Vec<&str> = mixed_within
+        .items
+        .iter()
+        .map(|r| mixed_row.items[r.item_index].item.as_str())
+        .collect();
+    assert_eq!(
+        within_names,
+        vec!["PASS_B", "PASS_TIE_A", "PASS_UNHELD_1", "PASS_UNHELD_2"]
+    );
+
+    // Accepted-only shortfall group gets `"warn"` class and counts against all
+    // placed items on its line; its within group gets empty shortfall text.
+    let g_acc_short = &lg.shortfalls[1];
+    assert_eq!(g_acc_short.shortfall_text, "1 of 2 falls short");
+    assert_eq!(g_acc_short.shortfall_class, "warn");
+    assert_eq!(g_acc_short.items.len(), 1);
+    let g_acc_within = &lg.within[3];
+    assert_eq!(g_acc_within.shortfall_text, "");
+    assert_eq!(g_acc_within.shortfall_class, "");
+    assert_eq!(g_acc_within.items.len(), 1);
+    let r_ok = &lg.within[1];
     assert_eq!(r_ok.shortfall_text, "");
     assert_eq!(r_ok.shortfall_class, "");
 
@@ -2673,7 +2726,9 @@ fn layout_groups_disambiguate_same_name_entries_with_layer_and_place_tags() {
         ..SignoffTable::default()
     };
     let model = build_with_layout(&table, &table.processes[0], None, true).unwrap();
-    let grp = &model.layout_groups[0];
+    let lg = model.layout_groups.as_ref().expect("layout_groups present");
+    assert!(lg.within.is_empty());
+    let grp = &lg.shortfalls[0];
     let row = &model.parts[grp.part_index].rows[grp.row_index];
     assert_eq!(grp.items.len(), 8);
 
@@ -2738,6 +2793,190 @@ fn layout_unplaced_is_none_when_every_finding_has_a_place() {
     };
     let model = build_with_layout(&table, &table.processes[0], None, true).unwrap();
     assert!(model.layout_unplaced.is_none());
-    assert_eq!(model.layout_groups.len(), 1);
-    assert_eq!(model.layout_groups[0].shortfall_text, "1 of 1 falls short");
+    let lg = model.layout_groups.as_ref().expect("layout_groups present");
+    assert_eq!(lg.shortfalls.len(), 1);
+    assert!(lg.within.is_empty());
+    assert_eq!(lg.shortfalls[0].shortfall_text, "1 of 1 falls short");
+}
+
+#[test]
+fn layout_groups_handle_empty_sections_and_scope_disambiguation_per_section() {
+    let net_place = |net: &str, layer: &str| {
+        vec![Place {
+            nets: vec![net.to_owned()],
+            layer: layer.to_owned(),
+            ..Place::default()
+        }]
+    };
+    // 1. All placed items within figures -> empty `shortfalls`, populated `within`.
+    let passing_rule = make_line(
+        "em",
+        "Electromigration",
+        Basis::RULE,
+        Rating::OK,
+        vec![
+            Item {
+                item: "vdd".to_owned(),
+                held: true,
+                value: 0.4,
+                limit: 1.0,
+                ratio: 0.4,
+                unit: "mA".to_owned(),
+                over: false,
+                places: net_place("vdd", "m1"),
+                ..Item::default()
+            },
+            Item {
+                item: "vss".to_owned(),
+                held: true,
+                value: 0.8,
+                limit: 1.0,
+                ratio: 0.8,
+                unit: "mA".to_owned(),
+                over: false,
+                places: net_place("vss", "m2"),
+                ..Item::default()
+            },
+        ],
+        vec![],
+    );
+    let passing_guide = make_line(
+        "cc",
+        "Contact coverage",
+        Basis::GUIDELINE,
+        Rating::OK,
+        vec![Item {
+            item: "M1".to_owned(),
+            held: true,
+            value: 0.5,
+            limit: 1.0,
+            ratio: 0.5,
+            unit: "%".to_owned(),
+            over: false,
+            places: vec![Place {
+                devices: vec!["M1".to_owned()],
+                ..Place::default()
+            }],
+            ..Item::default()
+        }],
+        vec![],
+    );
+    let all_pass = SignoffTable {
+        block: "//blocks/demo:demo".to_owned(),
+        processes: vec![ProcessTable {
+            pdk: "sky130A".to_owned(),
+            parts: vec![
+                Part {
+                    basis: Basis::RULE.into(),
+                    lines: vec![passing_rule],
+                    ..Part::default()
+                },
+                Part {
+                    basis: Basis::GUIDELINE.into(),
+                    lines: vec![passing_guide],
+                    ..Part::default()
+                },
+            ],
+            ..ProcessTable::default()
+        }],
+        ..SignoffTable::default()
+    };
+    let m_pass = build_with_layout(&all_pass, &all_pass.processes[0], None, true).unwrap();
+    let lg_pass = m_pass.layout_groups.as_ref().expect("layout_groups");
+    assert!(lg_pass.shortfalls.is_empty());
+    assert_eq!(lg_pass.shortfall_count(), 0);
+    assert_eq!(lg_pass.within_count(), 3);
+    assert_eq!(lg_pass.total_items(), 3);
+    assert_eq!(lg_pass.within.len(), 2);
+    let em_row = &m_pass.parts[lg_pass.within[0].part_index].rows[lg_pass.within[0].row_index];
+    assert_eq!(em_row.check, "Electromigration");
+    assert_eq!(
+        em_row.items[lg_pass.within[0].items[0].item_index].item,
+        "vss"
+    );
+    assert_eq!(
+        em_row.items[lg_pass.within[0].items[1].item_index].item,
+        "vdd"
+    );
+
+    // 2. Zero placed items with layout -> both sections empty.
+    let no_placed = SignoffTable {
+        block: "//blocks/demo:demo".to_owned(),
+        processes: vec![ProcessTable {
+            pdk: "sky130A".to_owned(),
+            parts: vec![Part {
+                basis: Basis::RULE.into(),
+                lines: vec![make_line(
+                    "drc",
+                    "DRC",
+                    Basis::RULE,
+                    Rating::OK,
+                    vec![],
+                    vec![],
+                )],
+                ..Part::default()
+            }],
+            ..ProcessTable::default()
+        }],
+        ..SignoffTable::default()
+    };
+    let m_none = build_with_layout(&no_placed, &no_placed.processes[0], None, true).unwrap();
+    let lg_none = m_none.layout_groups.as_ref().expect("layout_groups");
+    assert!(lg_none.shortfalls.is_empty());
+    assert!(lg_none.within.is_empty());
+    assert_eq!(lg_none.total_items(), 0);
+
+    // 3. Same-name entries across different sections do not trigger spurious
+    //    disambiguation tags inside their respective single-entry groups.
+    let split_line = make_line(
+        "em",
+        "Electromigration",
+        Basis::RULE,
+        Rating::NOT_OK,
+        vec![
+            Item {
+                item: "vdd".to_owned(),
+                held: true,
+                value: 1.2,
+                limit: 1.0,
+                ratio: 1.2,
+                unit: "mA".to_owned(),
+                over: true,
+                places: net_place("vdd", "m1"),
+                ..Item::default()
+            },
+            Item {
+                item: "vdd".to_owned(),
+                held: true,
+                value: 0.4,
+                limit: 1.0,
+                ratio: 0.4,
+                unit: "mA".to_owned(),
+                over: false,
+                places: net_place("vdd", "m2"),
+                ..Item::default()
+            },
+        ],
+        vec![],
+    );
+    let split_tbl = SignoffTable {
+        block: "//blocks/demo:demo".to_owned(),
+        processes: vec![ProcessTable {
+            pdk: "sky130A".to_owned(),
+            parts: vec![Part {
+                basis: Basis::RULE.into(),
+                lines: vec![split_line],
+                ..Part::default()
+            }],
+            ..ProcessTable::default()
+        }],
+        ..SignoffTable::default()
+    };
+    let m_split = build_with_layout(&split_tbl, &split_tbl.processes[0], None, true).unwrap();
+    let lg_split = m_split.layout_groups.as_ref().expect("layout_groups");
+    assert_eq!(lg_split.shortfalls.len(), 1);
+    assert_eq!(lg_split.within.len(), 1);
+    assert_eq!(lg_split.shortfalls[0].shortfall_text, "1 of 2 falls short");
+    assert_eq!(lg_split.shortfalls[0].items[0].layer_tag, "");
+    assert_eq!(lg_split.within[0].items[0].layer_tag, "");
 }

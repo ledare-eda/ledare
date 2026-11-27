@@ -317,8 +317,8 @@ fn fragment_with_layout_embeds_hidden_fragment_and_layout_tab_markup() {
     let static_end = frag.find("<template class=\"live\">").unwrap();
     assert!(!frag[..static_end].contains("layout-embed"));
 
-    // Inline JSON carries two tabs, has_layout = true, pointer-based `layout_groups`,
-    // and pointer-based `layout_unplaced` (no copied item fields).
+    // Inline JSON carries two tabs, has_layout = true, pointer-based `layout_groups`
+    // (`shortfalls` and `within`), and pointer-based `layout_unplaced` (no copied item fields).
     let json_start = json_pos + "<script type=\"application/json\">".len();
     let json_end = frag[json_start..].find("</script>").unwrap() + json_start;
     let parsed: serde_json::Value = serde_json::from_str(&frag[json_start..json_end]).unwrap();
@@ -326,8 +326,18 @@ fn fragment_with_layout_embeds_hidden_fragment_and_layout_tab_markup() {
     assert_eq!(parsed["tabs"].as_array().unwrap().len(), 2);
     assert_eq!(parsed["tabs"][1]["id"], "layout");
     assert_eq!(parsed["tabs"][1]["label"], "On the layout");
-    assert_eq!(parsed["layout_groups"].as_array().unwrap().len(), 1);
-    let grp = &parsed["layout_groups"][0];
+    assert_eq!(
+        parsed["layout_groups"]["shortfalls"]
+            .as_array()
+            .unwrap()
+            .len(),
+        0
+    );
+    assert_eq!(
+        parsed["layout_groups"]["within"].as_array().unwrap().len(),
+        1
+    );
+    let grp = &parsed["layout_groups"]["within"][0];
     let p_idx = usize::try_from(grp["part_index"].as_u64().unwrap()).unwrap();
     let r_idx = usize::try_from(grp["row_index"].as_u64().unwrap()).unwrap();
     let i_idx = usize::try_from(grp["items"][0]["item_index"].as_u64().unwrap()).unwrap();

@@ -820,22 +820,28 @@ fn layout_findings_and_focus_specs_cover_every_composed_place_shape() {
     assert_eq!(model.tabs.len(), 2);
     assert_eq!(model.tabs[1].label, "On the layout");
 
+    let lg = model.layout_groups.as_ref().expect("layout_groups present");
     let row_of =
         |g: &signoff_view::model::LayoutGroupModel| &model.parts[g.part_index].rows[g.row_index];
-    let group_of = |check: &str| {
-        model
-            .layout_groups
+    let shortfall_group = |check: &str| {
+        lg.shortfalls
             .iter()
             .find(|g| row_of(g).check == check)
-            .unwrap_or_else(|| panic!("layout group {check:?} not found"))
+            .unwrap_or_else(|| panic!("shortfall layout group {check:?} not found"))
+    };
+    let within_group = |check: &str| {
+        lg.within
+            .iter()
+            .find(|g| row_of(g).check == check)
+            .unwrap_or_else(|| panic!("within layout group {check:?} not found"))
     };
 
-    // 1. No place (`core: supply`) has no group in `layout_groups` and is
+    // 1. No place (`core: supply`) has no group in either section and is
     //    reported once in `layout_unplaced`.
     assert!(
-        model
-            .layout_groups
+        lg.shortfalls
             .iter()
+            .chain(lg.within.iter())
             .all(|g| row_of(g).check != "Voltages: supply"),
         "line with no placed item must have no layout group"
     );
@@ -850,18 +856,17 @@ fn layout_findings_and_focus_specs_cover_every_composed_place_shape() {
     assert_eq!(u0.check, "Voltages: supply");
     assert_eq!(unplaced.lines[0].count, 1);
 
-    // 2. Device + net (`M1: V_GS`), child device path (`X1:M3: V_DS`), AND
-    //    passing `M2: V_GS` sorted after shortfalls.
-    let gc = group_of("Voltages: gate and channel");
-    let gc_row = row_of(gc);
-    assert_eq!(gc.items.len(), 3);
-    assert_eq!(gc.over_count, 2);
-    assert_eq!(gc.over_unaccepted_count, 2);
-    assert_eq!(gc.shortfall_text, "2 of 3 fall short");
-    assert_eq!(gc.shortfall_class, "bad");
-    let gc0 = &gc_row.items[gc.items[0].item_index];
-    let gc1 = &gc_row.items[gc.items[1].item_index];
-    let gc2 = &gc_row.items[gc.items[2].item_index];
+    // 2. Device + net (`M1: V_GS`) and child device path (`X1:M3: V_DS`) in
+    //    `shortfalls`, while passing `M2: V_GS` of the same line sits in `within`.
+    let gc_short = shortfall_group("Voltages: gate and channel");
+    let gc_row = row_of(gc_short);
+    assert_eq!(gc_short.items.len(), 2);
+    assert_eq!(gc_short.over_count, 2);
+    assert_eq!(gc_short.over_unaccepted_count, 2);
+    assert_eq!(gc_short.shortfall_text, "2 of 3 fall short");
+    assert_eq!(gc_short.shortfall_class, "bad");
+    let gc0 = &gc_row.items[gc_short.items[0].item_index];
+    let gc1 = &gc_row.items[gc_short.items[1].item_index];
     assert!(gc0.over);
     assert_eq!(gc0.focus.as_ref().unwrap().devices, vec!["M1"]);
     assert_eq!(gc0.focus.as_ref().unwrap().nets, vec!["inn"]);
@@ -869,13 +874,19 @@ fn layout_findings_and_focus_specs_cover_every_composed_place_shape() {
     assert!(gc1.over);
     assert_eq!(gc1.focus.as_ref().unwrap().devices, vec!["X1:M3"]);
     assert!(gc1.focus.as_ref().unwrap().nets.is_empty());
+
+    let gc_within = within_group("Voltages: gate and channel");
+    assert_eq!(gc_within.items.len(), 1);
+    assert_eq!(gc_within.over_count, 0);
+    assert_eq!(gc_within.shortfall_text, "");
+    let gc2 = &row_of(gc_within).items[gc_within.items[0].item_index];
     assert_eq!(gc2.item, "M2: V_GS");
     assert!(!gc2.over);
     assert_eq!(gc2.focus.as_ref().unwrap().devices, vec!["M2"]);
 
     // 3. Electromigration: net + layer + top-cell point; `cell: "X1"` is NOT
     //    sent as a device because the place already gives net + point.
-    let em = group_of("Electromigration");
+    let em = shortfall_group("Electromigration");
     let em_row = row_of(em);
     assert_eq!(em.items.len(), 1);
     let em_focus = em_row.items[em.items[0].item_index]
@@ -892,7 +903,7 @@ fn layout_findings_and_focus_specs_cover_every_composed_place_shape() {
     assert!(em_focus.reveal);
 
     // 4. Tap distance: point in top-cell nm.
-    let tap = group_of("Tap distance");
+    let tap = shortfall_group("Tap distance");
     let tap_row = row_of(tap);
     assert_eq!(tap.items.len(), 1);
     let tap_focus = tap_row.items[tap.items[0].item_index]
@@ -903,8 +914,8 @@ fn layout_findings_and_focus_specs_cover_every_composed_place_shape() {
     assert!(tap_focus.devices.is_empty());
     assert!(tap_focus.nets.is_empty());
 
-    // 5. Gaps held equal: standalone `cell: "X1"` (nothing else on place) -> `devices: ["X1"]`.
-    let gaps = group_of("Gaps held equal");
+    // 5. Gaps held equal (gaps stand apart -> shortfalls): standalone `cell: "X1"` (nothing else on place) -> `devices: ["X1"]`.
+    let gaps = shortfall_group("Gaps held equal");
     let gaps_row = row_of(gaps);
     assert_eq!(gaps.items.len(), 2);
     assert_eq!(
@@ -925,7 +936,7 @@ fn layout_findings_and_focus_specs_cover_every_composed_place_shape() {
     );
 
     // 6. Relaxed metal line width (G13): top-frame box AND framed `cellBoxes`.
-    let g13 = group_of("Relaxed metal line width");
+    let g13 = shortfall_group("Relaxed metal line width");
     let g13_row = row_of(g13);
     assert_eq!(g13.items.len(), 2);
     let top_box_focus = g13_row.items[g13.items[0].item_index]
@@ -953,14 +964,14 @@ fn layout_findings_and_focus_specs_cover_every_composed_place_shape() {
         }]
     );
 
-    // Rules precede Guidelines in `layout_groups`.
-    let g13_pos = model
-        .layout_groups
+    // Rules precede Guidelines in `shortfalls`.
+    let g13_pos = lg
+        .shortfalls
         .iter()
         .position(|g| row_of(g).check == "Relaxed metal line width")
         .unwrap();
-    let rule_max_pos = model
-        .layout_groups
+    let rule_max_pos = lg
+        .shortfalls
         .iter()
         .enumerate()
         .filter(|(_, g)| row_of(g).basis == "rule")

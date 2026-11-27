@@ -8,10 +8,11 @@
 
 import { INITIAL_ITEMS_SHOWN } from "./state.mjs";
 
-// Resolves Rust's pointer-based `PageModel.layout_groups` against
+// Resolves one section's pointer-based `LayoutGroupModel[]` against
 // `PageModel.parts` into view groups referencing each `RowModel` and
-// `ItemModel` directly.
-export function resolveLayoutGroups(parts, rawGroups) {
+// `ItemModel` directly. Each group carries a section-scoped `key` so a line
+// appearing in both sections expands and collapses independently.
+export function resolveLayoutGroups(parts, rawGroups, section = "") {
   const out = [];
   for (const grp of rawGroups || []) {
     const part = parts && parts[grp.part_index];
@@ -49,6 +50,8 @@ export function resolveLayoutGroups(parts, rawGroups) {
     }
     if (items.length === 0) continue;
     out.push({
+      key: section ? `${section}:${row.id}` : row.id,
+      section,
       row_id: row.id,
       basis: row.basis,
       check: row.check,
@@ -62,6 +65,37 @@ export function resolveLayoutGroups(parts, rawGroups) {
     });
   }
   return out;
+}
+
+// Resolves Rust's pointer-based `PageModel.layout_groups` (`{ shortfalls,
+// within }`) against `PageModel.parts`.
+export function resolveLayoutSections(parts, rawLayoutGroups) {
+  if (!rawLayoutGroups || typeof rawLayoutGroups !== "object") {
+    return { shortfalls: [], within: [] };
+  }
+  return {
+    shortfalls: resolveLayoutGroups(
+      parts,
+      rawLayoutGroups.shortfalls,
+      "shortfalls",
+    ),
+    within: resolveLayoutGroups(parts, rawLayoutGroups.within, "within"),
+  };
+}
+
+// Returns the groups currently visible across both sections: always the
+// shortfalls section, followed by the within-figures section when open.
+export function visibleLayoutGroups(shortfalls, within, withinOpen) {
+  const out = Array.isArray(shortfalls) ? shortfalls.slice() : [];
+  if (withinOpen && Array.isArray(within)) {
+    for (const grp of within) out.push(grp);
+  }
+  return out;
+}
+
+// Stable per-section expansion key for a group.
+export function groupExpandKey(group) {
+  return (group && (group.key || group.row_id)) || "";
 }
 
 // Resolves Rust's pointer-based `PageModel.layout_unplaced` against
@@ -120,7 +154,7 @@ export function visibleItemsOf(
 ) {
   const items = group && Array.isArray(group.items) ? group.items : [];
   if (
-    (expandedGroups && expandedGroups[group.row_id]) ||
+    (expandedGroups && expandedGroups[groupExpandKey(group)]) ||
     items.length <= limit
   ) {
     return items;
@@ -159,7 +193,18 @@ export function findLayoutItem(groups, id) {
   return null;
 }
 
-// Returns the item id that owns `tabindex="0"` in the roving-tabindex list.
+// Looks up an item entry across both sections, returning
+// `{ section: "shortfalls" | "within", group, item, pos }` or `null`.
+export function findLayoutItemInSections(shortfalls, within, id) {
+  const inShort = findLayoutItem(shortfalls, id);
+  if (inShort) return { section: "shortfalls", ...inShort };
+  const inWithin = findLayoutItem(within, id);
+  if (inWithin) return { section: "within", ...inWithin };
+  return null;
+}
+
+// Returns the item id that owns `tabindex="0"` in the roving-tabindex list
+// across the currently visible groups.
 export function activeFindingTabId(
   groups,
   expandedGroups,
@@ -171,7 +216,7 @@ export function activeFindingTabId(
     if (
       found &&
       (found.pos < limit ||
-        Boolean(expandedGroups && expandedGroups[found.group.row_id]))
+        Boolean(expandedGroups && expandedGroups[groupExpandKey(found.group)]))
     ) {
       return findingFocus;
     }
@@ -184,21 +229,12 @@ export function activeFindingTabId(
   return null;
 }
 
-// Label for a group's truncation toggle (`"all N"`, `"all N (K more fall short)"`,
-// or `"first 8"` when expanded).
+// Label for a group's truncation toggle: `"all N"`, or `"first 8"` when
+// expanded. A group's items are all of one kind, those that fall short or
+// those that don't, so the label counts no shortfalls among the hidden.
 export function groupMoreLabel(group, expanded, limit = INITIAL_ITEMS_SHOWN) {
   const items = group && Array.isArray(group.items) ? group.items : [];
   if (expanded) return `first ${limit}`;
-  let hiddenOver = 0;
-  for (let i = limit; i < items.length; i++) {
-    if (items[i] && items[i].over) hiddenOver += 1;
-  }
-  if (hiddenOver === 1) {
-    return `all ${items.length} (1 more falls short)`;
-  }
-  if (hiddenOver > 1) {
-    return `all ${items.length} (${hiddenOver} more fall short)`;
-  }
   return `all ${items.length}`;
 }
 
