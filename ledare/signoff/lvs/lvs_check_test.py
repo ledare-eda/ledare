@@ -1,0 +1,207 @@
+"""Tests of LVS as a sweep and the tests run it (lvs_check.py), its program
+run as a process in the wrapper's own runfiles, by fake tools: a tool's
+failure raised as eda.py's ToolError, which this test doesn't import, so
+that only the wrapper's dependency gives it; the caller's PDK's descriptor
+read, not the stock one; a path's bytes refused as Python refused to write
+them; the paths resolved as Python resolved them; and, as the action runs
+the program, its temporary directory the owner's alone and its tools' logs
+printed as Python read them."""
+
+from __future__ import annotations
+
+import os
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+from ledare.pdk import pdk as pdk_lib
+from ledare.signoff import programs
+from ledare.signoff.lvs import lvs_check
+
+_CAP = "sky130_fd_pr__cap_mim_m3_1"
+
+
+def _netlist(width: int) -> bytes:
+    return f".subckt top a b\nX1 a b {_CAP} w={width} l=2\n.ends\n".encode()
+
+
+class LvsCheckTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.root = Path(tempfile.mkdtemp(dir=os.environ.get("TEST_TMPDIR")))
+        self.pdk = pdk_lib.load("sky130A")
+        self.gds = self.root / "cell.gds"
+        self.gds.write_bytes(b"gds bits")
+        self.spice = self.root / "reference.spice"
+        self.spice.write_bytes(_netlist(1))
+        self.netgen = self._netgen(b"Final result: Circuits match uniquely.\n", 0)
+
+    def _tool(self, name: str, body: str) -> Path:
+        tool = self.root / name
+        tool.write_text(f"#!/bin/sh\n{body}\n")
+        tool.chmod(0o755)
+        return tool
+
+    def _magic(self, extracted: bytes, status: int = 0) -> Path:
+        """A Magic that prints the cell that it loaded, writes `extracted`
+        as its netlist, notes its directory's mode, and exits with
+        `status`."""
+        source = self.root / "extracted_source.spice"
+        source.write_bytes(extracted)
+        return self._tool(
+            "magic",
+            f'echo "LEDARE CELL top"\nstat -c %a . > {self.root / "mode"}\n'
+            f"cat {source} > extracted.spice\nexit {status}",
+        )
+
+    def _netgen(self, report: bytes, status: int) -> Path:
+        """A netgen that writes `report` as its report, its last argument,
+        and exits with `status`."""
+        source = self.root / "report_source"
+        source.write_bytes(report)
+        return self._tool(
+            "netgen",
+            f'for last in "$@"; do :; done\ncat {source} > "$last"\nexit {status}',
+        )
+
+    def test_a_tools_failure_is_eda_pys_tool_error(self) -> None:
+        work = self.root / "work"
+        with self.assertRaises(Exception) as raised:
+            lvs_check.extract(self._magic(b"", status=19), self.pdk, self.gds, work)
+        error = raised.exception
+        self.assertEqual(
+            (type(error).__module__, type(error).__name__),
+            ("ledare.layout.eda", "ToolError"),
+        )
+        self.assertEqual(str(error), f"magic failed; see {work / 'magic.log'}")
+
+    def test_the_callers_descriptor_is_read(self) -> None:
+        magic = self._magic(_netlist(2))
+        stock = lvs_check.lvs_report(
+            magic, self.netgen, self.pdk, self.gds, self.spice, self.root / "stock"
+        )
+        self.assertFalse(stock.properties_match)
+        self.assertEqual(len(stock.unlike_sizes), 1)
+        # Of no capacitor class, no capacitor's size to compare.
+        descriptor = type(self.pdk.descriptor)()
+        descriptor.CopyFrom(self.pdk.descriptor)
+        descriptor.ClearField("capacitor_classes")
+        altered = lvs_check.lvs_report(
+            magic,
+            self.netgen,
+            pdk_lib.Pdk(descriptor),
+            self.gds,
+            self.spice,
+            self.root / "altered",
+        )
+        self.assertTrue(altered.properties_match)
+        self.assertEqual(list(altered.unlike_sizes), [])
+
+    def test_a_path_whose_bytes_arent_utf8_is_refused(self) -> None:
+        # The GDS of that name holds bits that no tool reads, and a valid
+        # one stands where the name's replacement character would lead.
+        bad = self.root / os.fsdecode(b"bad-\xff.gds")
+        bad.write_bytes(b"gds bits")
+        (self.root / "bad-�.gds").write_bytes(b"other bits")
+        magic = self._magic(_netlist(1))
+        with self.assertRaises(UnicodeEncodeError) as raised:
+            lvs_check.lvs_report(
+                magic, self.netgen, self.pdk, bad, self.spice, self.root / "work"
+            )
+        at = len("\ngds read {") + len(str(bad)) - len("\udcff.gds")
+        self.assertEqual(
+            str(raised.exception),
+            f"'utf-8' codec can't encode character '\\udcff' in position {at}: "
+            "surrogates not allowed",
+        )
+        self.assertFalse((self.root / "mode").exists(), "Magic didn't run")
+
+    def test_a_link_whose_bytes_arent_utf8_is_refused_on_its_own_path(self) -> None:
+        # Though it leads to a GDS of a UTF-8 path, the script is refused on
+        # the path as given, as the Python refused it, before Magic runs.
+        valid = self.root / "valid.gds"
+        valid.write_bytes(b"gds bits")
+        bad = self.root / os.fsdecode(b"bad-\xff.gds")
+        bad.symlink_to(valid)
+        with self.assertRaises(UnicodeEncodeError) as raised:
+            lvs_check.lvs_report(
+                self._magic(_netlist(1)),
+                self.netgen,
+                self.pdk,
+                bad,
+                self.spice,
+                self.root / "work",
+            )
+        at = len("\ngds read {") + len(str(bad)) - len("\udcff.gds")
+        self.assertEqual(
+            str(raised.exception),
+            f"'utf-8' codec can't encode character '\\udcff' in position {at}: "
+            "surrogates not allowed",
+        )
+        self.assertFalse((self.root / "mode").exists(), "Magic didn't run")
+
+    def test_the_paths_are_resolved_as_pythons_resolve_resolves_them(self) -> None:
+        dangling = self.root / "dangling.gds"
+        dangling.symlink_to(self.root / "missing.gds")
+        magic = self._magic(_netlist(1))
+        with self.assertRaises(FileNotFoundError) as missing:
+            lvs_check.lvs_report(
+                magic, self.netgen, self.pdk, dangling, self.spice, self.root / "a"
+            )
+        self.assertEqual(missing.exception.filename, str(self.root / "missing.gds"))
+        looped = self.root / "self.gds"
+        looped.symlink_to(looped)
+        with self.assertRaisesRegex(RuntimeError, "^Symlink loop from '.*self.gds'$"):
+            lvs_check.lvs_report(
+                magic, self.netgen, self.pdk, looped, self.spice, self.root / "b"
+            )
+
+    def _action(self, netgen: Path) -> subprocess.CompletedProcess[bytes]:
+        """The program run as the action runs it, in a temporary directory
+        of its own, with this test's umask, under which a directory made
+        plainly isn't the owner's alone."""
+        return subprocess.run(
+            [
+                programs.located(lvs_check.PROGRAM),
+                "report",
+                f"--gds={self.gds}",
+                f"--spice={self.spice}",
+                "--pdk=sky130A",
+                f"--magic={self._magic(_netlist(1))}",
+                f"--netgen={netgen}",
+                f"--report={self.root / 'report.binpb'}",
+                f"--netgen_report={self.root / 'netgen.report'}",
+            ],
+            capture_output=True,
+            check=False,
+            umask=0o022,
+        )
+
+    def test_the_actions_directory_is_the_owners_alone(self) -> None:
+        done = self._action(self.netgen)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual((self.root / "mode").read_text(), "700\n")
+
+    def test_the_actions_logs_are_read_as_python_read_them(self) -> None:
+        # A report's line ends made "\n" where it is printed.
+        done = self._action(self._netgen(b"one\r\ntwo\r\n", 21))
+        self.assertEqual(done.returncode, 1)
+        printed = done.stderr.decode()
+        self.assertIn("one\ntwo\n", printed)
+        self.assertNotIn("\r", printed)
+        self.assertRegex(
+            printed,
+            r"\nledare.layout.eda.ToolError: netgen failed; see .*netgen.log\n$",
+        )
+        # A report that isn't UTF-8, its UnicodeDecodeError.
+        done = self._action(self._netgen(b"invalid \xff", 21))
+        self.assertEqual(done.returncode, 1)
+        self.assertEqual(
+            done.stderr.decode().splitlines()[-1],
+            "UnicodeDecodeError: 'utf-8' codec can't decode byte 0xff in position 8: "
+            "invalid start byte",
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()

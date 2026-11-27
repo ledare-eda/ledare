@@ -13,7 +13,7 @@ its bottom plate, as each path's row declaration states its turn. Magic reads a 
 it reads C1, 5 um wide and 8 um long, as 8 by 5: the netlist that LVS
 compares the layout with states C1 so, and LVS matches, properties too,
 Ledare's own comparison of the MIM capacitors' sizes included
-(signoff/lvs/mim_sizes.py), which netgen, taking them for black boxes,
+(signoff/lvs/lvs.rs's `unlike`), which netgen, taking them for black boxes,
 doesn't compare. The extraction that post-layout simulation reads gives C1
 back its own 5 by 8 (layout/turned.py). The resistors, which Magic reads
 along their strips whatever their turn, are the schematic's in both.

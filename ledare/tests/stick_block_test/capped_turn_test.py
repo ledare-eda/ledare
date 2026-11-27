@@ -9,7 +9,7 @@ cell on its own, as it was drawn, and then the parent's instance of it,
 which the proposal expects (proposals/done/stick_hierarchy.md, "Mirrored and
 turned cells"); the gf180mcuD and sky130A setups take the MIM capacitor
 for a black box, whose sizes netgen doesn't compare, so Ledare's own
-comparison of them in that frame (signoff/lvs/mim_sizes.py) finds none
+comparison of them in that frame (signoff/lvs/lvs.rs's `unlike`) finds none
 unlike. Magic reads the flat extraction, which post-layout simulation
 reads, with the capacitor 8 um wide and 5 um long, its width along the
 parent's x; the extraction gives it back its own 5 by 8, as the placements

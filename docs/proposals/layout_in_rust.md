@@ -1017,15 +1017,49 @@ Detailed into its MRs once Part A's step 7 is in. In order:
 11. **The extraction,** which reads the filled GDS through `gds/` and takes its
     booleans of polygons from the crate `geometry`, with its marks, parasitics
     and floating metal, and the runners of the tools, in `extraction/`; and
-    LVS's program (ledare/signoff/lvs, with mim_sizes.py), whose action runs
-    beside the extraction's, at the same time, as today (`LedareLvs` and
-    `LedareExtract`), and which the sweep's `extract_verified` runs with it,
-    holding LVS to pass before it uses the extracted circuit; and the fill's
-    tests that read its output with gdstk, fill_test.py and
-    fill_pattern_test.py, move to Rust, as gdstk leaves with the extraction.
-    Gate: the extracted netlist of every block is the same text, as extraction
-    already writes the same netlist in every run, and every block's LVS report
-    and verdict are the same, a fixture that mismatches among them.
+    LVS's program (ledare/signoff/lvs, with its comparison of the MIM
+    capacitors' sizes), whose action runs beside the extraction's, at the same
+    time, as today (`LedareLvs` and `LedareExtract`), and which the sweep's
+    `extract_verified` runs with it, holding LVS to pass before it uses the
+    extracted circuit; and the fill's tests that read its output with gdstk,
+    fill_test.py and fill_pattern_test.py, move to Rust, as gdstk leaves with
+    the extraction. Gate: the extracted netlist of every block is the same text,
+    as extraction already writes the same netlist in every run, and every
+    block's LVS report and verdict are the same, a fixture that mismatches among
+    them. In five:
+    - **11a, done: LVS in Rust.** LVS's program (signoff/lvs/lvs_main.rs) and
+      its crate `lvs`: Magic's extraction for LVS, its diodes in the netlists'
+      units, netgen's comparison, by eda.rs's runners, and the MIM capacitors'
+      sizes that mim_sizes.py compared. `LedareLvs` runs it, and a sweep and the
+      tests run it as a process (lvs_check.py); lvs.py, mim_sizes.py and
+      eda.py's LVS half are deleted. Gate: every layout's LVS report and
+      netgen's report the same bytes, 217 of each, and the Python's on a netlist
+      that doesn't match, a size that differs, MIM capacitors swapped and a cell
+      that Magic didn't extract. netgen's report names no path, so it runs in a
+      temporary directory, as before.
+    - **11b: external SPICE in Rust,** a crate in ledare/circuit beside
+      `circuit`: external_spice.py's grammar, its parsing of Magic's netlists
+      (`generated`), its vocabulary, `number` and the text that it writes, held
+      to the Python by a parity test on every block's extracted netlist and on
+      mutations of them. The Python stays for the circuit's callers. LVS's
+      `number`, a copy of signoff/symmetry/cards.rs's, moves to it.
+    - **11c-1: the extraction beside the Python,** a crate and program in
+      `extraction/`: the flattening through `gds/`, both of Magic's runs, the
+      readers of `.ext` and `.res.ext`, the nets' names (signoff/symmetry's
+      names.rs), the floating fill, the turned MIM capacitors and the marks. A
+      parity aspect holds every extracted netlist but its diffusions' figures to
+      the Python's.
+    - **11c-2: the diffusions,** `_diffusions`, `_strips` and `_stretch` with
+      their booleans, after a probe of the 217 flattened layouts says whether
+      every diffusion, poly and tap shape that they read is a rectangle, for
+      `geometry`'s rectangles, or not, for a crate chosen by trial and recorded
+      in layout_library.md. The aspect then holds whole netlists, 217 the same
+      text.
+    - **11d: the switch.** `LedareExtract` and `extract_verified` run the
+      program; extraction.py, extract.py and floating.py are deleted, and eda.py
+      once 10b deletes fill.py. The marks' Python readers stay until
+      ledare/spec's proposal, a test holding that they read back what the Rust
+      writes, field for field, with no binding.
 12. **The goldens and their update tool,** in `golden/`, once nothing in Python
     draws.
 13. **The render** moved to `view/` as it is: render.py, KLayout's view and

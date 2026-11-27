@@ -200,9 +200,10 @@ message DiodeSpice {
   string perimeter = 3;
   // What Magic's extraction multiplies the area and the perimeter by, 1
   // or more, which LVS and the extraction divide out of what it writes
-  // (eda.py, `in_netlist_units`): SKY130's diodes' "bizarre units", 1e12
-  // and 1e6 (sky130A.tech, "device msubcircuit
-  // sky130_fd_pr__diode_pw2nd_05v5 ... a=area*1E12 p=perim*1E6"), at
+  // (signoff/lvs/lvs.rs's `in_netlist_units`, and eda.py's): SKY130's
+  // diodes' "bizarre units", 1e12 and 1e6 (sky130A.tech, "device
+  // msubcircuit sky130_fd_pr__diode_pw2nd_05v5 ... a=area*1E12
+  // p=perim*1E6"), at
   // which ngspice, which takes a diode's area as it is, gives its junction
   // 1e12 times its leakage and capacitance.
   int64 extracted_area_factor = 4;

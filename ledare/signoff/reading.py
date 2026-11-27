@@ -45,7 +45,7 @@ contain, so that a new hazard reruns none of these tests.
         [--estimate-override=<pdk>|<estimate>|<why> ...]
         [--estimate-figure=<pdk>|<estimate>|<figure>|<value> ...]
 
-`lvs` reads the report of LVS (ledare/signoff/lvs/lvs.py). Each other test
+`lvs` reads the report of LVS (ledare/signoff/lvs/lvs_main.rs). Each other test
 judges its report by what the target lists in its exceptions file, passed as
 extracted `CheckExceptions` binaries (`--listed`, and `--listed-child` for
 electromigration's children; ledare/listing.py), each item as the test's

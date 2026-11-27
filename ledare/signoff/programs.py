@@ -86,7 +86,8 @@ def raised(written: str) -> BaseException:
       first two where the words name no file;
     - a UnicodeDecodeError of its codec, its place and its reason, of an
       object that is a stand-in, which holds the byte that the words name
-      at their place;
+      at their place; and a UnicodeEncodeError so, of a stand-in str that
+      holds the character that they name;
     - of another class whose constructor takes more than words, one made
       bare whose `args` are the words;
     - any other of its words alone;
@@ -123,6 +124,8 @@ def raised(written: str) -> BaseException:
     rebuilt: BaseException | None = None
     if issubclass(found, UnicodeDecodeError):
         rebuilt = _decode_error(found, words)
+    elif issubclass(found, UnicodeEncodeError):
+        rebuilt = _encode_error(found, words)
     elif issubclass(found, OSError):
         rebuilt = _os_error(found, words)
     if rebuilt is not None:
@@ -147,6 +150,16 @@ _BYTE = re.compile(
 )
 _BYTES = re.compile(
     r"'(.*)' codec can't decode bytes in position (\d+)-(\d+): (.*)", re.DOTALL
+)
+# The words of a UnicodeEncodeError of one character, as its repr's escape
+# writes it, or of several.
+_CHARACTER = re.compile(
+    r"'(.*)' codec can't encode character "
+    r"'\\(?:x([0-9a-f]{2})|u([0-9a-f]{4})|U([0-9a-f]{8}))' in position (\d+): (.*)",
+    re.DOTALL,
+)
+_CHARACTERS = re.compile(
+    r"'(.*)' codec can't encode characters in position (\d+)-(\d+): (.*)", re.DOTALL
 )
 
 # The longest stand-in object that a UnicodeDecodeError is made of, past
@@ -203,6 +216,37 @@ def _decode_error(
             several[4],
         )
         stand_in = bytes(end)
+    else:
+        return None
+    if end > _LONGEST:
+        return None
+    try:
+        error = found(codec, stand_in, start, end, reason)
+    except Exception:  # noqa: BLE001 - a subclass's own refusal.
+        return None
+    return error if str(error) == words else None
+
+
+def _encode_error(
+    found: type[UnicodeEncodeError], words: str
+) -> UnicodeEncodeError | None:
+    """`found` of the codec, the place and the reason that `words` write, of
+    a stand-in str that holds the character that they name at its place, or
+    None where none is that whose `str()` is the words."""
+    one = _CHARACTER.fullmatch(words)
+    several = _CHARACTERS.fullmatch(words)
+    if one is not None:
+        codec, start, reason = one[1], int(one[5]), one[6]
+        end = start + 1
+        stand_in = "\0" * start + chr(int(one[2] or one[3] or one[4], 16))
+    elif several is not None:
+        codec, start, end, reason = (
+            several[1],
+            int(several[2]),
+            int(several[3]) + 1,
+            several[4],
+        )
+        stand_in = "\0" * end
     else:
         return None
     if end > _LONGEST:

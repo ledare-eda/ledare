@@ -310,7 +310,7 @@ had isn't recorded: it comes back if it costs again.
   !313). The descriptor, since !313 its compiled binary, is in the runfiles of
   each block's layout generator (`name_layout_generator` depends on
   `//ledare/pdk:<pdk>_descriptor`) and of the spec runners, and LVS's and the
-  extraction's tools depend on both PDKs (`//ledare/signoff/lvs:lvs` and
+  extraction's tools depend on both PDKs (`//ledare/signoff/lvs:lvs_program` and
   `:extract`), so a change to any field, or, until !313, to a comment, draws
   every block's layout on the PDK again and reruns its spec checks, and every
   block's LVS and extraction on both PDKs, though nothing drawn changes. !238

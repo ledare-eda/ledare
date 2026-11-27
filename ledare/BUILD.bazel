@@ -303,7 +303,9 @@ rust_test(
 )
 
 # Python's `float` of a str, the crate `python_float` (python_float.rs),
-# which the tests' judges read of an argument's value.
+# which the tests' judges read of an argument's value, and LVS's program of a
+# value that Magic writes (ledare/signoff/lvs): it judges nothing, so an
+# action's program may contain it.
 rust_library(
     name = "python_float_rust",
     srcs = [
@@ -312,7 +314,6 @@ rust_library(
     ],
     crate_name = "python_float",
     crate_root = "python_float.rs",
-    tags = ["judges"],
     deps = [
         "//ledare/layout:python_format_rust",
         "//ledare/signoff:items_rust",
@@ -339,7 +340,6 @@ judging_libraries(
         ":listing",
         ":listing_extension",
         ":listing_rust",
-        ":python_float_rust",
         "//ledare/signoff:answers_reading",
         "//ledare/signoff:answers_reading_extension",
         "//ledare/signoff:answers_reading_rust",

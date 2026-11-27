@@ -1,11 +1,13 @@
 //! Runs the PDKs' tools for Ledare's Rust programs, as eda.py runs them for
 //! the Python: KLayout's strmrun on a script with its variables
 //! (`run_klayout`) and batch Magic with a tech file of the PDK's own
-//! (`run_magic_with_tech`), which the fill runs (fill/fill.rs), each in a
-//! working directory of its own, its output in a log there; and Tcl's
-//! quoting of a word and its loading of a GDS's top cell (`tcl_string`,
-//! `load_top_cell`). The extraction's runners join it when the extraction
-//! moves (proposals/layout_in_rust.md, step 11).
+//! (`run_magic_with_tech`), which the fill runs (fill/fill.rs); batch Magic
+//! with the PDK's rc file (`run_magic`) and netgen's comparison (`lvs`),
+//! which LVS runs (signoff/lvs/lvs.rs); each in a working directory of its
+//! own, its output in a log there; and Tcl's quoting of a word, its loading
+//! of a GDS's top cell and the cell that it loaded (`tcl_string`,
+//! `load_top_cell`, `loaded_cell`). The extraction with parasitics runs
+//! them too when it moves (proposals/layout_in_rust.md, step 11).
 //!
 //! A tool runs in this process's environment, with the variables that
 //! Python's runfiles give a process that it starts (`EnvVars`), of the
@@ -18,7 +20,7 @@
 //! tool that can't be started, and the UnicodeDecodeError of output that
 //! isn't UTF-8, each in its class and words (`Raised`).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::ffi::{OsStr, OsString};
 use std::fmt;
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
@@ -424,10 +426,68 @@ fn run(
     if !output.status.success() {
         return Err(Failure::Tool(ToolError(format!(
             "{failed}; see {}",
-            logged.display()
+            fs_str(logged.as_os_str())
         ))));
     }
     Ok(stdout)
+}
+
+/// `path` as Python's str of it (`os.fsdecode`) is written to stderr, as a
+/// traceback's words write it: each byte that isn't UTF-8 a surrogate,
+/// which stderr writes as `\udcXX`; the rest as it is.
+pub fn fs_str(path: &OsStr) -> String {
+    let mut written = String::new();
+    for chunk in path.as_bytes().utf8_chunks() {
+        written.push_str(chunk.valid());
+        for byte in chunk.invalid() {
+            written.push_str(&format!("\\udc{byte:02x}"));
+        }
+    }
+    written
+}
+
+/// Python's UnicodeEncodeError of writing the str of `text`'s bytes as
+/// UTF-8, as `write_text` writes it, where a byte isn't UTF-8 and so is a
+/// surrogate in the str (`os.fsdecode`): of the first run of surrogates, at
+/// its place in the str's code points; None where `text` is UTF-8.
+fn unencodable(text: &[u8]) -> Option<Raised> {
+    let mut at = 0;
+    let mut run: Option<(usize, usize, u8)> = None;
+    for chunk in text.utf8_chunks() {
+        if let Some((start, length, first)) = run {
+            if !chunk.valid().is_empty() {
+                return Some(surrogates(start, length, first));
+            }
+            run = Some((start, length + chunk.invalid().len(), first));
+            continue;
+        }
+        at += chunk.valid().chars().count();
+        if let Some(&first) = chunk.invalid().first() {
+            run = Some((at, chunk.invalid().len(), first));
+        }
+    }
+    run.map(|(start, length, first)| surrogates(start, length, first))
+}
+
+/// The UnicodeEncodeError of `length` surrogates from `start`, the first of
+/// the byte `first`, as CPython's UTF-8 encoder words it.
+fn surrogates(start: usize, length: usize, first: u8) -> Raised {
+    let words = if length == 1 {
+        format!(
+            "'utf-8' codec can't encode character '\\udc{first:02x}' in position {start}: \
+             surrogates not allowed"
+        )
+    } else {
+        format!(
+            "'utf-8' codec can't encode characters in position {start}-{}: surrogates not \
+             allowed",
+            start + length - 1
+        )
+    };
+    Raised {
+        class: "UnicodeEncodeError",
+        words,
+    }
 }
 
 /// `workdir` made, with the directories above it, as `mkdir(parents=True,
@@ -447,14 +507,16 @@ pub fn run_klayout(
     runfiles: &[(OsString, OsString)],
     pdk_root: &Path,
     script: &Path,
-    variables: &BTreeMap<String, String>,
+    variables: &BTreeMap<String, OsString>,
     workdir: &Path,
 ) -> Result<(), Failure> {
     made(workdir)?;
     let mut command = Command::new(klayout);
     command.arg(script);
     for (name, value) in variables {
-        command.arg("-v").arg(format!("{name}={value}"));
+        let mut given = OsString::from(format!("{name}="));
+        given.push(value);
+        command.arg("-v").arg(given);
     }
     let environment = environment(runfiles, pdk_root);
     run(
@@ -474,23 +536,70 @@ pub fn run_klayout(
 /// environment of the runfiles' variables, `runfiles` (eda.py's
 /// `run_magic_with_tech`): which fails unless Magic exits successfully,
 /// Magic's output and then its errors in `magic.log` there. The lines that
-/// the script printed starting with `MARK`, without it.
+/// the script printed starting with `MARK`, without it. A script and a path
+/// are bytes, as Python gave a tool a path's (`os.fsencode`).
 pub fn run_magic_with_tech(
     magic: &Path,
     runfiles: &[(OsString, OsString)],
     pdk_root: &Path,
-    tech: &str,
-    script: &str,
+    tech: &Path,
+    script: &[u8],
+    workdir: &Path,
+) -> Result<Vec<String>, Failure> {
+    let start = [
+        OsString::from("-norcfile"),
+        OsString::from("-T"),
+        pathlib(pdk_root.join(tech).as_os_str()).into_os_string(),
+    ];
+    magic_script(magic, runfiles, pdk_root, &start, script, workdir)
+}
+
+/// Runs a Tcl script, `script`, in batch Magic, in `workdir`, with the
+/// PDK's rc file `rc`, relative to its root, `pdk_root`, which loads its
+/// tech file, in the tools' environment of the runfiles' variables,
+/// `runfiles` (eda.py's `run_magic`, of the rc file that the caller names,
+/// the descriptor's `magicrc` or its `extraction_magicrc`): which fails
+/// unless Magic exits successfully, Magic's output and then its errors in
+/// `magic.log` there. The lines that the script printed starting with
+/// `MARK`, without it.
+pub fn run_magic(
+    magic: &Path,
+    runfiles: &[(OsString, OsString)],
+    pdk_root: &Path,
+    rc: &str,
+    script: &[u8],
+    workdir: &Path,
+) -> Result<Vec<String>, Failure> {
+    let start = [
+        OsString::from("-rcfile"),
+        pathlib(pdk_root.join(rc).as_os_str()).into_os_string(),
+    ];
+    magic_script(magic, runfiles, pdk_root, &start, script, workdir)
+}
+
+/// Runs `script` in batch Magic, in `workdir`, started with `start`, its
+/// rc file or its tech file (eda.py's `_magic`): the UnicodeEncodeError
+/// that `write_text` raised of a script whose path's bytes aren't UTF-8,
+/// which no tool is given.
+fn magic_script(
+    magic: &Path,
+    runfiles: &[(OsString, OsString)],
+    pdk_root: &Path,
+    start: &[OsString],
+    script: &[u8],
     workdir: &Path,
 ) -> Result<Vec<String>, Failure> {
     made(workdir)?;
     let source = workdir.join("script.tcl");
-    std::fs::write(&source, format!("{script}\nquit -noprompt\n"))
+    if let Some(raised) = unencodable(script) {
+        return Err(Failure::Raised(raised));
+    }
+    std::fs::write(&source, [script, b"\nquit -noprompt\n"].concat())
         .map_err(|error| Failure::Raised(os_raised(&error, &source)))?;
     let mut command = Command::new(magic);
     command
-        .args(["-dnull", "-noconsole", "-norcfile", "-T"])
-        .arg(pathlib(pdk_root.join(tech).as_os_str()))
+        .args(["-dnull", "-noconsole"])
+        .args(start)
         .arg("script.tcl");
     let environment = environment(runfiles, pdk_root);
     let printed = run(
@@ -514,22 +623,39 @@ fn marked(printed: &str) -> Vec<String> {
         .collect()
 }
 
-/// `value` as a Tcl word in braces, which Tcl takes literally; the words of
-/// the ValueError of one that braces can't quote.
-pub fn tcl_string(value: &str) -> Result<String, String> {
-    if value.contains(['{', '}', '\\', '\n']) {
-        return Err(format!("cannot quote {value:?} for Tcl"));
+/// The text of the file at `path` as `Path.read_text` reads it, UTF-8, its
+/// line ends made "\n" (`decoded`); what Python raised where it can't be
+/// read.
+pub fn read_text(path: &Path) -> Result<String, Raised> {
+    let bytes = std::fs::read(path).map_err(|error| os_raised(&error, path))?;
+    decoded(&bytes)
+}
+
+/// `text` written to the file at `path`, as `Path.write_text` writes it;
+/// what Python raised where it can't be.
+pub fn write_text(path: &Path, text: &str) -> Result<(), Raised> {
+    std::fs::write(path, text).map_err(|error| os_raised(&error, path))
+}
+
+/// `value`, the bytes of a str or a path's, as a Tcl word in braces, which
+/// Tcl takes literally; the words of the ValueError of one that braces
+/// can't quote, `value` as Python's repr writes the str of it.
+pub fn tcl_string(value: &[u8]) -> Result<Vec<u8>, String> {
+    if value.iter().any(|b| b"{}\\\n".contains(b)) {
+        return Err(format!(
+            "cannot quote {} for Tcl",
+            path_repr(Path::new(OsStr::from_bytes(value)))
+        ));
     }
-    Ok(format!("{{{value}}}"))
+    Ok([b"{", value, b"}"].concat())
 }
 
 /// Tcl that reads `gds` and loads its single top cell as `cell`
-/// (eda.py's `load_top_cell`).
-pub fn load_top_cell(gds: &Path) -> Result<String, String> {
-    let quoted = tcl_string(&gds.display().to_string())?;
-    Ok(format!(
+/// (eda.py's `load_top_cell`), the path's bytes as they are.
+pub fn load_top_cell(gds: &Path) -> Result<Vec<u8>, String> {
+    let quoted = tcl_string(gds.as_os_str().as_bytes())?;
+    let rest = format!(
         "
-gds read {quoted}
 set tops {{}}
 foreach name [cellname list top] {{
     if {{$name != \"(UNNAMED)\"}} {{ lappend tops $name }}
@@ -542,7 +668,288 @@ set cell [lindex $tops 0]
 load $cell
 puts \"{MARK} CELL $cell\"
 "
-    ))
+    );
+    Ok([b"\ngds read ", &quoted[..], rest.as_bytes()].concat())
+}
+
+/// The cell that `load_top_cell` loaded, of the lines that Magic printed
+/// (`run_magic`), of the GDS `gds` (eda.py's `loaded_cell`): the ToolError
+/// of a GDS of other than one top cell, or of none that Magic read.
+pub fn loaded_cell(lines: &[String], gds: &Path) -> Result<String, ToolError> {
+    for line in lines {
+        if let Some(tops) = line.strip_prefix("TOPS ") {
+            return Err(ToolError(format!(
+                "{} must have one top cell, not {}",
+                fs_str(gds.as_os_str()),
+                python_format::repr(tops)
+            )));
+        }
+        if let Some(cell) = line.strip_prefix("CELL ") {
+            return Ok(cell.to_string());
+        }
+    }
+    Err(ToolError(format!(
+        "magic did not read {}",
+        fs_str(gds.as_os_str())
+    )))
+}
+
+/// netgen's verdict of LVS: whether the netlists match, whether their
+/// devices' properties do, and its final result's words.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Lvs {
+    pub netlists_match: bool,
+    pub properties_match: bool,
+    pub result: String,
+}
+
+/// Compares the subcircuit `layout` with the subcircuit `schematic` in
+/// netgen, each a netlist's file and the subcircuit's name in it, with the
+/// PDK's setup file `setup`, relative to its root, `pdk_root`, in
+/// `workdir`, in the tools' environment of the runfiles' variables,
+/// `runfiles` (eda.py's `lvs`): netgen's report `lvs.report` there, and its
+/// output and then its errors in `netgen.log`. netgen exits successfully
+/// even where the netlists differ, so only its report tells: its last
+/// "Final result: " line, and whether it found property errors. The
+/// ToolError of a netgen that fails, or that writes no report or no
+/// result.
+pub fn lvs(
+    netgen: &Path,
+    runfiles: &[(OsString, OsString)],
+    pdk_root: &Path,
+    setup: &str,
+    layout: (&Path, &str),
+    schematic: (&Path, &str),
+    workdir: &Path,
+) -> Result<Lvs, Failure> {
+    made(workdir)?;
+    let report = workdir.join("lvs.report");
+    let mut command = Command::new(netgen);
+    // As Python gave it, `f"{file} {cell}"`, the path's bytes as they are.
+    let circuit = |(file, cell): (&Path, &str)| {
+        OsString::from_vec([file.as_os_str().as_bytes(), b" ", cell.as_bytes()].concat())
+    };
+    command
+        .args(["-batch", "lvs"])
+        .arg(circuit(layout))
+        .arg(circuit(schematic))
+        .arg(pathlib(pdk_root.join(setup).as_os_str()))
+        .arg(&report);
+    let environment = environment(runfiles, pdk_root);
+    run(
+        command,
+        netgen,
+        &environment,
+        workdir,
+        "netgen.log",
+        "netgen failed",
+    )?;
+    if !report.exists() {
+        return Err(Failure::Tool(ToolError(format!(
+            "netgen failed; see {}",
+            fs_str(workdir.join("netgen.log").as_os_str())
+        ))));
+    }
+    let text = read_text(&report).map_err(Failure::Raised)?;
+    // `^Final result: (.*)$` of each line, as a multiline match reads it:
+    // at "\n" alone.
+    let last = text
+        .split('\n')
+        .filter_map(|line| line.strip_prefix("Final result: "))
+        .next_back()
+        .ok_or_else(|| {
+            Failure::Tool(ToolError(format!(
+                "netgen gave no result; see {}",
+                fs_str(report.as_os_str())
+            )))
+        })?;
+    let result = last.trim_matches(python_format::is_space).to_string();
+    Ok(Lvs {
+        netlists_match: result == "Circuits match uniquely.",
+        properties_match: !text.contains("Property errors were found"),
+        result,
+    })
+}
+
+/// `a` joined to `b` as `posixpath.join` joins them: `b` alone where it is
+/// absolute, else after a slash that `a` doesn't end with, but of an empty
+/// `a`.
+fn posix_join(a: &[u8], b: &[u8]) -> Vec<u8> {
+    if b.starts_with(b"/") {
+        b.to_vec()
+    } else if a.is_empty() || a.ends_with(b"/") {
+        [a, b].concat()
+    } else {
+        [a, b"/", b].concat()
+    }
+}
+
+/// `path` as `posixpath.normpath` makes it: its names but the empty ones
+/// and `.`, each `..` taking the name before it, from its root, two
+/// slashes where it begins with exactly two; `.` of nothing.
+fn normpath(path: &[u8]) -> Vec<u8> {
+    let root: &[u8] = if path.starts_with(b"//") && !path.starts_with(b"///") {
+        b"//"
+    } else if path.starts_with(b"/") {
+        b"/"
+    } else {
+        b""
+    };
+    let mut kept: Vec<&[u8]> = Vec::new();
+    for name in path.split(|&b| b == b'/') {
+        match name {
+            b"" | b"." => {}
+            b".." if !root.is_empty() && kept.is_empty() => {}
+            b".." if kept.last().is_some_and(|last| *last != b"..") => {
+                kept.pop();
+            }
+            _ => kept.push(name),
+        }
+    }
+    let written = [root, &kept.join(&b'/')[..]].concat();
+    if written.is_empty() {
+        b".".to_vec()
+    } else {
+        written
+    }
+}
+
+/// `path` as `pathlib.Path(path).resolve()` makes it, CPython 3.12's: each
+/// link followed as `os.path.realpath(strict=False)` follows them, a name
+/// that isn't there kept as it is, and, where links loop, the path kept
+/// from the loop on; made absolute and normal (`os.path.abspath`); and the
+/// RuntimeError "Symlink loop from <path>" where the resolved path still
+/// loops. What reading a link raised, raised. Walked on a stack of its
+/// own, as realpath's recursion into each link's target.
+pub fn resolve(path: &Path) -> Result<PathBuf, Raised> {
+    struct Frame {
+        rest: Vec<u8>,
+        link: Option<Vec<u8>>,
+        started: bool,
+    }
+    let mut seen: HashMap<Vec<u8>, Option<Vec<u8>>> = HashMap::new();
+    let mut frames = vec![Frame {
+        rest: path.as_os_str().as_bytes().to_vec(),
+        link: None,
+        started: false,
+    }];
+    let mut current: Vec<u8> = Vec::new();
+    let mut looped: Option<Vec<u8>> = None;
+    while let Some(frame) = frames.last_mut() {
+        if !frame.started {
+            frame.started = true;
+            if let Some(rest) = frame.rest.strip_prefix(b"/") {
+                frame.rest = rest.to_vec();
+                current = b"/".to_vec();
+            }
+        }
+        if frame.rest.is_empty() {
+            let done = frames.pop().expect("the frame");
+            if let Some(link) = done.link {
+                seen.insert(link, Some(current.clone()));
+            }
+            continue;
+        }
+        let (name, rest) = match frame.rest.iter().position(|&b| b == b'/') {
+            Some(at) => (frame.rest[..at].to_vec(), frame.rest[at + 1..].to_vec()),
+            None => (std::mem::take(&mut frame.rest), Vec::new()),
+        };
+        frame.rest = rest;
+        match &name[..] {
+            b"" | b"." => continue,
+            b".." => {
+                if current.is_empty() {
+                    current = b"..".to_vec();
+                } else {
+                    // `posixpath.split`: the head, its slashes stripped but
+                    // of a root of slashes alone, and the tail.
+                    let at = current
+                        .iter()
+                        .rposition(|&b| b == b'/')
+                        .map_or(0, |at| at + 1);
+                    let (head, tail) = (current[..at].to_vec(), current[at..].to_vec());
+                    let head = if !head.is_empty() && head.iter().any(|&b| b != b'/') {
+                        let end = head.iter().rposition(|&b| b != b'/').map_or(0, |at| at + 1);
+                        head[..end].to_vec()
+                    } else {
+                        head
+                    };
+                    current = if tail == b".." {
+                        posix_join(&posix_join(&head, b".."), b"..")
+                    } else {
+                        head
+                    };
+                }
+                continue;
+            }
+            _ => {}
+        }
+        let newpath = posix_join(&current, &name);
+        let linked = std::fs::symlink_metadata(OsStr::from_bytes(&newpath))
+            .is_ok_and(|meta| meta.file_type().is_symlink());
+        if !linked {
+            current = newpath;
+            continue;
+        }
+        match seen.get(&newpath) {
+            Some(Some(resolved)) => {
+                current = resolved.clone();
+                continue;
+            }
+            Some(None) => {
+                // A loop: the path kept from the link on, with what each
+                // frame below has left.
+                let mut kept = newpath;
+                for frame in frames.iter().rev() {
+                    kept = posix_join(&kept, &frame.rest);
+                }
+                looped = Some(kept);
+                break;
+            }
+            None => {}
+        }
+        seen.insert(newpath.clone(), None);
+        let place = Path::new(OsStr::from_bytes(&newpath));
+        let target = std::fs::read_link(place).map_err(|error| loop_or(&error, place))?;
+        frames.push(Frame {
+            rest: target.into_os_string().into_vec(),
+            link: Some(newpath),
+            started: false,
+        });
+    }
+    let found = looped.unwrap_or(current);
+    let joined = if found.starts_with(b"/") {
+        found
+    } else {
+        let here = std::env::current_dir()
+            .map_err(|error| os_raised(&error, Path::new(".")))?
+            .into_os_string()
+            .into_vec();
+        posix_join(&here, &found)
+    };
+    let resolved = pathlib(OsStr::from_bytes(&normpath(&joined)));
+    if let Err(error) = std::fs::metadata(&resolved)
+        && error.raw_os_error() == Some(ELOOP)
+    {
+        return Err(loop_or(&error, &resolved));
+    }
+    Ok(resolved)
+}
+
+/// The system's error code of a symlink loop, ELOOP, on Linux.
+const ELOOP: i32 = 40;
+
+/// What `pathlib.Path.resolve` raised of the system's `error` at `path`:
+/// the RuntimeError "Symlink loop from <path>" of a loop, the path as
+/// Python's repr writes it; else its OSError.
+fn loop_or(error: &std::io::Error, path: &Path) -> Raised {
+    if error.raw_os_error() == Some(ELOOP) {
+        return Raised {
+            class: "RuntimeError",
+            words: format!("Symlink loop from {}", path_repr(path)),
+        };
+    }
+    os_raised(error, path)
 }
 
 /// A new directory of the program's own in `root`, the system's temporary

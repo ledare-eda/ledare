@@ -1419,6 +1419,7 @@ def _layout_lvs_impl(ctx):
         executable = ctx.attr._lvs[DefaultInfo].files_to_run,
         tools = [magic, netgen],
         arguments = [
+            "report",
             "--gds=" + layout.gds.path,
             "--spice=" + layout.spice.path,
             "--pdk=" + layout.pdk,
@@ -1441,10 +1442,11 @@ def _layout_lvs_impl(ctx):
         LedareLvsInfo(netgen_report = netgen_report, report = report),
     ]
 
-# LVS of a layout against its schematic, `name_<pdk>_lvs_report`
-# (ledare/signoff/lvs/lvs.py): a build action rather than a test, so that the
-# spec check after layout can depend on its report. Its tools carry the files
-# of the PDKs that they read, every PDK's, so it needs none of its process's.
+# LVS of a layout against its schematic, `name_<pdk>_lvs_report` (LVS's
+# program, ledare/signoff/lvs/lvs_main.rs): a build action rather than a
+# test, so that the spec check after layout can depend on its report. Its
+# program carries the files of the PDKs that its tools read, every PDK's, so
+# it needs none of its process's.
 layout_lvs = rule(
     implementation = _layout_lvs_impl,
     attrs = {
@@ -1452,7 +1454,7 @@ layout_lvs = rule(
         "layout": attr.label(mandatory = True, providers = [LedareLayoutInfo]),
         "netgen_report": attr.output(mandatory = True),
         "report": attr.output(mandatory = True),
-        "_lvs": attr.label(default = "//ledare/signoff/lvs:lvs", executable = True, cfg = "exec"),
+        "_lvs": attr.label(default = "//ledare/signoff/lvs:lvs_program", executable = True, cfg = "exec"),
         "_magic": attr.label(default = "//tools/magic", executable = True, cfg = "exec"),
         "_netgen": attr.label(default = "//tools/netgen", executable = True, cfg = "exec"),
     },

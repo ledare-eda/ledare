@@ -1,8 +1,8 @@
 """The extraction of a layout that passes LVS, for post-layout simulation,
-which a sweep and tests run (`extract_verified`): LVS
-(signoff/lvs/lvs_check.py) and the
-extraction with parasitics (extraction.py), which the build runs as actions
-of their own (signoff/lvs/lvs.py and extract.py).
+which a sweep and tests run (`extract_verified`): LVS, its program run as a
+process (signoff/lvs/lvs_check.py), and the extraction with parasitics
+(extraction.py), which the build runs as actions of their own (LVS's
+program, signoff/lvs/lvs_main.rs, and extract.py).
 """
 
 from __future__ import annotations

@@ -1,19 +1,30 @@
-"""LVS of a block's layout against its schematic: what LVS's report action
-(ledare/signoff/lvs/lvs.py), a sweep and tests run (`lvs_report`). A module of
-its own, which loads LVS's report alone and none of the other checks' code,
-so that a change to another check's report or code reruns no LVS
-(decisions/verification.md, "A report is in a file that only its readers
-load"), nor the schematic, the netlister or the extraction with parasitics,
-which verified.py runs after it (`extract_verified`).
+"""LVS of a block's layout against its schematic as a sweep and tests run
+it: LVS's program (lvs_main.rs, of the crate `lvs`, lvs.rs), the program of
+a block's `:<block>_<pdk>_lvs_report` action, run as a process
+(signoff/programs.py) in a working directory that the caller keeps, where
+the tools' logs and netgen's report stay (`lvs_report`); and Magic's
+netlist of a layout for LVS, which tests read (`extract`). What the program
+failed with is raised as its class and words: a tool's failure as
+eda.py's ToolError, which the module's dependency on eda.py lets
+signoff/programs.py raise again. The program reads the caller's PDK's
+descriptor, as it holds it, not the stock one of its name. A module of its own, which loads LVS's report alone and
+none of the other checks' code, so that a change to another check's report
+or code reruns no LVS (decisions/verification.md, "A report is in a file
+that only its readers load"), nor the schematic, the netlister or the
+extraction with parasitics, which verified.py runs after it
+(`extract_verified`).
 """
 
 from __future__ import annotations
 
 from pathlib import Path
 
-from ledare.layout import eda
 from ledare.pdk import pdk as pdk_lib
-from ledare.signoff.lvs import lvs_report_pb2, mim_sizes
+from ledare.signoff import programs
+from ledare.signoff.lvs import lvs_report_pb2
+
+# The program, in the runfiles, as its action builds it.
+PROGRAM = "_main/ledare/signoff/lvs/lvs_program"
 
 
 def lvs_report(
@@ -22,20 +33,52 @@ def lvs_report(
     """Compares the top cell of `gds` with the subcircuit of the same name in
     `spice`, in `workdir`: by netgen, and the MIM capacitors' sizes, which
     netgen takes for black boxes, in each cell's frame by Ledare's own
-    reading (`mim_sizes`), whose differences fail the sizes too."""
-    gds_sha256 = eda.gds_sha256(gds)
-    cell, layout_netlist = eda.extract(magic, pdk, gds, workdir)
-    result = eda.lvs(netgen, pdk, (layout_netlist, cell), (spice, cell), workdir)
-    # The MIM capacitors' sizes, which netgen takes for black boxes.
-    unlike = mim_sizes.unlike(
-        layout_netlist.read_text(), spice.read_text(), pdk.descriptor
+    reading, whose differences fail the sizes too. netgen's report is
+    `lvs.report` in `workdir`."""
+    found = programs.run(
+        PROGRAM,
+        [
+            "report",
+            "--gds={gds}",
+            "--spice={spice}",
+            "--descriptor={descriptor}",
+            "--magic={magic}",
+            "--netgen={netgen}",
+            "--workdir={workdir}",
+            "--report={report}",
+            "--netgen_report={netgen_report}",
+        ],
+        {
+            "gds": gds,
+            "spice": spice,
+            "descriptor": pdk.descriptor.SerializeToString(),
+            "magic": magic,
+            "netgen": netgen,
+            "workdir": workdir,
+        },
+        ["report", "netgen_report"],
     )
-    return lvs_report_pb2.LvsReport(
-        cell=cell,
-        pdk=pdk.name,
-        netlists_match=result.netlists_match,
-        properties_match=result.properties_match and not unlike,
-        result=result.result,
-        gds_sha256=gds_sha256,
-        unlike_sizes=unlike,
+    return lvs_report_pb2.LvsReport.FromString(found["report"])
+
+
+def extract(magic: Path, pdk: pdk_lib.Pdk, gds: Path, workdir: Path) -> Path:
+    """Extracts the top cell of `gds` as a netlist for LVS, in `workdir`, as
+    LVS compares it: its file, `extracted.spice` there."""
+    programs.run(
+        PROGRAM,
+        [
+            "extract",
+            "--gds={gds}",
+            "--descriptor={descriptor}",
+            "--magic={magic}",
+            "--workdir={workdir}",
+        ],
+        {
+            "gds": gds,
+            "descriptor": pdk.descriptor.SerializeToString(),
+            "magic": magic,
+            "workdir": workdir,
+        },
+        [],
     )
+    return workdir / "extracted.spice"
