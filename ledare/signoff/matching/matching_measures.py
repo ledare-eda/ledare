@@ -3,8 +3,8 @@ the rules see it (`Measured`), and the rules of a group of transistors, by
 its fingers, which the crate `matching_measures` measures, as it measures a
 group of resistors' or capacitors' units (matching_passives.py), through
 matching's extension `_matching` (matching_measures.rs; proposals/
-layout_in_rust.md, step 15h). The cell is read here, as before, and handed
-to the crate once, as plain data, as it is read (`Measured.crossed`); the
+layout_in_rust.md, step 15h). The cell is read of the cells' message, in
+Rust (cell.rs, step 16g), and handed to the crate once (`Measured`); the
 same wiring is matching_wiring.py's, which the crate's wiring.rs measures.
 In a library of their
 own, apart from the report and the action that measure a block's layout
@@ -13,19 +13,17 @@ does, and judge nothing that a block lists."""
 
 from __future__ import annotations
 
-from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 
 from ledare.circuit import circuit_pb2
-from ledare.layout import fingers as fingers_lib
-from ledare.layout.cell import Cell, Nets
-from ledare.layout.fingers import Finger
-from ledare.layout.tech import Tech
+from ledare.layout.cell import Cell
+from ledare.layout.tech import Tech, TechError
 from ledare.pdk import pdk_pb2, signoff_pb2
 from ledare.pdk.pdk import Pdk
 from ledare.signoff import passive_units
-from ledare.signoff.cell_tree import rect
-from ledare.signoff.matching import _matching, matching_report_pb2, matching_rules
+from ledare.signoff.electromigration.shapes import ElectromigrationError
+from ledare.signoff.matching import _matching, matching_report_pb2
 from ledare.signoff.matching.matching_wiring import (
     SAME_WIRING,
     Wiring,
@@ -124,59 +122,9 @@ class Sizes:
         return Sizes(answer.least_multiple, least, passive)
 
 
-def is_dummy(m: circuit_pb2.Mosfet) -> bool:
-    """Whether `m` is a dummy: its source and drain on one net, so that it
-    conducts nothing, and its gate on its bulk, so that it is off."""
-    return m.s == m.d and m.g == m.b
-
-
-# A rectangle as the crate takes it (`cell_tree.rect`).
-Box = tuple[int, int, int, int]
-
-# The rules that read each part of the cell, which crosses to the crate
-# only for a cell whose groups ask for one of them: beyond the members' own
-# fingers or units, the other devices' that compactness counts, the metal,
-# the conductors under it, the sources' and drains' diffusion and contacts,
-# and the n-wells' edges near each channel.
-READS_OTHERS = frozenset({"compactness"})
-READS_UNDER = frozenset({NO_UNRELATED})
-READS_CONTACTS = frozenset({SAME_CONTACTS})
-READS_WELLS = frozenset({"same well edges"})
-
 # A group that the cell's measures hold: its path in the cell, its members'
 # kind ("mosfet", "resistor" or "capacitor"), its members and its rules.
 Asked = tuple[str, str, Sequence[str], Sequence[str]]
-
-# Every kind of member, which a cell measured for any group reads for.
-KINDS = ("mosfet", "resistor", "capacitor")
-
-
-def _metal(
-    groups: Sequence[Asked], units: Sequence[passive_units.Unit]
-) -> frozenset[str]:
-    """The metal layers that `groups`' rules read, of those that apply to
-    each one's kind (`_matching.inapplicable`): every metal for the no
-    unrelated conductors; for the same metal, those over its units, every
-    metal over fingers or a strip and those over a top plate over a plate,
-    as the first of its members' `units` says; and MIM's top plates for
-    the no MIM above."""
-    units_of: dict[tuple[str, str], list[passive_units.Unit]] = {}
-    for u in units:
-        units_of.setdefault((u.path, u.device), []).append(u)
-    found: set[str] = set()
-    for path, kind, members, rules in groups:
-        skipped = set(_matching.inapplicable(kind)) if kind != "mosfet" else set()
-        applying = set(rules) - skipped
-        if NO_UNRELATED in applying:
-            return frozenset(METALS)
-        if "same metal" in applying:
-            over = next(
-                (u.over for m in members for u in units_of.get((path, m), [])), None
-            )
-            found |= set(METALS if over is None else (m for m in METALS if m in over))
-        if NO_MIM in applying:
-            found.add(MIM)
-    return frozenset(found)
 
 
 class Measured:
@@ -189,15 +137,15 @@ class Measured:
     same wiring reads, its poly meshed at `poly`, poly's typical resistance
     per square, None where the PDK gives none.
 
-    The cell is read once, here, and handed to the crate as it is read
-    (`crossed`), as plain data, which a Rust reading of the cell will build
-    in its place (proposals/layout_in_rust.md, step 16g), of what its
-    groups, `groups`, read alone: their members' kinds say whose fingers,
-    each with whether it is a dummy, and whose units cross, and the rules
-    that apply to each one's kind what else (`READS_OTHERS`, `_metal`,
-    ...); nothing crosses for a cell without a group (`crossed` None).
+    The cell is read once, in Rust, of its library's bytes (the crate
+    `matching_cell`, cell.rs, proposals/layout_in_rust.md, step 16g): its
+    fingers, its units, its dummies, its nets and, where `tech` is given,
+    the cell flat and its inlets, which the wiring crosses when a group
+    first asks; and what its groups, `groups`, read alone crosses to the
+    measures' crate (`crossed`), nothing for a cell without a group (None).
     Without `groups`, everything crosses, as for a group of every kind and
-    rule. No copy of it is kept here."""
+    rule. It refuses as the Python did: fingers.py's FingerError,
+    passive_units.py's UnitError, network.py's ElectromigrationError."""
 
     def __init__(
         self,
@@ -209,119 +157,86 @@ class Measured:
         contacts: Collection[str] = (),
         groups: Sequence[Asked] | None = None,
     ) -> None:
-        modules = {module.name: module for module in package.modules}
-        fingers = fingers_lib.fingers(cell, package)
-        units = passive_units.units(cell, package, rules) if rules is not None else []
-        schematic = {
-            (module, name)
-            for module in {f.module for f in fingers}
-            for name, m in mosfets(modules[module]).items()
-            if is_dummy(m)
-        }
-        # The schematic's dummies and those that the cells report (the rows'
-        # at their ends), which compactness lets into an array.
-        dummies = {
-            (f.path, f.device)
-            for f in fingers
-            if f.dummy or (f.module, f.device) in schematic
-        }
+        _one_cell_per_name(cell)
+        try:
+            library = cell._library_bytes(tech.pdk.name if tech is not None else "")
+        except KeyError as error:
+            # A shape's source that cell.proto doesn't name, which no drawing
+            # makes, and which the cells' library can't hold.
+            raise ValueError(
+                f"{cell.name}'s cells name a shape's source {error.args[0]!r}, which "
+                "cell.proto names no source of, so that the matching check, which "
+                "reads their library, can't read them"
+            ) from error
+        crossed, nets, wiring = _matching.read(
+            library,
+            package.SerializeToString(deterministic=True),
+            None if rules is None else rules.SerializeToString(deterministic=True),
+            None if tech is None else tech.descriptor_bytes,
+            list(contacts),
+            None
+            if groups is None
+            else [
+                (path, kind, list(members), list(asked))
+                for path, kind, members, asked in groups
+            ],
+            ElectromigrationError,
+            TechError,
+        )
         # Each placed cell's nets as this cell names them: a block's ports
         # by the nets they are connected to, its other nets by their path.
-        self.net = Nets(cell, package).net
-        if groups is None:
-            kinds: frozenset[str] = frozenset(KINDS)
-            asked = frozenset(matching_rules.RULES)
-            metal = frozenset(METALS)
-        else:
-            kinds = frozenset(kind for _, kind, _, _ in groups)
-            asked = frozenset(rule for _, _, _, rules in groups for rule in rules)
-            metal = _metal(groups, units)
-        under = bool(asked & READS_UNDER)
-        cuts = bool(asked & READS_CONTACTS)
-
-        def flat() -> Iterator[tuple[int, str, Box, str, str]]:
-            """The shapes that the crate reads, as they are read: (kind,
-            layer, rectangle, net, drawing), the kind 0 for metal, 1 for a
-            conductor under it, 2 for diffusion, 3 for a contact of the cut
-            layers `contacts`."""
-            for path, shape in cell.flat():
-                if shape.layer in METALS:
-                    if shape.layer in metal:
-                        net = self.net(path, shape.net)
-                        scope = drawing(path, shape.scope)
-                        yield 0, shape.layer, rect(shape.rect), net, scope
-                elif shape.layer in UNDER_METALS and shape.net:
-                    if under:
-                        net = self.net(path, shape.net)
-                        scope = drawing(path, shape.scope)
-                        yield 1, shape.layer, rect(shape.rect), net, scope
-                elif shape.layer in contacts and cuts:
-                    yield 3, shape.layer, rect(shape.rect), "", ""
-                if shape.layer == DIFFUSION and shape.net and cuts:
-                    yield 2, shape.layer, rect(shape.rect), "", ""
-
-        self.wiring = Wiring(cell, package, tech, poly) if tech is not None else None
-        others = bool(asked & READS_OTHERS)
-        passives = bool({"resistor", "capacitor"} & set(kinds))
-        # Crossed last, after the reading that the Python did, which raises
-        # first where it raises.
-        self.crossed: _matching.Measured | None = (
-            crossing(
-                fingers if "mosfet" in kinds or others else (),
-                units if passives or others else (),
-                flat(),
-                dummies,
-                bool(asked & READS_WELLS),
-            )
-            if kinds
-            else None
+        self.net = nets.net
+        self.wiring: Wiring | None = (
+            None
+            if wiring is None or tech is None
+            else Wiring(wiring, tech.pdk.name, poly)
         )
+        self.crossed: _matching.Measured | None = crossed
 
 
-def crossing(
-    fingers: Iterable[Finger],
-    units: Iterable[passive_units.Unit],
-    shapes: Iterable[tuple[int, str, Box, str, str]],
-    dummies: Collection[tuple[str, str]],
-    wells: bool,
-) -> _matching.Measured:
-    """The crate's cell, each element converted as it is given: `fingers`,
-    each with whether `dummies` holds it, its n-wells' edges where `wells`;
-    `units`; and `shapes`, (kind, layer, rectangle, net, drawing) each, the
-    kind 0 for metal, 1 for a conductor under it, 2 for diffusion and 3 for
-    a contact."""
-    return _matching.Measured(
-        (
-            (
-                f.path,
-                f.device,
-                rect(f.channel),
-                f.direction,
-                f.source,
-                rect(f.diffusion),
-                (f.well, f.region),
-                [(e.x0, e.y0, e.x1, e.y1) for e in f.wells] if wells else [],
-                (f.path, f.device) in dummies,
-            )
-            for f in fingers
-        ),
-        (
-            (
-                u.path,
-                u.device,
-                u.kind,
-                rect(u.body),
-                u.direction,
-                u.a_side,
-                list(u.contacts),
-                (u.well, u.region),
-                None if u.over is None else list(u.over),
-                u.dummy,
-            )
-            for u in units
-        ),
-        shapes,
+def _drawn(cell: Cell) -> tuple[object, ...]:
+    """What `cell` draws, in its order: its shapes, its instances and its
+    pins, as the cell's reading reads them."""
+    return (
+        tuple((s.layer, s.rect, s.net, s.scope) for s in cell.shapes),
+        tuple((i.name, i.cell.name, i.transform) for i in cell.instances),
+        tuple((p.net, p.layer, p.rect) for p in cell.pins),
     )
+
+
+def _one_cell_per_name(top: Cell) -> None:
+    """Refuses two cells of one name in `top`'s hierarchy that draw alike
+    but in another order, which the cells' library, holding one cell of a
+    name by its fingerprint, would read as the first's (a ValueError): no
+    drawing makes them, as a drawing's cells of one name are one cell. Two
+    of other drawings the library refuses itself, `Cell.cells`' CellError.
+    Linear in the cells: a fingerprint, which walks the cells below, is
+    taken only of two cells of one name whose own drawings differ.
+    Walked on a stack of its own, so that a hierarchy of any depth is read
+    (decisions/layout_library.md, "A cell records each MIM capacitor and
+    resistor that it turns a quarter; ...")."""
+    named: dict[str, Cell] = {}
+    seen: set[int] = set()
+    stack = [top]
+    while stack:
+        cell = stack.pop()
+        if id(cell) in seen:
+            continue
+        seen.add(id(cell))
+        known = named.setdefault(cell.name, cell)
+        # Each cell's own drawing compared first, which reads no cell below
+        # it, and the fingerprints only where two drawings differ, so that
+        # the guard's work is linear in the cells: two of other
+        # fingerprints the library refuses itself, and the guard leaves
+        # them to it.
+        if known is not cell and _drawn(known) != _drawn(cell):
+            if known.fingerprint() != cell.fingerprint():
+                return
+            raise ValueError(
+                f"two cells named {cell.name} draw alike but in other orders, which "
+                "the matching check, reading one cell of a name, can't tell apart"
+            )
+        stack.extend(instance.cell for instance in cell.instances)
 
 
 def drawing(path: str, scope: str) -> str:

@@ -178,10 +178,8 @@ py_library(
     deps = [
         ":matching_extension",
         ":matching_report_py_pb2",
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout:cells",
+        "//ledare/circuit",
         "//ledare/layout:names",
-        "//ledare/signoff:cell_tree",
         "//ledare/signoff/electromigration:network",
     ],
 )
@@ -234,6 +232,44 @@ rust_test(
     ],
 )
 
+# The matching check's reading of a cell, as its rules see it, of the cells'
+# message as a tree (cell.rs), which matching_measures.py's `Measured`
+# reads through matching's extension.
+rust_library(
+    name = "matching_cell_rust",
+    srcs = [
+        "cell.rs",
+        "cell_tests.rs",
+    ],
+    crate_name = "matching_cell",
+    crate_root = "cell.rs",
+    deps = [
+        ":matching_measures_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:fingers_rust",
+        "//ledare/layout:geometry_rust",
+        "//ledare/layout:tech_rust",
+        "//ledare/layout/devices:passive_shapes_rust",
+        "//ledare/layout/model:cell_tree_rust",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/signoff:passive_units_rust",
+        "//ledare/signoff:readings_rust",
+        "//ledare/signoff/cells:cells_rust",
+        "//ledare/signoff/cells:tree_fingers_rust",
+        "//ledare/signoff/electromigration:check_rust",
+        "//ledare/signoff/electromigration:network_rust",
+    ],
+)
+
+rust_test(
+    name = "matching_cell_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":matching_cell_rust",
+)
+
 # matching's own extension, `_matching`, of the crate, which
 # matching_measures.py and matching_passives.py call: the check's program links it, and no test's
 # judging code (matching_reading.py loads none of it).
@@ -243,11 +279,16 @@ pyo3_module(
     module = "_matching",
     visibility = ["//visibility:private"],
     deps = [
+        ":matching_cell_rust",
         ":matching_measures_rust",
+        "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout:geometry_rust",
         "//ledare/layout:tech_rust",
+        "//ledare/layout/model:cell_tree_rust",
         "//ledare/pdk:pdk_rust_proto",
         "//ledare/signoff:items_rust",
+        "//ledare/signoff:readings_rust",
+        "//ledare/signoff/cells:cells_rust",
         "//ledare/signoff/electromigration:network_rust",
         "@crates//:buffa",
     ],
@@ -262,16 +303,14 @@ py_library(
     deps = [
         ":matching_extension",
         ":matching_report_py_pb2",
-        ":matching_rules",
         ":matching_wiring",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout:cells",
-        "//ledare/layout:fingers",
         "//ledare/pdk",
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:signoff_py_pb2",
-        "//ledare/signoff:cell_tree",
         "//ledare/signoff:passive_units",
+        "//ledare/signoff/electromigration:network",
     ],
 )
 
@@ -372,8 +411,10 @@ py_test(
         "//ledare/schematic",
         "//ledare/schematic:testing",
         "//ledare/signoff:diagrams",
+        "//ledare/signoff:passive_units",
         "//ledare/signoff:reading",
         "//ledare/signoff:verification_py_pb2",
+        "//ledare/signoff/electromigration:network",
     ],
 )
 

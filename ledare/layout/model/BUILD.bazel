@@ -106,6 +106,7 @@ rust_library(
         "//ledare/signoff/drc:__pkg__",
         "//ledare/signoff/electromigration:__pkg__",
         "//ledare/signoff/high_voltage_wells:__pkg__",
+        "//ledare/signoff/matching:__pkg__",
         "//ledare/signoff/poly_currents:__pkg__",
         "//ledare/signoff/program:__pkg__",
         "//ledare/signoff/records:__pkg__",

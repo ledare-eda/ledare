@@ -164,7 +164,10 @@ rust_library(
     crate_name = "signoff_electromigration",
     crate_root = "check.rs",
     rustc_flags = ["-Coverflow-checks=on"],
-    visibility = ["//ledare/signoff/poly_currents:__pkg__"],
+    visibility = [
+        "//ledare/signoff/matching:__pkg__",
+        "//ledare/signoff/poly_currents:__pkg__",
+    ],
     deps = [
         ":electromigration_report_rust_proto",
         ":network_rust",
