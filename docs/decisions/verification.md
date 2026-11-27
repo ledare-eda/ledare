@@ -3628,24 +3628,25 @@ furthest apart.
   the rest (above), and a net's order of its runs, within the judged verdict, an
   over-limit place among over-limit ones (worst.rs's `Names`, measuring.rs's
   `first_named`); a state of another verdict than the place's names none, and
-  the judged one names it. Two figures are tied (ties.py) where they are within
-  `TIES`, 1e-6, of the larger, or both within `NOISE`, 1e-7, of their net's
-  largest of nought, by their kind and its unit: a cross-section's current per
-  um, a cut's current, a run's drop. So a layer that carries only its net's
-  rounding names its first state, and a figure above that floor never ties with
-  one within it but by `TIES`. The wires and runs over their limits are listed
-  by their judged figures, each next the first by position of those tied with
-  the worst left, the over before the rest; a judge that re-holds them by a
-  block's own figure lists them so too, by the report's order.
+  the judged one names it. Two figures are tied (measuring.rs's `tied`, of
+  worst.rs's `TIES` and `NOISE`) where they are within `TIES`, 1e-6, of the
+  larger, or both within `NOISE`, 1e-7, of their net's largest of nought, by
+  their kind and its unit: a cross-section's current per um, a cut's current, a
+  run's drop. So a layer that carries only its net's rounding names its first
+  state, and a figure above that floor never ties with one within it but by
+  `TIES`. The wires and runs over their limits are listed by their judged
+  figures, each next the first by position of those tied with the worst left,
+  the over before the rest; a judge that re-holds them by a block's own figure
+  lists them so too, by the report's order.
 - **The symmetry check's nearest comparison** (signoff/symmetry/groups.rs's
   `worst`) is the first, in the comparisons' order, of those whose excess, the
   difference over the limit, is tied with the most by `TIES`, of the most's
   verdict; of a NaN, which ties with none, the first of the most, as Python's
   `max` named it. Its figures, the shortfalls and every verdict are the
-  comparisons' own. The crate holds its own `TIES`, 1e-6, as it reads no
-  ties.py. mirror_bank on gf180mcuD names M0 against M4 on ibias by it, where
-  mirror.py's last bits named M2 against M4, both 32.584 % of the limit and
-  9e-20 V apart (proposals/layout_in_rust.md, step 16h).
+  comparisons' own. The crate holds its own `TIES`, 1e-6, as it reads none of
+  the electromigration crate's. mirror_bank on gf180mcuD names M0 against M4 on
+  ibias by it, where mirror.py's last bits named M2 against M4, both 32.584 % of
+  the limit and 9e-20 V apart (proposals/layout_in_rust.md, step 16h).
 - **The same wiring's net** (signoff/matching/wiring.rs's `same_wiring`) is the
   first, in the order of the nets that the members share, of those whose spread
   is tied with the largest by `TIES`, or both within `NOISE` of nought, a net

@@ -41,7 +41,6 @@ from ledare.signoff.electromigration.testing import (
     drawn_inverter,
     inverter_spec,
 )
-from ledare.signoff.electromigration.ties import NOISE
 from ledare.spec.conditions import Condition
 from ledare.spec.spec import Spec
 
@@ -49,6 +48,12 @@ from ledare.spec.spec import Spec
 INVERTER = "//t:inverter"
 
 Report = electromigration_report_pb2.ElectromigrationReport
+
+# How far below its net's largest ratio a layer's worst carries only the
+# solve's rounding, and so ties at every condition: the measuring's
+# `NOISE` (worst.rs), which this test, of the program's reports, doesn't
+# link.
+NOISE = 1e-7
 
 
 def _fixture_file(name: str) -> bytes:
@@ -189,7 +194,7 @@ class CheckTest(unittest.TestCase):
         # Each layer that carries vdd's current names the condition that puts
         # the most through it; m2, which carries only the solve's rounding,
         # 1e-14 of the net's largest, ties at every condition, and names the
-        # first (`ties.NOISE`).
+        # first (`NOISE`).
         vdd = next(n for n in measured.nets if n.net == "vdd").layers
         largest = max(layer.worst.ratio for layer in vdd)
         for layer in vdd:

@@ -382,15 +382,6 @@ py_library(
     ],
 )
 
-# Ties of the checks' figures, which choose what their reports name and in
-# what order they list it, never a verdict (ties.py), apart from the
-# measuring, so that the judges that re-hold what they list read them
-# without it.
-py_library(
-    name = "ties",
-    srcs = ["ties.py"],
-)
-
 # Where the check takes a block's currents, which its measuring and its
 # test's verdict (report.py) both name, apart from what measures, so that
 # the tests of a layout's checks load none of it (at.py).
@@ -413,7 +404,6 @@ py_library(
         ":limits",
         ":network",
         ":network_extension",
-        ":ties",
         "//ledare:child",
         "//ledare:requirements",
         "//ledare/circuit",
@@ -697,12 +687,14 @@ py_test(
     ],
 )
 
-# Ties of the checks' figures, and the order of places.
-py_test(
-    name = "ties_test",
+# Ties of the checks' figures and the order of places, as ties_test.py
+# held ties.py's copy of them: the crate's public functions, in a test of
+# its own, so that it reruns no report.
+rust_test(
+    name = "ties_rust_test",
     size = "small",
-    srcs = ["ties_test.py"],
-    deps = [":ties"],
+    srcs = ["ties_tests.rs"],
+    deps = [":network_rust"],
 )
 
 # A DC state's and an activity's currents, simulated at every MOSFET
@@ -936,7 +928,6 @@ py_test(
         ":limits",
         ":simulation",
         ":testing",
-        ":ties",
         "//ledare:child",
         "//ledare:units",
         "//ledare/layout:cell_py_pb2",
