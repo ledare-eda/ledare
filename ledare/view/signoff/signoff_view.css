@@ -1157,6 +1157,44 @@ button.fp-clear:hover {
   margin: 0 0 6px;
 }
 
+.fp-none-short {
+  padding: 8px;
+  font-size: 11.5px;
+  color: var(--so-ink2);
+}
+
+/* Closed-by-default "Within their figures" disclosure inside the right-hand
+ * layout pane, inheriting shared chevron and fold timing from
+ * `view_common`'s `details.inspector` / `fold.css`. */
+details.f-within {
+  border: 0;
+  border-top: 1px solid var(--lv-border-subtle);
+  border-radius: 0;
+  padding: 0;
+  background: transparent;
+  overflow: visible;
+}
+
+details.f-within > summary.head {
+  padding: 7px 8px;
+  margin-bottom: 0;
+  background: var(--lv-card);
+  border-bottom: 1px solid var(--lv-border-subtle);
+  font-variant-numeric: tabular-nums;
+}
+
+details.f-within > summary.head:hover {
+  background: color-mix(in srgb, var(--so-soft) 65%, transparent);
+}
+
+details.f-within > summary.head:focus-visible {
+  outline-offset: -2px;
+}
+
+.f-within-body {
+  min-width: 0;
+}
+
 .f-group + .f-group {
   border-top: 1px solid var(--lv-border-subtle);
 }

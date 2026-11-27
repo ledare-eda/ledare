@@ -29,6 +29,10 @@ const TWO_TABS_HTML = fs.readFileSync(
   path.join(import.meta.dirname, "fixture_two_tabs.html"),
   "utf8",
 );
+const NO_SHORTFALLS_HTML = fs.readFileSync(
+  path.join(import.meta.dirname, "fixture_no_shortfalls.html"),
+  "utf8",
+);
 
 async function tick(dom) {
   for (let i = 0; i < 3; i++) {
@@ -246,7 +250,7 @@ test("mounts live Alpine view with zero errors, tab-reachable host, no focus bar
   );
   const vStrip = vShare.querySelector(".lv-strip");
   assert.ok(vStrip, "Voltages draws shared .lv-strip");
-  assert.equal(vStrip.querySelectorAll(".dot").length, 10);
+  assert.equal(vStrip.querySelectorAll(".dot").length, 11);
   assert.ok(
     vShare.textContent.includes("2 fall short (all accepted)"),
     vShare.textContent,
@@ -461,7 +465,7 @@ test("opening rows exercises estimates, unfinishing, unjoined_result, counted ac
   );
 
   // 1. Voltages: gate and channel — estimates list, unfinishing banner,
-  //    worst 8 / all 10, item pick with accepted_as, places, and reason.
+  //    worst 8 / all 11, item pick with accepted_as, places, and reason.
   sr.querySelector('tr.row[data-row="rule:voltages:gate and channel"]').click();
   await tick(dom);
   detail = openDetail(sr);
@@ -475,7 +479,7 @@ test("opening rows exercises estimates, unfinishing, unjoined_result, counted ac
   await tick(dom);
   assert.equal(
     openDetail(sr).querySelectorAll("table.items tbody tr").length,
-    10,
+    11,
   );
 
   // Keyboard Enter on focused item row picks it and shows quantity, places, accepted_as, and reason;
@@ -980,7 +984,7 @@ test("row details, disclosure panels, and all-items toggle animate with shared t
     await tick(dom);
     assert.match(itemsWrap.style.transition, /height 180ms ease-out/);
     await settled();
-    assert.equal(vWrap.querySelectorAll("table.items tbody tr").length, 10);
+    assert.equal(vWrap.querySelectorAll("table.items tbody tr").length, 11);
 
     sr.querySelector(`tr.row[data-row="${tId}"]`).click();
     await tick(dom);
@@ -1061,16 +1065,16 @@ test("clicking a strip dot opens the row without toggling, expands all items whe
   const vStrip = vRow.querySelector("td.sharecell .lv-strip");
   assert.ok(vStrip, "Voltages row has shared .lv-strip");
   const dots = Array.from(vStrip.querySelectorAll(".dot"));
-  assert.equal(dots.length, 10);
+  assert.equal(dots.length, 11);
 
-  // Visual stacking order places the lowest-share item (`M10: V_GS`, item index 9)
+  // Visual stacking order places the lowest-share item (`M11: V_GS`, item index 10)
   // first and the worst item (`M1: V_GB`, item index 0) last.
-  assert.ok(dots[0].getAttribute("data-tip").includes("M10: V_GS"));
-  assert.ok(dots[9].getAttribute("data-tip").includes("M1: V_GB"));
-  assert.ok(dots[9].classList.contains("w"));
+  assert.ok(dots[0].getAttribute("data-tip").includes("M11: V_GS"));
+  assert.ok(dots[10].getAttribute("data-tip").includes("M1: V_GB"));
+  assert.ok(dots[10].classList.contains("w"));
 
-  // Clicking dot 0 (item index 9, beyond the initial 8) opens the row, expands
-  // all 10 items, marks dot 0 with `.pick`, and shows M10's readout.
+  // Clicking dot 0 (item index 10, beyond the initial 8) opens the row, expands
+  // all 11 items, marks dot 0 with `.pick`, and shows M11's readout.
   dots[0].click();
   await tick(dom);
   assert.ok(vRow.classList.contains("open"), "dot click opens row");
@@ -1078,27 +1082,27 @@ test("clicking a strip dot opens the row without toggling, expands all items whe
   assert.ok(dots[0].classList.contains("pick"), "setPick marks clicked dot");
   const detail = openDetail(sr);
   const itemRows = detail.querySelectorAll("table.items tbody tr.item-row");
-  assert.equal(itemRows.length, 10, "all 10 items expanded for index >= 8");
-  assert.ok(itemRows[9].classList.contains("pick"));
+  assert.equal(itemRows.length, 11, "all 11 items expanded for index >= 8");
+  assert.ok(itemRows[10].classList.contains("pick"));
   assert.equal(
-    itemRows[9].querySelectorAll("td.it-strip .lv-strip .dot").length,
+    itemRows[10].querySelectorAll("td.it-strip .lv-strip .dot").length,
     1,
     "each held item row draws its single-dot strip",
   );
   assert.ok(
-    detail.querySelector(".item-readout").textContent.includes("M10: V_GS"),
+    detail.querySelector(".item-readout").textContent.includes("M11: V_GS"),
   );
 
-  // Clicking another dot (dot 9, worst item M1) while the row is ALREADY open
+  // Clicking another dot (dot 10, worst item M1) while the row is ALREADY open
   // switches the pick WITHOUT toggling the row closed (`isPickClick`).
-  dots[9].click();
+  dots[10].click();
   await tick(dom);
   assert.ok(
     vRow.classList.contains("open"),
     "dot click does not close open row",
   );
   assert.ok(!dots[0].classList.contains("pick"));
-  assert.ok(dots[9].classList.contains("pick"));
+  assert.ok(dots[10].classList.contains("pick"));
   assert.ok(
     openDetail(sr)
       .querySelector(".item-readout")
@@ -1139,7 +1143,7 @@ test("clicking a deep dot in a closed row scrolls to its item only after the ope
     const dots = Array.from(
       sr.querySelectorAll(`tr.row[data-row="${vRowId}"] .lv-strip .dot`),
     );
-    // Click dot 0 (`M10: V_GS`, item index 9) while the row is closed.
+    // Click dot 0 (`M11: V_GS`, item index 10) while the row is closed.
     dots[0].click();
     await tick(dom);
     if (motion === "no-preference") {
@@ -1154,7 +1158,7 @@ test("clicking a deep dot in a closed row scrolls to its item only after the ope
       assert.equal(vWrap.style.transition, "");
     }
     assert.equal(scrollCalls.length, 1, `scrollIntoView fired (${motion})`);
-    assert.equal(scrollCalls[0].idx, "9");
+    assert.equal(scrollCalls[0].idx, "10");
     assert.equal(
       scrollCalls[0].opts.behavior,
       motion === "reduce" ? "auto" : "smooth",
@@ -1298,51 +1302,104 @@ test("On the layout tab shows one placed-items list (shortfalls first), truncate
   );
   assert.equal(layoutHost.style.height, "100%");
 
-  // 3. Groups are ordered in Lines tab's attention order (Rules before
-  //    Guidelines), containing only lines that have placed items. JSON stores
-  //    pointer refs into `parts` rather than copying item fields. Unplaced
-  //    `Voltages: supply` (`core: supply`) has NO group and NO per-row `no place`.
+  // 3. Layout list splits into two sections:
+  //    - Section 1 (shortfalls, open first): Rules before Guidelines in attention
+  //      order (`Voltages: gate and channel`, then `Route end pads`).
+  //    - Unplaced findings summary directly underneath section 1.
+  //    - Section 3 (within their figures, closed by default behind a shared
+  //      `details.f-within.inspector` disclosure with its item count).
+  //    JSON stores pointer refs into `parts` rather than copying item fields.
   const dataEl = host.querySelector(':scope > script[type="application/json"]');
   const pageData = JSON.parse(dataEl.textContent);
   const rowOf = (g) => pageData.parts[g.part_index].rows[g.row_index];
   assert.equal(
-    pageData.layout_groups[0].items[0].focus,
+    pageData.layout_groups.shortfalls[0].items[0].focus,
     undefined,
-    "layout_groups stores pointer refs into parts, not copied item objects",
+    "layout_groups.shortfalls stores pointer refs into parts, not copied item objects",
   );
-  const groupTitles = Array.from(sr.querySelectorAll(".f-gcheck")).map(
-    (el) => el.textContent,
+  assert.equal(
+    pageData.layout_groups.within[0].items[0].focus,
+    undefined,
+    "layout_groups.within stores pointer refs into parts, not copied item objects",
+  );
+
+  // Top line counts all placed items across both sections and shortfalls.
+  assert.equal(
+    sr.querySelector(".fp-count").textContent,
+    "23 items \u00b7 6 fall short",
+  );
+
+  const shortfallGroupEls = Array.from(
+    sr.querySelectorAll('.f-group[data-section="shortfalls"]'),
+  );
+  const shortfallTitles = shortfallGroupEls.map(
+    (g) => g.querySelector(".f-gcheck").textContent,
   );
   assert.deepEqual(
-    groupTitles,
-    pageData.layout_groups.map((g) => rowOf(g).check),
+    shortfallTitles,
+    pageData.layout_groups.shortfalls.map((g) => rowOf(g).check),
   );
+  assert.deepEqual(shortfallTitles, [
+    "Voltages: gate and channel",
+    "Gaps held equal",
+    "Route end pads",
+  ]);
   assert.ok(
-    !groupTitles.includes("Voltages: supply"),
+    !shortfallTitles.includes("Voltages: supply"),
     "line with no placed item has no group",
-  );
-  assert.ok(
-    groupTitles.includes("Voltages: gate and channel"),
-    "Voltages: gate and channel group present",
-  );
-  assert.ok(
-    groupTitles.includes("Tap distance"),
-    "passing line with placed items is shown in the one list",
-  );
-  assert.ok(
-    groupTitles.includes("Contact coverage"),
-    "passing guideline with placed items is shown in the one list",
   );
   assert.equal(
     sr.querySelector(".f-noplace"),
     null,
     "no per-row 'no place' entries remain",
   );
+  assert.equal(
+    sr.querySelector(".fp-none-short"),
+    null,
+    "quiet no-shortfalls line absent when placed shortfalls exist",
+  );
+
+  // Section 3 disclosure starts closed with the exact count of passing placed items
+  // and sits AFTER the unplaced findings summary in DOM order.
+  const unplacedBox = sr.querySelector(".f-unplaced");
+  const withinDet = sr.querySelector("details.f-within.inspector");
+  assert.ok(unplacedBox, "unplaced findings summary block rendered");
+  assert.ok(withinDet, "Within their figures disclosure rendered");
+  assert.equal(withinDet.open, false, "Within their figures starts closed");
+  assert.equal(
+    withinDet.querySelector("summary .title").textContent,
+    "Within their figures",
+  );
+  assert.equal(withinDet.querySelector("summary .count").textContent, "17");
+  assert.ok(
+    (unplacedBox.compareDocumentPosition(withinDet) &
+      dom.window.Node.DOCUMENT_POSITION_FOLLOWING) !==
+      0,
+    "unplaced summary comes directly under shortfalls, before Within their figures",
+  );
+  const withinGroupEls = Array.from(
+    withinDet.querySelectorAll('.f-group[data-section="within"]'),
+  );
+  const withinTitles = withinGroupEls.map(
+    (g) => g.querySelector(".f-gcheck").textContent,
+  );
+  assert.deepEqual(
+    withinTitles,
+    pageData.layout_groups.within.map((g) => rowOf(g).check),
+  );
+  assert.ok(
+    withinTitles.includes("Voltages: gate and channel"),
+    "line with both shortfalls and passing items appears in both sections",
+  );
+  assert.ok(withinTitles.includes("Tap distance"));
+  assert.ok(withinTitles.includes("Contact coverage"));
 
   // Entries with the same name in one group (`Route end pads`: two
   // `DMF.5_Via1_Metal1` cuts at different boxes) are told apart in the list.
-  const padsGroup = sr.querySelector('.f-group[data-row="guideline:DMF.5"]');
-  assert.ok(padsGroup, "Route end pads group rendered");
+  const padsGroup = sr.querySelector(
+    '.f-group[data-section="shortfalls"][data-row="guideline:DMF.5"]',
+  );
+  assert.ok(padsGroup, "Route end pads shortfall group rendered");
   const padsTexts = Array.from(padsGroup.querySelectorAll("button.f-btn")).map(
     (b) => b.textContent.trim(),
   );
@@ -1355,59 +1412,96 @@ test("On the layout tab shows one placed-items list (shortfalls first), truncate
   assert.ok(padsTexts[0].includes("1000"), padsTexts[0]);
   assert.ok(padsTexts[1].includes("3000"), padsTexts[1]);
 
-  // `Voltages: gate and channel` has 10 placed items (2 accepted shortfalls
-  // leading before 8 passing items): header reports "2 of 10 fall short",
-  // initial render truncates at 8 items with an "all 10" control.
+  // `Voltages: gate and channel` has 11 placed items (2 accepted shortfalls in
+  // section 1 + 9 passing items in section 3): section 1 header reports
+  // "2 of 11 fall short" with `.warn` ink and shows only its 2 shortfalls;
+  // section 3 group has no shortfall text and truncates at 8 with "all 9".
   const gcRowId = "rule:voltages:gate and channel";
-  const gcGroup = sr.querySelector(`.f-group[data-row="${gcRowId}"]`);
-  assert.ok(gcGroup, "Voltages: gate and channel group rendered");
-  assert.equal(
-    gcGroup.querySelector(".f-gshort").textContent,
-    "2 of 10 fall short",
+  const gcShortGroup = sr.querySelector(
+    `.f-group[data-section="shortfalls"][data-row="${gcRowId}"]`,
   );
-  assert.ok(gcGroup.querySelector(".f-gshort").classList.contains("warn"));
+  assert.ok(
+    gcShortGroup,
+    "Voltages: gate and channel shortfall group rendered",
+  );
   assert.equal(
-    gcGroup.querySelectorAll("button.f-btn").length,
+    gcShortGroup.querySelector(".f-gshort").textContent,
+    "2 of 11 fall short",
+  );
+  assert.ok(gcShortGroup.querySelector(".f-gshort").classList.contains("warn"));
+  const gcShortEntries = Array.from(gcShortGroup.querySelectorAll(".f-entry"));
+  assert.equal(gcShortEntries.length, 2);
+  assert.ok(gcShortEntries[0].classList.contains("over-warn"));
+  assert.ok(gcShortEntries[0].querySelector(".acc-chip"));
+  assert.ok(gcShortEntries[1].classList.contains("over-warn"));
+
+  const gcWithinGroup = withinDet.querySelector(
+    `.f-group[data-section="within"][data-row="${gcRowId}"]`,
+  );
+  assert.ok(gcWithinGroup, "Voltages: gate and channel within group rendered");
+  assert.equal(
+    gcWithinGroup.querySelector(".f-gshort"),
+    null,
+    "within group header omits shortfall text",
+  );
+  assert.equal(
+    gcWithinGroup.querySelectorAll("button.f-btn").length,
     8,
-    "groups with > 8 items initially show first 8",
+    "within group with > 8 items initially shows first 8",
   );
-  const moreBtn = gcGroup.querySelector('button[data-toggle="group-all"]');
-  assert.ok(moreBtn, "per-group truncation button shown for > 8 items");
-  assert.equal(moreBtn.textContent, "all 10");
+  const gcWithinEntries = Array.from(
+    gcWithinGroup.querySelectorAll(".f-entry"),
+  );
+  assert.ok(!gcWithinEntries[0].classList.contains("over-bad"));
+  assert.ok(!gcWithinEntries[0].classList.contains("over-warn"));
+  assert.equal(gcWithinEntries[0].querySelector(".acc-chip"), null);
 
-  // Shortfalls are marked by colour (`.over-warn` for accepted, `.over-bad`
-  // for unaccepted) with acceptance chip on shortfalls; passing items are plain.
-  const gcEntries = Array.from(gcGroup.querySelectorAll(".f-entry"));
-  assert.ok(gcEntries[0].classList.contains("over-warn"));
-  assert.ok(gcEntries[0].querySelector(".acc-chip"));
-  assert.ok(gcEntries[1].classList.contains("over-warn"));
-  assert.ok(!gcEntries[2].classList.contains("over-bad"));
-  assert.ok(!gcEntries[2].classList.contains("over-warn"));
-  assert.equal(gcEntries[2].querySelector(".acc-chip"), null);
-
-  // Clicking "all 10" expands to all 10 items and flips label to "first 8";
-  // clicking "first 8" collapses back to 8.
-  moreBtn.click();
-  await tick(dom);
-  assert.equal(gcGroup.querySelectorAll("button.f-btn").length, 10);
-  assert.equal(moreBtn.textContent, "first 8");
-  moreBtn.click();
-  await tick(dom);
-  assert.equal(gcGroup.querySelectorAll("button.f-btn").length, 8);
-  assert.equal(moreBtn.textContent, "all 10");
-
-  // List starts as a single roving-tabindex tab stop over visible items.
-  const fBtns = Array.from(sr.querySelectorAll("button.f-btn"));
+  // While section 3 is closed, roving tabindex puts `tabindex="0"` ONLY on the
+  // first visible shortfall entry; every hidden entry inside `details.f-within`
+  // has `tabindex="-1"`, and `<summary>` is natively tab-reachable.
+  const allBtnsClosed = Array.from(sr.querySelectorAll("button.f-btn"));
+  const shortBtns = Array.from(
+    sr.querySelectorAll('.f-group[data-section="shortfalls"] button.f-btn'),
+  );
+  const withinBtnsClosed = Array.from(
+    withinDet.querySelectorAll("button.f-btn"),
+  );
+  assert.equal(shortBtns.length, 6);
   assert.equal(
-    fBtns.filter((b) => b.getAttribute("tabindex") === "0").length,
+    allBtnsClosed.filter((b) => b.getAttribute("tabindex") === "0").length,
     1,
     "layout list is a single roving-tabindex tab stop",
   );
-  assert.equal(fBtns[0].getAttribute("tabindex"), "0");
+  assert.equal(shortBtns[0].getAttribute("tabindex"), "0");
+  assert.ok(
+    withinBtnsClosed.every((b) => b.getAttribute("tabindex") === "-1"),
+    "hidden entries inside closed section are never tab stops",
+  );
+  const withinSummary = withinDet.querySelector("summary");
+  assert.equal(
+    withinSummary.getAttribute("tabindex"),
+    null,
+    "disclosure summary stays natively tab-reachable",
+  );
 
-  // 4. Unplaced findings summary block appears once with per-line link.
-  const unplacedBox = sr.querySelector(".f-unplaced");
-  assert.ok(unplacedBox, "unplaced findings summary block rendered");
+  // Enter and Space on `<summary>` are not swallowed by `onKey` and do not pick
+  // any finding.
+  for (const k of ["Enter", " "]) {
+    const ev = new dom.window.KeyboardEvent("keydown", {
+      key: k,
+      bubbles: true,
+      cancelable: true,
+    });
+    withinSummary.dispatchEvent(ev);
+    await tick(dom);
+    assert.equal(
+      ev.defaultPrevented,
+      false,
+      `${k} on Within their figures summary must not be swallowed`,
+    );
+  }
+
+  // Unplaced findings summary content & link.
   assert.ok(
     unplacedBox.textContent.includes("1 finding has no place in the data"),
     unplacedBox.textContent,
@@ -1478,10 +1572,12 @@ test("On the layout tab shows one placed-items list (shortfalls first), truncate
     },
   });
 
-  const gcModel = pageData.layout_groups.find((g) => rowOf(g).id === gcRowId);
-  const gcRow = rowOf(gcModel);
-  const m1Ref = gcModel.items[0];
-  const m2Ref = gcModel.items[1];
+  const gcShortModel = pageData.layout_groups.shortfalls.find(
+    (g) => rowOf(g).id === gcRowId,
+  );
+  const gcRow = rowOf(gcShortModel);
+  const m1Ref = gcShortModel.items[0];
+  const m2Ref = gcShortModel.items[1];
   const m1Item = gcRow.items[m1Ref.item_index];
   assert.equal(m1Item.item, "M1: V_GB");
   const m1Btn = sr.querySelector(
@@ -1530,11 +1626,12 @@ test("On the layout tab shows one placed-items list (shortfalls first), truncate
   assert.equal(layoutHost._layoutView.calls.length, callsBeforeUnpick + 1);
   assert.equal(layoutHost._layoutView.calls[callsBeforeUnpick], null);
 
-  // 6. Keyboard navigation: ArrowDown/ArrowUp/Home/End move roving focus over
-  //    visible items, Enter/Space picks, Escape clears focus and keeps focus.
-  fBtns[0].focus();
+  // 6a. Keyboard navigation with section 3 CLOSED stays within section 1's 4
+  //     shortfall entries (`End` stops at the last shortfall, never enters the
+  //     closed disclosure).
+  shortBtns[0].focus();
   await tick(dom);
-  fBtns[0].dispatchEvent(
+  shortBtns[0].dispatchEvent(
     new dom.window.KeyboardEvent("keydown", {
       key: "ArrowDown",
       bubbles: true,
@@ -1542,10 +1639,10 @@ test("On the layout tab shows one placed-items list (shortfalls first), truncate
     }),
   );
   await tick(dom);
-  assert.equal(sr.activeElement, fBtns[1]);
-  assert.equal(fBtns[1].getAttribute("tabindex"), "0");
-  assert.equal(fBtns[0].getAttribute("tabindex"), "-1");
-  fBtns[1].dispatchEvent(
+  assert.equal(sr.activeElement, shortBtns[1]);
+  assert.equal(shortBtns[1].getAttribute("tabindex"), "0");
+  assert.equal(shortBtns[0].getAttribute("tabindex"), "-1");
+  shortBtns[1].dispatchEvent(
     new dom.window.KeyboardEvent("keydown", {
       key: "Enter",
       bubbles: true,
@@ -1553,9 +1650,9 @@ test("On the layout tab shows one placed-items list (shortfalls first), truncate
     }),
   );
   await tick(dom);
-  assert.equal(fBtns[1].getAttribute("aria-pressed"), "true");
+  assert.equal(shortBtns[1].getAttribute("aria-pressed"), "true");
   const callsBeforeEsc = layoutHost._layoutView.calls.length;
-  fBtns[1].dispatchEvent(
+  shortBtns[1].dispatchEvent(
     new dom.window.KeyboardEvent("keydown", {
       key: "Escape",
       bubbles: true,
@@ -1563,12 +1660,12 @@ test("On the layout tab shows one placed-items list (shortfalls first), truncate
     }),
   );
   await tick(dom);
-  assert.equal(fBtns[1].getAttribute("aria-pressed"), "false");
-  assert.equal(sr.activeElement, fBtns[1]);
+  assert.equal(shortBtns[1].getAttribute("aria-pressed"), "false");
+  assert.equal(sr.activeElement, shortBtns[1]);
   assert.equal(layoutHost._layoutView.calls.length, callsBeforeEsc + 1);
   assert.equal(layoutHost._layoutView.calls[callsBeforeEsc], null);
 
-  fBtns[1].dispatchEvent(
+  shortBtns[1].dispatchEvent(
     new dom.window.KeyboardEvent("keydown", {
       key: "End",
       bubbles: true,
@@ -1576,8 +1673,78 @@ test("On the layout tab shows one placed-items list (shortfalls first), truncate
     }),
   );
   await tick(dom);
-  assert.equal(sr.activeElement, fBtns[fBtns.length - 1]);
-  fBtns[fBtns.length - 1].dispatchEvent(
+  assert.equal(sr.activeElement, shortBtns[shortBtns.length - 1]);
+
+  // 6b. Open section 3 disclosure: per-group "all 9" / "first 8" expands and
+  //     collapses inside section 3, keyboard navigation runs across BOTH
+  //     sections, and closing section 3 while one of its entries is picked
+  //     clears the pick, calls `focus(null)`, and restores the roving tab stop
+  //     to section 1 (never leaving a hidden entry as a tab stop).
+  withinSummary.click();
+  await tick(dom);
+  assert.equal(withinDet.open, true);
+
+  const moreBtn = gcWithinGroup.querySelector(
+    'button[data-toggle="group-all"]',
+  );
+  assert.ok(
+    moreBtn,
+    "per-group truncation button shown for > 8 items in within",
+  );
+  assert.equal(moreBtn.textContent, "all 9");
+  moreBtn.click();
+  await tick(dom);
+  assert.equal(gcWithinGroup.querySelectorAll("button.f-btn").length, 9);
+  assert.equal(moreBtn.textContent, "first 8");
+  moreBtn.click();
+  await tick(dom);
+  assert.equal(gcWithinGroup.querySelectorAll("button.f-btn").length, 8);
+  assert.equal(moreBtn.textContent, "all 9");
+
+  const visibleBtnsOpen = Array.from(sr.querySelectorAll("button.f-btn"));
+  assert.ok(visibleBtnsOpen.length > shortBtns.length);
+  // ArrowDown from the last shortfall entry crosses directly into the first
+  // within-figures entry; End jumps to the last visible entry in section 3;
+  // Home jumps back to section 1's first entry.
+  shortBtns[shortBtns.length - 1].focus();
+  await tick(dom);
+  shortBtns[shortBtns.length - 1].dispatchEvent(
+    new dom.window.KeyboardEvent("keydown", {
+      key: "ArrowDown",
+      bubbles: true,
+      cancelable: true,
+    }),
+  );
+  await tick(dom);
+  const firstWithinBtn = withinDet.querySelector("button.f-btn");
+  assert.equal(sr.activeElement, firstWithinBtn);
+  assert.equal(firstWithinBtn.getAttribute("tabindex"), "0");
+  assert.equal(
+    visibleBtnsOpen.filter((b) => b.getAttribute("tabindex") === "0").length,
+    1,
+    "single roving tab stop across both open sections",
+  );
+  firstWithinBtn.dispatchEvent(
+    new dom.window.KeyboardEvent("keydown", {
+      key: "ArrowUp",
+      bubbles: true,
+      cancelable: true,
+    }),
+  );
+  await tick(dom);
+  assert.equal(sr.activeElement, shortBtns[shortBtns.length - 1]);
+
+  shortBtns[shortBtns.length - 1].dispatchEvent(
+    new dom.window.KeyboardEvent("keydown", {
+      key: "End",
+      bubbles: true,
+      cancelable: true,
+    }),
+  );
+  await tick(dom);
+  const lastVisibleBtn = visibleBtnsOpen[visibleBtnsOpen.length - 1];
+  assert.equal(sr.activeElement, lastVisibleBtn);
+  lastVisibleBtn.dispatchEvent(
     new dom.window.KeyboardEvent("keydown", {
       key: " ",
       bubbles: true,
@@ -1585,7 +1752,74 @@ test("On the layout tab shows one placed-items list (shortfalls first), truncate
     }),
   );
   await tick(dom);
-  assert.equal(fBtns[fBtns.length - 1].getAttribute("aria-pressed"), "true");
+  assert.equal(lastVisibleBtn.getAttribute("aria-pressed"), "true");
+
+  // Closing the disclosure while `lastVisibleBtn` (in section 3) is picked
+  // clears the pick, calls `focus(null)`, and moves `tabindex="0"` back to
+  // section 1.
+  const callsBeforeCloseWithin = layoutHost._layoutView.calls.length;
+  withinSummary.click();
+  await tick(dom);
+  assert.equal(withinDet.open, false);
+  assert.equal(lastVisibleBtn.getAttribute("aria-pressed"), "false");
+  assert.equal(
+    layoutHost._layoutView.calls.length,
+    callsBeforeCloseWithin + 1,
+    "closing section 3 calls focus(null)",
+  );
+  assert.equal(layoutHost._layoutView.calls[callsBeforeCloseWithin], null);
+  assert.equal(shortBtns[0].getAttribute("tabindex"), "0");
+  assert.ok(
+    Array.from(withinDet.querySelectorAll("button.f-btn")).every(
+      (b) => b.getAttribute("tabindex") === "-1",
+    ),
+    "no hidden entry in closed section retains tabindex=0",
+  );
+
+  // Closing section 3 while an entry in section 1 is picked leaves section 1's
+  // pick intact.
+  m1Btn.click();
+  await tick(dom);
+  assert.equal(m1Btn.getAttribute("aria-pressed"), "true");
+  withinSummary.click();
+  await tick(dom);
+  assert.equal(withinDet.open, true);
+  withinSummary.click();
+  await tick(dom);
+  assert.equal(withinDet.open, false);
+  assert.equal(
+    m1Btn.getAttribute("aria-pressed"),
+    "true",
+    "closing section 3 keeps section 1 pick active",
+  );
+
+  // "Open its line" works from section 1 (`M1: V_GB`).
+  const openShortLineBtn = sr.querySelector('button[data-action="open-line"]');
+  assert.ok(openShortLineBtn);
+  openShortLineBtn.click();
+  await tick(dom);
+  assert.equal(tabBtns[0].getAttribute("aria-selected"), "true");
+  assert.ok(
+    sr
+      .querySelector(`tr.row[data-row="${gcRowId}"]`)
+      .classList.contains("open"),
+  );
+  assert.ok(
+    sr
+      .querySelector('tr.item-row[data-item-index="0"]')
+      .classList.contains("pick"),
+    "Open its line from section 1 picks M1: V_GB on Lines tab",
+  );
+
+  // Return to Layout tab, pick last shortfall, and verify `ledare:focus(null)`.
+  tabBtns[1].click();
+  await tick(dom);
+  shortBtns[shortBtns.length - 1].click();
+  await tick(dom);
+  assert.equal(
+    shortBtns[shortBtns.length - 1].getAttribute("aria-pressed"),
+    "true",
+  );
 
   // 7. `ledare:focus` with `detail: null` from the layout view clears the list
   //    pick WITHOUT calling `focus(null)` back.
@@ -1598,7 +1832,10 @@ test("On the layout tab shows one placed-items list (shortfalls first), truncate
     }),
   );
   await tick(dom);
-  assert.equal(fBtns[fBtns.length - 1].getAttribute("aria-pressed"), "false");
+  assert.equal(
+    shortBtns[shortBtns.length - 1].getAttribute("aria-pressed"),
+    "false",
+  );
   assert.equal(
     layoutHost._layoutView.calls.length,
     callsBeforeEvent,
@@ -1616,15 +1853,18 @@ test("On the layout tab shows one placed-items list (shortfalls first), truncate
     "unplaced summary link opens Voltages: supply on Lines tab",
   );
 
-  // 9. Cross-tab navigation for an item past index 8: open `Voltages: gate and
-  //    channel` on Lines tab, show all 10 items, pick item index 9 (`M10: V_GS`),
-  //    and click "Show on the layout" -> expands the group on the Layout tab,
-  //    picks `M10: V_GS`, and focuses it.
+  // 9. Cross-tab navigation into the CLOSED section 3 for an item past index 8
+  //    in its group: open `Voltages: gate and channel` on Lines tab, show all
+  //    11 items, pick item index 10 (`M11: V_GS`, position 8 in section 3's
+  //    `Voltages: gate and channel` group), and click "Show on the layout" ->
+  //    opens `details.f-within`, expands the group to all 9, picks `M11: V_GS`,
+  //    and focuses it.
+  assert.equal(withinDet.open, false);
   sr.querySelector(`tr.row[data-row="${gcRowId}"]`).click();
   await tick(dom);
   sr.querySelector('button[data-toggle="all"]').click();
   await tick(dom);
-  sr.querySelector('tr.item-row[data-item-index="9"]').click();
+  sr.querySelector('tr.item-row[data-item-index="10"]').click();
   await tick(dom);
   const showOnLayoutBtn = sr.querySelector(
     'button[data-action="show-on-layout"]',
@@ -1638,19 +1878,25 @@ test("On the layout tab shows one placed-items list (shortfalls first), truncate
   await tick(dom);
   assert.equal(tabBtns[1].getAttribute("aria-selected"), "true");
   assert.equal(
-    gcGroup.querySelectorAll("button.f-btn").length,
-    10,
+    withinDet.open,
+    true,
+    "Show on the layout opens closed Within their figures disclosure",
+  );
+  assert.equal(
+    gcWithinGroup.querySelectorAll("button.f-btn").length,
+    9,
     "Show on the layout automatically expands truncated group for item past 8",
   );
   assert.equal(layoutHost._layoutView.calls.length, callsBeforeJump + 1);
   assert.deepEqual(
     plain(layoutHost._layoutView.calls[callsBeforeJump].devices),
-    ["M10"],
+    ["M11"],
   );
 
-  // 10. "Open its line" jumps back to Lines tab with that line open and item 9 picked.
+  // 10. "Open its line" works from section 3 and jumps back to Lines tab with
+  //     that line open and item 10 picked.
   const openLineBtn = sr.querySelector('button[data-action="open-line"]');
-  assert.ok(openLineBtn, "Open its line button shown on picked item");
+  assert.ok(openLineBtn, "Open its line button shown on picked item in within");
   openLineBtn.click();
   await tick(dom);
   assert.equal(tabBtns[0].getAttribute("aria-selected"), "true");
@@ -1661,16 +1907,16 @@ test("On the layout tab shows one placed-items list (shortfalls first), truncate
   );
   assert.ok(
     sr
-      .querySelector('tr.item-row[data-item-index="9"]')
+      .querySelector('tr.item-row[data-item-index="10"]')
       .classList.contains("pick"),
-    "Open its line picks the matching item past 8 on Lines tab",
+    "Open its line from section 3 picks the matching item past 8 on Lines tab",
   );
 
   assertCleanConsole(problems);
   dom.window.close();
 });
 
-test("layout tab per-group 'all N' fold animates with shared timing and stops under reduced motion", async () => {
+test("layout tab Within their figures disclosure and per-group 'all N' fold animate with shared timing and stop under reduced motion", async () => {
   const gcRowId = "rule:voltages:gate and channel";
   {
     const { dom, problems } = await loadHtml(TWO_TABS_HTML, {
@@ -1680,7 +1926,18 @@ test("layout tab per-group 'all N' fold animates with shared timing and stops un
     const settled = () => new Promise((r) => dom.window.setTimeout(r, 300));
     sr.querySelector('button[data-tab="layout"]').click();
     await tick(dom);
-    const grp = sr.querySelector(`.f-group[data-row="${gcRowId}"]`);
+    const det = sr.querySelector("details.f-within.inspector");
+    const summary = det.querySelector("summary");
+    summary.click();
+    await tick(dom);
+    assert.match(det.style.transition, /height 180ms ease-out/);
+    await settled();
+    assert.equal(det.style.transition, "");
+    assert.equal(det.open, true);
+
+    const grp = det.querySelector(
+      `.f-group[data-section="within"][data-row="${gcRowId}"]`,
+    );
     const wrap = grp.querySelector(".f-list-wrap");
     const moreBtn = grp.querySelector('button[data-toggle="group-all"]');
     moreBtn.click();
@@ -1688,13 +1945,20 @@ test("layout tab per-group 'all N' fold animates with shared timing and stops un
     assert.match(wrap.style.transition, /height 180ms ease-out/);
     await settled();
     assert.equal(wrap.style.transition, "");
-    assert.equal(grp.querySelectorAll("button.f-btn").length, 10);
+    assert.equal(grp.querySelectorAll("button.f-btn").length, 9);
     moreBtn.click();
     await tick(dom);
     assert.match(wrap.style.transition, /height 180ms ease-out/);
     await settled();
     assert.equal(wrap.style.transition, "");
     assert.equal(grp.querySelectorAll("button.f-btn").length, 8);
+
+    summary.click();
+    await tick(dom);
+    assert.ok(det.classList.contains("closing"));
+    assert.match(det.style.transition, /height 180ms ease-out/);
+    await settled();
+    assert.equal(det.open, false);
     assertCleanConsole(problems);
     dom.window.close();
   }
@@ -1705,23 +1969,37 @@ test("layout tab per-group 'all N' fold animates with shared timing and stops un
     const sr = shadowOf(dom);
     sr.querySelector('button[data-tab="layout"]').click();
     await tick(dom);
-    const grp = sr.querySelector(`.f-group[data-row="${gcRowId}"]`);
+    const det = sr.querySelector("details.f-within.inspector");
+    const summary = det.querySelector("summary");
+    summary.click();
+    await tick(dom);
+    assert.equal(det.style.transition, "");
+    assert.equal(det.open, true);
+
+    const grp = det.querySelector(
+      `.f-group[data-section="within"][data-row="${gcRowId}"]`,
+    );
     const wrap = grp.querySelector(".f-list-wrap");
     const moreBtn = grp.querySelector('button[data-toggle="group-all"]');
     moreBtn.click();
     await tick(dom);
     assert.equal(wrap.style.transition, "");
-    assert.equal(grp.querySelectorAll("button.f-btn").length, 10);
+    assert.equal(grp.querySelectorAll("button.f-btn").length, 9);
     moreBtn.click();
     await tick(dom);
     assert.equal(wrap.style.transition, "");
     assert.equal(grp.querySelectorAll("button.f-btn").length, 8);
+
+    summary.click();
+    await tick(dom);
+    assert.equal(det.style.transition, "");
+    assert.equal(det.open, false);
     assertCleanConsole(problems);
     dom.window.close();
   }
 });
 
-test("Show on the layout from Lines tab on first visit mounts layout, expands truncated group past 8, focuses, and scrolls item into view", async () => {
+test("Show on the layout from Lines tab on first visit mounts layout, opens closed Within section, expands truncated group past 8, focuses, and scrolls item into view", async () => {
   const { dom, problems } = await loadHtml(TWO_TABS_HTML, {
     motion: "no-preference",
   });
@@ -1734,7 +2012,7 @@ test("Show on the layout from Lines tab on first visit mounts layout, expands tr
   sr.querySelector('button[data-toggle="all"]').click();
   await tick(dom);
   await new Promise((r) => dom.window.setTimeout(r, 260));
-  sr.querySelector('tr.item-row[data-item-index="9"]').click();
+  sr.querySelector('tr.item-row[data-item-index="10"]').click();
   await tick(dom);
   const scrollCalls = [];
   const origScroll = dom.window.Element.prototype.scrollIntoView;
@@ -1755,13 +2033,18 @@ test("Show on the layout from Lines tab on first visit mounts layout, expands tr
   } finally {
     dom.window.Element.prototype.scrollIntoView = origScroll;
   }
-  const expectedId = `${gcRowId}:9`;
-  const m10Btn = sr.querySelector(
+  const withinDet = sr.querySelector("details.f-within.inspector");
+  assert.ok(
+    withinDet && withinDet.open,
+    "closed section opened on first visit",
+  );
+  const expectedId = `${gcRowId}:10`;
+  const m11Btn = sr.querySelector(
     `button.f-btn[data-finding-id="${expectedId}"]`,
   );
-  assert.ok(m10Btn, "deep item button mounted on first visit");
-  assert.equal(m10Btn.getAttribute("aria-pressed"), "true");
-  assert.equal(sr.activeElement, m10Btn);
+  assert.ok(m11Btn, "deep passing item button mounted on first visit");
+  assert.equal(m11Btn.getAttribute("aria-pressed"), "true");
+  assert.equal(sr.activeElement, m11Btn);
   assert.ok(
     scrollCalls.some(
       (c) =>
@@ -1773,6 +2056,97 @@ test("Show on the layout from Lines tab on first visit mounts layout, expands tr
     ),
     `expected instant center scroll of whole .f-entry for ${expectedId}, got ${JSON.stringify(scrollCalls)}`,
   );
+
+  // Closing the section from elsewhere than its summary (a reader's
+  // activation, a browser that doesn't focus a clicked summary) while the
+  // focus is on one of its entries: the focus goes to the summary, not to
+  // the page, and the pick is cleared.
+  const withinSummary = withinDet.querySelector(":scope > summary");
+  assert.notEqual(sr.activeElement, withinSummary);
+  withinSummary.click();
+  await tick(dom);
+  assert.equal(
+    sr.activeElement,
+    withinSummary,
+    "focus moves to the summary when the section closes around it",
+  );
+  assert.equal(m11Btn.getAttribute("aria-pressed"), "false");
+  assertCleanConsole(problems);
+  dom.window.close();
+});
+
+test("layout tab with zero placed shortfalls shows quiet line, keeps Within closed, and manages roving tabindex and pick clearing", async () => {
+  const { dom, problems } = await loadHtml(NO_SHORTFALLS_HTML, {
+    motion: "reduce",
+  });
+  const sr = shadowOf(dom);
+  const host = dom.window.document.getElementById("fixture-signoff");
+  const layoutHost = host.querySelector(":scope > .layout-embed .layout-view");
+
+  sr.querySelector('button[data-tab="layout"]').click();
+  await tick(dom);
+
+  assert.equal(sr.querySelector(".fp-count").textContent, "3 items");
+  const quiet = sr.querySelector(".fp-none-short");
+  assert.ok(quiet, "quiet no-shortfalls line rendered");
+  assert.equal(quiet.textContent, "No placed item falls short.");
+  assert.equal(
+    sr.querySelectorAll('.f-group[data-section="shortfalls"]').length,
+    0,
+  );
+  const withinDet = sr.querySelector("details.f-within.inspector");
+  assert.ok(withinDet);
+  assert.equal(withinDet.open, false);
+  assert.equal(withinDet.querySelector("summary .count").textContent, "3");
+
+  // While closed and section 1 is empty, NO hidden entry is a tab stop.
+  const withinBtns = Array.from(withinDet.querySelectorAll("button.f-btn"));
+  assert.equal(withinBtns.length, 3);
+  assert.ok(
+    withinBtns.every((b) => b.getAttribute("tabindex") === "-1"),
+    "no hidden entry has tabindex=0 when shortfalls section is empty",
+  );
+
+  // Open the disclosure: first entry becomes the single tab stop and arrow keys
+  // + Enter work across its groups.
+  withinDet.querySelector("summary").click();
+  await tick(dom);
+  assert.equal(withinDet.open, true);
+  assert.equal(withinBtns[0].getAttribute("tabindex"), "0");
+  assert.equal(
+    withinBtns.filter((b) => b.getAttribute("tabindex") === "0").length,
+    1,
+  );
+  withinBtns[0].focus();
+  await tick(dom);
+  withinBtns[0].dispatchEvent(
+    new dom.window.KeyboardEvent("keydown", {
+      key: "End",
+      bubbles: true,
+      cancelable: true,
+    }),
+  );
+  await tick(dom);
+  assert.equal(sr.activeElement, withinBtns[2]);
+  withinBtns[2].dispatchEvent(
+    new dom.window.KeyboardEvent("keydown", {
+      key: "Enter",
+      bubbles: true,
+      cancelable: true,
+    }),
+  );
+  await tick(dom);
+  assert.equal(withinBtns[2].getAttribute("aria-pressed"), "true");
+
+  // Closing clears the pick, calls focus(null), and drops all tab stops again.
+  const callsBeforeClose = layoutHost._layoutView.calls.length;
+  withinDet.querySelector("summary").click();
+  await tick(dom);
+  assert.equal(withinDet.open, false);
+  assert.equal(withinBtns[2].getAttribute("aria-pressed"), "false");
+  assert.equal(layoutHost._layoutView.calls[callsBeforeClose], null);
+  assert.ok(withinBtns.every((b) => b.getAttribute("tabindex") === "-1"));
+
   assertCleanConsole(problems);
   dom.window.close();
 });
@@ -1955,27 +2329,21 @@ test("describeMissing translates real applyFocus replies accurately across all m
   }
 });
 
-test("layout.mjs groupMoreLabel reports extra shortfalls past the 8-item cut", async () => {
+test("layout.mjs groupMoreLabel names the group's count, or its first eight", async () => {
   const { groupMoreLabel } = await import("./js/layout.mjs");
-  const makeItems = (total, overCount) =>
-    Array.from({ length: total }, (_, i) => ({
-      id: `r:${i}`,
-      over: i < overCount,
-    }));
+  // A group is of one kind: every item falls short, or none does.
+  const makeItems = (total, over) =>
+    Array.from({ length: total }, (_, i) => ({ id: `r:${i}`, over }));
   assert.equal(
-    groupMoreLabel({ row_id: "r", items: makeItems(12, 3) }, false, 8),
+    groupMoreLabel({ row_id: "r", items: makeItems(12, false) }, false, 8),
     "all 12",
   );
   assert.equal(
-    groupMoreLabel({ row_id: "r", items: makeItems(12, 9) }, false, 8),
-    "all 12 (1 more falls short)",
+    groupMoreLabel({ row_id: "r", items: makeItems(36, true) }, false, 8),
+    "all 36",
   );
   assert.equal(
-    groupMoreLabel({ row_id: "r", items: makeItems(36, 36) }, false, 8),
-    "all 36 (28 more fall short)",
-  );
-  assert.equal(
-    groupMoreLabel({ row_id: "r", items: makeItems(36, 36) }, true, 8),
+    groupMoreLabel({ row_id: "r", items: makeItems(36, true) }, true, 8),
     "first 8",
   );
 });

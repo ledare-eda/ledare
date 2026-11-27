@@ -146,9 +146,10 @@ or to yourself: `bazel build //blocks/<block>:<block>_<pdk>_signoff_view`
 rendered from `<block>_<pdk>_signoff_data.binpb` (and, where the block has a
 layout, `<block>_<pdk>_gds_view`'s fragment) with two tabs: **Lines** (table and
 attention-first orders, per-line details and items, and what passing checks left
-out) and **On the layout** (the block's Mask layout view beside the list of
-placed sign-off items, shortfalls first, picking an item to highlight it by its
-places, with a single summary of findings that have no place). See
+out) and **On the layout** (the block's Mask layout view beside the placed
+sign-off items: shortfalls open first, any findings that have no place directly
+underneath, and items within their figures in a closed disclosure below, picking
+an item to highlight it by its places). See
 [Sign-off tables](docs/writing_a_block.md#sign-off-tables).
 
 ## Where a test goes

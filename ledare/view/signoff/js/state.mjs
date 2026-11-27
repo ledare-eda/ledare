@@ -17,6 +17,7 @@ export function initialState(data) {
     all: false,
     pick: null,
     layoutVisited: firstTab === "layout",
+    withinOpen: false,
     expandedGroups: {},
     pickedFinding: null,
     findingFocus: null,

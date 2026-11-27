@@ -325,9 +325,9 @@ pub struct LayoutEntryRef {
     pub place_tag: String,
 }
 
-/// One line's group of placed items on the "On the layout" tab, ordered in the
-/// Lines tab's attention order (Rules before Guidelines) and pointing into
-/// `PageModel.parts` rather than copying row or item fields.
+/// One line's group of placed items inside a section of the "On the layout"
+/// tab, ordered in the Lines tab's attention order (Rules before Guidelines)
+/// and pointing into `PageModel.parts` rather than copying row or item fields.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct LayoutGroupModel {
     /// Index of the owning part inside `PageModel.parts`.
@@ -338,14 +338,50 @@ pub struct LayoutGroupModel {
     pub over_count: usize,
     /// Number of listed shortfall items not accepted by the block.
     pub over_unaccepted_count: usize,
-    /// Shortfall count over listed items when any fall short (`"3 of 12 fall short"`,
-    /// `"1 of 5 falls short"`, or `""` when `over_count == 0`).
+    /// Shortfall count over the line's placed items when this group holds
+    /// shortfalls (`"3 of 12 fall short"`, `"1 of 64 falls short"`, or `""`
+    /// when `over_count == 0`).
     pub shortfall_text: String,
     /// Tone class for `shortfall_text` (`"bad"`, `"warn"`, or `""`).
     pub shortfall_class: String,
-    /// Placed items on this line: shortfalls first (unaccepted before accepted),
-    /// then the rest; within each by share descending, unheld last, ties in data order.
+    /// Placed items in this section for this line: in `shortfalls`, unaccepted
+    /// before accepted; within each bucket by share descending, unheld last,
+    /// ties in data order.
     pub items: Vec<LayoutEntryRef>,
+}
+
+/// The two filtered sections of placed items on the "On the layout" tab:
+/// placed items that fall short (`over == true`, shown open first) and placed
+/// items within their figures (`over == false`, closed behind a disclosure).
+/// Each section groups its items by line in attention order (Rules before
+/// Guidelines) and omits empty groups; a line with both kinds appears in both
+/// sections.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
+pub struct LayoutGroupsModel {
+    /// Placed items that fall short (`Item.over == true`), grouped by line.
+    pub shortfalls: Vec<LayoutGroupModel>,
+    /// Placed items within their figures (`Item.over == false`), grouped by line.
+    pub within: Vec<LayoutGroupModel>,
+}
+
+impl LayoutGroupsModel {
+    /// Total placed items across both sections.
+    #[must_use]
+    pub fn total_items(&self) -> usize {
+        self.shortfall_count() + self.within_count()
+    }
+
+    /// Number of placed shortfall items (`over == true`).
+    #[must_use]
+    pub fn shortfall_count(&self) -> usize {
+        self.shortfalls.iter().map(|g| g.items.len()).sum()
+    }
+
+    /// Number of placed items within their figures (`over == false`).
+    #[must_use]
+    pub fn within_count(&self) -> usize {
+        self.within.iter().map(|g| g.items.len()).sum()
+    }
 }
 
 /// One line's count of findings (`Item.over`) that have no layout place in the data,
@@ -405,10 +441,12 @@ pub struct PageModel {
     pub parts: Vec<PartModel>,
     /// Omissions (`LeftOut` sentences) carried by lines rated `OK`.
     pub left_out_ok: Vec<LeftOutOkModel>,
-    /// Placed items grouped by line in attention order (Rules before Guidelines)
-    /// for the "On the layout" tab (empty when `has_layout` is false).
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub layout_groups: Vec<LayoutGroupModel>,
+    /// Placed items split into shortfalls (`over == true`) and items within
+    /// their figures (`over == false`), each grouped by line in attention order
+    /// (Rules before Guidelines) for the "On the layout" tab (`None` when
+    /// `has_layout` is false).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub layout_groups: Option<LayoutGroupsModel>,
     /// Summary of findings (`Item.over`) that have no layout place in the data
     /// (`None` when zero findings lack a place or `has_layout` is false).
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -890,10 +928,11 @@ pub fn build(
 
 /// Builds the full [`PageModel`] for `process` of `table`. When `has_layout`
 /// is true, appends the `"On the layout"` tab, populates each item's
-/// [`FocusSpec`] from `Item.places`, and builds `layout_groups` (every placed
-/// item grouped by line in attention order, Rules before Guidelines, with
-/// shortfalls leading inside each line) and `layout_unplaced` (the quiet
-/// summary of findings that have no place in the data).
+/// [`FocusSpec`] from `Item.places`, and builds `layout_groups` (two filtered
+/// sections — placed shortfalls first, then placed items within their figures —
+/// each grouped by line in attention order, Rules before Guidelines, omitting
+/// empty groups) and `layout_unplaced` (the quiet summary of findings that
+/// have no place in the data).
 ///
 /// # Errors
 ///
@@ -938,9 +977,10 @@ pub fn build_with_layout(
             id: "layout".to_owned(),
             label: "On the layout".to_owned(),
         });
-        build_layout_tab(&parts)
+        let (groups, unplaced) = build_layout_tab(&parts);
+        (Some(groups), unplaced)
     } else {
-        (Vec::new(), None)
+        (None, None)
     };
 
     Ok(PageModel {
@@ -980,8 +1020,141 @@ fn format_group_shortfall(over_count: usize, total: usize) -> String {
     }
 }
 
-fn build_layout_tab(parts: &[PartModel]) -> (Vec<LayoutGroupModel>, Option<UnplacedSummaryModel>) {
-    let mut groups = Vec::new();
+fn build_layout_group(
+    part_index: usize,
+    row_index: usize,
+    mut placed: Vec<(usize, &ItemModel)>,
+    total_placed: usize,
+) -> LayoutGroupModel {
+    placed.sort_by(|(_, a), (_, b)| {
+        layout_item_bucket(a)
+            .cmp(&layout_item_bucket(b))
+            .then_with(|| compare_optional_share_desc(a.raw_ratio, b.raw_ratio))
+            .then_with(|| a.data_index.cmp(&b.data_index))
+    });
+
+    // Two-pass per-group disambiguation from the data alone (no family
+    // knowledge):
+    // 1. Where entries in the group still share the same visible text
+    //    after `item`, `quantity_label`, `where_text`, share, and
+    //    acceptance chip, show each entry's place layer beside the name
+    //    (when distinct from `item` and `quantity_label`, whole-field).
+    // 2. Where entries STILL read identically while their `places`
+    //    differ, append a compact place location (falling back to full
+    //    formatted places if compact coords still collide).
+    fn base_key(it: &ItemModel) -> [&str; 5] {
+        [
+            it.item.as_str(),
+            it.quantity_label.as_str(),
+            it.where_text.as_str(),
+            if it.held { it.share_text.as_str() } else { "" },
+            if it.over && it.accepted_flag {
+                it.accepted_label.as_str()
+            } else {
+                ""
+            },
+        ]
+    }
+    let mut base_counts: HashMap<[&str; 5], usize> = HashMap::new();
+    for (_, it) in &placed {
+        *base_counts.entry(base_key(it)).or_insert(0) += 1;
+    }
+    let mut layer_tags = vec![String::new(); placed.len()];
+    for (i, (_, it)) in placed.iter().enumerate() {
+        if base_counts[&base_key(it)] > 1
+            && !it.place_layer.is_empty()
+            && it.place_layer != it.item
+            && it.place_layer != it.quantity_label
+        {
+            layer_tags[i] = it.place_layer.clone();
+        }
+    }
+    let mut ext_buckets: HashMap<[&str; 6], Vec<usize>> = HashMap::new();
+    for (i, (_, it)) in placed.iter().enumerate() {
+        let bk = base_key(it);
+        ext_buckets
+            .entry([bk[0], bk[1], bk[2], bk[3], bk[4], layer_tags[i].as_str()])
+            .or_default()
+            .push(i);
+    }
+    let mut place_tags = vec![String::new(); placed.len()];
+    for indices in ext_buckets.values() {
+        if indices.len() < 2 {
+            continue;
+        }
+        let first_places = &placed[indices[0]].1.places;
+        if indices.iter().all(|&j| &placed[j].1.places == first_places) {
+            continue;
+        }
+        // Use compact coordinates when every pair with distinct places
+        // gets a distinct non-empty coordinate tag; else fall back to
+        // the full formatted `places` so no two entries with distinct
+        // places read identically.
+        let mut coord_to_places: HashMap<&str, &[String]> = HashMap::new();
+        let mut compact_ok = true;
+        for &j in indices {
+            let coord = placed[j].1.place_coord.as_str();
+            if coord.is_empty() {
+                compact_ok = false;
+                break;
+            }
+            let pl = placed[j].1.places.as_slice();
+            if let Some(&prev_pl) = coord_to_places.get(coord) {
+                if prev_pl != pl {
+                    compact_ok = false;
+                    break;
+                }
+            } else {
+                coord_to_places.insert(coord, pl);
+            }
+        }
+        for &j in indices {
+            place_tags[j] = if compact_ok {
+                placed[j].1.place_coord.clone()
+            } else {
+                placed[j].1.places.join("; ")
+            };
+        }
+    }
+
+    let mut over_count = 0usize;
+    let mut over_unaccepted_count = 0usize;
+    let mut items = Vec::with_capacity(placed.len());
+    for (i, (item_index, it)) in placed.into_iter().enumerate() {
+        if it.over {
+            over_count += 1;
+            if !it.accepted_flag {
+                over_unaccepted_count += 1;
+            }
+        }
+        items.push(LayoutEntryRef {
+            item_index,
+            layer_tag: std::mem::take(&mut layer_tags[i]),
+            place_tag: std::mem::take(&mut place_tags[i]),
+        });
+    }
+    let shortfall_text = format_group_shortfall(over_count, total_placed);
+    let shortfall_class = if over_unaccepted_count > 0 {
+        "bad".to_owned()
+    } else if over_count > 0 {
+        "warn".to_owned()
+    } else {
+        String::new()
+    };
+    LayoutGroupModel {
+        part_index,
+        row_index,
+        over_count,
+        over_unaccepted_count,
+        shortfall_text,
+        shortfall_class,
+        items,
+    }
+}
+
+fn build_layout_tab(parts: &[PartModel]) -> (LayoutGroupsModel, Option<UnplacedSummaryModel>) {
+    let mut shortfalls = Vec::new();
+    let mut within = Vec::new();
     let mut unplaced_lines = Vec::new();
     let mut unplaced_total = 0usize;
 
@@ -1001,11 +1174,16 @@ fn build_layout_tab(parts: &[PartModel]) -> (Vec<LayoutGroupModel>, Option<Unpla
             if row.folded {
                 continue;
             }
-            let mut placed: Vec<(usize, &ItemModel)> = Vec::new();
+            let mut placed_over: Vec<(usize, &ItemModel)> = Vec::new();
+            let mut placed_within: Vec<(usize, &ItemModel)> = Vec::new();
             let mut unplaced_over = 0usize;
             for (idx, it) in row.items.iter().enumerate() {
                 if it.focus.is_some() {
-                    placed.push((idx, it));
+                    if it.over {
+                        placed_over.push((idx, it));
+                    } else {
+                        placed_within.push((idx, it));
+                    }
                 } else if it.over {
                     unplaced_over += 1;
                 }
@@ -1018,133 +1196,23 @@ fn build_layout_tab(parts: &[PartModel]) -> (Vec<LayoutGroupModel>, Option<Unpla
                     count: unplaced_over,
                 });
             }
-            if placed.is_empty() {
-                continue;
+            let total_placed = placed_over.len() + placed_within.len();
+            if !placed_over.is_empty() {
+                shortfalls.push(build_layout_group(
+                    part_index,
+                    row_index,
+                    placed_over,
+                    total_placed,
+                ));
             }
-            placed.sort_by(|(_, a), (_, b)| {
-                layout_item_bucket(a)
-                    .cmp(&layout_item_bucket(b))
-                    .then_with(|| compare_optional_share_desc(a.raw_ratio, b.raw_ratio))
-                    .then_with(|| a.data_index.cmp(&b.data_index))
-            });
-
-            // Two-pass per-group disambiguation from the data alone (no family
-            // knowledge):
-            // 1. Where entries in the group still share the same visible text
-            //    after `item`, `quantity_label`, `where_text`, share, and
-            //    acceptance chip, show each entry's place layer beside the name
-            //    (when distinct from `item` and `quantity_label`, whole-field).
-            // 2. Where entries STILL read identically while their `places`
-            //    differ, append a compact place location (falling back to full
-            //    formatted places if compact coords still collide).
-            fn base_key(it: &ItemModel) -> [&str; 5] {
-                [
-                    it.item.as_str(),
-                    it.quantity_label.as_str(),
-                    it.where_text.as_str(),
-                    if it.held { it.share_text.as_str() } else { "" },
-                    if it.over && it.accepted_flag {
-                        it.accepted_label.as_str()
-                    } else {
-                        ""
-                    },
-                ]
+            if !placed_within.is_empty() {
+                within.push(build_layout_group(
+                    part_index,
+                    row_index,
+                    placed_within,
+                    total_placed,
+                ));
             }
-            let mut base_counts: HashMap<[&str; 5], usize> = HashMap::new();
-            for (_, it) in &placed {
-                *base_counts.entry(base_key(it)).or_insert(0) += 1;
-            }
-            let mut layer_tags = vec![String::new(); placed.len()];
-            for (i, (_, it)) in placed.iter().enumerate() {
-                if base_counts[&base_key(it)] > 1
-                    && !it.place_layer.is_empty()
-                    && it.place_layer != it.item
-                    && it.place_layer != it.quantity_label
-                {
-                    layer_tags[i] = it.place_layer.clone();
-                }
-            }
-            let mut ext_buckets: HashMap<[&str; 6], Vec<usize>> = HashMap::new();
-            for (i, (_, it)) in placed.iter().enumerate() {
-                let bk = base_key(it);
-                ext_buckets
-                    .entry([bk[0], bk[1], bk[2], bk[3], bk[4], layer_tags[i].as_str()])
-                    .or_default()
-                    .push(i);
-            }
-            let mut place_tags = vec![String::new(); placed.len()];
-            for indices in ext_buckets.values() {
-                if indices.len() < 2 {
-                    continue;
-                }
-                let first_places = &placed[indices[0]].1.places;
-                if indices.iter().all(|&j| &placed[j].1.places == first_places) {
-                    continue;
-                }
-                // Use compact coordinates when every pair with distinct places
-                // gets a distinct non-empty coordinate tag; else fall back to
-                // the full formatted `places` so no two entries with distinct
-                // places read identically.
-                let mut coord_to_places: HashMap<&str, &[String]> = HashMap::new();
-                let mut compact_ok = true;
-                for &j in indices {
-                    let coord = placed[j].1.place_coord.as_str();
-                    if coord.is_empty() {
-                        compact_ok = false;
-                        break;
-                    }
-                    let pl = placed[j].1.places.as_slice();
-                    if let Some(&prev_pl) = coord_to_places.get(coord) {
-                        if prev_pl != pl {
-                            compact_ok = false;
-                            break;
-                        }
-                    } else {
-                        coord_to_places.insert(coord, pl);
-                    }
-                }
-                for &j in indices {
-                    place_tags[j] = if compact_ok {
-                        placed[j].1.place_coord.clone()
-                    } else {
-                        placed[j].1.places.join("; ")
-                    };
-                }
-            }
-
-            let mut over_count = 0usize;
-            let mut over_unaccepted_count = 0usize;
-            let mut items = Vec::with_capacity(placed.len());
-            for (i, (item_index, it)) in placed.into_iter().enumerate() {
-                if it.over {
-                    over_count += 1;
-                    if !it.accepted_flag {
-                        over_unaccepted_count += 1;
-                    }
-                }
-                items.push(LayoutEntryRef {
-                    item_index,
-                    layer_tag: std::mem::take(&mut layer_tags[i]),
-                    place_tag: std::mem::take(&mut place_tags[i]),
-                });
-            }
-            let shortfall_text = format_group_shortfall(over_count, items.len());
-            let shortfall_class = if over_unaccepted_count > 0 {
-                "bad".to_owned()
-            } else if over_count > 0 {
-                "warn".to_owned()
-            } else {
-                String::new()
-            };
-            groups.push(LayoutGroupModel {
-                part_index,
-                row_index,
-                over_count,
-                over_unaccepted_count,
-                shortfall_text,
-                shortfall_class,
-                items,
-            });
         }
     }
 
@@ -1163,7 +1231,7 @@ fn build_layout_tab(parts: &[PartModel]) -> (Vec<LayoutGroupModel>, Option<Unpla
         None
     };
 
-    (groups, unplaced)
+    (LayoutGroupsModel { shortfalls, within }, unplaced)
 }
 
 fn strip_limits() -> StripLimits {

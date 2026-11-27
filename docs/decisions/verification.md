@@ -5606,7 +5606,13 @@ The user's decisions of 2026-11-27, on its first builds:
   myself");
 - "On the layout" lists the items that have a place and nothing else, with no
   switch to the findings alone ("The "Findings" view is not very useful because
-  there are so many lines that just show nothing").
+  there are so many lines that just show nothing");
+- in that list, what falls short comes before what passes ("I imagine that
+  people reading this will generally not care about the conditions that pass").
+  Of the two forms that the user offered, the list filtered twice with its empty
+  groups left out, or the groups sorted by whether one fails with the passing
+  hidden, the page has the first, which the user approved on the built page
+  ("Looks good, please proceed").
 
 The page's own rules:
 
@@ -5627,14 +5633,21 @@ The page's own rules:
   knows no check. What the layout view answers that it couldn't show (`missing`)
   is said under the picked entry.
 - **The layout tab's list:** every item whose places give the layout view
-  something to show (a drawing's or a child's name alone doesn't), grouped by
-  line in attention order, Rules before Guidelines, within a line those that
-  fall short first; a line's first eight, or all. The lines whose findings have
-  no place are named once, at the list's foot, each with their number and a link
-  to the line; no entry is one that highlights nothing. An entry opens its line
-  on the other tab, and an item there with a place shows itself on the layout. A
-  pick is cleared as the layout view clears a host's focus, by Escape or by
-  selecting in it.
+  something to show (a drawing's or a child's name alone doesn't), in two
+  sections, each grouped by line in attention order, Rules before Guidelines, a
+  line's first eight or all. First, open, the items that fall short, those that
+  nothing accepts before those that the block accepts, with only the lines that
+  have one; under them the lines whose findings have no place, named once, each
+  with their number and a link to the line; then, closed, the items within their
+  figures, with their number, in the form of the Lines tab's closed panel. A
+  line with both kinds is in both sections. Which section an item is in is its
+  own (`over`), not its line's rating: an accepted shortfall of a line that is
+  OK is in the first, and what passes of a line that is Not OK in the second. No
+  entry is one that highlights nothing. An entry opens its line on the other
+  tab, and an item there with a place shows itself on the layout, opening the
+  closed section where it is in it. A pick is cleared as the layout view clears
+  a host's focus, by Escape or by selecting in it, by closing the section that
+  holds it, and by showing its group's first eight again where it is past them.
 - **Attention first:** within a part, by rating (Not OK, Not followed,
   Unchecked, Unsupported, OK), then by the largest share among the line's items
   held to a figure, an infinite one first, the lines with no such item after,
@@ -5688,7 +5701,10 @@ directions on one page, where the strip needs one); a strip, a fold or a tip of
 the view's own; a layout drawn by the page (a second renderer of the layout, to
 keep like the first); places read out of an item's name or a finding's words; an
 entry on the layout tab for each finding with no place, or a switch between the
-findings and the placed items (the user's, above: most entries showed nothing).
+findings and the placed items (the user's, above: most entries showed nothing);
+one list in which a line's passing items stand between its shortfalls and the
+next line's (the user's, above), which sorting the lines by whether one fails
+would keep within each failing line.
 
 **The renderer discovers the tables' launchers by tag within the caller's target
 patterns, builds their current reports before writing any table, and writes the

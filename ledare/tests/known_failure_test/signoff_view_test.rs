@@ -497,15 +497,16 @@ fn assert_fixture_view(
         assert!(model_not_ok.iter().any(|c| c == expected));
     }
 
-    // Verify `layout_groups` and `layout_unplaced` against `SignoffTable`:
-    // every listed item has a non-null `focus` matching `focus_from_places`,
-    // every item with a place across all lines appears in `layout_groups` ONCE
-    // (in attention order of lines, Rules before Guidelines, shortfalls first),
-    // and `layout_unplaced` per-line and total counts equal the data's
-    // `Item.over && focus.is_none()`.
+    // Verify `layout_groups` (`shortfalls` and `within`) and `layout_unplaced`
+    // against `SignoffTable`: every listed item has a non-null `focus` matching
+    // `focus_from_places`, every item with a place across all lines appears
+    // ONCE in either `shortfalls` (`over`) or `within` (`!over`) in attention
+    // order of lines (Rules before Guidelines), and `layout_unplaced` per-line
+    // and total counts equal the data's `Item.over && focus.is_none()`.
     if has_layout {
-        type ExpectedGroup<'a> = (&'a str, usize, Vec<(&'a str, Value)>);
-        let mut expected_groups: Vec<ExpectedGroup<'_>> = Vec::new();
+        type ExpectedGroup<'a> = (&'a str, usize, usize, Vec<(&'a str, Value)>);
+        let mut expected_shortfalls: Vec<ExpectedGroup<'_>> = Vec::new();
+        let mut expected_within: Vec<ExpectedGroup<'_>> = Vec::new();
         let mut expected_unplaced: Vec<(&str, usize)> = Vec::new();
         let mut expected_unplaced_total = 0usize;
 
@@ -520,6 +521,44 @@ fn assert_fixture_view(
                 p.basis.as_known()
                     != Some(signoff_table_rust_proto::ledare::signoff::table::Basis::RULE)
             }));
+
+        let sort_section = |items: &mut Vec<(
+            usize,
+            &signoff_table_rust_proto::ledare::signoff::table::Item,
+            Value,
+        )>| {
+            items.sort_by(|(ia, a, _), (ib, b, _)| {
+                let bucket = |it: &signoff_table_rust_proto::ledare::signoff::table::Item| {
+                    if !it.over {
+                        2u8
+                    } else if it.accepted_by.is_empty() {
+                        0u8
+                    } else {
+                        1u8
+                    }
+                };
+                let ra = (a.held && !a.ratio.is_nan()).then_some(if a.ratio == 0.0 {
+                    0.0
+                } else {
+                    a.ratio
+                });
+                let rb = (b.held && !b.ratio.is_nan()).then_some(if b.ratio == 0.0 {
+                    0.0
+                } else {
+                    b.ratio
+                });
+                let ratio_cmp = match (ra, rb) {
+                    (Some(x), Some(y)) => y.total_cmp(&x),
+                    (Some(_), None) => std::cmp::Ordering::Less,
+                    (None, Some(_)) => std::cmp::Ordering::Greater,
+                    (None, None) => std::cmp::Ordering::Equal,
+                };
+                bucket(a)
+                    .cmp(&bucket(b))
+                    .then(ratio_cmp)
+                    .then_with(|| ia.cmp(ib))
+            });
+        };
 
         for part in ordered_parts {
             let mut ranked_lines: Vec<(usize, u8, Option<f64>, &Line)> = part
@@ -547,7 +586,12 @@ fn assert_fixture_view(
             });
 
             for (_, _, _, line) in ranked_lines {
-                let mut placed_items: Vec<(
+                let mut placed_over: Vec<(
+                    usize,
+                    &signoff_table_rust_proto::ledare::signoff::table::Item,
+                    Value,
+                )> = Vec::new();
+                let mut placed_within: Vec<(
                     usize,
                     &signoff_table_rust_proto::ledare::signoff::table::Item,
                     Value,
@@ -558,11 +602,12 @@ fn assert_fixture_view(
                         continue;
                     }
                     if let Some(focus) = focus_from_places(&it.places) {
-                        placed_items.push((
-                            idx,
-                            it,
-                            serde_json::to_value(focus).expect("serialize FocusSpec"),
-                        ));
+                        let focus_val = serde_json::to_value(focus).expect("serialize FocusSpec");
+                        if it.over {
+                            placed_over.push((idx, it, focus_val));
+                        } else {
+                            placed_within.push((idx, it, focus_val));
+                        }
                     } else if it.over {
                         unplaced_over += 1;
                     }
@@ -571,143 +616,152 @@ fn assert_fixture_view(
                     expected_unplaced_total += unplaced_over;
                     expected_unplaced.push((line.check.as_str(), unplaced_over));
                 }
-                if !placed_items.is_empty() {
-                    placed_items.sort_by(|(ia, a, _), (ib, b, _)| {
-                        let bucket =
-                            |it: &signoff_table_rust_proto::ledare::signoff::table::Item| {
-                                if !it.over {
-                                    2u8
-                                } else if it.accepted_by.is_empty() {
-                                    0u8
-                                } else {
-                                    1u8
-                                }
-                            };
-                        let ra = (a.held && !a.ratio.is_nan()).then_some(if a.ratio == 0.0 {
-                            0.0
-                        } else {
-                            a.ratio
-                        });
-                        let rb = (b.held && !b.ratio.is_nan()).then_some(if b.ratio == 0.0 {
-                            0.0
-                        } else {
-                            b.ratio
-                        });
-                        let ratio_cmp = match (ra, rb) {
-                            (Some(x), Some(y)) => y.total_cmp(&x),
-                            (Some(_), None) => std::cmp::Ordering::Less,
-                            (None, Some(_)) => std::cmp::Ordering::Greater,
-                            (None, None) => std::cmp::Ordering::Equal,
-                        };
-                        bucket(a)
-                            .cmp(&bucket(b))
-                            .then(ratio_cmp)
-                            .then_with(|| ia.cmp(ib))
-                    });
-                    let over_count = placed_items.iter().filter(|(_, it, _)| it.over).count();
-                    let pairs = placed_items
+                let total_placed = placed_over.len() + placed_within.len();
+                if !placed_over.is_empty() {
+                    sort_section(&mut placed_over);
+                    let over_count = placed_over.len();
+                    let pairs = placed_over
                         .into_iter()
                         .map(|(_, it, focus)| (it.item.as_str(), focus))
                         .collect();
-                    expected_groups.push((line.check.as_str(), over_count, pairs));
+                    expected_shortfalls.push((
+                        line.check.as_str(),
+                        over_count,
+                        total_placed,
+                        pairs,
+                    ));
+                }
+                if !placed_within.is_empty() {
+                    sort_section(&mut placed_within);
+                    let pairs = placed_within
+                        .into_iter()
+                        .map(|(_, it, focus)| (it.item.as_str(), focus))
+                        .collect();
+                    expected_within.push((line.check.as_str(), 0, total_placed, pairs));
                 }
             }
         }
 
-        let actual_groups = json
+        let lg_obj = json
             .get("layout_groups")
-            .and_then(Value::as_array)
-            .map(Vec::as_slice)
-            .unwrap_or(&[]);
-        assert_eq!(
-            actual_groups.len(),
-            expected_groups.len(),
-            "{pdk}: layout_groups count mismatch"
-        );
+            .and_then(Value::as_object)
+            .expect("layout_groups object present when has_layout");
         let mut seen_ids = std::collections::HashSet::new();
-        for (actual, (exp_check, exp_over, exp_items)) in
-            actual_groups.iter().zip(expected_groups.iter())
-        {
-            let p_idx =
-                usize::try_from(actual["part_index"].as_u64().expect("part_index")).unwrap();
-            let r_idx = usize::try_from(actual["row_index"].as_u64().expect("row_index")).unwrap();
-            let row = &json_parts[p_idx]["rows"][r_idx];
-            assert_eq!(row["check"].as_str(), Some(*exp_check));
+
+        for (section_name, expect_over, expected_groups) in [
+            ("shortfalls", true, &expected_shortfalls),
+            ("within", false, &expected_within),
+        ] {
+            let actual_groups = lg_obj
+                .get(section_name)
+                .and_then(Value::as_array)
+                .map(Vec::as_slice)
+                .unwrap_or(&[]);
             assert_eq!(
-                actual["over_count"].as_u64(),
-                Some(*exp_over as u64),
-                "{pdk} {exp_check:?}: over_count mismatch"
+                actual_groups.len(),
+                expected_groups.len(),
+                "{pdk} {section_name}: layout_groups count mismatch"
             );
-            let row_id = row["id"].as_str().expect("row id");
-            let row_items = row["items"].as_array().expect("row items");
-            let actual_entries = actual["items"].as_array().expect("items array");
-            assert_eq!(
-                actual_entries.len(),
-                exp_items.len(),
-                "{pdk} {exp_check:?}: placed item count mismatch"
-            );
-            // Also assert Point 1 invariant: within one group, no two entries
-            // read identically unless their `places` are identical too.
-            let mut display_to_places: std::collections::HashMap<String, Vec<String>> =
-                std::collections::HashMap::new();
-            for (entry, (exp_name, exp_focus)) in actual_entries.iter().zip(exp_items.iter()) {
-                assert!(
-                    entry.get("focus").is_none() && entry.get("item").is_none(),
-                    "{pdk} {exp_check:?}: layout_groups entry must be a pointer without copied item fields"
+            for (actual, (exp_check, exp_over, exp_total_placed, exp_items)) in
+                actual_groups.iter().zip(expected_groups.iter())
+            {
+                let p_idx =
+                    usize::try_from(actual["part_index"].as_u64().expect("part_index")).unwrap();
+                let r_idx =
+                    usize::try_from(actual["row_index"].as_u64().expect("row_index")).unwrap();
+                let row = &json_parts[p_idx]["rows"][r_idx];
+                assert_eq!(row["check"].as_str(), Some(*exp_check));
+                assert_eq!(
+                    actual["over_count"].as_u64(),
+                    Some(*exp_over as u64),
+                    "{pdk} {section_name} {exp_check:?}: over_count mismatch"
                 );
-                let i_idx =
-                    usize::try_from(entry["item_index"].as_u64().expect("item_index")).unwrap();
-                let id = format!("{row_id}:{i_idx}");
-                assert!(
-                    seen_ids.insert(id.clone()),
-                    "{pdk}: duplicate layout item id {id:?}"
+                let exp_shortfall_text = match *exp_over {
+                    0 => String::new(),
+                    1 => format!("1 of {exp_total_placed} falls short"),
+                    n => format!("{n} of {exp_total_placed} fall short"),
+                };
+                assert_eq!(
+                    actual["shortfall_text"].as_str(),
+                    Some(exp_shortfall_text.as_str()),
+                    "{pdk} {section_name} {exp_check:?}: shortfall_text mismatch"
                 );
-                let item_val = &row_items[i_idx];
-                assert_eq!(item_val["item"].as_str(), Some(*exp_name));
-                let actual_focus = item_val
-                    .get("focus")
-                    .expect("every listed layout item has non-null focus");
-                assert!(
-                    actual_focus.is_object(),
-                    "{pdk} {exp_check:?} {exp_name:?}: focus must be an object"
+                let row_id = row["id"].as_str().expect("row id");
+                let row_items = row["items"].as_array().expect("row items");
+                let actual_entries = actual["items"].as_array().expect("items array");
+                assert_eq!(
+                    actual_entries.len(),
+                    exp_items.len(),
+                    "{pdk} {section_name} {exp_check:?}: placed item count mismatch"
                 );
-                assert!(
-                    json_eq_numeric(actual_focus, exp_focus),
-                    "{pdk} {exp_check:?} {exp_name:?}: focus spec mismatch against Item.places\n  actual: {actual_focus}\n  expected: {exp_focus}"
-                );
-                let key = format!(
-                    "{}|{}|{}|{}|{}|{}|{}",
-                    item_val["item"].as_str().unwrap_or(""),
-                    item_val["quantity_label"].as_str().unwrap_or(""),
-                    entry["layer_tag"].as_str().unwrap_or(""),
-                    if item_val["held"].as_bool() == Some(true) {
-                        item_val["share_text"].as_str().unwrap_or("")
-                    } else {
-                        ""
-                    },
-                    if item_val["over"].as_bool() == Some(true)
-                        && item_val["accepted_flag"].as_bool() == Some(true)
-                    {
-                        item_val["accepted_label"].as_str().unwrap_or("")
-                    } else {
-                        ""
-                    },
-                    item_val["where_text"].as_str().unwrap_or(""),
-                    entry["place_tag"].as_str().unwrap_or(""),
-                );
-                let places_vec: Vec<String> = item_val["places"]
-                    .as_array()
-                    .unwrap()
-                    .iter()
-                    .map(|v| v.as_str().unwrap().to_owned())
-                    .collect();
-                if let Some(prev) = display_to_places.get(&key) {
-                    assert_eq!(
-                        prev, &places_vec,
-                        "{pdk} {exp_check:?}: two entries read identically ({key:?}) despite distinct places"
+                // Also assert Point 1 invariant: within one group, no two entries
+                // read identically unless their `places` are identical too.
+                let mut display_to_places: std::collections::HashMap<String, Vec<String>> =
+                    std::collections::HashMap::new();
+                for (entry, (exp_name, exp_focus)) in actual_entries.iter().zip(exp_items.iter()) {
+                    assert!(
+                        entry.get("focus").is_none() && entry.get("item").is_none(),
+                        "{pdk} {section_name} {exp_check:?}: layout_groups entry must be a pointer without copied item fields"
                     );
-                } else {
-                    display_to_places.insert(key, places_vec);
+                    let i_idx =
+                        usize::try_from(entry["item_index"].as_u64().expect("item_index")).unwrap();
+                    let id = format!("{row_id}:{i_idx}");
+                    assert!(
+                        seen_ids.insert(id.clone()),
+                        "{pdk}: duplicate layout item id {id:?}"
+                    );
+                    let item_val = &row_items[i_idx];
+                    assert_eq!(item_val["item"].as_str(), Some(*exp_name));
+                    assert_eq!(
+                        item_val["over"].as_bool(),
+                        Some(expect_over),
+                        "{pdk} {section_name} {exp_check:?} {exp_name:?}: section membership mismatch"
+                    );
+                    let actual_focus = item_val
+                        .get("focus")
+                        .expect("every listed layout item has non-null focus");
+                    assert!(
+                        actual_focus.is_object(),
+                        "{pdk} {section_name} {exp_check:?} {exp_name:?}: focus must be an object"
+                    );
+                    assert!(
+                        json_eq_numeric(actual_focus, exp_focus),
+                        "{pdk} {section_name} {exp_check:?} {exp_name:?}: focus spec mismatch against Item.places\n  actual: {actual_focus}\n  expected: {exp_focus}"
+                    );
+                    let key = format!(
+                        "{}|{}|{}|{}|{}|{}|{}",
+                        item_val["item"].as_str().unwrap_or(""),
+                        item_val["quantity_label"].as_str().unwrap_or(""),
+                        entry["layer_tag"].as_str().unwrap_or(""),
+                        if item_val["held"].as_bool() == Some(true) {
+                            item_val["share_text"].as_str().unwrap_or("")
+                        } else {
+                            ""
+                        },
+                        if item_val["over"].as_bool() == Some(true)
+                            && item_val["accepted_flag"].as_bool() == Some(true)
+                        {
+                            item_val["accepted_label"].as_str().unwrap_or("")
+                        } else {
+                            ""
+                        },
+                        item_val["where_text"].as_str().unwrap_or(""),
+                        entry["place_tag"].as_str().unwrap_or(""),
+                    );
+                    let places_vec: Vec<String> = item_val["places"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .map(|v| v.as_str().unwrap().to_owned())
+                        .collect();
+                    if let Some(prev) = display_to_places.get(&key) {
+                        assert_eq!(
+                            prev, &places_vec,
+                            "{pdk} {section_name} {exp_check:?}: two entries read identically ({key:?}) despite distinct places"
+                        );
+                    } else {
+                        display_to_places.insert(key, places_vec);
+                    }
                 }
             }
         }
@@ -771,9 +825,9 @@ fn signoff_views_match_signoff_data_line_by_line_on_unfinished_and_mismatched_fi
     let tap_place = &tap_proto.items[0].places[0];
     let exp_tap_x = (tap_place.x_um.unwrap() * 1000.0 * 1000.0).round() / 1000.0;
     let exp_tap_y = (tap_place.y_um.unwrap() * 1000.0 * 1000.0).round() / 1000.0;
-    let unf_groups = unf_gf["layout_groups"]
+    let unf_groups = unf_gf["layout_groups"]["shortfalls"]
         .as_array()
-        .expect("unfinished gf180mcuD has layout_groups");
+        .expect("unfinished gf180mcuD has shortfall layout_groups");
     let tap_grp = unf_groups
         .iter()
         .find(|g| {
@@ -1086,8 +1140,17 @@ fn rendered_focus_specs_match_hand_written_proto_expectations_for_every_place_sh
     assert!(focus_of("none_empty").is_none());
     assert!(focus_of("none_drawing").is_none());
     assert_eq!(
-        json["layout_groups"][0]["items"].as_array().unwrap().len(),
+        json["layout_groups"]["shortfalls"][0]["items"]
+            .as_array()
+            .unwrap()
+            .len(),
         9
+    );
+    assert!(
+        json["layout_groups"]["within"]
+            .as_array()
+            .unwrap()
+            .is_empty()
     );
     assert_eq!(json["layout_unplaced"]["total"].as_u64(), Some(2));
 }

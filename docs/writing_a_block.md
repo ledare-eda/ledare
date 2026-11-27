@@ -2648,12 +2648,15 @@ and a closed "Left out of checks that pass" disclosure (including what isn't
 listed) at the end, alongside a static no-JS fallback holding Check, Result,
 What checked it, Rating and inline resting words for every line. Where the block
 has a layout, its second tab, **On the layout**, embeds the block's Mask layout
-view beside a scrollable list of every sign-off item that has a place (grouped
-by line in attention order, Rules before Guidelines, shortfalls first within
-each line, with a single quiet summary of any findings that have no place in the
-data): picking an item highlights its places in the layout view and reports
-anything the layout view could not show, and one-click controls jump between an
-item (or an unplaced line in the summary) and its line on the Lines tab.
+view beside a scrollable list of every sign-off item that has a place, split
+into two sections (each grouped by line in attention order, Rules before
+Guidelines, empty groups omitted): placed items that fall short open first,
+followed directly by a single quiet summary of any findings that have no place
+in the data, and the remaining placed items within their figures closed behind a
+disclosure below. Picking an item highlights its places in the layout view and
+reports anything the layout view could not show, and one-click controls jump
+between an item (or an unplaced line in the summary) and its line on the Lines
+tab (opening the closed section and expanding its group when needed).
 
 ## Rendering the tables
 

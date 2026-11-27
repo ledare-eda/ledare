@@ -28,11 +28,14 @@ import {
   countLayoutOver,
   describeMissing,
   findLayoutItem,
+  findLayoutItemInSections,
+  groupExpandKey,
   groupMoreLabel,
   orderedVisibleIds,
-  resolveLayoutGroups,
+  resolveLayoutSections,
   resolveLayoutUnplaced,
   visibleItemsOf,
+  visibleLayoutGroups,
 } from "./layout.mjs";
 import {
   INITIAL_ITEMS_SHOWN,
@@ -154,6 +157,11 @@ function layoutPanelOf(sr) {
   return sr ? sr.querySelector(".layout-panel") : null;
 }
 
+// Finds the closed-by-default "Within their figures" `<details>` inside Shadow Root `sr`.
+function withinDetailsOf(sr) {
+  return sr ? sr.querySelector("details.f-within") : null;
+}
+
 // Moves focus to a finding button inside the right-hand list and ensures it
 // (or its enclosing `.f-entry`, including `"Open its line"`, when `wholeEntry`
 // is true) is visible in the scrollable pane. Returns false when the button is
@@ -247,14 +255,18 @@ export function signoffComponent(data, sr, layoutView = null) {
     ? data.legend_strips
     : [];
   const hasLayout = Boolean(data.has_layout);
-  const layoutGroups = hasLayout
-    ? resolveLayoutGroups(parts, data.layout_groups)
-    : [];
+  const layoutSections = hasLayout
+    ? resolveLayoutSections(parts, data.layout_groups)
+    : { shortfalls: [], within: [] };
+  const layoutShortfalls = layoutSections.shortfalls;
+  const layoutWithin = layoutSections.within;
   const layoutUnplaced = hasLayout
     ? resolveLayoutUnplaced(parts, data.layout_unplaced)
     : null;
-  const placedItemCount = countLayoutItems(layoutGroups);
-  const placedOverCount = countLayoutOver(layoutGroups);
+  const shortfallItemCount = countLayoutItems(layoutShortfalls);
+  const withinItemCount = countLayoutItems(layoutWithin);
+  const placedItemCount = shortfallItemCount + withinItemCount;
+  const placedOverCount = countLayoutOver(layoutShortfalls);
   const firstIds = orderedRowIds(parts, init.order);
 
   // Unwatched mirror of `(open, pick)` so mounting a strip reads the current
@@ -346,6 +358,7 @@ export function signoffComponent(data, sr, layoutView = null) {
     all: init.all,
     pick: init.pick,
     layoutVisited: init.layoutVisited,
+    withinOpen: init.withinOpen,
     expandedGroups: init.expandedGroups,
     pickedFinding: init.pickedFinding,
     findingFocus: init.findingFocus,
@@ -360,7 +373,9 @@ export function signoffComponent(data, sr, layoutView = null) {
     tabs,
     parts,
     leftOutOk,
-    layoutGroups,
+    layoutShortfalls,
+    layoutWithin,
+    withinItemCount,
     layoutUnplaced,
 
     init() {
@@ -470,7 +485,26 @@ export function signoffComponent(data, sr, layoutView = null) {
         summary.parentElement &&
         summary.parentElement.tagName === "DETAILS"
       ) {
-        detailsFold.toggle(summary.parentElement, event);
+        const details = summary.parentElement;
+        // Where the focus is in what closes, it goes to the summary: a browser
+        // that doesn't focus a clicked summary, or a reader that activates it
+        // from elsewhere, would leave the focus on a hidden element, which
+        // loses it to the page.
+        const root =
+          typeof details.getRootNode === "function"
+            ? details.getRootNode()
+            : null;
+        const active = root ? root.activeElement : null;
+        const focusInside = Boolean(
+          active && active !== summary && details.contains(active),
+        );
+        const open = detailsFold.toggle(details, event);
+        if (details.classList.contains("f-within")) {
+          this.onWithinToggle(open);
+        }
+        if (!open && focusInside && typeof summary.focus === "function") {
+          summary.focus({ preventScroll: true });
+        }
       }
     },
 
@@ -774,8 +808,26 @@ export function signoffComponent(data, sr, layoutView = null) {
       return `${itemsLabel} \u00b7 ${shortLabel}`;
     },
 
-    isGroupExpanded(rowId) {
-      return Boolean(this.expandedGroups && this.expandedGroups[rowId]);
+    onWithinToggle(open) {
+      this.withinOpen = Boolean(open);
+      if (!open) {
+        if (
+          this.pickedFinding !== null &&
+          findLayoutItem(this.layoutWithin, this.pickedFinding)
+        ) {
+          this.clearFinding();
+        }
+        if (
+          this.findingFocus !== null &&
+          findLayoutItem(this.layoutWithin, this.findingFocus)
+        ) {
+          this.findingFocus = null;
+        }
+      }
+    },
+
+    isGroupExpanded(groupKey) {
+      return Boolean(this.expandedGroups && this.expandedGroups[groupKey]);
     },
 
     visibleGroupItems(grp) {
@@ -785,38 +837,46 @@ export function signoffComponent(data, sr, layoutView = null) {
     moreGroupItemsLabel(grp) {
       return groupMoreLabel(
         grp,
-        this.isGroupExpanded(grp.row_id),
+        this.isGroupExpanded(groupExpandKey(grp)),
         INITIAL_ITEMS_SHOWN,
       );
     },
 
     onToggleGroupAll(grp, event) {
       if (event) event.stopPropagation();
-      if (!grp || !grp.row_id) return;
-      const rowId = grp.row_id;
+      const groupKey = groupExpandKey(grp);
+      if (!groupKey) return;
       const win = getWin();
       const groupEl =
         event && event.target && typeof event.target.closest === "function"
           ? event.target.closest(".f-group")
           : null;
       const wrap = groupEl ? groupEl.querySelector(".f-list-wrap") : null;
-      const expanded = this.isGroupExpanded(rowId);
+      const expanded = this.isGroupExpanded(groupKey);
       const clearHiddenState = () => {
         if (this.pickedFinding !== null) {
-          const picked = findLayoutItem(this.layoutGroups, this.pickedFinding);
+          const picked = findLayoutItemInSections(
+            this.layoutShortfalls,
+            this.layoutWithin,
+            this.pickedFinding,
+          );
           if (
             picked &&
-            picked.group.row_id === rowId &&
+            groupExpandKey(picked.group) === groupKey &&
             picked.pos >= INITIAL_ITEMS_SHOWN
           ) {
             this.clearFinding();
           }
         }
         if (this.findingFocus !== null) {
-          const focused = findLayoutItem(this.layoutGroups, this.findingFocus);
+          const focused = findLayoutItemInSections(
+            this.layoutShortfalls,
+            this.layoutWithin,
+            this.findingFocus,
+          );
           if (
             focused &&
-            focused.group.row_id === rowId &&
+            groupExpandKey(focused.group) === groupKey &&
             focused.pos >= INITIAL_ITEMS_SHOWN
           ) {
             this.findingFocus = null;
@@ -824,7 +884,7 @@ export function signoffComponent(data, sr, layoutView = null) {
         }
       };
       if (!wrap || prefersReducedMotion(win)) {
-        this.expandedGroups = { ...this.expandedGroups, [rowId]: !expanded };
+        this.expandedGroups = { ...this.expandedGroups, [groupKey]: !expanded };
         if (expanded) clearHiddenState();
         return;
       }
@@ -832,7 +892,7 @@ export function signoffComponent(data, sr, layoutView = null) {
       if (!expanded) {
         wrap.style.overflow = "clip";
         wrap.style.height = `${from}px`;
-        this.expandedGroups = { ...this.expandedGroups, [rowId]: true };
+        this.expandedGroups = { ...this.expandedGroups, [groupKey]: true };
         const measureAndGrow = () => {
           const list = wrap.querySelector(".f-list");
           const to = list ? list.getBoundingClientRect().height : from;
@@ -859,7 +919,7 @@ export function signoffComponent(data, sr, layoutView = null) {
         animateHeightTo(wrap, from, to, {
           win,
           onFinish: () => {
-            this.expandedGroups = { ...this.expandedGroups, [rowId]: false };
+            this.expandedGroups = { ...this.expandedGroups, [groupKey]: false };
             clearHiddenState();
           },
         });
@@ -940,8 +1000,13 @@ export function signoffComponent(data, sr, layoutView = null) {
     },
 
     findingTabIndex(id) {
+      const groups = visibleLayoutGroups(
+        this.layoutShortfalls,
+        this.layoutWithin,
+        this.withinOpen,
+      );
       const active = activeFindingTabId(
-        this.layoutGroups,
+        groups,
         this.expandedGroups,
         this.findingFocus,
         INITIAL_ITEMS_SHOWN,
@@ -953,14 +1018,23 @@ export function signoffComponent(data, sr, layoutView = null) {
       if (event) event.stopPropagation();
       if (!this.hasLayout || !rowId || !Number.isInteger(itemIndex)) return;
       const id = `${rowId}:${itemIndex}`;
-      const found = findLayoutItem(this.layoutGroups, id);
+      const found = findLayoutItemInSections(
+        this.layoutShortfalls,
+        this.layoutWithin,
+        id,
+      );
       if (!found) return;
-      const { group, item, pos } = found;
+      const { section, group, item, pos } = found;
+      const needWithin = section === "within";
+      const groupKey = groupExpandKey(group);
       this.layoutVisited = true;
-      if (pos >= INITIAL_ITEMS_SHOWN && !this.isGroupExpanded(group.row_id)) {
+      if (needWithin) {
+        this.withinOpen = true;
+      }
+      if (pos >= INITIAL_ITEMS_SHOWN && !this.isGroupExpanded(groupKey)) {
         this.expandedGroups = {
           ...this.expandedGroups,
-          [group.row_id]: true,
+          [groupKey]: true,
         };
       }
       this.pickedFinding = item.id;
@@ -972,6 +1046,10 @@ export function signoffComponent(data, sr, layoutView = null) {
       }
       const win = getWin();
       const reveal = (retries) => {
+        if (needWithin) {
+          const det = withinDetailsOf(sr);
+          if (det) detailsFold.show(det, true);
+        }
         if (pendingLayoutFocus === item) {
           pendingLayoutFocus = null;
           this.applyFindingFocus(item);
@@ -979,6 +1057,10 @@ export function signoffComponent(data, sr, layoutView = null) {
           this.applyFindingFocus(item);
         }
         whenPanelShown(layoutPanelOf(sr), win, () => {
+          if (needWithin) {
+            const det = withinDetailsOf(sr);
+            if (det) detailsFold.show(det, true);
+          }
           const focused = focusFindingButton(sr, item.id, win, {
             block: "center",
             instant: !alreadyOnLayout,
@@ -1079,7 +1161,11 @@ export function signoffComponent(data, sr, layoutView = null) {
         if (ownsArrowKey(target)) {
           return;
         }
-        const groups = this.layoutGroups;
+        const groups = visibleLayoutGroups(
+          this.layoutShortfalls,
+          this.layoutWithin,
+          this.withinOpen,
+        );
         const ids = orderedVisibleIds(
           groups,
           this.expandedGroups,
