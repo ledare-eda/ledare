@@ -1606,10 +1606,14 @@ Each MR's hand-in bar, for its review's findings:
       catalogue's, done: deck_checks_test.py and `DescriptorTest`'s two of what
       a PDK leaves unanswered, one Rust test of every PDK's whole catalogue on
       its decks (signoff/pdk_catalogues_test.rs), and the two of the schema read
-      the hazards from hazards.py, which judges nothing. 15g, done:
-      report_files.py's callers in a block's and a framework test read their
-      files without it. Then, after table.py is deleted: 15h, reading.py, the
-      symmetry verdict's binding and the program's Python; 15i,
+      the hazards from hazards.py, which judges nothing; symmetry's
+      mirror_test's, done: its summaries, drops and listings judged by the
+      reading program as a block's test runs it (processes.py), on the reports
+      that the Python's measurement makes, and its test of the listing files'
+      reading the program's Rust test (reading_tests/checks_tests.rs). 15g,
+      done: report_files.py's callers in a block's and a framework test read
+      their files without it. Then, after table.py is deleted: 15h, reading.py,
+      the symmetry verdict's binding and the program's Python; 15i,
       answers_reading.py, catalogue.py and guidelines.py and their bindings;
       15j, every `*_reading.py`, electromigration/report.py and pool_reading.py
       and their bindings; 15k, last, listing.py and report_files.py and theirs.
@@ -2105,6 +2109,13 @@ is an MR of its own, at the point that it names.
   block's reports of its check, of a crate's tests its programs, and of
   pool_measuring.py every pool check's actions, so the next MR that edits each
   names holding.rs in its place. voltages_reading.py's go with it, in 15j.
+
+- **The reading program's `Report:` line** (16i-15d's review): it prints its
+  path by Rust's `Path::display()`, which writes U+FFFD for a byte that isn't
+  UTF-8, where Python's stdout, under Bazel's coerced UTF-8 locale and its
+  surrogateescape, wrote the byte. The next MR that changes tests_program
+  anyway, 15h's deletions likely, writes the path's bytes as they are, so that
+  the check tests rerun once.
 
 - **The comments that name `DescriptorTest` as the catalogue's test** (16i-15f's
   catalogue MR): catalogue.rs's crate doc and catalogue.py's docstring name
