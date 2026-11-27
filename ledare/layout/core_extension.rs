@@ -6877,7 +6877,8 @@ mod _core {
 
     /// The boxes over which a statement of blocks alone draws the fill
     /// exclusions over `areas`, exactly a list of `Rect`s, under `space`, an
-    /// int (`fill_exclusion::bridges`).
+    /// int (`fill_exclusion::bridges`): a ValueError at a space past which
+    /// its comparison isn't proven glibc's.
     #[pyfunction]
     fn fill_bridges(
         py: Python<'_>,
@@ -6887,6 +6888,7 @@ mod _core {
         let areas = exact_list(areas, "areas", |a| exact_rect(a, "an area"))?;
         let space = exact_length(space, "space", None)?;
         ::fill_exclusion::bridges(&areas, space)
+            .map_err(PyValueError::new_err)?
             .into_iter()
             .map(|rect| Py::new(py, PyRect::value(py, rect)?))
             .collect()

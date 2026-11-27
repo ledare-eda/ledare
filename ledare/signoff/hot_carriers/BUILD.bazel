@@ -88,6 +88,7 @@ rust_library(
         "//ledare/quantity:quantity_rust_proto",
         "//ledare/signoff:holding_rust",
         "//ledare/signoff:items_rust",
+        "//ledare/signoff:numpy_rust",
         "//ledare/signoff:python_int_rust",
         "//ledare/signoff:readings_rust",
         "//ledare/signoff:readings_rust_proto",

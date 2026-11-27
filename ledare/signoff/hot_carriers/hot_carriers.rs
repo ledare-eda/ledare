@@ -8,7 +8,8 @@
 //! pool as channel_readings.py read them (`channels`), the block's devices
 //! as the voltage check's crate walks them (`signoff_devices`), and NumPy's
 //! elementwise operations, broadcasting and indexing errors among them
-//! (`signoff_devices::series`); what it refused it refuses in the same
+//! (`signoff_devices::series`), a difference x86's NaN of two infinities
+//! on every CPU (`signoff_numpy::subtract`); what it refused it refuses in the same
 //! order, by its class and its words (`Fault`).
 
 use std::borrow::Cow;
@@ -309,7 +310,7 @@ pub fn periods<'a, E>(
         };
         // `channels.times - channels.times[0]`.
         let all = value(&channels.times)?;
-        let times = nd::zip(&all, &all.row(0)?, |t, start| t - start)?;
+        let times = nd::zip(&all, &all.row(0)?, signoff_numpy::subtract)?;
         let drain = missing(volts.get(&"d".to_string()), "d")?;
         let source = missing(volts.get(&"s".to_string()), "s")?;
         found.push(Period {
@@ -333,7 +334,8 @@ pub fn frontier(periods: &[Period<'_>], sign: f64) -> Result<Vec<HotCarrierPoint
     let mut points: Vec<(f64, f64, f64, &At, f64)> = Vec::new();
     for period in periods {
         let current = period.current.map(|c| sign * c);
-        let vds = nd::zip(&period.drain_v, &period.source_v, |d, s| d - s)?.map(|v| sign * v);
+        let vds =
+            nd::zip(&period.drain_v, &period.source_v, signoff_numpy::subtract)?.map(|v| sign * v);
         // `holding.tolerance(reltol, VOLTS, drain_v, source_v)`: `reltol *
         // (0.0 + |d| + |s|) + 2 * VNTOL`, element by element.
         let total = nd::zip(
@@ -351,7 +353,7 @@ pub fn frontier(periods: &[Period<'_>], sign: f64) -> Result<Vec<HotCarrierPoint
             let amperes = current.row(k)?.float()?;
             let row = vds.row(k)?;
             let volts = row.float()?;
-            let past = nd::zip(&row, &within.row(k)?, |v, w| v - w)?.float()?;
+            let past = nd::zip(&row, &within.row(k)?, signoff_numpy::subtract)?.float()?;
             let time_s = period.times.row(k)?.float()?;
             points.push((amperes, volts, past, period.at, time_s));
         }

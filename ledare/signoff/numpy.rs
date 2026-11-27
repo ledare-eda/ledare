@@ -19,17 +19,23 @@
 //! - `max`, `np.max` of a contiguous array, the reduction of its AVX-512
 //!   kernel (`max_block`), whose order gives the sign of a zero and the
 //!   bits of a NaN;
-//! - `argmax`, `np.argmax`: the first of the largest, or the first NaN.
+//! - `argmax`, `np.argmax`: the first of the largest, or the first NaN;
+//! - `add`, `subtract`, `multiply` and `divide`, NumPy's of two elements:
+//!   IEEE's, and of NaNs x86's (`x86`).
 //!
 //! The crate gives AVX-512's bits on every CPU. NumPy's max on another,
 //! AVX2's four lanes, differs only in a zero's sign and a NaN's bits, and
 //! its sum of two NaNs only in which it keeps where it dispatches no AVX2,
 //! so that a check's report no longer depends on the CPU that built it;
-//! its argmax and element-wise maximum are the same on each.
+//! its argmax and element-wise maximum are the same on each. Of an invalid
+//! operation, `inf - inf`, `0 * inf` or `0 / 0`, x86 gives a NaN of the
+//! sign bit set and arm64 one of it clear, and of two NaN operands, a
+//! signaling one among them, each keeps another, so the crate's arithmetic
+//! gives x86's NaN on each (`x86`), its sum's too.
 //!
 //! Every other operation that the checks take of NumPy, an element's
-//! difference, product, quotient, magnitude or negation, is one IEEE
-//! operation of each element, the same as Rust's.
+//! magnitude or negation, is one IEEE operation of each element, the same
+//! as Rust's on every CPU, as it makes no NaN.
 //!
 //! Derived from NumPy 1.26.4's numpy/core/src/umath/loops_utils.h.src
 //! (`pairwise_sum`) and loops_minmax.dispatch.c.src (the AVX-512 max
@@ -47,13 +53,60 @@ const LANES: usize = 8;
 /// whatever the lane's NaN.
 const CANONICAL_NAN: u64 = 0x7ff8_0000_0000_0000;
 
+/// The NaN that x86's SSE and AVX arithmetic gives of an invalid operation
+/// of two operands that aren't NaN, `inf - inf`, `0 * inf` or `0 / 0`: its
+/// sign bit set, where arm64's is clear.
+pub const X86_INVALID: u64 = 0xfff8_0000_0000_0000;
+
+/// A NaN's quiet bit, which x86 and arm64 set of a signaling NaN that an
+/// operation returns, its payload kept.
+const QUIET: u64 = 0x0008_0000_0000_0000;
+
+/// `found`, an IEEE operation's result of `a` and `b`, its NaN as x86's SSE
+/// gives it (Intel's manual, volume 1, table 4-7): the first operand where
+/// it is a NaN, else the second where it is, either quieted, its payload
+/// kept; else x86's NaN where the operation was invalid. arm64 keeps a
+/// signaling NaN before a quiet one, and gives its invalid NaN another
+/// sign.
+fn x86(found: f64, a: f64, b: f64) -> f64 {
+    if a.is_nan() {
+        f64::from_bits(a.to_bits() | QUIET)
+    } else if b.is_nan() {
+        f64::from_bits(b.to_bits() | QUIET)
+    } else if found.is_nan() {
+        f64::from_bits(X86_INVALID)
+    } else {
+        found
+    }
+}
+
+/// `np.add(a, b)` of two elements, as x86 adds them (`x86`).
+pub fn add(a: f64, b: f64) -> f64 {
+    x86(a + b, a, b)
+}
+
+/// `np.subtract(a, b)` of two elements, as x86 subtracts them (`x86`).
+pub fn subtract(a: f64, b: f64) -> f64 {
+    x86(a - b, a, b)
+}
+
+/// `np.multiply(a, b)` of two elements, as x86 multiplies them (`x86`).
+pub fn multiply(a: f64, b: f64) -> f64 {
+    x86(a * b, a, b)
+}
+
+/// `np.divide(a, b)` of two elements, as x86 divides them (`x86`).
+pub fn divide(a: f64, b: f64) -> f64 {
+    x86(a / b, a, b)
+}
+
 /// `np.sum(values)` of a contiguous float64 array: 0.0, then each block of
 /// `BUFFER` elements from the first, its pairwise sum added in turn, the
 /// block's NaN kept where both are NaN.
 pub fn sum(values: &[f64]) -> f64 {
     let mut total = 0.0;
     for block in values.chunks(BUFFER) {
-        total = add(total, pairwise(block, 0, Call::Top), Keep::Right);
+        total = kept_add(total, pairwise(block, 0, Call::Top), Keep::Right);
     }
     total
 }
@@ -69,14 +122,14 @@ enum Keep {
 
 /// `a + b`, as one of NumPy's adds: of two NaNs, the one that `keep` names,
 /// quieted, as x86's add gives it; one NaN, quieted, and every other sum,
-/// IEEE's, as Rust's add gives them.
-fn add(a: f64, b: f64, keep: Keep) -> f64 {
-    const QUIET: u64 = 0x0008_0000_0000_0000;
+/// IEEE's, as Rust's add gives them, with x86's NaN of `inf + -inf`
+/// (`add`).
+fn kept_add(a: f64, b: f64, keep: Keep) -> f64 {
     if a.is_nan() && b.is_nan() {
         let kept = if keep == Keep::Left { a } else { b };
         return f64::from_bits(kept.to_bits() | QUIET);
     }
-    a + b
+    add(a, b)
 }
 
 /// Which call of the pairwise sum a block is: the ufunc's, of a whole
@@ -119,7 +172,7 @@ fn pairwise(values: &[f64], depth: usize, call: Call) -> f64 {
     if n < 8 {
         let mut total = -0.0;
         for &value in values {
-            total = add(total, value, Keep::Left);
+            total = kept_add(total, value, Keep::Left);
         }
         return total;
     }
@@ -130,19 +183,19 @@ fn pairwise(values: &[f64], depth: usize, call: Call) -> f64 {
         let mut i = 8;
         while i < whole {
             for (j, sum) in r.iter_mut().enumerate() {
-                *sum = add(*sum, values[i + j], Keep::Left);
+                *sum = kept_add(*sum, values[i + j], Keep::Left);
             }
             i += 8;
         }
         let k = joins(depth, call);
-        let total = add(
-            add(add(r[0], r[1], k[0]), add(r[2], r[3], k[1]), k[4]),
-            add(add(r[4], r[5], k[2]), add(r[6], r[7], k[3]), k[5]),
+        let total = kept_add(
+            kept_add(kept_add(r[0], r[1], k[0]), kept_add(r[2], r[3], k[1]), k[4]),
+            kept_add(kept_add(r[4], r[5], k[2]), kept_add(r[6], r[7], k[3]), k[5]),
             k[6],
         );
         let mut total = total;
         for &value in &values[whole..] {
-            total = add(total, value, Keep::Left);
+            total = kept_add(total, value, Keep::Left);
         }
         return total;
     }
@@ -153,7 +206,7 @@ fn pairwise(values: &[f64], depth: usize, call: Call) -> f64 {
     } else {
         Keep::Left
     };
-    add(
+    kept_add(
         pairwise(&values[..half], depth + 1, Call::First),
         pairwise(&values[half..], depth + 1, Call::Second),
         keep,

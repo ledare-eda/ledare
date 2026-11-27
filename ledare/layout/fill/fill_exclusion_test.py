@@ -1054,6 +1054,13 @@ class ExactTypesTest(unittest.TestCase):
                 lambda: fill_exclusion.bridges([box], -(2**63) - 1),
             ),
             (
+                ValueError,
+                "the fill exclusion's space, 67108864 nm, is 2^26 nm or more, where a "
+                "distance compared with it exactly isn't proven the same as glibc's "
+                "pow measured it, which the fill exclusions drawn hold",
+                lambda: fill_exclusion.bridges([box, box], 2**26),
+            ),
+            (
                 TypeError,
                 "shapes must be pairs of a path and a Shape, not Unprintable",
                 lambda: fill_exclusion.crowded([odd], [], rules),

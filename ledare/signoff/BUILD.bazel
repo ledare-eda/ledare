@@ -1117,6 +1117,7 @@ rust_library(
     crate_name = "signoff_holding",
     crate_root = "holding.rs",
     visibility = ["//ledare/signoff:__subpackages__"],
+    deps = [":numpy_rust"],
 )
 
 rust_test(

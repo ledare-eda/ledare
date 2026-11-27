@@ -4,7 +4,8 @@
 //! one-dimensional array, or else the ValueError in NumPy's words; an
 //! array indexed out of its bounds, or by a mask of another length, the
 //! IndexError in its words. Each element's operation is one IEEE
-//! operation, Rust's as NumPy's.
+//! operation, Rust's as NumPy's, and an invalid one's NaN x86's, on every
+//! CPU (signoff_numpy's `subtract` and the others).
 
 use signoff_readings::{Class, Raised};
 
@@ -102,7 +103,7 @@ pub fn divide_where(a: &[f64], b: &[f64], condition: &[bool]) -> Result<Series, 
         // The output, `b`'s shape, can't take a broadcast to another.
         return Err(unbroadcast(&lengths));
     }
-    let quotients = zip(a, b, |x, y| x / y)?;
+    let quotients = zip(a, b, signoff_numpy::divide)?;
     zip(&quotients, condition, |q, c| if c { q } else { 0.0 })
 }
 
@@ -142,7 +143,10 @@ pub fn masked(array: &[f64], mask: &[bool]) -> Result<Series, Raised> {
 
 /// `np.diff(values)`.
 pub fn diff(values: &[f64]) -> Series {
-    values.windows(2).map(|w| w[1] - w[0]).collect()
+    values
+        .windows(2)
+        .map(|w| signoff_numpy::subtract(w[1], w[0]))
+        .collect()
 }
 
 /// `np.argmax(values)`, NumPy's ValueError of an empty array.

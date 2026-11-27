@@ -557,3 +557,85 @@ fn of_two_nans_the_one_that_numpy_keeps() {
     assert!(firsts > 0 && firsts < NAN_PAIRS.len());
     assert!(NAN_PAIRS.iter().any(|case| case.3 == 0xfff8_0000_0000_0456));
 }
+
+/// An invalid operation of two operands that aren't NaN gives x86's NaN,
+/// its sign bit set, on every CPU, where arm64's has it clear; and every
+/// other result is IEEE's.
+#[test]
+fn an_invalid_operation_gives_x86s_nan() {
+    let inf = f64::INFINITY;
+    let invalid = [
+        add(inf, -inf),
+        add(-inf, inf),
+        subtract(inf, inf),
+        subtract(-inf, -inf),
+        multiply(0.0, inf),
+        multiply(-inf, -0.0),
+        divide(0.0, -0.0),
+        divide(-inf, inf),
+    ];
+    for found in invalid {
+        assert_eq!(found.to_bits(), X86_INVALID);
+    }
+    assert_eq!(add(inf, 1.0), inf);
+    assert_eq!(subtract(1.0, inf), -inf);
+    assert_eq!(multiply(-0.0, 2.0).to_bits(), (-0.0f64).to_bits());
+    assert_eq!(divide(1.0, -0.0), -inf);
+    assert_eq!(subtract(0.1, 0.3), 0.1 - 0.3);
+}
+
+/// x86 SSE's rule of NaN operands, written out over bits (Intel's manual,
+/// volume 1, table 4-7): the first operand where it is a NaN, else the
+/// second where it is, either quieted, its payload kept.
+fn x86_rule(a: u64, b: u64) -> u64 {
+    let nan = |bits: u64| f64::from_bits(bits).is_nan();
+    if nan(a) {
+        a | 0x0008_0000_0000_0000
+    } else {
+        b | 0x0008_0000_0000_0000
+    }
+}
+
+/// Of NaN operands of every class, quiet and signaling of either sign,
+/// with each other and with values, in each order, each operation gives
+/// x86's NaN (`x86_rule`), where arm64 keeps a signaling NaN before a
+/// quiet one: a quiet anode and a signaling cathode, 0x7ff8...123 less
+/// 0xfff0...abc, is 0x7ff8...123 (!1405's review).
+#[test]
+fn nan_operands_give_x86s_nan() {
+    let nans = [
+        0x7ff8_0000_0000_0123_u64,
+        0xfff8_0000_0000_0456,
+        0x7ff0_0000_0000_0789,
+        0xfff0_0000_0000_0abc,
+    ];
+    let values = [0.0, -0.0, 1.0, f64::INFINITY, f64::NEG_INFINITY, 5e-324].map(f64::to_bits);
+    let ops: [fn(f64, f64) -> f64; 4] = [add, subtract, multiply, divide];
+    for op in ops {
+        for &a in nans.iter().chain(&values) {
+            for &b in nans.iter().chain(&values) {
+                if !f64::from_bits(a).is_nan() && !f64::from_bits(b).is_nan() {
+                    continue;
+                }
+                let found = op(f64::from_bits(a), f64::from_bits(b)).to_bits();
+                assert_eq!(found, x86_rule(a, b), "{a:#x} {b:#x}");
+            }
+        }
+    }
+    let (quiet, signaling) = (f64::from_bits(nans[0]), f64::from_bits(nans[3]));
+    assert_eq!(subtract(quiet, signaling).to_bits(), 0x7ff8_0000_0000_0123);
+    assert_eq!(subtract(signaling, quiet).to_bits(), 0xfff8_0000_0000_0abc);
+}
+
+/// A sum that meets two infinities of either sign is x86's NaN, at each
+/// of the pairwise sum's adds and the blocks' (`kept_add`).
+#[test]
+fn a_sum_of_opposite_infinities_is_x86s_nan() {
+    let inf = f64::INFINITY;
+    for n in [2, 9, 130, BUFFER + 1] {
+        let mut values = vec![1.0; n];
+        values[0] = inf;
+        values[n - 1] = -inf;
+        assert_eq!(sum(&values).to_bits(), X86_INVALID, "{n}");
+    }
+}
