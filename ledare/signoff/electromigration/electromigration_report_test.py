@@ -1,17 +1,13 @@
 """Tests the check's program (electromigration_report.rs), run as its
 action runs it, on the inverter of Ledare's own fixtures, with the test's
-verdict on its report (ledare/signoff/reading.py), the pool's planner
+verdict on its report (the tests' program, signoff/reading_tests), the pool's planner
 (plan.py), and the limits that the answers files give."""
 
 from __future__ import annotations
 
-import contextlib
-import io
-import os
 import tempfile
 import unittest
 from pathlib import Path
-from unittest import mock
 
 from google.protobuf import text_format
 from python.runfiles import runfiles
@@ -20,12 +16,13 @@ from ledare import exceptions_pb2, units
 from ledare.layout.tech import Tech, TechError
 from ledare.pdk import answers, answers_files, descriptor_answers, pdk_pb2
 from ledare.pdk import pdk as pdk_lib
-from ledare.signoff import pool_readings, programs, reading, verification_pb2
+from ledare.signoff import pool_readings, programs, verification_pb2
 from ledare.signoff.electromigration import plan as planner
 from ledare.signoff.electromigration.check import PROGRAM
 from ledare.signoff.electromigration.limits import limited
 from ledare.signoff.electromigration.testing import drawn_inverter, lifetime
 from ledare.signoff.electromigration.testing_pb2 import Use
+from ledare.signoff.reading_tests import processes
 from ledare.spec import preparation_pb2
 
 _TESTING = "ledare.signoff.electromigration.testing"
@@ -125,24 +122,21 @@ class CommandTest(unittest.TestCase):
         self._report()
         outputs = self.directory / "outputs"
         outputs.mkdir(exist_ok=True)
-        printed = io.StringIO()
-        with (
-            mock.patch.dict(os.environ, {"TEST_UNDECLARED_OUTPUTS_DIR": str(outputs)}),
-            contextlib.redirect_stdout(printed),
-        ):
-            status = reading.main(
-                [
-                    "electromigration",
-                    f"--report={self.directory / 'electromigration_report.binpb'}",
-                    "--block=//t:inverter",
-                    *extra,
-                ]
-            )
+        status, printed = processes.run(
+            processes.READING,
+            [
+                "electromigration",
+                f"--report={self.directory / 'electromigration_report.binpb'}",
+                "--block=//t:inverter",
+                *extra,
+            ],
+            outputs,
+        )
         report = text_format.Parse(
             (outputs / "electromigration_report.txtpb").read_text(),
             verification_pb2.ElectromigrationReport(),
         )
-        return status, printed.getvalue(), report
+        return status, printed, report
 
     def test_the_report_says_what_the_spec_leaves_out(self) -> None:
         """The action measures what the spec declares, without the target's
@@ -217,12 +211,10 @@ class CommandTest(unittest.TestCase):
         empty = self.directory / "empty.binpb"
         empty.write_bytes(b"")
         with self.assertRaisesRegex(ValueError, "is no ElectromigrationReport"):
-            reading.main(
-                [
-                    "electromigration",
-                    f"--report={empty}",
-                    "--block=//t:inverter",
-                ]
+            processes.run(
+                processes.READING,
+                ["electromigration", f"--report={empty}", "--block=//t:inverter"],
+                self.directory,
             )
 
     def test_the_pools_plan(self) -> None:
