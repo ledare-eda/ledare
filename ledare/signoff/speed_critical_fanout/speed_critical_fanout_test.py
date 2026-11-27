@@ -1,4 +1,4 @@
-"""Tests the sign-off test's verdict (signoff/answers_reading.py's
+"""Tests the sign-off test's verdict (the answers program's
 `signoff`, its judge `falls_short`) on the speed-critical fanout's findings,
 a block's decline of them and of Ledare's estimate among them: the reports
 that the sign-off program wrote of the circuit alone of a block whose
@@ -12,18 +12,15 @@ are the golden test's."""
 
 from __future__ import annotations
 
-import contextlib
-import io
-import os
 import tempfile
 import unittest
 from pathlib import Path
-from unittest import mock
 
 from python.runfiles import runfiles
 
 from ledare import exceptions_pb2
-from ledare.signoff import answers_reading, report_pb2
+from ledare.signoff import report_pb2
+from ledare.signoff.reading_tests import processes, shortfalls_pb2
 
 HAZARD = "speed_critical_fanout"
 
@@ -52,6 +49,23 @@ def _report(fixture: str) -> report_pb2.SignoffReport:
     )
 
 
+def _shortfalls(report: report_pb2.SignoffReport) -> list[str]:
+    """The findings of `report` that fall short, each "<hazard>: <item>",
+    as the answers program's `counts` mode writes them (answers_tests/
+    counts.rs), whose judge is the sign-off test's."""
+    with tempfile.TemporaryDirectory() as directory:
+        path = Path(directory) / "signoff_report.binpb"
+        path.write_bytes(report.SerializeToString())
+        out = Path(directory) / "shortfalls.binpb"
+        code, _ = processes.run(
+            processes.ANSWERS,
+            ["counts", "--check=signoff", f"--report={path}", f"--out={out}"],
+            directory,
+        )
+        assert code == 0, code
+        return list(shortfalls_pb2.Shortfalls.FromString(out.read_bytes()).keys)
+
+
 def _signoff(fixture: str, directory: Path, *arguments: str) -> tuple[int, str]:
     """The sign-off test's exit code and words on the check's part of the
     report of `fixture`, written in `directory`, with `arguments`."""
@@ -59,13 +73,10 @@ def _signoff(fixture: str, directory: Path, *arguments: str) -> tuple[int, str]:
     path.write_bytes(_report(fixture).SerializeToString())
     outputs = directory / "outputs"
     outputs.mkdir(exist_ok=True)
-    printed = io.StringIO()
-    with (
-        mock.patch.dict(os.environ, {"TEST_UNDECLARED_OUTPUTS_DIR": str(outputs)}),
-        contextlib.redirect_stdout(printed),
-    ):
-        code = answers_reading.main(["signoff", f"--report={path}", *arguments])
-    return code, " ".join(printed.getvalue().split())
+    code, printed = processes.run(
+        processes.ANSWERS, ["signoff", f"--report={path}", *arguments], outputs
+    )
+    return code, " ".join(printed.split())
 
 
 class JudgeTest(unittest.TestCase):
@@ -84,7 +95,10 @@ class JudgeTest(unittest.TestCase):
             with self.subTest(fixture):
                 (finding,) = _report(f"{fixture}_gf180mcuD").findings
                 self.assertEqual((finding.value, finding.limit), (devices, 10))
-                self.assertEqual(answers_reading.falls_short(finding), short)
+                self.assertEqual(
+                    _shortfalls(_report(f"{fixture}_gf180mcuD")),
+                    [f"{HAZARD}: {finding.item}"] if short else [],
+                )
 
     def test_a_net_at_the_figure_passes_the_sign_off_test(self) -> None:
         directory = Path(self.enterContext(tempfile.TemporaryDirectory()))

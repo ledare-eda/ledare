@@ -115,10 +115,10 @@ py_test(
         "fixtures/hand_two_gf180mcuD.report.binpb",
     ],
     deps = [
-        "//ledare:listing",
+        "//ledare:exceptions_py_pb2",
         "//ledare/pdk:gf180mcuD_signoff",
-        "//ledare/signoff:answers_reading",
         "//ledare/signoff:report_py_pb2",
+        "//ledare/signoff/reading_tests:processes",
         "@rules_python//python/runfiles",
     ],
 )

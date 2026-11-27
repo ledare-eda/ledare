@@ -1,6 +1,6 @@
 """Tests the MOS capacitors' figure in each PDK's answer filled from Ledare's
 estimates (`measuring.checked_answers`), and the sign-off test's verdict
-(signoff/answers_reading.py's `signoff`, its judge `falls_short`) on the
+(the answers program's `signoff`, its judge `falls_short`) on the
 check's findings: the report that the sign-off program wrote of the
 circuit alone of two capacitors, together a tenth over the estimate's
 figure on gf180mcuD (mos_capacitors_fixtures.py, `two_caps`), the check's
@@ -11,20 +11,17 @@ them are the golden test's."""
 
 from __future__ import annotations
 
-import contextlib
-import io
-import os
 import tempfile
 import unittest
 from pathlib import Path
-from unittest import mock
 
 from python.runfiles import runfiles
 
 from ledare import exceptions_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.quantity.quantity import value_in
-from ledare.signoff import answers_reading, measuring, report_pb2
+from ledare.signoff import measuring, report_pb2
+from ledare.signoff.reading_tests import processes, shortfalls_pb2
 
 HAZARD = "mos_capacitor_area"
 
@@ -51,6 +48,23 @@ def _report(case: str = "two_caps") -> report_pb2.SignoffReport:
         checked=[h for h in whole.checked if h == HAZARD],
         estimated=[e for e in whole.estimated if e.hazard == HAZARD],
     )
+
+
+def _shortfalls(report: report_pb2.SignoffReport) -> list[str]:
+    """The findings of `report` that fall short, each "<hazard>: <item>",
+    as the answers program's `counts` mode writes them (answers_tests/
+    counts.rs), whose judge is the sign-off test's."""
+    with tempfile.TemporaryDirectory() as directory:
+        path = Path(directory) / "signoff_report.binpb"
+        path.write_bytes(report.SerializeToString())
+        out = Path(directory) / "shortfalls.binpb"
+        code, _ = processes.run(
+            processes.ANSWERS,
+            ["counts", "--check=signoff", f"--report={path}", f"--out={out}"],
+            directory,
+        )
+        assert code == 0, code
+        return list(shortfalls_pb2.Shortfalls.FromString(out.read_bytes()).keys)
 
 
 class EstimateTest(unittest.TestCase):
@@ -90,7 +104,10 @@ class JudgeTest(unittest.TestCase):
                 (finding,) = _report(case).findings
                 self.assertEqual((finding.limit, finding.source), (100, "a test's"))
                 self.assertAlmostEqual(finding.value, area, places=6)
-                self.assertEqual(answers_reading.falls_short(finding), short)
+                self.assertEqual(
+                    _shortfalls(_report(case)),
+                    [f"{HAZARD}: {finding.item}"] if short else [],
+                )
         (at,) = _report("cap_100").findings
         self.assertEqual((at.value, at.ratio), (100, 1))
 
@@ -108,17 +125,12 @@ class SignoffTestTest(unittest.TestCase):
         self.report.write_bytes(_report().SerializeToString())
 
     def _test(self, *arguments: str) -> tuple[int, str]:
-        printed = io.StringIO()
-        with (
-            mock.patch.dict(
-                os.environ, {"TEST_UNDECLARED_OUTPUTS_DIR": str(self.outputs)}
-            ),
-            contextlib.redirect_stdout(printed),
-        ):
-            code = answers_reading.main(
-                ["signoff", f"--report={self.report}", *arguments]
-            )
-        return code, " ".join(printed.getvalue().split())
+        code, printed = processes.run(
+            processes.ANSWERS,
+            ["signoff", f"--report={self.report}", *arguments],
+            self.outputs,
+        )
+        return code, " ".join(printed.split())
 
     def test_the_two_exceed_the_estimate(self) -> None:
         """The fixture is what the verdicts below read: one finding, a tenth
