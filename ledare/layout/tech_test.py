@@ -10,7 +10,6 @@ from collections.abc import Callable
 
 from google.protobuf import text_format
 
-from drc.resources import configuration
 from ledare.layout.tech import (
     NODE_LAYERS,
     RESISTANCES,
@@ -23,7 +22,7 @@ from ledare.pdk import model_bins, model_bins_pb2, pdk_pb2, signoff_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
 from ledare.quantity.quantity import value_in
-from ledare.signoff import catalogue
+from ledare.signoff.hazards import hazards
 
 # Every PDK descriptor in ledare/pdk.
 _PDKS = ("gf180mcuD", "sky130A")
@@ -867,17 +866,6 @@ class DescriptorTest(unittest.TestCase):
             self.assertGreater(mos.contact_to_gate_nm, 0, name)
             self.assertGreater(mos.poly_contact_to_diff_nm, 0, name)
 
-    def test_every_hazard_is_answered(self) -> None:
-        """Every hazard of `Signoff`, found by reflection, in the descriptor
-        or in the PDK's sign-off file (`signoff.load`): by a deck that the
-        package runs and its rules, by figures with their source, or as
-        unchecked with a reason (`catalogue.unanswered`)."""
-        for name in _PDKS:
-            with self.subTest(pdk=name):
-                pdk = pdk_lib.load(name)
-                answers = signoff_lib.load(pdk)
-                self.assertEqual(catalogue.unanswered(configuration(name), answers), [])
-
     def test_the_answers_are_split_by_their_readers(self) -> None:
         """The descriptor answers the hazards that programs which draw or
         simulate read (`pdk.IN_DESCRIPTOR`), and the sign-off file every
@@ -894,7 +882,7 @@ class DescriptorTest(unittest.TestCase):
                 self.assertEqual(
                     sorted(field.name for field, _ in answers.ListFields()),
                     sorted(
-                        [hazard for hazard, _ in catalogue.hazards(answers)]
+                        [hazard for hazard, _ in hazards(answers)]
                         + [
                             "left_out",
                             "matching",
@@ -911,78 +899,6 @@ class DescriptorTest(unittest.TestCase):
                     ),
                 )
 
-    def test_what_is_unanswered_is_named(self) -> None:
-        """A hazard left out, an empty answer, and each answer without what
-        it needs, a deck of the hazard alone with rules, Magic's DRC, whose
-        rules have no names, or a rule that another answer claims, on a copy
-        of gf180mcuD's descriptor, whose decks are KLayout's."""
-        loaded = pdk_lib.load("gf180mcuD")
-        whole = signoff_lib.load(loaded)
-
-        def broken(change: Callable[[signoff_pb2.Signoff], object]) -> list[str]:
-            answers = signoff_pb2.Signoff()
-            answers.CopyFrom(whole)
-            change(answers)
-            return catalogue.unanswered(configuration(loaded.name), answers)
-
-        def magic(signoff: signoff_pb2.Signoff) -> None:
-            signoff.antenna.deck.deck = pdk_pb2.DeckRules.MAGIC_DRC
-
-        def magic_antenna(signoff: signoff_pb2.Signoff) -> None:
-            signoff.antenna.deck.deck = pdk_pb2.DeckRules.MAGIC_ANTENNA
-
-        def empty(signoff: signoff_pb2.Signoff) -> None:
-            signoff.tap_distance.ClearField("limits")
-            signoff.tap_distance.limits.SetInParent()
-
-        def shared(signoff: signoff_pb2.Signoff) -> None:
-            """A rule that two answers claim, which the DRC test couldn't
-            list under one hazard's key."""
-            signoff.well_bias.deck.CopyFrom(signoff.antenna.deck)
-            del signoff.well_bias.deck.rules[1:]
-
-        for change, problems in (
-            (lambda s: s.ClearField("aging"), ["aging: unanswered"]),
-            (
-                lambda s: s.stress_migration.ClearField("unchecked"),
-                ["stress_migration: an empty answer"],
-            ),
-            (
-                lambda s: s.stress_migration.unchecked.ClearField("reason"),
-                ["stress_migration: unchecked without a reason"],
-            ),
-            (
-                lambda s: s.resistor_currents.ClearField("source"),
-                ["resistor_currents: figures without their source"],
-            ),
-            (
-                lambda s: s.tap_distance.ClearField("source"),
-                ["tap_distance: figures without their source"],
-            ),
-            (
-                lambda s: s.antenna.deck.ClearField("rules"),
-                ["antenna: a deck without the rules that report it"],
-            ),
-            (
-                magic,
-                [
-                    "antenna: a deck that the package doesn't run",
-                    "antenna: a deck whose rules have no names to answer by",
-                ],
-            ),
-            (
-                magic_antenna,
-                [
-                    "antenna: a deck that the package doesn't run",
-                    "antenna: rules of a deck that checks it alone",
-                ],
-            ),
-            (empty, ["tap_distance: empty figures"]),
-            (shared, ["well_bias: claims ANT.1 of its deck, as antenna does"]),
-        ):
-            with self.subTest(problems[0]):
-                self.assertEqual(broken(change), problems)
-
     def test_every_hazard_is_answered_alike(self) -> None:
         """Each field of `Signoff` but `left_out`, what the checks leave out,
         `matching`, the matching test's figures, `package_guidelines`, the
@@ -997,9 +913,9 @@ class DescriptorTest(unittest.TestCase):
         which the table reads."""
         signoff = signoff_pb2.Signoff.DESCRIPTOR
         assert signoff is not None
-        hazards = {name for name, _ in catalogue.hazards(signoff_pb2.Signoff())}
+        found = {name for name, _ in hazards(signoff_pb2.Signoff())}
         self.assertEqual(
-            {field.name for field in signoff.fields} - hazards,
+            {field.name for field in signoff.fields} - found,
             {
                 "left_out",
                 "matching",
@@ -1009,7 +925,7 @@ class DescriptorTest(unittest.TestCase):
             },
         )
         for field in signoff.fields:
-            if field.name not in hazards:
+            if field.name not in found:
                 continue
             with self.subTest(hazard=field.name):
                 message = field.message_type

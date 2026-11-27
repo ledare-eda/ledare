@@ -505,33 +505,33 @@ preference:
   latch-up rules are under NDA"), why the hazard doesn't apply, or "not built
   (signoff.md, step N)" while its check isn't.
 
-`guideline` marks an answer whose source states it as a guideline.
-`DescriptorTest` (tech_test.py) finds the hazards by reflection
-(`signoff/catalogue.py`), each a field of `Signoff` whose message has an
-`answer`, so that `left_out` ("What a check leaves out of a PDK's sources is the
-PDK's answer, ...") and `matching` ("A PDK's matched sizes are a multiple of
-each device class's least L and W, ..."), which are none, aren't, as
-`requirements.lifetime` finds a requirement by its type, and fails a PDK whose
-two files leave one unset, its answer empty, figures empty or without their
-source, a deck that drc doesn't run, a deck without rules, a deck of the hazard
-alone with rules, or an unchecked hazard without a reason; so a new PDK answers
-every hazard, and a new hazard fails every PDK until each answers it. A floating
-gate and a floating conductor are no hazards, but Ledare's invariants on every
-PDK, as shorts and opens are. No PDK's answer extrapolates, as the
-electromigration check fails a use hotter than every column of limits rather
-than extrapolate; what a PDK doesn't publish, Ledare estimates in a file of its
-own, named as Ledare's in every result that rests on it ("Estimates", below).
-The last sentence was "Ledare never chooses a figure that a PDK doesn't publish"
-until the user restated it on 2026-10-31 (proposals/done/estimates.md, "The
-principle, restated"), as it left each gap unchecked, a silent zero that a
-search pays nothing for: "Ledare shouldn't make up PDK numbers to go along with
-actual PDK data, but Ledare could provide the tooling for the missing PDK data".
-*Rejected* (proposals/done/signoff.md, "A catalogue of hazards"): a hazard's
-figures in `LayoutRules`, as `max_tap_distance_nm` was (the rows draw by the tap
-distance, but the check is what it serves, and a hazard's figures would be split
-between `layout` and their own message); in `DeviceClass` (it states what
-generators and netlists ask for, and would grow with what none of them reads);
-an optional field per hazard, unset for unchecked (the silent default that
+`guideline` marks an answer whose source states it as a guideline. The crate
+`catalogue` finds the hazards by reflection (signoff/catalogue.rs), each a field
+of `Signoff` whose message has an `answer`, so that `left_out` ("What a check
+leaves out of a PDK's sources is the PDK's answer, ...") and `matching` ("A
+PDK's matched sizes are a multiple of each device class's least L and W, ..."),
+which are none, aren't, as `requirements.lifetime` finds a requirement by its
+type, and ledare/signoff's `pdk_catalogues_test` fails a PDK whose two files
+leave one unset, its answer empty, figures empty or without their source, a deck
+that drc doesn't run, a deck without rules, a deck of the hazard alone with
+rules, or an unchecked hazard without a reason; so a new PDK answers every
+hazard, and a new hazard fails every PDK until each answers it. A floating gate
+and a floating conductor are no hazards, but Ledare's invariants on every PDK,
+as shorts and opens are. No PDK's answer extrapolates, as the electromigration
+check fails a use hotter than every column of limits rather than extrapolate;
+what a PDK doesn't publish, Ledare estimates in a file of its own, named as
+Ledare's in every result that rests on it ("Estimates", below). The last
+sentence was "Ledare never chooses a figure that a PDK doesn't publish" until
+the user restated it on 2026-10-31 (proposals/done/estimates.md, "The principle,
+restated"), as it left each gap unchecked, a silent zero that a search pays
+nothing for: "Ledare shouldn't make up PDK numbers to go along with actual PDK
+data, but Ledare could provide the tooling for the missing PDK data". *Rejected*
+(proposals/done/signoff.md, "A catalogue of hazards"): a hazard's figures in
+`LayoutRules`, as `max_tap_distance_nm` was (the rows draw by the tap distance,
+but the check is what it serves, and a hazard's figures would be split between
+`layout` and their own message); in `DeviceClass` (it states what generators and
+netlists ask for, and would grow with what none of them reads); an optional
+field per hazard, unset for unchecked (the silent default that
 `max_tap_distance_nm`'s 0 was: "a PDK without a latch-up distance allows any",
 without a word); for an deck answer inferred from descriptions' trailing rule
 names (a convention the deck need not keep). The DRC package's own rules are
@@ -787,7 +787,7 @@ descriptor's:
 of its rule, in the circuit's vocabulary, which no PDK publishes); the rules'
 names in one list (a finding couldn't say which rule its body breaks); a message
 without fields, the rule implied by the hazard (an answer by Ledare's check
-names what it reads, as `DescriptorTest`'s "empty figures" holds every such
+names what it reads, as `pdk_catalogues_test`'s "empty figures" holds every such
 answer to, and the table quotes it).
 
 **A PDK's voltage figures are each class's and polarity's, a magnitude across

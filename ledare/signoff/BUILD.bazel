@@ -780,6 +780,48 @@ rust_test(
     crate = ":catalogue_rust",
 )
 
+# Every PDK's whole catalogue judged by the crate (pdk_catalogues_test.rs):
+# every hazard answered on the decks that the DRC package runs, what is
+# unanswered named, and the keys of CHECKS that DRC's action runs, but
+# `drc`, the hazards that every PDK's descriptor answers by a deck, which
+# reach the test by its environment, as Starlark can't read a descriptor.
+rust_test(
+    name = "pdk_catalogues_test",
+    size = "small",
+    srcs = ["pdk_catalogues_test.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    data = [
+        "//ledare/pdk:%s_%s_binpb" % (pdk, kind)
+        for pdk in PDKS
+        for kind in ("descriptor", "signoff")
+    ] + ["//drc/%s:decks" % pdk for pdk in PDKS],
+    env = {
+        "DECK_KEYS": " ".join([
+            check
+            for check, rules in CHECKS.items()
+            if rules.deck and check != "drc"
+        ]),
+        "PDKS": " ".join(PDKS),
+    } | {
+        pdk.upper() + "_" + kind.upper(): "$(rlocationpath //ledare/pdk:%s_%s_binpb)" % (pdk, kind)
+        for pdk in PDKS
+        for kind in ("descriptor", "signoff")
+    } | {
+        pdk.upper() + "_DECKS": "$(rlocationpath //drc/%s:decks)" % pdk
+        for pdk in PDKS
+    },
+    deps = [
+        ":catalogue_rust",
+        "//drc:decks_rust_proto",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/pdk:signoff_rust_proto",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
 # The crate's binding for catalogue.py, until the tests' program is Rust
 # (proposals/layout_in_rust.md, step 16i-15, where it goes).
 pyo3_module(
@@ -2507,25 +2549,6 @@ py_library(
     )
     for pdk in PDKS
 ]
-
-# That the keys of CHECKS that DRC's action runs, but `drc`, are the
-# hazards that every PDK's descriptor answers by a deck: Starlark can't
-# read a descriptor, so the keys reach the test as its arguments.
-py_test(
-    name = "deck_checks_test",
-    size = "small",
-    srcs = ["deck_checks_test.py"],
-    args = PDKS + [
-        "--deck=" + check
-        for check, rules in CHECKS.items()
-        if rules.deck and check != "drc"
-    ],
-    deps = [
-        ":catalogue",
-        "//ledare/pdk",
-        "//ledare/pdk:signoff",
-    ] + ["//ledare/pdk:" + pdk + "_signoff" for pdk in PDKS],
-)
 
 # The sign-off table of a block or a variant: the main of the binary that
 # renders it (`name_signoff_table` in ledare.bzl), which reads every check's

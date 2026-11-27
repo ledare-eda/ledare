@@ -1118,7 +1118,6 @@ py_test(
     srcs = ["tech_test.py"],
     deps = [
         ":cells",
-        "//drc:resources",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_model_bins",
         "//ledare/pdk:gf180mcuD_signoff",
@@ -1130,7 +1129,7 @@ py_test(
         "//ledare/pdk:sky130A_model_bins",
         "//ledare/pdk:sky130A_signoff",
         "//ledare/quantity",
-        "//ledare/signoff:catalogue",
+        "//ledare/signoff:hazards",
         "//tools/python:protobuf",
     ],
 )
