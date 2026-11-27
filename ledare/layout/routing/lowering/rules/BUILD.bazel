@@ -64,12 +64,12 @@ rust_library(
     crate_root = "spacings.rs",
     deps = [
         "//ledare/layout:python_format_rust",
-        "//ledare/layout:statements_rust",
         "//ledare/layout:tech_rust",
         "//ledare/layout/routing:graph_rust_proto",
         "//ledare/layout/routing/lowering/values:exact_rust",
         "//ledare/layout/routing/lowering/values:placing_rust",
         "//ledare/layout/routing/lowering/values:shapes_rust",
+        "//ledare/layout/statements:statements_rust",
     ],
 )
 
@@ -115,7 +115,6 @@ rust_library(
     crate_root = "via_choices.rs",
     deps = [
         "//ledare/layout:geometry_rust",
-        "//ledare/layout:statements_rust",
         "//ledare/layout:tech_rust",
         "//ledare/layout/devices:devices_rust",
         "//ledare/layout/model:cut_connections_rust",
@@ -125,6 +124,7 @@ rust_library(
         "//ledare/layout/routing/lowering/values:results_rust",
         "//ledare/layout/routing/lowering/values:routing_ir_rust",
         "//ledare/layout/routing/lowering/values:shapes_rust",
+        "//ledare/layout/statements:statements_rust",
     ],
 )
 
@@ -169,7 +169,6 @@ rust_library(
         "//ledare/layout:geometry_rust",
         "//ledare/layout:python_format_rust",
         "//ledare/layout:spacing_rust",
-        "//ledare/layout:statements_rust",
         "//ledare/layout:tech_rust",
         "//ledare/layout/devices:devices_rust",
         "//ledare/layout/routing:graph_rust_proto",
@@ -177,6 +176,7 @@ rust_library(
         "//ledare/layout/routing/lowering/values:placing_rust",
         "//ledare/layout/routing/lowering/values:request_rust",
         "//ledare/layout/routing/lowering/values:shapes_rust",
+        "//ledare/layout/statements:statements_rust",
         "//ledare/pdk:pdk_rust_proto",
     ],
 )

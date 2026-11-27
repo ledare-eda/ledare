@@ -4,12 +4,12 @@ directories after it, which is every other directory of the layout's
 library in the order, nor the package root's `Layout` or extension
 (`_core`), which link it.
 Visibility checks who depends on model/, not what it depends on, so this
-test holds that side, on the query of the crates' dependencies that the
-build gives it (`:dependencies`), and holds the query to every crate that
-the package's BUILD file declares, wherever in it, as the query's own list
-sees only the rules above it. It holds the BUILD file's loads too, which no
-query of targets sees: a `.bzl` of a package below model/ is one of its
-code's."""
+test holds that side, on the query of the crates' and their tests'
+dependencies that the build gives it (`:dependencies`), and holds the query
+to every crate that the package's BUILD file declares, wherever in it, as
+the query's own list sees only the rules above it. It holds the BUILD file's
+loads too, which no query of targets sees: a `.bzl` of a package below
+model/ is one of its code's."""
 
 from __future__ import annotations
 
@@ -44,30 +44,50 @@ DRAWING = ("//ledare/layout:layout", "//ledare/layout:core_extension")
 PACKAGE = "//ledare/layout/model"
 
 
+# The main repository's prefixes, which a label may carry and which Bazel
+# takes as `//`: `@//`, `@@//`, its canonical name, `_main`, and its
+# apparent name, the module's name that MODULE.bazel declares, `mic`.
+MAIN = ("@@//", "@//", "@@_main//", "@_main//", "@@mic//", "@mic//")
+
+
+def in_main(label: str) -> str | None:
+    """`label` as `//...` where it is the main repository's, written with
+    `@//`, `@@//` or one of the repository's names or without; None where
+    it is another repository's."""
+    for prefix in MAIN:
+        if label.startswith(prefix):
+            return "//" + label.removeprefix(prefix)
+    if label.startswith("@"):
+        return None
+    return label
+
+
 def below(labels: list[str]) -> list[str]:
     """The labels among `labels` that model/ must not depend on: of a
     package below it, or of the root's drawing."""
     found = []
-    for label in labels:
-        if label.startswith("@"):
+    for given in labels:
+        label = in_main(given)
+        if label is None:
             continue
         package = label.removeprefix("//").split(":")[0]
         if any(package == p or package.startswith(p + "/") for p in BELOW) or any(
             label == d or label.startswith(d + "_") for d in DRAWING
         ):
-            found.append(label)
+            found.append(given)
     return found
 
 
 def crates(build: str) -> list[str]:
-    """The names of the `rust_library` rules that the BUILD file `build`
-    declares, in its order, read from its syntax, which is Python's."""
+    """The names of the `rust_library` and `rust_test` rules that the BUILD
+    file `build` declares, in its order, read from its syntax, which is
+    Python's."""
     return [
         keyword.value.value
         for node in ast.walk(ast.parse(build))
         if isinstance(node, ast.Call)
         and isinstance(node.func, ast.Name)
-        and node.func.id == "rust_library"
+        and node.func.id in ("rust_library", "rust_test")
         for keyword in node.keywords
         if keyword.arg == "name"
         and isinstance(keyword.value, ast.Constant)
@@ -203,7 +223,42 @@ class DependenciesTest(unittest.TestCase):
             '    srcs = ["b.rs"],\n'
             ")\n"
         )
-        self.assertEqual(crates(build), ["a_rust", "b_rust"])
+        self.assertEqual(crates(build), ["a_rust", "a_rust_test", "b_rust"])
+
+    def test_the_main_repositorys_labels_are_read(self) -> None:
+        self.assertEqual(in_main("@//a:b"), "//a:b")
+        self.assertEqual(in_main("@@//a:b"), "//a:b")
+        self.assertEqual(in_main("@_main//a:b"), "//a:b")
+        self.assertEqual(in_main("@@_main//a:b"), "//a:b")
+        self.assertEqual(in_main("@mic//a:b"), "//a:b")
+        self.assertEqual(in_main("@@mic//a:b"), "//a:b")
+        self.assertIsNone(in_main("@micx//a:b"))
+        self.assertEqual(in_main("//a:b"), "//a:b")
+        self.assertIsNone(in_main("@rules_rust//rust:defs.bzl"))
+        self.assertIsNone(in_main("@@rules_rust+//util:x"))
+        self.assertEqual(
+            below(
+                [
+                    "@//ledare/layout/draw:draw_state_rust",
+                    "@@//ledare/layout/draw:draw",
+                    "@_main//ledare/view:x",
+                    "@rules_rust//ledare/layout/draw:x",
+                ]
+            ),
+            [
+                "@//ledare/layout/draw:draw_state_rust",
+                "@@//ledare/layout/draw:draw",
+                "@_main//ledare/view:x",
+            ],
+        )
+        self.assertEqual(
+            below(loads('load("@//ledare/layout/draw:x.bzl", "x")\n')),
+            ["@//ledare/layout/draw:x.bzl"],
+        )
+        self.assertEqual(
+            below(loads('load("@mic//ledare/view:bundle.bzl", "x")\n')),
+            ["@mic//ledare/view:bundle.bzl"],
+        )
 
 
 # The query's and BUILD file's rlocations, where the test is run without its

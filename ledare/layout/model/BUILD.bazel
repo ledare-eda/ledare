@@ -565,18 +565,18 @@ rust_test(
     ],
 )
 
-# Every dependency of model/'s crates, each a crate of this package
-# (`existing_rules`, so that a crate added is queried too), which
-# `dependencies_test` holds to the proposal's order. `existing_rules` sees
-# only the rules above it, so the test also reads this file and fails on a
-# crate declared below, which the query would leave out.
+# Every dependency of model/'s crates and their tests, each a rule of this
+# package (`existing_rules`, so that a crate or test added is queried too),
+# which `dependencies_test` holds to the proposal's order. `existing_rules`
+# sees only the rules above it, so the test also reads this file and fails
+# on a crate declared below, which the query would leave out.
 _CRATES = sorted([
     "//%s:%s" % (
         package_name(),
         rule["name"],
     )
     for rule in existing_rules().values()
-    if rule["kind"] == "rust_library"
+    if rule["kind"] in ("rust_library", "rust_test")
 ])
 
 genquery(

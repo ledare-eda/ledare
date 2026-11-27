@@ -1273,12 +1273,12 @@ through the Rust after 2a, so the goldens hold the move.
 ### 2b: `Layout.state`'s check
 
 `_state_problem` and its helpers move into the statements' crate, its module
-`state` (ledare/layout/state.rs), `statements::state_problem`, which takes what
-the Python reads of the layout as data (`statements::Layout`): the circuit's
-package and module, the rules, whether the cell is finished, the rows as placed
-or none, whether anything is drawn and the lowerings drawn; and the statements
-before and those stated. `Layout.state` and `Snapshot.state` call it through
-`_core`; the check is Rust's alone, as `block_width_problem`,
+`state` (ledare/layout/statements/state.rs), `statements::state_problem`, which
+takes what the Python reads of the layout as data (`statements::Layout`): the
+circuit's package and module, the rules, whether the cell is finished, the rows
+as placed or none, whether anything is drawn and the lowerings drawn; and the
+statements before and those stated. `Layout.state` and `Snapshot.state` call it
+through `_core`; the check is Rust's alone, as `block_width_problem`,
 `spaced_from_shield` and `block_same_metal_problem` are already. The symmetry
 that its images' checks read is `circuit::symmetry::partial`'s. Done when every
 test of `Layout.state`'s refusals passes with its words unchanged, every golden

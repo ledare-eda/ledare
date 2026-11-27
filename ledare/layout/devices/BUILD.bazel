@@ -291,21 +291,21 @@ py_test(
     ]
 ]
 
-# Every dependency of devices/' crates, each a crate of this package
-# (`existing_rules`, so that a crate added is queried too), which
-# `dependencies_test` holds to the proposal's order: none of a directory
-# after devices/ (statements, rows, subcells, stick, procedural, routing,
-# finish, draw, fill, extraction, golden, view), nor the root's `Layout`,
-# extension or statements. `existing_rules` sees only the rules above it,
-# so the test also reads this file and fails on a crate declared below,
-# which the query would leave out.
+# Every dependency of devices/' crates and their tests, each a rule of this
+# package (`existing_rules`, so that a crate or test added is queried too),
+# which `dependencies_test` holds to the proposal's order: none of a
+# directory after devices/ (statements, rows, subcells, stick, procedural,
+# routing, finish, draw, fill, extraction, golden, view), nor the root's
+# `Layout`, extension or statements. `existing_rules` sees only the rules
+# above it, so the test also reads this file and fails on a crate declared
+# below, which the query would leave out.
 _CRATES = sorted([
     "//%s:%s" % (
         package_name(),
         rule["name"],
     )
     for rule in existing_rules().values()
-    if rule["kind"] == "rust_library"
+    if rule["kind"] in ("rust_library", "rust_test")
 ])
 
 genquery(
