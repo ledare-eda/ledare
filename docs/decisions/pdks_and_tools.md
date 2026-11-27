@@ -585,53 +585,54 @@ are signoff.proto's, with the catalogue's, and pdk.proto imports nothing of it,
 so that no program that draws, plans or simulates imports their generated code,
 only the programs that load a sign-off file and, of the tests of a layout's
 checks, those whose verdicts read the PDK's answers, the DRC and sign-off tests,
-through their program, signoff/answers_reading.py (verification.md, "The tests
-of a layout's checks whose verdicts read the PDK's sign-off answers have a
-program of their own, ..."). The high-voltage wells' rule, which its check's
-report holds too, is a message of a file of its own,
+through their program, the answers program (signoff/answers_tests;
+verification.md, "The tests of a layout's checks whose verdicts read the PDK's
+sign-off answers have a program of their own, ..."). The high-voltage wells'
+rule, which its check's report holds too, is a message of a file of its own,
 high_voltage_well_rule.proto, which signoff.proto imports, so that the report's
 readers load none of signoff.proto. A cquery found it so (!313), and each
 block's `name_signoff_imports_test` holds it of its layout generator and of the
 programs of its checks that don't load a sign-off file, as ledare/pdk's
 `signoff_imports_test` does of the programs that every block's checks share, and
-ledare/signoff's `reading_signoff_imports_test` of the other tests' program,
-signoff/reading.py (ledare/dependency_test.bzl). In a build of every sign-off
-table, a new message and field of `Signoff` in pdk.proto reran 2,513 actions,
-3.8 h of action time, every planning, layout and check of both PDKs, where in
-signoff.proto they rerun 261, 0.29 h, the five reports of the programs that load
-a sign-off file and the compiles, and no planning (!313). So an edit of one of
-the file's answers reruns those checks' actions, every matching report of the
-PDK's blocks among them, and those tests, the sweep tests too, and no layout,
-DRC, LVS, extraction, planning or simulation, where an edit of a value of the
-descriptor reruns every layout and every check of both PDKs, as the blocks'
-generators load both descriptors (proposals/framework_feedback.md, "An edit to a
-PDK's descriptor reruns every block's layout checks"). A step that builds a
-check answers its hazard in the sign-off file, with its message in
-signoff.proto, and makes its program depend on it; an answer moves to the
-descriptor, and its message to pdk.proto, only where a program that draws or
-simulates comes to read it. It extends verification.md's "A report is in a file
-that only its readers load" from reports to figures. *Rejected:* every answer in
-the descriptor, as 2a had them (an edit of a figure that one check reads reran
-every program); the split by kind, every answer but the tap distance in the
-sign-off file, as !282's review proposed (the supply cap reads the voltages in
-every planner, and the pool's planner the electromigration limits, so that every
-planner would load the file, and an edit of any answer in it would rerun every
-planning action, the larger part of what a descriptor's edit reruns); the
-voltages in a file of their own, beside the models that every simulating program
-loads (an edit of them would spare only the layouts and their DRC, LVS,
-extraction and matching, for a third file); `pdk.load` merging the file where a
-target has it (a program's answers would depend on its dependencies, and a check
-without the file would read an empty answer, where `signoff.load` fails); a file
-per hazard (fifteen a PDK, where the actions that read the file are a check's of
-the pool's results or the cell, seconds each); the sign-off file's messages in
-pdk.proto, as they were until !313 (above); `Pdk.signoff` a `Signoff`, with
-pdk.proto importing signoff.proto (an import cycle as the files stand, as
-signoff.proto imports pdk.proto; with the messages that both use moved, every
-program would import signoff.proto's generated code); the sign-off file a
-message of its own hazards alone, beside the catalogue (its fifteen fields
-declared twice, where the descriptor's four are); the catalogue as the two
-messages, read side by side (`hazards`' reflection and each reader of an answer
-would read two messages); the loader in pdk.py (every program imports it).
+ledare/signoff's `reading_signoff_crates_test` of the other tests' program,
+signoff/reading_tests, by the crates that it links (ledare/dependency_test.bzl).
+In a build of every sign-off table, a new message and field of `Signoff` in
+pdk.proto reran 2,513 actions, 3.8 h of action time, every planning, layout and
+check of both PDKs, where in signoff.proto they rerun 261, 0.29 h, the five
+reports of the programs that load a sign-off file and the compiles, and no
+planning (!313). So an edit of one of the file's answers reruns those checks'
+actions, every matching report of the PDK's blocks among them, and those tests,
+the sweep tests too, and no layout, DRC, LVS, extraction, planning or
+simulation, where an edit of a value of the descriptor reruns every layout and
+every check of both PDKs, as the blocks' generators load both descriptors
+(proposals/framework_feedback.md, "An edit to a PDK's descriptor reruns every
+block's layout checks"). A step that builds a check answers its hazard in the
+sign-off file, with its message in signoff.proto, and makes its program depend
+on it; an answer moves to the descriptor, and its message to pdk.proto, only
+where a program that draws or simulates comes to read it. It extends
+verification.md's "A report is in a file that only its readers load" from
+reports to figures. *Rejected:* every answer in the descriptor, as 2a had them
+(an edit of a figure that one check reads reran every program); the split by
+kind, every answer but the tap distance in the sign-off file, as !282's review
+proposed (the supply cap reads the voltages in every planner, and the pool's
+planner the electromigration limits, so that every planner would load the file,
+and an edit of any answer in it would rerun every planning action, the larger
+part of what a descriptor's edit reruns); the voltages in a file of their own,
+beside the models that every simulating program loads (an edit of them would
+spare only the layouts and their DRC, LVS, extraction and matching, for a third
+file); `pdk.load` merging the file where a target has it (a program's answers
+would depend on its dependencies, and a check without the file would read an
+empty answer, where `signoff.load` fails); a file per hazard (fifteen a PDK,
+where the actions that read the file are a check's of the pool's results or the
+cell, seconds each); the sign-off file's messages in pdk.proto, as they were
+until !313 (above); `Pdk.signoff` a `Signoff`, with pdk.proto importing
+signoff.proto (an import cycle as the files stand, as signoff.proto imports
+pdk.proto; with the messages that both use moved, every program would import
+signoff.proto's generated code); the sign-off file a message of its own hazards
+alone, beside the catalogue (its fifteen fields declared twice, where the
+descriptor's four are); the catalogue as the two messages, read side by side
+(`hazards`' reflection and each reader of an answer would read two messages);
+the loader in pdk.py (every program imports it).
 
 **A deck's answer is checked on every PDK by a fixture that breaks the hazard,
 drawn with Ledare's API from the PDK's rules: every rule that the answer names

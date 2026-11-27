@@ -383,10 +383,11 @@ module names its type already).
 have a program of their own, which the other tests' doesn't contain.** The DRC
 test tells a hazard's rules from DRC's own by the PDK's answers
 (`catalogue.claims`), and the sign-off test prints their sources: their program
-is ledare/signoff/answers_reading.py, with the PDK's sign-off file in their
-runfiles. The other eight tests' program, signoff/reading.py, judges their
-reports alone, by no PDK's answers, and carries none of signoff.proto's code
-(`//ledare/signoff:reading_signoff_imports_test` holds it): nor
+is the answers program (signoff/answers_tests), with the PDK's sign-off file in
+their runfiles. The other twelve tests' program, the tests' program
+(signoff/reading_tests), judges their reports alone, by no PDK's answers, and
+links none of signoff.proto's code nor the catalogue's crates
+(`//ledare/signoff:reading_signoff_crates_test` holds it of the crates): nor
 signoff/matching/matching_report.rs's, which reads the non-minimum size's
 multiple of `matching.sizes` from the PDK's answers file of the check
 (`--answers`) and poly's resistance from its sign-off file (`--signoff`), as the
@@ -396,8 +397,8 @@ through the high-voltage wells' report, whose rule, the PDK's answer, is a
 message of a file of its own, high_voltage_well_rule.proto, which signoff.proto
 imports too, in its package, so that the sign-off files and the reports read and
 write as they did. The two programs share how a test reads its files and writes
-what it read (signoff/report_files.py), and neither contains the other. So a new
-hazard, or an edit of a message of the sign-off file, reruns two of the ten
+what it read (the crate `report_files`), and neither contains the other. So a
+new hazard, or an edit of a message of the sign-off file, reruns two of the ten
 tests of each layout's checks: in //ledare/..., //framework_tests/... and the
 blocks' packages, signoff_pb2.py is in the runfiles of 210 tests, the 134 of DRC
 and the sign-off checks among them, where it was in 759, every one of the 670
@@ -492,42 +493,41 @@ signoff/resistor_currents/resistor_currents_report.proto, its guideline's too,
 the high-voltage wells'
 signoff/high_voltage_wells/high_voltage_wells_report.proto, the poly checks'
 signoff/poly_currents/poly_currents_report.proto, and the hot carrier check's
-signoff/hot_carriers/hot_carriers_report.proto, which signoff/reading.py imports
-beside signoff/verification.proto. signoff/verification.proto imports them all
-publicly, so that code that reads every check's report, the tests' programs
-(signoff/reading.py and signoff/answers_reading.py) and the sweep, finds each as
-before, `verification_pb2.SymmetryReport`. A spec check's report is
-spec_report.proto's, which only the spec checks' programs and the readers of
-reports import; each measurement at its condition against its limit is
-measurement.proto's, which spec_report.proto imports, so that a field of the
-report, as `ChosenMismatch`'s, reruns no layout and no check of one (!322), and
-block code carries neither, as it carries no spec library. Each check's program
-loads its own report alone and holds no other check's code: DRC's actions run
-the DRC package's `//drc:check` and the adapter signoff/drc/adapt.rs, LVS's
-signoff/lvs/lvs_main.rs, of its crate signoff/lvs/lvs.rs, the symmetry check's
-signoff/symmetry/symmetry_report.rs, the matching check's
-signoff/matching/matching_report.rs, the electromigration check's its package's
-signoff/electromigration/electromigration_report.rs, the voltage check's
-signoff/voltages/voltages_report.rs, the resistor current check's and its
-guideline's signoff/resistor_currents/resistor_currents_report.rs, each of its
-hazard, the high-voltage wells'
-signoff/high_voltage_wells/high_voltage_wells_report.rs, the poly current
-check's and narrow poly's signoff/poly_currents/poly_currents_report.rs, each of
-its hazard, and the hot carrier check's
-signoff/hot_carriers/hot_carriers_report.rs, and each imports its own report's
-module; their Python wrappers, which run them as processes for a sweep and the
-tests, share signoff/pool.py, which holds what they measure from and the pool's
-binding, and no check's code. The voltage check reads the electromigration
-check's pool, through the pool's library alone, the electromigration package's
-`:simulation` (signoff/electromigration/simulation.py, with the modules that it
-imports, signoff/electromigration/entering.py and
-signoff/electromigration/shapes.py), apart from the rest of that check, whose
-report it doesn't load ("The voltage check reads the electromigration check's
-simulations, ..."). So an edit of a check's report or its code reruns its own
-check's actions and the tests and sweep that read reports, no other check's
-action, no layout and no spec check; and its pool's planning only where the
-pool's planner carries the edited code, as each planner is a program apart from
-its report's (proposals/layout_in_rust.md, step 16b; "The symmetry, matching and
+signoff/hot_carriers/hot_carriers_report.proto. signoff/verification.proto
+imports them all publicly, so that Python that reads every check's report, the
+sweep among it, finds each as before, `verification_pb2.SymmetryReport`. A spec
+check's report is spec_report.proto's, which only the spec checks' programs and
+the readers of reports import; each measurement at its condition against its
+limit is measurement.proto's, which spec_report.proto imports, so that a field
+of the report, as `ChosenMismatch`'s, reruns no layout and no check of one
+(!322), and block code carries neither, as it carries no spec library. Each
+check's program loads its own report alone and holds no other check's code:
+DRC's actions run the DRC package's `//drc:check` and the adapter
+signoff/drc/adapt.rs, LVS's signoff/lvs/lvs_main.rs, of its crate
+signoff/lvs/lvs.rs, the symmetry check's signoff/symmetry/symmetry_report.rs,
+the matching check's signoff/matching/matching_report.rs, the electromigration
+check's its package's signoff/electromigration/electromigration_report.rs, the
+voltage check's signoff/voltages/voltages_report.rs, the resistor current
+check's and its guideline's
+signoff/resistor_currents/resistor_currents_report.rs, each of its hazard, the
+high-voltage wells' signoff/high_voltage_wells/high_voltage_wells_report.rs, the
+poly current check's and narrow poly's
+signoff/poly_currents/poly_currents_report.rs, each of its hazard, and the hot
+carrier check's signoff/hot_carriers/hot_carriers_report.rs, and each imports
+its own report's module; their Python wrappers, which run them as processes for
+a sweep and the tests, share signoff/pool.py, which holds what they measure from
+and the pool's binding, and no check's code. The voltage check reads the
+electromigration check's pool, through the pool's library alone, the
+electromigration package's `:simulation`
+(signoff/electromigration/simulation.py, with the modules that it imports,
+signoff/electromigration/entering.py and signoff/electromigration/shapes.py),
+apart from the rest of that check, whose report it doesn't load ("The voltage
+check reads the electromigration check's simulations, ..."). So an edit of a
+check's report or its code reruns its own check's actions and the tests and
+sweep that read reports, no other check's action, no layout and no spec check;
+and its pool's planning only where the pool's planner carries the edited code,
+as each planner is a program apart from its report's
+(proposals/layout_in_rust.md, step 16b; "The symmetry, matching and
 electromigration checks' simulations, reports and arguments are rules ..."). An
 edit of code or a message that only the report's program carries reruns no
 planning (the electromigration and hot carrier planners' `plan_imports_test`
@@ -684,36 +684,37 @@ Another check that reads the pool adds its key to `CHECKS`, with `opt_out` and
 `opt_out_follows = "electromigration"`, and to `_POOL_CHECKS`, and writes its
 report, its measuring and its `measure`, where it holds what a block may not
 have the count of it and the name that its verdict gives the shared one
-(`absent`), its verdict with a command of signoff/reading.py, or of
-signoff/answers_reading.py where its verdict reads the PDK's sign-off answers,
-and its line of the sign-off table (`_TABLE_CHECKS`), as the guideline of a
-resistor's current did, with the resistor current check's report, measuring and
-verdict, given its key; and, for a sweep's `volts` column, which runs and counts
-every check of `_POOL_CHECKS` but the electromigration check without naming one,
-has its report's shortfalls as `known_violations` keys them counted by the
-tests' program's mode of its key (`reading counts`,
-signoff/reading_tests/counts.rs), and gives its report a field of the sweep's
-record by its key (VariantReport in ledare/sweep/sweep.proto), and the sweep
-calls its `measure` (specs.md, "A sweep has two sign-off columns, ...").
-*Rejected:* each check its own copy, as 6c left the voltage check's (four copies
-of the opt-out's verdict, two of the program and two pairs of rules, which
-differed only in their names); the electromigration check's program on
-signoff/pool.py (it reads what no other reader does, its own set of answers,
-and, until step 16b of proposals/layout_in_rust.md, it planned the pool too, so
-that an edit of how a reader reads the pool would have rerun every block's
-planning); one readings file for every check (an edit of what one check reads, a
-voltage or the steering, would rerun every check's report), or a readings action
-for each (the pool bound and read eight times); its measuring on
-signoff/pool_measuring.py (its `declare` records the steered states too, every
-PDK gives its limits, its errors include `FingerError`, and its figures hold no
-tolerance); one skeleton of `measure_target` (the checks differ in what they
-read before the pool and in what stops them early: a skeleton would take a hook
-for each); one skeleton of the tests' verdicts beyond the opt-out (the
-electromigration test's steered states, a report that measured nothing, its
-children); a name for people beside the key in the opt-out's failure (two names
-for one check, where the key is what the target writes); the tolerance in one
-module with the measuring steps (the voltage test, which holds a node within its
-tolerance, would load the checks' measuring).
+(`absent`), its verdict with a command of the tests' program
+(signoff/reading_tests), or of the answers program (signoff/answers_tests) where
+its verdict reads the PDK's sign-off answers, and its line of the sign-off table
+(`_TABLE_CHECKS`), as the guideline of a resistor's current did, with the
+resistor current check's report, measuring and verdict, given its key; and, for
+a sweep's `volts` column, which runs and counts every check of `_POOL_CHECKS`
+but the electromigration check without naming one, has its report's shortfalls
+as `known_violations` keys them counted by the tests' program's mode of its key
+(`reading counts`, signoff/reading_tests/counts.rs), and gives its report a
+field of the sweep's record by its key (VariantReport in
+ledare/sweep/sweep.proto), and the sweep calls its `measure` (specs.md, "A sweep
+has two sign-off columns, ..."). *Rejected:* each check its own copy, as 6c left
+the voltage check's (four copies of the opt-out's verdict, two of the program
+and two pairs of rules, which differed only in their names); the
+electromigration check's program on signoff/pool.py (it reads what no other
+reader does, its own set of answers, and, until step 16b of
+proposals/layout_in_rust.md, it planned the pool too, so that an edit of how a
+reader reads the pool would have rerun every block's planning); one readings
+file for every check (an edit of what one check reads, a voltage or the
+steering, would rerun every check's report), or a readings action for each (the
+pool bound and read eight times); its measuring on signoff/pool_measuring.py
+(its `declare` records the steered states too, every PDK gives its limits, its
+errors include `FingerError`, and its figures hold no tolerance); one skeleton
+of `measure_target` (the checks differ in what they read before the pool and in
+what stops them early: a skeleton would take a hook for each); one skeleton of
+the tests' verdicts beyond the opt-out (the electromigration test's steered
+states, a report that measured nothing, its children); a name for people beside
+the key in the opt-out's failure (two names for one check, where the key is what
+the target writes); the tolerance in one module with the measuring steps (the
+voltage test, which holds a node within its tolerance, would load the checks'
+measuring).
 
 **A check's accepted shortfalls and opt-outs live in the target's exceptions
 file; no check adds an attribute of its own for either (decided by the user:
@@ -807,12 +808,12 @@ item's `target` narrows its entry's).
   `electromigration`, the voltage test `voltages`, the symmetry test `symmetry`
   and `drops`, the matching test `matching`, and the children test the parent's
   `electromigration_opt_out`. `listing.py` is in tests' and tables' programs
-  alone (`signoff/reading.py`, `signoff/answers_reading.py`,
-  `signoff/matching/matching_reading.py`, `signoff/electromigration/report.py`,
-  `signoff/voltages/voltages_reading.py`, `spec/reading.py` and `children.py`;
-  and `//ledare:listing_rust` in `//ledare/signoff/table:signoff_data` under the
-  manual-view exemption, "No action's program contains a test's judging code"),
-  so an edit of how a test reads a listing reruns no check's action.
+  alone (`signoff/answers_reading.py`, `signoff/matching/matching_reading.py`,
+  `signoff/electromigration/report.py`, `signoff/voltages/voltages_reading.py`,
+  `spec/reading.py` and `children.py`; and `//ledare:listing_rust` in
+  `//ledare/signoff/table:signoff_data` under the manual-view exemption, "No
+  action's program contains a test's judging code"), so an edit of how a test
+  reads a listing reruns no check's action.
 
 *Rejected:* keeping the three dicts (`known_violations`, `guideline_declines`,
 `unchecked`) in `BUILD.bazel` (they grew to half the blocks' BUILD files,
@@ -1082,35 +1083,36 @@ DRC and LVS tests' arguments, one a line, from DRC's provider (`LedareDrcInfo`:
 its report and KLayout's `drc.lyrdb`) and LVS's (`LedareLvsInfo`), and the DRC
 test's from what the block lists for the checks that it reads (`--listed` and
 `--listed-guidelines`, from its LedareBlockInfo), with the files that they name
-in their runfiles; the tests, py_tests of ledare/signoff/answers_reading.py and
-signoff/reading.py, get `@<its path in the runfiles>`. The tools that the
-actions run (the DRC package's `//drc:check`, signoff/drc/adapt.rs's
-`drc_adapt`, signoff/lvs/lvs_main.rs, extract.py, Magic, KLayout, netgen) are
-the rules' own attributes, alike on every process, and carry the files of the
-PDKs that they read, so no PDK's files come with the block or reach what depends
-on it. What is chosen when BUILD files load stays there: whether the block has a
-layout, which decides whether these targets exist; the targets' names and their
-outputs', which other targets name as files (the spec check after layout and the
-render; the symmetry check names the layout and the extraction, below); the
-tests' sizes and dependencies, the DRC test's PDK's descriptor among them ("The
-DRC test reads `drc` and each hazard that a deck answers, ..."); and the
-processes that the target states in `unfinished`, which `name_<pdk>_gds` fails
-with, naming its exceptions file, and which tags it manual. So a block's layout
-targets can be made in any package from the block's target alone, as a variant's
-are (blocks.md, "A variant is made from its block's target, ..."), at the cost
-of a target of arguments per test. *Rejected:* genrules whose commands the macro
-formats, as they were (a variant's would name its block's layout generator, a
-target private to the block's package, and its entry point, which only the
-block's sources say); the layout's files in LedareBlockInfo (the block's `name`
-would draw its layouts with its own provider's generator, and a variant's `name`
-would have to draw its own); checks that take the block and the process and find
-the layout's files by their names (each would repeat what the layout states, and
-could name another process's files); outputs that the rules declare from their
-own names (the targets that name the files as labels, the spec check after
-layout and the render, would have to read them from the providers instead); the
-DRC and LVS tests' arguments in their `args`, from the files' labels (they would
-name the layout's files by the macro's names for them rather than by the layout
-that they check, and a block's checks would get their arguments two ways).
+in their runfiles; the tests, which run the answers program
+(signoff/answers_tests) and the tests' program (signoff/reading_tests), get
+`@<its path in the runfiles>`. The tools that the actions run (the DRC package's
+`//drc:check`, signoff/drc/adapt.rs's `drc_adapt`, signoff/lvs/lvs_main.rs,
+extract.py, Magic, KLayout, netgen) are the rules' own attributes, alike on
+every process, and carry the files of the PDKs that they read, so no PDK's files
+come with the block or reach what depends on it. What is chosen when BUILD files
+load stays there: whether the block has a layout, which decides whether these
+targets exist; the targets' names and their outputs', which other targets name
+as files (the spec check after layout and the render; the symmetry check names
+the layout and the extraction, below); the tests' sizes and dependencies, the
+DRC test's PDK's descriptor among them ("The DRC test reads `drc` and each
+hazard that a deck answers, ..."); and the processes that the target states in
+`unfinished`, which `name_<pdk>_gds` fails with, naming its exceptions file, and
+which tags it manual. So a block's layout targets can be made in any package
+from the block's target alone, as a variant's are (blocks.md, "A variant is made
+from its block's target, ..."), at the cost of a target of arguments per test.
+*Rejected:* genrules whose commands the macro formats, as they were (a variant's
+would name its block's layout generator, a target private to the block's
+package, and its entry point, which only the block's sources say); the layout's
+files in LedareBlockInfo (the block's `name` would draw its layouts with its own
+provider's generator, and a variant's `name` would have to draw its own); checks
+that take the block and the process and find the layout's files by their names
+(each would repeat what the layout states, and could name another process's
+files); outputs that the rules declare from their own names (the targets that
+name the files as labels, the spec check after layout and the render, would have
+to read them from the providers instead); the DRC and LVS tests' arguments in
+their `args`, from the files' labels (they would name the layout's files by the
+macro's names for them rather than by the layout that they check, and a block's
+checks would get their arguments two ways).
 
 **The symmetry, matching and electromigration checks' simulations, reports and
 arguments are rules that read the block's LedareBlockInfo and its layout's.**
@@ -4181,9 +4183,10 @@ report action's program, signoff/electromigration/electromigration_report.rs, a
 Rust program (proposals/layout_in_rust.md, step 16g), and the pool's planner's
 command line, signoff/electromigration/plan.py (step 16b), are apart, so that
 `python -m` runs no module that `signoff/electromigration/__init__.py` imports;
-so is the test's verdict, signoff/electromigration/report.py, which the test's
-program, ledare/signoff/reading.py, imports and no action's does ("No action's
-program contains a test's judging code"). `signoff/electromigration/__init__.py`
+so is the test's verdict, the crate `electromigration_reading`
+(signoff/electromigration/electromigration_reading.rs), which the tests' program
+(signoff/reading_tests) links and no action's does ("No action's program
+contains a test's judging code"). `signoff/electromigration/__init__.py`
 re-exports nothing: code outside the package, the package's own modules and its
 tests import each name from its module. *Rejected:* one module (3236 lines, its
 tests 2120, the end-to-end tests the only tests of most parts); a library per

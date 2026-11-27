@@ -1,20 +1,20 @@
-//! What reading.py judges itself of a layout's checks, from their reports
-//! alone (proposals/layout_in_rust.md, step 16i): the symmetry test's
+//! What the tests' program judges itself of a layout's checks, from their
+//! reports alone (proposals/layout_in_rust.md, step 16i): the symmetry test's
 //! verdict, by what the target lists for `symmetry` and `drops`
 //! (`listing_of`, `parasitic_problems`, `rule_problems`,
 //! `drops_opt_out_problem`, `drops_problems`), its report for people
 //! (`summary`, `measured_rules`, `describe`), and LVS's words (`lvs_lines`).
 //! A judge's crate (decisions/verification.md, "No action's program
-//! contains a test's judging code"), whose binding,
-//! `ledare.signoff._layout_reading`, reading.py gives until the tests'
-//! program is Rust (16i-15).
+//! contains a test's judging code"), which the tests' program links
+//! (signoff/reading_tests); its binding went with reading.py, which gave
+//! it (16i-15h).
 //!
-//! What the verdict marks comes back as marks (`Mark`), in the Python's
-//! order, which the binding gives back for the Python to make on its own
-//! message; a ValueError's words of a group's name whose key Python's
-//! `int` refuses, after the marks before it. Every str that the Python
-//! gives is its code points, as listing.rs takes it, and so are the words
-//! that hold one.
+//! What the verdict marks comes back as marks (`Mark`), in the order that
+//! reading.py made them, for the caller to make on its own message; a
+//! ValueError's words of a group's name whose key Python's `int` refuses,
+//! after the marks before it. Every str that a caller gives is its code
+//! points, as listing.rs takes it, and so are the words that hold one, as
+//! reading.py's were.
 
 use std::collections::{HashMap, HashSet};
 

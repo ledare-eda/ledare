@@ -507,9 +507,8 @@ rust_test(
 # doesn't import, so that no program that draws, plans or simulates depends
 # on it, as each block's `name_signoff_imports_test` holds (ledare.bzl),
 # only those that load a sign-off file (`<pdk>_signoff`) and the tests of
-# a layout's checks, which import it through signoff/reading.py: a new
-# hazard
-# reruns no layout and no planning (decisions/pdks_and_tools.md, "A
+# a layout's checks that read the answers, through the answers program
+# (signoff/answers_tests): a new hazard reruns no layout and no planning (decisions/pdks_and_tools.md, "A
 # sign-off answer is in a file that only its readers load, ...").
 proto_library(
     name = "signoff_proto",
