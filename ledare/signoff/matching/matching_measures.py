@@ -5,7 +5,8 @@ group of resistors' or capacitors' units (matching_passives.py), through
 matching's extension `_matching` (matching_measures.rs; proposals/
 layout_in_rust.md, step 15h). The cell is read here, as before, and handed
 to the crate once, as plain data, as it is read (`Measured.crossed`); the
-same wiring stays matching_wiring.py's until 16g. In a library of their
+same wiring is matching_wiring.py's, which the crate's wiring.rs measures.
+In a library of their
 own, apart from the report and the action that measure a block's layout
 with them, so that each file says one thing; they measure, as the action
 does, and judge nothing that a block lists."""
@@ -375,7 +376,7 @@ def by_the_crate(
     """`rules` of a group of `kind` ("mosfet", "resistor" or "capacitor"),
     `members`, of the cell placed at `path` in `measured`, and the
     quantities that each one's verdict depends on: the crate's, each rule
-    but the same wiring, which is matching_wiring.py's, each in its place,
+    but the same wiring, matching_wiring.py's, each in its place,
     of the members' terminals that `wiring` gives, its units named `noun`.
     An error that the crate met is raised at its rule, after the same
     wiring of a rule before it, or before every rule where it was met

@@ -2342,10 +2342,33 @@ base's is, where:
 - A group is the figures of one kind from one solve's system: the currents of
   one net's mesh at one condition, the resistances of one matched group, the
   potentials of one network.
+
 - The reference is the largest absolute value among base's figures in the group,
   the Python's that the port replaces.
-- A group whose base figures are all zero holds its port's figures to exactly
-  zero, as a network that carries nothing gives zero in both.
+
+- A base figure that is exactly zero is held to exactly zero, unless a port
+  shows it to be base's rounding, and then it is held to the tolerance like any
+  other:
+
+  - **Rounding** is shown by one renumbering of base's own system under which
+    base gives a figure that isn't zero, its seed stated: each matrix that
+    SciPy's `splu` factors in base's run, its rows and columns and the
+    right-hand sides permuted alike and the solution permuted back, by the next
+    permutation of `numpy.random.default_rng(seed).permutation(n)`, one
+    generator for the run. On double_tail's sky130A layout, the same wiring's
+    M7/M8 spread was exactly 0 at base; base's matching report so renumbered by
+    seed 0 gives 1.3119605230468188e-13 %, the port 1.3e-13 %, and of seeds 0 to
+    5 only seed 2 gives 0.
+  - **By construction** is shown by the structure: a network that carries
+    nothing, a member at the node, identical paths; such a zero is held to
+    exactly zero.
+  - A zero shown neither way is held to exactly zero.
+
+  *Rejected:* snapping a small figure to zero (it would move base's tiny figures
+  that aren't zero out of the tolerance); repeating SuperLU's elimination order
+  (no solver short of SuperLU's own bits does); a zero that survives every
+  renumbering (no port can try them all).
+
 - The exact figure is the network's, by Python's fractions, which a port's probe
   computes on small networks where base's own error passes 1e-7: an
   ill-conditioned network, where no solver short of SuperLU's own bits agrees
@@ -3078,7 +3101,15 @@ identical node of the matched pair shall be similar", a guideline that its deck
 doesn't code, with no figure of similar. The moderate and precise presets
 include the intent, as they include `NoMimAbove` and `NonMinimumSize`, and the
 matching test holds it as "same wiring", at moderate in `RULES`, last
-(signoff/matching/matching_wiring.py):
+(signoff/matching/matching_wiring.py, which the crate `matching_measures`
+measures, signoff/matching/wiring.rs; a unit's nodes joined by the dense
+elimination of their potentials' block for a current of 1 A into each, whose sum
+is the sum of the block's inverse that NumPy's `inv` gave, its resistances
+within 2.2e-10 of the Python's on every block's worst nets; a verdict within
+that tolerance of its limit may differ from the Python's, as a spread of
+10.0000000001 % does, where the shipped blocks' least margin is 0.144 points;
+and of tied nets, the first is named, "Of tied places, the first is named,
+..."):
 
 - The nets compared are those that every member is on, as the drops compare
   them: every member's gate, or one of every member's source and drain, a
@@ -3490,7 +3521,8 @@ for each layer, wire, cut and run, the place, state, condition, set of
 resistances, exit and figure that put the most through it, and list the wires
 and runs over their limits from the worst down; the symmetry check names, for
 each rule of a matched group, the comparison furthest over its limit or nearest
-it.
+it; and the matching check's same wiring names the net whose members' wiring is
+furthest apart.
 
 - **Judged as before.** Every verdict, flag (a wire's or run's `over`, a run's
   `critical`), finding, the 1 pA floor, and every figure that a judge reads (a
@@ -3523,6 +3555,14 @@ it.
   ties.py. mirror_bank on gf180mcuD names M0 against M4 on ibias by it, where
   mirror.py's last bits named M2 against M4, both 32.584 % of the limit and
   9e-20 V apart (proposals/layout_in_rust.md, step 16h).
+- **The same wiring's net** (signoff/matching/wiring.rs's `same_wiring`) is the
+  first, in the order of the nets that the members share, of those whose spread
+  is tied with the largest by `TIES`, or both within `NOISE` of nought, a net
+  not measured, of an infinite spread, only with another; its value and verdict
+  are the largest's, as the Python judged them. The crate holds its own `TIES`
+  and `NOISE`. Two fingers 6.7 µm apart whose drains' routes are their sources'
+  reflected name d, both nets 17.0002 % apart, where SciPy's last bits named d
+  and faer's s.
 - **A named place's figures are its own,** so the report says what that place
   carries. Where they aren't the judged ones, the report gives those apart
   (`judged_*` of electromigration_report.proto's `WireCurrent` and of

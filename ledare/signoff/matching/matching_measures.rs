@@ -7,8 +7,9 @@
 //! the Python computed and wrote them, its ints exact and its floats to
 //! the bit (python_numbers.rs). A cell crosses as plain data (`Measured`),
 //! which matching_measures.py reads of it and hands across once; the same
-//! wiring stays the Python's (matching_wiring.py), which the result marks
-//! in its place (`Outcome::Wiring`). Where the Python raised, the measure
+//! wiring, which reads the cell's nets, is measured apart (wiring.rs),
+//! through matching_wiring.py, which the result marks in its place
+//! (`Outcome::Wiring`). Where the Python raised, the measure
 //! stops at that rule with the error that it raised (`Raised`), so that
 //! the caller raises it where the Python did, after the same wiring of a
 //! rule before it.
@@ -25,6 +26,7 @@ mod passives;
 
 pub use passives::inapplicable_rules;
 pub mod python_numbers;
+pub mod wiring;
 
 use python_numbers::{
     Num, big_float, builtin_sum, in_words, max_float, min_float, python_max, python_min, square,
@@ -91,7 +93,7 @@ pub const DISPERSION_RULE: &str = "dispersion";
 pub const COMPACTNESS: &str = "compactness";
 pub const SAME_WELL_EDGES: &str = "same well edges";
 pub const NO_UNRELATED: &str = "no unrelated conductors";
-/// matching_wiring.py's rule, which the Python measures.
+/// The same wiring's rule, measured apart (wiring.rs).
 pub const SAME_WIRING: &str = "same wiring";
 
 /// The way a gate runs, fingers.py's `Direction`: "x" or "y".
@@ -468,7 +470,7 @@ pub enum Part {
 pub type Parts = Vec<(String, Part)>;
 
 /// A rule of a group, measured, with its own quantities where it has some;
-/// or the same wiring, which the Python measures.
+/// or the same wiring, measured apart (wiring.rs).
 #[derive(Clone, Debug, PartialEq)]
 pub enum Outcome {
     Measured(Rule, Option<Parts>),

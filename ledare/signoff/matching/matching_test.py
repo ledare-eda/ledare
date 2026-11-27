@@ -25,6 +25,7 @@ from ledare.layout.fingers import fingers
 from ledare.layout.geometry import Rect, Transform
 from ledare.layout.layout import Instance, Layout
 from ledare.layout.rows.taps.tap_distance_testing import fixture_pdk
+from ledare.layout.tech import Tech
 from ledare.parameters_pb2 import NoParameters
 from ledare.pdk import answers_files, pdk_pb2
 from ledare.pdk import pdk as pdk_lib
@@ -52,6 +53,7 @@ from ledare.schematic.schematic import (
 from ledare.schematic.testing import fragment
 from ledare.signoff import diagrams, reading, verification_pb2
 from ledare.signoff.matching import (
+    _matching,
     matching,
     matching_measures,
     matching_reading,
@@ -602,6 +604,57 @@ def _wired(block: Block, width: int = 400, pin: int = 2200) -> Cell:
     return cell
 
 
+def _mirrored_routes(pdk: Pdk) -> tuple[Block, Cell]:
+    """MA and MB, NMOS fingers 6.7 um apart, sources on s and drains on d,
+    gates on g and h, each net's contacts joined by m1 straps 0.4 um wide,
+    2 um down to a run to its pin: s's pin 0.3 um right of MA's source, and
+    d's routes those of s reflected in y, the review's cell
+    (proposals/layout_in_rust.md, step 16g, !1398)."""
+    netlist = Netlist()
+    core = pdk.device_class("core")
+    for name, gate in (("MA", "g"), ("MB", "h")):
+        netlist.add(name, core.nmos(w=1000, l=500), d="d", g=gate, s="s", b="vss")
+    netlist.add_intents(*moderate_match(("MA", "MB")))
+    block = netlist.build(
+        "mirrored", [inout("s"), inout("d"), inp("g"), inp("h"), ground("vss")]
+    )
+    distance, pin, height, width = 6700, 300, 2000, 400
+    cell = Cell(block.name)
+    for x, gate in ((0, "g"), (distance, "h")):
+        cell.add("diff", Rect(x, 0, x + 600, 1000), "s")
+        cell.add("diff", Rect(x + 600, 0, x + 1100, 1000))
+        cell.add("diff", Rect(x + 1100, 0, x + 1700, 1000), "d")
+        cell.add("poly", Rect(x + 600, -300, x + 1100, 1300), gate)
+    cell.add("nplus", Rect(-200, -200, distance + 1900, 1200))
+    for net, shift in (("s", 0), ("d", 1100)):
+        flip = net == "d"
+
+        def placed(x0: int, y0: int, x1: int, y1: int, flip: bool = flip) -> Rect:
+            if flip:
+                y0, y1 = 1000 - y1, 1000 - y0
+            return Rect(x0, y0, x1, y1)
+
+        for x in (300, distance + 300):
+            x += shift
+            cell.add("contact", placed(x - 110, 390, x + 110, 610), net)
+            cell.add("m1", placed(x - 200, 0, x + 200, 1000), net)
+            cell.add("m1", placed(x - width // 2, -height, x + width // 2, 0), net)
+            low, high = sorted((x, pin + shift))
+            cell.add(
+                "m1",
+                placed(low - width // 2, -height - width, high + width // 2, -height),
+                net,
+            )
+        xp = pin + shift
+        cell.add("m1", placed(xp - 200, -height - width - 1000, xp + 200, -height), net)
+        cell.pin(
+            net,
+            "m1",
+            placed(xp - 200, -height - width - 1000, xp + 200, -height - width - 600),
+        )
+    return block, cell
+
+
 def _ratioed(pdk: Pdk) -> tuple[Block, Cell]:
     """MA, of one finger, and MB, of two, a moderate group, their drains on
     a and b, gates on g and sources on s, drawn with shapes: each source's
@@ -923,12 +976,9 @@ class ShapesTest(unittest.TestCase):
 
     def test_same_wiring_weighs_units_in_parallel(self) -> None:
         """A member's units are in parallel to the node, so its wiring per
-        unit is their harmonic mean: MA's one finger as far from s's pin as
-        the mean of MB's two, one near it and one far, which their mean
-        would pass as alike, falls short."""
-        self.assertEqual(matching_wiring.per_unit([10.0]), 10.0)
-        self.assertAlmostEqual(matching_wiring.per_unit([1.0, 19.0]), 1.9)
-        self.assertEqual(matching_wiring.per_unit([0.0, 5.0]), 0.0)
+        unit is their harmonic mean (wiring_tests.rs holds the mean): MA's
+        one finger as far from s's pin as the mean of MB's two, one near it
+        and one far, which their mean would pass as alike, falls short."""
         block, cell = _ratioed(self.pdk)
         rule = _shapes_rules(block, cell)[matching_wiring.SAME_WIRING]
         self.assertFalse(rule.passed, rule.detail)
@@ -991,22 +1041,82 @@ class ShapesTest(unittest.TestCase):
         self.assertEqual(matching_wiring.compared_terminals("mosfet"), ("d", "g", "s"))
         self.assertEqual(matching_wiring.compared_terminals("pdk_resistor"), ("a", "b"))
 
-    def test_contacts_that_several_terminals_enter_by(self) -> None:
-        """A region of diffusion that several terminals enter, its
-        resistance their models', is each's at its contacts nearest where
-        it enters, a contact as near two being both's; a region that one
-        enters is its own."""
-        apart = {1: (5.0, 5.0), 2: (20.0, 5.0), 3: (35.0, 5.0)}
-        self.assertEqual(
-            matching_wiring._shares(
-                [1, 2, 3], [Rect(0, 0, 10, 10), Rect(30, 0, 40, 10)], apart
-            ),
-            [frozenset({1, 2}), frozenset({2, 3})],
-        )
-        self.assertEqual(
-            matching_wiring._shares([1, 2, 3], [Rect(0, 0, 10, 10)], apart),
-            [frozenset({1, 2, 3})],
-        )
+    def test_tied_nets_name_the_first(self) -> None:
+        """Two fingers 6.7 um apart, their sources' and drains' routes to
+        their pins congruent, the drains' reflected in y: both nets fall
+        short alike, to the solve's rounding, and the words name the first,
+        d, whatever the last bits say (decisions/verification.md, "Of tied
+        places, the first is named, ...")."""
+        block, cell = _mirrored_routes(self.pdk)
+        rule = _shapes_rules(block, cell)[matching_wiring.SAME_WIRING]
+        self.assertFalse(rule.passed, rule.detail)
+        self.assertAlmostEqual(rule.value, 17.0002, places=3)
+        self.assertIn("each member's wiring on d to its pin", rule.detail)
+
+    def test_degenerate_sheets_in_scipys_words(self) -> None:
+        """A sheet of poly of nought, infinite or NaN ohms leaves the gates'
+        net's matrix, whose pads the poly joins, with no finite factor,
+        refused in SciPy's words, as its LU refused each."""
+        block = _shapes_pair(self.pdk, level="moderate")
+        cell = _gate_pads(block)
+        cell.freeze()
+        for sheet in (0.0, float("inf"), float("nan")):
+            with (
+                self.subTest(sheet=sheet),
+                self.assertRaisesRegex(RuntimeError, "^Factor is exactly singular$"),
+            ):
+                matching.report(cell, block.package, self.pdk.name, poly=sheet)
+
+    def test_the_binding_reads_exact_types(self) -> None:
+        """The binding reads its arguments of exact types, running none of
+        their code, and refuses a flat name of no member, which the Python
+        never made."""
+
+        class Hooked(list):  # type: ignore[type-arg]
+            def __iter__(self):  # noqa: ANN204
+                raise AssertionError("ran __iter__")
+
+        class Number:
+            def __index__(self) -> int:
+                raise AssertionError("ran __index__")
+
+            def __float__(self) -> float:
+                raise AssertionError("ran __float__")
+
+        tech = Tech(self.pdk)
+        empty: tuple[list, list, list, list] = ([], [], [], [])  # type: ignore[type-arg]
+        with self.assertRaises(TypeError):
+            _matching.shared(Hooked([]))
+        with self.assertRaises(TypeError):
+            _matching.Wiring(
+                [],
+                [],
+                [],
+                empty,
+                tech.descriptor_bytes,
+                Number(),
+                [],
+                set(),
+                ValueError,
+                ValueError,
+            )
+        with self.assertRaises(TypeError):
+            _matching.Wiring(
+                [],
+                [],
+                [],
+                empty,
+                tech.descriptor_bytes,
+                7.3,
+                [("a", "b", Number(), (0, 0, 1, 1), False)],
+                set(),
+                ValueError,
+                ValueError,
+            )
+        with self.assertRaisesRegex(ValueError, "isn't one of the members"):
+            _matching.same_wiring(
+                None, [("MA", "absent")], [("MA", [("s", "s")])], [], {}, "finger"
+            )
 
     def test_a_gate_drawn_in_pieces(self) -> None:
         """A gate whose poly is two rectangles that meet along its channel
@@ -1028,29 +1138,9 @@ class ShapesTest(unittest.TestCase):
         self.assertAlmostEqual(split.value, whole.value, delta=2)
 
     def test_same_wiring_compares_what_the_members_share(self) -> None:
-        """The nets that the same wiring compares: every member's gate, as
-        their gates', a diode's drain on it being another terminal; and a
-        net that one of every member's source and drain is on. Where the
-        metal joins no member to its net's node, as in a cell not routed,
-        nothing is compared, and the rule says so."""
-        self.assertEqual(
-            matching_wiring.shared(
-                {
-                    "M1": {"g": "x", "s": "vss", "d": "x"},
-                    "M2": {"g": "x", "s": "vss", "d": "out"},
-                }
-            ),
-            [("vss", ("s", "d")), ("x", ("g",))],
-        )
-        self.assertEqual(
-            matching_wiring.shared(
-                {
-                    "M1": {"g": "inp", "s": "tail", "d": "outn"},
-                    "M2": {"g": "inn", "s": "outp", "d": "tail"},
-                }
-            ),
-            [("tail", ("s", "d"))],
-        )
+        """Where the metal joins no member to its net's node, as in a cell
+        not routed, nothing is compared, and the rule says so; the nets
+        that the members share there are wiring_tests.rs's."""
         block = _shapes_pair(self.pdk, level="moderate")
         unrouted = _two(block)
         unrouted.add("m1", Rect(0, -3000, 400, -2600), "s")

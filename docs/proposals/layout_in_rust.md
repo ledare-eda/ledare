@@ -1270,7 +1270,11 @@ Each MR's hand-in bar, for its review's findings:
       children that the sweep runs, its callers moved to the program and its
       bridge deleted. Gate: every block's matching report the same bytes, and a
       sweep of a block with children through that mode, its `matching` column
-      the same.
+      the same. Matching's wiring, done: the crate `matching_measures`'
+      wiring.rs, through matching's extension, the cell crossing as network.py's
+      `crossed` reads it, every verdict and word as the Python's but the noise
+      of a mirrored pair's spread, its members' wiring within 2.2e-10 of the
+      Python's.
     - **16h. The symmetry check,** its resistor networks from the readings'
       cards, solved by 16a's crate, its calibration from the readings; its
       figures within its MR's tolerance. Its report's program carries no Python
