@@ -63,6 +63,25 @@ pub enum Raised {
     ZeroDivision,
 }
 
+impl Raised {
+    /// The class and the words that the Python's exception prints, the
+    /// last line of its traceback, "<class>: <words>", as
+    /// voltages_reading.py raises each (`_raise`, `hold`): a KeyError of
+    /// its key, whose words are the key's `repr`, as `str(KeyError(key))`
+    /// gives them; a ValueError's and an OverflowError's words; a
+    /// ZeroDivisionError's "float division by zero". The words a str's
+    /// code points (every judge crate's `Raised` gives them by this
+    /// accessor).
+    pub fn python(&self) -> (&'static str, Bytes) {
+        match self {
+            Raised::Key(key) => ("KeyError", python_format::repr(key).into_bytes()),
+            Raised::Value(words) => ("ValueError", words.as_bytes().to_vec()),
+            Raised::Overflow(words) => ("OverflowError", words.as_bytes().to_vec()),
+            Raised::ZeroDivision => ("ZeroDivisionError", b"float division by zero".to_vec()),
+        }
+    }
+}
+
 impl From<NoKind> for Raised {
     fn from(NoKind(kind): NoKind) -> Self {
         Raised::Key(kind)

@@ -59,6 +59,14 @@ fn shown(marks: &[Mark]) -> Vec<String> {
         .collect()
 }
 
+/// What the Python raised, of `class` and `words`.
+fn raised(class: &'static str, words: &str) -> Raised {
+    Raised {
+        class,
+        words: words.as_bytes().to_vec(),
+    }
+}
+
 fn listed(rules: &[(&str, &str)]) -> Vec<(Bytes, Bytes)> {
     rules
         .iter()
@@ -376,12 +384,26 @@ fn the_takings_are_set_as_the_python_sets_them() {
     two.groups.push(two.groups[0].clone());
     assert_eq!(
         apply_taking(&mut two, &takings[..1]),
-        Err("zip() argument 2 is shorter than argument 1".to_string())
+        Err(raised(
+            VALUE_ERROR,
+            "zip() argument 2 is shorter than argument 1"
+        ))
     );
+    // Its one pair taken, the second group as it was.
+    assert_eq!(two.groups[0], found.groups[0]);
+    assert_eq!(two.groups[1], report().groups[0]);
+    let mut one = report();
     assert_eq!(
-        apply_taking(&mut report(), &takings),
-        Err("zip() argument 2 is longer than argument 1".to_string())
+        apply_taking(&mut one, &takings),
+        Err(raised(
+            VALUE_ERROR,
+            "zip() argument 2 is longer than argument 1"
+        ))
     );
+    // Its one group taken by the first taking, as zip takes the pair
+    // before it finds the second taking has no group.
+    assert_eq!(one.groups[0], found.groups[0]);
+    assert_eq!(one.groups.len(), 1);
 }
 
 /// The marks set on the report in their order, as matching_reading.py's
@@ -422,9 +444,10 @@ fn the_marks_are_set_in_their_order() {
     );
     assert_eq!(
         apply_known(&mut refused, &known),
-        Err("invalid literal for int() with base 10: '²'"
-            .as_bytes()
-            .to_vec())
+        Err(raised(
+            VALUE_ERROR,
+            "invalid literal for int() with base 10: '²'"
+        ))
     );
     assert_eq!(refused.groups[0].rules[1].known, "w");
     // Words that no str gives are refused where the Python's message
@@ -438,7 +461,14 @@ fn the_marks_are_set_in_their_order() {
         ],
         error: None,
     };
-    assert!(apply_known(&mut found, &known).is_err());
+    assert_eq!(
+        apply_known(&mut found, &known),
+        Err(raised(
+            UNICODE_ENCODE_ERROR,
+            "'utf-8' codec can't encode character '\\udcff' in position 0: surrogates not \
+             allowed"
+        ))
+    );
     assert_eq!(found.unknown, ["first"]);
 }
 
@@ -464,7 +494,7 @@ fn an_index_past_the_rules_is_refused_where_the_python_raises() {
             meets: Some("precise".into()),
         }],
     );
-    assert_eq!(refused, Err(OUT_OF_RANGE.to_string()));
+    assert_eq!(refused, Err(raised(INDEX_ERROR, OUT_OF_RANGE)));
     let group = &found.groups[0];
     assert_eq!(group.rules.len(), 3, "its rules not replaced");
     assert_eq!(group.rules[1].detail, "changed 1");
@@ -486,7 +516,7 @@ fn an_index_past_the_rules_is_refused_where_the_python_raises() {
             },
         ],
     );
-    assert_eq!(refused, Err(OUT_OF_RANGE.to_string()));
+    assert_eq!(refused, Err(raised(INDEX_ERROR, OUT_OF_RANGE)));
     let rules = |at: usize| -> Vec<String> {
         found.groups[at]
             .rules
@@ -513,7 +543,7 @@ fn an_index_past_the_rules_is_refused_where_the_python_raises() {
                 ..Taking::default()
             }],
         ),
-        Err(OUT_OF_RANGE.to_string())
+        Err(raised(INDEX_ERROR, OUT_OF_RANGE))
     );
 
     // A mismatched count of takings: refused after the pairs are taken.
@@ -528,7 +558,10 @@ fn an_index_past_the_rules_is_refused_where_the_python_raises() {
     );
     assert_eq!(
         refused,
-        Err("zip() argument 2 is shorter than argument 1".to_string())
+        Err(raised(
+            VALUE_ERROR,
+            "zip() argument 2 is shorter than argument 1"
+        ))
     );
     assert_eq!(found.groups[0].rules.len(), 1, "the first pair taken");
     assert_eq!(found.groups[1].rules.len(), 3);
@@ -550,9 +583,234 @@ fn a_mark_past_the_report_is_refused_where_the_python_raises() {
         };
         assert_eq!(
             apply_known(&mut found, &known),
-            Err(OUT_OF_RANGE.as_bytes().to_vec())
+            Err(raised(INDEX_ERROR, OUT_OF_RANGE))
         );
         assert_eq!(found.groups[0].rules[1].known, "first");
         assert!(found.unknown.is_empty());
+    }
+}
+
+/// A mark's words that are a str with a lone surrogate, the code points
+/// that matching_reading.py's binding gives (`surrogatepass`), refused as
+/// the Python's message refuses that str, in CPython's words: of a
+/// surrogate alone its character and position, of a run of them the
+/// positions of the first run, in code points; a rule's why after its
+/// index is found, the marks before it set and none after.
+#[test]
+fn a_lone_surrogate_is_refused_as_the_message_refuses_it() {
+    // "a€b\udcff\udcfe x\udcfd", as surrogatepass encodes it.
+    let run = [
+        b"a\xe2\x82\xacb".as_slice(),
+        b"\xed\xb3\xbf\xed\xb3\xbe x\xed\xb3\xbd",
+    ]
+    .concat();
+    let mut found = report();
+    let known = Known {
+        marks: vec![
+            Mark::Known(0, 0, b"first".to_vec()),
+            Mark::Unknown(run),
+            Mark::Unknown(b"after".to_vec()),
+        ],
+        error: None,
+    };
+    assert_eq!(
+        apply_known(&mut found, &known),
+        Err(raised(
+            UNICODE_ENCODE_ERROR,
+            "'utf-8' codec can't encode characters in position 3-4: surrogates not allowed"
+        ))
+    );
+    assert_eq!(found.groups[0].rules[0].known, "first");
+    assert!(found.unknown.is_empty());
+
+    // A rule's why: the index first, then the str.
+    let lone = b"\xed\xa0\x80".to_vec();
+    let mut found = report();
+    let known = Known {
+        marks: vec![Mark::Known(0, 1, lone.clone())],
+        error: None,
+    };
+    assert_eq!(
+        apply_known(&mut found, &known),
+        Err(raised(
+            UNICODE_ENCODE_ERROR,
+            "'utf-8' codec can't encode character '\\ud800' in position 0: surrogates not allowed"
+        ))
+    );
+    assert_eq!(found.groups[0].rules[1].known, "");
+    let known = Known {
+        marks: vec![Mark::Known(5, 0, lone)],
+        error: None,
+    };
+    assert_eq!(
+        apply_known(&mut report(), &known),
+        Err(raised(INDEX_ERROR, OUT_OF_RANGE))
+    );
+}
+
+/// An index past `isize::MAX`, which doesn't fit Python's Py_ssize_t, is
+/// refused as the message's TypeError, before the range is checked, at
+/// each of the four indices: a change's, a kept rule's, a mark's group's
+/// and its rule's; what was set before it left set.
+#[test]
+fn an_index_past_a_py_ssize_t_is_a_type_error() {
+    let not_an_index = || Err(raised(TYPE_ERROR, NOT_AN_INDEX));
+    for huge in [1usize << 63, usize::MAX] {
+        // A change's: the change before it set, the rules not replaced.
+        let mut found = report();
+        let refused = apply_taking(
+            &mut found,
+            &[Taking {
+                kept: vec![0],
+                changes: vec![
+                    Change {
+                        at: 1,
+                        detail: "first".into(),
+                        limit: 9.0,
+                        passed: true,
+                    },
+                    Change {
+                        at: huge,
+                        detail: "huge".into(),
+                        limit: 9.0,
+                        passed: true,
+                    },
+                ],
+                meets: Some("precise".into()),
+            }],
+        );
+        assert_eq!(refused, not_an_index(), "{huge}");
+        assert_eq!(found.groups[0].rules.len(), 3);
+        assert_eq!(found.groups[0].rules[1].detail, "first");
+        assert_eq!(found.groups[0].meets, "minimal");
+
+        // A kept rule's, the first of the kept that fails in order: a
+        // huge one before one past the rules a TypeError, after it an
+        // IndexError.
+        for (kept, class, words) in [
+            (vec![0, huge, 7], TYPE_ERROR, NOT_AN_INDEX),
+            (vec![0, 7, huge], INDEX_ERROR, OUT_OF_RANGE),
+        ] {
+            let mut found = report();
+            found.groups.push(found.groups[0].clone());
+            let refused = apply_taking(
+                &mut found,
+                &[
+                    Taking {
+                        kept: vec![2],
+                        ..Taking::default()
+                    },
+                    Taking {
+                        kept,
+                        changes: vec![Change {
+                            at: 0,
+                            detail: "changed".into(),
+                            limit: 9.0,
+                            passed: true,
+                        }],
+                        ..Taking::default()
+                    },
+                ],
+            );
+            assert_eq!(refused, Err(raised(class, words)), "{huge}");
+            assert_eq!(found.groups[0].rules.len(), 1, "the first group taken");
+            assert_eq!(found.groups[1].rules.len(), 3, "not replaced");
+            assert_eq!(found.groups[1].rules[0].detail, "changed");
+        }
+
+        // A mark's group's, before its rule's, and its rule's: the marks
+        // before it set, none after.
+        for (group, rule) in [(huge, 0), (huge, huge), (0, huge), (huge, 99)] {
+            let mut found = report();
+            let known = Known {
+                marks: vec![
+                    Mark::Known(0, 0, b"first".to_vec()),
+                    Mark::Known(group, rule, b"huge".to_vec()),
+                    Mark::Unknown(b"after".to_vec()),
+                ],
+                error: Some(b"a later ValueError".to_vec()),
+            };
+            assert_eq!(
+                apply_known(&mut found, &known),
+                not_an_index(),
+                "{group} {rule}"
+            );
+            assert_eq!(found.groups[0].rules[0].known, "first");
+            assert!(
+                found.groups[0].rules[1..]
+                    .iter()
+                    .all(|r| r.known.is_empty())
+            );
+            assert!(found.unknown.is_empty());
+        }
+        // A group past the report's before a huge rule: an IndexError.
+        let known = Known {
+            marks: vec![Mark::Known(5, huge, b"w".to_vec())],
+            error: None,
+        };
+        assert_eq!(
+            apply_known(&mut report(), &known),
+            Err(raised(INDEX_ERROR, OUT_OF_RANGE))
+        );
+    }
+    // The most that a Py_ssize_t holds is an index past the rules alone.
+    let known = Known {
+        marks: vec![Mark::Known(0, isize::MAX as usize, b"w".to_vec())],
+        error: None,
+    };
+    assert_eq!(
+        apply_known(&mut report(), &known),
+        Err(raised(INDEX_ERROR, OUT_OF_RANGE))
+    );
+}
+
+/// Each refusal's class and words by `python`, one case a class: an
+/// IndexError, a TypeError, a ValueError and a UnicodeEncodeError, as the
+/// functions refuse them.
+#[test]
+fn a_refusal_gives_its_python_class_and_words() {
+    let mut found = report();
+    found.groups[0].rules.clear();
+    let index = apply_taking(
+        &mut found,
+        &[Taking {
+            kept: vec![0],
+            ..Taking::default()
+        }],
+    )
+    .unwrap_err();
+    let huge = apply_taking(
+        &mut report(),
+        &[Taking {
+            kept: vec![usize::MAX],
+            ..Taking::default()
+        }],
+    )
+    .unwrap_err();
+    let zip = apply_taking(&mut report(), &[]).unwrap_err();
+    let surrogate = apply_known(
+        &mut report(),
+        &Known {
+            marks: vec![Mark::Unknown(b"\xed\xb3\xbf".to_vec())],
+            error: None,
+        },
+    )
+    .unwrap_err();
+    for (raised, class, words) in [
+        (index, INDEX_ERROR, OUT_OF_RANGE),
+        (huge, TYPE_ERROR, NOT_AN_INDEX),
+        (
+            zip,
+            VALUE_ERROR,
+            "zip() argument 2 is shorter than argument 1",
+        ),
+        (
+            surrogate,
+            UNICODE_ENCODE_ERROR,
+            "'utf-8' codec can't encode character '\\udcff' in position 0: surrogates not allowed",
+        ),
+    ] {
+        assert_eq!(raised.python(), (class, words.as_bytes().to_vec()));
+        assert_eq!(raised.python(), (raised.class, raised.words.clone()));
     }
 }

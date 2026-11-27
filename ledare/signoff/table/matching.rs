@@ -390,7 +390,8 @@ pub fn matching_line(
     if report.error.is_empty() {
         let (problems, groups) = as_taken(&report, &taken);
         taking = problems.into_iter().map(text).collect();
-        apply_taking(&mut report, &groups)?;
+        // A refusal's words alone, as table.py's are its exception's.
+        apply_taking(&mut report, &groups).map_err(|raised| text(raised.words))?;
         let listed_rules: Vec<(Vec<u8>, Vec<u8>)> = entries
             .items
             .iter()
@@ -398,7 +399,7 @@ pub fn matching_line(
             .collect();
         let rules = rules_of(&listed_rules, DEFAULT_MAX_DIGITS).map_err(text)?;
         let known = mark_known(&report, &rules, DEFAULT_MAX_DIGITS);
-        apply_known(&mut report, &known).map_err(text)?;
+        apply_known(&mut report, &known).map_err(|raised| text(raised.words))?;
         // Each entry's bound, by its item as the report names it, which
         // `rules_of` has read every one of.
         for (item, entry) in &entries.items {

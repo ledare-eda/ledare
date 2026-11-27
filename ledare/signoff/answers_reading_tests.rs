@@ -694,3 +694,35 @@ fn stripped_by_byte_offsets() {
     assert_eq!(stripped(b"\xe3\x80"), b"\xe3\x80");
     assert_eq!(stripped(b"   "), b"");
 }
+
+/// Each refusal's class and words by `python`, one case a class that the
+/// crate raises: a deck's value that the enum doesn't name, a ValueError;
+/// an OverflowError's and a ZeroDivisionError's words, as raised.
+#[test]
+fn a_refusal_gives_its_python_class_and_words() {
+    let refused = deck_name(99).unwrap_err();
+    assert_eq!(
+        refused.python(),
+        (
+            "ValueError",
+            b"Enum Deck has no name defined for value 99".to_vec()
+        )
+    );
+    assert_eq!(refused.python(), (refused.class, refused.words.clone()));
+    for (class, words) in [
+        ("OverflowError", "cannot convert float infinity to integer"),
+        ("ZeroDivisionError", "float division by zero"),
+    ] {
+        assert_eq!(
+            Raised::new(class, words).python(),
+            (class, words.as_bytes().to_vec())
+        );
+    }
+    // A str's code points, a lone surrogate's among them, as they are.
+    assert_eq!(
+        Raised::new("ValueError", b"\xed\xb3\xbf".to_vec())
+            .python()
+            .1,
+        b"\xed\xb3\xbf"
+    );
+}
