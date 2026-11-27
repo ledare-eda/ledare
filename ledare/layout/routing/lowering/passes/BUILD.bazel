@@ -27,9 +27,9 @@ rust_library(
     target_compatible_with = NATIVE,
     deps = [
         ":graph_rows_rust",
+        "//ledare:python_format_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout:geometry_rust",
-        "//ledare/layout:python_format_rust",
         "//ledare/layout:tech_rust",
         "//ledare/layout/devices:devices_rust",
         "//ledare/layout/routing:graph_rust_proto",
@@ -103,8 +103,8 @@ rust_library(
     target_compatible_with = NATIVE,
     deps = [
         ":proofs_rust",
+        "//ledare:python_format_rust",
         "//ledare/layout:geometry_rust",
-        "//ledare/layout:python_format_rust",
         "//ledare/layout:spacing_rust",
         "//ledare/layout:tech_rust",
         "//ledare/layout/model:margins_rust",
@@ -137,7 +137,7 @@ rust_test(
     env = REQUEST_TESTING_ENV,
     tags = ["manual"],
     target_compatible_with = NATIVE,
-    deps = REQUEST_TESTING_DEPS + ["//ledare/layout:python_format_rust"],
+    deps = REQUEST_TESTING_DEPS + ["//ledare:python_format_rust"],
 )
 
 native_test(
@@ -177,8 +177,8 @@ rust_library(
     target_compatible_with = NATIVE,
     deps = [
         ":graph_order_rust",
+        "//ledare:python_format_rust",
         "//ledare/layout:geometry_rust",
-        "//ledare/layout:python_format_rust",
         "//ledare/layout:spacing_rust",
         "//ledare/layout:tech_rust",
         "//ledare/layout/model:cornered_rust",
@@ -247,8 +247,8 @@ rust_library(
     target_compatible_with = NATIVE,
     deps = [
         ":least_gaps_rust",
+        "//ledare:python_format_rust",
         "//ledare/layout:geometry_rust",
-        "//ledare/layout:python_format_rust",
         "//ledare/layout:spacing_rust",
         "//ledare/layout:tech_rust",
         "//ledare/layout/routing:graph_rust_proto",
@@ -276,7 +276,7 @@ rust_test(
     tags = ["manual"],
     target_compatible_with = NATIVE,
     deps = REQUEST_TESTING_DEPS + [
-        "//ledare/layout:python_format_rust",
+        "//ledare:python_format_rust",
         "//ledare/layout/routing/lowering/values:request_rust",
     ],
 )
@@ -348,7 +348,7 @@ rust_test(
     env = REQUEST_TESTING_ENV,
     tags = ["manual"],
     target_compatible_with = NATIVE,
-    deps = REQUEST_TESTING_DEPS + ["//ledare/layout:python_format_rust"],
+    deps = REQUEST_TESTING_DEPS + ["//ledare:python_format_rust"],
 )
 
 native_test(
@@ -516,9 +516,9 @@ rust_library(
     deps = [
         ":least_gaps_rust",
         ":proofs_rust",
+        "//ledare:python_format_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout:geometry_rust",
-        "//ledare/layout:python_format_rust",
         "//ledare/layout:spacing_rust",
         "//ledare/layout:tech_rust",
         "//ledare/layout/routing:graph_rust_proto",
@@ -552,7 +552,7 @@ rust_test(
     env = REQUEST_TESTING_ENV,
     tags = ["manual"],
     target_compatible_with = NATIVE,
-    deps = REQUEST_TESTING_DEPS + ["//ledare/layout:python_format_rust"],
+    deps = REQUEST_TESTING_DEPS + ["//ledare:python_format_rust"],
 )
 
 native_test(
@@ -590,8 +590,8 @@ rust_library(
     deps = [
         ":graph_rows_rust",
         ":proofs_rust",
+        "//ledare:python_format_rust",
         "//ledare/layout:geometry_rust",
-        "//ledare/layout:python_format_rust",
         "//ledare/layout:tech_rust",
         "//ledare/layout/routing:graph_rust_proto",
         "//ledare/layout/routing/lowering/rules:raster_rust",
@@ -746,7 +746,7 @@ rust_test(
     tags = ["manual"],
     target_compatible_with = NATIVE,
     deps = [
-        "//ledare/layout:python_format_rust",
+        "//ledare:python_format_rust",
         "//ledare/pdk:pdk_rust_proto",
         "@crates//:buffa",
         "@rules_rust//rust/runfiles",
@@ -821,7 +821,7 @@ rust_test(
     tags = ["manual"],
     target_compatible_with = NATIVE,
     deps = REQUEST_TESTING_DEPS + [
-        "//ledare/layout:python_format_rust",
+        "//ledare:python_format_rust",
         "//ledare/layout/routing/lowering/values:request_rust",
     ],
 )

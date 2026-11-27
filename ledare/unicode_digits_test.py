@@ -12,13 +12,13 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
-from ledare.signoff import unicode_digits
+from ledare import unicode_digits
 
 
 def _table() -> str:
     found = runfiles.Create()
     assert found is not None
-    path = found.Rlocation("_main/ledare/signoff/unicode_digits.rs")
+    path = found.Rlocation("_main/ledare/unicode_digits.rs")
     assert path is not None
     return Path(path).read_text()
 

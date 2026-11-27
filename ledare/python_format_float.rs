@@ -75,5 +75,5 @@ fn mantissa_digits(written: &str) -> String {
 }
 
 #[cfg(test)]
-#[path = "python_float_tests.rs"]
+#[path = "python_format_float_tests.rs"]
 mod tests;

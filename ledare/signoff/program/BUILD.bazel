@@ -20,9 +20,9 @@ rust_library(
     crate_root = "program.rs",
     rustc_flags = ["-Coverflow-checks=on"],
     deps = [
+        "//ledare:python_format_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout:cell_rust_proto",
-        "//ledare/layout:python_format_rust",
         "//ledare/layout:tech_rust",
         "//ledare/layout/model:cell_tree_rust",
         "//ledare/pdk:estimated_figure_rust_proto",
@@ -67,7 +67,7 @@ rust_binary(
            ["//ledare/pdk:%s_model_bins_binpb" % pdk for pdk in PDKS],
     deps = [
         ":program_rust",
-        "//ledare/layout:python_format_rust",
+        "//ledare:python_format_rust",
         "//ledare/signoff:items_rust",
         "@crates//:buffa",
         "@rules_rust//rust/runfiles",

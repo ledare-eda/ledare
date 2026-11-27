@@ -44,11 +44,11 @@ rust_library(
     visibility = ["//visibility:private"],
     deps = [
         ":high_voltage_wells_report_rust_proto",
+        "//ledare:python_format_rust",
         "//ledare/circuit:circuit_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout:cell_rust_proto",
         "//ledare/layout:geometry_rust",
-        "//ledare/layout:python_format_rust",
         "//ledare/layout:tech_rust",
         "//ledare/layout/model:cell_tree_rust",
         "//ledare/pdk:figures_rust",
@@ -306,7 +306,7 @@ rust_library(
     deps = [
         ":high_voltage_wells_report_rust_proto",
         "//ledare:listing_rust",
-        "//ledare/layout:python_format_rust",
+        "//ledare:python_format_rust",
         "//ledare/quantity:quantity_rust",
         "//ledare/signoff:pool_reading_rust",
     ],

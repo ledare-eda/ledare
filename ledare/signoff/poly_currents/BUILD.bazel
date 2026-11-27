@@ -199,7 +199,7 @@ rust_library(
     deps = [
         ":poly_currents_report_rust_proto",
         "//ledare:listing_rust",
-        "//ledare/layout:python_format_rust",
+        "//ledare:python_format_rust",
         "//ledare/signoff:holding_rust",
         "//ledare/signoff:pool_reading_rust",
         "//ledare/signoff/voltages:voltages_reading_rust",

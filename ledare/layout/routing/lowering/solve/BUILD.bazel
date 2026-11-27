@@ -235,7 +235,7 @@ rust_library(
     target_compatible_with = NATIVE,
     deps = [
         ":cpsat_rust",
-        "//ledare/layout:python_format_rust",
+        "//ledare:python_format_rust",
         "//ledare/layout/routing/lowering/values:certificates_rust",
         "//ledare/layout/routing/lowering/values:conflicts_rust",
         "//ledare/layout/routing/lowering/values:work_rust",

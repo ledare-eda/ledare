@@ -7,7 +7,8 @@
 //! exponent, or "inf", "infinity" or "nan" in any case, with an optional
 //! sign, whole (`_Py_dg_strtod`). A number past a double's range is an
 //! infinity, and one below it nought, as CPython rounds them. A crate of its
-//! own, of Python's digits and spaces (`signoff_items`, `python_format`), for
+//! own, of Python's digits and spaces (`python_digits`, `python_format`), at
+//! the root, below every directory, for
 //! the tests' judges that read a value of an argument (ledare/listing.py) and
 //! LVS's program, which reads the values that Magic writes
 //! (signoff/lvs/lvs.rs).
@@ -15,12 +16,11 @@
 /// `float(text)`, or None where Python refuses it, with "could not convert
 /// string to float: <repr>" (`refusal`).
 pub fn parse(text: &str) -> Option<f64> {
-    use signoff_items::Digits;
     let mut ascii = String::with_capacity(text.len());
     for c in text.chars() {
         if c.is_ascii() {
             ascii.push(c);
-        } else if let Some(digit) = signoff_items::Unicode.decimal(c) {
+        } else if let Some(digit) = python_digits::decimal(c) {
             ascii.push(char::from(b'0' + digit));
         } else if python_format::is_space(c) {
             ascii.push(' ');

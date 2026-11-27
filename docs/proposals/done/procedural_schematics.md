@@ -1576,9 +1576,10 @@ Three crates, each of the Python that it copies, none of them the host's:
   `procedural_finish`'s are `parts`, `intents`, `netlist` and `finish`, its
   root.
 - `circuit` depends on `circuit_rust_proto`, `net_images_rust_proto`,
-  `python_format` (`//ledare/layout:python_format_rust`), `buffa`, whose encoder
-  symmetry's bared devices and the hash's input read, and `sha2` (`@crates`);
-  `pdk_classes` on `circuit_rust_proto`, `pdk_rust_proto` and `python_format`;
+  `python_format` (`//ledare/layout:python_format_rust` then,
+  `//ledare:python_format_rust` since), `buffa`, whose encoder symmetry's bared
+  devices and the hash's input read, and `sha2` (`@crates`); `pdk_classes` on
+  `circuit_rust_proto`, `pdk_rust_proto` and `python_format`;
   `procedural_finish` on both, `declarations_rust_proto`, `file_format` and
   `python_format`, whose `repr` `Netlist`'s words read. None depends on
   `@starlark_crates`.

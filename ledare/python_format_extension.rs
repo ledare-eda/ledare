@@ -1,4 +1,4 @@
-//! `ledare.layout._python_format`: the crate `python_format`'s formats of
+//! `ledare._python_format`: the crate `python_format`'s formats of
 //! a float, for python_format_test.py alone, which holds them to Python's.
 
 #[pyo3::pymodule]

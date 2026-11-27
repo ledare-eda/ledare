@@ -69,9 +69,9 @@ rust_library(
     ],
     deps = [
         ":electromigration_report_rust_proto",
+        "//ledare:python_format_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout:geometry_rust",
-        "//ledare/layout:python_format_rust",
         "//ledare/layout:python_hypot_rust",
         "//ledare/layout:tech_rust",
         "//ledare/layout/devices:passive_shapes_rust",
@@ -171,9 +171,9 @@ rust_library(
     deps = [
         ":electromigration_report_rust_proto",
         ":network_rust",
+        "//ledare:python_format_rust",
         "//ledare/circuit:circuit_rust",
         "//ledare/circuit:circuit_rust_proto",
-        "//ledare/layout:python_format_rust",
         "//ledare/layout:tech_rust",
         "//ledare/layout/model:cell_tree_rust",
         "//ledare/pdk:descriptor_answers_rust_proto",
@@ -261,8 +261,8 @@ rust_library(
     visibility = ["//ledare/signoff/poly_currents:__pkg__"],
     deps = [
         ":network_rust",
+        "//ledare:python_format_rust",
         "//ledare/layout:geometry_rust",
-        "//ledare/layout:python_format_rust",
         "//ledare/layout:tech_rust",
         "//ledare/signoff:numpy_rust",
     ],
@@ -469,7 +469,7 @@ rust_library(
     deps = [
         ":electromigration_report_rust_proto",
         "//ledare:listing_rust",
-        "//ledare/layout:python_format_rust",
+        "//ledare:python_format_rust",
         "//ledare/signoff:pool_reading_rust",
     ],
 )

@@ -16,9 +16,9 @@ rust_library(
     crate_name = "mos_capacitors",
     crate_root = "mos_capacitors.rs",
     deps = [
+        "//ledare:python_format_rust",
         "//ledare/circuit:circuit_rust",
         "//ledare/circuit:circuit_rust_proto",
-        "//ledare/layout:python_format_rust",
         "//ledare/pdk:signoff_rust_proto",
         "//ledare/quantity:quantity_rust",
         "//ledare/signoff:items_rust",

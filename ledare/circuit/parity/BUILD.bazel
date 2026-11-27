@@ -4,6 +4,8 @@ load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary")
+load("//ledare:dependency_test.bzl", "no_target_test")
+load("//ledare/circuit:crates.bzl", "circuit_crates")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/pdk:pdks.bzl", "PDKS")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
@@ -14,6 +16,9 @@ load("//tools/buffa:defs.bzl", "buffa_rust_library")
 # (proposals/done/procedural_schematics.md, "The parity"; decisions/schematics.md,
 # "The circuit's library is Python's and Rust's, ...").
 package(default_visibility = ["//ledare:users"])
+
+# For //ledare/circuit:crates_listed_test, which reads it.
+exports_files(["BUILD.bazel"])
 
 # The answers of one input, in either language.
 proto_library(
@@ -282,4 +287,19 @@ py_test(
     data = [":circuit_answers"] + _PACKAGES + _PDKS + [path + ".binpb" for path in _REQUESTS],
     main_module = "ledare.circuit.parity.parity",
     deps = [":parity"],
+)
+
+# The package's crates, binaries and tests in Rust reach nothing of
+# ledare/layout or ledare/signoff, as the circuit's do
+# (//ledare/circuit:crates_test). Last in the file, as `existing_rules` sees
+# only the rules above it.
+no_target_test(
+    name = "crates_test",
+    size = "small",
+    forbidden_packages = [
+        "ledare/layout",
+        "ledare/signoff",
+    ],
+    programs = circuit_crates(),
+    why = "ledare/circuit is below ledare/layout and ledare/signoff, which read it (proposals/layout_in_rust.md, \"Where today's files go\")",
 )

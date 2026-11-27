@@ -37,7 +37,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":exact_rust",
-    deps = ["//ledare/layout:python_format_rust"],
+    deps = ["//ledare:python_format_rust"],
 )
 
 # The metric's exact algebra: a conflict's certificate, the factors by
@@ -116,8 +116,8 @@ rust_library(
     deps = [
         ":exact_rust",
         ":shapes_rust",
+        "//ledare:python_format_rust",
         "//ledare/layout:geometry_rust",
-        "//ledare/layout:python_format_rust",
         "//ledare/layout:tech_rust",
     ],
 )
@@ -160,8 +160,8 @@ rust_library(
     deps = [
         ":exact_rust",
         ":shapes_rust",
+        "//ledare:python_format_rust",
         "//ledare/layout:geometry_rust",
-        "//ledare/layout:python_format_rust",
         "//ledare/layout/model:row_gaps_rust",
         "//ledare/layout/rows:placed_rust",
     ],
@@ -299,10 +299,10 @@ rust_library(
         ":results_rust",
         ":shapes_rust",
         ":work_rust",
+        "//ledare:python_format_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout:cell_rust_proto",
         "//ledare/layout:geometry_rust",
-        "//ledare/layout:python_format_rust",
         "//ledare/layout:statements_rust_proto",
         "//ledare/layout/routing:graph_rust_proto",
         "//ledare/layout/routing/lowering:lowering_rust_proto",

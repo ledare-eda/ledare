@@ -505,7 +505,7 @@ rust_library(
     ],
     crate_name = "tech",
     deps = [
-        ":python_format_rust",
+        "//ledare:python_format_rust",
         "//ledare/pdk:figures_rust",
         "//ledare/pdk:pdk_rust_proto",
         # The electromigration figures, quantities: `_core` links a copy of
@@ -555,49 +555,6 @@ rust_test(
     crate = ":python_hypot_rust",
 )
 
-# Python's own formats and divisions, as Ledare's Rust writes the words
-# and computes the floats that its Python did, the layout's and the spec
-# framework's: the crate `python_format`, with Python's `repr` of a float
-# (python_float.rs), which the expectation core's words and the reports'
-# text write.
-rust_library(
-    name = "python_format_rust",
-    srcs = [
-        "python_float.rs",
-        "python_float_tests.rs",
-        "python_format.rs",
-        "python_printable.rs",
-    ],
-    crate_name = "python_format",
-)
-
-rust_test(
-    name = "python_format_rust_test",
-    size = "small",
-    # One thread, as every test uses one CPU unless it declares more
-    # (decisions/netlists_and_simulation.md).
-    args = ["--test-threads=1"],
-    crate = ":python_format_rust",
-)
-
-# The crate's formats of a float for python_format_test.py, which holds
-# them to Python's own on a seeded corpus.
-pyo3_module(
-    name = "python_format_extension",
-    testonly = True,
-    srcs = ["python_format_extension.rs"],
-    module = "_python_format",
-    visibility = ["//visibility:private"],
-    deps = [":python_format_rust"],
-)
-
-py_test(
-    name = "python_format_test",
-    size = "small",
-    srcs = ["python_format_test.py"],
-    deps = [":python_format_extension"],
-)
-
 # Python's text of a program's arguments and files, as a Rust program that
 # takes the place of a Python one reads and writes them: the crate
 # `python_text`, of an argument's bytes as Python's str of them, its repr and
@@ -619,7 +576,7 @@ rust_library(
         "//ledare/signoff/reading_tests:__pkg__",
     ],
     deps = [
-        ":python_format_rust",
+        "//ledare:python_format_rust",
         "@crates//:unicode-ident",
     ],
 )
@@ -669,7 +626,7 @@ rust_library(
     # compiles them with its own flags.
     rustc_flags = ["-Coverflow-checks=on"],
     # Python's formats and divisions, for a rectangle's words in um.
-    deps = [":python_format_rust"],
+    deps = ["//ledare:python_format_rust"],
 )
 
 # What geometry_test.py can't reach: `encloses`' doubled midpoints against
@@ -819,10 +776,10 @@ pyo3_module(
         ":cell_rust_proto",
         ":geometry_rust",
         ":mirrored_rust",
-        ":python_format_rust",
         ":python_hash_rust",
         ":spacing_rust",
         ":tech_rust",
+        "//ledare:python_format_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout/devices:devices_rust",
         "//ledare/layout/devices:dummies_rust",
@@ -1432,7 +1389,7 @@ rust_library(
     crate_name = "eda",
     crate_root = "eda.rs",
     deps = [
-        ":python_format_rust",
+        "//ledare:python_format_rust",
         "@rules_rust//rust/runfiles",
     ],
 )

@@ -17,9 +17,9 @@ rust_library(
     crate_name = "device_sizes",
     crate_root = "device_sizes.rs",
     deps = [
+        "//ledare:python_format_rust",
         "//ledare/circuit:circuit_rust",
         "//ledare/circuit:circuit_rust_proto",
-        "//ledare/layout:python_format_rust",
         "//ledare/pdk:model_bins_rust_proto",
         "//ledare/pdk:signoff_rust_proto",
         "//ledare/signoff:items_rust",
