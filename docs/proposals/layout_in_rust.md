@@ -1618,14 +1618,19 @@ Each MR's hand-in bar, for its review's findings:
       bias's, done: diode_bias_test's verdicts and summaries by the reading
       program's `diode_bias` and `voltages`, as a block's tests judge them
       (processes.py), on the reports that the check's and the voltage check's
-      programs wrote. 15g, done: report_files.py's callers in a block's and a
-      framework test read their files without it. Then, after table.py is
-      deleted: 15h, reading.py, the symmetry verdict's binding and the program's
-      Python; 15i, answers_reading.py, catalogue.py and guidelines.py and their
-      bindings; 15j, every `*_reading.py`, electromigration/report.py and
-      pool_reading.py and their bindings; 15k, last, listing.py and
-      report_files.py and theirs. Each MR's gates: every check test's verdict
-      and words the same, the tables the same, and of 15b a sweep's columns.
+      programs wrote; the end pads', done: excepted_end_pads_test.py's cells
+      drawn by a fixture generator (guidelines/end_pads_fixtures.py), the
+      sign-off program's reports of them read by the DMF.5 marker's reader in
+      the crate's Rust test (end_pads_fixtures_test.rs), and their records held
+      whole by a golden test of records alone. 15g, done: report_files.py's
+      callers in a block's and a framework test read their files without it.
+      Then, after table.py is deleted: 15h, reading.py, the symmetry verdict's
+      binding and the program's Python; 15i, answers_reading.py, catalogue.py
+      and guidelines.py and their bindings; 15j, every `*_reading.py`,
+      electromigration/report.py and pool_reading.py and their bindings; 15k,
+      last, listing.py and report_files.py and theirs. Each MR's gates: every
+      check test's verdict and words the same, the tables the same, and of 15b a
+      sweep's columns.
     - **16j. The tests move,** as 15j's do. The tests of plain data moved into
       each check's crate first. The resistor currents' MR made the means of the
       fixtures of the checks that read the pool, which the others reuse

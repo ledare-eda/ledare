@@ -1,6 +1,8 @@
+load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("//ledare/signoff:check_fixtures.bzl", "check_fixtures")
 load("//tools/pyo3:defs.bzl", "pyo3_module")
 
 package(default_visibility = ["//ledare:users"])
@@ -13,7 +15,6 @@ py_library(
         "//drc:report_py_pb2",
         "//ledare:exceptions_py_pb2",
         "//ledare:listing",
-        "//ledare/layout:cell_py_pb2",
         "//ledare/signoff:report_py_pb2",
         "//ledare/signoff/drc:drc_report_py_pb2",
         "//tools/python:protobuf",
@@ -54,6 +55,91 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":guidelines_rust",
+)
+
+# The cells whose end pads the sign-off program records, which the DMF.5
+# marker's reader reads, and the program's reports of them
+# (end_pads_fixtures.py).
+py_binary(
+    name = "end_pads_fixtures",
+    testonly = True,
+    srcs = ["end_pads_fixtures.py"],
+    visibility = ["//visibility:private"],
+    deps = [
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout",
+        "//ledare/layout:cells",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/signoff:fixture_files",
+    ],
+)
+
+_END_PADS = [
+    "perpendicular_drawn",
+    "perpendicular_blocked",
+    "perpendicular_bare",
+    "perpendicular_unjudged",
+    "perpendicular_unjudged_unlanded",
+    "contact_poly",
+    "two_ends",
+    "block_statement",
+    "unjudged_end",
+    "unjudged_end_alone",
+    "covered_undirected",
+    "covered_along_x",
+    "covered_undirected_beside",
+    "covered_along_x_beside",
+    "changed",
+    "changed_alone",
+    "rail",
+    "rail_strip",
+    "parents_via",
+    "held_flattened",
+    "held_loaded",
+    "held_block",
+    "nested_flattened",
+    "nested_loaded",
+    "nested_strip_top",
+    "nested_strip_outer",
+    "undirected",
+]
+
+check_fixtures(
+    name = "fixtures",
+    check = "guidelines",
+    drawn = {case: ["gf180mcuD"] for case in _END_PADS},
+    generator = ":end_pads_fixtures",
+    # No hazard's: the reports' records of end pads alone, which the DMF.5
+    # marker's reader reads.
+    hazards = [],
+    records = [
+        "end_pad_landings",
+        "end_pads",
+        "stated_no_end_pads",
+    ],
+    reports = ["%s_gf180mcuD" % case for case in _END_PADS],
+)
+
+# The DMF.5 marker's reader on the program's reports of the fixtures.
+rust_test(
+    name = "end_pads_fixtures_test",
+    size = "small",
+    srcs = ["end_pads_fixtures_test.rs"],
+    # DRC's report's crate, as the crate names it, apart from the sign-off
+    # report's.
+    aliases = {"//drc:report_rust_proto": "drc_proto"},
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    data = [":fixtures"],
+    deps = [
+        ":guidelines_rust",
+        "//drc:report_rust_proto",
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/signoff:fixture_reading_rust",
+        "//ledare/signoff:report_rust_proto",
+    ],
 )
 
 # The crate's binding for guidelines.py, until the tests' program is Rust

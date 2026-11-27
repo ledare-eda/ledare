@@ -94,7 +94,8 @@ def check_fixtures(
         written, `fixtures/<pdk>.answers.binpb`.
       hazards: the hazards of the package's checks, by their fields of
         `Signoff`, whose part of each report the golden test holds; by
-        default `check`.
+        default `check`; none, `[]`, of fixtures whose records alone the
+        golden test holds.
       records: the fields of the report that the package's checks write,
         which the golden test holds whole.
       pooled: by each case of a pool check's fixture, the PDKs on which the
@@ -178,7 +179,7 @@ def check_fixtures(
         name = check + "_reports_golden_test",
         package = package,
         golden = "testdata/%s_reports_golden.txtpb" % check,
-        args = ["--hazard=" + hazard for hazard in (hazards or [check])] + [
+        args = ["--hazard=" + hazard for hazard in ([check] if hazards == None else hazards)] + [
             "--record=" + record
             for record in records
         ] + [
