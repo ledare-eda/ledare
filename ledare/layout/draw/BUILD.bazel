@@ -161,7 +161,8 @@ py_test(
 # Python's step reads them, and the rows placed on step 5's state.
 
 # The command line, as stick_layout.py's parser and draw_reference.py's
-# `run` read a `draw` step's, each refusal in its words.
+# `run` read a `draw` step's, each refusal in its words: the parser's
+# reading stick/'s `stick_arguments`, which `stick_steps` reads by too.
 rust_library(
     name = "draw_arguments_rust",
     srcs = [
@@ -170,8 +171,8 @@ rust_library(
     ],
     crate_name = "draw_arguments",
     deps = [
-        "//ledare/layout:python_format_rust",
         "//ledare/layout:python_text_rust",
+        "//ledare/layout/stick:stick_arguments_rust",
     ],
 )
 
@@ -206,6 +207,7 @@ rust_library(
         "//ledare/layout/model:part_rust_proto",
         "//ledare/layout/rows:placement_rust_proto",
         "//ledare/layout/rows:stated_parameters",
+        "//ledare/layout/stick:stick_failures_rust",
         "//ledare/pdk:pdk_rust_proto",
         "@crates//:buffa",
         "@crates//:buffa-descriptor",
@@ -526,6 +528,7 @@ rust_binary(
         "//ledare/layout/model:part_rust_proto",
         "//ledare/layout/routing/lowering:lowering_rust_proto",
         "//ledare/layout/statements:statements_rust",
+        "//ledare/layout/stick:stick_failures_rust",
         "//ledare/layout/stick/expansion:expansion_rust_proto",
         "@crates//:buffa",
     ],

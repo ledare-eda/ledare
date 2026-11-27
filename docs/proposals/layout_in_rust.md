@@ -892,7 +892,7 @@ These depend on no other step, start at once, and run beside Part A.
    with that `Layout`. And step 8 keeps diagram.py's in-process drawing and
    script_layout.py's (`drawn_by_python`, `drawn_with_subcells`) for the tests
    that read the Python drawing's own state, until "The tests of the Python
-   drawing's own state" (Follow-ups) moves them. Three MRs:
+   drawing's own state" (Follow-ups) moves them. Four MRs, 8c in two:
 
    - **8a, done, the comparison:** 7a's `<name>_<pdk>_draw_comparison` tests,
      their runner and its cases go. The manifest of the layout's own drawing
@@ -915,11 +915,26 @@ These depend on no other step, start at once, and run beside Part A.
      copied. drawer_lines reads a child's cells itself. Every layout's
      declarations and expansion actions ran again, on the same bytes.
    - **8c, stick_layout.py's last two steps:** LedareStickDeclarations and
-     LedareStickExpand run Rust, as programs of their own or as the drawing
-     program's subcommands, every layout's declarations and expansion outputs
-     the same bytes, so that no build step runs stick_layout.py; and
-     cut_diagnostics, parent_drawn_steps and stick_chain, which run those two
-     steps, run the Rust ones.
+     LedareStickExpand run Rust, every layout's declarations and expansion
+     outputs the same bytes, so that no build step runs stick_layout.py. Two
+     MRs:
+     - **8c-1, done, the program beside stick_layout:** `stick_steps`
+       (ledare/layout/stick), a program of its own, so that a change to it
+       reruns the declarations and expansion actions alone, not the drawings: it
+       runs Stick's front end and expansion as diagram.py ran them, and refuses
+       and fails in stick_layout's words, each refusal, the banner and the usage
+       held by its tests. It reads stick_layout's command line through
+       `stick_arguments` and fails through `stick_failures`, crates of stick/
+       that hold what the drawing program read and failed by in
+       draw_arguments.rs and draw_inputs.rs, so that the two programs share them
+       and nothing is copied: the drawing program's binary changed, and every
+       drawing ran again, on the same bytes. No build step runs it yet.
+     - **8c-2, the swap:** layout.bzl's two actions and the subcells' levels run
+       `stick_steps`; cut_diagnostics, parent_drawn_steps and stick_chain, which
+       run those two steps, run it; stick_layout.py goes, its parser, refusals
+       and banner moving into draw_reference.py, which draw_test's usage and
+       banner still read; and room_test's case of the banner on a located limit
+       moves to draw_test, as stick/cases may not depend on draw/.
 
    What waits for "The tests of the Python drawing's own state" (Follow-ups) and
    step 17: diagram.py's and script_layout.py's Python drawing, lowered.py's

@@ -612,9 +612,11 @@ py_test(
 # Python's text of a program's arguments and files, as a Rust program that
 # takes the place of a Python one reads and writes them: the crate
 # `python_text`, of an argument's bytes as Python's str of them, its repr and
-# its printing, `int()`, a decoding's error and `pathlib`'s paths. Apart
-# from `python_format`, which `_core` links, so that its changes rerun
-# nothing of `_core`'s.
+# its printing, `int()` and its limit of digits, a decoding's error,
+# `pathlib`'s paths and what CPython refuses to start of. Apart from
+# `python_format`, which `_core` links, so that its changes rerun nothing of
+# `_core`'s. A crate that judges nothing (proposals/layout_in_rust.md,
+# Decided 16), which sign-off's tests' program reads the limit by too.
 rust_library(
     name = "python_text_rust",
     srcs = [
@@ -623,7 +625,10 @@ rust_library(
         "python_words.rs",
     ],
     crate_name = "python_text",
-    visibility = ["//ledare/layout:__subpackages__"],
+    visibility = [
+        "//ledare/layout:__subpackages__",
+        "//ledare/signoff/reading_tests:__pkg__",
+    ],
     deps = [
         ":python_format_rust",
         "@crates//:unicode-ident",

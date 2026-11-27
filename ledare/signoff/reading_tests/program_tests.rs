@@ -319,48 +319,6 @@ fn a_program_of_another_stdout_encoding_runs_nothing() {
     assert_eq!(ended, 2);
 }
 
-/// Python's limit of an int's digits read as CPython reads
-/// PYTHONINTMAXSTRDIGITS when it starts: 0 or at least 640, a C int of
-/// `strtol`'s, after spaces and of a sign; of anything else, Python's
-/// refusal to start.
-#[test]
-fn the_int_digits_limit_is_read_as_python_reads_it() {
-    let read = |given: Option<&str>| int_max_str_digits_of(given.map(str::as_bytes));
-    for (given, limit) in [
-        (None, 4300),
-        (Some(""), 4300),
-        (Some("0"), 0),
-        (Some("-0"), 0),
-        (Some("640"), 640),
-        (Some("+700"), 700),
-        (Some(" \t\n\x0b\x0c\r5000"), 5000),
-        (Some("0000000000000000000000000640"), 640),
-        (Some("2147483647"), 2_147_483_647),
-    ] {
-        assert_eq!(read(given), Some(limit), "{given:?}");
-    }
-    for given in [
-        "639",
-        "1",
-        "-1",
-        "-640",
-        "640 ",
-        " ",
-        "+",
-        "-",
-        "6_40",
-        "0x280",
-        "640.0",
-        "2147483648",
-        "99999999999999999999999",
-        "\u{a0}640",
-        "٦٤٠",
-    ] {
-        assert_eq!(read(Some(given)), None, "{given:?}");
-    }
-    assert!(int_max_str_digits_of(Some(b"64\xff")).is_none());
-}
-
 /// A program of a limit of an int's digits that Python refuses to start of
 /// refused when it starts, exiting 1 as CPython does, before it runs anything; of one that
 /// it takes, the limit that the program reads.

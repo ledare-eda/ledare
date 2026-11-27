@@ -184,14 +184,22 @@ pub fn decimal(c: char) -> Option<u32> {
 /// as the interpreter starts: past it, a ValueError.
 const MOST_DIGITS: usize = 4300;
 
+/// `int_literal_within` of the limit with which the interpreter starts,
+/// 4300 digits.
+pub fn int_literal(text: &[u8]) -> bool {
+    int_literal_within(text, MOST_DIGITS)
+}
+
 /// Whether `int(text)` reads the str of `text`'s bytes, in base 10, as
-/// CPython 3.12 does: each character but ASCII's a decimal digit, read as
+/// CPython 3.12 does, under a limit of its digits, `most`, 0 for none
+/// (`sys.set_int_max_str_digits`, PYTHONINTMAXSTRDIGITS): each character but ASCII's a decimal digit, read as
 /// its ASCII digit, or a Unicode space, read as ' '
 /// (`_PyUnicode_TransformDecimalAndSpaceToASCII`), any other refused; then
 /// ASCII's spaces around a sign and digits, single underscores between the
-/// digits (PEP 515), and no more than `MOST_DIGITS` digits. A lone
-/// surrogate is no digit nor space.
-pub fn int_literal(text: &[u8]) -> bool {
+/// digits (PEP 515), and no more digits than `most`, which CPython judges
+/// past 640 digits alone, below every limit but none. A lone surrogate is
+/// no digit nor space.
+pub fn int_literal_within(text: &[u8], most: usize) -> bool {
     let mut ascii = Vec::with_capacity(text.len());
     for chunk in text.utf8_chunks() {
         for c in chunk.valid().chars() {
@@ -243,7 +251,103 @@ pub fn int_literal(text: &[u8]) -> bool {
     while ascii.get(at).copied().is_some_and(space) {
         at += 1;
     }
-    at == ascii.len() && digits <= MOST_DIGITS
+    at == ascii.len() && (most == 0 || digits <= most)
+}
+
+/// The C library's `isspace` of the C locale, which `strtol` skips.
+fn c_space(byte: u8) -> bool {
+    matches!(byte, b' ' | b'\t' | b'\n' | 0x0b | 0x0c | b'\r')
+}
+
+/// Python 3.12's limit of the digits that `int` reads of a str,
+/// `sys.get_int_max_str_digits()`, 0 for none, of `PYTHONINTMAXSTRDIGITS`'s
+/// value, `given`, as CPython reads it when it starts
+/// (`config_init_int_max_str_digits`, `_Py_str_to_int`): unset or empty,
+/// 4300; else a C `int` as `strtol` reads it in base 10, after spaces and
+/// of a sign, nothing after its digits, of 0 or at least 640. Else Python
+/// refuses to start of it (`startup_of`).
+pub fn int_max_str_digits_of(given: Option<&[u8]>) -> Option<usize> {
+    let Some(given) = given.filter(|given| !given.is_empty()) else {
+        return Some(MOST_DIGITS);
+    };
+    let refused = || None;
+    let start = given
+        .iter()
+        .position(|&b| !c_space(b))
+        .unwrap_or(given.len());
+    let rest = &given[start..];
+    let (negative, digits) = match rest.split_first() {
+        Some((b'-', digits)) => (true, digits),
+        Some((b'+', digits)) => (false, digits),
+        _ => (false, rest),
+    };
+    if digits.is_empty() || !digits.iter().all(u8::is_ascii_digit) {
+        return refused();
+    }
+    let mut value: i64 = 0;
+    for &digit in digits {
+        value = value
+            .saturating_mul(10)
+            .saturating_add(i64::from(digit - b'0'));
+    }
+    let value = if negative { -value } else { value };
+    match usize::try_from(value) {
+        Ok(limit) if limit == 0 || (640..=i32::MAX as usize).contains(&limit) => Some(limit),
+        _ => refused(),
+    }
+}
+
+/// What CPython 3.12 writes to stderr of a `PYTHONUTF8` that it refuses to
+/// start of, exiting 1 (`preconfig_init_utf8_mode`).
+pub const UTF8_MODE_REFUSED: &str = "Fatal Python error: preconfig_init_utf8_mode: invalid \
+                                     PYTHONUTF8 environment variable value\nPython runtime \
+                                     state: preinitializing\n\n";
+
+/// What CPython 3.12 writes to stderr of a `PYTHONINTMAXSTRDIGITS` that it
+/// refuses to start of, exiting 1 (`config_init_int_max_str_digits`).
+pub const DIGITS_REFUSED: &str = "Fatal Python error: config_init_int_max_str_digits: \
+                                  PYTHONINTMAXSTRDIGITS: invalid limit; must be >= 640 or 0 \
+                                  for unlimited.\nPython runtime state: preinitialized\n\n";
+
+/// The refusal, in CPython 3.12's words, of an environment that it refuses
+/// to start of, exiting 1, `variable` giving each variable's bytes, in its
+/// order: a `PYTHONUTF8` but empty, 0 or 1 (`UTF8_MODE_REFUSED`); then a
+/// `PYTHONINTMAXSTRDIGITS` that it reads no limit of
+/// (`int_max_str_digits_of`, `DIGITS_REFUSED`). None where it starts.
+pub fn startup_refusal(variable: &dyn Fn(&str) -> Option<Vec<u8>>) -> Option<&'static str> {
+    if variable("PYTHONUTF8").is_some_and(|mode| !matches!(mode.as_slice(), b"" | b"0" | b"1")) {
+        return Some(UTF8_MODE_REFUSED);
+    }
+    if int_max_str_digits_of(variable("PYTHONINTMAXSTRDIGITS").as_deref()).is_none() {
+        return Some(DIGITS_REFUSED);
+    }
+    None
+}
+
+/// Python's limit of the digits that `int` reads of a str, of the process's
+/// environment (`int_max_str_digits_of`), the default of a value that
+/// Python refuses to start of, which a program refuses first
+/// (`startup_refusal`).
+pub fn int_max_str_digits() -> usize {
+    int_max_str_digits_of(
+        std::env::var_os("PYTHONINTMAXSTRDIGITS")
+            .as_deref()
+            .map(OsStr::as_bytes),
+    )
+    .unwrap_or(MOST_DIGITS)
+}
+
+/// The code points of the str of `text`'s bytes, as Python decodes an
+/// argument or a file's name (`os.fsdecode`, "surrogateescape"): each byte
+/// of no UTF-8 its lone surrogate, U+DC80 to U+DCFF, by which `sorted`
+/// orders strs.
+pub fn code_points(text: &[u8]) -> Vec<u32> {
+    let mut found = Vec::with_capacity(text.len());
+    for chunk in text.utf8_chunks() {
+        found.extend(chunk.valid().chars().map(u32::from));
+        found.extend(chunk.invalid().iter().map(|&byte| 0xdc00 + u32::from(byte)));
+    }
+    found
 }
 
 /// Whether the str of `text`'s bytes matches `^-\d+$|^-\d*\.\d+$`, as

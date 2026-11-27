@@ -1,10 +1,11 @@
-// Tests of the crate `draw_inputs`: the readers of what a step is given, a
-// diagram's derived source, children's cells, callees and subcells, the
+// Tests of the crate `draw_inputs`: the readers of what a step is given,
+// children's cells, callees and subcells, the
 // circuit's blocks, each refusal in stick_layout.py's and diagram.py's
 // words, which draw_test.py holds to the Python's own on whole command
 // lines.
 
 use super::*;
+use buffa::Message;
 use cell_rust_proto::ledare::Cell;
 use circuit_rust_proto::ledare::Netlist;
 
@@ -40,27 +41,6 @@ fn part(name: &str) -> Vec<u8> {
 
 fn os(given: impl AsRef<OsStr>) -> OsString {
     given.as_ref().to_os_string()
-}
-
-#[test]
-fn a_directory_given_as_the_diagram_is_read_as_its_one_derived_source() {
-    let at = directory("derived");
-    std::fs::write(at.join("layout"), b"").expect("written");
-    assert_eq!(diagram_of(at.as_os_str()), Ok(at.join("layout")));
-    std::fs::write(at.join("other"), b"").expect("written");
-    assert_eq!(
-        diagram_of(at.as_os_str()).map_err(|failure| failure.said()),
-        Err(format!(
-            "{0}: ValueError: {0}: the block's own layout's derived source is its one file, not \
-             2",
-            at.display()
-        ))
-    );
-    let file = at.join("block.stk");
-    assert_eq!(diagram_of(file.as_os_str()), Ok(file.clone()));
-    // As `pathlib` holds it: a file named with a slash after it is the file.
-    let slashed = os(format!("{}/", file.display()));
-    assert_eq!(diagram_of(&slashed), Ok(file));
 }
 
 #[test]
