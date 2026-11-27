@@ -10,6 +10,7 @@ from __future__ import annotations
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from ledare.circuit import circuit_pb2
 from ledare.pdk import model_bins_pb2
@@ -138,6 +139,29 @@ class PoolTest(unittest.TestCase):
         check reads: refused, as the program asks for it."""
         with self.assertRaisesRegex(ValueError, "reads the pool"):
             self._written("deferred_sky130A.resistor_currents_report.binpb")
+
+    def test_a_deferred_read_that_no_probe_tells(self) -> None:
+        """Where every probe of a deferred read fails otherwise, as of a
+        file it couldn't write, no part is named as read (the re-check of
+        !1360), where every part was."""
+        real = fixture_files.programs.run
+        calls: list[int] = []
+
+        def run(*args: object, **kwargs: object) -> object:
+            calls.append(len(calls))
+            if len(calls) == 1:
+                return real(*args, **kwargs)  # ty: ignore[invalid-argument-type]
+            raise OSError("no room left for the probe's files")
+
+        with (
+            mock.patch.object(fixture_files.programs, "run", run),
+            self.assertRaisesRegex(
+                ValueError, "reads a part, which the probes"
+            ) as raised,
+        ):
+            self._written("deferred_sky130A.resistor_currents_report.binpb")
+        self.assertNotIn("pool part", str(raised.exception))
+        self.assertGreater(len(calls), 1)
 
     def test_a_report_of_no_program(self) -> None:
         with self.assertRaisesRegex(ValueError, "resistor_currents_report"):

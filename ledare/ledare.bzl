@@ -2934,7 +2934,7 @@ def ledare_block(
       `hot_carriers`, with what the block takes of the estimates, or, where
       its target's `unchecked` names `electromigration`, whose
       opt-out it follows, that it is unchecked (see
-      ledare/signoff/hot_carriers/hot_carriers.py). It reads the
+      ledare/signoff/hot_carriers/hot_carriers.rs). It reads the
       HotCarriersReport of `name_<pdk>_hot_carriers_report`, which its own
       program writes (ledare/signoff/hot_carriers/hot_carriers_report.rs).
     * `name_<pdk>_diode_bias`: a test that each diode, at every level of the
@@ -5730,7 +5730,7 @@ def _layout_checks(name, block, schematic, pdk, spec_libraries = []):
     # every well on a net above a voltage under its marker
     # (signoff/high_voltage_wells/high_voltage_wells.rs), each MOSFET at
     # its least length against
-    # hot carriers' figures (signoff/hot_carriers/hot_carriers.py), and
+    # hot carriers' figures (signoff/hot_carriers/hot_carriers.rs), and
     # each diode's forward
     # bias against its junction's figure
     # (signoff/diode_bias/diode_bias.py). Of the block's

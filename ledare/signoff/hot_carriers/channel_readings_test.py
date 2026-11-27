@@ -90,6 +90,9 @@ class EncodingTest(unittest.TestCase):
         self.assertEqual(list(read.currents()), [at])
         self.assertEqual(read.voltages().periods, {})
         (found,) = read.channels().values()
+        # The channels' own times, every double in its order, as the
+        # waveforms' share the same values (!1360's review).
+        self.assertEqual([_bits(t) for t in found.times], [_bits(t) for t in times])
         # By name, whatever the order that the channels gave them in.
         self.assertEqual(list(found.amperes), ["MN", "MP"])
         self.assertEqual(

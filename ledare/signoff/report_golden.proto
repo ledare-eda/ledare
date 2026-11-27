@@ -9,6 +9,7 @@ syntax = "proto3";
 package ledare;
 
 import "ledare/signoff/high_voltage_wells/high_voltage_wells_report.proto";
+import "ledare/signoff/hot_carriers/hot_carriers_report.proto";
 import "ledare/signoff/report.proto";
 import "ledare/signoff/resistor_currents/resistor_currents_report.proto";
 
@@ -31,4 +32,6 @@ message ReportGolden {
   ResistorCurrentsReport resistor_currents = 3;
   // The high-voltage wells' program's, whole.
   HighVoltageWellsReport high_voltage_wells = 4;
+  // The hot carrier check's program's, whole.
+  HotCarriersReport hot_carriers = 5;
 }

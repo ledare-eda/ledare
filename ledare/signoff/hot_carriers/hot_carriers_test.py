@@ -1,16 +1,20 @@
-"""Tests hot_carriers.py, the check through its extension, of what Python
-that stays gives it: Ledare's estimates of GF180MCU's 14.1.4.1 a, b and e
-on both PDKs, as the action fills them; a child's statement of an
-aging-critical device, as the schematic builds it, where it is placed; the
-report of a target, with currents and voltages made up for it, among them
-channels of two dimensions and NumPy's scalars, which cross the binding as
-NumPy holds them; and the action's program, hot_carriers_report.rs, through
-programs.py and as a sweep runs it, on the inverter of Ledare's
-electromigration tests, simulated in process. A channel's squares and its
-current at a DC state, and each MOSFET's findings against the figures on
-both PDKs, of an activity's channels and a DC state's terminals, b's among
-them, on plain data, are hot_carriers_tests.rs's; the channels that the
-check reads, signoff/channels.py's, are signoff/channels_test.py's."""
+"""Tests the hot carrier check's program (hot_carriers_report.rs) as a
+sweep runs it, through hot_carriers_program.py, of readings built in
+process, and what stays Python of the check: Ledare's estimates of
+GF180MCU's 14.1.4.1 a, b and e on both PDKs, as the action fills them;
+a block's own statement of an aging-critical device, as the schematic
+builds it; and the program of readings built in process, each pool's part
+given apart, read where the check reads it, the report of what a file's
+readings can hold the program's of the readings' file, among them channels
+of two dimensions and NumPy's scalars, which cross as NumPy holds them, and
+what reading the pools or making the estimates' records raises. The check's
+reports of the cycling inverter's readings, made up or simulated in
+process, and the stated devices of a circuit, are
+hot_carriers_fixtures_test.rs's, of the fixtures that the build writes
+(hot_carriers_fixtures.py); a channel's squares and its current at a DC
+state, and each MOSFET's findings against the figures on both PDKs, on
+plain data, are hot_carriers_tests.rs's; the channels that the check
+reads, signoff/channels.py's, are signoff/channels_test.py's."""
 
 from __future__ import annotations
 
@@ -24,26 +28,26 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+from google.protobuf import text_format
 from google.protobuf.message import DecodeError
 
-from ledare import units
 from ledare.circuit import circuit_pb2
-from ledare.pdk import answers_files, check_estimates, pdk_pb2, signoff_pb2
+from ledare.pdk import answers_files, check_estimates, signoff_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
 from ledare.quantity.quantity import value_in
 from ledare.schematic.intents import AgingCritical
-from ledare.schematic.schematic import Netlist, ground, inp, out, supply
-from ledare.signoff import pool, pool_program, pool_readings, programs
+from ledare.schematic.schematic import Netlist, ground, inp, out
+from ledare.signoff import fixture_files, pool, pool_program, pool_readings
 from ledare.signoff import readings as signoff_readings
 from ledare.signoff.channel_values import Channels, ChannelsError
 from ledare.signoff.electromigration.at import At
 from ledare.signoff.electromigration.shapes import ElectromigrationError
 from ledare.signoff.electromigration.testing import LogicSpec, inverter_spec
-from ledare.signoff.hot_carriers import hot_carriers, hot_carriers_program
+from ledare.signoff.hot_carriers import hot_carriers_fixtures, hot_carriers_program
 from ledare.signoff.hot_carriers import hot_carriers_report_pb2 as report_pb2
 from ledare.signoff.hot_carriers.channel_readings import ChannelReadings
-from ledare.signoff.hot_carriers.hot_carriers import HotCarriersError, Readings
+from ledare.signoff.hot_carriers.channel_readings_pb2 import HotCarriersReadings
 from ledare.signoff.readings_pb2 import PoolReadings
 from ledare.signoff.symmetry import operating_point
 from ledare.spec.conditions import Condition
@@ -51,29 +55,6 @@ from ledare.spec.spec import Spec
 
 GF180 = pdk_lib.load("gf180mcuD")
 SKY130 = pdk_lib.load("sky130A")
-
-
-def _read(
-    spec: Spec[Any, Any] | None,
-    target: str,
-    read: Callable[[Spec[Any, Any], Sequence[Condition]], Readings],
-) -> ChannelReadings:
-    """The check's readings of `spec`, `target`'s, the pool's part what
-    `read` gives, as a test builds them in process
-    (signoff/pool_readings.py's `of_spec`)."""
-    found = pool_readings.of_spec(
-        spec,
-        target,
-        spec.pdk.name if spec is not None else "",
-        "hot_carriers",
-        currents=lambda spec, conditions: dict(read(spec, conditions).currents),
-        voltages=lambda spec, conditions: signoff_readings.VoltageReadings(
-            read(spec, conditions).voltages, {}
-        ),
-        channels=lambda spec, conditions: read(spec, conditions).channels,
-    )
-    assert isinstance(found, ChannelReadings)
-    return found
 
 
 def _filled(pdk: pdk_lib.Pdk) -> check_estimates.Filled[signoff_pb2.Signoff]:
@@ -85,73 +66,6 @@ def _filled(pdk: pdk_lib.Pdk) -> check_estimates.Filled[signoff_pb2.Signoff]:
 
 
 class PartsTest(unittest.TestCase):
-    def test_a_report_of_channels_of_two_dimensions(self) -> None:
-        """Channels read in process whose times are of two dimensions, as
-        the Python read them: of two samples a row, its TypeError where it
-        made a time a float, not read flat; of one, the report of one."""
-
-        def shaped(
-            shape: tuple[int, ...], samples: int
-        ) -> Callable[[Spec[Any, Any], Sequence[Condition]], Readings]:
-            def read(spec: Spec[Any, Any], conditions: Sequence[Condition]) -> Readings:
-                made = _made_up(spec, conditions)
-                return Readings(
-                    made.currents,
-                    made.voltages,
-                    {
-                        at: Channels(
-                            c.times[:samples].reshape(shape),
-                            {d: v[:samples] for d, v in c.amperes.items()},
-                            {
-                                d: {t: v[:samples] for t, v in each.items()}
-                                for d, each in c.volts.items()
-                            },
-                        )
-                        for at, c in made.channels.items()
-                    },
-                )
-
-            return read
-
-        spec = inverter_spec(cls=LogicSpec)
-
-        def report(
-            read: Callable[[Spec[Any, Any], Sequence[Condition]], Readings],
-        ) -> report_pb2.HotCarriersReport:
-            return hot_carriers.measure_target(
-                spec.dut.package, GF180, _filled(GF180), _read(spec, "//t", read), "//t"
-            )
-
-        with self.assertRaisesRegex(TypeError, "only length-1 arrays"):
-            report(shaped((1, 2), 2))
-        self.assertEqual(
-            report(shaped((1, 1), 1)).SerializeToString(),
-            report(shaped((1,), 1)).SerializeToString(),
-        )
-
-        # Times of NumPy's scalar, which NumPy indexes in its own words, and
-        # of an array of no dimensions, in an array's.
-        def scalar(
-            made: Any,
-        ) -> Callable[[Spec[Any, Any], Sequence[Condition]], Readings]:
-            def read(spec: Spec[Any, Any], conditions: Sequence[Condition]) -> Readings:
-                found = _made_up(spec, conditions)
-                return Readings(
-                    found.currents,
-                    found.voltages,
-                    {
-                        at: Channels(made, c.amperes, c.volts)
-                        for at, c in found.channels.items()
-                    },
-                )
-
-            return read
-
-        with self.assertRaisesRegex(IndexError, "^invalid index to scalar variable"):
-            report(scalar(np.float64(0.0)))
-        with self.assertRaisesRegex(IndexError, "^too many indices for array"):
-            report(scalar(np.array(0.0)))
-
     def test_each_pdks_figures_are_ledares(self) -> None:
         """Half of each class's most V_DS and 100 nA a square, Ledare's rough
         estimates on both PDKs, a guideline of GF180MCU's: gf180mcuD answers
@@ -179,14 +93,14 @@ class PartsTest(unittest.TestCase):
 
 
 class AgingCriticalTest(unittest.TestCase):
-    """14.1.4.1 b: a device that a module states aging-critical, held as
-    a's, whose findings are hot_carriers_tests.rs's."""
+    """14.1.4.1 b: a device that a module states aging-critical, whose
+    findings are hot_carriers_tests.rs's, and each child's statement where
+    it is placed hot_carriers_fixtures_test.rs's."""
 
-    def test_a_childs_statement_is_its_own_where_it_is_placed(self) -> None:
+    def test_a_blocks_own_statements_are_its_modules_alone(self) -> None:
         """A child that states its M1, placed as X1 and X2 in a parent that
-        states its own M3: each where it is placed, a placed block's by its
-        instances' path, of the block as the schematic builds it; the
-        block's own statements are its module's alone."""
+        states its own M3: the parent block's own statements, as the
+        schematic builds it, are its module's alone."""
         core = GF180.device_class("core")
         child = Netlist()
         for name in ("M1", "M2"):
@@ -199,29 +113,12 @@ class AgingCriticalTest(unittest.TestCase):
         parent.add("M3", core.nmos(w=1000, l=280), d="y", g="a", s="vss", b="vss")
         parent.add_intents(AgingCritical("M3"))
         block = parent.build("parent", [inp("a"), out("y"), ground("vss")])
-        self.assertEqual(
-            hot_carriers.stated(block.package, block.name), {"X1:M1", "X2:M1", "M3"}
-        )
         self.assertEqual(block.aging_critical, {"M3"})
 
 
-def _stated_inverter_spec() -> Spec[Any, Any]:
-    """The inverter of `inverter_spec`, its NMOS stated aging-critical."""
-    p = units.um(2)
-    core = GF180.device_class("core")
-    netlist = Netlist()
-    netlist.add("MP", core.pmos(w=4000, l=280), d="y", g="a", s="vdd", b="vdd")
-    netlist.add("MN", core.nmos(w=2000, l=280), d="y", g="a", s="vss", b="vss")
-    netlist.add_intents(AgingCritical("MN"))
-    block = netlist.build(
-        "stated_inverter",
-        [inp("a"), out("y"), supply("vdd"), ground("vss")],
-    )
-    plain = inverter_spec(cls=LogicSpec)
-    return LogicSpec(block, GF180, p, requirements=plain.requirements)
-
-
-def _made_up(spec: Spec[Any, Any], conditions: Sequence[Condition]) -> Readings:
+def _made_up(
+    spec: Spec[Any, Any], conditions: Sequence[Condition]
+) -> dict[At, Channels]:
     """50 uA through each of the inverter's devices' channels at 3 V, its
     V_DS, each in its own direction, at each condition."""
     devices = operating_point.flat_devices(spec.dut)
@@ -233,157 +130,7 @@ def _made_up(spec: Spec[Any, Any], conditions: Sequence[Condition]) -> Readings:
         amperes[flat] = np.array([sign * 5e-5, 0.0])
         volts[flat] = {"d": np.array([sign * 3.0, 0.0]), "s": np.zeros(2)}
     ats = [At("cycling", condition.describe()) for condition in conditions]
-    return Readings({}, {}, {at: Channels(times, amperes, volts) for at in ats})
-
-
-class MeasureTargetTest(unittest.TestCase):
-    def test_each_finding_rests_on_both_estimates(self) -> None:
-        """The inverter's MN and MP, each over half of 3.63 V, MN's one way
-        alone; each finding held by both of Ledare's estimates, which the
-        report names with how many they held."""
-        spec = inverter_spec(cls=LogicSpec)
-        report = hot_carriers.measure_target(
-            spec.dut.package, GF180, _filled(GF180), _read(spec, "//t", _made_up), "//t"
-        )
-        self.assertEqual(report.error, "")
-        self.assertTrue(report.guideline)
-        self.assertEqual((report.fraction, report.na_per_square), (0.5, 100))
-        self.assertEqual((report.mosfets, report.longer), (2, 0))
-        self.assertEqual(list(report.activities), ["cycling"])
-        self.assertEqual(
-            [(e.estimate, e.held) for e in report.estimated],
-            [("estimated_hot_carriers", 3), ("estimated_hot_carriers_current", 3)],
-        )
-        found = {f.item: f for d in report.devices for f in (d.drain, d.bidirectional)}
-        self.assertEqual(list(report.aging_critical), [])
-        self.assertFalse(any(d.HasField("aging_critical") for d in report.devices))
-        self.assertTrue(found["MN: V_DS"].over)
-        self.assertTrue(found["MP: V_DS"].over)
-        self.assertFalse(found["MN: bidirectional"].over)
-        self.assertEqual(
-            list(found["MN: V_DS"].estimates),
-            ["estimated_hot_carriers", "estimated_hot_carriers_current"],
-        )
-
-    def test_a_stated_device_is_named_and_held_by_both_estimates(self) -> None:
-        """The inverter's MN stated aging-critical: the report names it, and
-        its b finding is over its figure."""
-        spec = _stated_inverter_spec()
-        report = hot_carriers.measure_target(
-            spec.dut.package, GF180, _filled(GF180), _read(spec, "//t", _made_up), "//t"
-        )
-        self.assertEqual(report.error, "")
-        self.assertEqual(list(report.aging_critical), ["MN"])
-        mn = next(d for d in report.devices if d.device == "MN")
-        self.assertTrue(mn.aging_critical.over)
-        self.assertEqual(mn.aging_critical.item, "MN: aging-critical")
-        self.assertEqual(
-            [(e.estimate, e.held) for e in report.estimated],
-            [("estimated_hot_carriers", 4), ("estimated_hot_carriers_current", 4)],
-        )
-
-    def test_a_pdk_that_answers_it_unchecked_reads_nothing(self) -> None:
-        def nothing(spec: Spec[Any, Any], conditions: Sequence[Condition]) -> Readings:
-            raise AssertionError("read")
-
-        answers = signoff_lib.load(GF180)
-        answers.hot_carriers.CopyFrom(
-            signoff_pb2.HotCarriers(unchecked=pdk_pb2.Unchecked(reason="r"))
-        )
-        spec = inverter_spec(cls=LogicSpec)
-        report = hot_carriers.measure_target(
-            spec.dut.package,
-            GF180,
-            check_estimates.Filled(answers, ()),
-            _read(spec, "//t", nothing),
-            "//t",
-        )
-        self.assertEqual(report.unchecked, "gf180mcuD answers it unchecked: r")
-
-    def test_a_block_without_a_mosfet_reads_nothing(self) -> None:
-        """Nothing is at risk, whatever the spec declares, a block without
-        one too: the check reads nothing, and reports no reason that it
-        has nothing to read, but the PDK's."""
-
-        def nothing(spec: Spec[Any, Any], conditions: Sequence[Condition]) -> Readings:
-            raise AssertionError("read")
-
-        bare = circuit_pb2.Package(
-            top="t", modules=[circuit_pb2.Module(name="t", netlist={})]
-        )
-        report = hot_carriers.measure_target(
-            bare, GF180, _filled(GF180), _read(None, "//t", nothing), "//t"
-        )
-        self.assertEqual((report.mosfets, report.unchecked, report.error), (0, "", ""))
-        self.assertTrue(report.source)
-        self.assertEqual(list(report.states), [])
-        answers = signoff_lib.load(GF180)
-        answers.hot_carriers.CopyFrom(
-            signoff_pb2.HotCarriers(unchecked=pdk_pb2.Unchecked(reason="r"))
-        )
-        unanswered = hot_carriers.measure_target(
-            bare,
-            GF180,
-            check_estimates.Filled(answers, ()),
-            _read(None, "//t", nothing),
-            "//t",
-        )
-        self.assertEqual(unanswered.unchecked, "gf180mcuD answers it unchecked: r")
-
-    def test_a_figure_that_the_answer_leaves_unchecked_holds_nothing(self) -> None:
-        """gf180mcuD's own answer, unfilled: each finding unchecked, with the
-        reasons."""
-        spec = inverter_spec(cls=LogicSpec)
-        report = hot_carriers.measure_target(
-            spec.dut.package,
-            GF180,
-            check_estimates.Filled(signoff_lib.load(GF180), ()),
-            _read(spec, "//t", _made_up),
-            "//t",
-        )
-        self.assertEqual(report.error, "")
-        for device in report.devices:
-            self.assertIn("14.1.4.1 a, gives no V_DS", device.drain.unchecked)
-            self.assertFalse(device.drain.over)
-
-
-class MainTest(unittest.TestCase):
-    def test_the_action_on_the_cycling_inverter_simulated(self) -> None:
-        """The action's program, given its readings, the activity simulated
-        in process: the inverter's least-length devices switch across the
-        supply, each conducting at its most V_DS, and its NMOS's current
-        reverses only where its output is kicked past a rail."""
-        spec = inverter_spec(cls=LogicSpec, scales=(1.0,))
-        # Its readings, the DC state and the channels simulated in process,
-        # as a sweep reads them, written where its action would read them.
-        found = pool_readings.in_process(spec, "//t", "gf180mcuD", "hot_carriers", None)
-        assert isinstance(found, ChannelReadings)
-        written = programs.run(
-            hot_carriers_program.PROGRAM,
-            [
-                "report",
-                "--circuit={circuit}",
-                "--pdk=gf180mcuD",
-                "--descriptor={descriptor}",
-                "--block=//t",
-                "--readings={readings}",
-                f"--pool-answers={answers_files.path('gf180mcuD', 'pool')}",
-                f"--answers={answers_files.path('gf180mcuD', 'hot_carriers')}",
-                "--report={report}",
-            ],
-            {
-                "circuit": spec.dut.package.SerializeToString(),
-                "descriptor": GF180.descriptor.SerializeToString(),
-                "readings": found.whole().SerializeToString(deterministic=True),
-            },
-            ["report"],
-        )
-        report = report_pb2.HotCarriersReport.FromString(written["report"])
-        self.assertEqual(report.error, "")
-        found = {f.item: f for d in report.devices for f in (d.drain, d.bidirectional)}
-        self.assertTrue(found["MN: V_DS"].over)
-        self.assertTrue(found["MP: V_DS"].over)
-        self.assertFalse(found["MN: bidirectional"].over)
+    return {at: Channels(times, amperes, volts) for at in ats}
 
 
 # What reads a pool of the inverter's readings in process: its spec and its
@@ -391,16 +138,14 @@ class MainTest(unittest.TestCase):
 _Read = Callable[[Spec[Any, Any], Sequence[Condition]], Any]
 
 
-def _made_up_currents(spec: Spec[Any, Any], conditions: Sequence[Condition]) -> Any:
-    return dict(_made_up(spec, conditions).currents)
+def _no_currents(spec: Spec[Any, Any], conditions: Sequence[Condition]) -> Any:
+    """No DC state's currents, as the cycling inverter's spec declares
+    none."""
+    return {}
 
 
-def _made_up_voltages(spec: Spec[Any, Any], conditions: Sequence[Condition]) -> Any:
-    return signoff_readings.VoltageReadings(_made_up(spec, conditions).voltages, {})
-
-
-def _made_up_channels(spec: Spec[Any, Any], conditions: Sequence[Condition]) -> Any:
-    return _made_up(spec, conditions).channels
+def _no_voltages(spec: Spec[Any, Any], conditions: Sequence[Condition]) -> Any:
+    return signoff_readings.VoltageReadings({}, {})
 
 
 def _bad_words(pdk: pdk_lib.Pdk) -> list[Any]:
@@ -417,19 +162,62 @@ def _bad_words(pdk: pdk_lib.Pdk) -> list[Any]:
     return found
 
 
+# A block of no MOSFET and no spec.
+_BARE = circuit_pb2.Package(top="t", modules=[circuit_pb2.Module(name="t", netlist={})])
+
+# The program's report of the cycling inverter on gf180mcuD where the check
+# holds no device's findings, as it reports an error or reads no channel:
+# the spec's declarations, the rule and its source, the use's conditions
+# and the MOSFETs counted, recorded of the program (!1360's review), so
+# that a change of what the program writes in process fails where the
+# readings' file and the process would change alike.
+_INVERTER = """
+cell: "inverter_2edc2e07017b"
+pdk: "gf180mcuD"
+declared: "the activity cycling"
+no_operating_point: "CMOS logic: no current at rest but leakage"
+source: "GF180MCU design manual, 14.1.4.1 a, b and e"
+guideline: true
+conditions: "tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 125 °C, vdd 2.97, 3.3 and 3.63 V"
+activities: "cycling"
+fraction: 0.5
+na_per_square: 100.0
+mosfets: 2
+"""
+
+# The program's report of `_BARE` on gf180mcuD: the rule and its source
+# alone, recorded alike.
+_BARE_REPORT = """
+cell: "t"
+pdk: "gf180mcuD"
+source: "GF180MCU design manual, 14.1.4.1 a, b and e"
+guideline: true
+fraction: 0.5
+na_per_square: 100.0
+"""
+
+
+def _expected(text: str, error: str = "") -> report_pb2.HotCarriersReport:
+    """The report of `text`, its error `error`."""
+    found = text_format.Parse(text, report_pb2.HotCarriersReport())
+    found.error = error
+    return found
+
+
 class ProgramTest(unittest.TestCase):
     """The program run as a sweep runs it, of readings built in process:
     each pool's part given apart, read where the check reads it, the
-    channels after the pool's, each report the bytes that the check's
-    binding writes in process of the same readings, each callback asked in
-    the same order and as often."""
+    channels after the pool's, each callback asked in its order and as
+    often as the check reads it; the report of readings that a file can
+    hold the bytes that the program writes of the readings' file, as the
+    readings action writes it where it reads the pools (`_filed`)."""
 
     def _readings(
         self,
         calls: list[str],
         spec: Spec[Any, Any] | None,
-        currents: _Read = _made_up_currents,
-        channels: _Read = _made_up_channels,
+        currents: _Read = _no_currents,
+        channels: _Read = _made_up,
     ) -> ChannelReadings:
         """The inverter's readings, its pool's currents read by `currents`
         and its channels by `channels`, each call counted in `calls`."""
@@ -447,35 +235,21 @@ class ProgramTest(unittest.TestCase):
             spec.pdk.name if spec is not None else "",
             "hot_carriers",
             currents=counted("currents", currents),
-            voltages=counted("voltages", _made_up_voltages),
+            voltages=counted("voltages", _no_voltages),
             channels=counted("channels", channels),
         )
         assert isinstance(found, ChannelReadings)
         return found
 
-    def _program(
+    def _measured(
         self,
-        calls: list[str],
-        channels: _Read = _made_up_channels,
-        currents: _Read = _made_up_currents,
-        package: circuit_pb2.Package | None = None,
-        estimated: Sequence[Any] | None = None,
+        readings: ChannelReadings,
+        package: circuit_pb2.Package,
+        estimated: Sequence[Any] | None,
     ) -> bytes:
-        """The program's report of the inverter, or of `package` without a
-        spec, its pool's currents read by `currents`, its channels by
-        `channels`, its answers filled from `estimated` where given, each
-        callback's calls counted in `calls`."""
-        spec = inverter_spec(cls=LogicSpec) if package is None else None
-        package = spec.dut.package if spec is not None else package
-        assert package is not None
-        given = pool.Given(
-            "//t",
-            GF180,
-            package,
-            None,
-            self._readings(calls, spec, currents, channels),
-            None,
-        )
+        """The program's report of `readings` of `package` on gf180mcuD, its
+        answers filled from `estimated` where given."""
+        given = pool.Given("//t", GF180, package, None, readings, None)
         with contextlib.ExitStack() as stack:
             if estimated is not None:
                 stack.enter_context(
@@ -485,41 +259,50 @@ class ProgramTest(unittest.TestCase):
                 )
             return hot_carriers_program.measure(given).SerializeToString()
 
-    def _both(
+    def _program(
         self,
-        channels: _Read = _made_up_channels,
-        currents: _Read = _made_up_currents,
+        calls: list[str],
+        channels: _Read = _made_up,
+        currents: _Read = _no_currents,
         package: circuit_pb2.Package | None = None,
         estimated: Sequence[Any] | None = None,
-    ) -> tuple[bytes, bytes, list[str]]:
-        """The program's report (`_program`) and the binding's, each
-        callback's calls the same, which it returns."""
-        calls: list[str] = []
-        found = self._program(calls, channels, currents, package, estimated)
-        program = list(calls)
-        calls.clear()
+    ) -> bytes:
+        """The program's report of the cycling inverter, or of `package`
+        without a spec, its pool's currents read by `currents`, its channels
+        by `channels`, its answers filled from `estimated` where given, each
+        callback's calls counted in `calls`."""
         spec = inverter_spec(cls=LogicSpec) if package is None else None
         package = spec.dut.package if spec is not None else package
         assert package is not None
-        filled = check_estimates.filled(
-            signoff_lib.load(GF180),
-            estimated
-            if estimated is not None
-            else hot_carriers_program.estimated(GF180),
+        readings = self._readings(calls, spec, currents, channels)
+        return self._measured(readings, package, estimated)
+
+    def _filed(self, channels: _Read = _made_up) -> bytes:
+        """The program's report of the cycling inverter's readings' file,
+        its channels read by `channels`, as the readings action writes it
+        where it reads the pools, run as the check's action runs it, not in
+        process, on the PDK's answers file (fixture_files.py's
+        `pool_report`): of readings that a file can hold, the report that
+        the program writes in process, where the check reports no error,
+        which only the action's words of a declined column change."""
+        spec = inverter_spec(cls=LogicSpec)
+        whole = self._readings([], spec, channels=channels).whole()
+        return fixture_files.pool_report(
+            hot_carriers_program.HAZARD,
+            fixture_files.PoolFixture(spec.dut.package, GF180, whole),
+            fixture_files.Program(
+                hot_carriers_program.PROGRAM,
+                signoff=False,
+                answers=True,
+                parts=("pool", "channels"),
+                report=hot_carriers_program.REPORT,
+            ),
         )
-        expected = hot_carriers.measure_target(
-            package,
-            GF180,
-            filled,
-            self._readings(calls, spec, currents, channels),
-            "//t",
-        ).SerializeToString()
-        self.assertEqual(program, calls)
-        return found, expected, calls
 
     def test_the_channels_given_apart(self) -> None:
-        found, expected, calls = self._both()
-        self.assertEqual(found, expected)
+        calls: list[str] = []
+        found = self._program(calls)
+        self.assertEqual(found, self._filed())
         self.assertTrue(report_pb2.HotCarriersReport.FromString(found).devices)
         self.assertEqual(calls, ["currents", "voltages", "channels"])
 
@@ -531,14 +314,15 @@ class ProgramTest(unittest.TestCase):
         def unvolted(spec: Spec[Any, Any], conditions: Sequence[Condition]) -> Any:
             return {
                 at: Channels(c.times, c.amperes, {"MN": c.volts["MN"]})
-                for at, c in _made_up(spec, conditions).channels.items()
+                for at, c in _made_up(spec, conditions).items()
             }
 
-        found, expected, _ = self._both(unvolted)
-        self.assertEqual(found, expected)
-        self.assertIn(
-            "gives no channel of MP",
-            report_pb2.HotCarriersReport.FromString(found).error,
+        report = report_pb2.HotCarriersReport.FromString(self._program([], unvolted))
+        self.assertEqual(
+            report,
+            _expected(
+                _INVERTER, "cycling at tt, 125 °C, vdd 2.97 V gives no channel of MP"
+            ),
         )
 
     def test_the_channels_read_anew_each_time(self) -> None:
@@ -550,10 +334,10 @@ class ProgramTest(unittest.TestCase):
         def unvolted(spec: Spec[Any, Any], conditions: Sequence[Condition]) -> Any:
             return {
                 at: Channels(c.times, c.amperes, {"MN": c.volts["MN"]})
-                for at, c in _made_up(spec, conditions).channels.items()
+                for at, c in _made_up(spec, conditions).items()
             }
 
-        given: list[_Read] = [_made_up_channels, unvolted]
+        given: list[_Read] = [_made_up, unvolted]
 
         def channels(spec: Spec[Any, Any], conditions: Sequence[Condition]) -> Any:
             return given.pop(0)(spec, conditions)
@@ -582,13 +366,11 @@ class ProgramTest(unittest.TestCase):
                 raise ElectromigrationError(words)
 
             with self.subTest(words=words):
-                found, expected, _ = self._both(reported)
-                self.assertEqual(found, expected)
+                calls: list[str] = []
+                found = self._program(calls, reported)
+                self.assertEqual(calls, ["currents", "voltages", "channels"])
                 report = report_pb2.HotCarriersReport.FromString(found)
-                self.assertEqual(report.error, words)
-                self.assertEqual(
-                    (list(report.devices), list(report.estimated)), ([], [])
-                )
+                self.assertEqual(report, _expected(_INVERTER, words))
 
         def raised(spec: Spec[Any, Any], conditions: Sequence[Condition]) -> Any:
             raise ChannelsError("a result unread")
@@ -610,33 +392,32 @@ class ProgramTest(unittest.TestCase):
                 raise ElectromigrationError(words)
 
             with self.subTest(words=words):
-                found, expected, calls = self._both(currents=refused)
-                self.assertEqual(found, expected)
-                self.assertNotIn("channels", calls)
+                calls: list[str] = []
+                found = self._program(calls, currents=refused)
+                self.assertEqual(calls, ["currents"])
                 report = report_pb2.HotCarriersReport.FromString(found)
-                self.assertEqual(report.error, words)
-                self.assertEqual(
-                    (list(report.devices), list(report.estimated)), ([], [])
-                )
+                self.assertEqual(report, _expected(_INVERTER, words))
 
     def test_an_uncovered_use_in_the_checks_own_words(self) -> None:
         """What reading the pool raised that no source covers the use at a
-        temperature: the check's error in its own words, as the binding
-        gave it, which only the action's names a declined column in, of a
-        number that `float` refuses too."""
+        temperature: the check's error in its own words, which only the
+        action's names a declined column in, of a number that `float`
+        refuses too."""
         words = "no source covers gf180mcuD at . °C"
 
         def uncovered(spec: Spec[Any, Any], conditions: Sequence[Condition]) -> Any:
             raise ElectromigrationError(words)
 
-        found, expected, _ = self._both(currents=uncovered)
-        self.assertEqual(found, expected)
-        self.assertEqual(report_pb2.HotCarriersReport.FromString(found).error, words)
+        found = self._program([], currents=uncovered)
+        self.assertEqual(
+            report_pb2.HotCarriersReport.FromString(found), _expected(_INVERTER, words)
+        )
 
     def test_channels_of_two_dimensions(self) -> None:
         """Times of two dimensions, as NumPy held them, given apart of their
-        shape: of one sample a row, the report of one dimension's; of two,
-        the TypeError where the Python made a time a float."""
+        shape: of one sample a row, the report of one dimension's, which is
+        the readings' file's; of two, the TypeError where the Python made a
+        time a float."""
 
         def shaped(shape: tuple[int, ...], samples: int) -> _Read:
             def read(spec: Spec[Any, Any], conditions: Sequence[Condition]) -> Any:
@@ -649,16 +430,35 @@ class ProgramTest(unittest.TestCase):
                             for d, each in c.volts.items()
                         },
                     )
-                    for at, c in _made_up(spec, conditions).channels.items()
+                    for at, c in _made_up(spec, conditions).items()
                 }
 
             return read
 
-        found, expected, _ = self._both(shaped((1, 1), 1))
-        self.assertEqual(found, expected)
-        self.assertEqual(found, self._both(shaped((1,), 1))[0])
+        flat = self._program([], shaped((1,), 1))
+        self.assertEqual(flat, self._filed(shaped((1,), 1)))
+        self.assertEqual(self._program([], shaped((1, 1), 1)), flat)
         with self.assertRaisesRegex(TypeError, "^only length-1 arrays"):
             self._program([], shaped((1, 2), 2))
+
+    def test_channels_of_no_dimensions(self) -> None:
+        """Times of NumPy's scalar, which NumPy indexes in its own words, and
+        of an array of no dimensions, in an array's, given apart as NumPy
+        held them."""
+
+        def scalar(times: Any) -> _Read:
+            def read(spec: Spec[Any, Any], conditions: Sequence[Condition]) -> Any:
+                return {
+                    at: Channels(times, c.amperes, c.volts)
+                    for at, c in _made_up(spec, conditions).items()
+                }
+
+            return read
+
+        with self.assertRaisesRegex(IndexError, "^invalid index to scalar variable"):
+            self._program([], scalar(np.float64(0.0)))
+        with self.assertRaisesRegex(IndexError, "^too many indices for array"):
+            self._program([], scalar(np.array(0.0)))
 
     def test_an_answers_file_read_before_the_readings_type(self) -> None:
         """A sweep's answers file, read first, as the Python's `measure`
@@ -700,40 +500,30 @@ class ProgramTest(unittest.TestCase):
         pool's refusal stops the measuring; of one measured, its KeyError,
         as the Python raised it there."""
         estimated = _bad_words(GF180)
-        bare = circuit_pb2.Package(
-            top="t", modules=[circuit_pb2.Module(name="t", netlist={})]
+        bare = report_pb2.HotCarriersReport.FromString(
+            self._program([], package=_BARE, estimated=estimated)
         )
-        found, expected, _ = self._both(package=bare, estimated=estimated)
-        self.assertEqual(found, expected)
-        self.assertEqual(report_pb2.HotCarriersReport.FromString(found).error, "")
+        self.assertEqual(bare, _expected(_BARE_REPORT))
 
         def refused(spec: Spec[Any, Any], conditions: Sequence[Condition]) -> Any:
             raise ElectromigrationError("pool refused")
 
-        found, expected, _ = self._both(currents=refused, estimated=estimated)
-        self.assertEqual(found, expected)
-        self.assertEqual(
-            report_pb2.HotCarriersReport.FromString(found).error, "pool refused"
+        report = report_pb2.HotCarriersReport.FromString(
+            self._program([], currents=refused, estimated=estimated)
         )
-        with self.assertRaises(KeyError) as binding:
-            filled = check_estimates.filled(signoff_lib.load(GF180), estimated)
-            spec = inverter_spec(cls=LogicSpec)
-            hot_carriers.measure_target(
-                spec.dut.package, GF180, filled, self._readings([], spec), "//t"
-            )
+        self.assertEqual(report, _expected(_INVERTER, "pool refused"))
         with self.assertRaises(KeyError) as program:
             self._program([], estimated=estimated)
-        self.assertEqual(program.exception.args, binding.exception.args)
         self.assertEqual(program.exception.args, (123,))
 
     def test_a_later_fills_words_raise_only_where_asked(self) -> None:
         """The first fill's record raising a KeyError and the second's an
-        error whose words raise: the inverter's report raises the first,
-        where the check asks for it, and a block without a MOSFET's report
-        is the binding's, neither asked for."""
+        error that the check reports whose words raise: the inverter's
+        report raises the first, where the check asks for it, and a block
+        without a MOSFET's report is written, neither asked for."""
         first = KeyError("first record")
 
-        class Unworded(HotCarriersError):
+        class Unworded(ElectromigrationError):
             def __str__(self) -> str:
                 raise RuntimeError("second words formatted")
 
@@ -748,11 +538,10 @@ class ProgramTest(unittest.TestCase):
             with self.assertRaises(KeyError) as raised:
                 self._program([])
             self.assertIs(raised.exception, first)
-            bare = circuit_pb2.Package(
-                top="t", modules=[circuit_pb2.Module(name="t", netlist={})]
+            bare = report_pb2.HotCarriersReport.FromString(
+                self._program([], package=_BARE)
             )
-            found, expected, _ = self._both(package=bare)
-            self.assertEqual(found, expected)
+            self.assertEqual(bare, _expected(_BARE_REPORT))
 
     def test_a_records_refusal_that_the_check_reports(self) -> None:
         """What making a fill's record raised that the check reports, of
@@ -761,7 +550,7 @@ class ProgramTest(unittest.TestCase):
         for words in ("record refused", ""):
 
             def refused(fill: check_estimates.Fill, words: str = words) -> Any:
-                raise HotCarriersError(words)
+                raise ElectromigrationError(words)
 
             with (
                 self.subTest(words=words),
@@ -769,13 +558,75 @@ class ProgramTest(unittest.TestCase):
                     check_estimates.Fill, "record", property(refused)
                 ),
             ):
-                found, expected, _ = self._both()
-                self.assertEqual(found, expected)
-                report = report_pb2.HotCarriersReport.FromString(found)
-                self.assertEqual(report.error, words)
-                self.assertEqual(
-                    (list(report.devices), list(report.estimated)), ([], [])
+                report = report_pb2.HotCarriersReport.FromString(self._program([]))
+                self.assertEqual(report, _expected(_INVERTER, words))
+
+
+class FixturesTest(unittest.TestCase):
+    """The command lines of the fixtures that the build writes
+    (hot_carriers_fixtures.py), which only a check that reads a deferred
+    part would show: of a fixture whose readings defer both pools' parts,
+    each part told deferred, and the part that the check reads named."""
+
+    def test_the_deferred_fixtures_tell_both_parts(self) -> None:
+        """The generator's fixtures whose readings defer the pools' parts
+        tell the program so of each, the electromigration check's pool and
+        the check's own channels, so that a check that read either, even
+        alone or first, would be refused where the fixture is written
+        (!1360's review)."""
+        program = hot_carriers_fixtures.PROGRAMS[hot_carriers_program.HAZARD]
+        for case in ("unanswered", "bare", "bare_unanswered"):
+            fixture = hot_carriers_fixtures.CASES[case]("gf180mcuD")
+            assert isinstance(fixture, fixture_files.PoolFixture)
+            with self.subTest(case=case):
+                self.assertTrue(fixture.deferred)
+                arguments, _ = fixture_files.invocation(
+                    hot_carriers_program.HAZARD, fixture, program
                 )
+                self.assertIn("--pool-part=deferred", arguments)
+                self.assertIn("--channels-part=deferred", arguments)
+
+    def test_a_deferred_part_named_where_the_check_reads_it(self) -> None:
+        """The cycling inverter's readings, their pool's part held and the
+        channels deferred, which the check reads after the pool: refused,
+        naming the channels, not the pool (!1360's review); and of readings
+        that defer both, the pool, which the check reads first, and not the
+        channels, which it never reaches."""
+        spec = inverter_spec(cls=LogicSpec)
+        found = pool_readings.of_spec(
+            spec,
+            "//t",
+            GF180.name,
+            "hot_carriers",
+            currents=_no_currents,
+            voltages=_no_voltages,
+            channels=_made_up,
+        )
+        assert isinstance(found, ChannelReadings)
+        held = found.whole()
+        del held.channels[:]
+        base = HotCarriersReadings(
+            pool=pool_readings.base(spec, "//t", GF180.name, "hot_carriers")
+        )
+        for readings, parts, words in (
+            (held, ("channels",), "reads the channels part of its readings"),
+            (base, ("pool", "channels"), "reads the pool part of its readings"),
+        ):
+            with self.subTest(parts=parts):
+                program = fixture_files.Program(
+                    hot_carriers_program.PROGRAM,
+                    signoff=False,
+                    answers=True,
+                    parts=parts,
+                    report=hot_carriers_program.REPORT,
+                )
+                fixture = fixture_files.PoolFixture(
+                    spec.dut.package, GF180, readings, deferred=True
+                )
+                with self.assertRaisesRegex(ValueError, words):
+                    fixture_files.pool_report(
+                        hot_carriers_program.HAZARD, fixture, program
+                    )
 
 
 if __name__ == "__main__":

@@ -271,14 +271,18 @@ descriptor, the readings (signoff/readings.proto), made up in its Python as
 readings.py records them or simulated once in its process as a sweep reads them,
 the PDK's sign-off file, the case's answer in place of the PDK's where it
 changes it, and, of a check that reads the drawn cells too, as the high-voltage
-wells' does, the cells (`Program.cells`, check_fixtures.bzl's `pooled_cells`);
-and the report that each check's program writes of them, run as its action runs
-it, through programs.py, the program in the generator's runfiles, on the PDK's
-answers file of the pool's programs (`pool_report`). A fixture whose readings
-leave out the pool's part tells the program so (`--pool-part=deferred`), and is
-refused where its check reads that part, so that its report holds that the check
-read nothing of the pool, as a test's readings that raised where they were read
-held it. Its Rust tests read the reports, of the report's type, and the inputs
+wells' does, the cells (`Program.cells`, check_fixtures.bzl's `pooled_cells`),
+and, of the hot carrier check, which reads answers and a pool of its own, the
+readings of both pools (`HotCarriersReadings`) and its answers file, the case's
+or the PDK's (`PoolFixture.answers`, `Program.answers`); and the report that
+each check's program writes of them, run as its action runs it, through
+programs.py, the program in the generator's runfiles, on the PDK's answers file
+of the pool's programs (`pool_report`). A fixture whose readings leave out the
+pools' parts tells the program so, of each part that it reads
+(`--pool-part=deferred`, `--channels-part=deferred`, `Program.parts`), and is
+refused where its check reads one, so that its report holds that the check read
+nothing of the pool, as a test's readings that raised where they were read held
+it. Its Rust tests read the reports, of the report's type, and the inputs
 (signoff/fixture_reading.rs's `pool_report`, `readings`, `signoff_file`, and
 `tree` of the cells). The golden test, `<check>_pool_reports_golden_test`, is
 report_goldens.py of each hazard's reports' type (`--message=<hazard>=<type>`,
@@ -4749,8 +4753,8 @@ voltage", with no figure of any; SkyWater states no such guideline
 shortfall, declines an estimate or overrides it, with why. The check is a
 screen, not a prediction of aging: it reads the static drain current, not the
 substrate current that measures hot carriers. Its action,
-`:<block>_<pdk>_hot_carriers_report`
-(ledare/signoff/hot_carriers/hot_carriers.py; its program
+`:<block>_<pdk>_hot_carriers_report` (the crate
+ledare/signoff/hot_carriers/hot_carriers.rs; its program
 signoff/hot_carriers/hot_carriers_report.rs), with its test,
 `:<block>_<pdk>_hot_carriers` (signoff/hot_carriers/hot_carriers_reading.py):
 

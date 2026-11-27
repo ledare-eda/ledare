@@ -1,0 +1,601 @@
+# proto-file: ledare/signoff/report_golden.proto
+# proto-message: ledare.ReportGoldens
+#
+# The reports of the fixtures of
+#   //ledare/signoff/hot_carriers:hot_carriers_pool_reports_golden_test
+# whole, as their checks' programs wrote them. After a change that is meant
+# to change them, update this file with
+#   bazel run //ledare/signoff/hot_carriers:hot_carriers_pool_reports_golden_test -- --update
+reports {
+  name: "bare_gf180mcuD:hot_carriers"
+  hot_carriers {
+    cell: "t"
+    pdk: "gf180mcuD"
+    source: "GF180MCU design manual, 14.1.4.1 a, b and e"
+    guideline: true
+    fraction: 0.5
+    na_per_square: 100.0
+  }
+}
+reports {
+  name: "bare_unanswered_gf180mcuD:hot_carriers"
+  hot_carriers {
+    cell: "t"
+    pdk: "gf180mcuD"
+    unchecked: "gf180mcuD answers it unchecked: r"
+    unanswered: true
+  }
+}
+reports {
+  name: "made_up_gf180mcuD:hot_carriers"
+  hot_carriers {
+    cell: "inverter_2edc2e07017b"
+    pdk: "gf180mcuD"
+    declared: "the activity cycling"
+    no_operating_point: "CMOS logic: no current at rest but leakage"
+    source: "GF180MCU design manual, 14.1.4.1 a, b and e"
+    guideline: true
+    conditions: "tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 125 °C, vdd 2.97, 3.3 and 3.63 V"
+    activities: "cycling"
+    fraction: 0.5
+    na_per_square: 100.0
+    mosfets: 2
+    devices {
+      device: "MN"
+      device_class: "core"
+      kind: "nmos"
+      length_um: 0.28
+      width_um: 2.0
+      floor_ua: 0.7142857142857144
+      drain {
+        item: "MN: V_DS"
+        value: 3.0
+        limit: 1.815
+        ratio: 1.6528925619834711
+        over: true
+        current_ua: 50.0
+        state: "cycling"
+        condition: "tt, 125 °C, vdd 2.97 V"
+        estimates: "estimated_hot_carriers"
+        estimates: "estimated_hot_carriers_current"
+        beyond_v: 2.996998
+      }
+      bidirectional {
+        item: "MN: bidirectional"
+        limit: 1.815
+        estimates: "estimated_hot_carriers"
+        estimates: "estimated_hot_carriers_current"
+      }
+      forward {
+        current_ua: 50.0
+        volts: 3.0
+        beyond_v: 2.996998
+        state: "cycling"
+        condition: "tt, 125 °C, vdd 2.97 V"
+      }
+    }
+    devices {
+      device: "MP"
+      device_class: "core"
+      kind: "pmos"
+      length_um: 0.28
+      width_um: 4.0
+      floor_ua: 1.4285714285714288
+      drain {
+        item: "MP: V_DS"
+        value: 3.0
+        limit: 1.815
+        ratio: 1.6528925619834711
+        over: true
+        current_ua: 50.0
+        state: "cycling"
+        condition: "tt, 125 °C, vdd 2.97 V"
+        estimates: "estimated_hot_carriers"
+        estimates: "estimated_hot_carriers_current"
+        beyond_v: 2.996998
+      }
+      reverse {
+        current_ua: 50.0
+        volts: 3.0
+        beyond_v: 2.996998
+        state: "cycling"
+        condition: "tt, 125 °C, vdd 2.97 V"
+      }
+    }
+    estimated {
+      hazard: "hot_carriers"
+      field: "drain"
+      estimate: "estimated_hot_carriers"
+      phrase: "hot carriers\' high V_DS"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "a rule of thumb"
+      source: "half of a class\'s most V_DS"
+      missing: "GF180MCU\'s design manual, 14.1.4.1 a, gives no V_DS at which a least-length FET is stressed"
+      held: 3
+    }
+    estimated {
+      hazard: "hot_carriers"
+      field: "current"
+      estimate: "estimated_hot_carriers_current"
+      phrase: "conducting current"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "a rule of thumb"
+      source: "the constant-current threshold, 100 nA a square"
+      missing: "GF180MCU\'s design manual, 14.1.4.1 a, b and e, gives no current at which a FET conducts"
+      held: 3
+    }
+  }
+}
+reports {
+  name: "simulated_gf180mcuD:hot_carriers"
+  hot_carriers {
+    cell: "inverter_2edc2e07017b"
+    pdk: "gf180mcuD"
+    declared: "the activity cycling"
+    no_operating_point: "CMOS logic: no current at rest but leakage"
+    source: "GF180MCU design manual, 14.1.4.1 a, b and e"
+    guideline: true
+    conditions: "tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 125 °C, vdd 3.3 V"
+    activities: "cycling"
+    fraction: 0.5
+    na_per_square: 100.0
+    mosfets: 2
+    devices {
+      device: "MN"
+      device_class: "core"
+      kind: "nmos"
+      length_um: 0.28
+      width_um: 2.0
+      floor_ua: 0.7142857142857144
+      drain {
+        item: "MN: V_DS"
+        value: 3.5163945292573806
+        limit: 1.815
+        ratio: 1.937407454136298
+        over: true
+        current_ua: 547.7214654280388
+        state: "cycling"
+        condition: "ss, 125 °C, vdd 3.3 V"
+        time_s: 5.162500000000002e-10
+        estimates: "estimated_hot_carriers"
+        estimates: "estimated_hot_carriers_current"
+        beyond_v: 3.512876134728123
+      }
+      bidirectional {
+        item: "MN: bidirectional"
+        value: 0.18436202660711445
+        limit: 1.815
+        ratio: 0.10157687416369943
+        current_ua: 13.27956503046782
+        state: "cycling"
+        condition: "ss, 125 °C, vdd 3.3 V"
+        time_s: 1.51625e-09
+        estimates: "estimated_hot_carriers"
+        estimates: "estimated_hot_carriers_current"
+        beyond_v: 0.18417566458050735
+      }
+      forward {
+        current_ua: 1044.037464665345
+        volts: 3.3791118062454806
+        beyond_v: 3.375730694439235
+        state: "cycling"
+        condition: "ff, 125 °C, vdd 3.3 V"
+        time_s: 5.199999999999999e-10
+      }
+      forward {
+        current_ua: 990.9970167252865
+        volts: 3.398777294373835
+        beyond_v: 3.395376517079461
+        state: "cycling"
+        condition: "fs, 125 °C, vdd 3.3 V"
+        time_s: 5.199999999999999e-10
+      }
+      forward {
+        current_ua: 894.1051021890879
+        volts: 3.435789380206135
+        beyond_v: 3.4323515908259288
+        state: "cycling"
+        condition: "tt, 125 °C, vdd 3.3 V"
+        time_s: 5.199999999999999e-10
+      }
+      forward {
+        current_ua: 796.7385578059436
+        volts: 3.468870480202058
+        beyond_v: 3.465399609721856
+        state: "cycling"
+        condition: "sf, 125 °C, vdd 3.3 V"
+        time_s: 5.199999999999999e-10
+      }
+      forward {
+        current_ua: 748.5960418807348
+        volts: 3.4865375641835543
+        beyond_v: 3.4830490266193705
+        state: "cycling"
+        condition: "ss, 125 °C, vdd 3.3 V"
+        time_s: 5.199999999999999e-10
+      }
+      forward {
+        current_ua: 585.4968690161824
+        volts: 3.497346090600231
+        beyond_v: 3.493846744509631
+        state: "cycling"
+        condition: "sf, 125 °C, vdd 3.3 V"
+        time_s: 5.162500000000002e-10
+      }
+      forward {
+        current_ua: 547.7214654280388
+        volts: 3.5163945292573806
+        beyond_v: 3.512876134728123
+        state: "cycling"
+        condition: "ss, 125 °C, vdd 3.3 V"
+        time_s: 5.162500000000002e-10
+      }
+      reverse {
+        current_ua: 83.58088010236409
+        volts: 0.10321040061804176
+        beyond_v: 0.10310519021742372
+        state: "cycling"
+        condition: "ff, 125 °C, vdd 3.3 V"
+        time_s: 1.5075e-09
+      }
+      reverse {
+        current_ua: 81.45232882022928
+        volts: 0.1050447687471891
+        beyond_v: 0.10493772397844191
+        state: "cycling"
+        condition: "fs, 125 °C, vdd 3.3 V"
+        time_s: 1.5075e-09
+      }
+      reverse {
+        current_ua: 76.73547776196382
+        volts: 0.10799821932534372
+        beyond_v: 0.10788822110601837
+        state: "cycling"
+        condition: "tt, 125 °C, vdd 3.3 V"
+        time_s: 1.5075e-09
+      }
+      reverse {
+        current_ua: 75.55835512702718
+        volts: 0.15436856708449065
+        beyond_v: 0.15421219851740617
+        state: "cycling"
+        condition: "fs, 125 °C, vdd 3.3 V"
+        time_s: 1.5124999999999999e-09
+      }
+      reverse {
+        current_ua: 58.714969955109645
+        volts: 0.1692040228321347
+        beyond_v: 0.16903281880930257
+        state: "cycling"
+        condition: "ss, 125 °C, vdd 3.3 V"
+        time_s: 1.5124999999999999e-09
+      }
+      reverse {
+        current_ua: 13.27956503046782
+        volts: 0.18436202660711445
+        beyond_v: 0.18417566458050735
+        state: "cycling"
+        condition: "ss, 125 °C, vdd 3.3 V"
+        time_s: 1.51625e-09
+      }
+    }
+    devices {
+      device: "MP"
+      device_class: "core"
+      kind: "pmos"
+      length_um: 0.28
+      width_um: 4.0
+      floor_ua: 1.4285714285714288
+      drain {
+        item: "MP: V_DS"
+        value: 3.4843620266071147
+        limit: 1.815
+        ratio: 1.9197586923455179
+        over: true
+        current_ua: 506.01011446663114
+        state: "cycling"
+        condition: "ss, 125 °C, vdd 3.3 V"
+        time_s: 1.51625e-09
+        estimates: "estimated_hot_carriers"
+        estimates: "estimated_hot_carriers_current"
+        beyond_v: 3.4808756645805077
+      }
+      forward {
+        current_ua: 77.47070477565842
+        volts: 0.13248941046931906
+        beyond_v: 0.12575492105884975
+        state: "cycling"
+        condition: "sf, 125 °C, vdd 3.3 V"
+        time_s: 5.075000000000002e-10
+      }
+      forward {
+        current_ua: 67.01182572180105
+        volts: 0.18544780168477537
+        beyond_v: 0.1786603538830906
+        state: "cycling"
+        condition: "sf, 125 °C, vdd 3.3 V"
+        time_s: 5.125e-10
+      }
+      forward {
+        current_ua: 47.977915179817685
+        volts: 0.19914048423665687
+        beyond_v: 0.1923393437524202
+        state: "cycling"
+        condition: "ss, 125 °C, vdd 3.3 V"
+        time_s: 5.125e-10
+      }
+      forward {
+        current_ua: 7.947939153277638
+        volts: 0.21639452925738034
+        beyond_v: 0.20957613472812295
+        state: "cycling"
+        condition: "ss, 125 °C, vdd 3.3 V"
+        time_s: 5.162500000000002e-10
+      }
+      reverse {
+        current_ua: 1029.200883708762
+        volts: 3.348832100784119
+        beyond_v: 3.345481268683335
+        state: "cycling"
+        condition: "ff, 125 °C, vdd 3.3 V"
+        time_s: 1.5200000000000001e-09
+      }
+      reverse {
+        current_ua: 982.2677472727875
+        volts: 3.378632166088141
+        beyond_v: 3.375251533922053
+        state: "cycling"
+        condition: "sf, 125 °C, vdd 3.3 V"
+        time_s: 1.5200000000000001e-09
+      }
+      reverse {
+        current_ua: 886.1593324771586
+        volts: 3.406998930633936
+        beyond_v: 3.403589931703302
+        state: "cycling"
+        condition: "tt, 125 °C, vdd 3.3 V"
+        time_s: 1.5200000000000001e-09
+      }
+      reverse {
+        current_ua: 792.1296980656765
+        volts: 3.431508317842399
+        beyond_v: 3.428074809524557
+        state: "cycling"
+        condition: "fs, 125 °C, vdd 3.3 V"
+        time_s: 1.5200000000000001e-09
+      }
+      reverse {
+        current_ua: 746.3049932505437
+        volts: 3.459000850654563
+        beyond_v: 3.4555398498039085
+        state: "cycling"
+        condition: "ss, 125 °C, vdd 3.3 V"
+        time_s: 1.5200000000000001e-09
+      }
+      reverse {
+        current_ua: 540.9901676664252
+        volts: 3.4622361714003533
+        beyond_v: 3.458771935228953
+        state: "cycling"
+        condition: "fs, 125 °C, vdd 3.3 V"
+        time_s: 1.51625e-09
+      }
+      reverse {
+        current_ua: 506.01011446663114
+        volts: 3.4843620266071147
+        beyond_v: 3.4808756645805077
+        state: "cycling"
+        condition: "ss, 125 °C, vdd 3.3 V"
+        time_s: 1.51625e-09
+      }
+    }
+    estimated {
+      hazard: "hot_carriers"
+      field: "drain"
+      estimate: "estimated_hot_carriers"
+      phrase: "hot carriers\' high V_DS"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "a rule of thumb"
+      source: "half of a class\'s most V_DS"
+      missing: "GF180MCU\'s design manual, 14.1.4.1 a, gives no V_DS at which a least-length FET is stressed"
+      held: 3
+    }
+    estimated {
+      hazard: "hot_carriers"
+      field: "current"
+      estimate: "estimated_hot_carriers_current"
+      phrase: "conducting current"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "a rule of thumb"
+      source: "the constant-current threshold, 100 nA a square"
+      missing: "GF180MCU\'s design manual, 14.1.4.1 a, b and e, gives no current at which a FET conducts"
+      held: 3
+    }
+  }
+}
+reports {
+  name: "stated_gf180mcuD:hot_carriers"
+  hot_carriers {
+    cell: "stated_inverter_aeee00d765b5"
+    pdk: "gf180mcuD"
+    declared: "the activity cycling"
+    no_operating_point: "CMOS logic: no current at rest but leakage"
+    source: "GF180MCU design manual, 14.1.4.1 a, b and e"
+    guideline: true
+    conditions: "tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 125 °C, vdd 2.97, 3.3 and 3.63 V"
+    activities: "cycling"
+    fraction: 0.5
+    na_per_square: 100.0
+    mosfets: 2
+    devices {
+      device: "MN"
+      device_class: "core"
+      kind: "nmos"
+      length_um: 0.28
+      width_um: 2.0
+      floor_ua: 0.7142857142857144
+      drain {
+        item: "MN: V_DS"
+        value: 3.0
+        limit: 1.815
+        ratio: 1.6528925619834711
+        over: true
+        current_ua: 50.0
+        state: "cycling"
+        condition: "tt, 125 °C, vdd 2.97 V"
+        estimates: "estimated_hot_carriers"
+        estimates: "estimated_hot_carriers_current"
+        beyond_v: 2.996998
+      }
+      bidirectional {
+        item: "MN: bidirectional"
+        limit: 1.815
+        estimates: "estimated_hot_carriers"
+        estimates: "estimated_hot_carriers_current"
+      }
+      forward {
+        current_ua: 50.0
+        volts: 3.0
+        beyond_v: 2.996998
+        state: "cycling"
+        condition: "tt, 125 °C, vdd 2.97 V"
+      }
+      aging_critical {
+        item: "MN: aging-critical"
+        value: 3.0
+        limit: 1.815
+        ratio: 1.6528925619834711
+        over: true
+        current_ua: 50.0
+        state: "cycling"
+        condition: "tt, 125 °C, vdd 2.97 V"
+        estimates: "estimated_hot_carriers"
+        estimates: "estimated_hot_carriers_current"
+        beyond_v: 2.996998
+      }
+    }
+    devices {
+      device: "MP"
+      device_class: "core"
+      kind: "pmos"
+      length_um: 0.28
+      width_um: 4.0
+      floor_ua: 1.4285714285714288
+      drain {
+        item: "MP: V_DS"
+        value: 3.0
+        limit: 1.815
+        ratio: 1.6528925619834711
+        over: true
+        current_ua: 50.0
+        state: "cycling"
+        condition: "tt, 125 °C, vdd 2.97 V"
+        estimates: "estimated_hot_carriers"
+        estimates: "estimated_hot_carriers_current"
+        beyond_v: 2.996998
+      }
+      reverse {
+        current_ua: 50.0
+        volts: 3.0
+        beyond_v: 2.996998
+        state: "cycling"
+        condition: "tt, 125 °C, vdd 2.97 V"
+      }
+    }
+    estimated {
+      hazard: "hot_carriers"
+      field: "drain"
+      estimate: "estimated_hot_carriers"
+      phrase: "hot carriers\' high V_DS"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "a rule of thumb"
+      source: "half of a class\'s most V_DS"
+      missing: "GF180MCU\'s design manual, 14.1.4.1 a, gives no V_DS at which a least-length FET is stressed"
+      held: 4
+    }
+    estimated {
+      hazard: "hot_carriers"
+      field: "current"
+      estimate: "estimated_hot_carriers_current"
+      phrase: "conducting current"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "a rule of thumb"
+      source: "the constant-current threshold, 100 nA a square"
+      missing: "GF180MCU\'s design manual, 14.1.4.1 a, b and e, gives no current at which a FET conducts"
+      held: 4
+    }
+    aging_critical: "MN"
+  }
+}
+reports {
+  name: "unanswered_gf180mcuD:hot_carriers"
+  hot_carriers {
+    cell: "inverter_2edc2e07017b"
+    pdk: "gf180mcuD"
+    declared: "the activity cycling"
+    no_operating_point: "CMOS logic: no current at rest but leakage"
+    unchecked: "gf180mcuD answers it unchecked: r"
+    mosfets: 2
+    unanswered: true
+  }
+}
+reports {
+  name: "unfilled_gf180mcuD:hot_carriers"
+  hot_carriers {
+    cell: "inverter_2edc2e07017b"
+    pdk: "gf180mcuD"
+    declared: "the activity cycling"
+    no_operating_point: "CMOS logic: no current at rest but leakage"
+    source: "GF180MCU design manual, 14.1.4.1 a, b and e"
+    guideline: true
+    conditions: "tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 125 °C, vdd 2.97, 3.3 and 3.63 V"
+    activities: "cycling"
+    mosfets: 2
+    devices {
+      device: "MN"
+      device_class: "core"
+      kind: "nmos"
+      length_um: 0.28
+      width_um: 2.0
+      drain {
+        item: "MN: V_DS"
+        unchecked: "GF180MCU\'s design manual, 14.1.4.1 a, gives no V_DS at which a least-length FET is stressed; GF180MCU\'s design manual, 14.1.4.1 a, b and e, gives no current at which a FET conducts"
+      }
+      bidirectional {
+        item: "MN: bidirectional"
+        unchecked: "GF180MCU\'s design manual, 14.1.4.1 a, gives no V_DS at which a least-length FET is stressed; GF180MCU\'s design manual, 14.1.4.1 a, b and e, gives no current at which a FET conducts"
+      }
+      forward {
+        current_ua: 50.0
+        volts: 3.0
+        beyond_v: 2.996998
+        state: "cycling"
+        condition: "tt, 125 °C, vdd 2.97 V"
+      }
+    }
+    devices {
+      device: "MP"
+      device_class: "core"
+      kind: "pmos"
+      length_um: 0.28
+      width_um: 4.0
+      drain {
+        item: "MP: V_DS"
+        unchecked: "GF180MCU\'s design manual, 14.1.4.1 a, gives no V_DS at which a least-length FET is stressed; GF180MCU\'s design manual, 14.1.4.1 a, b and e, gives no current at which a FET conducts"
+      }
+      reverse {
+        current_ua: 50.0
+        volts: 3.0
+        beyond_v: 2.996998
+        state: "cycling"
+        condition: "tt, 125 °C, vdd 2.97 V"
+      }
+    }
+  }
+}

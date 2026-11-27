@@ -1356,7 +1356,14 @@ Each MR's hand-in bar, for its review's findings:
       hazard_fixtures.py and the electromigration check's inverter into a
       library of its own that judges nothing (electromigration/inverters.py),
       and deleted high_voltage_wells.py, its binding and the binding's cases,
-      `REPORTED` becoming `ERRORS` as the resistor currents' did.
+      `REPORTED` becoming `ERRORS` as the resistor currents' did. The hot
+      carriers' MR gave a fixture the check's own answers file and the readings
+      of both pools, each pool's part deferred apart (`Program.answers`,
+      `Program.parts`); it moved the check's tests to them, the program's tests
+      of readings built in process comparing the program with itself on the
+      readings' file where a file can hold them, and deleted hot_carriers.py,
+      its binding and the binding's cases, `REPORTED` becoming `ERRORS` as the
+      others' did.
 
     Which checks are in 15 and which in 16 is settled: 15 has those that read
     the drawn cell, its circuit and the PDK alone; 16 those that read a pool or
@@ -1468,6 +1475,23 @@ is an MR of its own, at the point that it names.
   reports, of signoff.proto every check that reads it, and of python_int.rs
   every program that links it, so the next MR that edits each names the crate in
   its place.
+- **The comments that name the hot carriers' deleted Python** (16j's hot
+  carriers MR): signoff/hot_carriers/hot_carriers.rs's docstrings and its tests'
+  name hot_carriers.py, its `HotCarriersError` and its extension throughout, the
+  crate's opening pointing to the deleted module's docstring for what the check
+  holds, which verification.md's entry on the hot carrier check says meanwhile;
+  hot_carriers_report.rs and hot_carriers_report.proto, signoff/python_int.rs,
+  signoff/channels.py and hot_carriers_reading.py name it too, as do (!1360's
+  review) ledare/pdk/signoff.proto's `HotCarriers`, the PDKs' sign-off and
+  estimates files (gf180mcuD_signoff.txtpb, sky130A_signoff.txtpb,
+  gf180mcuD_estimates.txtpb, sky130A_estimates.txtpb),
+  ledare/schematic/intents.py's `AgingCritical` and the crate's nd.rs. An edit
+  of the crate, the program or its report reruns every block's hot carrier
+  reports, of python_int.rs every program that links it, of channels.py the
+  check's planning, of hot_carriers_reading.py every block's hot carrier test,
+  of signoff.proto or a PDK's files every check that reads them, and of
+  intents.py every block's actions, so the next MR that edits each names the
+  crate in its place.
 - **The hot carriers' frontier's arrays** (`signoff_hot_carriers`' `frontier`),
   each of NumPy's steps an array of its own, as base's were, and each conducting
   sample's rows taken as arrays of their own: a file of four million samples

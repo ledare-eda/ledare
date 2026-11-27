@@ -257,7 +257,7 @@ CHECKS = {
     # an NMOS at it whose current reverses, and one that the block states
     # aging-critical (GF180MCU's 14.1.4.1 a, e and b), at the DC states and
     # over the activities that the electromigration check's pool simulates
-    # (ledare/signoff/hot_carriers/hot_carriers.py): a hazard of the catalogue
+    # (ledare/signoff/hot_carriers/hot_carriers.rs): a hazard of the catalogue
     # that Ledare's check answers by its estimates, an item a device and a
     # finding, "M3: V_DS", by the worst ratio, whose opt-out is the
     # electromigration check's. A guideline, so a listed shortfall is a

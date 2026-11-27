@@ -34,18 +34,23 @@ from ledare.signoff.electromigration.at import At
 from ledare.signoff.hot_carriers import hot_carriers_report_pb2
 from ledare.signoff.hot_carriers.channel_readings import ChannelReadings
 from ledare.signoff.hot_carriers.channels_part_pb2 import ChannelsPart
-from ledare.signoff.hot_carriers.hot_carriers import HotCarriersError
 
 # The hazard, its field of `Signoff`, which names the check in
 # `known_violations` and `unchecked` too.
 HAZARD = "hot_carriers"
 
-# What reading a pool in process raises that the check's Python reported,
-# its report's error (hot_carriers.py's `measure_target`).
-REPORTED = (*pool_measuring.ERRORS, HotCarriersError)
+# What reading a pool in process, or making a fill's record, raises that
+# the check reports, its report's error: pool_measuring.py's, as the
+# check's own refusals are the program's, which neither ever raises.
+REPORTED = pool_measuring.ERRORS
 
 # The program, in the runfiles, as its action builds it.
 PROGRAM = "_main/ledare/signoff/hot_carriers/hot_carriers_report_program"
+
+# The type of the report that the program writes, which its callers read it
+# as, and a golden test of its fixtures' reports too (fixture_files.py's
+# `Program.report`).
+REPORT = hot_carriers_report_pb2.HotCarriersReport
 
 
 def estimated(pdk: pdk_lib.Pdk) -> list[estimates_pb2.PdkEstimate]:
@@ -55,9 +60,9 @@ def estimated(pdk: pdk_lib.Pdk) -> list[estimates_pb2.PdkEstimate]:
 
 
 def _array(series: npt.ArrayLike) -> ChannelsPart.Array:
-    """`series` as float64, as the check's binding reads it
-    (hot_carriers.py's `_array`): its values in C order and its shape, and
-    whether it is NumPy's scalar, which NumPy indexes in other words."""
+    """`series` as float64, as the check's program reads it (nd.rs): its
+    values in C order and its shape, and whether it is NumPy's scalar,
+    which NumPy indexes in other words."""
     found = np.asarray(series, dtype=np.float64)
     return ChannelsPart.Array(
         values=found.ravel().tolist(),
@@ -72,7 +77,7 @@ def channels_file(found: Mapping[At, Channels]) -> Iterator[bytes]:
     `of_part`), a period at a time, each a message of its own, which the
     file holds one after another, as protobuf merges them: its times, each
     device's current, and each device's terminals' voltages, each array of
-    its shape, as the binding read it."""
+    its shape, as NumPy held it."""
     for at, period in found.items():
         message = ChannelsPart.Period(
             state=at.state, condition=at.condition, times=_array(period.times)
@@ -145,7 +150,7 @@ def measure(given: pool.Given) -> hot_carriers_report_pb2.HotCarriersReport:
     unrecorded: dict[int, Exception] = {}
     if filled is not None:
         answers, unrecorded = _recorded(filled)
-    return hot_carriers_report_pb2.HotCarriersReport.FromString(
+    return REPORT.FromString(
         pool_program.run(
             PROGRAM,
             given,

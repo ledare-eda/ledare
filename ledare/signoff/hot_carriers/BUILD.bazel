@@ -1,10 +1,12 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare:dependency_test.bzl", "no_dependency_test")
 load("//ledare:threads.bzl", "threads_main")
+load("//ledare/signoff:check_fixtures.bzl", "check_fixtures")
 load("//ledare/signoff:program.bzl", "exec_program")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 load("//tools/pyo3:defs.bzl", "pyo3_module")
@@ -55,8 +57,10 @@ buffa_rust_library(
 
 # The check's measuring in Rust, the crate `signoff_hot_carriers`
 # (hot_carriers.rs, channels.rs, its readings' channels, and nd.rs, a
-# period's arrays as NumPy's), which its
-# extension binds for hot_carriers.py.
+# period's arrays as NumPy's), which its program runs: each MOSFET at its
+# class's least length against Ledare's figures of GF180MCU's 14.1.4.1 a,
+# b and e, a guideline, at the DC states and over the activities that the
+# electromigration check's pool simulates.
 rust_library(
     name = "hot_carriers_rust",
     srcs = [
@@ -121,58 +125,6 @@ rust_test(
     ],
 )
 
-# Each MOSFET at its class's least length against Ledare's figures of
-# GF180MCU's 14.1.4.1 a and e, a guideline, at the DC states and over the
-# activities that the electromigration check's pool simulates. A library
-# of its own, as the resistor current check is.
-# `ledare.signoff.hot_carriers._hot_carriers`, the crate's binding for
-# hot_carriers.py.
-pyo3_module(
-    name = "hot_carriers_extension",
-    srcs = ["hot_carriers_extension.rs"],
-    module = "_hot_carriers",
-    visibility = ["//visibility:private"],
-    deps = [
-        ":channel_readings_rust_proto",
-        ":hot_carriers_report_rust_proto",
-        ":hot_carriers_rust",
-        "//ledare/circuit:circuit_rust_proto",
-        "//ledare/pdk:estimated_figure_rust_proto",
-        "//ledare/pdk:pdk_rust_proto",
-        "//ledare/pdk:signoff_rust_proto",
-        "//ledare/signoff:readings_rust",
-        "//ledare/signoff:readings_rust_proto",
-        "//ledare/signoff/voltages:devices_rust",
-        "@crates//:buffa",
-    ],
-)
-
-py_library(
-    name = "hot_carriers",
-    srcs = ["hot_carriers.py"],
-    deps = [
-        ":channel_readings",
-        ":channel_readings_py_pb2",
-        ":hot_carriers_extension",
-        ":hot_carriers_report_py_pb2",
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/pdk",
-        "//ledare/pdk:check_estimates",
-        "//ledare/pdk:pdk_py_pb2",
-        "//ledare/pdk:signoff_py_pb2",
-        "//ledare/signoff:channel_values",
-        # The errors that the check reports of reading its pools in
-        # process, which its extension takes as the Python did.
-        "//ledare/signoff:pool_measuring",
-        "//ledare/signoff:readings",
-        "//ledare/signoff:readings_py_pb2",
-        "//ledare/signoff/electromigration:at",
-        "//ledare/signoff/electromigration:entering",
-        "//ledare/signoff/voltages",
-        "@pypi//numpy",
-    ],
-)
-
 # The hot carrier check's program, of blocks'
 # `<block>_<pdk>_hot_carriers_report` actions (see `_layout_checks` in
 # ledare/ledare.bzl), one for every block and PDK.
@@ -210,7 +162,6 @@ py_library(
     deps = [
         ":channel_readings",
         ":channels_part_py_pb2",
-        ":hot_carriers",
         ":hot_carriers_report_py_pb2",
         "//ledare/pdk",
         "//ledare/pdk:check_estimates",
@@ -255,6 +206,102 @@ threads_main(
     name = "hot_carriers_plan_run",
     module = "ledare.signoff.hot_carriers.hot_carriers_plan",
     program = ":hot_carriers_plan",
+)
+
+# The hot carriers' fixtures, a circuit whose modules state aging-critical
+# devices, and the readings of the cycling inverter of the electromigration
+# check's tests on gf180mcuD, made up or simulated in process, and of a
+# block of no MOSFET, and the program's reports of them
+# (hot_carriers_fixtures.py), which the generator writes running the
+# program as its action does.
+py_binary(
+    name = "hot_carriers_fixtures",
+    testonly = True,
+    main_module = "ledare.signoff.hot_carriers.hot_carriers_fixtures",
+    visibility = ["//visibility:private"],
+    deps = [":hot_carriers_fixtures_library"],
+)
+
+# The generator's cases and programs, which hot_carriers_test.py reads the
+# deferred cases' command lines of.
+py_library(
+    name = "hot_carriers_fixtures_library",
+    testonly = True,
+    srcs = ["hot_carriers_fixtures.py"],
+    visibility = ["//visibility:private"],
+    deps = [
+        ":channel_readings",
+        ":channel_readings_py_pb2",
+        ":hot_carriers_program",
+        "//ledare:units",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:check_estimates",
+        "//ledare/pdk:gf180mcuD",
+        "//ledare/pdk:gf180mcuD_signoff",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/pdk:signoff",
+        "//ledare/pdk:signoff_answers_py_pb2",
+        "//ledare/pdk:signoff_py_pb2",
+        "//ledare/schematic",
+        "//ledare/signoff:channel_values",
+        "//ledare/signoff:fixture_files",
+        "//ledare/signoff:pool_program",
+        "//ledare/signoff:pool_readings",
+        "//ledare/signoff:readings",
+        "//ledare/signoff/electromigration:at",
+        "//ledare/signoff/electromigration:entering",
+        "//ledare/signoff/electromigration:inverters",
+        # The pools' benches, which the simulated inverter's readings are
+        # simulated by in the generator's process, as a sweep reads them.
+        "//ledare/signoff/electromigration:simulation",
+        "//ledare/signoff/symmetry:operating_point",
+        "//ledare/spec",
+        "@pypi//numpy",
+    ],
+)
+
+# The fixtures of the program's reports, each on gf180mcuD, as
+# hot_carriers_test.py measured them.
+_REPORTED = [
+    "bare",
+    "bare_unanswered",
+    "made_up",
+    "simulated",
+    "stated",
+    "unanswered",
+    "unfilled",
+]
+
+check_fixtures(
+    name = "fixtures",
+    check = "hot_carriers",
+    # The circuit whose stated devices the Rust test finds.
+    circuits = {"parent": ["gf180mcuD"]},
+    generator = ":hot_carriers_fixtures",
+    messages = {"hot_carriers": "ledare.HotCarriersReport"},
+    pool_reports = {
+        "hot_carriers": ["%s_gf180mcuD" % case for case in _REPORTED],
+    },
+    pooled = {case: ["gf180mcuD"] for case in _REPORTED},
+)
+
+# The stated devices of the circuit and the program's reports of the
+# fixtures, each held to what hot_carriers_test.py held the check to in
+# process.
+rust_test(
+    name = "hot_carriers_fixtures_test",
+    size = "small",
+    srcs = ["hot_carriers_fixtures_test.rs"],
+    args = ["--test-threads=1"],
+    data = [":fixtures"],
+    deps = [
+        ":channel_readings_rust_proto",
+        ":hot_carriers_report_rust_proto",
+        ":hot_carriers_rust",
+        "//ledare/signoff:fixture_reading_rust",
+        "@crates//:buffa",
+    ],
 )
 
 # The hot carrier test's verdict on its check's report, apart from the
@@ -318,21 +365,21 @@ pyo3_module(
     ],
 )
 
-# The hot carrier check through its extension: Ledare's estimates on both
-# PDKs, a child's statement where it is placed, and the report of a target
-# with currents and voltages made up for it; and the action's program on
-# the inverter of Ledare's electromigration tests, simulated in process.
-# Small: a few seconds.
+# Ledare's estimates on both PDKs, a block's own statement of an
+# aging-critical device, and the check's program as a sweep runs it, of
+# readings built in process: the report of what a file can hold the
+# program's of the readings' file, and what reading the pools or making
+# the estimates' records raises. Small: a few seconds.
 py_test(
     name = "hot_carriers_test",
     size = "small",
     srcs = ["hot_carriers_test.py"],
     deps = [
         ":channel_readings",
-        ":hot_carriers",
+        ":channel_readings_py_pb2",
+        ":hot_carriers_fixtures_library",
         ":hot_carriers_program",
         ":hot_carriers_report_py_pb2",
-        "//ledare:units",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk",
         "//ledare/pdk:answers_files",
@@ -341,7 +388,6 @@ py_test(
         "//ledare/pdk:gf180mcuD_estimated_hot_carriers",
         "//ledare/pdk:gf180mcuD_estimated_hot_carriers_current",
         "//ledare/pdk:gf180mcuD_signoff",
-        "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:signoff",
         "//ledare/pdk:signoff_py_pb2",
         "//ledare/pdk:sky130A",
@@ -351,6 +397,7 @@ py_test(
         "//ledare/quantity",
         "//ledare/schematic",
         "//ledare/signoff:channel_values",
+        "//ledare/signoff:fixture_files",
         "//ledare/signoff:pool_program",
         "//ledare/signoff:pool_readings",
         "//ledare/signoff:readings",
@@ -377,17 +424,14 @@ py_test(
     ],
 )
 
-# The planner carries none of the report's measuring, so that the report's
-# program can move to Rust while the planning stays Python
-# (proposals/layout_in_rust.md, step 16b); and the report's program does
+# The planner carries none of the report's measuring, its program's module,
+# so that the report's program can move to Rust while the planning stays
+# Python (proposals/layout_in_rust.md, step 16b); and the check's test does
 # carry it, so that the test can tell.
 no_dependency_test(
     name = "plan_imports_test",
     size = "small",
-    forbidden = [
-        "ledare/signoff/hot_carriers/hot_carriers.py",
-        "ledare/signoff/hot_carriers/hot_carriers_program.py",
-    ],
+    forbidden = ["ledare/signoff/hot_carriers/hot_carriers_program.py"],
     programs = [":hot_carriers_plan_run"],
     why = "The hot carrier check's planner is a program of its own, apart from its report's (proposals/layout_in_rust.md, step 16b)",
 )
@@ -396,10 +440,7 @@ no_dependency_test(
     name = "plan_imports_found_test",
     size = "small",
     expected = True,
-    forbidden = [
-        "ledare/signoff/hot_carriers/hot_carriers.py",
-        "ledare/signoff/hot_carriers/hot_carriers_program.py",
-    ],
+    forbidden = ["ledare/signoff/hot_carriers/hot_carriers_program.py"],
     programs = [":hot_carriers_test"],
 )
 
