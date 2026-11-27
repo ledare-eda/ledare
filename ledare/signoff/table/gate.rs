@@ -943,6 +943,40 @@ pub(crate) fn drc_family_problems(line: &Line) -> Vec<String> {
 /// the family's block's.
 pub(crate) fn contract_problems(line: &Line) -> Vec<String> {
     let mut found = Vec::new();
+    // Only a spec-held line's notes and declines say what they are of, and
+    // only the diode bias's line names its rule.
+    let spec_held = line.family.as_known() == Some(Family::SPEC_HELD);
+    for sentence in &line.sentences {
+        let typed = match &sentence.of {
+            Some(Says::Note(note)) => note.kind.as_known()
+                != Some(
+                    signoff_table_rust_proto::ledare::signoff::table::note::Kind::KIND_UNSPECIFIED,
+                )
+                || !note.items.is_empty()
+                || !note.of.is_empty()
+                || !note.stages.is_empty()
+                || !note.how.is_empty()
+                || !note.why.is_empty(),
+            Some(Says::Estimate(note)) => {
+                !note.device_class.is_empty() || !note.firmness.is_empty() || !note.why.is_empty()
+            }
+            _ => false,
+        };
+        if typed && !spec_held {
+            found.push(format!(
+                "{:?} says what it is of as only a spec-held line's sentences do",
+                sentence.words
+            ));
+        }
+    }
+    if line.family.as_known() != Some(Family::DIODE_BIAS)
+        && line
+            .checked_by
+            .as_option()
+            .is_some_and(|by| !by.rule.is_empty())
+    {
+        found.push("what checked it names a rule, as only the diode bias's does".into());
+    }
     // Only a gap's width is a whole number that its value may not hold.
     let gaps = line.family.as_known() == Some(Family::GAPS_ALIKE);
     for item in line.items.iter().filter(|i| i.whole.is_some()) {
@@ -1136,9 +1170,12 @@ fn alias_fits(line: &Line, item: &Item) -> bool {
 /// of C1): " and ", ", ", "; ", ": ", " to ", "'s " and "`" in them, a
 /// name that is another cell's path and its prefix ("X11's a" beside
 /// X11), the composers' own words ("stand apart", "accepts",
-/// "unchecked"), and an empty name.
+/// "unchecked", the spec-held notes' words that the gate classified them
+/// by before it read their structure, the re-check's two first, and the
+/// words that the guideline deck's decline of findings is searched for),
+/// and an empty name.
 #[cfg(test)]
-pub(crate) const HOSTILE: [&str; 13] = [
+pub(crate) const HOSTILE: [&str; 30] = [
     "a and z",
     "a, z",
     "a; z",
@@ -1152,7 +1189,110 @@ pub(crate) const HOSTILE: [&str; 13] = [
     "X11",
     "",
     "a",
+    "x, a spread of Monte Carlo samples that vary z",
+    "x` falls short y",
+    "Held by x",
+    "x` isn't evaluated after layout",
+    "x varies none of its resistors",
+    "w; declined by the block: v; at x",
+    // The gate-words review's, of the words that kept rules read by.
+    " leading",
+    "trailing ",
+    "åäö 漢字",
+    "with ",
+    "without ",
+    "before layout, ",
+    "after layout, ",
+    "; at ",
+    "its limits at",
+    "none every one some no limit",
+    " — ",
 ];
+
+/// Every word that a kept rule's tests put in each text field that lands
+/// in or before what the rule reads: `HOSTILE`, and each character that
+/// Python's `str.isspace` counts as space, and some that it doesn't
+/// (`words::tests::PYTHON_SPACES`, `PYTHON_NON_SPACES`), at the start, at
+/// the end and inside a word ("{c}x", "x{c}", "x{c}y").
+#[cfg(test)]
+pub(crate) fn hostile_text() -> Vec<String> {
+    use crate::words::tests::{PYTHON_NON_SPACES, PYTHON_SPACES};
+    let mut found: Vec<String> = HOSTILE.iter().map(|w| w.to_string()).collect();
+    for c in PYTHON_SPACES.iter().chain(&PYTHON_NON_SPACES) {
+        found.extend([format!("{c}x"), format!("x{c}"), format!("x{c}y")]);
+    }
+    found
+}
+
+/// What sets a text field of a report to a word.
+#[cfg(test)]
+pub(crate) type Setter<R> = Box<dyn Fn(&mut R, &str)>;
+
+/// A setter of a text field of a report, by the field's name.
+#[cfg(test)]
+pub(crate) type Field<R> = (&'static str, Setter<R>);
+
+/// The text fields of a report's estimates (`EstimatedFigure`'s phrase,
+/// firmness, estimated, basis, source, missing), each set of every one of
+/// them, by `of`.
+#[cfg(test)]
+pub(crate) fn estimate_fields<R: 'static>(
+    of: fn(&mut R) -> &mut Vec<estimated_figure_rust_proto::ledare::EstimatedFigure>,
+) -> Vec<Field<R>> {
+    type Figure = estimated_figure_rust_proto::ledare::EstimatedFigure;
+    let each = move |set: fn(&mut Figure, &str)| -> Setter<R> {
+        Box::new(move |report: &mut R, word: &str| {
+            for figure in of(report) {
+                set(figure, word);
+            }
+        })
+    };
+    vec![
+        ("an estimate's phrase", each(|f, w| f.phrase = w.into())),
+        ("an estimate's firmness", each(|f, w| f.firmness = w.into())),
+        (
+            "an estimate's estimated",
+            each(|f, w| f.estimated = w.into()),
+        ),
+        ("an estimate's basis", each(|f, w| f.basis = w.into())),
+        ("an estimate's source", each(|f, w| f.source = w.into())),
+        ("an estimate's missing", each(|f, w| f.missing = w.into())),
+    ]
+}
+
+/// Each of `fields` of `base`, set to each word of `hostile_text`, the
+/// lines that `lines` composes of it, each through the whole gate, which
+/// finds nothing; a report that the composer refuses, as table.py raises
+/// of it, composes no line. Each field composes some line.
+#[cfg(test)]
+pub(crate) fn holds_of_every_field<R: Clone>(
+    base: &R,
+    fields: &[Field<R>],
+    lines: impl Fn(&R) -> Result<Vec<Line>, String>,
+) {
+    let words = hostile_text();
+    for (field, set) in fields {
+        let mut composed = 0;
+        for word in &words {
+            let mut report = base.clone();
+            set(&mut report, word);
+            let Ok(found) = lines(&report) else {
+                continue;
+            };
+            for line in &found {
+                composed += 1;
+                assert_eq!(
+                    consistent_line(line),
+                    Vec::<String>::new(),
+                    "{field} {word:?}: {} | {}",
+                    line.by,
+                    line.result
+                );
+            }
+        }
+        assert!(composed > 0, "{field}: no line composed");
+    }
+}
 
 /// What `consistent` finds of a table of `line` alone, on sky130A, with
 /// its introduction as `compose` fills it: the tests' way to hold a
@@ -1414,50 +1554,56 @@ fn unsimulated_problems(line: &Line) -> Vec<String> {
 ///   of what it declines names, where that clause names one;
 /// - what its checks leave out the block's, as the spec's line says it;
 /// - its items, each a holding limit's at a stage that holds it, once, and
-///   of no other field: each that falls short its sentence of falling short,
-///   with the block's reason after layout, and each such sentence an
-///   item's; and of a line that no shortfall rates, every limit that it is
-///   "Held by" an item at each stage, unless a sentence says that the stage
-///   doesn't evaluate it, and every item's limit one that it is held by or
-///   that a stage doesn't evaluate, but of a line that says only what a
-///   stage doesn't evaluate, whose words name no other limit.
+///   of no other field;
+/// - each of its notes of a kind (`Note.kind`), its words those that
+///   `spec_held::note_words` makes of its structure, whole, but a test's
+///   error's, whose words its report gives, of a stage that holds it; a
+///   shortfall's, an error's and a limit's stated at only some evaluations
+///   on a line Not followed, and none else there;
+/// - each item that falls short its one sentence: of no entry, a note of
+///   its shortfall by its name and stage, each such note an item's; of an
+///   entry, an acceptance whose words are its shortfall's with the entry's
+///   reason; and of a line that no shortfall rates, every limit that it is
+///   held by (a `HELD_BY` note's) an item at each stage, unless a note says
+///   that the stage doesn't evaluate it (`UNEVALUATED`), and every item's
+///   limit one that it is held by or that a stage doesn't evaluate, but of
+///   a line that says only what a stage doesn't evaluate, whose notes name
+///   no other limit.
 ///
-/// Of any other line, nothing.
+/// No rule reads a name out of a sentence's words, nor tells a sentence's
+/// kind by them: a note's kind is its structure's. Of any other line,
+/// nothing.
 fn spec_held_problems(line: &Line) -> Vec<String> {
+    use holds_rust_proto::ledare::Holds;
     use signoff_table_rust_proto::ledare::signoff::table::{
-        CheckedBy, Family, Item, Rating, Source, estimate_note, resting,
+        CheckedBy, Family, Item, Note, Rating, Source, estimate_note, note::Kind as NoteKind,
+        resting,
     };
     let mut found = Vec::new();
     if line.family.as_known() != Some(Family::SPEC_HELD) {
         return found;
     }
     let resistors = line.key == "RESISTOR_SIZE";
-    let stages: &[&str] = match line.key.as_str() {
-        "RESISTOR_SIZE" => &[crate::spec_held::BEFORE, crate::spec_held::AFTER],
-        "SUPPLY_WIRING" => &[crate::spec_held::AFTER],
-        _ => &[],
+    let (stages, held_kind): (&[&str], Option<Holds>) = match line.key.as_str() {
+        "RESISTOR_SIZE" => (
+            &[crate::spec_held::BEFORE, crate::spec_held::AFTER],
+            Some(Holds::RESISTOR_SIZE),
+        ),
+        "SUPPLY_WIRING" => (&[crate::spec_held::AFTER], Some(Holds::SUPPLY_WIRING)),
+        _ => (&[], None),
     };
-    if stages.is_empty() || !line.by.contains(&format!("`holds={}`", line.key)) {
+    if held_kind.is_none() {
         found.push(format!(
             "its key, {:?}, isn't the guideline's that it holds",
             line.key
         ));
     }
-    // What checked it: the guideline's source and its purposes, alone.
+    // What checked it: the guideline's source and its purposes, alone, its
+    // words theirs (`spec_held::by_words`), whole.
     let by = line.checked_by.as_option().cloned().unwrap_or_default();
-    let said_by = match by.sources.as_slice() {
-        [source] if source.guideline => {
-            let purposes: Vec<String> = by
-                .purposes
-                .iter()
-                .map(|purpose| {
-                    if purpose.package_reading {
-                        format!("{} (the DRC package's reading)", purpose.words)
-                    } else {
-                        purpose.words.clone()
-                    }
-                })
-                .collect();
+    let said_by = match (by.sources.as_slice(), held_kind) {
+        ([source], Some(kind)) if source.guideline => {
+            let purposes = crate::words::purpose_words(&by.purposes);
             let alone = CheckedBy {
                 sources: vec![Source {
                     words: source.words.clone(),
@@ -1467,20 +1613,16 @@ fn spec_held_problems(line: &Line) -> Vec<String> {
                 purposes: by.purposes.clone(),
                 ..CheckedBy::default()
             };
-            alone == by
-                && line.by.ends_with(&format!(
-                    "; {}, a guideline; for {}",
-                    source.words,
-                    and(&purposes)
-                ))
+            alone == by && line.by == crate::spec_held::by_words(kind, &source.words, &purposes)
         }
         _ => false,
     };
     if !said_by {
         found.push("its source isn't one guideline's, with its purposes, as it says".to_string());
     }
-    // What follows its rating: the resistors' mismatches alone.
-    let mut declined_estimate: Option<&str> = None;
+    // What follows its rating: the resistors' mismatches alone, told by
+    // their leads, "with " or "without ", the rest of whose words are the
+    // PDK's and the report's, which no structure holds.
     for clause in &line.rests_on {
         let lead = if clause.words.starts_with("with ") {
             Some(false)
@@ -1499,18 +1641,19 @@ fn spec_held_problems(line: &Line) -> Vec<String> {
                 clause.words
             ));
         }
-        if lead == Some(true) && !clause.estimate.is_empty() {
-            declined_estimate = Some(&clause.estimate);
-        }
     }
     if !line.resting.is_empty() && line.rests_on.is_empty() {
         found.push("what follows its rating has no clause".to_string());
     }
+    // Each estimate that the block declines, of the resistors' line, which
+    // it leaves Unchecked: its words those that its structure makes
+    // (`spec_held::decline_words`), whole.
     for sentence in &line.sentences {
         if let Some(Says::Estimate(note)) = &sentence.of {
-            let declines = note.kind.as_known() == Some(estimate_note::Kind::DECLINED)
-                && sentence.words.starts_with("Its Monte Carlo tests leave `")
-                && declined_estimate.is_none_or(|estimate| estimate == note.estimate);
+            let declines = resistors
+                && note.kind.as_known() == Some(estimate_note::Kind::DECLINED)
+                && line.rating.as_known() == Some(Rating::UNCHECKED)
+                && crate::spec_held::decline_words(note) == sentence.words;
             if !declines {
                 found.push(format!(
                     "{:?} isn't a decline of the estimate that it names",
@@ -1572,7 +1715,127 @@ fn spec_held_problems(line: &Line) -> Vec<String> {
             ));
         }
     }
-    let notes: Vec<&str> = line.sentences.iter().map(|s| s.words.as_str()).collect();
+    // Each note of its kind, its words those that its structure makes
+    // (`spec_held::note_words`), whole. Each kind holds
+    // the fields that it uses, of their counts, the others empty, its stages
+    // the line's, and sits on a line of the ratings that table.py gives it
+    // (signoff_table.proto's `Note.Kind`).
+    let rating = line.rating.as_known();
+    let mut noted: Vec<&Note> = Vec::new();
+    for sentence in &line.sentences {
+        let Some(Says::Note(note)) = &sentence.of else {
+            continue;
+        };
+        let words = sentence.words.as_str();
+        // How many of a field a kind holds: none, one, or one or more.
+        #[derive(Clone, Copy)]
+        enum Count {
+            None,
+            One,
+            Many,
+        }
+        let counted = |n: usize, count: Count| match count {
+            Count::None => n == 0,
+            Count::One => n == 1,
+            Count::Many => n >= 1,
+        };
+        use Count::{Many, None as Empty, One};
+        use Rating::{NOT_FOLLOWED, OK, UNCHECKED};
+        let (items, of, staged, ratings): (Count, Count, Count, &[Rating]) =
+            match note.kind.as_known() {
+                Some(NoteKind::FALLS_SHORT) => (One, Empty, One, &[NOT_FOLLOWED]),
+                Some(NoteKind::HELD_BY) if resistors => (Many, Many, Empty, &[OK, UNCHECKED]),
+                Some(NoteKind::HELD_BY) => (Many, Empty, Empty, &[OK]),
+                Some(NoteKind::UNEVALUATED) => (One, Empty, One, &[UNCHECKED]),
+                Some(NoteKind::UNUSED) if resistors => (Many, Empty, Empty, &[OK, UNCHECKED]),
+                Some(NoteKind::NO_LIMIT) => (Empty, Many, Empty, &[UNCHECKED]),
+                Some(NoteKind::MIXED) => (One, Empty, Many, &[NOT_FOLLOWED]),
+                Some(NoteKind::ERRS) => (One, Empty, One, &[NOT_FOLLOWED]),
+                Some(NoteKind::NO_SPEC) => (Empty, Empty, Empty, &[UNCHECKED]),
+                _ => (Empty, Empty, Empty, &[]),
+            };
+        let mixed = note.kind.as_known() == Some(NoteKind::MIXED);
+        let how_fits = if mixed {
+            note.how.len() == note.stages.len()
+                && note
+                    .how
+                    .iter()
+                    .all(|how| ["every one", "some", "none"].contains(&how.as_str()))
+        } else {
+            note.how.is_empty()
+        };
+        let errs = note.kind.as_known() == Some(NoteKind::ERRS);
+        let fields = counted(note.items.len(), items)
+            && (counted(note.of.len(), of) || (errs && note.of.len() == 1))
+            && (errs || note.why.is_empty())
+            && counted(note.stages.len(), staged)
+            // A limit stated at only some evaluations names each stage that
+            // evaluates it, of either line; every other note one of its
+            // line's.
+            && note.stages.iter().all(|stage| {
+                if mixed {
+                    [crate::spec_held::BEFORE, crate::spec_held::AFTER].contains(&stage.as_str())
+                } else {
+                    stages.contains(&stage.as_str())
+                }
+            })
+            && how_fits;
+        match note.kind.as_known() {
+            None | Some(NoteKind::KIND_UNSPECIFIED) => {
+                found.push(format!("{words:?} is a note of no kind"));
+            }
+            Some(_) => {
+                let made = held_kind.and_then(|kind| crate::spec_held::note_words(note, kind));
+                if made.as_deref() != Some(words) {
+                    found.push(format!("{words:?} isn't its note's words"));
+                }
+            }
+        }
+        if !fields {
+            found.push(format!("{words:?} holds other fields than its kind's"));
+        }
+        if !rating.is_some_and(|rating| ratings.contains(&rating)) {
+            found.push(format!("{words:?} isn't a note of its rating"));
+        }
+        noted.push(note);
+    }
+    // Its rating, of what its sentences say: Not followed of a shortfall, a
+    // test's error, a limit stated at only some evaluations; Unchecked of a
+    // stage that doesn't evaluate a limit, no limit, no spec, a decline or
+    // what its checks leave out; OK of nothing of those.
+    let of_kinds = |kinds: &[NoteKind]| {
+        noted
+            .iter()
+            .any(|n| n.kind.as_known().is_some_and(|k| kinds.contains(&k)))
+    };
+    let failing = of_kinds(&[NoteKind::FALLS_SHORT, NoteKind::MIXED, NoteKind::ERRS])
+        || line
+            .sentences
+            .iter()
+            .any(|s| matches!(s.of, Some(Says::Acceptance(_))));
+    let unchecking = of_kinds(&[NoteKind::UNEVALUATED, NoteKind::NO_LIMIT, NoteKind::NO_SPEC])
+        || line
+            .sentences
+            .iter()
+            .any(|s| matches!(s.of, Some(Says::Estimate(_)) | Some(Says::LeftOut(_))));
+    let rated = match rating {
+        Some(Rating::NOT_FOLLOWED) => failing,
+        Some(Rating::UNCHECKED) => !failing && unchecking,
+        Some(Rating::OK) => !failing && !unchecking,
+        _ => false,
+    };
+    if !rated {
+        found.push(format!(
+            "its rating, {:?}, isn't what its sentences say",
+            line.result
+        ));
+    }
+    let kind_of = |kind: NoteKind| {
+        noted
+            .iter()
+            .copied()
+            .filter(move |n| n.kind.as_known() == Some(kind))
+    };
     let short_of = |item: &Item| {
         let mut words = format!("{} falls short {}", code(&item.item), item.state);
         if !item.accepted.is_empty() {
@@ -1583,55 +1846,68 @@ fn spec_held_problems(line: &Line) -> Vec<String> {
         }
         words
     };
-    let shorts: Vec<String> = line.items.iter().filter(|i| i.over).map(short_of).collect();
+    // Each item that falls short its one sentence of it: of no entry, a
+    // note of its shortfall, of its name and stage; of an entry, an
+    // acceptance whose words are its shortfall's with the entry's reason.
     for item in line.items.iter().filter(|i| i.over) {
-        if !notes.contains(&short_of(item).as_str()) {
+        let sentences = if item.accepted_by.is_empty() {
+            kind_of(NoteKind::FALLS_SHORT)
+                .filter(|n| n.items == [item.item.as_str()] && n.stages == [item.state.as_str()])
+                .count()
+        } else {
+            line.sentences
+                .iter()
+                .filter(|s| {
+                    matches!(&s.of, Some(Says::Acceptance(a)) if a.statement == KNOWN_VIOLATION
+                        && a.items.len() == 1)
+                        && s.words == short_of(item)
+                })
+                .count()
+        };
+        if sentences == 0 {
             found.push(format!(
                 "{:?} falls short, which its words don't say",
                 item.item
             ));
         }
     }
-    // Each sentence of a shortfall that the exceptions file accepts an
-    // acceptance of the entry, and each of no entry a note.
+    for note in kind_of(NoteKind::FALLS_SHORT) {
+        let of_item = line.items.iter().any(|i| {
+            i.over
+                && i.accepted_by.is_empty()
+                && note.items == [i.item.as_str()]
+                && note.stages == [i.state.as_str()]
+        });
+        if !of_item {
+            found.push(format!("the shortfall of {:?} is no item's", note.items));
+        }
+    }
+    // Each acceptance of a shortfall that the exceptions file accepts, of
+    // the entry.
     for sentence in &line.sentences {
-        let acceptance = match &sentence.of {
-            Some(Says::Acceptance(acceptance)) => Some(acceptance),
-            _ => None,
-        };
-        let accepting = line
-            .items
-            .iter()
-            .filter(|i| i.over && !i.accepted_by.is_empty() && short_of(i) == sentence.words)
-            .count();
-        let fits = match acceptance {
-            Some(acceptance) => {
-                acceptance.statement == KNOWN_VIOLATION
-                    && acceptance.items.len() == 1
-                    && accepting > 0
+        if let Some(Says::Acceptance(acceptance)) = &sentence.of {
+            let accepting = line
+                .items
+                .iter()
+                .filter(|i| i.over && !i.accepted_by.is_empty() && short_of(i) == sentence.words)
+                .count();
+            if acceptance.statement != KNOWN_VIOLATION
+                || acceptance.items.len() != 1
+                || accepting == 0
+            {
+                found.push(format!(
+                    "{:?} isn't an acceptance of the shortfall that it accepts",
+                    sentence.words
+                ));
             }
-            None => accepting == 0,
-        };
-        if !fits {
-            found.push(format!(
-                "{:?} isn't an acceptance of the shortfall that it accepts",
-                sentence.words
-            ));
         }
     }
-    for words in &notes {
-        if words.starts_with('`')
-            && words.contains("` falls short ")
-            && !shorts.iter().any(|short| short == words)
-        {
-            found.push(format!("{words:?} is no item's shortfall"));
-        }
-    }
-    if line.rating.as_known() != Some(Rating::NOT_FOLLOWED) {
+    if !failing {
         // Of a line that no shortfall rates: every limit that it is held by,
-        // at every stage, unless a stage doesn't evaluate it.
+        // at every stage, unless a stage doesn't evaluate it, by the notes'
+        // structure.
         let unevaluated = |name: &str, stage: &str| {
-            notes.contains(&format!("{} isn't evaluated {stage}", code(name)).as_str())
+            kind_of(NoteKind::UNEVALUATED).any(|n| n.items == [name] && n.stages == [stage])
         };
         let mut names: Vec<&str> = Vec::new();
         for item in &line.items {
@@ -1639,33 +1915,22 @@ fn spec_held_problems(line: &Line) -> Vec<String> {
                 names.push(&item.item);
             }
         }
-        for words in notes.iter().filter(|w| w.starts_with("Held by ")) {
-            let middle = words.strip_prefix("Held by ").unwrap_or(words);
-            let middle = middle
-                .split_once(", a spread of Monte Carlo samples that vary ")
-                .map_or(middle, |(keys, _)| keys);
-            let mut held: Vec<&str> = names
-                .iter()
-                .copied()
-                .filter(|name| middle.contains(&code(name)))
-                .collect();
-            // In the order that the words name them, which `held_by` sorts.
-            held.sort_by_key(|name| middle.find(&code(name)));
-            let coded: Vec<String> = held.iter().map(|name| code(name)).collect();
-            if and(&coded) != middle {
-                found.push(format!("{words:?} isn't of its items' limits"));
+        for note in kind_of(NoteKind::HELD_BY) {
+            if note.items.is_empty() || !note.items.iter().all(|n| names.contains(&n.as_str())) {
+                found.push(format!(
+                    "its holding by {:?} isn't of its items' limits",
+                    note.items
+                ));
             }
         }
         // Its words name what holds it where they say what does ("Held by
         // ..."); a line Unchecked by what a stage doesn't evaluate alone
         // names only those, as table.py's says them alone; one that says
         // neither, of no limit that holds it, has no item.
-        let held_by = notes.iter().any(|w| w.starts_with("Held by "));
-        let unevaluated_any = notes.iter().any(|w| w.contains("` isn't evaluated "));
+        let held_by = kind_of(NoteKind::HELD_BY).next().is_some();
+        let unevaluated_any = kind_of(NoteKind::UNEVALUATED).next().is_some();
         for name in &names {
-            let named = notes
-                .iter()
-                .any(|w| w.starts_with("Held by ") && w.contains(&code(name)))
+            let named = kind_of(NoteKind::HELD_BY).any(|n| n.items.iter().any(|i| i == name))
                 || stages.iter().any(|stage| unevaluated(name, stage))
                 || (!held_by && unevaluated_any);
             if !named {

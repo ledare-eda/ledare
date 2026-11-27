@@ -627,3 +627,79 @@ fn an_estimate_named_twice_is_each_in_its_order() {
         l.resting = words.join("; ");
     });
 }
+/// Words for every position that a kept rule reads past: `gate::HOSTILE`
+/// and the gate-words review's ("; at ", "its limits at", a column's " °C",
+/// leading and trailing spaces, letters beyond ASCII).
+fn kept_words() -> Vec<String> {
+    crate::gate::HOSTILE
+        .iter()
+        .map(|w| w.to_string())
+        .chain(
+            [
+                "; at ",
+                "with after layout, ; at ",
+                "its limits at",
+                ", its limits at 90 °C",
+                " leading",
+                "trailing ",
+                "åäö 漢字",
+            ]
+            .map(String::from),
+        )
+        .collect()
+}
+
+/// The hot carriers' "What checked it", whose rebuilt tail and estimates'
+/// clauses the gate strips (`problems`), of a source, conditions and an
+/// activity of any words, with Ledare's estimates and without: each
+/// composed line passes the whole gate (the gate-words review's audit).
+#[test]
+fn what_checked_it_of_any_words() {
+    for w in kept_words() {
+        let mut report = hot_carriers_report();
+        report.source = w.clone();
+        report.conditions = w.clone();
+        report.activities = vec![w.clone()];
+        report.declared = vec![format!("the activity {w}")];
+        for listed in [known(&[]), known(&["hot_carriers|M1: V_DS|2|w"])] {
+            let line = line_of(&report, &listed);
+            assert_eq!(
+                crate::gate::consistent_line(&line),
+                Vec::<String>::new(),
+                "{w:?}: {}",
+                line.by
+            );
+        }
+    }
+}
+
+/// The kept rules of this family's "What checked it" (decision 9 of the
+/// proposal's items' contract), field by field: each report text field
+/// that lands in or before what they read, the source, the conditions, an activity and the estimates' text, set to every word of
+/// `gate::hostile_text`, through the whole gate.
+#[test]
+fn the_kept_rules_of_every_field() {
+    use crate::gate::{Field, estimate_fields, holds_of_every_field};
+    type R = Report;
+    let mut fields: Vec<Field<R>> = vec![
+        (
+            "the source",
+            Box::new(|r: &mut R, w: &str| r.source = w.into()),
+        ),
+        (
+            "the conditions",
+            Box::new(|r: &mut R, w: &str| r.conditions = w.into()),
+        ),
+        (
+            "an activity",
+            Box::new(|r: &mut R, w: &str| {
+                r.activities = vec![w.into()];
+                r.declared = vec![format!("the activity {w}")];
+            }),
+        ),
+    ];
+    fields.extend(estimate_fields(|r: &mut R| &mut r.estimated));
+    holds_of_every_field(&hot_carriers_report(), &fields, |report| {
+        Ok(vec![hot_carriers_line(report, &block(), &known(&[]))?])
+    });
+}

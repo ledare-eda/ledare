@@ -340,11 +340,83 @@ message EstimateNote {
     GIVEN = 3;     // `_given`
   }
   Kind kind = 2;
+  // Of a decline on a spec-held line (spec_held.rs, "Its Monte Carlo tests
+  // leave `poly_high` at nominal, as its BUILD.bazel declines Ledare's
+  // estimate: why"), of which its words are made (`spec_held::
+  // decline_words`): the class that its tests leave at nominal, as the
+  // report names it (`ChosenMismatch.device_class`), what the block
+  // declines, as the report words it (`ChosenMismatch.firmness`), and the
+  // block's reason, "" of none; all three "" of every other note.
+  string device_class = 3;
+  string firmness = 4;
+  string why = 5;
 }
 
-message Note {}
+// A sentence of the line's own words. Of a guideline that only a limit of
+// the spec holds (the spec-held lines, spec_held.rs), what the note says,
+// of which its words are made (`spec_held::note_words`), so that the gate
+// makes them again of it and a view reads it, never a note's words; of
+// every other line's note, nothing: `kind` unspecified and every field
+// empty. Each kind uses the fields that it names below, of the counts that
+// it names, and leaves the others empty; a stage is "before layout" or
+// "after layout", of the line's stages (the supply wiring's, after layout
+// alone), but a MIXED note's, which names each stage that evaluates its
+// limit, of either line; and each kind sits on a line of the ratings that
+// it names, as
+// table.py's `_resistor_size_line` and `_supply_wiring_line` rate them.
+message Note {
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    // "`spread: x` falls short before layout": one of `items`, the
+    // expectation, and one of `stages`, its stage; of a shortfall that no
+    // entry accepts (one that an entry accepts is an `Acceptance`). Not
+    // followed.
+    FALLS_SHORT = 1;
+    // "Held by `spread: x` and `spread: y`, a spread of Monte Carlo samples
+    // that vary `poly_high`": `items` the limits, one or more, and `of` the
+    // classes, one or more, of the resistors' line, OK or Unchecked; "Held
+    // by `drop: budget`", `items` alone, of the supply wiring's, OK.
+    HELD_BY = 2;
+    // "`spread: x` isn't evaluated after layout": one of `items`, the
+    // expectation, and one of `stages`, the stage. Unchecked.
+    UNEVALUATED = 3;
+    // "`spread: x` varies none of its resistors": `items` the limits, one
+    // or more, of the resistors' line. OK or Unchecked.
+    UNUSED = 4;
+    // "Its spec states no limit with `holds=...` on ... `poly_high`: ...":
+    // `of` the classes, or the ports of supply or ground, one or more.
+    // Unchecked.
+    NO_LIMIT = 5;
+    // "`spread: x` states `holds=...` at only some of its evaluations
+    // (before layout, at some; after layout, at every one), ...": one of
+    // `items`, the expectation, `stages` each stage, one or more, and `how`,
+    // as many, at how many of its evaluations there it states the kind,
+    // "every one", "some" or "none". Not followed.
+    MIXED = 6;
+    // "`spread` [tt, 27 °C] errs before layout: <message>": one of
+    // `items`, the test, as it names it, one of `stages`, the stage, at
+    // most one of `of`, its condition in words where the report gives one
+    // (`describe_condition`), and `why`, its message. Not followed.
+    ERRS = 7;
+    // "None: it has no spec, which would state the limit that holds it",
+    // of no field. Unchecked.
+    NO_SPEC = 8;
+  }
+  Kind kind = 1;
+  // The expectations that it names, as items name them ("spread:
+  // ratio_3sigma"), in its words' order; of ERRS, the test.
+  repeated string items = 2;
+  // The resistors' classes or the ports that it names, in its words' order.
+  repeated string of = 3;
+  // The stages that it is of, "before layout", "after layout".
+  repeated string stages = 4;
+  // Of MIXED, at how many of its evaluations at each of `stages` the
+  // expectation states the kind.
+  repeated string how = 5;
+  // Of ERRS, the test's message, as its report gives it; "" else.
+  string why = 6;
+}
 
-// What checked the block, beside the words of `Line.by`.
 message CheckedBy {
   // The decks that ran, with their options (`_deck`, `drc_line`,
   // `deck_line`).
@@ -381,6 +453,10 @@ message CheckedBy {
   // Where nothing is at risk, the count that found so, "Circuit inventory: no
   // diode" (`_absent`).
   string inventory = 12;
+  // Of the diode bias line, the rule that it checks, as its report names it
+  // (`DiodeBiasReport.rule`, "ANT.16"), which its "What checked it" names in
+  // code; "" of every other line.
+  string rule = 13;
 }
 
 message Deck {

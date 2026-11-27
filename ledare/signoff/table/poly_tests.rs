@@ -699,3 +699,88 @@ fn the_reviews_mutations() {
     let other = crate::words::single("LVS", "", crate::words::note("Matches"), Rating::OK);
     assert_eq!(problems(&other), Vec::<String>::new());
 }
+/// Words for every position that a kept rule reads past: `gate::HOSTILE`
+/// and the gate-words review's ("; at ", "its limits at", a column's " °C",
+/// leading and trailing spaces, letters beyond ASCII).
+fn kept_words() -> Vec<String> {
+    crate::gate::HOSTILE
+        .iter()
+        .map(|w| w.to_string())
+        .chain(
+            [
+                "; at ",
+                "with after layout, ; at ",
+                "its limits at",
+                ", its limits at 90 °C",
+                " leading",
+                "trailing ",
+                "åäö 漢字",
+            ]
+            .map(String::from),
+        )
+        .collect()
+}
+
+/// The poly lines' "What checked it", whose rebuilt tail and estimates'
+/// forms the gate strips (`problems`), of a source and conditions of any
+/// words, with Ledare's estimates and without, with states and without
+/// (the gate-words review's, of every word): each composed line passes the
+/// whole gate.
+#[test]
+fn what_checked_it_of_any_words() {
+    for w in kept_words() {
+        for estimated in [false, true] {
+            for states in [true, false] {
+                let mut report = poly_report(NARROW, 0.5, false, 0.36, estimated, 2.0);
+                report.source = w.clone();
+                report.conditions = w.clone();
+                if !states {
+                    report.states.clear();
+                }
+                let line = line_of(&report, &listed(&[], &[], Taken::default()), NARROW);
+                assert_eq!(
+                    crate::gate::consistent_line(&line),
+                    Vec::<String>::new(),
+                    "{w:?} {estimated} {states}: {}",
+                    line.by
+                );
+            }
+        }
+    }
+}
+
+/// The kept rules of this family's "What checked it" (decision 9 of the
+/// proposal's items' contract), field by field: each report text field
+/// that lands in or before what they read, the source, the conditions, a state and the estimates' text, set to every word of
+/// `gate::hostile_text`, through the whole gate.
+#[test]
+fn the_kept_rules_of_every_field() {
+    use crate::gate::{Field, estimate_fields, holds_of_every_field};
+    type R = PolyCurrentsReport;
+    let mut fields: Vec<Field<R>> = vec![
+        (
+            "the source",
+            Box::new(|r: &mut R, w: &str| r.source = w.into()),
+        ),
+        (
+            "the conditions",
+            Box::new(|r: &mut R, w: &str| r.conditions = w.into()),
+        ),
+        (
+            "a state",
+            Box::new(|r: &mut R, w: &str| r.states = vec![w.into()]),
+        ),
+    ];
+    fields.extend(estimate_fields(|r: &mut R| &mut r.estimated));
+    for check in [NARROW, CHECK] {
+        let base = poly_report(check, 0.5, false, 0.36, true, 2.0);
+        holds_of_every_field(&base, &fields, |report| {
+            Ok(vec![poly_currents_line(
+                report,
+                &listed(&[], &[], Taken::default()),
+                &block("//t"),
+                check,
+            )?])
+        });
+    }
+}

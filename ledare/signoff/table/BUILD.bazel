@@ -148,7 +148,10 @@ rust_library(
 
 rust_test(
     name = "signoff_table_rust_test",
-    size = "small",
+    # Medium: the hostile-text tests compose each kept rule's fields of 138
+    # words each, about 20 s on one CPU, which a busy machine can triple
+    # past a small test's 60 s.
+    size = "medium",
     # One thread, as every test uses one CPU unless it declares more
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],

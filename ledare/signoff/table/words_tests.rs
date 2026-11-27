@@ -298,3 +298,40 @@ fn the_package_s_reading_is_marked_where_the_manual_states_none() {
         Err("Enum GuidelinePurpose has no name defined for value 99".to_string())
     );
 }
+
+/// The characters that Python's `str.isspace` counts as space, as
+/// `str.strip()` and `str.split()` take them (U+0009 to U+000D, U+001C to
+/// U+001F, U+0020, U+0085, U+00A0, U+1680, U+2000 to U+200A, U+2028,
+/// U+2029, U+202F, U+205F, U+3000), from the repository's interpreter
+/// (scratch probe of the gate-words re-check).
+pub(crate) const PYTHON_SPACES: [char; 29] = [
+    '\u{9}', '\u{a}', '\u{b}', '\u{c}', '\u{d}', '\u{1c}', '\u{1d}', '\u{1e}', '\u{1f}', ' ',
+    '\u{85}', '\u{a0}', '\u{1680}', '\u{2000}', '\u{2001}', '\u{2002}', '\u{2003}', '\u{2004}',
+    '\u{2005}', '\u{2006}', '\u{2007}', '\u{2008}', '\u{2009}', '\u{200a}', '\u{2028}', '\u{2029}',
+    '\u{202f}', '\u{205f}', '\u{3000}',
+];
+
+/// Characters that Python's `str.isspace` doesn't count: controls, the
+/// zero width space and no-break, and the Mongolian vowel separator.
+pub(crate) const PYTHON_NON_SPACES: [char; 7] = [
+    '\u{0}', '\u{7}', '\u{1b}', '\u{7f}', '\u{200b}', '\u{180e}', '\u{feff}',
+];
+
+/// `strip`, `join` and the Markdown cell take as space what Python's
+/// `str.strip()`, `str.split()` and `str.isspace` do, as the repository's
+/// interpreter gives them: "{c}a{c}b{c}" strips to "a{c}b" and splits to
+/// "a" and "b" of a space, and is left whole of any other character.
+#[test]
+fn spaces_are_pythons() {
+    for c in PYTHON_SPACES {
+        let text = format!("{c}a{c}b{c}");
+        assert_eq!(strip(&text), format!("a{c}b"), "{:?}", c);
+        assert_eq!(crate::render::cell(&text), "a b", "{:?}", c);
+        assert_eq!(join(&[format!("{c}a.{c}")]), "a", "{:?}", c);
+    }
+    for c in PYTHON_NON_SPACES {
+        let text = format!("{c}a{c}b{c}");
+        assert_eq!(strip(&text), text, "{:?}", c);
+        assert_eq!(crate::render::cell(&text), text, "{:?}", c);
+    }
+}

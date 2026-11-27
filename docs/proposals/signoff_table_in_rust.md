@@ -1029,6 +1029,7 @@ and the review of C1 (2026-11-27, rework) what it found.
    resistor's peak over the activities, which no figure holds, whatever its
    report's record says. *Rejected:* `over` as "over a figure", which left
    rules, findings and statements without one test.
+
 2. **`Item.accepted_by` names what accepts an item, set exactly where something
    does, by the statement word of its acceptance (`Acceptance.statement`); the
    item names the sentence that accepts it, `Item.acceptance`, field 22, its
@@ -1066,6 +1067,7 @@ and the review of C1 (2026-11-27, rework) what it found.
    a line that fails, whose words name no acceptance, can't give; an exception
    in the contract for the spec-held shortfalls, whose structure can say their
    acceptance without moving a word.
+
 3. **`Place.cell` is always an instance path, "" of the block's own; a box in a
    named cell's own frame names the cell in `Place.frame`, field 10; the drawing
    that drew a place is `Place.drawing`, field 11.** G13's findings are recorded
@@ -1080,6 +1082,7 @@ and the review of C1 (2026-11-27, rework) what it found.
    finding's `scope` fills too. *Rejected:* a cell's name in `cell`, which a
    view can't tell from an instance path; the crossing's drawing in `cell`, for
    the same reason.
+
 4. **No empty `Place`, and one item per thing.** A matching crossing of the
    cell's own drawing, a gap statement of the block's own, a guideline deck's
    place of the top cell without a box have no place. Electromigration's layer's
@@ -1102,6 +1105,7 @@ and the review of C1 (2026-11-27, rework) what it found.
    worst's over held by the line's rating alone, which the first layer's
    shortfall hides of a second's; a layer's worst refused twice, which a report
    of the layer twice gives (the MR 13 probe's duplicated nets).
+
 5. **Kinds go in `Item.role`, in a family whose lines hold items of several
    kinds:** a deck hazard's "rule" and "antenna", a sign-off hazard's "finding"
    and "statement", the gaps' "statement" and "gap" (each statement of gaps held
@@ -1112,12 +1116,14 @@ and the review of C1 (2026-11-27, rework) what it found.
    `quantity` or an item's words, which held them before. *Rejected:* a role in
    every family, "" not allowed, which a family of one kind of item says nothing
    by; the kinds in `quantity`, which is what was measured.
+
 6. **A sentence that says what a rule holds is a note, not a `LeftOut`.**
    Matching's "Non-minimum size holds 2 times each class's least L and W, ..."
    was a `LeftOut` of the PDK's or Ledare's; a view's "left out of checks that
    pass" would list a rule that is checked. *Rejected:* a structure of its own
    for what a rule holds, which only this sentence would use, and whose figure
    the size rule's item carries already.
+
 7. **`Item.state` and `CheckedBy.states` name a DC state or an activity by its
    name ("idle"), never in words ("the DC state idle")**, as the pool's reports
    give them; the Drops line's, which its report gives in words
@@ -1127,6 +1133,7 @@ and the review of C1 (2026-11-27, rework) what it found.
    idle", the review's) is a name like any. *Rejected:* the words in the
    structure, which a view would parse; a name refused for beginning as the
    words do, which a report may give.
+
 8. **`Item.unit` and `Worst.unit` are the report's unit, not display text**:
    "um", "mA per um", "mA per cut", of every family, where poly, the resistor
    currents and electromigration wrote the words' "µm" and "mA a cut". A worst
@@ -1136,6 +1143,7 @@ and the review of C1 (2026-11-27, rework) what it found.
    ledare/listing.bzl's, which mixes "µm" and "um", and stay so. *Rejected:* the
    words' units, which differ in spelling between families of one unit; a unit
    field the table makes of its own, where the report states one.
+
 9. **No rule of the gate reads a name, a cell or a reason out of a sentence's
    words: where words follow from structure, the gate makes them again of the
    line's structure with the composer's own function and compares them whole, by
@@ -1160,6 +1168,79 @@ and the review of C1 (2026-11-27, rework) what it found.
    beyond 2^53 held to its kinds and places alone (C1's third round), which
    refused the line of 2^53 and 2^53 + 1, one double, that table.py renders as
    standing apart.
+
+   The spec-held lines' notes say their kind and what they name in `Note`
+   (fields 1 to 6): a shortfall, a limit's holding, a stage that doesn't
+   evaluate a limit, a limit that varies no resistor, no limit, a limit stated
+   at only some evaluations, a test's error (its condition in words and its
+   message), no spec; a decline of an estimate says its class, what it declines
+   and why in `EstimateNote` (fields 3 to 5); the diode bias's rule is
+   `CheckedBy.rule` (field 13). The gate makes each such sentence's words and
+   those lines' "What checked it" again of their structure
+   (`spec_held::note_words`, `decline_words`, `by_words`, and the diode bias's
+   evidence) and compares them whole; it holds each note kind's fields to their
+   counts, the others empty, its stages to the line's, its rating to those that
+   table.py gives it, and the line's rating to its sentences, and allows the
+   typed fields on those lines alone. The port's rules searched the words for
+   "Held by ", "` falls short " and "` isn't evaluated ", split them at ", a
+   spread of Monte Carlo samples that vary ", tied a decline to the one estimate
+   that a clause named, and cut a rule's name out of what checked the diode bias
+   at a delimiter, so that a label, a second decline or a rule's name of those
+   words refused a line that table.py renders (the fourth re-check and the
+   gate-words review). A decline's estimate, which its words don't name, a view
+   reads from `EstimateNote` alone.
+
+   The gate's other rules that read words compare text that their composer
+   always writes so with words that no structure holds, and are kept. What each
+   leaves unchecked: the guideline deck's decline of findings, read by "<count>
+   finding" and "; declined by the block: <why>; at ", the places' words after
+   it (`drc_family_problems`); the spec's and a spec-held line's clauses after
+   the rating, told by "with ", "without ", "before layout, " and "after layout,
+   ", the mismatches' words after their leads (`spec_problems`,
+   `spec_held_problems`); the high-voltage wells' lead, its openings and its
+   covered nets held, the well and the voltage between them; the "What checked
+   it" of the lines of the electromigration check's pool, the sign-off hazards,
+   the poly lines and the hot carriers, whose rebuilt base, hooks, tail and
+   estimates' clauses are stripped exactly, the purposes after a sign-off
+   hazard's base and the limits' column of electromigration's; a voltage row's,
+   held to begin with its rebuilt evidence, the rest of it; and every hooked
+   line's, held to contain its rebuilt hooks (`consistent`). The heading's flags
+   of what a line rests on are read from its resting's words, as table.py reads
+   them, by one function of the composer's and the gate's (`heading::marked`).
+   Every strip, split and test of a space in the crate is Python's `str.isspace`
+   set (`python_format::is_space`, `words::strip`), which a test holds to the
+   repository's interpreter.
+
+   What their tests cover (each family's `the_kept_rules_of_every_field`,
+   `gate::holds_of_every_field`): each field below, alone, set to each of 138
+   words (`gate::hostile_text`: the 30 of `gate::HOSTILE`, and each of the 29
+   characters that Python's `str.isspace` counts and of NUL, BEL, ESC, DEL,
+   U+180E, U+200B and U+FEFF, at a word's start, end and inside), each line that
+   its composer makes of the report passed through the whole gate, and none
+   refused by the composer. The guideline deck's decline: its reason, a
+   finding's cell and value, the guideline's title, of one and two findings. The
+   spec's and the spec-held lines' clauses: a mismatch's phrase, firmness,
+   estimated, class and estimate, of a mismatch dealt, declined, given by the
+   block and both, and what a run's netlist rests on. Electromigration's: the
+   source, the conditions, a state. The poly lines', of the current's figure and
+   the narrow runs': the source, the conditions, a state. The hot carriers': the
+   source, the conditions, an activity. The resistor currents', of the figure
+   and the preferred current: the source, the conditions, a state. The
+   high-voltage wells' lead and what checked them, of nets above the rule
+   covered, below it, and one that falls short: the well, the marker, the
+   source, the conditions, a state, a net. The diode bias's: the rule, the
+   source, the figures' source, the conditions, a state. A sign-off hazard's
+   held by an estimate (the well bias, tap contacts, MOS capacitors,
+   speed-critical fanout, contact coverage): a finding's source. A voltage
+   row's: a finding's sources, the conditions, a state. And of each that an
+   estimate holds (electromigration, the poly lines, the hot carriers, the diode
+   bias, the sign-off hazards, the voltages, matching's sizes): each estimate's
+   phrase, firmness, estimated, basis, source and missing. Matching's sizes'
+   resting is also held of a firmness that holds each of those spaces
+   (`what_the_sizes_rest_on_of_any_space`). Not covered by them: names that key
+   the reports (an estimate's or a figure's name, a net's, a layer's), which
+   `HOSTILE`'s tests of each family's items cover in pairs instead, and the
+   PDK's answers' own words.
 
 What a view still special-cases, by the rules above: an item accepted where no
 sentence of the line accepts it, `acceptance` unset (`transient_figure`, and a

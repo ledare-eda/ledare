@@ -1182,7 +1182,7 @@ fn a_bounded_listing() {
             }),
             (
                 "its acceptance a note",
-                "isn't an acceptance of the shortfall",
+                "falls short, which its words don't say",
                 &|l| {
                     let at = l
                         .sentences
@@ -1327,14 +1327,19 @@ fn the_gate_holds_each_field() {
     fails_each(
         of(&declined, "Resistor size"),
         &[
-            ("the estimate renamed", DECLINE, &|l| {
-                note_of(l).estimate = "estimated_other".into()
+            // Its words are made of its class, what it declines and why;
+            // its estimate, which they don't name, a view reads alone.
+            ("the class renamed", DECLINE, &|l| {
+                note_of(l).device_class = "other".into()
+            }),
+            ("what it declines", DECLINE, &|l| {
+                note_of(l).firmness = "another estimate".into()
+            }),
+            ("its reason", DECLINE, &|l| {
+                note_of(l).why = "another".into()
             }),
             ("given, not declined", DECLINE, &|l| {
                 note_of(l).kind = estimate_note::Kind::GIVEN.into()
-            }),
-            ("the clause's estimate", DECLINE, &|l| {
-                l.rests_on[0].estimate = "estimated_other".into()
             }),
         ],
     );
@@ -1355,10 +1360,14 @@ fn the_gate_holds_each_field() {
             ("its reason", "which its words don't say", &|l| {
                 l.items[0].accepted = "another".into()
             }),
-            ("not over", "is no item's shortfall", &|l| {
-                l.items[0].over = false;
-                l.items[0].accepted.clear();
-            }),
+            (
+                "not over",
+                "isn't an acceptance of the shortfall that it accepts",
+                &|l| {
+                    l.items[0].over = false;
+                    l.items[0].accepted.clear();
+                },
+            ),
             ("a clause", CLAUSE, &|l| {
                 l.rests_on.push(Resting {
                     words: "with x".into(),
@@ -1506,5 +1515,643 @@ fn the_contract_on_hostile_names() {
                 }
             }
         }
+    }
+}
+
+/// The re-check's two lines that table.py renders and the gate refused
+/// while it classified the notes by their words (the fourth re-check of
+/// C1): a passing limit labelled with the words that follow a "Held by"'s
+/// limits, and a limit that varies no resistor labelled with a
+/// shortfall's words. Each composed as table.py words it, and through the
+/// whole gate, which now makes the notes' words again of their structure.
+#[test]
+fn the_notes_of_labels_that_read_as_other_notes() {
+    let held = lines_of(
+        &estimated(),
+        &reports(Held {
+            label: "x, a spread of Monte Carlo samples that vary z",
+            ..Held::default()
+        }),
+        &plain(),
+        true,
+    );
+    let size = of(&held, "Resistor size");
+    assert_eq!(
+        (size.result.as_str(), rated(size)),
+        (
+            "Held by `spread: x, a spread of Monte Carlo samples that vary z`, a spread of Monte \
+             Carlo samples that vary `estimated`",
+            Some(Rating::OK)
+        )
+    );
+    let unused = lines_of(
+        &estimated(),
+        &reports(Held {
+            label: "x` falls short y",
+            tests: &[],
+            ..Held::default()
+        }),
+        &plain(),
+        true,
+    );
+    let size = of(&unused, "Resistor size");
+    assert_eq!(
+        (size.result.as_str(), rated(size)),
+        (
+            "Its spec states no limit with `holds=RESISTOR_SIZE` on a spread of Monte Carlo \
+             samples that vary `estimated`: it could state one of the spread that their mismatch \
+             gives what its use requires, as a divider's of its ratio. `spread: x` falls short \
+             y` varies none of its resistors",
+            Some(Rating::UNCHECKED)
+        )
+    );
+    for (_, line) in held.iter().chain(&unused) {
+        assert_eq!(gate_of(line), Vec::<String>::new(), "{}", line.result);
+    }
+}
+
+/// The spec's reports before and after layout.
+type Reports = (Vec<SpecReport>, Vec<SpecReport>);
+
+/// Every kind of a spec-held line's note, of labels, reasons and errors'
+/// messages hostile on purpose (`gate::HOSTILE`): a limit that holds, one
+/// that falls short, accepted or not, one that varies no resistor, one
+/// that a stage doesn't evaluate, one stated at only some evaluations, a
+/// test that errs, a block without a spec, an estimate that the block
+/// declines. Each composed line passes the whole gate.
+#[test]
+fn the_notes_on_hostile_labels() {
+    for name in crate::gate::HOSTILE {
+        for why in crate::gate::HOSTILE {
+            let entries = [
+                format!("postlayout|spread: {name}||{why}"),
+                format!("postlayout|drop: drop_budget||{why}"),
+            ];
+            let known: Vec<&str> = entries.iter().map(String::as_str).collect();
+            let mut cases: Vec<(Reports, Listed, bool)> = Vec::new();
+            for spread in [0.01, 0.03] {
+                for listing in [plain(), listed(&known, &[], &[])] {
+                    let found = reports(Held {
+                        spread,
+                        drop: Some(spread * 5.0),
+                        label: name,
+                        ..Held::default()
+                    });
+                    cases.push((found, listing, true));
+                }
+            }
+            cases.push((
+                reports(Held {
+                    label: name,
+                    tests: &[],
+                    ..Held::default()
+                }),
+                plain(),
+                true,
+            ));
+            // Not evaluated after layout.
+            let (before, mut after) = reports(Held {
+                label: name,
+                ..Held::default()
+            });
+            after[0].measurements.retain(|m| m.test != "test_spread");
+            cases.push(((before.clone(), after.clone()), plain(), true));
+            // An error of its test after layout.
+            after[0].errors.push(TestError {
+                test: "test_spread".to_string(),
+                message: why.to_string(),
+                ..Default::default()
+            });
+            cases.push(((before, after), plain(), true));
+            // Stated at only some of its evaluations.
+            let (before, mut after) = reports(Held {
+                label: name,
+                ..Held::default()
+            });
+            for m in &mut after[0].measurements {
+                m.holds = Holds::HOLDS_UNSPECIFIED.into();
+            }
+            cases.push(((before, after), plain(), true));
+            cases.push((reports(Held::default()), plain(), false));
+            // An estimate that the block declines, for a hostile reason.
+            cases.push((
+                reports(Held {
+                    label: name,
+                    declined: true,
+                    ..Held::default()
+                }),
+                listed(&[], &[], &[("estimated_resistor_mismatch", why)]),
+                true,
+            ));
+            for (found, listing, spec) in &cases {
+                for (_, line) in lines_of(&estimated(), found, listing, *spec) {
+                    assert_eq!(
+                        gate_of(&line),
+                        Vec::<String>::new(),
+                        "{name:?} {why:?}: {}",
+                        line.result
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// Each new rule of the notes' structure refuses a line whose structure
+/// says other than its words, its words left alone.
+#[test]
+fn the_notes_structure_is_held() {
+    use signoff_table_rust_proto::ledare::signoff::table::{
+        Note, note::Kind as NoteKind, sentence::Of,
+    };
+    fn note_of(l: &mut Line, kind: NoteKind) -> &mut Note {
+        l.sentences
+            .iter_mut()
+            .find_map(|s| match &mut s.of {
+                Some(Of::Note(n)) if n.kind.as_known() == Some(kind) => Some(n.as_mut()),
+                _ => None,
+            })
+            .expect("a note of the kind")
+    }
+    let held = lines_of(&estimated(), &reports(Held::default()), &plain(), true);
+    fails_each(
+        of(&held, "Resistor size"),
+        &[
+            ("a note of no kind", "is a note of no kind", &|l| {
+                note_of(l, NoteKind::HELD_BY).kind = NoteKind::KIND_UNSPECIFIED.into()
+            }),
+            ("its limits", "isn't its note's words", &|l| {
+                note_of(l, NoteKind::HELD_BY).items = vec!["spread: other".into()]
+            }),
+            ("its classes", "isn't its note's words", &|l| {
+                note_of(l, NoteKind::HELD_BY).of = vec!["other".into()]
+            }),
+            ("of its rating", "isn't a note of its rating", &|l| {
+                note_of(l, NoteKind::HELD_BY).kind = NoteKind::FALLS_SHORT.into()
+            }),
+            ("its source", "its source isn't one guideline's", &|l| {
+                by_of(l).sources[0].words = "another".into()
+            }),
+        ],
+    );
+    let short = lines_of(
+        &estimated(),
+        &reports(Held {
+            spread: 0.03,
+            ..Held::default()
+        }),
+        &plain(),
+        true,
+    );
+    fails_each(
+        of(&short, "Resistor size"),
+        &[
+            ("its stage", "isn't its note's words", &|l| {
+                note_of(l, NoteKind::FALLS_SHORT).stages = vec![AFTER.into()]
+            }),
+            ("its item renamed", "is no item's", &|l| {
+                l.items[0].item = "spread: other".into()
+            }),
+        ],
+    );
+    let unused = lines_of(
+        &estimated(),
+        &reports(Held {
+            tests: &[],
+            ..Held::default()
+        }),
+        &plain(),
+        true,
+    );
+    fails_each(
+        of(&unused, "Resistor size"),
+        &[
+            ("its limits", "isn't its note's words", &|l| {
+                note_of(l, NoteKind::UNUSED)
+                    .items
+                    .push("spread: other".into())
+            }),
+            ("its classes", "isn't its note's words", &|l| {
+                note_of(l, NoteKind::NO_LIMIT).of.clear()
+            }),
+        ],
+    );
+    let (before, mut after) = reports(Held::default());
+    after[0].measurements.retain(|m| m.test != "test_spread");
+    let missing = lines_of(
+        &estimated(),
+        &(before.clone(), after.clone()),
+        &plain(),
+        true,
+    );
+    fails_each(
+        of(&missing, "Resistor size"),
+        &[("its stage", "isn't its note's words", &|l| {
+            note_of(l, NoteKind::UNEVALUATED).stages = vec![BEFORE.into()]
+        })],
+    );
+    after[0].errors.push(TestError {
+        test: "test_spread".to_string(),
+        message: "no spread".to_string(),
+        ..Default::default()
+    });
+    let errs = lines_of(&estimated(), &(before, after), &plain(), true);
+    fails_each(
+        of(&errs, "Resistor size"),
+        &[("its stage", "holds other fields than its kind's", &|l| {
+            note_of(l, NoteKind::ERRS).stages = vec!["during layout".into()]
+        })],
+    );
+    let (before, mut after) = reports(Held::default());
+    for m in &mut after[0].measurements {
+        m.holds = Holds::HOLDS_UNSPECIFIED.into();
+    }
+    let mixed = lines_of(&estimated(), &(before, after), &plain(), true);
+    fails_each(
+        of(&mixed, "Resistor size"),
+        &[("how", "isn't its note's words", &|l| {
+            note_of(l, NoteKind::MIXED).how[1] = "some".into()
+        })],
+    );
+    let unspecified = lines_of(&estimated(), &reports(Held::default()), &plain(), false);
+    fails_each(
+        of(&unspecified, "Resistor size"),
+        &[("its kind", "is a note of no kind", &|l| {
+            note_of(l, NoteKind::NO_SPEC).kind = NoteKind::KIND_UNSPECIFIED.into()
+        })],
+    );
+}
+
+/// The gate-words review's reproductions (`ae939a658..3a2b79e7b`): two
+/// declined estimates, one of them on a record that the block also gives
+/// its own figure, compose as table.py words them and pass the whole gate;
+/// and each change of a note's fields that its words don't show, of a
+/// line's rating that its notes don't give, and of a typed note on
+/// another family's line, its words left alone, is refused.
+#[test]
+fn the_reviews_reproductions() {
+    use signoff_table_rust_proto::ledare::signoff::table::{
+        Note, note::Kind as NoteKind, sentence::Of,
+    };
+    let two = circuit(
+        &[("estimated", "estimated_res"), ("second", "second_res")],
+        &["vdd", "vss"],
+    );
+    for own in [0.0, 2.5] {
+        let (mut before, mut after) = reports(Held {
+            declined: true,
+            ..Held::default()
+        });
+        for report in before.iter_mut().chain(&mut after) {
+            report.chosen[0].own_percent_um = own;
+            let mut other = report.chosen[0].clone();
+            other.own_percent_um = 0.0;
+            other.estimate = "second_mismatch".into();
+            other.cell = "second_res".into();
+            other.device_class = "second".into();
+            report.chosen.push(other);
+        }
+        let found = lines_of(&two, &(before, after), &plain(), true);
+        let size = of(&found, "Resistor size");
+        assert_eq!(rated(size), Some(Rating::UNCHECKED), "{}", size.result);
+        assert_eq!(
+            size.result,
+            "`spread: ratio_3sigma` varies none of its resistors. Its Monte Carlo tests leave \
+             `estimated` at nominal, as its BUILD.bazel declines Ledare's estimate. Its Monte \
+             Carlo tests leave `second` at nominal, as its BUILD.bazel declines Ledare's estimate"
+        );
+        for (_, line) in &found {
+            assert_eq!(
+                gate_of(line),
+                Vec::<String>::new(),
+                "{own}: {}",
+                line.result
+            );
+        }
+    }
+    fn each_note(l: &mut Line, kind: NoteKind, change: &dyn Fn(&mut Note)) {
+        for sentence in &mut l.sentences {
+            if let Some(Of::Note(note)) = &mut sentence.of
+                && note.kind.as_known() == Some(kind)
+            {
+                change(note);
+            }
+        }
+    }
+    const FIELDS: &str = "holds other fields than its kind's";
+    const RATED: &str = "isn't a note of its rating";
+    let held = lines_of(&estimated(), &reports(Held::default()), &plain(), true);
+    fails_each(
+        of(&held, "Resistor size"),
+        &[
+            ("its stages", FIELDS, &|l| {
+                each_note(l, NoteKind::HELD_BY, &|n| n.stages.push(AFTER.into()))
+            }),
+            ("its how", FIELDS, &|l| {
+                each_note(l, NoteKind::HELD_BY, &|n| n.how.push("none".into()))
+            }),
+            ("its why", FIELDS, &|l| {
+                each_note(l, NoteKind::HELD_BY, &|n| n.why = "w".into())
+            }),
+        ],
+    );
+    fails_each(
+        of(&held, "Top metal"),
+        &[("the supply's classes", FIELDS, &|l| {
+            each_note(l, NoteKind::HELD_BY, &|n| n.of.push("vdd".into()))
+        })],
+    );
+    let (mut before, mut after) = reports(Held::default());
+    for report in before.iter_mut().chain(&mut after) {
+        for m in &mut report.measurements {
+            m.holds = Holds::HOLDS_UNSPECIFIED.into();
+        }
+    }
+    let none = lines_of(&estimated(), &(before, after), &plain(), true);
+    fails_each(
+        of(&none, "Resistor size"),
+        &[("no limit's extras", FIELDS, &|l| {
+            each_note(l, NoteKind::NO_LIMIT, &|n| {
+                n.items.push("spread: secret".into());
+                n.stages.push(AFTER.into());
+                n.how.push("every one".into());
+            })
+        })],
+    );
+    let (before, mut after) = reports(Held::default());
+    for m in &mut after[0].measurements {
+        m.holds = Holds::HOLDS_UNSPECIFIED.into();
+    }
+    let mixed = lines_of(&estimated(), &(before, after), &plain(), true);
+    fails_each(
+        of(&mixed, "Resistor size"),
+        &[
+            ("its items", FIELDS, &|l| {
+                each_note(l, NoteKind::MIXED, &|n| n.items.push("spread: fake".into()))
+            }),
+            ("its how", FIELDS, &|l| {
+                each_note(l, NoteKind::MIXED, &|n| n.how.push("every one".into()))
+            }),
+            ("a how of no count", FIELDS, &|l| {
+                each_note(l, NoteKind::MIXED, &|n| n.how[0] = "most".into())
+            }),
+        ],
+    );
+    let unspecified = lines_of(&estimated(), &reports(Held::default()), &plain(), false);
+    fails_each(
+        of(&unspecified, "Resistor size"),
+        &[
+            ("no spec's extras", FIELDS, &|l| {
+                each_note(l, NoteKind::NO_SPEC, &|n| {
+                    n.items = vec!["imaginary limit".into()];
+                    n.of = vec!["invented class".into()];
+                    n.stages = vec![AFTER.into()];
+                    n.how = vec!["some".into()];
+                })
+            }),
+            ("no spec, OK", RATED, &|l| l.rating = Rating::OK.into()),
+        ],
+    );
+    let (before, mut after) = reports(Held::default());
+    after[0].measurements.retain(|m| m.test != "test_spread");
+    let missing = lines_of(
+        &estimated(),
+        &(before.clone(), after.clone()),
+        &plain(),
+        true,
+    );
+    fails_each(
+        of(&missing, "Resistor size"),
+        &[("not evaluated, OK", RATED, &|l| {
+            l.rating = Rating::OK.into()
+        })],
+    );
+    after[0].errors.push(TestError {
+        test: "test_spread".to_string(),
+        message: "Held by another; other isn't evaluated after layout".to_string(),
+        ..Default::default()
+    });
+    let errs = lines_of(&estimated(), &(before, after), &plain(), true);
+    fails_each(
+        of(&errs, "Resistor size"),
+        &[
+            ("its test", "isn't its note's words", &|l| {
+                each_note(l, NoteKind::ERRS, &|n| n.items = vec!["other test".into()])
+            }),
+            ("its stage", "isn't its note's words", &|l| {
+                each_note(l, NoteKind::ERRS, &|n| n.stages = vec![BEFORE.into()])
+            }),
+            ("a condition", "isn't its note's words", &|l| {
+                each_note(l, NoteKind::ERRS, &|n| n.of = vec!["injected".into()])
+            }),
+            ("its how", FIELDS, &|l| {
+                each_note(l, NoteKind::ERRS, &|n| n.how = vec!["none".into()])
+            }),
+            ("its message", "isn't its note's words", &|l| {
+                each_note(l, NoteKind::ERRS, &|n| n.why = "other".into())
+            }),
+        ],
+    );
+    let accepted = lines_of(
+        &estimated(),
+        &reports(Held {
+            drop: Some(0.2),
+            ..Held::default()
+        }),
+        &listed(&["postlayout|drop: drop_budget||accepted"], &[], &[]),
+        true,
+    );
+    fails_each(
+        of(&accepted, "Top metal"),
+        &[(
+            "an accepted shortfall, OK",
+            "isn't what its sentences say",
+            &|l| l.rating = Rating::OK.into(),
+        )],
+    );
+    // A typed note on another family's line, and a decline's fields.
+    let mut layout = crate::lines::layout_line();
+    assert_eq!(gate_of(&layout), Vec::<String>::new());
+    each_note(&mut layout, NoteKind::KIND_UNSPECIFIED, &|n| {
+        n.kind = NoteKind::FALLS_SHORT.into();
+        n.items = vec!["imaginary limit".into()];
+    });
+    let found = gate_of(&layout);
+    assert!(
+        found
+            .iter()
+            .any(|p| p.contains("as only a spec-held line's sentences do")),
+        "{found:?}"
+    );
+}
+
+/// The clauses after the spec's and a spec-held line's ratings, which the
+/// gate tells apart by their leads ("with ", "without ", "before layout, ",
+/// "after layout, ") and the heading reads for what they rest on
+/// (`heading::marked`), of a mismatch's phrase, firmness and estimate of any
+/// words, the heading's own among them, declined or not, given by the block
+/// or not (the gate-words review's, of every word): each composed line
+/// passes the whole gate.
+#[test]
+fn the_clauses_of_any_words() {
+    let words = crate::gate::HOSTILE.iter().map(|w| w.to_string()).chain(
+        [
+            " leading",
+            "trailing ",
+            "with after layout, ; at its limits at",
+            "åäö 漢字",
+            " against Ledare's rough estimate",
+            "the block's own figure, in place of Ledare's estimate",
+        ]
+        .map(String::from),
+    );
+    for w in words {
+        for (declined, own) in [(false, 0.0), (true, 0.0), (false, 2.5), (true, 2.5)] {
+            let (mut before, mut after) = reports(Held {
+                declined,
+                ..Held::default()
+            });
+            for report in before.iter_mut().chain(&mut after) {
+                report.chosen[0].phrase = w.clone();
+                report.chosen[0].firmness = w.clone();
+                report.chosen[0].estimated = w.clone();
+                report.chosen[0].own_percent_um = own;
+            }
+            let spec = crate::spec::spec_line(&before, &after, &plain(), true).expect("a line");
+            assert_eq!(
+                gate_of(&spec),
+                Vec::<String>::new(),
+                "spec {w:?}: {}",
+                spec.resting
+            );
+            for (_, line) in lines_of(&estimated(), &(before, after), &plain(), true) {
+                assert_eq!(
+                    gate_of(&line),
+                    Vec::<String>::new(),
+                    "{w:?} {declined} {own}: {}",
+                    line.resting
+                );
+            }
+        }
+    }
+}
+
+/// A limit of the supply wiring stated at only some of its evaluations,
+/// which a stage before layout evaluates too: its note names both stages,
+/// of a line whose own stage is after layout alone, as table.py says it
+/// (the spec-held probe's lines, of the gate-words review's fixes).
+#[test]
+fn a_mixed_supply_limit_of_both_stages() {
+    let (mut before, mut after) = reports(Held::default());
+    before[0].measurements.push(measured(
+        "test_drop",
+        "drop_budget",
+        0.05,
+        0.1,
+        false,
+        Holds::SUPPLY_WIRING,
+    ));
+    for m in &mut after[0].measurements {
+        if m.test == "test_drop" {
+            m.holds = Holds::HOLDS_UNSPECIFIED.into();
+        }
+    }
+    let found = lines_of(&estimated(), &(before, after), &plain(), true);
+    let top = of(&found, "Top metal");
+    assert!(
+        top.result
+            .contains("(before layout, at every one; after layout, at none)")
+    );
+    assert_eq!(gate_of(top), Vec::<String>::new(), "{}", top.result);
+}
+
+/// A decline of a mismatch that its report gives no estimate's name, as
+/// table.py renders it (the spec-held probe's lines): its words are its
+/// class's, what it declines and why, and the line passes the whole gate.
+#[test]
+fn a_decline_of_no_estimate() {
+    let (mut before, mut after) = reports(Held {
+        declined: true,
+        ..Held::default()
+    });
+    for report in before.iter_mut().chain(&mut after) {
+        report.chosen[0].estimate.clear();
+    }
+    let found = lines_of(&estimated(), &(before, after), &plain(), true);
+    let size = of(&found, "Resistor size");
+    assert!(
+        size.result
+            .contains("Its Monte Carlo tests leave `estimated` at nominal")
+    );
+    assert_eq!(gate_of(size), Vec::<String>::new(), "{}", size.result);
+}
+
+/// The kept rules of the spec's and the spec-held lines' clauses after
+/// their ratings, and the heading's flags of them (decision 9 of the
+/// proposal's items' contract), field by field: a mismatch's phrase,
+/// firmness, estimated, class and estimate, of one dealt, declined,
+/// given by the block and both, and what a run's netlist rests on, each set
+/// to every word of `gate::hostile_text`, through the whole gate.
+#[test]
+fn the_kept_rules_of_every_field() {
+    use crate::gate::{Field, holds_of_every_field};
+    type R = (Vec<SpecReport>, Vec<SpecReport>);
+    fn each(r: &mut R, set: impl Fn(&mut spec_report_rust_proto::ledare::ChosenMismatch)) {
+        for report in r.0.iter_mut().chain(&mut r.1) {
+            for chosen in &mut report.chosen {
+                set(chosen);
+            }
+        }
+    }
+    let fields: Vec<Field<R>> = vec![
+        (
+            "a mismatch's phrase",
+            Box::new(|r: &mut R, w: &str| each(r, |c| c.phrase = w.into())),
+        ),
+        (
+            "a mismatch's firmness",
+            Box::new(|r: &mut R, w: &str| each(r, |c| c.firmness = w.into())),
+        ),
+        (
+            "a mismatch's estimated",
+            Box::new(|r: &mut R, w: &str| each(r, |c| c.estimated = w.into())),
+        ),
+        (
+            "a mismatch's class",
+            Box::new(|r: &mut R, w: &str| each(r, |c| c.device_class = w.into())),
+        ),
+        (
+            "a mismatch's estimate",
+            Box::new(|r: &mut R, w: &str| each(r, |c| c.estimate = w.into())),
+        ),
+        (
+            "what a run's netlist rests on",
+            Box::new(|r: &mut R, w: &str| {
+                for report in r.0.iter_mut().chain(&mut r.1) {
+                    report.resting = vec![w.into()];
+                }
+            }),
+        ),
+    ];
+    for (declined, own) in [(false, 0.0), (true, 0.0), (false, 2.5), (true, 2.5)] {
+        let mut base = reports(Held {
+            declined,
+            ..Held::default()
+        });
+        each(&mut base, |c| c.own_percent_um = own);
+        holds_of_every_field(&base, &fields, |(before, after)| {
+            let mut found = vec![crate::spec::spec_line(before, after, &plain(), true)?];
+            found.extend(
+                lines_of(
+                    &estimated(),
+                    &(before.clone(), after.clone()),
+                    &plain(),
+                    true,
+                )
+                .into_iter()
+                .map(|(_, l)| l),
+            );
+            Ok(found)
+        });
     }
 }

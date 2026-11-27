@@ -282,3 +282,109 @@ fn a_line_s_structure_is_its_words() {
         },
     );
 }
+/// Words for every position that a kept rule reads past: `gate::HOSTILE`
+/// and the gate-words review's ("; at ", "its limits at", a column's " °C",
+/// leading and trailing spaces, letters beyond ASCII).
+fn kept_words() -> Vec<String> {
+    crate::gate::HOSTILE
+        .iter()
+        .map(|w| w.to_string())
+        .chain(
+            [
+                "; at ",
+                "with after layout, ; at ",
+                "its limits at",
+                ", its limits at 90 °C",
+                " leading",
+                "trailing ",
+                "åäö 漢字",
+            ]
+            .map(String::from),
+        )
+        .collect()
+}
+
+/// The high-voltage wells' lead, whose openings ("No ", "Every ") and
+/// covered nets the gate holds (`problems`), and its "What checked it",
+/// of a well, a marker, a source, conditions, a state and nets of any
+/// words, one and several, covered or not: each composed line passes the
+/// whole gate (the gate-words review's audit).
+#[test]
+fn the_lead_of_any_words() {
+    for w in kept_words() {
+        for wells in [
+            vec![well(&w, true, false)],
+            vec![well(&w, true, false), well(&format!("{w}2"), true, false)],
+            vec![well(&w, false, false)],
+            vec![well(&w, true, true), well("vdd", true, false)],
+        ] {
+            let mut report = report_of(wells, 1.8, "V");
+            let rule = report.rule.get_or_insert_default();
+            rule.well = w.clone();
+            rule.marker = w.clone();
+            report.source = w.clone();
+            report.conditions = w.clone();
+            report.states = vec![w.clone()];
+            report.declared = vec![format!("the DC state {w}")];
+            let line = line_of(&report, &[&format!("high_voltage_wells|{w}||why")]);
+            assert_eq!(
+                crate::gate::consistent_line(&line),
+                Vec::<String>::new(),
+                "{w:?}: {}",
+                line.result
+            );
+        }
+    }
+}
+
+/// The kept rules of this family's "What checked it" (decision 9 of the
+/// proposal's items' contract), field by field: each report text field
+/// that lands in or before what they read, the well, the marker, the source, the conditions, a state and the nets, set to every word of
+/// `gate::hostile_text`, through the whole gate.
+#[test]
+fn the_kept_rules_of_every_field() {
+    use crate::gate::{Field, holds_of_every_field};
+    type R = Report;
+    let fields: Vec<Field<R>> = vec![
+        (
+            "the well",
+            Box::new(|r: &mut R, w: &str| r.rule.get_or_insert_default().well = w.into()),
+        ),
+        (
+            "the marker",
+            Box::new(|r: &mut R, w: &str| r.rule.get_or_insert_default().marker = w.into()),
+        ),
+        (
+            "the source",
+            Box::new(|r: &mut R, w: &str| r.source = w.into()),
+        ),
+        (
+            "the conditions",
+            Box::new(|r: &mut R, w: &str| r.conditions = w.into()),
+        ),
+        (
+            "a state",
+            Box::new(|r: &mut R, w: &str| {
+                r.states = vec![w.into()];
+                r.declared = vec![format!("the DC state {w}")];
+            }),
+        ),
+        (
+            "a net",
+            Box::new(|r: &mut R, w: &str| r.wells[0].item = w.into()),
+        ),
+    ];
+    for wells in [
+        vec![well("vdd", true, false), well("vdd2", true, false)],
+        vec![well("vdd", false, false)],
+        vec![well("vdd", true, true), well("vdd2", true, false)],
+    ] {
+        holds_of_every_field(&report_of(wells, 1.8, "V"), &fields, |report| {
+            Ok(vec![high_voltage_wells_line(
+                report,
+                &block(),
+                &listed(&["high_voltage_wells|vdd||why"], &[], Taken::default()),
+            )?])
+        });
+    }
+}
