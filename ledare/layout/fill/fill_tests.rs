@@ -227,7 +227,7 @@ fn placements_turn_reflect_and_repeat_as_gds_means_them() {
         structure("A", vec![placed("C", 10, 20, Some(turned)), arrayed]),
         structure("C", vec![square(1, 0, 0, 0, 2, 1)]),
     ]);
-    let mut found: Vec<Vec<(i64, i64)>> = flat(&drawn, "A", &ones())
+    let mut found: Vec<Vec<(i64, i64)>> = flat(&drawn, "A", Some(&ones()))
         .unwrap()
         .into_iter()
         .map(|(_, _, points)| canonical(&points))
@@ -260,8 +260,46 @@ fn a_placement_magnified_or_turned_off_the_quarters_is_refused() {
         structure("A", vec![placed("C", 0, 0, Some(magnified))]),
         structure("C", vec![square(1, 0, 0, 0, 2, 1)]),
     ]);
-    assert!(flat(&library, "A", &ones()).is_err());
+    assert!(flat(&library, "A", Some(&ones())).is_err());
     assert!(bounding_box(&library, "A").is_err());
+}
+
+#[test]
+fn a_turn_but_those_that_ledare_writes_is_refused() {
+    // A turn that Ledare doesn't write, even a multiple of 90 degrees, whose
+    // sine and cosine gdstk takes in radians: refused in its words.
+    for degrees in [45.0, -90.0, 360.0, 450.0, 360.0 * 2f64.powi(52)] {
+        let turned = gds::Transform {
+            flags: 0,
+            magnification: None,
+            angle: Some(gds::Real::from_f64(degrees).unwrap()),
+        };
+        let library = library(vec![
+            structure("A", vec![placed("C", 0, 0, Some(turned))]),
+            structure("C", vec![square(1, 0, 0, 0, 2, 1)]),
+        ]);
+        assert_eq!(
+            flat(&library, "A", Some(&ones())),
+            Err(FillError(format!(
+                "A places a cell magnified 1 and turned {degrees} degrees, which the fill doesn't \
+                 read: it reads a magnification of 1 and a turn of 0, 90, 180 or 270 degrees, as \
+                 Ledare writes them"
+            )))
+        );
+        assert!(bounding_box(&library, "A").is_err());
+    }
+    for degrees in [0.0, 90.0, 180.0, 270.0] {
+        let turned = gds::Transform {
+            flags: 0,
+            magnification: None,
+            angle: Some(gds::Real::from_f64(degrees).unwrap()),
+        };
+        let library = library(vec![
+            structure("A", vec![placed("C", 0, 0, Some(turned))]),
+            structure("C", vec![square(1, 0, 0, 0, 2, 1)]),
+        ]);
+        assert!(flat(&library, "A", Some(&ones())).is_ok());
+    }
 }
 
 /// The circuit of `cells`' top, `t`, with a symmetric pair where `pair`.
@@ -589,55 +627,6 @@ fn a_pdk_without_a_generator_and_a_layout_of_two_tops_are_refused() {
         ),
         Err(Failure::Fill(FillError(
             "x.gds must have one top cell".to_string()
-        )))
-    );
-}
-
-#[test]
-fn a_mirrored_block_waits_for_its_port() {
-    // Its fill, mirrored, is 10a-2's (proposals/layout_in_rust.md).
-    let at = directory("mirrored");
-    let drawn = library(vec![structure("t", vec![square(34, 0, 0, 0, 1000, 1000)])]);
-    let pdk = Pdk {
-        name: "gf180mcuD".to_string(),
-        verification: pdk_rust_proto::ledare::Verification {
-            fill: spec(vec![]).into(),
-            ..Default::default()
-        }
-        .into(),
-        ..Default::default()
-    };
-    let planned: BTreeMap<String, Plan> = [(
-        "t".to_string(),
-        Plan {
-            mirrored: true,
-            ..Plan::default()
-        },
-    )]
-    .into_iter()
-    .collect();
-    let tools = Tools {
-        klayout: PathBuf::from("/no/klayout"),
-        magic: PathBuf::from("/no/magic"),
-    };
-    let places = Places {
-        workdir: at.join("work"),
-        pdk_root: at.clone(),
-        runfiles: Vec::new(),
-    };
-    assert_eq!(
-        fill(
-            &drawn.write().unwrap(),
-            "t.gds",
-            &pdk,
-            &tools,
-            &planned,
-            &places
-        ),
-        Err(Failure::Fill(FillError(
-            "t's fill is mirrored, which fill.py fills and this doesn't yet \
-             (proposals/layout_in_rust.md, step 10a-2)"
-                .to_string()
         )))
     );
 }
@@ -1021,7 +1010,7 @@ fn a_cell_that_places_itself_is_refused() {
             "t has a cell that places itself: loop".to_string()
         ))
     );
-    assert!(flat(&looped, "t", &ones()).is_err());
+    assert!(flat(&looped, "t", None).is_err());
     assert_eq!(
         filled_by("loop", &looped.write().unwrap(), &nothing(), None, 100),
         Err(Failure::Fill(refusal))
@@ -1064,4 +1053,169 @@ fn a_generator_that_cant_be_started_is_what_python_raised() {
             ),
         }))
     );
+}
+
+#[test]
+fn a_mirrored_fills_edge_past_64_bits_is_refused() {
+    let at = directory("mirrored_edge");
+    let drawn = library(vec![structure(
+        "t",
+        vec![square(1, 0, -16_000, 1000, 16_000, 16_000)],
+    )]);
+    let mut fill_spec = spec(vec![]);
+    fill_spec.layers[0].edge_nm = i64::MAX;
+    let pdk = Pdk {
+        name: "gf180mcuD".to_string(),
+        verification: pdk_rust_proto::ledare::Verification {
+            fill: fill_spec.into(),
+            ..Default::default()
+        }
+        .into(),
+        ..Default::default()
+    };
+    let planned = BTreeMap::from([(
+        "t".to_string(),
+        Plan {
+            mirrored: true,
+            ..Plan::default()
+        },
+    )]);
+    let tools = Tools {
+        klayout: PathBuf::from("/no/klayout"),
+        magic: PathBuf::from("/no/magic"),
+    };
+    let places = Places {
+        workdir: at.join("work"),
+        pdk_root: at.clone(),
+        runfiles: Vec::new(),
+    };
+    assert_eq!(
+        fill(
+            &drawn.write().unwrap(),
+            "t.gds",
+            &pdk,
+            &tools,
+            &planned,
+            &places
+        ),
+        Err(Failure::Fill(FillError(
+            "gf180mcuD's fill layer m1 has an edge of 9223372036854775807 nm, which takes t's \
+             box past 64 bits"
+                .to_string()
+        )))
+    );
+}
+
+#[test]
+fn a_turn_that_ledare_doesnt_write_is_refused_whatever_it_places() {
+    // The review's: a turn of -90 degrees, of a cell that holds nothing, or
+    // that the GDS doesn't hold, which the fill skipped before reading it.
+    let turned = gds::Transform {
+        flags: 0,
+        magnification: None,
+        angle: Some(gds::Real::from_f64(-90.0).unwrap()),
+    };
+    let refused = "A places a cell magnified 1 and turned -90 degrees, which the fill doesn't \
+                   read: it reads a magnification of 1 and a turn of 0, 90, 180 or 270 degrees, \
+                   as Ledare writes them";
+    for elements in [vec![], vec![square(1, 0, 0, 0, 2, 1)]] {
+        let library = library(vec![
+            structure(
+                "A",
+                vec![square(1, 0, 0, 0, 5, 5), placed("C", 0, 0, Some(turned))],
+            ),
+            structure("C", elements),
+        ]);
+        assert_eq!(
+            bounding_box(&library, "A"),
+            Err(FillError(refused.to_string()))
+        );
+        assert_eq!(
+            flat(&library, "A", None),
+            Err(FillError(refused.to_string()))
+        );
+    }
+    let library = library(vec![structure(
+        "A",
+        vec![
+            square(1, 0, 0, 0, 5, 5),
+            placed("absent", 0, 0, Some(turned)),
+        ],
+    )]);
+    assert_eq!(
+        bounding_box(&library, "A"),
+        Err(FillError(refused.to_string()))
+    );
+    assert_eq!(
+        flat(&library, "A", None),
+        Err(FillError(refused.to_string()))
+    );
+}
+
+#[test]
+fn a_transform_is_written_back_as_gdstk_wrote_it() {
+    let real = |value: f64| gds::Real::from_f64(value).unwrap();
+    let negative_zero = gds::Real::from_bytes([0x80, 0, 0, 0, 0, 0, 0, 0]);
+    let held = |flags: u16, magnification: Option<gds::Real>, angle: Option<gds::Real>| {
+        held_transform(&gds::Transform {
+            flags,
+            magnification,
+            angle,
+        })
+    };
+    // The review's: an explicit angle of -0, which gdstk compared as a float
+    // to 0 and wrote no STRANS of; nor of an angle of 0, a magnification of
+    // 1 or absolute bits alone.
+    assert_eq!(held(0, None, Some(negative_zero)), None);
+    assert_eq!(held(0, Some(real(1.0)), Some(real(0.0))), None);
+    assert_eq!(held(gds::Transform::ABSOLUTE_ANGLE, None, None), None);
+    // A reflection: its bit alone, no angle of -0 nor a magnification of 1.
+    assert_eq!(
+        held(
+            gds::Transform::REFLECTED | gds::Transform::ABSOLUTE_MAGNIFICATION,
+            Some(real(1.0)),
+            Some(negative_zero)
+        ),
+        Some(gds::Transform {
+            flags: gds::Transform::REFLECTED,
+            magnification: None,
+            angle: None,
+        })
+    );
+    // A turn and a magnification, each a real as gdstk encodes one.
+    assert_eq!(
+        held(0, Some(real(2.5)), Some(real(90.0))),
+        Some(gds::Transform {
+            flags: 0,
+            magnification: Some(real(2.5)),
+            angle: Some(real(90.0)),
+        })
+    );
+    for value in [90.0, 180.0, 270.0, 2.5, 1e-3, 1e-9, -0.25] {
+        assert_eq!(gdstk_real_of(value), real(value), "{value}");
+        assert_eq!(gdstk_real(gdstk_real_of(value)), value);
+    }
+    assert_eq!(gdstk_real_of(-0.0), gds::Real::from_bytes([0; 8]));
+    // In a whole GDS, a placement turned -0 degrees is written without one.
+    let drawn = library(vec![
+        structure(
+            "A",
+            vec![placed(
+                "C",
+                0,
+                0,
+                Some(gds::Transform {
+                    flags: 0,
+                    magnification: None,
+                    angle: Some(negative_zero),
+                }),
+            )],
+        ),
+        structure("C", vec![square(1, 0, 0, 0, 2, 1)]),
+    ]);
+    let wrote = as_gdstk_wrote(drawn, "drawn.gds").unwrap();
+    let ElementKind::Reference(reference) = &wrote.structures[0].elements[0].kind else {
+        panic!("a reference");
+    };
+    assert_eq!(reference.transform, None);
 }

@@ -1,0 +1,1324 @@
+//! A mirrored block's fill (fill.py's `_Run.filled` and `_hidden_rings`):
+//! where the PDK asks for it (`Fill.mirrored`), a block whose schematic
+//! declares mirror images gets fill that is its own image across its axis,
+//! x = 0: the fill of the side left of the axis, mirrored, over the band
+//! that its box spans on both sides, and the generator's own beyond it; one
+//! whose drawing is also its own image top to bottom (`Plan::across_middle`)
+//! gets fill that is its own image across its box's middle row too. The
+//! generator fills that part with the images of the rest standing beside
+//! it, so that its squares, mirrored, keep its spaces from what stands
+//! there, and the images never hide a boundary that a rule measures from
+//! either side: where an image's union with the shapes, or with another
+//! image, takes such a boundary inside it, around which the generator keeps
+//! nothing, the fill blocks the part of that boundary's ring that it misses
+//! (decisions/layout_library.md, "A block carries its own fill, ...").
+//!
+//! The rings are regions of rectangles, as the generator reads only their
+//! region: a boundary's shapes grown by its outside space less them shrunk
+//! by its inside one, each with square corners, as gdstk's mitred offset of
+//! a rectilinear region gives it, each region kept as the rows of a sweep
+//! (`Region::covering`). A shape of a boundary that isn't rectilinear is
+//! refused, as no block draws one. So is a boundary's shape, in a group of
+//! their parts joined at their edges or corners that reaches across the
+//! axis or the middle row, that isn't a rectangle reaching past it, right
+//! of the axis or above the row (`unsure`): fill.py mirrored each polygon
+//! of gdstk's union of the shapes by its box, gdstk may cut a group into
+//! polygons otherwise than at its parts, which the fill doesn't read, and
+//! only so does a polygon of a group across the axis or the row keep to
+//! one side of it. And a boundary's measures that take a ring past 64 bits
+//! are refused.
+//!
+//! What is mirrored is chosen by fill.py's tests, in its floating point:
+//! a box's largest x past 0, and its largest y times 2000 past twice the
+//! middle row's height (`right_of_axis`, `above_row`), each of the floats
+//! that gdstk gave fill.py, of a shape as gdstk flattened it (`imaged`)
+//! and of a part as a polygon of gdstk's union (`INVSCALING`). They differ
+//! from exact tests only where a box ends on the axis or the row, where a
+//! float a few units of the last place off decides. There gdstk's builds
+//! differ too, its arm64 wheel fusing what its Linux wheel computes apart,
+//! and a shape whose images they would choose otherwise is refused.
+//! A part's float is a product alone, the same on every build.
+
+use std::collections::BTreeSet;
+use std::path::Path;
+
+use gds::{ElementKind, Library, Reference};
+use pdk_rust_proto::ledare::{Fill, FillBoundary, FillLayer};
+
+use crate::{
+    BoxNm, Failure, FillError, Key, Placed, Polygon, Run, canonical, corners, failed, gds_layer,
+    gdstk_real, holds_a_path, open_points, placements,
+};
+
+#[cfg(test)]
+#[path = "mirrored_tests.rs"]
+mod tests;
+
+/// How far a mirrored fill's squares keep from the axis and the middle row
+/// on `layer`: half the generator's space between squares, rounded up;
+/// refused of a space whose negation 64 bits don't hold.
+fn gap(layer: &FillLayer) -> Result<i64, FillError> {
+    let negated = layer.space_nm.checked_neg().ok_or_else(|| {
+        failed(format!(
+            "the fill layer {}'s space of {} nm is past 64 bits",
+            layer.layer, layer.space_nm
+        ))
+    })?;
+    Ok(-negated.div_euclid(2))
+}
+
+/// `points` mirrored across x = 0 (`x`) and across the row at half
+/// `middle` nm (`y`).
+fn flipped(points: &[(i64, i64)], middle: i64, x: bool, y: bool) -> Vec<(i64, i64)> {
+    (points.iter())
+        .map(|&(px, py)| (if x { -px } else { px }, if y { middle - py } else { py }))
+        .collect()
+}
+
+/// `key`'s polygon mirrored so, its key.
+fn image(key: &Key, middle: i64, x: bool, y: bool) -> Key {
+    let (layer, datatype, points) = key;
+    (*layer, *datatype, canonical(&flipped(points, middle, x, y)))
+}
+
+/// What a coordinate of a polygon of gdstk's union is, in µm, a unit of
+/// Clipper's integers that it is: gdstk's boolean scales by 1 / precision,
+/// its default precision 0.001, and back by 1 / that
+/// (clipper_tools.cpp's `path_to_polygon`).
+const INVSCALING: f64 = 1.0 / (1.0 / 0.001);
+
+/// fill.py's test that a polygon reaches right of the axis, its box's
+/// largest x in µm, `x1`, against 0.
+fn right_of_axis(x1: f64) -> bool {
+    x1 > 0.0
+}
+
+/// fill.py's test that a polygon reaches above the middle row, at half
+/// `middle` nm: its box's largest y in µm, `y1`, times 2000, in floating
+/// point, against `middle`, which Python compares exactly. A top on the
+/// row, `y1` a float near it, may so be above it or not.
+fn above_row(y1: f64, middle: i64) -> bool {
+    y1 * 2000.0 > middle as f64
+}
+
+/// A build of gdstk 0.9.62 whose floating point fill.py's tests of a
+/// shape's box read: the x86-64 Linux wheel's, which computes each sum and
+/// product of a placement apart, as the program does; or the arm64 macOS
+/// wheel's, which fuses a product into a sum where its machine code does
+/// (`Moved`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Build {
+    Apart,
+    Fused,
+}
+
+/// Where an array's placement puts its origin past the first's, as gdstk
+/// reads the array's ends and offsets it (library.cpp's `read_gds`,
+/// repetition.cpp's `get_offsets`): its column `i` and row `j`, its
+/// columns and rows, its ends, in database units, and `factor` µm a unit.
+#[derive(Debug, Clone, Copy)]
+struct Step {
+    i: f64,
+    j: f64,
+    columns: f64,
+    rows: f64,
+    ends: [(f64, f64); 2],
+    rectangular: bool,
+}
+
+impl Step {
+    /// The offset in `build`'s floating point from the first placement's
+    /// origin, `origin`. A pitch is the factor times an end, less the
+    /// origin, over the count, the arm64 wheel's fused (an `fmadd` of the
+    /// origin negated); a rectangular array's offset is a product, a
+    /// regular one's a sum of two, the arm64 wheel's second fused.
+    fn offset(self, build: Build, factor: f64, origin: (f64, f64)) -> (f64, f64) {
+        let pitch = |end: f64, at: f64, count: f64| match build {
+            Build::Apart => (factor * end - at) / count,
+            Build::Fused => factor.mul_add(end, -at) / count,
+        };
+        let [(cx, cy), (rx, ry)] = self.ends;
+        let v1 = (
+            pitch(cx, origin.0, self.columns),
+            pitch(cy, origin.1, self.columns),
+        );
+        let v2 = (
+            pitch(rx, origin.0, self.rows),
+            pitch(ry, origin.1, self.rows),
+        );
+        if self.rectangular {
+            return (self.i * v1.0, self.j * v2.1);
+        }
+        match build {
+            Build::Apart => (self.i * v1.0 + self.j * v2.0, self.i * v1.1 + self.j * v2.1),
+            Build::Fused => (
+                self.j.mul_add(v2.0, self.i * v1.0),
+                self.j.mul_add(v2.1, self.i * v1.1),
+            ),
+        }
+    }
+}
+
+/// A placement as gdstk's flattening applies it, in floating point
+/// (polygon.cpp's `Polygon::transform`): a point magnified, reflected,
+/// turned by the cosine and the sine of its angle in radians, and moved to
+/// its origin, an array's offset by its step; each build's origin.
+#[derive(Debug, Clone, Copy)]
+struct Moved {
+    magnification: f64,
+    reflected: bool,
+    rotation: f64,
+    origins: [(f64, f64); 2],
+}
+
+impl Moved {
+    /// The point `(x, y)` moved in `build`'s floating point, the angle's
+    /// cosine and sine `(cos, sin)`. The Linux wheel computes each product
+    /// and sum apart, left to right; the arm64 wheel fuses the turn's second
+    /// product into its first, then adds the origin (`fmadd` in its
+    /// `Polygon::transform`), the y it reflects negated in the product.
+    fn apply(self, (x, y): (f64, f64), build: Build, (cos, sin): (f64, f64)) -> (f64, f64) {
+        let (qx, qy) = (x * self.magnification, y * self.magnification);
+        let (ox, oy) = self.origins[build as usize];
+        match (build, self.reflected) {
+            (Build::Apart, reflected) => {
+                let qy = if reflected { -qy } else { qy };
+                (qx * cos - qy * sin + ox, qx * sin + qy * cos + oy)
+            }
+            (Build::Fused, false) => (
+                ox + qx.mul_add(cos, -(qy * sin)),
+                oy + qx.mul_add(sin, qy * cos),
+            ),
+            (Build::Fused, true) => (
+                ox + qx.mul_add(cos, qy * sin),
+                oy + qx.mul_add(sin, -(qy * cos)),
+            ),
+        }
+    }
+
+    /// The cosine and the sine of the angle that the Linux wheel takes, of
+    /// glibc, which the program's are.
+    fn turn(&self) -> (f64, f64) {
+        (self.rotation.cos(), self.rotation.sin())
+    }
+
+    /// Every float that `build` may make of a point among `(x, y)`, its
+    /// operations as `apply`'s, its angle's cosine and sine any within an
+    /// ulp of glibc's, and exactly 1 and 0 of an unturned placement, which
+    /// every libm gives. A turn's cosine or sine is used once in each
+    /// coordinate, and a coordinate once in each product, so each span is
+    /// exactly the floats that the build makes, but where a point's two
+    /// coordinates, or two placements' angles, would choose alike.
+    fn spans(self, (x, y): (Span, Span), build: Build) -> (Span, Span) {
+        let near = |value: f64| Span {
+            lo: value.next_down(),
+            hi: value.next_up(),
+        };
+        let (cos, sin) = if self.rotation == 0.0 {
+            (Span::of(1.0), Span::of(0.0))
+        } else {
+            let (cos, sin) = self.turn();
+            (near(cos), near(sin))
+        };
+        let magnification = Span::of(self.magnification);
+        let (qx, qy) = (x.times(magnification), y.times(magnification));
+        let (ox, oy) = self.origins[build as usize];
+        let (ox, oy) = (Span::of(ox), Span::of(oy));
+        match (build, self.reflected) {
+            (Build::Apart, reflected) => {
+                let qy = if reflected { qy.negated() } else { qy };
+                (
+                    qx.times(cos).plus(qy.times(sin).negated()).plus(ox),
+                    qx.times(sin).plus(qy.times(cos)).plus(oy),
+                )
+            }
+            (Build::Fused, false) => (
+                ox.plus(Span::fused(qx, cos, qy.times(sin).negated())),
+                oy.plus(Span::fused(qx, sin, qy.times(cos))),
+            ),
+            (Build::Fused, true) => (
+                ox.plus(Span::fused(qx, cos, qy.times(sin))),
+                oy.plus(Span::fused(qx, sin, qy.times(cos).negated())),
+            ),
+        }
+    }
+}
+
+/// The floats from `lo` to `hi` that some build may make of a number; one
+/// where they are equal. Each operation gives the least and the most that
+/// it rounds to over its operands' spans, which, as rounding to nearest
+/// never puts a larger number below a smaller one, are its least and most
+/// exact results' roundings: of a product or a fused product and sum, at
+/// its operands' ends.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Span {
+    lo: f64,
+    hi: f64,
+}
+
+impl Span {
+    fn of(value: f64) -> Span {
+        Span {
+            lo: value,
+            hi: value,
+        }
+    }
+
+    fn plus(self, other: Span) -> Span {
+        Span {
+            lo: self.lo + other.lo,
+            hi: self.hi + other.hi,
+        }
+    }
+
+    fn negated(self) -> Span {
+        Span {
+            lo: -self.hi,
+            hi: -self.lo,
+        }
+    }
+
+    fn times(self, other: Span) -> Span {
+        let ends = [
+            self.lo * other.lo,
+            self.lo * other.hi,
+            self.hi * other.lo,
+            self.hi * other.hi,
+        ];
+        Span {
+            lo: ends.iter().copied().fold(f64::INFINITY, f64::min),
+            hi: ends.iter().copied().fold(f64::NEG_INFINITY, f64::max),
+        }
+    }
+
+    /// `a` times `b` plus `c`, rounded once, as an `fmadd` gives it.
+    fn fused(a: Span, b: Span, c: Span) -> Span {
+        let ends = |sum: f64| {
+            [
+                a.lo.mul_add(b.lo, sum),
+                a.lo.mul_add(b.hi, sum),
+                a.hi.mul_add(b.lo, sum),
+                a.hi.mul_add(b.hi, sum),
+            ]
+        };
+        Span {
+            lo: ends(c.lo).into_iter().fold(f64::INFINITY, f64::min),
+            hi: ends(c.hi).into_iter().fold(f64::NEG_INFINITY, f64::max),
+        }
+    }
+
+    fn max(self, other: Span) -> Span {
+        Span {
+            lo: self.lo.max(other.lo),
+            hi: self.hi.max(other.hi),
+        }
+    }
+}
+
+/// The placements of `reference` as gdstk reads and flattens them, of
+/// `factor` µm a database unit, in the order of `placements`, each column
+/// of each row: its angle in radians, `M_PI / 180` times its degrees, and
+/// an array's offsets from its pitches. A multiple of 90 degrees, as
+/// `Turn` holds every angle, reads back the same in the GDS that fill.rs
+/// normalised, so the angle is fill.py's.
+fn moved(reference: &Reference, factor: f64) -> Vec<Moved> {
+    let transform = reference.transform.as_ref();
+    let magnification = transform
+        .and_then(|t| t.magnification)
+        .map_or(1.0, gdstk_real);
+    let rotation = transform.and_then(|t| t.angle).map_or(0.0, |angle| {
+        std::f64::consts::PI / 180.0 * gdstk_real(angle)
+    });
+    let reflected = transform.is_some_and(gds::Transform::reflected);
+    let origin = (
+        factor * f64::from(reference.origin.x),
+        factor * f64::from(reference.origin.y),
+    );
+    let at = |step: Option<Step>| {
+        let origins = [Build::Apart, Build::Fused].map(|build| {
+            let (dx, dy) = step.map_or((0.0, 0.0), |s| s.offset(build, factor, origin));
+            (origin.0 + dx, origin.1 + dy)
+        });
+        Moved {
+            magnification,
+            reflected,
+            rotation,
+            origins,
+        }
+    };
+    let Some(array) = reference.array else {
+        return vec![at(None)];
+    };
+    let end = |point: gds::Point| (f64::from(point.x), f64::from(point.y));
+    // gdstk's rectangular repetition, of an unturned array whose ends lie
+    // on its axes as the file's integers state them; its regular one else.
+    let rectangular =
+        rotation == 0.0 && !reflected && array.columns_end.y == 0 && array.rows_end.x == 0;
+    let mut found = Vec::new();
+    for r in 0..array.rows.max(0) {
+        for c in 0..array.columns.max(0) {
+            found.push(at(Some(Step {
+                i: f64::from(c),
+                j: f64::from(r),
+                columns: f64::from(array.columns),
+                rows: f64::from(array.rows),
+                ends: [end(array.columns_end), end(array.rows_end)],
+                rectangular,
+            })));
+        }
+    }
+    found
+}
+
+/// A polygon under a structure, where it lands, as `flat` gives it, with
+/// its own points, in its structure's database units, and the placements
+/// that land it, the outermost first.
+struct Flat {
+    shape: Polygon,
+    points: Vec<(i64, i64)>,
+    chain: Vec<Moved>,
+}
+
+impl Flat {
+    /// The largest x and y in µm that gdstk's flattening in `build` gives
+    /// the polygon's points (`Cell.flatten`, then `Polygon.bounding_box`),
+    /// of `factor` µm a database unit, the cosine and the sine of each
+    /// placement's angle `turn` gives: each point the factor times its
+    /// integers, then moved by each placement, the innermost first.
+    fn top(&self, factor: f64, build: Build, turn: &dyn Fn(&Moved) -> (f64, f64)) -> (f64, f64) {
+        (self.points.iter())
+            .map(|&(x, y)| {
+                let start = (factor * x as f64, factor * y as f64);
+                (self.chain.iter().rev()).fold(start, |p, m| m.apply(p, build, turn(m)))
+            })
+            .fold(
+                (f64::NEG_INFINITY, f64::NEG_INFINITY),
+                |(mx, my), (x, y)| (mx.max(x), my.max(y)),
+            )
+    }
+
+    /// Every float that `build` may make of the polygon's largest x and y,
+    /// each placement's cosine and sine any within an ulp of glibc's
+    /// (`Moved::spans`): the same work as `top`'s, a few products more at
+    /// each placement, however deep.
+    fn spans(&self, factor: f64, build: Build) -> (Span, Span) {
+        let none = Span::of(f64::NEG_INFINITY);
+        (self.points.iter())
+            .map(|&(x, y)| {
+                let start = (Span::of(factor * x as f64), Span::of(factor * y as f64));
+                (self.chain.iter().rev()).fold(start, |p, m| m.spans(p, build))
+            })
+            .fold((none, none), |(mx, my), (x, y)| (mx.max(x), my.max(y)))
+    }
+}
+
+/// Every polygon under the structure `name`, where it lands, as `flat`
+/// gives them, with what gdstk's flattening read of it (`Flat`). Refused
+/// past 128 placements deep, and of an array's placement more than 2^31
+/// units from its first, where the argument of `imaged` no longer bounds
+/// the builds' floats.
+fn flat_shapes(library: &Library, name: &str, factor: f64) -> Result<Vec<Flat>, FillError> {
+    let indices = library.indices();
+    let Some(&root) = indices.get(name) else {
+        return Err(failed(format!("the GDS has no cell {name}")));
+    };
+    let mut found = Vec::new();
+    let mut stack: Vec<(usize, Vec<(Placed, Moved)>)> = vec![(root, Vec::new())];
+    while let Some((at, chain)) = stack.pop() {
+        let structure = &library.structures[at];
+        // A way down longer than the structures are many passes one twice.
+        if chain.len() > library.structures.len() {
+            return Err(failed(format!(
+                "{name} has a cell that places itself: {}",
+                structure.name
+            )));
+        }
+        if chain.len() > 128 {
+            return Err(failed(format!(
+                "{name} places {} more than 128 deep, past which the fill doesn't bound the \
+                 floating point of gdstk's builds",
+                structure.name
+            )));
+        }
+        for element in &structure.elements {
+            let (layer, datatype, points) = match &element.kind {
+                ElementKind::Boundary(b) => (b.layer, b.datatype, &b.points),
+                ElementKind::Box(b) => (b.layer, b.box_type, &b.points),
+                ElementKind::Path(_) => return Err(holds_a_path(&structure.name)),
+                ElementKind::Reference(reference) => {
+                    // Its transform read first, whatever it places, and an
+                    // array's offsets bounded at its corners, which bound
+                    // each of every placement's, before its placements are
+                    // made.
+                    let first = (i64::from(reference.origin.x), i64::from(reference.origin.y));
+                    let far = |(_, (x, y)): &Placed| {
+                        (x - first.0).abs() > 1 << 31 || (y - first.1).abs() > 1 << 31
+                    };
+                    if corners(reference, &structure.name)?.iter().any(far) {
+                        return Err(failed(format!(
+                            "{} places an array of {} whose placements stand more than 2^31 \
+                             units from its first, past which the fill doesn't bound the \
+                             floating point of gdstk's builds",
+                            structure.name, reference.structure
+                        )));
+                    }
+                    let Some(&child) = indices.get(reference.structure.as_str()) else {
+                        continue;
+                    };
+                    let placed = placements(reference, &structure.name)?;
+                    for both in placed.into_iter().zip(moved(reference, factor)) {
+                        let mut deeper = chain.clone();
+                        deeper.push(both);
+                        stack.push((child, deeper));
+                    }
+                    continue;
+                }
+                _ => continue,
+            };
+            let points = open_points(points);
+            let landed = (points.iter())
+                .map(|&point| {
+                    chain.iter().rev().fold(point, |p, ((turn, (dx, dy)), _)| {
+                        let (x, y) = turn.apply(p);
+                        (x + dx, y + dy)
+                    })
+                })
+                .collect();
+            found.push(Flat {
+                shape: (layer, datatype, landed),
+                points,
+                chain: chain.iter().map(|(_, m)| *m).collect(),
+            });
+        }
+    }
+    Ok(found)
+}
+
+/// Where fill.py imaged `flat`, a shape of a mirrored block, across the
+/// axis and, where `across_middle`, across the row at half `middle` nm:
+/// whether its box reached right of the axis and above the row, in the
+/// floats that the Linux wheel's flattening gave it (`right_of_axis`,
+/// `above_row`); or which line a build's floating point decides otherwise.
+///
+/// Why only a box that ends exactly on the line is in doubt. Every float
+/// that a build computes of a point is its exact µm off by its roundings
+/// alone, each at most an ulp of the largest number in its sums: a point's
+/// own integers, within 2^31 nm, and through at most 128 placements
+/// (`flat_shapes`), each placement's origin, within 2^31 nm, and its offset
+/// in an array, within 2^31 nm too, as `flat_shapes` refuses the rest; so
+/// under 2^39 nm, whose ulp is 2^-13 nm. Each placement takes at most 16
+/// roundings of a coordinate, a sine's and a cosine's ulp among them, which
+/// no later step magnifies (a turn's factors are at most 1, a magnification
+/// is 1, an offset a pitch times less than its count). That is under 16 *
+/// 128 * 2^-13 nm, a quarter of a nm, less than half a nm, which a box's
+/// integer end that isn't on the line, or isn't on the middle row of an odd
+/// `middle`, stands off it at least. So there every build decides as the
+/// exact integers do.
+///
+/// Where the box ends exactly on the line, each build's floating point
+/// decides, and they differ: the arm64 wheel fuses a pitch, a regular
+/// array's offset and each turn (`Step`, `Moved`), and it takes the sine
+/// and the cosine of Apple's libm, whose own values its source doesn't
+/// state, where glibc's of 0, 90, 180 and 270 degrees are the nearest
+/// floats; so a top 13 nm up, on the middle row of a 26 nm `middle`, may
+/// be 25.99999999999625 / 2000 on one and 26.000000000003354 / 2000 on the
+/// other. There the decision stands only where every float that either
+/// build may make of the box's end (`Flat::spans`), with each turn's cosine
+/// and sine any within an ulp of glibc's, gives the same; the tests rise
+/// with their float, so the span's ends decide for it. The spans take a
+/// point's coordinates and two placements' angles as choosing apart, which
+/// can only add floats that no build makes, and so refuse more than is
+/// needed, never less. Of `Err`, the line, "the axis" or "the middle row".
+fn imaged(
+    flat: &Flat,
+    factor: f64,
+    middle: i64,
+    across_middle: bool,
+) -> Result<(bool, bool), &'static str> {
+    let linux = flat.top(factor, Build::Apart, &Moved::turn);
+    let found = (
+        right_of_axis(linux.0),
+        across_middle && above_row(linux.1, middle),
+    );
+    let (x1, y1) = top_right(&flat.shape.2);
+    let on_axis = x1 == 0;
+    let on_row = across_middle && y1.checked_mul(2) == Some(middle);
+    if !on_axis && !on_row {
+        return Ok(found);
+    }
+    for build in [Build::Apart, Build::Fused] {
+        let (x, y) = flat.spans(factor, build);
+        if on_axis && (right_of_axis(x.lo) != found.0 || right_of_axis(x.hi) != found.0) {
+            return Err("the axis");
+        }
+        let above = |y: f64| above_row(y, middle);
+        if on_row && (above(y.lo) != found.1 || above(y.hi) != found.1) {
+            return Err("the middle row");
+        }
+    }
+    Ok(found)
+}
+
+/// The largest x and y of `points`.
+fn top_right(points: &[(i64, i64)]) -> (i64, i64) {
+    (points.iter()).fold((i64::MIN, i64::MIN), |(mx, my), &(x, y)| {
+        (mx.max(x), my.max(y))
+    })
+}
+
+/// The fill of a mirrored block's cell (fill.py's `_Run.filled`, its plan
+/// mirrored).
+pub(crate) fn filled(
+    run: &Run<'_>,
+    library: &Library,
+    workdir: &Path,
+) -> Result<BTreeSet<Key>, Failure> {
+    let (x0, y0, x1, y1) = run.box_nm;
+    let plan = run.plan;
+    let half = (-x0).min(x1);
+    // Twice the middle row's height.
+    let middle = y0 + y1;
+    // fill.py read the drawn GDS at 1 µm: of a unit in metres, over 1e-6.
+    let factor = gdstk_real(library.units.metres_per_database_unit) / 1e-6;
+    let flats = flat_shapes(library, run.cell, factor)?;
+    let shapes: Vec<Polygon> = flats.iter().map(|flat| flat.shape.clone()).collect();
+    let mut images: Vec<Polygon> = Vec::new();
+    for flat in &flats {
+        let (layer, datatype, points) = &flat.shape;
+        let (right, above) = imaged(flat, factor, middle, plan.across_middle).map_err(|line| {
+            failed(format!(
+                "{}'s mirrored fill: a shape on {layer}/{datatype} ends on {line}, where whether \
+                 fill.py imaged it rests on floating point that gdstk's builds compute \
+                 otherwise, which the fill doesn't choose between: {points:?}",
+                run.cell
+            ))
+        })?;
+        if right {
+            images.push((*layer, *datatype, flipped(points, middle, true, false)));
+        }
+        if above {
+            images.push((*layer, *datatype, flipped(points, middle, false, true)));
+        }
+        if right && above {
+            images.push((*layer, *datatype, flipped(points, middle, true, true)));
+        }
+    }
+    let hidden = hidden_rings(
+        run.spec,
+        run.cell,
+        &shapes,
+        &images,
+        middle,
+        plan.across_middle,
+    )?;
+    images.extend(hidden);
+    let rows: &[bool] = if plan.across_middle {
+        &[false, true]
+    } else {
+        &[false]
+    };
+    // Each fill layer's box, less its edge (`Run::within`), up to the middle
+    // row where the plan mirrors across it.
+    let top = |f: &FillLayer| -> Result<i64, FillError> {
+        if plan.across_middle {
+            Ok(middle.div_euclid(2) - gap(f)?)
+        } else {
+            Ok(run.within(f, (x0, y0, x1, y1))?.3)
+        }
+    };
+    let left = |f: &FillLayer| -> Result<BoxNm, FillError> {
+        let (a, b, _, _) = run.within(f, (x0.max(-half), y0, x1, y1))?;
+        Ok((a, b, -gap(f)?, top(f)?))
+    };
+    let lower = |f: &FillLayer| -> Result<BoxNm, FillError> {
+        let (a, b, c, _) = run.within(f, (x0, y0, x1, y1))?;
+        Ok((a, b, c, top(f)?))
+    };
+    let mut band: BTreeSet<Key> = BTreeSet::new();
+    if half > 0 {
+        let part = run.generated(library, &workdir.join("band"), &left, &images, None)?;
+        for key in &part {
+            for x in [false, true] {
+                for &y in rows {
+                    band.insert(image(key, middle, x, y));
+                }
+            }
+        }
+    }
+    if -x0 == x1 {
+        return Ok(band);
+    }
+    // Beyond the band, the generator's own, around the band's squares, below
+    // the middle row and mirrored across it where the plan says.
+    let mut extra: Vec<Polygon> = band.iter().cloned().collect();
+    extra.extend(images);
+    let exclude: Option<BoxNm> = (half > 0).then_some((-half, y0, half, y1));
+    let beyond = run.generated(library, &workdir.join("beyond"), &lower, &extra, exclude)?;
+    let mut found = band;
+    for key in &beyond {
+        for &y in rows {
+            found.insert(image(key, middle, false, y));
+        }
+    }
+    Ok(found)
+}
+
+/// What a mirrored fill blocks, on each fill layer's `block`, while the
+/// generator fills its part with a cell's `shapes` and their `images`
+/// beside it, mirrored across the axis, and where `across_middle` across
+/// the middle row too, at half `middle` nm: of a boundary that a rule
+/// measures from either side (`FillLayer.boundaries`), what the generator,
+/// which reads the shapes and the images as one merged region and keeps
+/// only the ring of their union, misses of the rings of the layer's merged
+/// region and of each of its images, mirrored one way, where the union
+/// takes them inside it (fill.py's `_hidden_rings`). The images are of the
+/// merged region's parts, each as a whole, so that a seam between two
+/// shapes that touch is no boundary.
+fn hidden_rings(
+    spec: &Fill,
+    cell: &str,
+    shapes: &[Polygon],
+    images: &[Polygon],
+    middle: i64,
+    across_middle: bool,
+) -> Result<Vec<Polygon>, FillError> {
+    let mut found = Vec::new();
+    let mut flips = vec![(true, false)];
+    if across_middle {
+        flips.extend([(false, true), (true, true)]);
+    }
+    for layer in &spec.layers {
+        for boundary in &layer.boundaries {
+            let key = (
+                gds_layer(boundary.gds.layer)?,
+                gds_layer(boundary.gds.datatype)?,
+            );
+            let drawn: Vec<&[(i64, i64)]> = (shapes.iter())
+                .filter(|(l, d, _)| (*l, *d) == key)
+                .map(|(_, _, points)| points.as_slice())
+                .collect();
+            if drawn.is_empty() {
+                continue;
+            }
+            let region = Region::of(rectangles_of(&drawn, cell, key)?);
+            if let Some((points, why, across)) = unsure(&drawn, &region, middle, across_middle) {
+                return Err(failed(format!(
+                    "{cell}'s mirrored fill: a shape on {}/{}, a boundary that a fill rule \
+                     measures, {why}, joined to shapes across {across}, which gdstk may cut into \
+                     polygons otherwise than at their parts, and the fill doesn't read which it \
+                     mirrored: {points:?}",
+                    key.0, key.1
+                )));
+            }
+            let sized = |region: &Region| {
+                ring(region, boundary).ok_or_else(|| {
+                    failed(format!(
+                        "{cell}'s mirrored fill: the boundary on {}/{}, measured {} nm outside \
+                         and {} nm inside, takes its ring past 64 bits",
+                        key.0, key.1, boundary.outside_nm, boundary.inside_nm
+                    ))
+                })
+            };
+            let mut groups: Vec<Region> = vec![region.clone()];
+            for &(x, y) in &flips {
+                let mirrored: Vec<Rect> = (region.parts().iter())
+                    .filter(|part| {
+                        // As fill.py tested gdstk's polygon of the part.
+                        let (px1, py1) = part.top_right();
+                        (!x || right_of_axis(INVSCALING * px1 as f64))
+                            && (!y || above_row(INVSCALING * py1 as f64, middle))
+                    })
+                    .flat_map(|part| part.rects.iter().map(|r| r.flipped(middle, x, y)))
+                    .collect();
+                if !mirrored.is_empty() {
+                    groups.push(Region::of(mirrored));
+                }
+            }
+            if groups.len() < 2 {
+                continue;
+            }
+            let mut read: Vec<&[(i64, i64)]> = drawn.clone();
+            read.extend(
+                (images.iter())
+                    .filter(|(l, d, _)| (*l, *d) == key)
+                    .map(|(_, _, points)| points.as_slice()),
+            );
+            let read = Region::of(rectangles_of(&read, cell, key)?);
+            let mut all = Vec::new();
+            for group in &groups {
+                all.extend(sized(group)?.rects);
+            }
+            let rings = Region::of(all);
+            let block = (
+                gds_layer(layer.block.layer)?,
+                gds_layer(layer.block.datatype)?,
+            );
+            for r in rings.minus(&sized(&read)?).rects {
+                found.push((block.0, block.1, r.points()));
+            }
+        }
+    }
+    Ok(found)
+}
+
+/// A shape's points that `unsure` refuses, why, and across what.
+type Unsure<'a> = (&'a [(i64, i64)], &'static str, &'static str);
+
+/// A shape of `drawn`, a boundary's whose shapes cover `region`, that
+/// may make fill.py's selection of gdstk's polygons other than that of
+/// their parts, why, and across what: in a group of the parts joined at
+/// their corners that reaches across the axis, x = 0, a shape that isn't a
+/// rectangle or that ends at or left of the axis; or, where
+/// `across_middle`, in a group across the row at half `middle` nm, one
+/// that isn't a rectangle or that ends at or below that row. None where
+/// there is none, and then each polygon is mirrored where its part is.
+/// "Left of the axis" and "below the row" are fill.py's tests of a
+/// polygon of gdstk's union (`right_of_axis` and `above_row` of its
+/// largest x and y, each `INVSCALING` times an integer): a top on the row
+/// may be above it, as fill.py's floating point has it.
+///
+/// Why that holds. fill.py mirrored each polygon of gdstk's union of the
+/// shapes whose box reaches right of the axis, and above the middle row
+/// for the images across it (`hidden_rings`). gdstk gives Clipper each
+/// shape turning anticlockwise, so that a shape's winding is 1 inside it,
+/// and unions them by the nonzero rule. Clipper's sweep keeps an edge of a
+/// shape only where the winding on the shape's side of it is 1 and on the
+/// other 0, the two sides of edges that coincide counted apart, and each
+/// outer contour that it returns runs along such edges with its inside on
+/// their shapes' side. gdstk then links each contour's holes into it by
+/// edges through its inside (clipper_tools.cpp's `link_holes`), which
+/// reach no further than the contour, so a polygon's box is its outer
+/// contour's. So a polygon that keeps left of the axis has a rightmost
+/// edge of its contour, its inside to the left, on an edge of a shape at
+/// or left of the axis with the shape to its left; and as its contour is
+/// connected, that shape is of its group. In a group across the axis
+/// whose shapes are each a rectangle that reaches right of it, there is no
+/// such edge, and every polygon reaches right of it, as every part does.
+/// In a group to one side of it, every polygon and every part keeps to
+/// that side. So in each group gdstk's polygons are mirrored all or none,
+/// as its parts are, and the two mirror the same region. The middle row
+/// likewise, by a polygon's topmost edge: fill.py's test of a top, an
+/// integer times `INVSCALING`, is false up to some integer and true past
+/// it, as each step of it rounds a larger number to no smaller one, and
+/// that integer stands for the row; a part or a polygon of a group above
+/// it, whose top is at least one past the group's bottom, is above it.
+/// gdstk may cut a group so: it gave two squares under a row as polygons
+/// of their own, though each shares an edge with the row, where the row's
+/// squares and theirs were drawn apart.
+fn unsure<'a>(
+    drawn: &[&'a [(i64, i64)]],
+    region: &Region,
+    middle: i64,
+    across_middle: bool,
+) -> Option<Unsure<'a>> {
+    let groups = region.joined(true);
+    let rows = region.rows();
+    let mut boxes: std::collections::HashMap<usize, Rect> = Default::default();
+    for (k, r) in region.rects.iter().enumerate() {
+        let found = boxes.entry(groups[k]).or_insert(*r);
+        *found = Rect {
+            x0: found.x0.min(r.x0),
+            y0: found.y0.min(r.y0),
+            x1: found.x1.max(r.x1),
+            y1: found.y1.max(r.y1),
+        };
+    }
+    for &points in drawn {
+        // The cells that the shape covers: `hidden_rings` read every shape
+        // as rectilinear before.
+        let Ok(cells) = rectangles_of(&[points], "", (0, 0)) else {
+            continue;
+        };
+        let Some(first) = cells.first() else {
+            continue;
+        };
+        let group = boxes[&groups[region.holding(&rows, first.x0, first.y0)]];
+        // Its box, where it is a rectangle.
+        let rectangle = Region::of(cells.clone()).rects;
+        let rectangle = (rectangle.len() == 1).then(|| rectangle[0]);
+        // Of a top or a rightmost edge at an integer, whether fill.py's test
+        // of a polygon of gdstk's would put it past the line.
+        let right = |x: i64| right_of_axis(INVSCALING * x as f64);
+        let above = |y: i64| above_row(INVSCALING * y as f64, middle);
+        if !right(group.x0.saturating_add(1)) && right(group.x1) {
+            match rectangle {
+                None => return Some((points, "which isn't a rectangle", "the axis")),
+                Some(r) if !right(r.x1) => {
+                    return Some((points, "which ends at or left of the axis", "it"));
+                }
+                Some(_) => {}
+            }
+        }
+        if across_middle && !above(group.y0.saturating_add(1)) && above(group.y1) {
+            match rectangle {
+                None => return Some((points, "which isn't a rectangle", "the middle row")),
+                Some(r) if !above(r.y1) => {
+                    return Some((points, "which ends at or below the middle row", "it"));
+                }
+                Some(_) => {}
+            }
+        }
+    }
+    None
+}
+
+/// What stands within `boundary`'s figures of the boundary of `region`:
+/// outside it by `outside_nm`, inside it by `inside_nm`, with the square
+/// corners that a generator's sizing gives (fill.py's `_ring`); none where
+/// that takes a rectangle past 64 bits.
+fn ring(region: &Region, boundary: &FillBoundary) -> Option<Region> {
+    Some(
+        region
+            .grown(boundary.outside_nm)?
+            .minus(&region.shrunk(boundary.inside_nm)?),
+    )
+}
+
+/// A rectangle in nanometres, from (x0, y0) to (x1, y1), of some area.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+struct Rect {
+    x0: i64,
+    y0: i64,
+    x1: i64,
+    y1: i64,
+}
+
+impl Rect {
+    fn flipped(self, middle: i64, x: bool, y: bool) -> Rect {
+        let (ax, bx) = if x {
+            (-self.x1, -self.x0)
+        } else {
+            (self.x0, self.x1)
+        };
+        let (ay, by) = if y {
+            (middle - self.y1, middle - self.y0)
+        } else {
+            (self.y0, self.y1)
+        };
+        Rect {
+            x0: ax,
+            y0: ay,
+            x1: bx,
+            y1: by,
+        }
+    }
+
+    fn points(self) -> Vec<(i64, i64)> {
+        vec![
+            (self.x0, self.y0),
+            (self.x1, self.y0),
+            (self.x1, self.y1),
+            (self.x0, self.y1),
+        ]
+    }
+}
+
+/// The rectangles of `polygons`, each rectilinear, which cover what it
+/// covers by the even-odd rule, as a GDS polygon fills; a FillError of one
+/// that isn't rectilinear, on the boundary layer `key`.
+fn rectangles_of(
+    polygons: &[&[(i64, i64)]],
+    cell: &str,
+    key: (u16, u16),
+) -> Result<Vec<Rect>, FillError> {
+    let mut found = Vec::new();
+    for points in polygons {
+        let n = points.len();
+        let rectilinear = n >= 4
+            && (0..n).all(|i| {
+                let (a, b) = (points[i], points[(i + 1) % n]);
+                a.0 == b.0 || a.1 == b.1
+            });
+        if !rectilinear {
+            return Err(failed(format!(
+                "{cell}'s mirrored fill: a shape on {}/{}, a boundary that a fill rule measures, \
+                 isn't rectilinear, which the fill doesn't read: {points:?}",
+                key.0, key.1
+            )));
+        }
+        let mut xs: Vec<i64> = points.iter().map(|p| p.0).collect();
+        let mut ys: Vec<i64> = points.iter().map(|p| p.1).collect();
+        xs.sort_unstable();
+        xs.dedup();
+        ys.sort_unstable();
+        ys.dedup();
+        for column in xs.windows(2) {
+            for row in ys.windows(2) {
+                // The cell's middle, doubled, against the polygon's edges,
+                // doubled: inside by the even-odd rule.
+                let (cx, cy) = (column[0] + column[1], row[0] + row[1]);
+                let mut inside = false;
+                for i in 0..n {
+                    let (a, b) = (points[i], points[(i + 1) % n]);
+                    if a.0 == b.0 && 2 * a.0 > cx {
+                        let (lo, hi) = (a.1.min(b.1), a.1.max(b.1));
+                        if 2 * lo < cy && cy < 2 * hi {
+                            inside = !inside;
+                        }
+                    }
+                }
+                if inside {
+                    found.push(Rect {
+                        x0: column[0],
+                        y0: row[0],
+                        x1: column[1],
+                        y1: row[1],
+                    });
+                }
+            }
+        }
+    }
+    Ok(found)
+}
+
+/// A region of the plane, as disjoint rectangles: the grid cells of its
+/// rectangles' coordinates that some rectangle covers, merged along each
+/// row, the rows from the bottom and each row's from the left.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Region {
+    rects: Vec<Rect>,
+}
+
+/// What covers the cells of one row of a grid, `[xs[j], xs[j + 1])` each,
+/// as a segment tree: each node's counts of the rectangles of `a` and of
+/// `b` that cover it whole, and of its subtree whether a cell that no
+/// rectangle of `b` within it covers (`b_free`), whether none that one
+/// does (`b_none`), and whether a cell that one of `a` within it covers and
+/// none of `b` (`a_not_b`).
+struct Cover {
+    a: Vec<i64>,
+    b: Vec<i64>,
+    b_free: Vec<bool>,
+    b_none: Vec<bool>,
+    a_not_b: Vec<bool>,
+}
+
+impl Cover {
+    fn new(cells: usize) -> Cover {
+        let size = 4 * cells.max(1);
+        Cover {
+            a: vec![0; size],
+            b: vec![0; size],
+            b_free: vec![true; size],
+            b_none: vec![true; size],
+            a_not_b: vec![false; size],
+        }
+    }
+
+    fn pull(&mut self, node: usize, leaf: bool) {
+        let (l, r) = (2 * node, 2 * node + 1);
+        let clear = self.b[node] == 0;
+        self.b_none[node] = clear && (leaf || (self.b_none[l] && self.b_none[r]));
+        self.b_free[node] = clear && (leaf || self.b_free[l] || self.b_free[r]);
+        self.a_not_b[node] = clear
+            && if self.a[node] > 0 {
+                self.b_free[node]
+            } else {
+                !leaf && (self.a_not_b[l] || self.a_not_b[r])
+            };
+    }
+
+    /// Cells `[from, to)` covered by one more rectangle of `b`, where
+    /// `of_b`, else of `a`, or by one fewer (`delta`).
+    fn add(
+        &mut self,
+        node: usize,
+        lo: usize,
+        hi: usize,
+        cells: (usize, usize),
+        of_b: bool,
+        delta: i64,
+    ) {
+        let (from, to) = cells;
+        if to <= lo || hi <= from {
+            return;
+        }
+        if from <= lo && hi <= to {
+            if of_b {
+                self.b[node] += delta;
+            } else {
+                self.a[node] += delta;
+            }
+        } else {
+            let mid = (lo + hi) / 2;
+            self.add(2 * node, lo, mid, cells, of_b, delta);
+            self.add(2 * node + 1, mid, hi, cells, of_b, delta);
+        }
+        self.pull(node, hi - lo == 1);
+    }
+
+    /// The cells under `node` that `a` covers and `b` doesn't, `a` covering
+    /// them from above where `above`, as runs of cells, from the left.
+    fn collect(
+        &self,
+        node: usize,
+        lo: usize,
+        hi: usize,
+        above: bool,
+        out: &mut Vec<(usize, usize)>,
+    ) {
+        if self.b[node] > 0 {
+            return;
+        }
+        let covered = above || self.a[node] > 0;
+        if covered && self.b_none[node] {
+            match out.last_mut() {
+                Some(run) if run.1 == lo => run.1 = hi,
+                _ => out.push((lo, hi)),
+            }
+            return;
+        }
+        if hi - lo == 1 {
+            return;
+        }
+        let mid = (lo + hi) / 2;
+        for (child, from, to) in [(2 * node, lo, mid), (2 * node + 1, mid, hi)] {
+            if (covered && self.b_free[child]) || (!covered && self.a_not_b[child]) {
+                self.collect(child, from, to, covered, out);
+            }
+        }
+    }
+}
+
+impl Region {
+    /// The region that `rects` cover together.
+    fn of(rects: Vec<Rect>) -> Region {
+        Region::covering(&rects, &[])
+    }
+
+    /// What `a` covers and `b` doesn't, as disjoint rectangles: a sweep of
+    /// the rows of the rectangles' coordinates, each row's cells kept in a
+    /// segment tree, so that the work grows with the rectangles and the
+    /// region, not with the grid.
+    fn covering(a: &[Rect], b: &[Rect]) -> Region {
+        let mut xs: Vec<i64> = a.iter().chain(b).flat_map(|r| [r.x0, r.x1]).collect();
+        let mut ys: Vec<i64> = a.iter().chain(b).flat_map(|r| [r.y0, r.y1]).collect();
+        xs.sort_unstable();
+        xs.dedup();
+        ys.sort_unstable();
+        ys.dedup();
+        let mut rects = Vec::new();
+        if xs.len() < 2 || ys.len() < 2 {
+            return Region { rects };
+        }
+        let cells = xs.len() - 1;
+        let column = |x: i64| xs.binary_search(&x).unwrap_or(0);
+        // Each rectangle of some area, at its bottom and its top.
+        let mut events: Vec<(i64, bool, (usize, usize), i64)> = Vec::new();
+        for (set, of_b) in [(a, false), (b, true)] {
+            for r in set.iter().filter(|r| r.x0 < r.x1 && r.y0 < r.y1) {
+                let span = (column(r.x0), column(r.x1));
+                events.push((r.y0, of_b, span, 1));
+                events.push((r.y1, of_b, span, -1));
+            }
+        }
+        events.sort_unstable_by_key(|e| e.0);
+        let mut cover = Cover::new(cells);
+        let mut next = 0;
+        let mut runs = Vec::new();
+        for row in ys.windows(2) {
+            while next < events.len() && events[next].0 <= row[0] {
+                let (_, of_b, span, delta) = events[next];
+                cover.add(1, 0, cells, span, of_b, delta);
+                next += 1;
+            }
+            runs.clear();
+            if cover.a_not_b[1] {
+                cover.collect(1, 0, cells, false, &mut runs);
+            }
+            rects.extend(runs.iter().map(|&(from, to)| Rect {
+                x0: xs[from],
+                y0: row[0],
+                x1: xs[to],
+                y1: row[1],
+            }));
+        }
+        Region { rects }
+    }
+
+    /// What this covers and `other` doesn't.
+    fn minus(&self, other: &Region) -> Region {
+        Region::covering(&self.rects, &other.rects)
+    }
+
+    /// The region grown by `by` nm on every side, its corners square, as
+    /// gdstk's mitred offset of it by `by` gives it, a negative `by`
+    /// shrinking it; none where that takes a rectangle past 64 bits.
+    fn grown(&self, by: i64) -> Option<Region> {
+        if by < 0 {
+            return self.shrunk(by.checked_neg()?);
+        }
+        let rects = (self.rects.iter())
+            .map(|r| {
+                Some(Rect {
+                    x0: r.x0.checked_sub(by)?,
+                    y0: r.y0.checked_sub(by)?,
+                    x1: r.x1.checked_add(by)?,
+                    y1: r.y1.checked_add(by)?,
+                })
+            })
+            .collect::<Option<Vec<Rect>>>()?;
+        Some(Region::of(rects))
+    }
+
+    /// The region shrunk by `by` nm from every side: what stands at least
+    /// `by` inside it, its corners square, a negative `by` growing it; none
+    /// where that takes a rectangle past 64 bits.
+    fn shrunk(&self, by: i64) -> Option<Region> {
+        if by < 0 {
+            return self.grown(by.checked_neg()?);
+        }
+        let Some(first) = self.rects.first() else {
+            return Some(self.clone());
+        };
+        let (mut x0, mut y0, mut x1, mut y1) = (first.x0, first.y0, first.x1, first.y1);
+        for r in &self.rects {
+            x0 = x0.min(r.x0);
+            y0 = y0.min(r.y0);
+            x1 = x1.max(r.x1);
+            y1 = y1.max(r.y1);
+        }
+        let margin = by.checked_mul(2)?.checked_add(1)?;
+        let frame = Rect {
+            x0: x0.checked_sub(margin)?,
+            y0: y0.checked_sub(margin)?,
+            x1: x1.checked_add(margin)?,
+            y1: y1.checked_add(margin)?,
+        };
+        let outside = Region::covering(&[frame], &self.rects);
+        Some(Region::covering(&self.rects, &outside.grown(by)?.rects))
+    }
+
+    /// The region's rows, each the range of its rectangles, from the bottom.
+    fn rows(&self) -> Vec<(usize, usize)> {
+        let mut rows: Vec<(usize, usize)> = Vec::new();
+        for (k, r) in self.rects.iter().enumerate() {
+            match rows.last_mut() {
+                Some(row) if self.rects[row.0].y0 == r.y0 => row.1 = k + 1,
+                _ => rows.push((k, k + 1)),
+            }
+        }
+        rows
+    }
+
+    /// The points where the region touches itself at a corner, two cells
+    /// diagonal to each other in it and the other two not, each with the
+    /// region's rectangles at the two cells, between each two rows that
+    /// meet.
+    fn pinches(&self) -> Vec<((i64, i64), usize, usize)> {
+        let rows = self.rows();
+        let mut found = Vec::new();
+        // The rectangle of `row` over the cell left of x, or right of it.
+        let at = |row: (usize, usize), x: i64, left: bool| -> Option<usize> {
+            let rects = &self.rects[row.0..row.1];
+            let k = rects.partition_point(|r| if left { r.x0 < x } else { r.x0 <= x });
+            let k = k.checked_sub(1)?;
+            let r = rects[k];
+            let inside = if left { x <= r.x1 } else { x < r.x1 };
+            inside.then_some(row.0 + k)
+        };
+        for pair in rows.windows(2) {
+            let (below, above) = (pair[0], pair[1]);
+            let y = self.rects[above.0].y0;
+            if self.rects[below.0].y1 != y {
+                continue;
+            }
+            let mut xs: Vec<i64> = (self.rects[below.0..below.1].iter())
+                .chain(&self.rects[above.0..above.1])
+                .flat_map(|r| [r.x0, r.x1])
+                .collect();
+            xs.sort_unstable();
+            xs.dedup();
+            for x in xs {
+                let (sw, se) = (at(below, x, true), at(below, x, false));
+                let (nw, ne) = (at(above, x, true), at(above, x, false));
+                match (sw, se, nw, ne) {
+                    (Some(s), None, None, Some(n)) | (None, Some(s), Some(n), None) => {
+                        found.push(((x, y), s, n));
+                    }
+                    _ => {}
+                }
+            }
+        }
+        found
+    }
+
+    /// Each of the region's rectangles' part, by its first rectangle: what
+    /// its rectangles that touch along an edge join into, as a union of
+    /// polygons merges them, and where `corners` those that touch at a
+    /// corner too. Of a region as `covering` makes it, whose rectangles of
+    /// a row don't touch, those of two rows that meet are compared, each
+    /// two once.
+    fn joined(&self, corners: bool) -> Vec<usize> {
+        let mut group: Vec<usize> = (0..self.rects.len()).collect();
+        fn find(group: &mut [usize], k: usize) -> usize {
+            let mut k = k;
+            while group[k] != k {
+                group[k] = group[group[k]];
+                k = group[k];
+            }
+            k
+        }
+        let join = |group: &mut Vec<usize>, i: usize, j: usize| {
+            let (gi, gj) = (find(group, i), find(group, j));
+            if gi != gj {
+                group[gi.max(gj)] = gi.min(gj);
+            }
+        };
+        let rows = self.rows();
+        for pair in rows.windows(2) {
+            let (below, above) = (pair[0], pair[1]);
+            if self.rects[below.0].y1 != self.rects[above.0].y0 {
+                continue;
+            }
+            let (mut i, mut j) = (below.0, above.0);
+            while i < below.1 && j < above.1 {
+                let (p, q) = (self.rects[i], self.rects[j]);
+                if p.x0 < q.x1 && q.x0 < p.x1 {
+                    join(&mut group, i, j);
+                }
+                if p.x1 < q.x1 {
+                    i += 1;
+                } else {
+                    j += 1;
+                }
+            }
+        }
+        if corners {
+            for (_, s, n) in self.pinches() {
+                join(&mut group, s, n);
+            }
+        }
+        (0..self.rects.len()).map(|k| find(&mut group, k)).collect()
+    }
+
+    /// The region's parts, each what its rectangles that touch along an
+    /// edge or overlap join into, as a union of polygons merges them.
+    fn parts(&self) -> Vec<Region> {
+        let banded = Region::of(self.rects.clone());
+        let groups = banded.joined(false);
+        let mut parts: std::collections::BTreeMap<usize, Vec<Rect>> = Default::default();
+        for (k, r) in banded.rects.iter().enumerate() {
+            parts.entry(groups[k]).or_default().push(*r);
+        }
+        parts.into_values().map(|rects| Region { rects }).collect()
+    }
+
+    /// The rectangle of the region that holds the cell at (x, y), a corner
+    /// of a cell of it: the rectangle whose row holds y, and of its row,
+    /// the last that starts at or left of x.
+    fn holding(&self, rows: &[(usize, usize)], x: i64, y: i64) -> usize {
+        let row = rows[rows
+            .partition_point(|row| self.rects[row.0].y0 <= y)
+            .saturating_sub(1)];
+        let rects = &self.rects[row.0..row.1];
+        row.0 + rects.partition_point(|r| r.x0 <= x).saturating_sub(1)
+    }
+
+    /// The largest x and y that the region reaches.
+    fn top_right(&self) -> (i64, i64) {
+        (self.rects.iter()).fold((i64::MIN, i64::MIN), |(mx, my), r| {
+            (mx.max(r.x1), my.max(r.y1))
+        })
+    }
+}
