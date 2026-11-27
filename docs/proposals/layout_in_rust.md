@@ -378,10 +378,11 @@ of each module's docstring.
 | `statements/` | statements (with statements.proto), state, statements_messages, choices; its Python-visible protos (statements.proto) wait for statements.py's port, as `ledare.layout.statements` is that module until then |
 | `rows/` | its own files; `taps/`, intervening_rows |
 | `subcells/` | subcells; the flatten |
-| `routing/graph/` | graph, graph_messages, orders, transforms, straight_runs, assistance, from `routing/` |
+| `routing/graph/` | graph, graph_messages, orders, transforms, straight_runs, assistance, from `routing/`; the crate `straight_runs` waits in `routing/` for `graph_rust_proto` to be free to move, with graph.py's port (step 9) |
 | `finish/` | connectivity, pinning, techniques, latchup, relaxed_rules, joined, placed_gates; fill_exclusion, from `fill/` |
 | `draw/` | layout, layout_state, generate, references, native_ports; diagram, stick_layout and diagram_choices, from `stick/`; script_layout, from `procedural/`; lowered, from `routing/` |
-| `extraction/` | extraction, extract, extracted, extracted_marks, extraction_rules (with its proto), parasitics, floating, verified, eda, names |
+| `fill/` | its own files; the crate `eda`, from the root, when 11d deletes eda.py (step 9) |
+| `extraction/` | extraction, extract, extracted, extracted_marks, extraction_rules (with its proto), parasitics, floating, verified, names |
 | `golden/` | golden (with golden.proto), golden_update, block_golden, cornered_answers, cornered_update, corner_cases |
 | `view/` | new: the GDS view and the layer properties' reader; render, places; inspection, from `routing/` |
 | `compat/` | python_float, python_format, python_printable, mirrored, core_extension, rust_sources.bzl |
@@ -942,7 +943,24 @@ These depend on no other step, start at once, and run beside Part A.
    (statements.rs and state.rs) into `statements/`, the package's
    `dependencies_test` holding its side of the order, while statements.py,
    statements_messages.py and statements.proto stay at the root until
-   statements.py's port.
+   statements.py's port; and `outlines` and `cell_gds`, a cell as GDS, into
+   `model/`. The crate `eda`, the tools' runners, stays at the root beside
+   eda.py, its Python's package (pdks_and_tools.md, "Tools get the runfiles
+   environment, ..."), and moves when 11d deletes eda.py: to `fill/`, the first
+   directory that runs a tool and its one reader, rather than `extraction/`,
+   which comes after `fill/` and which `fill/` may not read.
+
+   The crate `straight_runs` stays in `routing/`, and with it an open question
+   of the order, settled with graph.py's port. graph.proto can't leave
+   `routing/` before then: in `routing/graph/` its Python module,
+   `ledare.layout.routing.graph_pb2`, which Python across the tree imports,
+   blocks' tests among them, would be renamed, and graph.py would hide the
+   directory's. And the order puts `stick/` and `procedural/` before `routing/`,
+   yet both read the routing IR, through `graph_rust_proto` (five references)
+   and `straight_runs` (Stick's expansion/run.rs and the procedural host's
+   landings.rs), so that in `routing/graph/` the crate would come after two of
+   its readers. The likely answer is the IR's directory before `stick/`, the
+   lowering's after the front ends; the port decides it.
 
 ### Part B: the rest of `ledare/layout`
 

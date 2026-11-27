@@ -565,6 +565,75 @@ rust_test(
     ],
 )
 
+# The union of rectangles as polygons, one per region, each in a canonical
+# form, its holes joined by slits: the crate `outlines`, which `cell_gds`
+# writes the relaxed strips' unions with, of its own so that only it links
+# the crate.
+rust_library(
+    name = "outlines_rust",
+    srcs = [
+        "outlines.rs",
+        "outlines_tests.rs",
+    ],
+    crate_name = "outlines",
+)
+
+# The polygons' form by hand, and on seeded random rectangles the cells that
+# they fill, by winding and by parity, against the rectangles', whole and
+# cut into pieces of at most so many vertices.
+rust_test(
+    name = "outlines_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":outlines_rust",
+)
+
+# The crate `cell_gds`: a layout's cells, their `Library` message, as the
+# GDS file that gds.py writes through `_core`, as gdstk wrote it but for the
+# relaxed strips' unions, the crate `outlines`', and with the cells drawn
+# elsewhere read on gds/ and written as gdstk held them (cell_gds_externals.rs).
+# Beside gds/, which knows nothing of Ledare's cells
+# (proposals/layout_in_rust.md, step 2, "a cell as GDS").
+rust_library(
+    name = "cell_gds_rust",
+    srcs = [
+        "cell_gds.rs",
+        "cell_gds_externals.rs",
+        "cell_gds_externals_tests.rs",
+        "cell_gds_tests.rs",
+    ],
+    crate_name = "cell_gds",
+    deps = [
+        ":outlines_rust",
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout:python_format_rust",
+        "//ledare/layout:tech_rust",
+        "//ledare/layout/gds",
+        "//ledare/pdk:pdk_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+# The units, coordinates, order and refusals as gds.py's, the unions where
+# their first shapes stood and cut past 199 vertices, a hierarchy of any
+# depth, the cells drawn elsewhere scaled, rounded and refused as gdstk's
+# held them; gds_test.py holds whole files to gdstk's, the unions by region
+# and the cells drawn elsewhere by what they hold.
+rust_test(
+    name = "cell_gds_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":cell_gds_rust",
+    # sky130A's descriptor, through `tech::Tech`'s `Rules`.
+    data = ["//ledare/pdk:sky130A_descriptor_binpb"],
+    env = {"SKY130A": "$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)"},
+    deps = ["@rules_rust//rust/runfiles"],
+)
+
 # Every dependency of model/'s crates and their tests, each a rule of this
 # package (`existing_rules`, so that a crate or test added is queried too),
 # which `dependencies_test` holds to the proposal's order. `existing_rules`
