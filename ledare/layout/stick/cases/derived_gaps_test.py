@@ -146,7 +146,7 @@ class DerivedGapsTest(unittest.TestCase):
                 continue
             checked += 1
             with self.subTest(fixture=fixture.name, pdk=pdk):
-                pins = chosen(derived)
+                pins = chosen(derived.lowered_choices)
                 gaps = pinned_gaps(pins, native)
                 with stated(gaps) as changed, discovered() as found_pinned:
                     pinned = fixture.drawn(pdk)
@@ -169,7 +169,10 @@ class DerivedGapsTest(unittest.TestCase):
                     result.same_cells,
                     f"with the cuts stated too, at {gaps}: {result.unlike}",
                 )
-                self.assertEqual(ways_taken(fixed), ways_taken(derived))
+                self.assertEqual(
+                    ways_taken(fixed.lowered_choices),
+                    ways_taken(derived.lowered_choices),
+                )
         # Each family has fixtures whose rows leave a gap to the lowering,
         # and what it compares of their discoveries is not empty, so that a
         # recording that lists nothing fails: of a family dealt a case a
@@ -194,7 +197,7 @@ class DerivedGapsTest(unittest.TestCase):
                 derived, found = self.baselines[fixture.name, pdk]
                 native = derived.native_rows
                 assert native is not None
-                gaps = pinned_gaps(chosen(derived), native)
+                gaps = pinned_gaps(chosen(derived.lowered_choices), native)
                 with stated(gaps, least=True), discovered() as freed:
                     fixture.drawn(pdk)
                 self.assertEqual(freed, found)
@@ -213,7 +216,7 @@ class DerivedGapsTest(unittest.TestCase):
         for fixture, pdk in _drawn(self.family, self.case, self.pdk):
             derived, _ = self.baselines[fixture.name, pdk]
             native = derived.native_rows
-            pins = chosen(derived)
+            pins = chosen(derived.lowered_choices)
             if native is None or not pins.rooms:
                 continue
             with self.subTest(fixture=fixture.name, pdk=pdk):
@@ -224,7 +227,10 @@ class DerivedGapsTest(unittest.TestCase):
                 self.assertTrue(
                     result.same_cells, f"with the cuts stated: {result.unlike}"
                 )
-                self.assertEqual(orders_taken(alone), orders_taken(derived))
+                self.assertEqual(
+                    orders_taken(alone.lowered_choices),
+                    orders_taken(derived.lowered_choices),
+                )
 
 
 def _drawn(

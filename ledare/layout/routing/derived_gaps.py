@@ -6,28 +6,33 @@ that they took, pinned (`chosen`, routing/pins.py's `pinning`): each room
 of the vias' cuts that no statement gave, `two_cuts` or `single_cuts`, a
 group's whole, each open order that none gave, `order`, each side that the
 solve chose, `side`, and the gaps where the last lowering stood the rows
-(`pinned_gaps`); its `place_rows` or
-`place_frames` given gaps pinned, each a number of nm, with statements
-after it (`stated`), so that a test draws the layout again at them, each
-whole choice together or alone: a group's room, an order or a gap
-(`stated`'s ``only``); what the two drawings differ in (`compared`), and
-the ways and the orders that each took (`ways_taken`, `orders_taken`);
-and what the lowerings found in their discovery problems (`discovered`),
-which no statement of a gap changes, with how many orders' candidates and
-vias held apart that holds (`candidates_found`, `vias_held`), which a test
-that compares discoveries asserts positive; and what each lowering drew
-(`lowerings`), a stick diagram's or a procedural layout's, through
-`lowered.lower`, and through each other lowering that a caller names, of
+(`pinned_gaps`); the rows' declarations with those gaps pinned
+(`pinned_declarations`), which a test gives the drawing program's steps
+with the statements before its `Expanded`'s (stick/edited_steps.py,
+`TestEdits`), or the Python drawing's `place_rows` or `place_frames` given
+them, with statements after it (`stated`), so that a test draws the layout
+again at them, each whole choice together or alone: a group's room, an
+order or a gap (``only``); what the two drawings differ in (`compared`),
+and the ways and the orders that each took (`ways_taken`,
+`orders_taken`); and what the lowerings found in their discovery problems
+(`discovered`), which no statement of a gap changes, with how many orders'
+candidates and vias held apart that holds (`candidates_found`,
+`vias_held`), which a test that compares discoveries asserts positive; and
+what each lowering drew, the drawing program's (`--drawn`, a drawer's
+`DrawnLayout.lowered`) or the Python's (`lowerings`, through
+`lowered.lower`, and through each other lowering that a caller names), of
 which each drawing's two levels of the objective that differ from its
 decide pass's (`levels_unlike`). So the tests that use it test the
-lowering's report itself (`Layout.lowered_choices`).
+lowering's report itself (`Drawn.choices`, `Layout.lowered_choices`).
 
-The cases' derived_gaps_test (ledare/layout/stick/cases) holds Ledare's
-cases on Stick to it, and framework_tests/derived_gaps_test.py the blocks'
-layouts, which `//ledare/...` doesn't run. They complement each other: an
-order that the lowering kept from nearer rows moved a frames case's cells
-where no block's moved, and one kept differently moved a block's where no
-case's did.
+framework_tests/derived_gaps_test.py holds the blocks' layouts to it on
+the drawing program's data, which `//ledare/...` doesn't run; the cases'
+derived_gaps_test (ledare/layout/stick/cases) holds Ledare's cases on
+Stick to it, on the Python drawing's until it moves
+(proposals/layout_in_rust.md, "The tests of the Python drawing's own
+state"). They complement each other: an order that the lowering kept from
+nearer rows moved a frames case's cells where no block's moved, and one
+kept differently moved a block's where no case's did.
 """
 
 from __future__ import annotations
@@ -42,12 +47,14 @@ from typing import Any
 from unittest import mock
 
 from ledare.layout import cell_pb2
+from ledare.layout.choices import Choices
 from ledare.layout.layout import Layout, Stated
 from ledare.layout.routing import lowered
 from ledare.layout.routing.lowered import DrawnGraph
-from ledare.layout.routing.lowering.results import Candidates, Clusters
+from ledare.layout.routing.lowering.results import Candidates, Clusters, Drawn
 from ledare.layout.routing.lowering.rows import Rows
 from ledare.layout.routing.pins import Pins, pinning
+from ledare.layout.rows.declarations_pb2 import Declarations, StatedGap
 from ledare.layout.rows.native import (
     Align,
     Frame,
@@ -103,9 +110,12 @@ def placed(native: NativeRows | Rows) -> Gaps:
 CHOSEN = "the solve's choice"
 
 
-def chosen(layout: Layout) -> Pins:
-    """What pins the values that ``layout``'s lowerings took, as each
-    reported them (`Layout.lowered_choices`, `pinning`, for the reason
+def chosen(lowered_choices: Sequence[Choices]) -> Pins:
+    """What pins the values that a layout's lowerings took, as each
+    reported them, ``lowered_choices``, in the order lowered: the drawing
+    program's lowering's (`Drawn.choices`, of a drawer's
+    `DrawnLayout.lowered`), or the Python drawing's
+    (`Layout.lowered_choices`) until its tests move (`pinning`, for the reason
     `CHOSEN`): each room that no statement of the layout's gave, a group's
     whole, each open order that none gave, and each side that the solve
     chose, of every lowering in the order lowered, which a layout states
@@ -116,7 +126,7 @@ def chosen(layout: Layout) -> Pins:
     choices at the value that the solve took, which keep every other
     choice (decisions/routing.md, "The lowering's input, the IR
     and the statements, ...")."""
-    each = [pinning(c, why=CHOSEN) for c in layout.lowered_choices]
+    each = [pinning(c, why=CHOSEN) for c in lowered_choices]
     last = each[-1] if each else Pins()
     return Pins(
         rooms=tuple(r for p in each for r in p.rooms),
@@ -141,20 +151,22 @@ def pinned_gaps(pins: Pins, native: NativeRows) -> Gaps:
     )
 
 
-def ways_taken(layout: Layout) -> dict[str, str]:
-    """The way of each via's cuts that ``layout``'s lowerings took, "x",
-    "y" or "one", by via (`Choices.ways`), every lowering's, those that the
-    layout states among them."""
+def ways_taken(lowered_choices: Sequence[Choices]) -> dict[str, str]:
+    """The way of each via's cuts that a layout's lowerings took, as they
+    reported their choices, ``lowered_choices`` (`chosen`), "x", "y" or
+    "one", by via (`Choices.ways`), every lowering's, those that the layout
+    states among them."""
     found: dict[str, str] = {}
-    for choices in layout.lowered_choices:
+    for choices in lowered_choices:
         found.update(choices.ways())
     return found
 
 
-def orders_taken(layout: Layout) -> list[str]:
-    """The orders that ``layout``'s lowerings took, as `order` states them,
-    sorted, the forced and the stated among them (`OrderTaken`)."""
-    return sorted(str(o.order) for c in layout.lowered_choices for o in c.orders)
+def orders_taken(lowered_choices: Sequence[Choices]) -> list[str]:
+    """The orders that a layout's lowerings took, as they reported their
+    choices, ``lowered_choices`` (`chosen`), as `order` states them, sorted,
+    the forced and the stated among them (`OrderTaken`)."""
+    return sorted(str(o.order) for c in lowered_choices for o in c.orders)
 
 
 @contextmanager
@@ -184,10 +196,14 @@ def lowerings(*also: tuple[object, str]) -> Iterator[list[DrawnGraph]]:
         yield found
 
 
-def levels_unlike(drawn: Sequence[DrawnGraph]) -> tuple[tuple[int, int], ...]:
+def levels_unlike(
+    drawn: Sequence[Drawn | DrawnGraph],
+) -> tuple[tuple[int, int], ...]:
     """Of each of ``drawn`` whose decide pass solved, in their order, its
     wire length and its bounded edges' reach, in nm, less its decide pass's
-    at that pass's point (`DrawnGraph.decided`), where either differs. The
+    at that pass's point (`Drawn.decided`), where either differs: what the
+    drawing program's lowering drew (a drawer's `DrawnLayout.lowered`), or
+    the Python's (`lowerings`) until its tests move. The
     draw pass is to draw what the decide pass decided, so each is a place
     where the two passes' models differ (docs/proposals/done/lowering_objective.md,
     "What the passes disagree on")."""
@@ -206,11 +222,11 @@ def levels_unlike(drawn: Sequence[DrawnGraph]) -> tuple[tuple[int, int], ...]:
 
 
 def points_unlike(
-    drawn: Sequence[DrawnGraph],
+    drawn: Sequence[Drawn | DrawnGraph],
 ) -> tuple[tuple[str, tuple[int, int] | None, tuple[int, int] | None], ...]:
     """Of each of ``drawn`` whose decide pass solved, in their order, each
     node that it drew elsewhere than at its decide pass's point
-    (`DrawnGraph.decided_points`), by name, with where it drew it and where
+    (`Drawn.decided_points`, as `levels_unlike` reads it), by name, with where it drew it and where
     that pass put it, None where one of the two has no point of it. The
     drawing draws the decided point (docs/proposals/done/lowering_objective.md,
     "The invariant"), so each is a place where it doesn't."""
@@ -226,7 +242,7 @@ def points_unlike(
     return tuple(found)
 
 
-def points_decided(drawn: Sequence[DrawnGraph]) -> int:
+def points_decided(drawn: Sequence[Drawn | DrawnGraph]) -> int:
     """How many nodes' points the decide passes of ``drawn`` report, which
     `points_unlike` compares."""
     return sum(len(d.decided_points) for d in drawn if d.decided is not None)
@@ -356,6 +372,65 @@ def stated(
         yield changed
 
 
+def pinned_declarations(
+    declared: Declarations,
+    pinned: Gaps,
+    *,
+    only: int | None = None,
+    least: bool = False,
+) -> Declarations:
+    """``declared``, the rows' declarations as the front end or the host
+    wrote them, with the gaps ``pinned``, each a number of nm, as `stated`
+    gives them to the placement, for a test that edits the drawing
+    program's data (stick/edited_steps.py, `TestEdits`): each frame's gaps
+    between its rows, and the gaps between the frames, where it places
+    frames; with ``only``, the gap at that place alone, every other as
+    declared, ``auto`` where none is; with ``least``, each pinned gap at
+    least its value. A pinned gap names no statement that states it
+    (`StatedGap.source`), as a gap that `stated` gives the placement
+    doesn't."""
+    out = Declarations()
+    out.CopyFrom(declared)
+    if pinned.frames is None:
+        (frame,) = out.frames
+        given = list(frame.gaps)
+        del frame.gaps[:]
+        frame.gaps.extend(_pinned_messages(pinned.rows[0], given, only, 0, least))
+        return out
+    first = list(accumulate(map(len, pinned.rows), initial=0))
+    for frame, between, start in zip(out.frames, pinned.rows, first, strict=False):
+        given = list(frame.gaps)
+        del frame.gaps[:]
+        frame.gaps.extend(_pinned_messages(between, given, only, start, least))
+    given = list(out.gaps)
+    del out.gaps[:]
+    out.gaps.extend(_pinned_messages(pinned.frames, given, only, first[-1], least))
+    return out
+
+
+def _pinned_messages(
+    at: Sequence[int],
+    given: Sequence[StatedGap],
+    only: int | None,
+    start: int,
+    least: bool,
+) -> list[StatedGap]:
+    """`_pinned`'s gaps as declarations state them: ``at``, pinned, or
+    with ``least`` each at least its value; with ``only``, ``given``, each
+    that it omits ``auto``, at least 0, but the gap at place ``only`` so."""
+    own = [StatedGap(at_least=g) if least else StatedGap(nm=g) for g in at]
+    if only is None:
+        return own
+    return [
+        own[i]
+        if start + i == only
+        else given[i]
+        if i < len(given)
+        else StatedGap(at_least=0)
+        for i in range(len(at))
+    ]
+
+
 def _pinned(
     at: Sequence[int],
     given: Sequence[Gap],
@@ -393,33 +468,58 @@ class Compared:
     unlike: str
 
 
-def compared(derived: Layout, pinned: Layout, pdk: str) -> Compared:
+@dataclass(frozen=True)
+class Drawing:
+    """A drawing as `compared` reads it: its cells' Library, as the build
+    writes it, the rows that it drew on and what its lowerings chose, in
+    the order lowered: the drawing program's, of a drawer's `DrawnLayout`
+    (its `library`, `native_rows` and its lowering's `Drawn.choices`), or
+    the Python drawing's (`of_layout`), until its tests move."""
+
+    library: cell_pb2.Library
+    native: NativeRows
+    lowered_choices: tuple[Choices, ...]
+
+    @staticmethod
+    def of_layout(layout: Layout, pdk: str) -> Drawing:
+        """``layout``'s, drawn by the Python's drawing step, on ``pdk``."""
+        native = layout.native_rows
+        assert native is not None, f"{layout.schematic.name} places no native rows"
+        return Drawing(layout.cell.library(pdk), native, tuple(layout.lowered_choices))
+
+
+def compared(derived: Drawing | Layout, pinned: Drawing | Layout, pdk: str) -> Compared:
     """``derived`` against ``pinned``, the layout drawn again with
     ``derived``'s gaps stated, on ``pdk``, their cells but for what
-    `stated`'s statement of single cuts records in them (`_unstated`)."""
-    a, b = derived.native_rows, pinned.native_rows
-    assert a is not None and b is not None
-    cells_a = _unstated(derived.cell.library(pdk))
-    cells_b = _unstated(pinned.cell.library(pdk))
+    `stated`'s statement of single cuts records in them (`_unstated`): two
+    drawings of the drawing program's, or of the Python's
+    (`Drawing.of_layout`) until its tests move."""
+    a, b = (
+        d if isinstance(d, Drawing) else Drawing.of_layout(d, pdk)
+        for d in (derived, pinned)
+    )
+    cells_a = _unstated(a.library)
+    cells_b = _unstated(b.library)
     same = cells_a.SerializeToString(deterministic=True) == cells_b.SerializeToString(
         deterministic=True
     )
     return Compared(
         same,
-        orders_within(_orders_taken(pinned), _orders_taken(derived)),
-        placed(a),
-        placed(b),
+        orders_within(
+            _orders_taken(b.lowered_choices), _orders_taken(a.lowered_choices)
+        ),
+        placed(a.native),
+        placed(b.native),
         "" if same else unlike(cells_a, cells_b),
     )
 
 
-def _orders_taken(layout: Layout) -> list[Ordered]:
-    """The orders that ``layout``'s lowerings took (`OrderTaken`), each as
-    `order` states it, in the order reported: one pair and relation may be
-    taken more than once, on different layers."""
-    return [
-        taken.order for choices in layout.lowered_choices for taken in choices.orders
-    ]
+def _orders_taken(lowered_choices: Sequence[Choices]) -> list[Ordered]:
+    """The orders that a layout's lowerings took (`OrderTaken`), as they
+    reported their choices, ``lowered_choices``, each as `order` states it,
+    in the order reported: one pair and relation may be taken more than
+    once, on different layers."""
+    return [taken.order for choices in lowered_choices for taken in choices.orders]
 
 
 def orders_within(taken: Sequence[Ordered], among: Sequence[Ordered]) -> bool:

@@ -4,7 +4,9 @@ drawing by the drawing program as the build's actions draw (7c-1, 7c-2a
 of proposals/layout_in_rust.md): what each does around the program, the
 steps that it runs in the process and their refusals, and what it reads
 back of the program's drawing (`DrawnLayout`), the program's refusals in
-their words among it. Moved from stick/'s diagram_test and procedural/'s
+their words among it; and its steps run with a test's edits of the
+program's data between them (stick/edited_steps.py,
+procedural/edited_steps.py). Moved from stick/'s diagram_test and procedural/'s
 script_test, and from stick/expansion's strap_pins_drawn_test and
 pass_through_drawn_test, which may not depend on the program (7c-2b), on
 their fixtures: stick/'s diagrams (fixtures/), procedural/'s scripts
@@ -37,11 +39,18 @@ from ledare.layout.cell import from_library
 from ledare.layout.child_cells import ChildCell, ChildCells
 from ledare.layout.errors import LayoutError
 from ledare.layout.geometry import Rect, Transform
+from ledare.layout.layout import single_cuts
 from ledare.layout.layout_test_pb2 import Pinned, Stated, TwicePinned
+from ledare.layout.procedural import edited_steps as script_edits
 from ledare.layout.procedural import script_fixtures as scripts
 from ledare.layout.procedural import script_layout
+from ledare.layout.routing.derived_gaps import placed
+from ledare.layout.rows.declarations_pb2 import Declarations, StatedGap
+from ledare.layout.statements import SingleCuts as StatedSingleCuts
 from ledare.layout.stick import diagram
 from ledare.layout.stick import drawer_fixtures as diagrams
+from ledare.layout.stick import edited_steps as diagram_edits
+from ledare.layout.stick.edited_steps import TestEdits
 from ledare.parameters_pb2 import EdgePin, NoParameters, SingleCuts
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk.pdk import Pdk
@@ -768,6 +777,157 @@ class ScriptDrawerTest(unittest.TestCase):
             f"    {call}\n",
             said,
         )
+
+
+class EditedStepsTest(unittest.TestCase):
+    """The drawers' steps run with a test's edits of the program's data
+    between them (stick/edited_steps.py, procedural/edited_steps.py), for
+    the tests that patched the Python drawing's placement (framework_tests'
+    derived_gaps_test): unedited, the drawer's own drawing, byte for byte;
+    with the rows' gaps pinned in the declarations and a statement before
+    the `Expanded`'s, drawn so; and a layout with subcells refused, whose
+    steps the edits don't reach."""
+
+    def test_a_diagram_unedited_is_its_drawers_drawing(self) -> None:
+        layout, pdk = _diagram("transistor"), _gf180()
+        edited = diagram_edits.drawn_with_test_edits(layout, _DRAWN, pdk, TestEdits())
+        self.assertEqual(
+            edited.library.SerializeToString(deterministic=True),
+            layout.drawn(_DRAWN, pdk).library.SerializeToString(deterministic=True),
+        )
+
+    def test_a_diagrams_gap_and_statement_are_drawn_as_edited(self) -> None:
+        # Its rail and its row, the gap between them derived, pinned 200 nm
+        # wider; and one cut at the vias of a room that its lowering chose,
+        # for a reason of the test's.
+        layout, pdk = _diagram("transistor"), _gf180()
+        derived = layout.drawn(_DRAWN, pdk)
+        ((gap,),) = placed(derived.native_rows).rows
+        cut = _one_cut(derived)
+        edits = TestEdits(
+            declarations=lambda declared: _gaps_pinned(declared, [gap + 200]),
+            statements=(cut,),
+        )
+        edited = diagram_edits.drawn_with_test_edits(layout, _DRAWN, pdk, edits)
+        self.assertEqual(placed(edited.native_rows).rows, ((gap + 200,),))
+        self.assertIn(
+            (list(cut.nets), "a test's"),
+            [(list(c.nets), c.why) for c in edited.cell.single_cuts],
+        )
+
+    def test_a_diagram_with_subcells_is_refused(self) -> None:
+        layout = _diagram("nested_turned")
+        deeper = diagram.DiagramLayout(
+            layout.schematic, layout.diagram, layout.programs, subcell_depth=2
+        )
+        with self.assertRaisesRegex(LayoutError, "has no subcells"):
+            diagram_edits.drawn_with_test_edits(deeper, _DRAWN, _gf180(), TestEdits())
+
+    def test_a_nets_single_cuts_are_refused_past_the_expandeds_pins(self) -> None:
+        # A statement that the rows read too, one cut on each via of a net,
+        # which its gates' heads keep: the program places the rows past the
+        # pins that the `Expanded` holds, which the lowering refuses, in its
+        # words, as `TestEdits` says. A room's, at its vias alone, draws
+        # (`test_a_diagrams_gap_and_statement_are_drawn_as_edited`).
+        edits = TestEdits(statements=(single_cuts("g", why="a test's"),))
+        with self.assertRaisesRegex(
+            diagram.DrawingRefused,
+            r"^drawn_[0-9a-f]+: m1\.g\.gate\.0 is where a native row stood before a "
+            r"lowering placed the rows again, wider: take the pins and objects from "
+            r"layout\.native_rows, as the rows stand now$",
+        ):
+            diagram_edits.drawn_with_test_edits(
+                _diagram("transistor"), _DRAWN, _gf180(), edits
+            )
+        with self.assertRaisesRegex(
+            diagram.DrawingRefused,
+            r"^stated_[0-9a-f]+: m1\.g\.gate\.0 is where a native row stood before a "
+            r"lowering placed the rows again, wider: take the pins and objects from "
+            r"layout\.native_rows, as the rows stand now$",
+        ):
+            script_edits.drawn_with_test_edits(
+                _script("transistor"), Stated(), _gf180(), edits
+            )
+
+    def test_a_script_with_subcells_is_refused(self) -> None:
+        # The transistor's script its subcell, `unit`, which a row of cells
+        # of the block's own layout places: refused once the host's plan has
+        # written it, as the edits reach none of its steps.
+        source = _Files.scripts["transistor"].read_text()
+        assert source.count("def layout():") == 1
+        text = (
+            source.replace("def layout():", "def unit():")
+            + '\ndef layout():\n    place_rows([cells("units", subcell(unit))])\n'
+        )
+        with tempfile.TemporaryDirectory() as work:
+            path = Path(work) / "transistor.stk.star"
+            path.write_text(text)
+            layout = script_layout.ScriptLayout(
+                scripts.stated,
+                diagram.Diagram(
+                    path, _Files.stated, ("gf180mcuD",), scripts.BLOCK, script=True
+                ),
+                _Files.host,
+                draw_program=_Files.programs.draw,
+            )
+            with self.assertRaisesRegex(LayoutError, "has no subcells"):
+                script_edits.drawn_with_test_edits(
+                    layout, Stated(), _gf180(), TestEdits()
+                )
+
+    def test_a_script_unedited_is_its_drawers_drawing(self) -> None:
+        layout, pdk = _script("transistor"), _gf180()
+        edited = script_edits.drawn_with_test_edits(layout, Stated(), pdk, TestEdits())
+        self.assertEqual(
+            edited.library.SerializeToString(deterministic=True),
+            layout.drawn(Stated(), pdk).library.SerializeToString(deterministic=True),
+        )
+
+    def test_a_scripts_frames_gap_and_statement_are_drawn_as_edited(self) -> None:
+        # The two frames, at least 400 nm apart as the script states, pinned
+        # 1000 nm apart, and the rows placed again so from the host's
+        # declarations; and one cut at the vias of a room that its lowering
+        # chose.
+        layout, pdk = _script("frames", scripts.framed), _gf180()
+        cut = _one_cut(layout.drawn(Stated(), pdk))
+
+        def apart(declared: Declarations) -> Declarations:
+            out = Declarations()
+            out.CopyFrom(declared)
+            del out.gaps[:]
+            out.gaps.append(StatedGap(nm=1000))
+            return out
+
+        edits = TestEdits(declarations=apart, statements=(cut,))
+        edited = script_edits.drawn_with_test_edits(layout, Stated(), pdk, edits)
+        self.assertEqual(placed(edited.native_rows).frames, (1000,))
+        self.assertIn(
+            (list(cut.nets), "a test's"),
+            [(list(c.nets), c.why) for c in edited.cell.single_cuts],
+        )
+
+
+def _one_cut(drawn: diagram.DrawnLayout) -> StatedSingleCuts:
+    """One cut at the vias of the first room that `drawn`'s lowering chose,
+    which no statement gave, for a reason of the test's: a statement of
+    the graph's vias, as a lowering's choices pinned are (routing/pins.py,
+    `pinning`), which the rows don't read."""
+    room = next(r for r in drawn.lowered.choices.rooms if not r.stated)
+    return single_cuts(
+        tuple(sorted({v.net for v in room.vias})),
+        at=tuple(v.via for v in room.vias),
+        why="a test's",
+    )
+
+
+def _gaps_pinned(declared: Declarations, gaps: list[int]) -> Declarations:
+    """`declared`, of one frame, with its rows' gaps pinned at `gaps`."""
+    out = Declarations()
+    out.CopyFrom(declared)
+    (frame,) = out.frames
+    del frame.gaps[:]
+    frame.gaps.extend(StatedGap(nm=g) for g in gaps)
+    return out
 
 
 # The expansion's fixtures' parameters, an empty message of their own.
