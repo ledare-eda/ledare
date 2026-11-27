@@ -37,6 +37,8 @@ fn assert_block_page(rf: &Runfiles, view_env: &str, pdk: &str) -> Value {
     let html = read_html(rf, view_env);
     assert!(html.starts_with("<!DOCTYPE html>"));
     assert!(html.contains("class=\"ledare-view signoff-view\""));
+    assert!(html.contains("<div class=\"layout-embed\" hidden>"));
+    assert!(html.contains("class=\"ledare-view layout-view\""));
     assert!(html.contains("<template shadowrootmode=\"open\">"));
     assert_eq!(
         html.matches("Alpine has already been initialized").count(),
@@ -55,7 +57,37 @@ fn assert_block_page(rf: &Runfiles, view_env: &str, pdk: &str) -> Value {
         Some(format!("inverter \u{b7} {pdk}").as_str())
     );
     assert_eq!(json["pdk"].as_str(), Some(pdk));
-    assert_eq!(json["tabs"].as_array().map(Vec::len), Some(1));
+    assert_eq!(json["has_layout"].as_bool(), Some(true));
+    assert_eq!(json["tabs"].as_array().map(Vec::len), Some(2));
+    assert_eq!(json["tabs"][1]["id"].as_str(), Some("layout"));
+    assert_eq!(json["tabs"][1]["label"].as_str(), Some("On the layout"));
+    let layout_groups = json["layout_groups"]
+        .as_array()
+        .expect("layout_groups array present");
+    assert!(
+        !layout_groups.is_empty(),
+        "{pdk}: inverter has placed items in layout_groups"
+    );
+    let json_parts = json["parts"].as_array().expect("parts array");
+    for grp in layout_groups {
+        let p_idx = usize::try_from(grp["part_index"].as_u64().expect("part_index")).unwrap();
+        let r_idx = usize::try_from(grp["row_index"].as_u64().expect("row_index")).unwrap();
+        let row = &json_parts[p_idx]["rows"][r_idx];
+        let row_items = row["items"].as_array().expect("row items");
+        let items = grp["items"].as_array().expect("group items array");
+        assert!(!items.is_empty(), "{pdk}: empty layout group");
+        for entry in items {
+            assert!(
+                entry.get("focus").is_none() && entry.get("item").is_none(),
+                "{pdk}: layout_groups entry must be a pointer without copied item fields"
+            );
+            let i_idx = usize::try_from(entry["item_index"].as_u64().expect("item_index")).unwrap();
+            assert!(
+                row_items[i_idx]["focus"].is_object(),
+                "{pdk}: every listed layout item has a non-null focus spec"
+            );
+        }
+    }
 
     for part in json["parts"].as_array().expect("parts array") {
         let rows = part["rows"].as_array().expect("rows array");

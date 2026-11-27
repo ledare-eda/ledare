@@ -2,7 +2,8 @@
 //!
 //! ```text
 //! signoff_view --table=<signoff_data.binpb> --pdk=<pdk> --output=<page.html>
-//!     [--fragment] [--id=<id>] [--height=<px>] [--probe-group=<group>]
+//!     [--layout=<gds_view_fragment.html>] [--fragment]
+//!     [--id=<id>] [--height=<px>] [--probe-group=<group>]
 //! ```
 
 use std::path::Path;
@@ -17,6 +18,7 @@ const VALUED: &[&str] = &[
     "--table",
     "--pdk",
     "--output",
+    "--layout",
     "--id",
     "--height",
     "--probe-group",
@@ -77,6 +79,11 @@ fn run() -> Result<(), String> {
     let output_path = one("--output")?;
 
     let mut options = Options::default();
+    if let Some(layout_path) = optional("--layout")? {
+        let layout = std::fs::read_to_string(layout_path)
+            .map_err(|error| format!("{layout_path}: {error}"))?;
+        options.layout = Some(layout);
+    }
     if let Some(id) = optional("--id")? {
         options.id = Some(id.to_owned());
     }

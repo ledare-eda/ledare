@@ -5527,19 +5527,25 @@ approved mock did (its regular expressions read a reason's words as structure).
 
 **A block's or variant's sign-off view is a page per process that lays out the
 sign-off table's data and judges nothing: `name_<pdk>_signoff_view`, a manual
-target, reads `name_<pdk>_signoff_data.binpb` alone, and what the page needs
-that the data doesn't say, the data is made to say.** Its program
-(ledare/view/signoff) decodes the `SignoffTable` and lays it out; it derives no
-verdict, reads no structure out of words and holds no rule of one check family,
-and links no judging crate
+target, reads `name_<pdk>_signoff_data.binpb`, and for its layout tab embeds the
+block's layout view as it is; what the page needs that the data doesn't say, the
+data is made to say.** Its program (ledare/view/signoff) decodes the
+`SignoffTable` and lays it out; it derives no verdict, reads no structure out of
+words and holds no rule of one check family, and links no judging crate
 (`//ledare/tests/turned_passives_test:views_judging_imports_test` holds its
-action with no exemption).
+action with no exemption). Of the layout it reads nothing: where the block has
+one, the page carries `name_<pdk>_gds_view`'s fragment whole, and asks it to
+highlight (layout_library.md, "A host page drives the layout view's focus
+through `root._layoutView.focus(spec)` ...").
 
 The user's decisions of 2026-11-26:
 
 - a page per process, with no switch between processes, from a manual target;
 - two tabs, "Lines" and "On the layout", switched as the layout view switches
   its modes;
+- "On the layout" is the layout view, in Mask, on the left and the page's own
+  list on the right, side by side at 728 px; picking an entry highlights it "by
+  coordinate, net, device or group";
 - "Table order | Attention first", as the spec view's "Spec order | Tightest
   first";
 - a list of what the checks that pass left out, so that a passing line's
@@ -5573,14 +5579,38 @@ The user's decisions of 2026-11-27, on its first builds:
   column headings, group bands and rules in turn;
 - the Worst column shows the worst item's share on every line, also where the
   figure is a least ("The view is technically correct, I don't find it confusing
-  myself").
+  myself");
+- "On the layout" lists the items that have a place and nothing else, with no
+  switch to the findings alone ("The "Findings" view is not very useful because
+  there are so many lines that just show nothing").
 
 The page's own rules:
 
-- **The tabs and the folds:** the "On the layout" tab is a later change, and the
-  switch shows once a page has two tabs. A fold's code is
-  ledare/view/common/js/fold.mjs and its timing and rules
-  ledare/view/common/fold, which the spec view uses too.
+- **The folds:** a fold's code is ledare/view/common/js/fold.mjs and its timing
+  and rules ledare/view/common/fold, which the spec view uses too.
+- **The layout tab embeds and asks:** the layout view's fragment is in the page
+  as its own target built it, hidden, and moves into the tab when the tab first
+  shows. The page reaches it through its focus method and its `ledare:focus`
+  event alone, draws nothing over it and changes nothing in it but the height
+  that it fills. A block with no layout has the Lines tab alone, and no switch.
+- **An item's focus is its `Place`s, by their shape alone:** the devices, nets,
+  points and boxes that its places give, each as given; a layer only where every
+  place with nets names the same one; a place's cell, as an instance, only where
+  the place gives nothing else; and of a place in a cell's own frame
+  (`Place.frame`) its box alone, at every placement of that cell, since its nets
+  are that cell's names and the layout view addresses the top cell's, where the
+  name may be another net. The view's program builds it; it parses no name and
+  knows no check. What the layout view answers that it couldn't show (`missing`)
+  is said under the picked entry.
+- **The layout tab's list:** every item whose places give the layout view
+  something to show (a drawing's or a child's name alone doesn't), grouped by
+  line in attention order, Rules before Guidelines, within a line those that
+  fall short first; a line's first eight, or all. The lines whose findings have
+  no place are named once, at the list's foot, each with their number and a link
+  to the line; no entry is one that highlights nothing. An entry opens its line
+  on the other tab, and an item there with a place shows itself on the layout. A
+  pick is cleared as the layout view clears a host's focus, by Escape or by
+  selecting in it.
 - **Attention first:** within a part, by rating (Not OK, Not followed,
   Unchecked, Unsupported, OK), then by the largest share among the line's items
   held to a figure, an infinite one first, the lines with no such item after,
@@ -5614,21 +5644,27 @@ The page's own rules:
   `legend_intro_guard_test` fails when the introduction changes, so that the
   legend is read again.
 
-What the data doesn't say yet, which the page leaves out rather than derives:
-what an accepted bound is a bound of, so the strips mark no accepted bound and
-an item's box shows none; a line's lead sentence; what a line with no worst
-sentence is held to, whose "Held to" is empty; whether an item past its figure
-is within tolerance, of any but those at the worst ratio; and whether an item's
-name already says its quantity (the item's box leaves the quantity out only
-where it is the name, or what accepts it, whole). *Rejected:* a view in Python
-(the other views are Rust, and share their code); a view that parses the
-markdown table, as the mock did (its regular expressions read a reason's words
-as structure); a switch between processes on one page; verdicts or a family's
-rules in the view (a second place for each family's rules, and its program would
-link the judges); the table's introduction on the page, folded or not; a legend
-panel's own row above the table; the markdown table's ratio on a line held to a
-least (two directions on one page, where the strip needs one); a strip, a fold
-or a tip of the view's own.
+What the data doesn't say yet, which the page leaves out rather than derives: a
+line's lead sentence; what a line with no worst sentence is held to, whose "Held
+to" is empty; whether an item past its figure is within tolerance, of any but
+those at the worst ratio; and whether an item's name already says its quantity
+(the item's box leaves the quantity out only where it is the name, or what
+accepts it, whole). Nor the place of every finding: the redundant cuts'
+statements, the findings of matching and of the matched pairs' sizes, butted
+taps and the DRC and antenna decks' rules give none, so the layout tab counts
+them at its foot, and a child cell's device shows as its instance, the layout
+view addressing the top cell's alone. *Rejected:* a view in Python (the other
+views are Rust, and share their code); a view that parses the markdown table, as
+the mock did (its regular expressions read a reason's words as structure); a
+switch between processes on one page; verdicts or a family's rules in the view
+(a second place for each family's rules, and its program would link the judges);
+the table's introduction on the page, folded or not; a legend panel's own row
+above the table; the markdown table's ratio on a line held to a least (two
+directions on one page, where the strip needs one); a strip, a fold or a tip of
+the view's own; a layout drawn by the page (a second renderer of the layout, to
+keep like the first); places read out of an item's name or a finding's words; an
+entry on the layout tab for each finding with no place, or a switch between the
+findings and the placed items (the user's, above: most entries showed nothing).
 
 **The renderer discovers the tables' launchers by tag within the caller's target
 patterns, builds their current reports before writing any table, and writes the

@@ -794,7 +794,12 @@ message Place {
   // hot carrier device, a resistor's or a diode's item, a symmetry
   // comparison's members, a matched-cut statement's devices.
   repeated string devices = 1;
-  // Nets: a wire's, a poly net's, a well's, a voltage cause's nodes.
+  // Nets: a wire's, a poly net's, a well's, a voltage cause's nodes. They
+  // are named from the top cell, its own or a placed block's by its path
+  // ("X1/mid", "X1:mid", as the check's report writes it), but in a place
+  // whose `frame` names a cell: there they are that cell's own
+  // (`G13LineFinding.net`), which the top cell may give to another net, so a
+  // view of the top cell shows such a place by its box alone.
   repeated string nets = 2;
   string layer = 3;
   // The placed cell that holds it, always by its instance path from the

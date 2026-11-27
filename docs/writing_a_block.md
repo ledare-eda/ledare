@@ -2635,17 +2635,25 @@ Each block and variant also has a `manual` target per PDK,
 `<name>_<pdk>_signoff_view` (for example
 `bazel build //blocks/miller_ota:miller_ota_sky130A_signoff_view`), whose action
 writes `<name>_<pdk>_signoff_view.html`: a standalone interactive page for that
-PDK alone rendered from `<name>_<pdk>_signoff_data.binpb` by
+PDK alone rendered from `<name>_<pdk>_signoff_data.binpb` (and, where the block
+has a layout, `<name>_<pdk>_gds_view`'s `fragment` output group) by
 `//ledare/view/signoff:signoff_view`. It waits for every check's report
-(including the spec) and still builds when checks fail. The page shows Rules and
-Guidelines in table order or attention-first order with every ratio in the
-single share direction (past 1 falling short), per-line details (ratings,
+(including the spec) and still builds when checks fail. Its **Lines** tab shows
+Rules and Guidelines in table order or attention-first order with every ratio in
+the single share direction (past 1 falling short), per-line details (ratings,
 resting clauses, notes, acceptances, omissions, worst-first items and what
 checked the line), a "Legend" button in the top bar that opens the concise
 legend above the table (a closed "Legend" disclosure in the static fallback),
 and a closed "Left out of checks that pass" disclosure (including what isn't
 listed) at the end, alongside a static no-JS fallback holding Check, Result,
-What checked it, Rating and inline resting words for every line.
+What checked it, Rating and inline resting words for every line. Where the block
+has a layout, its second tab, **On the layout**, embeds the block's Mask layout
+view beside a scrollable list of every sign-off item that has a place (grouped
+by line in attention order, Rules before Guidelines, shortfalls first within
+each line, with a single quiet summary of any findings that have no place in the
+data): picking an item highlights its places in the layout view and reports
+anything the layout view could not show, and one-click controls jump between an
+item (or an unplaced line in the summary) and its line on the Lines tab.
 
 ## Rendering the tables
 

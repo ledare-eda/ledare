@@ -11,7 +11,7 @@
 //! "Left out of checks that pass" section.
 
 use std::cmp::Ordering;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use serde::Serialize;
 use signoff_table_rust_proto::ledare::signoff::table::{
@@ -258,14 +258,119 @@ pub struct LegendStripModel {
     pub strip: StripDescription,
 }
 
-/// One top-level tab in the view bar. V3 carries `Lines` alone; V4 appends
-/// `On the layout` without rewriting the view.
+/// One top-level tab in the view bar (`Lines`, and `On the layout` when a
+/// layout view fragment is embedded).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct TabModel {
-    /// Stable tab identifier (`"lines"`, later `"layout"`).
+    /// Stable tab identifier (`"lines"`, `"layout"`).
     pub id: String,
     /// Human-readable tab label.
     pub label: String,
+}
+
+/// Cell-local boxes for `root._layoutView.focus({ cellBoxes: [...] })`:
+/// coordinates in `cell`'s own nm frame, transformed to every placement.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct CellBoxSpec {
+    /// Cell name (from `Place.frame`).
+    pub cell: String,
+    /// Bounding boxes `[x0, y0, x1, y1]` in `cell`'s own nm coordinates.
+    pub boxes: Vec<[i64; 4]>,
+}
+
+/// Focus specification passed verbatim to `root._layoutView.focus(spec)`,
+/// mapped purely by unit and shape from `Item.places` with no check-family
+/// rules.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct FocusSpec {
+    /// Top-level device names or instance paths (`Place.devices` and
+    /// `Place.cell` instance paths).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub devices: Vec<String>,
+    /// Net names (`Place.nets`).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub nets: Vec<String>,
+    /// Optional Ledare layer filter (`Place.layer`), present when all non-empty
+    /// place layers on the item agree.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub layer: Option<String>,
+    /// Top-cell points `[x, y]` in nm (`Place.x_um * 1000`, `Place.y_um * 1000`).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub points: Vec<[f64; 2]>,
+    /// Top-cell boxes `[x0, y0, x1, y1]` in nm (`Place.box_nm` with empty `frame`).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub boxes: Vec<[i64; 4]>,
+    /// Cell-local boxes grouped by `Place.frame`.
+    #[serde(rename = "cellBoxes", skip_serializing_if = "Vec::is_empty")]
+    pub cell_boxes: Vec<CellBoxSpec>,
+    /// Always `true` so picking a finding frames its target in the layout view.
+    pub reveal: bool,
+}
+
+/// Pointer to one placed item inside `PageModel.parts[part_index].rows[row_index].items`,
+/// carrying only what the "On the layout" list itself adds (order and
+/// per-group disambiguating tags) without copying `ItemModel`'s fields.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct LayoutEntryRef {
+    /// Index of this item inside `RowModel.items`.
+    pub item_index: usize,
+    /// Place's own layer shown beside the name when entries of one group would
+    /// otherwise read alike (omitted if empty or equal to item or quantity).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub layer_tag: String,
+    /// Compact place location shown when entries of one group still read alike
+    /// after name, quantity, layer, share, acceptance, and context while their
+    /// places differ.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub place_tag: String,
+}
+
+/// One line's group of placed items on the "On the layout" tab, ordered in the
+/// Lines tab's attention order (Rules before Guidelines) and pointing into
+/// `PageModel.parts` rather than copying row or item fields.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct LayoutGroupModel {
+    /// Index of the owning part inside `PageModel.parts`.
+    pub part_index: usize,
+    /// Index of the owning row inside `PageModel.parts[part_index].rows`.
+    pub row_index: usize,
+    /// Number of listed items in this group that fall short (`over == true`).
+    pub over_count: usize,
+    /// Number of listed shortfall items not accepted by the block.
+    pub over_unaccepted_count: usize,
+    /// Shortfall count over listed items when any fall short (`"3 of 12 fall short"`,
+    /// `"1 of 5 falls short"`, or `""` when `over_count == 0`).
+    pub shortfall_text: String,
+    /// Tone class for `shortfall_text` (`"bad"`, `"warn"`, or `""`).
+    pub shortfall_class: String,
+    /// Placed items on this line: shortfalls first (unaccepted before accepted),
+    /// then the rest; within each by share descending, unheld last, ties in data order.
+    pub items: Vec<LayoutEntryRef>,
+}
+
+/// One line's count of findings (`Item.over`) that have no layout place in the data,
+/// pointing into `PageModel.parts`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct UnplacedLineModel {
+    /// Index of the owning part inside `PageModel.parts`.
+    pub part_index: usize,
+    /// Index of the owning row inside `PageModel.parts[part_index].rows`.
+    pub row_index: usize,
+    /// Number of `Item.over` items on this line with no layout place.
+    pub count: usize,
+}
+
+/// Single quiet summary of findings (`Item.over`) that have no layout place in
+/// the data, absent when every finding has a place or `has_layout` is false.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct UnplacedSummaryModel {
+    /// Total unplaced findings across all lines.
+    pub total: usize,
+    /// Summary lead text (`"1 finding has no place in the data"` or
+    /// `"{total} findings have no place in the data"`).
+    pub heading: String,
+    /// Per-line counts in attention order (Rules before Guidelines).
+    pub lines: Vec<UnplacedLineModel>,
 }
 
 /// Complete page payload serialized into `<script type="application/json">`.
@@ -283,6 +388,8 @@ pub struct PageModel {
     pub label: String,
     /// Cross-probing group identifier (`"<block_label>@<pdk>"`).
     pub probe_group: String,
+    /// Whether the page embeds the block's layout view fragment (`On the layout` tab).
+    pub has_layout: bool,
     /// Whether any line on the page carries the estimate / own-figure mark
     /// (`≈`), derived from the same line flags that draw the mark.
     pub has_estimates: bool,
@@ -298,6 +405,14 @@ pub struct PageModel {
     pub parts: Vec<PartModel>,
     /// Omissions (`LeftOut` sentences) carried by lines rated `OK`.
     pub left_out_ok: Vec<LeftOutOkModel>,
+    /// Placed items grouped by line in attention order (Rules before Guidelines)
+    /// for the "On the layout" tab (empty when `has_layout` is false).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub layout_groups: Vec<LayoutGroupModel>,
+    /// Summary of findings (`Item.over`) that have no layout place in the data
+    /// (`None` when zero findings lack a place or `has_layout` is false).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub layout_unplaced: Option<UnplacedSummaryModel>,
 }
 
 /// One part (`Rules` or `Guidelines`) with both precomputed row orders.
@@ -458,6 +573,11 @@ pub struct ItemModel {
     /// Plainly formatted layout/circuit locations (`Item.places`), shown in the
     /// picked readout.
     pub places: Vec<String>,
+    /// Layout focus spec built from `Item.places` alone when the page embeds a
+    /// layout fragment (`None` when the item has no highlightable place or the
+    /// block has no layout).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub focus: Option<FocusSpec>,
     /// Whether a figure holds this item (`Item.held`).
     pub held: bool,
     /// Whether this item falls short (`Item.over`).
@@ -471,6 +591,17 @@ pub struct ItemModel {
     /// Raw non-NaN share (including `±∞`) kept internally for strip construction.
     #[serde(skip_serializing)]
     pub(crate) raw_ratio: Option<f64>,
+    /// Original index in `Line.items` kept internally for data-order tie-breaking.
+    #[serde(skip_serializing)]
+    pub(crate) data_index: usize,
+    /// Agreed non-empty `Place.layer` across `Item.places` (if all non-empty
+    /// layers agree), kept internally for group entry disambiguation.
+    #[serde(skip_serializing)]
+    pub(crate) place_layer: String,
+    /// Compact coordinate/box/cell location from `Item.places`, kept internally
+    /// for disambiguating otherwise identical entries within one layout group.
+    #[serde(skip_serializing)]
+    pub(crate) place_coord: String,
     /// Formatted share text (`"0.89"`, `"∞"`, or `"—"` when unheld).
     pub share_text: String,
     /// Single-dot strip description on the shared `[0, 1.5]` scale for held items.
@@ -742,7 +873,8 @@ pub fn rating_rank(rating: Rating) -> u8 {
     }
 }
 
-/// Builds the full [`PageModel`] for `process` of `table`.
+/// Builds the full [`PageModel`] for `process` of `table` without an embedded
+/// layout tab (a block with no layout).
 ///
 /// # Errors
 ///
@@ -752,6 +884,26 @@ pub fn build(
     table: &SignoffTable,
     process: &ProcessTable,
     probe_group_override: Option<&str>,
+) -> Result<PageModel, String> {
+    build_with_layout(table, process, probe_group_override, false)
+}
+
+/// Builds the full [`PageModel`] for `process` of `table`. When `has_layout`
+/// is true, appends the `"On the layout"` tab, populates each item's
+/// [`FocusSpec`] from `Item.places`, and builds `layout_groups` (every placed
+/// item grouped by line in attention order, Rules before Guidelines, with
+/// shortfalls leading inside each line) and `layout_unplaced` (the quiet
+/// summary of findings that have no place in the data).
+///
+/// # Errors
+///
+/// Returns an error if any part has an unspecified basis or any line has an
+/// unspecified or unknown rating.
+pub fn build_with_layout(
+    table: &SignoffTable,
+    process: &ProcessTable,
+    probe_group_override: Option<&str>,
+    has_layout: bool,
 ) -> Result<PageModel, String> {
     let block = short_block_name(&table.block).to_owned();
     let pdk = process.pdk.clone();
@@ -764,7 +916,7 @@ pub fn build(
     let mut parts = Vec::with_capacity(process.parts.len());
     let mut left_out_ok = Vec::new();
     for part in &process.parts {
-        let built = build_part(part, &mut left_out_ok)?;
+        let built = build_part(part, &mut left_out_ok, has_layout)?;
         parts.push(built);
     }
 
@@ -777,6 +929,20 @@ pub fn build(
         .flat_map(|part| &part.lines)
         .any(|line| line.own_transients);
 
+    let mut tabs = vec![TabModel {
+        id: "lines".to_owned(),
+        label: "Lines".to_owned(),
+    }];
+    let (layout_groups, layout_unplaced) = if has_layout {
+        tabs.push(TabModel {
+            id: "layout".to_owned(),
+            label: "On the layout".to_owned(),
+        });
+        build_layout_tab(&parts)
+    } else {
+        (Vec::new(), None)
+    };
+
     Ok(PageModel {
         block,
         block_label: table.block.clone(),
@@ -784,16 +950,220 @@ pub fn build(
         badge,
         label,
         probe_group,
+        has_layout,
         has_estimates,
         has_own_transients,
         legend_strips: build_legend_strips(),
-        tabs: vec![TabModel {
-            id: "lines".to_owned(),
-            label: "Lines".to_owned(),
-        }],
+        tabs,
         parts,
         left_out_ok,
+        layout_groups,
+        layout_unplaced,
     })
+}
+
+fn layout_item_bucket(it: &ItemModel) -> u8 {
+    if !it.over {
+        2
+    } else if !it.accepted_flag {
+        0
+    } else {
+        1
+    }
+}
+
+fn format_group_shortfall(over_count: usize, total: usize) -> String {
+    match over_count {
+        0 => String::new(),
+        1 => format!("1 of {total} falls short"),
+        n => format!("{n} of {total} fall short"),
+    }
+}
+
+fn build_layout_tab(parts: &[PartModel]) -> (Vec<LayoutGroupModel>, Option<UnplacedSummaryModel>) {
+    let mut groups = Vec::new();
+    let mut unplaced_lines = Vec::new();
+    let mut unplaced_total = 0usize;
+
+    // Order parts with Rules before Guidelines, and lines within each part in
+    // the Lines tab's precomputed attention order.
+    let ordered_parts = parts
+        .iter()
+        .enumerate()
+        .filter(|(_, p)| p.basis == "rule")
+        .chain(parts.iter().enumerate().filter(|(_, p)| p.basis != "rule"));
+
+    for (part_index, part) in ordered_parts {
+        for &row_index in &part.attention_order {
+            let Some(row) = part.rows.get(row_index) else {
+                continue;
+            };
+            if row.folded {
+                continue;
+            }
+            let mut placed: Vec<(usize, &ItemModel)> = Vec::new();
+            let mut unplaced_over = 0usize;
+            for (idx, it) in row.items.iter().enumerate() {
+                if it.focus.is_some() {
+                    placed.push((idx, it));
+                } else if it.over {
+                    unplaced_over += 1;
+                }
+            }
+            if unplaced_over > 0 {
+                unplaced_total += unplaced_over;
+                unplaced_lines.push(UnplacedLineModel {
+                    part_index,
+                    row_index,
+                    count: unplaced_over,
+                });
+            }
+            if placed.is_empty() {
+                continue;
+            }
+            placed.sort_by(|(_, a), (_, b)| {
+                layout_item_bucket(a)
+                    .cmp(&layout_item_bucket(b))
+                    .then_with(|| compare_optional_share_desc(a.raw_ratio, b.raw_ratio))
+                    .then_with(|| a.data_index.cmp(&b.data_index))
+            });
+
+            // Two-pass per-group disambiguation from the data alone (no family
+            // knowledge):
+            // 1. Where entries in the group still share the same visible text
+            //    after `item`, `quantity_label`, `where_text`, share, and
+            //    acceptance chip, show each entry's place layer beside the name
+            //    (when distinct from `item` and `quantity_label`, whole-field).
+            // 2. Where entries STILL read identically while their `places`
+            //    differ, append a compact place location (falling back to full
+            //    formatted places if compact coords still collide).
+            fn base_key(it: &ItemModel) -> [&str; 5] {
+                [
+                    it.item.as_str(),
+                    it.quantity_label.as_str(),
+                    it.where_text.as_str(),
+                    if it.held { it.share_text.as_str() } else { "" },
+                    if it.over && it.accepted_flag {
+                        it.accepted_label.as_str()
+                    } else {
+                        ""
+                    },
+                ]
+            }
+            let mut base_counts: HashMap<[&str; 5], usize> = HashMap::new();
+            for (_, it) in &placed {
+                *base_counts.entry(base_key(it)).or_insert(0) += 1;
+            }
+            let mut layer_tags = vec![String::new(); placed.len()];
+            for (i, (_, it)) in placed.iter().enumerate() {
+                if base_counts[&base_key(it)] > 1
+                    && !it.place_layer.is_empty()
+                    && it.place_layer != it.item
+                    && it.place_layer != it.quantity_label
+                {
+                    layer_tags[i] = it.place_layer.clone();
+                }
+            }
+            let mut ext_buckets: HashMap<[&str; 6], Vec<usize>> = HashMap::new();
+            for (i, (_, it)) in placed.iter().enumerate() {
+                let bk = base_key(it);
+                ext_buckets
+                    .entry([bk[0], bk[1], bk[2], bk[3], bk[4], layer_tags[i].as_str()])
+                    .or_default()
+                    .push(i);
+            }
+            let mut place_tags = vec![String::new(); placed.len()];
+            for indices in ext_buckets.values() {
+                if indices.len() < 2 {
+                    continue;
+                }
+                let first_places = &placed[indices[0]].1.places;
+                if indices.iter().all(|&j| &placed[j].1.places == first_places) {
+                    continue;
+                }
+                // Use compact coordinates when every pair with distinct places
+                // gets a distinct non-empty coordinate tag; else fall back to
+                // the full formatted `places` so no two entries with distinct
+                // places read identically.
+                let mut coord_to_places: HashMap<&str, &[String]> = HashMap::new();
+                let mut compact_ok = true;
+                for &j in indices {
+                    let coord = placed[j].1.place_coord.as_str();
+                    if coord.is_empty() {
+                        compact_ok = false;
+                        break;
+                    }
+                    let pl = placed[j].1.places.as_slice();
+                    if let Some(&prev_pl) = coord_to_places.get(coord) {
+                        if prev_pl != pl {
+                            compact_ok = false;
+                            break;
+                        }
+                    } else {
+                        coord_to_places.insert(coord, pl);
+                    }
+                }
+                for &j in indices {
+                    place_tags[j] = if compact_ok {
+                        placed[j].1.place_coord.clone()
+                    } else {
+                        placed[j].1.places.join("; ")
+                    };
+                }
+            }
+
+            let mut over_count = 0usize;
+            let mut over_unaccepted_count = 0usize;
+            let mut items = Vec::with_capacity(placed.len());
+            for (i, (item_index, it)) in placed.into_iter().enumerate() {
+                if it.over {
+                    over_count += 1;
+                    if !it.accepted_flag {
+                        over_unaccepted_count += 1;
+                    }
+                }
+                items.push(LayoutEntryRef {
+                    item_index,
+                    layer_tag: std::mem::take(&mut layer_tags[i]),
+                    place_tag: std::mem::take(&mut place_tags[i]),
+                });
+            }
+            let shortfall_text = format_group_shortfall(over_count, items.len());
+            let shortfall_class = if over_unaccepted_count > 0 {
+                "bad".to_owned()
+            } else if over_count > 0 {
+                "warn".to_owned()
+            } else {
+                String::new()
+            };
+            groups.push(LayoutGroupModel {
+                part_index,
+                row_index,
+                over_count,
+                over_unaccepted_count,
+                shortfall_text,
+                shortfall_class,
+                items,
+            });
+        }
+    }
+
+    let unplaced = if unplaced_total > 0 {
+        let heading = if unplaced_total == 1 {
+            "1 finding has no place in the data".to_owned()
+        } else {
+            format!("{unplaced_total} findings have no place in the data")
+        };
+        Some(UnplacedSummaryModel {
+            total: unplaced_total,
+            heading,
+            lines: unplaced_lines,
+        })
+    } else {
+        None
+    };
+
+    (groups, unplaced)
 }
 
 fn strip_limits() -> StripLimits {
@@ -950,7 +1320,11 @@ fn build_purposes(purposes: &[Purpose]) -> Vec<PurposeModel> {
         .collect()
 }
 
-fn build_part(part: &Part, left_out_ok: &mut Vec<LeftOutOkModel>) -> Result<PartModel, String> {
+fn build_part(
+    part: &Part,
+    left_out_ok: &mut Vec<LeftOutOkModel>,
+    has_layout: bool,
+) -> Result<PartModel, String> {
     let basis_enum = part
         .basis
         .as_known()
@@ -1064,7 +1438,7 @@ fn build_part(part: &Part, left_out_ok: &mut Vec<LeftOutOkModel>) -> Result<Part
             format!("{basis}:{}:{}", line.key, line.part)
         };
         let row_id = unique_id(base_id, &mut seen_ids);
-        let row = build_row(line, basis, rating, row_id.clone())?;
+        let row = build_row(line, basis, rating, row_id.clone(), has_layout)?;
 
         if rating == Rating::OK && !row.left_out.is_empty() {
             left_out_ok.push(LeftOutOkModel {
@@ -1159,7 +1533,13 @@ fn format_shortfalls(
     }
 }
 
-fn build_row(line: &Line, basis: &str, rating: Rating, id: String) -> Result<RowModel, String> {
+fn build_row(
+    line: &Line,
+    basis: &str,
+    rating: Rating,
+    id: String,
+    has_layout: bool,
+) -> Result<RowModel, String> {
     let rating_label = rating_words(rating)?.to_owned();
     let rate_mod = rating_class(rating);
     let estimate_mark = line.against_estimate || line.rests_on_figure || line.own_transients;
@@ -1252,7 +1632,7 @@ fn build_row(line: &Line, basis: &str, rating: Rating, id: String) -> Result<Row
         }
     }
 
-    let mut items = build_items(line, &findings);
+    let mut items = build_items(line, &findings, has_layout);
     let held_count = findings.iter().filter(|(_, i, _)| i.held).count();
     let accepted_count = findings
         .iter()
@@ -1830,7 +2210,11 @@ fn collect_findings(items: &[Item]) -> Vec<(usize, &Item, Option<&str>)> {
     out
 }
 
-fn build_items(line: &Line, findings: &[(usize, &Item, Option<&str>)]) -> Vec<ItemModel> {
+fn build_items(
+    line: &Line,
+    findings: &[(usize, &Item, Option<&str>)],
+    has_layout: bool,
+) -> Vec<ItemModel> {
     let mut indexed: Vec<(usize, &Item, Option<&str>)> = findings.to_vec();
     indexed.sort_by(|(ia, a, _), (ib, b, _)| {
         b.over
@@ -1841,7 +2225,9 @@ fn build_items(line: &Line, findings: &[(usize, &Item, Option<&str>)]) -> Vec<It
     });
     indexed
         .into_iter()
-        .map(|(_, item, parent_statement)| build_item(line, item, parent_statement))
+        .map(|(data_index, item, parent_statement)| {
+            build_item(line, item, parent_statement, has_layout, data_index)
+        })
         .collect()
 }
 
@@ -1851,7 +2237,13 @@ fn compare_item_ratio_desc(a: &Item, b: &Item) -> Ordering {
     compare_optional_share_desc(ra, rb)
 }
 
-fn build_item(line: &Line, item: &Item, parent_statement: Option<&str>) -> ItemModel {
+fn build_item(
+    line: &Line,
+    item: &Item,
+    parent_statement: Option<&str>,
+    has_layout: bool,
+    data_index: usize,
+) -> ItemModel {
     let (share, infinite, raw_ratio, share_text) = if item.held {
         if item.ratio.is_infinite() {
             (None, true, Some(item.ratio), "\u{221e}".to_owned())
@@ -1956,6 +2348,15 @@ fn build_item(line: &Line, item: &Item, parent_statement: Option<&str>) -> ItemM
         .map(format_place)
         .filter(|s| !s.is_empty())
         .collect();
+    let (focus, place_layer, place_coord) = if has_layout {
+        (
+            focus_from_places(&item.places),
+            single_place_layer(&item.places),
+            compact_places_coord(&item.places),
+        )
+    } else {
+        (None, String::new(), String::new())
+    };
 
     // Per the C1 contract, find an item's acceptance strictly by its
     // `Item.acceptance` sentence index, never by matching names.
@@ -2029,12 +2430,16 @@ fn build_item(line: &Line, item: &Item, parent_statement: Option<&str>) -> ItemM
         role: item.role.clone(),
         role_label,
         places,
+        focus,
         held: item.held,
         over: item.over,
         least: item.least,
         share,
         infinite,
         raw_ratio,
+        data_index,
+        place_layer,
+        place_coord,
         share_text,
         strip: None,
         value_limit_text,
@@ -2216,6 +2621,221 @@ fn format_place(place: &Place) -> String {
     } else {
         format!("{}: {body}", place.role)
     }
+}
+
+/// Converts a coordinate in micrometres to top-cell nanometres, stripping
+/// binary floating-point representation noise (e.g. `0.29 * 1000.0` ->
+/// `290.0`) while preserving exact sub-nanometre positions such as half-nm
+/// centres (`-207.5`, `552.5`).
+#[must_use]
+pub fn um_to_nm(um: f64) -> f64 {
+    let nm = normalize_zero(um * 1000.0);
+    if nm.is_finite() && nm.abs() < 1e12 {
+        normalize_zero((nm * 1000.0).round() / 1000.0)
+    } else {
+        nm
+    }
+}
+
+/// Returns the single non-empty `Place.layer` shared by `places` (when at
+/// least one place names a layer and all non-empty layers agree), else `""`.
+fn single_place_layer(places: &[Place]) -> String {
+    let mut agreed: Option<&str> = None;
+    for p in places {
+        if p.layer.is_empty() {
+            continue;
+        }
+        match agreed {
+            None => agreed = Some(p.layer.as_str()),
+            Some(prev) if prev == p.layer.as_str() => {}
+            Some(_) => return String::new(),
+        }
+    }
+    agreed.unwrap_or("").to_owned()
+}
+
+/// Compact place location summary (box / point / cell / device / net without
+/// repeating net+layer when coordinates exist), used only when entries within
+/// one layout group still read identically after name, quantity, and layer.
+fn compact_places_coord(places: &[Place]) -> String {
+    let fmt_coord = |v: f64| display::number(&format!("{}", normalize_zero(v)));
+    let fmt_int = |v: i64| display::number(&v.to_string());
+    let mut parts: Vec<String> = Vec::new();
+    for p in places {
+        let piece = if let Some(b) = p.box_nm.as_option() {
+            let box_s = format!(
+                "({}, {}) to ({}, {}) nm",
+                fmt_int(b.x0),
+                fmt_int(b.y0),
+                fmt_int(b.x1),
+                fmt_int(b.y1)
+            );
+            if p.frame.is_empty() {
+                box_s
+            } else {
+                format!("{}: {box_s}", p.frame)
+            }
+        } else if let (Some(x), Some(y)) = (
+            p.x_um.filter(|v| v.is_finite()),
+            p.y_um.filter(|v| v.is_finite()),
+        ) {
+            format!("({}, {}) \u{b5}m", fmt_coord(x), fmt_coord(y))
+        } else if !p.cell.is_empty() {
+            format!("cell {}", p.cell)
+        } else if !p.devices.is_empty() {
+            p.devices.join(", ")
+        } else if !p.nets.is_empty() {
+            p.nets.join(", ")
+        } else {
+            String::new()
+        };
+        if !piece.is_empty() && !parts.contains(&piece) {
+            parts.push(piece);
+        }
+    }
+    parts.join("; ")
+}
+
+/// Builds a `root._layoutView.focus(spec)` payload strictly from `Item.places`
+/// by unit and shape mapping alone (no check-family rules):
+/// - `Place.devices` -> `devices`, plus `Place.cell` (an instance path from
+///   the top cell) ONLY when that place gives nothing else to show (no device,
+///   net, point, or box);
+/// - `Place.nets` -> `nets`;
+/// - `Place.layer` -> `layer` ONLY when at least one place carries nets and
+///   every place carrying nets names the same non-empty layer (otherwise
+///   omitted so one place's layer never filters another place's nets);
+/// - of a place in a cell's own frame (non-empty `Place.frame`), its box
+///   alone: its nets and devices are that cell's names (a G13 finding's net is
+///   `G13LineFinding.net`, its cell's own), and the layout view addresses the
+///   top cell's, where the same name may be another net;
+/// - finite `(Place.x_um, Place.y_um)` -> `points` in top-cell nm;
+/// - `Place.box_nm` with empty `Place.frame` -> `boxes` in top-cell nm;
+/// - `Place.box_nm` with non-empty `Place.frame` -> `cellBoxes` grouped by
+///   cell name;
+/// - `Place.child` (Bazel target label) and `Place.drawing` (`Shape.scope`)
+///   are not layout focus targets and are omitted.
+///
+/// Returns `None` when none of the six focus fields is populated.
+#[must_use]
+pub fn focus_from_places(places: &[Place]) -> Option<FocusSpec> {
+    let mut devices: Vec<String> = Vec::new();
+    let mut seen_devices: HashSet<String> = HashSet::new();
+    let mut nets: Vec<String> = Vec::new();
+    let mut seen_nets: HashSet<String> = HashSet::new();
+    let mut saw_net_place = false;
+    let mut net_layer: Option<String> = None;
+    let mut net_layer_ok = true;
+    let mut points: Vec<[f64; 2]> = Vec::new();
+    let mut seen_points: HashSet<[u64; 2]> = HashSet::new();
+    let mut boxes: Vec<[i64; 4]> = Vec::new();
+    let mut seen_boxes: HashSet<[i64; 4]> = HashSet::new();
+    let mut cell_boxes: Vec<CellBoxSpec> = Vec::new();
+
+    for place in places {
+        // What a place in a cell's own frame names, it names in that cell.
+        let framed = !place.frame.is_empty();
+        let no_names: &[String] = &[];
+        let place_devices = if framed { no_names } else { &place.devices };
+        let place_nets = if framed { no_names } else { &place.nets };
+        let has_device = place_devices.iter().any(|d| !d.is_empty());
+        let has_net = place_nets.iter().any(|n| !n.is_empty());
+        let has_point =
+            place.x_um.is_some_and(f64::is_finite) && place.y_um.is_some_and(f64::is_finite);
+        let has_box = place.box_nm.as_option().is_some();
+
+        for dev in place_devices {
+            if !dev.is_empty() && seen_devices.insert(dev.clone()) {
+                devices.push(dev.clone());
+            }
+        }
+        if !place.cell.is_empty()
+            && !framed
+            && !has_device
+            && !has_net
+            && !has_point
+            && !has_box
+            && seen_devices.insert(place.cell.clone())
+        {
+            devices.push(place.cell.clone());
+        }
+        for net in place_nets {
+            if !net.is_empty() && seen_nets.insert(net.clone()) {
+                nets.push(net.clone());
+            }
+        }
+        if has_net {
+            saw_net_place = true;
+            if place.layer.is_empty() {
+                net_layer_ok = false;
+                net_layer = None;
+            } else if net_layer_ok {
+                match &net_layer {
+                    None => net_layer = Some(place.layer.clone()),
+                    Some(prev) if prev == &place.layer => {}
+                    Some(_) => {
+                        net_layer_ok = false;
+                        net_layer = None;
+                    }
+                }
+            }
+        }
+        if let (Some(x), Some(y)) = (
+            place.x_um.filter(|v| v.is_finite()),
+            place.y_um.filter(|v| v.is_finite()),
+        ) {
+            let pt = [um_to_nm(x), um_to_nm(y)];
+            if seen_points.insert([pt[0].to_bits(), pt[1].to_bits()]) {
+                points.push(pt);
+            }
+        }
+        if let Some(b) = place.box_nm.as_option() {
+            let coords = [b.x0, b.y0, b.x1, b.y1];
+            if place.frame.is_empty() {
+                if seen_boxes.insert(coords) {
+                    boxes.push(coords);
+                }
+            } else if let Some(entry) = cell_boxes
+                .iter_mut()
+                .find(|entry| entry.cell == place.frame)
+            {
+                if !entry.boxes.contains(&coords) {
+                    entry.boxes.push(coords);
+                }
+            } else {
+                cell_boxes.push(CellBoxSpec {
+                    cell: place.frame.clone(),
+                    boxes: vec![coords],
+                });
+            }
+        }
+    }
+
+    let layer = if saw_net_place && net_layer_ok {
+        net_layer
+    } else {
+        None
+    };
+
+    if devices.is_empty()
+        && nets.is_empty()
+        && layer.is_none()
+        && points.is_empty()
+        && boxes.is_empty()
+        && cell_boxes.is_empty()
+    {
+        return None;
+    }
+
+    Some(FocusSpec {
+        devices,
+        nets,
+        layer,
+        points,
+        boxes,
+        cell_boxes,
+        reveal: true,
+    })
 }
 
 /// Builds the non-held row summary: `Line.result` when `!Line.joined`, else

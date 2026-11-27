@@ -210,6 +210,41 @@ pub fn shadow_fragment_hosted(
     json: &str,
     script: Option<&str>,
 ) -> String {
+    shadow_fragment_hosted_with_light(
+        id,
+        view_class,
+        probe_group,
+        host_style,
+        host_tabindex,
+        false,
+        extra_css,
+        shadow_body,
+        json,
+        None,
+        script,
+    )
+}
+
+/// [`shadow_fragment_hosted`] with an optional `data-fixed-height="1"` host
+/// marker and optional light-DOM markup inserted after `<script
+/// type="application/json">` and before the viewer's inline `<script>` (for a
+/// host view that embeds a child fragment in its light DOM, such as
+/// `signoff_view` embedding `layout_view`).
+#[must_use]
+#[allow(clippy::too_many_arguments)]
+pub fn shadow_fragment_hosted_with_light(
+    id: &str,
+    view_class: &str,
+    probe_group: &str,
+    host_style: &str,
+    host_tabindex: Option<&str>,
+    fixed_height: bool,
+    extra_css: &str,
+    shadow_body: Markup,
+    json: &str,
+    light_extra: Option<Markup>,
+    script: Option<&str>,
+) -> String {
     debug_assert!(!json.contains("</script"), "JSON would end its script");
     debug_assert!(
         !script.is_some_and(|s| s.contains("</script")),
@@ -217,9 +252,10 @@ pub fn shadow_fragment_hosted(
     );
     let classes = format!("ledare-view {view_class}");
     let group_attr = (!probe_group.is_empty()).then_some(probe_group);
+    let fixed_attr = fixed_height.then_some("1");
     let host_id_json = crate::json::to_script_json(id);
     html! {
-        div id=(id) class=(classes) tabindex=[host_tabindex] style=(host_style) data-probe-group=[group_attr] {
+        div id=(id) class=(classes) tabindex=[host_tabindex] style=(host_style) data-fixed-height=[fixed_attr] data-probe-group=[group_attr] {
             template shadowrootmode="open" {
                 style {
                     (PreEscaped(CHROME_CSS))
@@ -233,6 +269,9 @@ pub fn shadow_fragment_hosted(
                 }
             }
             script type="application/json" { (PreEscaped(json)) }
+            @if let Some(extra) = light_extra {
+                (extra)
+            }
             @if let Some(script) = script {
                 script {
                     (PreEscaped("(function(__ledareHost,__ledareHostId){"))
@@ -460,6 +499,32 @@ mod tests {
             r#"<div id="demo-2" class="ledare-view signoff-view" style="display:block"><template shadowrootmode="open"><style>"#
         ));
         assert!(untabbed.contains(".tip"));
+        assert!(!untabbed.contains("data-fixed-height"));
+
+        let with_light = shadow_fragment_hosted_with_light(
+            "demo-3",
+            "signoff-view",
+            "//blocks/ota:ota@sky130A",
+            "display:block;height:540px",
+            None,
+            true,
+            ".a{}",
+            html! { div { "ok" } },
+            r#"{"v":1}"#,
+            Some(html! { div.layout-embed hidden { "child" } }),
+            Some("(()=>{})();"),
+        );
+        assert!(with_light.starts_with(
+            r#"<div id="demo-3" class="ledare-view signoff-view" style="display:block;height:540px" data-fixed-height="1" data-probe-group="//blocks/ota:ota@sky130A">"#
+        ));
+        let json_at = with_light
+            .find(r#"<script type="application/json">{"v":1}</script>"#)
+            .unwrap();
+        let light_at = with_light
+            .find(r#"<div class="layout-embed" hidden>child</div>"#)
+            .unwrap();
+        let script_at = with_light.find("<script>(function(__ledareHost").unwrap();
+        assert!(json_at < light_at && light_at < script_at);
     }
 
     #[test]

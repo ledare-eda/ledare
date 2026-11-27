@@ -272,3 +272,103 @@ fn invalid_id_is_rejected() {
     .unwrap_err();
     assert!(err.contains("--id=1bad"), "{err}");
 }
+
+#[test]
+fn fragment_with_layout_embeds_hidden_fragment_and_layout_tab_markup() {
+    let mut table = sample_table();
+    // Add one placed item alongside the unplaced shortfall in `Electromigration`
+    // so the page carries both `layout_groups` and `layout_unplaced`.
+    table.processes[0].parts[0].lines[1].items.push(Item {
+        item: "vss: m1".to_owned(),
+        held: true,
+        value: 0.5,
+        limit: 1.0,
+        ratio: 0.5,
+        unit: "mA per um".to_owned(),
+        over: false,
+        places: vec![signoff_table_rust_proto::ledare::signoff::table::Place {
+            nets: vec!["vss".to_owned()],
+            layer: "m1".to_owned(),
+            ..Default::default()
+        }],
+        ..Item::default()
+    });
+    let stub = "<div id=\"lv-1\" class=\"ledare-view layout-view\"></div>";
+    let opts = Options {
+        height: Some(540),
+        layout: Some(stub.to_owned()),
+        ..Options::default()
+    };
+    let frag = render(&table, "sky130A", &opts, true).unwrap();
+
+    // Host carries fixed-height marker when --height is given, and keeps
+    // signoff JSON BEFORE `.layout-embed` so outer JSON scanners find it first.
+    assert!(frag.contains("data-fixed-height=\"1\""));
+    let json_pos = frag.find("<script type=\"application/json\">").unwrap();
+    let embed_pos = frag
+        .find("<div class=\"layout-embed\" hidden>")
+        .expect("hidden layout-embed present");
+    let script_pos = frag.rfind("<script>(function(__ledareHost").unwrap();
+    assert!(json_pos < embed_pos && embed_pos < script_pos);
+    assert!(frag.contains(stub));
+    assert!(!frag.contains("layout-filter"));
+
+    // Static fallback stays Lines-only (never embeds the layout fragment).
+    let static_end = frag.find("<template class=\"live\">").unwrap();
+    assert!(!frag[..static_end].contains("layout-embed"));
+
+    // Inline JSON carries two tabs, has_layout = true, pointer-based `layout_groups`,
+    // and pointer-based `layout_unplaced` (no copied item fields).
+    let json_start = json_pos + "<script type=\"application/json\">".len();
+    let json_end = frag[json_start..].find("</script>").unwrap() + json_start;
+    let parsed: serde_json::Value = serde_json::from_str(&frag[json_start..json_end]).unwrap();
+    assert_eq!(parsed["has_layout"], true);
+    assert_eq!(parsed["tabs"].as_array().unwrap().len(), 2);
+    assert_eq!(parsed["tabs"][1]["id"], "layout");
+    assert_eq!(parsed["tabs"][1]["label"], "On the layout");
+    assert_eq!(parsed["layout_groups"].as_array().unwrap().len(), 1);
+    let grp = &parsed["layout_groups"][0];
+    let p_idx = usize::try_from(grp["part_index"].as_u64().unwrap()).unwrap();
+    let r_idx = usize::try_from(grp["row_index"].as_u64().unwrap()).unwrap();
+    let i_idx = usize::try_from(grp["items"][0]["item_index"].as_u64().unwrap()).unwrap();
+    assert!(grp["items"][0].get("focus").is_none());
+    assert!(grp["items"][0].get("item").is_none());
+    assert_eq!(
+        parsed["parts"][p_idx]["rows"][r_idx]["check"],
+        "Electromigration"
+    );
+    assert_eq!(
+        parsed["parts"][p_idx]["rows"][r_idx]["items"][i_idx]["item"],
+        "vss: m1"
+    );
+    assert_eq!(parsed["layout_unplaced"]["total"], 1);
+    let u_p = usize::try_from(
+        parsed["layout_unplaced"]["lines"][0]["part_index"]
+            .as_u64()
+            .unwrap(),
+    )
+    .unwrap();
+    let u_r = usize::try_from(
+        parsed["layout_unplaced"]["lines"][0]["row_index"]
+            .as_u64()
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        parsed["parts"][u_p]["rows"][u_r]["check"],
+        "Electromigration"
+    );
+
+    // Fixed-height marker also appears when `--height` is passed without `--layout`.
+    let fixed_no_layout = render(
+        &table,
+        "sky130A",
+        &Options {
+            height: Some(540),
+            ..Options::default()
+        },
+        true,
+    )
+    .unwrap();
+    assert!(fixed_no_layout.contains("data-fixed-height=\"1\""));
+}

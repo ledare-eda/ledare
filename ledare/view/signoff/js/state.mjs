@@ -1,4 +1,4 @@
-// Pure state helpers for the sign-off view's Lines tab.
+// Pure state helpers for the sign-off view.
 
 export const INITIAL_ITEMS_SHOWN = 8;
 
@@ -16,6 +16,11 @@ export function initialState(data) {
     focus: null,
     all: false,
     pick: null,
+    layoutVisited: firstTab === "layout",
+    expandedGroups: {},
+    pickedFinding: null,
+    findingFocus: null,
+    pickedMissing: "",
   };
 }
 

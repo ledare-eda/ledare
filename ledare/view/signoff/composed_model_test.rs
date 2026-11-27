@@ -4,20 +4,30 @@
 //! `signoff_table::gate::consistent`. Test-only target: `signoff_view_library`
 //! itself links no judging crate.
 
+use cell_rust_proto::ledare::Rect;
+use electromigration_report_rust_proto::ledare::{
+    ElectromigrationReport, LayerCurrent, NetCurrent, WireCurrent,
+};
 use listing::{Dict, Entry, TransientFigure};
 use pdk_rust_proto::ledare::voltage_figures::Kind as VoltageKind;
+use report_rust_proto::ledare::{
+    G13LineFinding, SignoffFinding, SignoffReport, StatedGap, StatedGapsAlike,
+};
 use signoff_table::arguments::Block;
+use signoff_table::electromigration::electromigration_line;
 use signoff_table::gate::consistent;
 use signoff_table::inputs::Listed;
 use signoff_table::lines::Slot;
+use signoff_table::relaxed::{g13_line, gaps_alike_line};
 use signoff_table::render::introduction;
+use signoff_table::signoff::signoff_line;
 use signoff_table::symmetry::symmetry_lines;
 use signoff_table::table::process_table;
 use signoff_table::voltages::voltages_lines;
 use signoff_table_rust_proto::ledare::signoff::table::{Line, SignoffTable, sentence};
-use signoff_view::model::{PageModel, RowModel, build};
+use signoff_view::model::{CellBoxSpec, PageModel, RowModel, build, build_with_layout};
 use symmetry_report_rust_proto::ledare::{GroupParasitics, ParasiticRule, SymmetryReport};
-use voltages_report_rust_proto::ledare::{TimePast, VoltageFinding, VoltagesReport};
+use voltages_report_rust_proto::ledare::{TimePast, VoltageCause, VoltageFinding, VoltagesReport};
 
 const PDK: &str = "sky130A";
 
@@ -553,4 +563,409 @@ fn opted_out_drops_line_keeps_checked_by_group_chips_with_levels() {
             .chips
             .is_empty()
     );
+}
+
+#[test]
+fn layout_findings_and_focus_specs_cover_every_composed_place_shape() {
+    // Composes one gated `SignoffTable` whose shortfall findings cover every
+    // `Place` shape produced by `signoff_table`:
+    // 1. Device + net (`voltages_lines`: M1 + cause `inn`);
+    // 2. Child device instance path (`voltages_lines`: `X1:M3`);
+    // 3. No place (`voltages_lines`: `core: supply`);
+    // 4. Net on a layer + point + instance path (`electromigration_line`);
+    // 5. Top-cell point alone (`signoff_line` tap_distance);
+    // 6. Instance path alone (`gaps_alike_line`, statement header excluded);
+    // 7. Top-frame box + net + layer AND framed cell box (`g13_line`).
+    let listed = Listed::default();
+    let blk = block();
+
+    let v_report = VoltagesReport {
+        cell: "composed_demo".into(),
+        pdk: PDK.into(),
+        device_count: 3,
+        declared: vec!["the DC state idle".into()],
+        kind: VoltageKind::MODEL_VALIDITY.into(),
+        source: "SkyWater's ranges".into(),
+        conditions: "ff, 125 °C".into(),
+        supply_v: 2.1,
+        states: vec!["idle".into()],
+        supplies: vec![VoltageFinding {
+            item: "core: supply".into(),
+            device: "core".into(),
+            device_class: "core".into(),
+            volts: 2.1,
+            limit_v: 1.95,
+            ratio: 2.1 / 1.95,
+            over: true,
+            sources: vec!["SkyWater's ranges".into()],
+            ..VoltageFinding::default()
+        }],
+        terminals: vec![
+            VoltageFinding {
+                item: "M1: V_GS".into(),
+                device: "M1".into(),
+                device_class: "core".into(),
+                kind: "nmos".into(),
+                quantity: "V_GS".into(),
+                volts: 2.2,
+                limit_v: 1.8,
+                ratio: 2.2 / 1.8,
+                over: true,
+                state: "idle".into(),
+                condition: "ff, 125 °C".into(),
+                sources: vec!["SkyWater's ranges".into()],
+                causes: vec![VoltageCause {
+                    node: "inn".into(),
+                    beyond_v: 0.4,
+                    volts: 2.2,
+                    ..VoltageCause::default()
+                }],
+                ..VoltageFinding::default()
+            },
+            VoltageFinding {
+                item: "X1:M3: V_DS".into(),
+                device: "X1:M3".into(),
+                device_class: "core".into(),
+                kind: "nmos".into(),
+                quantity: "V_DS".into(),
+                volts: 2.1,
+                limit_v: 1.8,
+                ratio: 2.1 / 1.8,
+                over: true,
+                state: "idle".into(),
+                condition: "ff, 125 °C".into(),
+                sources: vec!["SkyWater's ranges".into()],
+                ..VoltageFinding::default()
+            },
+            VoltageFinding {
+                item: "M2: V_GS".into(),
+                device: "M2".into(),
+                device_class: "core".into(),
+                kind: "nmos".into(),
+                quantity: "V_GS".into(),
+                volts: 0.9,
+                limit_v: 1.8,
+                ratio: 0.5,
+                over: false,
+                state: "idle".into(),
+                condition: "ff, 125 °C".into(),
+                sources: vec!["SkyWater's ranges".into()],
+                ..VoltageFinding::default()
+            },
+        ],
+        ..VoltagesReport::default()
+    };
+
+    let em_report = ElectromigrationReport {
+        cell: "composed_demo".into(),
+        pdk: PDK.into(),
+        declared: vec!["the DC state idle".into()],
+        temperature_c: 125.0,
+        limits_c: 125.0,
+        conditions: "ff, 125 °C".into(),
+        states: vec!["idle".into()],
+        nets: vec![NetCurrent {
+            net: "vdd".into(),
+            amperes: 1.5e-3,
+            layers: vec![LayerCurrent {
+                layer: "m1".into(),
+                worst: WireCurrent {
+                    value_ma: 1.2,
+                    limit_ma: 1.0,
+                    ratio: 1.2,
+                    figure: "average".into(),
+                    width_um: 0.23,
+                    x_um: 1.5,
+                    y_um: -2.25,
+                    state: "idle".into(),
+                    condition: "ff, 125 °C".into(),
+                    resistances: "typical".into(),
+                    instance: "X1".into(),
+                    instance_net: "vdd".into(),
+                    child: "//blocks/child:child".into(),
+                    ..WireCurrent::default()
+                }
+                .into(),
+                over: vec![WireCurrent {
+                    value_ma: 1.2,
+                    limit_ma: 1.0,
+                    ratio: 1.2,
+                    figure: "average".into(),
+                    width_um: 0.23,
+                    x_um: 1.5,
+                    y_um: -2.25,
+                    state: "idle".into(),
+                    condition: "ff, 125 °C".into(),
+                    resistances: "typical".into(),
+                    instance: "X1".into(),
+                    instance_net: "vdd".into(),
+                    child: "//blocks/child:child".into(),
+                    ..WireCurrent::default()
+                }],
+                ..LayerCurrent::default()
+            }],
+            ..NetCurrent::default()
+        }],
+        ..ElectromigrationReport::default()
+    };
+
+    let signoff_report = SignoffReport {
+        cell: "composed_demo".into(),
+        pdk: PDK.into(),
+        checked: vec!["tap_distance".into()],
+        findings: vec![SignoffFinding {
+            hazard: "tap_distance".into(),
+            item: "M6".into(),
+            x_um: Some(-0.34),
+            y_um: Some(3.7),
+            value: 7.2,
+            limit: 6.0,
+            ratio: 1.2,
+            unit: "um".into(),
+            ..SignoffFinding::default()
+        }],
+        stated_gaps_alike: vec![StatedGapsAlike {
+            path: "X1".into(),
+            why: "symmetric".into(),
+            gaps: vec![
+                StatedGap {
+                    upper: "a".into(),
+                    lower: "b".into(),
+                    width: 400,
+                    ..StatedGap::default()
+                },
+                StatedGap {
+                    upper: "c".into(),
+                    lower: "d".into(),
+                    width: 500,
+                    ..StatedGap::default()
+                },
+            ],
+            ..StatedGapsAlike::default()
+        }],
+        g13_lines: vec![
+            G13LineFinding {
+                cell: "composed_demo".into(),
+                net: "out".into(),
+                layer: "m1".into(),
+                line: Rect {
+                    x0: 1000,
+                    y0: 2000,
+                    x1: 1500,
+                    y1: 2300,
+                    ..Rect::default()
+                }
+                .into(),
+                target_width_nm: 300,
+                drawn_width_nm: 230,
+                ..G13LineFinding::default()
+            },
+            G13LineFinding {
+                cell: "subcell".into(),
+                net: "clk".into(),
+                layer: "m2".into(),
+                line: Rect {
+                    x0: 100,
+                    y0: 200,
+                    x1: 400,
+                    y1: 500,
+                    ..Rect::default()
+                }
+                .into(),
+                target_width_nm: 320,
+                drawn_width_nm: 260,
+                ..G13LineFinding::default()
+            },
+        ],
+        ..SignoffReport::default()
+    };
+
+    let mut lines = voltages_lines(&v_report, &blk, &listed, None).expect("voltages_lines");
+    lines.push(
+        electromigration_line(&em_report, "SkyWater's EM limits", false, &listed, &blk)
+            .expect("electromigration_line"),
+    );
+    lines.push(
+        signoff_line(
+            "tap_distance",
+            "SkyWater's latch-up rules",
+            false,
+            &signoff_report,
+            &listed,
+            &blk,
+        )
+        .expect("signoff_line"),
+    );
+    lines.push(gaps_alike_line(&signoff_report));
+    lines.push(g13_line(&signoff_report, &[], 20, "SkyWater's G13", "").expect("g13_line"));
+
+    let slots: Vec<Slot> = lines.into_iter().map(Slot::line).collect();
+    let processes = vec![process_table(PDK, &slots)];
+    let table = SignoffTable {
+        target: "//blocks/composed_demo:composed_demo_signoff_table".into(),
+        block: blk.label,
+        introduction: introduction(&processes),
+        processes,
+        ..SignoffTable::default()
+    };
+    let problems = consistent(&table);
+    assert!(
+        problems.is_empty(),
+        "composed SignoffTable failed gate::consistent:\n{}",
+        problems.join("\n")
+    );
+
+    let model = build_with_layout(&table, &table.processes[0], None, true).expect("build model");
+    assert!(model.has_layout);
+    assert_eq!(model.tabs.len(), 2);
+    assert_eq!(model.tabs[1].label, "On the layout");
+
+    let row_of =
+        |g: &signoff_view::model::LayoutGroupModel| &model.parts[g.part_index].rows[g.row_index];
+    let group_of = |check: &str| {
+        model
+            .layout_groups
+            .iter()
+            .find(|g| row_of(g).check == check)
+            .unwrap_or_else(|| panic!("layout group {check:?} not found"))
+    };
+
+    // 1. No place (`core: supply`) has no group in `layout_groups` and is
+    //    reported once in `layout_unplaced`.
+    assert!(
+        model
+            .layout_groups
+            .iter()
+            .all(|g| row_of(g).check != "Voltages: supply"),
+        "line with no placed item must have no layout group"
+    );
+    let unplaced = model
+        .layout_unplaced
+        .as_ref()
+        .expect("unplaced core: supply recorded in layout_unplaced");
+    assert_eq!(unplaced.total, 1);
+    assert_eq!(unplaced.heading, "1 finding has no place in the data");
+    assert_eq!(unplaced.lines.len(), 1);
+    let u0 = &model.parts[unplaced.lines[0].part_index].rows[unplaced.lines[0].row_index];
+    assert_eq!(u0.check, "Voltages: supply");
+    assert_eq!(unplaced.lines[0].count, 1);
+
+    // 2. Device + net (`M1: V_GS`), child device path (`X1:M3: V_DS`), AND
+    //    passing `M2: V_GS` sorted after shortfalls.
+    let gc = group_of("Voltages: gate and channel");
+    let gc_row = row_of(gc);
+    assert_eq!(gc.items.len(), 3);
+    assert_eq!(gc.over_count, 2);
+    assert_eq!(gc.over_unaccepted_count, 2);
+    assert_eq!(gc.shortfall_text, "2 of 3 fall short");
+    assert_eq!(gc.shortfall_class, "bad");
+    let gc0 = &gc_row.items[gc.items[0].item_index];
+    let gc1 = &gc_row.items[gc.items[1].item_index];
+    let gc2 = &gc_row.items[gc.items[2].item_index];
+    assert!(gc0.over);
+    assert_eq!(gc0.focus.as_ref().unwrap().devices, vec!["M1"]);
+    assert_eq!(gc0.focus.as_ref().unwrap().nets, vec!["inn"]);
+    assert!(gc0.focus.as_ref().unwrap().reveal);
+    assert!(gc1.over);
+    assert_eq!(gc1.focus.as_ref().unwrap().devices, vec!["X1:M3"]);
+    assert!(gc1.focus.as_ref().unwrap().nets.is_empty());
+    assert_eq!(gc2.item, "M2: V_GS");
+    assert!(!gc2.over);
+    assert_eq!(gc2.focus.as_ref().unwrap().devices, vec!["M2"]);
+
+    // 3. Electromigration: net + layer + top-cell point; `cell: "X1"` is NOT
+    //    sent as a device because the place already gives net + point.
+    let em = group_of("Electromigration");
+    let em_row = row_of(em);
+    assert_eq!(em.items.len(), 1);
+    let em_focus = em_row.items[em.items[0].item_index]
+        .focus
+        .as_ref()
+        .expect("EM focus");
+    assert_eq!(em_focus.nets, vec!["vdd"]);
+    assert_eq!(em_focus.layer.as_deref(), Some("m1"));
+    assert!(
+        em_focus.devices.is_empty(),
+        "Place.cell must not tint the whole instance when net/point are present"
+    );
+    assert_eq!(em_focus.points, vec![[1500.0, -2250.0]]);
+    assert!(em_focus.reveal);
+
+    // 4. Tap distance: point in top-cell nm.
+    let tap = group_of("Tap distance");
+    let tap_row = row_of(tap);
+    assert_eq!(tap.items.len(), 1);
+    let tap_focus = tap_row.items[tap.items[0].item_index]
+        .focus
+        .as_ref()
+        .expect("tap focus");
+    assert_eq!(tap_focus.points, vec![[-340.0, 3700.0]]);
+    assert!(tap_focus.devices.is_empty());
+    assert!(tap_focus.nets.is_empty());
+
+    // 5. Gaps held equal: standalone `cell: "X1"` (nothing else on place) -> `devices: ["X1"]`.
+    let gaps = group_of("Gaps held equal");
+    let gaps_row = row_of(gaps);
+    assert_eq!(gaps.items.len(), 2);
+    assert_eq!(
+        gaps_row.items[gaps.items[0].item_index]
+            .focus
+            .as_ref()
+            .unwrap()
+            .devices,
+        vec!["X1"]
+    );
+    assert_eq!(
+        gaps_row.items[gaps.items[1].item_index]
+            .focus
+            .as_ref()
+            .unwrap()
+            .devices,
+        vec!["X1"]
+    );
+
+    // 6. Relaxed metal line width (G13): top-frame box AND framed `cellBoxes`.
+    let g13 = group_of("Relaxed metal line width");
+    let g13_row = row_of(g13);
+    assert_eq!(g13.items.len(), 2);
+    let top_box_focus = g13_row.items[g13.items[0].item_index]
+        .focus
+        .as_ref()
+        .expect("top box focus");
+    assert_eq!(top_box_focus.nets, vec!["out"]);
+    assert_eq!(top_box_focus.layer.as_deref(), Some("m1"));
+    assert_eq!(top_box_focus.boxes, vec![[1000, 2000, 1500, 2300]]);
+    assert!(top_box_focus.cell_boxes.is_empty());
+
+    let framed_focus = g13_row.items[g13.items[1].item_index]
+        .focus
+        .as_ref()
+        .expect("framed box focus");
+    // The framed finding's net is its cell's own, so it isn't sent as a top-cell net.
+    assert!(framed_focus.nets.is_empty());
+    assert_eq!(framed_focus.layer, None);
+    assert!(framed_focus.boxes.is_empty());
+    assert_eq!(
+        framed_focus.cell_boxes,
+        vec![CellBoxSpec {
+            cell: "subcell".to_owned(),
+            boxes: vec![[100, 200, 400, 500]],
+        }]
+    );
+
+    // Rules precede Guidelines in `layout_groups`.
+    let g13_pos = model
+        .layout_groups
+        .iter()
+        .position(|g| row_of(g).check == "Relaxed metal line width")
+        .unwrap();
+    let rule_max_pos = model
+        .layout_groups
+        .iter()
+        .enumerate()
+        .filter(|(_, g)| row_of(g).basis == "rule")
+        .map(|(i, _)| i)
+        .max()
+        .unwrap();
+    assert!(rule_max_pos < g13_pos);
 }

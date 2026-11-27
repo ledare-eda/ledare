@@ -18,7 +18,7 @@ use buffa::Message;
 use runfiles::Runfiles;
 use serde_json::Value;
 use signoff_table_rust_proto::ledare::signoff::table::{Line, Rating, SignoffTable, sentence};
-use signoff_view::model::{format_ratio, is_statement_header, rating_words};
+use signoff_view::model::{focus_from_places, format_ratio, is_statement_header, rating_words};
 
 fn locate(rf: &Runfiles, env_var: &str) -> PathBuf {
     let rlocation = std::env::var(env_var).unwrap_or_else(|_| panic!("{env_var} is set"));
@@ -318,13 +318,30 @@ fn assert_line_matches_row(line: &Line, row: &Value, pdk: &str) {
     }
 }
 
+fn json_eq_numeric(a: &Value, b: &Value) -> bool {
+    match (a, b) {
+        (Value::Number(na), Value::Number(nb)) => na.as_f64() == nb.as_f64(),
+        (Value::Array(aa), Value::Array(ab)) => {
+            aa.len() == ab.len() && aa.iter().zip(ab.iter()).all(|(x, y)| json_eq_numeric(x, y))
+        }
+        (Value::Object(oa), Value::Object(ob)) => {
+            oa.len() == ob.len()
+                && oa
+                    .iter()
+                    .all(|(k, va)| ob.get(k).is_some_and(|vb| json_eq_numeric(va, vb)))
+        }
+        _ => a == b,
+    }
+}
+
 fn assert_fixture_view(
     rf: &Runfiles,
     data_env: &str,
     view_env: &str,
     pdk: &str,
+    has_layout: bool,
     expected_not_ok_checks: &[&str],
-) {
+) -> Value {
     let table = read_table(&locate(rf, data_env));
     let html = read_html(&locate(rf, view_env));
 
@@ -336,6 +353,26 @@ fn assert_fixture_view(
         1,
         "standalone page embeds Alpine once"
     );
+
+    if has_layout {
+        assert!(
+            html.contains("<div class=\"layout-embed\" hidden>"),
+            "{pdk}: expected hidden layout-embed container"
+        );
+        assert!(
+            html.contains("class=\"ledare-view layout-view\""),
+            "{pdk}: expected embedded gds_view fragment"
+        );
+    } else {
+        assert!(
+            !html.contains("<div class=\"layout-embed\""),
+            "{pdk}: block with no layout must not embed layout-embed"
+        );
+        assert!(
+            !html.contains("class=\"ledare-view layout-view\""),
+            "{pdk}: block with no layout must not embed layout-view"
+        );
+    }
 
     let live_start = html
         .find("<template class=\"live\">")
@@ -353,7 +390,25 @@ fn assert_fixture_view(
 
     let json = extract_json(&html);
     assert_eq!(json["pdk"].as_str(), Some(pdk));
-    assert_eq!(json["tabs"].as_array().map(Vec::len), Some(1));
+    assert_eq!(json["has_layout"].as_bool(), Some(has_layout));
+    assert_eq!(
+        json["tabs"].as_array().map(Vec::len),
+        Some(if has_layout { 2 } else { 1 })
+    );
+    if has_layout {
+        assert_eq!(json["tabs"][0]["id"].as_str(), Some("lines"));
+        assert_eq!(json["tabs"][1]["id"].as_str(), Some("layout"));
+        assert_eq!(json["tabs"][1]["label"].as_str(), Some("On the layout"));
+    } else {
+        assert!(
+            json.get("layout_groups").is_none(),
+            "{pdk}: block with no layout omits layout_groups"
+        );
+        assert!(
+            json.get("layout_unplaced").is_none(),
+            "{pdk}: block with no layout omits layout_unplaced"
+        );
+    }
 
     let json_parts = json["parts"].as_array().expect("parts array");
     assert_eq!(json_parts.len(), process.parts.len());
@@ -441,37 +496,598 @@ fn assert_fixture_view(
     for expected in expected_not_ok_checks {
         assert!(model_not_ok.iter().any(|c| c == expected));
     }
+
+    // Verify `layout_groups` and `layout_unplaced` against `SignoffTable`:
+    // every listed item has a non-null `focus` matching `focus_from_places`,
+    // every item with a place across all lines appears in `layout_groups` ONCE
+    // (in attention order of lines, Rules before Guidelines, shortfalls first),
+    // and `layout_unplaced` per-line and total counts equal the data's
+    // `Item.over && focus.is_none()`.
+    if has_layout {
+        type ExpectedGroup<'a> = (&'a str, usize, Vec<(&'a str, Value)>);
+        let mut expected_groups: Vec<ExpectedGroup<'_>> = Vec::new();
+        let mut expected_unplaced: Vec<(&str, usize)> = Vec::new();
+        let mut expected_unplaced_total = 0usize;
+
+        let ordered_parts = process
+            .parts
+            .iter()
+            .filter(|p| {
+                p.basis.as_known()
+                    == Some(signoff_table_rust_proto::ledare::signoff::table::Basis::RULE)
+            })
+            .chain(process.parts.iter().filter(|p| {
+                p.basis.as_known()
+                    != Some(signoff_table_rust_proto::ledare::signoff::table::Basis::RULE)
+            }));
+
+        for part in ordered_parts {
+            let mut ranked_lines: Vec<(usize, u8, Option<f64>, &Line)> = part
+                .lines
+                .iter()
+                .enumerate()
+                .map(|(idx, line)| {
+                    let rating = line.rating.as_known().expect("known rating");
+                    (
+                        idx,
+                        signoff_view::model::rating_rank(rating),
+                        signoff_view::model::max_held_ratio(line),
+                        line,
+                    )
+                })
+                .collect();
+            ranked_lines.sort_by(|a, b| {
+                let share_cmp = match (a.2, b.2) {
+                    (Some(x), Some(y)) => y.total_cmp(&x),
+                    (Some(_), None) => std::cmp::Ordering::Less,
+                    (None, Some(_)) => std::cmp::Ordering::Greater,
+                    (None, None) => std::cmp::Ordering::Equal,
+                };
+                a.1.cmp(&b.1).then(share_cmp).then_with(|| a.0.cmp(&b.0))
+            });
+
+            for (_, _, _, line) in ranked_lines {
+                let mut placed_items: Vec<(
+                    usize,
+                    &signoff_table_rust_proto::ledare::signoff::table::Item,
+                    Value,
+                )> = Vec::new();
+                let mut unplaced_over = 0usize;
+                for (idx, it) in line.items.iter().enumerate() {
+                    if is_statement_header(&line.items, idx) {
+                        continue;
+                    }
+                    if let Some(focus) = focus_from_places(&it.places) {
+                        placed_items.push((
+                            idx,
+                            it,
+                            serde_json::to_value(focus).expect("serialize FocusSpec"),
+                        ));
+                    } else if it.over {
+                        unplaced_over += 1;
+                    }
+                }
+                if unplaced_over > 0 {
+                    expected_unplaced_total += unplaced_over;
+                    expected_unplaced.push((line.check.as_str(), unplaced_over));
+                }
+                if !placed_items.is_empty() {
+                    placed_items.sort_by(|(ia, a, _), (ib, b, _)| {
+                        let bucket =
+                            |it: &signoff_table_rust_proto::ledare::signoff::table::Item| {
+                                if !it.over {
+                                    2u8
+                                } else if it.accepted_by.is_empty() {
+                                    0u8
+                                } else {
+                                    1u8
+                                }
+                            };
+                        let ra = (a.held && !a.ratio.is_nan()).then_some(if a.ratio == 0.0 {
+                            0.0
+                        } else {
+                            a.ratio
+                        });
+                        let rb = (b.held && !b.ratio.is_nan()).then_some(if b.ratio == 0.0 {
+                            0.0
+                        } else {
+                            b.ratio
+                        });
+                        let ratio_cmp = match (ra, rb) {
+                            (Some(x), Some(y)) => y.total_cmp(&x),
+                            (Some(_), None) => std::cmp::Ordering::Less,
+                            (None, Some(_)) => std::cmp::Ordering::Greater,
+                            (None, None) => std::cmp::Ordering::Equal,
+                        };
+                        bucket(a)
+                            .cmp(&bucket(b))
+                            .then(ratio_cmp)
+                            .then_with(|| ia.cmp(ib))
+                    });
+                    let over_count = placed_items.iter().filter(|(_, it, _)| it.over).count();
+                    let pairs = placed_items
+                        .into_iter()
+                        .map(|(_, it, focus)| (it.item.as_str(), focus))
+                        .collect();
+                    expected_groups.push((line.check.as_str(), over_count, pairs));
+                }
+            }
+        }
+
+        let actual_groups = json
+            .get("layout_groups")
+            .and_then(Value::as_array)
+            .map(Vec::as_slice)
+            .unwrap_or(&[]);
+        assert_eq!(
+            actual_groups.len(),
+            expected_groups.len(),
+            "{pdk}: layout_groups count mismatch"
+        );
+        let mut seen_ids = std::collections::HashSet::new();
+        for (actual, (exp_check, exp_over, exp_items)) in
+            actual_groups.iter().zip(expected_groups.iter())
+        {
+            let p_idx =
+                usize::try_from(actual["part_index"].as_u64().expect("part_index")).unwrap();
+            let r_idx = usize::try_from(actual["row_index"].as_u64().expect("row_index")).unwrap();
+            let row = &json_parts[p_idx]["rows"][r_idx];
+            assert_eq!(row["check"].as_str(), Some(*exp_check));
+            assert_eq!(
+                actual["over_count"].as_u64(),
+                Some(*exp_over as u64),
+                "{pdk} {exp_check:?}: over_count mismatch"
+            );
+            let row_id = row["id"].as_str().expect("row id");
+            let row_items = row["items"].as_array().expect("row items");
+            let actual_entries = actual["items"].as_array().expect("items array");
+            assert_eq!(
+                actual_entries.len(),
+                exp_items.len(),
+                "{pdk} {exp_check:?}: placed item count mismatch"
+            );
+            // Also assert Point 1 invariant: within one group, no two entries
+            // read identically unless their `places` are identical too.
+            let mut display_to_places: std::collections::HashMap<String, Vec<String>> =
+                std::collections::HashMap::new();
+            for (entry, (exp_name, exp_focus)) in actual_entries.iter().zip(exp_items.iter()) {
+                assert!(
+                    entry.get("focus").is_none() && entry.get("item").is_none(),
+                    "{pdk} {exp_check:?}: layout_groups entry must be a pointer without copied item fields"
+                );
+                let i_idx =
+                    usize::try_from(entry["item_index"].as_u64().expect("item_index")).unwrap();
+                let id = format!("{row_id}:{i_idx}");
+                assert!(
+                    seen_ids.insert(id.clone()),
+                    "{pdk}: duplicate layout item id {id:?}"
+                );
+                let item_val = &row_items[i_idx];
+                assert_eq!(item_val["item"].as_str(), Some(*exp_name));
+                let actual_focus = item_val
+                    .get("focus")
+                    .expect("every listed layout item has non-null focus");
+                assert!(
+                    actual_focus.is_object(),
+                    "{pdk} {exp_check:?} {exp_name:?}: focus must be an object"
+                );
+                assert!(
+                    json_eq_numeric(actual_focus, exp_focus),
+                    "{pdk} {exp_check:?} {exp_name:?}: focus spec mismatch against Item.places\n  actual: {actual_focus}\n  expected: {exp_focus}"
+                );
+                let key = format!(
+                    "{}|{}|{}|{}|{}|{}|{}",
+                    item_val["item"].as_str().unwrap_or(""),
+                    item_val["quantity_label"].as_str().unwrap_or(""),
+                    entry["layer_tag"].as_str().unwrap_or(""),
+                    if item_val["held"].as_bool() == Some(true) {
+                        item_val["share_text"].as_str().unwrap_or("")
+                    } else {
+                        ""
+                    },
+                    if item_val["over"].as_bool() == Some(true)
+                        && item_val["accepted_flag"].as_bool() == Some(true)
+                    {
+                        item_val["accepted_label"].as_str().unwrap_or("")
+                    } else {
+                        ""
+                    },
+                    item_val["where_text"].as_str().unwrap_or(""),
+                    entry["place_tag"].as_str().unwrap_or(""),
+                );
+                let places_vec: Vec<String> = item_val["places"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|v| v.as_str().unwrap().to_owned())
+                    .collect();
+                if let Some(prev) = display_to_places.get(&key) {
+                    assert_eq!(
+                        prev, &places_vec,
+                        "{pdk} {exp_check:?}: two entries read identically ({key:?}) despite distinct places"
+                    );
+                } else {
+                    display_to_places.insert(key, places_vec);
+                }
+            }
+        }
+
+        if expected_unplaced_total == 0 {
+            assert!(
+                json.get("layout_unplaced").is_none(),
+                "{pdk}: expected no layout_unplaced when every finding has a place"
+            );
+        } else {
+            let unplaced = json
+                .get("layout_unplaced")
+                .expect("layout_unplaced present when findings lack places");
+            assert_eq!(
+                unplaced["total"].as_u64(),
+                Some(expected_unplaced_total as u64),
+                "{pdk}: unplaced total mismatch"
+            );
+            let actual_lines: Vec<(&str, usize)> = unplaced["lines"]
+                .as_array()
+                .expect("unplaced lines")
+                .iter()
+                .map(|l| {
+                    let p_idx = usize::try_from(l["part_index"].as_u64().unwrap()).unwrap();
+                    let r_idx = usize::try_from(l["row_index"].as_u64().unwrap()).unwrap();
+                    (
+                        json_parts[p_idx]["rows"][r_idx]["check"].as_str().unwrap(),
+                        usize::try_from(l["count"].as_u64().unwrap()).unwrap(),
+                    )
+                })
+                .collect();
+            assert_eq!(
+                actual_lines, expected_unplaced,
+                "{pdk}: layout_unplaced per-line counts mismatch"
+            );
+        }
+    }
+    json
 }
 
 #[test]
 fn signoff_views_match_signoff_data_line_by_line_on_unfinished_and_mismatched_fixtures() {
     let rf = Runfiles::create().expect("runfiles");
-    assert_fixture_view(
+    let unf_gf = assert_fixture_view(
         &rf,
         "UNFINISHED_GF180_DATA",
         "UNFINISHED_GF180_VIEW",
         "gf180mcuD",
+        true,
         &["DRC", "Antenna", "Tap distance", "Spec"],
     );
+    // Hand-written expectation (independent of `focus_from_places`) on a real
+    // built fixture: `unfinished_gf180mcuD` Tap distance M1 maps `(x_um, y_um)`
+    // directly to `points: [[x_um*1000, y_um*1000]]` with `reveal: true`.
+    let unf_table = read_table(&locate(&rf, "UNFINISHED_GF180_DATA"));
+    let tap_proto = unf_table.processes[0].parts[0]
+        .lines
+        .iter()
+        .find(|l| l.check == "Tap distance")
+        .expect("Tap distance proto line");
+    let tap_place = &tap_proto.items[0].places[0];
+    let exp_tap_x = (tap_place.x_um.unwrap() * 1000.0 * 1000.0).round() / 1000.0;
+    let exp_tap_y = (tap_place.y_um.unwrap() * 1000.0 * 1000.0).round() / 1000.0;
+    let unf_groups = unf_gf["layout_groups"]
+        .as_array()
+        .expect("unfinished gf180mcuD has layout_groups");
+    let tap_grp = unf_groups
+        .iter()
+        .find(|g| {
+            let p = usize::try_from(g["part_index"].as_u64().unwrap()).unwrap();
+            let r = usize::try_from(g["row_index"].as_u64().unwrap()).unwrap();
+            unf_gf["parts"][p]["rows"][r]["check"].as_str() == Some("Tap distance")
+        })
+        .expect("Tap distance layout group");
+    let tp = usize::try_from(tap_grp["part_index"].as_u64().unwrap()).unwrap();
+    let tr = usize::try_from(tap_grp["row_index"].as_u64().unwrap()).unwrap();
+    let ti = usize::try_from(tap_grp["items"][0]["item_index"].as_u64().unwrap()).unwrap();
+    assert!(json_eq_numeric(
+        &unf_gf["parts"][tp]["rows"][tr]["items"][ti]["focus"],
+        &serde_json::json!({
+            "points": [[exp_tap_x, exp_tap_y]],
+            "reveal": true,
+        }),
+    ));
+
     assert_fixture_view(
         &rf,
         "UNFINISHED_SKY130_DATA",
         "UNFINISHED_SKY130_VIEW",
         "sky130A",
+        true,
         &[],
     );
-    assert_fixture_view(
+    let mis_gf = assert_fixture_view(
         &rf,
         "MISMATCHED_GF180_DATA",
         "MISMATCHED_GF180_VIEW",
         "gf180mcuD",
+        true,
         &["Matching", "Symmetry"],
     );
+    // Hand-written expectation (independent of `focus_from_places`) on a real
+    // G13 top-frame box + net + layer item from `mismatched_gf180mcuD`.
+    let mis_table = read_table(&locate(&rf, "MISMATCHED_GF180_DATA"));
+    let g13_proto = mis_table.processes[0].parts[1]
+        .lines
+        .iter()
+        .find(|l| l.check == "Relaxed metal line width")
+        .expect("Relaxed metal line width proto line");
+    let g13_place = &g13_proto.items[0].places[0];
+    let g13_box = g13_place.box_nm.as_option().expect("G13 box_nm");
+    let g13_row = mis_gf["parts"][1]["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["check"].as_str() == Some("Relaxed metal line width"))
+        .expect("G13 row");
+    let g13_item = g13_row["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|it| {
+            it["item"].as_str() == Some(g13_proto.items[0].item.as_str())
+                && it["focus"]["boxes"].as_array().is_some_and(|bs| {
+                    bs.contains(&serde_json::json!([
+                        g13_box.x0, g13_box.y0, g13_box.x1, g13_box.y1
+                    ]))
+                })
+        })
+        .expect("matching G13 item");
+    assert!(json_eq_numeric(
+        &g13_item["focus"],
+        &serde_json::json!({
+            "nets": g13_place.nets,
+            "layer": g13_place.layer,
+            "boxes": [[g13_box.x0, g13_box.y0, g13_box.x1, g13_box.y1]],
+            "reveal": true,
+        }),
+    ));
+
     assert_fixture_view(
         &rf,
         "MISMATCHED_PARENT_GF180_DATA",
         "MISMATCHED_PARENT_GF180_VIEW",
         "gf180mcuD",
+        true,
         &["Matching"],
     );
+
+    // Block with no layout (`unjudged`): single Lines tab, no layout-embed.
+    assert_fixture_view(
+        &rf,
+        "UNJUDGED_GF180_DATA",
+        "UNJUDGED_GF180_VIEW",
+        "gf180mcuD",
+        false,
+        &[],
+    );
+}
+
+/// Hand-written expectations from the `Place` proto's stated meaning (never
+/// calling `focus_from_places`) covering every place shape through the full
+/// `signoff_view::render` HTML + JSON pipeline.
+#[test]
+fn rendered_focus_specs_match_hand_written_proto_expectations_for_every_place_shape() {
+    use buffa::MessageField;
+    use signoff_table_rust_proto::ledare::signoff::table::{
+        Basis, Box as ProtoBox, Item, Part, Place, ProcessTable,
+    };
+
+    let item = |name: &str, places: Vec<Place>| Item {
+        item: name.to_owned(),
+        over: true,
+        places,
+        ..Item::default()
+    };
+    let line = Line {
+        key: "shapes".to_owned(),
+        check: "All place shapes".to_owned(),
+        basis: Basis::RULE.into(),
+        rating: Rating::NOT_OK.into(),
+        joined: true,
+        items: vec![
+            // 1. Device
+            item(
+                "dev",
+                vec![Place {
+                    devices: vec!["M1".to_owned()],
+                    ..Place::default()
+                }],
+            ),
+            // 2. Net on a layer
+            item(
+                "net_layer",
+                vec![Place {
+                    nets: vec!["vdd".to_owned()],
+                    layer: "m1".to_owned(),
+                    ..Place::default()
+                }],
+            ),
+            // 3. Point in µm
+            item(
+                "pt_um",
+                vec![Place {
+                    x_um: Some(-0.34),
+                    y_um: Some(3.7),
+                    ..Place::default()
+                }],
+            ),
+            // 4. Top-frame box
+            item(
+                "top_box",
+                vec![Place {
+                    box_nm: MessageField::some(ProtoBox {
+                        x0: 1000,
+                        y0: 2000,
+                        x1: 1500,
+                        y1: 2300,
+                        ..ProtoBox::default()
+                    }),
+                    ..Place::default()
+                }],
+            ),
+            // 5. Framed box
+            item(
+                "framed_box",
+                vec![Place {
+                    frame: "subcell".to_owned(),
+                    box_nm: MessageField::some(ProtoBox {
+                        x0: 100,
+                        y0: 200,
+                        x1: 400,
+                        y1: 500,
+                        ..ProtoBox::default()
+                    }),
+                    ..Place::default()
+                }],
+            ),
+            // 6a. Instance path alone (`cell` sent as device)
+            item(
+                "cell_alone",
+                vec![Place {
+                    cell: "X1".to_owned(),
+                    ..Place::default()
+                }],
+            ),
+            // 6b. Instance path alongside net+layer+point (`cell` NOT sent as device)
+            item(
+                "cell_with_point",
+                vec![Place {
+                    nets: vec!["vdd".to_owned()],
+                    layer: "m1".to_owned(),
+                    cell: "X2".to_owned(),
+                    x_um: Some(1.5),
+                    y_um: Some(-2.25),
+                    ..Place::default()
+                }],
+            ),
+            // 7a. Several places with agreeing net layers -> `layer` kept
+            item(
+                "multi_agree",
+                vec![
+                    Place {
+                        nets: vec!["a".to_owned()],
+                        layer: "m2".to_owned(),
+                        ..Place::default()
+                    },
+                    Place {
+                        nets: vec!["b".to_owned()],
+                        layer: "m2".to_owned(),
+                        ..Place::default()
+                    },
+                ],
+            ),
+            // 7b. Several places where one net place omits layer -> `layer` dropped
+            item(
+                "multi_unlayered",
+                vec![
+                    Place {
+                        nets: vec!["a".to_owned()],
+                        ..Place::default()
+                    },
+                    Place {
+                        devices: vec!["M2".to_owned()],
+                        layer: "m1".to_owned(),
+                        ..Place::default()
+                    },
+                ],
+            ),
+            // 8. None (empty + non-target `drawing`/`child` only) -> omitted from focus, counted unplaced
+            item("none_empty", vec![]),
+            item(
+                "none_drawing",
+                vec![Place {
+                    drawing: "first".to_owned(),
+                    child: "//blocks/c:c".to_owned(),
+                    ..Place::default()
+                }],
+            ),
+        ],
+        ..Line::default()
+    };
+    let table = SignoffTable {
+        block: "//blocks/shapes:shapes".to_owned(),
+        processes: vec![ProcessTable {
+            pdk: "sky130A".to_owned(),
+            parts: vec![Part {
+                basis: Basis::RULE.into(),
+                lines: vec![line],
+                ..Part::default()
+            }],
+            ..ProcessTable::default()
+        }],
+        ..SignoffTable::default()
+    };
+    let opts = signoff_view::html::Options {
+        layout: Some("<div id=\"lv\" class=\"ledare-view layout-view\"></div>".to_owned()),
+        ..Default::default()
+    };
+    let html = signoff_view::render(&table, "sky130A", &opts, true).expect("render");
+    let json = extract_json(&html);
+    let items = json["parts"][0]["rows"][0]["items"].as_array().unwrap();
+    let focus_of = |name: &str| {
+        items
+            .iter()
+            .find(|it| it["item"].as_str() == Some(name))
+            .unwrap()
+            .get("focus")
+            .cloned()
+    };
+
+    assert!(json_eq_numeric(
+        &focus_of("dev").unwrap(),
+        &serde_json::json!({"devices": ["M1"], "reveal": true}),
+    ));
+    assert!(json_eq_numeric(
+        &focus_of("net_layer").unwrap(),
+        &serde_json::json!({"nets": ["vdd"], "layer": "m1", "reveal": true}),
+    ));
+    assert!(json_eq_numeric(
+        &focus_of("pt_um").unwrap(),
+        &serde_json::json!({"points": [[-340.0, 3700.0]], "reveal": true}),
+    ));
+    assert!(json_eq_numeric(
+        &focus_of("top_box").unwrap(),
+        &serde_json::json!({"boxes": [[1000, 2000, 1500, 2300]], "reveal": true}),
+    ));
+    assert!(json_eq_numeric(
+        &focus_of("framed_box").unwrap(),
+        &serde_json::json!({
+            "cellBoxes": [{"cell": "subcell", "boxes": [[100, 200, 400, 500]]}],
+            "reveal": true,
+        }),
+    ));
+    assert!(json_eq_numeric(
+        &focus_of("cell_alone").unwrap(),
+        &serde_json::json!({"devices": ["X1"], "reveal": true}),
+    ));
+    assert!(json_eq_numeric(
+        &focus_of("cell_with_point").unwrap(),
+        &serde_json::json!({
+            "nets": ["vdd"],
+            "layer": "m1",
+            "points": [[1500.0, -2250.0]],
+            "reveal": true,
+        }),
+    ));
+    assert!(json_eq_numeric(
+        &focus_of("multi_agree").unwrap(),
+        &serde_json::json!({"nets": ["a", "b"], "layer": "m2", "reveal": true}),
+    ));
+    assert!(json_eq_numeric(
+        &focus_of("multi_unlayered").unwrap(),
+        &serde_json::json!({"devices": ["M2"], "nets": ["a"], "reveal": true}),
+    ));
+    assert!(focus_of("none_empty").is_none());
+    assert!(focus_of("none_drawing").is_none());
+    assert_eq!(
+        json["layout_groups"][0]["items"].as_array().unwrap().len(),
+        9
+    );
+    assert_eq!(json["layout_unplaced"]["total"].as_u64(), Some(2));
 }
