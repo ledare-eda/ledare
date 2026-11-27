@@ -68,6 +68,10 @@ a test generates from the interpreter, and translate none of its code:
 - ledare/python_float.rs: Python's `float()` of a str, by the rules of
   `PyFloat_FromString`, written anew, its number read by Rust's own exact
   decimal parse.
+- ledare/signoff/table/python_round.rs: Python's `round` of a float to a place,
+  by the rules of floatobject.c's `float___round___impl` and `double_round`,
+  written anew, its exact decimal written and its rounded one read by Rust's own
+  conversions.
 - ledare/layout/python_words.rs, ledare/layout/python_printable.rs and
   ledare/signoff/unicode_digits.rs: Unicode tables of Python 3.12's, which a
   test holds to the interpreter's `unicodedata`.

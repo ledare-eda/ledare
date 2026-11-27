@@ -1,0 +1,272 @@
+use std::collections::BTreeSet;
+
+use signoff_table_rust_proto::ledare::signoff::table::sentence::Of;
+
+use super::*;
+use crate::words::words;
+
+/// What a block lists, by check: each `<check>|<item>|<at_most>|<why>`, as
+/// table_test.py's `known` gives it, `at_most` "" for none.
+fn listed(known: &[&str], unfinishing: &[&str]) -> Listed {
+    let mut entries: Dict<Dict<Entry>> = Dict::new();
+    for line in known {
+        let [check, item, at_most, why] = line.splitn(4, '|').collect::<Vec<_>>()[..] else {
+            panic!("{line}")
+        };
+        let entry = Entry {
+            why: why.to_string(),
+            at_most: (!at_most.is_empty()).then(|| at_most.parse().unwrap()),
+        };
+        entries
+            .entry(check.as_bytes(), Dict::new)
+            .set(item.as_bytes(), entry);
+    }
+    Listed {
+        unfinishing: unfinishing
+            .iter()
+            .map(|c| c.to_string())
+            .collect::<BTreeSet<_>>(),
+        listed_entries: entries,
+        ..Listed::default()
+    }
+}
+
+/// table_test.py's "what the block lists with why and its bound": DRC's
+/// listed rule with its count of violations, which marks the block
+/// unfinished, the matching test's, which doesn't, and the voltages'
+/// items, each with its bound.
+#[test]
+fn what_the_block_lists_with_why_and_its_bound() {
+    let listed = listed(
+        &[
+            "drc|M1.1||a stub of the picture's",
+            "matching|M1/M2: dummies||no room",
+            "voltages|M3: V_DS|1.09|kicked past the rail",
+            "voltages|M4: V_DS|1.09|kicked past the rail",
+        ],
+        &["drc", "postlayout"],
+    );
+    let detail = HashMap::from([("M1.1".to_string(), "2 violations".to_string())]);
+    let drc = listing("drc", &listed, &detail, false).unwrap();
+    assert_eq!(
+        words(&drc),
+        [
+            "Accepts `M1.1` (2 violations): a stub of the picture's",
+            "Listing it marks the block unfinished: no other block can use it",
+        ]
+    );
+    let matching = listing("matching", &listed, &HashMap::new(), false).unwrap();
+    assert_eq!(words(&matching), ["Accepts `M1/M2: dummies`: no room"]);
+    let voltages = listing("voltages", &listed, &HashMap::new(), false).unwrap();
+    assert_eq!(
+        words(&voltages),
+        ["Accepts `M3: V_DS` and `M4: V_DS` (each at most 1.09): kicked past the rail"]
+    );
+    let Some(Of::Acceptance(acceptance)) = &voltages[0].of else {
+        panic!("an acceptance")
+    };
+    assert_eq!(acceptance.statement, "known_violation");
+    assert_eq!(acceptance.why, "kicked past the rail");
+    assert_eq!(acceptance.items.len(), 2);
+    assert_eq!(acceptance.items[1].item, "M4: V_DS");
+    assert_eq!(acceptance.items[1].at_most, Some(1.09));
+    assert_eq!(acceptance.items[1].bound_words, "at most 1.09");
+}
+
+/// table_test.py's "every listing says whether it marks the block
+/// unfinished", here the matching test's, as if it did.
+#[test]
+fn every_listing_says_whether_it_marks_the_block_unfinished() {
+    let listed = listed(&["matching|M1/M2: dummies||no room"], &["matching"]);
+    let sentences = listing("matching", &listed, &HashMap::new(), false).unwrap();
+    assert!(
+        crate::words::join(&words(&sentences))
+            .contains("Accepts `M1/M2: dummies`: no room. Listing it marks the block unfinished")
+    );
+    let listed = self::listed(
+        &[
+            "matching|M1/M2: dummies||no room",
+            "matching|M3/M4: dummies||no room",
+        ],
+        &["matching"],
+    );
+    let sentences = listing("matching", &listed, &HashMap::new(), false).unwrap();
+    assert_eq!(
+        sentences[1].words,
+        "Listing them marks the block unfinished: no other block can use it"
+    );
+    assert_eq!(
+        sentences[1].of,
+        Some(Of::from(Unfinishing {
+            check: "matching".into(),
+            ..Unfinishing::default()
+        }))
+    );
+}
+
+/// Each reason a sentence, in the order that the items first give it; its
+/// bounds in their order, those without one first; a least's bound as the
+/// value's least ratio to the figure; a count's as the count.
+#[test]
+fn reasons_and_bounds() {
+    let listed = listed(
+        &[
+            "voltages|M5|1.2|b",
+            "voltages|M1|1.5|a",
+            "voltages|M2||a",
+            "voltages|M3|1.2|a",
+            "voltages|M4|1.5|a",
+        ],
+        &[],
+    );
+    assert_eq!(
+        words(&listing("voltages", &listed, &HashMap::new(), false).unwrap()),
+        [
+            "Accepts `M2`, `M3` (at most 1.2) and `M1` and `M4` (each at most 1.5): a",
+            "Accepts `M5` (at most 1.2): b",
+        ]
+    );
+    let listed = self::listed(&["tap_contacts|M1|1.125|short"], &[]);
+    assert_eq!(
+        words(&listing("tap_contacts", &listed, &HashMap::new(), true).unwrap()),
+        ["Accepts `M1` (at least 0.89 of the figure): short"]
+    );
+    let listed = self::listed(
+        &[
+            "u_shaped_diffusion|M1|2|bent",
+            "u_shaped_diffusion|M2|1|bent2",
+            "u_shaped_diffusion|M3|2.5|bent3",
+        ],
+        &[],
+    );
+    assert_eq!(
+        words(&listing("u_shaped_diffusion", &listed, &HashMap::new(), false).unwrap()),
+        [
+            "Accepts `M1` (2 Us): bent",
+            "Accepts `M2` (1 U): bent2",
+            "Accepts `M3` (2 Us): bent3",
+        ]
+    );
+}
+
+#[test]
+fn a_bound_that_table_py_refuses_is_refused() {
+    assert_eq!(
+        bound(0.0, true, ""),
+        Err("float division by zero".to_string())
+    );
+    assert_eq!(
+        bound(f64::NAN, false, "U"),
+        Err("cannot convert float NaN to integer".to_string())
+    );
+    assert_eq!(
+        bound(f64::INFINITY, false, "U"),
+        Err("cannot convert float infinity to integer".to_string())
+    );
+    assert_eq!(bound(-0.0, false, "U"), Ok("0 Us".to_string()));
+    assert_eq!(bound(1e-5, false, ""), Ok("at most 1e-05".to_string()));
+}
+
+/// A NaN bound is a group of its own, and its bounds are in the order that
+/// Python's sort leaves keys that hold a NaN: here as they came, as no key
+/// is less than the one before it.
+#[test]
+fn a_nan_bound_is_its_own_group() {
+    let mut entries: Dict<Entry> = Dict::new();
+    for (item, at_most) in [("M1", f64::NAN), ("M2", 1.5), ("M3", f64::NAN), ("M4", 1.2)] {
+        entries.set(
+            item.as_bytes(),
+            Entry {
+                why: "w".into(),
+                at_most: Some(at_most),
+            },
+        );
+    }
+    assert_eq!(
+        words(&accepts(&entries, &HashMap::new(), false, "").unwrap()),
+        [
+            "Accepts `M1` (at most nan), `M2` (at most 1.5), `M3` (at most nan) and `M4` (at most 1.2): w"
+        ]
+    );
+}
+
+#[test]
+fn an_opt_out_and_nothing_at_risk() {
+    let mut listed = Listed::default();
+    let line = opted_out("Drops", "drops", &listed, "the PDK has none");
+    assert_eq!(line.rating, UNLISTED);
+    assert_eq!(line.result, "the PDK has none");
+    listed
+        .listed_unchecked
+        .set(b"drops", "no pair.".to_string());
+    let line = opted_out("Drops", "drops", &listed, "the PDK has none");
+    assert_eq!(line.rating, Rating::UNCHECKED);
+    assert_eq!(line.check, "Drops");
+    assert_eq!(line.key, "drops");
+    assert_eq!(
+        line.result,
+        "Unchecked, as its exceptions file lists: no pair."
+    );
+    assert!(!line.joined);
+    let line = absent("Diode bias", "Circuit inventory: no diode", "No diode");
+    assert_eq!(line.rating, Rating::OK);
+    assert_eq!(line.by, "Circuit inventory: no diode");
+    assert_eq!(line.result, "No diode");
+    assert_eq!(line.checked_by.inventory, "Circuit inventory: no diode");
+}
+
+/// Two NaN bounds are two clauses, each entry's bound a float of its own
+/// as the listing's reading gives it. Python's `_accepts` of entries that
+/// share one NaN object, which no reading gives, would be one clause,
+/// "Accepts `M1` and `M2` (each at most nan): w"; this doesn't reproduce
+/// it (the review of MR 3).
+#[test]
+fn two_nan_bounds_are_two_clauses() {
+    let mut entries: Dict<Entry> = Dict::new();
+    for item in ["M1", "M2"] {
+        entries.set(
+            item.as_bytes(),
+            Entry {
+                why: "w".into(),
+                at_most: Some(f64::NAN),
+            },
+        );
+    }
+    assert_eq!(
+        words(&accepts(&entries, &HashMap::new(), false, "").unwrap()),
+        ["Accepts `M1` (at most nan) and `M2` (at most nan): w"]
+    );
+}
+
+/// An item's structure says that its bound is of a least where its words
+/// read "at least", not where its bound is a count.
+#[test]
+fn a_bound_is_of_a_least_where_its_words_say_so() {
+    let mut entries: Dict<Entry> = Dict::new();
+    entries.set(
+        b"M1",
+        Entry {
+            why: "w".into(),
+            at_most: Some(2.0),
+        },
+    );
+    let of = |least: bool, counted: &str| {
+        let found = accepts(&entries, &HashMap::new(), least, counted).unwrap();
+        let Some(Of::Acceptance(acceptance)) = &found[0].of else {
+            panic!("an acceptance")
+        };
+        (found[0].words.clone(), acceptance.items[0].least)
+    };
+    assert_eq!(
+        of(true, ""),
+        (
+            "Accepts `M1` (at least 0.50 of the figure): w".to_string(),
+            true
+        )
+    );
+    assert_eq!(of(true, "U"), ("Accepts `M1` (2 Us): w".to_string(), false));
+    assert_eq!(
+        of(false, ""),
+        ("Accepts `M1` (at most 2): w".to_string(), false)
+    );
+}

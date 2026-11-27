@@ -1,7 +1,7 @@
 # Proposal: the sign-off table in Rust
 
 Status: proposed on 2026-11-27, at `8c5643d32`, and accepted; MR 1, the proto
-and the inputs, built.
+and the inputs, built; MR 3, the shared words, built.
 
 The owner decided on 2026-11-26 to port the sign-off table to Rust now, ahead of
 a sign-off view under `ledare/view`, a sibling of the spec view (the unmerged
@@ -1032,6 +1032,83 @@ listings' strs are the crate `listing`'s bytes, a str's code points, so the
 words that they give are `String::from_utf8_lossy` of what is always UTF-8 here,
 every input being protobuf's or a file of arguments read as UTF-8.
 
+As built, six modules of the crate, each function giving a sentence's words and
+its proto structure in one value, a `Sentence` (its `words` and its `of`):
+
+- `python_round`: `round(value, ndigits)`, Python's `float.__round__` written
+  anew (third_party/licenses/README.md, "Not translations").
+- `words`: `ratio`; `natural`, `natural_sorted` (a list) and `natural_set` (a
+  set, ties by code points); `python_max`, `python_min`; `and`, `code`, `strip`,
+  `join`, `named`; `fails`, `failing`; `qualified`, `hooks`, `refusals`, `unit`,
+  `title`, `purposes`; `UNLISTED`, `WELL`; and the line constructors `line`,
+  `single`, `sentence`, `note`, `words`.
+- `worst`: `Worst`, `worst`, `Of`, `at_worst`, `AT_FIGURE`.
+- `accepts`: `bound`, `accepts`, `counted`, `listing`, `unfinished`,
+  `opted_out`, `absent`, `KNOWN_VIOLATION`.
+- `estimates`: `estimate`, `held`, `taken`, `against`, `rests_on`, `meeting`,
+  `declined`, `given`.
+- `heading`: `summary`, `heading`, `rating_words`, `marked`, `AGAINST`,
+  `OWN_TRANSIENTS`. They are `heading`'s words and counts, which MR 2's `render`
+  calls; `_rated` and `_cell` stay MR 2's.
+
+Gate, as run: the crate's tests, those named above among them (MR 3's
+description lists each case ported); and the probe (`scratch/words`, G4), on
+every table's real inputs and mutations of them, table.py's own functions
+against the crate's, words and refusals' words compared byte for byte: 601,670
+cases on the 146 tables at `2d3baab53` (ran), every one alike, among them
+368,857 ratios (every double of every report and its inverse, and the values
+that expose rounding), 101,376 listings, 63,700 readers' takings and 30,225
+refusals.
+
+What the family MRs need to know to call them:
+
+- **A line** is a `Line` of the proto, made by
+  `line(check, by, sentences, rating)`, whose `result` is `join` of the
+  sentences' words, `joined`, or by `single(check, by, sentence, rating)`, whose
+  `result` is the sentence's words as they are (table.py's
+  `Line(check, by, words, status)`). Both set `basis` to `RULE`; the family sets
+  `family`, `key`, `basis` of a guideline, `by`'s structure (`checked_by`) and
+  `items`. A table.py `Line(..., UNLISTED)` is a line rated `UNLISTED`, the
+  proto's `RATING_UNSPECIFIED`, which `lines` drops. Where a line has words
+  after its rating, set `resting` and `rests_on` (from `rests_on`, or its own
+  clauses) and then call `heading::marked`, which sets `against_estimate`,
+  `own_transients` and `rests_on_figure` from `resting` as table.py's `heading`
+  and `_rests` read it.
+- **A Not OK line of a guideline** is passed as `Rating::NOT_OK` to `rests_on`,
+  as table.py's is until `lines` makes it Not followed.
+- **A sentence of the family's own** is `note(words)`; one the family composes
+  of a helper's words keeps that helper's `of` where the words are its alone.
+  Where table.py adds strings to `parts`, the Rust adds `Sentence`s, and `words`
+  gives their words for `join`.
+- **A worst**: `worst(&[(item, ratio, over)])` gives `Option<Worst>` (`None` of
+  none, NaN ratios dropped), and `at_worst(&worst, &of)`, the figure in one of
+  table.py's four forms, its words apart from what the bound means:
+  `Of::words("its limit")` or `Of::words("their figures")` of figures that a
+  value may be at most; `Of::figure("1.95 V", 1.95, "V")` of one of them;
+  `Of::least_figure("3 %", 3.0, "%")` of one that it may be at least, whose
+  words get "at least "; and `Of::least_words("their figures")` of several that
+  it may be at least, whose words table.py writes without "at least "
+  (`signoff_line`'s and narrow poly's `"their figures"`), but whose structure
+  keeps `least`. A family that finds a worst of its own (a least's, narrow
+  poly's) builds `Worst { top, value, items, within: vec![] }`, its items by
+  `natural_set` where table.py sorts a set and `natural_sorted` where it sorts a
+  list.
+- **What the block lists**: `listing(check, &listed, &detail, least)`, `detail`
+  a `HashMap` of item to note (empty for table.py's None); `accepts` alone with
+  `counted(check)` where a family builds entries of its own, each bound a float
+  of its own, as the listing's reading gives them (below). An accepted item's
+  `least` holds where its words read "at least", never of a counted bound.
+- **Estimates**: `taken(&listed, &block, reader, pdk, hazard)` is `_taken`, the
+  reader by the name of its `--estimate-reader` ("signoff", "voltages", ...);
+  `estimate(found)` the words of what checked it and
+  `held(found, holds, &taken)` its `HeldEstimate` for `checked_by.estimates`,
+  whose `ledares`, `unit` and `short` the family fills.
+- **Refusals**: every helper that table.py can raise in returns
+  `Result<_, String>`, the words of Python's exception; a family propagates it
+  with `?`.
+- **Python's floats**: `python_max` and `python_min` where table.py takes
+  `max()` or `min()` of floats that may hold a NaN.
+
 ### MRs 4 to 13: the families
 
 Each: the family's functions, its items, its Rust tests ported from
@@ -1168,16 +1245,17 @@ Each place where Python's behaviour shapes the words, and what holds it in Rust
 | Hazard | Where in table.py | Rust |
 | -- | -- | -- |
 | `format(x, "g")`, `".3g"`, `".4g"`, `".Nf"` | everywhere a figure is written | `python_format::format_g`, `format_general`, `format_fixed` (//ledare/layout:python_format_rust) |
-| `round(x, n)`, `n` possibly negative, then `".Nf"` | `ratio` (482) | none: a port, the exact decimal of the double rounded half to even at `n` and read back correctly rounded, as CPython's dtoa mode 3; MR 3, with its probe |
+| `round(x, n)`, `n` possibly negative, then `".Nf"` | `ratio` (482) | `python_round::round` (MR 3): the exact decimal of the double rounded half to even at `n` and read back correctly rounded, as CPython's dtoa mode 3, past 323 places the value, before -308 a zero of its sign, an overflow refused in its OverflowError's words |
 | `math.floor(math.log10(x))` | `ratio` | `f64::log10` calls the platform's libm as CPython does (inferred); the probe covers powers of ten |
-| `round(at_most)` to an int | `_bound` (631) | `f64::round_ties_even`; a NaN or ∞ refused, as Python raises |
-| `max()`, `min()` of floats that may be NaN | `_own_transients` (1849, 1851), `signoff_line`'s least (1769), narrow poly (2538), the spec's cap (2935) | a helper with Python's rule: the first, replaced only where strictly greater (or less); `_worst` drops NaN first |
+| `round(at_most)` to an int | `_bound` (631) | `f64::round_ties_even`, -0 written "0"; a NaN or ∞ refused, as Python raises (`accepts::bound`) |
+| `max()`, `min()` of floats that may be NaN | `_own_transients` (1849, 1851), `signoff_line`'s least (1769), narrow poly (2538), the spec's cap (2935) | `words::python_max`, `python_min` (MR 3): the first, replaced only where strictly greater (or less); `_worst` drops NaN first |
 | int / int | `gaps_alike_line` (1267, 1271) | `python_format::true_divide` |
 | `sorted()` of str | throughout | `str`'s order is code points', as Python's; no surrogate can reach the table (below) |
 | `sorted()` by a float key that may be NaN | `_accepts` (661) | `voltages_reading::python_sort` (CPython's list sort, a module of that crate, not a crate of its own) |
-| natural order: `re.split(r"(\d+)")`, `isdigit`, `int` | `_natural` (567) | `signoff_items::natural` with its table of Python's Unicode digits (items.rs:135), held to `_natural` by a test; a part that `isdigit` counts but `\d` doesn't ("²"), or past `int`'s 4,300 digits, raises in Python: refused |
-| `sorted(set, key=_natural)`, whose ties keep the set's order | `signoff_line` (1771), `_own_transients` (1850, 1853), `_voltages_line` (2307) | Python's order of tied items ("M1" and "M01") is the set's, which `PYTHONHASHSEED` varies, so table.py isn't deterministic there today (inferred from CPython's str hash); Rust breaks the tie by the strings, a departure where Python had no answer |
+| natural order: `re.split(r"(\d+)")`, `isdigit`, `int` | `_natural` (567) | `words::natural` (MR 3): `signoff_items::natural`'s parts, with its table of Python's Unicode digits, and the empty text parts that `re.split` gives before a leading number and after a trailing one put back, as `_natural`'s order differs from that crate's (`"1"` comes before `"A"` in table.py, whose key starts `""`, and after it in `signoff_items`, which puts text first); a text part that `isdigit` counts but `\d` doesn't ("M1²"), or a number past `int`'s 4,300 digits, raises in Python: refused in `int`'s words |
+| `sorted(set, key=_natural)`, whose ties keep the set's order | `signoff_line` (1771), `_own_transients` (1850, 1853), `_voltages_line` (2307) | Python's order of tied items ("M1" and "M01") is the set's, which `PYTHONHASHSEED` varies, so table.py isn't deterministic there today (inferred from CPython's str hash); `words::natural_set` (MR 3) breaks the tie by the strings' code points, a departure where Python had no answer. `_worst` sorts a dict, whose ties keep its order, as `worst` does. MR 3's probe (ran) found no two distinct items that tie among the items, names, devices and nodes of any report of the 146 tables at `2d3baab53`, so no table's parity is at stake today |
 | dict order, `dict.fromkeys` | throughout | `listing::Dict`, and vectors in insertion order |
+| a dict keyed by floats that may be NaN, whose keys are alike where equal or the same object | `_accepts`' bounds (647) | `accepts::accepts` keys bounds alike where equal (a 0 and a -0 too), and two NaNs apart, as two NaN floats of their own are: each entry's bound is its own float as the listing's binding gives it. A dict of entries that share one NaN object, which no reading gives, is one clause in Python and two here (MR 3's review; pinned by `two_nan_bounds_are_two_clauses`) |
 | set iteration | `limits_at`, `limits` (single member alone), the voltages' `by_entry` and `affected` (each part's list independent of the order) | none of the table's words depend on it (read, every set) |
 | whitespace: `str.split()`, `strip()` | `_cell` (4114), `_join` (564), `_given`'s `.strip()` | `python_format::is_space` (Python's `str.isspace`) |
 | `str.splitlines()` of the arguments file | `arguments.expanded` | `python_format::splitlines`: a reason with U+2028 splits there |
@@ -1270,9 +1348,10 @@ Each place where Python's behaviour shapes the words, and what holds it in Rust
     alternative, applying the marks in the table's crate, reruns nothing but
     writes each replay a second time beside the binding's.
 07. **Natural order's ties**, where table.py isn't deterministic (above): the
-    Rust picks an order. If a block's table has such a tie, its parity test
-    can't hold byte identity there; none was found (not searched: MR 3's probe
-    counts them on every report).
+    Rust orders tied items by their code points (`words::natural_set`). If a
+    block's table has such a tie, its parity test can't hold byte identity
+    there; none has one: MR 3's probe counted none among every item, name,
+    device and node of every report of the 146 tables (ran, at `2d3baab53`).
 08. **The python\_\* crates move** to ledare/layout/compat/ in step 9's MRs 5
     and 6, without aliases: the crate's BUILD labels follow.
 09. **Quantities.** Decided in MR 1 by the decision's own scope (Decided 7), for
