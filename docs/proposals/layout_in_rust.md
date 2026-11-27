@@ -2216,30 +2216,30 @@ is an MR of its own, at the point that it names.
   Python and 0.6 µs in the program, where an index of them took 333 ms.
 
 - **The fingers' runs read against every diffusion of the cell** (fingers.rs's
-  `recognised`): each finger's run is found among every diffusion shape of the
-  flat cell, of its own drawing and of every other cell's, so that recognising
-  the fingers is quadratic in them: 3.9 s for 10,000 fingers and 88 s for
-  40,000, in placed cells of a thousand each, as base's was, and base slower
-  (!1319's review). The electromigration check's inlets read the fingers where
-  base did. A spatial index of the diffusion, its candidates given to `run` in
-  the cell's order; with 16g's next MR or alone. Within one cell, each finger
-  reads the cell's whole too, where `recognised` finds its device (fingers.rs's
-  `finger` and `beside_at`): each finger scans every diffusion region of its
-  cell for the regions beside it, and sorts the module's MOSFETs again and
-  filters them by its gate and ends, so that one cell of 2,500, 10,000 and
-  40,000 one-finger devices takes 0.17, 3.0 and 80 s. Of 5,000, by callgrind,
-  the regions' scan is 45 % of the work and the MOSFETs' sort and filter, with
-  their comparisons, about 43 %; counting each device's fingers in one pass,
-  which scanned every finger for each device, leaves 2.8 and 70 s of 10,000 and
-  40,000 (16g's 6b-1 re-check). The MOSFETs sorted once and found by their gate
-  and ends, and the regions and the gates' poly by a spatial index, their
-  candidates in the cell's order; with the index of the runs. And across cells:
-  for each cell placed, `recognised` finds its module among every module and
-  copies its MOSFETs, so that a parent of distinct placed cells takes the square
-  of their number: the matching check's program on 1,000, 3,000 and 10,000
-  distinct tested siblings, each a minimal pair, 0.79, 9.3 and 217 s, 84 % of
-  it, by callgrind at 2,000, in the fingers' recognition (!1430's re-check). The
-  modules found by name once.
+  `recognised`): the runs' part is done by !1378 (`b1e8bbc68`), which added
+  `Bands` to index the flat cell's diffusion for each finger's run instead of
+  scanning every diffusion shape (which took 3.9 s for 10,000 fingers and 88 s
+  for 40,000 in placed cells of a thousand each, !1319's review). Within one
+  cell is done too: `recognised` and `channels_at` index the cell's own polys,
+  diffusion regions and (lazily, where two polarities meet) implants by a static
+  BVH (`RectIndex`, returning candidates in the cell's order, with strict
+  overlap for polys and implants and edge-touch for diffusion regions so
+  edge-only polys/implants and corner-only touches prune at subtree bounds),
+  sort and index the cell's MOSFETs once by gate and unordered ends
+  (`MosfetIndex`), build `dict_of` in one pass, and count each device's and
+  dummy's fingers in one pass; on one cell of 2,500, 10,000 and 40,000
+  one-finger devices (best of five, where base took 0.163, 3.58 and 105.0 s
+  optimized and 1.71, 23.19 and 279.4 s unoptimized), `recognised` now takes
+  6.2, 29.0 and 123 ms optimized and 26.9, 113 and 481 ms unoptimized
+  (`fastbuild`), and on 8,000 identical edge-only polys ending at x = 0 beside
+  8,000 channels starting at x = 0, 6.4 ms optimized (vs 31.3 ms at base) and
+  35.3 ms unoptimized (vs 240 ms at base). Still open across cells: for each
+  cell placed, `recognised` reads its module and builds its per-cell tables, and
+  a parent of distinct placed cells took the square of their number: the
+  matching check's program on 1,000, 3,000 and 10,000 distinct tested siblings,
+  each a minimal pair, 0.79, 9.3 and 217 s, 84 % of it, by callgrind at 2,000,
+  in the fingers' recognition (!1430's re-check). Profile across cells and fix
+  what remains quadratic.
 
 - **The layout's taps.py after the taps' checks' Python** (15j's first MR):
   `measure`, `limit` and `Measured` have no caller but taps_test.py, and its

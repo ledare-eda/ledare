@@ -15,7 +15,7 @@
 //! Each gives its answers in a stated order: a channel's devices by name,
 //! its nets sorted, and the channels from the bottom left.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use circuit_rust_proto::ledare::{Mosfet, Polarity};
 use geometry::{Rect, Within, within};
@@ -86,6 +86,15 @@ pub fn channels(shapes: &[Shape<'_>], mosfets: &[(String, Mosfet)]) -> Vec<(Stri
 /// caller gives back its own rectangle of each, as the Python's did: two
 /// equal channels are two of its rectangles, in their order.
 pub fn channels_at(shapes: &[Shape<'_>], mosfets: &[(String, Mosfet)]) -> Vec<(String, usize)> {
+    let channel_indices: Vec<usize> = shapes
+        .iter()
+        .enumerate()
+        .filter(|(_, s)| s.layer == "diff" && s.net.is_empty())
+        .map(|(at, _)| at)
+        .collect();
+    if channel_indices.is_empty() {
+        return Vec::new();
+    }
     let polys: Vec<Shape<'_>> = shapes
         .iter()
         .filter(|s| s.layer == "poly" && !s.net.is_empty())
@@ -101,14 +110,22 @@ pub fn channels_at(shapes: &[Shape<'_>], mosfets: &[(String, Mosfet)]) -> Vec<(S
         .filter(|s| is_implant(s.layer))
         .copied()
         .collect();
-    let mut found: Vec<(String, usize)> = shapes
-        .iter()
-        .enumerate()
-        .filter(|(_, s)| s.layer == "diff" && s.net.is_empty())
-        .filter_map(|(at, s)| {
-            finger(&s.rect, &polys, &regions, &implants, mosfets, &[])
+    let no_dummies = HashSet::new();
+    let mut lookup = CellLookup::new(
+        &polys,
+        &regions,
+        &implants,
+        mosfets.iter().map(|(n, m)| (n.as_str(), m)),
+        &no_dummies,
+        channel_indices.len(),
+    );
+    let mut found: Vec<(String, usize)> = channel_indices
+        .into_iter()
+        .filter_map(|at| {
+            lookup
+                .recognise(&shapes[at].rect)
                 .ok()
-                .map(|(device, _, _)| (device, at))
+                .map(|(device, _, _, _, _)| (device.to_owned(), at))
         })
         .collect();
     // Python's sort is stable, as Rust's: equal keys keep the shapes' order.
@@ -348,37 +365,40 @@ pub fn diffusions(
     Some((at(s)?, at(d)?))
 }
 
+/// Whether diffusion region `r` touches `channel` on `side`: reaches its
+/// edge there from outside, along a stretch of it.
+fn is_beside(channel: &Rect, side: Side, r: &Rect) -> bool {
+    let c = channel;
+    let (along, touches) = match side {
+        Side::Left | Side::Right => (
+            // Compared, not subtracted, as Python's ints: exact
+            // at either end of 64 bits.
+            r.y1.min(c.y1) > r.y0.max(c.y0),
+            if side == Side::Left {
+                r.x0 < c.x0 && c.x0 <= r.x1
+            } else {
+                r.x0 <= c.x1 && c.x1 < r.x1
+            },
+        ),
+        Side::Bottom | Side::Top => (
+            r.x1.min(c.x1) > r.x0.max(c.x0),
+            if side == Side::Bottom {
+                r.y0 < c.y0 && c.y0 <= r.y1
+            } else {
+                r.y0 <= c.y1 && c.y1 < r.y1
+            },
+        ),
+    };
+    along && touches
+}
+
 /// The diffusion `regions` that touch `channel` on `side`, as [`beside`]
 /// finds them, by their indices among them, in their order.
 fn beside_at(channel: &Rect, side: Side, regions: &[Shape<'_>]) -> Vec<usize> {
-    let c = channel;
     regions
         .iter()
         .enumerate()
-        .filter(|(_, shape)| {
-            let r = &shape.rect;
-            let (along, touches) = match side {
-                Side::Left | Side::Right => (
-                    // Compared, not subtracted, as Python's ints: exact
-                    // at either end of 64 bits.
-                    r.y1.min(c.y1) > r.y0.max(c.y0),
-                    if side == Side::Left {
-                        r.x0 < c.x0 && c.x0 <= r.x1
-                    } else {
-                        r.x0 <= c.x1 && c.x1 < r.x1
-                    },
-                ),
-                Side::Bottom | Side::Top => (
-                    r.x1.min(c.x1) > r.x0.max(c.x0),
-                    if side == Side::Bottom {
-                        r.y0 < c.y0 && c.y0 <= r.y1
-                    } else {
-                        r.y0 <= c.y1 && c.y1 < r.y1
-                    },
-                ),
-            };
-            along && touches
-        })
+        .filter(|(_, shape)| is_beside(channel, side, &shape.rect))
         .map(|(at, _)| at)
         .collect()
 }
@@ -484,15 +504,594 @@ fn own_of<'b>(by_path: &'b std::collections::HashMap<&str, Vec<usize>>, path: &s
 
 /// `pairs` as Python's dict of them holds them: each name at its first's
 /// place, with its last's value.
-fn dict_of<T: Clone>(pairs: impl IntoIterator<Item = (String, T)>) -> Vec<(String, T)> {
-    let mut found: Vec<(String, T)> = Vec::new();
+fn dict_of<'a, T>(pairs: impl IntoIterator<Item = (&'a str, T)>) -> Vec<(&'a str, T)> {
+    let mut found: Vec<(&'a str, T)> = Vec::new();
+    let mut at: HashMap<&'a str, usize> = HashMap::new();
     for (name, value) in pairs {
-        match found.iter_mut().find(|(known, _)| *known == name) {
-            Some((_, held)) => *held = value,
-            None => found.push((name, value)),
+        match at.get(name) {
+            Some(&index) => found[index].1 = value,
+            None => {
+                at.insert(name, found.len());
+                found.push((name, value));
+            }
         }
     }
     found
+}
+
+/// The most rectangles kept in one leaf of a [`RectIndex`].
+const LEAF: usize = 8;
+
+/// Below this many rectangles, or below this many queries, a [`RectIndex`]
+/// scans in place without building a tree.
+const SMALL_SHAPES: usize = 16;
+const SMALL_QUERIES: usize = 8;
+
+enum NodeKind {
+    Leaf { start: usize, end: usize },
+    Branch { left: usize, right: usize },
+}
+
+struct Node {
+    bbox: Rect,
+    kind: NodeKind,
+}
+
+/// Spatial predicate answered by [`RectIndex::candidates`].
+///
+/// - [`Query::Overlap`] matches strict area overlap (`Rect::overlaps`), used
+///   for polys and implants so shapes that only touch a channel's boundary are
+///   pruned at subtree bounds.
+/// - [`Query::Touch`] matches area overlap or a positive-length shared edge
+///   (`Rect::touches`), used for diffusion regions beside a channel so
+///   corner-only touches are pruned at subtree bounds.
+#[derive(Clone, Copy)]
+enum Query {
+    Overlap,
+    Touch,
+}
+
+impl Query {
+    fn matches(self, a: &Rect, b: &Rect) -> bool {
+        match self {
+            Query::Overlap => a.overlaps(b),
+            Query::Touch => a.touches(b),
+        }
+    }
+}
+
+/// A static spatial index over a cell's rectangles (its polys, diffusion
+/// regions or implants): answers [`Query::Overlap`] (`Rect::overlaps`) or
+/// [`Query::Touch`] (`Rect::touches`) queries, returning matching indices in
+/// strictly ascending order (the cell's order).
+///
+/// Built as an iterative, balanced centroid-bounds BVH when both the shapes
+/// and the queries pass their small thresholds; otherwise scans in place
+/// with no heap allocation. Leaves are stored in ascending cell order, and
+/// identical stacked rectangles collapse into one leaf so degenerate copies
+/// don't build empty depth or require re-sorting. Inverted rectangles
+/// (`x0 > x1 || y0 > y1`), which only a caller that doesn't check its
+/// rectangles gives, are kept apart and included in every query; an inverted
+/// query rectangle returns every index in order.
+///
+/// Worst case: when `k` distinct shapes genuinely overlap or touch a query
+/// (for instance `n` concentric or coincident shapes overlapping `n`
+/// channels), the query visits all `k` candidates (`O(k)` when one leaf or
+/// already ordered, `O(k log k)` when candidates from several leaves are
+/// sorted back into cell order). Edge-only polys and implants, and
+/// corner-only diffusion touches, are rejected at subtree bounds where
+/// those bounds miss the query: a stack of identical ones at the root.
+/// Edge-only shapes spread along both of a query's edges can leave mixed
+/// leaves whose bounds overlap it, so that the query visits leaves in
+/// proportion to their number while returning none.
+enum RectIndex {
+    Small(usize),
+    Tree {
+        len: usize,
+        entries: Vec<(Rect, usize)>,
+        nodes: Vec<Node>,
+        inverted: Vec<usize>,
+    },
+}
+
+impl RectIndex {
+    fn build(rects: impl ExactSizeIterator<Item = Rect>, queries: usize) -> RectIndex {
+        let len = rects.len();
+        if len <= SMALL_SHAPES || queries < SMALL_QUERIES {
+            return RectIndex::Small(len);
+        }
+        let mut entries: Vec<(Rect, usize)> = Vec::with_capacity(len);
+        let mut inverted: Vec<usize> = Vec::new();
+        for (idx, r) in rects.enumerate() {
+            if r.x0 > r.x1 || r.y0 > r.y1 {
+                inverted.push(idx);
+            } else {
+                entries.push((r, idx));
+            }
+        }
+        if entries.is_empty() {
+            return RectIndex::Tree {
+                len,
+                entries,
+                nodes: Vec::new(),
+                inverted,
+            };
+        }
+        let mut nodes: Vec<Node> = Vec::with_capacity(2 * (entries.len() / LEAF + 1));
+        nodes.push(Node {
+            bbox: Rect::new(0, 0, 0, 0),
+            kind: NodeKind::Leaf { start: 0, end: 0 },
+        });
+        let mut work: Vec<(usize, usize, usize)> = vec![(0, 0, entries.len())];
+        while let Some((node_idx, start, end)) = work.pop() {
+            let mut bbox = entries[start].0;
+            let mut min_cx = i128::from(bbox.x0) + i128::from(bbox.x1);
+            let mut max_cx = min_cx;
+            let mut min_cy = i128::from(bbox.y0) + i128::from(bbox.y1);
+            let mut max_cy = min_cy;
+            let mut all_same = true;
+            for &(r, _) in &entries[start + 1..end] {
+                if r != bbox {
+                    all_same = false;
+                }
+                bbox = bbox.union(&r);
+                let cx = i128::from(r.x0) + i128::from(r.x1);
+                let cy = i128::from(r.y0) + i128::from(r.y1);
+                min_cx = min_cx.min(cx);
+                max_cx = max_cx.max(cx);
+                min_cy = min_cy.min(cy);
+                max_cy = max_cy.max(cy);
+            }
+            if end - start <= LEAF || all_same {
+                entries[start..end].sort_unstable_by_key(|&(_, idx)| idx);
+                nodes[node_idx] = Node {
+                    bbox,
+                    kind: NodeKind::Leaf { start, end },
+                };
+                continue;
+            }
+            let mid = start + (end - start) / 2;
+            let split_x = (max_cx - min_cx) >= (max_cy - min_cy);
+            entries[start..end].select_nth_unstable_by_key(mid - start, |&(r, _)| {
+                if split_x {
+                    i128::from(r.x0) + i128::from(r.x1)
+                } else {
+                    i128::from(r.y0) + i128::from(r.y1)
+                }
+            });
+            let left = nodes.len();
+            nodes.push(Node {
+                bbox: Rect::new(0, 0, 0, 0),
+                kind: NodeKind::Leaf { start: 0, end: 0 },
+            });
+            let right = nodes.len();
+            nodes.push(Node {
+                bbox: Rect::new(0, 0, 0, 0),
+                kind: NodeKind::Leaf { start: 0, end: 0 },
+            });
+            nodes[node_idx] = Node {
+                bbox,
+                kind: NodeKind::Branch { left, right },
+            };
+            work.push((right, mid, end));
+            work.push((left, start, mid));
+        }
+        RectIndex::Tree {
+            len,
+            entries,
+            nodes,
+            inverted,
+        }
+    }
+
+    /// Writes into `out` every index whose rectangle satisfies `kind` against
+    /// `query`, in strictly ascending order (the cell's order), clearing `out`
+    /// first.
+    fn candidates(
+        &self,
+        kind: Query,
+        rect_at: impl Fn(usize) -> Rect,
+        query: &Rect,
+        out: &mut Vec<usize>,
+    ) {
+        out.clear();
+        match self {
+            RectIndex::Small(len) => {
+                let inverted_query = query.x0 > query.x1 || query.y0 > query.y1;
+                for idx in 0..*len {
+                    #[cfg(test)]
+                    tests::INDEX_VISITS.with(|v| v.set(v.get() + 1));
+                    if inverted_query {
+                        out.push(idx);
+                    } else {
+                        let r = rect_at(idx);
+                        if r.x0 > r.x1 || r.y0 > r.y1 || kind.matches(&r, query) {
+                            out.push(idx);
+                        }
+                    }
+                }
+            }
+            RectIndex::Tree {
+                len,
+                entries,
+                nodes,
+                inverted,
+            } => {
+                if query.x0 > query.x1 || query.y0 > query.y1 {
+                    out.extend(0..*len);
+                    return;
+                }
+                if !nodes.is_empty() && kind.matches(&nodes[0].bbox, query) {
+                    // Depth is at most ceil(log2(len / LEAF)) <= 55 for any
+                    // addressable slice of `(Rect, usize)`, so 64 slots
+                    // suffice without heap allocation.
+                    let mut stack = [0usize; 64];
+                    let mut top = 1usize;
+                    stack[0] = 0;
+                    while top > 0 {
+                        top -= 1;
+                        let node = &nodes[stack[top]];
+                        #[cfg(test)]
+                        tests::INDEX_VISITS.with(|v| v.set(v.get() + 1));
+                        match node.kind {
+                            NodeKind::Leaf { start, end } => {
+                                for &(r, idx) in &entries[start..end] {
+                                    if kind.matches(&r, query) {
+                                        out.push(idx);
+                                    }
+                                }
+                            }
+                            NodeKind::Branch { left, right } => {
+                                if kind.matches(&nodes[right].bbox, query) {
+                                    stack[top] = right;
+                                    top += 1;
+                                }
+                                if kind.matches(&nodes[left].bbox, query) {
+                                    stack[top] = left;
+                                    top += 1;
+                                }
+                            }
+                        }
+                    }
+                }
+                out.extend_from_slice(inverted);
+                if out.windows(2).any(|w| w[0] > w[1]) {
+                    out.sort_unstable();
+                }
+            }
+        }
+    }
+}
+
+/// Unordered pair of source and drain nets, canonically ordered so that
+/// `canonical_ends(a, b) == canonical_ends(s, d)` iff `{a, b} == {s, d}`.
+fn canonical_ends<'a>(a: &'a str, b: &'a str) -> (&'a str, &'a str) {
+    if a <= b { (a, b) } else { (b, a) }
+}
+
+/// A cell's candidate MOSFETs (and dummies), sorted by name once and
+/// indexed by `(gate, min(s, d), max(s, d))`.
+struct MosfetIndex<'a> {
+    sorted: Vec<(&'a str, &'a Mosfet)>,
+    by_nets: HashMap<(&'a str, &'a str, &'a str), Vec<usize>>,
+    first_by_name: HashMap<&'a str, usize>,
+}
+
+impl<'a> MosfetIndex<'a> {
+    fn build(mosfets: impl IntoIterator<Item = (&'a str, &'a Mosfet)>) -> MosfetIndex<'a> {
+        let mut sorted: Vec<(&'a str, &'a Mosfet)> = mosfets.into_iter().collect();
+        sorted.sort_by(|x, y| x.0.cmp(y.0));
+        let mut by_nets: HashMap<(&'a str, &'a str, &'a str), Vec<usize>> =
+            HashMap::with_capacity(sorted.len());
+        let mut first_by_name: HashMap<&'a str, usize> = HashMap::with_capacity(sorted.len());
+        for (idx, &(name, m)) in sorted.iter().enumerate() {
+            first_by_name.entry(name).or_insert(idx);
+            let (lo, hi) = canonical_ends(&m.s, &m.d);
+            by_nets.entry((&m.g, lo, hi)).or_default().push(idx);
+        }
+        MosfetIndex {
+            sorted,
+            by_nets,
+            first_by_name,
+        }
+    }
+
+    fn candidates<'b>(&'b self, gate: &'b str, a: &'b str, b: &'b str) -> &'b [usize] {
+        let (lo, hi) = canonical_ends(a, b);
+        self.by_nets
+            .get(&(gate, lo, hi))
+            .map_or(&[][..], Vec::as_slice)
+    }
+
+    fn name(&self, idx: usize) -> &'a str {
+        self.sorted[idx].0
+    }
+
+    fn mosfet(&self, name: &str) -> &'a Mosfet {
+        self.sorted[self.first_by_name[name]].1
+    }
+}
+
+/// Spatial index over a cell's `nplus` and `pplus` implants, built lazily
+/// only when a cell has candidates of two polarities to tell apart.
+struct ImplantIndex {
+    nplus: Vec<Rect>,
+    nplus_index: RectIndex,
+    pplus: Vec<Rect>,
+    pplus_index: RectIndex,
+}
+
+impl ImplantIndex {
+    fn build(implants: &[Shape<'_>], queries: usize) -> ImplantIndex {
+        let [(n, _), (p, _)] = IMPLANTS;
+        let nplus: Vec<Rect> = implants
+            .iter()
+            .filter(|s| s.layer == n)
+            .map(|s| s.rect)
+            .collect();
+        let pplus: Vec<Rect> = implants
+            .iter()
+            .filter(|s| s.layer == p)
+            .map(|s| s.rect)
+            .collect();
+        let nplus_index = RectIndex::build(nplus.iter().copied(), queries);
+        let pplus_index = RectIndex::build(pplus.iter().copied(), queries);
+        ImplantIndex {
+            nplus,
+            nplus_index,
+            pplus,
+            pplus_index,
+        }
+    }
+
+    fn polarity(&self, channel: &Rect, buf: &mut Vec<usize>) -> Option<Polarity> {
+        let lies = |rects: &[Rect], index: &RectIndex, buf: &mut Vec<usize>| {
+            index.candidates(Query::Overlap, |i| rects[i], channel, buf);
+            let near: Vec<Rect> = buf.iter().map(|&i| rects[i]).collect();
+            within(channel, &near)
+        };
+        let [(_, nmos), (_, pmos)] = IMPLANTS;
+        match (
+            lies(&self.nplus, &self.nplus_index, buf),
+            lies(&self.pplus, &self.pplus_index, buf),
+        ) {
+            (Within::In, Within::Out) => Some(nmos),
+            (Within::Out, Within::In) => Some(pmos),
+            _ => None,
+        }
+    }
+}
+
+/// Indexed per-cell state for recognising every channel of one cell in
+/// `O(log n)` per channel rather than scanning the cell's polys, diffusion
+/// regions, implants and MOSFETs on every finger.
+struct CellLookup<'s, 'm, 'd> {
+    polys: &'s [Shape<'s>],
+    poly_index: RectIndex,
+    regions: &'s [Shape<'s>],
+    region_index: RectIndex,
+    implants: &'s [Shape<'s>],
+    implant_index: Option<ImplantIndex>,
+    mosfets: MosfetIndex<'m>,
+    dummies: &'d HashSet<&'m str>,
+    queries: usize,
+    poly_buf: Vec<usize>,
+    region_buf: Vec<usize>,
+    implant_buf: Vec<usize>,
+}
+
+impl<'s, 'm, 'd> CellLookup<'s, 'm, 'd> {
+    fn new(
+        polys: &'s [Shape<'s>],
+        regions: &'s [Shape<'s>],
+        implants: &'s [Shape<'s>],
+        mosfets: impl IntoIterator<Item = (&'m str, &'m Mosfet)>,
+        dummies: &'d HashSet<&'m str>,
+        queries: usize,
+    ) -> CellLookup<'s, 'm, 'd> {
+        CellLookup {
+            polys,
+            poly_index: RectIndex::build(polys.iter().map(|s| s.rect), queries),
+            regions,
+            region_index: RectIndex::build(regions.iter().map(|s| s.rect), queries),
+            implants,
+            implant_index: None,
+            mosfets: MosfetIndex::build(mosfets),
+            dummies,
+            queries,
+            poly_buf: Vec::new(),
+            region_buf: Vec::new(),
+            implant_buf: Vec::new(),
+        }
+    }
+
+    /// Recognises `channel` as [`finger`] and [`diffusions`] do together:
+    /// returns `(device, direction, source, source_at, drain_at)`, where
+    /// `source_at` and `drain_at` are the first matching indices in
+    /// `self.regions` (in cell order), or the error text [`finger`] gives.
+    fn recognise(
+        &mut self,
+        channel: &Rect,
+    ) -> Result<(&'m str, Direction, Option<Side>, usize, usize), String> {
+        self.poly_index.candidates(
+            Query::Overlap,
+            |i| self.polys[i].rect,
+            channel,
+            &mut self.poly_buf,
+        );
+        let mut gates: BTreeSet<&str> = BTreeSet::new();
+        let mut bound: Option<Rect> = None;
+        for &i in &self.poly_buf {
+            let p = &self.polys[i];
+            if p.rect.overlaps(channel) {
+                gates.insert(p.net);
+                bound = Some(match bound {
+                    None => p.rect,
+                    Some(acc) => acc.union(&p.rect),
+                });
+            }
+        }
+        let Some(rect) = bound else {
+            return Err(" has no gate over it".to_string());
+        };
+        if gates.len() > 1 {
+            let gates: Vec<&str> = gates.into_iter().collect();
+            return Err(format!(" has gates of {} over it", gates.join(" and ")));
+        }
+        let gate = *gates.first().expect("a gate");
+        let mut crossing = Vec::new();
+        if rect.y0 < channel.y0
+            && rect.y1 > channel.y1
+            && rect.x0 <= channel.x0
+            && rect.x1 >= channel.x1
+        {
+            crossing.push(Direction::Y);
+        }
+        if rect.x0 < channel.x0
+            && rect.x1 > channel.x1
+            && rect.y0 <= channel.y0
+            && rect.y1 >= channel.y1
+        {
+            crossing.push(Direction::X);
+        }
+        if crossing.is_empty() {
+            return Err(format!(
+                " ({gate}): the poly over it doesn't cross it one way"
+            ));
+        }
+        self.region_index.candidates(
+            Query::Touch,
+            |i| self.regions[i].rect,
+            channel,
+            &mut self.region_buf,
+        );
+        let beside_on = |side: Side| -> (Option<usize>, BTreeSet<&str>) {
+            let mut first_at = None;
+            let mut found = BTreeSet::new();
+            for &at in &self.region_buf {
+                if is_beside(channel, side, &self.regions[at].rect) {
+                    if first_at.is_none() {
+                        first_at = Some(at);
+                    }
+                    found.insert(self.regions[at].net);
+                }
+            }
+            (first_at, found)
+        };
+        if crossing.len() > 1 {
+            let ended: Vec<Direction> = crossing
+                .iter()
+                .copied()
+                .filter(|&d| {
+                    let (first, second) = ends(d);
+                    beside_on(first).0.is_some() && beside_on(second).0.is_some()
+                })
+                .collect();
+            if !ended.is_empty() {
+                crossing = ended;
+            }
+        }
+        let [direction] = crossing[..] else {
+            return Err(format!(
+                " ({gate}): the poly over it doesn't cross it one way"
+            ));
+        };
+        let (first, second) = ends(direction);
+        let mut nets = [""; 2];
+        let mut first_ats = [0usize; 2];
+        for (slot, side) in [first, second].into_iter().enumerate() {
+            let (first_at, found) = beside_on(side);
+            let Some(at) = first_at else {
+                return Err(format!(" ({gate}): no diffusion on its {}", side.name()));
+            };
+            if found.len() > 1 {
+                let found: Vec<&str> = found.into_iter().collect();
+                return Err(format!(
+                    " ({gate}): diffusion of {} on its {}",
+                    found.join(" and "),
+                    side.name()
+                ));
+            }
+            nets[slot] = *found.first().expect("a net");
+            first_ats[slot] = at;
+        }
+        let (a, b) = (nets[0], nets[1]);
+        let matched = self.mosfets.candidates(gate, a, b);
+        let between = || format!(" (gate {gate}, between {a} and {b})");
+        if matched.is_empty() {
+            if !self.dummies.is_empty() {
+                return Err(format!(
+                    "{} is no MOSFET of the module or dummy of the cell",
+                    between()
+                ));
+            }
+            return Err(format!("{} is no MOSFET of the module", between()));
+        }
+        let device = if matched.len() == 1 {
+            self.mosfets.name(matched[0])
+        } else {
+            let mut candidates: Vec<&'m str> =
+                matched.iter().map(|&idx| self.mosfets.name(idx)).collect();
+            let mut of_no_size = false;
+            if candidates.iter().all(|c| self.dummies.contains(c)) {
+                let (width, length) = match direction {
+                    Direction::Y => (channel.height(), channel.width()),
+                    Direction::X => (channel.width(), channel.height()),
+                };
+                let sized: Vec<&'m str> = candidates
+                    .iter()
+                    .copied()
+                    .filter(|&name| {
+                        let m = self.mosfets.mosfet(name);
+                        (m.finger_width_nm, m.length_nm) == (width, length)
+                    })
+                    .collect();
+                if sized.is_empty() {
+                    of_no_size = true;
+                } else {
+                    candidates = sized;
+                }
+            }
+            if candidates.len() > 1 && !of_no_size {
+                let first_pol = self.mosfets.mosfet(candidates[0]).polarity.as_known();
+                if candidates
+                    .iter()
+                    .any(|&c| self.mosfets.mosfet(c).polarity.as_known() != first_pol)
+                {
+                    let implants = self
+                        .implant_index
+                        .get_or_insert_with(|| ImplantIndex::build(self.implants, self.queries));
+                    if let Some(own) = implants.polarity(channel, &mut self.implant_buf) {
+                        let kept: Vec<&'m str> = candidates
+                            .iter()
+                            .copied()
+                            .filter(|&c| self.mosfets.mosfet(c).polarity.as_known() == Some(own))
+                            .collect();
+                        if !kept.is_empty() {
+                            candidates = kept;
+                        }
+                    }
+                }
+            }
+            if candidates.len() > 1 {
+                return Err(format!(
+                    "{} is {}, which are on the same nets: the fingers of parallel devices \
+                     can't be told apart (LVS merges those of one cell and length)",
+                    between(),
+                    candidates.join(" or ")
+                ));
+            }
+            candidates[0]
+        };
+        let m = self.mosfets.mosfet(device);
+        let source = (m.s != m.d).then_some(if a == m.s { first } else { second });
+        let (source_at, drain_at) = if source == Some(second) {
+            (first_ats[1], first_ats[0])
+        } else {
+            (first_ats[0], first_ats[1])
+        };
+        Ok((device, direction, source, source_at, drain_at))
+    }
 }
 
 /// Every MOSFET finger of a finished cell and of the cells placed in it,
@@ -510,8 +1109,7 @@ pub fn recognised(
     walk: &[Placed<'_>],
     modules: &[(&str, Vec<(String, Mosfet)>)],
 ) -> Result<Vec<Found>, Vec<String>> {
-    let mut by_name: std::collections::HashMap<&str, &Vec<(String, Mosfet)>> =
-        std::collections::HashMap::new();
+    let mut by_name: HashMap<&str, &Vec<(String, Mosfet)>> = HashMap::new();
     for (name, mosfets) in modules {
         by_name.insert(name, mosfets);
     }
@@ -526,7 +1124,7 @@ pub fn recognised(
     let region = geometry::Region::new(wells);
     // Each cell's shapes, by their indices among `flat`, in one pass, as the
     // Python's `by_path` held them.
-    let mut by_path: std::collections::HashMap<&str, Vec<usize>> = std::collections::HashMap::new();
+    let mut by_path: HashMap<&str, Vec<usize>> = HashMap::new();
     for (k, s) in flat.iter().enumerate() {
         by_path.entry(s.path).or_default().push(k);
     }
@@ -548,81 +1146,93 @@ pub fn recognised(
             ));
             continue;
         };
-        let mosfets = dict_of(module.iter().cloned());
-        let dummies = dict_of(placed.dummies.iter().cloned());
-        let candidates = dict_of(mosfets.iter().chain(dummies.iter()).cloned());
-        let dummy_names: Vec<&str> = dummies.iter().map(|(name, _)| name.as_str()).collect();
+        let mosfets = dict_of(module.iter().map(|(n, m)| (n.as_str(), m)));
+        let dummies = dict_of(placed.dummies.iter().map(|(n, m)| (n.as_str(), m)));
+        let candidates = dict_of(mosfets.iter().copied().chain(dummies.iter().copied()));
+        let dummy_names: HashSet<&str> = dummies.iter().map(|&(name, _)| name).collect();
         let own: Vec<(usize, &Flat<'_>)> = (own_of(&by_path, placed.path).iter())
             .map(|&k| (k, &flat[k]))
             .collect();
-        let polys: Vec<Shape<'_>> = (own.iter())
-            .filter(|(_, s)| s.layer == "poly" && !s.net.is_empty())
-            .map(|(_, s)| view(s))
-            .collect();
-        let regions_at: Vec<usize> = (own.iter())
-            .filter(|(_, s)| s.layer == "diff" && !s.net.is_empty())
-            .map(|(k, _)| *k)
-            .collect();
-        let regions: Vec<Shape<'_>> = regions_at.iter().map(|&k| view(&flat[k])).collect();
-        let implants: Vec<Shape<'_>> = (own.iter())
-            .filter(|(_, s)| is_implant(s.layer))
-            .map(|(_, s)| view(s))
-            .collect();
-        let mut fingers: Vec<Found> = Vec::new();
-        for (_, drawn) in own
+        let channels: Vec<&Flat<'_>> = own
             .iter()
             .filter(|(_, s)| s.layer == "diff" && s.net.is_empty())
-        {
-            let channel = drawn.rect;
-            let recognised = finger(
-                &channel,
+            .map(|&(_, s)| s)
+            .collect();
+        let mut fingers: Vec<Found> = Vec::new();
+        if !channels.is_empty() {
+            let polys: Vec<Shape<'_>> = (own.iter())
+                .filter(|(_, s)| s.layer == "poly" && !s.net.is_empty())
+                .map(|(_, s)| view(s))
+                .collect();
+            let regions_at: Vec<usize> = (own.iter())
+                .filter(|(_, s)| s.layer == "diff" && !s.net.is_empty())
+                .map(|(k, _)| *k)
+                .collect();
+            let regions: Vec<Shape<'_>> = regions_at.iter().map(|&k| view(&flat[k])).collect();
+            let implants: Vec<Shape<'_>> = (own.iter())
+                .filter(|(_, s)| is_implant(s.layer))
+                .map(|(_, s)| view(s))
+                .collect();
+            let mut lookup = CellLookup::new(
                 &polys,
                 &regions,
                 &implants,
-                &candidates,
+                candidates.iter().copied(),
                 &dummy_names,
+                channels.len(),
             );
-            let (device, direction, source) = match recognised {
-                Ok(found) => found,
-                Err(wrong) => {
-                    problems.push(format!("{where_}: channel at {channel}{wrong}"));
-                    continue;
-                }
-            };
-            let (source_at, drain_at) = diffusions(&channel, direction, source, &regions)
-                .expect("a finger has diffusion on both its ends");
-            // Its run in its own cell is its own drawing's, the cell's or a
-            // flattened subcell's: another drawing's diffusion that touches
-            // it there is no part of its source. Another cell's joins it as
-            // drawn.
-            let (well, region_at) = region.lying(&channel);
-            let mut nearby: Vec<(i128, Edge)> = (outline.iter())
-                .filter_map(|e| e.near(&channel).map(|d| (d, *e)))
-                .collect();
-            nearby.sort();
-            let dummy = dummy_names.contains(&device.as_str());
-            fingers.push(Found {
-                path: placed.path.to_owned(),
-                module: placed.name.to_owned(),
-                device,
-                channel,
-                direction,
-                source,
-                diffusion: bands.run(&mut joined, &channel, direction, placed.path, drawn.scope),
-                source_diffusion: regions_at[source_at],
-                drain_diffusion: regions_at[drain_at],
-                well,
-                region: region_at,
-                wells: nearby.into_iter().map(|(_, e)| e).collect(),
-                dummy,
-            });
+            for drawn in channels {
+                let channel = drawn.rect;
+                let (device, direction, source, source_at, drain_at) =
+                    match lookup.recognise(&channel) {
+                        Ok(found) => found,
+                        Err(wrong) => {
+                            problems.push(format!("{where_}: channel at {channel}{wrong}"));
+                            continue;
+                        }
+                    };
+                // Its run in its own cell is its own drawing's, the cell's or a
+                // flattened subcell's: another drawing's diffusion that touches
+                // it there is no part of its source. Another cell's joins it as
+                // drawn.
+                let (well, region_at) = region.lying(&channel);
+                let mut nearby: Vec<(i128, Edge)> = (outline.iter())
+                    .filter_map(|e| e.near(&channel).map(|d| (d, *e)))
+                    .collect();
+                nearby.sort();
+                let dummy = dummy_names.contains(device);
+                fingers.push(Found {
+                    path: placed.path.to_owned(),
+                    module: placed.name.to_owned(),
+                    device: device.to_owned(),
+                    channel,
+                    direction,
+                    source,
+                    diffusion: bands.run(
+                        &mut joined,
+                        &channel,
+                        direction,
+                        placed.path,
+                        drawn.scope,
+                    ),
+                    source_diffusion: regions_at[source_at],
+                    drain_diffusion: regions_at[drain_at],
+                    well,
+                    region: region_at,
+                    wells: nearby.into_iter().map(|(_, e)| e).collect(),
+                    dummy,
+                });
+            }
         }
-        let count = |name: &str| fingers.iter().filter(|f| f.device == name).count();
-        let mut sorted = mosfets.clone();
-        sorted.sort_by(|a, b| a.0.cmp(&b.0));
-        for (name, m) in &sorted {
+        let mut counts: HashMap<&str, usize> = HashMap::with_capacity(fingers.len());
+        for f in &fingers {
+            *counts.entry(f.device.as_str()).or_insert(0) += 1;
+        }
+        let mut sorted = mosfets;
+        sorted.sort_by(|a, b| a.0.cmp(b.0));
+        for &(name, m) in &sorted {
             let expected = i64::from(m.fingers) * i64::from(m.multiplier);
-            let drawn = count(name);
+            let drawn = counts.get(name).copied().unwrap_or(0);
             if i64::try_from(drawn).ok() != Some(expected) {
                 let what = if expected == 1 { "finger" } else { "fingers" };
                 problems.push(format!(
@@ -630,11 +1240,11 @@ pub fn recognised(
                 ));
             }
         }
-        let mut sorted = dummies.clone();
-        sorted.sort_by(|a, b| a.0.cmp(&b.0));
-        for (name, m) in &sorted {
+        let mut sorted = dummies;
+        sorted.sort_by(|a, b| a.0.cmp(b.0));
+        for &(name, m) in &sorted {
             let expected = i64::from(m.fingers) * i64::from(m.multiplier);
-            let drawn = count(name);
+            let drawn = counts.get(name).copied().unwrap_or(0);
             if i64::try_from(drawn).ok() != Some(expected) {
                 let what = if expected == 1 { "finger" } else { "fingers" };
                 problems.push(format!(
