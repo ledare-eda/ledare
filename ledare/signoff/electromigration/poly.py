@@ -5,8 +5,9 @@ per square (`networks`' `poly`), joined to its metal by its contacts, a
 gate's current entering it over its channel and a resistor's a head of poly
 where its body meets it (`inlets_of`'s `poly`); split over it at every set
 of resistances and every exit, as the electromigration check splits a net's
-current (measure.py); and each straight run of poly, its cross-sections on
-one axis with unbroken poly between them (measuring.rs's `wires`), that carries 1 pA
+current (measuring.rs's `measure_entering`); and each straight run of poly,
+its cross-sections on one axis with unbroken poly between them (measuring.rs's
+`wires`), that carries 1 pA
 or more at a state (`FLOOR`), less being leakage: at its worst
 cross-section, the most current per um of its width, with its narrowest
 width, and its worst DC drop between its ends: the spread along it of the

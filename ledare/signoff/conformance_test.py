@@ -99,12 +99,15 @@ from ledare.signoff import (
     catalogue,
     fixtures,
     hazard_fixtures,
+    pool_readings,
     report_pb2,
     verification_pb2,
 )
 from ledare.signoff.drc import drc_check, klayout_report
+from ledare.signoff.electromigration.at import At
+from ledare.signoff.electromigration.check import measure_target
+from ledare.signoff.electromigration.inverters import inverter_spec
 from ledare.signoff.electromigration.limits import limits_of
-from ledare.signoff.electromigration.measure import measure
 from ledare.signoff.electromigration.poly import measure_poly_entering
 from ledare.signoff.hazards import hazards
 from ledare.signoff.high_voltage_wells import high_voltage_wells_report_pb2
@@ -843,14 +846,33 @@ class ConformanceTest(unittest.TestCase):
             )
             tech = Tech(filled.pdk)
             fixture = fixtures.electromigration_fixture(self.pdk)
+            (currents,) = fixture.states.values()
             columns = filled.pdk.descriptor.signoff.electromigration.limits.columns
             for column in columns:
                 celsius = value_in(column.temperature, "degC")
                 with self.subTest(at=celsius):
-                    measured, errors = measure(
-                        fixture.cell, fixture.package, tech, celsius, fixture.states
+                    # The fixture's currents at a use at the column's
+                    # temperature, at every condition, its program run as a
+                    # sweep runs it.
+                    readings = pool_readings.of_spec(
+                        inverter_spec(celsius=celsius, pdk=self.pdk, scales=(1.0,)),
+                        "//t:inverter",
+                        self.pdk.name,
+                        "electromigration",
+                        currents=lambda spec, conditions: {
+                            At("midway", c.describe()): currents for c in conditions
+                        },
                     )
-                    self.assertEqual(errors, [])
+                    measured = measure_target(
+                        fixture.cell,
+                        fixture.package,
+                        tech,
+                        readings,
+                        "//t:inverter",
+                        limits=filled,
+                        in_process=True,
+                    )
+                    self.assertEqual(measured.error, "")
                     over = [
                         (net.net, layer)
                         for net in measured.nets

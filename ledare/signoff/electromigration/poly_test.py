@@ -7,6 +7,7 @@ net's current by their resistances, as computed by hand."""
 
 from __future__ import annotations
 
+import dataclasses
 import unittest
 from typing import Any
 
@@ -16,9 +17,10 @@ from ledare import units
 from ledare.layout.cell import Cell
 from ledare.layout.devices import passives
 from ledare.layout.geometry import Rect
-from ledare.layout.tech import Resistances, TechError
+from ledare.layout.tech import Resistances, Tech, TechError
 from ledare.parameters_pb2 import NoParameters
 from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import pdk_pb2
 from ledare.schematic.schematic import Block, Netlist, generator, inout
 from ledare.signoff.electromigration import _poly
 from ledare.signoff.electromigration.at import At
@@ -80,6 +82,20 @@ def _jumper(cell: Cell, x0: int, x1: int, width: int) -> None:
         cell.add("poly", pad, "a")
         cell.add("contact", Rect.centered(pad.cx, pad.cy, 220, 220), "a")
         cell.add("m1", pad, "a")
+
+
+def _beside() -> tuple[Cell, dict[At, Entering]]:
+    """Poly beside an m1 wire of net a, each 0.4 um wide, joined at both
+    ends by one contact, 9.6 um apart, and 1 mA into the wire's diffusion
+    at its left end, out of its pin at its right."""
+    cell = Cell("beside")
+    _jumper(cell, 0, 10000, 400)
+    region = diffusion(cell, "a", Rect(-2000, 0, -1000, 1000))
+    cell.add("m1", Rect(-2000, 0, -1000, 1000), "a")
+    cell.add("m1", Rect(-2000, 0, 12000, 400), "a")
+    cell.pin("a", "m1", Rect(11000, 0, 12000, 400))
+    cell.freeze()
+    return cell, {AT: Entering({region: MA}, {region: MA})}
 
 
 class PolyTest(unittest.TestCase):
@@ -275,14 +291,7 @@ class PolyTest(unittest.TestCase):
         most at the high resistances: 2.496 ohms of m1 carry nearly the
         whole 1 mA, 2.496 mV, of which the poly's 360 ohms against its
         contacts' 30 take 2.30 mV."""
-        cell = Cell("beside")
-        _jumper(cell, 0, 10000, 400)
-        region = diffusion(cell, "a", Rect(-2000, 0, -1000, 1000))
-        cell.add("m1", Rect(-2000, 0, -1000, 1000), "a")
-        cell.add("m1", Rect(-2000, 0, 12000, 400), "a")
-        cell.pin("a", "m1", Rect(11000, 0, 12000, 400))
-        cell.freeze()
-        state = {AT: Entering({region: MA}, {region: MA})}
+        cell, state = _beside()
         runs, problems = measure_poly_entering(cell, TECH, state, POLY)
         self.assertEqual(problems, [])
         worst = max(runs, key=lambda r: r.ma)
@@ -311,6 +320,30 @@ class BindingTest(unittest.TestCase):
         cell.pin("a", "m1", Rect(3600, 0, 4000, 400))
         cell.freeze()
         return cell, region
+
+    def test_the_rules_are_those_that_tech_read(self) -> None:
+        """A change to the descriptor after its `Tech` was made reaches no
+        run: the binding reads the descriptor's bytes that `Tech` read
+        (`Tech.descriptor_bytes`), though every limit is halved, its
+        column's label made 135 °C, and every resistance, which splits
+        the wire's current with the poly beside it, doubled after
+        (measure_test.py's `RulesTest`, whose measuring went with
+        measure.py; !1382's review)."""
+        descriptor = pdk_pb2.Pdk()
+        descriptor.CopyFrom(GF180.descriptor)
+        tech = Tech(dataclasses.replace(GF180, descriptor=descriptor))
+        cell, state = _beside()
+        before = measure_poly_entering(cell, tech, state, POLY)
+        self.assertNotEqual(before[0], [])
+        rules = descriptor.signoff.electromigration.limits
+        tech.limit_column(125).temperature.value = 135
+        for column in rules.columns:
+            for limit in column.limits:
+                limit.unidirectional.value /= 2
+        for resistance in rules.resistances:
+            for corner in (resistance.typical, resistance.high, resistance.low):
+                corner.value *= 2
+        self.assertEqual(measure_poly_entering(cell, tech, state, POLY), before)
 
     def test_no_code_of_an_argument_runs_before_it_is_refused(self) -> None:
         """A sheet that converts itself to a float is refused for its kind,

@@ -63,6 +63,16 @@ circuits alone, of which it reads `differential_inputs`: `one_sided`
 (`one_sided_pair`) and `placed_pair` (`placed_pair`). The inverter's
 circuit is `inverter`'s.
 
+Of cells drawn, with their circuits, which the crate's tests measure at
+currents of their own (check_tests.rs), as measure_test.py measured them
+before measure.py went: `capacitors`, two capacitors on one bottom plate
+(inverters.py's `drawn_capacitors`); `oriented_<rotation>` and
+`oriented_<rotation>_mirrored`, the chain's two stages, each the inverter's
+cell drawn alone, the second turned and mirrored every way (`_oriented`);
+`chains`, two chains, two levels of hierarchy (`chains`); `drawn_inverter`
+on sky130A, the inverter drawn there; and `plates`, a capacitor of two
+multipliers as the passives' drawing draws it (`capacitor`).
+
 It holds no judging code (fixture_files.py): the inverter is inverters.py's,
 apart from the check's testing.py, which holds its verdict.
 """
@@ -76,11 +86,23 @@ from typing import Any
 from ledare import units, units_pb2
 from ledare.child import Child
 from ledare.circuit import circuit_pb2
-from ledare.layout.cell import Cell
+from ledare.layout.cell import Cell, Nets
+from ledare.layout.devices import passives
+from ledare.layout.tech import Tech
+from ledare.parameters_pb2 import NoParameters
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2
 from ledare.schematic.intents import Mirrored, Symmetric
-from ledare.schematic.schematic import Block, Netlist, generator, ground, inp, out
+from ledare.schematic.schematic import (
+    Block,
+    Netlist,
+    generator,
+    ground,
+    inout,
+    inp,
+    out,
+    supply,
+)
 from ledare.signoff import diagrams, fixture_files, pool_readings
 from ledare.signoff.electromigration import check, electromigration_report_pb2
 from ledare.signoff.electromigration.at import At
@@ -90,11 +112,13 @@ from ledare.signoff.electromigration.inverters import (
     IdleSpec,
     LogicSpec,
     chain,
+    drawn_capacitors,
     drawn_chain,
     drawn_inverter,
     estimated_column,
     estimated_plate,
     inverter,
+    inverter_layout,
     inverter_spec,
     lifetime,
     through_chain,
@@ -574,6 +598,100 @@ def _circuit(
     return case
 
 
+def _capacitors(name: str) -> Fixture:
+    """inverters.py's two capacitors on one bottom plate, drawn."""
+    cell, package = drawn_capacitors()
+    return Fixture(cell.library(name), package, pdk_lib.load(name))
+
+
+def _placed(cell: Cell, package: circuit_pb2.Package) -> None:
+    """Gives `cell` its instances' pins, on its nets, and finishes it."""
+    nets = Nets(cell, package)
+    for instance in cell.instances:
+        for pin in instance.pins():
+            cell.pin(nets.net(instance.name, pin.net), pin.layer, pin.rect)
+    cell.freeze()
+
+
+def _oriented(rotation: int, mirror: bool) -> fixture_files.Case:
+    """The chain's two stages, each the inverter's cell drawn alone, the
+    second turned by `rotation` and mirrored where `mirror`, level with the
+    first, whose edges cross its own along x."""
+
+    def case(name: str) -> Fixture:
+        pdk = pdk_lib.load(name)
+        p = units.um(2)
+        leaf = inverter_layout.draw(p, pdk).cell
+        block = chain(p, pdk)
+        parent = Cell(block.name)
+        parent.place("X1", leaf)
+        x2 = parent.place("X2", leaf).orient(rotation, mirror)
+        x2.move(60000 - x2.bbox.x0, 0)
+        _placed(parent, block.package)
+        return Fixture(parent.library(name), block.package, pdk)
+
+    return case
+
+
+@generator(
+    parameters=units_pb2.Length,
+    ports=[inp("a"), out("y"), supply("vdd"), supply("vdd2"), ground("vss")],
+)
+def chains(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+    """Two chains, two levels of hierarchy, X2 on a supply of its own."""
+    netlist.add("X1", chain(p, pdk), a="a", y="m", vdd="vdd", vss="vss")
+    netlist.add("X2", chain(p, pdk), a="m", y="y", vdd="vdd2", vss="vss")
+
+
+def _chains(name: str) -> Fixture:
+    """`chains`, each the chain's cell, the second turned and mirrored."""
+    pdk = pdk_lib.load(name)
+    p = units.um(2)
+    inner = drawn_chain(p, pdk).cell
+    block = chains(p, pdk)
+    parent = Cell(block.name)
+    parent.place("X1", inner)
+    x2 = parent.place("X2", inner).orient(180, True)
+    x2.move(80000 - x2.bbox.x0, 0)
+    _placed(parent, block.package)
+    return Fixture(parent.library(name), block.package, pdk)
+
+
+def _drawn_inverter(name: str) -> Fixture:
+    """The inverter drawn on the PDK, 2 um wide."""
+    pdk = pdk_lib.load(name)
+    drawn = inverter_layout.draw(units.um(2), pdk)
+    return Fixture(drawn.cell.library(name), drawn.schematic.package, pdk)
+
+
+@generator(parameters=NoParameters, ports=[inout("a"), inout("b")])
+def capacitor(p: NoParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+    """A MIM capacitor between a and b, of two multipliers 10 um square,
+    which share a bottom plate."""
+    mim = pdk.capacitor_class("mim")
+    netlist.add(
+        "C1",
+        mim.capacitor(w=units.um(10), l=units.um(10), multiplier=2),
+        a="a",
+        b="b",
+    )
+
+
+def _plates(name: str) -> Fixture:
+    """`capacitor` as the passives' drawing draws it, a pin over each
+    terminal."""
+    pdk = pdk_lib.load(name)
+    block = capacitor(NoParameters(), pdk)
+    (device,) = block.module.netlist.devices
+    drawing = passives.capacitor(Tech(pdk), "C1", device.pdk_capacitor)
+    cell = Cell(block.name)
+    for shape in drawing.shapes:
+        cell.add(shape.layer, shape.rect, shape.net)
+    for terminal in drawing.terminals:
+        cell.pin(terminal.shape.net, terminal.shape.layer, terminal.shape.rect)
+    return Fixture(cell.library(name), block.package, pdk)
+
+
 # The cases whose reports the program writes, by their inputs, which
 # check_test.py measures in process too.
 REPORTED: Mapping[str, Made] = {
@@ -611,6 +729,17 @@ CASES: Mapping[str, fixture_files.Case] = {
     "biased": _declared(BiasedSpec),
     "one_sided": _circuit(one_sided_pair),
     "placed_pair": _circuit(placed_pair),
+    "capacitors": _capacitors,
+    "chains": _chains,
+    "drawn_inverter": _drawn_inverter,
+    "plates": _plates,
+    **{
+        f"oriented_{rotation}{'_mirrored' if mirror else ''}": _oriented(
+            rotation, mirror
+        )
+        for rotation in (0, 90, 180, 270)
+        for mirror in (False, True)
+    },
 }
 
 # The check's program, which reads the layout's cells, and the check's own

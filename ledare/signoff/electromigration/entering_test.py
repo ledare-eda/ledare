@@ -35,7 +35,6 @@ from ledare.signoff.electromigration.inlets import (
     inlets,
     inlets_of,
 )
-from ledare.signoff.electromigration.measure import measure
 from ledare.signoff.electromigration.network import networks
 from ledare.signoff.electromigration.shapes import (
     ElectromigrationError,
@@ -310,7 +309,9 @@ class EnteringTest(unittest.TestCase):
         """A capacitor's current enters its plates over the area where they
         face each other, its top plate's and its bottom plate's under it,
         shared by its top plates' areas: its multipliers', which share one
-        bottom plate, half each."""
+        bottom plate, half each. Over a period, both plates' nets carry it,
+        as check.rs measures the capacitor's cell (check_tests.rs's
+        `a_capacitor_s_plates_carry_its_current`)."""
         block = capacitor(NoParameters(), GF180)
         (device,) = block.module.netlist.devices
         drawing = passives.capacitor(TECH, "C1", device.pdk_capacitor)
@@ -333,26 +334,6 @@ class EnteringTest(unittest.TestCase):
             {key: round(float(a) / MA, 9) for key, a in found.amperes.items()},
             {tops[0]: -0.5, tops[1]: -0.5, under[0]: 0.5, under[1]: 0.5},
         )
-        # Over a period, it is held where its plates' metal carries it to
-        # their cuts and pins: both plates' nets carry it.
-        for terminal in drawing.terminals:
-            cell.pin(terminal.shape.net, terminal.shape.layer, terminal.shape.rect)
-        times = np.linspace(0, 1e-9, 5)
-        swing = np.array([0.0, 1.0, 0.0, -1.0, 0.0]) * MA
-        report, problems = measure(
-            cell,
-            block.package,
-            TECH,
-            125,
-            {At("charging", TT): Waveforms(times, {"C1": {"a": swing, "b": -swing}})},
-        )
-        self.assertEqual(problems, [])
-        carried = {net.net: net.amperes / MA for net in report.nets}
-        self.assertEqual(set(carried), {"a", "b"})
-        self.assertAlmostEqual(carried["a"], 0.5)
-        layers = {(net.net, m.layer) for net in report.nets for m in net.layers}
-        self.assertIn(("a", "capm_via"), layers)
-        self.assertIn(("b", "m4"), layers)
 
     def test_two_capacitors_on_one_bottom_plate(self) -> None:
         """Two capacitors of different top plates' nets that share a bottom

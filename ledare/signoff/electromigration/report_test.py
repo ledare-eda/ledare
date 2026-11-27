@@ -14,7 +14,7 @@ from ledare import exceptions_pb2, listing, units
 from ledare.child import Child
 from ledare.signoff import verification_pb2
 from ledare.signoff.electromigration.at import At
-from ledare.signoff.electromigration.measure import measure
+from ledare.signoff.electromigration.check import measure_target
 from ledare.signoff.electromigration.report import (
     Known,
     _describe,
@@ -36,9 +36,28 @@ from ledare.signoff.electromigration.testing import (
     chain,
     drawn_inverter,
     inverter,
+    inverter_spec,
     through_inverter,
 )
-from ledare.signoff.pool_readings import children_of
+from ledare.signoff.pool_readings import children_of, of_spec
+
+
+def _measured(milliamperes: float) -> verification_pb2.ElectromigrationReport:
+    """The check's report of the inverter's layout, `milliamperes`
+    through it at every condition of its use, its program run as a sweep
+    runs it (check.py's `measure_target`)."""
+    cell, package = drawn_inverter()
+    readings = of_spec(
+        inverter_spec(),
+        "//t:inverter",
+        "gf180mcuD",
+        "electromigration",
+        currents=lambda spec, conditions: {
+            At("midway", c.describe()): through_inverter(milliamperes * MA)
+            for c in conditions
+        },
+    )
+    return measure_target(cell, package, TECH, readings, "//t:inverter")
 
 
 def _wire(**fields: object) -> verification_pb2.WireCurrent:
@@ -87,11 +106,8 @@ class ReportTest(unittest.TestCase):
         listed with the worst ratio accepted, they pass, unless they exceed
         it; and an entry that no longer falls short, or names nothing,
         fails."""
-        cell, package = drawn_inverter()
-        report, problems = measure(
-            cell, package, TECH, 125, {At("on", TT): through_inverter(20 * MA)}
-        )
-        self.assertEqual(problems, [])
+        report = _measured(20)
+        self.assertEqual(report.error, "")
         short = sorted(
             (net.net, m.layer, m.worst.ratio)
             for net in report.nets
@@ -129,15 +145,14 @@ class ReportTest(unittest.TestCase):
             f"more than the {ratio * 0.99:g} that known_violations accepts", problem
         )
         # At 0.1 mA, none falls short.
-        quiet, _ = measure(
-            cell, package, TECH, 125, {At("on", TT): through_inverter(0.1 * MA)}
-        )
+        quiet = _measured(0.1)
         stale = known_problems(quiet, {(net, layer): Known(ratio, "why")})
         self.assertEqual(len(stale), 1)
         self.assertIn("remove it from the list", stale[0])
         missing = known_problems(
             quiet, {("a", "m1"): Known(2.0, "why"), ("vdd", "m5"): Known(2.0, "why")}
         )
+        cell, _ = drawn_inverter()
         self.assertEqual(
             missing,
             [
