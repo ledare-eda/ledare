@@ -12,8 +12,7 @@
 //! fill: the polygons on the fill layers of its output, flat, each as its
 //! integer points from its lowest-left, turning anticlockwise (`Key`), but
 //! those that the runner held already. A block whose schematic declares
-//! mirror images, where the PDK asks for it, is refused until 10a-2 ports its
-//! mirrored fill.
+//! mirror images, where the PDK asks for it, is filled as mirrored.rs says.
 //!
 //! What a cell gets is a cell of its own, the cell's name with `_fill`, placed
 //! at the origin last among its elements, which holds its fill's squares, in
@@ -53,6 +52,8 @@ use gds::{
 use pdk_rust_proto::ledare::{
     Fill, FillLayer, FillMark, KlayoutFill, MagicFill, Pdk, fill as generator,
 };
+
+mod mirrored;
 
 #[cfg(test)]
 #[path = "fill_tests.rs"]
@@ -426,7 +427,7 @@ fn as_gdstk_wrote(mut drawn: Library, name: &str) -> Result<Library, FillError> 
                     presentation: Some(text.presentation.unwrap_or(0) & 0x000F),
                     path_type: None,
                     width: None,
-                    transform: text.transform.as_ref().map(held_transform),
+                    transform: text.transform.as_ref().and_then(held_transform),
                     ..text.clone()
                 }))),
                 ElementKind::Reference(reference) => {
@@ -440,7 +441,7 @@ fn as_gdstk_wrote(mut drawn: Library, name: &str) -> Result<Library, FillError> 
                         )));
                     }
                     references.push(held(ElementKind::Reference(Reference {
-                        transform: reference.transform.as_ref().map(held_transform),
+                        transform: reference.transform.as_ref().and_then(held_transform),
                         ..reference.clone()
                     })));
                 }
@@ -570,18 +571,59 @@ fn held_properties(properties: &[gds::Property]) -> Vec<gds::Property> {
     held
 }
 
-/// A label's or a reference's transform as gdstk held it: its reflection
-/// but not its absolute bits, its magnification, and its angle turned into
-/// gdstk's radians and back, `angle * (π / 180) * (180 / π)`.
-fn held_transform(transform: &Transform) -> Transform {
+/// A label's or a reference's transform as gdstk wrote it back (label.cpp's
+/// and reference.cpp's `to_gds`): none where it held no reflection, a
+/// magnification of 1 and an angle of 0, compared as floats, so that an
+/// angle of -0 is 0; else its reflection but not its absolute bits, its
+/// magnification where it isn't 1, and its angle where it isn't 0, turned
+/// into gdstk's radians and back, each a real as gdstk encodes one.
+fn held_transform(transform: &Transform) -> Option<Transform> {
     use std::f64::consts::PI;
-    Transform {
-        flags: transform.flags & Transform::REFLECTED,
-        magnification: transform.magnification,
-        angle: (transform.angle).map(|angle| {
-            Real::from_f64(angle.to_f64() * (PI / 180.0) * (180.0 / PI)).unwrap_or(angle)
-        }),
+    let magnification = transform.magnification.map_or(1.0, gdstk_real);
+    let rotation = (transform.angle).map_or(0.0, |angle| PI / 180.0 * gdstk_real(angle));
+    let reflected = transform.reflected();
+    if rotation == 0.0 && magnification == 1.0 && !reflected {
+        return None;
     }
+    Some(Transform {
+        flags: transform.flags & Transform::REFLECTED,
+        magnification: (magnification != 1.0).then(|| gdstk_real_of(magnification)),
+        angle: (rotation != 0.0).then(|| gdstk_real_of(rotation * (180.0 / PI))),
+    })
+}
+
+/// What gdstk reads of a GDS real (gdsii.cpp's `gdsii_real_to_double`):
+/// its 56-bit fraction rounded to an `f64`, times its power of 16.
+fn gdstk_real(real: Real) -> f64 {
+    let bits = u64::from_be_bytes(real.bytes());
+    let exponent = ((bits & 0x7F00_0000_0000_0000) >> 54) as i64 - 256;
+    let mantissa = (bits & 0x00FF_FFFF_FFFF_FFFF) as f64 / 72_057_594_037_927_936.0;
+    let result = mantissa * (exponent as f64).exp2();
+    if bits & 0x8000_0000_0000_0000 != 0 {
+        -result
+    } else {
+        result
+    }
+}
+
+/// The GDS real that gdstk writes of `value` (gdsii.cpp's
+/// `gdsii_real_from_double`): 0 of zero, -0 too; else its power of 16 one
+/// past a quarter of its base-2 logarithm, rounded up, and its fraction
+/// truncated to 56 bits.
+fn gdstk_real_of(value: f64) -> Real {
+    if value == 0.0 {
+        return Real::from_bytes([0; 8]);
+    }
+    let sign: u64 = if value < 0.0 { 0x80 } else { 0 };
+    let value = value.abs();
+    let fexp = 0.25 * value.log2();
+    let mut exponent = fexp.ceil();
+    if exponent == fexp {
+        exponent += 1.0;
+    }
+    let mantissa = (value * 16f64.powf(14.0 - exponent)) as u64;
+    let top = (sign + (64.0 + exponent) as u64) & 0xFF;
+    Real::from_bytes(((top << 56) | (mantissa & 0x00FF_FFFF_FFFF_FFFF)).to_be_bytes())
 }
 
 /// The points of the rectangle from (x0, y0) to (x1, y1), from its lower
@@ -912,8 +954,12 @@ pub fn bottom_up(
 }
 
 /// A placement's transform of a point in nanometres: a reflection about
-/// the x axis, then a turn by a multiple of 90 degrees, at a magnification
-/// of 1, the fill's own; a FillError of another.
+/// the x axis, then a turn by 0, 90, 180 or 270 degrees, at a magnification
+/// of 1, as Ledare's GDS writer places a cell (cell_gds.rs); a FillError of
+/// another. Another multiple of 90 degrees turns the same in integers, but
+/// not in gdstk's floating point, which takes its sine and cosine in
+/// radians: at 360 * 2^52 degrees, a child's top 2 um below its origin
+/// flattened to 16.95 um above it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Turn {
     reflected: bool,
@@ -930,18 +976,19 @@ impl Turn {
         let Some(transform) = transform else {
             return Ok(Turn::NONE);
         };
-        let magnification = transform.magnification.map_or(1.0, gds::Real::to_f64);
-        let angle = transform.angle.map_or(0.0, gds::Real::to_f64);
-        let quarters = angle / 90.0;
-        if magnification != 1.0 || quarters.fract() != 0.0 {
+        let magnification = transform.magnification.map_or(1.0, gdstk_real);
+        let angle = transform.angle.map_or(0.0, gdstk_real);
+        let quarters = [0.0, 90.0, 180.0, 270.0].iter().position(|&q| q == angle);
+        let (Some(quarters), true) = (quarters, magnification == 1.0) else {
             return Err(failed(format!(
                 "{cell} places a cell magnified {magnification} and turned {angle} degrees, which \
-                 the fill doesn't read"
+                 the fill doesn't read: it reads a magnification of 1 and a turn of 0, 90, 180 \
+                 or 270 degrees, as Ledare writes them"
             )));
-        }
+        };
         Ok(Turn {
             reflected: transform.reflected(),
-            quarters: quarters.rem_euclid(4.0) as u8,
+            quarters: quarters as u8,
         })
     }
 
@@ -1074,15 +1121,16 @@ fn open_points(points: &[Point]) -> Vec<(i64, i64)> {
     found
 }
 
-/// Every polygon under the structure `name` of `library` on `layers`,
-/// where it lands, a box's as a polygon on its box type, as gdstk's
+/// Every polygon under the structure `name` of `library` on `layers`, or
+/// on every layer where none are given, where it lands, a box's as a polygon on its box type, as gdstk's
 /// `get_polygons` gives them; a FillError of a path, which the fill doesn't
 /// read, and of a structure that places itself.
 pub fn flat(
     library: &Library,
     name: &str,
-    layers: &BTreeSet<(u16, u16)>,
+    layers: Option<&BTreeSet<(u16, u16)>>,
 ) -> Result<Vec<Polygon>, FillError> {
+    let on = |layer: u16, datatype: u16| layers.is_none_or(|l| l.contains(&(layer, datatype)));
     let indices = library.indices();
     let mut found = Vec::new();
     let mut stack: Vec<(usize, Vec<Placed>)> = Vec::new();
@@ -1107,24 +1155,24 @@ pub fn flat(
         };
         for element in &structure.elements {
             match &element.kind {
-                ElementKind::Boundary(b) if layers.contains(&(b.layer, b.datatype)) => {
-                    found.push((
-                        b.layer,
-                        b.datatype,
-                        open_points(&b.points).into_iter().map(place).collect(),
-                    ))
-                }
-                ElementKind::Box(b) if layers.contains(&(b.layer, b.box_type)) => found.push((
+                ElementKind::Boundary(b) if on(b.layer, b.datatype) => found.push((
+                    b.layer,
+                    b.datatype,
+                    open_points(&b.points).into_iter().map(place).collect(),
+                )),
+                ElementKind::Box(b) if on(b.layer, b.box_type) => found.push((
                     b.layer,
                     b.box_type,
                     open_points(&b.points).into_iter().map(place).collect(),
                 )),
                 ElementKind::Path(_) => return Err(holds_a_path(&structure.name)),
                 ElementKind::Reference(reference) => {
+                    // Its transform read first, whatever it places.
+                    let placed = placements(reference, &structure.name)?;
                     let Some(&child) = indices.get(reference.structure.as_str()) else {
                         continue;
                     };
-                    for placement in placements(reference, &structure.name)? {
+                    for placement in placed {
                         let mut deeper = chain.clone();
                         deeper.push(placement);
                         stack.push((child, deeper));
@@ -1161,13 +1209,15 @@ pub fn bounding_box(library: &Library, name: &str) -> Result<Option<BoxNm>, Fill
                 }
                 ElementKind::Path(_) => return Err(holds_a_path(&structure.name)),
                 ElementKind::Reference(reference) => {
+                    // Its transform read first, of an empty cell too.
+                    let corners = corners(reference, &structure.name)?;
                     let Some(&child) = indices.get(reference.structure.as_str()) else {
                         continue;
                     };
                     let Some(Some((x0, y0, x1, y1))) = boxes.get(&child).copied() else {
                         continue;
                     };
-                    for (turn, (dx, dy)) in corners(reference, &structure.name)? {
+                    for (turn, (dx, dy)) in corners {
                         for point in [(x0, y0), (x1, y0), (x1, y1), (x0, y1)] {
                             let (x, y) = turn.apply(point);
                             found.push((x + dx, y + dy));
@@ -1253,12 +1303,7 @@ impl Run<'_> {
             let whole = |f: &FillLayer| self.within(f, (x0, y0, x1, y1));
             return self.generated(library, workdir, &whole, &[], None);
         }
-        Err(failed(format!(
-            "{}'s fill is mirrored, which fill.py fills and this doesn't yet \
-             (proposals/layout_in_rust.md, step 10a-2)",
-            self.cell
-        ))
-        .into())
+        mirrored::filled(self, library, workdir)
     }
 
     /// `(x0, y0, x1, y1)` less the fill layer `f`'s edge at each side,
@@ -1395,7 +1440,7 @@ impl Run<'_> {
                 workdir,
             )
             .map_err(|failure| tool_failure(failure, &words))?;
-            keys(&flat(&alone, "ledare_fill_run", &layers)?, &layers)
+            keys(&flat(&alone, "ledare_fill_run", Some(&layers))?, &layers)
         } else {
             let quoted = |value: &str| eda::tcl_string(value).map_err(failed);
             let script = format!(
@@ -1440,7 +1485,7 @@ impl Run<'_> {
         let [top] = &tops[..] else {
             return Err(failed(format!("{words} wrote {} top cells, not one", tops.len())).into());
         };
-        let found = keys(&flat(&filled, top, &layers)?, &layers);
+        let found = keys(&flat(&filled, top, Some(&layers))?, &layers);
         Ok(found.difference(&before).cloned().collect())
     }
 }

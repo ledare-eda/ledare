@@ -24,16 +24,18 @@ py_library(
     ],
 )
 
-# The fill in Rust (fill.rs), which fills a drawn GDS as fill.py does, to
-# the byte, but a mirrored block's, which 10a-2 ports, through the crate
-# `gds` and the PDKs' generators, which the crate `eda` runs
-# (proposals/layout_in_rust.md, step 10a). `:fill_program` runs it; the
-# layout's fill action runs fill.py's `:fill_layout` until 10b.
+# The fill in Rust (fill.rs, mirrored.rs), which fills a drawn GDS as
+# fill.py does, to the byte, through the crate `gds` and the PDKs'
+# generators, which the crate `eda` runs (proposals/layout_in_rust.md, step
+# 10a). `:fill_program` runs it; the layout's fill action runs fill.py's
+# `:fill_layout` until 10b.
 rust_library(
     name = "fill_rust",
     srcs = [
         "fill.rs",
         "fill_tests.rs",
+        "mirrored.rs",
+        "mirrored_tests.rs",
     ],
     crate_name = "fill",
     crate_root = "fill.rs",
