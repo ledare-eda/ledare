@@ -1,10 +1,12 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare:dependency_test.bzl", "no_dependency_test", "no_target_test")
 load("//ledare:threads.bzl", "threads_main")
+load("//ledare/signoff:check_fixtures.bzl", "check_fixtures")
 load("//ledare/signoff:program.bzl", "exec_program")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 load("//tools/pyo3:defs.bzl", "pyo3_module")
@@ -166,14 +168,12 @@ pyo3_module(
     module = "_network",
     visibility = ["//visibility:private"],
     deps = [
-        ":check_rust",
         ":electromigration_report_rust_proto",
         ":network_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout:geometry_rust",
         "//ledare/layout:tech_rust",
         "//ledare/pdk:pdk_rust_proto",
-        "//ledare/signoff:readings_rust",
         "@crates//:buffa",
     ],
 )
@@ -374,8 +374,10 @@ py_library(
         "//ledare/layout:cells",
         "//ledare/layout:fingers",
         "//ledare/layout:names",
+        "//ledare/pdk",
         "//ledare/pdk:check_estimates",
         "//ledare/pdk:descriptor_answers",
+        "//ledare/pdk:descriptor_answers_py_pb2",
         "//ledare/pdk:planned_estimates",
         "//ledare/quantity",
         "//ledare/schematic",
@@ -518,7 +520,8 @@ py_proto_library(
 # An inverter of Ledare's own for the tests of the checks that read the
 # electromigration check's pool: its layout, a spec that declares a DC state
 # and one that declares an activity, one that refuses both, and a use's
-# lifetime, in a library that judges nothing, so that a fixtures' generator,
+# lifetime; its currents, and estimates of Ledare's own of gf180mcuD's
+# limits; in a library that judges nothing, so that a fixtures' generator,
 # an action's program, may draw them (inverters.py).
 py_library(
     name = "inverters",
@@ -533,9 +536,13 @@ py_library(
         "//ledare/layout",
         "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",
+        "//ledare/layout:names",
         "//ledare/layout/devices",
         "//ledare/pdk",
+        "//ledare/pdk:estimate_part_py_pb2",
         "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/quantity",
         "//ledare/schematic",
         "//ledare/schematic:parts",
         "//ledare/signoff:diagrams",
@@ -783,34 +790,160 @@ py_test(
     ],
 )
 
-# The check as a target runs it, with currents given.
+# The check's fixtures (electromigration_fixtures.py): the cells, circuits
+# and readings that its program reads, and the reports that it writes of
+# them, run as its action runs it.
+py_binary(
+    name = "electromigration_fixtures",
+    testonly = True,
+    main_module = "ledare.signoff.electromigration.electromigration_fixtures",
+    visibility = ["//visibility:private"],
+    deps = [":electromigration_fixtures_library"],
+)
+
+py_library(
+    name = "electromigration_fixtures_library",
+    testonly = True,
+    srcs = ["electromigration_fixtures.py"],
+    visibility = ["//visibility:private"],
+    deps = [
+        ":at",
+        ":electromigration",
+        ":electromigration_report_py_pb2",
+        ":entering",
+        ":inverters",
+        ":limits",
+        ":testing_py_pb2",
+        "//ledare:child",
+        "//ledare:units",
+        "//ledare:units_py_pb2",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout:cells",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/pdk:sky130A",
+        "//ledare/schematic",
+        "//ledare/signoff:diagrams",
+        "//ledare/signoff:fixture_files",
+        "//ledare/signoff:pool_readings",
+        "//ledare/signoff:readings",
+        "//ledare/signoff:readings_py_pb2",
+        "//ledare/spec",
+    ],
+)
+
+# The fixtures whose reports the program writes.
+_REPORTED = [
+    "inverter",
+    "logic",
+    "idle",
+    "no_spec",
+    "bare",
+    "bare_idle",
+    "estimated",
+    "estimated_covered",
+    "declined",
+    "no_way_out",
+    "hot",
+    "no_lifetime",
+    "corners",
+    "chain",
+    "chain_over",
+    "chain_over_stage",
+    "pair_steered",
+    "pair_idle",
+]
+
+# The readings of what a spec declares, of the pair's circuit, which the
+# Rust test reads the steering of.
+_DECLARED = [
+    "steered",
+    "slewing",
+    "one_way",
+    "wrong",
+    "balanced",
+    "biased",
+]
+
+# The PDKs of each pool fixture: gf180mcuD, and of the inverter sky130A too,
+# of its spec, whose use is hotter than its limits.
+_POOLED = {
+    case: [
+        "gf180mcuD",
+        "sky130A",
+    ] if case == "inverter" else ["gf180mcuD"]
+    for case in _REPORTED + _DECLARED
+}
+
+check_fixtures(
+    name = "fixtures",
+    check = "electromigration",
+    # The circuits whose differential pairs the Rust test finds.
+    circuits = {
+        "one_sided": ["gf180mcuD"],
+        "placed_pair": ["gf180mcuD"],
+    },
+    generator = ":electromigration_fixtures",
+    messages = {"electromigration": "ledare.ElectromigrationReport"},
+    pool_reports = {
+        "electromigration": [
+            "%s_%s" % (case, pdk)
+            for case in _REPORTED
+            for pdk in _POOLED[case]
+        ],
+    },
+    pooled = _POOLED,
+    pooled_cells = {case: _POOLED[case] for case in _REPORTED},
+)
+
+# The steering of the fixtures' circuits and readings, of the crate's
+# `differential_inputs`, `steering_problem` and `steered_splits`, held to
+# what check_test.py held them to through the extension.
+rust_test(
+    name = "electromigration_fixtures_test",
+    size = "small",
+    srcs = ["electromigration_fixtures_test.rs"],
+    args = ["--test-threads=1"],
+    data = [":fixtures"],
+    deps = [
+        ":check_rust",
+        ":electromigration_report_rust_proto",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/signoff:fixture_reading_rust",
+        "//ledare/signoff:readings_rust",
+        "//ledare/signoff:readings_rust_proto",
+    ],
+)
+
+# The check as a target runs it: its program's reports of the fixtures,
+# judged, and the check run in process as a sweep runs it.
 py_test(
     name = "check_test",
     # Small: 2 s on a quiet machine, 6 s at a load near 40.
     size = "small",
     srcs = ["check_test.py"],
+    data = [":fixtures"],
     deps = [
         ":at",
         ":electromigration",
+        ":electromigration_fixtures_library",
+        ":electromigration_report_py_pb2",
+        ":entering",
         ":limits",
         ":report",
+        ":simulation",
         ":testing",
-        ":testing_py_pb2",
+        ":ties",
         "//ledare:child",
         "//ledare:units",
-        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",
-        "//ledare/layout:names",
-        "//ledare/pdk",
-        "//ledare/pdk:pdk_py_pb2",
-        "//ledare/pdk:sky130A_descriptor",
-        "//ledare/schematic",
-        "//ledare/signoff:diagrams",
         "//ledare/signoff:pool_readings",
         "//ledare/signoff:readings",
-        "//ledare/signoff:readings_py_pb2",
         "//ledare/signoff:verification_py_pb2",
         "//ledare/spec",
+        "@rules_python//python/runfiles",
     ],
 )
 

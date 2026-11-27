@@ -1441,7 +1441,18 @@ Each MR's hand-in bar, for its review's findings:
       that the pairs' refusals stay the report's, every block's calibration
       plans the bytes that `compare_groups` planned, and deleted
       `compare_groups`, 16h's gate and what of mirror.py only they used, the
-      tests' reader of the crate's lines staying (group_lines.rs).
+      tests' reader of the crate's lines staying (group_lines.rs). The
+      electromigration check's first MR moved check.py's tests to fixtures of
+      the check's own (electromigration_fixtures.py), its program given its own
+      answers of the PDK's limits in place of the pool's programs'
+      (`Program.pool_answers`, check.py's `answers`, which `measure_target`
+      gives it too), the inverter's currents, its cell without a net's pins and
+      Ledare's estimates of gf180mcuD's limits into inverters.py; the steering
+      cases to the crate's functions, of the fixtures' circuits and readings
+      (electromigration_fixtures_test.rs), a case of `measure_target` run in
+      process holding it to the action's reports; and deleted check.py's
+      `differential_inputs`, `steering_problem` and `steered_splits` and their
+      bindings.
 
     Which checks are in 15 and which in 16 is settled: 15 has those that read
     the drawn cell, its circuit and the PDK alone; 16 those that read a pool or
@@ -1595,6 +1606,12 @@ is an MR of its own, at the point that it names.
   `CAPACITANCE_TOLERANCE` and `RESISTANCE_TOLERANCE`. An edit of the crate or
   the protos reruns every block's symmetry report, and table.py is the sign-off
   table's port's, so the next MR that edits each names the crate in its place.
+- **The comments that name check.py's deleted steering** (16j's first
+  electromigration MR): signoff/electromigration/check.rs's `DifferentialInput`,
+  `differential_inputs`, `steering_problem` and `steered_splits` name
+  check.py's, which went with their bindings. An edit of the crate reruns every
+  block's electromigration report and the poly checks', so the next MR that
+  edits check.rs names the crate's own in their place.
 - **The hot carriers' frontier's arrays** (`signoff_hot_carriers`' `frontier`),
   each of NumPy's steps an array of its own, as base's were, and each conducting
   sample's rows taken as arrays of their own: a file of four million samples

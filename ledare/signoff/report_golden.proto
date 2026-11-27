@@ -9,6 +9,7 @@ syntax = "proto3";
 package ledare;
 
 import "ledare/signoff/diode_bias/diode_bias_report.proto";
+import "ledare/signoff/electromigration/electromigration_report.proto";
 import "ledare/signoff/high_voltage_wells/high_voltage_wells_report.proto";
 import "ledare/signoff/hot_carriers/hot_carriers_report.proto";
 import "ledare/signoff/report.proto";
@@ -40,4 +41,6 @@ message ReportGolden {
   DiodeBiasReport diode_bias = 6;
   // The voltage check's program's, whole.
   VoltagesReport voltages = 7;
+  // The electromigration check's program's, whole.
+  ElectromigrationReport electromigration = 8;
 }
