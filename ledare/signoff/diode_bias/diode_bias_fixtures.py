@@ -61,7 +61,7 @@ from ledare.pdk import pdk_pb2, signoff_pb2
 from ledare.pdk import signoff as signoff_lib
 from ledare.pdk.pdk import Pdk
 from ledare.schematic.schematic import Block
-from ledare.signoff import fixture_files, pool_readings
+from ledare.signoff import fixture_files, pool_readings, recordings
 from ledare.signoff.diode_bias import diode_bias_program
 from ledare.signoff.diode_bias.protected import (
     protected_chain,
@@ -235,20 +235,34 @@ def _whole(spec: Spec[Any, Any], read: Read) -> PoolReadings:
     return found.complete()
 
 
+def _readings_of(
+    read: Read, spec: Callable[[Pdk], Spec[Any, Any]] = _spec
+) -> Callable[[str], PoolReadings]:
+    """The readings of `spec`'s block on a PDK, by its name, what `read`
+    gives, whole."""
+    return lambda name: _whole(spec(pdk_lib.load(name)), read)
+
+
 def _measured(
     read: Read,
     spec: Callable[[Pdk], Spec[Any, Any]] = _spec,
     descriptor: Callable[[pdk_pb2.Pdk], None] | None = None,
     answer: signoff_pb2.DiodeBias | None = None,
+    recorded: str = "",
 ) -> fixture_files.Case:
-    """The block of `spec`'s, its readings what `read` gives, by the PDK's
+    """The block of `spec`'s, its readings what `read` gives, or the case
+    `recorded`'s recording of them where `read` simulates
+    (recordings.py), by the PDK's
     descriptor, as `descriptor` changes it where given, and its sign-off
     file, its answer to the hazard `answer` where given."""
 
     def case(name: str) -> PoolFixture:
         pdk = pdk_lib.load(name)
         made = spec(pdk)
-        readings = _whole(made, read)
+        if recorded:
+            readings = recordings.read(PACKAGE, recorded, pdk.name, PoolReadings)
+        else:
+            readings = _whole(made, read)
         if descriptor is not None:
             changed = pdk_pb2.Pdk()
             changed.CopyFrom(pdk.descriptor)
@@ -285,10 +299,8 @@ def _unjoined(descriptor: pdk_pb2.Pdk) -> None:
     )
 
 
-def _action(name: str) -> PoolFixture:
-    """The protected inverter's DC state at the nominal supply, its
-    readings simulated in process, as a sweep reads them."""
-    pdk = pdk_lib.load(name)
+def _action_spec(pdk: Pdk) -> Spec[Any, Any]:
+    """The protected inverter's spec of a use at the nominal supply."""
     plain = _spec(pdk, cls=BiasedSpec)
     spec = BiasedSpec(
         plain.dut,
@@ -296,8 +308,36 @@ def _action(name: str) -> PoolFixture:
         plain.parameters,
         requirements=Use(lifetime=lifetime(125, scales=(1.0,))),
     )
-    readings = pool_readings.in_process(spec, TARGET, pdk.name, _CHECK, None)
-    return PoolFixture(spec.dut.package, pdk, readings.complete(), target=TARGET)
+    return spec
+
+
+def _action_readings(name: str) -> PoolReadings:
+    """The protected inverter's DC state at the nominal supply, its
+    readings simulated in process, as a sweep reads them."""
+    spec = _action_spec(pdk_lib.load(name))
+    return pool_readings.in_process(spec, TARGET, name, _CHECK, None).complete()
+
+
+def _action(name: str) -> PoolFixture:
+    """The protected inverter's DC state at the nominal supply, its
+    readings those that `_action_readings` simulated, recorded."""
+    pdk = pdk_lib.load(name)
+    readings = recordings.read(PACKAGE, "action", name, PoolReadings)
+    return PoolFixture(_action_spec(pdk).dut.package, pdk, readings, target=TARGET)
+
+
+# The generator's package, whose testdata holds its recordings.
+PACKAGE = "ledare/signoff/diode_bias"
+
+
+def _biased(pdk: Pdk) -> Spec[Any, Any]:
+    """The protected inverter's spec of a biased use."""
+    return _spec(pdk, cls=BiasedSpec)
+
+
+def _logic(pdk: Pdk) -> Spec[Any, Any]:
+    """The protected inverter's spec of a cycling use."""
+    return _spec(pdk, cls=LogicSpec)
 
 
 CASES: Mapping[str, fixture_files.Case] = {
@@ -327,11 +367,24 @@ CASES: Mapping[str, fixture_files.Case] = {
         _readings(_midway),
         answer=signoff_pb2.DiodeBias(unchecked=pdk_pb2.Unchecked(reason="no rule")),
     ),
-    "simulated_dc": _measured(_first_simulated, lambda pdk: _spec(pdk, cls=BiasedSpec)),
+    "simulated_dc": _measured(_first_simulated, _biased, recorded="simulated_dc"),
     "simulated_cycling": _measured(
-        _first_simulated, lambda pdk: _spec(pdk, cls=LogicSpec)
+        _first_simulated, _logic, recorded="simulated_cycling"
     ),
     "action": _action,
+}
+
+# The cases whose readings the generator simulated in its process, which it
+# reads as recorded (recordings.py): each simulation, and the PDKs that its
+# fixture is written on.
+SIMULATED: Mapping[str, recordings.Simulated] = {
+    "simulated_dc": recordings.Simulated(
+        _readings_of(_first_simulated, _biased), ("gf180mcuD",)
+    ),
+    "simulated_cycling": recordings.Simulated(
+        _readings_of(_first_simulated, _logic), ("gf180mcuD",)
+    ),
+    "action": recordings.Simulated(_action_readings, ("gf180mcuD",)),
 }
 
 # The diode bias's program, which reads the PDK's sign-off file and the

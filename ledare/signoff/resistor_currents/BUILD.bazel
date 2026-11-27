@@ -5,6 +5,7 @@ load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare:dependency_test.bzl", "no_target_test")
+load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV")
 load("//ledare/signoff:check_fixtures.bzl", "check_fixtures")
 load("//ledare/signoff:program.bzl", "exec_program")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
@@ -241,9 +242,21 @@ pyo3_module(
 py_binary(
     name = "resistor_currents_fixtures",
     testonly = True,
+    main_module = "ledare.signoff.resistor_currents.resistor_currents_fixtures",
+    visibility = ["//visibility:private"],
+    deps = [":resistor_currents_fixtures_library"],
+)
+
+py_library(
+    name = "resistor_currents_fixtures_library",
+    testonly = True,
     srcs = ["resistor_currents_fixtures.py"],
+    # The readings that the generator simulated in its process, recorded
+    # (recordings.py), which it reads in their place.
+    data = glob(["testdata/*.readings.txtpb"]),
     visibility = ["//visibility:private"],
     deps = [
+        "//ledare/signoff:recordings",
         ":preferred_resistor_currents_program",
         ":resistor_currents_program",
         "//ledare:units",
@@ -266,6 +279,47 @@ py_binary(
         "//ledare/signoff/electromigration:simulation",
         "//ledare/signoff/symmetry:operating_point",
         "//ledare/spec",
+    ],
+)
+
+# The recordings of the readings that the generator simulated in its
+# process, written by hand, on x86 (record_readings.py).
+py_binary(
+    name = "record_readings",
+    testonly = True,
+    args = [
+        "--module=ledare.signoff.resistor_currents.resistor_currents_fixtures",
+        "--package=ledare/signoff/resistor_currents",
+    ],
+    env = SINGLE_CPU_ENV,
+    main_module = "ledare.signoff.record_readings",
+    tags = ["manual"],
+    visibility = ["//visibility:private"],
+    deps = [
+        ":resistor_currents_fixtures_library",
+        "//ledare/signoff:record_readings",
+    ],
+)
+
+# Each recording held to its simulation, run again (recordings_held.py):
+# byte for byte on x86, where they were recorded, within its tolerance
+# elsewhere.
+py_test(
+    name = "resistor_currents_recordings_test",
+    # Medium, as four times its time passes small's 60 s
+    # (decisions/netlists_and_simulation.md, "Test sizes"): 7.5 s and 21.5 s
+    # on Apple silicon; on x86, 1.5 to 2.5 s at 7 jobs beside a few tests.
+    # It simulates in its process.
+    size = "medium",
+    args = [
+        "--module=ledare.signoff.resistor_currents.resistor_currents_fixtures",
+        "--package=ledare/signoff/resistor_currents",
+    ],
+    env = SINGLE_CPU_ENV,
+    main_module = "ledare.signoff.recordings_held",
+    deps = [
+        ":resistor_currents_fixtures_library",
+        "//ledare/signoff:recordings_held",
     ],
 )
 

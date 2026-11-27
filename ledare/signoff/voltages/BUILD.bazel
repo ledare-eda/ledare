@@ -6,6 +6,7 @@ load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare:dependency_test.bzl", "no_judging_test")
 load("//ledare:listing.bzl", "estimates_read_by")
+load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV")
 load("//ledare/signoff:check_fixtures.bzl", "check_fixtures")
 load("//ledare/signoff:program.bzl", "exec_program")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
@@ -196,8 +197,12 @@ py_library(
     name = "voltages_fixtures_library",
     testonly = True,
     srcs = ["voltages_fixtures.py"],
+    # The readings that the generator simulated in its process, recorded
+    # (recordings.py), which it reads in their place.
+    data = glob(["testdata/*.readings.txtpb"]),
     visibility = ["//visibility:private"],
     deps = [
+        "//ledare/signoff:recordings",
         ":voltages_program",
         "//ledare/circuit",
         "//ledare/circuit:circuit_py_pb2",
@@ -230,6 +235,44 @@ py_library(
         # which the `estimates` fixture is filled from.
         "//ledare/pdk:gf180mcuD_" + estimate
         for estimate in estimates_read_by("gf180mcuD", "voltages")
+    ],
+)
+
+# The recordings of the readings that the generator simulated in its
+# process, written by hand, on x86 (record_readings.py).
+py_binary(
+    name = "record_readings",
+    testonly = True,
+    args = [
+        "--module=ledare.signoff.voltages.voltages_fixtures",
+        "--package=ledare/signoff/voltages",
+    ],
+    env = SINGLE_CPU_ENV,
+    main_module = "ledare.signoff.record_readings",
+    tags = ["manual"],
+    visibility = ["//visibility:private"],
+    deps = [
+        ":voltages_fixtures_library",
+        "//ledare/signoff:record_readings",
+    ],
+)
+
+# Each recording held to its simulation, run again (recordings_held.py):
+# byte for byte on x86, where they were recorded, within its tolerance
+# elsewhere.
+py_test(
+    name = "voltages_recordings_test",
+    # Small: 1.0 s at 7 jobs, simulating in its process.
+    size = "small",
+    args = [
+        "--module=ledare.signoff.voltages.voltages_fixtures",
+        "--package=ledare/signoff/voltages",
+    ],
+    env = SINGLE_CPU_ENV,
+    main_module = "ledare.signoff.recordings_held",
+    deps = [
+        ":voltages_fixtures_library",
+        "//ledare/signoff:recordings_held",
     ],
 )
 

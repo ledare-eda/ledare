@@ -5,6 +5,7 @@ load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare:dependency_test.bzl", "no_dependency_test")
+load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV")
 load("//ledare:threads.bzl", "threads_main")
 load("//ledare/signoff:check_fixtures.bzl", "check_fixtures")
 load("//ledare/signoff:program.bzl", "exec_program")
@@ -229,8 +230,12 @@ py_library(
     name = "hot_carriers_fixtures_library",
     testonly = True,
     srcs = ["hot_carriers_fixtures.py"],
+    # The readings that the generator simulated in its process, recorded
+    # (recordings.py), which it reads in their place.
+    data = glob(["testdata/*.readings.txtpb"]),
     visibility = ["//visibility:private"],
     deps = [
+        "//ledare/signoff:recordings",
         ":channel_readings",
         ":channel_readings_py_pb2",
         ":hot_carriers_program",
@@ -259,6 +264,47 @@ py_library(
         "//ledare/signoff/symmetry:operating_point",
         "//ledare/spec",
         "@pypi//numpy",
+    ],
+)
+
+# The recordings of the readings that the generator simulated in its
+# process, written by hand, on x86 (record_readings.py).
+py_binary(
+    name = "record_readings",
+    testonly = True,
+    args = [
+        "--module=ledare.signoff.hot_carriers.hot_carriers_fixtures",
+        "--package=ledare/signoff/hot_carriers",
+    ],
+    env = SINGLE_CPU_ENV,
+    main_module = "ledare.signoff.record_readings",
+    tags = ["manual"],
+    visibility = ["//visibility:private"],
+    deps = [
+        ":hot_carriers_fixtures_library",
+        "//ledare/signoff:record_readings",
+    ],
+)
+
+# Each recording held to its simulation, run again (recordings_held.py):
+# byte for byte on x86, where they were recorded, within its tolerance
+# elsewhere.
+py_test(
+    name = "hot_carriers_recordings_test",
+    # Medium, as four times its time passes small's 60 s
+    # (decisions/netlists_and_simulation.md, "Test sizes"): 13.3 s and
+    # 20.1 s on Apple silicon; on x86, 1.4 to 2.5 s at 7 jobs beside a few
+    # tests. It simulates in its process.
+    size = "medium",
+    args = [
+        "--module=ledare.signoff.hot_carriers.hot_carriers_fixtures",
+        "--package=ledare/signoff/hot_carriers",
+    ],
+    env = SINGLE_CPU_ENV,
+    main_module = "ledare.signoff.recordings_held",
+    deps = [
+        ":hot_carriers_fixtures_library",
+        "//ledare/signoff:recordings_held",
     ],
 )
 

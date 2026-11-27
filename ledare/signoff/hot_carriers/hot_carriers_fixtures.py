@@ -53,7 +53,7 @@ from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
 from ledare.schematic.intents import AgingCritical
 from ledare.schematic.schematic import Netlist, ground, inp, out, supply
-from ledare.signoff import fixture_files, pool_program, pool_readings
+from ledare.signoff import fixture_files, pool_program, pool_readings, recordings
 from ledare.signoff.channel_values import Channels
 from ledare.signoff.electromigration.at import At
 from ledare.signoff.electromigration.entering import Measured
@@ -222,14 +222,32 @@ def _unfilled(name: str) -> PoolFixture:
     return PoolFixture(spec.dut.package, pdk, _whole(spec), answers=answers)
 
 
-def _simulated(name: str) -> PoolFixture:
-    """The cycling inverter at its nominal supply, its readings simulated in
-    process, as a sweep reads them."""
-    pdk = pdk_lib.load(name)
-    spec = inverter_spec(cls=LogicSpec, pdk=pdk, scales=(1.0,))
-    found = pool_readings.in_process(spec, _TARGET, pdk.name, _CHECK, None)
+def _simulated_spec(pdk: pdk_lib.Pdk) -> Spec[Any, Any]:
+    """The cycling inverter's spec of a use at its nominal supply, of the
+    `simulated` case's fixture and of its simulation alike."""
+    return inverter_spec(cls=LogicSpec, pdk=pdk, scales=(1.0,))
+
+
+def _simulated_readings(name: str) -> HotCarriersReadings:
+    """The cycling inverter at its nominal supply, its readings, the DC
+    states' and the channels, simulated in process, as a sweep reads
+    them."""
+    spec = _simulated_spec(pdk_lib.load(name))
+    found = pool_readings.in_process(spec, _TARGET, name, _CHECK, None)
     assert isinstance(found, ChannelReadings)
-    return PoolFixture(spec.dut.package, pdk, found.whole())
+    return found.whole()
+
+
+def _simulated(name: str) -> PoolFixture:
+    """The cycling inverter at its nominal supply, its readings those that
+    `_simulated_readings` simulated, recorded."""
+    pdk = pdk_lib.load(name)
+    readings = recordings.read(PACKAGE, "simulated", name, HotCarriersReadings)
+    return PoolFixture(_simulated_spec(pdk).dut.package, pdk, readings)
+
+
+# The generator's package, whose testdata holds its recordings.
+PACKAGE = "ledare/signoff/hot_carriers"
 
 
 CASES: Mapping[str, fixture_files.Case] = {
@@ -241,6 +259,13 @@ CASES: Mapping[str, fixture_files.Case] = {
     "bare_unanswered": _bare(unanswered=True),
     "unfilled": _unfilled,
     "simulated": _simulated,
+}
+
+# The case whose readings the generator simulated in its process, which it
+# reads as recorded (recordings.py): its simulation, and the PDKs that its
+# fixture is written on.
+SIMULATED: Mapping[str, recordings.Simulated] = {
+    "simulated": recordings.Simulated(_simulated_readings, ("gf180mcuD",)),
 }
 
 # The check's program, which reads the check's own answers file and its

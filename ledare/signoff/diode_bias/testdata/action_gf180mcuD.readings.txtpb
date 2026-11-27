@@ -1,0 +1,1361 @@
+# proto-file: ledare/signoff/readings.proto
+# proto-message: ledare.PoolReadings
+# The readings of a fixture that its generator simulated in its
+# process, recorded by //ledare/signoff:record_readings: don't edit
+# it, record it again (ledare/signoff/recordings.py).
+# Python 3.12.12, NumPy 1.26.4, SciPy 1.16.1, on x86_64.
+spec: true
+declared {
+  states { name: "midway" }
+  no_activity: "the inverter held midway, biased at DC"
+}
+use {
+  temperature_c: 125.0
+  conditions {
+    corner: "tt"
+    passive_corner: "tt"
+    temperature_c: 125.0
+    supply_scale: 1.0
+    supply_class: "core"
+    vdd: 3.3
+    described: "tt, 125 °C, vdd 3.3 V"
+  }
+  conditions {
+    corner: "tt"
+    passive_corner: "ll"
+    temperature_c: 125.0
+    supply_scale: 1.0
+    supply_class: "core"
+    vdd: 3.3
+    described: "tt, passives ll, 125 °C, vdd 3.3 V"
+  }
+  conditions {
+    corner: "tt"
+    passive_corner: "hh"
+    temperature_c: 125.0
+    supply_scale: 1.0
+    supply_class: "core"
+    vdd: 3.3
+    described: "tt, passives hh, 125 °C, vdd 3.3 V"
+  }
+  conditions {
+    corner: "tt"
+    passive_corner: "hl"
+    temperature_c: 125.0
+    supply_scale: 1.0
+    supply_class: "core"
+    vdd: 3.3
+    described: "tt, passives hl, 125 °C, vdd 3.3 V"
+  }
+  conditions {
+    corner: "tt"
+    passive_corner: "lh"
+    temperature_c: 125.0
+    supply_scale: 1.0
+    supply_class: "core"
+    vdd: 3.3
+    described: "tt, passives lh, 125 °C, vdd 3.3 V"
+  }
+  conditions {
+    corner: "ff"
+    passive_corner: "tt"
+    temperature_c: 125.0
+    supply_scale: 1.0
+    supply_class: "core"
+    vdd: 3.3
+    described: "ff, 125 °C, vdd 3.3 V"
+  }
+  conditions {
+    corner: "ff"
+    passive_corner: "ll"
+    temperature_c: 125.0
+    supply_scale: 1.0
+    supply_class: "core"
+    vdd: 3.3
+    described: "ff, passives ll, 125 °C, vdd 3.3 V"
+  }
+  conditions {
+    corner: "ff"
+    passive_corner: "hh"
+    temperature_c: 125.0
+    supply_scale: 1.0
+    supply_class: "core"
+    vdd: 3.3
+    described: "ff, passives hh, 125 °C, vdd 3.3 V"
+  }
+  conditions {
+    corner: "ff"
+    passive_corner: "hl"
+    temperature_c: 125.0
+    supply_scale: 1.0
+    supply_class: "core"
+    vdd: 3.3
+    described: "ff, passives hl, 125 °C, vdd 3.3 V"
+  }
+  conditions {
+    corner: "ff"
+    passive_corner: "lh"
+    temperature_c: 125.0
+    supply_scale: 1.0
+    supply_class: "core"
+    vdd: 3.3
+    described: "ff, passives lh, 125 °C, vdd 3.3 V"
+  }
+  conditions {
+    corner: "ss"
+    passive_corner: "tt"
+    temperature_c: 125.0
+    supply_scale: 1.0
+    supply_class: "core"
+    vdd: 3.3
+    described: "ss, 125 °C, vdd 3.3 V"
+  }
+  conditions {
+    corner: "ss"
+    passive_corner: "ll"
+    temperature_c: 125.0
+    supply_scale: 1.0
+    supply_class: "core"
+    vdd: 3.3
+    described: "ss, passives ll, 125 °C, vdd 3.3 V"
+  }
+  conditions {
+    corner: "ss"
+    passive_corner: "hh"
+    temperature_c: 125.0
+    supply_scale: 1.0
+    supply_class: "core"
+    vdd: 3.3
+    described: "ss, passives hh, 125 °C, vdd 3.3 V"
+  }
+  conditions {
+    corner: "ss"
+    passive_corner: "hl"
+    temperature_c: 125.0
+    supply_scale: 1.0
+    supply_class: "core"
+    vdd: 3.3
+    described: "ss, passives hl, 125 °C, vdd 3.3 V"
+  }
+  conditions {
+    corner: "ss"
+    passive_corner: "lh"
+    temperature_c: 125.0
+    supply_scale: 1.0
+    supply_class: "core"
+    vdd: 3.3
+    described: "ss, passives lh, 125 °C, vdd 3.3 V"
+  }
+  conditions {
+    corner: "fs"
+    passive_corner: "tt"
+    temperature_c: 125.0
+    supply_scale: 1.0
+    supply_class: "core"
+    vdd: 3.3
+    described: "fs, 125 °C, vdd 3.3 V"
+  }
+  conditions {
+    corner: "fs"
+    passive_corner: "ll"
+    temperature_c: 125.0
+    supply_scale: 1.0
+    supply_class: "core"
+    vdd: 3.3
+    described: "fs, passives ll, 125 °C, vdd 3.3 V"
+  }
+  conditions {
+    corner: "fs"
+    passive_corner: "hh"
+    temperature_c: 125.0
+    supply_scale: 1.0
+    supply_class: "core"
+    vdd: 3.3
+    described: "fs, passives hh, 125 °C, vdd 3.3 V"
+  }
+  conditions {
+    corner: "fs"
+    passive_corner: "hl"
+    temperature_c: 125.0
+    supply_scale: 1.0
+    supply_class: "core"
+    vdd: 3.3
+    described: "fs, passives hl, 125 °C, vdd 3.3 V"
+  }
+  conditions {
+    corner: "fs"
+    passive_corner: "lh"
+    temperature_c: 125.0
+    supply_scale: 1.0
+    supply_class: "core"
+    vdd: 3.3
+    described: "fs, passives lh, 125 °C, vdd 3.3 V"
+  }
+  conditions {
+    corner: "sf"
+    passive_corner: "tt"
+    temperature_c: 125.0
+    supply_scale: 1.0
+    supply_class: "core"
+    vdd: 3.3
+    described: "sf, 125 °C, vdd 3.3 V"
+  }
+  conditions {
+    corner: "sf"
+    passive_corner: "ll"
+    temperature_c: 125.0
+    supply_scale: 1.0
+    supply_class: "core"
+    vdd: 3.3
+    described: "sf, passives ll, 125 °C, vdd 3.3 V"
+  }
+  conditions {
+    corner: "sf"
+    passive_corner: "hh"
+    temperature_c: 125.0
+    supply_scale: 1.0
+    supply_class: "core"
+    vdd: 3.3
+    described: "sf, passives hh, 125 °C, vdd 3.3 V"
+  }
+  conditions {
+    corner: "sf"
+    passive_corner: "hl"
+    temperature_c: 125.0
+    supply_scale: 1.0
+    supply_class: "core"
+    vdd: 3.3
+    described: "sf, passives hl, 125 °C, vdd 3.3 V"
+  }
+  conditions {
+    corner: "sf"
+    passive_corner: "lh"
+    temperature_c: 125.0
+    supply_scale: 1.0
+    supply_class: "core"
+    vdd: 3.3
+    described: "sf, passives lh, 125 °C, vdd 3.3 V"
+  }
+}
+dut {
+  modules {
+    name: "protected_inverter_b26777e17c0f"
+    kind: MANUFACTURABLE
+    ports { name: "a" direction: INPUT role: SIGNAL }
+    ports { name: "y" direction: OUTPUT role: SIGNAL }
+    ports { name: "vdd" direction: INOUT role: SUPPLY }
+    ports { name: "vss" direction: INOUT role: GROUND }
+    netlist {
+      nets: "a"
+      nets: "vdd"
+      nets: "vss"
+      nets: "y"
+      devices {
+        name: "D1"
+        pdk_diode {
+          a: "vss"
+          c: "a"
+          cell: "diode_nd2ps_03v3"
+          device_class: "ndiode"
+          width_nm: 450
+          length_nm: 450
+        }
+      }
+      devices {
+        name: "D2"
+        pdk_diode {
+          a: "a"
+          c: "vdd"
+          cell: "diode_pd2nw_03v3"
+          device_class: "pdiode"
+          width_nm: 450
+          length_nm: 450
+        }
+      }
+      devices {
+        name: "MN"
+        mosfet {
+          d: "y"
+          g: "a"
+          s: "vss"
+          b: "vss"
+          cell: "nfet_03v3"
+          device_class: "core"
+          polarity: NMOS
+          finger_width_nm: 2000
+          length_nm: 280
+          fingers: 1
+          multiplier: 1
+        }
+      }
+      devices {
+        name: "MP"
+        mosfet {
+          d: "y"
+          g: "a"
+          s: "vdd"
+          b: "vdd"
+          cell: "pfet_03v3"
+          device_class: "core"
+          polarity: PMOS
+          finger_width_nm: 4000
+          length_nm: 280
+          fingers: 1
+          multiplier: 1
+        }
+      }
+    }
+  }
+  top: "protected_inverter_b26777e17c0f"
+}
+read: true
+voltages {
+  state: "midway"
+  condition: "tt, 125 °C, vdd 3.3 V"
+  held {
+    devices {
+      name: "D1"
+      terminals: "a"
+      terminals: "c"
+      values: 0.0
+      values: 1.65
+    }
+    devices {
+      name: "D2"
+      terminals: "a"
+      terminals: "c"
+      values: 1.65
+      values: 3.3
+    }
+    devices {
+      name: "MN"
+      terminals: "b"
+      terminals: "d"
+      terminals: "g"
+      terminals: "s"
+      values: 0.0
+      values: 0.6047818991247548
+      values: 1.65
+      values: 0.0
+    }
+    devices {
+      name: "MP"
+      terminals: "b"
+      terminals: "d"
+      terminals: "g"
+      terminals: "s"
+      values: 3.3
+      values: 0.6047818991247548
+      values: 1.65
+      values: 3.3
+    }
+  }
+}
+voltages {
+  state: "midway"
+  condition: "tt, passives ll, 125 °C, vdd 3.3 V"
+  held {
+    devices {
+      name: "D1"
+      terminals: "a"
+      terminals: "c"
+      values: 0.0
+      values: 1.65
+    }
+    devices {
+      name: "D2"
+      terminals: "a"
+      terminals: "c"
+      values: 1.65
+      values: 3.3
+    }
+    devices {
+      name: "MN"
+      terminals: "b"
+      terminals: "d"
+      terminals: "g"
+      terminals: "s"
+      values: 0.0
+      values: 0.6047818991247548
+      values: 1.65
+      values: 0.0
+    }
+    devices {
+      name: "MP"
+      terminals: "b"
+      terminals: "d"
+      terminals: "g"
+      terminals: "s"
+      values: 3.3
+      values: 0.6047818991247548
+      values: 1.65
+      values: 3.3
+    }
+  }
+}
+voltages {
+  state: "midway"
+  condition: "tt, passives hh, 125 °C, vdd 3.3 V"
+  held {
+    devices {
+      name: "D1"
+      terminals: "a"
+      terminals: "c"
+      values: 0.0
+      values: 1.65
+    }
+    devices {
+      name: "D2"
+      terminals: "a"
+      terminals: "c"
+      values: 1.65
+      values: 3.3
+    }
+    devices {
+      name: "MN"
+      terminals: "b"
+      terminals: "d"
+      terminals: "g"
+      terminals: "s"
+      values: 0.0
+      values: 0.6047818991247548
+      values: 1.65
+      values: 0.0
+    }
+    devices {
+      name: "MP"
+      terminals: "b"
+      terminals: "d"
+      terminals: "g"
+      terminals: "s"
+      values: 3.3
+      values: 0.6047818991247548
+      values: 1.65
+      values: 3.3
+    }
+  }
+}
+voltages {
+  state: "midway"
+  condition: "tt, passives hl, 125 °C, vdd 3.3 V"
+  held {
+    devices {
+      name: "D1"
+      terminals: "a"
+      terminals: "c"
+      values: 0.0
+      values: 1.65
+    }
+    devices {
+      name: "D2"
+      terminals: "a"
+      terminals: "c"
+      values: 1.65
+      values: 3.3
+    }
+    devices {
+      name: "MN"
+      terminals: "b"
+      terminals: "d"
+      terminals: "g"
+      terminals: "s"
+      values: 0.0
+      values: 0.6047818991247548
+      values: 1.65
+      values: 0.0
+    }
+    devices {
+      name: "MP"
+      terminals: "b"
+      terminals: "d"
+      terminals: "g"
+      terminals: "s"
+      values: 3.3
+      values: 0.6047818991247548
+      values: 1.65
+      values: 3.3
+    }
+  }
+}
+voltages {
+  state: "midway"
+  condition: "tt, passives lh, 125 °C, vdd 3.3 V"
+  held {
+    devices {
+      name: "D1"
+      terminals: "a"
+      terminals: "c"
+      values: 0.0
+      values: 1.65
+    }
+    devices {
+      name: "D2"
+      terminals: "a"
+      terminals: "c"
+      values: 1.65
+      values: 3.3
+    }
+    devices {
+      name: "MN"
+      terminals: "b"
+      terminals: "d"
+      terminals: "g"
+      terminals: "s"
+      values: 0.0
+      values: 0.6047818991247548
+      values: 1.65
+      values: 0.0
+    }
+    devices {
+      name: "MP"
+      terminals: "b"
+      terminals: "d"
+      terminals: "g"
+      terminals: "s"
+      values: 3.3
+      values: 0.6047818991247548
+      values: 1.65
+      values: 3.3
+    }
+  }
+}
+voltages {
+  state: "midway"
+  condition: "ff, 125 °C, vdd 3.3 V"
+  held {
+    devices {
+      name: "D1"
+      terminals: "a"
+      terminals: "c"
+      values: 0.0
+      values: 1.65
+    }
+    devices {
+      name: "D2"
+      terminals: "a"
+      terminals: "c"
+      values: 1.65
+      values: 3.3
+    }
+    devices {
+      name: "MN"
+      terminals: "b"
+      terminals: "d"
+      terminals: "g"
+      terminals: "s"
+      values: 0.0
+      values: 0.7140520958937571
+      values: 1.65
+      values: 0.0
+    }
+    devices {
+      name: "MP"
+      terminals: "b"
+      terminals: "d"
+      terminals: "g"
+      terminals: "s"
+      values: 3.3
+      values: 0.7140520958937571
+      values: 1.65
+      values: 3.3
+    }
+  }
+}
+voltages {
+  state: "midway"
+  condition: "ff, passives ll, 125 °C, vdd 3.3 V"
+  held {
+    devices {
+      name: "D1"
+      terminals: "a"
+      terminals: "c"
+      values: 0.0
+      values: 1.65
+    }
+    devices {
+      name: "D2"
+      terminals: "a"
+      terminals: "c"
+      values: 1.65
+      values: 3.3
+    }
+    devices {
+      name: "MN"
+      terminals: "b"
+      terminals: "d"
+      terminals: "g"
+      terminals: "s"
+      values: 0.0
+      values: 0.7140520958937571
+      values: 1.65
+      values: 0.0
+    }
+    devices {
+      name: "MP"
+      terminals: "b"
+      terminals: "d"
+      terminals: "g"
+      terminals: "s"
+      values: 3.3
+      values: 0.7140520958937571
+      values: 1.65
+      values: 3.3
+    }
+  }
+}
+voltages {
+  state: "midway"
+  condition: "ff, passives hh, 125 °C, vdd 3.3 V"
+  held {
+    devices {
+      name: "D1"
+      terminals: "a"
+      terminals: "c"
+      values: 0.0
+      values: 1.65
+    }
+    devices {
+      name: "D2"
+      terminals: "a"
+      terminals: "c"
+      values: 1.65
+      values: 3.3
+    }
+    devices {
+      name: "MN"
+      terminals: "b"
+      terminals: "d"
+      terminals: "g"
+      terminals: "s"
+      values: 0.0
+      values: 0.7140520958937571
+      values: 1.65
+      values: 0.0
+    }
+    devices {
+      name: "MP"
+      terminals: "b"
+      terminals: "d"
+      terminals: "g"
+      terminals: "s"
+      values: 3.3
+      values: 0.7140520958937571
+      values: 1.65
+      values: 3.3
+    }
+  }
+}
+voltages {
+  state: "midway"
+  condition: "ff, passives hl, 125 °C, vdd 3.3 V"
+  held {
+    devices {
+      name: "D1"
+      terminals: "a"
+      terminals: "c"
+      values: 0.0
+      values: 1.65
+    }
+    devices {
+      name: "D2"
+      terminals: "a"
+      terminals: "c"
+      values: 1.65
+      values: 3.3
+    }
+    devices {
+      name: "MN"
+      terminals: "b"
+      terminals: "d"
+      terminals: "g"
+      terminals: "s"
+      values: 0.0
+      values: 0.7140520958937571
+      values: 1.65
+      values: 0.0
+    }
+    devices {
+      name: "MP"
+      terminals: "b"
+      terminals: "d"
+      terminals: "g"
+      terminals: "s"
+      values: 3.3
+      values: 0.7140520958937571
+      values: 1.65
+      values: 3.3
+    }
+  }
+}
+voltages {
+  state: "midway"
+  condition: "ff, passives lh, 125 °C, vdd 3.3 V"
+  held {
+    devices {
+      name: "D1"
+      terminals: "a"
+      terminals: "c"
+      values: 0.0
+      values: 1.65
+    }
+    devices {
+      name: "D2"
+      terminals: "a"
+      terminals: "c"
+      values: 1.65
+      values: 3.3
+    }
+    devices {
+      name: "MN"
+      terminals: "b"
+      terminals: "d"
+      terminals: "g"
+      terminals: "s"
+      values: 0.0
+      values: 0.7140520958937571
+      values: 1.65
+      values: 0.0
+    }
+    devices {
+      name: "MP"
+      terminals: "b"
+      terminals: "d"
+      terminals: "g"
+      terminals: "s"
+      values: 3.3
+      values: 0.7140520958937571
+      values: 1.65
+      values: 3.3
+    }
+  }
+}
+voltages {
+  state: "midway"
+  condition: "ss, 125 °C, vdd 3.3 V"
+  held {
+    devices {
+      name: "D1"
+      terminals: "a"
+      terminals: "c"
+      values: 0.0
+      values: 1.65
+    }
+    devices {
+      name: "D2"
+      terminals: "a"
+      terminals: "c"
+      values: 1.65
+      values: 3.3
+    }
+    devices {
+      name: "MN"
+      terminals: "b"
+      terminals: "d"
+      terminals: "g"
+      terminals: "s"
+      values: 0.0
+      values: 0.5026945347398808
+      values: 1.65
+      values: 0.0
+    }
+    devices {
+      name: "MP"
+      terminals: "b"
+      terminals: "d"
+      terminals: "g"
+      terminals: "s"
+      values: 3.3
+      values: 0.5026945347398808
+      values: 1.65
+      values: 3.3
+    }
+  }
+}
+voltages {
+  state: "midway"
+  condition: "ss, passives ll, 125 °C, vdd 3.3 V"
+  held {
+    devices {
+      name: "D1"
+      terminals: "a"
+      terminals: "c"
+      values: 0.0
+      values: 1.65
+    }
+    devices {
+      name: "D2"
+      terminals: "a"
+      terminals: "c"
+      values: 1.65
+      values: 3.3
+    }
+    devices {
+      name: "MN"
+      terminals: "b"
+      terminals: "d"
+      terminals: "g"
+      terminals: "s"
+      values: 0.0
+      values: 0.5026945347398808
+      values: 1.65
+      values: 0.0
+    }
+    devices {
+      name: "MP"
+      terminals: "b"
+      terminals: "d"
+      terminals: "g"
+      terminals: "s"
+      values: 3.3
+      values: 0.5026945347398808
+      values: 1.65
+      values: 3.3
+    }
+  }
+}
+voltages {
+  state: "midway"
+  condition: "ss, passives hh, 125 °C, vdd 3.3 V"
+  held {
+    devices {
+      name: "D1"
+      terminals: "a"
+      terminals: "c"
+      values: 0.0
+      values: 1.65
+    }
+    devices {
+      name: "D2"
+      terminals: "a"
+      terminals: "c"
+      values: 1.65
+      values: 3.3
+    }
+    devices {
+      name: "MN"
+      terminals: "b"
+      terminals: "d"
+      terminals: "g"
+      terminals: "s"
+      values: 0.0
+      values: 0.5026945347398808
+      values: 1.65
+      values: 0.0
+    }
+    devices {
+      name: "MP"
+      terminals: "b"
+      terminals: "d"
+      terminals: "g"
+      terminals: "s"
+      values: 3.3
+      values: 0.5026945347398808
+      values: 1.65
+      values: 3.3
+    }
+  }
+}
+voltages {
+  state: "midway"
+  condition: "ss, passives hl, 125 °C, vdd 3.3 V"
+  held {
+    devices {
+      name: "D1"
+      terminals: "a"
+      terminals: "c"
+      values: 0.0
+      values: 1.65
+    }
+    devices {
+      name: "D2"
+      terminals: "a"
+      terminals: "c"
+      values: 1.65
+      values: 3.3
+    }
+    devices {
+      name: "MN"
+      terminals: "b"
+      terminals: "d"
+      terminals: "g"
+      terminals: "s"
+      values: 0.0
+      values: 0.5026945347398808
+      values: 1.65
+      values: 0.0
+    }
+    devices {
+      name: "MP"
+      terminals: "b"
+      terminals: "d"
+      terminals: "g"
+      terminals: "s"
+      values: 3.3
+      values: 0.5026945347398808
+      values: 1.65
+      values: 3.3
+    }
+  }
+}
+voltages {
+  state: "midway"
+  condition: "ss, passives lh, 125 °C, vdd 3.3 V"
+  held {
+    devices {
+      name: "D1"
+      terminals: "a"
+      terminals: "c"
+      values: 0.0
+      values: 1.65
+    }
+    devices {
+      name: "D2"
+      terminals: "a"
+      terminals: "c"
+      values: 1.65
+      values: 3.3
+    }
+    devices {
+      name: "MN"
+      terminals: "b"
+      terminals: "d"
+      terminals: "g"
+      terminals: "s"
+      values: 0.0
+      values: 0.5026945347398808
+      values: 1.65
+      values: 0.0
+    }
+    devices {
+      name: "MP"
+      terminals: "b"
+      terminals: "d"
+      terminals: "g"
+      terminals: "s"
+      values: 3.3
+      values: 0.5026945347398808
+      values: 1.65
+      values: 3.3
+    }
+  }
+}
+voltages {
+  state: "midway"
+  condition: "fs, 125 °C, vdd 3.3 V"
+  held {
+    devices {
+      name: "D1"
+      terminals: "a"
+      terminals: "c"
+      values: 0.0
+      values: 1.65
+    }
+    devices {
+      name: "D2"
+      terminals: "a"
+      terminals: "c"
+      values: 1.65
+      values: 3.3
+    }
+    devices {
+      name: "MN"
+      terminals: "b"
+      terminals: "d"
+      terminals: "g"
+      terminals: "s"
+      values: 0.0
+      values: 0.3484288096096914
+      values: 1.65
+      values: 0.0
+    }
+    devices {
+      name: "MP"
+      terminals: "b"
+      terminals: "d"
+      terminals: "g"
+      terminals: "s"
+      values: 3.3
+      values: 0.3484288096096914
+      values: 1.65
+      values: 3.3
+    }
+  }
+}
+voltages {
+  state: "midway"
+  condition: "fs, passives ll, 125 °C, vdd 3.3 V"
+  held {
+    devices {
+      name: "D1"
+      terminals: "a"
+      terminals: "c"
+      values: 0.0
+      values: 1.65
+    }
+    devices {
+      name: "D2"
+      terminals: "a"
+      terminals: "c"
+      values: 1.65
+      values: 3.3
+    }
+    devices {
+      name: "MN"
+      terminals: "b"
+      terminals: "d"
+      terminals: "g"
+      terminals: "s"
+      values: 0.0
+      values: 0.3484288096096914
+      values: 1.65
+      values: 0.0
+    }
+    devices {
+      name: "MP"
+      terminals: "b"
+      terminals: "d"
+      terminals: "g"
+      terminals: "s"
+      values: 3.3
+      values: 0.3484288096096914
+      values: 1.65
+      values: 3.3
+    }
+  }
+}
+voltages {
+  state: "midway"
+  condition: "fs, passives hh, 125 °C, vdd 3.3 V"
+  held {
+    devices {
+      name: "D1"
+      terminals: "a"
+      terminals: "c"
+      values: 0.0
+      values: 1.65
+    }
+    devices {
+      name: "D2"
+      terminals: "a"
+      terminals: "c"
+      values: 1.65
+      values: 3.3
+    }
+    devices {
+      name: "MN"
+      terminals: "b"
+      terminals: "d"
+      terminals: "g"
+      terminals: "s"
+      values: 0.0
+      values: 0.3484288096096914
+      values: 1.65
+      values: 0.0
+    }
+    devices {
+      name: "MP"
+      terminals: "b"
+      terminals: "d"
+      terminals: "g"
+      terminals: "s"
+      values: 3.3
+      values: 0.3484288096096914
+      values: 1.65
+      values: 3.3
+    }
+  }
+}
+voltages {
+  state: "midway"
+  condition: "fs, passives hl, 125 °C, vdd 3.3 V"
+  held {
+    devices {
+      name: "D1"
+      terminals: "a"
+      terminals: "c"
+      values: 0.0
+      values: 1.65
+    }
+    devices {
+      name: "D2"
+      terminals: "a"
+      terminals: "c"
+      values: 1.65
+      values: 3.3
+    }
+    devices {
+      name: "MN"
+      terminals: "b"
+      terminals: "d"
+      terminals: "g"
+      terminals: "s"
+      values: 0.0
+      values: 0.3484288096096914
+      values: 1.65
+      values: 0.0
+    }
+    devices {
+      name: "MP"
+      terminals: "b"
+      terminals: "d"
+      terminals: "g"
+      terminals: "s"
+      values: 3.3
+      values: 0.3484288096096914
+      values: 1.65
+      values: 3.3
+    }
+  }
+}
+voltages {
+  state: "midway"
+  condition: "fs, passives lh, 125 °C, vdd 3.3 V"
+  held {
+    devices {
+      name: "D1"
+      terminals: "a"
+      terminals: "c"
+      values: 0.0
+      values: 1.65
+    }
+    devices {
+      name: "D2"
+      terminals: "a"
+      terminals: "c"
+      values: 1.65
+      values: 3.3
+    }
+    devices {
+      name: "MN"
+      terminals: "b"
+      terminals: "d"
+      terminals: "g"
+      terminals: "s"
+      values: 0.0
+      values: 0.3484288096096914
+      values: 1.65
+      values: 0.0
+    }
+    devices {
+      name: "MP"
+      terminals: "b"
+      terminals: "d"
+      terminals: "g"
+      terminals: "s"
+      values: 3.3
+      values: 0.3484288096096914
+      values: 1.65
+      values: 3.3
+    }
+  }
+}
+voltages {
+  state: "midway"
+  condition: "sf, 125 °C, vdd 3.3 V"
+  held {
+    devices {
+      name: "D1"
+      terminals: "a"
+      terminals: "c"
+      values: 0.0
+      values: 1.65
+    }
+    devices {
+      name: "D2"
+      terminals: "a"
+      terminals: "c"
+      values: 1.65
+      values: 3.3
+    }
+    devices {
+      name: "MN"
+      terminals: "b"
+      terminals: "d"
+      terminals: "g"
+      terminals: "s"
+      values: 0.0
+      values: 2.2276055959994165
+      values: 1.65
+      values: 0.0
+    }
+    devices {
+      name: "MP"
+      terminals: "b"
+      terminals: "d"
+      terminals: "g"
+      terminals: "s"
+      values: 3.3
+      values: 2.2276055959994165
+      values: 1.65
+      values: 3.3
+    }
+  }
+}
+voltages {
+  state: "midway"
+  condition: "sf, passives ll, 125 °C, vdd 3.3 V"
+  held {
+    devices {
+      name: "D1"
+      terminals: "a"
+      terminals: "c"
+      values: 0.0
+      values: 1.65
+    }
+    devices {
+      name: "D2"
+      terminals: "a"
+      terminals: "c"
+      values: 1.65
+      values: 3.3
+    }
+    devices {
+      name: "MN"
+      terminals: "b"
+      terminals: "d"
+      terminals: "g"
+      terminals: "s"
+      values: 0.0
+      values: 2.2276055959994165
+      values: 1.65
+      values: 0.0
+    }
+    devices {
+      name: "MP"
+      terminals: "b"
+      terminals: "d"
+      terminals: "g"
+      terminals: "s"
+      values: 3.3
+      values: 2.2276055959994165
+      values: 1.65
+      values: 3.3
+    }
+  }
+}
+voltages {
+  state: "midway"
+  condition: "sf, passives hh, 125 °C, vdd 3.3 V"
+  held {
+    devices {
+      name: "D1"
+      terminals: "a"
+      terminals: "c"
+      values: 0.0
+      values: 1.65
+    }
+    devices {
+      name: "D2"
+      terminals: "a"
+      terminals: "c"
+      values: 1.65
+      values: 3.3
+    }
+    devices {
+      name: "MN"
+      terminals: "b"
+      terminals: "d"
+      terminals: "g"
+      terminals: "s"
+      values: 0.0
+      values: 2.2276055959994165
+      values: 1.65
+      values: 0.0
+    }
+    devices {
+      name: "MP"
+      terminals: "b"
+      terminals: "d"
+      terminals: "g"
+      terminals: "s"
+      values: 3.3
+      values: 2.2276055959994165
+      values: 1.65
+      values: 3.3
+    }
+  }
+}
+voltages {
+  state: "midway"
+  condition: "sf, passives hl, 125 °C, vdd 3.3 V"
+  held {
+    devices {
+      name: "D1"
+      terminals: "a"
+      terminals: "c"
+      values: 0.0
+      values: 1.65
+    }
+    devices {
+      name: "D2"
+      terminals: "a"
+      terminals: "c"
+      values: 1.65
+      values: 3.3
+    }
+    devices {
+      name: "MN"
+      terminals: "b"
+      terminals: "d"
+      terminals: "g"
+      terminals: "s"
+      values: 0.0
+      values: 2.2276055959994165
+      values: 1.65
+      values: 0.0
+    }
+    devices {
+      name: "MP"
+      terminals: "b"
+      terminals: "d"
+      terminals: "g"
+      terminals: "s"
+      values: 3.3
+      values: 2.2276055959994165
+      values: 1.65
+      values: 3.3
+    }
+  }
+}
+voltages {
+  state: "midway"
+  condition: "sf, passives lh, 125 °C, vdd 3.3 V"
+  held {
+    devices {
+      name: "D1"
+      terminals: "a"
+      terminals: "c"
+      values: 0.0
+      values: 1.65
+    }
+    devices {
+      name: "D2"
+      terminals: "a"
+      terminals: "c"
+      values: 1.65
+      values: 3.3
+    }
+    devices {
+      name: "MN"
+      terminals: "b"
+      terminals: "d"
+      terminals: "g"
+      terminals: "s"
+      values: 0.0
+      values: 2.2276055959994165
+      values: 1.65
+      values: 0.0
+    }
+    devices {
+      name: "MP"
+      terminals: "b"
+      terminals: "d"
+      terminals: "g"
+      terminals: "s"
+      values: 3.3
+      values: 2.2276055959994165
+      values: 1.65
+      values: 3.3
+    }
+  }
+}
