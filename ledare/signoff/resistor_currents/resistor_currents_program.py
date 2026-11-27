@@ -25,6 +25,11 @@ HAZARD = "resistor_currents"
 # The program, in the runfiles, as its action builds it.
 PROGRAM = "_main/ledare/signoff/resistor_currents/resistor_currents_report_program"
 
+# The type of the report that the program writes, and the preferred
+# resistor current's, which their callers read them as, and a golden test
+# of their fixtures' reports too (fixture_files.py's `Program.report`).
+REPORT = resistor_currents_report_pb2.ResistorCurrentsReport
+
 
 def measuring(
     program: str,
@@ -37,7 +42,7 @@ def measuring(
     def measure(
         given: pool.Given,
     ) -> resistor_currents_report_pb2.ResistorCurrentsReport:
-        return resistor_currents_report_pb2.ResistorCurrentsReport.FromString(
+        return REPORT.FromString(
             pool_program.run(
                 program,
                 given,

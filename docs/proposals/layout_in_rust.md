@@ -1320,7 +1320,17 @@ Each MR's hand-in bar, for its review's findings:
       own case of a block under test without its top module kept in a test of
       its own; the programs' `REPORTED` became pool_measuring.py's `ERRORS`, as
       their check's own error, a ResistorCurrentsError, was raised by the
-      binding alone, which reading the pool never raises.
+      binding alone, which reading the pool never raises. The high-voltage
+      wells' MR gave a fixture the cells that its check reads (`Program.cells`),
+      and the golden test a type for each hazard's reports
+      (`--message=<hazard>=<type>`), so that the conformance suite's holds the
+      resistor currents' and the wells' in one file; it moved the check's tests
+      and the suite's wells case to them, the drawn cells' wells found as the
+      program finds them in the Rust test, the wells' fixture into
+      hazard_fixtures.py and the electromigration check's inverter into a
+      library of its own that judges nothing (electromigration/inverters.py),
+      and deleted high_voltage_wells.py, its binding and the binding's cases,
+      `REPORTED` becoming `ERRORS` as the resistor currents' did.
 
     Which checks are in 15 and which in 16 is settled: 15 has those that read
     the drawn cell, its circuit and the PDK alone; 16 those that read a pool or
@@ -1416,6 +1426,17 @@ is an MR of its own, at the point that it names.
   currents' reports, of signoff.proto every check that reads it, of
   python_int.rs every program that links it, and of poly_currents.py the poly
   checks' reports, so the next MR that edits each names the crate in its place.
+- **The comments that name the high-voltage wells' deleted Python** (16j's wells
+  MR): signoff/high_voltage_wells/high_voltage_wells.rs's docstrings and its
+  tests' name high_voltage_wells.py, its `HighVoltageWellsError` and its
+  extension throughout, as high_voltage_wells_report.rs names
+  high_voltage_wells.py, and signoff/python_int.rs names it too, as do the
+  schemas' comments of ledare/pdk/signoff.proto's `HighVoltageWells` and of
+  high_voltage_wells_report.proto (!1355's review). An edit of the crate, the
+  program or the report's schema reruns every block's high-voltage wells'
+  reports, of signoff.proto every check that reads it, and of python_int.rs
+  every program that links it, so the next MR that edits each names the crate in
+  its place.
 - **The hot carriers' frontier's arrays** (`signoff_hot_carriers`' `frontier`),
   each of NumPy's steps an array of its own, as base's were, and each conducting
   sample's rows taken as arrays of their own: a file of four million samples

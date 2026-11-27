@@ -2394,7 +2394,7 @@ reads the circuit alone: each diode's anode less its cathode at the DC states
 and over the activities' periods, against the forward bias that the voltage
 check allows its junction, a rule. The high-voltage wells' check,
 `:<block>_<pdk>_high_voltage_wells_report`
-(`ledare/signoff/high_voltage_wells/high_voltage_wells.py`), reads the cells
+(`ledare/signoff/high_voltage_wells/high_voltage_wells.rs`), reads the cells
 too: each well's net, from the taps in it, its voltage at the DC states and over
 the activities' periods at the supply that the PDK's rule states, and whether
 the PDK's marker covers it where the net is above the PDK's voltage (SKY130's

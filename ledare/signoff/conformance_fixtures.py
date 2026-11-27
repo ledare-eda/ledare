@@ -23,12 +23,18 @@ process before step 16j:
   and a DC state of each that puts its current beyond the figure of the
   PDK's answer to the resistor currents, or to the current that it prefers,
   as its sign-off file gives it (`_resistors`), which the programs of both
-  hazards report (resistor_currents_report.rs)."""
+  hazards report (resistor_currents_report.rs);
+- `high_voltage_well`: the high-voltage wells' fixture, its well drawn
+  without the marker, and a DC state that puts the well's net beyond the
+  rule of the PDK's answer (`_high_voltage_well`), which the check's program
+  reports of its cells (high_voltage_wells_report.rs)."""
 
 from __future__ import annotations
 
 from collections.abc import Mapping
 
+from ledare.circuit import circuit_pb2
+from ledare.layout.cell import Cell
 from ledare.layout.geometry import Rect
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
@@ -40,7 +46,14 @@ from ledare.signoff import fixture_files, hazard_fixtures, items
 from ledare.signoff.electromigration.at import At
 from ledare.signoff.electromigration.entering import Currents
 from ledare.signoff.fixture_files import Fixture, PoolFixture, Program
-from ledare.signoff.readings import condition_part, currents_part
+from ledare.signoff.high_voltage_wells import high_voltage_wells_program
+from ledare.signoff.readings import (
+    VoltageReadings,
+    Voltages,
+    condition_part,
+    currents_part,
+    voltages_part,
+)
 from ledare.signoff.readings_pb2 import PoolReadings
 from ledare.signoff.resistor_currents import (
     preferred_resistor_currents_program,
@@ -99,9 +112,8 @@ def _repaired(in_child: bool) -> fixture_files.Case:
 
 
 # How far beyond a resistor's figure the resistor fixture puts its current:
-# a tenth of it, as the other fixtures beyond theirs (fixtures.py's
-# `_BEYOND`), and 10 uA per um more, so that a figure of 0 is exceeded too.
-_BEYOND = 1.1
+# `BEYOND` of it, as the other fixtures beyond theirs (hazard_fixtures.py),
+# and 10 uA per um more, so that a figure of 0 is exceeded too.
 _BEYOND_MA_PER_UM = 0.01
 
 # The junction temperature of the resistor fixture's use, which both PDKs'
@@ -114,7 +126,7 @@ def _resistors(hazard: str) -> fixture_files.Case:
     """A resistor of the least length of each resistor class of the PDK,
     each on ports of its own, and for each that the PDK's answer to
     `hazard` gives a figure of, a DC state that puts its current beyond it,
-    `_BEYOND`, every other's at 0, at its use's one condition, typical at
+    `BEYOND`, every other's at 0, at its use's one condition, typical at
     `_CELSIUS`: drawn from the figures, as the other fixtures from the PDK's
     rules, so that it serves every PDK whose answer gives them, and Ledare's
     check finds each of them exceeded. A class of no figure, nor why, isn't
@@ -154,7 +166,10 @@ def _resistors(hazard: str) -> fixture_files.Case:
             if held is None or held.WhichOneof("figure") != "at_most":
                 continue
             width_um = resistor.width_nm * max(resistor.multiplier, 1) / 1000
-            ma_per_um = _BEYOND * value_in(held.at_most, "mA/um") + _BEYOND_MA_PER_UM
+            ma_per_um = (
+                hazard_fixtures.BEYOND * value_in(held.at_most, "mA/um")
+                + _BEYOND_MA_PER_UM
+            )
             amperes = ma_per_um * width_um * 1e-3
             states[At(item, condition.describe())] = {
                 **rest,
@@ -176,14 +191,62 @@ def _resistors(hazard: str) -> fixture_files.Case:
     return case
 
 
+def _high_voltage_well(name: str) -> PoolFixture:
+    """The high-voltage wells' fixture (hazard_fixtures.py's
+    `high_voltage_well`), its PMOS's source, drain and body on its well's
+    net, w, at a DC state beyond the rule of the PDK's answer, as its
+    sign-off file gives it, its gate at 0, at its use's one condition,
+    typical at `_CELSIUS` and the rule's supply (`supply_scale`), at which
+    the rule reads its wells. Of an answer of no rule, as one that answers
+    the hazard unchecked, on whose PDK the fixture's layout may not be
+    drawn, a cell of one well, which the check counts before it reads the
+    answer, and a DC state of no device, so that the check's report says
+    how the PDK answers it."""
+    pdk = pdk_lib.load(name)
+    answer = signoff_lib.load(pdk).high_voltage_wells
+    limits = answer.WhichOneof("answer") == "limits"
+    condition = Condition(
+        pdk=pdk,
+        temperature_c=_CELSIUS,
+        supply_scale=answer.limits.supply_scale if limits else 1.0,
+    )
+    state = At("w above its rule", condition.describe())
+    if limits:
+        fixture = hazard_fixtures.high_voltage_well(pdk, answer.limits)
+        cell, package, volts = fixture.cell, fixture.package, fixture.volts
+        held: Voltages = {"MP": {"d": volts, "g": 0.0, "s": volts, "b": volts}}
+    else:
+        cell = Cell("t")
+        cell.add("nwell", Rect(0, 0, 1000, 1000))
+        package, held = circuit_pb2.Package(top="t"), {}
+    readings = PoolReadings(spec=True, dut=package, read=True)
+    readings.declared.states.add(name=state.state)
+    readings.declared.no_activity = "the fixture's well, held at DC"
+    readings.use.temperature_c = _CELSIUS
+    readings.use.conditions.append(condition_part(condition))
+    readings.voltages.extend(voltages_part(VoltageReadings({state: held}, {})))
+    return PoolFixture(package, pdk, readings, library=cell.library(pdk.name))
+
+
 # The programs of the pool checks whose reports of the fixtures the suite
-# reads, each of its hazard, which read the PDK's sign-off file.
+# reads, each of its hazard, which read the PDK's sign-off file, and the
+# high-voltage wells' the drawn cells too.
 PROGRAMS: Mapping[str, Program] = {
     resistor_currents_program.HAZARD: Program(
-        resistor_currents_program.PROGRAM, signoff=True
+        resistor_currents_program.PROGRAM,
+        signoff=True,
+        report=resistor_currents_program.REPORT,
     ),
     preferred_resistor_currents_program.HAZARD: Program(
-        preferred_resistor_currents_program.PROGRAM, signoff=True
+        preferred_resistor_currents_program.PROGRAM,
+        signoff=True,
+        report=preferred_resistor_currents_program.REPORT,
+    ),
+    high_voltage_wells_program.HAZARD: Program(
+        high_voltage_wells_program.PROGRAM,
+        signoff=True,
+        cells=True,
+        report=high_voltage_wells_program.REPORT,
     ),
 }
 
@@ -197,6 +260,7 @@ CASES: dict[str, fixture_files.Case] = {
     "repaired_in_child": _repaired(in_child=True),
     "resistors": _resistors("resistor_currents"),
     "preferred_resistors": _resistors("preferred_resistor_currents"),
+    "high_voltage_well": _high_voltage_well,
 }
 
 

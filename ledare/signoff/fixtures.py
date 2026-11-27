@@ -6,22 +6,22 @@ voltages, and their activities' periods, beyond each figure that the check
 holds, the descriptor's and Ledare's estimates of what it leaves out (the
 resistor current check's, a resistor of each class and its DC states'
 currents beyond each figure, is conformance_fixtures.py's, which its
-programs report); the high-voltage wells' check (`high_voltage_well`), a
-well that a tap ties to a net, drawn without the marker, and a DC state
-that puts the net above the rule's voltage; and the electromigration check (`electromigration_fixture`), an
-inverter of Ledare's own drawn on the PDK and a DC state whose current from
-vdd to vss, at every column of the limits, the PDK's and Ledare's estimates'
-of those that it leaves out, puts a wire or a cut over its limit, and each
-layer whose figure an estimate gives there; and the poly checks
-(`poly_fixture`), a run of poly at its least width, the one link between two
-pieces of a net's metal, and a DC state whose current through it is over the
-PDK's figure per um, and which is narrower than Ledare's estimate of the
-width below which a run is narrow. The diode bias check, which reads no
-layout, has an inverter whose input two diodes protect
-(`protected_inverter`), a chain of two, whose diodes are in its children
-(`protected_chain`), an input of diodes alone (`protected_input`), and an
-NMOS whose gate a P+ diode protects (`protected_nmos`), each junction's
-figure held by diodes alone.
+programs report, as the high-voltage wells' check's is, a well that a tap
+ties to a net, drawn without the marker, and a DC state that puts the net
+above the rule's voltage); the electromigration check
+(`electromigration_fixture`), an inverter of Ledare's own drawn on the PDK
+and a DC state whose current from vdd to vss, at every column of the
+limits, the PDK's and Ledare's estimates' of those that it leaves out, puts
+a wire or a cut over its limit, and each layer whose figure an estimate
+gives there; and the poly checks (`poly_fixture`), a run of poly at its
+least width, the one link between two pieces of a net's metal, and a DC
+state whose current through it is over the PDK's figure per um, and which
+is narrower than Ledare's estimate of the width below which a run is
+narrow. The diode bias check, which reads no layout, has an inverter whose
+input two diodes protect (`protected_inverter`), a chain of two, whose
+diodes are in its children (`protected_chain`), an input of diodes alone
+(`protected_input`), and an NMOS whose gate a P+ diode protects
+(`protected_nmos`), each junction's figure held by diodes alone.
 """
 
 from __future__ import annotations
@@ -38,9 +38,8 @@ from ledare.circuit import devices as circuit_devices
 from ledare.layout.cell import Cell
 from ledare.layout.devices import primitives
 from ledare.layout.geometry import Rect
-from ledare.layout.layout import Layout
 from ledare.layout.tech import Tech
-from ledare.pdk import high_voltage_well_rule_pb2, pdk_pb2
+from ledare.pdk import pdk_pb2
 from ledare.pdk.pdk import Pdk
 from ledare.quantity.quantity import value_in
 from ledare.schematic.parts import Part
@@ -54,11 +53,10 @@ from ledare.schematic.schematic import (
     supply,
 )
 from ledare.schematic.testing import fragment
-from ledare.signoff import diagrams
 from ledare.signoff.electromigration.at import At
 from ledare.signoff.electromigration.entering import Currents, Entering
 from ledare.signoff.electromigration.testing import inverter_layout, through_inverter
-from ledare.signoff.hazard_fixtures import strapped
+from ledare.signoff.hazard_fixtures import BEYOND, BEYOND_V
 from ledare.signoff.readings import Voltages, VoltageWaveforms
 from ledare.signoff.symmetry import operating_point
 from ledare.signoff.voltages import voltages
@@ -76,11 +74,6 @@ class VoltageFixture:
     periods: Mapping[At, VoltageWaveforms]
     supply_v: float
 
-
-# How far beyond a figure the voltage fixture puts its quantity: a tenth of
-# it and 10 mV more, so that a figure of 0 is exceeded too.
-_BEYOND = 1.1
-_BEYOND_V = 0.01
 
 # The times of the fixture's activities' periods, in seconds: a quantity
 # beyond its figure at the middle one alone, as an excursion is.
@@ -136,7 +129,7 @@ def voltage_fixture(pdk: Pdk, held: pdk_pb2.VoltageFigures) -> VoltageFixture:
     to (`voltages.figures`), `held`, the descriptor's figures with what it
     leaves out filled from Ledare's estimates as the check's program fills
     them (ledare/pdk/check_estimates.py), a DC state that
-    puts that quantity beyond it, `_BEYOND`, the other terminals at 0, and
+    puts that quantity beyond it, `BEYOND`, the other terminals at 0, and
     an activity's period that puts it beyond it at one time, within it
     before and after; and a supply beyond the least figure of the
     descriptor's that it bounds of any class, as the check holds the use's
@@ -180,7 +173,7 @@ def voltage_fixture(pdk: Pdk, held: pdk_pb2.VoltageFigures) -> VoltageFixture:
     for name, _, device in devices:
         for quantity, figure in voltages.figures(held, device).items():
             if figure.HasField("at_most"):
-                volts = _BEYOND * value_in(figure.at_most, "V") + _BEYOND_V
+                volts = BEYOND * value_in(figure.at_most, "V") + BEYOND_V
                 at = At(f"{name}: {quantity}", pdk.name)
                 states[at] = {**rest, name: _beyond(device, quantity, volts)}
                 periods[at] = VoltageWaveforms(
@@ -199,61 +192,8 @@ def voltage_fixture(pdk: Pdk, held: pdk_pb2.VoltageFigures) -> VoltageFixture:
         if not finding.unchecked
     ]
     return VoltageFixture(
-        block, states, periods, _BEYOND * max(bounded, default=0.0) + _BEYOND_V
+        block, states, periods, BEYOND * max(bounded, default=0.0) + BEYOND_V
     )
-
-
-@dataclass(frozen=True)
-class HighVoltageWellFixture:
-    """The high-voltage wells' check's fixture on a PDK
-    (`high_voltage_well`): a drawn cell and its circuit, and the DC state of
-    the voltage of the net that its well is on."""
-
-    cell: Cell
-    package: circuit_pb2.Package
-    states: Mapping[At, Mapping[str, float]]
-
-
-def high_voltage_well(
-    pdk: Pdk, rule: high_voltage_well_rule_pb2.HighVoltageWellRule
-) -> HighVoltageWellFixture:
-    """A PMOS of the least size of the PDK's core devices over its well's
-    tap, its source, drain and body `w`, which the tap ties the well to,
-    joined to the tap's rail on m1, and its gate the module's one port, `g`,
-    drawn with the rows from the PDK's rules and without the marker
-    (`high_voltage_well_layout`); and a DC state that puts `w` beyond
-    `rule`'s voltage, `_BEYOND`, so that Ledare's check finds the well
-    uncovered above it."""
-    layout = high_voltage_well_layout(pdk)
-    cell = layout.finish()
-    volts = _BEYOND * value_in(rule.above, "V") + _BEYOND_V
-    return HighVoltageWellFixture(
-        cell,
-        layout.schematic.package,
-        {At("w above its rule", pdk.name): {"w": volts}},
-    )
-
-
-def high_voltage_well_layout(pdk: Pdk) -> Layout:
-    """The high-voltage wells' fixture's layout, unfinished: its PMOS's row
-    over its well's tap, placed from their diagram
-    (testdata/well_over_tap.stk), its source and drain strapped to the tap's
-    rail on m1, and its gate's pin on its strap, for a test that adds to it
-    before it finishes it."""
-    core = pdk.device_class("core")
-    netlist = Netlist()
-    pmos = core.pmos(w=core.min_width_nm, l=core.min_length_nm)
-    netlist.add("MP", pmos, d="w", g="g", s="w", b="w")
-    block = netlist.build("high_voltage_well", [inp("g")])
-    layout, native = diagrams.rows(block, "well_over_tap.stk", pdk)
-    strapped(layout, native, "w", "pmos", "well")
-    tech = Tech(pdk)
-    width = tech.width("m1")
-    (gate,) = [shape for key, shape in native.pins.items() if key.startswith("pmos.g.")]
-    half = tech.snap_up(width // 2)
-    x, y = gate.rect.cx, gate.rect.y1 - width // 2
-    layout.cell.pin("g", "m1", Rect(x - half, y - half, x + half, y + half))
-    return layout
 
 
 # The electromigration fixture's current from vdd to vss: 20 mA, far beyond

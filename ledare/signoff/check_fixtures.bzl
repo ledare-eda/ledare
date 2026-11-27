@@ -57,8 +57,9 @@ def check_fixtures(
         hazards = None,
         records = [],
         pooled = {},
+        pooled_cells = {},
         pool_reports = {},
-        message = None):
+        messages = {}):
     """A check's fixtures, with their generator's test and their reports'.
 
     The fixtures of the check `check`, its package's name, which the
@@ -100,15 +101,22 @@ def check_fixtures(
         files that its programs read are written, its circuit, descriptor,
         readings and the PDK's sign-off file that it is measured by,
         `fixtures/<case>_<pdk>.<part>.binpb`.
+      pooled_cells: by each case of `pooled` whose check reads the layout's
+        cells too, the PDKs on which its cells are written,
+        `fixtures/<case>_<pdk>.cells.binpb`.
       pool_reports: by each hazard of a pool check whose program the
         generator runs, the fixtures, `<case>_<pdk>`, whose reports it
         writes, `fixtures/<case>_<pdk>.<hazard>_report.binpb`, each of
         which the golden test `<check>_pool_reports_golden_test` holds
         whole to `testdata/<check>_pool_reports_golden.txtpb`, the
         hazards in their order and each one's fixtures in theirs.
-      message: the type of `pool_reports`, its full name, which every
-        program of them writes, of a field of report_golden.proto's
-        `ReportGolden`.
+      messages: by each hazard of `pool_reports`, the type of the reports
+        that its program writes, its full name, of a field of
+        report_golden.proto's `ReportGolden`, so that the golden test holds
+        the reports of several checks' programs, each in its type's field;
+        given to the generator too, which refuses one that isn't its
+        program's (fixture_files.py's `Program.report`), so that two
+        hazards' types swapped fail the build.
     """
     package = native.package_name()
     outs = ["fixtures/%s_%s.%s.binpb" % (case, pdk, part) for case, pdks in drawn.items() for pdk in pdks for part in _DRAWN]
@@ -120,16 +128,20 @@ def check_fixtures(
     outs += ["fixtures/%s.pdk.binpb" % pdk for pdk in descriptors]
     outs += ["fixtures/%s.answers.binpb" % pdk for pdk in answers]
     outs += ["fixtures/%s_%s.%s.binpb" % (case, pdk, part) for case, pdks in pooled.items() for pdk in pdks for part in _POOLED]
+    outs += ["fixtures/%s_%s.cells.binpb" % (case, pdk) for case, pdks in pooled_cells.items() for pdk in pdks]
     pool_files = ["fixtures/%s.%s_report.binpb" % (fixture, hazard) for hazard, fixtures in pool_reports.items() for fixture in fixtures]
     outs += pool_files
-    if pool_reports and not message:
-        fail("check_fixtures: the pool reports' type, `message`, is required with `pool_reports`")
+    untyped = [hazard for hazard in pool_reports if hazard not in messages]
+    if untyped:
+        fail("check_fixtures: the type of the reports of %s, `messages`, is required with `pool_reports`" % ", ".join(untyped))
     native.genrule(
         name = name,
         testonly = True,
         outs = outs,
         cmd = " ".join(["%s=%s" % item for item in sorted(SINGLE_CPU_ENV.items())] + [
-            "$(execpath %s) $(OUTS)" % generator,
+            "$(execpath %s)" % generator,
+        ] + ["--message=%s=%s" % (hazard, messages[hazard]) for hazard in pool_reports] + [
+            "$(OUTS)",
         ]),
         tools = [generator],
         # The package's own: `testonly` alone lets any test-only target
@@ -151,7 +163,7 @@ def check_fixtures(
             name = check + "_pool_reports_golden_test",
             package = package,
             golden = "testdata/%s_pool_reports_golden.txtpb" % check,
-            args = ["--message=" + message] + [
+            args = ["--message=%s=%s" % (hazard, messages[hazard]) for hazard in pool_reports] + [
                 "--report=%s=$(rlocationpath %s)" % (report, file)
                 for report, file in zip(names, pool_files)
             ],
