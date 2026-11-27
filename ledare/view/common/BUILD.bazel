@@ -20,7 +20,7 @@ rust_library(
     crate_name = "view_common",
     deps = [
         "//ledare/quantity:quantity_rust",
-        "//ledare/view/alpine:alpine_js_library",
+        "//ledare/view/common/alpine:alpine_js_library",
         "@crates//:sha2",
         "@view_crates//:maud",
         "@view_crates//:serde",

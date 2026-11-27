@@ -438,7 +438,7 @@ genrule(
     name = "two_views_page",
     testonly = True,
     srcs = [
-        "//ledare/view/alpine:alpine_min_js",
+        "//ledare/view/common/alpine:alpine_min_js",
         "//ledare/view/layout/gds:testdata/hierarchy.gds",
         "//ledare/view/layout/gds:testdata/square.gds",
     ],
@@ -446,7 +446,7 @@ genrule(
     cmd = " && ".join([
         "$(execpath :gds_view) $(execpath //ledare/view/layout/gds:testdata/hierarchy.gds) --fragment --id=first --height=300 --output=$(RULEDIR)/first.fragment",
         "$(execpath :gds_view) $(execpath //ledare/view/layout/gds:testdata/square.gds) --fragment --id=second --height=200 --output=$(RULEDIR)/second.fragment",
-        "(echo '<!doctype html><html><head><meta charset=\"utf-8\"></head><body><p>Host</p>' && cat $(RULEDIR)/first.fragment $(RULEDIR)/second.fragment && printf '<script>' && cat $(execpath //ledare/view/alpine:alpine_min_js) && echo '</script></body></html>') > $@",
+        "(echo '<!doctype html><html><head><meta charset=\"utf-8\"></head><body><p>Host</p>' && cat $(RULEDIR)/first.fragment $(RULEDIR)/second.fragment && printf '<script>' && cat $(execpath //ledare/view/common/alpine:alpine_min_js) && echo '</script></body></html>') > $@",
     ]),
     tools = [":gds_view"],
 )

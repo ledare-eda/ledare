@@ -29,7 +29,7 @@ use sha2::{Digest, Sha256};
 /// Shared Shadow DOM chrome CSS embedded before each viewer's own stylesheet.
 pub const CHROME_CSS: &str = include_str!("chrome.css");
 
-/// Alpine's self-contained build for a standalone page (`ledare/view/alpine`).
+/// Alpine's self-contained build for a standalone page (`ledare/view/common/alpine`).
 pub const ALPINE: &str = alpine_js::ALPINE;
 
 /// Derives a deterministic root id `<prefix>-<sanitized-stem>-<digest[..8]>`.

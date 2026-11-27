@@ -1867,17 +1867,17 @@ that MODULE.bazel pins and never runs the host's; the npm packages that
 package.json names exactly, with their dependencies, are pinned by integrity in
 pnpm-lock.yaml, which the pnpm that rules_js pins writes. Alpine is the first
 that a build output holds: a view's whole page embeds its build for a page,
-which ledare/view/alpine copies out of the package, so that the page loads
-nothing (schematics.md, "The schematic view is a fragment that its host supplies
-Alpine to, ..."). Bazel installs the lockfile's versions alone and checks each
-one's integrity. pnpm-workspace.yaml lets no package run an install script, and
-has pnpm resolve no version younger than two weeks; that guards a fresh
-resolution only, as a relock keeps a younger version that the lockfile already
-holds, so a relock's versions are checked for their age too. package.json,
-pnpm-lock.yaml and pnpm-workspace.yaml are npm's and pnpm's own files, not
-formats of Ledare's (AGENTS.md, "Conventions"). `//:format` gives JavaScript,
-CSS (`ledare/view/**/*.css`), and the JSON that rules_lint counts with it,
-package.json among them, to Prettier, in its default style, reading no
+which ledare/view/common/alpine copies out of the package, so that the page
+loads nothing (schematics.md, "The schematic view is a fragment that its host
+supplies Alpine to, ..."). Bazel installs the lockfile's versions alone and
+checks each one's integrity. pnpm-workspace.yaml lets no package run an install
+script, and has pnpm resolve no version younger than two weeks; that guards a
+fresh resolution only, as a relock keeps a younger version that the lockfile
+already holds, so a relock's versions are checked for their age too.
+package.json, pnpm-lock.yaml and pnpm-workspace.yaml are npm's and pnpm's own
+files, not formats of Ledare's (AGENTS.md, "Conventions"). `//:format` gives
+JavaScript, CSS (`ledare/view/**/*.css`), and the JSON that rules_lint counts
+with it, package.json among them, to Prettier, in its default style, reading no
 configuration file or .editorconfig, so that none outside the repository changes
 it. `--config=lint` runs ESLint's recommended rules on each `js_library`'s
 sources (//:eslint.config.mjs), every warning an error: a `.js` file as a

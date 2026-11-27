@@ -16,7 +16,7 @@ pub const SCRIPT: &str = include_str!(env!("TAB_VIEW_SCRIPT"));
 /// Tab-view Shadow DOM stylesheet.
 pub const CSS: &str = include_str!("tab_view.css");
 
-/// Alpine's self-contained build for a standalone page (`ledare/view/alpine`).
+/// Alpine's self-contained build for a standalone page (`ledare/view/common/alpine`).
 pub const ALPINE: &str = view_common::html::ALPINE;
 
 /// Options controlling how a tab view fragment is rendered.
