@@ -965,11 +965,11 @@ answer names are `antenna`'s; on sky130A, the named Table Ig outputs of the own
 deck. Each has its key in `CHECKS` (`deck`), which a test holds to the
 descriptors: every key marked so is a hazard that every PDK answers by a deck,
 and every hazard that a deck answers has one (ledare/signoff's
-`deck_checks_test`, which gets the keys as its arguments, as Starlark can't read
-a descriptor); and no two answers claim one rule (`catalogue.unanswered`). An
-item is a rule as the test prints it: its name in its deck's report, a KLayout
-deck's category ("M1.1", "ANT.16_i_ANT.2"), or Magic's description, as Magic
-names its rules by description alone ("Antenna violation detected at plane
+`pdk_catalogues_test`, which gets the keys by its environment, as Starlark can't
+read a descriptor); and no two answers claim one rule (`catalogue.unanswered`).
+An item is a rule as the test prints it: its name in its deck's report, a
+KLayout deck's category ("M1.1", "ANT.16_i_ANT.2"), or Magic's description, as
+Magic names its rules by description alone ("Antenna violation detected at plane
 metal1"). The test (ledare/signoff/answers_reading.py's `drc_problems`, whose
 failures are by the key that they fail, which the sign-off table's lines read
 too) loads the PDK's answers itself, `signoff.load` of the report's PDK, from
@@ -5568,9 +5568,9 @@ has, what it has no rules for yet: of the matching test, a matched group of
 instances; of the symmetry check and the drops, a group of capacitors, resistors
 or instances, and a group whose members are in parallel, on the same nets, which
 the extracted netlist can't tell apart; and a hazard that the PDK's descriptor,
-which is Ledare's, doesn't answer, which `DescriptorTest` refuses. A line that
-the PDK doesn't support checking in what the block has, a hazard that the PDK
-answers unchecked, a line checked in part where no source gives a figure for
+which is Ledare's, doesn't answer, which `pdk_catalogues_test` refuses. A line
+that the PDK doesn't support checking in what the block has, a hazard that the
+PDK answers unchecked, a line checked in part where no source gives a figure for
 anything that it measured, and the report's own reason that a check had nothing
 to read, which a passing test leaves only to the PDK's, is Unlisted, which the
 table neither lists nor counts. Neither is Not OK. A hazard answered unchecked

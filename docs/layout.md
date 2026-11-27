@@ -2726,17 +2726,17 @@ diff -r scratch/before scratch/after
    `{ value: 0.18 unit: "mA" }`, which `Tech` holds to its layer's kind; the
    layers that no source limits (`unlimited`); and each conductor's and cut's
    resistance, typical, high and low, `typical { value: 0.09 unit: "ohm" }`.
-   `tech_test`'s `DescriptorTest` names each hazard that a descriptor leaves
-   unanswered, and requires electromigration limits, without which the
-   electromigration test fails (see [Checks](#checks)). Its `simulation` section
-   gives each MOSFET corner the sections of its models' own library, and with
-   each the sections of every corner of the resistors and capacitors
-   (`Corner.passive_corners`), which `pdk_test` and the conformance suite
-   (`//ledare/pdk:conformance_<pdk>`) check (decisions/pdks_and_tools.md,
-   "Corners vary MOSFETs only; ..."). A file of its own,
-   `<pdk>_cell_devices.txtpb`, lists the devices that ngspice builds of each
-   cell of its classes that is a subcircuit, by which every deck names their
-   noise, which `//ledare/pdk:cell_devices_test` holds to ngspice
+   ledare/signoff's `pdk_catalogues_test` names each hazard that a descriptor
+   leaves unanswered, and `tech_test`'s `DescriptorTest` requires
+   electromigration limits, without which the electromigration test fails (see
+   [Checks](#checks)). Its `simulation` section gives each MOSFET corner the
+   sections of its models' own library, and with each the sections of every
+   corner of the resistors and capacitors (`Corner.passive_corners`), which
+   `pdk_test` and the conformance suite (`//ledare/pdk:conformance_<pdk>`) check
+   (decisions/pdks_and_tools.md, "Corners vary MOSFETs only; ..."). A file of
+   its own, `<pdk>_cell_devices.txtpb`, lists the devices that ngspice builds of
+   each cell of its classes that is a subcircuit, by which every deck names
+   their noise, which `//ledare/pdk:cell_devices_test` holds to ngspice
    (decisions/pdks_and_tools.md, "The devices that ngspice builds of each
    subcircuit cell are a file of their own per PDK, ..."). Its sign-off file's
    `device_sizes` gives each class's sizes: a MOSFET class by its models' bins,
