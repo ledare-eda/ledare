@@ -110,7 +110,7 @@ from ledare.signoff.electromigration.inverters import inverter_spec
 from ledare.signoff.electromigration.limits import limits_of
 from ledare.signoff.hazards import hazards
 from ledare.signoff.high_voltage_wells import high_voltage_wells_report_pb2
-from ledare.signoff.matching import matching
+from ledare.signoff.matching import matching_program
 from ledare.signoff.poly_currents import poly_currents, poly_currents_report_pb2
 from ledare.signoff.resistor_currents import resistor_currents_report_pb2
 from ledare.signoff.voltages import voltages_reading, voltages_report_pb2
@@ -729,13 +729,15 @@ class ConformanceTest(unittest.TestCase):
         Ledare estimates one, sky130A's by GF180MCU's; a PDK that answers it
         unchecked, with no estimate, has no such rule in its report."""
         fixture = hazard_fixtures.matched_sizes(self.pdk)
-        sizes = matching.Sizes.of(self.pdk, self.answers.matching.sizes)
-        report = matching.report(
-            fixture.cell, fixture.circuit, self.pdk.name, sizes=sizes
+        report = matching_program.report(
+            fixture.cell,
+            fixture.circuit,
+            self.pdk,
+            filled=check_estimates.Filled(self.answers, ()),
         )
         (group,) = report.groups
-        found = [r for r in group.rules if r.rule == matching.NON_MINIMUM]
-        if sizes is None:
+        found = [r for r in group.rules if r.rule == "non-minimum size"]
+        if self.answers.matching.sizes.WhichOneof("answer") != "least_multiple":
             self.assertEqual(found, [])
             self.assertEqual(
                 self.answers.matching.sizes.WhichOneof("answer"), "unchecked"

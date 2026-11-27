@@ -49,7 +49,7 @@ from ledare.schematic.intents import (
     moderate_match,
     precise_match,
 )
-from ledare.signoff.matching import matching, matching_measures
+from ledare.signoff.matching import matching_program
 
 _PDKS = ("gf180mcuD", "sky130A")
 
@@ -188,8 +188,8 @@ class LoweringTest(unittest.TestCase):
 
 class MatchingTest(unittest.TestCase):
     def test_what_the_statement_counts_is_what_the_matching_test_reads(self) -> None:
-        self.assertEqual(techniques.COVERING, matching_measures.METALS)
-        self.assertEqual(techniques.EQUAL_METAL, matching_measures.METAL)
+        self.assertEqual(techniques.COVERING, matching_program.METALS)
+        self.assertEqual(techniques.EQUAL_METAL, matching_program.METAL)
 
     def test_the_drawn_cell_meets_the_matching_tests_same_metal(self) -> None:
         # Without the statement, T over one of M2's gates fails the same
@@ -199,7 +199,9 @@ class MatchingTest(unittest.TestCase):
                 with self.subTest(pdk=pdk_name, stated=bool(stated)):
                     layout = _column(pdk_name, "matched_free", *stated)
                     cell = layout.finish()
-                    report = matching.report(cell, layout.schematic.package, pdk_name)
+                    report = matching_program.report(
+                        cell, layout.schematic.package, pdks.load(pdk_name)
+                    )
                     (group,) = report.groups
                     (rule,) = (r for r in group.rules if r.rule == "same metal")
                     self.assertEqual(rule.passed, held)
@@ -371,16 +373,12 @@ class EqualTest(unittest.TestCase):
         )
         # The matching test's own measure agrees, and fails the plain one.
         for layout, held in ((plain, False), (equal, True)):
-            measured = matching_measures.Measured(layout.cell, layout.schematic.package)
-            out, _ = matching_measures.measure(
-                measured,
-                "",
-                layout.schematic.module,
-                ["M1", "M2"],
-                ["same metal"],
-                frozenset(),
+            report = matching_program.report(
+                layout.cell, layout.schematic.package, pdks.load("gf180mcuD")
             )
-            self.assertEqual(out["same metal"].passed, held)
+            (group,) = report.groups
+            (rule,) = (r for r in group.rules if r.rule == "same metal")
+            self.assertEqual(rule.passed, held)
 
     # The columns' ends, windows at absolute places below the pair's row and
     # above it, a's over M1's side and b's over M2's, and wide across, so
@@ -606,7 +604,9 @@ class KeepOffTest(unittest.TestCase):
                 kept = _column(pdk_name, "matched_free", placed=_unrelated(pdk_name))
                 self.assertTrue(all(s <= 0.01 for s in _x_shares(kept).values()))
                 cell = kept.finish()
-                report = matching.report(cell, kept.schematic.package, pdk_name)
+                report = matching_program.report(
+                    cell, kept.schematic.package, pdks.load(pdk_name)
+                )
                 (group,) = report.groups
                 (rule,) = (
                     r for r in group.rules if r.rule == "no unrelated conductors"
@@ -637,7 +637,9 @@ class KeepOffTest(unittest.TestCase):
                 apply_lowering(layout, graph, native.pins, objects_of(native))
                 self.assertTrue(_over(_columns(layout), _gates(layout)))
                 cell = layout.finish()
-                report = matching.report(cell, layout.schematic.package, pdk_name)
+                report = matching_program.report(
+                    cell, layout.schematic.package, pdks.load(pdk_name)
+                )
                 (group,) = report.groups
                 self.assertEqual(
                     [(w.drawing, w.why) for w in group.waivers], [("", WHY)]
@@ -670,8 +672,8 @@ class PlacedGatesTest(unittest.TestCase):
     def test_the_lowering_counts_the_conductors_that_the_matching_test_counts(
         self,
     ) -> None:
-        self.assertEqual(statements.COVERING, matching_measures.METALS)
-        self.assertEqual(statements.UNDER_COVERING, matching_measures.UNDER_METALS)
+        self.assertEqual(statements.COVERING, matching_program.METALS)
+        self.assertEqual(statements.UNDER_COVERING, matching_program.UNDER_METALS)
 
     def test_one_predicate_selects_what_the_matching_tests_rules_read(self) -> None:
         # The same metal reads its metals of every net; no unrelated
@@ -679,16 +681,16 @@ class PlacedGatesTest(unittest.TestCase):
         # other nets than the member's own (Measured's `metal` and `under`,
         # `unrelated_conductors`).
         own = {"a", "g"}
-        layers = (*matching_measures.METALS, *matching_measures.UNDER_METALS, "nwell")
+        layers = (*matching_program.METALS, *matching_program.UNDER_METALS, "nwell")
         for layer in (*layers, "contact"):
             for net in ("", "x", "a"):
                 with self.subTest(layer=layer, net=net):
                     self.assertEqual(
                         statements.counts_over_gate(layer, net),
-                        layer in matching_measures.METALS,
+                        layer in matching_program.METALS,
                     )
-                    read = layer in matching_measures.METALS or (
-                        layer in matching_measures.UNDER_METALS and bool(net)
+                    read = layer in matching_program.METALS or (
+                        layer in matching_program.UNDER_METALS and bool(net)
                     )
                     self.assertEqual(
                         statements.counts_over_gate(layer, net, own),

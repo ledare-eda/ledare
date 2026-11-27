@@ -1,6 +1,6 @@
 """Tests the matching check's rules on groups of resistors and of MIM
-capacitors (matching_passives.py, and matching.py's rules that read
-places alone): for each rule, strips or plates drawn with shapes that
+capacitors (the crate `matching_measures`' passives.rs, and its rules that
+read places alone, through the check's program, matching_program.py): for each rule, strips or plates drawn with shapes that
 meet it and that fall short of it; the rules that don't apply to a kind;
 and a placed block's group under its parent's wire."""
 
@@ -16,19 +16,18 @@ from ledare.layout.devices import passives
 from ledare.layout.geometry import Rect, Transform
 from ledare.layout.rows import inputs as rows_inputs
 from ledare.layout.tech import Tech
+from ledare.pdk import check_estimates, pdk_pb2
 from ledare.pdk import pdk as pdk_lib
-from ledare.pdk import pdk_pb2
 from ledare.pdk.pdk import Pdk
 from ledare.schematic import parts
 from ledare.schematic.intents import minimal_match, moderate_match, precise_match
 from ledare.schematic.schematic import Block, Netlist, ground, inout, inp
 from ledare.signoff import diagrams, verification_pb2
-from ledare.signoff.matching import (
-    matching,
-    matching_measures,
-    matching_reading,
-)
-from ledare.signoff.matching.matching_wiring import SAME_WIRING
+from ledare.signoff.matching import matching_program, matching_reading
+
+# The same wiring, and a MIM capacitor's top plate.
+SAME_WIRING = "same wiring"
+MIM = "capm"
 
 # The strips' width and length, and the space between them: twice
 # gf180mcuD's poly_high least, as the non-minimum size asks.
@@ -137,9 +136,8 @@ def _group(
     the non-minimum size by the PDK's figure or Ledare's estimate of it,
     marked with what the block lists, `known`."""
     cell.freeze()
-    sizes, estimated = matching.checked_sizes(pdk)
-    report = matching.report(
-        cell, block.package, pdk.name, sizes=sizes, estimated=estimated
+    report = matching_program.report(
+        cell, block.package, pdk, filled=matching_program.answers(pdk)
     )
     matching_reading.mark_known(report, known or {})
     assert not report.error, report.error
@@ -298,11 +296,11 @@ class ResistorsTest(unittest.TestCase):
         cell = self._cell(block, "DABBAD")
         cell.add("nwell", Rect(8500, -2000, 18000, 7000), "vdd")
         cell.freeze()
-        sizes, estimated = matching.checked_sizes(self.pdk)
+        filled = matching_program.answers(self.pdk)
 
         def problems(rule: str) -> list[str]:
-            report = matching.report(
-                cell, block.package, self.pdk.name, sizes=sizes, estimated=estimated
+            report = matching_program.report(
+                cell, block.package, self.pdk, filled=filled
             )
             matching_reading.mark_known(report, {"R2/R1": {rule: "why"}})
             return matching_reading.problems(report)
@@ -458,7 +456,7 @@ class ResistorsTest(unittest.TestCase):
         block = _resistors(self.pdk, precise=True, multiplier=1, mim=True)
         cell = Cell(block.name)
         row(cell, "AB")
-        cell.add(matching_measures.MIM, Rect(-500, 1000, 4500, 6000), "c")
+        cell.add(MIM, Rect(-500, 1000, 4500, 6000), "c")
         cell.add("m4", Rect(-1100, 400, 5100, 6600), "d")
         rule = _rules(block, cell, self.pdk)["no MIM above"]
         self.assertFalse(rule.passed)
@@ -544,7 +542,7 @@ class ResistorsTest(unittest.TestCase):
                 cell.add("diff", Rect(x, -1000, x + WIDTH, 0), b)
                 cell.add("diff", Rect(x, LENGTH, x + WIDTH, LENGTH + 1000), "p")
             cell.freeze()
-            report = matching.report(cell, block.package, self.pdk.name, layout=layout)
+            report = matching_program.report(cell, block.package, Pdk(descriptor))
             (group,) = report.groups
             with self.subTest(checked=checked):
                 if checked:
@@ -663,7 +661,7 @@ class CapacitorsTest(unittest.TestCase):
         cell = Cell(block.name)
         array(cell, ["DDDD", "DABD", "DBAD", "DDDD"])
         cell.freeze()
-        report = matching.report(cell, block.package, self.pdk.name)
+        report = matching_program.report(cell, block.package, self.pdk)
         matching_reading.mark_known(report, {"C1/C2": {"current direction": "why"}})
         self.assertEqual(
             list(report.unknown),
@@ -682,7 +680,7 @@ class CapacitorsTest(unittest.TestCase):
         array(cell, ["DDDD", "DABD", "DBAD", "DDDD"])
         cell.add("nwell", Rect(-2000, -2000, 17000, 50000), "vdd")
         cell.freeze()
-        report = matching.report(cell, block.package, self.pdk.name)
+        report = matching_program.report(cell, block.package, self.pdk)
         (group,) = report.groups
         self.assertEqual(group.meets, "precise")
         (rule,) = [r for r in group.rules if r.rule == "same well"]
@@ -1085,9 +1083,13 @@ class PlacedTest(unittest.TestCase):
         cell.place("X1", inner)
         cell.add("m4", Rect(0, 1000, WIDTH, 2000), "q")
         cell.freeze()
-        sizes, _ = matching.checked_sizes(pdk)
-        report = matching.report(
-            cell, parent.package, pdk.name, tested=[inner], sizes=sizes
+        filled = matching_program.answers(pdk)
+        report = matching_program.report(
+            cell,
+            parent.package,
+            pdk,
+            tested=[inner],
+            filled=check_estimates.Filled(filled.answers, ()),
         )
         (group,) = report.groups
         self.assertEqual(group.name, "X1:R1/R2")

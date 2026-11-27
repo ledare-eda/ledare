@@ -1359,7 +1359,9 @@ Each MR's hand-in bar, for its review's findings:
       descriptor and sign-off file, every block's matching report Python's bytes
       (6b-2a); then its callers, the sweep and the tests, running it as a
       process, and the Python's measuring and matching's extension deleted
-      (6b-2b).
+      (6b-2b, done), a sweep's matching column its Python's bytes; network.py
+      and mesh.py are the electromigration package's own since, which only its
+      tests carry.
     - **16h. The symmetry check,** its resistor networks from the readings'
       cards, solved by 16a's crate, its calibration from the readings; its
       figures within its MR's tolerance. Its report's program carries no Python
@@ -1861,10 +1863,24 @@ is an MR of its own, at the point that it names.
   ledare/layout/model/BUILD.bazel's comment on them
   signoff/redundant_cuts/redundant_cuts.py and its test. An edit of any reruns
   every block's layout, so the next MR that edits it names the crate in their
-  place. ledare/signoff/matching/matching_extension.rs's `PythonDigits` names
-  the sign-off report's extension, which the seventh deleted; an edit of it
-  reruns every block's matching check, so 16g, which deletes that extension,
-  removes it.
+  place.
+
+- **The comments that name matching's deleted Python** (16g's 6b-2b, which
+  deleted matching.py, matching_measures.py, matching_passives.py,
+  matching_wiring.py and matching's extension): the crates' docstrings name them
+  throughout, matching_check's report.rs and its tests, matching_cell's cell.rs
+  and its tests, and matching_measures.rs, wiring.rs and its tests, passives.rs
+  and python_numbers.rs; so do matching_report.rs and matching_report.proto,
+  matching_origins.py and matching_rules.py, of the Python, ledare/child.py,
+  ledare/layout/fingers.py, ledare/signoff/passive_units.py and table.py,
+  ledare/pdk/signoff.proto and sky130A_estimates.txtpb,
+  signoff/table/matching.rs and its tests, and the electromigration package's
+  `__init__.py`. An edit of the crates, the program or the report's schema
+  reruns every block's matching report; of matching_origins.py every block's
+  origins; of matching_rules.py the matching test's verdict and what carries it;
+  of child.py, fingers.py or passive_units.py the actions and tests that carry
+  them; of signoff.proto or the estimates every check that reads them; so the
+  next MR that edits each names the crate in its place.
 
 - **The comments that name the resistor currents' deleted Python** (16j's
   resistor currents MR): signoff/resistor_currents/resistor_currents.rs's

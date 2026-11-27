@@ -1155,7 +1155,6 @@ py_test(
         "//ledare/pdk:sky130A_signoff",
         "//ledare/signoff/diode_bias:diode_bias_program",
         "//ledare/signoff/diode_bias:diode_bias_report_py_pb2",
-        "//ledare/signoff/electromigration:network",
         "//ledare/signoff/resistor_currents:preferred_resistor_currents_program",
         "//ledare/signoff/resistor_currents:resistor_currents_program",
         "//ledare/signoff/voltages:voltages_program",
@@ -2471,7 +2470,7 @@ py_library(
             "//ledare/signoff/high_voltage_wells:high_voltage_wells_reading",
             "//ledare/signoff/high_voltage_wells:high_voltage_wells_report_py_pb2",
             "//ledare/signoff/lvs:lvs_check",
-            "//ledare/signoff/matching",
+            "//ledare/signoff/matching:matching_program",
             "//ledare/signoff/poly_currents",
             "//ledare/signoff/poly_currents:poly_currents_report_py_pb2",
             # A source of the resistor currents' package, the verdict's

@@ -306,9 +306,9 @@ py_library(
 )
 
 # Each net's resistor network of its drawn metal and cuts, the crate's
-# (mesh.py and network.py), apart from what the check simulates, so that
-# the matching test's same wiring, which reads them
-# (ledare/signoff/matching/matching_wiring.py), holds no simulator.
+# (mesh.py and network.py), apart from what the check simulates; its tests
+# alone carry it now that the matching check's same wiring is the crate
+# matching_measures' (wiring.rs).
 py_library(
     name = "network",
     srcs = [
@@ -986,9 +986,8 @@ py_test(
 
 # The planner carries none of the report's measuring, so that the report's
 # program could move to Rust while the planning stays Python
-# (proposals/layout_in_rust.md, step 16b); and the matching check's
-# program, whose same wiring reads the network, does carry it, so that the
-# test can tell.
+# (proposals/layout_in_rust.md, step 16b); and the network's own test
+# does carry it, so that the test can tell.
 no_dependency_test(
     name = "plan_imports_test",
     size = "small",
@@ -1009,7 +1008,7 @@ no_dependency_test(
         "ledare/signoff/electromigration/mesh.py",
         "ledare/signoff/electromigration/network.py",
     ],
-    programs = ["//ledare/signoff/matching:matching_run"],
+    programs = [":network_test"],
 )
 
 # The network's crate, which the extension links, in the report's program

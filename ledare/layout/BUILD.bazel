@@ -1554,7 +1554,7 @@ py_test(
         "//ledare/pdk:gf180mcuD_signoff",
         "//ledare/pdk:sky130A_descriptor",
         "//ledare/pdk:sky130A_signoff",
-        "//ledare/signoff/matching",
+        "//ledare/signoff/matching:matching_program",
         "//ledare/signoff/matching:matching_report_py_pb2",
         "//ledare/tests/chain_fixture:chain_fixture_py_pb2",
         "//ledare/tests/chain_fixture:testing",

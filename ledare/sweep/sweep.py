@@ -106,7 +106,7 @@ from ledare.signoff.electromigration.simulation import (
     simulated,
 )
 from ledare.signoff.lvs import lvs_report_pb2
-from ledare.signoff.matching import matching
+from ledare.signoff.matching import matching_program
 from ledare.signoff.pool import Given, Simulations
 from ledare.signoff.reading_tests import arguments as listing_arguments
 from ledare.signoff.reading_tests import shortfalls_pb2
@@ -852,18 +852,12 @@ def _check_variant(
     # that a variant places all count, and a variant that places a child at
     # other sizes, which no test of its own checks, is reported, not refused
     # (its instances in `undeclared`, above).
-    sizes, sized_by = matching.checked_sizes(pdk)
-    # The PDK's layout rules and its Tech, as the check's action gives them,
-    # of the variant's PDK, which the report would otherwise load by name.
+    # The check's program, run as a process, as the action runs it, of the
+    # variant's PDK and its answers filled from Ledare's estimates, as the
+    # PDK's answers file keeps them.
     report.matching.CopyFrom(
-        matching.report(
-            cell,
-            schematic.package,
-            pdk.name,
-            sizes=sizes,
-            estimated=sized_by,
-            layout=pdk.descriptor.layout,
-            tech=Tech(pdk),
+        matching_program.report(
+            cell, schematic.package, pdk, filled=matching_program.answers(pdk)
         )
     )
     with pool() as simulations:
