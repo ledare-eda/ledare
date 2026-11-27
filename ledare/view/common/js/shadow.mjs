@@ -16,6 +16,43 @@ export function attachShadow(host) {
 }
 
 /**
+ * Upgrades and mounts any unmounted Ledare view fragments nested inside
+ * `container` (for dynamic `innerHTML` or outer-Shadow-Root embedding, where
+ * browsers do not parse `<template shadowrootmode>` or execute inline
+ * `<script>` tags automatically).
+ *
+ * Runs in document order so nested helpers (such as `.schematic-views` and
+ * `.layout-embed` inside `.bench-view`) activate before their enclosing view.
+ * Already-mounted descendants are skipped, so static page loads are a no-op
+ * and repeated calls are idempotent.
+ */
+export function activateEmbeddedViews(container) {
+  if (!container || typeof container.querySelectorAll !== "function") return;
+  const doc = container.ownerDocument;
+  const win = (doc && doc.defaultView) || globalThis;
+  for (const view of container.querySelectorAll(".ledare-view")) {
+    attachShadow(view);
+  }
+  for (const script of Array.from(
+    container.querySelectorAll("script:not([type])"),
+  )) {
+    const parent = script.parentElement;
+    if (!parent || parent === container) continue;
+    const mountable =
+      (parent.classList.contains("schematic-views") &&
+        !parent.ledareSchematicViews) ||
+      (parent.classList.contains("schematic-view") && !parent._schematicView) ||
+      (parent.classList.contains("layout-view") && !parent._layoutView) ||
+      (parent.classList.contains("bench-view") && !parent._benchView) ||
+      (parent.classList.contains("tab-view") && !parent._tabView);
+    if (!mountable) continue;
+    if (typeof win.Function === "function") {
+      new win.Function(script.textContent).call(parent);
+    }
+  }
+}
+
+/**
  * Like `Element.prototype.closest`, but walks up across open Shadow DOM
  * boundaries (`rootNode.host`) until reaching the document root.
  */

@@ -116,7 +116,7 @@ export function view(id, focus, page, data = BENCH, extra = "") {
 <div class="static"><p class="needs">lines</p></div>${LIVE}
 <template class="cards"><div class="mcard" data-card="gain">probe on follower<table class="roles"><tr data-role="output"><td>output</td></tr><tr data-role="source"><td>source</td></tr></table></div><div class="mcard" data-card="noise">probe<table class="roles"><tr data-role="output"><td>output</td></tr></table></div></template>${extra}</div></template>
 <div class="schematic-views" hidden><template>${FIXTURE_VIEW}</template><script>(function(__ledareHost,__ledareHostId){${SCHEMATIC}
-})(null,null);</script></div>
+})(this&&this.nodeType===1?this:null,null);</script></div>
 <script type="application/json">${JSON.stringify(data)}</script>
 <script>(function(__ledareHost,__ledareHostId){${script}
 })(this&&this.nodeType===1?this:null,${JSON.stringify(id)});</script></div>`.replaceAll(

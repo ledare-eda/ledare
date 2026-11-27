@@ -30,16 +30,20 @@ const explicitHost = typeof __ledareHost !== "undefined" ? __ledareHost : null;
 const hostId = typeof __ledareHostId === "string" ? __ledareHostId : null;
 const current = document.currentScript;
 const shared =
-  !explicitHost &&
-  current &&
-  current.parentElement &&
-  current.parentElement.classList.contains("schematic-views")
-    ? current.parentElement
-    : null;
+  explicitHost && explicitHost.classList.contains("schematic-views")
+    ? explicitHost
+    : !explicitHost &&
+        current &&
+        current.parentElement &&
+        current.parentElement.classList.contains("schematic-views")
+      ? current.parentElement
+      : null;
 if (shared) {
-  shared.ledareSchematicViews = {
-    place: (id, copyId, into) => place(shared, id, copyId, into),
-  };
+  if (!shared.ledareSchematicViews) {
+    shared.ledareSchematicViews = {
+      place: (id, copyId, into) => place(shared, id, copyId, into),
+    };
+  }
 } else {
   const host = findMountHost(
     document,

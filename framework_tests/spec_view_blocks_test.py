@@ -362,6 +362,19 @@ class SpecViewBlocksTest(unittest.TestCase):
                     (line["l"], i),
                 )
 
+    def test_fragment_output_groups_are_composable_without_alpine(self) -> None:
+        for key in ("prelayout_fragment", "fragment", "miller_fragment"):
+            frag = _path(self._paths[key][0]).read_text(encoding="utf-8")
+            self.assertFalse(frag.lstrip().startswith("<!DOCTYPE"), key)
+            self.assertNotIn("Alpine has already been initialized", frag, key)
+            self.assertIn('class="ledare-view bench-view"', frag, key)
+            data = _page_data(frag)
+            self.assertIn("s", data["results"], key)
+            if key == "prelayout_fragment":
+                self.assertNotIn("x", data["results"], key)
+            else:
+                self.assertIn("x", data["results"], key)
+
 
 if __name__ == "__main__":
     remaining = [sys.argv[0]]
@@ -370,12 +383,15 @@ if __name__ == "__main__":
         if key in (
             "prelayout_view",
             "prelayout_page",
+            "prelayout_fragment",
             "report",
             "view",
             "page",
+            "fragment",
             "postlayout_report",
             "miller_view",
             "miller_page",
+            "miller_fragment",
             "miller_report",
         ):
             SpecViewBlocksTest._paths.setdefault(key, []).append(value)

@@ -162,6 +162,19 @@ class LayoutViewBlocksTest(unittest.TestCase):
                 f"{key} missing package-qualified probe group {group}",
             )
 
+    def test_fragment_output_groups_use_full_and_compact_heights(self) -> None:
+        full_frag = _load_html(self._paths["vd_view_fragment"])
+        gds_frag = _load_html(self._paths["vd_gds_view_fragment"])
+        for key, frag in (
+            ("vd_view_fragment", full_frag),
+            ("vd_gds_view_fragment", gds_frag),
+        ):
+            self.assertFalse(frag.lstrip().startswith("<!DOCTYPE"), key)
+            self.assertNotIn("Alpine has already been initialized", frag, key)
+            self.assertIn('class="ledare-view layout-view"', frag, key)
+        self.assertIn('style="display:block;height:640px"', full_frag)
+        self.assertIn('style="display:block;height:480px"', gds_frag)
+
 
 if __name__ == "__main__":
     remaining = [sys.argv[0]]

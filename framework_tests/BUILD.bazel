@@ -3284,6 +3284,20 @@ py_test(
 # (layout_view_blocks_test.py): per-device passive ownership on voltage_divider
 # and cdac, full-viewer vs. Mask-only child-block net-highlight parity on
 # dac_comparator, and derived stick-source provenance.
+filegroup(
+    name = "vd_view_fragment",
+    testonly = True,
+    srcs = ["//blocks/voltage_divider:voltage_divider_sky130A_view_for_framework_tests"],
+    output_group = "fragment",
+)
+
+filegroup(
+    name = "vd_gds_view_fragment",
+    testonly = True,
+    srcs = ["//blocks/voltage_divider:voltage_divider_sky130A_gds_view_for_framework_tests"],
+    output_group = "fragment",
+)
+
 py_test(
     name = "layout_view_blocks_test",
     size = "small",
@@ -3291,12 +3305,16 @@ py_test(
     args = [
         "vd_view=$(rlocationpath //blocks/voltage_divider:voltage_divider_sky130A_view_for_framework_tests)",
         "vd_gds_view=$(rlocationpath //blocks/voltage_divider:voltage_divider_sky130A_gds_view_for_framework_tests)",
+        "vd_view_fragment=$(rlocationpath :vd_view_fragment)",
+        "vd_gds_view_fragment=$(rlocationpath :vd_gds_view_fragment)",
         "cdac_view=$(rlocationpath //blocks/cdac:cdac_sky130A_view_for_framework_tests)",
         "cdac_gds_view=$(rlocationpath //blocks/cdac:cdac_sky130A_gds_view_for_framework_tests)",
         "dc_view=$(rlocationpath //blocks/dac_comparator:dac_comparator_sky130A_view_for_framework_tests)",
         "dc_gds_view=$(rlocationpath //blocks/dac_comparator:dac_comparator_sky130A_gds_view_for_framework_tests)",
     ],
     data = [
+        ":vd_gds_view_fragment",
+        ":vd_view_fragment",
         "//blocks/cdac:cdac_sky130A_gds_view_for_framework_tests",
         "//blocks/cdac:cdac_sky130A_view_for_framework_tests",
         "//blocks/dac_comparator:dac_comparator_sky130A_gds_view_for_framework_tests",
@@ -3412,6 +3430,13 @@ _BENCH_VIEWS = {
     for name, view in _BENCH_VIEWS.items()
 ]
 
+filegroup(
+    name = "ota_bench_view_fragment",
+    testonly = True,
+    srcs = ["//blocks/ota:ota_sky130A_bench_view"],
+    output_group = "fragment",
+)
+
 py_test(
     name = "bench_view_blocks_test",
     size = "small",
@@ -3422,8 +3447,12 @@ py_test(
     ] + [
         "%s_summary=$(rlocationpath :%s_bench_view_summary)" % (name, name)
         for name in _BENCH_VIEWS
+    ] + [
+        "ota_fragment=$(rlocationpath :ota_bench_view_fragment)",
     ],
-    data = _BENCH_VIEWS.values() + [":%s_bench_view_summary" % name for name in _BENCH_VIEWS],
+    data = _BENCH_VIEWS.values() + [":%s_bench_view_summary" % name for name in _BENCH_VIEWS] + [
+        ":ota_bench_view_fragment",
+    ],
     deps = ["@rules_python//python/runfiles"],
 )
 
@@ -3457,6 +3486,27 @@ filegroup(
     output_group = "data",
 )
 
+filegroup(
+    name = "ota_prelayout_spec_view_fragment",
+    testonly = True,
+    srcs = ["//blocks/ota:ota_sky130A_prelayout_spec_view"],
+    output_group = "fragment",
+)
+
+filegroup(
+    name = "ota_spec_view_fragment",
+    testonly = True,
+    srcs = ["//blocks/ota:ota_sky130A_spec_view"],
+    output_group = "fragment",
+)
+
+filegroup(
+    name = "miller_ota_spec_view_fragment",
+    testonly = True,
+    srcs = ["//blocks/miller_ota:miller_ota_sky130A_spec_view"],
+    output_group = "fragment",
+)
+
 py_test(
     name = "spec_view_blocks_test",
     size = "small",
@@ -3464,18 +3514,24 @@ py_test(
     args = [
         "prelayout_view=$(rlocationpath :ota_prelayout_spec_view_data)",
         "prelayout_page=$(rlocationpath //blocks/ota:ota_sky130A_prelayout_spec_view)",
+        "prelayout_fragment=$(rlocationpath :ota_prelayout_spec_view_fragment)",
         "report=$(rlocationpaths //blocks/ota:ota_sky130A_report)",
         "view=$(rlocationpath :ota_spec_view_data)",
         "page=$(rlocationpath //blocks/ota:ota_sky130A_spec_view)",
+        "fragment=$(rlocationpath :ota_spec_view_fragment)",
         "postlayout_report=$(rlocationpaths //blocks/ota:ota_sky130A_postlayout_report)",
         "miller_view=$(rlocationpath :miller_ota_spec_view_data)",
         "miller_page=$(rlocationpath //blocks/miller_ota:miller_ota_sky130A_spec_view)",
+        "miller_fragment=$(rlocationpath :miller_ota_spec_view_fragment)",
         "miller_report=$(rlocationpaths //blocks/miller_ota:miller_ota_sky130A_postlayout_report)",
     ],
     data = [
         ":miller_ota_spec_view_data",
+        ":miller_ota_spec_view_fragment",
         ":ota_prelayout_spec_view_data",
+        ":ota_prelayout_spec_view_fragment",
         ":ota_spec_view_data",
+        ":ota_spec_view_fragment",
         "//blocks/miller_ota:miller_ota_sky130A_postlayout_report",
         "//blocks/miller_ota:miller_ota_sky130A_spec_view",
         "//blocks/ota:ota_sky130A_postlayout_report",
@@ -3491,4 +3547,39 @@ py_test(
         "//tools/python:protobuf",
         "@rules_python//python/runfiles",
     ],
+)
+
+filegroup(
+    name = "miller_ota_schematic_view_fragment",
+    testonly = True,
+    srcs = ["//blocks/miller_ota:miller_ota_sky130A_schematic_view"],
+    output_group = "fragment",
+)
+
+filegroup(
+    name = "miller_ota_view_fragment",
+    testonly = True,
+    srcs = ["//blocks/miller_ota:miller_ota_sky130A_view"],
+    output_group = "fragment",
+)
+
+# Composing real block view fragments (schematic, layout, spec) with
+# //ledare/view/tabs:tab_view (tab_view_blocks_test.py).
+py_test(
+    name = "tab_view_blocks_test",
+    size = "small",
+    srcs = ["tab_view_blocks_test.py"],
+    args = [
+        "tab_view=$(rlocationpath //ledare/view/tabs:tab_view)",
+        "schematic=$(rlocationpath :miller_ota_schematic_view_fragment)",
+        "layout=$(rlocationpath :miller_ota_view_fragment)",
+        "spec=$(rlocationpath :miller_ota_spec_view_fragment)",
+    ],
+    data = [
+        ":miller_ota_schematic_view_fragment",
+        ":miller_ota_spec_view_fragment",
+        ":miller_ota_view_fragment",
+        "//ledare/view/tabs:tab_view",
+    ],
+    deps = ["@rules_python//python/runfiles"],
 )

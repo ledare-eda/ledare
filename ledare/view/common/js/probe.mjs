@@ -9,6 +9,13 @@
 
 import { closestAcrossShadows } from "./shadow.mjs";
 
+// Shared across independently bundled viewer IIFEs via the global symbol
+// registry so repeated copies of the same fragment (identical `root.id`) still
+// cross-probe each other while ignoring their own events. Non-enumerable so
+// `JSON.stringify(event.detail)` and `{ ...event.detail }` keep the plain
+// `{ kind, name, source, group }` schema without serializing DOM nodes.
+const PROBE_ORIGIN = Symbol.for("ledare.probeOrigin");
+
 export function probeGroupOf(root, fallback = "") {
   if (root && root.dataset && root.dataset.probeGroup) {
     return root.dataset.probeGroup;
@@ -23,17 +30,24 @@ export function probeGroupOf(root, fallback = "") {
   return fallback || "";
 }
 
+export function tagProbeDetail(root, detail) {
+  Object.defineProperty(detail, PROBE_ORIGIN, {
+    value: root,
+    enumerable: false,
+    configurable: false,
+    writable: false,
+  });
+  return detail;
+}
+
 export function announceProbe(win, root, { kind, name, group }) {
   if (!group || typeof win.CustomEvent !== "function") return;
-  win.dispatchEvent(
-    new win.CustomEvent("ledare:select", {
-      detail: { kind, name, source: root.id, group },
-    }),
-  );
+  const detail = tagProbeDetail(root, { kind, name, source: root.id, group });
+  win.dispatchEvent(new win.CustomEvent("ledare:select", { detail }));
 }
 
 export function matchesProbe(root, detail, group) {
-  return Boolean(
-    detail && detail.source !== root.id && group && detail.group === group,
-  );
+  if (!detail || !group || detail.group !== group) return false;
+  if (PROBE_ORIGIN in detail) return detail[PROBE_ORIGIN] !== root;
+  return detail.source !== root.id;
 }

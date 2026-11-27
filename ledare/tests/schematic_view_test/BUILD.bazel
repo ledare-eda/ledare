@@ -100,13 +100,17 @@ ledare_block(
 )
 
 # The view alone, each target's `fragment` output group, and the page,
-# which the view's script's test reads (ledare/view/schematic).
+# which the schematic and tab views' scripts' tests read
+# (ledare/view/schematic, ledare/view/tabs).
 [
     filegroup(
         name = "%s_%s_schematic_view_fragment" % (block, pdk),
         srcs = [":%s_%s_schematic_view" % (block, pdk)],
         output_group = "fragment",
-        visibility = ["//ledare/view/schematic:__pkg__"],
+        visibility = [
+            "//ledare/view/schematic:__pkg__",
+            "//ledare/view/tabs:__pkg__",
+        ],
     )
     for block in [
         "latch",

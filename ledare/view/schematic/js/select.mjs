@@ -4,7 +4,11 @@
 // script, as no Alpine need be on its page.
 
 import { addListener } from "../../common/js/listeners.mjs";
-import { matchesProbe, probeGroupOf } from "../../common/js/probe.mjs";
+import {
+  matchesProbe,
+  probeGroupOf,
+  tagProbeDetail,
+} from "../../common/js/probe.mjs";
 
 // The part or net that a drawing's element names, nearest it.
 export function named(svg, target) {
@@ -162,12 +166,12 @@ export function tell(view, sel, group = probeGroupOf(view.root)) {
   const { win, root, data } = view;
   if ((!group && !data.outside) || typeof win.CustomEvent !== "function")
     return;
-  const detail = {
+  const detail = tagProbeDetail(root, {
     kind: sel ? sel.kind : null,
     name: sel ? sel.name : null,
     source: root.id,
     group,
-  };
+  });
   if (data.outside) {
     const names = (sel && own(data.outside, sel.kind + ":" + sel.name)) || [];
     [detail.kind, detail.name] = names.length ? split(names[0]) : [null, null];
