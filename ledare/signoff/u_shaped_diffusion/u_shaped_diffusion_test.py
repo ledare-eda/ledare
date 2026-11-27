@@ -1,5 +1,6 @@
-"""Tests the sign-off test's judgement (signoff/answers_reading.py's
-`signoff_problems`) of the U-shaped diffusion's finding of two Us on one
+"""Tests the sign-off test's judgement (the answers program's `signoff`
+mode, whose problems are the crate's `signoff_problems`) of the U-shaped
+diffusion's finding of two Us on one
 net, and of one, which a block's decline pins: the reports that the
 sign-off program wrote of them (u_shaped_diffusion_fixtures.py, `hand_one`
 and `hand_two`), the check's findings of them. The check's own tests are
@@ -8,13 +9,15 @@ program's reports of them are the golden test's."""
 
 from __future__ import annotations
 
+import tempfile
 import unittest
 from pathlib import Path
 
 from python.runfiles import runfiles
 
-from ledare import listing
-from ledare.signoff import answers_reading, report_pb2
+from ledare import exceptions_pb2
+from ledare.signoff import report_pb2
+from ledare.signoff.reading_tests import processes
 
 HAZARD = "u_shaped_diffusion"
 
@@ -30,6 +33,49 @@ def _findings(fixture: str) -> list[report_pb2.SignoffFinding]:
     return [f for f in whole.findings if f.hazard == HAZARD]
 
 
+def _signoff(report: report_pb2.SignoffReport, pinned: int) -> tuple[int, list[str]]:
+    """The sign-off test's exit status and the problems that it printed
+    (`_problems`), of `report`, its net n's Us declined at `pinned`, as the
+    answers program gives them."""
+    with tempfile.TemporaryDirectory() as directory:
+        path = Path(directory) / "signoff_report.binpb"
+        path.write_bytes(report.SerializeToString())
+        listed = Path(directory) / f"{HAZARD}.binpb"
+        # A float, as the exceptions file's `at_most` is.
+        listed.write_bytes(
+            exceptions_pb2.CheckExceptions(
+                check=HAZARD,
+                items=[
+                    exceptions_pb2.ExtractedItem(
+                        name="n", at_most=float(pinned), why="a test's"
+                    )
+                ],
+            ).SerializeToString()
+        )
+        code, printed = processes.run(
+            processes.ANSWERS,
+            ["signoff", f"--report={path}", f"--listed={HAZARD}|{listed}"],
+            directory,
+        )
+    return code, _problems(printed)
+
+
+def _problems(printed: str) -> list[str]:
+    """The problems that the sign-off test printed, in their order: each
+    line, its indent taken off, under its heading, "The sign-off check
+    fails:" (reading_tests/files.rs's `print_problems`); none where it
+    printed none."""
+    lines = printed.splitlines()
+    if "The sign-off check fails:" not in lines:
+        return []
+    at = lines.index("The sign-off check fails:") + 1
+    found: list[str] = []
+    while at < len(lines) and lines[at].startswith("  "):
+        found.append(lines[at][2:])
+        at += 1
+    return found
+
+
 class DeclineTest(unittest.TestCase):
     def test_a_decline_is_of_as_many_us_as_it_states(self) -> None:
         """Two Us on one net, each named by it, are one finding of two Us,
@@ -43,12 +89,11 @@ class DeclineTest(unittest.TestCase):
                     cell="hand", pdk="gf180mcuD", findings=found
                 )
                 for pinned in (1, 2):
-                    # A float, as the exceptions file's `at_most` is.
-                    known = {HAZARD: {"n": listing.Entry("a test's", float(pinned))}}
-                    problems = answers_reading.signoff_problems(report, known)
+                    code, problems = _signoff(report, pinned)
                     if pinned == count:
-                        self.assertEqual(problems, [])
+                        self.assertEqual((code, problems), (0, []))
                     else:
+                        self.assertEqual(code, 1, problems)
                         (problem,) = problems
                         self.assertIn(
                             f"has {count} U{'s' if count > 1 else ''}, not the "

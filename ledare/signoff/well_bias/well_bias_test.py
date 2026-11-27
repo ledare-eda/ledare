@@ -1,4 +1,4 @@
-"""Tests the sign-off test's verdict (signoff/answers_reading.py's
+"""Tests the sign-off test's verdict (the answers program's
 `signoff`) on the well bias's findings: the reports that the sign-off
 program wrote of the circuit alone of an inverter on gf180mcuD whose PMOS
 is in a well of its own, on its source, and of one whose bodies are on its
@@ -9,18 +9,15 @@ reports of them are the golden test's."""
 
 from __future__ import annotations
 
-import contextlib
-import io
-import os
 import tempfile
 import unittest
 from pathlib import Path
-from unittest import mock
 
 from python.runfiles import runfiles
 
 from ledare import exceptions_pb2
-from ledare.signoff import answers_reading, report_pb2
+from ledare.signoff import report_pb2
+from ledare.signoff.reading_tests import processes
 
 HAZARD = "well_bias"
 
@@ -76,17 +73,12 @@ class SignoffTestTest(unittest.TestCase):
                 path = Path(listed_dir) / f"{check}.binpb"
                 path.write_bytes(message.SerializeToString())
                 listed.append(f"--listed={check}|{path}")
-            printed = io.StringIO()
-            with (
-                mock.patch.dict(
-                    os.environ, {"TEST_UNDECLARED_OUTPUTS_DIR": str(self.outputs)}
-                ),
-                contextlib.redirect_stdout(printed),
-            ):
-                code = answers_reading.main(
-                    ["signoff", f"--report={self.report}", *listed]
-                )
-        return code, " ".join(printed.getvalue().split())
+            code, printed = processes.run(
+                processes.ANSWERS,
+                ["signoff", f"--report={self.report}", *listed],
+                self.outputs,
+            )
+        return code, " ".join(printed.split())
 
     def test_the_tied_pmos_falls_short_and_ran(self) -> None:
         """The fixtures are what the verdicts below read: the tied

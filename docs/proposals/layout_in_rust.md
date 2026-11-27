@@ -1729,40 +1729,41 @@ Each MR's hand-in bar, for its review's findings:
       its overrides as it gives the others. 15d, done: the tests that run a
       reader's `main` in process, check_test.py, known_failure_test's
       reports_test.py, electromigration_report_test.py and matching_test.py, run
-      the programs as processes. 15e: the hazards' tests run the answers
-      program, and read what falls short and fails from what it writes. 15f: the
-      tests that call a judge's functions move, package by package, to the
-      crate's Rust tests where they hold a verdict, or to the program where they
-      hold the test's words, each in the package of the code that it covers; the
-      catalogue's, done: deck_checks_test.py and `DescriptorTest`'s two of what
-      a PDK leaves unanswered, one Rust test of every PDK's whole catalogue on
-      its decks (signoff/pdk_catalogues_test.rs), and the two of the schema read
-      the hazards from hazards.py, which judges nothing; symmetry's
-      mirror_test's, done: its summaries, drops and listings judged by the
-      reading program as a block's test runs it (processes.py), on the reports
-      that the Python's measurement makes, and its test of the listing files'
-      reading the program's Rust test (reading_tests/checks_tests.rs); the diode
-      bias's, done: diode_bias_test's verdicts and summaries by the reading
-      program's `diode_bias` and `voltages`, as a block's tests judge them
-      (processes.py), on the reports that the check's and the voltage check's
-      programs wrote; the end pads', done: excepted_end_pads_test.py's cells
-      drawn by a fixture generator (guidelines/end_pads_fixtures.py), the
-      sign-off program's reports of them read by the DMF.5 marker's reader in
-      the crate's Rust test (end_pads_fixtures_test.rs), and their records held
-      whole by a golden test of records alone; the conformance suite's, done:
-      each fixture's DRC report judged by the answers program's DRC test, the
-      rules that it lists under the hazard's key the answer's (`attributed`),
-      the falling short of a finding by its counts mode, and the voltage fixture
-      held by the tests' program, each as a block's test runs it (processes.py),
-      the unit cases of the claim itself the catalogue crate's. 15g, done:
-      report_files.py's callers in a block's and a framework test read their
-      files without it. Then, after table.py is deleted: 15h, reading.py, the
-      symmetry verdict's binding and the program's Python; 15i,
-      answers_reading.py, catalogue.py and guidelines.py and their bindings;
-      15j, every `*_reading.py`, electromigration/report.py and pool_reading.py
-      and their bindings; 15k, last, listing.py and report_files.py and theirs.
-      Each MR's gates: every check test's verdict and words the same, the tables
-      the same, and of 15b a sweep's columns.
+      the programs as processes. 15e, done: the hazards' tests run the answers
+      program as a process, and read what falls short from its `counts` mode and
+      what fails from the sign-off test's words. 15f: the tests that call a
+      judge's functions move, package by package, to the crate's Rust tests
+      where they hold a verdict, or to the program where they hold the test's
+      words, each in the package of the code that it covers; the catalogue's,
+      done: deck_checks_test.py and `DescriptorTest`'s two of what a PDK leaves
+      unanswered, one Rust test of every PDK's whole catalogue on its decks
+      (signoff/pdk_catalogues_test.rs), and the two of the schema read the
+      hazards from hazards.py, which judges nothing; symmetry's mirror_test's,
+      done: its summaries, drops and listings judged by the reading program as a
+      block's test runs it (processes.py), on the reports that the Python's
+      measurement makes, and its test of the listing files' reading the
+      program's Rust test (reading_tests/checks_tests.rs); the diode bias's,
+      done: diode_bias_test's verdicts and summaries by the reading program's
+      `diode_bias` and `voltages`, as a block's tests judge them (processes.py),
+      on the reports that the check's and the voltage check's programs wrote;
+      the end pads', done: excepted_end_pads_test.py's cells drawn by a fixture
+      generator (guidelines/end_pads_fixtures.py), the sign-off program's
+      reports of them read by the DMF.5 marker's reader in the crate's Rust test
+      (end_pads_fixtures_test.rs), and their records held whole by a golden test
+      of records alone; the conformance suite's, done: each fixture's DRC report
+      judged by the answers program's DRC test, the rules that it lists under
+      the hazard's key the answer's (`attributed`), the falling short of a
+      finding by its counts mode, and the voltage fixture held by the tests'
+      program, each as a block's test runs it (processes.py), the unit cases of
+      the claim itself the catalogue crate's. 15g, done: report_files.py's
+      callers in a block's and a framework test read their files without it.
+      Then, after table.py is deleted: 15h, reading.py, the symmetry verdict's
+      binding and the program's Python; 15i, answers_reading.py, catalogue.py
+      and guidelines.py and their bindings; 15j, every `*_reading.py`,
+      electromigration/report.py and pool_reading.py and their bindings; 15k,
+      last, listing.py and report_files.py and theirs. Each MR's gates: every
+      check test's verdict and words the same, the tables the same, and of 15b a
+      sweep's columns.
     - **16j. The tests move,** as 15j's do. The tests of plain data moved into
       each check's crate first. The resistor currents' MR made the means of the
       fixtures of the checks that read the pool, which the others reuse

@@ -1,5 +1,6 @@
-"""Tests the sign-off test's verdict (signoff/answers_reading.py's
-`signoff_problems`) on the matched cuts' statements: the reports that the
+"""Tests the sign-off test's verdict (the answers program's `signoff`
+mode, whose problems are the crate's `signoff_problems`) on the matched
+cuts' statements: the reports that the
 sign-off program wrote of a matched pair whose least enclosures the block
 states, named or as every matched device, on sky130A, and of two matched
 groups declined in two statements, whose shared via1 counts for both, on
@@ -10,12 +11,14 @@ and the program's reports of them are the golden test's."""
 
 from __future__ import annotations
 
+import tempfile
 import unittest
 from pathlib import Path
 
 from python.runfiles import runfiles
 
-from ledare.signoff import answers_reading, report_pb2
+from ledare.signoff import report_pb2
+from ledare.signoff.reading_tests import processes
 
 
 def _report(fixture: str) -> report_pb2.SignoffReport:
@@ -28,10 +31,39 @@ def _report(fixture: str) -> report_pb2.SignoffReport:
     return report_pb2.SignoffReport.FromString(Path(located).read_bytes())
 
 
+def _signoff(report: report_pb2.SignoffReport) -> tuple[int, list[str]]:
+    """The sign-off test's exit status and the problems that it printed,
+    in their order (`_problems`), of `report`, nothing listed, as the
+    answers program gives them."""
+    with tempfile.TemporaryDirectory() as directory:
+        path = Path(directory) / "signoff_report.binpb"
+        path.write_bytes(report.SerializeToString())
+        code, printed = processes.run(
+            processes.ANSWERS, ["signoff", f"--report={path}"], directory
+        )
+    return code, _problems(printed)
+
+
 def _matched_problems(report: report_pb2.SignoffReport) -> list[str]:
-    return [
-        p for p in answers_reading.signoff_problems(report, {}) if "matched_cuts" in p
-    ]
+    """The sign-off test's problems of `report` that are the matched cuts',
+    in their order."""
+    return [p for p in _signoff(report)[1] if "matched_cuts" in p]
+
+
+def _problems(printed: str) -> list[str]:
+    """The problems that the sign-off test printed, in their order: each
+    line, its indent taken off, under its heading, "The sign-off check
+    fails:" (reading_tests/files.rs's `print_problems`); none where it
+    printed none."""
+    lines = printed.splitlines()
+    if "The sign-off check fails:" not in lines:
+        return []
+    at = lines.index("The sign-off check fails:") + 1
+    found: list[str] = []
+    while at < len(lines) and lines[at].startswith("  "):
+        found.append(lines[at][2:])
+        at += 1
+    return found
 
 
 class DeclinedTest(unittest.TestCase):
@@ -63,7 +95,9 @@ class DeclinedTest(unittest.TestCase):
                 why="a test's",
             )
         report.stated_matched_cuts.add(why="nothing named")
-        stale, empty = answers_reading.signoff_problems(report, {})
+        code, problems = _signoff(report)
+        self.assertEqual(code, 1, problems)
+        stale, empty = problems
         self.assertIn("no_matched_enclosures of X1 (X1:M1, X1:M2) waives no", stale)
         self.assertIn("(no matched device) waives no cut", empty)
 

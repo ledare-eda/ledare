@@ -1,4 +1,4 @@
-"""Tests the sign-off test's verdict (signoff/answers_reading.py's
+"""Tests the sign-off test's verdict (the answers program's
 `signoff`) on the tap contacts' findings: the report that the sign-off
 program wrote of the inverter of Ledare's layout tests on gf180mcuD, held
 to 99 % of its channels' area, where both its regions fall short
@@ -8,18 +8,15 @@ them are the golden test's."""
 
 from __future__ import annotations
 
-import contextlib
-import io
-import os
 import tempfile
 import unittest
 from pathlib import Path
-from unittest import mock
 
 from python.runfiles import runfiles
 
 from ledare import exceptions_pb2
-from ledare.signoff import answers_reading, report_pb2
+from ledare.signoff import report_pb2
+from ledare.signoff.reading_tests import processes
 
 REPORT = "_main/ledare/signoff/tap_contacts/fixtures/lu7_gf180mcuD.report.binpb"
 
@@ -68,17 +65,12 @@ class SignoffTestTest(unittest.TestCase):
                 path = Path(listed_dir) / f"{check}.binpb"
                 path.write_bytes(message.SerializeToString())
                 listed.append(f"--listed={check}|{path}")
-            printed = io.StringIO()
-            with (
-                mock.patch.dict(
-                    os.environ, {"TEST_UNDECLARED_OUTPUTS_DIR": str(self.outputs)}
-                ),
-                contextlib.redirect_stdout(printed),
-            ):
-                code = answers_reading.main(
-                    ["signoff", f"--report={self.report}", *listed]
-                )
-        return code, " ".join(printed.getvalue().split())
+            code, printed = processes.run(
+                processes.ANSWERS,
+                ["signoff", f"--report={self.report}", *listed],
+                self.outputs,
+            )
+        return code, " ".join(printed.split())
 
     def _entry(self, item: str, more: float = 0.01) -> str:
         return f"tap_contacts|{item}|{self.ratios[item] + more:.3f}|a test's"

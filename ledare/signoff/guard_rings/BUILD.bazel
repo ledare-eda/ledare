@@ -155,8 +155,9 @@ py_test(
     deps = [
         "//ledare:exceptions_py_pb2",
         "//ledare/pdk:gf180mcuD_signoff",
-        "//ledare/signoff:answers_reading",
         "//ledare/signoff:report_py_pb2",
+        "//ledare/signoff/reading_tests:processes",
+        "//ledare/signoff/reading_tests:shortfalls_py_pb2",
         "@rules_python//python/runfiles",
     ],
 )
