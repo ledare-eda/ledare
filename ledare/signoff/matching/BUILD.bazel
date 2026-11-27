@@ -246,9 +246,9 @@ rust_library(
     deps = [
         ":matching_measures_rust",
         "//ledare/circuit:circuit_rust_proto",
-        "//ledare/layout:fingers_rust",
         "//ledare/layout:geometry_rust",
         "//ledare/layout:tech_rust",
+        "//ledare/layout/devices:fingers_rust",
         "//ledare/layout/devices:passive_shapes_rust",
         "//ledare/layout/model:cell_tree_rust",
         "//ledare/pdk:pdk_rust_proto",
