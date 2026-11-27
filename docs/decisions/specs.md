@@ -4041,43 +4041,49 @@ its own element). Without Alpine the fragment shows what the server wrote, its
 lines, their limits and, of a check, their worst values and margins under their
 tests, and says that the view is interactive where its host provides Alpine; the
 embedded views keep their own behaviour without it. A test's heading is a
-heading: bold, of the column headings' size, in the text's colour, the column
-headings bold and muted, so that the two levels differ by colour and the lines'
-names by their monospace type. It is one button the row's width, its "+" and its
-name, the name its label and `aria-expanded` its state, so that a click on the
-name opens the test's facts as one on the "+" does; the "+" is shown always in
-one look, at rest, on hover and open (its glyph a "−" then), its cross or bar
-drawn on whole pixels rather than a font's glyph, whose metrics vary. A chevron
-and a disclosure's triangle, which have slanted edges, are smooth shapes: drawn
-as steps on whole pixels they read as pixelated on a dense screen. _Rejected:_
-the interaction as plain script that builds its own markup (the owner's choice
-of Alpine for the views' interaction); the whole data reactive (a change of line
-would redraw every strip, and 45 conditions' curves would be proxied); several
-details open at once (the owner chose one); pinning the clicked row under the
-pointer by scrolling while the animations run (a page in a frame can't keep the
-host's scroll in step). A view of its natural height ends on a whole pixel, its
-bottom padded up to the next one after every change of its content
-(`wholePixels`), computed only by a ResizeObserver on its root, which the
-browser calls after every layout that changes the root's size and before it
-paints, so that the padding follows the last change whatever made it and
-whenever it ends; a timer of the script's own, run after a change, could run
-before a later layout (an animation's end, a view placed), and is kept only
-where there is no ResizeObserver. A natural-height results pane leaves vertical
-scrolling to its host. Its table frame can scroll sideways when the table still
-exceeds it with the shortest names. A fitted frame clips its contents, so that a
-host that fits its frame in whole pixels is left with no scroll range of a
-fraction of a pixel, which would spend a trackpad's first gesture in each
-direction; and a click updates the results in place, never replacing the element
-that it was on, to which a browser may latch the next wheel gesture. The role
-table follows a `ledare:select` of its probe group alone (the host's
-`data-probe-group`, its fixtures' and its block's views'), and a window listener
-leaves as soon as its view's host, or a shadow host that encloses it, leaves the
-page, which observers of each root along that chain see, the host's own root
-node's to the document's, not at a later event, as a document's observer alone
-sees nothing inside an outer shadow root (context.mjs, `listen`); each row's
-chevron is its disclosure, a button that the arrows move the browser's own focus
-between, its `aria-expanded` its detail's state, so that assistive technology
-follows.
+heading: a band across the table on the panel surface, its name bold in the
+text's colour; the column headings are smaller, semibold and muted, on the same
+surface with the frame's rule under them, as the sign-off view's table has them,
+so that the two views' tables read alike (the owner's choice, on a mock beside
+the sign-off view). Every row is ruled off from the one above by the text's
+colour at a tenth, the first row under a band too, so that a band never runs
+into its first row, and a band by the frame's rule; an open line's detail is
+ruled off from its row by a line that starts right of the blue rule at its left,
+so that the blue rule runs unbroken from the row into its detail. It is one
+button the row's width, its "+" and its name, the name its label and
+`aria-expanded` its state, so that a click on the name opens the test's facts as
+one on the "+" does; the "+" is shown always in one look, at rest, on hover and
+open (its glyph a "−" then), its cross or bar drawn on whole pixels rather than
+a font's glyph, whose metrics vary. A chevron and a disclosure's triangle, which
+have slanted edges, are smooth shapes: drawn as steps on whole pixels they read
+as pixelated on a dense screen. _Rejected:_ the interaction as plain script that
+builds its own markup (the owner's choice of Alpine for the views' interaction);
+the whole data reactive (a change of line would redraw every strip, and 45
+conditions' curves would be proxied); several details open at once (the owner
+chose one); pinning the clicked row under the pointer by scrolling while the
+animations run (a page in a frame can't keep the host's scroll in step). A view
+of its natural height ends on a whole pixel, its bottom padded up to the next
+one after every change of its content (`wholePixels`), computed only by a
+ResizeObserver on its root, which the browser calls after every layout that
+changes the root's size and before it paints, so that the padding follows the
+last change whatever made it and whenever it ends; a timer of the script's own,
+run after a change, could run before a later layout (an animation's end, a view
+placed), and is kept only where there is no ResizeObserver. A natural-height
+results pane leaves vertical scrolling to its host. Its table frame can scroll
+sideways when the table still exceeds it with the shortest names. A fitted frame
+clips its contents, so that a host that fits its frame in whole pixels is left
+with no scroll range of a fraction of a pixel, which would spend a trackpad's
+first gesture in each direction; and a click updates the results in place, never
+replacing the element that it was on, to which a browser may latch the next
+wheel gesture. The role table follows a `ledare:select` of its probe group alone
+(the host's `data-probe-group`, its fixtures' and its block's views'), and a
+window listener leaves as soon as its view's host, or a shadow host that
+encloses it, leaves the page, which observers of each root along that chain see,
+the host's own root node's to the document's, not at a later event, as a
+document's observer alone sees nothing inside an outer shadow root (context.mjs,
+`listen`); each row's chevron is its disclosure, a button that the arrows move
+the browser's own focus between, its `aria-expanded` its detail's state, so that
+assistive technology follows.
 
 **The bench and spec views are shadow hosts, as the layout's and the schematic's
 views are (`view_common::html`): the host, `div.ledare-view.bench-view` of
@@ -4127,12 +4133,13 @@ that what the fit leaves of a pixel is no scroll range. The test's plus box and
 the line's chevron share a centre, with both names starting after the same 24 px
 gutter in spec order. The layout view's secondary tabs and legend row, the
 schematic view's heading count, and the inspector's surface and chip became
-shared classes, and those views stay the same to the pixel. The table keeps its
-own type, 12.5 px, to give its names room at 728 px. _Rejected:_ the values
-copied into the view's stylesheet (they drift apart); a table inset from the
-frame (a 2 px inset left a gap by the blue rule, and at 6 px the Schematic tab's
-caption wrapped once more and its detail passed 420 px); a legend rule of any
-`.legend` (it reached a schematic's own legend, an SVG group).
+shared classes, and those views stay the same to the pixel. The table's rows
+keep their own type, 12.5 px, to give their names room at 728 px. _Rejected:_
+the values copied into the view's stylesheet (they drift apart); a table inset
+from the frame (a 2 px inset left a gap by the blue rule, and at 6 px the
+Schematic tab's caption wrapped once more and its detail passed 420 px); a
+legend rule of any `.legend` (it reached a schematic's own legend, an SVG
+group).
 
 **Plots of every view are drawn by the shared renderer from a plain-data
 description.** A view says what a figure shows, and the renderer, a package of

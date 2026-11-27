@@ -5567,7 +5567,9 @@ The user's decisions of 2026-11-27, on its first builds:
 - its rows are the spec view's: the margin around the chevron, the group rows'
   text centred, an opened row's detail on the page's background, and the bar at
   a row's left edge on an open row always and on a closed one only while it has
-  the focus;
+  the focus; the bar runs unbroken from an open row into its detail, the rule
+  between them starting right of it; the spec view's table took this table's
+  column headings, group bands and rules in turn;
 - the Worst column shows the worst item's share on every line, also where the
   figure is a least ("The view is technically correct, I don't find it confusing
   myself").

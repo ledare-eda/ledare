@@ -489,12 +489,26 @@ table.lines {
 }
 
 /* Opened detail box sits on the page's own background (transparent, matching
- * the spec view's `.dbox`), tied to its row by the blue left rule alone. */
+ * the spec view's `.dbox`), tied to its row by the blue left rule alone. Its
+ * rule from its row starts right of the blue rule (`::before`), so that the
+ * blue rule runs on unbroken from the row into the detail, as a border
+ * across the box would cut it. */
 .dbox {
+  position: relative;
   box-shadow: inset 3px 0 0 var(--so-mark-soft);
   padding: 8px 12px 10px;
-  border-top: 1px solid var(--so-line);
   overflow-wrap: anywhere;
+}
+
+.dbox::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 3px;
+  right: 0;
+  height: 1px;
+  background: var(--so-line);
+  pointer-events: none;
 }
 
 .claim {

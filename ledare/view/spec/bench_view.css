@@ -306,6 +306,11 @@ p.files {
 }
 
 /* The table: its headings, its rows and its tests' heading rows (table.mjs).
+ * Its column headings, its heading rows and its rules are the sign-off
+ * view's table's (ledare/view/signoff/signoff_view.css): the headings small
+ * and muted on the panel surface; a test's heading row a band on the panel
+ * surface; every row ruled off from the one above by the text's colour at a
+ * tenth, a band by the frame's.
  */
 table.lines {
   border-collapse: collapse;
@@ -313,11 +318,18 @@ table.lines {
 }
 .lines > thead > tr > th {
   text-align: left;
+  font-size: 11px;
   font-weight: 600;
+  line-height: 16px;
   color: var(--bv-ink-2);
-  padding: 4px;
+  padding: 6px 5px 5px;
   white-space: nowrap;
   vertical-align: bottom;
+  background: var(--bv-card);
+  border-bottom: 1px solid var(--bv-bd);
+}
+.lines > thead > tr > th:last-child {
+  padding-right: 8px;
 }
 .lines > thead > tr > th.chev + th,
 .lines > thead > tr > th.chev + th[style*="none"] + th {
@@ -325,7 +337,7 @@ table.lines {
 }
 .lines > tbody > tr > td {
   padding: 3px 4px;
-  border-top: 1px solid var(--bv-bd);
+  border-top: 1px solid var(--bv-line);
   white-space: nowrap;
 }
 .lines > thead > tr > th.n,
@@ -350,18 +362,15 @@ table.lines {
 }
 .lines > tbody > tr.group > td {
   color: var(--bv-fg);
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 600;
-  line-height: 17px;
+  line-height: 16px;
   /* The 13 px box shares its centre with the 7 px chevron at 10 px.
    * The button's outline fits inside the cell's padding. */
-  padding: 8px 4px 4px 7px;
+  padding: 6px 8px 5px 7px;
+  vertical-align: middle;
+  background: var(--bv-card);
   border-top: 1px solid var(--bv-bd);
-  vertical-align: bottom;
-}
-.lines > tbody > tr.row.first > td,
-.static .lines tr.group + tr.row td {
-  border-top: 0;
 }
 .lines tr.group .more {
   appearance: none;
@@ -424,16 +433,31 @@ table.lines {
  */
 .fpad {
   padding: 2px 4px 6px 24px;
+  border-top: 1px solid var(--bv-line);
 }
 .dpad {
   padding: 0 0 8px;
 }
 /* The open detail stands in the table's frame without a box of its own
  * (a rounded border inside the frame's reads as a box in a box), the blue
- * rule at its left tying it to its row. */
+ * rule at its left tying it to its row. It is ruled off from its row as a
+ * row is, by a line from right of the blue rule (`::before`), so that the
+ * blue rule runs on unbroken from the row into the detail, as a border
+ * across the box would cut it. */
 .dbox {
+  position: relative;
   box-shadow: inset 3px 0 0 var(--bv-mark-soft);
   padding: 8px 10px;
+}
+.dbox::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 3px;
+  right: 0;
+  height: 1px;
+  background: var(--bv-line);
+  pointer-events: none;
 }
 .tfacts {
   font-size: 12px;

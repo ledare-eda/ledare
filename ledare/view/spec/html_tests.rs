@@ -232,8 +232,9 @@ fn a_tests_plus_shows_always_in_one_look_and_a_line_opens_in_its_row() {
         assert!(!rule.contains("opacity"), "{rule}");
         assert!(!rule.contains(":hover"), "{rule}");
     }
-    // Headings that look as headings: a test's of the column headings' size,
-    // both bold; the column headings muted, the test's in the text's colour.
+    // Headings that look as headings, as the sign-off view's table has them:
+    // a test's a bold band on the panel surface in the text's colour; the
+    // column headings smaller, semibold and muted, on the same surface.
     let rule = |selector: &str| {
         let at = style.find(&format!("}}{selector}{{")).expect(selector) + 1;
         &style[at..at + style[at..].find('}').expect("its end")]
@@ -241,12 +242,16 @@ fn a_tests_plus_shows_always_in_one_look_and_a_line_opens_in_its_row() {
     let group = rule(".lines>tbody>tr.group>td");
     let head = rule(".lines>thead>tr>th");
     assert!(
-        group.contains("font-size:12.5px") && group.contains("font-weight:600"),
+        group.contains("font-size:12px") && group.contains("font-weight:600"),
         "{group}"
     );
     assert!(group.contains("color:var(--bv-fg)"), "{group}");
+    assert!(group.contains("background:var(--bv-card)"), "{group}");
     assert!(
-        head.contains("font-weight:600") && head.contains("color:var(--bv-ink-2)"),
+        head.contains("font-size:11px")
+            && head.contains("font-weight:600")
+            && head.contains("color:var(--bv-ink-2)")
+            && head.contains("background:var(--bv-card)"),
         "{head}"
     );
     // One button the heading's width, its name its label.
