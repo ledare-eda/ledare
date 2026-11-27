@@ -1,13 +1,16 @@
-//! TEMPORARY: a stand-in for the shared expansion of files of arguments,
-//! which the sign-off table's crate moves into a crate of its own
-//! (ledare/signoff/table/arguments.rs's `expanded`, the Mac thread's MR 2).
-//! It is that function, copied with its name and its signature, so that the
-//! switch to the shared crate deletes this file and changes the program's
-//! `use` alone. Private to the program; nothing else may depend on it.
+//! A program's files of arguments read in place, as ledare/arguments.py's
+//! `expanded` reads them: the crate `argument_files`, which every Rust
+//! program of Ledare's whose command line arguments.py read uses, the
+//! sign-off table's (table/arguments.rs) and the tests' programs'
+//! (reading_tests/program.rs).
 
 use std::path::PathBuf;
 
 use python_format::splitlines;
+
+#[cfg(test)]
+#[path = "argument_files_tests.rs"]
+mod tests;
 
 /// `argv` with each `@<rlocation>` in it replaced by the arguments in that
 /// file, one a line, as ledare/arguments.py's `expanded` reads them, its

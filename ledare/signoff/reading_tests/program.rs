@@ -1,8 +1,8 @@
 //! What the tests' programs share (proposals/layout_in_rust.md, steps 16i-11
 //! and 16i-12), reading.py's and answers_reading.py's in Rust, the crate
 //! `tests_program`: a command line as argparse reads it (`command`), of a
-//! program's parsers, its files of arguments read through the stand-in for
-//! the shared expansion (`expanded`); the files that a test reads and
+//! program's parsers, its files of arguments read in place as the sign-off
+//! table reads its (the crate `argument_files`); the files that a test reads and
 //! writes, and its words (`files`); and its stdout, held and written as
 //! CPython 3.12's `sys.stdout` holds and writes it (`Stdout`), and flushed
 //! as CPython flushes it when its program ends, before what it raised is
@@ -14,10 +14,9 @@ use std::io::Write;
 use std::path::PathBuf;
 
 pub mod command;
-mod expanded;
 pub mod files;
 
-use expanded::expanded;
+use argument_files::expanded;
 
 #[cfg(test)]
 #[path = "program_tests.rs"]

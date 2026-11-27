@@ -55,7 +55,6 @@ rust_library(
     srcs = [
         "command.rs",
         "command_tests.rs",
-        "expanded.rs",
         "files.rs",
         "files_tests.rs",
         "program.rs",
@@ -68,6 +67,7 @@ rust_library(
     deps = [
         "//ledare:listing_rust",
         "//ledare/layout:python_format_rust",
+        "//ledare/signoff:argument_files_rust",
         "//ledare/signoff:items_rust",
         "//ledare/signoff:python_os_rust",
         "//ledare/signoff:report_files_rust",

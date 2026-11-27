@@ -1,5 +1,6 @@
 //! The table's command line, as table.py's `parse` and `main` read it, with
-//! its files of arguments read in place (ledare/arguments.py's `expanded`):
+//! its files of arguments read in place (ledare/arguments.py's `expanded`,
+//! the crate `argument_files`):
 //! what the block is, what it takes of Ledare's estimates, and each
 //! process's reports and listings, which `_signoff_table_arguments` in
 //! ledare/ledare.bzl writes. The Rust table's own file adds what table.py
@@ -28,7 +29,8 @@
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
-use python_format::{repr, splitlines};
+use argument_files::expanded;
+use python_format::repr;
 
 #[cfg(test)]
 #[path = "arguments_tests.rs"]
@@ -296,35 +298,6 @@ fn listed(names: &str) -> Vec<String> {
         .filter(|name| !name.is_empty())
         .map(str::to_string)
         .collect()
-}
-
-/// `argv` with each `@<rlocation>` in it replaced by the arguments in that
-/// file, one a line, as ledare/arguments.py's `expanded` reads them, its
-/// lines split as `str.splitlines` splits them; `find` gives a file's path
-/// by its path in the runfiles, None where it is none. The words of a bare
-/// `@` and of a file that isn't there are the Python's.
-pub fn expanded(
-    argv: &[String],
-    find: &dyn Fn(&str) -> Option<PathBuf>,
-) -> Result<Vec<String>, String> {
-    let mut result = Vec::new();
-    for arg in argv {
-        if arg == "@" {
-            return Err("@ names no file of arguments: give its path, @<rlocation>".into());
-        }
-        let Some(rlocation) = arg.strip_prefix('@') else {
-            result.push(arg.clone());
-            continue;
-        };
-        let path = find(rlocation)
-            .filter(|path| path.exists())
-            .ok_or_else(|| format!("{rlocation} is not in the runfiles"))?;
-        let bytes = std::fs::read(&path).map_err(|error| python_os::os_error(&error, &path).1)?;
-        let text = String::from_utf8(bytes)
-            .map_err(|error| format!("{} isn't UTF-8: {error}", path.display()))?;
-        result.extend(splitlines(&text).into_iter().map(str::to_string));
-    }
-    Ok(result)
 }
 
 /// The options and the block of the program's command line, as table.py's
