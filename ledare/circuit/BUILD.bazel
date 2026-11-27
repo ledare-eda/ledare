@@ -64,6 +64,40 @@ rust_test(
     crate = ":external_spice_rust",
 )
 
+# The schematic's net names in an extracted netlist (net_names.rs), as
+# ledare/layout's names.py reads them: of its cards, of the external SPICE
+# crate's or of the symmetry check's readings, and of the schematic's
+# Package, so beside the grammar, which the extraction and the symmetry
+# check both depend on (proposals/layout_in_rust.md, step 11c).
+rust_library(
+    name = "net_names_rust",
+    srcs = [
+        "net_names.rs",
+        "net_names_tests.rs",
+    ],
+    crate_name = "net_names",
+    crate_root = "net_names.rs",
+    # Its readers alone: the symmetry check and the extraction.
+    visibility = [
+        "//ledare/layout/extraction:__pkg__",
+        "//ledare/signoff/symmetry:__pkg__",
+    ],
+    deps = [
+        ":circuit_rust",
+        ":circuit_rust_proto",
+        ":external_spice_rust",
+        "//ledare:python_digits_rust",
+        "//ledare:python_format_rust",
+    ],
+)
+
+rust_test(
+    name = "net_names_rust_test",
+    size = "small",
+    args = ["--test-threads=1"],
+    crate = ":net_names_rust",
+)
+
 # What the parity compares: texts and values, and what each language made
 # of them.
 proto_library(

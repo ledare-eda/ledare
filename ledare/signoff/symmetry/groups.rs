@@ -32,9 +32,9 @@ use crate::Raised;
 use crate::calibration::{Calibrated, OperatingPoint, PassiveUnit, Units};
 use crate::cards::Card;
 use crate::compare::{self, Mirrors};
-use crate::names;
 use crate::networks::{self, MIRROR_ERROR, Resistor};
 use crate::parasitics;
+use net_names as names;
 
 #[cfg(test)]
 #[path = "groups_tests.rs"]

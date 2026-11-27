@@ -1066,12 +1066,26 @@ Detailed into its MRs once Part A's step 7 is in. In order:
       values the same. The Python stays for the circuit's callers. LVS reads its
       numbers by the crate, in place of its copy of signoff/symmetry/cards.rs's
       `number`.
+    - **11c-0: the net names' crate,** `net_names` in ledare/circuit beside
+      `external_spice`, as the names come of an extracted netlist's cards and
+      the schematic's Package alone: signoff/symmetry's names.rs, over a `Card`
+      trait that the external SPICE crate's cards and the symmetry check's
+      readings both implement, with names.py's `dummy_devices` and `check`,
+      staged for 11c-1b's caller, the extraction, so that it edits the crate no
+      more, and `number`, the external SPICE crate's, in place of cards.rs's
+      copy. The symmetry check moves onto it, so that no copy stays. Gate: every
+      block's symmetry report the same bytes, 217. A departure that the
+      extraction's port inherits: the walk refuses a module `LEVELS` (300) below
+      the top in a RecursionError, where Python's recursion went some 1,000
+      frames deep, so that a straight chain of 301 modules with no devices,
+      whose `check` passed and whose `dummy_devices` was empty in Python, is
+      refused by both (Sol's review of !1497).
     - **11c-1: the extraction beside the Python,** a crate and program in
       `extraction/`: the flattening through `gds/`, both of Magic's runs, the
-      readers of `.ext` and `.res.ext`, the nets' names (signoff/symmetry's
-      names.rs), the floating fill, the turned MIM capacitors and the marks. A
-      parity aspect holds every extracted netlist but its diffusions' figures to
-      the Python's.
+      readers of `.ext` and `.res.ext`, the nets' names
+      (ledare/circuit/net_names.rs), the floating fill, the turned MIM
+      capacitors and the marks. A parity aspect holds every extracted netlist
+      but its diffusions' figures to the Python's.
     - **11c-2: the diffusions,** `_diffusions`, `_strips` and `_stretch` with
       their booleans, after a probe of the 217 flattened layouts says whether
       every diffusion, poly and tap shape that they read is a rectangle, for
@@ -2279,11 +2293,11 @@ is an MR of its own, at the point that it names.
   removes them, mos_test's drawing again of a planned row moving to the rows'
   crate's tests.
 
-- **External SPICE's `number`, read twice** (11b): signoff/symmetry/cards.rs
-  reads a value as external_spice.py's `number` does, a copy of the crate
-  `external_spice`'s, which the parity holds to the Python; cards.rs takes the
-  crate's with the next MR that reruns the symmetry reports, so that no report
-  reruns for it alone.
+- **The comments that name symmetry/names.rs** (11c-0): hot_carriers.rs's and
+  the sign-off table's voltages.rs's comments on their walks' depth name
+  symmetry/names.rs's `LEVELS`, which is ledare/circuit/net_names.rs's since. An
+  edit of either reruns every block's hot-carrier check or every table, so the
+  next MR that edits each names net_names.rs in its place.
 
 - **Python's `float` of a str, read twice** (16i-1): pool_program.rs's
   `python_float`, of the temperature in a check's error that no limits cover,

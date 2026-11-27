@@ -20,8 +20,9 @@ use std::collections::{HashMap, HashSet};
 use sparse::{Error, Factored};
 
 use crate::Raised;
-use crate::cards::{self, Card};
-use crate::names;
+use crate::cards::Card;
+use net_names as names;
+use net_names::Card as _;
 
 #[cfg(test)]
 #[path = "networks_tests.rs"]
@@ -56,7 +57,7 @@ pub fn networks(
         }
         let [a, b] = names::two(&card.nodes())?;
         let net = names::net(a, nets);
-        let ohms = cards::number(card.value()?, 0)?;
+        let ohms = names::number(card.value()?, 0)?;
         found.entry(net).or_default().push(Resistor {
             a: a.to_string(),
             b: b.to_string(),
