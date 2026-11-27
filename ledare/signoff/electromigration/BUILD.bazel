@@ -85,6 +85,58 @@ rust_library(
     ],
 )
 
+# The network that the crate builds of cells drawn shape by shape on
+# gf180mcuD, as the check's program builds it (network_cells.rs), and a
+# few cells' networks held to their recorded goldens (network_goldens.rs):
+# the cases of network_test.py and network_golden_test.py's cells, of the crate's
+# public functions in a test of its own, so that it reruns no report.
+_NETWORK_CELLS_DEPS = [
+    ":check_rust",
+    ":network_rust",
+    "//ledare/layout:geometry_rust",
+    "//ledare/layout:tech_rust",
+    "//ledare/pdk:pdk_rust_proto",
+    "@crates//:buffa",
+    "@crates//:sha2",
+    "@rules_rust//rust/runfiles",
+]
+
+rust_test(
+    name = "network_cases_rust_test",
+    # Small: 1.1 s at a load near 7, building fifty-odd networks
+    # unoptimized (fastbuild).
+    size = "small",
+    srcs = [
+        "network_cases_tests.rs",
+        "network_cells.rs",
+        "network_golden_cells.rs",
+        "network_goldens.rs",
+    ],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate_root = "network_cases_tests.rs",
+    data = ["//ledare/pdk:gf180mcuD_descriptor_binpb"],
+    env = {"GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)"},
+    deps = _NETWORK_CELLS_DEPS,
+)
+
+# Records network_goldens.rs, where a change is meant to move the golden
+# cells' networks: `bazel run` it into the file.
+rust_binary(
+    name = "record_network_goldens",
+    srcs = [
+        "network_cells.rs",
+        "network_golden_cells.rs",
+        "record_network_goldens.rs",
+    ],
+    crate_root = "record_network_goldens.rs",
+    data = ["//ledare/pdk:gf180mcuD_descriptor_binpb"],
+    env = {"GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)"},
+    tags = ["manual"],
+    deps = _NETWORK_CELLS_DEPS,
+)
+
 rust_test(
     name = "network_rust_test",
     size = "small",
@@ -636,14 +688,16 @@ py_test(
     ],
 )
 
-# A net's network: its cross-sections, cuts, exits, contacts and holders.
+# The binding's networks' arrays, NumPy's views of the crate's memory,
+# which go with the binding; the networks themselves are
+# network_cases_rust_test's.
 py_test(
     name = "network_test",
     # Small: 1.1 s on a quiet machine.
     size = "small",
     srcs = ["network_test.py"],
     deps = [
-        ":electromigration",
+        ":network",
         ":testing",
         "//ledare/layout:cells",
         "@pypi//numpy",
@@ -652,7 +706,9 @@ py_test(
 
 # A few cells' networks, every field's bits and each error's words, as
 # network.py built them before the crate (proposals/layout_in_rust.md,
-# step 16g).
+# step 16g): the binding's whole networks, its rectangles, owners, CSR
+# matrix, scalars' types and sheets, which the crate's goldens don't hold,
+# kept until the binding goes.
 py_test(
     name = "network_golden_test",
     # Small: 1.5 s on a quiet machine.
