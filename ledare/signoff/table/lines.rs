@@ -34,13 +34,17 @@ use signoff_table_rust_proto::ledare::signoff::table::{
 
 use crate::arguments::Block;
 use crate::deck_guidelines::{intent_scope, package_guidelines, package_of, scoped};
+use crate::diode_bias::diode_bias_line;
 use crate::drc::{deck_line, drc_line, drc_verdict};
 use crate::electromigration::electromigration_line;
 use crate::heading::marked;
+use crate::high_voltage_wells::high_voltage_wells_line;
+use crate::hot_carriers::hot_carriers_line;
 use crate::inputs::ProcessInputs;
 use crate::matching::matching_lines;
 use crate::poly::poly_currents_line;
 use crate::relaxed::{G13, ROWS, g13_line, gaps_alike_line, rows_line};
+use crate::resistor_currents::resistor_currents_line;
 use crate::signoff::{signoff_line, unanswered_line, unchecked_reason};
 use crate::spec::spec_line;
 use crate::spec_held::spec_held_lines;
@@ -233,77 +237,66 @@ fn need<'a, T>(found: &'a Option<T>, check: &str) -> Result<&'a T, String> {
         .ok_or_else(|| format!("no report of {check}"))
 }
 
-/// What a check of the electromigration check's pool composed, table.py's
-/// `own[hazard]()`: its line, or nothing yet, of a family not ported.
-// A value of one hazard's at a time, which a family gives as its line is.
-#[allow(clippy::large_enum_variant)]
-#[derive(Clone, Debug, PartialEq)]
-pub enum Own {
-    Line(Line),
-    Unported,
-}
-
 /// The line of a check of the electromigration check's pool, `hazard`, as
 /// table.py's `own[hazard]()` makes it where `lines` calls it: its report
-/// refused where the block lacks it (`need`), then its family's line, or
-/// `Own::Unported` until its family's MR replaces its arm's with its line
-/// (MR 12: both resistor currents, the high-voltage wells, hot carriers and
-/// diode bias; MR 13: electromigration, poly currents and narrow poly).
+/// refused where the block lacks it (`need`), then its family's line (MR
+/// 12's: both resistor currents, the high-voltage wells, hot carriers and
+/// diode bias; MR 13's: electromigration, poly currents and narrow poly).
 /// None of a hazard that isn't one of the pool's (`OWN`).
-fn own(hazard: &str, block: &Block, inputs: &ProcessInputs) -> Result<Option<Own>, String> {
+fn own(hazard: &str, block: &Block, inputs: &ProcessInputs) -> Result<Option<Line>, String> {
     let reports = &inputs.reports;
     Ok(Some(match hazard {
         "electromigration" => {
             let report = need(&reports.electromigration, "electromigration")?;
             let answer = &inputs.answers.electromigration;
-            Own::Line(electromigration_line(
+            electromigration_line(
                 report,
                 &answer.source,
                 answer.guideline,
                 &inputs.listed,
                 block,
-            )?)
+            )?
         }
         "resistor_currents" => {
-            need(&reports.resistor_currents, "resistor_currents")?;
-            Own::Unported
+            let report = need(&reports.resistor_currents, "resistor_currents")?;
+            resistor_currents_line(
+                report,
+                block,
+                &inputs.listed,
+                resistor_currents_reading::CHECK,
+            )?
         }
         "preferred_resistor_currents" => {
-            need(
+            let report = need(
                 &reports.preferred_resistor_currents,
                 "preferred_resistor_currents",
             )?;
-            Own::Unported
+            resistor_currents_line(
+                report,
+                block,
+                &inputs.listed,
+                resistor_currents_reading::PREFERRED,
+            )?
         }
         "high_voltage_wells" => {
-            need(&reports.high_voltage_wells, "high_voltage_wells")?;
-            Own::Unported
+            let report = need(&reports.high_voltage_wells, "high_voltage_wells")?;
+            high_voltage_wells_line(report, block, &inputs.listed)?
         }
         "poly_currents" => {
             let report = need(&reports.poly_currents, "poly_currents")?;
-            Own::Line(poly_currents_line(
-                report,
-                &inputs.listed,
-                block,
-                "poly_currents",
-            )?)
+            poly_currents_line(report, &inputs.listed, block, "poly_currents")?
         }
         "narrow_poly" => {
             let report = need(&reports.narrow_poly, "narrow_poly")?;
-            Own::Line(poly_currents_line(
-                report,
-                &inputs.listed,
-                block,
-                "narrow_poly",
-            )?)
+            poly_currents_line(report, &inputs.listed, block, "narrow_poly")?
         }
         "hot_carriers" => {
-            need(&reports.hot_carriers, "hot_carriers")?;
-            Own::Unported
+            let report = need(&reports.hot_carriers, "hot_carriers")?;
+            hot_carriers_line(report, block, &inputs.listed)?
         }
         "diode_bias" => {
-            need(&reports.diode_bias, "diode_bias")?;
-            Own::Unported
+            let report = need(&reports.diode_bias, "diode_bias")?;
+            diode_bias_line(report, block, &inputs.listed)?
         }
         _ => return Ok(None),
     }))
@@ -384,7 +377,7 @@ pub fn as_guideline(hazard: &str, answers: &Signoff, mut line: Line) -> Result<L
 
 /// What a hazard's place holds before `lines` appends it: its family's
 /// line, or its family, not ported yet.
-// A value of one hazard's at a time, as `Own`.
+// A value of one hazard's at a time, which a family gives as its line is.
 #[allow(clippy::large_enum_variant)]
 enum Made {
     Line(Line),
@@ -454,9 +447,7 @@ pub fn slots(block: &Block, inputs: &ProcessInputs) -> Result<Vec<Slot>, String>
             (Some("unchecked"), _) => {
                 // `_unanswered_line(hazard, answer, mine, listed, pdk)`:
                 // `mine`, of a block with a layout, the pool's check's line
-                // (`own`), whose failure it keeps; where that check's
-                // family isn't ported yet (`Own::Unported`), this place
-                // stays unported.
+                // (`own`), whose failure it keeps.
                 let mine = if block.layout {
                     own(hazard, block, inputs)?
                 } else {
@@ -465,16 +456,12 @@ pub fn slots(block: &Block, inputs: &ProcessInputs) -> Result<Vec<Slot>, String>
                 let reason = answer.as_ref().map(unchecked_reason).unwrap_or_default();
                 let unanswered =
                     |mine| unanswered_line(hazard, &reason, mine, &inputs.listed, &inputs.pdk);
-                match mine {
-                    Some(Own::Unported) => Made::Unported(Family::UNANSWERED),
-                    Some(Own::Line(mine)) => Made::Line(unanswered(Some(mine))?),
-                    None => Made::Line(unanswered(None)?),
-                }
+                Made::Line(unanswered(mine)?)
             }
             (Some(_), _) if !block.layout => continue,
             (Some(_), Some(family)) => match own(hazard, block, inputs)? {
-                Some(Own::Line(line)) => Made::Line(line),
-                _ => Made::Unported(family),
+                Some(line) => Made::Line(line),
+                None => Made::Unported(family),
             },
             (Some("deck"), None) => {
                 let drc = need(&reports.drc, "drc")?;

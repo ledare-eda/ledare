@@ -1061,8 +1061,8 @@ fn what_table_py_raises_is_refused() {
 /// The dispatcher's places of the family: a rule's hazard ported, its line
 /// the family's; a hazard that the PDK answers unchecked and no block
 /// lists Unlisted; a guideline's line made one by the hazard loop; and a
-/// check of the pool's answered unchecked waiting for its own family's
-/// line.
+/// check of the pool's answered unchecked, Unlisted where its own family's
+/// line (MR 12's) doesn't fail.
 #[test]
 fn the_family_s_slots() {
     let bytes = catalogue_bytes("gf180mcuD");
@@ -1142,7 +1142,7 @@ fn the_family_s_slots() {
     let well = slot("well_bias").listed().expect("ported");
     assert_eq!(well.basis.as_known(), Some(Basis::GUIDELINE));
     assert!(well.by.ends_with("; for reliability"), "{}", well.by);
-    assert_eq!(slot("high_voltage_wells").composed, Composed::Unported);
+    assert_eq!(slot("high_voltage_wells").composed, Composed::Unlisted);
 }
 
 /// Each mutation of a composed line's structure that leaves its words is a

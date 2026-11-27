@@ -273,6 +273,102 @@ pub fn judge(
     (problems, marks)
 }
 
+/// What the Python raised where `apply_marks` refuses a mark, its class
+/// and words: of a diode that the report doesn't have, the IndexError of
+/// `report.findings[at]`, or its TypeError past the largest index; of a
+/// str that holds a lone surrogate, the UnicodeEncodeError with which the
+/// message refuses it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Raised {
+    Index(&'static str),
+    Type(&'static str),
+    UnicodeEncode(String),
+}
+
+impl Raised {
+    /// Its class and words, as the last line of Python's traceback gives
+    /// them, `<class>: <words>`, the words a str's code points, as every
+    /// judge's are. Each is ASCII: CPython quotes a lone surrogate in its
+    /// UnicodeEncodeError as an escape, `'\udcff'`.
+    pub fn python(&self) -> (&'static str, Bytes) {
+        match self {
+            Raised::Index(words) => ("IndexError", words.as_bytes().to_vec()),
+            Raised::Type(words) => ("TypeError", words.as_bytes().to_vec()),
+            Raised::UnicodeEncode(words) => ("UnicodeEncodeError", words.clone().into_bytes()),
+        }
+    }
+}
+
+/// The diode at `at` of `found`, as `report.findings[at]` gives it, or what
+/// Python's message raises there.
+fn finding_at(found: &mut [Finding], at: usize) -> Result<&mut Finding, Raised> {
+    if isize::try_from(at).is_err() {
+        return Err(Raised::Type("list indices must be integers"));
+    }
+    found
+        .get_mut(at)
+        .ok_or(Raised::Index("list index out of range"))
+}
+
+/// A mark's str as the message holds it, of the code points that `judge`
+/// gives: their text, or, where they hold a lone surrogate (a byte of no
+/// code point read as one, as `listing::code_points` reads it), the
+/// UnicodeEncodeError with which Python's message refuses that str, of the
+/// first run of them, by their positions among its characters.
+fn held_text(code: &[u8]) -> Result<String, Raised> {
+    if let Ok(text) = std::str::from_utf8(code) {
+        return Ok(text.to_string());
+    }
+    let points = listing::code_points(code);
+    let lone = |point: &u32| (0xD800..0xE000).contains(point);
+    let start = points.iter().position(lone).unwrap_or(0);
+    let run = points[start..]
+        .iter()
+        .take_while(|p| lone(p))
+        .count()
+        .max(1);
+    Err(Raised::UnicodeEncode(if run == 1 {
+        format!(
+            "'utf-8' codec can't encode character '\\u{:04x}' in position {start}: surrogates \
+             not allowed",
+            points.get(start).copied().unwrap_or(0)
+        )
+    } else {
+        format!(
+            "'utf-8' codec can't encode characters in position {start}-{}: surrogates not \
+             allowed",
+            start + run - 1
+        )
+    }))
+}
+
+/// Makes `judge`'s marks, `marks`, on `report`, one at a time, in their
+/// order, as diode_bias_reading.py's `judge` sets them on its message: why
+/// it is unchecked, then each diode held to the block's own figure, its
+/// limit, ratio and verdict; so that a Rust caller of `judge`, as the
+/// sign-off table (proposals/signoff_table_in_rust.md, MR 12), holds the
+/// report that the Python's verdict leaves. `judge` makes the held marks on
+/// its `&mut` report itself, but not why it is unchecked: on that report,
+/// this makes the one and makes the others again, as they were; on a copy
+/// that `judge` didn't hold, all of them. Refused where the Python's
+/// assignment raises, with its class and words (`Raised`): a diode that
+/// `report` doesn't have, which no mark of `judge`'s of that report is, and
+/// a str that holds a lone surrogate, which no Rust str does. The marks
+/// before the refused one stay made, as the Python's left them; nothing of
+/// the refused one is.
+pub fn apply_marks(report: &mut Report, marks: &Marks) -> Result<(), Raised> {
+    if let Some(why) = &marks.unchecked {
+        report.unchecked = held_text(why)?;
+    }
+    for held in &marks.held {
+        let finding = finding_at(&mut report.findings, held.at)?;
+        finding.limit_v = held.limit_v;
+        finding.ratio = held.ratio;
+        finding.over = held.over;
+    }
+    Ok(())
+}
+
 /// What `report` says, for people (`summary`).
 pub fn summary(report: &Report) -> String {
     let head = format!("Diode bias of {} on {}", report.cell, report.pdk);
