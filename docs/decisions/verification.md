@@ -277,30 +277,32 @@ readings of both pools (`HotCarriersReadings`) and its answers file, the case's
 or the PDK's (`PoolFixture.answers`, `Program.answers`); and the report that
 each check's program writes of them, run as its action runs it, through
 programs.py, the program in the generator's runfiles, on the PDK's answers file
-of the pool's programs (`pool_report`). A fixture whose readings leave out the
-pools' parts tells the program so, of each part that it reads
-(`--pool-part=deferred`, `--channels-part=deferred`, `Program.parts`), and is
-refused where its check reads one, so that its report holds that the check read
-nothing of the pool, as a test's readings that raised where they were read held
-it. Its Rust tests read the reports, of the report's type, and the inputs
-(signoff/fixture_reading.rs's `pool_report`, `readings`, `signoff_file`, and
-`tree` of the cells). The golden test, `<check>_pool_reports_golden_test`, is
-report_goldens.py of each hazard's reports' type (`--message=<hazard>=<type>`,
-check_fixtures.bzl's `messages`), each report held whole in
-`testdata/<check>_pool_reports_golden.txtpb`, as a pool check's report is its
-check's alone: in the field of `ReportGolden` of its type, one for each, which
-report_goldens.py finds by reflection, so that one file holds the reports of
-several checks' programs, as the conformance suite's holds the resistor
-currents' and the high-voltage wells'; a report that holds a field that its
-schema doesn't name, which the text would leave out, is refused. The generator
-is given the same types, and refuses one that isn't its program's own, the type
-that the program's module reads its report as (`REPORT`, `Program.report`), so
-that two hazards' types swapped fail the build, where reports that hold only
-their types' shared fields, the cell and the PDK, would read as either, and a
-golden written again by the swapped types would pass. The conformance suite's
-fixtures of the pool checks are the suite's generator's alike
-(signoff/conformance_fixtures.py). A check's Python test reads its fixtures'
-reports itself where it holds them to what Python keeps, a figure of
+of the pool's programs (`pool_report`), but the electromigration check's own,
+whose answers of the PDK's limits, the case's as check.py's `answers` makes
+them, which `measure_target` gives the program too, hold them in its place
+(`Program.pool_answers`). A fixture whose readings leave out the pools' parts
+tells the program so, of each part that it reads (`--pool-part=deferred`,
+`--channels-part=deferred`, `Program.parts`), and is refused where its check
+reads one, so that its report holds that the check read nothing of the pool, as
+a test's readings that raised where they were read held it. Its Rust tests read
+the reports, of the report's type, and the inputs (signoff/fixture_reading.rs's
+`pool_report`, `readings`, `signoff_file`, and `tree` of the cells). The golden
+test, `<check>_pool_reports_golden_test`, is report_goldens.py of each hazard's
+reports' type (`--message=<hazard>=<type>`, check_fixtures.bzl's `messages`),
+each report held whole in `testdata/<check>_pool_reports_golden.txtpb`, as a
+pool check's report is its check's alone: in the field of `ReportGolden` of its
+type, one for each, which report_goldens.py finds by reflection, so that one
+file holds the reports of several checks' programs, as the conformance suite's
+holds the resistor currents' and the high-voltage wells'; a report that holds a
+field that its schema doesn't name, which the text would leave out, is refused.
+The generator is given the same types, and refuses one that isn't its program's
+own, the type that the program's module reads its report as (`REPORT`,
+`Program.report`), so that two hazards' types swapped fail the build, where
+reports that hold only their types' shared fields, the cell and the PDK, would
+read as either, and a golden written again by the swapped types would pass. The
+conformance suite's fixtures of the pool checks are the suite's generator's
+alike (signoff/conformance_fixtures.py). A check's Python test reads its
+fixtures' reports itself where it holds them to what Python keeps, a figure of
 spec/conditions.py's or the circuit's kinds of devices, or judges them with its
 test's verdict, as the voltage check's and the diode bias's do; their other
 assertions, which a Rust test would hold alike, stay beside those. A fixture

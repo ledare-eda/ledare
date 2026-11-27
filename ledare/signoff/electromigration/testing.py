@@ -1,10 +1,10 @@
 """What the electromigration check's tests, in this package and
-ledare/sweep, share: the inverter of Ledare's own, its specs and its chain
-(inverters.py, a library of its own that judges nothing, given here too);
-cells of wires and contacted diffusion of their own, two capacitors on one
-bottom plate, the inverter's currents, and its check; estimates of
-Ledare's own of gf180mcuD's limits, a column above its hottest and the MIM
-top plate's figures (`estimated_column`, `estimated_plate`); and the
+ledare/sweep, share: the inverter of Ledare's own, its specs and its chain,
+their currents, a cell without a net's pins and estimates of Ledare's own
+of gf180mcuD's limits, a column above its hottest and the MIM top plate's
+figures (inverters.py, a library of its own that judges nothing, given
+here too); cells of wires and contacted diffusion of their own, two
+capacitors on one bottom plate, and the inverter's check; and the
 references that the check's own computations are tested against, what
 enters each node (`injection`), each edge's current (`flows`) and each
 cross-section's of those (`through`)."""
@@ -21,15 +21,11 @@ import numpy.typing as npt
 from ledare import units, units_pb2
 from ledare.child import Child
 from ledare.circuit import circuit_pb2
-from ledare.layout import names
 from ledare.layout.cell import Cell
 from ledare.layout.geometry import Rect
 from ledare.layout.tech import Resistances, Tech
 from ledare.parameters_pb2 import NoParameters
-from ledare.pdk import estimate_part_pb2, pdk_pb2
 from ledare.pdk import pdk as pdk_lib
-from ledare.quantity import quantity
-from ledare.quantity.quantity import Quantity
 from ledare.schematic.schematic import Netlist, generator, inout
 from ledare.signoff import pool_readings
 from ledare.signoff.electromigration import electromigration_report_pb2
@@ -46,32 +42,31 @@ from ledare.signoff.electromigration.inverters import LogicSpec as LogicSpec
 from ledare.signoff.electromigration.inverters import chain as chain
 from ledare.signoff.electromigration.inverters import drawn_chain as drawn_chain
 from ledare.signoff.electromigration.inverters import drawn_inverter as drawn_inverter
+from ledare.signoff.electromigration.inverters import (
+    estimated_column as estimated_column,
+)
+from ledare.signoff.electromigration.inverters import (
+    estimated_plate as estimated_plate,
+)
 from ledare.signoff.electromigration.inverters import inverter as inverter
 from ledare.signoff.electromigration.inverters import inverter_layout as inverter_layout
 from ledare.signoff.electromigration.inverters import inverter_spec as inverter_spec
 from ledare.signoff.electromigration.inverters import lifetime as lifetime
 from ledare.signoff.electromigration.inverters import midway_bench as midway_bench
+from ledare.signoff.electromigration.inverters import (
+    through_chain as through_chain,
+)
+from ledare.signoff.electromigration.inverters import (
+    through_inverter as through_inverter,
+)
 from ledare.signoff.electromigration.inverters import toggling as toggling
+from ledare.signoff.electromigration.inverters import without_pins as without_pins
 from ledare.signoff.electromigration.network import Exit, Network
 from ledare.signoff.electromigration.report import Known, judge
 from ledare.signoff.electromigration.solving import components, factor
 from ledare.signoff.electromigration.testing_pb2 import Use
 from ledare.spec.conditions import Condition
 from ledare.spec.spec import Spec
-
-
-def without_pins(cell: Cell, net: str) -> Cell:
-    """A copy of `cell` without `net`'s pins, so that what enters the net's
-    metal has no way out."""
-    copy = Cell(cell.name)
-    for shape in cell.shapes:
-        copy.add(shape.layer, shape.rect, shape.net)
-    for pin in cell.pins:
-        if pin.net != net:
-            copy.pin(pin.net, pin.layer, pin.rect)
-    copy.dummies = list(cell.dummies)
-    return copy
-
 
 # A milliampere, in amperes.
 TECH = Tech(GF180)
@@ -251,24 +246,6 @@ def drawn_capacitors() -> tuple[Cell, circuit_pb2.Package]:
     return cell, block.package
 
 
-def through_inverter(amperes: float) -> dict[str, dict[str, float]]:
-    """`amperes` from vdd through MP and MN to vss, into each terminal."""
-    return {
-        "MP": {"s": amperes, "d": -amperes, "g": 0.0, "b": 0.0},
-        "MN": {"d": amperes, "s": -amperes, "g": 0.0, "b": 0.0},
-    }
-
-
-def through_chain(first: float, second: float) -> dict[str, dict[str, float]]:
-    """`first` through X1's MOSFETs and `second` through X2's, from vdd to
-    vss, named as the chain's flat netlist names them."""
-    return {
-        names.inside(instance, device): terminals
-        for instance, amperes in (("X1", first), ("X2", second))
-        for device, terminals in through_inverter(amperes).items()
-    }
-
-
 def _alike(
     spec: Spec[units_pb2.Length, Use], conditions: Sequence[Condition]
 ) -> dict[At, Measured]:
@@ -350,69 +327,4 @@ def check_inverter(
         no_check,
         known or {},
         simulate,
-    )
-
-
-def _estimate(
-    name: str, columns: Sequence[pdk_pb2.CurrentLimits]
-) -> estimate_part_pb2.EstimatePart:
-    """An estimate of Ledare's own of gf180mcuD's electromigration limits,
-    by `columns`."""
-    found = estimate_part_pb2.EstimatePart(
-        name=name,
-        phrase="a test's limits",
-        missing="the PDK gives none",
-        basis=estimate_part_pb2.OTHER_PDK_FORMULA,
-        firmness=estimate_part_pb2.ROUGH,
-        source="a formula",
-    )
-    found.signoff.electromigration.limits.columns.extend(columns)
-    return found
-
-
-def estimated_column(
-    celsius: float = 150, share: float = 0.5
-) -> estimate_part_pb2.EstimatePart:
-    """A column at `celsius`, above gf180mcuD's hottest, 125 °C, of every
-    figure of the hottest, `share` of it, "estimated_column", as the pool's
-    planning reads one."""
-    hottest = max(
-        GF180.descriptor.signoff.electromigration.limits.columns,
-        key=lambda column: quantity.value_in(column.temperature, "degC"),
-    )
-    column = pdk_pb2.CurrentLimits(temperature=_celsius(celsius))
-    for limit in hottest.limits:
-        added = column.limits.add(layer=limit.layer, below=limit.below)
-        for figure in ("unidirectional", "bidirectional"):
-            if limit.HasField(figure):
-                given = getattr(limit, figure)
-                getattr(added, figure).CopyFrom(
-                    Quantity(
-                        value=share * quantity.value_in(given, given.unit),
-                        unit=given.unit,
-                    )
-                )
-    return _estimate("estimated_column", [column])
-
-
-def _celsius(celsius: float) -> Quantity:
-    return Quantity(value=celsius, unit="degC")
-
-
-def estimated_plate() -> estimate_part_pb2.EstimatePart:
-    """The MIM top plate's figures, which gf180mcuD names unlimited, at its
-    three columns and at 150 °C, "estimated_plate", as a check's figure."""
-    return _estimate(
-        "estimated_plate",
-        [
-            pdk_pb2.CurrentLimits(
-                temperature=_celsius(celsius),
-                limits=[
-                    pdk_pb2.CurrentLimit(
-                        layer="capm", unidirectional=Quantity(value=ma, unit="mA/um")
-                    )
-                ],
-            )
-            for celsius, ma in ((85, 1.0), (110, 0.8), (125, 0.6), (150, 0.4))
-        ],
     )

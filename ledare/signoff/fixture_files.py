@@ -5,10 +5,10 @@ checks' tests drew them before their Python was deleted, the circuit and
 the PDK's descriptor that they are read with, the PDK's catalogue of
 sign-off answers and its models' bins, and the reports that the sign-off
 program writes of them, of the cells or of the circuit alone; and the
-fixtures of the checks that read the electromigration check's pool beside
-it, the files that their programs read and the reports that each check's
-own program writes of them; which the checks' Rust tests, their golden
-tests and their judging tests read.
+fixtures of the checks that read the electromigration check's pool, beside
+it and that check itself, the files that their programs read and the
+reports that each check's own program writes of them; which the checks'
+Rust tests, their golden tests and their judging tests read.
 
 A generator is `main(cases, pool_programs)`, its cases by name, each a
 function of the PDK's name that draws the fixture (`Fixture`) or makes a
@@ -56,9 +56,11 @@ them:
 - `<case>_<pdk>.<hazard>_report.binpb`: the report that the program of the
   check of `hazard`, its field of `Signoff`, writes of it, run as the
   check's action runs it, through programs.py (`pool_report`), on the PDK's
-  answers file of the pool's programs, as the action is given it, and, of
-  a check that reads answers of its own, the hot carriers', on the case's
-  (`PoolFixture.answers`) or the PDK's answers file of that check.
+  answers file of the pool's programs, as the action is given it, but of
+  the electromigration check, whose own answers hold the limits in its
+  place (`Program.pool_answers`), and, of a check that reads answers of its
+  own, the hot carriers', on the case's (`PoolFixture.answers`) or the
+  PDK's answers file of that check.
 
 The command line gives the type of each hazard's reports before the files,
 `--message=<hazard>=<type>`, its full name, as check_fixtures.bzl's
@@ -119,7 +121,8 @@ class Fixture:
 
 @dataclass(frozen=True)
 class PoolFixture:
-    """A fixture of a check that reads the electromigration check's pool:
+    """A fixture of a check that reads the electromigration check's pool,
+    that check's own among them:
     the circuit that its programs read as the layout action drew it, the PDK
     that it is read on, its readings (signoff/readings.proto), as the pool's
     readings action writes them, or, where `deferred`, without their pool's
@@ -133,7 +136,8 @@ class PoolFixture:
     check reads them, as the high-voltage wells' does; and the answers
     file of a check that reads answers of its own, where not the PDK's
     (`answers_files.path`): the hot carriers' `SignoffAnswers`, the
-    voltage check's and the diode bias's `DescriptorAnswers`."""
+    voltage check's, the diode bias's and the electromigration check's
+    `DescriptorAnswers`."""
 
     circuit: circuit_pb2.Package
     pdk: pdk_lib.Pdk
@@ -155,9 +159,11 @@ class Program:
     `ANSWERS`, "hot_carriers" or "voltages", where it reads one, the
     parts of its readings that it reads where its check reads them, each
     of which a deferred fixture's readings lack (`--<part>-part=deferred`),
-    and the type of the report that it writes, its module's `REPORT`,
-    which the program's callers read it as, and which `--message` must
-    give its hazard (`write`)."""
+    the type of the report that it writes, its module's `REPORT`, which
+    the program's callers read it as, and which `--message` must give its
+    hazard (`write`), and whether it reads the answers of the pool's
+    programs (`--pool-answers`): the electromigration check's own answers
+    hold the limits in their place (pool_program.py's `limits`)."""
 
     path: str
     signoff: bool
@@ -165,6 +171,7 @@ class Program:
     answers: str | None = None
     parts: tuple[str, ...] = ("pool",)
     report: type[Message] | None = None
+    pool_answers: bool = True
 
 
 Case = Callable[[str], Fixture | PoolFixture]
@@ -229,9 +236,10 @@ def invocation(
     """The command line and the files that `pool_report` runs `program`,
     the program of the check of `hazard`, with of `fixture`, as its action
     runs it (resistor_currents_report.rs's command line), on the PDK's
-    answers file of the pool's programs (answers_files.py): of a fixture
-    whose readings defer their parts, each part that the program reads
-    told deferred (`--<part>-part=deferred`, `Program.parts`)."""
+    answers file of the pool's programs (answers_files.py) where it reads
+    them (`Program.pool_answers`): of a fixture whose readings defer their
+    parts, each part that the program reads told deferred
+    (`--<part>-part=deferred`, `Program.parts`)."""
     arguments = [
         "report",
         *(["--cells={cells}"] if program.cells else []),
@@ -240,15 +248,16 @@ def invocation(
         "--descriptor={descriptor}",
         f"--block={_literal(fixture.target)}",
         "--readings={readings}",
-        "--pool-answers={pool_answers}",
+        *(["--pool-answers={pool_answers}"] if program.pool_answers else []),
         "--report={report}",
     ]
     inputs: dict[str, bytes | Path] = {
         "circuit": fixture.circuit.SerializeToString(),
         "descriptor": fixture.pdk.descriptor.SerializeToString(),
         "readings": fixture.readings.SerializeToString(deterministic=True),
-        "pool_answers": answers_files.path(fixture.pdk.name, "pool"),
     }
+    if program.pool_answers:
+        inputs["pool_answers"] = answers_files.path(fixture.pdk.name, "pool")
     if program.signoff:
         arguments.append("--signoff={signoff}")
         inputs["signoff"] = _signoff_file(fixture).SerializeToString()

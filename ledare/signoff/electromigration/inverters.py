@@ -5,24 +5,31 @@ a DC state, its input at half the supply so that both MOSFETs conduct, a
 spec that declares an activity, its input cycling into a load, and one
 that refuses both, and a use's lifetime (testing.proto); and a chain of two
 of them, a block of blocks, with its cell, the inverter's placed and
-joined. A library of its own, apart from testing.py, which holds the
-electromigration check's verdict (`judge`), so that a fixtures' generator,
-an action's program, may draw them (proposals/layout_in_rust.md, step
-16j); testing.py gives them too."""
+joined; the currents through them, a copy of a cell without a net's pins,
+and estimates of Ledare's own of gf180mcuD's electromigration limits, a
+column above its hottest and the MIM top plate's figures
+(`estimated_column`, `estimated_plate`). A library of its own, apart from
+testing.py, which holds the electromigration check's verdict (`judge`),
+so that a fixtures' generator, an action's program, may draw them
+(proposals/layout_in_rust.md, step 16j); testing.py gives them too."""
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from ledare import units, units_pb2
 from ledare.circuit import circuit_pb2
-from ledare.layout import cell_pb2
+from ledare.layout import cell_pb2, names
 from ledare.layout.cell import Cell, Shape
 from ledare.layout.devices import primitives
 from ledare.layout.geometry import Rect
 from ledare.layout.tech import Tech
 from ledare.parameters_pb2 import Lifetime
+from ledare.pdk import estimate_part_pb2, pdk_pb2
 from ledare.pdk import pdk as pdk_lib
+from ledare.quantity import quantity
+from ledare.quantity.quantity import Quantity
 from ledare.schematic import parts
 from ledare.schematic.schematic import (
     GROUND,
@@ -273,3 +280,99 @@ def drawn_inverter() -> tuple[Cell, circuit_pb2.Package]:
     """The inverter's layout, 2 um wide, on gf180mcuD, and its circuit."""
     drawn = inverter_layout.draw(units.um(2), GF180)
     return drawn.cell, drawn.schematic.package
+
+
+def without_pins(cell: Cell, net: str) -> Cell:
+    """A copy of `cell` without `net`'s pins, so that what enters the net's
+    metal has no way out."""
+    copy = Cell(cell.name)
+    for shape in cell.shapes:
+        copy.add(shape.layer, shape.rect, shape.net)
+    for pin in cell.pins:
+        if pin.net != net:
+            copy.pin(pin.net, pin.layer, pin.rect)
+    copy.dummies = list(cell.dummies)
+    return copy
+
+
+def through_inverter(amperes: float) -> dict[str, dict[str, float]]:
+    """`amperes` from vdd through MP and MN to vss, into each terminal."""
+    return {
+        "MP": {"s": amperes, "d": -amperes, "g": 0.0, "b": 0.0},
+        "MN": {"d": amperes, "s": -amperes, "g": 0.0, "b": 0.0},
+    }
+
+
+def through_chain(first: float, second: float) -> dict[str, dict[str, float]]:
+    """`first` through X1's MOSFETs and `second` through X2's, from vdd to
+    vss, named as the chain's flat netlist names them."""
+    return {
+        names.inside(instance, device): terminals
+        for instance, amperes in (("X1", first), ("X2", second))
+        for device, terminals in through_inverter(amperes).items()
+    }
+
+
+def _estimate(
+    name: str, columns: Sequence[pdk_pb2.CurrentLimits]
+) -> estimate_part_pb2.EstimatePart:
+    """An estimate of Ledare's own of gf180mcuD's electromigration limits,
+    by `columns`."""
+    found = estimate_part_pb2.EstimatePart(
+        name=name,
+        phrase="a test's limits",
+        missing="the PDK gives none",
+        basis=estimate_part_pb2.OTHER_PDK_FORMULA,
+        firmness=estimate_part_pb2.ROUGH,
+        source="a formula",
+    )
+    found.signoff.electromigration.limits.columns.extend(columns)
+    return found
+
+
+def estimated_column(
+    celsius: float = 150, share: float = 0.5
+) -> estimate_part_pb2.EstimatePart:
+    """A column at `celsius`, above gf180mcuD's hottest, 125 °C, of every
+    figure of the hottest, `share` of it, "estimated_column", as the pool's
+    planning reads one."""
+    hottest = max(
+        GF180.descriptor.signoff.electromigration.limits.columns,
+        key=lambda column: quantity.value_in(column.temperature, "degC"),
+    )
+    column = pdk_pb2.CurrentLimits(temperature=_celsius(celsius))
+    for limit in hottest.limits:
+        added = column.limits.add(layer=limit.layer, below=limit.below)
+        for figure in ("unidirectional", "bidirectional"):
+            if limit.HasField(figure):
+                given = getattr(limit, figure)
+                getattr(added, figure).CopyFrom(
+                    Quantity(
+                        value=share * quantity.value_in(given, given.unit),
+                        unit=given.unit,
+                    )
+                )
+    return _estimate("estimated_column", [column])
+
+
+def _celsius(celsius: float) -> Quantity:
+    return Quantity(value=celsius, unit="degC")
+
+
+def estimated_plate() -> estimate_part_pb2.EstimatePart:
+    """The MIM top plate's figures, which gf180mcuD names unlimited, at its
+    three columns and at 150 °C, "estimated_plate", as a check's figure."""
+    return _estimate(
+        "estimated_plate",
+        [
+            pdk_pb2.CurrentLimits(
+                temperature=_celsius(celsius),
+                limits=[
+                    pdk_pb2.CurrentLimit(
+                        layer="capm", unidirectional=Quantity(value=ma, unit="mA/um")
+                    )
+                ],
+            )
+            for celsius, ma in ((85, 1.0), (110, 0.8), (125, 0.6), (150, 0.4))
+        ],
+    )
