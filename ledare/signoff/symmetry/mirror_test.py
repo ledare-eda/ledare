@@ -11,7 +11,7 @@ from unittest import mock
 import numpy as np
 
 from ledare import exceptions_pb2, units
-from ledare.circuit import canonical, circuit_pb2, external_spice, validate
+from ledare.circuit import canonical, circuit_pb2, external_spice, symmetry, validate
 from ledare.circuit.external_spice import Spice
 from ledare.parameters_pb2 import NoParameters, NoRequirements
 from ledare.pdk import pdk as pdk_lib
@@ -36,7 +36,13 @@ from ledare.schematic.schematic import (
     supply,
 )
 from ledare.signoff import reading, verification_pb2
-from ledare.signoff.symmetry import mirror, symmetry_program, symmetry_report_pb2
+from ledare.signoff.symmetry import (
+    group_comparisons,
+    mirror,
+    symmetry_program,
+    symmetry_report_pb2,
+)
+from ledare.signoff.symmetry.symmetry_readings import Units
 from ledare.spec import spec as spec_lib
 from ledare.spec.conditions import Condition
 from ledare.spec.spec import Spec
@@ -833,7 +839,7 @@ def _bank_netlist(
     return spice.text()
 
 
-def _rule(group: mirror.GroupComparison, rule: str) -> mirror.RuleComparison:
+def _rule(group: group_comparisons.Group, rule: str) -> group_comparisons.Rule:
     return next(r for r in group.rules if r.rule == rule)
 
 
@@ -843,16 +849,34 @@ _BANK = "M0/M1/M2/M3"
 _BANK5 = "M0/M1/M2/M3/M4"
 
 
+def _grouped(
+    spice: str,
+    package: circuit_pb2.Package,
+    operating: mirror.OperatingPoint | None = None,
+    *,
+    spec_class: type[Spec] | None = None,
+    units: Units | None = None,
+) -> list[group_comparisons.Group]:
+    """`package`'s matched groups compared in `spice`, an extracted netlist
+    on gf180mcuD of its top module, by the check's program, at `operating`
+    and with `units`, of a block of the spec `spec_class`, None for one
+    without a spec: every comparison of the crate's, each rule's shortfalls
+    the report's (group_comparisons.py)."""
+    return group_comparisons.groups(
+        pdk_lib.load("gf180mcuD"),
+        spice,
+        package,
+        operating,
+        spec_class=spec_class,
+        units=units,
+    )
+
+
 def _groups(
     spice: str, block: Block, operating: mirror.OperatingPoint | None = None
-) -> dict[str, mirror.GroupComparison]:
+) -> dict[str, group_comparisons.Group]:
     """`block`'s matched groups compared in `spice`, by name."""
-    return {
-        group.group: group
-        for group in mirror.compare_groups(
-            _parsed(spice), block.package, None, operating, without=mirror.NO_SPEC
-        )
-    }
+    return {group.group: group for group in _grouped(spice, block.package, operating)}
 
 
 class GroupDropsTest(unittest.TestCase):
@@ -865,13 +889,8 @@ class GroupDropsTest(unittest.TestCase):
 
     def _drops(
         self, block: Block, spice: str, currents: dict[str, float], sigma: float = 5e-3
-    ) -> mirror.RuleComparison:
-        (group,) = mirror.compare_groups(
-            _parsed(spice),
-            block.package,
-            operating=_operating(currents, sigma),
-            without=mirror.NO_SPEC,
-        )
+    ) -> group_comparisons.Rule:
+        (group,) = _grouped(spice, block.package, _operating(currents, sigma))
         return _rule(group, mirror.DROPS)
 
     def test_sources_farther_from_the_pin(self) -> None:
@@ -923,9 +942,7 @@ class GroupDropsTest(unittest.TestCase):
             sigma,
         )
         spice = _mirror_netlist(block, [10] * 2, [10] * 6)
-        mirror.compare_groups(
-            _parsed(spice), block.package, operating=operating, without=mirror.NO_SPEC
-        )
+        _grouped(spice, block.package, operating)
         ((unit, amperes),) = asked
         self.assertEqual((unit.fingers, unit.multiplier), (1, 1))
         self.assertEqual((unit.finger_width_nm, unit.length_nm), (1000, 1000))
@@ -1210,6 +1227,33 @@ class GroupCouplingTest(unittest.TestCase):
             )
             self.assertEqual({c.net for c in shortfalls}, {"ibias"})
             self.assertEqual(_rule(pair, mirror.COUPLING).comparisons, [])
+            # Every row of the bank's coupling, passing ones too, in its
+            # order, of the fixture (!1376's review): M1 to M4, the diode M0
+            # left out as its drain is on the gates' net, two by two but M1
+            # and M2, which the pairs compare (`covered`, once on each net);
+            # on ibias each drain's coupling per finger, on vss each drain's
+            # 1 fF per finger; each limit the capacitances' tolerance, 0.01
+            # fF and 1 % of the larger.
+            coupling = _rule(bank, mirror.COUPLING)
+            self.assertEqual(coupling.covered, 2)
+            expected = []
+            for net in ("ibias", "vss"):
+                for a, b in ((1, 3), (1, 4), (2, 3), (2, 4), (3, 4)):
+                    va, vb = (
+                        (per_finger[a], per_finger[b]) if net == "ibias" else (1, 1)
+                    )
+                    expected.append(
+                        (net, f"M{a}", f"M{b}", va, vb, 0.01 + 0.01 * max(va, vb))
+                    )
+            rows = [
+                (c.net, c.member, c.other, c.value, c.other_value, c.limit)
+                for c in coupling.comparisons
+            ]
+            self.assertEqual([r[:3] for r in rows], [e[:3] for e in expected])
+            for row, want in zip(rows, expected, strict=True):
+                for found, figure in zip(row[3:], want[3:]):
+                    self.assertAlmostEqual(found, figure, places=9, msg=row[:3])
+            self.assertEqual({c.unit for c in coupling.comparisons}, {"fF"})
 
 
 class GroupsTest(unittest.TestCase):
@@ -1225,18 +1269,11 @@ class GroupsTest(unittest.TestCase):
         )
         spice = _mirror_netlist(block, [10], [10, 10])
         self.assertFalse(mirror.needs_operating_point(block.package))
-        self.assertEqual(
-            mirror.compare_groups(
-                _parsed(spice), block.package, without=mirror.NO_SPEC
-            )[0].rules,
-            [],
-        )
+        self.assertEqual(_grouped(spice, block.package)[0].rules, [])
         del group.geometry[:]
         group.electrical.append(circuit_pb2.MatchGroup.WIRING_DROP_MATCH)
         self.assertTrue(mirror.needs_operating_point(block.package))
-        result = mirror.compare_groups(
-            _parsed(spice), block.package, without=mirror.NO_SPEC
-        )[0]
+        result = _grouped(spice, block.package)[0]
         self.assertEqual(result.level, "custom")
         self.assertEqual([r.rule for r in result.rules], [mirror.DROPS])
         self.assertEqual(result.rules[0].not_checked, mirror.NO_SPEC)
@@ -1254,9 +1291,7 @@ class GroupsTest(unittest.TestCase):
         # A spec's refusal says why, in its own words.
         refused = {
             group.group: group
-            for group in mirror.compare_groups(
-                _parsed(spice), block.package, without=mirror.refused("it is clocked")
-            )
+            for group in _grouped(spice, block.package, spec_class=_ClockedSpec)
         }
         self.assertEqual(
             refused[_BANK].rules[0].not_checked,
@@ -1265,11 +1300,10 @@ class GroupsTest(unittest.TestCase):
 
     def test_members_that_are_off(self) -> None:
         block = _mirror(self.pdk)
-        (group,) = mirror.compare_groups(
-            _parsed(_mirror_netlist(block, [10], [10, 10])),
+        (group,) = _grouped(
+            _mirror_netlist(block, [10], [10, 10]),
             block.package,
-            operating=_operating({"M1": 1e-12, "M2": 2e-12}),
-            without=mirror.NO_SPEC,
+            _operating({"M1": 1e-12, "M2": 2e-12}),
         )
         self.assertIn("they are off", _rule(group, mirror.DROPS).not_checked)
 
@@ -1282,9 +1316,7 @@ class GroupsTest(unittest.TestCase):
         for level in levels:
             block = _mirror(self.pdk, level=level)
             spice = _mirror_netlist(block, [10], [10, 10])
-            (group,) = mirror.compare_groups(
-                _parsed(spice), block.package, None, operating, without=mirror.NO_SPEC
-            )
+            (group,) = _grouped(spice, block.package, operating)
             found[level] = [rule.rule for rule in group.rules]
         self.assertEqual(
             found,
@@ -1425,12 +1457,11 @@ class PassiveGroupsTest(unittest.TestCase):
         spice: str,
         operating: mirror.OperatingPoint | None = None,
         units: mirror.PassiveUnit | None = _spread(),
-    ) -> mirror.RuleComparison:
-        (group,) = mirror.compare_groups(
-            _parsed(spice),
+    ) -> group_comparisons.Rule:
+        (group,) = _grouped(
+            spice,
             block.package,
-            operating=operating if operating is not None else _divided(),
-            without=mirror.NO_SPEC,
+            operating if operating is not None else _divided(),
             units=(lambda unit: units) if units is not None else None,
         )
         return _rule(group, mirror.DROPS)
@@ -1497,9 +1528,7 @@ class PassiveGroupsTest(unittest.TestCase):
         member's ends less than 1 mV apart."""
         block = _divider(self.pdk)
         spice = _divider_netlist(block, 5, 5, (1, 1))
-        (group,) = mirror.compare_groups(
-            _parsed(spice), block.package, without=mirror.NO_SPEC
-        )
+        (group,) = _grouped(spice, block.package)
         self.assertEqual(_rule(group, mirror.DROPS).not_checked, mirror.NO_SPEC)
         self.assertEqual(
             self._drops(block, spice, units=None).not_checked,
@@ -1512,12 +1541,11 @@ class PassiveGroupsTest(unittest.TestCase):
 
     def _coupling(
         self, coupling: tuple[float, float], spread: float = 0.01
-    ) -> mirror.RuleComparison:
+    ) -> group_comparisons.Rule:
         block = _array(self.pdk)
-        (group,) = mirror.compare_groups(
-            _parsed(_array_netlist(block, coupling)),
+        (group,) = _grouped(
+            _array_netlist(block, coupling),
             block.package,
-            without=mirror.NO_SPEC,
             units=lambda unit: _spread(spread, 50e-15),
         )
         return _rule(group, mirror.COUPLING)
@@ -1611,13 +1639,20 @@ class PassiveGroupsTest(unittest.TestCase):
 
     def _mirrored_array(
         self, coupling: tuple[float, float], c2_units: int = 16
-    ) -> mirror.RuleComparison:
+    ) -> group_comparisons.Rule:
         """Two capacitors of 16 units, C1 on b1 and C2 on b2, each other's
         mirror image, whose pairs compare their nets' capacitances, of
         units of 20 fF two of which are 1.2 % apart at one sigma; or C2 of
-        `c2_units`, set in the circuit past its validation, and the mirror
-        images given as they would be, as validation and `flat_mirror`
-        hold mirror images alike: the rule doesn't rest on that."""
+        `c2_units`, set in the circuit past its validation, which the
+        comparison refuses as validation does."""
+        package, spice = self._mirrored_pair(coupling, c2_units)
+        (group,) = _grouped(spice, package, units=lambda unit: _spread(0.012, 20e-15))
+        return _rule(group, mirror.COUPLING)
+
+    def _mirrored_pair(
+        self, coupling: tuple[float, float], c2_units: int
+    ) -> tuple[circuit_pb2.Package, str]:
+        """`_mirrored_array`'s circuit and its extracted netlist."""
         netlist = Netlist()
         mim = self.pdk.capacitor_class("mim")
         part = mim.capacitor(w=units.um(5), l=units.um(5), multiplier=16)
@@ -1635,19 +1670,7 @@ class PassiveGroupsTest(unittest.TestCase):
                 spice.passive(name, "top", bottom)
         spice.capacitor("b1", "top", coupling[0])
         spice.capacitor("b2", "top", coupling[1])
-        images = mirror.FlatMirror(
-            {"top": "top", "b1": "b2", "b2": "b1"},
-            {"C1": "C2", "C2": "C1"},
-            frozenset(),
-        )
-        with mock.patch.object(mirror, "flat_mirror", return_value=images):
-            (group,) = mirror.compare_groups(
-                _parsed(spice.text()),
-                block.package,
-                without=mirror.NO_SPEC,
-                units=lambda unit: _spread(0.012, 20e-15),
-            )
-        return _rule(group, mirror.COUPLING)
+        return block.package, spice.text()
 
     def test_the_pairs_leave_capacitors_to_a_stricter_limit(self) -> None:
         """Mirror images whose pairs' tolerance, 0.01 fF plus 1 % of 16.12
@@ -1661,17 +1684,28 @@ class PassiveGroupsTest(unittest.TestCase):
         self.assertAlmostEqual(shortfall.other_value - shortfall.value, 0.0075)
         self.assertEqual(self._mirrored_array((16.0, 16.05)).shortfalls, [])
 
-    def test_the_pairs_cover_per_unit_of_the_smaller_member(self) -> None:
-        """Of members of 16 and 4 units, the pairs' tolerance, 0.09 fF of
-        8 fF, is 0.0225 fF a unit of the smaller, past the coupling's limit,
-        0.0095 fF, though 0.0056 fF a unit of the larger: they are compared,
-        and 0.5 and 0.525 fF a unit fall short; 0.5 and 0.5 meet it."""
-        coupling = self._mirrored_array((8.0, 2.1), c2_units=4)
-        self.assertEqual(coupling.covered, 0)
-        (shortfall,) = coupling.shortfalls
-        self.assertAlmostEqual(shortfall.limit, 0.0024 * 10 * math.sqrt(5 / 32))
-        alike = self._mirrored_array((8.0, 2.0), c2_units=4)
-        self.assertEqual((alike.covered, alike.shortfalls), (0, []))
+    def test_mirror_images_of_other_units_are_refused(self) -> None:
+        """Members of 16 and 4 units that are each other's mirror image,
+        which the circuit's validation refuses, are refused by the
+        comparison too, before it compares the groups, as no mirror images
+        (the crate's flat mirror): no rule compares two mirror images of
+        other sizes, per unit of the smaller or of either. (mirror.py's
+        comparison, given their images past the refusal, compared them per
+        unit of the smaller.)"""
+        with self.assertRaisesRegex(
+            symmetry.SymmetryError, "C1 and C2 differ, so are no mirror images"
+        ):
+            self._mirrored_array((8.0, 2.1), c2_units=4)
+        # The report's program refuses them in its pairs' comparison, before
+        # the groups': the crate's comparison of the groups alone refuses
+        # them too (!1376's review).
+        package, spice = self._mirrored_pair((8.0, 2.1), c2_units=4)
+        with self.assertRaisesRegex(
+            RuntimeError,
+            r"ledare\.circuit\.symmetry\.SymmetryError: .*C1 and C2 differ, so are "
+            "no mirror images",
+        ):
+            group_comparisons.comparison_alone(self.pdk, spice, package)
 
     def test_capacitors_in_series_ask_for_no_units(self) -> None:
         """Three capacitors in series share no net that every member is on:
@@ -1700,19 +1734,12 @@ class PassiveGroupsTest(unittest.TestCase):
             asked.append(unit.name)
             return _spread(0.01, 50e-15)
 
-        (group,) = mirror.compare_groups(
-            _parsed(spice.text()), block.package, without=mirror.NO_SPEC, units=units_of
-        )
+        (group,) = _grouped(spice.text(), block.package, units=units_of)
         coupling = _rule(group, mirror.COUPLING)
         self.assertEqual((coupling.comparisons, coupling.not_checked), ([], ""))
         self.assertEqual(asked, [])
         array = _array(self.pdk)
-        mirror.compare_groups(
-            _parsed(_array_netlist(array, (0.1, 0.2))),
-            array.package,
-            without=mirror.NO_SPEC,
-            units=units_of,
-        )
+        _grouped(_array_netlist(array, (0.1, 0.2)), array.package, units=units_of)
         self.assertEqual(asked, ["unit"])
 
     def test_resistors_coupling_is_held_to_the_capacitances_tolerance(self) -> None:
@@ -1731,9 +1758,7 @@ class PassiveGroupsTest(unittest.TestCase):
         spice.passive("R2", "vdd", "o2", "vss")
         spice.capacitor("o1", "vdd", 1.0)
         spice.capacitor("o2", "vdd", 1.5)
-        (group,) = mirror.compare_groups(
-            _parsed(spice.text()), block.package, without=mirror.NO_SPEC
-        )
+        (group,) = _grouped(spice.text(), block.package)
         coupling = _rule(group, mirror.COUPLING)
         (shortfall,) = coupling.shortfalls
         self.assertAlmostEqual(shortfall.limit, 0.01 + 0.01 * 1.5)

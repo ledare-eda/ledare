@@ -1,8 +1,15 @@
 //! The Rust side of the symmetry groups' gate (gate.py): `signoff_symmetry`'s
 //! answers for one block's readings and circuit, a line each, every string
-//! hex and every figure by its bits, for gate.py to hold to mirror.py's.
+//! hex and every figure by its bits, for gate.py to hold to mirror.py's,
+//! and for the tests to read every member comparison of, which the report
+//! keeps the shortfalls of alone (group_comparisons.py).
 //!
 //!     gate_rust <readings> <circuit> [<extracted cell>=<cell> ...]
+//!         [--calibration=<path>]
+//!
+//! With `--calibration`, a CalibrationAsked (calibration_asked.proto) of
+//! readings built in process, the calibration is its answers, as the
+//! report's program takes them of `--calibration`, every request answered.
 //!
 //! Prints `SYMMETRIC <true|false>` or `SYMMETRIC ERR <class> <words>`; then,
 //! at the readings' calibration, a `G <group> <level> <why not checked>`
@@ -14,9 +21,13 @@
 
 use std::collections::HashMap;
 use std::process::ExitCode;
+use std::rc::Rc;
 
 use buffa::{DecodeOptions, Message};
+use calibration_asked_rust_proto::ledare::CalibrationAsked;
+use calibration_asked_rust_proto::ledare::calibration_asked::request;
 use circuit_rust_proto::ledare::Package;
+use signoff_symmetry::calibration::{Asked, Asking, InProcess, PassiveUnit};
 use signoff_symmetry::{calibration, cards, compare, groups};
 use symmetry_readings_rust_proto::ledare::SymmetryReadings;
 
@@ -38,10 +49,41 @@ fn decoded<M: Message + Default>(path: &str) -> Result<M, String> {
         .map_err(|error| format!("{path}: {error}"))
 }
 
+/// The answers of `asked`, as the report's program takes them
+/// (symmetry_report.rs's `answers`).
+fn answers(asked: &CalibrationAsked) -> Result<Vec<Asked>, String> {
+    asked
+        .requests
+        .iter()
+        .enumerate()
+        .map(|(at, r)| match &r.request {
+            Some(request::Request::Sigma(s)) => Ok(Asked::Sigma {
+                unit: s.unit.clone(),
+                amperes: s.amperes,
+                sigma: s.sigma,
+            }),
+            Some(request::Request::Unit(u)) => Ok(Asked::Unit {
+                device: u.device.clone(),
+                unit: PassiveUnit {
+                    spread: u.spread,
+                    value: u.value,
+                    resting: u.resting.clone(),
+                },
+            }),
+            None => Err(format!("the calibration's answer {at} answers no request")),
+        })
+        .collect()
+}
+
 /// The lines of `symmetric` and `compare_groups` for the readings at
 /// `readings` and the circuit at `circuit`, `cells` the PDK's extracted
-/// cells, at the readings' calibration.
-fn answered(readings: &str, circuit: &str, cells: &[String]) -> Result<Vec<String>, String> {
+/// cells, at the readings' calibration, or at the answers at `asked`.
+fn answered(
+    readings: &str,
+    circuit: &str,
+    cells: &[String],
+    asked: Option<&str>,
+) -> Result<Vec<String>, String> {
     let readings: SymmetryReadings = decoded(readings)?;
     let package: Package = decoded(circuit)?;
     let cells = cells_of(cells)?;
@@ -53,7 +95,18 @@ fn answered(readings: &str, circuit: &str, cells: &[String]) -> Result<Vec<Strin
         Ok(symmetric) => format!("SYMMETRIC {symmetric}"),
         Err(e) => format!("SYMMETRIC ERR {} {}", e.class, hex(&e.words)),
     });
-    let found = calibration::calibrated(&readings)
+    let calibrated = match asked {
+        Some(path) => {
+            let asked: CalibrationAsked = decoded(path)?;
+            let given = InProcess {
+                asking: Rc::new(Asking::new(answers(&asked)?)),
+                units: asked.units,
+            };
+            calibration::asked(&readings, &given)
+        }
+        None => calibration::calibrated(&readings),
+    };
+    let found = calibrated
         .and_then(|calibrated| groups::compare_groups(&read, &package, &cells, &calibrated));
     match found {
         Ok(found) => {
@@ -110,10 +163,21 @@ fn cells_of(cells: &[String]) -> Result<HashMap<String, String>, String> {
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let found = match args.as_slice() {
-        [readings, circuit, cells @ ..] => answered(readings, circuit, cells),
+    let asked = args
+        .iter()
+        .find_map(|arg| arg.strip_prefix("--calibration="));
+    let positional: Vec<String> = args
+        .iter()
+        .filter(|arg| !arg.starts_with("--calibration="))
+        .cloned()
+        .collect();
+    let found = match positional.as_slice() {
+        [readings, circuit, cells @ ..] => answered(readings, circuit, cells, asked),
         _ => {
-            eprintln!("usage: gate_rust <readings> <circuit> [<extracted cell>=<cell> ...]");
+            eprintln!(
+                "usage: gate_rust <readings> <circuit> [<extracted cell>=<cell> ...] \
+                 [--calibration=<path>]"
+            );
             return ExitCode::from(2);
         }
     };
