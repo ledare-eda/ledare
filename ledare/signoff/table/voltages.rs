@@ -21,15 +21,20 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
+use circuit_rust_proto::ledare::{Module, Netlist, Package, device, module};
 use estimated_figure_rust_proto::ledare::EstimatedFigure;
 use listing::{Dict, Taken};
+use pool_reading::{Declared, OptOut, opt_out_verdict};
 use python_format::{format_g, format_general};
 use signoff_table_rust_proto::ledare::signoff::table::{
     Acceptance, AcceptedItem, CheckedBy, Family, Figure, HeldEstimate, Item, LeftOut, Line, Place,
     Rating, Resting, Sentence, Source, Worst as WorstData, held_estimate, left_out::Whose, resting,
     sentence::Of as Says,
 };
-use voltages_reading::{CHECK, at, figure_of, given_figure, judged, kind, percent};
+use voltages_reading::{
+    CHECK, CauseAt, List, NoKind, READS, Raised, SUBJECT, TransientFigure, apply_held, at, cause,
+    coverage, figure_of, given_figure, hold, judged, kind, known_issues, node_entry, percent,
+};
 use voltages_report_rust_proto::ledare::{VoltageFinding as Finding, VoltagesReport as Report};
 
 use crate::accepts::{absent, listing, opted_out};
@@ -768,6 +773,535 @@ pub fn voltages_line(
         },
         rating,
     ))
+}
+
+/// The voltages' rows, in their order (`_VOLTAGE_PARTS`): the voltage check
+/// keeps one listing key, `voltages`; only its presentation is split.
+pub const PARTS: [&str; 5] = [
+    "supply",
+    "gate and channel",
+    "junctions",
+    "passives",
+    "transients",
+];
+
+/// The row of a measured quantity, or of an unmeasured listed item
+/// (`_voltage_part`).
+pub fn voltage_part(quantity: &str) -> &'static str {
+    if quantity == "supply" {
+        return "supply";
+    }
+    if quantity.starts_with("forward ")
+        || quantity.starts_with("reverse ")
+        || ["V_AC", "forward_bias", "reverse_bias"].contains(&quantity)
+    {
+        return "junctions";
+    }
+    if quantity == "V_AB" || quantity == "across" {
+        return "passives";
+    }
+    "gate and channel"
+}
+
+/// How many levels below the top a module may stand in the walk of the
+/// circuit's inventory, as the sign-off's walks of a circuit bound theirs
+/// (symmetry/names.rs's `LEVELS`, 300): Python's recursion, near 1,000
+/// frames, raised past a depth that its callers' frames moved, where this
+/// refuses the same depth from every caller, as no circuit nests so deep.
+pub const LEVELS: usize = 300;
+
+/// Python's RecursionError's words, of a module that places itself, or of
+/// one `LEVELS` deep.
+const RECURSION: &str = "maximum recursion depth exceeded";
+
+/// The rows of the supply, the junctions and the passives that a device of
+/// `kind` is a subject of, where the check couldn't measure
+/// (`_voltage_inventory`'s `subjects`): an arm of every kind, none a
+/// wildcard, so that a new kind stops the compiler here until it is given
+/// its rows (decisions/schematics.md, "Code that branches on a device's
+/// kind matches every kind"). Gate and channel, the MOSFETs' alone, is a
+/// comparison with one kind, which the walk makes apart, as that decision
+/// leaves a filter of MOSFETs.
+fn rows_of(kind: &device::Kind) -> &'static [&'static str] {
+    match kind {
+        device::Kind::Mosfet(_) => &["supply", "junctions"],
+        device::Kind::PdkResistor(_) => &["supply", "passives"],
+        device::Kind::PdkCapacitor(_) => &["supply", "passives"],
+        device::Kind::PdkDiode(_) => &["supply", "junctions"],
+        // The ideal elements, of testbenches alone, which no row is of.
+        device::Kind::IdealResistor(_)
+        | device::Kind::IdealCapacitor(_)
+        | device::Kind::IdealInductor(_)
+        | device::Kind::VoltageSource(_)
+        | device::Kind::CurrentSource(_)
+        | device::Kind::Vcvs(_)
+        | device::Kind::Vccs(_) => &[],
+    }
+}
+
+/// The rows that apply where the check couldn't measure, from the circuit
+/// that its action read (`_voltage_inventory`): each part of `PARTS` but
+/// Transients that a device of the circuit, at any level, is of
+/// (`rows_of`). No figure is judged from it. Refused where table.py raises,
+/// in its words, the first refusal that its walk meets, depth first: a
+/// module that the circuit places but doesn't have, its KeyError, and a
+/// module that places itself, its RecursionError. A walk past `LEVELS` is
+/// refused too, as that RecursionError, where table.py walks on to its
+/// recursion's limit, near 1,000 frames. Each module is walked once, its
+/// height kept, so that a module met again lower down than where it was
+/// walked refuses where its walk would have gone past `LEVELS`, before the
+/// walk goes on. So the limit can change which refusal is said, not only
+/// add one: where a module met again would go past `LEVELS` and a missing
+/// module follows it, table.py walks the module again, within its limit,
+/// and raises the missing one's KeyError, where this says the
+/// RecursionError.
+pub fn voltage_inventory(package: &Package) -> Result<BTreeSet<&'static str>, String> {
+    let modules: HashMap<&str, &Module> = package
+        .modules
+        .iter()
+        .map(|module| (module.name.as_str(), module))
+        .collect();
+    let mut found = BTreeSet::new();
+    // Each module walked, by name, with its height: the levels that its walk
+    // goes down, itself among them.
+    let mut heights: HashMap<&str, usize> = HashMap::new();
+    // The walk's path: each module's name, the next of its instances to walk
+    // and the height below it found so far.
+    let mut path: Vec<(&str, usize, usize)> = Vec::new();
+    let mut enter = |name: &str,
+                     path: &mut Vec<(&str, usize, usize)>,
+                     heights: &HashMap<&str, usize>|
+     -> Result<Option<usize>, String> {
+        let level = path.len();
+        let Some(module) = modules.get(name) else {
+            return Err(python_format::repr(name));
+        };
+        if level >= LEVELS || path.iter().any(|(on, _, _)| *on == name) {
+            return Err(RECURSION.to_string());
+        }
+        if let Some(&height) = heights.get(name) {
+            if level + height > LEVELS {
+                return Err(RECURSION.to_string());
+            }
+            return Ok(Some(height));
+        }
+        if let Some(netlist) = netlist(module) {
+            for kind in netlist.devices.iter().filter_map(|d| d.kind.as_ref()) {
+                found.extend(rows_of(kind));
+                // A filter of MOSFETs, a comparison with one kind, which a
+                // new kind is none of.
+                if matches!(kind, device::Kind::Mosfet(_)) {
+                    found.insert("gate and channel");
+                }
+            }
+        }
+        Ok(None)
+    };
+    let top = package.top.as_str();
+    let top_name = modules.get_key_value(top).map_or(top, |(name, _)| *name);
+    if enter(top_name, &mut path, &heights)?.is_none() {
+        path.push((top_name, 0, 1));
+    }
+    while let Some(&(name, next, below)) = path.last() {
+        let module = modules[name];
+        let instances = netlist(module).map_or(&[][..], |n| n.instances.as_slice());
+        if let Some(instance) = instances.get(next) {
+            path.last_mut().expect("a module on the path").1 += 1;
+            let child = instance.module.as_str();
+            let child = modules
+                .get_key_value(child)
+                .map_or(child, |(name, _)| *name);
+            match enter(child, &mut path, &heights)? {
+                Some(height) => {
+                    let parent = path.last_mut().expect("a module on the path");
+                    parent.2 = parent.2.max(height + 1);
+                }
+                None => path.push((child, 0, 1)),
+            }
+            continue;
+        }
+        path.pop();
+        heights.insert(name, below);
+        if let Some(parent) = path.last_mut() {
+            parent.2 = parent.2.max(below + 1);
+        }
+    }
+    Ok(found)
+}
+
+/// A module's netlist, None of one of another body.
+fn netlist(module: &Module) -> Option<&Netlist> {
+    match &module.body {
+        Some(module::Body::Netlist(netlist)) => Some(netlist.as_ref()),
+        _ => None,
+    }
+}
+
+/// The words of what the voltage test's crate raised, as Python's
+/// exception says them (`str` of it).
+fn raised(raised: Raised) -> String {
+    match raised {
+        Raised::Key(key) => python_format::repr(&key),
+        Raised::Value(words) | Raised::Overflow(words) => words.to_string(),
+        Raised::ZeroDivision => "float division by zero".to_string(),
+    }
+}
+
+/// The report's opt-out's fields, as `pool_reading` reads them.
+fn declared(report: &Report) -> Declared {
+    Declared {
+        cell: report.cell.clone(),
+        declared: report.declared.clone(),
+        no_operating_point: report.no_operating_point.clone(),
+        no_activity: report.no_activity.clone(),
+        pdk: report.pdk.clone(),
+        unchecked: report.unchecked.clone(),
+    }
+}
+
+/// The voltage check's rows, of its report, `report`, as the action wrote it
+/// (`voltages_lines`): the report held by what the block takes of Ledare's
+/// estimates and by its own figures for its classes' transients (`hold`,
+/// whose marks `apply_held` makes on a copy, which leaves `report` as the
+/// action wrote it), judged by what the block lists, its listing validated
+/// and its nodes' coverage taken whole; then each finding, accepted entry
+/// and issue on the row of its quantity, but the findings that a block's
+/// own figure for their class's transients holds, on Transients; a row in
+/// each of `PARTS`' order, `voltages_line`'s of the row's report, or
+/// Unlisted where it has nothing, as the table's other absent lines. Where
+/// the check couldn't measure, the rows that apply are the circuit's
+/// (`voltage_inventory`), or, of a caller without one, the first three where
+/// the block has a device. Refused, in table.py's words and order: what
+/// `hold` and `known_issues` raise, a forward bias of a device of neither
+/// polarity, an estimate's issue that no row holds, the inventory's, and
+/// each row's.
+pub fn voltages_lines(
+    report: &Report,
+    block: &Block,
+    listed: &Listed,
+    circuit: Option<&Package>,
+) -> Result<Vec<Line>, String> {
+    let taken = taken_of(listed, block, READER, &report.pdk, "");
+    let mut estimated: BTreeMap<(String, String), f64> = BTreeMap::new();
+    for f in report.terminals.iter().chain(&report.transients) {
+        if !f.estimate.is_empty() && f.unchecked.is_empty() {
+            estimated.insert((f.estimate.clone(), figure_of(f)), f.limit_v);
+        }
+    }
+    let mut figures: Dict<TransientFigure> = Dict::new();
+    for (class, figure) in &listed.transient_figures.items {
+        figures.set(
+            class,
+            TransientFigure {
+                peak: figure.peak,
+                duty: figure.duty,
+                why: figure.why.clone(),
+            },
+        );
+    }
+    let holding = hold(report, &taken, &figures);
+    let mut held = report.clone();
+    apply_held(&mut held, &holding.events);
+    if let Some(kind) = &holding.refused {
+        return Err(python_format::repr(kind));
+    }
+    let known = listed.entries(CHECK);
+    let mut common: Vec<String> = Vec::new();
+    let no_check = listed.why_unchecked(CHECK).as_bytes();
+    let target = block.label.as_bytes();
+    // The opt-out's verdict of the entries `entries`, as the test gives
+    // it, marking the report unchecked for the opt-out's reason.
+    let opt_out = |held: &mut Report, entries: &[&[u8]]| -> Option<Vec<String>> {
+        let absent = if held.device_count != 0 { "" } else { SUBJECT };
+        let given = OptOut {
+            target,
+            no_check,
+            absent,
+            unanswered: held.unanswered,
+        };
+        let (verdict, unchecked) = opt_out_verdict(
+            &declared(held),
+            CHECK.as_bytes(),
+            READS.as_bytes(),
+            given,
+            entries,
+        );
+        if let Some(why) = unchecked {
+            held.unchecked = text(&why);
+        }
+        verdict.map(|found| found.iter().map(|m| text(m)).collect())
+    };
+    let mut items: Vec<&[u8]> = known
+        .items
+        .iter()
+        .map(|(item, _)| item.as_slice())
+        .collect();
+    items.sort();
+    let issues: Vec<(String, String)> = if let Some(verdict) = opt_out(&mut held, &[]) {
+        common.extend(verdict);
+        // An invalid whole-check opt-out is shared. A stale entry beside a
+        // valid opt-out still belongs only to its own quantity's row.
+        let mut found = Vec::new();
+        for item in items {
+            for message in opt_out(&mut held, &[item]).unwrap_or_default() {
+                if !common.contains(&message) {
+                    found.push((text(item), message));
+                }
+            }
+        }
+        found
+    } else if !held.error.is_empty() {
+        common.push(held.error.clone());
+        Vec::new()
+    } else {
+        let entries: Vec<(Vec<u8>, pool_reading::Listed)> = known
+            .items
+            .iter()
+            .map(|(item, entry)| {
+                (
+                    item.clone(),
+                    pool_reading::Listed {
+                        why: entry.why.as_bytes().to_vec(),
+                        at_most: entry.at_most,
+                    },
+                )
+            })
+            .collect();
+        known_issues(&mut held, &entries, &mut Vec::new())
+            .map_err(raised)?
+            .into_iter()
+            .map(|(item, message)| (text(&item), text(&message)))
+            .collect()
+    };
+
+    let mut rows: Vec<Report> = PARTS
+        .iter()
+        .map(|_| Report {
+            supplies: Vec::new(),
+            terminals: Vec::new(),
+            transients: Vec::new(),
+            estimated: Vec::new(),
+            junction_diodes: Vec::new(),
+            forward_biased: Vec::new(),
+            stale_forward_bias: Vec::new(),
+            ..held.clone()
+        })
+        .collect();
+    let at = |part: &str| PARTS.iter().position(|p| *p == part).expect("a part");
+    let mut by_item: HashMap<String, BTreeSet<&str>> = HashMap::new();
+    let mut by_entry: HashMap<String, BTreeSet<&str>> = HashMap::new();
+    let mut over_by_item: HashMap<String, BTreeSet<&str>> = HashMap::new();
+    let covers: HashMap<String, Vec<CauseAt>> = coverage(&held).into_iter().collect();
+    for list in [List::Supplies, List::Terminals, List::Transients] {
+        for finding in voltages_reading::list(&held, list) {
+            let part = if finding.transient_figure.is_set() {
+                "transients"
+            } else if list == List::Supplies {
+                "supply"
+            } else {
+                voltage_part(&finding.quantity)
+            };
+            let row = &mut rows[at(part)];
+            match list {
+                List::Supplies => row.supplies.push(finding.clone()),
+                List::Terminals => row.terminals.push(finding.clone()),
+                List::Transients => row.transients.push(finding.clone()),
+            }
+            by_item
+                .entry(finding.item.clone())
+                .or_default()
+                .insert(part);
+            // A node can cover several quantities on different rows. Keep
+            // its acceptance on each affected row, without making it stale
+            // on a row whose findings all meet their figures.
+            if finding.over {
+                over_by_item
+                    .entry(finding.item.clone())
+                    .or_default()
+                    .insert(part);
+                let mut names = Vec::new();
+                for &(l, k, c) in covers.get(&finding.item).map_or(&[][..], Vec::as_slice) {
+                    let what = cause(finding).map_err(|NoKind(kind)| python_format::repr(&kind))?;
+                    let node = &voltages_reading::list(&held, l)[k].causes[c].node;
+                    names.push(format!("{node}: {what}"));
+                }
+                if names.is_empty() {
+                    names.push(finding.item.clone());
+                }
+                for name in names {
+                    by_entry.entry(name).or_default().insert(part);
+                }
+            }
+        }
+    }
+    let junctions = &mut rows[at("junctions")];
+    junctions.forward_biased = held.forward_biased.clone();
+    junctions.stale_forward_bias = held.stale_forward_bias.clone();
+    for statement in &held.forward_biased {
+        by_item
+            .entry(statement.item.clone())
+            .or_default()
+            .insert("junctions");
+    }
+    for (name, _) in &known.items {
+        let name = text(name);
+        if by_entry.contains_key(&name) {
+            continue;
+        }
+        let parts = match by_item.get(&name) {
+            Some(parts) if !parts.is_empty() => parts.clone(),
+            _ => {
+                let node = node_entry(name.as_bytes());
+                let part = if node.is_some_and(|(_, what)| what != b"overshoot") {
+                    "junctions"
+                } else {
+                    voltage_part(name.rsplit_once(": ").map_or(name.as_str(), |(_, q)| q))
+                };
+                BTreeSet::from([part])
+            }
+        };
+        by_entry.insert(name, parts);
+    }
+    let mut problems: Vec<Vec<String>> = PARTS.iter().map(|_| Vec::new()).collect();
+    problems[at("transients")].extend(holding.figure_problems.iter().map(|p| text(p)));
+    for issue in &holding.issues {
+        let estimate = text(&issue.estimate);
+        let figure = text(&issue.figure);
+        let mut affected: BTreeSet<&str> = BTreeSet::new();
+        for (part, row) in PARTS.iter().zip(&rows) {
+            if row.terminals.iter().chain(&row.transients).any(|f| {
+                f.estimate == estimate
+                    && (figure.is_empty() || figure_of(f) == figure)
+                    && (issue.quantity.is_empty() || f.quantity == issue.quantity)
+            }) {
+                affected.insert(part);
+            }
+        }
+        if affected.is_empty() {
+            // Unheld estimates still carry their quantity/class metadata
+            // from measurement, even if the check could not run.
+            affected = held
+                .estimated
+                .iter()
+                .filter(|e| e.estimate == estimate && (figure.is_empty() || e.figure == figure))
+                .map(|e| voltage_part(&e.field))
+                .collect();
+        }
+        if affected.is_empty() {
+            affected = held
+                .estimated
+                .iter()
+                .filter(|e| e.estimate == estimate)
+                .map(|e| voltage_part(&e.field))
+                .collect();
+        }
+        if affected.is_empty() {
+            return Err(format!("voltage report has no scope for {estimate}"));
+        }
+        for part in affected {
+            problems[at(part)].push(text(&issue.message));
+        }
+    }
+    for (item, message) in &issues {
+        let parts = by_entry
+            .get(item)
+            .or_else(|| over_by_item.get(item))
+            .or_else(|| by_item.get(item));
+        match parts {
+            Some(parts) => {
+                for part in parts {
+                    problems[at(part)].push(message.clone());
+                }
+            }
+            None => problems[at("supply")].push(message.clone()),
+        }
+    }
+    let mut applicable: BTreeSet<&str> = BTreeSet::new();
+    if !held.unchecked.is_empty() || !held.error.is_empty() || !common.is_empty() {
+        // Reports that stop before measurement have no quantity inventory.
+        // Production callers supply the circuit; a report-only caller can
+        // still show the three basic rows when its inventory is unknown.
+        applicable = match circuit {
+            Some(circuit) => voltage_inventory(circuit)?,
+            None if held.device_count != 0 => PARTS[..3].iter().copied().collect(),
+            None => BTreeSet::new(),
+        };
+    }
+    if !common.is_empty() && applicable.is_empty() {
+        applicable.insert("supply");
+    }
+    if !listed.transient_figures.is_empty() {
+        applicable.insert("transients");
+    }
+    let mut found = Vec::new();
+    for ((part, mut row), problems) in PARTS.iter().zip(rows).zip(problems) {
+        let here: HashSet<(String, String)> = row
+            .supplies
+            .iter()
+            .chain(&row.terminals)
+            .chain(&row.transients)
+            .map(|f| (f.estimate.clone(), figure_of(f)))
+            .collect();
+        row.estimated = held
+            .estimated
+            .iter()
+            .filter(|e| here.contains(&(e.estimate.clone(), e.figure.clone())))
+            .cloned()
+            .collect();
+        let mut entries = Dict::new();
+        for (item, entry) in &known.items {
+            if by_entry[&text(item)].contains(part) {
+                entries.set(item, entry.clone());
+            }
+        }
+        let empty =
+            row.supplies.is_empty() && row.terminals.is_empty() && row.transients.is_empty();
+        if empty
+            && row.forward_biased.is_empty()
+            && entries.is_empty()
+            && !applicable.contains(part)
+            && problems.is_empty()
+        {
+            found.push(Line {
+                family: Family::VOLTAGES.into(),
+                key: CHECK.to_string(),
+                part: part.to_string(),
+                check: format!("Voltages: {part}"),
+                rating: UNLISTED.into(),
+                ..Line::default()
+            });
+            continue;
+        }
+        // The row describes only the evidence it retained. In particular,
+        // a Transients row has no DC states, even in a spec with both hooks.
+        if row.terminals.is_empty() {
+            row.states.clear();
+        }
+        if row.transients.is_empty() {
+            row.activities.clear();
+        }
+        let mut listed_entries = Dict::new();
+        listed_entries.set(CHECK.as_bytes(), entries);
+        let row_listed = Listed {
+            listed_entries,
+            ..listed.clone()
+        };
+        let mut failing: Vec<String> = Vec::new();
+        for message in common.iter().chain(&problems) {
+            if !failing.contains(message) {
+                failing.push(message.clone());
+            }
+        }
+        found.push(voltages_line(
+            &row,
+            block,
+            &row_listed,
+            part,
+            &failing,
+            &estimated,
+        )?);
+    }
+    Ok(found)
 }
 
 /// Each item's worst finding, as the test holds the item by it
