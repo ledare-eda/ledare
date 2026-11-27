@@ -6,7 +6,10 @@ holds the program to, case by case, on the same command line
 (draw_compare.py), until the Python drawing goes (the proposal's
 Follow-ups, "The tests of the Python drawing's own state"). It takes
 stick_layout's command line, its parser, its refusals and its failure's
-words (ledare/layout/stick/stick_layout.py), as the program does:
+words (`parser`, `required`, `diagram_of`, `part_of`, `refuse_subcell_flags`,
+`diagram_and_variant`, `FAILURES`, `failed`), which stick_layout.py held
+with its declarations and expansion steps until `stick_steps` took their
+place (step 8c), as the program does:
 
     stick_layout draw COMMON --declarations=... --statements=...
         --rows=<rows.binpb> --expanded=<expanded.binpb>
@@ -70,6 +73,7 @@ the block's own given level 1's parts and their cells (`--subcells`,
 from __future__ import annotations
 
 import argparse
+import sys
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -78,19 +82,186 @@ from google.protobuf.message import Message
 from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2, generate
 from ledare.layout.child_cells import ChildCell, ChildCells
+from ledare.layout.errors import LayoutError
 from ledare.layout.layout import Layout
 from ledare.layout.model import part_pb2
 from ledare.layout.procedural import script_layout
 from ledare.layout.routing.lowering import messages as lowering_messages
+from ledare.layout.routing.lowering.metric import ConstraintError
 from ledare.layout.rows import placement_pb2
 from ledare.layout.rows.declarations_pb2 import Declarations
 from ledare.layout.rows.native import NativeRows
 from ledare.layout.statements_pb2 import Statements
-from ledare.layout.stick import diagram, diagram_choices, stick_layout
+from ledare.layout.stick import diagram, diagram_choices
 from ledare.layout.stick.expansion import expansion_pb2
 from ledare.pdk import pdk_pb2
 from ledare.pdk.pdk import Pdk
 from ledare.schematic.schematic import Block
+
+# What a step prints as its failure, at the diagram's places, and exits 1
+# (`failed`); anything else is a fault of Ledare's, which ends the step in
+# a traceback.
+FAILURES = (LayoutError, ConstraintError, ValueError)
+
+
+def parser() -> argparse.ArgumentParser:
+    """stick_layout's command line, its three steps and every flag, which
+    the reference parses, and whose usage the drawing program says alike
+    (draw_test holds it); `stick_steps` takes the same line."""
+    found = argparse.ArgumentParser(prog="stick_layout")
+    found.add_argument("step", choices=("declarations", "expand", "draw"))
+    for flag in (
+        "--block",
+        "--variant",
+        "--pdk",
+        "--descriptors",
+        "--pdks",
+        "--parameters-text",
+        "--parameters",
+        "--circuit-in",
+        "--pdk-descriptor",
+    ):
+        found.add_argument(flag, required=True)
+    # A diagram, its pdk.proto descriptors and its nets' images, which a
+    # diagram's every step requires; or, for `draw` alone, a procedural
+    # layout's script in place of the three.
+    for flag in (
+        "--diagram",
+        "--pdk-descriptors",
+        "--images",
+        "--script",
+        "--stick-declarations",
+        "--stick-expand",
+        "--declarations",
+        "--statements",
+        "--rows",
+        "--expanded",
+        "--output",
+        "--text",
+        "--gds",
+        "--cells",
+        "--drawing",
+        "--drawn-circuit",
+        "--circuit",
+        "--choices",
+        "--drawn",
+        "--lowered-rows",
+    ):
+        found.add_argument(flag)
+    # A child's cells, "<target>|<path>", for each child of a parent: what
+    # `draw` of a diagram's rows of cells places.
+    found.add_argument("--child-cells", action="append", default=[])
+    # The block's subcells, as `place_rows` reads them: the directory of
+    # the parts that the block's own layout calls, and that of the cells
+    # that their own drawings drew, which `expand` and `draw` of the
+    # block's rows read; or, of `declarations`, the directories that the
+    # front end writes, of the subcells' files and of those parts, and the
+    # block's own layout's derived source.
+    found.add_argument("--subcells")
+    found.add_argument("--subcell-cells")
+    found.add_argument("--parts")
+    found.add_argument("--source")
+    # A subcell's part, of `expand` and `draw` of its derived source, and
+    # each subcell that it calls: its part, of `expand`, "<part>", and its
+    # part and its cells, of `draw`, "<part>|<cells>".
+    found.add_argument("--part")
+    found.add_argument("--callee", action="append", default=[])
+    # The block's `subcell_depth`, which the front end reads: the levels of
+    # subcells that its diagram may nest, 1 where a subcell calls none.
+    found.add_argument("--subcell-depth", type=int, default=1)
+    return found
+
+
+def required(args: argparse.Namespace, *names: str) -> list[str]:
+    """The values of `names`, which the step requires."""
+    missing = [n for n in names if getattr(args, n) is None]
+    if missing:
+        raise SystemExit(
+            f"stick_layout {args.step}: give "
+            + ", ".join("--" + n.replace("_", "-") for n in missing)
+        )
+    return [getattr(args, n) for n in names]
+
+
+def diagram_of(args: argparse.Namespace) -> Path:
+    """The diagram that `--diagram` gives: the file, or, of the block's own
+    `expand` and `draw`, the directory of its own layout's derived source,
+    which holds it under its name (`diagram.derived_source`)."""
+    given = Path(args.diagram)
+    return diagram.derived_source(given) if given.is_dir() else given
+
+
+def part_of(args: argparse.Namespace) -> part_pb2.Part | None:
+    """The part of the subcell whose derived source `--diagram` is, given
+    by `--part`, or None for the block's own layout."""
+    if args.part is None:
+        return None
+    return part_pb2.Part.FromString(Path(args.part).read_bytes())
+
+
+def refuse_subcell_flags(args: argparse.Namespace) -> None:
+    """Refuses a subcell's flags that no step takes together: `--part` with
+    `--subcells`, and a `--callee` without `--part`."""
+    if args.part is not None and args.subcells is not None:
+        raise SystemExit(
+            f"stick_layout {args.step}: --part and --subcells: a drawing is a "
+            "subcell's or the block's own layout's, a subcell's callees given a "
+            "--callee each"
+        )
+    if args.callee and args.part is None:
+        raise SystemExit(
+            f"stick_layout {args.step}: --callee without --part: a callee is "
+            "given to the subcell that calls it"
+        )
+
+
+def diagram_and_variant(
+    args: argparse.Namespace, part: part_pb2.Part | None
+) -> tuple[diagram.Diagram, diagram.Variant]:
+    """The diagram that the step reads, a subcell's derived source of
+    `part`'s where given, and the variant's files."""
+    diagram_ = diagram.Diagram(
+        diagram_of(args),
+        Path(args.descriptors),
+        tuple(args.pdks.split(",")),
+        args.block,
+        subcell=part.name if part is not None else "",
+    )
+    variant = diagram.Variant(
+        name=args.variant,
+        pdk=args.pdk,
+        message=diagram.message_of(
+            Path(args.parameters_text).read_text(), args.parameters_text
+        ),
+        parameters=Path(args.parameters),
+        circuit=Path(args.circuit_in),
+        images=Path(args.images),
+        descriptor=Path(args.pdk_descriptor),
+    )
+    return diagram_, variant
+
+
+def failed(args: argparse.Namespace, error: Exception) -> int:
+    """Prints why the step that `args` name failed, `error`, saying which
+    block's layout on which process can't be drawn from what, and gives its
+    exit status, 1."""
+    kind = "procedural layout" if args.script is not None else "stick diagram"
+    part = part_of(args)
+    name = Path(args.script) if args.script is not None else diagram_of(args)
+    if part is not None:
+        what = f"its {kind}'s subcell {part.name}"
+    elif name.name == diagram.ROOT:
+        what = f"its {kind}'s own layout, apart from its subcells"
+    else:
+        what = f"its {kind}, {name.name}"
+    print(
+        f"The layout of {args.block} on {args.pdk} can't be drawn from "
+        f"{what} (step {args.step}): nothing that reads the layout can be "
+        "built until it can.\n"
+        f"{error}",
+        file=sys.stderr,
+    )
+    return 1
 
 
 def children_of(arguments: Sequence[str]) -> ChildCells:
@@ -143,7 +314,7 @@ def _placed(
     (`children_of`), which its rows of cells place; the block's own given
     its subcells (`diagram.subcells`), and a subcell's own drawing its
     part, a cut of the block's whole circuit (`Layout.part`)."""
-    declared, statements = stick_layout.required(args, "declarations", "statements")
+    declared, statements = required(args, "declarations", "statements")
     parameters = diagram.parameters_of(
         diagram_.descriptors, variant.message, variant.parameters.read_bytes()
     )
@@ -227,18 +398,14 @@ def _script(args: argparse.Namespace) -> None:
             "stick_layout draw: the choices are a stick diagram's, in its "
             "names: give no --choices with --script"
         )
-    part = stick_layout.part_of(args)
+    part = part_of(args)
     if part is not None:
         _written_alone(args)
-    declared, statements, rows, expanded, cells, drawing = stick_layout.required(
+    declared, statements, rows, expanded, cells, drawing = required(
         args, "declarations", "statements", "rows", "expanded", "cells", "drawing"
     )
     # The block's own files, which no subcell's drawing writes.
-    files = (
-        stick_layout.required(args, "gds", "drawn_circuit", "circuit")
-        if part is None
-        else []
-    )
+    files = required(args, "gds", "drawn_circuit", "circuit") if part is None else []
     drawn = script_layout.drawn_all_from(
         diagram.Diagram(
             Path(args.script),
@@ -273,20 +440,20 @@ def run(args: argparse.Namespace) -> None:
     refusals that stick_layout's every step makes."""
     if args.step != "draw":
         raise SystemExit(
-            f"stick_layout {args.step}: the reference draws alone: stick_layout.py "
+            f"stick_layout {args.step}: the reference draws alone: `stick_steps` "
             "runs the declarations and expansion steps"
         )
-    stick_layout.refuse_subcell_flags(args)
+    refuse_subcell_flags(args)
     if args.script is not None:
         _script(args)
         return
-    stick_layout.required(args, "diagram", "pdk_descriptors", "images")
-    part = stick_layout.part_of(args)
-    diagram_, variant = stick_layout.diagram_and_variant(args, part)
+    required(args, "diagram", "pdk_descriptors", "images")
+    part = part_of(args)
+    diagram_, variant = diagram_and_variant(args, part)
     if part is not None:
         _subcell_drawn(args, diagram_, variant, part)
         return
-    rows, expanded, gds, cells, drawing, drawn_circuit, circuit = stick_layout.required(
+    rows, expanded, gds, cells, drawing, drawn_circuit, circuit = required(
         args,
         "rows",
         "expanded",
@@ -338,7 +505,7 @@ def _subcell_drawn(
     alone (`generate.write_cells`), as no GDS, netlist or circuit holds a
     subcell until its placer flattens it, and its choices (`--choices`), at
     its derived source's lines under its def's name."""
-    rows, expanded, cells, drawing = stick_layout.required(
+    rows, expanded, cells, drawing = required(
         args, "rows", "expanded", "cells", "drawing"
     )
     _written_alone(args)
@@ -388,9 +555,9 @@ def _lowering_snapshot(args: argparse.Namespace, lowered: diagram.DrawnGraph) ->
 def main(argv: Sequence[str]) -> int:
     """The `draw` step run on `argv`, as stick_layout's main ran it: its
     exit status, its failure printed in stick_layout's words."""
-    args = stick_layout.parser().parse_args(argv)
+    args = parser().parse_args(argv)
     try:
         run(args)
-    except stick_layout.FAILURES as error:
-        return stick_layout.failed(args, error)
+    except FAILURES as error:
+        return failed(args, error)
     return 0

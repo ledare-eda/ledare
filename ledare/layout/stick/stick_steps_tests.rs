@@ -730,9 +730,10 @@ fn the_digits_limit_of_the_environment_is_pythons() {
 #[test]
 fn python_variables_that_change_text_io_are_refused_at_startup() {
     // The rule that ends the chase of Python's environment (Sol's re-check
-    // of !1455): a Python variable that changes how Python reads and writes
-    // text, refused before the step runs, naming it; one that doesn't, or
-    // empty, as Python takes it, run.
+    // of !1455, and the review of !1464): a Python variable whose value
+    // changes what Python reads or writes here, refused before the step
+    // runs, naming it; one whose value doesn't, or empty, as Python takes
+    // it, run, as the build may be given it (`--action_env`).
     let at = directory("text_io");
     let program = stand_in(&at, 0, b"a\n", b"");
     let argv = line(
@@ -746,10 +747,21 @@ fn python_variables_that_change_text_io_are_refused_at_startup() {
         ],
     );
     for (name, value) in [
+        // UTF-8 mode off, which reads and writes the locale's encoding.
         ("PYTHONUTF8", "0"),
-        ("PYTHONCOERCECLOCALE", "1"),
-        ("PYTHONCOERCECLOCALE", "0"),
+        // Another codec than UTF-8's, as Python's codecs look it up, with
+        // an error handler or none: `utf-8-sig` writes a BOM first, and
+        // `utf.8` is no codec's name.
         ("PYTHONIOENCODING", "ascii"),
+        ("PYTHONIOENCODING", "latin-1:surrogateescape"),
+        ("PYTHONIOENCODING", "utf-8-sig"),
+        ("PYTHONIOENCODING", "utf.8:strict"),
+        // An error handler that Python doesn't register by default, which
+        // its development mode refuses to start of (`PYTHONDEVMODE`).
+        ("PYTHONIOENCODING", "U8:bogus"),
+        ("PYTHONIOENCODING", ":Strict"),
+        // A warning on stderr, where the locale is C, as the build's is.
+        ("PYTHONCOERCECLOCALE", "warn"),
     ] {
         let (status, out, err) = ran_in(&argv, &env_of(&[(name, value)]));
         assert_eq!((status, out.as_str()), (1, ""), "{name}={value}");
@@ -763,14 +775,44 @@ fn python_variables_that_change_text_io_are_refused_at_startup() {
             "{name}={value}"
         );
     }
-    for env in [
-        env_of(&[("PYTHONUTF8", "1")]),
-        env_of(&[("PYTHONUTF8", "")]),
-        env_of(&[("PYTHONIOENCODING", "")]),
-        env_of(&[("PYTHONUNBUFFERED", "1")]),
+    // A value that isn't UTF-8, which Python fails to start of.
+    let unread =
+        |name: &str| (name == "PYTHONIOENCODING").then(|| OsString::from_vec(b"utf\xff8".to_vec()));
+    let (status, out, err) = ran_in(&argv, &unread);
+    assert_eq!((status, out.as_str()), (1, ""));
+    assert!(
+        err.starts_with("stick_steps: the environment sets PYTHONIOENCODING=utf\u{fffd}8, "),
+        "{err}"
+    );
+    for pairs in [
+        [("PYTHONUTF8", "1")],
+        [("PYTHONUTF8", "")],
+        [("PYTHONUNBUFFERED", "1")],
+        // UTF-8's codec, or none, with an error handler that Python
+        // registers by default, or none: what the step prints is text that
+        // Stick's output decoded strictly, of no lone surrogate, which alone
+        // a handler writes otherwise, and stderr's handler is
+        // backslashreplace whatever the variable says.
+        [("PYTHONIOENCODING", "")],
+        [("PYTHONIOENCODING", "utf-8")],
+        [("PYTHONIOENCODING", "UTF8")],
+        [("PYTHONIOENCODING", "utf8.ucs2")],
+        [("PYTHONIOENCODING", "utf-8:strict")],
+        [("PYTHONIOENCODING", "utf_8:surrogateescape")],
+        [("PYTHONIOENCODING", "U8:replace")],
+        [("PYTHONIOENCODING", ":replace")],
+        // Coercing a C locale to a UTF-8 one, or not, under UTF-8 mode,
+        // which a C locale turns on: UTF-8 either way. `WARN` is no `warn`.
+        [("PYTHONCOERCECLOCALE", "0")],
+        [("PYTHONCOERCECLOCALE", "1")],
+        [("PYTHONCOERCECLOCALE", "WARN")],
     ] {
-        let (status, out, err) = ran_in(&argv, &env);
-        assert_eq!((status, out.as_str(), err.as_str()), (0, "a\n", ""));
+        let (status, out, err) = ran_in(&argv, &env_of(&pairs));
+        assert_eq!(
+            (status, out.as_str(), err.as_str()),
+            (0, "a\n", ""),
+            "{pairs:?}"
+        );
     }
 }
 

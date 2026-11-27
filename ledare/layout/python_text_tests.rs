@@ -229,6 +229,48 @@ fn an_environment_that_python_refuses_to_start_of_is_its_words() {
     assert_eq!(of(None, Some("639")), Some(DIGITS_REFUSED));
 }
 
+/// A codec's name is UTF-8's as CPython 3.12's `codecs.lookup` finds it,
+/// each name's verdict the build's interpreter's: `utf_8`, or an alias of
+/// it, that name or with its `.`s made `_`, of the name with each run of
+/// characters but ASCII letters, digits and `.` one `_`, none at its ends,
+/// lower-cased.
+#[test]
+fn a_codecs_name_is_utf8s_as_pythons_codecs_look_it_up() {
+    for name in [
+        "utf-8",
+        "UTF8",
+        "UTF_8",
+        "U8",
+        "utf",
+        " utf-8 ",
+        "utf--8",
+        "utf 8",
+        "utf8_",
+        "_utf8",
+        "utf8.ucs2",
+        "utf8-ucs4",
+        "cp65001",
+        "utf\u{e9}8",
+    ] {
+        assert!(is_utf8(name.as_bytes()), "{name:?}");
+    }
+    for name in [
+        "",
+        "ascii",
+        "latin-1",
+        "utf-8-sig",
+        "utf_8_sig",
+        "utf.8",
+        "Utf.8",
+        "utf-8.",
+        "x-utf-8",
+        "u.8",
+        "utf8.ucs.2",
+    ] {
+        assert!(!is_utf8(name.as_bytes()), "{name:?}");
+    }
+}
+
 /// An int of more digits than a limit, past 640, refused, as Python's
 /// int() refuses it under a smaller `sys.set_int_max_str_digits`; 0 for
 /// none.

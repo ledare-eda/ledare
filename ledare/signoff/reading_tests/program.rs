@@ -346,30 +346,6 @@ pub fn main_with(argv: &[std::ffi::OsString], run_into: RunInto) -> i32 {
     ended_with(&mut out, status, &stderr, &mut std::io::stderr())
 }
 
-/// Whether `name`, a codec's name, is UTF-8's, as Python's codecs look it
-/// up: its letters and digits, each other run of characters but a `.` one
-/// `_`, lower-cased (`encodings.normalize_encoding`), `utf_8` or one of its
-/// aliases.
-pub fn is_utf8(name: &str) -> bool {
-    let mut normal = String::new();
-    let mut gap = false;
-    for c in name.chars() {
-        if c.is_ascii_alphanumeric() || c == '.' {
-            if gap && !normal.is_empty() {
-                normal.push('_');
-            }
-            gap = false;
-            normal.push(c.to_ascii_lowercase());
-        } else {
-            gap = true;
-        }
-    }
-    matches!(
-        normal.as_str(),
-        "utf_8" | "u8" | "utf" | "utf8" | "utf8_ucs2" | "utf8_ucs4" | "cp65001"
-    )
-}
-
 /// What Python 3.12's stdout would be encoded as, of the environment
 /// (`env`) and the locale, as CPython works it out, refused where it isn't
 /// UTF-8, which alone this program writes (a departure, as a refusal):
@@ -395,7 +371,7 @@ pub fn stdout_encoding_of(
     if let Some(given) = env("PYTHONIOENCODING").filter(|given| !given.is_empty()) {
         let encoding = given.split(':').next().unwrap_or_default();
         if !encoding.is_empty() {
-            return if is_utf8(encoding) {
+            return if is_utf8(encoding.as_bytes()) {
                 Ok(())
             } else {
                 refused(encoding, &format!("PYTHONIOENCODING={given}"))
@@ -424,7 +400,7 @@ pub fn stdout_encoding_of(
         return Ok(());
     }
     let found = codeset();
-    if is_utf8(&found) {
+    if is_utf8(found.as_bytes()) {
         Ok(())
     } else {
         refused(&found, &format!("the locale {locale}"))
@@ -474,10 +450,10 @@ pub fn stdout_encoding() -> Result<(), String> {
     }
 }
 
-// Python's limit of an int's digits and its refusals to start, of a crate that
-// judges nothing, which the programs that take Python's places share
-// (proposals/layout_in_rust.md, Decided 16).
-pub use python_text::{DIGITS_REFUSED, UTF8_MODE_REFUSED, int_max_str_digits_of};
+// Python's limit of an int's digits, its refusals to start and its codecs'
+// lookup of UTF-8's name, of a crate that judges nothing, which the programs
+// that take Python's places share (proposals/layout_in_rust.md, Decided 16).
+pub use python_text::{DIGITS_REFUSED, UTF8_MODE_REFUSED, int_max_str_digits_of, is_utf8};
 
 /// Whether a tests' program starts of the environment, `variable` giving
 /// each variable's bytes, as CPython 3.12 starts, in its order: a

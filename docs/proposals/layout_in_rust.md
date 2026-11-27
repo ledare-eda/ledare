@@ -929,12 +929,17 @@ These depend on no other step, start at once, and run beside Part A.
        draw_arguments.rs and draw_inputs.rs, so that the two programs share them
        and nothing is copied: the drawing program's binary changed, and every
        drawing ran again, on the same bytes. No build step runs it yet.
-     - **8c-2, the swap:** layout.bzl's two actions and the subcells' levels run
-       `stick_steps`; cut_diagnostics, parent_drawn_steps and stick_chain, which
-       run those two steps, run it; stick_layout.py goes, its parser, refusals
-       and banner moving into draw_reference.py, which draw_test's usage and
-       banner still read; and room_test's case of the banner on a located limit
-       moves to draw_test, as stick/cases may not depend on draw/.
+     - **8c-2, done, the swap:** layout.bzl's two actions and the subcells'
+       levels run `stick_steps`, every layout's declarations and expansion the
+       same bytes; cut_diagnostics, parent_drawn_steps and stick_chain, which
+       ran those two steps in their process, run it, keeping their words;
+       stick_layout.py goes, with its program's two dependency tests, as a
+       program of Rust's carries no Python; its parser, refusals and banner move
+       into draw_reference.py, which draw_test's usage and banner still read,
+       its parser keeping all three steps, as the program's usage names them;
+       and room_test's case of the banner on a located limit moves to draw_test,
+       which holds it alike of a limit met finding the room, as stick/cases may
+       not depend on draw/.
 
    What waits for "The tests of the Python drawing's own state" (Follow-ups) and
    step 17: diagram.py's and script_layout.py's Python drawing, lowered.py's
@@ -1895,6 +1900,18 @@ is an MR of its own, at the point that it names.
   `Layout`'s own API, a private method of theirs, their `draw`, which nothing
   calls, typed as `child_cells.Drawer` asks: they go at step 17 with that
   `Layout`.
+
+- **The subcells' levels without the default shell's environment,** after 8c-2:
+  layout.bzl's template of a level (`_subcell_levels`' `map_directory`) keeps
+  `use_default_shell_env`, in which the Python steps' wrappers found bash, which
+  no step needs since each is a program of Rust's run directly. So an
+  `--action_env` reaches and reruns a level's steps, as it doesn't the block's,
+  and `stick_steps` follows a Python variable that it sets
+  (decisions/routing.md, the entry of a diagram's subcells). The MR drops it and
+  says so in that entry. Its cost: every spawn of every level reruns once, its
+  rows', expansions' and drawings' alike, more than 8c-2's gate ran of them (89
+  spawns of LedareSubcellsLevel1 and 33 of LedareSubcellsLevel2, its rows
+  cached).
 
 - **The end pads' room read as G13 reads it,** after step 8, when one program
   draws, so that the layouts that it moves move once. Neither the via rooms nor

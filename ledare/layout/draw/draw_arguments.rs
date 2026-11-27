@@ -1,4 +1,4 @@
-//! The drawing program's command line, as ledare/layout/stick/stick_layout.py
+//! The drawing program's command line, as stick_layout (draw_reference.py)
 //! reads its `draw` step's (proposals/layout_in_rust.md, step 6): the same
 //! flags, so that draw_test runs it and the Python's step
 //! (draw_reference.py) on one command line, and the same refusals, in their

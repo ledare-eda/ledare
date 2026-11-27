@@ -3053,7 +3053,7 @@ py_library(
 )
 
 # Its reading of the children's cells that a build's line gives, each
-# refusal in stick_layout.py's words (drawer_lines_test.py).
+# refusal in stick_layout's words (drawer_lines_test.py).
 py_test(
     name = "drawer_lines_test",
     size = "small",

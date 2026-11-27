@@ -1,6 +1,5 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
-load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
@@ -115,56 +114,6 @@ py_library(
     deps = [
         ":choices_py_pb2",
         ":diagram_choices",
-    ],
-)
-
-# The program of the build's actions that draw a block's layout from its
-# diagram, a step an action (stick_layout.py), which `block_layout` runs
-# (ledare/layout/layout.bzl): the front end's declarations and the expansion.
-# The drawing is the drawing program's (//ledare/layout/draw:draw), and the
-# Python's `draw` step, which draw_test holds the program to, is
-# //ledare/layout/draw:draw_reference's.
-py_binary(
-    name = "stick_layout",
-    srcs = ["stick_layout.py"],
-    deps = [":stick_layout_lib"],
-)
-
-# That the program carries no spec library, spec.py and bench.py, so that
-# an edit of the spec library reruns none of a diagram's declarations and
-# expansion actions, as no block's code carries it either.
-no_dependency_test(
-    name = "stick_layout_imports_test",
-    size = "small",
-    forbidden_targets = ["//ledare/spec"],
-    programs = [":stick_layout"],
-    why = "The program of a stick diagram's declarations and expansion steps carries no spec library, spec.py and bench.py, so that an edit of it reruns none of their actions (decisions/blocks.md, \"A block's layout code is apart from its other code, ...\")",
-)
-
-# That the program carries neither the netlister, which deals a Monte
-# Carlo sample's values, nor the simulator, so that an edit of either
-# reruns none of a diagram's declarations and expansion actions.
-no_dependency_test(
-    name = "stick_layout_simulation_imports_test",
-    size = "small",
-    forbidden = [
-        "ledare/sim/netlister.py",
-        "ledare/sim/simulator.py",
-    ],
-    programs = [":stick_layout"],
-    why = "The program of a stick diagram's declarations and expansion steps carries neither the netlister's dealing of a sample's values nor the simulator, so that an edit of either reruns none of their actions",
-)
-
-# Its main, which a test runs as the actions run it, and its command line
-# and failure's words, which draw/draw_reference.py takes.
-py_library(
-    name = "stick_layout_lib",
-    srcs = ["stick_layout.py"],
-    deps = [
-        ":diagram",
-        "//ledare/layout:errors",
-        "//ledare/layout/model:part_py_pb2",
-        "//ledare/layout/routing/lowering",
     ],
 )
 
@@ -513,4 +462,36 @@ rust_binary(
     name = "stick_steps",
     srcs = ["stick_steps_main.rs"],
     deps = [":stick_steps_rust"],
+)
+
+# That the program carries no Python, nor any file of the spec library or
+# the simulator's package, whatever target gives it (`data` among them), so
+# that an edit of those reruns none of a diagram's declarations and
+# expansion actions, as stick_layout.py's dependency tests held of the
+# Python's program before it (Sol's review of !1464); and what carries
+# them, so that the test can tell.
+_NOT_STICK_STEPS = [
+    "ledare/sim/",
+    "ledare/spec/",
+]
+
+no_dependency_test(
+    name = "stick_steps_imports_test",
+    size = "small",
+    forbidden_directories = _NOT_STICK_STEPS,
+    forbidden_suffixes = [".py"],
+    programs = [":stick_steps"],
+    why = "The program of a stick diagram's declarations and expansion steps, a program of Rust's, carries no Python, nor the spec library or the simulator, so that an edit of them reruns none of their actions (decisions/blocks.md, \"A block's layout code is apart from its other code, ...\")",
+)
+
+no_dependency_test(
+    name = "stick_steps_imports_found_test",
+    size = "small",
+    expected = True,
+    forbidden_directories = _NOT_STICK_STEPS,
+    forbidden_suffixes = [".py"],
+    programs = [
+        "//ledare/sim:simulator",
+        "//ledare/spec",
+    ],
 )

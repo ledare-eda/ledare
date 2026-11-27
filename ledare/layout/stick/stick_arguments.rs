@@ -1,5 +1,5 @@
 //! stick_layout's command line, as Python 3.12's `argparse` read it for
-//! ledare/layout/stick/stick_layout.py's parser (`parser`), which the
+//! stick_layout's parser (draw/draw_reference.py's `parser`), which the
 //! programs that take its place read alike (proposals/layout_in_rust.md,
 //! steps 6 and 8c): the drawing program, its `draw` step's
 //! (ledare/layout/draw/draw_arguments.rs), and `stick_steps`, its

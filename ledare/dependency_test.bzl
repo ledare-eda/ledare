@@ -55,8 +55,12 @@ def _own(targets, allowed):
     }
 
 def _no_dependency_test_impl(ctx):
-    if not ctx.attr.forbidden and not ctx.attr.forbidden_targets:
-        fail("%s forbids nothing: give `forbidden` or `forbidden_targets`" % ctx.label)
+    patterns = ctx.attr.forbidden_suffixes + ctx.attr.forbidden_directories
+    if not ctx.attr.forbidden and not ctx.attr.forbidden_targets and not patterns:
+        fail("%s forbids nothing: give `forbidden`, `forbidden_targets`, `forbidden_suffixes` or `forbidden_directories`" % ctx.label)
+    for directory in ctx.attr.forbidden_directories:
+        if not directory.endswith("/"):
+            fail("%s: a forbidden directory ends in /, as %s doesn't" % (ctx.label, directory))
     owned = _own(ctx.attr.forbidden_targets, ctx.attr.allowed)
     for target, paths in owned.items():
         if not paths:
@@ -71,14 +75,25 @@ def _no_dependency_test_impl(ctx):
             for target, paths in owned.items()
             if [path for path in paths if path in carried]
         ])
+        found += [
+            "%s (%s)" % (pattern, matching[0])
+            for pattern, matching in [
+                (suffix, sorted([path for path in carried if path.endswith(suffix)]))
+                for suffix in ctx.attr.forbidden_suffixes
+            ] + [
+                (directory, sorted([path for path in carried if path.startswith(directory)]))
+                for directory in ctx.attr.forbidden_directories
+            ]
+            if matching
+        ]
         for item in found:
             seen[item.split(" (")[0]] = True
         if ctx.attr.expected and not found:
-            problems.append("%s carries none of %s, so the test can't tell" % (_name(program.label), ", ".join(ctx.attr.forbidden + owned.keys())))
+            problems.append("%s carries none of %s, so the test can't tell" % (_name(program.label), ", ".join(ctx.attr.forbidden + owned.keys() + patterns)))
         elif not ctx.attr.expected and found:
             problems.append("%s carries %s in its runfiles" % (_name(program.label), ", ".join(found)))
     if ctx.attr.expected:
-        for item in ctx.attr.forbidden + owned.keys():
+        for item in ctx.attr.forbidden + owned.keys() + patterns:
             if item not in seen:
                 problems.append("none of the programs carries %s, so the test can't tell" % item)
     script = ctx.actions.declare_file(ctx.label.name + ".sh")
@@ -99,7 +114,11 @@ def _shell_quoted(text):
 # or any file of `forbidden_targets`' own (a library's sources, a
 # filegroup's files, a rule's outputs, a distribution's packages) but those
 # of `allowed`, so that a
-# program may carry the PDK's Magic setup and nothing else of its tree;
+# program may carry the PDK's Magic setup and nothing else of its tree; nor
+# any file whose short path ends in one of `forbidden_suffixes`, as `.py`,
+# or stands under one of `forbidden_directories`, each a directory's short
+# path that ends in `/`, so that a program of Rust's carries no Python, nor
+# any file of a package, of whatever target, as `data` would give it;
 # with `expected`, when every one carries one, and each of them is carried
 # by one, so that a test of the test shows that a file of that path exists,
 # and that a target's files are what the programs carry, as a rename, or a
@@ -112,6 +131,8 @@ no_dependency_test = rule(
         "allowed": attr.label_list(allow_files = True),
         "expected": attr.bool(),
         "forbidden": attr.string_list(),
+        "forbidden_directories": attr.string_list(),
+        "forbidden_suffixes": attr.string_list(),
         "forbidden_targets": attr.label_list(allow_files = True),
         "programs": attr.label_list(mandatory = True),
         # Why none may carry them, which a failure prints.

@@ -1948,7 +1948,7 @@ with; its children's cells are given by their module alone
 (`ChildCell.of_library`), a `--child-cells` each, with the child's target, which
 an error names, and its blocks are its circuit's, each instance's its module's
 closure at any depth (`Block.of_package`), by which the layout reads the nets of
-a placed cell and of the cells placed in it (stick/stick_layout.py). Only the
+a placed cell and of the cells placed in it (draw/draw_inputs.rs). Only the
 modules that the rows of cells place are looked up and checked, by the layout
 and by the rows' placement alike (rows/messages.rs, `cells_of`): two different
 Libraries of one are refused when a row places it, naming both sources in the

@@ -17,10 +17,8 @@ Usage: room_test.py --diagram=<rlocation> ... --descriptors=<rlocation>
 
 from __future__ import annotations
 
-import contextlib
 import copy
 import dataclasses
-import io
 import math
 import shutil
 import sys
@@ -56,7 +54,7 @@ from ledare.layout.rows.declarations_pb2 import Declarations
 from ledare.layout.rows.native import NativeRow
 from ledare.layout.rows.taps import taps as tap_distance
 from ledare.layout.statements_messages import message_of
-from ledare.layout.stick import diagram, stick_layout
+from ledare.layout.stick import diagram
 from ledare.layout.stick.cases import fixture_goldens
 from ledare.layout.stick.cases.case_drawing import (
     Change,
@@ -414,10 +412,14 @@ class RoomTest(unittest.TestCase):
         # (`diagram.located`); on pinned gaps the room is found when the
         # error's message asks for it, and the message gives the same
         # limit's words, located alike, where it raised the limit before:
-        # stick_layout.main prints them, exit 1, where the limit escaped its
-        # handler, and a traceback's text has them, as the sweep's report of
-        # a variant's failure (`traceback.format_exc`), where it read
-        # "<exception str() failed>". The limit's open choices name a thing
+        # a traceback's text has them, as the sweep's report of a variant's
+        # failure (`traceback.format_exc`), where it read "<exception str()
+        # failed>". The banner that the drawing step prints before them,
+        # which stick_layout's `main` printed here until step 8c-2 of
+        # proposals/layout_in_rust.md, draw/'s draw_test holds alike of the
+        # program and the Python's step, of a limit met finding the room
+        # that names its pairs (`test_a_conflicts_room_is_said_alike_of_every_result`),
+        # as stick/cases may not depend on draw/. The limit's open choices name a thing
         # of the diagram's, so that its words are located. The drawing
         # reads the diagram's source from a copy, removed once it has
         # unwound, as `DiagramLayout.drawn` removes a sweep's derived source
@@ -460,37 +462,6 @@ class RoomTest(unittest.TestCase):
                 error.room
             self.assertEqual(str(raised.exception), expected)
             self.assertEqual(asked.call_count, 3)
-            argv = [
-                "draw",
-                *(
-                    f"--{flag}=x"
-                    for flag in (
-                        "block",
-                        "variant",
-                        "descriptors",
-                        "pdks",
-                        "parameters-text",
-                        "parameters",
-                        "circuit-in",
-                        "pdk-descriptor",
-                    )
-                ),
-                f"--pdk={pdk}",
-                "--diagram=landings_track.stk",
-            ]
-            printed = io.StringIO()
-            with (
-                mock.patch.object(stick_layout, "run", side_effect=error),
-                contextlib.redirect_stderr(printed),
-            ):
-                status = stick_layout.main(argv)
-        self.assertEqual(status, 1)
-        self.assertEqual(
-            printed.getvalue(),
-            f"The layout of x on {pdk} can't be drawn from its stick diagram, "
-            "landings_track.stk (step draw): nothing that reads the layout can be "
-            f"built until it can.\n{expected}\n",
-        )
 
     def test_a_work_limit_is_located_where_the_conflict_names_nothing_placed(
         self,

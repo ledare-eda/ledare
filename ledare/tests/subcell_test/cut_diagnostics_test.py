@@ -9,8 +9,8 @@ never the diagram at a line that holds another statement
 On `cut`'s own files on gf180mcuD, as its actions give them: the build's
 derived source of its own layout is `layout`; cut.stk with a wire of its own
 layout on m1, which lands on a subcell's pin on m3, which the expansion
-refuses, run through stick_layout's declarations and expansion steps as the
-actions run them, on the rows that the build placed of the same
+refuses, run through the build's declarations and expansion steps
+(`stick_steps`) as the actions run them, on the rows that the build placed of the same
 declarations, and through Stick's programs alone, `stick_declarations`
 writing the derived source under its name and `stick_expand` naming it by
 its file; cut.stk with the tracks over a subcell in reverse, which its
@@ -31,8 +31,6 @@ among them, are the build's, byte for byte.
 from __future__ import annotations
 
 import argparse
-import contextlib
-import io
 import re
 import subprocess
 import sys
@@ -47,7 +45,7 @@ from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2
 from ledare.layout.child_cells import ChildCell, ChildCells
 from ledare.layout.rows.declarations_pb2 import Declarations
-from ledare.layout.stick import diagram, stick_layout
+from ledare.layout.stick import diagram
 from ledare.pdk import pdk_pb2
 from ledare.pdk.pdk import Pdk
 from ledare.schematic.schematic import Block
@@ -75,7 +73,7 @@ def _built(suffix: str) -> Path:
 
 
 def _common(path: Path) -> list[str]:
-    """The flags that each of stick_layout's steps takes of the diagram at
+    """The flags that each of the build's steps takes of the diagram at
     `path` and the variant, as cut's actions give them."""
     return [
         "--block=//ledare/tests/subcell_test:cut",
@@ -117,7 +115,7 @@ class DiagnosticsTest(unittest.TestCase):
             edited.write_text(text.replace(_WIRE, _WIRE.replace('"m4"', '"m1"')))
             declarations = work / "declarations.binpb"
             source = work / "source"
-            code = stick_layout.main(
+            code, _ = _steps(
                 [
                     "declarations",
                     *_common(edited),
@@ -138,24 +136,21 @@ class DiagnosticsTest(unittest.TestCase):
                 declarations.read_bytes(),
                 _built("_stick_declarations.binpb").read_bytes(),
             )
-            said = io.StringIO()
-            with contextlib.redirect_stderr(said):
-                code = stick_layout.main(
-                    [
-                        "expand",
-                        *_common(source),
-                        f"--stick-expand={_located(ARGUMENTS.stick_expand)}",
-                        f"--rows={_built('_stick_rows.binpb')}",
-                        f"--output={work / 'expanded.binpb'}",
-                        f"--text={work / 'expanded.txt'}",
-                        f"--subcells={_built('_stick_parts')}",
-                    ]
-                )
+            code, message = _steps(
+                [
+                    "expand",
+                    *_common(source),
+                    f"--stick-expand={_located(ARGUMENTS.stick_expand)}",
+                    f"--rows={_built('_stick_rows.binpb')}",
+                    f"--output={work / 'expanded.binpb'}",
+                    f"--text={work / 'expanded.txt'}",
+                    f"--subcells={_built('_stick_parts')}",
+                ]
+            )
             self.assertEqual(code, 1)
             derived = (source / diagram.ROOT).read_text().splitlines()
             wire = _WIRE.replace('"m4"', '"m1"')
             line = next(i for i, t in enumerate(derived, 1) if t.strip() == wire)
-            message = said.getvalue()
             self.assertIn(
                 "can't be drawn from its stick diagram's own layout, apart from its "
                 "subcells (step expand)",
@@ -244,7 +239,7 @@ class DiagnosticsTest(unittest.TestCase):
                 work / "declarations.binpb",
                 work / "statements.binpb",
             )
-            code = stick_layout.main(
+            code, _ = _steps(
                 [
                     "declarations",
                     *_common(edited),
@@ -283,7 +278,7 @@ class DiagnosticsTest(unittest.TestCase):
             )
             self.assertEqual(placed.returncode, 0, placed.stdout + placed.stderr)
             expanded = work / "expanded.binpb"
-            code = stick_layout.main(
+            code, _ = _steps(
                 [
                     "expand",
                     *_common(source),
@@ -483,14 +478,14 @@ def _at(source: Path, start: str) -> str:
 def _subcell_chain(work: Path, edited: Path, level: int = 1) -> tuple[str, str]:
     """`edited`, cut.stk changed, through the front end and `ringed`'s
     chain's steps, as the build's level runs them: its rows placed of its
-    part by `place_rows`, its derived source expanded by stick_layout's
-    step and drawn by the drawing program; of `ringed` at `level`, 2 of
+    part by `place_rows`, its derived source expanded by `stick_steps`
+    and drawn by the drawing program; of `ringed` at `level`, 2 of
     cut_nested.stk, at
     the depth that it needs. Of the first step that fails, its name,
     "rows", "expand" or "draw", and what it printed; ("", "") where none
     does."""
     subcells = work / "subcells"
-    code = stick_layout.main(
+    code, _ = _steps(
         [
             "declarations",
             *_common(edited),
@@ -532,20 +527,18 @@ def _subcell_chain(work: Path, edited: Path, level: int = 1) -> tuple[str, str]:
         return "rows", placed.stderr
     expanded = work / "expanded.binpb"
     common = [*_common(source), f"--part={part}"]
-    said = io.StringIO()
-    with contextlib.redirect_stderr(said):
-        code = stick_layout.main(
-            [
-                "expand",
-                *common,
-                f"--stick-expand={_located(ARGUMENTS.stick_expand)}",
-                f"--rows={rows}",
-                f"--output={expanded}",
-                f"--text={work / 'expanded.txt'}",
-            ]
-        )
+    code, said = _steps(
+        [
+            "expand",
+            *common,
+            f"--stick-expand={_located(ARGUMENTS.stick_expand)}",
+            f"--rows={rows}",
+            f"--output={expanded}",
+            f"--text={work / 'expanded.txt'}",
+        ]
+    )
     if code:
-        return "expand", said.getvalue()
+        return "expand", said
     drawn = _drawing(
         [
             *common,
@@ -665,7 +658,7 @@ class IsolationTest(unittest.TestCase):
             edited = work / "cut.stk"
             edited.write_text(noted)
             subcells = work / "subcells"
-            code = stick_layout.main(
+            code, _ = _steps(
                 [
                     "declarations",
                     *_common(edited),
@@ -713,7 +706,7 @@ class IsolationTest(unittest.TestCase):
                         )
                         self.assertEqual(below.source, "")
                     output = work / f"{name}_expanded.binpb"
-                    code = stick_layout.main(
+                    code, _ = _steps(
                         [
                             "expand",
                             *_common(ours / "source.stk"),
@@ -767,6 +760,19 @@ def _program(flag: str, diagram: Path, *flags: str) -> subprocess.CompletedProce
     )
 
 
+def _steps(words: Sequence[str]) -> tuple[int, str]:
+    """`stick_steps`, the build's declarations and expansion steps, on
+    `words`, as the build's actions run it: its exit status and what it
+    printed to its error output, stick_layout's words."""
+    ran = subprocess.run(
+        [str(_located(ARGUMENTS.stick_steps)), *words],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return ran.returncode, ran.stderr
+
+
 def _drawing(flags: Sequence[str]) -> subprocess.CompletedProcess[str]:
     """The drawing program's `draw` on `flags`, as the build's drawing
     action runs it, what it prints to its error output the Python step's
@@ -792,6 +798,7 @@ def _main() -> None:
         "--pdk-descriptors",
         "--stick-declarations",
         "--stick-expand",
+        "--stick-steps",
         "--place-rows",
         "--draw",
         "--nested",

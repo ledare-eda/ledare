@@ -1,4 +1,4 @@
-//! The drawing program's inputs, as ledare/layout/stick/stick_layout.py
+//! The drawing program's inputs, as stick_layout (draw_reference.py)
 //! reads a `draw` step's (proposals/layout_in_rust.md, step 6): each file
 //! that its command line names, read and decoded in the Python's order, and
 //! each refusal in its words and of its kind, so that the program fails
