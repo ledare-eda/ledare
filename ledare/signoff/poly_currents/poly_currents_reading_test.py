@@ -10,13 +10,14 @@ import unittest
 
 from ledare import listing
 from ledare.pdk.estimated_figure_pb2 import EstimatedFigure
-from ledare.signoff.poly_currents import poly_currents_reading
+from ledare.signoff.poly_currents import _poly_currents_reading, poly_currents_reading
 from ledare.signoff.poly_currents.poly_currents_reading import _rated, judged_of
 from ledare.signoff.poly_currents.poly_currents_report_pb2 import (
     PolyCurrentsReport,
     PolyNet,
     PolyRun,
 )
+from ledare.sim.tolerances import STATIC_RELTOL
 
 CHECK = poly_currents_reading.CHECK
 NARROW = poly_currents_reading.NARROW
@@ -284,6 +285,154 @@ class SummaryTest(unittest.TestCase):
         self.assertTrue(
             poly_currents_reading.summary(unchecked).endswith("unchecked: r")
         )
+
+
+class BindingTest(unittest.TestCase):
+    """The crate's binding as poly_currents_reading.py gives it: what
+    crosses, of exact types; its marks made on the caller's message in the
+    Python's order, so that what the message refuses leaves the marks
+    before it; and what the Python raised, raised after them."""
+
+    def test_the_reltol_is_the_dc_states(self) -> None:
+        self.assertEqual(_poly_currents_reading.STATIC_RELTOL, STATIC_RELTOL)
+
+    def test_arguments_of_another_type_are_refused(self) -> None:
+        class Named(str):
+            pass
+
+        report = _report(_net("vdd", 2.0, True))
+        for call, words in [
+            (
+                lambda: poly_currents_reading.judge(report, Named("//t:t"), "", {}),
+                "is a str, not Named",
+            ),
+            (
+                lambda: poly_currents_reading.judge(
+                    report,
+                    "//t:t",
+                    "",
+                    {"vdd": listing.Entry("why", 2)},
+                ),
+                "is a float, not int",
+            ),
+            (
+                lambda: poly_currents_reading.summary(PolyNet()),  # ty: ignore[invalid-argument-type]
+                "not PolyNet",
+            ),
+        ]:
+            with self.assertRaisesRegex(TypeError, words):
+                call()
+
+    def test_a_refused_mark_leaves_those_before_it(self) -> None:
+        # Two listed nets in their order, the second's why a lone
+        # surrogate, which the message refuses where it is marked.
+        report = _report(_net("a", 2.0, True), _net("b", 2.0, True))
+        known = {
+            "b": listing.Entry("\ud800", 3.0),
+            "a": listing.Entry("first", 3.0),
+        }
+        with self.assertRaises(ValueError):
+            poly_currents_reading.known_problems(report, known)
+        a, b = report.nets
+        self.assertEqual((a.known, a.at_most), ("first", 3.0))
+        self.assertEqual((b.known, b.at_most), ("", 0.0))
+
+    def test_a_held_nets_runs_are_marked_in_their_order(self) -> None:
+        # Held to narrow poly's own figure: each run's ratio, criticality
+        # and verdict marked on the message, the critical first, the worst
+        # first.
+        runs = [
+            PolyRun(narrowest_um=w, drop_mv=d, x_um=x)
+            for x, (w, d) in enumerate([(0.36, 0.5), (0.18, 2.0), (0.27, 2.0)])
+        ]
+        report = _report(PolyNet(item="vdd", runs=runs), estimated=True)
+        taken = listing.Taken({}, {ESTIMATE: "own"}, {ESTIMATE: {"": 2.0}})
+        poly_currents_reading.as_taken(report, taken, NARROW)
+        held = report.nets[0].runs
+        self.assertEqual([r.x_um for r in held], [1, 2, 0])
+        self.assertEqual([r.critical for r in held], [True, True, False])
+        self.assertEqual([r.over for r in held], [True, True, False])
+
+    def test_a_check_is_read_of_an_exact_str(self) -> None:
+        # A str's subclass whose `==` holds it the other check's is refused
+        # before the check is read (Sol's review of !1369).
+        class Sly(str):
+            def __eq__(self, other: object) -> bool:
+                return other == NARROW or str.__eq__(self, other)
+
+            __hash__ = str.__hash__
+
+        report = _report(_net("vdd", 2.0, True))
+        with self.assertRaisesRegex(TypeError, "a check is a str, not Sly"):
+            poly_currents_reading._rated(report, Sly(CHECK), 1.0, 1.0)
+
+    def test_what_is_taken_is_read_of_an_exact_taken(self) -> None:
+        # A `Taken` whose truth is false is refused, not replaced by none
+        # (Sol's review of !1369).
+        class Empty(listing.Taken):
+            def __bool__(self) -> bool:
+                return False
+
+        report = _report(_net("vdd", 2.0, True), estimated=True)
+        with self.assertRaisesRegex(TypeError, "what is taken is a Taken, not Empty"):
+            poly_currents_reading.judge(
+                report, "//t:t", "", {}, NARROW, Empty({ESTIMATE: "why"}, {}, {})
+            )
+
+    def test_a_pin_of_another_type_is_refused_where_base_read_it(self) -> None:
+        # In the entries' order, as base judged them: what base raised
+        # before the pin's net is reached raised first, the marks before it
+        # kept; the pin refused where base set its net's `at_most`, after
+        # its why (Sol's review of !1369).
+        nets = [_net(item, 2.0, True) for item in ("a", "b", "z")]
+        report = _report(*nets)
+        known = {
+            "z": listing.Entry("why", 2),
+            "b": listing.Entry("\ud800", 3.0),
+            "a": listing.Entry("first", 3.0),
+        }
+        with self.assertRaises(UnicodeEncodeError):
+            poly_currents_reading.known_problems(report, known)
+        self.assertEqual(report.nets[0].known, "first")
+        report = _report(*nets)
+        known = {"b": listing.Entry("\ud800", 3.0), "a": listing.Entry("first", 2)}
+        with self.assertRaisesRegex(TypeError, "at_most is a float, not int"):
+            poly_currents_reading.known_problems(report, known)
+        self.assertEqual((report.nets[0].known, report.nets[0].at_most), ("first", 0.0))
+        self.assertEqual(report.nets[1].known, "")
+        with self.assertRaises(KeyError):
+            poly_currents_reading.known_problems(
+                _report(*nets),
+                {"nowhere": listing.Entry("w", 1.0), "z": listing.Entry("w", 2)},
+                "x",
+            )
+        # A pin of a net that the report doesn't have isn't read, as base
+        # didn't read it.
+        self.assertEqual(
+            len(
+                poly_currents_reading.known_problems(
+                    _report(*nets), {"nowhere": listing.Entry("w", 2)}
+                )
+            ),
+            4,
+        )
+
+    def test_what_python_raised_is_raised_after_the_marks(self) -> None:
+        # A run of no width, held to narrow poly's figure: the net's limit
+        # set before the ZeroDivisionError; a check of no name, a KeyError
+        # of it; a net of no runs, the IndexError of its worst.
+        report = _report(_net("vdd", 2.0, True), estimated=True)
+        report.nets[0].runs[0].narrowest_um = 0.0
+        taken = listing.Taken({}, {ESTIMATE: "own"}, {ESTIMATE: {"": 2.0}})
+        with self.assertRaisesRegex(ZeroDivisionError, "float division by zero"):
+            poly_currents_reading.as_taken(report, taken, NARROW)
+        self.assertEqual(report.nets[0].limit, 2.0 * 0.18)
+        with self.assertRaises(KeyError) as raised:
+            poly_currents_reading.summary(report, "x")
+        self.assertEqual(raised.exception.args, ("x",))
+        empty = _report(PolyNet(item="vdd", over=True))
+        with self.assertRaisesRegex(IndexError, "list index out of range"):
+            poly_currents_reading.summary(empty)
 
 
 if __name__ == "__main__":

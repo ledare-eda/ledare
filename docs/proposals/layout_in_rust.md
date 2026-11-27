@@ -1306,36 +1306,36 @@ Each MR's hand-in bar, for its review's findings:
       links the crates themselves
       ([signoff_table_in_rust.md](signoff_table_in_rust.md)), whose last MR
       deletes table.py, so 16i-15 waits on the sweep and the tests alone. The
-      electromigration judge's crate and the poly currents reading's, still to
-      come, each leave their marks on a `&mut` report, or give a plain function
-      that does, beside what their bindings need, with a test in the crate's
-      package, so that the sign-off table's last family MR needs nothing added
-      to them (agreed on 2026-11-27). Each crate MR's gates: every check test's
-      log and outputs the same, the tables the same, a sweep's columns where it
-      reads the crate, and a parity probe of base's Python against the binding
-      on every block's and fixture's inputs and mutations of them. 16i-1, done:
-      listing.py's reading of what a block lists (the crate `listing`), Python's
-      `float` of a str (`python_float`) and pool_reading.py's verdicts on an
-      opt-out (`pool_reading`), each a judge's, with its binding; a str as its
-      code points, `encode("utf-8", "surrogatepass")`, so that every lone
-      surrogate crosses whatever the filesystem's encoding; each refusal raised
-      by the Python, of the binding's parts, so that its chain is Python's own;
-      and the Python reading a report as it did, branch by branch, the crate
-      writing the words. 16i-2, done: the high-voltage wells', the resistor
-      currents' and the diode bias's verdicts, every str that their bindings
-      take its code points. 16i-3, done: the matching verdict (the crate
-      `matching_reading`), with matching_rules.py's rules, levels and names
-      copied as the crate `matching_rules`, which matching.py's Python keeps
-      until the check's program is Rust, a test holding the two alike; the
-      summary wrapped as `textwrap.fill` wraps it. 16i-4, done: the hot carrier
-      verdict (the crate `hot_carriers_reading`), its marks of the report events
-      in the Python's order, which the Python makes on its own message, so that
-      what the message refuses leaves it as the Python's did. 16i-5a, done: the
-      voltages' holding (`hold`, in the crate `voltages_reading`), the marks of
-      its copy replayed so; 16i-5b, done, in two: CPython's list sort (5b-1), by
-      which the voltages' summary orders keys that may hold a NaN as Python did,
-      and the voltages' words (5b-2), `judge`'s marks replayed as `hold`'s are,
-      a finding handed back by its list and place. 16i-6, done: the symmetry
+      electromigration judge's crate and the poly currents reading's each leave
+      their marks on a `&mut` report, or give a plain function that does, beside
+      what their bindings need, with a test in the crate's package, so that the
+      sign-off table's last family MR needs nothing added to them (agreed on
+      2026-11-27). Each crate MR's gates: every check test's log and outputs the
+      same, the tables the same, a sweep's columns where it reads the crate, and
+      a parity probe of base's Python against the binding on every block's and
+      fixture's inputs and mutations of them. 16i-1, done: listing.py's reading
+      of what a block lists (the crate `listing`), Python's `float` of a str
+      (`python_float`) and pool_reading.py's verdicts on an opt-out
+      (`pool_reading`), each a judge's, with its binding; a str as its code
+      points, `encode("utf-8", "surrogatepass")`, so that every lone surrogate
+      crosses whatever the filesystem's encoding; each refusal raised by the
+      Python, of the binding's parts, so that its chain is Python's own; and the
+      Python reading a report as it did, branch by branch, the crate writing the
+      words. 16i-2, done: the high-voltage wells', the resistor currents' and
+      the diode bias's verdicts, every str that their bindings take its code
+      points. 16i-3, done: the matching verdict (the crate `matching_reading`),
+      with matching_rules.py's rules, levels and names copied as the crate
+      `matching_rules`, which matching.py's Python keeps until the check's
+      program is Rust, a test holding the two alike; the summary wrapped as
+      `textwrap.fill` wraps it. 16i-4, done: the hot carrier verdict (the crate
+      `hot_carriers_reading`), its marks of the report events in the Python's
+      order, which the Python makes on its own message, so that what the message
+      refuses leaves it as the Python's did. 16i-5a, done: the voltages' holding
+      (`hold`, in the crate `voltages_reading`), the marks of its copy replayed
+      so; 16i-5b, done, in two: CPython's list sort (5b-1), by which the
+      voltages' summary orders keys that may hold a NaN as Python did, and the
+      voltages' words (5b-2), `judge`'s marks replayed as `hold`'s are, a
+      finding handed back by its list and place. 16i-6, done: the symmetry
       test's verdict and summary and LVS's words, out of reading.py into the
       crate `layout_reading`. 16i-7, in three: the package guidelines' verdict
       (7a, the crate `guidelines`), its files of declines read in Python; the
@@ -1350,7 +1350,12 @@ Each MR's hand-in bar, for its review's findings:
       that the sign-off table's Rust calls `as_taken`, `judge`, `wires_of`,
       `columns`, `judged_of` and `item` as they are; the reading of what a
       target lists, the report's columns and a wire's judged figures left in
-      Python for its callers there.
+      Python for its callers there. 16i-9, done: the poly checks' verdicts,
+      poly_currents_reading.py's (the crate `poly_currents_reading`), of both
+      keys, `poly_currents` and `narrow_poly`, marking a `&mut` report so too, a
+      net's runs held to the target's own figure and ordered as the action
+      orders them, by ties.py's order and, where a ratio is NaN or a run's drop
+      is critical, by CPython's list sort (`voltages_reading`'s).
     - **16j. The tests move,** as 15j's do. The tests of plain data moved into
       each check's crate first. The resistor currents' MR made the means of the
       fixtures of the checks that read the pool, which the others reuse

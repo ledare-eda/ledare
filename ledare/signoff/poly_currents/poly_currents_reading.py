@@ -15,19 +15,31 @@ guideline beside it, `narrow_poly`, each by its own key, whose report its
 own action writes. Apart from the actions' programs, poly_currents_main.py
 and signoff/narrow_poly_main.py, so that an edit of how the tests judge
 reruns no action (decisions/verification.md, "No action's program contains a
-test's judging code")."""
+test's judging code").
+
+The verdict and its words are the crate `poly_currents_reading`'s
+(poly_currents_reading.rs), through its binding,
+`ledare.signoff.poly_currents._poly_currents_reading`, which this module
+gives until the tests' program is Rust (proposals/layout_in_rust.md, step
+16i-15): a message goes to it as the bytes of its known fields
+(`listing.known_fields`), a str as its code points, of exact types, and the
+marks come back in the Python's order, which this module makes on the
+caller's message one at a time, as the Python's verdict made them, so that
+a str that the message refuses leaves it as the Python's did; what the
+Python raised of its figures and keys is raised here after them. A run's
+judged figures are read here too, as the crate gives its Rust callers
+(`judged_of`)."""
 
 from __future__ import annotations
 
-import math
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
+from typing import Any
 
 from ledare import listing
-from ledare.signoff import holding, pool_reading
-from ledare.signoff.electromigration import ties
-from ledare.signoff.holding import MA_PER_UM, tolerance
-from ledare.signoff.poly_currents import poly_currents_report_pb2
-from ledare.sim.tolerances import STATIC_RELTOL
+from ledare.signoff.poly_currents import (
+    _poly_currents_reading,
+    poly_currents_report_pb2,
+)
 
 # The keys that name the checks in `known_violations` and `unchecked`
 # (ledare/listing.bzl, `CHECKS`), the hazards' fields of `Signoff`: the
@@ -49,10 +61,6 @@ READS = "its poly's currents"
 # (signoff/pool_reading.py's `opt_out_problem`).
 SUBJECT = "poly"
 
-# A width that is the figure's, on the grid, isn't narrower than it, and a
-# drop at the figure is critical: the action's rule (poly_currents.py).
-_EXACT = 1e-9
-
 # The field of `narrow_poly`'s answer that its drop figure is, as an
 # estimate's fill names it (`EstimatedFigure.field`).
 DROP_FIELD = "drop"
@@ -61,45 +69,158 @@ _Report = poly_currents_report_pb2.PolyCurrentsReport
 _Net = poly_currents_report_pb2.PolyNet
 _Run = poly_currents_report_pb2.PolyRun
 
+_RAISED: dict[str, type[Exception]] = {
+    "ZeroDivisionError": ZeroDivisionError,
+    "IndexError": IndexError,
+    "KeyError": KeyError,
+}
+
+
+def _exactly(value: object, kind: type, what: str) -> None:
+    """A TypeError of `value`, `what`, unless it is exactly of `kind`: a
+    message of another type would cross as its bytes, read as the other's,
+    and a subclass's hooks would run."""
+    if type(value) is not kind:
+        raise TypeError(f"{what} is a {kind.__name__}, not {listing.type_name(value)}")
+
+
+def _code(text: str, what: str = "a str") -> bytes:
+    """`text`'s code points, as the binding takes a str: a TypeError of
+    another type, a str's subclass among them."""
+    _exactly(text, str, what)
+    return text.encode("utf-8", "surrogatepass")
+
+
+def _message(message: Any, kind: type, what: str) -> bytes:
+    """`message` as the binding takes it: a TypeError of another message."""
+    _exactly(message, kind, what)
+    return listing.known_fields(message)
+
+
+def _entries(
+    known: Mapping[str, listing.Entry],
+) -> list[tuple[bytes, bytes, float | None, bool]]:
+    """The target's entries, as the binding takes them: a TypeError of a
+    mapping that isn't a dict, or of an entry that isn't a `listing.Entry`.
+    An `at_most` that isn't a float or None crosses as none, marked so, for
+    the crate to refuse where the Python set it, its why marked and what
+    it raised before raised first (`_raise`, `listing.a_pin`)."""
+    _exactly(known, dict, "what is known")
+    found = []
+    for name, entry in known.items():
+        _exactly(entry, listing.Entry, "an entry")
+        pin = entry.at_most
+        typed = pin is None or type(pin) is float
+        found.append((_code(name), _code(entry.why), pin if typed else None, typed))
+    return found
+
+
+def _taken(taken: listing.Taken) -> tuple[list, list, list]:
+    """What a target takes, as the binding takes it: its declines and
+    overrides, each `(name, why)`, and its figures, floats
+    (`listing.a_float`). A TypeError of a `Taken` that isn't exactly one, or
+    of its dicts that aren't."""
+    _exactly(taken, listing.Taken, "what is taken")
+    for held in (taken.declined, taken.overridden, taken.figures):
+        _exactly(held, dict, "what is taken of the estimates")
+    for given in taken.figures.values():
+        _exactly(given, dict, "an estimate's figures")
+    return (
+        [(_code(name), _code(why)) for name, why in taken.declined.items()],
+        [(_code(name), _code(why)) for name, why in taken.overridden.items()],
+        [
+            (
+                _code(estimate),
+                [
+                    (_code(figure), listing.a_float(value, "a figure"))
+                    for figure, value in given.items()
+                ],
+            )
+            for estimate, given in taken.figures.items()
+        ],
+    )
+
+
+def _raise(
+    refused: tuple[str, str, str | None] | None,
+    known: Mapping[str, listing.Entry] | None = None,
+) -> None:
+    """Raises what the Python raised, by its class and words, a KeyError of
+    its key, where it did; or, of the entry of `known` whose pin isn't a
+    float, which the crate refused where the Python set it, the TypeError of
+    no float (`listing.a_pin`)."""
+    if refused is None:
+        return
+    kind, words, key = refused
+    # A mark of a lone surrogate's code points, the last, the message
+    # refused as `_mark` made it, so that it raises nothing here.
+    assert kind != "unencodable", "a mark that the message refused, before this"
+    if kind == "KeyError":
+        raise KeyError(key)
+    if kind == "pin":
+        assert known is not None and key is not None, "the entries, of a pin"
+        listing.a_pin(known[key].at_most)
+        raise AssertionError("an entry's pin that isn't a float")
+    raise _RAISED[kind](words)
+
+
+def _mark(report: _Report, events: Sequence[tuple[Any, ...]]) -> None:
+    """Makes the crate's marks on `report`, one at a time, in the order that
+    the Python made them."""
+    for event in events:
+        kind = event[0]
+        if kind == "unchecked":
+            report.unchecked = event[1]
+        elif kind == "dropped":
+            del report.nets[:]
+        elif kind == "drop_limit":
+            report.drop_limit_mv = event[1]
+        elif kind == "limit":
+            report.nets[event[1]].limit = event[2]
+        elif kind == "run":
+            _, n, r, ratio, critical, over = event
+            run = report.nets[n].runs[r]
+            run.ratio = ratio
+            if critical is not None:
+                run.critical = critical
+            run.over = over
+        elif kind == "ordered":
+            _, n, order, ratio, over = event
+            net = report.nets[n]
+            copies = [_Run() for _ in order]
+            for copy, k in zip(copies, order, strict=True):
+                copy.CopyFrom(net.runs[k])
+            del net.runs[:]
+            net.runs.extend(copies)
+            net.ratio = ratio
+            net.over = over
+        else:
+            _, n, why, at_most = event
+            net = report.nets[n]
+            net.known = why
+            if at_most is not None:
+                net.at_most = at_most
+
+
+def _said(found: tuple[str | None, tuple[str, str, str | None] | None]) -> str:
+    """The binding's words, or what the Python raised."""
+    words, refused = found
+    _raise(refused)
+    assert words is not None, "words, where nothing is raised"
+    return words
+
 
 def describe_run(run: _Run) -> str:
     """A run of poly's worst cross-section, and where, and its worst drop,
     for people."""
-    instance = f", in {run.instance} ({run.instance_net})" if run.instance else ""
-    text = (
-        f"{run.ma_per_um * 1e3:.4g} uA/um ({run.ma * 1e3:.4g} uA across "
-        f"{run.width_um:.4g} um, {run.narrowest_um:.4g} um at its narrowest) "
-        f"at ({run.x_um:.4g}, {run.y_um:.4g}) um{instance}; {run.state} at "
-        f"{run.condition}, {run.resistances} resistances, {run.exit}"
-    )
-    if run.drop_state:
-        text += (
-            f"; a drop of {run.drop_mv * 1e3:.4g} uV between its ends, "
-            f"{run.drop_state} at {run.drop_condition}, {run.drop_resistances} "
-            "resistances"
-        )
-    return text
+    return _poly_currents_reading.describe_run(_message(run, _Run, "the run"))
 
 
 def describe(net: _Net, check: str) -> str:
     """A net's worst run against its figure, for people."""
-    worst = net.runs[0]
-    if check == NARROW:
-        if not worst.critical:
-            against = "no run whose drop is critical"
-        elif net.over:
-            against = (
-                f"{net.ratio:.3g}: {worst.narrowest_um:.4g} um, narrower than "
-                f"{net.limit:.4g} um"
-            )
-        else:
-            against = (
-                f"{net.ratio:.3g}: {worst.narrowest_um:.4g} um, at least "
-                f"{net.limit:.4g} um"
-            )
-    else:
-        against = f"{net.ratio:.3g} of {net.limit * 1e3:.4g} uA/um"
-    return f"{net.item}, {against}: {describe_run(worst)}"
+    return _said(
+        _poly_currents_reading.describe(_message(net, _Net, "the net"), _code(check))
+    )
 
 
 def judged_of(run: poly_currents_report_pb2.PolyRun) -> tuple[float, float]:
@@ -118,46 +239,15 @@ def _rated(report: _Report, check: str, limit: float, drop_mv: float) -> None:
     takes in the estimate's place, and `narrow_poly`'s to `drop_mv` too,
     as the action held them (poly_currents.py's `held`): each run's ratio,
     whether its drop is critical and whether it is over, the worst first."""
-    for net in report.nets:
-        net.limit = limit
-        for run in net.runs:
-            ma_per_um, drop = judged_of(run)
-            if check == NARROW:
-                run.ratio = limit / run.narrowest_um
-                run.critical = drop >= drop_mv * (1 - _EXACT)
-                run.over = run.critical and run.ratio > 1 + _EXACT
-            else:
-                beyond = ma_per_um - tolerance(STATIC_RELTOL, MA_PER_UM, ma_per_um)
-                holds = holding.held(ma_per_um, limit, beyond)
-                run.ratio, run.over = holds.ratio, holds.over
-        if check == NARROW:
-            ordered = sorted(net.runs, key=lambda r: (not r.critical, -r.ratio))
-        elif any(math.isnan(r.ratio) for r in net.runs):
-            # A NaN orders against none: the whole net as base's sort, and
-            # the action's (poly_currents.py's `listed`), listed it.
-            ordered = sorted(net.runs, key=lambda r: -r.ratio)
-        else:
-            # The over first, then the rest, each from the worst down, the
-            # first of tied ones in the report's order first, as the action
-            # listed them (poly_currents.py's `listed`).
-            ratios = [r.ratio for r in net.runs]
-            finite = [abs(r) for r in ratios if math.isfinite(r)]
-            zero = ties.noise(max(finite, default=0.0))
-            ordered = [
-                net.runs[k]
-                for over in (True, False)
-                for k in ties.ordered(
-                    [k for k, r in enumerate(net.runs) if r.over == over], ratios, zero
-                )
-            ]
-        copies = [type(r)() for r in ordered]
-        for copy, run in zip(copies, ordered):
-            copy.CopyFrom(run)
-        del net.runs[:]
-        net.runs.extend(copies)
-        held = [r for r in net.runs if r.critical or check != NARROW]
-        net.ratio = max((r.ratio for r in held), default=0.0)
-        net.over = any(r.over for r in net.runs)
+    _exactly(check, str, "a check")
+    events, refused = _poly_currents_reading.rated(
+        _message(report, _Report, "the report"),
+        check == NARROW,
+        listing.a_float(limit, "a limit"),
+        listing.a_float(drop_mv, "a drop"),
+    )
+    _mark(report, events)
+    _raise(refused)
 
 
 def as_taken(report: _Report, taken: listing.Taken, check: str = CHECK) -> list[str]:
@@ -166,40 +256,18 @@ def as_taken(report: _Report, taken: listing.Taken, check: str = CHECK) -> list[
     declines one, its nets are dropped, as nothing judges them; where it
     gives its own figure, the hazard's in the estimate's unit (a current per
     um, a multiple of the poly layer's least width) or `narrow_poly`'s drop
-    in mV, each net is held to it, as the action held it to the estimate's
-    (`_rated`); and a decline or an override is refused where the check
-    held nothing to the estimate, where it gives the estimate's own figure,
-    or where the report has no such estimate."""
-    held = {e.estimate: e.held for e in report.estimated}
-    problems = listing.stale(taken, held, NAMES[check], report.pdk)
-    if any(e.estimate in taken.declined for e in report.estimated):
-        del report.nets[:]
-        return list(dict.fromkeys(problems))
-    limit = report.nets[0].limit if report.nets else 0.0
-    drop_mv = report.drop_limit_mv
-    given = False
-    for found in report.estimated:
-        figure = taken.figures.get(found.estimate, {}).get("")
-        if figure is None:
-            continue
-        given = True
-        if found.field == DROP_FIELD:
-            mine, unit, drop_mv = drop_mv, "mV", figure
-        elif check == NARROW:
-            mine, unit = limit / (report.least_um or 1), "times the least"
-            limit = figure * report.least_um
-        else:
-            mine, unit, limit = limit, "mA per um", figure
-        if math.isclose(figure, mine, rel_tol=1e-9):
-            problems.append(
-                f"the target gives {found.estimate}'s own figure, {figure:g} "
-                f"{unit}, on {report.pdk}: a block overrides an estimate with a "
-                "figure of its own, or takes it"
-            )
-    if given:
-        report.drop_limit_mv = drop_mv
-        _rated(report, check, limit, drop_mv)
-    return list(dict.fromkeys(problems))
+    in mV, each net is held to it, as the action held it to the estimate's;
+    and a decline or an override is refused where the check held nothing to
+    the estimate, where it gives the estimate's own figure, or where the
+    report has no such estimate. A ZeroDivisionError of a run of no width,
+    and a KeyError of a check of no name, as the Python raised them, after
+    the marks before them."""
+    problems, events, refused = _poly_currents_reading.as_taken(
+        _message(report, _Report, "the report"), _taken(taken), _code(check)
+    )
+    _mark(report, events)
+    _raise(refused)
+    return problems
 
 
 def known_problems(
@@ -210,36 +278,11 @@ def known_problems(
     more over it than the entry accepts; and an entry of a net that is
     within its figure, or that the report doesn't have. Marks each listed
     net in `report` with its entry."""
-    problems: list[str] = []
-    found = {net.item: net for net in report.nets}
-    for listed, entry in sorted(known.items()):
-        net = found.get(listed)
-        if net is None:
-            problems.append(
-                f"known_violations lists {listed}, whose poly the {NAMES[check]} "
-                f"check doesn't measure a DC current in, in {report.cell} on "
-                f"{report.pdk}"
-            )
-            continue
-        net.known = entry.why
-        net.at_most = entry.at_most or 0.0
-        if not net.over:
-            problems.append(
-                f"known_violations lists {listed}, which is {net.ratio:.3g} of "
-                "its figure: remove it from the list"
-            )
-        elif entry.at_most is None or net.ratio > entry.at_most:
-            problems.append(
-                f"{listed} is {net.ratio:.3g} of its figure, more than the "
-                f"{entry.at_most or 0:g} that known_violations accepts: "
-                f"{describe(net, check)}"
-            )
-    for net in report.nets:
-        if net.over and net.item not in known:
-            problems.append(
-                f"{net.item}'s poly is over its figure, which known_violations "
-                f"doesn't list on {report.pdk}: {describe(net, check)}"
-            )
+    problems, events, refused = _poly_currents_reading.known_problems(
+        _message(report, _Report, "the report"), _entries(known), _code(check)
+    )
+    _mark(report, events)
+    _raise(refused, known)
     return problems
 
 
@@ -264,70 +307,27 @@ def judge(
     entries of `known_violations` for the check (`known_problems`). It marks
     `report` as the target sees it: unchecked for the opt-out's reason, and
     each listed net with its entry."""
-    verdict = pool_reading.opt_out_verdict(
-        report,
-        check,
-        READS,
-        target=target,
-        no_check=no_check,
-        listed=sorted(known),
-        absent="" if report.poly_shapes else SUBJECT,
-        unanswered=report.unanswered,
+    if taken is None:
+        taken = listing.Taken({}, {}, {})
+    problems, events, refused = _poly_currents_reading.judge(
+        _message(report, _Report, "the report"),
+        _code(target),
+        _code(no_check),
+        _entries(known),
+        _code(check),
+        _taken(taken),
     )
-    taken = taken or listing.Taken({}, {}, {})
-    if verdict is not None:
-        # Without poly, nothing rests on an estimate either.
-        return verdict + ([] if report.poly_shapes else as_taken(report, taken, check))
-    if report.error:
-        return [report.error]
-    problems = as_taken(report, taken, check)
-    return problems + known_problems(report, known, check)
+    _mark(report, events)
+    _raise(refused, known)
+    return problems
 
 
 def summary(report: _Report, check: str = CHECK) -> str:
     """What `report`, of `check`, says, for people: each net's worst run of
     poly at the DC states against its figure, a guideline's where the PDK
     states it so, every run over it, and why no activity is read."""
-    head = f"{NAMES[check].capitalize()} of {report.cell} on {report.pdk}"
-    if report.unchecked:
-        return f"{head}: unchecked: {report.unchecked}"
-    if report.error:
-        return f"{head}: not measured: {report.error}"
-    source = report.source + (", a guideline" if report.guideline else "")
-    lines = [f"{head}, held to {source}"]
-    if not report.poly_shapes:
-        lines.append("  No poly")
-        return "\n".join(lines)
-    if check == NARROW:
-        lines.append(
-            f"  A run's drop is critical at {report.drop_limit_mv:g} mV or more"
+    return _said(
+        _poly_currents_reading.summary(
+            _message(report, _Report, "the report"), _code(check)
         )
-    lines.append(
-        f"  Poly at {report.poly_typical_ohms:g} ohms a square, "
-        f"{report.poly_high_ohms:g} high and {report.poly_low_ohms:g} low"
     )
-    lines += [
-        f"  against {e.firmness} ({e.basis}: {e.source}), as {e.missing}"
-        for e in report.estimated
-    ]
-    states = ", ".join(report.states) or "none, as its spec declares none"
-    lines.append(
-        f"  At the DC states, {states}"
-        + (f", at {report.conditions}" if report.states else "")
-        + (", each net's worst run of poly:" if report.nets else "")
-    )
-    if report.states and not report.nets:
-        lines.append("    No run of poly carries a DC current")
-    lines += [f"    {describe(net, check)}" for net in report.nets]
-    over = [net for net in report.nets if net.over]
-    lines.append(f"  {len(over)} net{'' if len(over) == 1 else 's'} over the figure")
-    for net in over:
-        accepted = f"; known, at most {net.at_most:g}: {net.known}" if net.known else ""
-        lines.append(f"    {net.item}{accepted}:")
-        lines += [f"      {r.ratio:.3g}: {describe_run(r)}" for r in net.runs if r.over]
-    if report.activities:
-        lines.append(
-            f"  The activities {', '.join(report.activities)}: unchecked: "
-            f"{report.activities_unchecked}"
-        )
-    return "\n".join(lines)
