@@ -1,0 +1,56 @@
+load("@aspect_rules_js//js:defs.bzl", "js_library", "js_test")
+load("@rules_rust//rust:defs.bzl", "rust_library")
+
+# The figure renderer: a figure drawn from a plain-data description
+# (js/figure.mjs), its panels (js/plot.mjs) and where their labels go
+# (js/labels.mjs), and its stylesheet (figure.css), which a view that draws
+# figures adds to its shadow root (decisions/specs.md, "Plots of every view
+# are drawn by the shared renderer from a plain-data description"). It
+# builds on the views' shared modules (//ledare/view/common), which know
+# nothing of it.
+package(default_visibility = ["//ledare/view:__subpackages__"])
+
+# The crate `view_figure`: the stylesheet's text, `FIGURE_CSS`.
+rust_library(
+    name = "view_figure",
+    srcs = ["lib.rs"],
+    compile_data = ["figure.css"],
+    crate_name = "view_figure",
+)
+
+# The renderer's ES modules, bundled into the script of each view that
+# draws figures.
+js_library(
+    name = "figure_js",
+    srcs = [
+        "js/figure.mjs",
+        "js/labels.mjs",
+        "js/plot.mjs",
+    ],
+    deps = ["//ledare/view/common:common_js"],
+)
+
+# A test file for each of its modules, in Node, jsdom where it draws.
+[
+    js_test(
+        name = test[:-len(".mjs")],
+        size = "small",
+        data = [
+            ":figure_js",
+            "js/" + test,
+            "//:node_modules/jsdom",
+            "//ledare/view/common:common_js",
+        ],
+        entry_point = "js/" + test,
+        node_options = [
+            "--test",
+            "--test-concurrency=1",
+            "--test-isolation=none",
+        ],
+    )
+    for test in [
+        "figure_test.mjs",
+        "labels_test.mjs",
+        "plot_test.mjs",
+    ]
+]

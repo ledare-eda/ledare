@@ -43,8 +43,6 @@ rust_library(
     srcs = [
         "curves.rs",
         "curves_tests.rs",
-        "display.rs",
-        "display_tests.rs",
         "figures.rs",
         "figures_tests.rs",
         "fill.rs",
@@ -95,6 +93,7 @@ rust_library(
         "//ledare/spec/runner:preparation_rust_proto",
         "//ledare/spec/runner:session_rust_proto",
         "//ledare/view/common:view_common",
+        "//ledare/view/common/figure:view_figure",
         "//ledare/view/schematic:schematic_view_library",
         "@crates//:buffa",
         "@crates//:buffa-descriptor",
@@ -180,29 +179,24 @@ py_binary(
 )
 
 # The view's component markup and its shadow root's style, which the
-# script's tests put in the views that they write by hand, and the Rust's
-# figures of a table of numbers, which the script's formatting is held to. The style is the
+# script's tests put in the views that they write by hand. The style is the
 # page's, written by Rust: the test can't read bench_view.css, the Rust
 # library's (rules_rust and rules_js would each place it in bazel-bin).
 rust_binary(
     name = "live_markup",
     testonly = True,
     srcs = ["live_markup.rs"],
-    deps = [
-        ":bench_view_library",
-        "//ledare/quantity:quantity_rust",
-    ],
+    deps = [":bench_view_library"],
 )
 
 genrule(
     name = "live_markup_html",
     testonly = True,
     outs = [
-        "display_table.tsv",
         "live.html",
         "live_style.css",
     ],
-    cmd = "$(execpath :live_markup) --output=$(execpath live.html) --style=$(execpath live_style.css) --display=$(execpath display_table.tsv)",
+    cmd = "$(execpath :live_markup) --output=$(execpath live.html) --style=$(execpath live_style.css)",
     tools = [":live_markup"],
 )
 
@@ -270,12 +264,9 @@ view_js_bundle(
         "js/dom.mjs",
         "js/embedded.mjs",
         "js/fit.mjs",
-        "js/format.mjs",
-        "js/labels.mjs",
         "js/main.mjs",
         "js/model.mjs",
         "js/panes.mjs",
-        "js/plot.mjs",
         "js/selectors.mjs",
         "js/state.mjs",
         "js/strip.mjs",
@@ -290,7 +281,10 @@ view_js_bundle(
     ],
     out = "bench_view.bundle.js",
     entry_point = "js/main.mjs",
-    deps = ["//ledare/view/common:common_js"],
+    deps = [
+        "//ledare/view/common:common_js",
+        "//ledare/view/common/figure:figure_js",
+    ],
 )
 
 js_library(
@@ -305,11 +299,8 @@ js_library(
         "dom_test.mjs",
         "embedded_test.mjs",
         "fit_test.mjs",
-        "format_test.mjs",
-        "labels_test.mjs",
         "model_test.mjs",
         "panes_test.mjs",
-        "plot_test.mjs",
         "selectors_test.mjs",
         "state_test.mjs",
         "strip_test.mjs",
@@ -347,6 +338,7 @@ js_library(
             "//:node_modules/alpinejs",
             "//:node_modules/jsdom",
             "//ledare/view/common:common_js",
+            "//ledare/view/common/figure:figure_js",
             "//ledare/view/layout:square_fragment",
             "//ledare/view/schematic:schematic_view_bundle",
         ],
@@ -363,14 +355,11 @@ js_library(
         "conditions_test.mjs",
         "detail_test.mjs",
         "data_test.mjs",
-        "format_test.mjs",
         "dom_test.mjs",
         "embedded_test.mjs",
         "fit_test.mjs",
-        "labels_test.mjs",
         "model_test.mjs",
         "panes_test.mjs",
-        "plot_test.mjs",
         "selectors_test.mjs",
         "state_test.mjs",
         "strip_test.mjs",

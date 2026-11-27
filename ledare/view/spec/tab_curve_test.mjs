@@ -4,23 +4,38 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  descriptionOf,
+  isFigure,
+  redraw,
+} from "../common/figure/js/figure.mjs";
+import {
   CURVES,
   FIGURES,
   FREQUENCY,
+  RESULTS,
+  cell,
   cells,
+  check,
   chosen,
   click,
+  crowded,
+  curves,
   curveTab,
   f32,
   figureTab,
+  labelBox,
+  line,
   load,
   mains,
   pane,
   placedLimits,
+  points,
   q16,
+  ranked,
   row,
   specView,
   texts,
+  through,
   tick,
   unitView,
   viewOf,
@@ -66,7 +81,7 @@ test("Curve is the first tab and the default where a line has curves", async () 
   );
   assert.ok(
     tab
-      .querySelector(".cap")
+      .querySelector(".fcap")
       .textContent.startsWith(
         "The simulated curve as it was saved. How the line's value is read from it is not shown yet.",
       ),
@@ -84,7 +99,7 @@ test("Curve is the first tab and the default where a line has curves", async () 
       .title.startsWith("tt, 125 °C, after layout: solid"),
   );
   assert.ok(tab.querySelector(".clegend i.d"));
-  assert.ok(!tab.querySelector(".cap").textContent.includes("Dashed"));
+  assert.ok(!tab.querySelector(".fcap").textContent.includes("Dashed"));
 });
 
 test("choosing a condition highlights its curve, and a vector its own", async () => {
@@ -129,6 +144,28 @@ test("choosing a condition highlights its curve, and a vector its own", async ()
     "i(vvin), AC analysis",
   );
   assert.equal(pane(root).querySelector(".cgrid td.pick").dataset.cond, "0");
+});
+
+test("a condition chosen redraws the figure's host of its description, which a redraw then keeps", async () => {
+  const dom = await load(specView("a", "response/gain@1", false, CURVES));
+  const root = viewOf(dom.window.document, "a");
+  globalThis.document = dom.window.document;
+  const host = curveTab(root).querySelector(".lv-figure");
+  assert.ok(isFigure(host));
+  const first = descriptionOf(host);
+  await click(dom, pane(root).querySelector('.cgrid td[data-cond="3"]'));
+  // The same host, its state and what it draws the new condition's.
+  assert.equal(curveTab(root).querySelector(".lv-figure"), host);
+  assert.notEqual(descriptionOf(host), first);
+  const chosen = mains(root);
+  redraw(host);
+  assert.deepEqual(mains(root), chosen);
+  // At a narrower range and back, still the chosen condition's.
+  const [lo, hi] = [10, 1000];
+  redraw(host, { x: [lo, hi] });
+  assert.notDeepEqual(mains(root), chosen);
+  redraw(host, {});
+  assert.deepEqual(mains(root), chosen);
 });
 
 test("noise: its density on log scales above its sum, and a condition without curves says why", async () => {
@@ -203,7 +240,7 @@ test("the Curve tab shows the type's figure: its markers, references and the lin
   assert.equal(high.querySelectorAll("rect.zonef").length, 0);
   // The type's caption, then what is drawn how.
   assert.equal(
-    tab.querySelector(".cap").textContent,
+    tab.querySelector(".fcap").textContent,
     "gain is the gain at the lowest frequency.",
   );
   assert.equal(tab.querySelector(".clegend > span").textContent, "chosen");
@@ -290,7 +327,7 @@ test("a figure says what it leaves out of the line that reads it", async () => {
   };
   const dom = await load(specView("a", "response/gain@1", false, data));
   const root = viewOf(dom.window.document, "a");
-  const caption = figureTab(root).querySelector(".cap").textContent;
+  const caption = figureTab(root).querySelector(".fcap").textContent;
   assert.ok(
     caption.includes("This figure does not show where unplaced is read."),
     caption,
@@ -313,7 +350,7 @@ test("a condition whose curves the page didn't keep: its family faint, and which
   assert.equal(gain.querySelectorAll("polyline.main").length, 0);
   assert.equal(gain.querySelectorAll("polyline.fam").length, 2);
   assert.ok(gain.querySelectorAll("line.lim").length > 0, "its limit drawn");
-  const caption = figureTab(root).querySelector(".cap").textContent;
+  const caption = figureTab(root).querySelector(".fcap").textContent;
   assert.ok(
     caption.includes(
       "No curve was kept for ss, −40 °C; faint, the conditions that have one:",
@@ -325,6 +362,197 @@ test("a condition whose curves the page didn't keep: its family faint, and which
     (td) => td.dataset.cond,
   );
   assert.deepEqual(dimmed, ["2"]);
+});
+
+// The figures' labels, clear of the highlighted curve and of each other,
+// and a family of many faint curves, as the tab draws them.
+test("labels avoid the highlighted curve and each other", async () => {
+  const data = {
+    ...FIGURES,
+    results: { s: crowded(CURVES.results.s), x: crowded(CURVES.results.x) },
+  };
+  // A step's output, its overshoot just left of where it settles, and the
+  // limit's band just right of it, as a settling time's figure draws them:
+  // the label must find the room below the flat curve.
+  const overshoot = (stage) => {
+    const found = withFigures(stage, 1);
+    const times = [];
+    for (let t = 0; t <= 100; t++) times.push(t * 1e-9);
+    const out = times.map((t) => {
+      const ns = t * 1e9;
+      return ns < 18 ? (1.9 * ns) / 18 : 1.5 + 0.4 * Math.exp(-(ns - 18) / 6);
+    });
+    found.fg = {
+      ax: found.fg.ax.concat([f32(times)]),
+      calls: { ...found.fg.calls },
+    };
+    for (let i = 0; i < 3; i++)
+      found.fg.calls["response/" + i + "/gain"] = {
+        e: "",
+        sx: 0,
+        cap: "gain is where the output settles.",
+        f: [["gain", 0, "x"]],
+        p: [
+          {
+            x: ["time since the step", "s", 0],
+            y: ["output", "V", 0],
+            c: [["output", 1, ...q16(out)]],
+            m: [[37e-9, 1.5 + 0.4 * Math.exp(-19 / 6), "settled", "gain"]],
+            r: [["y", 1.5, "where it ends"]],
+          },
+        ],
+      };
+    found.lines = found.lines.map((l) =>
+      l.l === "gain"
+        ? {
+            ...l,
+            fl: placedLimits(
+              "gain",
+              "gain",
+              [null, null, null, null],
+              [45e-9, 45e-9, 45e-9, null],
+              0,
+              "x",
+            ),
+          }
+        : l,
+    );
+    return found;
+  };
+  const stepped = {
+    ...FIGURES,
+    results: { s: overshoot(CURVES.results.s), x: overshoot(CURVES.results.x) },
+  };
+  for (const [selector, given] of [
+    ["response/gain@1", data],
+    ["response/high@2", data],
+    ["sweep/level@0", data],
+    ["response/gain@1", stepped],
+  ]) {
+    const dom = await load(specView("a", selector, false, given));
+    const root = viewOf(dom.window.document, "a");
+    for (const svg of figureTab(root).querySelectorAll("svg.plot")) {
+      const labels = Array.from(svg.querySelectorAll("text.halo"));
+      assert.ok(labels.length > 0, selector);
+      // Drawn after every curve, over them.
+      const all = Array.from(svg.children);
+      const lastCurve = Math.max(
+        ...Array.from(svg.querySelectorAll("polyline")).map((c) =>
+          all.indexOf(c),
+        ),
+      );
+      for (const label of labels) assert.ok(all.indexOf(label) > lastCurve);
+      const boxes = labels.map(labelBox);
+      for (let i = 0; i < boxes.length; i++)
+        for (let j = i + 1; j < boxes.length; j++) {
+          const [a, b] = [boxes[i], boxes[j]];
+          assert.ok(
+            !(a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3]),
+            `${selector}: "${labels[i].textContent}" overlaps "${labels[j].textContent}"`,
+          );
+        }
+      // Nor on a limit's hatched band.
+      for (const band of svg.querySelectorAll("rect.zonef")) {
+        const [x, y] = ["x", "y"].map((k) => Number(band.getAttribute(k)));
+        const b = [
+          x,
+          y,
+          x + Number(band.getAttribute("width")),
+          y + Number(band.getAttribute("height")),
+        ];
+        labels.forEach((label, i) => {
+          const a = boxes[i];
+          assert.ok(
+            !(a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3]),
+            `${selector}: "${label.textContent}" lies on a band`,
+          );
+        });
+      }
+      for (const main of svg.querySelectorAll("polyline.main")) {
+        const run = points(main);
+        labels.forEach((label, i) => {
+          for (let k = 1; k < run.length; k++)
+            assert.ok(
+              !through(boxes[i], run[k - 1], run[k]),
+              `${selector}: "${label.textContent}" lies on the curve`,
+            );
+        });
+      }
+    }
+  }
+  // The marker's label went elsewhere than its first place, above it to
+  // its right, where the curve rises.
+  const dom = await load(specView("a", "response/gain@1", false, data));
+  const svg = figureTab(viewOf(dom.window.document, "a")).querySelector(
+    "svg.plot",
+  );
+  const mark = svg.querySelector("circle.mk");
+  const label = Array.from(svg.querySelectorAll("text.halo")).find((t) =>
+    t.textContent.startsWith("gain "),
+  );
+  const above =
+    Number(label.getAttribute("y")) < Number(mark.getAttribute("cy"));
+  const right = label.getAttribute("text-anchor") === "start";
+  assert.ok(!(above && right), "not where the curve rises");
+});
+
+test("a family of many faint curves is shaded by how many: each fainter, all together no darker than a few", async () => {
+  const eight = [];
+  for (const corner of ["tt", "ss", "ff", "fs"])
+    for (const t of [-40, 125])
+      eight.push([
+        corner + ", " + (t < 0 ? "−40" : "125") + " °C",
+        corner,
+        "",
+        t,
+        1,
+        1.8,
+        "",
+      ]);
+  const stage = (after) => {
+    const k = after ? 0.97 : 1;
+    const found = check(after);
+    found.lines = found.lines.filter((l) => l.l !== "high");
+    found.lines[0] = line(
+      "response",
+      "gain",
+      eight.map((_, i) => cell(k * (34 - i / 4), 30, null)),
+      { u: "dB", du: "dB", lim: "≥ 30 dB", bm: 1 },
+    );
+    ranked(found.lines);
+    found.err = [];
+    const cv = curves(k);
+    for (let i = 4; i < 8; i++)
+      cv.calls["response/" + i + "/gain"] =
+        cv.calls["response/" + (i - 4) + "/gain"];
+    return { ...found, cv };
+  };
+  const data = JSON.parse(JSON.stringify(RESULTS));
+  data.tests.response.c = eight;
+  delete data.tests.response.e.high;
+  data.results = { s: stage(false), x: stage(true) };
+  const dom = await load(specView("a", "response/gain@0", false, data));
+  const [magnitude] = curveTab(
+    viewOf(dom.window.document, "a"),
+  ).querySelectorAll("svg.plot");
+  const group = magnitude.querySelector("g.famg");
+  assert.ok(group, "the family in a group");
+  assert.equal(group.querySelectorAll("polyline.fam").length, 7);
+  assert.equal(magnitude.querySelectorAll("polyline.fam").length, 7);
+  const shade = Number(group.getAttribute("opacity"));
+  const each = Number(group.querySelector("polyline.fam").style.opacity);
+  // One curve alone fainter than a few's .32, yet seen; where all of them
+  // overlap, no darker than the group's shade.
+  assert.ok(shade * each < 0.32 && shade * each > 0.15, String(shade * each));
+  assert.ok(shade <= 0.6, String(shade));
+  // A family of three, as ever: each at its CSS's .32, no group.
+  const few = await load(specView("b", "response/gain@1", false, CURVES));
+  const plot = curveTab(viewOf(few.window.document, "b")).querySelector(
+    "svg.plot",
+  );
+  assert.equal(plot.querySelector("g.famg"), null);
+  assert.equal(plot.querySelectorAll("polyline.fam").length, 3);
+  assert.equal(plot.querySelector("polyline.fam").style.opacity, "");
 });
 
 // Another call's figure on this one's axes, and what a domain spans.

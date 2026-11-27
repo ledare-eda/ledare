@@ -1,13 +1,25 @@
 // The Samples tab: a Monte Carlo line's samples as a histogram, its marks,
-// and their figures. `sampleMarks` and `binWidth` are exported for their
-// tests.
+// and their figures; the histogram a figure's description that the shared
+// renderer draws (ledare/view/common/figure). `sampleMarks` and `binWidth` are
+// exported for their tests.
 
+import { figure } from "../../common/figure/js/figure.mjs";
+import {
+  num,
+  prefixOf,
+  sig,
+  unprefixed,
+  withUnit,
+} from "../../common/js/format.mjs";
+import { padded } from "../../common/figure/js/plot.mjs";
 import { STAGES } from "./context.mjs";
 import { el } from "./dom.mjs";
-import { num, prefixOf, sig, unprefixed, withUnit } from "./format.mjs";
 import { conditionName, limitOf, measured } from "./model.mjs";
-import { domain, legendRow, nice, plot } from "./plot.mjs";
-import { R } from "./state.mjs";
+import { R, quiet } from "./state.mjs";
+
+// The role of a mark's line in the figure: the samples' mean or the
+// estimate, the bound that is judged, a limit.
+const ROLE = { ref: "ref", refh: "bound", lim: "limit" };
 
 // The width of a histogram's bins: a round step that makes about 12 to
 // 18 of them over `span`.
@@ -154,7 +166,7 @@ export function samples(row, pick, found) {
         withUnit(num(a + width), u),
     });
   });
-  const xd = domain(
+  const xd = padded(
     v.concat(
       marks.map((m) => m.x),
       [start, start + counts.length * width],
@@ -165,44 +177,63 @@ export function samples(row, pick, found) {
   const statistic = found.s;
   const argument = /\(([^()]+)\)/.exec(statistic);
   return [
-    plot({
-      H: 210,
-      x: {
-        dom: xd,
-        ticks: nice(xd[0], xd[1], 8).map((x) => [x, num(x)]),
-        title: (argument ? argument[1] : "a figure") + " of one sample, " + u,
-      },
-      y: {
-        dom: [0, top],
-        ticks: nice(0, top, 5).map((y) => [y, sig(y)]),
-        title: "samples",
-      },
-      bars,
-      vl: marks,
-    }),
-    legendRow(null, [
-      (spread && cell.est !== undefined
-        ? statistic +
-          " of these " +
+    figure({
+      panels: [
+        {
+          x: {
+            label: argument ? argument[1] : "a figure",
+            unit: u,
+            title:
+              (argument ? argument[1] : "a figure") + " of one sample, " + u,
+            domain: xd,
+            ticks: { count: 8, style: "number" },
+          },
+          y: {
+            label: "samples",
+            title: "samples",
+            domain: [0, top],
+            ticks: { count: 5, style: "number" },
+          },
+          series: [{ kind: "bars", bars }],
+          lines: marks.map((m) => ({
+            axis: "x",
+            at: m.x,
+            role: ROLE[m.cls],
+            label: m.label,
+            left: m.left,
+          })),
+        },
+      ],
+      caption: {
+        open: !!quiet().read,
+        text:
+          (spread && cell.est !== undefined
+            ? statistic +
+              " of these " +
+              v.length +
+              " samples is " +
+              cell.estt +
+              ". "
+            : "The mean of these " +
+              v.length +
+              " samples is " +
+              found.mt +
+              ". ") +
+          "The line is judged at " +
+          withUnit(cell.t, row.c.unit) +
+          (cell.conf ? ", its " + sig(cell.conf * 100) + "% bound," : "") +
+          " against " +
+          (limitOf(cell, row.c.unit) || "its limit") +
+          ". " +
+          readingOf(found.ax, statistic) +
           v.length +
-          " samples is " +
-          cell.estt +
-          ". "
-        : "The mean of these " + v.length + " samples is " + found.mt + ". ") +
-        "The line is judged at " +
-        withUnit(cell.t, row.c.unit) +
-        (cell.conf ? ", its " + sig(cell.conf * 100) + "% bound," : "") +
-        " against " +
-        (limitOf(cell, row.c.unit) || "its limit") +
-        ". " +
-        readingOf(found.ax, statistic) +
-        v.length +
-        " Monte Carlo samples at " +
-        conditionName(row.test, pick) +
-        ", " +
-        STAGES[R.stage] +
-        ".",
-    ]),
+          " Monte Carlo samples at " +
+          conditionName(row.test, pick) +
+          ", " +
+          STAGES[R.stage] +
+          ".",
+      },
+    }),
   ];
 }
 

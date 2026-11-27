@@ -1,30 +1,16 @@
-// Building and updating the page's elements: `el`, and filling an element
-// in place (`fillIn`) so that a click never replaces the node that it was
-// on; a segmented control.
+// Updating the page's elements: filling an element in place (`fillIn`) so
+// that a click never replaces the node that it was on; a segmented control;
+// and `el`, the views' shared element builder (common/js/dom.mjs).
 
-import { SVG_NS } from "./context.mjs";
+import { el } from "../../common/js/dom.mjs";
+import {
+  descriptionOf,
+  isFigure,
+  update,
+} from "../../common/figure/js/figure.mjs";
 import { R } from "./state.mjs";
 
-// An element of `tag`, with `attrs` and its children, text or elements.
-export function el(tag, attrs, ...children) {
-  const svg = tag.indexOf("svg:") === 0;
-  const node = svg
-    ? document.createElementNS(SVG_NS, tag.slice(4))
-    : document.createElement(tag);
-  for (const [name, value] of Object.entries(attrs || {})) {
-    if (value === null || value === undefined || value === false) continue;
-    node.setAttribute(name, String(value));
-  }
-  for (const child of children.flat(3)) {
-    if (child === null || child === undefined || child === false) continue;
-    node.appendChild(
-      typeof child === "string" || typeof child === "number"
-        ? document.createTextNode(String(child))
-        : child,
-    );
-  }
-  return node;
-}
+export { el };
 
 // A segmented control of `key`, `current` its pressed value.
 export function seg(key, options, current = R[key]) {
@@ -53,12 +39,20 @@ export function seg(key, options, current = R[key]) {
 // next wheel gesture a browser may latch to the node that it replaced.
 // What holds state of its own is replaced whole: an embedded view's slot,
 // a plot (its readout is of its node), a select, a canvas; and a
-// disclosure keeps whether it is open.
+// disclosure keeps whether it is open. A figure that stands where a figure
+// stood is drawn of the new one's description through the renderer
+// (figure.mjs, `update`), which keeps its state on its host with what it
+// draws, its caption open as its reader left it.
 const whole = (node) =>
   node.nodeType === 1 &&
   node.matches(".slot, .layout-slot, svg, select, canvas, .schematic-view");
 function morphNode(old, fresh) {
   if (old === fresh) return;
+  if (isFigure(old) || isFigure(fresh)) {
+    if (isFigure(old) && isFigure(fresh)) update(old, descriptionOf(fresh));
+    else old.replaceWith(fresh);
+    return;
+  }
   if (old.nodeType !== fresh.nodeType || old.nodeName !== fresh.nodeName) {
     old.replaceWith(fresh);
     return;

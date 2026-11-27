@@ -1,6 +1,6 @@
 // Numbers and units as the page writes them, held to the Rust's own
-// writing of a shared table (live_markup.rs, `TABLE`).
-// Of js/format.mjs, in Node.
+// writing of a shared table (display_table.rs, `TABLE`).
+// Of format.mjs, in Node.
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -14,7 +14,7 @@ import {
   sig,
   unprefixed,
   withUnit,
-} from "./js/format.mjs";
+} from "./format.mjs";
 
 // Each row: the value, its unit as the reader reads it, its four
 // significant digits, with a true minus, and its figure.
@@ -30,8 +30,8 @@ test("a figure's digits and its engineering form are the Rust's, row for row", (
     const v = Number(value);
     assert.equal(sig(v), digits, value);
     assert.equal(num(v), number, value);
-    // A ratio takes no prefix: the Rust writes its number alone.
-    if (unit !== "1") assert.equal(eng(v, unit), figure, `${value} ${unit}`);
+    // A ratio takes no prefix: its number alone, as the Rust writes it.
+    assert.equal(eng(v, unit), figure, `${value} ${unit}`);
   }
 });
 
@@ -100,4 +100,17 @@ test("a unit after a space, degrees against the number, a ratio none", () => {
   assert.equal(article("gain"), "a ");
   assert.equal(capital("gain"), "Gain");
   assert.equal(capital(""), "");
+});
+
+test("a unit's own prefix is chosen anew, never stacked; a ratio is its number alone", () => {
+  assert.equal(eng(0.001, "mV"), "1 µV");
+  assert.equal(eng(2000, "mV"), "2 V");
+  assert.equal(eng(1000, "ns"), "1 µs");
+  assert.equal(eng(0.5, "mV", 2000), "0.0005 V");
+  assert.equal(eng(5, "1"), "5");
+  assert.equal(eng(-2e7, "1"), "−2e7");
+  // A prefix and a power: the number in its unit, as a prefix anew would
+  // misstate the power.
+  assert.equal(eng(277200, "µm²"), "277200 µm²");
+  assert.equal(eng(5e6, "V/s"), "5 MV/s");
 });

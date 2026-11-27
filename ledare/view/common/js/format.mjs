@@ -1,5 +1,7 @@
 // Numbers and units as the page writes them, the twin of the Rust
 // `display` (display.rs): significant digits, SI prefixes, a unit's words.
+// A table of the Rust's writing holds the two together (display_table.rs,
+// format_test.mjs).
 
 // A figure's text and its unit as the page writes them (display.rs's
 // `figure`): the unit after a space, ° against the number.
@@ -10,7 +12,7 @@ export function withUnit(text, unit) {
 }
 
 // A number as the view writes a figure, four significant digits, as
-// fill.rs's `significant`.
+// display.rs's `significant`.
 export function sig(value) {
   if (value === null || value === undefined || !isFinite(value)) return "";
   if (value === 0) return "0";
@@ -75,18 +77,29 @@ export function prefixOf(top) {
   );
 }
 
-// A value in engineering units: "1.2 MHz", "350 µV"; of a unit that takes
-// no prefix, dB and degrees, the number and its unit.
+// A value in engineering units, as display.rs's `engineering`: "1.2 MHz",
+// "350 µV", the prefix chosen for `scale` (else the value itself), of a
+// unit with a prefix of its own anew, "1 µV" of 0.001 mV; of a ratio, unit
+// "1" or none, the number alone; of a unit that takes no prefix, dB and
+// degrees, and of one with a prefix and a power, "µm²", where a prefix
+// anew would misstate the power, the number and its unit.
 export function eng(value, unit, scale) {
-  if (!unit || /^dB|^°/.test(unit))
+  const [given, base] = unprefixed(unit);
+  if (
+    !unit ||
+    unit === "1" ||
+    /^dB|^°/.test(unit) ||
+    (given !== 0 && /[²³^]/.test(base))
+  )
     return unit === "°" ? num(value) + "°" : withUnit(num(value), unit);
+  const k = Math.pow(10, given);
   const [power, symbol] = prefixOf(
-    scale === undefined ? Math.abs(value) : scale,
+    (scale === undefined ? Math.abs(value) : scale) * k,
   );
   return (
-    num(Number((value / Math.pow(10, power)).toPrecision(4))) +
+    num(Number(((value * k) / Math.pow(10, power)).toPrecision(4))) +
     " " +
     symbol +
-    unit
+    base
   );
 }

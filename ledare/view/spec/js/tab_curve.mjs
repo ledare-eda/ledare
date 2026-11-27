@@ -1,8 +1,15 @@
 // The Curve tab: the figure that a line's type shows of each condition,
 // with its markers and the line's limit, or the curves that its
-// simulations saved; and the figures' legend. `axisScale` and `spanOf`
-// are exported for their tests.
+// simulations saved; and the figures' legend: each a figure's description
+// that the shared renderer draws (ledare/view/common/figure), filled in with
+// what is the spec view's: the line's limit and its siblings', the chosen
+// condition emphasized, the others faint, the other check dashed, which
+// conditions keep curves. `axisScale` and `spanOf` are exported for their
+// tests.
 
+import { figure } from "../../common/figure/js/figure.mjs";
+import { eng, unprefixed } from "../../common/js/format.mjs";
+import { spanOf } from "../../common/figure/js/plot.mjs";
 import { STAGES, data, lineOf } from "./context.mjs";
 import {
   axisOf,
@@ -15,10 +22,10 @@ import {
   valuesOf,
 } from "./data.mjs";
 import { el, seg } from "./dom.mjs";
-import { eng, unprefixed } from "./format.mjs";
 import { conditionName, other, shortName } from "./model.mjs";
-import { curveDomain, legendRow, plot, ticksOf } from "./plot.mjs";
-import { R } from "./state.mjs";
+import { R, quiet } from "./state.mjs";
+
+export { spanOf };
 
 // The factor that brings a value on the axis `from`, [label, unit, log],
 // onto the axis `to`, the axis of the same role (across or up) of the same
@@ -36,13 +43,21 @@ export function axisScale(from, to) {
   return Math.pow(10, given - wanted);
 }
 
-// The extent of the finite values of `values`, of a log axis the positive
-// ones; null of none.
-export function spanOf(values, log) {
-  const kept = values.filter(
-    (v) => v !== null && v !== undefined && isFinite(v) && (!log || v > 0),
-  );
-  return kept.length ? [Math.min(...kept), Math.max(...kept)] : null;
+// `panel`, a panel's description, with its values across multiplied by
+// `scale`, as `axisScale` gives it, so that they stand on another axis.
+function scaledAcross(panel, scale) {
+  if (scale === 1) return panel;
+  const by = (v) => (typeof v === "number" ? v * scale : v);
+  return {
+    ...panel,
+    series: panel.series.map((c) =>
+      c.kind === "curve" ? { ...c, x: c.x.map(by) } : c,
+    ),
+    markers: panel.markers.map((m) => ({ ...m, x: by(m.x) })),
+    lines: panel.lines.map((l) =>
+      l.axis === "x" ? { ...l, at: by(l.at) } : l,
+    ),
+  };
 }
 
 // The lines of the row's test whose expectation judges bare a field that
@@ -95,7 +110,6 @@ function figureOf(row, measure, pick) {
   const own = !!given;
   const theirs = other();
   const limits = fieldLimits(row, measure, pick);
-  const last = chosen.p.length - 1;
   // Of another call's figure, only a panel of the same axes, converted
   // where only a prefix differs (`axisScale`); the rest is left out, and
   // the legend says how much.
@@ -119,12 +133,12 @@ function figureOf(row, measure, pick) {
     });
   };
   // What each panel draws: the chosen condition's curves, the other
-  // conditions' faint, the other check's dashed; and every value across
-  // that it draws, of its curves, limits, references and markers, which
-  // its x axis spans, of a shared x axis every panel's.
+  // conditions' faint, the other check's dashed; the renderer spans each
+  // axis by everything that it draws, of a shared x axis every panel's.
   const dashedFigure =
     theirs && own ? callFigure(theirs, row.test, pick, measure) : null;
-  const parts = chosen.p.map((panel, k) => {
+  const curve = (role) => (c) => ({ kind: "curve", role, x: c.x, y: c.y });
+  const panels = chosen.p.map((panel, k) => {
     const faint = [];
     for (let i = 0; i < n; i++) {
       if (i === pick) continue;
@@ -136,93 +150,49 @@ function figureOf(row, measure, pick) {
         ? onThese(dashedFigure.p[k], panel, theirs)
         : [];
     const mains = own ? panel.c.map((c) => figureCurve(R.stage, c)) : [];
-    const xs = mains
-      .concat(dashed, faint)
-      .flatMap((c) => c.x)
-      .concat(
-        limits
-          .filter((l) => l.panel === k && l.side === "x")
-          .flatMap((l) => [l.lo, l.hi]),
-        panel.r.filter((r) => r[0] === "x").map((r) => r[1]),
-        (own ? panel.m : []).map((mk) => mk[0]),
-      );
-    return { faint, dashed, mains, xs };
-  });
-  const sharedXs = chosen.sx ? parts.flatMap((d) => d.xs) : null;
-  chosen.p.forEach((panel, k) => {
-    const { faint, dashed, mains } = parts[k];
-    const xlog = !!panel.x[2];
-    const ylog = !!panel.y[2];
-    // The limits whose fields lie on this panel, by their axes.
-    const zones = [];
-    const hl = [];
-    const vl = [];
-    const extra = { x: [], y: [] };
+    // The limits whose fields lie on this panel, each on its own place's
+    // axis, in its unit; the row's own with its forbidden side.
+    const lines = [];
     for (const limit of limits) {
-      // Each limit on its own place's panel and axis, in its unit.
       if (limit.panel !== k) continue;
-      const sideOf = limit.side;
-      const unit = sideOf === "x" ? panel.x[1] : panel.y[1];
-      const cls = "lim" + (limit.own ? "" : " sib");
+      const unit = limit.side === "x" ? panel.x[1] : panel.y[1];
       const name = limit.own ? "limit" : limit.label;
       for (const [bound, word, lower] of [
         [limit.lo, "≥", true],
         [limit.hi, "≤", false],
       ]) {
         if (bound === null) continue;
-        extra[sideOf].push(bound);
-        const label = name + " " + word + " " + eng(bound, unit);
-        if (sideOf === "x") {
-          vl.push({
-            x: bound,
-            label,
-            cls,
-            row: limit.own ? 0 : 1,
-            left: lower,
-          });
-          if (limit.own) zones.push({ side: "x", at: bound, lower });
-        } else {
-          // Its label inside its forbidden side where it is free.
-          hl.push({ y: bound, label, cls, below: lower });
-          if (limit.own) zones.push({ side: "y", at: bound, lower });
-        }
+        lines.push({
+          axis: limit.side,
+          at: bound,
+          role: limit.own ? "limit" : "sibling",
+          label: name + " " + word + " " + eng(bound, unit),
+          forbidden: limit.own ? (lower ? "lower" : "upper") : null,
+          // Up the plot, its label on its allowed side; across it, inside
+          // its forbidden side where it is free.
+          left: limit.side === "x" ? lower : undefined,
+          below: limit.side === "y" ? lower : undefined,
+        });
       }
     }
-    // The x axis spans everything drawn across (`parts`), so that a
-    // failing threshold past the sweep's end, the other check's wider
-    // curve and a shared axis's other panels are in view.
-    const xdom = spanOf(sharedXs || parts[k].xs, xlog) || [
-      xlog ? 1 : 0,
-      xlog ? 10 : 1,
-    ];
-    const ys = mains
-      .concat(dashed, faint)
-      .flatMap((c) => c.y)
-      .concat(
-        panel.m.map((mk) => mk[1]),
-        panel.r.filter((r) => r[0] === "y").map((r) => r[1]),
-        extra.y,
+    // A reference's label below it at the right, a marker's being above
+    // its point.
+    for (const r of panel.r)
+      lines.push(
+        r[0] === "x"
+          ? { axis: "x", at: r[1], role: "ref", label: r[2] }
+          : {
+              axis: "y",
+              at: r[1],
+              role: "ref",
+              label: r[2],
+              right: true,
+              below: true,
+            },
       );
-    const ydom = curveDomain([ys], ylog);
-    // Room above the highest point for a marker's label.
-    if (!ylog) ydom[1] += (ydom[1] - ydom[0]) * 0.08;
-    const pairs = (c) => c.x.map((v, i) => [v, c.y[i]]);
-    for (const r of panel.r) {
-      if (r[0] === "x") vl.push({ x: r[1], label: r[2], cls: "ref", row: 2 });
-      // A reference's label below it at the right, a marker's being above
-      // its point.
-      else
-        hl.push({
-          y: r[1],
-          label: r[2],
-          cls: "ref",
-          right: true,
-          below: true,
-        });
-    }
     const fieldOf = (mk) =>
       mk[3] ? chosen.f.find((f) => f[0] === mk[3] && f[1] === k) : null;
-    const marks = (own ? panel.m : []).map((mk) => {
+    const markers = (own ? panel.m : []).map((mk) => {
       const place = fieldOf(mk);
       const value = place ? (place[2] === "x" ? mk[0] : mk[1]) : null;
       const unit = place ? (place[2] === "x" ? panel.x[1] : panel.y[1]) : "";
@@ -241,66 +211,73 @@ function figureOf(row, measure, pick) {
               : " " + eng(mk[0], panel.x[1]) + ": " + eng(mk[1], panel.y[1])),
       };
     });
-    const hide = chosen.sx && k < last;
-    if (panel.y[0] || panel.y[1])
-      box.push(
-        el(
-          "div",
-          { class: "ptitle" },
-          panel.y[0] + (panel.y[1] ? ", " + panel.y[1] : ""),
+    return {
+      title:
+        panel.y[0] || panel.y[1]
+          ? panel.y[0] + (panel.y[1] ? ", " + panel.y[1] : "")
+          : "",
+      x: {
+        label: panel.x[0],
+        unit: panel.x[1],
+        log: !!panel.x[2],
+        title: panel.x[0],
+        ticks: { count: 5 },
+      },
+      y: {
+        label: panel.y[0],
+        unit: panel.y[1],
+        log: !!panel.y[2],
+        // Room above the highest point for a marker's label; and the
+        // markers of a figure whose condition keeps no curve, which aren't
+        // drawn, spanned all the same, as the kept figure's are.
+        headroom: 0.08,
+        include: own ? [] : panel.m.map((mk) => mk[1]),
+        ticks: { count: 4 },
+      },
+      series: faint
+        .map(curve("faint"))
+        .concat(dashed.map(curve("other")))
+        .concat(
+          mains.map((c, i) => ({ ...curve("chosen")(c), readout: i === 0 })),
         ),
-      );
-    box.push(
-      plot({
-        H: chosen.p.length > 1 ? (hide ? 118 : 142) : 210,
-        left: 76,
-        x: {
-          dom: xdom,
-          log: xlog,
-          hide,
-          ticks: ticksOf(xdom, xlog, panel.x[1], 5),
-          title: panel.x[0],
-        },
-        y: {
-          dom: ydom,
-          log: ylog,
-          ticks: ticksOf(ydom, ylog, panel.y[1], 4),
-        },
-        zones,
-        lines: faint
-          .map((c) => ({ cls: "fam", pts: pairs(c) }))
-          .concat(dashed.map((c) => ({ cls: "oth", pts: pairs(c) })))
-          .concat(mains.map((c) => ({ cls: "main", pts: pairs(c) }))),
-        hl,
-        vl,
-        marks,
-        read: mains.length
-          ? {
-              pts: pairs(mains[0]),
-              fx: (v) => eng(v, panel.x[1]),
-              fy: (v) => eng(v, panel.y[1]),
-            }
-          : null,
-      }),
-    );
+      markers,
+      lines,
+    };
   });
   // Where the chosen condition keeps no curve, which ones do; then what
   // is drawn how, a row of swatches, the type's sentence behind it.
-  if (!own)
-    box.push(
-      el(
-        "div",
-        { class: "cap" },
+  const notes = own
+    ? []
+    : [
         "No curve was kept for " +
           conditionName(row.test, pick) +
           "; " +
           keptWords(row, kept) +
           ".",
-      ),
-    );
+      ];
+  // Of a figure whose panels share their x axis, one axis, the first
+  // panel's, every other panel's values across brought onto it where only
+  // a prefix differs; where any panel's is another quantity, unit or
+  // scale, each panel keeps its own.
+  const across = chosen.sx
+    ? chosen.p.map((panel) => axisScale(panel.x, chosen.p[0].x))
+    : null;
+  const shared = across && across.every((scale) => scale !== null);
   box.push(
-    legendRow(
-      own
+    figure({
+      x: shared ? panels[0].x : undefined,
+      left: 76,
+      panels: shared
+        ? panels.map((panel, k) =>
+            Object.fromEntries(
+              Object.entries(scaledAcross(panel, across[k])).filter(
+                ([key]) => key !== "x",
+              ),
+            ),
+          )
+        : panels,
+      notes,
+      legend: own
         ? curveLegend(
             row,
             pick,
@@ -312,7 +289,7 @@ function figureOf(row, measure, pick) {
               : null,
           )
         : null,
-      [
+      caption: captionOf([
         chosen.cap,
         gap(row, measure, chosen),
         leftOut
@@ -320,10 +297,15 @@ function figureOf(row, measure, pick) {
             (leftOut === 1 ? " curve" : " curves") +
             " of other calls' figures are left out: their axes aren't these, in unit or scale."
           : null,
-      ],
-    ),
+      ]),
+    }),
   );
   return box;
+}
+
+// How a figure is read, its sentences, open as the reader left it.
+function captionOf(sentences) {
+  return { text: sentences.filter(Boolean).join(" "), open: !!quiet().read };
 }
 
 // Which conditions keep their curves, in words: each where they are
@@ -420,51 +402,24 @@ function roleVectors(instance) {
   return found;
 }
 
-// One panel of a curve: the chosen condition's, highlighted; the line's
-// other conditions', faint; the other check's at the chosen one, dashed.
-function panel(curves, x, opts) {
-  const xs = curves.main.x;
-  const xdom = [
-    Math.min(...xs.filter(isFinite)),
-    Math.max(...xs.filter(isFinite)),
-  ];
-  const ydom = curveDomain(
-    [curves.main.y, curves.other ? curves.other.y : []].concat(
-      curves.faint.map((f) => f.y),
-    ),
-    opts.log,
-  );
-  const pairs = (c) => c.x.map((v, i) => [v, c.y[i]]);
-  const lines = curves.faint
-    .map((f) => ({ cls: "fam", pts: pairs(f) }))
-    .concat(curves.other ? [{ cls: "oth", pts: pairs(curves.other) }] : [])
-    .concat([{ cls: "main", pts: pairs(curves.main) }]);
-  const drawn = plot({
-    H: opts.H,
-    left: 76,
-    x: {
-      dom: xdom,
-      log: x.log,
-      hide: opts.hide,
-      ticks: ticksOf(xdom, x.log, x.unit, 5),
-      title: x.title,
-    },
+// One panel of a curve, on its analysis's sweep: the chosen condition's,
+// highlighted, which the crosshair reads out; the line's other
+// conditions', faint; the other check's at the chosen one, dashed.
+function panelOf(curves, opts) {
+  const curve = (role) => (c) => ({ kind: "curve", role, x: c.x, y: c.y });
+  return {
+    title: opts.title,
     y: {
-      dom: ydom,
+      label: opts.title,
+      unit: opts.unit,
       log: opts.log,
-      ticks: ticksOf(ydom, opts.log, opts.unit, 4),
+      ticks: { count: 4 },
     },
-    lines,
-    read: {
-      pts: pairs(curves.main),
-      fx: (v) => eng(v, x.unit),
-      fy: (v) => eng(v, opts.unit),
-    },
-  });
-  // Its title above it, apart from the curves.
-  return opts.title
-    ? [el("div", { class: "ptitle" }, opts.title), drawn]
-    : [drawn];
+    series: curves.faint
+      .map(curve("faint"))
+      .concat(curves.other ? [curve("other")(curves.other)] : [])
+      .concat([{ ...curve("chosen")(curves.main), readout: true }]),
+  };
 }
 
 // The chosen line's curves: for each measure that it reads and each
@@ -606,12 +561,7 @@ function curvesTab(row, pick) {
         shown.length > 1 ? el("span", { class: "dim" }, " · " + measure) : null,
       ),
     );
-    const x = {
-      log: analysis.k === "ac" || analysis.k === "noise",
-      unit: analysis.xu,
-      title: analysis.xn,
-    };
-    parts.forEach(([part, words], k) => {
+    const panels = parts.map(([part, words]) => {
       const main = curveAt(R.stage, pick, measure, index, chosen, part);
       const faint = [];
       for (let i = 0; i < n; i++)
@@ -623,32 +573,49 @@ function curvesTab(row, pick) {
         ? curveAt(theirs, pick, measure, index, chosen, part)
         : null;
       const log = analysis.k === "noise" && part === "";
-      box.append(
-        ...panel({ main, faint, other: dashed }, x, {
-          H: parts.length > 1 ? (k === 0 ? 118 : 142) : 210,
-          hide: parts.length > 1 && k === 0,
+      return panelOf(
+        { main, faint, other: dashed },
+        {
           log,
           unit: main.unit,
           title:
             part === "phase" ? words : words ? words + ", " + main.unit : "",
-        }),
+        },
       );
     });
+    // Its parts stacked on the one sweep, its labels under the last,
+    // across the chosen curves' extent, of a log sweep their positive
+    // values'.
+    box.appendChild(
+      figure({
+        x: {
+          label: analysis.xn,
+          unit: analysis.xu,
+          log: analysis.k === "ac" || analysis.k === "noise",
+          title: analysis.xn,
+          extent: "chosen",
+          ticks: { count: 5 },
+        },
+        left: 76,
+        panels,
+      }),
+    );
   }
   const said = [
     "The simulated curve as it was saved. How the line's value is read from it is not shown yet.",
   ];
   if (note) said.push(note);
   box.appendChild(
-    legendRow(
-      curveLegend(
+    figure({
+      panels: [],
+      legend: curveLegend(
         row,
         pick,
         theirs,
         n > 1 ? "the line's other conditions" : null,
       ),
-      said,
-    ),
+      caption: captionOf(said),
+    }),
   );
   return box;
 }
@@ -663,11 +630,12 @@ function curveLegend(row, pick, theirs, faint) {
     faint ? faint + ": faint" : null,
   ];
   // Short words that fit, the whole on hover.
-  return el(
-    "span",
-    { class: "clegend", title: words.filter(Boolean).join("; ") },
-    el("span", {}, el("i", { class: "m" }), "chosen"),
-    theirs ? el("span", {}, el("i", { class: "d" }), STAGES[theirs]) : null,
-    faint ? el("span", {}, el("i", { class: "f" }), "others") : null,
-  );
+  return {
+    title: words.filter(Boolean).join("; "),
+    entries: [
+      { swatch: "chosen", text: "chosen" },
+      theirs ? { swatch: "other", text: STAGES[theirs] } : null,
+      faint ? { swatch: "faint", text: "others" } : null,
+    ].filter(Boolean),
+  };
 }

@@ -3,5 +3,6 @@
 
 #![deny(missing_docs)]
 
+pub mod display;
 pub mod html;
 pub mod json;
