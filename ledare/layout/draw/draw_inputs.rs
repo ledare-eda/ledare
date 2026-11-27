@@ -642,9 +642,36 @@ pub fn children_of(arguments: &[OsString]) -> Result<Children, Failure> {
         let bytes = read_bytes(path)?;
         let library =
             Tree::decoded(&bytes).map_err(|refusal| unread(path, "DecodeError", refusal))?;
+        if let Some(words) = subcells_held(argument.as_bytes(), &library) {
+            return Err(Failure::Refused(words));
+        }
         found.push(Child::new(library, bytes, [target, b"'s layout"].concat()));
     }
     Ok(Children::new(found))
+}
+
+/// The refusal of a child's cells, given by `argument`, that hold a
+/// subcell's cell, `library`'s, as stick_layout.py's `children_of` refuses
+/// them: a child's own layout flattens its subcells, so that no child's
+/// cells hold one, and the Python would take the cell for a subcell of the
+/// layout's own (`_flattened`), naming its nets as its placer's. None where
+/// none is.
+fn subcells_held(argument: &[u8], library: &Library) -> Option<String> {
+    use cell_rust_proto::ledare::cell;
+    let held: Vec<&str> = library
+        .cells
+        .iter()
+        .filter(|c| matches!(&c.body, Some(cell::Body::Geometry(g)) if g.subcell))
+        .map(|c| c.name.as_str())
+        .collect();
+    (!held.is_empty()).then(|| {
+        format!(
+            "--child-cells={}: its cells hold a subcell's cell, {}, which a child's own layout \
+             flattens: give the cells that the child's layout drew",
+            printed(argument),
+            held.join(", ")
+        )
+    })
 }
 
 /// The subcells that the step is given, their parts and cells
