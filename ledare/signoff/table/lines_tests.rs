@@ -194,10 +194,36 @@ fn a_blocks_lines_in_order() {
 }
 
 /// gf180mcuD's spec-held guidelines follow its rows' lines, each by its
-/// title, keyed by what holds it.
+/// title, keyed by what holds it, of a block with a resistor and a supply.
 #[test]
 fn the_spec_held_guidelines_last() {
-    let on = inputs("GF180MCUD_ANSWERS");
+    use circuit_rust_proto::ledare::__buffa::oneof::{device::Kind, module::Body};
+    use circuit_rust_proto::ledare::{Device, Module, Netlist, Package, PdkResistor, Port, port};
+    let mut on = inputs("GF180MCUD_ANSWERS");
+    on.reports.circuit = Some(Package {
+        modules: vec![Module {
+            name: "top".to_string(),
+            ports: vec![Port {
+                name: "vdd".to_string(),
+                role: port::Role::SUPPLY.into(),
+                ..Default::default()
+            }],
+            body: Some(Body::Netlist(Box::new(Netlist {
+                devices: vec![Device {
+                    kind: Some(Kind::PdkResistor(Box::new(PdkResistor {
+                        device_class: "poly_high".to_string(),
+                        cell: "ppolyf_u_1k".to_string(),
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        top: "top".to_string(),
+        ..Default::default()
+    });
     let found = slots(&block(true, true), &on).expect("slots");
     let held: Vec<&Slot> = found
         .iter()

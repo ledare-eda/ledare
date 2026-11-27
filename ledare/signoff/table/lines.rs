@@ -26,7 +26,6 @@
 //! name are table.py's (`need`), at its places, so that the first refusal
 //! is the Python's.
 
-use buffa::Enumeration;
 use catalogue::{hazards, read as read_catalogue, source_of};
 use signoff_rust_proto::ledare::Signoff;
 use signoff_table_rust_proto::ledare::signoff::table::{
@@ -42,6 +41,7 @@ use crate::matching::matching_lines;
 use crate::relaxed::{G13, ROWS, g13_line, gaps_alike_line, rows_line};
 use crate::signoff::{signoff_line, unanswered_line, unchecked_reason};
 use crate::spec::spec_line;
+use crate::spec_held::spec_held_lines;
 use crate::words::{UNLISTED, and, capitalize, failing, note, purposes, single, title};
 
 #[cfg(test)]
@@ -567,19 +567,16 @@ pub fn slots(block: &Block, inputs: &ProcessInputs) -> Result<Vec<Slot>, String>
             }
         }
         if !inputs.answers.spec_held_guidelines.is_empty() {
-            need(&reports.circuit, "circuit")?;
-            for held in &inputs.answers.spec_held_guidelines {
-                let key = held.holds.as_known().map_or_else(
-                    || held.title.clone(),
-                    |holds| holds.proto_name().to_string(),
-                );
-                found.push(Slot::unported(
-                    Family::SPEC_HELD,
-                    &key,
-                    guideline,
-                    vec![held.title.clone()],
-                ));
-            }
+            let held = spec_held_lines(
+                &inputs.answers.spec_held_guidelines,
+                need(&reports.circuit, "circuit")?,
+                &inputs.descriptor,
+                &reports.spec,
+                &reports.postlayout,
+                &inputs.listed,
+                block.spec,
+            )?;
+            found.extend(held.into_iter().map(Slot::line));
         }
     }
     Ok(found)

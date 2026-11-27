@@ -1,0 +1,641 @@
+//! The guidelines of the PDK's that only a limit of the block's spec can
+//! hold (`spec_held_lines`), a line each in the Guidelines part, of a block
+//! whose circuit has what the guideline is of: "Resistor size for accuracy"
+//! of a block with resistors, held by each limit that states
+//! `holds=RESISTOR_SIZE` on a spread of Monte Carlo samples that vary them
+//! (`_resistor_size_line`), and "Top metal for supply and ground" of a block
+//! with ports of supply or ground, held by each limit after layout that
+//! states `holds=SUPPLY_WIRING` (`_supply_wiring_line`); OK where such a limit
+//! holds it and is met, Not followed where it falls short, its test errs or
+//! the spec states it at only some of its evaluations, Unchecked where none
+//! does (decisions/verification.md, "A guideline of the PDK's that only a
+//! limit of the block's spec can hold ...").
+//!
+//! Each line sets its own basis and its purposes, as table.py's functions
+//! do, not the dispatcher's hazard loop. The spec's words are the crate
+//! `reading`'s, as in the spec's line (spec.rs), whose merge, listing and
+//! resting words it reuses; where table.py raises, the line is refused in
+//! the words of Python's exception, in table.py's order.
+
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+
+use buffa::Enumeration;
+use circuit_rust_proto::ledare::__buffa::oneof::{device::Kind as DeviceKind, module::Body};
+use circuit_rust_proto::ledare::Package;
+use circuit_rust_proto::ledare::port::Role;
+use holds_rust_proto::ledare::Holds;
+use pdk_rust_proto::ledare::Pdk;
+use reading::words::{describe_condition, item};
+use signoff_rust_proto::ledare::SpecHeldGuideline;
+use signoff_table_rust_proto::ledare::signoff::table::{
+    Basis, CheckedBy, EstimateNote, Family, Item, Line, Rating, Sentence, Source, estimate_note,
+};
+use spec_report_rust_proto::ledare::spec_report::Netlist;
+use spec_report_rust_proto::ledare::{ChosenMismatch, SpecReport};
+
+use crate::inputs::Listed;
+use crate::spec::{faulted, known, merged, resting_clauses, unsimulated};
+use crate::words::{and, code, line, note, purposes, sentence, single};
+
+#[cfg(test)]
+#[path = "spec_held_tests.rs"]
+mod tests;
+
+/// The spec's checks, before and after layout, as the lines name their
+/// reports (`_BEFORE`, `_AFTER`).
+pub const BEFORE: &str = "before layout";
+pub const AFTER: &str = "after layout";
+
+/// The deepest that the circuit's modules nest where the walk of its
+/// resistors follows them: a refusal, in Python's words, where Python's
+/// recursion would refuse near 1,000 levels, in a band that no circuit
+/// nests (proposals/signoff_table_in_rust.md, "Parity hazards").
+const DEPTH: usize = 300;
+
+/// A report of the spec's, by when it was checked.
+type Checked = Vec<(&'static str, SpecReport)>;
+
+/// An expectation, by its test and label.
+type Key = (String, String);
+
+/// A line of `guideline`'s for each that only a limit of a spec holds,
+/// where the block's circuit, `circuit`, has what it is of: a resistor
+/// (`RESISTOR_SIZE`), a port of supply or ground (`SUPPLY_WIRING`); of a
+/// block without a spec (`spec`), Unchecked, as it has no spec to state the
+/// limit (`spec_held_lines`). Refused where table.py raises, in its order:
+/// the spec's reports merged and summarized first, then each guideline's.
+pub fn spec_held_lines(
+    guidelines: &[SpecHeldGuideline],
+    circuit: &Package,
+    descriptor: &Pdk,
+    before: &[SpecReport],
+    after: &[SpecReport],
+    listed: &Listed,
+    spec: bool,
+) -> Result<Vec<Line>, String> {
+    let mut checked: Checked = Vec::new();
+    for (when, reports) in [(BEFORE, before), (AFTER, after)] {
+        for report in merged(reports)? {
+            checked.push((when, report));
+        }
+    }
+    let mut found = Vec::new();
+    for guideline in guidelines {
+        let made = match guideline.holds.as_known() {
+            Some(Holds::RESISTOR_SIZE) => {
+                let classes = resistors(circuit)?;
+                if classes.is_empty() {
+                    continue;
+                }
+                resistor_size_line(guideline, &classes, descriptor, &checked, listed)?
+            }
+            Some(Holds::SUPPLY_WIRING) => {
+                let ports = supplies(circuit)?;
+                if ports.is_empty() {
+                    continue;
+                }
+                supply_wiring_line(guideline, &ports, &checked, listed)?
+            }
+            Some(Holds::HOLDS_UNSPECIFIED) | None => {
+                return Err(format!(
+                    "{}: a guideline that nothing holds",
+                    guideline.title
+                ));
+            }
+        };
+        let made = if spec {
+            made
+        } else {
+            let result = "None: it has no spec, which would state the limit that holds it";
+            Line {
+                family: made.family,
+                key: made.key.clone(),
+                checked_by: made.checked_by.clone(),
+                // No item: a block without a spec has no limit to show.
+                ..single(&made.check, &made.by, note(result), Rating::UNCHECKED)
+            }
+        };
+        found.push(Line {
+            basis: Basis::GUIDELINE.into(),
+            ..made
+        });
+    }
+    Ok(found)
+}
+
+/// How a spec states, with a limit, that it holds the guidelines of `kind`,
+/// "`holds=RESISTOR_SIZE`" (`_holds`).
+fn holds(kind: Holds) -> String {
+    code(&format!("holds={}", kind.proto_name()))
+}
+
+/// The expectations whose limits hold the guidelines of `kind`, as their
+/// measurements in `checked` record what the spec states (`expect`'s
+/// `holds`): those that state it at every evaluation; and what keeps each
+/// that states it at only some from holding (`_holding`).
+fn holding(holds_it: Holds, checked: &Checked) -> (BTreeSet<Key>, Vec<String>) {
+    let kind = holds_it.to_i32();
+    let mut stated: BTreeMap<Key, Vec<(&str, BTreeSet<i32>)>> = BTreeMap::new();
+    for (when, report) in checked {
+        for measurement in &report.measurements {
+            let stages = stated
+                .entry((measurement.test.clone(), measurement.label.clone()))
+                .or_default();
+            let at = match stages.iter().position(|(found, _)| found == when) {
+                Some(at) => at,
+                None => {
+                    stages.push((when, BTreeSet::new()));
+                    stages.len() - 1
+                }
+            };
+            stages[at].1.insert(measurement.holds.to_i32());
+        }
+    }
+    let mut held = BTreeSet::new();
+    let mut mixed = Vec::new();
+    for (key, stages) in stated {
+        let kinds: BTreeSet<i32> = stages.iter().flat_map(|(_, s)| s.iter().copied()).collect();
+        if kinds.len() == 1 && kinds.contains(&kind) {
+            held.insert(key);
+        } else if kinds.contains(&kind) {
+            let at: Vec<String> = stages
+                .iter()
+                .map(|(when, found)| {
+                    let how = if found.len() == 1 && found.contains(&kind) {
+                        "at every one"
+                    } else if found.contains(&kind) {
+                        "at some"
+                    } else {
+                        "at none"
+                    };
+                    format!("{when}, {how}")
+                })
+                .collect();
+            mixed.push(format!(
+                "{} states {} at only some of its evaluations ({}), so it holds nothing: a \
+                 spec states it with every evaluation of the limit",
+                code(&item(&key.0, &key.1)),
+                holds(holds_it),
+                at.join("; ")
+            ));
+        }
+    }
+    (held, mixed)
+}
+
+/// The classes of the resistors of the circuit `package`, its top module
+/// the block's, and of the modules that it places at every level, each
+/// with its cell, the last that the walk meets, in the order of the
+/// classes' names (`_resistors`). A module of SPICE text has none. Each
+/// module's are found once, as the last of its walk's are its own walk's
+/// last, with how deep its walk nests, so that a module found again counts
+/// its nesting where it is placed again, as Python's walk, which walks it
+/// again, nests; refused, in Python's words, of a module that the package
+/// lacks (its `KeyError`) and of modules nested past `DEPTH` from the top,
+/// as Python's recursion is.
+fn resistors(package: &Package) -> Result<BTreeMap<String, String>, String> {
+    let mut modules = HashMap::new();
+    for module in &package.modules {
+        modules.insert(module.name.as_str(), module);
+    }
+    let mut memo: Memo = HashMap::new();
+    let (found, _) = walk(&package.top, &modules, &mut memo, 0)?;
+    let mut classes = BTreeMap::new();
+    for (class, cell) in found {
+        classes.insert(class, cell);
+    }
+    Ok(classes)
+}
+
+/// Each module walked, by name: its walk's writes, and how many levels its
+/// walk nests, itself one.
+type Memo = HashMap<String, (Vec<(String, String)>, usize)>;
+
+/// The writes, class by cell, of the walk of `name` at `depth` below the
+/// top, each class's last alone, in the order of their last writes, and
+/// how many levels the walk nests; refused where it would nest `DEPTH`
+/// levels below the top, of a module walked before too, by the levels that
+/// its walk nests.
+fn walk(
+    name: &str,
+    modules: &HashMap<&str, &circuit_rust_proto::ledare::Module>,
+    memo: &mut Memo,
+    depth: usize,
+) -> Result<(Vec<(String, String)>, usize), String> {
+    let deep = || Err("maximum recursion depth exceeded".to_string());
+    if depth >= DEPTH {
+        return deep();
+    }
+    if let Some((found, levels)) = memo.get(name) {
+        if depth + levels > DEPTH {
+            return deep();
+        }
+        return Ok((found.clone(), *levels));
+    }
+    let module = modules.get(name).ok_or_else(|| python_format::repr(name))?;
+    let mut found: Vec<(String, String)> = Vec::new();
+    let mut levels = 1;
+    if let Some(Body::Netlist(netlist)) = &module.body {
+        for device in &netlist.devices {
+            if let Some(DeviceKind::PdkResistor(resistor)) = &device.kind {
+                write(&mut found, &resistor.device_class, &resistor.cell);
+            }
+        }
+        for instance in &netlist.instances {
+            let (below, nested) = walk(&instance.module, modules, memo, depth + 1)?;
+            levels = levels.max(nested + 1);
+            for (class, cell) in below {
+                write(&mut found, &class, &cell);
+            }
+        }
+    }
+    memo.insert(name.to_string(), (found.clone(), levels));
+    Ok((found, levels))
+}
+
+/// A write of `class`'s cell, `cell`, the last of its class.
+fn write(found: &mut Vec<(String, String)>, class: &str, cell: &str) {
+    found.retain(|(c, _)| c != class);
+    found.push((class.to_string(), cell.to_string()));
+}
+
+/// The ports of supply or ground of the circuit `package`'s top module, in
+/// its order (`_supplies`); refused, in Python's words, where the package
+/// has other than one module of the top's name.
+fn supplies(package: &Package) -> Result<Vec<String>, String> {
+    let tops: Vec<_> = package
+        .modules
+        .iter()
+        .filter(|module| module.name == package.top)
+        .collect();
+    let top = match tops.as_slice() {
+        [top] => top,
+        [] => return Err("not enough values to unpack (expected 1, got 0)".to_string()),
+        _ => return Err("too many values to unpack (expected 1)".to_string()),
+    };
+    Ok(top
+        .ports
+        .iter()
+        .filter(|port| matches!(port.role.as_known(), Some(Role::SUPPLY | Role::GROUND)))
+        .map(|port| port.name.clone())
+        .collect())
+}
+
+/// What keeps the expectations `holding` from holding at each of `stages`,
+/// by the reports of `checked`: each error of their tests there, at its
+/// condition, and each expectation that a stage doesn't evaluate
+/// (`_incomplete`).
+fn incomplete(
+    holding: &BTreeSet<Key>,
+    checked: &Checked,
+    stages: &[&str],
+) -> Result<(Vec<String>, Vec<String>), String> {
+    let tests: HashSet<&str> = holding.iter().map(|(test, _)| test.as_str()).collect();
+    let mut errors = Vec::new();
+    let mut missing = Vec::new();
+    for stage in stages {
+        let reports: Vec<&SpecReport> = checked
+            .iter()
+            .filter(|(when, _)| when == stage)
+            .map(|(_, report)| report)
+            .collect();
+        let evaluated: BTreeSet<Key> = reports
+            .iter()
+            .flat_map(|r| r.expectations.iter())
+            .map(|s| (s.test.clone(), s.label.clone()))
+            .collect();
+        for error in reports.iter().flat_map(|r| r.errors.iter()) {
+            if !tests.contains(error.test.as_str()) {
+                continue;
+            }
+            let at = match error.condition.as_option() {
+                Some(condition) => {
+                    format!(" [{}]", describe_condition(condition).map_err(faulted)?)
+                }
+                None => String::new(),
+            };
+            errors.push(format!(
+                "{}{at} errs {stage}: {}",
+                code(error.test.strip_prefix("test_").unwrap_or(&error.test)),
+                error.message
+            ));
+        }
+        for key in holding.difference(&evaluated) {
+            missing.push(format!(
+                "{} isn't evaluated {stage}",
+                code(&item(&key.0, &key.1))
+            ));
+        }
+    }
+    Ok((errors, missing))
+}
+
+/// Each expectation of `holding` that falls short in a report of `checked`,
+/// by when it was checked, as an item, with why the block accepts it where
+/// its exceptions file lists it after layout (`_short`); and every
+/// expectation of `holding` that the reports summarize, an item each, by
+/// when, whether it falls short and why the block accepts it.
+fn short(
+    holding: &BTreeSet<Key>,
+    checked: &[&(&'static str, SpecReport)],
+    listed: &Listed,
+) -> Result<(Vec<String>, Vec<Item>), String> {
+    let known = known(listed)?;
+    let mut found = Vec::new();
+    let mut items = Vec::new();
+    for (when, report) in checked.iter().map(|c| (c.0, &c.1)) {
+        let after = report.netlist.as_known() == Some(Netlist::EXTRACTED);
+        for summary in &report.expectations {
+            let key = (summary.test.clone(), summary.label.clone());
+            if !holding.contains(&key) {
+                continue;
+            }
+            let why = if after {
+                known.get(&key).cloned().unwrap_or_default()
+            } else {
+                String::new()
+            };
+            let named = item(&summary.test, &summary.label);
+            items.push(Item {
+                item: named.clone(),
+                state: when.to_string(),
+                over: !summary.passed,
+                accepted: if summary.passed {
+                    String::new()
+                } else {
+                    why.clone()
+                },
+                ..Item::default()
+            });
+            if summary.passed {
+                continue;
+            }
+            let mut words = format!("{} falls short {when}", code(&named));
+            if !why.is_empty() {
+                words.push_str(&format!(", which its exceptions file accepts: {why}"));
+            }
+            found.push(words);
+        }
+    }
+    Ok((found, items))
+}
+
+/// Expectations as items, in their order: "`ratio_spread: ratio_3sigma`"
+/// (`_held_by`).
+fn held_by<'a>(keys: impl IntoIterator<Item = &'a Key>) -> String {
+    let mut keys: Vec<&Key> = keys.into_iter().collect();
+    keys.sort();
+    let named: Vec<String> = keys.iter().map(|(t, l)| code(&item(t, l))).collect();
+    and(&named)
+}
+
+/// The line's family, key, basis and what checked it: the guideline's
+/// source and its purposes.
+fn guideline_line(
+    guideline: &SpecHeldGuideline,
+    kind: Holds,
+    purposes: Vec<signoff_table_rust_proto::ledare::signoff::table::Purpose>,
+    line: Line,
+) -> Line {
+    Line {
+        family: Family::SPEC_HELD.into(),
+        key: kind.proto_name().to_string(),
+        basis: Basis::GUIDELINE.into(),
+        checked_by: buffa::MessageField::some(CheckedBy {
+            sources: vec![Source {
+                words: guideline.source.clone(),
+                guideline: true,
+                ..Source::default()
+            }],
+            purposes,
+            ..CheckedBy::default()
+        }),
+        ..line
+    }
+}
+
+/// "Resistor size for accuracy" (`_resistor_size_line`): of a block whose
+/// resistors are of `classes`, each with its cell, held by each limit of
+/// `checked` that states `holds=RESISTOR_SIZE` and whose test's samples
+/// vary a class, those that the reports' `chosen` names where Ledare deals
+/// its mismatch, and every test where the PDK's models draw it
+/// (`descriptor`'s `mismatch_cells`); complete before and after layout, or
+/// the line says why not.
+fn resistor_size_line(
+    guideline: &SpecHeldGuideline,
+    classes: &BTreeMap<String, String>,
+    descriptor: &Pdk,
+    checked: &Checked,
+    listed: &Listed,
+) -> Result<Line, String> {
+    let kind = Holds::RESISTOR_SIZE;
+    let title = guideline.title.as_str();
+    let (purpose, purposes_of) = purposes(&guideline.purposes)?;
+    let by = format!(
+        "Its spec's limits that state {}, on a spread of Monte Carlo samples that vary its \
+         resistors, before and after layout; {}, a guideline; for {purpose}",
+        holds(kind),
+        guideline.source
+    );
+    let made = |line: Line| guideline_line(guideline, kind, purposes_of.clone(), line);
+    let left_out = listed.left_out()?;
+    if let Some((_, why)) = left_out.iter().find(|(k, _)| k == "monte_carlo") {
+        let said = unsimulated(&[("monte_carlo".to_string(), why.clone())])?;
+        return Ok(made(line(title, &by, said, Rating::UNCHECKED)));
+    }
+    let mut chosen: HashMap<&str, &ChosenMismatch> = HashMap::new();
+    for (_, report) in checked {
+        for found in &report.chosen {
+            chosen.insert(found.cell.as_str(), found);
+        }
+    }
+    let drawn: HashSet<&str> = descriptor
+        .simulation
+        .as_option()
+        .map(|s| s.mismatch_cells.iter().map(|c| c.cell.as_str()).collect())
+        .unwrap_or_default();
+    let (spreads, mixed) = holding(kind, checked);
+    let mut holding_of: Vec<(&str, BTreeSet<Key>)> = Vec::new();
+    let mut declined: Vec<&ChosenMismatch> = Vec::new();
+    for (class, cell) in classes {
+        let found = chosen.get(cell.as_str()).copied();
+        if let Some(found) = found
+            && found.declined
+        {
+            declined.push(found);
+            continue;
+        }
+        let tests: HashSet<&str> = found
+            .map(|f| f.tests.iter().map(String::as_str).collect())
+            .unwrap_or_default();
+        let keys = spreads
+            .iter()
+            .filter(|key| drawn.contains(cell.as_str()) || tests.contains(key.0.as_str()))
+            .cloned()
+            .collect();
+        holding_of.push((class, keys));
+    }
+    let held: BTreeSet<Key> = holding_of
+        .iter()
+        .flat_map(|(_, keys)| keys.iter().cloned())
+        .collect();
+    let (errors, missing) = incomplete(&held, checked, &[BEFORE, AFTER])?;
+    // What a limit that holds a class rests on, and what the block declines.
+    let resting_of: Vec<&ChosenMismatch> = classes
+        .iter()
+        .filter_map(|(class, cell)| {
+            let found = chosen.get(cell.as_str()).copied()?;
+            let holds_it = holding_of
+                .iter()
+                .find(|(c, _)| c == class)
+                .is_some_and(|(_, keys)| !keys.is_empty());
+            (holds_it || found.declined).then_some(found)
+        })
+        .collect();
+    let rests_on = resting_clauses(&resting_of);
+    let resting = rests_on
+        .iter()
+        .map(|r| r.words.as_str())
+        .collect::<Vec<_>>()
+        .join("; ");
+    let every: Vec<&(&'static str, SpecReport)> = checked.iter().collect();
+    let (falls, items) = short(&held, &every, listed)?;
+    let rested = |line: Line| Line {
+        resting: resting.clone(),
+        rests_on: rests_on.clone(),
+        items: items.clone(),
+        ..made(line)
+    };
+    let shortfalls: Vec<String> = mixed.into_iter().chain(falls).chain(errors).collect();
+    if !shortfalls.is_empty() {
+        let said = shortfalls.into_iter().map(note).collect();
+        return Ok(rested(line(title, &by, said, Rating::NOT_FOLLOWED)));
+    }
+    let mut by_keys: Vec<(Vec<Key>, Vec<String>)> = Vec::new();
+    for (class, keys) in &holding_of {
+        let keys: Vec<Key> = keys.iter().cloned().collect();
+        match by_keys.iter_mut().find(|(k, _)| *k == keys) {
+            Some((_, names)) => names.push(code(class)),
+            None => by_keys.push((keys, vec![code(class)])),
+        }
+    }
+    let empty = by_keys
+        .iter()
+        .position(|(keys, _)| keys.is_empty())
+        .map(|at| by_keys.remove(at).1)
+        .unwrap_or_default();
+    let mut parts: Vec<Sentence> = by_keys
+        .iter()
+        .map(|(keys, names)| {
+            note(format!(
+                "Held by {}, a spread of Monte Carlo samples that vary {}",
+                held_by(keys),
+                and(names)
+            ))
+        })
+        .collect();
+    parts.extend(missing.iter().cloned().map(note));
+    if !empty.is_empty() {
+        parts.push(note(format!(
+            "Its spec states no limit with {} on a spread of Monte Carlo samples that vary {}: \
+             it could state one of the spread that their mismatch gives what its use requires, \
+             as a divider's of its ratio",
+            holds(kind),
+            and(&empty)
+        )));
+    }
+    let unused: Vec<&Key> = spreads.difference(&held).collect();
+    if !unused.is_empty() {
+        parts.push(note(format!(
+            "{} varies none of its resistors",
+            held_by(unused)
+        )));
+    }
+    for found in &declined {
+        let why = listed
+            .estimates
+            .get(found.estimate.as_bytes())
+            .map(|why| String::from_utf8_lossy(why).into_owned())
+            .unwrap_or_default();
+        let mut words = format!(
+            "Its Monte Carlo tests leave {} at nominal, as its BUILD.bazel declines {}",
+            code(&found.device_class),
+            found.firmness
+        );
+        if !why.is_empty() {
+            words.push_str(&format!(": {why}"));
+        }
+        parts.push(sentence(
+            words,
+            EstimateNote {
+                estimate: found.estimate.clone(),
+                kind: estimate_note::Kind::DECLINED.into(),
+                ..EstimateNote::default()
+            },
+        ));
+    }
+    let rating = if !empty.is_empty() || !declined.is_empty() || !missing.is_empty() {
+        Rating::UNCHECKED
+    } else {
+        Rating::OK
+    };
+    Ok(rested(line(title, &by, parts, rating)))
+}
+
+/// "Top metal for supply and ground" (`_supply_wiring_line`): of a block
+/// whose ports of supply or ground are `ports`, held by each limit of
+/// `checked` that states `holds=SUPPLY_WIRING`, after layout, which
+/// simulates the wiring's extracted resistance, where it is complete there,
+/// or the line says why not.
+fn supply_wiring_line(
+    guideline: &SpecHeldGuideline,
+    ports: &[String],
+    checked: &Checked,
+    listed: &Listed,
+) -> Result<Line, String> {
+    let kind = Holds::SUPPLY_WIRING;
+    let title = guideline.title.as_str();
+    let (purpose, purposes_of) = purposes(&guideline.purposes)?;
+    let by = format!(
+        "Its spec's limit, after layout, that states {}, on a drop of its supply or ground from \
+         port to port, which its wiring's extracted resistance adds to; {}, a guideline; for \
+         {purpose}",
+        holds(kind),
+        guideline.source
+    );
+    let (held, mixed) = holding(kind, checked);
+    let after: Vec<&(&'static str, SpecReport)> =
+        checked.iter().filter(|(when, _)| *when == AFTER).collect();
+    let (errors, missing) = incomplete(&held, checked, &[AFTER])?;
+    let (falls, items) = short(&held, &after, listed)?;
+    let made = |line: Line| Line {
+        items: items.clone(),
+        ..guideline_line(guideline, kind, purposes_of.clone(), line)
+    };
+    let shortfalls: Vec<String> = mixed.into_iter().chain(falls).chain(errors).collect();
+    if !shortfalls.is_empty() {
+        let said = shortfalls.into_iter().map(note).collect();
+        return Ok(made(line(title, &by, said, Rating::NOT_FOLLOWED)));
+    }
+    if !missing.is_empty() {
+        let said = missing.into_iter().map(note).collect();
+        return Ok(made(line(title, &by, said, Rating::UNCHECKED)));
+    }
+    if !held.is_empty() {
+        let words = format!("Held by {}", held_by(&held));
+        return Ok(made(single(title, &by, note(words), Rating::OK)));
+    }
+    let named: Vec<String> = ports.iter().map(|port| code(port)).collect();
+    let names = match named.split_last() {
+        Some((last, [])) => last.clone(),
+        Some((last, others)) => format!("{} or {last}", others.join(", ")),
+        None => unreachable!("a block without ports of supply or ground has no line"),
+    };
+    let words = format!(
+        "Its spec states no limit with {} on a drop of {names}: it could state one from port to \
+         port, at the current that its use draws, as a power switch's of a supply that it \
+         passes on, but none yet of a drop within a net's wiring, which no bench measures",
+        holds(kind)
+    );
+    Ok(made(single(title, &by, note(words), Rating::UNCHECKED)))
+}
