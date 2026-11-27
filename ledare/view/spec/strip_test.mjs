@@ -39,7 +39,8 @@ test("a line's strip: its limit, a dot a condition, the other check's range", as
   // A limit by condition: drawn on the margin, which the hover says.
   const high = row(root, "response/high");
   assert.ok(high.querySelector(".strip").dataset.tip.includes("margin"));
-  assert.equal(cells(high)[1].textContent, "≥ 1.5 to 1.62 V");
+  assert.equal(cells(high)[1].textContent, "≥ 1.5 to 1.62");
+  assert.equal(high.querySelector(".unit").textContent, "V");
   assert.equal(cells(high)[3].textContent, "✕ error");
   // A statistic's estimate stretches to its bound; one condition, the
   // other check's value a ring; the nominal condition of one isn't ringed.

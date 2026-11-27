@@ -3607,20 +3607,31 @@ chosen condition, and "Across conditions" draws the switches' slice, the other
 slices faint; other conditions are a list. A line's tabs stand on a row of their
 own above all that they switch. Every row of the table is one line: a test's or
 a line's name takes the width that the pane leaves it beside the other columns
-and a strip of 150 px, shortened in its middle past it and whole on hover and in
-the detail, as names broken at underscores made rows of up to four lines; a
-limit that differs between conditions shows its range, "≥ 58.5 to 71.2 MV/s",
-its statement on hover. In the spec's order each test's name heads its lines in
-a muted row of its own and the table has no Test column; tightest first, a row
-is its line's name alone, its test on hover and after a name that two tests'
-lines share, and the Test column stands only where every name fits whole beside
-it, as measured from the names; where the browser lays the table out wider than
-its frame all the same, as bold figures and long units are wider than their
+and a strip of 150 px, shortened in its middle past it and whole in the detail,
+as names broken at underscores made rows of up to four lines; while the pointer
+is on a shortened name it is written whole over its cell and as much of the next
+as it needs, wrapping at the frame's edge. The revealed name stays out of the
+table's layout and leaves pointer events to the cells underneath. The browser's
+hover text came late and small for a name that is what the row is about. The
+results table writes a row's shared unit once in a muted column after Margin,
+with an empty heading so it adds only its cell's padding. The Limit, Worst and
+Margin cells share that unit only where their written units match, prefix
+included. A cell in a different unit keeps it, and degrees and percent stay with
+their figures. A functional check leaves the unit cell empty. A limit that
+differs between conditions shows its range, "≥ 58.5 to 71.2", its statement on
+hover. _Rejected:_ repeating the unit in every cell, which gave the names less
+room on a narrow page. In the spec's order each test's name heads its lines in a
+muted row of its own and the table has no Test column; tightest first, a row is
+its line's name alone, its test on hover and after a name that two tests' lines
+share, and the Test column stands only where every name fits whole beside it, as
+measured from the names; where the browser lays the table out wider than its
+frame all the same, as bold figures and long units are wider than their
 characters' estimate, the names give up what it lacks, measured, in their middle
-(table.mjs, `fitTable`), as a page wider than its pane scrolls sideways. A
-strip's forbidden side is a band of 14 px at any width, its limit that far
-inside the strip's edge, the values scaled into the room between; a value past
-its limit widens its band only as far as it lies, at its true place. A line of
+(table.mjs, `fitTable`). Both the table's and the pane's widths are followed,
+including font changes, while height changes leave the names alone. A strip's
+forbidden side is a band of 14 px at any width, its limit that far inside the
+strip's edge, the values scaled into the room between; a value past its limit
+widens its band only as far as it lies, at its true place. A line of
 `each({...})` judges its own member: the view carries each member's key, value
 and measures (`EachMember`), its label made as the runner makes it (several.rs,
 `Expectations::new`), so that its claim, its figure, its limit, its snapshot and
@@ -3842,13 +3853,14 @@ height; the host's view is asked of an observer without a root, as a frame of
 its natural height shows all of itself, and nothing scrolls while the animations
 run. A row's chevron at its left turns where its detail is open; the arrows move
 a focus marker over the lines' rows, which Enter or Space opens or closes; the
-marker that meant the chosen line marks the focused one, and an open row has its
-own look, its chevron and the rule that runs down its detail. A strip's dot
-opens its row at that condition. A row's chevron stands a clear gap after the
-rule, and a heading's "+" at the table's edge, so that the tests' names, the
-lines' names and the "Line" heading begin at one edge with the "+" half again as
-far from its name as the chevron from its: a "+" of 13 px centred on the
-chevrons' column would leave its name nearer than the chevron's. The detail is
+marker that meant the chosen line marks the focused one while its row holds the
+browser's focus, which a click on the row gives it as the arrows do, so that a
+click elsewhere takes it away; and an open row has its own look, its chevron and
+the rule that runs down its detail. A strip's dot opens its row at that
+condition. A row's chevron stands a clear gap after the rule, and a heading's
+"+" on the chevrons' column, so that the tests' names, the lines' names and the
+"Line" heading begin at one edge: a "+" at the table's edge, further from its
+name, stood against the frame's border once the table had a frame. The detail is
 compact by design, as one under its row must be, measured at 728 px: its claim
 on one line, the rest of what it says (what measures it, where its limit comes
 from, its test, what its value is of) behind one "more", closed; no title, as
@@ -3894,32 +3906,37 @@ names by their monospace type. It is one button the row's width, its "+" and its
 name, the name its label and `aria-expanded` its state, so that a click on the
 name opens the test's facts as one on the "+" does; the "+" is shown always in
 one look, at rest, on hover and open (its glyph a "−" then), its cross or bar
-drawn on whole pixels rather than a font's glyph, whose metrics vary.
-_Rejected:_ the interaction as plain script that builds its own markup (the
-owner's choice of Alpine for the views' interaction); the whole data reactive (a
-change of line would redraw every strip, and 45 conditions' curves would be
-proxied); several details open at once (the owner chose one); pinning the
-clicked row under the pointer by scrolling while the animations run (a page in a
-frame can't keep the host's scroll in step). A view of its natural height ends
-on a whole pixel, its bottom padded up to the next one after every change of its
-content (`wholePixels`), computed only by a ResizeObserver on its root, which
-the browser calls after every layout that changes the root's size and before it
+drawn on whole pixels rather than a font's glyph, whose metrics vary. A chevron
+and a disclosure's triangle, which have slanted edges, are smooth shapes: drawn
+as steps on whole pixels they read as pixelated on a dense screen. _Rejected:_
+the interaction as plain script that builds its own markup (the owner's choice
+of Alpine for the views' interaction); the whole data reactive (a change of line
+would redraw every strip, and 45 conditions' curves would be proxied); several
+details open at once (the owner chose one); pinning the clicked row under the
+pointer by scrolling while the animations run (a page in a frame can't keep the
+host's scroll in step). A view of its natural height ends on a whole pixel, its
+bottom padded up to the next one after every change of its content
+(`wholePixels`), computed only by a ResizeObserver on its root, which the
+browser calls after every layout that changes the root's size and before it
 paints, so that the padding follows the last change whatever made it and
 whenever it ends; a timer of the script's own, run after a change, could run
 before a later layout (an animation's end, a view placed), and is kept only
-where there is no ResizeObserver; and none of its panes scrolls, so that a host
-that fits its frame in whole pixels is left with no scroll range of a fraction
-of a pixel, which would spend a trackpad's first gesture in each direction; and
-a click updates the results in place, never replacing the element that it was
-on, to which a browser may latch the next wheel gesture. The role table follows
-a `ledare:select` of its probe group alone (the host's `data-probe-group`, its
-fixtures' and its block's views'), and a window listener leaves as soon as its
-view's host, or a shadow host that encloses it, leaves the page, which observers
-of each root along that chain see, the host's own root node's to the document's,
-not at a later event, as a document's observer alone sees nothing inside an
-outer shadow root (context.mjs, `listen`); each row's chevron is its disclosure,
-a button that the arrows move the browser's own focus between, its
-`aria-expanded` its detail's state, so that assistive technology follows.
+where there is no ResizeObserver. A natural-height results pane leaves vertical
+scrolling to its host. Its table frame can scroll sideways when the table still
+exceeds it with the shortest names. A fitted frame clips its contents, so that a
+host that fits its frame in whole pixels is left with no scroll range of a
+fraction of a pixel, which would spend a trackpad's first gesture in each
+direction; and a click updates the results in place, never replacing the element
+that it was on, to which a browser may latch the next wheel gesture. The role
+table follows a `ledare:select` of its probe group alone (the host's
+`data-probe-group`, its fixtures' and its block's views'), and a window listener
+leaves as soon as its view's host, or a shadow host that encloses it, leaves the
+page, which observers of each root along that chain see, the host's own root
+node's to the document's, not at a later event, as a document's observer alone
+sees nothing inside an outer shadow root (context.mjs, `listen`); each row's
+chevron is its disclosure, a button that the arrows move the browser's own focus
+between, its `aria-expanded` its detail's state, so that assistive technology
+follows.
 
 **The bench and spec views are shadow hosts, as the layout's and the schematic's
 views are (`view_common::html`): the host, `div.ledare-view.bench-view` of
@@ -3949,26 +3966,32 @@ where they stand, which inside a shadow root no script can).
 rules: its frame, panels, secondary tabs, chips, legend row and tokens are the
 views' shared chrome's (view_common's chrome.css), its plots the figure
 renderer's (figure.css), and a look that only another view had moves into the
-chrome, never copied.** Its table stands in the views' frame (`.frame`), 2 px
-inside it, its legend row (`div.legend`) above it, as it explains the strips
-before they are read; a measurement's account and what the results rest on are
-panels on the views' surface (`.card`, `.inspector`, the token `--lv-card`), the
-last one headed by its title and its count as the views' panels are
-(`.head > .title`, `.count`), closed by default; a detail's tabs are the layout
-view's secondary tabs in a strip (`.tabs.pills`), and its small switches the
-quieter bordered group of the same family; identifiers that stand as tokens (a
-test's conditions and measures, a role and its nets, the device table's names,
-the lists of what the results rest on) are the views' bordered monospace chips
-(`.chip`, the look of the inspector's jumps). An open detail has no box of its
-own: it stands in the table's frame, where a panel's rounded border read as a
-box in a box, and the blue rule at its left ties it to its row. The layout
-view's secondary tabs and legend row, the schematic view's heading count, and
-the inspector's surface and chip became shared classes, and those views stay the
-same to the pixel. The table keeps its own type, 12.5 px, as its names fit whole
-at 728 px by it. _Rejected:_ the values copied into the view's stylesheet (they
-drift apart); a frame 6 px inside (the Schematic tab's caption wrapped once
-more, and its detail passed 420 px); a legend rule of any `.legend` (it reached
-a schematic's own legend, an SVG group).
+chrome, never copied.** Its table stands in the views' frame (`.frame`) flush
+with both inside edges. Its legend row (`div.legend`) stands above it to explain
+the strips before they are read. A measurement's account and what the results
+rest on are panels on the views' surface (`.card`, `.inspector`, the token
+`--lv-card`), the last one headed by its title and its count as the views'
+panels are (`.head > .title`, `.count`), closed by default; a detail's tabs are
+the layout view's secondary tabs in a strip (`.tabs.pills`), and its small
+switches the quieter bordered group of the same family; identifiers that stand
+as tokens (a test's conditions and measures, a role and its nets, the device
+table's names, the lists of what the results rest on) are the views' bordered
+monospace chips (`.chip`, the look of the inspector's jumps). An open detail has
+no box of its own: it stands in the table's frame, where a panel's rounded
+border read as a box in a box. The blue rule at its left ties it to its row and
+meets the frame's border. The frame clips the rule at its rounded corners; it
+scrolls only a table that is wider than the pane with its names at their
+shortest, and a fitted table never, so that what the fit leaves of a pixel is no
+scroll range. The test's plus box and the line's chevron share a centre, with
+both names starting after the same 24 px gutter in spec order. The layout view's
+secondary tabs and legend row, the schematic view's heading count, and the
+inspector's surface and chip became shared classes, and those views stay the
+same to the pixel. The table keeps its own type, 12.5 px, to give its names room
+at 728 px. _Rejected:_ the values copied into the view's stylesheet (they drift
+apart); a table inset from the frame (a 2 px inset left a gap by the blue rule,
+and at 6 px the Schematic tab's caption wrapped once more and its detail passed
+420 px); a legend rule of any `.legend` (it reached a schematic's own legend, an
+SVG group).
 
 **Plots of every view are drawn by the shared renderer from a plain-data
 description.** A view says what a figure shows, and the renderer, a package of

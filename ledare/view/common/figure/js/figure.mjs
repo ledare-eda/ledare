@@ -311,11 +311,29 @@ function nodesOf({ description, range, open }) {
   return nodes;
 }
 
-// A host drawn again from its state, whether its caption is open read
-// from the page first, as its reader may have changed it.
+// The reader's intent, even if a view keeps the caption visibly open
+// while animating it closed.
+function captionOpen(details) {
+  return details.ledareCaptionTransition?.open ?? details.open;
+}
+
+// A view that animates a caption records its intent at once. The
+// transition lives on the replaceable element, apart from the host's data.
+export function setCaptionOpen(details, open, finish = null) {
+  const state = stateOf(details.parentNode);
+  if (state && details.matches("details.howread")) state.open = open;
+  if (finish) details.ledareCaptionTransition = { open, finish };
+  else delete details.ledareCaptionTransition;
+}
+
+// A host drawn again from its state. Finish its caption's animation
+// before replacing it, so the new caption takes the reader's intent.
 function draw(host, state) {
   const shown = host.querySelector(":scope > details.howread");
-  if (shown) state.open = shown.hasAttribute("open");
+  if (shown) {
+    shown.ledareCaptionTransition?.finish();
+    state.open = shown.open;
+  }
   host.replaceChildren(...nodesOf(state));
 }
 
@@ -336,7 +354,7 @@ export function figure(description, range) {
     (event) => {
       const it = event.target;
       if (it.parentNode === host && it.matches("details.howread"))
-        state.open = it.open;
+        state.open = captionOpen(it);
     },
     true,
   );

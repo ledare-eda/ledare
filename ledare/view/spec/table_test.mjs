@@ -72,14 +72,132 @@ test("a spec view opens on its top row and its table, no line's detail open: the
   );
   assert.deepEqual(heads, ["response", "sweep", "mismatch", "area"]);
   assert.equal(shownOf(pane(root).querySelectorAll("td.test")).length, 0);
-  // Its chevron's column, then Line, Limit, the strip, Worst and Margin.
-  assert.equal(pane(root).querySelector("tr.group td").colSpan, 6);
+  // Its chevron's column, then Line, Limit, the strip, Worst, Margin and unit.
+  assert.equal(pane(root).querySelector("tr.group td").colSpan, 7);
+  const unitHeading = pane(root).querySelector('th[aria-label="Unit"]');
+  assert.equal(unitHeading.textContent, "");
   assert.equal(
     pane(root)
       .querySelector(".rerr li")
       .textContent.includes("didn't converge"),
     true,
   );
+});
+
+test("the result table shares only a matching unit, and leaves degrees, percent and functional checks as written", async () => {
+  const data = JSON.parse(JSON.stringify(RESULTS));
+  for (const stage of Object.values(data.results)) {
+    const gain = stage.lines.find((l) => l.l === "gain");
+    gain.u = "dBm";
+    gain.lim = "≥ 30 dBm";
+    for (const c of gain.c) c.mt += " dB";
+    const level = stage.lines.find((l) => l.l === "level");
+    level.lim = "800 to 1000 mV";
+    for (const c of level.c) c.mt += " V";
+    const spread = stage.lines.find((l) => l.l === "spread");
+    spread.u = spread.du = "%";
+    spread.lim = "≤ 0.1 %";
+    for (const c of spread.c) c.mt += " %";
+    const area = stage.lines.find((l) => l.l === "area");
+    area.u = area.du = "°";
+    area.lim = "≤ 415°";
+    for (const c of area.c) c.mt += "°";
+  }
+  const dom = await load(specView("a", "", false, data));
+  const root = viewOf(dom.window.document, "a");
+  const texts = (key) =>
+    cells(row(root, key))
+      .filter((_, i) => [1, 3, 4, 5].includes(i))
+      .map((td) => td.textContent);
+  assert.deepEqual(texts("response/gain"), [
+    "≥ 30",
+    "30.07",
+    "+0.07 dB",
+    "dBm",
+  ]);
+  assert.deepEqual(texts("sweep/level"), [
+    "800 to 1000 mV",
+    "1.01",
+    "✕ -0.01",
+    "V",
+  ]);
+  assert.deepEqual(texts("sweep/settled"), [
+    "holds true",
+    "false",
+    "✕ at 1 of 3",
+    "",
+  ]);
+  assert.deepEqual(texts("mismatch/spread"), [
+    "≤ 0.1 %",
+    "0.0776 %",
+    "+0.0224 %",
+    "",
+  ]);
+  assert.deepEqual(texts("area/area"), ["≤ 415°", "277°", "+138°", ""]);
+});
+
+test("the estimate leaves the names the room of a unit written once", async () => {
+  const label = "offset_per_current_factor_gradient";
+  const unit = "µV/(%/mm)";
+  const conditions = productOf({ corner: ["tt"] });
+  const data = gridData(conditions, () => 3.004);
+  data.tests.grid.e = { [label]: data.tests.grid.e.x };
+  data.results.s.lines = ranked([
+    line("grid", label, [cell(3.004, null, 3000, { mt: "+2997 " + unit })], {
+      u: unit,
+      du: unit,
+      lim: "≤ 3000 " + unit,
+    }),
+  ]);
+  const dom = await load(specView("a", "", false, data));
+  const root = viewOf(dom.window.document, "a");
+  const body = pane(root);
+  Object.defineProperty(body, "clientWidth", { get: () => 660 });
+  dom.window.dispatchEvent(new dom.window.Event("resize"));
+  await tick(dom);
+  assert.deepEqual(
+    cells(row(root, "grid/" + label)).map((td) => td.textContent),
+    [label, "≤ 3000", "", "3.004", "+2997", unit],
+  );
+});
+
+test("a font changing the table's width at a fixed pane width can start and stop horizontal scrolling", async () => {
+  const dom = await load(specView("a", "", false), "", { observers: true });
+  const root = viewOf(dom.window.document, "a");
+  const body = pane(root);
+  const frame = body.querySelector(".tframe");
+  const table = frame.querySelector("table.lines");
+  let width = 500;
+  Object.defineProperty(body, "clientWidth", { get: () => 520 });
+  Object.defineProperty(frame, "clientWidth", { get: () => 500 });
+  Object.defineProperty(table, "offsetWidth", { get: () => width });
+  const deliver = async (target) => {
+    for (const observer of dom.window.resizeObservers)
+      if (observer.targets.includes(target)) observer.cb([]);
+    for (let i = 0; i < 6; i++) await tick(dom);
+  };
+  await deliver(body);
+  assert.ok(!frame.classList.contains("wide"));
+  width = 720;
+  await deliver(table);
+  assert.ok(frame.classList.contains("wide"));
+  width = 500;
+  await deliver(table);
+  assert.ok(!frame.classList.contains("wide"));
+});
+
+test("the hover reveal has only the room to the visible frame edge", async () => {
+  const dom = await load(specView("a", "", false));
+  const root = viewOf(dom.window.document, "a");
+  const cell = row(root, "response/gain").querySelector(".line");
+  const frame = pane(root).querySelector(".tframe");
+  cell.dataset.whole = "a longer name";
+  cell.getBoundingClientRect = () => ({ left: 34 });
+  frame.getBoundingClientRect = () => ({ left: 10 });
+  Object.defineProperty(frame, "clientLeft", { value: 1 });
+  Object.defineProperty(frame, "clientWidth", { value: 298 });
+  cell.dispatchEvent(new dom.window.MouseEvent("mousemove", { bubbles: true }));
+  assert.equal(cell.style.getPropertyValue("--bv-name-room"), "275px");
 });
 
 test("every row of the table is one line: names whole where they fit, else shortened in the middle", async () => {
@@ -123,7 +241,11 @@ test("every row of the table is one line: names whole where they fit, else short
   assert.ok(shown.textContent.includes("…"));
   const [head, tail] = shown.textContent.split("…");
   assert.ok(label.startsWith(head) && label.endsWith(tail));
-  assert.equal(shown.title, label);
+  // Whole for the pointer on it, drawn by the style, and its label; no
+  // hover text of the browser's besides.
+  assert.equal(shown.dataset.whole, label);
+  assert.equal(shown.getAttribute("aria-label"), label);
+  assert.equal(shown.getAttribute("title"), null);
   // The test's name heads its lines, whole.
   assert.equal(pane(root).querySelector("tr.group .tname").textContent, test);
   // The detail has no title of its own: the row above names its line.
@@ -170,7 +292,7 @@ test("a table that the browser lays out wider than its frame takes the excess fr
   // Within the frame: jsdom computes no padding of the shadow root's
   // stylesheet, which the real-frame check in Chrome holds it to.
   assert.ok(table.offsetWidth <= 708, String(table.offsetWidth));
-  assert.equal(pane(root).querySelector("td.line").title, label);
+  assert.equal(pane(root).querySelector("td.line").dataset.whole, label);
   // A window resized at the same width (a host following the page's
   // height as a detail opens) leaves the names as they are fitted, never
   // whole for a frame: no row is made again.
@@ -193,6 +315,55 @@ test("a table that the browser lays out wider than its frame takes the excess fr
   room = 880;
   await resized();
   assert.equal(name(), label);
+});
+
+test("the frame scrolls only a table that is wider with its names at their shortest; a fitted one never", async () => {
+  const label = "correct_decisions_late_clkb";
+  const conditions = productOf({ corner: ["tt", "ss"] });
+  const data = gridData(conditions, () => 1);
+  data.tests.grid.e = { [label]: data.tests.grid.e.x };
+  data.results.s.lines = ranked([
+    line(
+      "grid",
+      label,
+      conditions.map(() => cell(1, 0, null)),
+      { u: "V", du: "V", lim: "≥ 0 V" },
+    ),
+  ]);
+  const dom = await load(specView("a", "", false, data));
+  const root = viewOf(dom.window.document, "a");
+  const name = () => pane(root).querySelector("td.line").textContent;
+  const frame = pane(root).querySelector(".tframe");
+  const table = frame.querySelector("table.lines");
+  let width = 728;
+  // The table's width without its name, and 6.9 px for each character.
+  let rest = 742 - label.length * 6.9;
+  Object.defineProperty(pane(root), "clientWidth", { get: () => width });
+  Object.defineProperty(frame, "clientWidth", { get: () => width - 20 });
+  Object.defineProperty(table, "offsetWidth", {
+    get: () => Math.ceil(rest + name().length * 6.9),
+  });
+  const resized = async () => {
+    dom.window.dispatchEvent(new dom.window.Event("resize"));
+    for (let i = 0; i < 12; i++) await tick(dom);
+  };
+  // Fitted by its names: no scrolling.
+  await resized();
+  assert.ok(name().includes("…"), name());
+  assert.ok(!frame.classList.contains("wide"));
+  // Its other columns alone wider than the frame: the names at their
+  // shortest, and the frame scrolls.
+  rest = 900;
+  width = 729;
+  await resized();
+  assert.equal(name().length, 8, name());
+  assert.ok(frame.classList.contains("wide"));
+  // Room again: fitted, and no scrolling.
+  rest = 742 - label.length * 6.9;
+  width = 900;
+  await resized();
+  assert.equal(name(), label);
+  assert.ok(!frame.classList.contains("wide"));
 });
 
 test("a table mounted in a pane that is hidden is fitted once the pane has a width, without the window resized", async () => {

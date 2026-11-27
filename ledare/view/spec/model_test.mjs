@@ -53,7 +53,11 @@ test("a limit that differs between conditions shows its range, its statement on 
   const dom = await load(specView("a", "", false));
   const root = viewOf(dom.window.document, "a");
   const limit = cells(row(root, "response/high"))[1];
-  assert.equal(limit.textContent, "≥ 1.5 to 1.62 V");
+  assert.equal(limit.textContent, "≥ 1.5 to 1.62");
+  assert.equal(
+    row(root, "response/high").querySelector(".unit").textContent,
+    "V",
+  );
   assert.equal(limit.dataset.tip, "gain.high at least r().high");
 });
 

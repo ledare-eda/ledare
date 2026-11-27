@@ -31,7 +31,9 @@ test("the check before layout gives the dots, the verdict and the detail", async
     pane(root).querySelector(".rtop .rfail").textContent,
     "✕ 2 of 6 lines fail before layout",
   );
-  assert.equal(cells(row(root, "response/gain"))[3].textContent, "31 dB");
+  const gain = row(root, "response/gain");
+  assert.equal(cells(gain)[3].textContent, "31");
+  assert.equal(gain.querySelector(".unit").textContent, "dB");
   assert.equal(cells(row(root, "sweep/settled"))[3].textContent, "holds");
   assert.ok(
     pane(root)

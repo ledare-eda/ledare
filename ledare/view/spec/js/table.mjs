@@ -34,7 +34,7 @@ function nameWidths(rows, others, names, squeeze = 0) {
     Math.max(0, ...texts.map((t) => String(t || "").length));
   const fixed =
     others.reduce((sum, texts) => sum + longest(texts) * FIGURE, 0) +
-    6 * 8 +
+    (stages.length ? 7 : 6) * 8 +
     12;
   const room = Math.max(0, width - fixed - STRIP_MIN);
   const needT = longest(rows.map((r) => r.test)) * SANS + 8;
@@ -64,19 +64,39 @@ function nameWidths(rows, others, names, squeeze = 0) {
 // columns' widths, by their characters, leaves it wider: the characters
 // that the names give up to fit (`R.squeeze`), more of them while it is
 // wider and its names have more to give, laid out again each time.
-export function fitTable() {
-  const frame = results && results.querySelector(":scope > .tframe");
-  const table = frame && frame.querySelector(":scope > table.lines");
-  if (!table || !frame.clientWidth) return;
+const frameOf = () => results?.querySelector(":scope > .tframe");
+const tableOf = (frame) => frame?.querySelector(":scope > table.lines");
+let measuredFrameWidth;
+let measuredTableWidth;
+function fitTable() {
+  const frame = frameOf();
+  const table = tableOf(frame);
+  if (!table) return;
+  measuredFrameWidth = frame.clientWidth;
+  measuredTableWidth = table.offsetWidth;
+  if (!measuredFrameWidth) return;
   const style = win.getComputedStyle(frame);
   const room =
-    frame.clientWidth -
+    measuredFrameWidth -
     (parseFloat(style.paddingLeft) || 0) -
     (parseFloat(style.paddingRight) || 0);
-  const over = table.offsetWidth - room;
-  if (over <= 0.5 || widthsOf().lineMost <= 8) return;
+  const over = measuredTableWidth - room;
+  const least = widthsOf().lineMost <= 8;
+  // Scrolled by its frame only where its names have nothing more to give.
+  frame.classList.toggle("wide", over > 0.5 && least);
+  if (over <= 0.5 || least) return;
   R.squeeze += Math.ceil(over / MONO);
-  win.setTimeout(fitTable, 0);
+  scheduleFit();
+}
+
+let fitPending = false;
+function scheduleFit() {
+  if (fitPending) return;
+  fitPending = true;
+  win.setTimeout(() => {
+    fitPending = false;
+    fitTable();
+  }, 0);
 }
 
 // Fitted anew, from its estimate, where the table's rows or the page's
@@ -90,19 +110,44 @@ const paneWidth = () => (results ? results.clientWidth : 0);
 export function refitTable() {
   R.fitWidth = paneWidth();
   R.squeeze = 0;
-  win.setTimeout(fitTable, 0);
+  scheduleFit();
 }
 const widthChanged = () => {
   if (paneWidth() !== R.fitWidth) refitTable();
+  else {
+    const frame = frameOf();
+    if (
+      frame?.clientWidth !== measuredFrameWidth ||
+      tableOf(frame)?.offsetWidth !== measuredTableWidth
+    )
+      scheduleFit();
+  }
 };
 export function listenFit() {
   listen("resize", widthChanged);
 }
-// The pane's own width followed too, which changes without the window's
-// where a host shows a pane that it mounted hidden, or resizes its column.
+// Follow the pane even when the window does not resize, and measure the
+// table again when a font changes its width at the same pane width. Only
+// a change of pane width starts over from the estimate.
 export function followPane() {
-  if (results && typeof win.ResizeObserver === "function")
-    new win.ResizeObserver(widthChanged).observe(results);
+  if (!results || typeof win.ResizeObserver !== "function") return;
+  const frame = frameOf();
+  const table = tableOf(frame);
+  const observer = new win.ResizeObserver(widthChanged);
+  for (const target of [results, frame, table])
+    if (target) observer.observe(target);
+}
+
+// A long revealed name wraps before the visible right edge of the frame.
+export function fitWholeName(cell) {
+  const frame = cell.closest(".tframe");
+  if (!frame) return;
+  const room =
+    frame.getBoundingClientRect().left +
+    frame.clientLeft +
+    frame.clientWidth -
+    cell.getBoundingClientRect().left;
+  cell.style.setProperty("--bv-name-room", Math.max(0, room) + "px");
 }
 
 // `name` within `most` characters: whole where it fits, else its start
@@ -114,10 +159,13 @@ function middle(name, most) {
   return name.slice(0, head) + "…" + name.slice(name.length - (keep - head));
 }
 
-// A table's name cell: the name, shortened where it must be, whole on
-// hover, with `hint`, its test, where the table doesn't show it beside
-// it; and `of`, its test in muted type after it, of a line whose name
-// another test's line has too.
+// A table's name cell: the name, shortened where it must be; with
+// `hint`, its test, on hover where the table doesn't show it beside it;
+// and `of`, its test in muted type after it, of a line whose name another
+// test's line has too. A shortened name is written whole over its cell
+// and the next while the pointer is on it (`data-whole`, which the style
+// draws), and is the cell's label, as its shortened text says it to
+// nobody.
 export const nameCell = (cls, name, most, hint, of) => {
   const shown = of ? name + " · " + of : name;
   const cut = shown.length > most;
@@ -126,12 +174,24 @@ export const nameCell = (cls, name, most, hint, of) => {
     "td",
     {
       class: cls,
-      title: hint ? hint + " / " + name : cut ? name : null,
+      title: hint ? hint + " / " + name : null,
+      "data-whole": cut ? shown : null,
+      "aria-label": cut ? shown : null,
     },
     text,
     of && !cut ? el("span", { class: "of" }, " · " + of) : null,
   );
 };
+
+// What a name cell made by `nameCell` says besides its text, given to
+// `target`, the cell that the markup keeps.
+export function carryName(target, made) {
+  for (const name of ["title", "data-whole", "aria-label"]) {
+    const value = made.getAttribute(name);
+    if (value === null) target.removeAttribute(name);
+    else target.setAttribute(name, value);
+  }
+}
 
 // The verdict's words, and the tightest line, of `all`.
 function header(all) {
@@ -335,30 +395,19 @@ export function widthsOf() {
   return memo("widths", [R.stage, R.sort, width, squeeze].join("|"), () => {
     const all = rows();
     const shared = sharedNames(all);
-    const worstOf = (r) =>
-      r.c && r.c.worst >= 0 ? r.c.cells[r.c.worst] : null;
-    const simulated = stages.length > 0;
+    const texts = all.map(tableTextOf);
     return unwatched(
       nameWidths(
         all,
         [
-          all.map(limitText).concat("Limit"),
-          simulated
-            ? all
-                .map((r) =>
-                  worstOf(r) ? withUnit(worstOf(r).t, r.c.unit) : "not checked",
-                )
-                .concat("Worst")
-            : [],
-          simulated
-            ? all
-                .map((r) =>
-                  worstOf(r)
-                    ? (r.c.status === "fail" ? "✕ " : "") + worstOf(r).mt
-                    : "",
-                )
-                .concat("Margin")
-            : [],
+          texts.map((t) => t.limit).concat("Limit"),
+          ...(stages.length
+            ? [
+                texts.map((t) => t.value).concat("Worst"),
+                texts.map((t) => t.margin).concat("Margin"),
+                texts.map((t) => t.unit),
+              ]
+            : []),
         ],
         all.map((r) => [r.label, shared(r) ? " · " + r.test : ""]),
         squeeze,
@@ -367,55 +416,88 @@ export function widthsOf() {
   });
 }
 
-// A line's worst value and its margin, as the table writes them.
-export function figuresOf(row) {
-  const view = row.c;
+function withoutUnit(text, unit) {
+  const suffix = " " + unit;
+  return unit && text.endsWith(suffix) ? text.slice(0, -suffix.length) : text;
+}
+
+// The same texts for the cells and the width estimate, cached by model row.
+// The report's value unit includes its display prefix. A difference can
+// have a different unit (dB of a level, K of °C), and the limit may have
+// no numeric text. Only a matching written unit moves out of either cell.
+const tableTexts = new WeakMap();
+export function tableTextOf(row) {
+  if (tableTexts.has(row)) return tableTexts.get(row);
+  const { c: view } = row;
+  const limitView = view || row.o;
   const worst = view && view.worst >= 0 ? view.cells[view.worst] : null;
-  let value;
-  let margin = "";
+  const measured =
+    worst && !view.mixed && (view.status === "pass" || view.status === "fail");
+  const quantity =
+    limitView && !limitView.mixed && row.mode !== "holds" ? limitView.unit : "";
+  const common = ["1", "°", "%"].includes(quantity) ? "" : quantity;
+  const fullLimit = limitText(row);
+  const limit = fullLimit
+    .split(" to ")
+    .map((bound) => withoutUnit(bound, common))
+    .join(" to ");
+  const unit = measured || limit !== fullLimit ? common : "";
+  const failed = view?.status === "fail";
+  const failure = failed ? "✕ " : "";
+  const text = { limit, unit, value: "", margin: "" };
   if (!view || view.status === "unchecked") {
-    value = el("span", { class: "dim" }, "not checked");
+    Object.assign(text, { value: "not checked", valueClass: "dim" });
   } else if (view.status === "error") {
-    value = el("span", { class: "bad", "data-tip": view.error }, "✕ error");
+    Object.assign(text, {
+      value: "✕ error",
+      valueClass: "bad",
+      valueTip: view.error,
+    });
   } else if (row.mode === "holds") {
-    value =
-      view.status === "pass" ? "holds" : el("span", { class: "bad" }, "false");
-    if (view.status === "fail")
-      margin = el(
-        "span",
-        { class: "bad" },
-        "✕ at " + view.line.f + " of " + view.line.n,
-      );
+    text.value = failed ? "false" : "holds";
+    if (failed)
+      Object.assign(text, {
+        valueClass: "bad",
+        margin: "✕ at " + view.line.f + " of " + view.line.n,
+        marginClass: "bad",
+      });
   } else if (view.mixed) {
-    // No worst: its evaluations are of different quantities.
-    const failed = view.status === "fail";
-    value = el(
-      "span",
-      { class: failed ? "bad" : "dim", "data-tip": view.mixed },
-      (failed ? "✕ " : "") +
-        view.line.n +
-        " evaluations of different quantities",
-    );
-  } else if (worst) {
-    value = withUnit(worst.t, view.unit);
-    const failed = view.status === "fail";
-    margin = el(
-      "span",
-      {
-        class: failed ? "bad" : null,
-        "data-tip": decibels(worst)
-          ? decibels(worst) +
-            ", the ratio that " +
-            worst.mt +
-            " stands for, less 1, by which it ranks among relative margins"
-          : worst.rm !== null && worst.rm !== undefined
-            ? "relative margin " + worst.rt
-            : null,
-      },
-      (failed ? "✕ " : "") + worst.mt,
-    );
+    Object.assign(text, {
+      value: failure + view.line.n + " evaluations of different quantities",
+      valueClass: failed ? "bad" : "dim",
+      valueTip: view.mixed,
+    });
+  } else if (measured) {
+    text.value = withUnit(worst.t, unit ? "" : view.unit);
+    text.margin =
+      failure +
+      (view.line.du === unit ? withoutUnit(worst.mt, unit) : worst.mt);
+    text.marginClass = failed ? "bad" : null;
+    const ratio = decibels(worst);
+    text.marginTip = ratio
+      ? ratio +
+        ", the ratio that " +
+        worst.mt +
+        " stands for, less 1, by which it ranks among relative margins"
+      : worst.rm !== null && worst.rm !== undefined
+        ? "relative margin " + worst.rt
+        : null;
   }
-  return [value, margin];
+  tableTexts.set(row, text);
+  return text;
+}
+
+export function figuresOf(row) {
+  const { value, valueClass, valueTip, margin, marginClass, marginTip } =
+    tableTextOf(row);
+  return [
+    valueClass
+      ? el("span", { class: valueClass, "data-tip": valueTip }, value)
+      : value,
+    margin
+      ? el("span", { class: marginClass, "data-tip": marginTip }, margin)
+      : "",
+  ];
 }
 
 // A test's facts, as its heading row and a line's detail show them.
