@@ -5,13 +5,7 @@ schematic of Ledare's own block drawn from its diagram,
 source, which copies no block, and its diagram's copy
 (fixtures/transistor.stk) and variants:
 
-- a diagram that fails is reported at its places, a front end's
-  diagnostic (fixtures/diagnostic.stk), a refusal of the expansion's
-  (fixtures/refusal.stk) and a conflict of the lowering's
-  (fixtures/conflict.stk), each with its exact message, the tap's rail
-  that only the completion names among its places, and the conflict's
-  room at its gap's statement, quoted whole where it is wrapped;
-- the lowering's other failures that name the graph's things, an
+- the lowering's failures that name the graph's things, an
   unproven separation, unanchored coordinates, values that the box
   decides and a work limit's open choices, each made of the conflict
   fixture's things and located at its places;
@@ -20,24 +14,20 @@ source, which copies no block, and its diagram's copy
   that fails, given the drawing's statement, stated on the copy
   (fixtures/conflict_stated.stk), and a `finish` that fails after it
   finished and wrote fields that the layout never had;
-- parameters that state single cuts are refused, as a diagram states its
-  own, and the same diagram draws without them;
-- the pins' places that the parameters state are held to the diagram's
-  `pins_at` in nm, whichever unit states them (fixtures/pinned.stk), and
-  parameters that state them in two fields are refused;
-- a diagram whose one frame is its own image top to bottom as a whole
-  (fixtures/mirrored.stk) marks its cell so, for its fill, and the same
-  one whose `mirror_y` has `within` (fixtures/mirrored_within.stk), or
-  one with no `mirror_y`, doesn't;
-- a schematic that places blocks is refused without their cells, naming
-  what to pass, and with cells of another module;
-- the layout drawn with what the lowering drew, on the rows that it drew
-  on, for a tool that inspects the routes (`DiagramLayout.drawn`);
+- a subcell's own drawing (`Layout.part`) reads none of the block's pins'
+  places nor its edges, and pins a net inside the block that crosses its
+  cut;
+- the drawer's cache, of a stand-in for the drawing program;
 - the parts of a diagram's subcells copied apart for the block's own
   steps, the block's own derived source under the diagram's name where it
   is the diagram itself, else `layout`, and a subcell's named after it;
 - a reference reads as the build writes it, and fails naming what it
   lacks;
+
+what a drawer does around the drawing program, its steps' refusals at their
+places and what it reads back of the program's drawing among it, being
+draw/'s drawers_test's, which may take the program (7c-2b of
+proposals/layout_in_rust.md);
 - the parameters decode by the descriptor set of their protos, as the
   actions decode them, and a parameters file's header names its message.
 
@@ -65,11 +55,9 @@ from google.protobuf.message import Message
 from python.runfiles import runfiles
 
 from ledare.layout import cell_pb2, layout_state
-from ledare.layout.cell import from_library
 from ledare.layout.child_cells import ChildCell, ChildCells
 from ledare.layout.draw_failure_pb2 import DrawFailure
 from ledare.layout.errors import LayoutError
-from ledare.layout.geometry import Transform
 from ledare.layout.layout import Layout
 from ledare.layout.layout_test_pb2 import Pinned, Stated, TwicePinned
 from ledare.layout.model.part_pb2 import Part
@@ -94,29 +82,27 @@ from ledare.layout.rows.declarations_pb2 import Declarations
 from ledare.layout.rows.native import NativeRows
 from ledare.layout.statements_pb2 import Statements
 from ledare.layout.stick import diagram
+from ledare.layout.stick.drawer_fixtures import (
+    BLOCK,
+    DRAWN,
+    PIN_NM,
+    cut,
+    mirrored,
+    pinned,
+    stated,
+    twice_pinned,
+)
 from ledare.layout.stick.expansion.expansion_pb2 import Expanded
-from ledare.parameters_pb2 import EdgePin, NoParameters, SingleCuts
+from ledare.parameters_pb2 import EdgePin, SingleCuts
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk.pdk import Pdk
-from ledare.schematic.schematic import (
-    Generator,
-    Netlist,
-    generator,
-    ground,
-    inout,
-    inp,
-)
+from ledare.schematic.schematic import Generator
 from ledare.tests.stick_block_test.drawn import drawn
-from ledare.tests.stick_block_test.drawn_pb2 import DrawnParameters
-from ledare.units import nm, um
+from ledare.units import nm
 
-_BLOCK = "//ledare/tests/stick_block_test:drawn"
-
-# The block's parameters on gf180mcuD.
-_DRAWN = DrawnParameters(w=nm(560))
-
-# Where the parameters state the drain's pin, along the top edge.
-_PIN_NM = 560
+_BLOCK = BLOCK
+_DRAWN = DRAWN
+_PIN_NM = PIN_NM
 
 
 def _runfile(rlocation: str) -> Path:
@@ -134,65 +120,6 @@ class _Files:
     parameters: Path
     stated: Path
     fixtures: dict[str, Path]
-
-
-def _transistor(pdk: Pdk, netlist: Netlist) -> None:
-    """The block's transistor, its source and body on s."""
-    core = pdk.device_class("core")
-    nmos = core.nmos(w=2 * core.min_length_nm, l=core.min_length_nm)
-    netlist.add("M1", nmos, d="d", g="g", s="s", b="s")
-
-
-@generator(parameters=Stated, ports=[inout("d"), inp("g"), ground("s")])
-def stated(p: Stated, pdk: Pdk, netlist: Netlist) -> None:
-    """The block's transistor, at parameters that may state single cuts."""
-    _transistor(pdk, netlist)
-
-
-@generator(parameters=Stated, ports=[inout("d"), inp("g"), ground("s")])
-def mirrored(p: Stated, pdk: Pdk, netlist: Netlist) -> None:
-    """Two of the block's transistors in parallel, M1 and M2, which a
-    diagram draws as each other's images top to bottom."""
-    core = pdk.device_class("core")
-    nmos = core.nmos(w=2 * core.min_length_nm, l=core.min_length_nm)
-    for name in ("M1", "M2"):
-        netlist.add(name, nmos, d="d", g="g", s="s", b="s")
-
-
-# The block's ports, its drain's and gate's pins at the edges that the
-# diagram takes them to, whose places along them parameters may state.
-_EDGE_PORTS = [inout("d", edge="top"), inp("g", edge="bottom"), ground("s")]
-
-
-@generator(parameters=Pinned, ports=_EDGE_PORTS)
-def pinned(p: Pinned, pdk: Pdk, netlist: Netlist) -> None:
-    """The block's transistor, at parameters that may state its pins'
-    places."""
-    _transistor(pdk, netlist)
-
-
-@generator(parameters=TwicePinned, ports=_EDGE_PORTS)
-def twice_pinned(p: TwicePinned, pdk: Pdk, netlist: Netlist) -> None:
-    """The block's transistor, at parameters that state its pins' places in
-    two fields."""
-    _transistor(pdk, netlist)
-
-
-@generator(parameters=NoParameters, ports=[inout("d"), inp("g"), ground("s")])
-def placing(p: NoParameters, pdk: Pdk, netlist: Netlist) -> None:
-    """A block that places the block drawn from its diagram."""
-    netlist.add("X1", drawn(_DRAWN, pdk), d="d", g="g", s="s")
-
-
-@generator(parameters=Stated, ports=[inout("d"), inp("g"), ground("s")])
-def cut(p: Stated, pdk: Pdk, netlist: Netlist) -> None:
-    """Two of the block's transistors in a chain, M1's drain on mid, a net
-    inside the block, M2's gate: a subcell that draws M1 alone pins mid,
-    which crosses its cut."""
-    core = pdk.device_class("core")
-    nmos = core.nmos(w=2 * core.min_length_nm, l=core.min_length_nm)
-    netlist.add("M1", nmos, d="mid", g="g", s="s", b="s")
-    netlist.add("M2", nmos, d="d", g="mid", s="s", b="s")
 
 
 def _layout(name: str, schematic: Generator[Any] = drawn) -> diagram.DiagramLayout:
@@ -332,139 +259,12 @@ def _placed(
 
 
 class DrawTest(unittest.TestCase):
-    """The Python's drawing step, by name (`drawn_by_python`), as these tests
-    held it before the drawers drew by the program: stick/ may not depend on
-    the program (draw/), so they move to it, or go where draw_test or 7a's
-    comparison holds their case, at 7c-2b (proposals/layout_in_rust.md)."""
-
-    def test_the_block_draws_from_its_diagram(self) -> None:
-        layout = _layout("transistor").drawn_by_python(_DRAWN, _gf180()).layout
-        # Its pins, which the diagram makes, one for each port.
-        self.assertEqual(sorted(p.net for p in layout.cell.pins), ["d", "g", "s"])
-
-    def test_a_front_end_diagnostic_is_reported_at_its_place(self) -> None:
-        with self.assertRaises(diagram.DiagramError) as raised:
-            _layout("diagnostic").drawn_by_python(_DRAWN, _gf180())
-        self.assertEqual(raised.exception.stage, "declarations")
-        self.assertEqual(
-            str(raised.exception),
-            "//ledare/tests/stick_block_test:drawn: its stick diagram fails in the "
-            "variant:\n"
-            'diagnostic.stk:15:55: `d_col` is on "d", where a wire on "g" lists '
-            "only columns of its own net (in drawn on gf180mcuD)\n"
-            '                t_g := track(wire("g", gate(m1, "g"), d_col, g_col)),\n'
-            "                                                      ^^^^^",
-        )
-
-    def test_an_expansion_refusal_is_reported_at_its_place(self) -> None:
-        with self.assertRaises(diagram.DiagramError) as raised:
-            _layout("refusal").drawn_by_python(_DRAWN, _gf180())
-        self.assertEqual(raised.exception.stage, "expansion")
-        self.assertEqual(
-            str(raised.exception),
-            "//ledare/tests/stick_block_test:drawn: Stick's expansion refuses its "
-            "diagram on the rows placed:\n"
-            'refusal.stk:13:40: `m1`\'s contacts of "d" escape on m1 to a via up '
-            "to the wire's layer, which m1 isn't above (in drawn on gf180mcuD)\n"
-            '                t_d := track(wire("d", contacts(m1, "d"), d_col, '
-            'layer = "m1")),\n'
-            "                                       ^^^^^^^^^^^^^^^^^",
-        )
-
-    def test_a_lowering_conflict_names_the_diagrams_places(self) -> None:
-        """The gap between the tap and the row pinned at 0, too narrow for
-        the drains' track: each thing of the diagram's in the conflict is
-        named with its place, and each place's line shown after it, a
-        row's bound by its band's definition."""
-        with self.assertRaises(ConstraintError) as raised:
-            _layout("conflict").drawn_by_python(_DRAWN, _gf180())
-        said = str(raised.exception)
-        for named in (
-            "row.m1 (conflict.stk:14:17)",
-            "t_d.d/m1.d.sd.1-d_col (conflict.stk:13:30)",
-            "t_d.d/m1.d.sd.1.via (conflict.stk:13:40)",
-            # The tap's rail, which only the order completion names, at its
-            # band's definition, as the provenance traces every rows' object.
-            "native.ground.rail (conflict.stk:12:17)",
-        ):
-            self.assertIn(named, said)
-        self.assertIn(
-            "Where the diagram writes them:\n"
-            "conflict.stk:14:17: row.m1: the bound of `m1`, as the rows place it\n"
-            '                m1 := row("M1", sd = "up"),\n'
-            "                ^^^^^^^^^^^^^^^^^^^^^^^^^^\n"
-            "conflict.stk:13:30: t_d.d/m1.d.sd.1-d_col: a piece of the wire of "
-            '"d" on `t_d`\n'
-            '                t_d := track(wire("d", contacts(m1, "d"), d_col)),\n'
-            "                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n"
-            "conflict.stk:13:40: t_d.d/m1.d.sd.1.via: the via of the wire of "
-            '"d" on `t_d` over one of `m1`\'s contacts of "d"\n'
-            '                t_d := track(wire("d", contacts(m1, "d"), d_col)),\n'
-            "                                       ^^^^^^^^^^^^^^^^^\n",
-            said,
-        )
-        self.assertIn(
-            "conflict.stk:12:17: native.ground.rail: the rail of `ground`, as the rows "
-            "place it\n"
-            '                ground := rail("s", contacts(m1, "s"), s_col),\n',
-            said,
-        )
-        # A name in a statement that a reason quotes keeps its words.
-        self.assertIn("at='t_d.d/m1.d.sd.1.via', why=...", said)
-        # The order has no place, which its rows name as their source: the
-        # diagram labels it by its text, which their reasons quote.
-        self.assertIn("above(t_d, m1): t_d.d/m1.d.sd.1-d_col", said)
-        self.assertNotIn(": the order of ", said)
-        # The room that it needs, said by the diagram's statement that pins
-        # the gap, at its line, the least that would hold and where it
-        # stands placed, in place of Layout.place_rows' gaps.
-        self.assertIn(
-            "More room between the rows would let them all hold, at the least these, "
-            "which the diagram pins nearer: raise each, or remove it to let the "
-            "lowering derive the gap:\n"
-            "conflict.stk:20:9: exact_gap(ground, m1, 0): 515 nm at the least "
-            "(placed 160)\n"
-            "        exact_gap(ground, m1, 0),\n"
-            "        ^^^^^^^^^^^^^^^^^^^^^^^^\n",
-            said + "\n",
-        )
-        self.assertNotIn("Layout.place_rows", said)
-
-    def test_a_wrapped_gap_statement_is_quoted_whole(self) -> None:
-        """The conflict's diagram with its `exact_gap`'s length a formula of
-        0 nm too long for a line, which the formatter wraps, one argument to
-        a line, so that the copy is canonical and its own derived source:
-        the room names the statement at its first line, its arguments all
-        quoted, on one line."""
-        text = _Files.fixtures["conflict"].read_text()
-        stated = "        exact_gap(ground, m1, 0),\n"
-        self.assertEqual(text.count(stated), 1)
-        term = '{"gf180mcuD": 0}[pdk()]'
-        length = f"{term} + {term} + {term}"
-        wrapped = (
-            "        exact_gap(\n"
-            "            ground,\n"
-            "            m1,\n"
-            f"            {length},\n"
-            "        ),\n"
-        )
-        with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / "wrapped.stk"
-            path.write_text(text.replace(stated, wrapped))
-            layout = diagram.DiagramLayout(
-                drawn,
-                diagram.Diagram(path, _Files.parameters, ("gf180mcuD",), _BLOCK),
-                _Files.programs,
-            )
-            with self.assertRaises(ConstraintError) as raised:
-                layout.drawn_by_python(_DRAWN, _gf180())
-        self.assertIn(
-            f"wrapped.stk:20:9: exact_gap(ground, m1, {length}): 515 nm "
-            "at the least (placed 160)\n"
-            "        exact_gap(\n"
-            "        ^^^^^^^^^^\n",
-            str(raised.exception) + "\n",
-        )
+    """The Python's drawing step (`diagram.draw`, `drawn_by_python`), its own
+    state: its transaction, a subcell's own drawing of a `Layout.part` and
+    the lowering's request of it, until "The tests of the Python drawing's
+    own state" (proposals/layout_in_rust.md) moves them; a call's end in the
+    words that a conflict quotes; and the drawer's cache, of a stand-in for
+    the program."""
 
     def test_a_call_ends_past_an_escaped_quote(self) -> None:
         """A wrapped call whose argument holds a string with an escaped
@@ -559,57 +359,6 @@ class DrawTest(unittest.TestCase):
         self.assertTrue(layout.cell.frozen)
         self.assertNotEqual(layout_state.state(layout), before)
 
-    def test_parameters_that_state_single_cuts_are_refused(self) -> None:
-        """A diagram states its single cuts, and its exceptions file their
-        reasons, so parameters that state them too are refused, before the
-        rows are placed; parameters that state none draw."""
-        given = Stated(single_cuts=[SingleCuts(nets=["d"], why="narrow")])
-        with self.assertRaisesRegex(
-            LayoutError,
-            r"//ledare/tests/stick_block_test:drawn: its parameters state single cuts "
-            r"\(`single_cuts`\), but it draws from its stick diagram, which "
-            r"states them itself",
-        ):
-            _layout("transistor", stated).drawn_by_python(given, _gf180())
-        _layout("transistor", stated).drawn_by_python(Stated(), _gf180())
-
-    def test_the_stated_pins_are_held_in_nm(self) -> None:
-        """The parameters' pins' places, which the diagram gives to
-        `pins_at`, are held to the expansion's by their places in nm, as it
-        writes them: 1 um is the place of 1000 nm, and the layouts are the
-        same. A diagram that places no pins where the parameters state
-        some is refused."""
-        pdk = _gf180()
-        cells = [
-            _layout("pinned", pinned)
-            .drawn_by_python(Pinned(pins=[EdgePin(port="d", at=at)]), pdk)
-            .layout
-            for at in (nm(_PIN_NM), um(_PIN_NM / 1000))
-        ]
-        self.assertEqual(cells[0].cell.fingerprint(), cells[1].cell.fingerprint())
-        with self.assertRaisesRegex(
-            LayoutError,
-            r"//ledare/tests/stick_block_test:drawn: the parameters state where its "
-            r"pins stand, but its stick diagram, transistor.stk, doesn't place "
-            r"them there",
-        ):
-            _layout("transistor", pinned).drawn_by_python(
-                Pinned(pins=[EdgePin(port="d", at=um(_PIN_NM / 1000))]), pdk
-            )
-
-    def test_parameters_that_state_pins_in_two_fields_are_refused(self) -> None:
-        """Parameters that state their pins' places in two fields are
-        refused before the rows are placed, as a procedural layout's are,
-        rather than one field read and the other ignored: here the
-        first is empty, and the diagram places no pins."""
-        given = TwicePinned(second=[EdgePin(port="d", at=nm(_PIN_NM))])
-        with self.assertRaisesRegex(
-            LayoutError,
-            r"//ledare/tests/stick_block_test:drawn: the parameters have 2 fields of "
-            r"stated pins \(first, second\)",
-        ):
-            _layout("transistor", twice_pinned).drawn_by_python(given, _gf180())
-
     def test_a_subcells_drawing_reads_none_of_the_blocks_pins_places(self) -> None:
         """A subcell's own drawing (`Layout.part`) reads none of the
         parameters' pins' places, which stand at the block's edges and at
@@ -673,57 +422,6 @@ class DrawTest(unittest.TestCase):
         self.assertEqual([p.name for p in request.circuit.module.ports], ["d"])
         self.assertEqual(request.circuit.module.ports[0].edge, 0)
         self.assertEqual(request.circuit.module.netlist, block.module.netlist)
-
-    def test_a_whole_frames_mirror_y_marks_the_cell_top_to_bottom(self) -> None:
-        """A diagram whose one frame is its own image top to bottom as a
-        whole, by a `mirror_y` without `within` (fixtures/mirrored.stk),
-        marks its cell so, for its fill;
-        the same diagram whose `mirror_y` is within its rows alone
-        (fixtures/mirrored_within.stk), and one without a `mirror_y`, don't.
-        The mark is in the `Library` that the layout action writes, as the
-        fill reads it from there: written and read again, each cell's
-        mark is as drawn."""
-        pdk = _gf180()
-        whole = _layout("mirrored", mirrored).drawn_by_python(Stated(), pdk).layout
-        within = (
-            _layout("mirrored_within", mirrored).drawn_by_python(Stated(), pdk).layout
-        )
-        bare = _layout("transistor").drawn_by_python(_DRAWN, pdk).layout
-        for layout, marked in ((whole, True), (within, False), (bare, False)):
-            with self.subTest(layout.cell.name):
-                self.assertEqual(layout.cell.top_to_bottom, marked)
-                written = layout.cell.library(pdk.name).SerializeToString(
-                    deterministic=True
-                )
-                library = cell_pb2.Library.FromString(written)
-                (geometry,) = [
-                    c.geometry for c in library.cells if c.name == layout.cell.name
-                ]
-                self.assertEqual(geometry.top_to_bottom, marked)
-                self.assertEqual(from_library(library).top_to_bottom, marked)
-
-    def test_a_parent_is_refused_without_its_childrens_cells(self) -> None:
-        pdk = _gf180()
-        other = cell_pb2.Library(pdk=pdk.name, top="other")
-        for children in (None, ChildCells([ChildCell.of_library(other, "a test")])):
-            with (
-                self.subTest(children=children),
-                self.assertRaisesRegex(
-                    LayoutError,
-                    "placing\\S* places drawn\\S*, whose cells a stick diagram drawn in a "
-                    "tool's process is given, .*: pass `children`, the children's "
-                    "cells drawn first",
-                ),
-            ):
-                _layout("transistor", placing).drawn_by_python(
-                    NoParameters(), pdk, children
-                )
-
-    def test_drawn_gives_the_layout_with_what_the_lowering_drew(self) -> None:
-        made = _layout("transistor").drawn_by_python(_DRAWN, _gf180())
-        self.assertEqual(sorted(p.net for p in made.layout.cell.pins), ["d", "g", "s"])
-        self.assertTrue(made.lowered.shapes)
-        self.assertIsNotNone(made.lowered.native)
 
     def _cached(self, pdk: Pdk) -> diagram.DiagramLayout:
         """The transistor's layout, its drawing program a stand-in that
@@ -1134,192 +832,6 @@ class ReferenceTest(unittest.TestCase):
         self.assertEqual(found.subcell_depth, 1)
         with self.assertRaisesRegex(ValueError, "subcell_depth=one is no number"):
             diagram.DiagramLayout.of(reference.replace("=1", "=one"))
-
-    def test_the_reference_carries_its_depth_to_the_drawing_in_process(
-        self,
-    ) -> None:
-        """A block's diagram drawn in a tool's process at the depth that its
-        reference gives, read from the reference as the build writes it,
-        which the front end reads: a diagram whose subcells nest two levels
-        deep, `held` placing `single`, is refused at a depth of 1, at the
-        call that would nest deeper, naming the depth that it needs, as the
-        build's front end refuses it; and a diagram without subcells draws
-        the same cell at a depth of 2, its levels empty. By the Python's
-        drawing step, by name, until 7c-2b, as DrawTest."""
-
-        def at(name: str, depth: int) -> diagram.DiagramLayout:
-            layout = _layout(name)
-            reference = (
-                "stick:generator=ledare.tests.stick_block_test.drawn:drawn;"
-                f"block={_BLOCK};diagram={layout.diagram.path};"
-                f"descriptors={layout.diagram.descriptors};pdks=gf180mcuD;"
-                f"declarations={layout.programs.declarations};"
-                f"expand={layout.programs.expand};"
-                f"pdk_descriptors={layout.programs.pdk_descriptors};"
-                # Never run: the Python draws (`draw`).
-                "draw=/no/draw;"
-                f"subcell_depth={depth}"
-            )
-            return diagram.DiagramLayout.of(reference)
-
-        self.assertEqual(at("nested", 2).subcell_depth, 2)
-        with self.assertRaises(diagram.DiagramError) as caught:
-            at("nested", 1).drawn_by_python(_DRAWN, _gf180())
-        self.assertEqual(caught.exception.stage, "declarations")
-        self.assertIn(
-            "nested.stk:17:32: `single()` is called from the subcell `held`, at "
-            "level 2 of the block's subcells, but the block's `subcell_depth` is "
-            "1, the levels that its build draws: nesting 2 levels deep needs "
-            "`subcell_depth = 2` on the block (`ledare_block`)",
-            caught.exception.diagnostics,
-        )
-        flat = at("transistor", 1).drawn_by_python(_DRAWN, _gf180()).layout
-        deeper = at("transistor", 2).drawn_by_python(_DRAWN, _gf180()).layout
-        self.assertEqual(
-            deeper.cell.library("gf180mcuD").SerializeToString(deterministic=True),
-            flat.cell.library("gf180mcuD").SerializeToString(deterministic=True),
-        )
-
-    def test_a_mirrored_subcell_under_one_turned_a_quarter_composes_both(
-        self,
-    ) -> None:
-        """`single` mirrored in `held`, which the block's own layout turns a
-        quarter, drawn in process at a depth of 2: the flat cell keeps
-        `held`'s scope turned 90 and `single`'s, `held/single`, mirrored and
-        turned as the two compose, its transistor row's diffusion, which
-        its scope records in its own frame, standing where that composed
-        placement puts it, on the diffusion that `single` drew."""
-        layout = _layout("nested_turned")
-        pdk = _gf180()
-        block = drawn(_DRAWN, pdk)
-        with tempfile.TemporaryDirectory() as directory:
-            work = Path(directory)
-            variant = diagram.variant_files(block, pdk, _DRAWN, work, drawn.name)
-            found = diagram.drawn_with_subcells(
-                layout.programs,
-                layout.diagram,
-                variant,
-                block,
-                pdk,
-                None,
-                _DRAWN,
-                work,
-                2,
-            )
-        cell = found.layout.cell
-        scopes = {s.path: s for s in cell.subcells}
-        self.assertEqual(sorted(scopes), ["held", "held/single"])
-        held, single = scopes["held"], scopes["held/single"]
-        self.assertEqual((held.transform.rotation, held.transform.mirror), (90, False))
-        # Mirrored left to right, a mirror about x and a half turn, then
-        # turned a quarter more.
-        self.assertEqual(
-            (single.transform.rotation, single.transform.mirror), (270, True)
-        )
-        (row,) = single.transistor_rows
-        active = single.transform.rect(row.active)
-        diffusion = [
-            s.rect
-            for s in cell.shapes
-            if s.scope == "held/single" and s.layer == "diff" and s.net
-        ]
-        self.assertTrue(diffusion)
-        self.assertTrue(all(active.contains(d) for d in diffusion), (active, diffusion))
-        # Placed as `held` alone stands it, unturned, its row would lie
-        # elsewhere: the check reads the composed turn.
-        lost = Transform(single.transform.x, single.transform.y)
-        self.assertFalse(all(lost.rect(row.active).contains(d) for d in diffusion))
-
-    def test_a_variant_that_drops_a_nested_call_draws_no_level_of_it(self) -> None:
-        """A variant whose `when` drops its one call of level 2, `held`'s of
-        `single`, the closed block's (`p().open` unset), with `held` drawing
-        M1 itself: drawn at a depth of 2, the front end writes no level 2,
-        neither its directory nor a marker in `held`'s, and evaluates
-        nothing of `single`, whose `require` fails there; and at a depth of
-        1 the call is refused all the same, by name, as the file's calls
-        are a variant's bound."""
-        layout = _layout("nested_dropped")
-        pdk = _gf180()
-        block = drawn(_DRAWN, pdk)
-        with tempfile.TemporaryDirectory() as directory:
-            work = Path(directory)
-            variant = diagram.variant_files(block, pdk, _DRAWN, work, drawn.name)
-            found = diagram.drawn_with_subcells(
-                layout.programs,
-                layout.diagram,
-                variant,
-                block,
-                pdk,
-                None,
-                _DRAWN,
-                work,
-                2,
-            )
-            written = work / "subcells"
-            self.assertEqual(sorted(p.name for p in written.iterdir()), ["level_1"])
-            self.assertEqual(
-                sorted(p.name for p in (written / "level_1" / "held").iterdir()),
-                [
-                    "declarations.binpb",
-                    "part.binpb",
-                    "rows_statements.binpb",
-                    "source.stk",
-                ],
-            )
-            self.assertEqual(
-                sorted(f"{s.path}" for s in found.layout.cell.subcells), ["held"]
-            )
-        with tempfile.TemporaryDirectory() as directory:
-            work = Path(directory)
-            variant = diagram.variant_files(block, pdk, _DRAWN, work, drawn.name)
-            with self.assertRaises(diagram.DiagramError) as caught:
-                diagram.drawn_with_subcells(
-                    layout.programs,
-                    layout.diagram,
-                    variant,
-                    block,
-                    pdk,
-                    None,
-                    _DRAWN,
-                    work,
-                    1,
-                )
-        self.assertIn(
-            "`single()` is called from the subcell `held`, at level 2 of the block's "
-            "subcells, but the block's `subcell_depth` is 1",
-            caught.exception.diagnostics,
-        )
-
-    def test_a_tree_that_isnt_whole_is_refused_in_process(self) -> None:
-        """The front end writes the tree whole, each callee a level below its
-        caller and none below the deepest level, so that a `call.<callee>`
-        marker whose callee the level below lacks is a fault of Ledare's:
-        the drawing in a tool's process refuses it before it draws any
-        subcell, as the build's level does, at the deepest level as at
-        another. By the Python's drawing step, by name, until 7c-2b, as
-        DrawTest."""
-        written = diagram.declarations
-
-        def calling(*args: Any, **kwargs: Any) -> None:
-            written(*args, **kwargs)
-            subcells = args[6]
-            marker = subcells.directory / "level_1" / "half" / "call.ghost"
-            marker.parent.mkdir(parents=True)
-            marker.touch()
-
-        for depth in (1, 2):
-            layout = _layout("transistor")
-            layout.subcell_depth = depth
-            with (
-                self.subTest(depth=depth),
-                mock.patch.object(diagram, "declarations", calling),
-                self.assertRaisesRegex(
-                    RuntimeError,
-                    "the subcell half of level 1 calls ghost, but no level of the "
-                    "drawing below it holds them",
-                ),
-            ):
-                layout.drawn_by_python(_DRAWN, _gf180())
 
     def test_a_reference_that_lacks_a_field_fails(self) -> None:
         with self.assertRaisesRegex(ValueError, "lacks descriptors, pdks"):

@@ -1,6 +1,7 @@
 """The steps that draw a diagram that places a block
-(ledare/layout/stick/stick_layout.py), on `parent_drawn`'s own files as its
-actions read them.
+(ledare/layout/stick/stick_layout.py's, the rows' and the drawing program,
+//ledare/layout/draw), on `parent_drawn`'s own files as its actions read
+them.
 
 What the drawing step makes of it before its graph is lowered: its front
 end's declarations, and its rows placed by `place_rows` with its child's
@@ -22,8 +23,8 @@ apart: the pins that `pass_through` passes, of both rows, are the cells'
 where their instances stand at last, and of a port that the schematic places
 at an edge, those that reach it alone.
 
-Its arguments name the files, by their rlocations, and Stick's and the
-rows' programs."""
+Its arguments name the files, by their rlocations, and Stick's, the rows'
+and the drawing program."""
 
 from __future__ import annotations
 
@@ -42,6 +43,7 @@ from python.runfiles import runfiles
 from ledare.circuit import circuit_pb2
 from ledare.layout.cell import from_library
 from ledare.layout.cell_pb2 import Library, Rect
+from ledare.layout.child_cells import ChildCell, ChildCells
 from ledare.layout.errors import LayoutError
 from ledare.layout.geometry import Rect as Box
 from ledare.layout.layout import Layout, NativeRows
@@ -143,14 +145,20 @@ class PlacedTest(unittest.TestCase):
         cls._work.cleanup()
 
     def _layout(self, *children: str) -> Layout:
-        """A layout of the parent's circuit, as `draw` makes it, given
-        `children` as its `--child-cells`."""
+        """A layout of the parent's circuit, as a drawer makes it in a
+        tool's process, given `children`, each "<target>|<path>" as
+        `--child-cells` gives it: each child's Library, of its target's
+        layout."""
         variant = _variant()
         package = circuit_pb2.Package.FromString(variant.circuit.read_bytes())
         pdk = Pdk(pdk_pb2.Pdk.FromString(variant.descriptor.read_bytes()))
-        return Layout(
-            Block.of_package(package), pdk, stick_layout.children_of(children)
+        given = ChildCells(
+            ChildCell.of_library(
+                Library.FromString(Path(path).read_bytes()), f"{target}'s layout"
+            )
+            for target, _, path in (child.rpartition("|") for child in children)
         )
+        return Layout(Block.of_package(package), pdk, given)
 
     def _placed(self, layout: Layout) -> NativeRows:
         """The rows placed again on `layout`, as `draw` places them."""
@@ -195,10 +203,6 @@ class PlacedTest(unittest.TestCase):
         ):
             self._placed(self._layout())
 
-    def test_a_childs_cells_are_its_target_and_its_path(self) -> None:
-        with self.assertRaisesRegex(ValueError, "<target>|<path>"):
-            stick_layout.children_of([str(_located(ARGUMENTS.child_cells))])
-
 
 def _common(path: Path, circuit: Path | None = None) -> list[str]:
     """The flags that each of `stick_layout`'s steps takes of the diagram
@@ -234,9 +238,9 @@ def _built(
     text: str, work: Path, child: Path | None = None, circuit: Path | None = None
 ) -> tuple[str, int, str]:
     """The diagram `text`, written as parent_drawn.stk in `work`, built by
-    the parent's steps one after another, as its actions run them, until
-    one fails: that step's name, its status and what it printed; "draw"
-    and 0 where every step passes. The child's cells are `child`, its own
+    the parent's steps one after another, as its actions run them, its
+    drawing the drawing program's, until one fails: that step's name, its
+    status and what it printed; "draw" and 0 where every step passes. The child's cells are `child`, its own
     target's where None, and the parent's circuit `circuit`, its own where
     None."""
     cells = child if child is not None else _located(ARGUMENTS.child_cells)
@@ -291,8 +295,9 @@ def _built(
     )
     if code:
         return "expand", code, said
-    code, said = _stick_layout(
+    drawn = subprocess.run(
         [
+            str(_located(ARGUMENTS.draw)),
             "draw",
             *_common(path, circuit),
             f"--declarations={declared}",
@@ -310,9 +315,12 @@ def _built(
                 )
             ),
             f"--child-cells={_CHILD}|{cells}",
-        ]
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
     )
-    return "draw", code, said
+    return "draw", drawn.returncode, drawn.stderr
 
 
 class StatementsTest(unittest.TestCase):
@@ -621,6 +629,7 @@ def _main() -> None:
         "--stick-declarations",
         "--stick-expand",
         "--place-rows",
+        "--draw",
     ):
         parser.add_argument(flag, required=True)
     global ARGUMENTS

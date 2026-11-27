@@ -7,8 +7,11 @@ which Stick's programs read, and its `Pdk` the layout's, whose rows hold
 the distance. So the dummies' `two` is refused at 500 nm, which its row's
 far end doesn't meet, and draws at the tests' own 15 um on sky130A, as at
 the descriptor's figure, which its one row meets either way. By the
-Python's drawing step, by name (`drawn_by_python`), as stick/ may not depend
-on the program, until 7c-2b (proposals/layout_in_rust.md)."""
+Python's drawing step, by name (`drawn_by_python`), as its comparison reads
+`Fixture.drawn`, the Python's drawing that derived_gaps.py patches, and its
+refusal is the rows' placement in the process, which a drawer runs alike,
+until "The tests of the Python drawing's own state"
+(proposals/layout_in_rust.md) moves it."""
 
 from __future__ import annotations
 

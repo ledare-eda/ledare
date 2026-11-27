@@ -314,6 +314,7 @@ py_test(
         "--stick-declarations=$(rlocationpath //ledare/layout/stick:stick_declarations)",
         "--stick-expand=$(rlocationpath //ledare/layout/stick:stick_expand)",
         "--place-rows=$(rlocationpath //ledare/layout/rows:place_rows)",
+        "--draw=$(rlocationpath //ledare/layout/draw:draw_for_tests)",
     ],
     data = [
         "parent_drawn.stk",
@@ -323,6 +324,7 @@ py_test(
         ":parent_drawn_gf180mcuD_parameters.binpb",
         ":parent_drawn_gf180mcuD_schematic_circuit.binpb",
         ":parent_drawn_parameters_descriptors",
+        "//ledare/layout/draw:draw_for_tests",
         "//ledare/layout/rows:place_rows",
         "//ledare/layout/stick:stick_declarations",
         "//ledare/layout/stick:stick_expand",

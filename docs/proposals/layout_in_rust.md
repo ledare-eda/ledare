@@ -850,20 +850,31 @@ These depend on no other step, start at once, and run beside Part A.
    the Python drawing step, each run by the program or deleted where draw_test
    or 7a's comparison holds its case, which its MR shows test by test:
 
-   - **Run the program on its files, keeping its words:** cut_diagnostics,
-     parent_drawn_steps, stick_chain, power_switch_layout and stick_draw_report.
-   - **Fixtures drawn by the program, reading its cells:** stick's
-     `*_drawn_test`s, meets, widths, room, lowered and subcells_rows.
+   - **Run the program on its files, keeping its words:** cut_diagnostics and
+     parent_drawn_steps. stick_chain and power_switch_layout stay as they are
+     until step 8: they run the declarations and expansion steps and place the
+     rows in the process, which step 8 replaces, and no drawing step; and
+     stick_draw_report, with the rest of the stick_layouts harness, draws by the
+     Python by name (Follow-ups, "The stick_layouts harness").
+   - **Drawn by the program, reading its cells:** stick/expansion's
+     strap_pins_drawn and pass_through_drawn, which read the drawn cell alone,
+     move to draw/'s drawers_test, their blocks drawn by the program as a drawer
+     draws them (`drawn_by_program`). The rest of stick/expansion's and
+     stick/cases' tests that draw, which read what only the Python's drawing
+     holds, stay as they are (Follow-ups, "The tests of the Python drawing's own
+     state").
    - **What 7c-2a left drawing by the Python by name**, as stick/ and
-     procedural/, where they stand, may not depend on draw/: diagram_test's
-     `DrawTest` and its `ReferenceTest`'s two cases of the drawing in a process,
-     script_test's `DrawTest`, and the stick cases' tap_distance_test. Their
-     refusals at their places, a front end's, an expansion's, a host's and the
-     lowering's conflicts with their callers, go where draw_test holds them
-     alike; what a drawer does around the program, its pins, cuts, frames,
-     children, depth and the tree that it refuses, moves to a test of the
-     program's beside the drawers, in draw/ at step 8, or in the package's root
-     before it.
+     procedural/, where they stand, may not depend on draw/: what a drawer does
+     around the program, the steps that it runs in the process and their
+     refusals at their places, what it reads back of the program's drawing and
+     the program's refusals in their words, moves from diagram_test's `DrawTest`
+     and its `ReferenceTest`'s four cases of the drawing in a process and from
+     script_test's `DrawTest` to draw/'s drawers_test, beside draw_test, which
+     may take the program and where step 8 moves the drawers. What reads the
+     Python drawing's own state stays (Follow-ups): diagram_test's cases of its
+     transaction, of a subcell's own drawing (`Layout.part`) and of the
+     lowering's request of it, and the stick cases' tap_distance_test, whose
+     comparison reads `Fixture.drawn`.
 
 8. **Delete** the Python drivers (diagram.py's drawing, stick_layout.py,
    script_layout.py, and the part of lowered.py that they call), the conversions
@@ -1698,6 +1709,38 @@ is an MR of its own, at the point that it names.
     StrongARM (one) read a ConstraintError's `room`, which the program's refusal
     says in words alone. Each becomes a fixture of the program's data that reads
     the room as draw_test does, or a test of the lowering's room in its crate.
+  - **The stick_layouts harness**, before step 17, which deletes the Python
+    drawing that step 8 keeps for it: framework_tests' stick_layouts.py
+    (`draw`), with stick_draw_report, stick_search, stick_layouts_check_test,
+    stick_expansions_golden_test and stick_layouts_failures, draws by the Python
+    by name, as its report reads the lowering's own result: its objective's
+    levels, its discovery's passes and CP-SAT work, which the program's
+    `--drawn` holds, and the limits that a solve met and, of a failure, the
+    lowering's structured `Failure` (`failure_kind`, `limit_met` and its
+    places), which it doesn't. The move needs the program's record of a failure
+    (draw_failure.proto) to carry that `Failure` and the limits that a solve
+    met; `stick_layouts.draw` then builds its `Outcome` from `--drawn`, the
+    cells and that record.
+  - **The lowering's and the cases' tests on the Python `Layout`**, which 7c-2b
+    left as they are:
+    - **The files:** stick/expansion's cells_drawn, strap_span_drawn,
+      strap_wide_drawn, meets, subcells_rows and lowered; stick/cases' widths,
+      room and tap_distance; and diagram_test's cases of the drawing's
+      transaction, of a subcell's own drawing and of its request.
+    - **What each reads that only the Python holds:** a ConstraintError's `room`
+      and the lowered graph (room, widths); placing the rows again, snapshots
+      and requests (meets, subcells_rows, diagram_test's subcells' cases); the
+      transaction (cells_drawn, diagram_test's); `lowered.routed`
+      (strap_span_drawn, strap_wide_drawn); `Fixture.drawn`, which
+      derived_gaps.py patches (tap_distance); and lowered.py itself
+      (lowered_test, which lowers through it, and so moves no earlier than step
+      17, which deletes it).
+    - **Where each goes:** a Rust test in the crate that holds its check, the
+      lowering's application, the rows' placement or `finish`, or a fixture of
+      the program's data.
+    - **What it needs first:** the record fields that the stick_layouts
+      harness's entry names, the lowering's `Failure` and the limits that a
+      solve met, where a test reads a failure's structure.
 
   Two fake drawers of tests, `_CapacitorRow` (subcells_test) and
   `_CountingLayout` (spec/dut's block_test), draw their cell with the Python
