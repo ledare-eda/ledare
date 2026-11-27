@@ -20,9 +20,9 @@ buffa_rust_library(
 # The sign-off table in Rust, which ledare/signoff/table.py's port builds
 # family by family until it renders every table as table.py does: so far its
 # inputs, the command line, each process's files and reports, KLayout's
-# rules and the spec's listings, and the words that its lines share
-# (lib.rs). A judge's crate, which no action's
-# program may link (decisions/verification.md, "No action's program
+# rules and the spec's listings, the words that its lines share, its frame
+# and gate, and the families' lines ported so far (lib.rs). A judge's crate,
+# which no action's program may link (decisions/verification.md, "No action's program
 # contains a test's judging code").
 rust_library(
     name = "signoff_table_rust",
@@ -31,6 +31,10 @@ rust_library(
         "accepts_tests.rs",
         "arguments.rs",
         "arguments_tests.rs",
+        "deck_guidelines.rs",
+        "deck_guidelines_tests.rs",
+        "drc.rs",
+        "drc_tests.rs",
         "estimates.rs",
         "estimates_tests.rs",
         "gate.rs",
@@ -44,6 +48,8 @@ rust_library(
         "lines_tests.rs",
         "python_round.rs",
         "python_round_tests.rs",
+        "relaxed.rs",
+        "relaxed_tests.rs",
         "render.rs",
         "render_tests.rs",
         "spec_listing.rs",
@@ -55,15 +61,19 @@ rust_library(
         "worst.rs",
         "worst_tests.rs",
     ],
+    # The DRC package's report, whose crate's name is the sign-off report's.
+    aliases = {"//drc:report_rust_proto": "drc_proto"},
     crate_name = "signoff_table",
     crate_root = "lib.rs",
     rustc_flags = ["-Coverflow-checks=on"],
     tags = ["judges"],
     deps = [
         ":signoff_table_rust_proto",
+        "//drc:report_rust_proto",
         "//drc:rules_rust_proto",
         "//ledare:listing_rust",
         "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:cell_rust_proto",
         "//ledare/layout:python_format_rust",
         "//ledare/pdk:estimated_figure_rust_proto",
         "//ledare/pdk:pdk_rust_proto",
@@ -79,6 +89,7 @@ rust_library(
         "//ledare/signoff/drc:drc_report_rust_proto",
         "//ledare/signoff/drc:klayout_report_rust",
         "//ledare/signoff/electromigration:electromigration_report_rust_proto",
+        "//ledare/signoff/guidelines:guidelines_rust",
         "//ledare/signoff/high_voltage_wells:high_voltage_wells_report_rust_proto",
         "//ledare/signoff/hot_carriers:hot_carriers_report_rust_proto",
         "//ledare/signoff/lvs:lvs_report_rust_proto",

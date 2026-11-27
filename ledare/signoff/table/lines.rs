@@ -34,8 +34,11 @@ use signoff_table_rust_proto::ledare::signoff::table::{
 };
 
 use crate::arguments::Block;
+use crate::deck_guidelines::{intent_scope, package_guidelines, package_of, scoped};
+use crate::drc::{deck_line, drc_line, drc_verdict};
 use crate::heading::marked;
 use crate::inputs::ProcessInputs;
+use crate::relaxed::{G13, ROWS, g13_line, gaps_alike_line, rows_line};
 use crate::words::{UNLISTED, and, capitalize, failing, note, purposes, single, title};
 
 #[cfg(test)]
@@ -147,24 +150,6 @@ const VOLTAGE_PARTS: [&str; 5] = [
     "junctions",
     "passives",
     "transients",
-];
-
-/// The guideline deck's outputs' "What checked it" (`_package_guidelines`).
-const PACKAGE_DECK: &str = "The DRC package's guideline deck (";
-
-/// G13's lines by kind, in their order: the key, the title, and whether
-/// the descriptor's layout rules state its figure (`_G13`).
-const G13: [(&str, &str); 4] = [
-    ("g13", "Relaxed metal line width"),
-    ("g13_end_cap", "Relaxed gate end cap"),
-    ("g13_enclosure", "Relaxed cut enclosure"),
-    ("g13_space", "Relaxed metal space"),
-];
-
-/// The rows' lines by layer, in their order (`_ROWS`).
-const ROWS: [(&str, &str); 2] = [
-    ("rows_poly", "Relaxed poly-to-diffusion space"),
-    ("rows_diff", "Relaxed step gate end"),
 ];
 
 /// The line of a block without a layout (`lines`): Unchecked, as the block
@@ -390,10 +375,21 @@ pub fn slots(block: &Block, inputs: &ProcessInputs) -> Result<Vec<Slot>, String>
     let rule = Basis::RULE;
     let guideline = Basis::GUIDELINE;
     let checks = |words: &[&str]| words.iter().map(|w| w.to_string()).collect::<Vec<_>>();
+    let catalogue = read_catalogue(&inputs.answers_bytes)
+        .ok_or("the PDK's answers don't decode as its catalogue")?;
+    let decked = catalogue::decked(&catalogue);
+    let mut verdict = Vec::new();
     if block.layout {
-        need(&reports.drc, "drc")?;
-        // MR 4's DRC's verdict comes here, before the lines, as in table.py.
-        found.push(Slot::unported(Family::DRC, "drc", rule, checks(&["DRC"])));
+        let drc = need(&reports.drc, "drc")?;
+        // DRC's verdict before the lines, as table.py computes it.
+        verdict = drc_verdict(drc, &decked, &inputs.listed, &reports.drc_rules)?;
+        found.push(Slot::line(drc_line(
+            drc,
+            &decked,
+            &inputs.answers,
+            &inputs.listed,
+            &verdict,
+        )?));
         let lvs = lvs_line(need(&reports.lvs, "lvs")?);
         found.push(Slot::line(lvs));
         need(&reports.matching, "matching")?;
@@ -422,20 +418,13 @@ pub fn slots(block: &Block, inputs: &ProcessInputs) -> Result<Vec<Slot>, String>
             rule,
             checks(&["Drops"]),
         ));
-        if reports.signoff.is_some() {
-            found.push(Slot::unported(
-                Family::GAPS_ALIKE,
-                "gaps_alike",
-                rule,
-                checks(&["Gaps held equal"]),
-            ));
+        if let Some(signoff) = &reports.signoff {
+            found.push(Slot::line(gaps_alike_line(signoff)));
         }
     } else {
         found.push(Slot::line(layout_line()));
     }
 
-    let catalogue = read_catalogue(&inputs.answers_bytes)
-        .ok_or("the PDK's answers don't decode as its catalogue")?;
     for (hazard, answer) in hazards(&catalogue) {
         let how = answer.as_ref().and_then(|a| a.member).map(|m| m.name());
         let is_guideline = answer.as_ref().is_some_and(|a| source_of(a).1);
@@ -477,8 +466,16 @@ pub fn slots(block: &Block, inputs: &ProcessInputs) -> Result<Vec<Slot>, String>
                 _ => Made::Unported(family),
             },
             (Some("deck"), None) => {
-                need(&reports.drc, "drc")?;
-                Made::Unported(Family::DECK)
+                let drc = need(&reports.drc, "drc")?;
+                let answer = answer.as_ref().ok_or("a deck's hazard without an answer")?;
+                Made::Line(deck_line(
+                    hazard,
+                    answer,
+                    drc,
+                    &decked,
+                    &inputs.listed,
+                    &verdict,
+                )?)
             }
             (Some(_), None) => {
                 need(&reports.signoff, "signoff")?;
@@ -508,49 +505,53 @@ pub fn slots(block: &Block, inputs: &ProcessInputs) -> Result<Vec<Slot>, String>
     }
 
     if block.layout {
-        need(&reports.drc, "drc")?;
-        // MR 4's guideline declines and matched cuts' scope come here.
-        need(&reports.signoff, "signoff")?;
-        found.push(Slot::unported_by(
-            Family::PACKAGE_GUIDELINE,
-            "package_guidelines",
-            guideline,
-            PACKAGE_DECK,
-        ));
-        let rules = inputs.descriptor.layout.as_option();
-        let stated = |percent: fn(&pdk_rust_proto::ledare::LayoutRules) -> Option<i32>| {
-            rules.is_some_and(|rules| percent(rules).is_some())
-        };
-        let g13 = [
-            stated(|r| r.relaxed_line_width_percent),
-            stated(|r| r.relaxed_end_cap_percent),
-            stated(|r| r.relaxed_enclosure_percent),
-            stated(|r| r.relaxed_space_percent),
-        ];
-        for ((key, words), set) in G13.iter().zip(g13) {
-            if set {
-                need(&reports.signoff, "signoff")?;
-                found.push(Slot::unported(
-                    Family::G13,
-                    key,
-                    guideline,
-                    checks(&[words]),
-                ));
+        let drc = need(&reports.drc, "drc")?;
+        let accepted = inputs.declines.clone()?;
+        let package = package_of(&inputs.answers);
+        let signoff = need(&reports.signoff, "signoff")?;
+        if let Some(scope) = intent_scope(drc, signoff, &package.matched)? {
+            for slot in &mut found {
+                if let Composed::Listed(line) = &mut slot.composed {
+                    **line = scoped((**line).clone(), &scope);
+                }
             }
         }
-        let rows = [
-            stated(|r| r.relaxed_poly_to_diffusion_percent),
-            stated(|r| r.relaxed_step_percent),
-        ];
-        for ((key, words), set) in ROWS.iter().zip(rows) {
-            if set {
-                need(&reports.signoff, "signoff")?;
-                found.push(Slot::unported(
-                    Family::ROWS,
-                    key,
-                    guideline,
-                    checks(&[words]),
-                ));
+        let signoff = need(&reports.signoff, "signoff")?;
+        for line in package_guidelines(drc, &accepted, &package, Some(signoff))? {
+            found.push(Slot::line(line));
+        }
+        if let Some(rules) = inputs.descriptor.layout.as_option() {
+            let g13 = [
+                (
+                    rules.relaxed_line_width_percent,
+                    &rules.relaxed_line_width_source,
+                ),
+                (rules.relaxed_end_cap_percent, &rules.relaxed_end_cap_source),
+                (
+                    rules.relaxed_enclosure_percent,
+                    &rules.relaxed_enclosure_source,
+                ),
+                (rules.relaxed_space_percent, &rules.relaxed_space_source),
+            ];
+            for (of, (percent, source)) in G13.iter().zip(g13) {
+                if let Some(percent) = percent {
+                    let signoff = need(&reports.signoff, "signoff")?;
+                    let made = g13_line(signoff, &accepted, percent, source, of.kind)?;
+                    found.push(Slot::line(made));
+                }
+            }
+            let rows = [
+                (
+                    rules.relaxed_poly_to_diffusion_percent,
+                    &rules.relaxed_poly_to_diffusion_source,
+                ),
+                (rules.relaxed_step_percent, &rules.relaxed_step_source),
+            ];
+            for ((layer, _, _, _), (percent, source)) in ROWS.iter().zip(rows) {
+                if let Some(percent) = percent {
+                    let signoff = need(&reports.signoff, "signoff")?;
+                    found.push(Slot::line(rows_line(signoff, percent, source, layer)?));
+                }
             }
         }
         if !inputs.answers.spec_held_guidelines.is_empty() {

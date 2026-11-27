@@ -56,6 +56,14 @@
 //! - `estimates`: what a line says of Ledare's estimates;
 //! - `heading`: each part's counts and heading.
 //!
+//! Its fourth MR, the first of the families' lines:
+//!
+//! - `drc`: DRC's line and the lines of the hazards that a deck answers,
+//!   by the DRC test's verdict;
+//! - `deck_guidelines`: the DRC package's guideline deck's outputs, and the
+//!   matched cuts' intent scope;
+//! - `relaxed`: G13's lines, the rows' and the gaps held equal.
+//!
 //! A judge's crate, tagged `judges`: no action's program may link it
 //! (decisions/verification.md, "No action's program contains a test's
 //! judging code"); the table is a binary, which no action runs. Where its
@@ -64,12 +72,15 @@
 
 pub mod accepts;
 pub mod arguments;
+pub mod deck_guidelines;
+pub mod drc;
 pub mod estimates;
 pub mod gate;
 pub mod heading;
 pub mod inputs;
 pub mod lines;
 pub mod python_round;
+pub mod relaxed;
 pub mod render;
 pub mod spec_listing;
 pub mod table;

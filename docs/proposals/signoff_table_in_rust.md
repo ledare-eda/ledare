@@ -2,7 +2,8 @@
 
 Status: proposed on 2026-11-27, at `8c5643d32`, and accepted; MR 1, the proto
 and the inputs, merged (!1364); MR 3, the shared words, merged (!1366); MR 2,
-the renderer, the lines' order and the gate, built on them.
+the renderer, the lines' order and the gate, built on them; MR 4, DRC and its
+family, built on MR 2.
 
 The owner decided on 2026-11-26 to port the sign-off table to Rust now, ahead of
 a sign-off view under `ledare/view`, a sibling of the spec view (the unmerged
@@ -760,7 +761,8 @@ message Item {
   double value = 4;
   double limit = 5;
   // Its ratio to its figure, as its report gives it: above 1 falls short; of
-  // a figure that is a least, the figure's to the value (`at_least`).
+  // a figure that is a least, the figure's to the value (`at_least`), which
+  // is infinite of a value of 0.
   double ratio = 6;
   string unit = 7;
   bool least = 8;
@@ -902,13 +904,14 @@ its items within a tolerance among its items; the acceptances of `_accepts`
 (statement `known_violation`), each clause's items, details and bound, and each
 item's bound in words its bound's; `Unfinishing`; and `_refusals`, the
 `LeftOut`s whose reason is the spec's. Each family MR adds the kinds that it
-writes: MR 4 `_stated`'s and `_stated_enclosures`' acceptances, G13's, the rows'
-and the package guidelines' counts and their acceptances (`guideline_decline`,
-`least_*`, `no_end_pads`, `no_notch_fill`), and DRC's decks; MR 5 the `LeftOut`s
-of the form "<what> unchecked: <why>" and the PDK's omissions; MR 6 the matching
-waivers' acceptances; MRs 10, 12 and 13 `_hooks` of the voltages' and the
-electromigration check's pool's lines; MRs 10 and 11 the stated junctions'
-(`forward_bias`); and every family every worst item among its line's `items`.
+writes: MR 4 G13's, the rows' and the package guidelines' counts and their
+acceptances (`guideline_decline`, `least_*`, `no_end_pads`, `no_notch_fill`),
+and DRC's decks; MR 5 `_stated`'s and `_stated_enclosures`' acceptances, which
+`signoff_line` writes, the `LeftOut`s of the form "<what> unchecked: <why>" and
+the PDK's omissions; MR 6 the matching waivers' acceptances; MRs 10, 12 and 13
+`_hooks` of the voltages' and the electromigration check's pool's lines; MRs 10
+and 11 the stated junctions' (`forward_bias`); and every family every worst item
+among its line's `items`.
 
 ## 4. The MR split
 
@@ -1114,6 +1117,52 @@ that expose rounding), 101,376 listings, 63,700 readers' takings and 30,225
 refusals.
 
 What the family MRs need of them is in the guide below.
+
+### MR 4: DRC, the deck hazards, the guideline deck, G13, the rows and the gaps
+
+As built, on MR 2 (LVS, which the split names with this family, MR 2 ported):
+
+- `drc.rs`: `drc_verdict`, `drc_line`, `deck_line` and `left_out`, on the crate
+  `answers_reading`'s `drc_problems` and `drc_findings`, as the DRC test's
+  binding calls them, each failing rule an item, and each antenna violation of a
+  hazard's deck too, at its gate and its antenna; `deck_words`, the decks that
+  ran in words, of `CheckedBy.decks`.
+- `deck_guidelines.rs`: `package_guidelines`, the guideline deck's outputs, on
+  the crate `guidelines`, each finding an item at its places with its landing's
+  provenance; `intent_scope` and `scoped`, the matched cuts' line's intent
+  scope, which `slots` adds to that line, MR 5's, where it is ported, as
+  table.py's `lines` does.
+- `relaxed.rs`: `g13_line`, `rows_line` and `gaps_alike_line`, and `counted`, an
+  acceptance of a count, "Accepts least_widths (2): <why>".
+- `inputs::declines`: `guidelines.listed_declines`' reading of the block's
+  `--listed-guidelines` files, which `read_process` reads and holds as a
+  `Result` in `ProcessInputs.declines`, and `slots` gives where table.py's
+  `lines` reads them, so that its refusal comes in table.py's order and a block
+  without a layout, which table.py doesn't read them for, isn't refused by them.
+- `lines::slots`: the catalogue read first, as the DRC verdict reads its decked
+  hazards; DRC's verdict before its line; a decked hazard's line in the hazard
+  loop's arm (`Made::Line`), which the loop makes a guideline's where the answer
+  says so (no PDK answers a deck's hazard as a guideline today: the antenna is
+  each PDK's one, a rule); and a slot for each guideline deck output's line,
+  G13's and the rows', each by its own check's words.
+- `words::purpose_name`, made public for the deck's outputs' purposes, which are
+  `GuidelinePurpose`s, not attributions.
+- `gate::consistent`, a block of the family's own (`drc_family_problems`): the
+  DRC line's "What checked it" its decks', a guideline deck output's its ID's
+  and purposes', and an acceptance that counts what G13's or the deck's line
+  accepts, but a decline's, its count's words.
+- Gate, as run on MR 2's head `f9707d69c`: the crate's tests, table_test.py's
+  cases of the family among them; all 146 parity tests, 3,890 of 9,768 rows
+  compared, 5,878 skipped and 0 of 477 headings, as no part has every slot
+  ported, none differing, each row owned by its one slot; and the probe
+  (`scratch/mr4`, G4), table.py's functions of the family beside the crate's on
+  every table's real inputs and mutations of them (decks, rules, counts,
+  listings, answers' sources and omissions, guideline origins, titles, purposes,
+  end-pad blockers, G13's findings, the rows' statements, gaps, decline files),
+  and table.py's `lines` on mutated reports against `slots` by the parity test's
+  own comparison: 32,633 cases on seed 1 and 32,555 on seed 2, every one alike,
+  their refusals among them (decline files unread, corrupt and invalid, unknown
+  decks and purposes, origins that don't count the findings).
 
 ### MRs 4 to 13: the families
 

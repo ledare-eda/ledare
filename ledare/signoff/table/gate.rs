@@ -22,11 +22,13 @@
 
 use answers_reading::COUNTED;
 use signoff_table_rust_proto::ledare::signoff::table::{
-    Acceptance, AcceptedItem, Basis, Line, SignoffTable, Worst as WorstData, left_out::Whose,
-    sentence::Of as Says,
+    Acceptance, AcceptedItem, Basis, Family, Line, SignoffTable, Worst as WorstData,
+    left_out::Whose, sentence::Of as Says,
 };
 
 use crate::accepts::{KNOWN_VIOLATION, bound};
+use crate::drc::deck_words;
+use crate::relaxed::counted;
 
 use crate::heading::{heading, summary};
 use crate::lines::{Composed as Held, Slot};
@@ -694,6 +696,128 @@ fn sentence_problems(line: &Line) -> Vec<String> {
     found
 }
 
+/// What is inconsistent in the structure of a line of MR 4's families: the
+/// DRC line's "What checked it" its decks' words (`drc::deck_words`); a
+/// guideline deck output's its ID's and purposes'; and an acceptance that
+/// counts what G13's or the deck's line accepts, but a decline's, "Accepts
+/// <statement> (<count>): <why>" of its structure (`relaxed::counted`), a
+/// deck output's decline its count's and why's, and the rows' statement its
+/// layer's, scopes' and why's; each item that an acceptance names or counts
+/// accepted so, with DRC's listed bound; and a G13 item that a figure
+/// holds a least's comparison of it.
+fn drc_family_problems(line: &Line) -> Vec<String> {
+    let mut found = Vec::new();
+    let by = line.checked_by.as_option().cloned().unwrap_or_default();
+    match line.family.as_known() {
+        Some(Family::DRC) => {
+            let decks: Vec<String> = by.decks.iter().map(deck_words).collect();
+            if decks.join("; ") != line.by {
+                found.push("its \"What checked it\" isn't its decks'".to_string());
+            }
+        }
+        Some(Family::PACKAGE_GUIDELINE) => {
+            let purposes: Vec<&str> = by.purposes.iter().map(|p| p.words.as_str()).collect();
+            let mut words = format!("The DRC package's guideline deck ({})", by.deck_guideline);
+            if !purposes.is_empty() {
+                words.push_str(&format!("; for {}", and(&purposes)));
+            }
+            if words != line.by {
+                found.push("its \"What checked it\" isn't its ID's and purposes'".to_string());
+            }
+        }
+        _ => {}
+    }
+    let family = line.family.as_known();
+    for sentence in &line.sentences {
+        let Some(Says::Acceptance(accepted)) = &sentence.of else {
+            continue;
+        };
+        let why = &accepted.why;
+        let said = match family {
+            // A deck output's decline: of its end pads, or of its findings
+            // by their count, their places after it.
+            Some(Family::PACKAGE_GUIDELINE) if accepted.statement == "guideline_decline" => {
+                sentence.words == format!("Declined by the block: {why}")
+                    || (sentence
+                        .words
+                        .starts_with(&format!("{} finding", accepted.count))
+                        && sentence
+                            .words
+                            .contains(&format!("; declined by the block: {why}; at ")))
+            }
+            Some(Family::G13 | Family::PACKAGE_GUIDELINE) => {
+                counted(&accepted.statement, accepted.count, why).words == sentence.words
+            }
+            Some(Family::ROWS) => {
+                let layer = line.key.strip_prefix("rows_").unwrap_or_default();
+                let scopes: Vec<&str> = accepted.items.iter().map(|i| i.item.as_str()).collect();
+                sentence.words
+                    == format!(
+                        "Accepts {} (layers={layer}, {}): {why}",
+                        accepted.statement,
+                        scopes.join(", ")
+                    )
+            }
+            _ => true,
+        };
+        if !said {
+            found.push("its acceptance's words aren't its structure's".to_string());
+        }
+        // Each item that the acceptance names, or counts, says so.
+        match family {
+            Some(Family::DRC | Family::DECK) => {
+                // A bound is the same value where it has the same bits: the
+                // item's and the acceptance's are both copies of the one
+                // float that the listing's reading gives its entry, so a NaN
+                // is alike with itself and a 0 apart from a -0, as the
+                // listing reads them.
+                let bits = |at_most: Option<f64>| at_most.map(f64::to_bits);
+                for accepted_item in &accepted.items {
+                    // Every item of the name, a later duplicate's too.
+                    let wrong = line.items.iter().any(|i| {
+                        i.item == accepted_item.item
+                            && (i.accepted != *why
+                                || bits(i.at_most) != bits(accepted_item.at_most))
+                    });
+                    if wrong {
+                        found.push(format!(
+                            "its item `{}` isn't accepted as its listing says",
+                            accepted_item.item
+                        ));
+                    }
+                }
+            }
+            Some(Family::G13) => {
+                let counted_items = line
+                    .items
+                    .iter()
+                    .filter(|i| i.detail == accepted.statement && i.accepted == *why)
+                    .count();
+                if i64::try_from(counted_items).ok() != Some(accepted.count) {
+                    found.push("its acceptance doesn't count its items".to_string());
+                }
+            }
+            _ => {}
+        }
+    }
+    // A G13 item that a figure holds is a least's comparison: the target's
+    // ratio to the drawn width, short of it where the drawn is narrower.
+    if family == Some(Family::G13) {
+        for item in line.items.iter().filter(|i| i.held) {
+            let ratio = item.limit / item.value;
+            let alike =
+                item.ratio.to_bits() == ratio.to_bits() || (item.ratio.is_nan() && ratio.is_nan());
+            if !item.least || !alike || item.over != (item.value < item.limit) {
+                found.push(format!(
+                    "its item `{}` isn't a least's comparison of its figure",
+                    item.item
+                ));
+            }
+        }
+    }
+    found
+}
+
 /// What is inconsistent in a table's data, whose words and structure are
 /// kept side by side: each part's basis and its lines', and its heading's
 /// counts its lines' (`heading::summary`); each line's result where it is
@@ -721,6 +845,9 @@ pub fn consistent(table: &SignoffTable) -> Vec<String> {
                     found.push(format!("{at}: its result isn't its sentences joined"));
                 }
                 for problem in sentence_problems(line) {
+                    found.push(format!("{at}: {problem}"));
+                }
+                for problem in drc_family_problems(line) {
                     found.push(format!("{at}: {problem}"));
                 }
                 let clauses: Vec<&str> = line.rests_on.iter().map(|r| r.words.as_str()).collect();

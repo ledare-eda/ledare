@@ -1007,3 +1007,233 @@ fn the_specs_unfinishing() {
         );
     }
 }
+
+/// MR 4's families' structure: DRC's "What checked it" its decks' words, a
+/// guideline deck output's its ID's and purposes', and a count's
+/// acceptance its count's words.
+#[test]
+fn the_drc_familys_structure() {
+    use signoff_table_rust_proto::ledare::signoff::table::{CheckedBy, Deck, sentence::Of};
+    let deck = Deck {
+        tool: "KLayout's".into(),
+        deck: "sky130A_mr.drc".into(),
+        options: vec!["feol=true".into()],
+        ..Default::default()
+    };
+    let drc = Line {
+        family: Family::DRC.into(),
+        checked_by: CheckedBy {
+            decks: vec![deck],
+            ..Default::default()
+        }
+        .into(),
+        ..single(
+            "DRC",
+            "KLayout's `sky130A_mr.drc` with `feol=true`",
+            crate::words::note("No violations"),
+            Rating::OK,
+        )
+    };
+    assert_eq!(drc_family_problems(&drc), Vec::<String>::new());
+    let moved = Line {
+        by: "KLayout's `sky130A_mr.drc`".into(),
+        ..drc
+    };
+    assert_eq!(
+        drc_family_problems(&moved),
+        ["its \"What checked it\" isn't its decks'"]
+    );
+    let stated = signoff_table_rust_proto::ledare::signoff::table::Item {
+        detail: "least_widths".into(),
+        accepted: "measured".into(),
+        ..Default::default()
+    };
+    let g13 = Line {
+        family: Family::G13.into(),
+        items: vec![stated.clone(), stated],
+        ..single(
+            "Relaxed metal line width",
+            "x",
+            crate::relaxed::counted("least_widths", 2, "measured"),
+            Rating::NOT_FOLLOWED,
+        )
+    };
+    assert_eq!(drc_family_problems(&g13), Vec::<String>::new());
+    let mut miscounted = g13.clone();
+    if let Some(Of::Acceptance(accepted)) = &mut miscounted.sentences[0].of {
+        accepted.count = 3;
+    }
+    assert_eq!(
+        drc_family_problems(&miscounted),
+        [
+            "its acceptance's words aren't its structure's",
+            "its acceptance doesn't count its items"
+        ]
+    );
+    let package = Line {
+        family: Family::PACKAGE_GUIDELINE.into(),
+        checked_by: CheckedBy {
+            deck_guideline: "DF.1b".into(),
+            ..Default::default()
+        }
+        .into(),
+        ..single(
+            "Diffusion resistor width",
+            "The DRC package's guideline deck (DF.1b); for reliability",
+            crate::words::note("No findings"),
+            Rating::OK,
+        )
+    };
+    assert_eq!(
+        drc_family_problems(&package),
+        ["its \"What checked it\" isn't its ID's and purposes'"]
+    );
+}
+
+/// `consistent` refuses a G13 item that isn't a least's comparison of its
+/// figure, or that the acceptance counting it doesn't name, and a DRC item
+/// without its listing's bound (the review of MR 4, cases 1 and 2).
+#[test]
+fn the_drc_familys_items() {
+    use report_rust_proto::ledare::{G13LineFinding, SignoffReport};
+    let report = SignoffReport {
+        g13_lines: vec![G13LineFinding {
+            net: "clk".into(),
+            layer: "m3".into(),
+            target_width_nm: 310,
+            drawn_width_nm: 280,
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let decline: guidelines::Decline = ("G13".into(), vec![("G13_m3".into(), 1)], "load".into());
+    let line = crate::relaxed::g13_line(&report, &[decline], 10, "a range", "").expect("a kind");
+    assert_eq!(drc_family_problems(&line), Vec::<String>::new());
+    // The item as the reviewed commit made it.
+    let mut old = line.clone();
+    let item = &mut old.items[0];
+    (
+        item.least,
+        item.ratio,
+        item.over,
+        item.accepted,
+        item.detail,
+    ) = (false, 0.0, false, String::new(), String::new());
+    assert_eq!(
+        drc_family_problems(&old),
+        [
+            "its acceptance doesn't count its items",
+            "its item `clk` isn't a least's comparison of its figure",
+        ]
+    );
+    // A DRC item whose listing states a bound that it lacks.
+    let mut entries = listing::Dict::new();
+    entries.set(
+        b"M1.1",
+        listing::Entry {
+            why: "accepted".into(),
+            at_most: Some(1.25),
+        },
+    );
+    let mut listed_entries = listing::Dict::new();
+    listed_entries.set(b"drc", entries);
+    let listed = crate::inputs::Listed {
+        listed_entries,
+        ..Default::default()
+    };
+    let sentences =
+        crate::accepts::listing("drc", &listed, &Default::default(), false).expect("a listing");
+    let mut drc = Line {
+        family: Family::DRC.into(),
+        items: vec![signoff_table_rust_proto::ledare::signoff::table::Item {
+            item: "M1.1".into(),
+            accepted: "accepted".into(),
+            at_most: Some(1.25),
+            ..Default::default()
+        }],
+        ..crate::words::line("DRC", "", sentences, Rating::NOT_OK)
+    };
+    assert_eq!(drc_family_problems(&drc), Vec::<String>::new());
+    drc.items[0].at_most = None;
+    assert_eq!(
+        drc_family_problems(&drc),
+        ["its item `M1.1` isn't accepted as its listing says"]
+    );
+}
+
+/// The re-check of MR 4's review fixes: a G13 line that mixes statements,
+/// outcomes and a decline, and one of a drawn width of 0, are consistent;
+/// a DRC item's NaN bound, copied from its listing, is accepted; and a
+/// later duplicate of an accepted item that its listing doesn't say is
+/// refused, as the first is.
+#[test]
+fn the_drc_familys_items_rechecked() {
+    use report_rust_proto::ledare::{G13LineFinding, SignoffReport};
+    let finding = |statement: &str, why: &str, drawn: i64| G13LineFinding {
+        net: "clk".into(),
+        layer: "m3".into(),
+        statement: statement.into(),
+        why: why.into(),
+        target_width_nm: 310,
+        drawn_width_nm: drawn,
+        ..Default::default()
+    };
+    let report = SignoffReport {
+        g13_lines: vec![
+            finding("least_widths", "measured", 280),
+            finding("outcome", "no room", 280),
+            finding("", "", 0),
+            finding("least_widths", "measured", 300),
+        ],
+        ..Default::default()
+    };
+    let decline: guidelines::Decline = ("G13".into(), vec![("G13_m3".into(), 1)], "load".into());
+    let line = crate::relaxed::g13_line(&report, &[decline], 10, "a range", "").expect("a kind");
+    assert_eq!(drc_family_problems(&line), Vec::<String>::new());
+    let mut miscounted = line.clone();
+    miscounted.items[3].accepted = "other".into();
+    assert_eq!(
+        drc_family_problems(&miscounted),
+        ["its acceptance doesn't count its items"]
+    );
+
+    let listed_line = |at_most: Option<f64>| {
+        let mut entries = listing::Dict::new();
+        entries.set(
+            b"M1.1",
+            listing::Entry {
+                why: "accepted".into(),
+                at_most,
+            },
+        );
+        let mut listed_entries = listing::Dict::new();
+        listed_entries.set(b"drc", entries);
+        let listed = crate::inputs::Listed {
+            listed_entries,
+            ..Default::default()
+        };
+        let sentences =
+            crate::accepts::listing("drc", &listed, &Default::default(), false).expect("a listing");
+        let item = signoff_table_rust_proto::ledare::signoff::table::Item {
+            item: "M1.1".into(),
+            accepted: "accepted".into(),
+            at_most,
+            ..Default::default()
+        };
+        Line {
+            family: Family::DRC.into(),
+            items: vec![item.clone(), item],
+            ..crate::words::line("DRC", "", sentences, Rating::NOT_OK)
+        }
+    };
+    let nan = listed_line(Some(f64::NAN));
+    assert!(nan.result.contains("(each at most nan)") || nan.result.contains("at most nan"));
+    assert_eq!(drc_family_problems(&nan), Vec::<String>::new());
+    let mut duplicate = listed_line(Some(1.25));
+    assert_eq!(drc_family_problems(&duplicate), Vec::<String>::new());
+    duplicate.items[1].at_most = Some(2.0);
+    assert_eq!(
+        drc_family_problems(&duplicate),
+        ["its item `M1.1` isn't accepted as its listing says"]
+    );
+}

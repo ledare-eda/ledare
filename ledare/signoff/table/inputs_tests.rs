@@ -423,3 +423,81 @@ fn the_first_refusal_across_the_inputs() {
     block.declined.clear();
     assert!(read_process(&block, &process, &nothing).is_ok());
 }
+
+/// The block's guideline declines, file after file, as
+/// `guidelines.listed_declines` reads them, or the words of its refusal: of
+/// a file that can't be read, of one that doesn't decode, and of a
+/// guideline declined in two files.
+#[test]
+fn the_blocks_guideline_declines() {
+    use exceptions_rust_proto::ledare::{ExtractedGuideline, GuidelineDeclines, GuidelineOutput};
+    let at = directory("guideline_declines");
+    let decline = |name: &str, why: &str| ExtractedGuideline {
+        guideline: name.into(),
+        why: why.into(),
+        outputs: vec![GuidelineOutput {
+            name: Some(format!("{name}_Metal1")),
+            count: Some(2),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let first = written(
+        &at,
+        "first.binpb",
+        &GuidelineDeclines {
+            declines: vec![decline("DFM.2", "compact"), decline("G13", "measured")],
+            ..Default::default()
+        },
+    );
+    let second = written(
+        &at,
+        "second.binpb",
+        &GuidelineDeclines {
+            declines: vec![decline("DFM.2", "again")],
+            ..Default::default()
+        },
+    );
+    let mut of = Process::new("gf180mcuD");
+    of.listed_guidelines = vec![first.clone()];
+    assert_eq!(
+        declines(&of, &nothing),
+        Ok(vec![
+            (
+                "DFM.2".to_string(),
+                vec![("DFM.2_Metal1".to_string(), 2)],
+                "compact".to_string()
+            ),
+            (
+                "G13".to_string(),
+                vec![("G13_Metal1".to_string(), 2)],
+                "measured".to_string()
+            ),
+        ])
+    );
+    of.listed_guidelines.push(second);
+    assert_eq!(
+        declines(&of, &nothing),
+        Err("duplicate guideline decline: DFM.2".to_string())
+    );
+    let missing = at.join("missing.binpb").to_string_lossy().into_owned();
+    of.listed_guidelines = vec![missing.clone()];
+    assert_eq!(
+        declines(&of, &nothing),
+        Err(format!(
+            "cannot read GuidelineDeclines from {missing}: [Errno 2] No such file or \
+             directory: '{missing}'"
+        ))
+    );
+    let corrupt = at.join("corrupt.binpb");
+    std::fs::write(&corrupt, b"\xff\xff").expect("written");
+    let corrupt = corrupt.to_string_lossy().into_owned();
+    of.listed_guidelines = vec![corrupt.clone()];
+    assert_eq!(
+        declines(&of, &nothing),
+        Err(format!(
+            "corrupt GuidelineDeclines in {corrupt}: Error parsing message with type \
+             'ledare.GuidelineDeclines'"
+        ))
+    );
+}
