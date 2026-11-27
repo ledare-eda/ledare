@@ -11,16 +11,15 @@
 //! as table.py's `lines` does its families' lines: a guideline's Not OK
 //! made Not followed, the flags that the heading reads set from what its
 //! rating rests on (`heading::marked`), and a line rated Unlisted kept as
-//! one, which the table neither lists nor counts. Or, of a family not
-//! ported yet, what its rows may say, the check's words or how their "What
-//! checked it" begins, by which the parity test tells table.py's rows of it
-//! from the ported ones' (gate.rs). A family's MR replaces its `unported`
-//! slots with `Slot::line` of its lines, made with words.rs's constructors;
-//! a hazard's line, in the hazard loop, with `Made::Line`, which the loop
-//! makes a guideline's where the answer says so (`as_guideline`) before
+//! one, which the table neither lists nor counts. Every family is ported
+//! (MRs 4 to 13): a hazard's line, in the hazard loop, which the loop makes
+//! a guideline's where the answer says so (`as_guideline`) before
 //! `Slot::line`; and a check of the electromigration check's pool, its arm
 //! of `own` (proposals/signoff_table_in_rust.md, "MRs 4 to 13: the
-//! families").
+//! families"). `Slot::unported`, a slot of a family not ported, which says
+//! what its rows may say, the check's words or how their "What checked it"
+//! begins, is no slot of `slots` now; the gate keeps its handling of them
+//! (gate.rs), which MR 14 decides of.
 //!
 //! The refusals of a report that the block has but its arguments don't
 //! name are table.py's (`need`), at its places, so that the first refusal
@@ -49,6 +48,7 @@ use crate::signoff::{signoff_line, unanswered_line, unchecked_reason};
 use crate::spec::spec_line;
 use crate::spec_held::spec_held_lines;
 use crate::symmetry::symmetry_lines;
+use crate::voltages::voltages_lines;
 use crate::words::{UNLISTED, and, capitalize, failing, note, purposes, single, title};
 
 #[cfg(test)]
@@ -151,15 +151,6 @@ const OWN: [(&str, Family); 8] = [
     ("narrow_poly", Family::POLY_CURRENTS),
     ("hot_carriers", Family::HOT_CARRIERS),
     ("diode_bias", Family::DIODE_BIAS),
-];
-
-/// The voltages' rows, in their order (`_VOLTAGE_PARTS`).
-const VOLTAGE_PARTS: [&str; 5] = [
-    "supply",
-    "gate and channel",
-    "junctions",
-    "passives",
-    "transients",
 ];
 
 /// The line of a block without a layout (`lines`): Unchecked, as the block
@@ -375,21 +366,10 @@ pub fn as_guideline(hazard: &str, answers: &Signoff, mut line: Line) -> Result<L
     Ok(line)
 }
 
-/// What a hazard's place holds before `lines` appends it: its family's
-/// line, or its family, not ported yet.
-// A value of one hazard's at a time, which a family gives as its line is.
-#[allow(clippy::large_enum_variant)]
-enum Made {
-    Line(Line),
-    Unported(Family),
-}
-
 /// Every place of the table's lines on a process, in table.py's order.
 pub fn slots(block: &Block, inputs: &ProcessInputs) -> Result<Vec<Slot>, String> {
     let reports = &inputs.reports;
     let mut found: Vec<Slot> = Vec::new();
-    let rule = Basis::RULE;
-    let guideline = Basis::GUIDELINE;
     let catalogue = read_catalogue(&inputs.answers_bytes)
         .ok_or("the PDK's answers don't decode as its catalogue")?;
     let decked = catalogue::decked(&catalogue);
@@ -425,25 +405,25 @@ pub fn slots(block: &Block, inputs: &ProcessInputs) -> Result<Vec<Slot>, String>
     for (hazard, answer) in hazards(&catalogue) {
         let how = answer.as_ref().and_then(|a| a.member).map(|m| m.name());
         let is_guideline = answer.as_ref().is_some_and(|a| source_of(a).1);
-        let basis = if is_guideline { guideline } else { rule };
         let own_family = OWN
             .iter()
             .find(|(key, _)| *key == hazard)
             .map(|(_, family)| *family);
         if hazard == "voltages" && block.layout && how.is_some() {
-            need(&reports.voltages, "voltages")?;
-            for part in VOLTAGE_PARTS {
-                found.push(Slot::unported(
-                    Family::VOLTAGES,
-                    &format!("voltages: {part}"),
-                    rule,
-                    vec![format!("Voltages: {part}")],
-                ));
+            // The voltages' rows (MR 11), a slot each, in their order; of a
+            // hazard that the PDK answers unchecked, a row that fails alone
+            // is listed, as table.py's `lines` keeps them.
+            let report = need(&reports.voltages, "voltages")?;
+            let circuit = reports.circuit.as_ref();
+            for line in voltages_lines(report, block, &inputs.listed, circuit)? {
+                let kept = how != Some("unchecked") || line.result.starts_with("Fails: ");
+                let rating = if kept { line.rating } else { UNLISTED.into() };
+                found.push(Slot::line(Line { rating, ..line }));
             }
             continue;
         }
-        let made = match (how, own_family) {
-            (None, _) => Made::Line(unanswered_by_descriptor(hazard)?),
+        let mut line = match (how, own_family) {
+            (None, _) => unanswered_by_descriptor(hazard)?,
             (Some("unchecked"), _) => {
                 // `_unanswered_line(hazard, answer, mine, listed, pdk)`:
                 // `mine`, of a block with a layout, the pool's check's line
@@ -456,49 +436,29 @@ pub fn slots(block: &Block, inputs: &ProcessInputs) -> Result<Vec<Slot>, String>
                 let reason = answer.as_ref().map(unchecked_reason).unwrap_or_default();
                 let unanswered =
                     |mine| unanswered_line(hazard, &reason, mine, &inputs.listed, &inputs.pdk);
-                Made::Line(unanswered(mine)?)
+                unanswered(mine)?
             }
             (Some(_), _) if !block.layout => continue,
-            (Some(_), Some(family)) => match own(hazard, block, inputs)? {
-                Some(line) => Made::Line(line),
-                None => Made::Unported(family),
-            },
+            // Every check of the pool's has its line (`own`, of `OWN`'s).
+            (Some(_), Some(_)) => own(hazard, block, inputs)?
+                .ok_or_else(|| format!("no line of the pool's check {hazard}"))?,
             (Some("deck"), None) => {
                 let drc = need(&reports.drc, "drc")?;
                 let answer = answer.as_ref().ok_or("a deck's hazard without an answer")?;
-                Made::Line(deck_line(
-                    hazard,
-                    answer,
-                    drc,
-                    &decked,
-                    &inputs.listed,
-                    &verdict,
-                )?)
+                deck_line(hazard, answer, drc, &decked, &inputs.listed, &verdict)?
             }
             (Some(_), None) => {
                 let report = need(&reports.signoff, "signoff")?;
                 let (source, guideline) = answer.as_ref().map_or(("", false), source_of);
                 // The Matched cuts line gets its intent scope after the
                 // hazards, where table.py's `lines` adds it (`scoped`).
-                Made::Line(signoff_line(
-                    hazard,
-                    source,
-                    guideline,
-                    report,
-                    &inputs.listed,
-                    block,
-                )?)
+                signoff_line(hazard, source, guideline, report, &inputs.listed, block)?
             }
         };
-        found.push(match made {
-            Made::Line(mut line) => {
-                if is_guideline {
-                    line = as_guideline(hazard, &inputs.answers, line)?;
-                }
-                Slot::line(line)
-            }
-            Made::Unported(family) => Slot::unported(family, hazard, basis, vec![title(hazard)?]),
-        });
+        if is_guideline {
+            line = as_guideline(hazard, &inputs.answers, line)?;
+        }
+        found.push(Slot::line(line));
     }
 
     if block.spec {

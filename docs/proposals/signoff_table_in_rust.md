@@ -1580,34 +1580,70 @@ MR 10, as built, a row's words and structure, which no slot holds yet:
   real reports, 35 refused alike) and 5,642 holdings, 5,635 of them marked by
   `known_issues`, 6 refused alike by it and 1 by `hold`, none differing.
 
-What MR 11 needs, of `voltages_lines`, `_voltage_part`, `_voltage_inventory` and
-the slots:
+MR 11, as built, the rows' split and their slots:
 
-- In `lines::slots`, the five `Slot::unported(Family::VOLTAGES, ...)` become
-  `Slot::line` of each row, listed or `UNLISTED`, in `_VOLTAGE_PARTS`' order,
-  after `need(&reports.voltages, ...)`. Each row's check is "Voltages: <part>",
-  which no other slot's words read as rated, so each row has one owner. A row's
-  `key` is "voltages" and its `part` the part's.
-- Its inputs to `voltages_line`: `taken` is
-  `estimates::taken(listed, block, "voltages", pdk, "")`; `hold` of it and the
-  block's transient figures (listing's `TransientFigure` as voltages_reading's,
-  field for field), refused where `held.refused` is a kind, in table.py's words
-  (`repr` of the kind, as `str(KeyError(kind))`), after the marks; the held
-  report `apply_held` of its events on a copy; `known_issues(&mut held, ...)`,
-  whose `Raised::Key` is the same refusal; `coverage`, `cause`, `node_entry`,
-  `pool_reading:: opt_out_verdict` and `figure_of` are the crate's; `estimated`
-  is of the report before `hold`, the last value of a key kept, as a dict's.
-- A row's problems are `dict.fromkeys([*common, *problems[part]])`, in order;
-  its listing replaces the `voltages` entries alone (`replace(listed, ...)`).
-- `_voltage_inventory` recurses: a loop refusing at 300 levels, as
-  [Parity hazards](#7-parity-hazards) says.
-- `row_of` in voltages_tests.rs is the split's copy for MR 10's cases; MR 11
-  ports the cases whole on its split and drops it. table_test.py's cases of the
-  split are MR 11's: an estimate error that fails only its row, one shared by
-  quantities once, a whole voltage error on every applicable row, an unheld
-  estimate's scope, a stale entry beside an opt-out, the rows' isolation of
-  findings and accepted nodes, the empty rows, the opt-out's inventory, and the
-  report unmutated.
+- `voltages.rs`: `voltages_lines`, table.py's, of the report as the action wrote
+  it, the block, its listing and the circuit. The report is held (`hold` of
+  `estimates::taken(listed, block, "voltages", pdk, "")` and the block's
+  transient figures, its events made on a copy by `apply_held`, refused where
+  `held.refused` is a kind, as `repr` of it) and judged:
+  `known_issues(&mut held, ...)`, the opt-out's verdicts
+  (`pool_reading::opt_out_verdict`, the whole check's, then each entry's that
+  the whole check's doesn't say, in sorted order), or the report's error. Each
+  finding goes to its row (`voltage_part`, `_voltage_part`), a finding that the
+  block's own figure holds to Transients, and each entry to the rows of the
+  findings over their figures that it covers (`by_entry`), else to its item's
+  rows, else to its quantity's row, or Junctions of a node's entry by a cause
+  other than overshoot; each issue to its entry's rows, else to those of its
+  item's findings over their figures, else to its item's, else to the use's
+  supply; an estimate's issue to the rows of the findings it holds, or of its
+  measured fields, refused "voltage report has no scope for <estimate>" where
+  none. Each row of `PARTS` is `voltages_line`'s of the row's report, its
+  listing the entries on its row (`replace(listed, ...)`), its problems the
+  shared ones then its own, once each; or Unlisted where it has nothing, no
+  statement, no entry, no problem and isn't among the rows that apply. Where the
+  check couldn't measure, the rows that apply are the circuit's
+  (`voltage_inventory`, `_voltage_inventory`), the use's supply where a shared
+  problem has no other, and Transients wherever the block gives its own figures
+  for transients. The inventory walks the circuit from its top, depth first,
+  refusing a missing module as `repr` of its name, as its KeyError, and a module
+  that places itself, or a walk past 300 levels (`LEVELS`), as Python's
+  RecursionError, "maximum recursion depth exceeded"; each module's height is
+  kept, so the walk is linear in the circuit, and a module met again lower down
+  refuses where its walk would have gone past `LEVELS`. So the limit can change
+  which refusal is said, not only add one: where such a module is followed by a
+  missing one, table.py walks it again within its own limit and raises the
+  missing one's KeyError, and the crate the RecursionError (MR 11's review, a
+  test in both orders). A device's rows are an exhaustive match of its kind
+  (`rows_of`), as decisions/schematics.md asks, gate and channel the MOSFETs'
+  alone.
+- `lines::slots`: the five `Slot::unported(Family::VOLTAGES, ...)` are
+  `Slot::line` of each row, in `PARTS`' order. Of a hazard that the PDK answers
+  unchecked, a row is listed only where it fails ("Fails: ") and is Unlisted
+  otherwise, as table.py's `lines` leaves it out.
+- No judging crate is edited.
+- voltages_tests.rs: table_test.py's voltage cases on the crate's split,
+  `row_of` gone, and its nine cases of the split: an estimate error that fails
+  only its row, one shared by quantities once, a whole voltage error on every
+  applicable row, an unheld estimate's scope, a stale entry beside an opt-out,
+  the rows' isolation of findings and accepted nodes, the empty rows, the
+  opt-out's inventory, and the report unmutated; the inventory's walk, deep,
+  wide, cyclic and missing. The structure's tests are of the split's rows, and
+  two of a row given `voltages_line` by hand (`by_hand`): a state that the split
+  gives only of a report whose ratios the probe mutates, an entry's bound of 0
+  or -0 that the row's items meet. Committed besides the probe: the split's
+  refusal of a forward bias of neither polarity, an estimate's issue of no row,
+  and a repeated estimated key keeping its last figure.
+- With MR 12, no slot of `slots` is unported: the hazard loop's `Made` goes, and
+  `Slot::unported`, `Composed::Unported` and the gate's handling of unported
+  rows stay, for MR 14 to decide of.
+- Gate: the parity tests compare the 611 voltage rows of the 146 tables, none
+  differing, and, on MR 12, every table's 9,768 rows, 477 headings and whole
+  text, each byte for byte table.py's; the probe (G4, scratch/voltages_rows in
+  MR 11's worktree) holds the crate's split to table.py's on every table's real
+  voltage reports and 12 mutations of each report and listing, every row's words
+  and the split's refusals' words, with `inconsistent` and `consistent` on each
+  row, beside MR 10's probe of the rows.
 
 ### MR 12: resistor currents, high-voltage wells, hot carriers, diode bias
 

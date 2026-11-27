@@ -84,6 +84,11 @@
 //! the split into rows gives it (`voltages`'s `voltages_line`), which MR
 //! 11's split puts in the dispatcher's slots.
 //!
+//! Its eleventh MR, the voltage check's rows, the report held, judged and
+//! split into them, and the rows that apply of the circuit where the check
+//! couldn't measure (`voltages`'s `voltages_lines`, `voltage_inventory`),
+//! each a slot of the dispatcher's.
+//!
 //! Its twelfth MR, the lines of four checks of the electromigration check's
 //! pool: `resistor_currents` (and its guideline's), `high_voltage_wells`,
 //! `hot_carriers` and `diode_bias`, and what they share (`pool_shared`).
