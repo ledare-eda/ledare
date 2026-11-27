@@ -1109,3 +1109,98 @@ fn a_recorded_row_is_redrawn_turned_and_moved_where_it_stands() {
         }
     }
 }
+
+/// Each edge of `row` along x (`across`) or y: its shapes', its
+/// terminals' straps', its diffusion's, its rail's and its butted taps',
+/// and its extent's along y.
+fn edges(row: &mos::Row, across: bool) -> Vec<i64> {
+    let mut rects: Vec<Rect> = row.shapes.iter().map(|s| s.rect).collect();
+    rects.extend(row.terminals.iter().map(|t| t.strap));
+    rects.push(row.active);
+    rects.extend(row.rail);
+    rects.extend(row.butts.iter().copied());
+    let mut found: Vec<i64> = rects
+        .iter()
+        .flat_map(|r| if across { [r.x0, r.x1] } else { [r.y0, r.y1] })
+        .collect();
+    if across {
+        found.push(row.end);
+    } else {
+        found.extend([row.bottom, row.top]);
+    }
+    found
+}
+
+/// A row that a cell records drawn again where any of its edges would pass
+/// 64 bits is refused, as every other move past them is; one whose edges
+/// reach them exactly is drawn there.
+#[test]
+fn a_row_redrawn_past_64_bits_is_refused() {
+    for name in PDKS {
+        let tech = tech(name);
+        let plan = mos_row(vec![nfet(&tech, "A", ("a", "m", "g"), 2, 0)], None, &[]);
+        for up in [true, false] {
+            let plan = MosRow { up, ..plan.clone() };
+            let origin = redrawn(&tech, least(), &plan, &[], (0, 0)).unwrap();
+            let past = Err(Error::past_64_bits());
+            let at = |corner| redrawn(&tech, least(), &plan, &[], corner);
+            for across in [true, false] {
+                let found = edges(&origin, across);
+                let (lo, hi) = (*found.iter().min().unwrap(), *found.iter().max().unwrap());
+                let corner = |v: i64| if across { (v, 0) } else { (0, v) };
+                let top = at(corner(i64::MAX - hi)).unwrap();
+                assert_eq!(edges(&top, across).iter().max(), Some(&i64::MAX), "{name}");
+                assert_eq!(at(corner(i64::MAX - hi + 1)), past, "{name}, up {up}");
+                let bottom = at(corner(i64::MIN - lo)).unwrap();
+                assert_eq!(
+                    edges(&bottom, across).iter().min(),
+                    Some(&i64::MIN),
+                    "{name}"
+                );
+                // The diffusion's corner at the bottom edge, where a shape
+                // reaches below it, as each does along y.
+                if lo < 0 {
+                    assert_eq!(at(corner(i64::MIN - lo - 1)), past, "{name}, up {up}");
+                    assert_eq!(at(corner(i64::MIN)), past, "{name}, up {up}");
+                }
+                assert!(across || lo < 0, "{name}");
+                // The corner itself at the edge, its diffusion drawn
+                // elsewhere first: the move to it past 64 bits.
+                assert_eq!(at(corner(i64::MAX)), past, "{name}, up {up}");
+            }
+        }
+    }
+}
+
+/// A row moved where any one of its edges would pass 64 bits is refused
+/// ([`checked_shifted`]), each edge alone at it: a shape's, a terminal's
+/// strap's, its diffusion's, its rail's, a butted tap's, its extent's and
+/// its end; moved by nothing, it stands.
+#[test]
+fn a_row_shifted_past_64_bits_is_refused_by_each_edge() {
+    let tech = tech("gf180mcuD");
+    let plan = mos_row(vec![nfet(&tech, "A", ("a", "m", "g"), 2, 0)], None, &[]);
+    let origin = redrawn(&tech, least(), &plan, &[], (0, 0)).unwrap();
+    let edge = Rect::new(0, 0, i64::MAX, i64::MAX);
+    type Put = fn(&mut mos::Row, Rect);
+    let cases: [(&str, Put); 8] = [
+        ("shape", |row, edge| row.shapes[0].rect = edge),
+        ("strap", |row, edge| row.terminals[0].strap = edge),
+        ("diffusion", |row, edge| row.active = edge),
+        ("rail", |row, edge| row.rail = Some(edge)),
+        ("butt", |row, edge| row.butts.push(edge)),
+        ("top", |row, _| row.top = i64::MAX),
+        ("bottom", |row, _| row.bottom = i64::MAX),
+        ("end", |row, _| row.end = i64::MAX),
+    ];
+    for (what, put) in cases {
+        let mut row = origin.clone();
+        put(&mut row, edge);
+        assert_eq!(checked_shifted(&row, 0, 0), Ok(row.clone()), "{what}");
+        assert_eq!(
+            checked_shifted(&row, 1, 1),
+            Err(Error::past_64_bits()),
+            "{what}"
+        );
+    }
+}

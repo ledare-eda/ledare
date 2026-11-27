@@ -21,7 +21,7 @@ use tech::{LeastRows, Tech};
 
 use crate::checking::in_well;
 use crate::stacking::{implant_of, poly_contacts, space_between};
-use crate::{Error, Result, least, most};
+use crate::{Error, Result, difference, least, most, sum};
 
 /// Where a ring's columns stand across: the left column's tap from `left`
 /// and the right one's from `right`, each `width` wide, their shapes from
@@ -157,6 +157,7 @@ pub fn of(
 /// The columns of a ring of `column` whose left column's tap stands from
 /// `left` and the right one's from `right`, as a cell's record of a ring
 /// gives them; the rows that it surrounds taken to reach the columns' taps.
+/// A column's edge past 64 bits is refused ([`Error::past_64_bits`]).
 pub fn standing(
     tech: &Tech,
     least_rows: LeastRows,
@@ -164,14 +165,19 @@ pub fn standing(
     right: i64,
     column: &Column<'_>,
 ) -> Result<Columns> {
-    let (template, tap, _, _) = template_of(tech, least_rows, column)?;
+    let (_, tap, low, high) = template_of(tech, least_rows, column)?;
+    // Each column's shapes reach from `low` to `high` of its tap's left
+    // edge: the left one's inner and the right one's outer edges among
+    // them, which `drawn` places.
+    sum(left, high)?;
+    sum(right, low)?;
     Ok(Columns {
         left,
         right,
         width: tap.width(),
-        outer_left: left + least(template.iter().map(|s| s.rect.x0))?,
-        outer_right: right + most(template.iter().map(|s| s.rect.x1))?,
-        inner: (left + tap.width(), right),
+        outer_left: sum(left, low)?,
+        outer_right: sum(right, high)?,
+        inner: (sum(left, tap.width())?, right),
         kind: column.kind.to_string(),
         net: column.net.to_string(),
         contact_rows: column.contact_rows,
@@ -240,7 +246,19 @@ pub fn drawn(
             &contacts(&pair[1]),
             columns.contact_rows,
         )?;
-        spans.push((lo - ends, hi + ends));
+        // Unchecked: on both PDKs a contact's size and the span's space
+        // together reach further than `ends` (gf180mcuD's 220 and 325 nm
+        // against 70), so the span's lower end less `ends` stays above the
+        // bottom of the lower row's topmost contact, and its upper end and
+        // `ends` below the top of the upper row's lowest one, each within
+        // 64 bits as the rows' contacts are.
+        let span = (lo - ends, hi + ends);
+        // `tap_column` measures each span (`hi - lo`), which the devices'
+        // crate doesn't check: a span longer than 64 bits hold is refused.
+        // A ring taller than that whose spans each fit isn't, and draws
+        // its contacts until memory runs out, as a long gate does.
+        difference(span.1, span.0)?;
+        spans.push(span);
     }
     let mut reach: Vec<(String, (i64, i64))> =
         vec![("tap".to_string(), (bottom.active.y0, top.active.y1))];
@@ -351,8 +369,8 @@ pub fn contact_span(
 ) -> Result<(i64, i64)> {
     let space = primitives::ring_gap(tech, contact_rows)?;
     Ok((
-        most(lower.iter().map(|r| r.y1))? + space,
-        least(upper.iter().map(|r| r.y0))? - space,
+        sum(most(lower.iter().map(|r| r.y1))?, space)?,
+        difference(least(upper.iter().map(|r| r.y0))?, space)?,
     ))
 }
 

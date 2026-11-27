@@ -23,7 +23,7 @@ use tech::{LeastRows, Tech};
 
 use crate::planning::{MosRow, Row};
 use crate::text::set_order;
-use crate::{Error, Result, strictly};
+use crate::{Error, Result, difference, strictly, sum};
 
 /// How far from the axis the straps of a mirrored row's halves keep, where
 /// their diffusion doesn't meet at it: far enough for "m2" tracks that
@@ -296,34 +296,47 @@ fn head_run(groups: &[Group], marks: &[String]) -> Result<usize> {
 }
 
 /// `row` moved by (dx, dy), its coordinates moved and every other field
-/// kept, a tap's rows of contacts among them.
+/// kept, a tap's rows of contacts among them; it panics where an edge
+/// passes 64 bits ([`checked_shifted`]).
 pub fn shifted(row: &mos::Row, dx: i64, dy: i64) -> mos::Row {
-    mos::Row {
+    checked_shifted(row, dx, dy).expect(crate::PAST_64_BITS)
+}
+
+/// [`shifted`], or the refusal of an edge that the move puts past 64 bits
+/// ([`Error::past_64_bits`]): of its shapes, its terminals' straps, its
+/// diffusion, its rail, its butted taps, its extent and its end.
+pub fn checked_shifted(row: &mos::Row, dx: i64, dy: i64) -> Result<mos::Row> {
+    let moved = |r: &Rect| r.checked_moved(dx, dy).ok_or_else(Error::past_64_bits);
+    Ok(mos::Row {
         shapes: row
             .shapes
             .iter()
-            .map(|s| Shape {
-                layer: s.layer.clone(),
-                rect: s.rect.moved(dx, dy),
-                net: s.net.clone(),
+            .map(|s| {
+                Ok(Shape {
+                    layer: s.layer.clone(),
+                    rect: moved(&s.rect)?,
+                    net: s.net.clone(),
+                })
             })
-            .collect(),
+            .collect::<Result<_>>()?,
         terminals: row
             .terminals
             .iter()
-            .map(|t| Terminal {
-                strap: t.strap.moved(dx, dy),
-                ..t.clone()
+            .map(|t| {
+                Ok(Terminal {
+                    strap: moved(&t.strap)?,
+                    ..t.clone()
+                })
             })
-            .collect(),
-        bottom: row.bottom + dy,
-        top: row.top + dy,
-        active: row.active.moved(dx, dy),
-        rail: row.rail.map(|r| r.moved(dx, dy)),
-        end: row.end + dx,
-        butts: row.butts.iter().map(|r| r.moved(dx, dy)).collect(),
+            .collect::<Result<_>>()?,
+        bottom: sum(row.bottom, dy)?,
+        top: sum(row.top, dy)?,
+        active: moved(&row.active)?,
+        rail: row.rail.as_ref().map(moved).transpose()?,
+        end: sum(row.end, dx)?,
+        butts: row.butts.iter().map(moved).collect::<Result<_>>()?,
         ..row.clone()
-    }
+    })
 }
 
 /// `row` turned over (y to -y): sources and drains down, every other field
@@ -376,7 +389,8 @@ pub fn facing(rows: &[Row], drawn: usize) -> Result<Vec<bool>> {
 /// sets of them, as the placement draws a row (`text::set_order`), its heads
 /// on the nets of `single` one cut, turned over where its sources and
 /// drains face down ([`turned`]), and moved so that its diffusion's lower
-/// left corner stands at (`x0`, `y0`) ([`shifted`]): as sign-off's check of
+/// left corner stands at (`x0`, `y0`) ([`checked_shifted`], refused where an
+/// edge would pass 64 bits): as sign-off's check of
 /// a source's distance to its taps draws again a row that a cell records
 /// (ledare/signoff/source_taps/source_taps.py).
 pub fn redrawn(
@@ -394,8 +408,11 @@ pub fn redrawn(
     if !row.up {
         built = turned(&built)?;
     }
-    let (dx, dy) = (x0 - built.active.x0, y0 - built.active.y0);
-    Ok(shifted(&built, dx, dy))
+    let (dx, dy) = (
+        difference(x0, built.active.x0)?,
+        difference(y0, built.active.y0)?,
+    );
+    checked_shifted(&built, dx, dy)
 }
 
 /// A dummy MOSFET's nets and size, which [`gathered`] gathers by: its d, g,

@@ -95,7 +95,7 @@ use pdk_rust_proto::ledare::Cut;
 use tech::{LeastRows, Tech};
 
 use crate::checking::in_well;
-use crate::{Error, Result, least, most, seams};
+use crate::{Error, Result, difference, least, most, seams, sum};
 
 /// A row as stacking sees it: a row of transistors or taps, a passive
 /// row's drawing, or a row of cells.
@@ -1674,19 +1674,30 @@ fn held_layer<'a>(tech: &'a Tech, d: &Drawing) -> Option<&'a str> {
 
 /// A row's shapes, with its implant and, in a well, its well as far as they
 /// reach past its diffusion, as [`edged`] draws them where a
-/// passive row ends their runs, across its butted taps too.
+/// passive row ends their runs, across its butted taps too; an edge past 64
+/// bits refused ([`Error::past_64_bits`]) where it would panic. Only the
+/// rows step's stacking calls it, whose rows stand within [`REACH`], so no
+/// row reaches that edge today; sign-off's redraw doesn't call it.
 fn reaching(tech: &Tech, row: &mos::Row) -> Result<Vec<Shape>> {
     let active = row.extent();
     let (below, above) = implant_reach(tech, row)?;
     let mut shapes = row.shapes.clone();
     shapes.push(Shape::new(
         implant_of(&row.kind),
-        Rect::checked(active.x0, active.y0 - below, active.x1, active.y1 + above)?,
+        Rect::checked(
+            active.x0,
+            difference(active.y0, below)?,
+            active.x1,
+            sum(active.y1, above)?,
+        )?,
         "",
     ));
     if in_well(&row.kind) {
         let reach = well_reach(tech, row)?;
-        shapes.push(Shape::new("nwell", active.grown(reach, reach)?, ""));
+        let well = active
+            .checked_grown(reach, reach)
+            .ok_or_else(Error::past_64_bits)??;
+        shapes.push(Shape::new("nwell", well, ""));
     }
     Ok(shapes)
 }
