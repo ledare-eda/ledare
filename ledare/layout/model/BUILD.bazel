@@ -42,6 +42,12 @@ rust_library(
         "cell_library_tests.rs",
     ],
     crate_name = "cell_library",
+    # The matching check's report fingerprints the cells that their blocks'
+    # own tests check, as cell.py did (ledare/signoff/matching/report.rs).
+    visibility = [
+        ":users",
+        "//ledare/signoff/matching:__pkg__",
+    ],
     deps = ["@crates//:sha2"],
 )
 

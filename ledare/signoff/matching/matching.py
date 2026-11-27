@@ -2,6 +2,12 @@
 rules that the levels of its schematic's matched groups ask for, measured
 from the drawn cell.
 
+The check's action runs its Rust program, matching_report.rs, of the
+crate `matching_check` (report.rs), which writes every block's report as
+`report` here writes it; this module stays the sweep's and the tests'
+until they run the program as a process (proposals/layout_in_rust.md,
+step 16g, 6b-2b), and its command, `main`, no action's.
+
 A matched group (`MatchGroup`; matching presets in `intents=`) has explicit
 geometric properties. The usual presets are: minimal, moderate or precise, each a set
 of layout techniques that asks for everything the one below it does (see

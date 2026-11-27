@@ -2,8 +2,9 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare:threads.bzl", "threads_main")
+load("//ledare/signoff:program.bzl", "exec_program")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 load("//tools/pyo3:defs.bzl", "pyo3_module")
 
@@ -92,9 +93,11 @@ py_library(
 )
 
 # matching_rules.py in Rust, the crate `matching_rules`
-# (matching_rules.rs), which the test's verdict reads; the check's program
-# keeps the Python, so that the crate reruns no action. matching_reading_test
-# holds the two alike.
+# (matching_rules.rs), which the test's verdict and the check's program
+# share, and which judges nothing, as matching_rules.py doesn't: it is
+# untagged, so that the program may link it (decisions/verification.md,
+# "No action's program contains a test's judging code").
+# matching_reading_test holds the two alike.
 rust_library(
     name = "matching_rules_rust",
     srcs = [
@@ -103,9 +106,8 @@ rust_library(
     ],
     crate_name = "matching_rules",
     crate_root = "matching_rules.rs",
-    tags = ["judges"],
     deps = [
-        "//ledare:listing_rust",
+        "//ledare:python_str_rust",
         "//ledare/layout:python_format_rust",
         "//ledare/signoff:items_rust",
     ],
@@ -160,6 +162,95 @@ py_library(
     ],
 )
 
+# Whose code each placed module is, as the report's program reads it.
+buffa_rust_library(
+    name = "matching_origins_rust_proto",
+    proto = ":matching_origins_proto",
+)
+
+# The matching check's report of a cell in Rust, the crate `matching_check`
+# (report.rs): the groups, why each isn't checked, its waivers and its
+# rules, the untested cells and the estimates, which the program writes.
+rust_library(
+    name = "matching_check_rust",
+    srcs = [
+        "report.rs",
+        "report_tests.rs",
+    ],
+    crate_name = "matching_check",
+    crate_root = "report.rs",
+    deps = [
+        ":matching_cell_rust",
+        ":matching_measures_rust",
+        ":matching_report_rust_proto",
+        ":matching_rules_rust",
+        "//ledare/circuit:circuit_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout:python_format_rust",
+        "//ledare/layout:tech_rust",
+        "//ledare/layout/model:cell_library_rust",
+        "//ledare/layout/model:cell_tree_rust",
+        "//ledare/pdk:estimated_figure_rust_proto",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/signoff:items_rust",
+        "//ledare/signoff:readings_rust",
+        "//ledare/signoff/cells:cells_rust",
+        "//ledare/signoff/electromigration:network_rust",
+        "@crates//:buffa",
+    ],
+)
+
+rust_test(
+    name = "matching_check_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":matching_check_rust",
+)
+
+# The check's program, of blocks' `<block>_<pdk>_matching_report` actions
+# (see `_matching_check` in ledare/ledare.bzl), one for every block and
+# PDK, which carries no block's code and no PDK's files.
+rust_binary(
+    name = "matching_report",
+    srcs = ["matching_report.rs"],
+    crate_root = "matching_report.rs",
+    deps = [
+        ":matching_check_rust",
+        ":matching_origins_rust_proto",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:python_format_rust",
+        "//ledare/layout:tech_rust",
+        "//ledare/layout/model:cell_tree_rust",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/pdk:signoff_answers_rust_proto",
+        "//ledare/pdk:signoff_rust_proto",
+        "//ledare/quantity:quantity_rust",
+        "//ledare/quantity:quantity_rust_proto",
+        "//ledare/signoff:pool_program_rust",
+        "//ledare/signoff:python_os_rust",
+        "//ledare/signoff:readings_rust",
+        "//ledare/signoff:signoff_file_rust",
+        "@crates//:buffa",
+    ],
+)
+
+rust_test(
+    name = "matching_report_test",
+    size = "small",
+    args = ["--test-threads=1"],
+    crate = ":matching_report",
+)
+
+# The program as its action builds it, optimized for the build's machine,
+# which a sweep and a test run (ledare/signoff/program.bzl).
+exec_program(
+    name = "matching_report_program",
+    program = ":matching_report",
+)
+
 # The report in Rust, which the test's verdict reads
 # (matching_reading.rs).
 buffa_rust_library(
@@ -203,6 +294,7 @@ rust_library(
     # The judging programs' guard names it (//ledare/signoff:reading_measuring_crates_test).
     visibility = ["//ledare/signoff:__pkg__"],
     deps = [
+        ":matching_rules_rust",
         "//ledare/layout:geometry_rust",
         "//ledare/layout:python_format_rust",
         "//ledare/layout:python_hypot_rust",
@@ -333,8 +425,9 @@ py_library(
 
 # How well a cell's transistors, resistors and capacitors match, by the
 # rules of its matched groups' levels, measured from their fingers, strips
-# and plates; the program of blocks' matching report actions
-# (`<block>_<pdk>_matching_report`).
+# and plates, as the sweep and the tests measure it, in Python, until they
+# run the program (`matching_report`), which blocks' matching report
+# actions run.
 py_library(
     name = "matching",
     srcs = ["matching.py"],
@@ -368,12 +461,35 @@ py_library(
     ],
 )
 
-# Its binaries' main module, which holds BLAS and OpenMP to one thread
-# before it loads, wherever it runs (ledare/threads.bzl).
+# Its main module, which holds BLAS and OpenMP to one thread before it
+# loads, wherever it runs (ledare/threads.bzl); no action runs it, and
+# electromigration's plan_imports_found_test reads it as a program that
+# carries the network.
 threads_main(
     name = "matching_run",
     module = "ledare.signoff.matching.matching",
     program = ":matching",
+)
+
+# The program as a sweep and a test measure a cell with it, run as a
+# process on the files that its action reads.
+py_library(
+    name = "matching_program",
+    srcs = ["matching_program.py"],
+    data = [":matching_report_program"],
+    deps = [
+        ":matching_measures",
+        ":matching_origins_py_pb2",
+        ":matching_report_py_pb2",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout",
+        "//ledare/pdk",
+        "//ledare/pdk:check_estimates",
+        "//ledare/pdk:signoff",
+        "//ledare/pdk:signoff_answers_py_pb2",
+        "//ledare/pdk:signoff_py_pb2",
+        "//ledare/signoff:programs",
+    ],
 )
 
 # Each rule of matching, on a layout that passes it and one that fails it.
@@ -387,6 +503,8 @@ py_test(
         ":matching",
         ":matching_measures",
         ":matching_origins",
+        ":matching_origins_py_pb2",
+        ":matching_program",
         ":matching_reading",
         ":matching_rules",
         ":matching_wiring",
@@ -402,16 +520,21 @@ py_test(
         "//ledare/layout/rows/taps:tap_distance_testing",
         "//ledare/pdk",
         "//ledare/pdk:answers_files",
+        "//ledare/pdk:check_estimates",
+        "//ledare/pdk:estimates_py_pb2",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:gf180mcuD_signoff",
+        "//ledare/pdk:matching_estimates_listed",
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:signoff",
         "//ledare/pdk:sky130A_descriptor",
+        "//ledare/pdk:sky130A_estimated_matched_sizes",
         "//ledare/pdk:sky130A_signoff",
         "//ledare/schematic",
         "//ledare/schematic:testing",
         "//ledare/signoff:diagrams",
         "//ledare/signoff:passive_units",
+        "//ledare/signoff:programs",
         "//ledare/signoff:reading",
         "//ledare/signoff:verification_py_pb2",
         "//ledare/signoff/electromigration:network",

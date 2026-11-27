@@ -1,8 +1,8 @@
 //! Python's arithmetic and words as matching_measures.py computed and wrote
 //! its figures, for the crate's rules: its ints and floats compared exactly
 //! (`Num`), its `sum` of floats, a float squared by the C library, a value
-//! to three digits (matching_rules.py's `three_digits`) and a list in words
-//! (`in_words`).
+//! to three digits and a list in words, `three_digits` and `in_words`, the
+//! crate `matching_rules`' that the test's verdict shares.
 //!
 //! `builtin_sum` is derived from CPython 3.12's Python/bltinmodule.c
 //! (`builtin_sum_impl`), Copyright (c) 2001 Python Software Foundation; All
@@ -10,6 +10,8 @@
 //! third_party/licenses/README.md says.
 
 use std::cmp::Ordering;
+
+pub use matching_rules::{in_words, three_digits};
 
 use num_bigint::BigUint;
 
@@ -178,34 +180,7 @@ pub fn big_float(n: &BigUint) -> f64 {
     signoff_exact::to_f64(n)
 }
 
-/// matching_rules.py's `three_digits`: `value` to three significant
-/// digits, without an exponent or trailing zeros.
-pub fn three_digits(value: f64) -> String {
-    if value == 0.0 || !value.is_finite() {
-        return python_format::format_g(value);
-    }
-    let digits = (2 - value.abs().log10().floor() as i64).max(0);
-    let text = python_format::format_fixed(value, digits as usize);
-    if text.contains('.') {
-        text.trim_end_matches('0').trim_end_matches('.').to_string()
-    } else {
-        text
-    }
-}
-
 /// nm as um, to three digits, as the Python's rules wrote them.
 pub fn um(nm: Num) -> String {
     format!("{} um", three_digits(nm.thousandth()))
-}
-
-/// matching_rules.py's `in_words`: "a", "a and b", "a, b and c".
-pub fn in_words<S: AsRef<str>>(items: &[S]) -> String {
-    match items {
-        [] => String::new(),
-        [one] => one.as_ref().to_string(),
-        [rest @ .., last] => {
-            let rest: Vec<&str> = rest.iter().map(AsRef::as_ref).collect();
-            format!("{} and {}", rest.join(", "), last.as_ref())
-        }
-    }
 }

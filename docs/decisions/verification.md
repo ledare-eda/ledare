@@ -151,7 +151,7 @@ program depends on: DRC's actions run the DRC package's `//drc:check` and the
 adapter signoff/drc/adapt.rs, LVS's signoff/lvs/lvs.py, the sign-off checks'
 Rust program signoff/program, the symmetry check's
 signoff/symmetry/symmetry_report.rs, the matching check's
-signoff/matching/matching.py, the electromigration check's
+signoff/matching/matching_report.rs, the electromigration check's
 signoff/electromigration/electromigration_report.rs, the voltage check's
 signoff/voltages/voltages_report.rs, the resistor current check's and its
 guideline's signoff/resistor_currents/resistor_currents_report.rs, each of its
@@ -159,19 +159,21 @@ hazard, and the high-voltage wells'
 signoff/high_voltage_wells/high_voltage_wells_report.rs, which hold what
 measures and none of what judges, and the action's report records what a verdict
 needs of the check's code, or a library that both share and that judges nothing
-holds it, as signoff/matching/matching_rules.py holds the matching check's rules
-and the names of its groups. So an edit of how a test judges, or of how it reads
-a listing, reruns its tests alone, as an edit of what the block lists does ("A
-check's action measures, and its test judges by what the block lists"), where
-the steps that move the listings to `known_violations` and add hazards
-(proposals/done/signoff.md, 2d to 8) would otherwise rerun every check's action.
-Nor does a test's program carry what measures, which brings numpy, scipy, gdstk
-and ngspice, which each of these tests, about ten a block on each PDK, would
-load and hold in its runfiles to read a report: what a check and its test share
-that the check's measuring holds is in a library of its own, which measures
-nothing, as signoff/symmetry/mirror_rules.py holds the symmetry check's rules
-and the names of its groups, signoff/drc/klayout_report.py the rules that a
-KLayout deck checked, which the DRC test reads, signoff/holding.rs, with
+holds it, as signoff/matching/matching_rules.py and its Rust, matching_rules.rs,
+hold the matching check's rules and the names of its groups, and
+ledare/python_str.rs how both that crate and the judges' `listing` read a str.
+So an edit of how a test judges, or of how it reads a listing, reruns its tests
+alone, as an edit of what the block lists does ("A check's action measures, and
+its test judges by what the block lists"), where the steps that move the
+listings to `known_violations` and add hazards (proposals/done/signoff.md, 2d to
+8\) would otherwise rerun every check's action. Nor does a test's program carry
+what measures, which brings numpy, scipy, gdstk and ngspice, which each of these
+tests, about ten a block on each PDK, would load and hold in its runfiles to
+read a report: what a check and its test share that the check's measuring holds
+is in a library of its own, which measures nothing, as
+signoff/symmetry/mirror_rules.py holds the symmetry check's rules and the names
+of its groups, signoff/drc/klayout_report.py the rules that a KLayout deck
+checked, which the DRC test reads, signoff/holding.rs, with
 ledare/sim/tolerances.py's, a node's tolerance, which the voltage test reads,
 and the electromigration package's signoff/electromigration/at.py where its
 check takes a block's currents;
@@ -381,9 +383,11 @@ is ledare/signoff/answers_reading.py, with the PDK's sign-off file in their
 runfiles. The other eight tests' program, signoff/reading.py, judges their
 reports alone, by no PDK's answers, and carries none of signoff.proto's code
 (`//ledare/signoff:reading_signoff_imports_test` holds it): nor
-signoff/matching/matching.py's, which reads the sign-off file's `matching`, as
-the matching test's verdict takes the check's rules and the names of its groups
-from signoff/matching/matching_rules.py, which the check's program shares; nor
+signoff/matching/matching_report.rs's, which reads the non-minimum size's
+multiple of `matching.sizes` from the PDK's answers file of the check
+(`--answers`) and poly's resistance from its sign-off file (`--signoff`), as the
+matching test's verdict takes the check's rules and the names of its groups from
+signoff/matching/matching_rules.py, whose Rust the check's program shares; nor
 through the high-voltage wells' report, whose rule, the PDK's answer, is a
 message of a file of its own, high_voltage_well_rule.proto, which signoff.proto
 imports too, in its package, so that the sign-off files and the reports read and
@@ -498,7 +502,7 @@ loads its own report alone and holds no other check's code: DRC's actions run
 the DRC package's `//drc:check` and the adapter signoff/drc/adapt.rs, LVS's
 signoff/lvs/lvs.py, through signoff/lvs/lvs_check.py, the symmetry check's
 signoff/symmetry/symmetry_report.rs, the matching check's
-signoff/matching/matching.py, the electromigration check's its package's
+signoff/matching/matching_report.rs, the electromigration check's its package's
 signoff/electromigration/electromigration_report.rs, the voltage check's
 signoff/voltages/voltages_report.rs, the resistor current check's and its
 guideline's signoff/resistor_currents/resistor_currents_report.rs, each of its
@@ -1145,14 +1149,14 @@ electromigration check's pool and the hot carrier check's are planned alike, by
 `name_<pdk>_hot_carriers_plan_tool` (hot_carriers/hot_carriers_plan.py), apart
 from their reports' programs, `name_<pdk>_<check>_tool`, as are the programs of
 the pool's other checks; and the matching check's program,
-`name_<pdk>_matching_tool`, signoff/matching/matching.py with its PDK's
-descriptor and sign-off file and no block's code, apart from its origins',
+signoff/matching:matching_report (matching_report.rs), one for every block and
+PDK, which the action gives the PDK's descriptor and sign-off file and which
+carries no block's code, apart from its origins',
 `name_<pdk>_matching_origins_tool`, signoff/matching/matching_origins.py with
 the block, all its code, as it builds the block's schematic of its schematic
 generator, given as `--generator`, with nothing of its layout among its inputs,
-and its PDK's descriptor; `name_matching_imports_test` holds that the report's
-program carries none of the block's code. The report rules (`_symmetry_readings`
-and `_symmetry_report`, `_matching_report`, `_pool_readings` and `_pool_report`)
+and its PDK's descriptor. The report rules (`_symmetry_readings` and
+`_symmetry_report`, `_matching_report`, `_pool_readings` and `_pool_report`)
 give their actions the files by their paths, from the same providers and the
 pools, and nothing that the block lists ("A check's action measures, and its
 test judges by what the block lists"). The matching report's arguments include,
@@ -2834,11 +2838,11 @@ the later blocks' files as they were).
 
 **A layout's matched groups are measured by a check per block and PDK, from the
 drawn cell.** Its action, `:<block>_<pdk>_matching_report`
-(`ledare/signoff/matching/matching.py`), reads the cells that the block's layout
-action drew (`--cells`), as the golden test reads its Drawing, and builds the
-schematic, checking that the cells are its module's, so it needs neither PDK
-files nor extraction and takes about a second, however long the layout takes to
-draw (specs.md, "Area, power and delay"); a block's other layout is a variant's,
+(`ledare/signoff/matching/matching_report.rs`), reads the cells that the block's
+layout action drew (`--cells`), as the golden test reads its Drawing, and the
+circuit beside them, checking that the cells are its module's, so it needs no
+extraction and takes about a second, however long the layout takes to draw
+(specs.md, "Area, power and delay"); a block's other layout is a variant's,
 whose layout action draws it (blocks.md, "A block is its schematic, bench and
 spec, ..."). Its test, `:<block>_<pdk>_matching`, reads the report. It
 recognises the cell's fingers (`fingers.py`); and measures each group of
@@ -3010,16 +3014,22 @@ imports no block's code.** `<block>_<pdk>_matching_origins`
 schematic of its schematic generator alone, reading nothing of its layout, and
 writes the modules that another block's code made, with whose code each is
 (`foreign_modules`), a binary MatchingOrigins sorted by module; the report's
-action reads it, the cells and the circuit that the layout action wrote, and the
-cells of the children that their own tests check. An edit of a block's code
-reruns the origins, and the report only where their bytes change. *Rejected:*
-the origins as a second output of the layout's action (every layout would rerun
-once, and then on every edit of the block's code where today only its drawing
-does); of the schematic circuit's action (a block whose schematic is a file, a
-script or a drawing builds its circuit with Rust programs that run no Python,
-and the origins read the other blocks' generators, which that action doesn't
-get); the report's action importing the block's code, as before (it reran on
-every edit of the code, and it keeps the check's program from moving to Rust,
+action reads it, the cells and the circuit that the layout action wrote, the
+cells of the children that their own tests check, and the PDK's descriptor and
+sign-off file. Its program, signoff/matching:matching_report, is one Rust binary
+for every block and PDK, whose dependencies are Ledare's crates alone, as no
+target in `ledare` may depend on a block (visibility holds it), so that no
+block's code reaches the action, which the matching action tests hold of its
+inputs (layout_action_test: no `--layout`, `--parameters-file` or `--other`, and
+none of the drawing's files). An edit of a block's code reruns the origins, and
+the report only where their bytes change. *Rejected:* the origins as a second
+output of the layout's action (every layout would rerun once, and then on every
+edit of the block's code where today only its drawing does); of the schematic
+circuit's action (a block whose schematic is a file, a script or a drawing
+builds its circuit with Rust programs that run no Python, and the origins read
+the other blocks' generators, which that action doesn't get); the report's
+action importing the block's code, as before (it reran on every edit of the
+code, and it keeps the check's program from moving to Rust,
 proposals/layout_in_rust.md, step 16g).
 
 **Shortfalls are listed by PDK, `matching` and item, a group and a rule,

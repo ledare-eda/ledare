@@ -3,13 +3,14 @@
 //! matching_rules.py gives them, for the matching test's verdict
 //! (matching_reading.rs; proposals/layout_in_rust.md, step 16i): `RULES`,
 //! `level_rules`, `meets`, `group_name`, `normal_name`, `three_digits` and
-//! `in_words`. matching_rules.py stays the check's program's own, which
-//! loads it, until its program is Rust, so that this crate reruns no action;
+//! `in_words`. It judges nothing, as matching_rules.py doesn't, so that the
+//! check's program may share it with the verdict (decisions/verification.md,
+//! "No action's program contains a test's judging code");
 //! matching_reading_test.py holds the two's rules alike. A name is the code
 //! points of a str, as `encode("utf-8", "surrogatepass")` writes them, as
-//! the test's Python gives it (listing.rs).
+//! the test's Python gives it (python_str.rs).
 
-use listing::Bytes;
+use python_str::Bytes;
 /// Python's limit of an int's digits by default, which no environment of
 /// Ledare's sets otherwise.
 pub use signoff_items::DEFAULT_MAX_DIGITS;
@@ -179,7 +180,7 @@ fn other_digit(p: u32) -> bool {
 /// characters that are all digits, whose `repr` CPython writes to 200
 /// characters (`%.200R`).
 pub fn natural(name: &[u8], max_digits: usize) -> Result<Vec<Part>, Bytes> {
-    let points = listing::code_points(name);
+    let points = python_str::code_points(name);
     let mut parts = Vec::new();
     let mut at = 0;
     while at < points.len() {
@@ -206,7 +207,7 @@ pub fn natural(name: &[u8], max_digits: usize) -> Result<Vec<Part>, Bytes> {
                 .collect();
             parts.push(Part::Number(value.len(), value));
         } else if run.iter().all(|&p| other_digit(p)) {
-            let shown: String = listing::repr(&encode(run)).chars().take(200).collect();
+            let shown: String = python_str::repr(&encode(run)).chars().take(200).collect();
             return Err(format!("invalid literal for int() with base 10: {shown}").into_bytes());
         } else {
             parts.push(Part::Text(run.to_vec()));
