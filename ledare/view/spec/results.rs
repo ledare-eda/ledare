@@ -186,8 +186,7 @@ pub(crate) fn line_expectation<'t>(
         .expectations
         .iter()
         .position(|e| e.label == line.expectation)?;
-    let key = (!line.key.is_empty()).then(|| line.key.clone());
-    expectation_of(test, &Owner::Of(index, key))
+    expectation_of(test, &Owner::Of(index, line.key.clone()))
 }
 
 /// Which expectation of a test a report's line is of (`owner`): its index
@@ -651,6 +650,7 @@ fn cell_of(measurement: &Measurement, index: u32, unit: &str, ratio: &str) -> pr
             )
         })
         .unwrap_or_default();
+    let every_key = measurement.every.as_option().map(|every| every.key.clone());
     proto::Cell {
         condition: index,
         measured: true,
@@ -666,6 +666,7 @@ fn cell_of(measurement: &Measurement, index: u32, unit: &str, ratio: &str) -> pr
         from_decibels: ranked.is_some_and(|(_, db)| db),
         sampled,
         every,
+        every_key,
         low,
         high,
         unit_margin: difference(measurement.margin, &measurement.unit, unit),
@@ -1006,8 +1007,8 @@ impl Filler<'_> {
                         Owner::Unowned(_) => String::new(),
                     },
                     key: match found {
-                        Owner::Of(_, key) => key.clone().unwrap_or_default(),
-                        Owner::Unowned(_) => String::new(),
+                        Owner::Of(_, key) => key.clone(),
+                        Owner::Unowned(_) => None,
                     },
                     unowned: match found {
                         Owner::Unowned(why) => why.clone(),
@@ -1125,9 +1126,9 @@ impl Filler<'_> {
     }
 
     /// The dimension of the field that the line of `test` that `found` is
-    /// of judges bare, `measure.field`, as its type's result declares it, of
-    /// the result that one of the test's calls gave; none of another
-    /// expectation.
+    /// of judges directly, `measure.field`, `each(measure.field)` or
+    /// `every(measure.field)`, as its type's result declares it, of the
+    /// result that one of the test's calls gave; none of another expectation.
     fn judged_dimension(
         &self,
         test: &proto::Test,
@@ -1136,7 +1137,8 @@ impl Filler<'_> {
         outcomes: &HashMap<&str, &Option<Outcome>>,
     ) -> Option<String> {
         let expectation = expectation_of(test, found)?;
-        let (measure, field) = crate::results_html::bare_field(&expectation)?;
+        let (measure, field) = crate::results_html::judged_field(&expectation)
+            .map(crate::results_html::JudgedField::pair)?;
         let type_name = (0..conditions.len()).find_map(|i| {
             let runner = runner_index(conditions, i);
             match outcomes.get(format!("{}/{runner}/{measure}/0", test.name).as_str()) {
@@ -1147,7 +1149,9 @@ impl Filler<'_> {
         let message = self.loaded.pool.message_by_name(&type_name)?;
         let found = message.field_by_name(field)?;
         match spec_format::field_type(&self.loaded.pool, found) {
-            spec_format::FieldType::Quantity(dimension) => dimension,
+            spec_format::FieldType::Quantity(dimension)
+            | spec_format::FieldType::QuantityList(dimension)
+            | spec_format::FieldType::QuantityMap(dimension) => dimension,
             _ => None,
         }
     }

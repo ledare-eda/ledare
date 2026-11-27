@@ -670,8 +670,9 @@ table.lines {
 }
 .dleft {
   flex: 0 0 auto;
-  width: 226px;
-  min-width: 0;
+  min-width: 226px;
+  max-width: min(300px, 45%);
+  overflow-x: auto;
 }
 .dtabs {
   margin: 6px 0 0;
@@ -700,6 +701,8 @@ table.lines {
   align-items: center;
   gap: 6px;
   flex-wrap: wrap;
+  width: 0;
+  min-width: 100%;
   margin: 0 0 3px;
 }
 .ccap > .unit {
@@ -1016,6 +1019,7 @@ details.fdoc > p {
   .opdevs,
   .howleft {
     width: 100%;
+    max-width: none;
   }
   .dright,
   .opright,

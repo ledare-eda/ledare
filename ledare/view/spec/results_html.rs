@@ -333,7 +333,7 @@ pub fn json(view: &BenchView, out: &mut String, lean: bool) {
         if let Some(curves) = results.curves.as_option() {
             curves_json(curves, if lean { &covered } else { &none }, out);
         }
-        crate::figures::json(&results.figures, out);
+        crate::figures::json(&results.figures, &results.dropped_figure_places, out);
         if let Some(points) = results.operating_points.as_option() {
             crate::op::json(points, out);
         }
@@ -465,10 +465,11 @@ pub(crate) struct Placed {
     pub(crate) unit: String,
 }
 
-/// Where each field of each call's figure of `results` lies, by its test,
-/// its condition, its measure and its name: each panel and axis that it is
-/// placed on and that axis's unit, which one call's figure may write in s
-/// and another's in ns, and one panel in V and another in mV.
+/// Where each field of each call's figure of `results` lies (including figures
+/// dropped by the budget, whose places and axes `dropped_figure_places` keeps),
+/// by its test, its condition, its measure and its name: each panel and axis
+/// that it is placed on and that axis's unit, which one call's figure may write
+/// in s and another's in ns, and one panel in V and another in mV.
 pub(crate) fn places(results: &proto::Results) -> Places {
     let mut found = HashMap::new();
     for call in &results.figures {
@@ -499,6 +500,31 @@ pub(crate) fn places(results: &proto::Results) -> Places {
                         unit: axis.unit.clone(),
                     });
             }
+        }
+    }
+    for call in &results.dropped_figure_places {
+        for place in &call.fields {
+            let side = match place.axis.as_known() {
+                Some(crate::figures::Side::X) => "x",
+                Some(crate::figures::Side::Y) => "y",
+                _ => continue,
+            };
+            let Some(axis) = place.on.as_option() else {
+                continue;
+            };
+            found
+                .entry((
+                    call.test.clone(),
+                    call.condition,
+                    call.measure.clone(),
+                    place.field.clone(),
+                ))
+                .or_insert_with(Vec::new)
+                .push(Placed {
+                    panel: place.panel,
+                    side,
+                    unit: axis.unit.clone(),
+                });
         }
     }
     found
@@ -556,13 +582,55 @@ pub(crate) fn field_limits(
     )
 }
 
-/// The measure and field that an expectation judges bare, `loop.phase_margin`:
-/// its value a measure's field and nothing else.
-pub(crate) fn bare_field(expectation: &proto::Expectation) -> Option<(&str, &str)> {
-    let (measure, field) = expectation.value.split_once('.')?;
+/// How an expectation judges a single field of one measure: bare
+/// (`measure.field`), per member (`each(measure.field)`), or across every
+/// member (`every(measure.field)`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum JudgedField<'a> {
+    Bare(&'a str, &'a str),
+    Each(&'a str, &'a str),
+    Every(&'a str, &'a str),
+}
+
+impl<'a> JudgedField<'a> {
+    pub(crate) fn pair(self) -> (&'a str, &'a str) {
+        match self {
+            Self::Bare(m, f) | Self::Each(m, f) | Self::Every(m, f) => (m, f),
+        }
+    }
+}
+
+fn measure_field<'a>(
+    expectation: &'a proto::Expectation,
+    text: &'a str,
+) -> Option<(&'a str, &'a str)> {
+    let (measure, field) = text.split_once('.')?;
     let word = |w: &str| !w.is_empty() && w.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
     (word(measure) && word(field) && expectation.measures.iter().any(|m| m == measure))
         .then_some((measure, field))
+}
+
+/// The measure and field that an expectation judges directly: bare
+/// `measure.field`, `each(measure.field)` or `every(measure.field)`; none of
+/// any expression of fields, such as `each(3 * sigma(curves.linearity))`.
+pub(crate) fn judged_field(expectation: &proto::Expectation) -> Option<JudgedField<'_>> {
+    let text = expectation.value.trim();
+    if let Some(inner) = text
+        .strip_prefix("each(")
+        .and_then(|rest| rest.strip_suffix(')'))
+    {
+        let (measure, field) = measure_field(expectation, inner.trim())?;
+        return Some(JudgedField::Each(measure, field));
+    }
+    if let Some(inner) = text
+        .strip_prefix("every(")
+        .and_then(|rest| rest.strip_suffix(')'))
+    {
+        let (measure, field) = measure_field(expectation, inner.trim())?;
+        return Some(JudgedField::Every(measure, field));
+    }
+    let (measure, field) = measure_field(expectation, text)?;
+    Some(JudgedField::Bare(measure, field))
 }
 
 /// A line of a check, its figures in `unit`, its rank tightest first and
@@ -690,6 +758,9 @@ fn line_json(
         if !c.every.is_empty() {
             let _ = write!(out, ",\"ev\":{}", js(&c.every));
         }
+        if let Some(key) = &c.every_key {
+            let _ = write!(out, ",\"ek\":{}", js(key));
+        }
         if c.ranked {
             let _ = write!(out, ",\"tg\":{}", close(c.tightness));
             if c.from_decibels {
@@ -717,10 +788,17 @@ fn line_json(
             js(&claim_shown(member))
         );
     }
-    if let Some((measure, field)) = expectation.and_then(bare_field) {
+    let judged = expectation.and_then(judged_field);
+    if let Some(found) = judged {
+        let (measure, field) = found.pair();
         let _ = write!(out, ",\"bf\":[{},{}]", js(measure), js(field));
+        if matches!(found, JudgedField::Each(..))
+            && let Some(key) = &line.key
+        {
+            let _ = write!(out, ",\"mk\":{}", js(key));
+        }
     }
-    if let Some((measure, field)) = expectation.and_then(bare_field)
+    if let Some((measure, field)) = judged.map(JudgedField::pair)
         && let Some(cells) = field_limits(line, unit, places, measure, field)
     {
         // Each cell's places, `[panel, "x" or "y", low, high]`.

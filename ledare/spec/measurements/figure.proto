@@ -25,7 +25,8 @@ message Figure {
   // "unity_gain_frequency is where the loop gain crosses 0 dB."
   string caption = 3;
   // Where fields of the result lie, by which the view draws a line's limit
-  // on a field that it judges bare.
+  // on a field that it judges bare, or across a collection with `each(...)`
+  // or `every(...)`.
   repeated FieldPlace fields = 4;
 }
 
@@ -45,11 +46,26 @@ message Panel {
   repeated Reference references = 5;
 }
 
+// How a curve's points are drawn: joined by straight segments (the default) or
+// as discrete points, where values between them have no meaning, as a DAC's
+// codes or a capacitor array's weights. Continuous curves are thinned by the
+// view; discrete point series are never thinned and keep every point, so a
+// type shows as points only what is few enough to read as points.
+enum CurveKind {
+  CURVE_KIND_UNSPECIFIED = 0;
+  LINE = 1;
+  POINTS = 2;
+}
+
 // A named curve, its points in its panel's axes' units.
 message Curve {
   string name = 1;
   repeated double x = 2;
   repeated double y = 3;
+  // Unset or LINE joins adjacent points (thinned by the view); POINTS draws
+  // them as discrete points without segments between them and keeps every
+  // point unthinned.
+  CurveKind kind = 4;
 }
 
 // A point of the figure with a short label, "unity gain".
@@ -57,14 +73,22 @@ message Marker {
   double x = 1;
   double y = 2;
   string label = 3;
-  // The result's field whose value it shows, "unity_gain_frequency", which
-  // the view writes in its own number format; empty where it shows none.
+  // The result's field whose value it shows, "unity_gain_frequency" or
+  // "linearity", which the view writes in its own number format; empty where
+  // it shows none.
   string field = 4;
   // That field's value, in `unit`, where it is no position on the panel's
   // axes, as a slew rate on a figure of an output against time; the view
   // writes it in its own number format, and draws no limit of it.
   optional double value = 5;
   string unit = 6;
+  // The member of a collection `field` that it shows: a map's key,
+  // "dnl_3_4" (or "" for an empty map key), or a repeated field's index as a
+  // decimal string, "0", in the form the runner uses for a line's key; unset
+  // for a singular field. Explicit presence distinguishes an empty map key
+  // from none. The view draws a member's marker only for the line (or
+  // `every(...)` cell) that judges that member.
+  optional string key = 7;
 }
 
 // A value of an axis drawn across its panel, "0 dB", "half the peak gain".
@@ -82,10 +106,11 @@ enum Side {
   Y = 2;
 }
 
-// A field of the result as a position on an axis: its value, converted to
-// the axis's unit, is a value of that axis of that panel.
+// A field of the result as a position on an axis: a singular quantity, or a
+// repeated quantity or map of quantities whose every member's value,
+// converted to the axis's unit, is a value of that axis of that panel.
 message FieldPlace {
-  // Its name in the result, "high".
+  // Its name in the result, "high" or "linearity".
   string field = 1;
   // Its panel's index.
   uint32 panel = 2;

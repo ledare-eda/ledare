@@ -629,6 +629,21 @@ py_library(
 )
 
 py_test(
+    name = "figure_test",
+    size = "small",
+    srcs = ["figure_test.py"],
+    deps = [
+        ":amplifier_offset_py_pb2",
+        ":figure_py_pb2",
+        ":measurements",
+        ":operating_point_py_pb2",
+        ":output_noise_py_pb2",
+        ":switched_capacitor_step_py_pb2",
+        "//ledare/quantity",
+    ],
+)
+
+py_test(
     name = "measurement_type_test",
     size = "small",
     srcs = ["measurement_type_test.py"],

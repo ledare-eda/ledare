@@ -499,6 +499,105 @@ export function panelSvg(panel, x, y, layout) {
     }
     flush();
   }
+  // Each discrete points series (with x and y arrays and a role), drawn
+  // without connecting segments: faint family shaded as curves are, other
+  // check hollow, chosen solid in its series mark shape and hue, and kept
+  // in `highlighted` so labels avoid its points.
+  const isDiscrete = (s) => s.kind === "points" && Array.isArray(s.x);
+  const discretes = series.filter(isDiscrete);
+  const ptShade = familyShade(
+    discretes.filter((d) => d.role === "faint").length,
+  );
+  const ptFamily = ptShade
+    ? el("svg:g", { class: "famg", opacity: ptShade.group })
+    : null;
+  const discreteNodes = [];
+  let discreteReaches = false;
+  const markShape = (cx, cy, r, mark, cls) => {
+    const kind = (mark || 0) % 3;
+    if (kind === 1) {
+      const d = r * 1.25;
+      return el("svg:polygon", {
+        class: cls,
+        points: [
+          [cx, cy - d],
+          [cx + d, cy],
+          [cx, cy + d],
+          [cx - d, cy],
+        ]
+          .map((q) => q[0].toFixed(1) + "," + q[1].toFixed(1))
+          .join(" "),
+      });
+    }
+    if (kind === 2) {
+      const a = r * 0.9;
+      return el("svg:rect", {
+        class: cls,
+        x: (cx - a).toFixed(1),
+        y: (cy - a).toFixed(1),
+        width: (2 * a).toFixed(1),
+        height: (2 * a).toFixed(1),
+      });
+    }
+    return el("svg:circle", {
+      class: cls,
+      cx: cx.toFixed(1),
+      cy: cy.toFixed(1),
+      r,
+    });
+  };
+  for (const s of discretes) {
+    const roleCls = CURVE_CLASS[s.role] || "cor";
+    const mark = s.mark || 0;
+    const hue = s.role === "chosen" && mark % 3 > 0 ? " s" + (mark % 3) : "";
+    const cls = "sp " + roleCls + hue;
+    const r =
+      s.role === "chosen" || s.role === "other"
+        ? 3.2
+        : s.role === "faint"
+          ? 2
+          : 2.5;
+    const painted = r * 1.25 + 1;
+    const xs = s.x || [];
+    const ys = s.y || [];
+    for (let i = 0; i < xs.length; i++) {
+      const p = [xs[i], ys[i]];
+      if (!placeable(p) || !onX(p[0]) || !onY(p[1])) continue;
+      const [cx, cy] = [X(p[0]), Y(p[1])];
+      discreteReaches =
+        discreteReaches ||
+        cx - painted < m.l ||
+        cx + painted > m.l + pw ||
+        cy - painted < m.t ||
+        cy + painted > m.t + ph;
+      const shape = markShape(cx, cy, r, mark, cls);
+      if (ptFamily && s.role === "faint") {
+        shape.style.opacity = ptShade.each;
+        ptFamily.appendChild(shape);
+      } else discreteNodes.push(shape);
+      if (s.role === "chosen")
+        highlighted.push([
+          [cx - 3.5, cy - 3.5],
+          [cx + 3.5, cy + 3.5],
+        ]);
+    }
+  }
+  if (ptFamily && ptFamily.childNodes.length) discreteNodes.unshift(ptFamily);
+  if (discreteNodes.length) {
+    if (discreteReaches) {
+      const clip = el("svg:svg", {
+        class: "pts",
+        x: m.l,
+        y: m.t,
+        width: pw,
+        height: ph,
+        viewBox: m.l + " " + m.t + " " + pw + " " + ph,
+        overflow: "hidden",
+      });
+      clip.append(...discreteNodes);
+      add(clip);
+    } else discreteNodes.forEach(add);
+  }
   // What the labels keep clear of beside the curves: the bands and the
   // bars.
   const taken = bands.concat(blocks);
@@ -524,7 +623,14 @@ export function panelSvg(panel, x, y, layout) {
     );
   for (const k of panel.markers || []) {
     if (!placeable([k.x, k.y]) || !onX(k.x) || !onY(k.y)) continue;
-    add(el("svg:circle", { class: "mk", cx: X(k.x), cy: Y(k.y), r: 4.5 }));
+    add(
+      el("svg:circle", {
+        class: k.ring ? "mk ring" : "mk",
+        cx: X(k.x),
+        cy: Y(k.y),
+        r: k.ring ? 6 : 4.5,
+      }),
+    );
     if (k.label)
       labels.push({
         kind: "m",
@@ -551,7 +657,7 @@ export function panelSvg(panel, x, y, layout) {
   });
   const dots = [];
   let reaches = false;
-  for (const s of series.filter((s) => s.kind === "points"))
+  for (const s of series.filter((s) => s.kind === "points" && !isDiscrete(s)))
     for (const p of s.points) {
       if (!onX(p.x) || !onY(p.y)) continue;
       const data = {};
@@ -618,29 +724,37 @@ export function panelSvg(panel, x, y, layout) {
       ),
     );
   }
-  const read = curves.find((c) => c.readout);
-  if (read) {
+  const readable = series.filter(
+    (s) => (s.kind === "curve" || isDiscrete(s)) && s.readout,
+  );
+  if (readable.length) {
     add(el("svg:line", { class: "ch", y1: m.t, y2: m.t + ph }));
     add(el("svg:circle", { class: "chd", r: 4 }));
-    // Its runs of placeable samples, each sample's values and place.
-    const runs = [];
-    let run = [];
-    for (let i = 0; i <= read.x.length; i++) {
-      const p = [read.x[i], read.y[i]];
-      if (i < read.x.length && placeable(p)) {
-        const at = [X(p[0]), Y(p[1])];
-        run.push({ p, at, shown: onX(p[0]) && onY(p[1]) });
-      } else {
-        if (run.length) runs.push(run);
-        run = [];
+    // Each readout series's runs of placeable samples, each sample's values
+    // and place; discrete series never interpolate between samples.
+    const entries = readable.map((read) => {
+      const runs = [];
+      let run = [];
+      for (let i = 0; i <= read.x.length; i++) {
+        const p = [read.x[i], read.y[i]];
+        if (i < read.x.length && placeable(p)) {
+          const at = [X(p[0]), Y(p[1])];
+          run.push({ p, at, shown: onX(p[0]) && onY(p[1]) });
+        } else {
+          if (run.length) runs.push(run);
+          run = [];
+        }
       }
-    }
+      return { runs, discrete: isDiscrete(read), name: read.name || "" };
+    });
     readouts.set(svg, {
       W,
+      H,
       frame,
       X,
       Y,
-      runs,
+      runs: entries[0].runs,
+      entries,
       // A value between two samples, on the axes' own scales.
       between: (p, q, u) => [
         between(x.log, p[0], q[0], u),
@@ -669,42 +783,67 @@ function between(log, a, b, u) {
 }
 
 // What a plot's crosshair reads out at `at`, a place across its plot area
-// in its viewBox's units: of a segment of its curve that spans `at` with
-// both its samples out of view, as zoomed in between them, the curve's own
-// value there, where that is in view; else its sample in view nearest
-// across; `{p: [x, y], cx, cy}`, or null.
-export function readoutAt(read, at) {
+// in its viewBox's units (and optionally `atY` down it to break ties at one
+// x): of a segment of a continuous curve that spans `at` with both its
+// samples out of view, as zoomed in between them, the curve's own value
+// there, where that is in view; else the sample in view nearest across
+// among all readout series; `{p: [x, y], cx, cy, name}`, or null.
+export function readoutAt(read, at, atY = null) {
   const [left, top, right, bottom] = read.frame;
+  const entries = read.entries || [
+    { runs: read.runs, discrete: false, name: "" },
+  ];
   // Of a segment out of view up the axis, nothing: another run of the
-  // curve may be in view at the same place.
-  for (const run of read.runs)
-    for (let i = 1; i < run.length; i++) {
-      const a = run[i - 1];
-      const b = run[i];
-      if (a.shown || b.shown) continue;
-      const lo = Math.min(a.at[0], b.at[0]);
-      const hi = Math.max(a.at[0], b.at[0]);
-      if (!(at >= lo && at <= hi) || hi === lo) continue;
-      const u = (at - a.at[0]) / (b.at[0] - a.at[0]);
-      const cy = a.at[1] + (b.at[1] - a.at[1]) * u;
-      if (cy < top || cy > bottom) continue;
-      return { p: read.between(a.p, b.p, u), cx: at, cy };
-    }
+  // curve may be in view at the same place. Discrete points never
+  // interpolate between samples.
+  for (const entry of entries) {
+    if (entry.discrete) continue;
+    for (const run of entry.runs)
+      for (let i = 1; i < run.length; i++) {
+        const a = run[i - 1];
+        const b = run[i];
+        if (a.shown || b.shown) continue;
+        const lo = Math.min(a.at[0], b.at[0]);
+        const hi = Math.max(a.at[0], b.at[0]);
+        if (!(at >= lo && at <= hi) || hi === lo) continue;
+        const u = (at - a.at[0]) / (b.at[0] - a.at[0]);
+        const cy = a.at[1] + (b.at[1] - a.at[1]) * u;
+        if (cy < top || cy > bottom) continue;
+        return { p: read.between(a.p, b.p, u), cx: at, cy, name: entry.name };
+      }
+  }
   let best = null;
-  for (const run of read.runs)
-    for (const s of run)
-      if (
-        s.shown &&
-        (!best || Math.abs(s.at[0] - at) < Math.abs(best.at[0] - at))
-      )
-        best = s;
+  let bestName = "";
+  let bestDiscrete = false;
+  let bestDx = Infinity;
+  let bestDy = Infinity;
+  for (const entry of entries)
+    for (const run of entry.runs)
+      for (const s of run) {
+        if (!s.shown) continue;
+        const dx = Math.abs(s.at[0] - at);
+        const dy = atY === null ? 0 : Math.abs(s.at[1] - atY);
+        const tieBreak = entry.discrete && bestDiscrete && atY !== null;
+        if (
+          !best ||
+          dx < bestDx - (tieBreak ? 1e-6 : 0) ||
+          (tieBreak && Math.abs(dx - bestDx) <= 1e-6 && dy < bestDy)
+        ) {
+          best = s;
+          bestName = entry.name;
+          bestDiscrete = entry.discrete;
+          bestDx = dx;
+          bestDy = dy;
+        }
+      }
   if (!best || !(at >= left && at <= right)) return null;
-  return { p: best.p, cx: best.at[0], cy: best.at[1] };
+  return { p: best.p, cx: best.at[0], cy: best.at[1], name: bestName };
 }
 
-// A plot's crosshair at the point of its readout's curve nearest the
+// A plot's crosshair at the point of its readout's series nearest the
 // pointer (`readoutAt`), of the event's plot, the other plots' of its root
-// hidden; and its readout, "x: y" in its axes' units; or none.
+// hidden; and its readout, "x: y" (or "x: name y" where a panel reads out
+// more than one series) in its axes' units; or none.
 export function crosshair(event) {
   const target = event.target;
   const root = target && target.getRootNode ? target.getRootNode() : null;
@@ -721,7 +860,11 @@ export function crosshair(event) {
   if (!box.width) return null;
   const at = ((event.clientX - box.left) / box.width) * read.W;
   if (at < read.frame[0] || at > read.frame[2]) return null;
-  const found = readoutAt(read, at);
+  const atY =
+    box.height && typeof event.clientY === "number"
+      ? ((event.clientY - box.top) / box.height) * read.H
+      : null;
+  const found = readoutAt(read, at, atY);
   if (!found) return null;
   const line = svg.querySelector(".ch");
   const dot = svg.querySelector(".chd");
@@ -731,7 +874,8 @@ export function crosshair(event) {
   dot.setAttribute("cx", found.cx);
   dot.setAttribute("cy", found.cy);
   dot.style.display = "block";
-  return read.fx(found.p[0]) + ": " + read.fy(found.p[1]);
+  const label = read.entries.length > 1 && found.name ? found.name + " " : "";
+  return read.fx(found.p[0]) + ": " + label + read.fy(found.p[1]);
 }
 
 // The readout of a plot, for its tests.

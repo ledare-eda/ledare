@@ -277,26 +277,42 @@ def show(self, parameters, fixture, results, result):
 `shown` is `ledare.spec.measurements.figure` (figure.py, its message
 figure.proto): a figure's panels, top to bottom, `shared_x` where they share the
 last one's x axis; each panel's axes, each a label, a unit of the quantities'
-library and whether it is logarithmic; its curves, in its axes' units; its
+library and whether it is logarithmic; its curves, in its axes' units (`curve`
+for continuous segments, which the view thins, and `points` for discrete points
+where values between samples have no meaning, as a DAC's codes or a capacitor
+array's weights; discrete point series are never thinned and keep every point,
+so a type shows as points only what is few enough to read as points); its
 markers, each a point with a short label and, where it shows one, the result's
 field, whose value the view writes in its own number format; and its reference
-lines. `place(field, panel, side)` says that a field of the result is a value of
-that panel's axis: where a spec's expectation judges that field bare, as
-`curve.low at most ...`, the view draws the expectation's limit on the axis.
-Arrange the axes so that a field lies on one, as LoopGain draws its phase above
-−180°, so that its phase margin is a value of its y axis. The program holds the
-figure to the result (`figure.check`): each field that it places or a marker
-shows is a set quantity of the result whose unit converts to its axis's.
+lines. `place(field, panel, side)` says that a field of the result — a singular
+quantity, a repeated quantity, or a map of quantities — is a value of that
+panel's axis: where a spec's expectation judges that field bare (`curve.low`) or
+across a collection (`each(curve.linearity)`, `every(curve.current_budget)`),
+the view draws the expectation's limit on the axis. For a collection field, a
+marker names its member with `key` (the map key, including an empty string, or
+the repeated field's decimal index, as the runner keys its lines), and the view
+draws that marker only when the line (or, for `every(...)`, the condition's
+judged cell) judging that member is open, so many members on one panel do not
+clutter it. Arrange the axes so that a field lies on one, as LoopGain draws its
+phase above −180°, so that its phase margin is a value of its y axis. The
+program holds the figure to the result (`figure.check`): each field that it
+places or a marker shows is a set quantity (or non-empty collection of set
+quantities, with an existing member key on a collection marker) of the result
+whose unit converts to its axis's, and each field marker's coordinate on a
+placed axis (or explicit `value` when unplaced) agrees with the result's
+quantity within float round-trip tolerance (`rel_tol=1e-9, abs_tol=1e-15`). A
+marker names a field only on a panel that places the field, or with its value.
 
-Place every singular quantity of the result on an axis where it is a position
-there, so that a spec line that judges it shows its limit: OpenLoopResponse and
-LoopGain share one figure (gain.py, `_bode`), its DC gain at the lowest
-frequency, its unity-gain frequency where the gain crosses 0 dB on the x axis,
-and its phase margin on an axis of the phase above −180°. A field that is no
-position on the figure's axes, as a slew rate on a figure of the output against
-time, is a marker's value instead, `marker(x, y, label, field, value=...)`,
-which the view writes in its own number format and draws no limit of, as
-SwitchedCapacitorStep marks the slope that its rate is read over.
+Place every quantity of the result (singular or collection) on an axis where it
+is a position there, so that a spec line that judges it shows its limit:
+OpenLoopResponse and LoopGain share one figure (gain.py, `_bode`), its DC gain
+at the lowest frequency, its unity-gain frequency where the gain crosses 0 dB on
+the x axis, and its phase margin on an axis of the phase above −180°. A field
+that is no position on the figure's axes, as a slew rate on a figure of the
+output against time, is a marker's value instead,
+`marker(x, y, label, field, value=...)`, which the view writes in its own number
+format and draws no limit of, as SwitchedCapacitorStep marks the slope that its
+rate is read over.
 
 Test it beside `extract`, on the same inputs: the markers and the fields' places
 agree with what `extract` returns, as

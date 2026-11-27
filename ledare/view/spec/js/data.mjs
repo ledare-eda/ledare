@@ -118,6 +118,32 @@ export function callFigure(stage, test, condition, measure) {
   return figure;
 }
 
+// Of a figure dropped by the budget, the axis `[label, unit, log]` that
+// its placed field stood on at `(panel, side)`, from the shared `fg.dp`
+// table; `undefined` where the page carries no dropped-places table,
+// `null` where the dropped figure placed nothing at `(panel, side)`.
+const droppedCache = new WeakMap();
+export function droppedPlaceAxis(stage, test, condition, measure, panel, side) {
+  const dp = ((data.results[stage] || {}).fg || {}).dp;
+  if (!dp || !dp.p || !dp.c) return undefined;
+  let byMeasure = droppedCache.get(dp);
+  if (!byMeasure) {
+    byMeasure = new Map();
+    for (const [tm, groups] of Object.entries(dp.c)) {
+      const byCond = new Map();
+      for (const [idx, conds] of groups)
+        for (const c of conds) byCond.set(c, dp.p[idx] || []);
+      byMeasure.set(tm, byCond);
+    }
+    droppedCache.set(dp, byMeasure);
+  }
+  const byCond = byMeasure.get(test + "/" + measure);
+  const places = byCond ? byCond.get(condition) : null;
+  if (!places) return null;
+  const hit = places.find(([p, s]) => p === panel && s === side);
+  return hit ? hit[2] : null;
+}
+
 export function hasFigure(row) {
   if (!row.c) return false;
   for (const measure of curveMeasures(row))
@@ -142,11 +168,16 @@ function figureAxis(stage, index) {
   return figureAxes.get(key);
 }
 
-// A figure's curve `[name, abscissa, values...]` as its points.
+// A figure's curve `[name, abscissa, values...]` or discrete points
+// `[name, abscissa, "p", values...]` as `{name, kind, x, y}`.
 export function figureCurve(stage, curve) {
   const x = figureAxis(stage, curve[1]);
-  const y = valuesOf([null, null, null].concat(curve.slice(2)), x.length);
-  return { x, y };
+  const points = curve[2] === "p";
+  const y = valuesOf(
+    [null, null, null].concat(curve.slice(points ? 3 : 2)),
+    x.length,
+  );
+  return { name: curve[0], kind: points ? "points" : "curve", x, y };
 }
 
 // Whether the page keeps a curve or a figure of condition `i` of a row,

@@ -168,7 +168,7 @@ pub fn view(inputs: Inputs) -> Result<proto::BenchView, Vec<String>> {
         // curves and the figures of the kept conditions alone.
         let figures = results.as_ref().map_or(0, |r| {
             let mut written = String::new();
-            crate::figures::json(&r.figures, &mut written);
+            crate::figures::json(&r.figures, &[], &mut written);
             written.len()
         });
         // The operating points take theirs, at most a quarter of what is
@@ -199,13 +199,48 @@ pub fn view(inputs: Inputs) -> Result<proto::BenchView, Vec<String>> {
         );
         if let Some(results) = results {
             results.operating_points = MessageField::some(points);
-            // Past the budget, the types' figures of the same conditions.
+            // Past the budget, keep only the favoured conditions' figures,
+            // retaining each dropped figure's field places and axes so every
+            // condition's limit can still be drawn on a matching fallback axis.
             if curves.budgeted {
-                results.figures.retain(|f| {
-                    first.iter().any(|c| {
+                let mut kept_figures = Vec::new();
+                for f in results.figures.drain(..) {
+                    if first.iter().any(|c| {
                         (&c.test, c.condition, &c.measure) == (&f.test, f.condition, &f.measure)
-                    })
-                });
+                    }) {
+                        kept_figures.push(f);
+                    } else if let Some(figure) = f.figure.as_option() {
+                        let fields: Vec<proto::PlacedField> = figure
+                            .fields
+                            .iter()
+                            .filter_map(|place| {
+                                let panel = figure.panels.get(place.panel as usize)?;
+                                let axis = match place.axis.as_known() {
+                                    Some(crate::figures::Side::X) => panel.x.as_option(),
+                                    Some(crate::figures::Side::Y) => panel.y.as_option(),
+                                    _ => None,
+                                }?;
+                                Some(proto::PlacedField {
+                                    field: place.field.clone(),
+                                    panel: place.panel,
+                                    axis: place.axis,
+                                    on: MessageField::some(axis.clone()),
+                                    ..Default::default()
+                                })
+                            })
+                            .collect();
+                        if !fields.is_empty() {
+                            results.dropped_figure_places.push(proto::CallFigurePlaces {
+                                test: f.test,
+                                condition: f.condition,
+                                measure: f.measure,
+                                fields,
+                                ..Default::default()
+                            });
+                        }
+                    }
+                }
+                results.figures = kept_figures;
             }
             results.curves = MessageField::some(curves);
         }

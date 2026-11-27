@@ -16,6 +16,7 @@ import {
   callCurves,
   callFigure,
   curveMeasures,
+  droppedPlaceAxis,
   figureCurve,
   hasFigure,
   hasVectors,
@@ -39,7 +40,12 @@ export function axisScale(from, to) {
   if (from[1] === to[1]) return 1;
   const [given, base] = unprefixed(from[1]);
   const [wanted, own] = unprefixed(to[1]);
-  if (!base || base !== own || /^dB|^°/.test(base)) return null;
+  if (
+    !base ||
+    base !== own ||
+    /^dB|^°|^(LSB|%|ppm|sq)(?:$|[^a-zA-Z])/.test(base)
+  )
+    return null;
   return Math.pow(10, given - wanted);
 }
 
@@ -51,7 +57,9 @@ function scaledAcross(panel, scale) {
   return {
     ...panel,
     series: panel.series.map((c) =>
-      c.kind === "curve" ? { ...c, x: c.x.map(by) } : c,
+      c.kind === "curve" || (c.kind === "points" && Array.isArray(c.x))
+        ? { ...c, x: c.x.map(by) }
+        : c,
     ),
     markers: panel.markers.map((m) => ({ ...m, x: by(m.x) })),
     lines: panel.lines.map((l) =>
@@ -60,20 +68,25 @@ function scaledAcross(panel, scale) {
   };
 }
 
-// The lines of the row's test whose expectation judges bare a field that
-// `measure`'s figure places: of each place of its field on the chosen
-// condition's figure, its panel and axis and its limit there in that
-// axis's unit (results_html.rs, `field_limits`), and whether it is the
-// row's own. Exported for its tests.
+// The lines of the row's test whose expectation judges a field (bare, or
+// across a collection with `each(...)` or `every(...)`) that `measure`'s
+// figure places: of each place of its field on the chosen condition's
+// figure, its panel and axis and its limit there in that axis's unit
+// (results_html.rs, `field_limits`), and whether it is the row's own.
+// Multiple lines from one `each(...)` expectation that share the exact
+// same bounds on one axis collapse into one entry (the row's own where it
+// is among them, else one sibling labelled by the expectation or field).
+// Exported for its tests.
 export function fieldLimits(row, measure, pick) {
-  const found = [];
+  const raw = [];
   const lines = (data.results[R.stage] || {}).lines || [];
   for (const line of lines) {
     if (line.t !== row.test || !line.fl || line.fl.m !== measure) continue;
     for (const [panel, side, lo, hi] of line.fl.at[pick] || []) {
       if (lo === null && hi === null) continue;
-      found.push({
+      raw.push({
         label: line.l,
+        expectation: line.e || null,
         field: line.fl.f,
         panel,
         side,
@@ -83,14 +96,67 @@ export function fieldLimits(row, measure, pick) {
       });
     }
   }
+  const groups = new Map();
+  const order = [];
+  for (const item of raw) {
+    const key = item.expectation
+      ? [
+          item.expectation,
+          item.field,
+          item.panel,
+          item.side,
+          item.lo,
+          item.hi,
+        ].join("|")
+      : null;
+    if (!key) {
+      order.push([item]);
+      continue;
+    }
+    if (!groups.has(key)) {
+      const bucket = [];
+      groups.set(key, bucket);
+      order.push(bucket);
+    }
+    groups.get(key).push(item);
+  }
+  const strip = (b) => ({
+    label: b.label,
+    field: b.field,
+    panel: b.panel,
+    side: b.side,
+    lo: b.lo,
+    hi: b.hi,
+    own: b.own,
+  });
+  const found = [];
+  for (const bucket of order) {
+    if (bucket.length === 1) {
+      found.push(strip(bucket[0]));
+      continue;
+    }
+    const mine = bucket.find((b) => b.own);
+    if (mine) {
+      found.push(strip(mine));
+      continue;
+    }
+    const first = bucket[0];
+    found.push({
+      ...strip(first),
+      label: first.expectation === "{}" ? first.field : first.expectation,
+    });
+  }
   return found;
 }
+
+const hasMarkerKey = (mk) => mk.length > 6 && typeof mk[6] === "string";
 
 // The figure that a measure's type shows at the chosen condition: its
 // panels, the chosen condition's curves highlighted, its markers and its
 // references; the line's other conditions' faint, the other check's
-// dashed; and the limits of the lines that judge its fields bare, the
-// row's own emphasized.
+// dashed; and the limits of the lines that judge its fields bare, or
+// across a placed collection with `each(...)` or `every(...)`, the row's
+// own emphasized.
 function figureOf(row, measure, pick) {
   const box = [];
   const n = row.c.cells.length;
@@ -137,7 +203,26 @@ function figureOf(row, measure, pick) {
   // axis by everything that it draws, of a shared x axis every panel's.
   const dashedFigure =
     theirs && own ? callFigure(theirs, row.test, pick, measure) : null;
-  const curve = (role) => (c) => ({ kind: "curve", role, x: c.x, y: c.y });
+  const stageLine = lineOf(R.stage, row.key);
+  const openLine = stageLine || lineOf(other(), row.key);
+  const openField =
+    openLine &&
+    (openLine.bf || (openLine.fl ? [openLine.fl.m, openLine.fl.f] : null));
+  const openFieldName =
+    openField && openField[0] === measure ? openField[1] : "";
+  const stageCell = stageLine && stageLine.c ? stageLine.c[pick] : null;
+  const openKey =
+    openField && openField[0] === measure
+      ? typeof openLine.mk === "string"
+        ? openLine.mk
+        : stageCell && typeof stageCell.ek === "string"
+          ? stageCell.ek
+          : null
+      : null;
+  const shownMarker = (mk) =>
+    !hasMarkerKey(mk) ||
+    (mk[3] === openFieldName && openKey !== null && mk[6] === openKey);
+  const anyPoints = chosen.p.some((p) => p.c.some((c) => c[2] === "p"));
   const panels = chosen.p.map((panel, k) => {
     const faint = [];
     for (let i = 0; i < n; i++) {
@@ -150,16 +235,53 @@ function figureOf(row, measure, pick) {
         ? onThese(dashedFigure.p[k], panel, theirs)
         : [];
     const mains = own ? panel.c.map((c) => figureCurve(R.stage, c)) : [];
+    const discreteNames = [];
+    for (const c of panel.c)
+      if (c[2] === "p" && !discreteNames.includes(c[0]))
+        discreteNames.push(c[0]);
+    const seriesOf = (role) => (c) =>
+      c.kind === "points"
+        ? {
+            kind: "points",
+            role,
+            name: c.name,
+            x: c.x,
+            y: c.y,
+            mark: Math.max(0, discreteNames.indexOf(c.name)),
+          }
+        : { kind: "curve", role, name: c.name, x: c.x, y: c.y };
+    const hasPoints = mains.some((c) => c.kind === "points");
+    const padX =
+      !panel.x[2] && (anyPoints || panel.c.some((c) => c[2] === "p"))
+        ? 0.03
+        : undefined;
     // The limits whose fields lie on this panel, each on its own place's
-    // axis, in its unit; the row's own with its forbidden side.
+    // axis, in its unit (for a dropped figure, converted where its axis
+    // matches the fallback panel's); the row's own with its forbidden side.
     const lines = [];
     for (const limit of limits) {
       if (limit.panel !== k) continue;
-      const unit = limit.side === "x" ? panel.x[1] : panel.y[1];
+      const to = limit.side === "x" ? panel.x : panel.y;
+      let scale = 1;
+      if (!own) {
+        const from = droppedPlaceAxis(
+          R.stage,
+          row.test,
+          pick,
+          measure,
+          limit.panel,
+          limit.side,
+        );
+        if (from !== undefined) {
+          scale = from ? axisScale(from, to) : null;
+          if (scale === null) continue;
+        }
+      }
+      const unit = to[1];
       const name = limit.own ? "limit" : limit.label;
       for (const [bound, word, lower] of [
-        [limit.lo, "≥", true],
-        [limit.hi, "≤", false],
+        [limit.lo === null ? null : limit.lo * scale, "≥", true],
+        [limit.hi === null ? null : limit.hi * scale, "≤", false],
       ]) {
         if (bound === null) continue;
         lines.push({
@@ -192,7 +314,7 @@ function figureOf(row, measure, pick) {
       );
     const fieldOf = (mk) =>
       mk[3] ? chosen.f.find((f) => f[0] === mk[3] && f[1] === k) : null;
-    const markers = (own ? panel.m : []).map((mk) => {
+    const markers = (own ? panel.m : []).filter(shownMarker).map((mk) => {
       const place = fieldOf(mk);
       const value = place ? (place[2] === "x" ? mk[0] : mk[1]) : null;
       const unit = place ? (place[2] === "x" ? panel.x[1] : panel.y[1]) : "";
@@ -202,11 +324,12 @@ function figureOf(row, measure, pick) {
       return {
         x: mk[0],
         y: mk[1],
+        ...(hasPoints && hasMarkerKey(mk) ? { ring: true } : {}),
         label:
           mk[2] +
           (value !== null
             ? " " + eng(value, unit)
-            : mk.length > 4
+            : mk.length > 4 && mk[4] !== null
               ? " " + eng(mk[4], mk[5])
               : " " + eng(mk[0], panel.x[1]) + ": " + eng(mk[1], panel.y[1])),
       };
@@ -221,6 +344,7 @@ function figureOf(row, measure, pick) {
         unit: panel.x[1],
         log: !!panel.x[2],
         title: panel.x[0],
+        ...(padX ? { pad: padX } : {}),
         ticks: { count: 5 },
       },
       y: {
@@ -231,14 +355,17 @@ function figureOf(row, measure, pick) {
         // markers of a figure whose condition keeps no curve, which aren't
         // drawn, spanned all the same, as the kept figure's are.
         headroom: 0.08,
-        include: own ? [] : panel.m.map((mk) => mk[1]),
+        include: own ? [] : panel.m.filter(shownMarker).map((mk) => mk[1]),
         ticks: { count: 4 },
       },
       series: faint
-        .map(curve("faint"))
-        .concat(dashed.map(curve("other")))
+        .map(seriesOf("faint"))
+        .concat(dashed.map(seriesOf("other")))
         .concat(
-          mains.map((c, i) => ({ ...curve("chosen")(c), readout: i === 0 })),
+          mains.map((c, i) => ({
+            ...seriesOf("chosen")(c),
+            readout: hasPoints ? c.kind === "points" : i === 0,
+          })),
         ),
       markers,
       lines,
@@ -287,11 +414,12 @@ function figureOf(row, measure, pick) {
                 ? "the conditions whose curves the page keeps"
                 : "the line's other conditions"
               : null,
+            anyPoints,
           )
         : null,
       caption: captionOf([
         chosen.cap,
-        gap(row, measure, chosen),
+        gap(row, measure, chosen, pick),
         leftOut
           ? leftOut +
             (leftOut === 1 ? " curve" : " curves") +
@@ -325,13 +453,27 @@ function keptWords(row, kept, faint = true) {
 // sentence: where the line judges a field that the figure places on no
 // axis, or an expression of more than one field, whose limit the figure
 // can't draw; null where it places the line's field.
-function gap(row, measure, figure) {
-  const line = lineOf(R.stage, row.key) || lineOf(other(), row.key);
+function gap(row, measure, figure, pick) {
+  const stageLine = lineOf(R.stage, row.key);
+  const line = stageLine || lineOf(other(), row.key);
   const bare = line && (line.bf || (line.fl ? [line.fl.m, line.fl.f] : null));
   if (bare && bare[0] !== measure) return null;
   if (bare) {
     if (figure.f.some((f) => f[0] === bare[1])) return null;
-    const marked = figure.p.some((p) => p.m.some((m) => m[3] === bare[1]));
+    const cell = stageLine && stageLine.c ? stageLine.c[pick] : null;
+    const key =
+      typeof line.mk === "string"
+        ? line.mk
+        : cell && typeof cell.ek === "string"
+          ? cell.ek
+          : null;
+    const marked = figure.p.some((p) =>
+      p.m.some(
+        (m) =>
+          m[3] === bare[1] &&
+          (!hasMarkerKey(m) || (key !== null && m[6] === key)),
+      ),
+    );
     return marked
       ? "The figure marks " +
           bare[1] +
@@ -622,11 +764,17 @@ function curvesTab(row, pick) {
 
 // What a figure's curves are, a row of swatches under it: the chosen
 // condition's, of this check, solid; the same condition's of the other
-// check, dashed; and the others, faint, `faint` saying which.
-function curveLegend(row, pick, theirs, faint) {
+// check, dashed (or hollow for discrete points); and the others, faint,
+// `faint` saying which.
+function curveLegend(row, pick, theirs, faint, points = false) {
   const words = [
-    conditionName(row.test, pick) + ", " + STAGES[R.stage] + ": solid",
-    theirs ? STAGES[theirs] + ": dashed" : null,
+    conditionName(row.test, pick) +
+      ", " +
+      STAGES[R.stage] +
+      (points ? ": solid / filled" : ": solid"),
+    theirs
+      ? STAGES[theirs] + (points ? ": dashed / hollow" : ": dashed")
+      : null,
     faint ? faint + ": faint" : null,
   ];
   // Short words that fit, the whole on hover.

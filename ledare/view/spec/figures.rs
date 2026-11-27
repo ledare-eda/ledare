@@ -1,12 +1,13 @@
 //! The figures that measurement types show of their calls (figure.proto,
 //! measurement_type.py's `show`), as the page's data holds them: each
-//! curve thinned to at most `MOST_POINTS` points along its length
-//! (`along`), its abscissa float32 once a table and its values uint16
-//! between their least and greatest, as the saved curves' are; markers and
-//! reference lines as they are, which the page writes in its own number
-//! format, and the axes' units for the reader (`display`).
+//! continuous curve thinned to at most `MOST_POINTS` points along its length
+//! (`along`), while discrete point series (`CurveKind::POINTS`) are never
+//! thinned and keep every point; each abscissa float32 once a table and its
+//! values uint16 between their least and greatest, as the saved curves' are;
+//! markers and reference lines as they are, which the page writes in its own
+//! number format, and the axes' units for the reader (`display`).
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fmt::Write as _;
 
 use crate::curves::kept;
@@ -19,7 +20,7 @@ use crate::display;
 use crate::proto;
 use crate::results_html::base64;
 
-pub use figure_rust_proto::ledare::measurements::{Axis, Figure, Side};
+pub use figure_rust_proto::ledare::measurements::{Axis, CurveKind, Figure, Side};
 
 fn js(text: &str) -> String {
     crate::html::json_string(text)
@@ -170,16 +171,22 @@ fn quantized(values: &[f64]) -> String {
 }
 
 /// A check's figures: `"fg":{"ax":[...],"h":[...],"calls":{"<test>/<index>/
-/// <measure>":{...}}}`, each call's figure's panels, each panel's curves
-/// `[name, abscissa, values...]`, markers `[x, y, label, field]` and
-/// references `[side, value, label]`; and its frame, `h`, an index into
-/// the frames that the calls share: whether its panels share their x axis,
-/// its caption, where its result's fields lie, `[field, panel, side]`, and
-/// each panel's axes, `[x, y]` each `[label, unit, log]`; or its error. A
-/// marker of a field that is no position on its panel's axes has its value
-/// and unit after its field.
-pub fn json(figures: &[proto::CallFigure], out: &mut String) {
-    if figures.is_empty() {
+/// <measure>":{...}},"dp":{"p":[...],"c":{...}}}`, each call's figure's
+/// panels, each panel's curves `[name, abscissa, values...]` (or
+/// `[name, abscissa, "p", values...]` for discrete points, kept unthinned),
+/// markers `[x, y, label, field]` and references `[side, value, label]`; and
+/// its frame, `h`, an index into the frames that the calls share: whether its
+/// panels share their x axis, its caption, where its result's fields lie,
+/// `[field, panel, side]`, and each panel's axes, `[x, y]` each
+/// `[label, unit, log]`; or its error. A marker of a field that is no position
+/// on its panel's axes has its value and unit after its field; a marker of a
+/// collection member adds its key (possibly empty) as the seventh element
+/// (`[x, y, label, field, value_or_null, unit, key]`). Where the budget
+/// dropped some figures, `"dp"` shares their placed axes (`"p"`, each a list
+/// of `[panel, side, [label, unit, log]]`) across dropped calls (`"c"`, by
+/// `<test>/<measure>` to `[[place_set_index, [condition, ...]], ...]`).
+pub fn json(figures: &[proto::CallFigure], dropped: &[proto::CallFigurePlaces], out: &mut String) {
+    if figures.is_empty() && dropped.is_empty() {
         return;
     }
     let mut axes: Vec<String> = Vec::new();
@@ -207,9 +214,16 @@ pub fn json(figures: &[proto::CallFigure], out: &mut String) {
             let mut curves = Vec::new();
             for curve in &panel.curves {
                 let n = curve.x.len().min(curve.y.len());
-                let points = thinned(&curve.x[..n], &curve.y[..n], MOST_POINTS);
-                let xs: Vec<f64> = points.iter().map(|&i| curve.x[i]).collect();
-                let ys: Vec<f64> = points.iter().map(|&i| curve.y[i]).collect();
+                let discrete = curve.kind.as_known() == Some(CurveKind::POINTS);
+                let (xs, ys): (Vec<f64>, Vec<f64>) = if discrete {
+                    (curve.x[..n].to_vec(), curve.y[..n].to_vec())
+                } else {
+                    let points = thinned(&curve.x[..n], &curve.y[..n], MOST_POINTS);
+                    (
+                        points.iter().map(|&i| curve.x[i]).collect(),
+                        points.iter().map(|&i| curve.y[i]).collect(),
+                    )
+                };
                 let bytes: Vec<u8> = xs.iter().flat_map(|v| (*v as f32).to_le_bytes()).collect();
                 let text = base64(&bytes);
                 let at = match index.get(&text) {
@@ -220,18 +234,30 @@ pub fn json(figures: &[proto::CallFigure], out: &mut String) {
                         axes.len() - 1
                     }
                 };
-                curves.push(format!("[{},{},{}]", js(&curve.name), at, quantized(&ys)));
+                let kind = if discrete { "\"p\"," } else { "" };
+                curves.push(format!(
+                    "[{},{},{}{}]",
+                    js(&curve.name),
+                    at,
+                    kind,
+                    quantized(&ys)
+                ));
             }
             let markers: Vec<String> = panel
                 .markers
                 .iter()
                 .map(|m| {
-                    let value = m
-                        .value
-                        .map(|v| format!(",{},{}", num(v), js(&display::unit(&m.unit))))
-                        .unwrap_or_default();
+                    let extra = match (m.value, m.key.as_deref()) {
+                        (None, None) => String::new(),
+                        (Some(v), None) => format!(",{},{}", num(v), js(&display::unit(&m.unit))),
+                        (None, Some(k)) => format!(",null,\"\",{}", js(k)),
+                        (Some(v), Some(k)) => {
+                            format!(",{},{}", num(v), js(&display::unit(&m.unit)))
+                                + &format!(",{}", js(k))
+                        }
+                    };
                     format!(
-                        "[{},{},{},{}{value}]",
+                        "[{},{},{},{}{extra}]",
                         num(m.x),
                         num(m.y),
                         js(&m.label),
@@ -276,9 +302,74 @@ pub fn json(figures: &[proto::CallFigure], out: &mut String) {
             panels.join(",")
         ));
     }
+    let dropped_json = if dropped.is_empty() {
+        String::new()
+    } else {
+        let mut place_sets: Vec<String> = Vec::new();
+        let mut place_index: HashMap<String, usize> = HashMap::new();
+        let mut grouped: BTreeMap<String, BTreeMap<usize, Vec<u32>>> = BTreeMap::new();
+        for call in dropped {
+            let mut by_place: BTreeMap<(u32, &'static str), String> = BTreeMap::new();
+            for field in &call.fields {
+                let s = side(&field.axis);
+                if s.is_empty() {
+                    continue;
+                }
+                by_place
+                    .entry((field.panel, s))
+                    .or_insert_with(|| axis_json(field.on.as_option()));
+            }
+            if by_place.is_empty() {
+                continue;
+            }
+            let items: Vec<String> = by_place
+                .into_iter()
+                .map(|((panel, s), ax)| format!("[{panel},{},{ax}]", js(s)))
+                .collect();
+            let encoded = format!("[{}]", items.join(","));
+            let idx = match place_index.get(&encoded) {
+                Some(&i) => i,
+                None => {
+                    place_index.insert(encoded.clone(), place_sets.len());
+                    place_sets.push(encoded);
+                    place_sets.len() - 1
+                }
+            };
+            grouped
+                .entry(format!("{}/{}", call.test, call.measure))
+                .or_default()
+                .entry(idx)
+                .or_default()
+                .push(call.condition);
+        }
+        if place_sets.is_empty() {
+            String::new()
+        } else {
+            let by_measure: Vec<String> = grouped
+                .into_iter()
+                .map(|(tm, sets)| {
+                    let entries: Vec<String> = sets
+                        .into_iter()
+                        .map(|(idx, mut conds)| {
+                            conds.sort_unstable();
+                            conds.dedup();
+                            let nums: Vec<String> = conds.iter().map(u32::to_string).collect();
+                            format!("[{idx},[{}]]", nums.join(","))
+                        })
+                        .collect();
+                    format!("{}:[{}]", js(&tm), entries.join(","))
+                })
+                .collect();
+            format!(
+                ",\"dp\":{{\"p\":[{}],\"c\":{{{}}}}}",
+                place_sets.join(","),
+                by_measure.join(",")
+            )
+        }
+    };
     let _ = write!(
         out,
-        ",\"fg\":{{\"ax\":[{}],\"h\":[{}],\"calls\":{{{}}}}}",
+        ",\"fg\":{{\"ax\":[{}],\"h\":[{}],\"calls\":{{{}}}{dropped_json}}}",
         axes.join(","),
         frames.join(","),
         calls.join(",")

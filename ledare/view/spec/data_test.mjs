@@ -16,8 +16,18 @@ unitView({
     },
   },
 });
-const { deliveredBy, deviceAt, netKey, sharesOf, solved, valuesOf, voltsAt } =
-  await import("./js/data.mjs");
+const {
+  callFigure,
+  deliveredBy,
+  deviceAt,
+  droppedPlaceAxis,
+  figureCurve,
+  netKey,
+  sharesOf,
+  solved,
+  valuesOf,
+  voltsAt,
+} = await import("./js/data.mjs");
 
 test("a series decodes as the Rust encodes it: float32, uint16 between its ends, one number", () => {
   const f = valuesOf(["v", "V", "", "f", "AACAPwAAIMDNzMw9"], 3);
@@ -36,6 +46,97 @@ test("a series decodes as the Rust encodes it: float32, uint16 between its ends,
   // A series is decoded once: the same array again.
   const series = ["v", "V", "", "f", "AACAPw=="];
   assert.equal(valuesOf(series, 1), valuesOf(series, 1));
+});
+
+test("figureCurve decodes line curves and discrete points tagged p", () => {
+  data.results.s = {
+    fg: {
+      ax: ["AAAAAAAAgD8AAABA"], // [0, 1, 2]
+      calls: {},
+    },
+  };
+  const line = figureCurve("s", ["fit", 0, "q", 0, 1, "AAD/f/7/"]);
+  assert.deepEqual(line, {
+    name: "fit",
+    kind: "curve",
+    x: [0, 1, 2],
+    y: [0, 32767 / 65534, 1],
+  });
+  const discrete = figureCurve("s", ["codes", 0, "p", "q", 0, 1, "AAD/f/7/"]);
+  assert.deepEqual(discrete, {
+    name: "codes",
+    kind: "points",
+    x: [0, 1, 2],
+    y: [0, 32767 / 65534, 1],
+  });
+  const constant = figureCurve("s", ["flat", 0, "p", "c", 0.5]);
+  assert.deepEqual(constant, {
+    name: "flat",
+    kind: "points",
+    x: [0, 1, 2],
+    y: [0.5, 0.5, 0.5],
+  });
+});
+
+test("callFigure joins shared frames and droppedPlaceAxis decodes shared dropped places", () => {
+  data.results.s = {
+    fg: {
+      ax: ["AAAAAAAAgD8AAABA"],
+      h: [
+        {
+          sx: 1,
+          cap: "Transfer.",
+          f: [["linearity", 0, "y"]],
+          a: [
+            [
+              ["code", "1", 0],
+              ["linearity", "LSB", 0],
+            ],
+          ],
+        },
+      ],
+      calls: {
+        "transfer/0/curve": {
+          e: "",
+          h: 0,
+          p: [{ c: [["DNL", 0, "p", "c", 0]], m: [], r: [] }],
+        },
+      },
+      dp: {
+        p: [
+          [
+            [0, "y", ["linearity", "LSB", 0]],
+            [1, "y", ["reference input voltage", "mV", 0]],
+          ],
+        ],
+        c: { "transfer/curve": [[0, [1, 2]]] },
+      },
+    },
+  };
+  const joined = callFigure("s", "transfer", 0, "curve");
+  assert.equal(joined.sx, 1);
+  assert.equal(joined.cap, "Transfer.");
+  assert.deepEqual(joined.f, [["linearity", 0, "y"]]);
+  assert.deepEqual(joined.p[0].x, ["code", "1", 0]);
+  assert.deepEqual(joined.p[0].y, ["linearity", "LSB", 0]);
+  assert.equal(callFigure("s", "transfer", 1, "curve"), null);
+  assert.deepEqual(droppedPlaceAxis("s", "transfer", 1, "curve", 0, "y"), [
+    "linearity",
+    "LSB",
+    0,
+  ]);
+  assert.deepEqual(droppedPlaceAxis("s", "transfer", 2, "curve", 1, "y"), [
+    "reference input voltage",
+    "mV",
+    0,
+  ]);
+  assert.equal(droppedPlaceAxis("s", "transfer", 2, "curve", 1, "x"), null);
+  assert.equal(droppedPlaceAxis("s", "transfer", 9, "curve", 0, "y"), null);
+  data.results.x = { fg: { ax: [], h: [], calls: {} } };
+  assert.equal(
+    droppedPlaceAxis("x", "transfer", 1, "curve", 0, "y"),
+    undefined,
+  );
 });
 
 test("a net's name in the operating point: a port's outer net, the ground's 0, else inside the DUT", () => {
