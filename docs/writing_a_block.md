@@ -1758,8 +1758,8 @@ only, as a size that no target declares needn't draw (what the picture layouts
 draw at other sizes is Ledare's, in `framework_tests`). It draws nothing itself:
 it reads what the layout action, `:inverter_<pdk>_layout`, drew. It also
 recognises the transistors' fingers in each layout it reads, from the shapes
-(`ledare/layout/fingers.py`), and fails if they aren't the schematic's devices'.
-A new block writes that file with
+(`ledare/signoff/cells/tree_fingers.rs`), and fails if they aren't the
+schematic's devices'. A new block writes that file with
 `bazel run //blocks/inverter:inverter_layout_golden -- --update`, and a change
 that draws something else updates it (see
 [Changing what layout code draws](layout.md#changing-what-layout-code-draws)).

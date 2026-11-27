@@ -1,4 +1,4 @@
-load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/proto:descriptor_set.bzl", "descriptor_set")
 
 package(default_visibility = ["//ledare:users"])
@@ -47,4 +47,36 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":golden_rust",
+)
+
+# A block's own golden test, `<block>_layout_golden` (block_golden.rs): the
+# Drawing, the cells and the circuit that its layout action wrote on each
+# process, read, checked against each other, their fingers recognised, and
+# compared with the golden file or written into it, as block_golden.py's
+# `--drawing` half did. ledare.bzl's `_block_golden_test` runs it.
+rust_binary(
+    name = "block_golden",
+    srcs = [
+        "block_golden.rs",
+        "block_golden_tests.rs",
+    ],
+    deps = [
+        ":golden_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout:eda_rust",
+        "//ledare/layout:geometry_rust",
+        "//ledare/layout:golden_rust_proto",
+        "//ledare/layout:python_format_rust",
+        "//ledare/layout/model:cell_tree_rust",
+        "//ledare/signoff/cells:tree_fingers_rust",
+        "@crates//:buffa",
+    ],
+)
+
+rust_test(
+    name = "block_golden_test",
+    size = "small",
+    args = ["--test-threads=1"],
+    crate = ":block_golden",
 )

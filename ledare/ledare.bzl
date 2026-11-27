@@ -6504,7 +6504,8 @@ def _golden_arguments_impl(ctx):
 
 # A golden test's arguments, a file of them, one a line, which the test
 # reads (`@` and its path in the runfiles; see
-# ledare/layout/block_golden.py): of a block's own golden, the Drawing,
+# ledare/layout/block_golden.py and ledare/layout/golden/block_golden.rs):
+# of a block's own golden, the Drawing,
 # cells and circuit that its layout action wrote on each process, from the
 # layouts' LedareLayoutInfo; of another, the layout and the
 # parameters on each process, from `block`'s LedareBlockInfo, and the
@@ -6618,11 +6619,14 @@ def _block_golden_test(name, block, prefix, processes, golden, size):
     The block's layout action on each process, `<prefix>_<pdk>_layout`, has
     drawn the layout from its parameters there and written its Drawing,
     which gives the process's entry, and the cells and the circuit, in which
-    the test recognises the fingers (ledare/layout/block_golden.py). So
-    the test draws nothing, and needs neither the block's code nor a PDK.
-    A rule, `name_arguments`, writes its arguments from the layouts'
-    LedareLayoutInfo. It is tagged `layout_golden`, as `layout_golden_test`
-    tags the others, for `golden_update`.
+    the test recognises the fingers. The test is a Rust program's,
+    //ledare/layout/golden:block_golden (block_golden.rs), which reads them
+    as block_golden.py's `--drawing` half did, and takes its arguments and
+    golden.py's flags. So the test draws nothing, and needs neither the
+    block's code nor a PDK, nor Python. A rule, `name_arguments`, writes
+    its arguments from the layouts' LedareLayoutInfo. It is tagged
+    `layout_golden`, as `layout_golden_test` tags the others, for
+    `golden_update`.
 
     Args:
       name: The test, `<block>_layout_golden`.
@@ -6649,15 +6653,13 @@ def _block_golden_test(name, block, prefix, processes, golden, size):
         tags = ["manual"],
         visibility = ["//visibility:private"],
     )
-    _check_test(
-        "layout_golden",
+    _reading_test(
         name = name,
         size = size,
-        main_module = "ledare.layout.block_golden",
+        program = "//ledare/layout/golden:block_golden",
         args = ["@$(rlocationpath :" + arguments + ")"],
         data = [":" + arguments],
-        deps = ["//ledare/layout:block_golden"],
-        tags = ["layout_golden"],
+        tags = ["layout_golden", "ledare_check_layout_golden"],
     )
 
 def _sweep_arguments_impl(ctx):
@@ -7570,15 +7572,16 @@ def _reading_test_impl(ctx):
     )
     return [DefaultInfo(executable = executable, runfiles = runfiles)]
 
-# A test of a layout's check that the tests' Rust program judges: the
-# program, run on the test's `args` and `data`, the file of its arguments.
+# A test of a layout's check that the tests' Rust program judges, or a
+# block's own golden test (`_block_golden_test`): the program, run on the
+# test's `args` and `data`, the file of its arguments.
 _reading_test = rule(
     implementation = _reading_test_impl,
     test = True,
     attrs = {
         "data": attr.label_list(allow_files = True),
-        # The program: the tests' of a layout's checks, or the answers'
-        # program of DRC's.
+        # The program: the tests' of a layout's checks, the answers'
+        # program of DRC's, or the block golden test's.
         "program": attr.label(
             default = "//ledare/signoff/reading_tests:reading",
             executable = True,
