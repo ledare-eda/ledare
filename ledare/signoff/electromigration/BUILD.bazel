@@ -43,7 +43,8 @@ py_proto_library(
 # A net's mesh and resistor network in Rust (network.rs, mesh.rs), which
 # network.py's `networks` builds through electromigration's own extension,
 # and a piece of it factored by sign-off's sparse crate (solve.rs), which
-# solving.py's `factor` calls (proposals/layout_in_rust.md, step 16g).
+# the check's measuring solves with (measuring.rs; proposals/layout_in_rust.md,
+# steps 16g and 16j).
 rust_library(
     name = "network_rust",
     srcs = [
@@ -87,6 +88,9 @@ rust_test(
     # One thread, as every test uses one CPU unless it declares more
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
+    # The references of the LU's cases, written by record_lu_references, a
+    # module of the tests alone (measuring_tests.rs).
+    compile_data = ["lu_references.rs"],
     crate = ":network_rust",
     data = [
         "//ledare/pdk:gf180mcuD_descriptor_binpb",
@@ -100,7 +104,42 @@ rust_test(
         # The judge's summary of the reports that measure_test.py's cases,
         # moved here, held measure.py's to (measuring_tests.rs).
         ":electromigration_reading_rust",
+        # Exact rationals, the references of the solve's accuracy
+        # (measuring_tests.rs).
+        "@crates//:num-rational",
+        "@crates//:num-traits",
         "@rules_rust//rust/runfiles",
+    ],
+)
+
+# The references of measuring_tests.rs's cases of the LU, SciPy's solutions
+# and the exact ones that a test can't compute in its time
+# (lu_references.rs), written by hand: see its docstring.
+py_binary(
+    name = "record_lu_references",
+    testonly = True,
+    srcs = ["record_lu_references.py"],
+    tags = ["manual"],
+    visibility = ["//visibility:private"],
+    deps = [
+        "@pypi//numpy",
+        "@pypi//scipy",
+    ],
+)
+
+# lu_references.rs held to what record_lu_references writes, byte for byte.
+py_test(
+    name = "record_lu_references_test",
+    size = "small",
+    srcs = [
+        "record_lu_references.py",
+        "record_lu_references_test.py",
+    ],
+    data = ["lu_references.rs"],
+    deps = [
+        "@pypi//numpy",
+        "@pypi//scipy",
+        "@rules_python//python/runfiles",
     ],
 )
 
@@ -370,10 +409,7 @@ py_library(
 # parts, a module each (see __init__.py).
 py_library(
     name = "electromigration",
-    srcs = [
-        "check.py",
-        "solving.py",
-    ],
+    srcs = ["check.py"],
     # The check's program, which `check.measure_target` runs.
     data = [":electromigration_report_program"],
     deps = [
@@ -668,22 +704,6 @@ py_test(
         "//ledare/pdk",
         "//ledare/schematic",
         "@pypi//numpy",
-    ],
-)
-
-# The currents in a net's network.
-py_test(
-    name = "solving_test",
-    # Small: 1.1 s on a quiet machine.
-    size = "small",
-    srcs = ["solving_test.py"],
-    deps = [
-        ":electromigration",
-        ":network_extension",
-        ":testing",
-        "//ledare/layout:cells",
-        "@pypi//numpy",
-        "@pypi//scipy",
     ],
 )
 

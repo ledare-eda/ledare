@@ -12,9 +12,7 @@
 //! refused it raises as the Python raised it, with its words:
 //! network.py's `ElectromigrationError`, an `AssertionError`, or the
 //! errors of the Python's arithmetic past 2^53 nm; and a `MemoryError` for
-//! a count past the crate's bounds. solving.py's `factor` factors a piece
-//! of a network here (`factor`), its edges read in place through the
-//! buffer protocol, and solves for its currents (`Solver`).
+//! a count past the crate's bounds.
 
 #[pyo3::pymodule]
 mod _network {
@@ -23,10 +21,9 @@ mod _network {
     use std::os::raw::{c_int, c_void};
 
     use em_network::{Amount, Cell, CutRule, Face, Name, Pin, Raised, Rules, Shape};
-    use pyo3::buffer::{Element, PyBuffer};
     use pyo3::exceptions::{
         PyAssertionError, PyBaseException, PyIndexError, PyKeyError, PyMemoryError,
-        PyOverflowError, PyRuntimeError, PyTypeError, PyValueError, PyZeroDivisionError,
+        PyOverflowError, PyTypeError, PyValueError, PyZeroDivisionError,
     };
     use pyo3::prelude::*;
     use pyo3::types::{PyBool, PyBytes, PyDict, PyInt, PyList, PyString, PyTuple, PyType};
@@ -663,128 +660,5 @@ mod _network {
             found.entries.iter().map(boxed).collect(),
             found.held,
         ))
-    }
-
-    /// A piece of a network with an exit's nodes at 0 V, its unknowns'
-    /// conductance matrix factored (solve.rs).
-    #[pyclass(frozen)]
-    struct Solver {
-        factored: em_network::solve::Factored,
-    }
-
-    /// The solve's refusal as the Python's: a ValueError for arrays that
-    /// aren't a network's, a MemoryError for one too large to hold, and a
-    /// RuntimeError for a matrix that won't factor, in SciPy's words where
-    /// a piece reaches no node at 0 V, naming a node of it.
-    fn refused(error: em_network::solve::Error) -> PyErr {
-        match em_network::solve::python(&error) {
-            ("ValueError", words) => PyValueError::new_err(words),
-            ("MemoryError", words) => PyMemoryError::new_err(words),
-            (_, words) => PyRuntimeError::new_err(words),
-        }
-    }
-
-    /// `array`'s buffer of `T`, native-endian: a ValueError, naming it
-    /// `what`, for one of another type or of another byte order.
-    fn buffer_of<T: Element>(array: &Bound<'_, PyAny>, what: &str) -> PyResult<PyBuffer<T>> {
-        let buffer = PyBuffer::<T>::get(array)
-            .map_err(|error| PyValueError::new_err(format!("{what}: {error}")))?;
-        if matches!(buffer.format().to_bytes().first(), Some(b'>' | b'!')) {
-            return Err(PyValueError::new_err(format!(
-                "{what} of the format {:?}, big-endian, not native",
-                buffer.format()
-            )));
-        }
-        Ok(buffer)
-    }
-
-    #[pymethods]
-    impl Solver {
-        /// The number of unknowns, the matrix's rows.
-        #[getter]
-        fn size(&self) -> usize {
-            self.factored.n()
-        }
-
-        /// Solves for each column of `right`, a writable float64 array of
-        /// `size` rows, what enters each unknown node, in place: the
-        /// unknowns' potentials. Raises a ValueError for an array of
-        /// another shape, and a RuntimeError for a column that isn't finite
-        /// or a solution that overflows.
-        fn solve(&self, py: Python<'_>, right: &Bound<'_, PyAny>) -> PyResult<()> {
-            let buffer = buffer_of::<f64>(right, "the right-hand sides")?;
-            let shape = buffer.shape().to_vec();
-            if shape.len() != 2 || shape[0] != self.factored.n() {
-                return Err(PyValueError::new_err(format!(
-                    "right-hand sides of shape {shape:?} for {} unknowns",
-                    self.factored.n()
-                )));
-            }
-            let mut values = buffer.to_fortran_vec(py)?;
-            self.factored
-                .solve(&mut values, shape[1])
-                .map_err(refused)?;
-            buffer.copy_from_fortran_slice(py, &values)?;
-            Ok(())
-        }
-    }
-
-    /// `array`'s buffer, 1-D and C-contiguous, of `T`: a ValueError, naming
-    /// it `what`, for any other.
-    fn vector<T: Element>(array: &Bound<'_, PyAny>, what: &str) -> PyResult<PyBuffer<T>> {
-        let buffer = buffer_of::<T>(array, what)?;
-        if buffer.dimensions() != 1 || !buffer.is_c_contiguous() {
-            return Err(PyValueError::new_err(format!(
-                "{what} of shape {:?}, not a contiguous vector",
-                buffer.shape()
-            )));
-        }
-        Ok(buffer)
-    }
-
-    /// The elements of `buffer`, read in place, while it and the
-    /// interpreter's lock are held and no Python code runs, so that nothing
-    /// writes them meanwhile.
-    fn elements<'a, T: Element>(py: Python<'a>, buffer: &'a PyBuffer<T>) -> &'a [T] {
-        let cells = buffer.as_slice(py).expect("a contiguous vector");
-        // SAFETY: a `ReadOnlyCell<T>` is a transparent `T`; only Python's
-        // code, which the caller doesn't run while it reads, could write
-        // them.
-        unsafe { std::slice::from_raw_parts(cells.as_ptr().cast::<T>(), cells.len()) }
-    }
-
-    /// The piece of a network of `nodes` nodes, whose edges run from `a` to
-    /// `b`, int64 vectors, that `component` names, with the nodes of
-    /// `grounded` at 0 V, at `conductances`, a float64 vector of an edge's
-    /// each (solve.rs's `factor`). The vectors are read in place, through
-    /// the buffer protocol: a network's `a` and `b` are views of the
-    /// crate's memory, read without a copy. None where no node is unknown.
-    /// Raises a ValueError for a vector of another kind, a node outside the
-    /// network or vectors of other lengths, and a RuntimeError for a matrix
-    /// that won't factor: a piece that reaches no node at 0 V, or whose LU
-    /// meets a pivot of exactly zero, in SciPy's words.
-    #[pyfunction]
-    fn factor(
-        py: Python<'_>,
-        a: &Bound<'_, PyAny>,
-        b: &Bound<'_, PyAny>,
-        nodes: usize,
-        component: Vec<usize>,
-        grounded: Vec<usize>,
-        conductances: &Bound<'_, PyAny>,
-    ) -> PyResult<Option<Solver>> {
-        let (a, b) = (vector::<i64>(a, "a")?, vector::<i64>(b, "b")?);
-        let conductances = vector::<f64>(conductances, "conductances")?;
-        // Every input read: no Python code runs from here.
-        em_network::solve::factor(
-            nodes,
-            elements(py, &a),
-            elements(py, &b),
-            &component,
-            &grounded,
-            elements(py, &conductances),
-        )
-        .map(|found| found.map(|factored| Solver { factored }))
-        .map_err(refused)
     }
 }

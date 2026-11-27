@@ -637,7 +637,7 @@ fn where_the_current_leaves_a_piece() {
 }
 
 /// A piece that the solve refuses, of a conductance that isn't a number,
-/// is the solve's refusal, as solving.py raised it; a current that isn't a
+/// is the solve's refusal (`solve::Error`); a current that isn't a
 /// number carries nothing, as what a net carries is of its currents above
 /// nought and those below it, and the net isn't measured.
 #[test]
@@ -1060,16 +1060,20 @@ fn split(cell: &mut Sketch) -> i64 {
 /// entering at a contact in the left one's middle and leaving at a pin over
 /// the right one, joined by a path `narrow` wide on m1 along their top and
 /// one `wide` wide along their bottom on `wide_layer`, which a via1 joins to
-/// each pad. Its contact's region.
+/// each pad where it isn't m1. Its contact's region.
 fn looped(cell: &mut Sketch, narrow: i64, wide: i64, wide_layer: &str) -> i64 {
     let height = wide + 800 + narrow;
     let region = cell.diffusion("a", centered(1000, height / 2, 360, 360));
     cell.add("m1", rect(0, 0, 2000, height), "a");
     cell.add("m1", rect(22000, 0, 24000, height), "a");
     cell.add("m1", rect(2000, height - narrow, 22000, height), "a");
-    cell.add(wide_layer, rect(0, 0, 24000, wide), "a");
-    for x in [1000, 23000] {
-        cell.add("via1", centered(x, wide / 2, 260, 260), "a");
+    if wide_layer == "m1" {
+        cell.add("m1", rect(2000, 0, 22000, wide), "a");
+    } else {
+        cell.add(wide_layer, rect(0, 0, 24000, wide), "a");
+        for x in [1000, 23000] {
+            cell.add("via1", centered(x, wide / 2, 260, 260), "a");
+        }
     }
     cell.pin("a", "m1", rect(22000, 0, 24000, height));
     region
@@ -1857,4 +1861,1103 @@ fn metal_that_poly_alone_joins_has_no_way_out() {
     let (_, unmeshed) = measured_at("jumper", &cell, &[held_at("midway", TT, &[(region, MA)])]);
     assert_eq!(unmeshed.len(), 1, "{unmeshed:?}");
     assert!(unmeshed[0].contains("no pin leads out of"), "{unmeshed:?}");
+}
+
+// What solving_test.py held solving.py's `Feeds`, `components`, `exits`
+// and `factor` to, and network_test.py's two cases of flows, through the
+// extension, which went with solving.py (proposals/layout_in_rust.md, step
+// 16j): the crate's own, each cut's and cross-section's current read as the
+// check reads it (`Solved::currents`).
+
+use num_rational::BigRational;
+use num_traits::{One, Signed, ToPrimitive, Zero};
+
+#[path = "lu_references.rs"]
+mod lu_references;
+use lu_references::{
+    CHAIN_SCIPY, GRID_3_CONDUCTANCES, GRID_3_CURRENTS, GRID_3_SCIPY, GRID_8_CONDUCTANCES,
+    GRID_8_CURRENTS, GRID_8_SCIPY, GRID_CONDUCTANCES, GRID_EXACT, GRID_SCIPY, NEGATIVE_SCIPY,
+};
+
+/// The piece of `network` that holds `node`: its nodes, and which of the
+/// network's it marks.
+fn piece_of(network: &Network, node: i64) -> (Vec<usize>, Vec<bool>) {
+    let component = (components(network).into_iter())
+        .find(|c| c.contains(&(node as usize)))
+        .expect("the node's piece");
+    let mut member = vec![false; network.nodes];
+    for &n in &component {
+        member[n] = true;
+    }
+    (component, member)
+}
+
+/// The piece of `network` that holds `exit`, with its nodes at 0 V, at
+/// gf180mcuD's `resistances`.
+fn solved_at(network: &Network, resistances: Resistances, exit: &Exit) -> Solved {
+    let tech = Tech::new(gf180()).expect("gf180mcuD's rules");
+    let g = conductances(network, &tech, resistances, None).expect("the conductances");
+    let (component, member) = piece_of(network, exit.nodes[0]);
+    let grounded: Vec<usize> = exit.nodes.iter().map(|&n| n as usize).collect();
+    Solved::of(network, &component, &member, &grounded, &g).expect("solved")
+}
+
+/// The current through each cut, from below, and each cross-section,
+/// across its line, in amperes, of `into` entering their regions,
+/// (region, amperes) each, and leaving at `exit`, at `resistances`, as the
+/// check reads them (testing.py's `flows`, which gave every edge's).
+fn flowing(
+    network: &Network,
+    resistances: Resistances,
+    into: &[(i64, f64)],
+    exit: &Exit,
+) -> (Vec<f64>, Vec<f64>) {
+    let solved = solved_at(network, resistances, exit);
+    let feeds = Feeds::of(network);
+    let amperes = |region: i64| (into.iter().find(|(r, _)| *r == region)).map_or(0.0, |(_, a)| *a);
+    let entering: Vec<Vec<f64>> = (feeds.shares.iter())
+        .map(|row| {
+            let shares = row.iter().zip(&feeds.regions);
+            vec![shares.map(|(s, &r)| s * amperes(r)).sum::<f64>()]
+        })
+        .collect();
+    let (cuts, sections, _, _) = solved
+        .currents(&feeds.nodes, &entering)
+        .expect("the currents");
+    let first = |rows: Vec<Vec<f64>>| rows.into_iter().map(|r| r[0]).collect();
+    (first(cuts), first(sections))
+}
+
+/// testing.py's `pin_exit`: the one pin's exit whose name holds `which`.
+fn pin_exit(network: &Network, which: &str) -> Exit {
+    let [pin] = &network.pins[..] else {
+        panic!("{} pins, not one", network.pins.len());
+    };
+    (pin.iter().find(|e| e.name.contains(which)))
+        .expect("the exit")
+        .clone()
+}
+
+/// `layer`'s cross-sections and their figures, in mA per um, of their
+/// `currents` in amperes.
+fn per_um<'a>(network: &'a Network, currents: &[f64], layer: &str) -> Vec<(&'a Section, f64)> {
+    (network.sections.iter().zip(currents))
+        .filter(|(s, _)| s.layer == layer)
+        .map(|(s, &i)| (s, i.abs() * 1e6 / (s.high - s.low)))
+        .collect()
+}
+
+/// The worst of `figures`.
+fn worst_of(figures: &[(&Section, f64)]) -> f64 {
+    figures
+        .iter()
+        .map(|f| f.1)
+        .fold(f64::NEG_INFINITY, f64::max)
+}
+
+/// testing.py's `cut_currents`: the currents of `layer`'s cuts, in mA,
+/// largest first.
+fn cut_ma(network: &Network, cuts: &[f64], layer: &str) -> Vec<f64> {
+    let mut found: Vec<f64> = (network.cuts.iter().zip(cuts))
+        .filter(|(c, _)| c.layer == layer)
+        .map(|(_, i)| i.abs() / MA)
+        .collect();
+    found.sort_by(|a, b| b.total_cmp(a));
+    found
+}
+
+/// Whether `found` is `expected` within `atol` and `rtol` of its size, as
+/// NumPy's `assert_allclose` holds it.
+fn close(found: f64, expected: f64, rtol: f64, atol: f64) -> bool {
+    (found - expected).abs() <= atol + rtol * expected.abs()
+}
+
+/// Whether `section` crosses `axis` in the open span from `low` to `high`.
+fn along(section: &Section, axis: Axis, low: f64, high: f64) -> bool {
+    section.axis == axis && low < section.at && section.at < high
+}
+
+/// `at` turned a quarter, about the origin.
+fn turned(at: Rect) -> Rect {
+    rect(-at.y1, at.x0, -at.y0, at.x1)
+}
+
+/// 1 mA into a contact at one end of a 0.4 um wire, out at a pin at the
+/// other: every cross-section across it carries 1 mA, 2.5 mA per um; past
+/// the pin, nothing; a contact's cut carries all of it
+/// (`test_a_straight_wire_carries_its_current_over_its_width`).
+#[test]
+fn a_straight_wire_carries_its_current_over_its_width() {
+    let cell = Sketch::wired(
+        &[rect(0, 0, 400, 400), rect(0, 0, 20000, 400)],
+        &[rect(19000, 0, 20000, 400)],
+    )
+    .cell();
+    let network = network_of(&cell, "a");
+    let exit = pin_exit(&network, "middle");
+    let (cuts, sections) = flowing(&network, Resistances::Typical, &[(0, MA)], &exit);
+    let [contact] = &network.cuts[..] else {
+        panic!("one cut");
+    };
+    assert_eq!(
+        (
+            contact.below.as_str(),
+            contact.implant.as_str(),
+            contact.shapes.len()
+        ),
+        ("diff", "nplus", 1)
+    );
+    assert!(almost(cut_ma(&network, &cuts, "contact")[0], 1.0, 7));
+    let figures = per_um(&network, &sections, "m1");
+    let across: Vec<&(&Section, f64)> = figures.iter().filter(|(s, _)| s.axis == Axis::X).collect();
+    for (section, figure) in &across {
+        assert_eq!(section.high - section.low, 400.0);
+        if (400.0..=19000.0).contains(&section.at) {
+            assert!(almost(*figure, 2.5, 6), "{}: {figure}", section.at);
+        } else {
+            assert!(*figure <= 2.5 + 1e-9, "{}: {figure}", section.at);
+        }
+    }
+    assert!(almost(worst_of(&figures), 2.5, 6));
+    let (middle, _) = (across.iter())
+        .find(|(s, _)| along(s, Axis::X, 9000.0, 11000.0))
+        .expect("a cross-section at the middle");
+    let drawn = Drawn::of(&network, &cell, &[]);
+    assert_eq!(drawn.crossed(middle), [rect(0, 0, 20000, 400)]);
+}
+
+/// Currents into a net that repeat an earlier column are solved once, and
+/// each maps to its column; two that differ by one unit in the last place
+/// keep a column each (`test_each_distinct_injection_is_solved_once`).
+#[test]
+fn each_distinct_injection_is_solved_once() {
+    let cell = Sketch::wired(
+        &[rect(0, 0, 400, 400), rect(0, 0, 20000, 400)],
+        &[rect(19000, 0, 20000, 400)],
+    )
+    .cell();
+    let network = network_of(&cell, "a");
+    assert_eq!(components(&network).len(), 1);
+    let solved = solved_at(
+        &network,
+        Resistances::Typical,
+        &pin_exit(&network, "middle"),
+    );
+    let feeds = Feeds::of(&network);
+    assert_eq!(feeds.regions, [0]);
+    let up = MA.next_up();
+    let amperes = [MA, up, MA, 2.0 * MA, up];
+    let entering: Vec<Vec<f64>> = (feeds.shares.iter())
+        .map(|row| amperes.iter().map(|a| row[0] * a).collect())
+        .collect();
+    let (cuts, sections, kept, inverse) =
+        solved.currents(&feeds.nodes, &entering).expect("currents");
+    assert_eq!(kept, [0, 1, 3]);
+    assert_eq!(inverse, [0, 1, 0, 2, 1]);
+    assert_eq!(
+        (cuts.len(), sections.len()),
+        (network.cuts.len(), network.sections.len())
+    );
+    assert!(sections.iter().chain(&cuts).all(|row| row.len() == 3));
+    // A column each of the three, solved: the potentials' own columns, as
+    // base counted them; the two a unit in the last place apart may solve
+    // to the same bits.
+    let potentials = solved
+        .potentials(&feeds.nodes, &entering)
+        .expect("potentials");
+    assert!(potentials.size > 0);
+    assert_eq!(potentials.right.len(), 3 * potentials.size);
+    for row in sections.iter().chain(&cuts) {
+        assert!(close(row[2], 2.0 * row[0], 1e-12, 0.0), "{row:?}");
+    }
+}
+
+/// The currents through the cuts and the cross-sections that the check
+/// reads from the nodes' potentials are those that every edge's current
+/// gives them, within rounding (1e-12 of the 1 mA, where a cross-section
+/// carries next to nothing), on a loop of m1 and m2 joined by via1s, at
+/// each set of resistances and at each exit
+/// (`test_the_readout_gives_each_edges_current`).
+#[test]
+fn the_readout_gives_each_edge_s_current() {
+    let mut sketch = Sketch::default();
+    let region = looped(&mut sketch, 300, 800, "m2");
+    let network = network_of(&sketch.cell(), "a");
+    let tech = Tech::new(gf180()).expect("gf180mcuD's rules");
+    let feeds = Feeds::of(&network);
+    let column = (feeds.regions.iter().position(|&r| r == region)).expect("the region's column");
+    let pieces: Vec<Vec<usize>> = (components(&network).into_iter())
+        .filter(|c| c.len() > 1)
+        .collect();
+    let [component] = &pieces[..] else {
+        panic!("one piece of more than one node");
+    };
+    let mut member = vec![false; network.nodes];
+    for &n in component {
+        member[n] = true;
+    }
+    // What enters each node, shared by the region's contacts by their cuts
+    // (testing.py's `injection`).
+    let mut injection = vec![0.0; network.nodes];
+    for (_, contacts) in network.contacts.iter().filter(|(r, _)| *r == region) {
+        let cuts: f64 = contacts.iter().map(|(_, c)| as_float(*c)).sum();
+        for (node, c) in contacts {
+            injection[*node as usize] += MA * as_float(*c) / cuts;
+        }
+    }
+    let every: Vec<i64> = (0..network.nodes as i64).collect();
+    let into_every: Vec<Vec<f64>> = injection.iter().map(|&v| vec![v]).collect();
+    let into_feeds: Vec<Vec<f64>> = (feeds.shares.iter())
+        .map(|row| vec![row[column] * MA])
+        .collect();
+    let count = network.cuts.len();
+    for (resistances, named) in RESISTANCES {
+        let g = conductances(&network, &tech, resistances, None).expect("conductances");
+        for exit in exits(&network, &member).expect("the exits") {
+            let grounded: Vec<usize> = exit.nodes.iter().map(|&n| n as usize).collect();
+            let solved = Solved::of(&network, component, &member, &grounded, &g).expect("solved");
+            // Each edge's current, from a to b, of its conductance and its
+            // ends' potentials, the edges of the piece's alone.
+            let found = solved.potentials(&every, &into_every).expect("potentials");
+            let volts = |n: usize| solved.potential(&found, n, 0);
+            let edges: Vec<f64> = (0..network.a.len())
+                .map(|e| {
+                    let (a, b) = (network.a[e] as usize, network.b[e] as usize);
+                    if member[a] {
+                        g[e] * (volts(a) - volts(b))
+                    } else {
+                        0.0
+                    }
+                })
+                .collect();
+            // Each cross-section's, of its faces' (testing.py's `through`).
+            let mut through = vec![0.0; network.sections.len()];
+            for (&row, &face) in network.rows.iter().zip(&network.columns) {
+                through[row as usize] += edges[count + face as usize];
+            }
+            let (cuts, sections, _, _) = solved
+                .currents(&feeds.nodes, &into_feeds)
+                .expect("currents");
+            let at = format!("{named}, {}", exit.name);
+            // A row each, of one column, before their figures.
+            assert_eq!((cuts.len(), sections.len()), (count, through.len()), "{at}");
+            assert!(
+                cuts.iter().chain(&sections).all(|row| row.len() == 1),
+                "{at}"
+            );
+            for (k, (read, edge)) in cuts.iter().zip(&edges[..count]).enumerate() {
+                assert!(
+                    close(read[0], *edge, 1e-12, 1e-12 * MA),
+                    "{at}: cut {k}, {} against {edge}",
+                    read[0]
+                );
+            }
+            for (k, (read, sum)) in sections.iter().zip(&through).enumerate() {
+                assert!(
+                    close(read[0], *sum, 1e-12, 1e-12 * MA),
+                    "{at}: cross-section {k}, {} against {sum}",
+                    read[0]
+                );
+            }
+            assert!(sections.iter().any(|s| s[0].abs() > 0.1 * MA), "{at}");
+        }
+    }
+}
+
+/// An L of a 0.4 um arm and a 0.8 um one carries each arm's current over
+/// its width, 2.5 and 1.25 mA per um, and no more at its corner; a T, the
+/// current from its stem out at both ends of its bar, half of it along
+/// each arm (`test_an_l_bend_and_a_t_junction_carry_their_arms_current`).
+#[test]
+fn an_l_bend_and_a_t_junction_carry_their_arms_current() {
+    let cell = Sketch::wired(
+        &[rect(0, 0, 10000, 400), rect(9200, 0, 10000, 10000)],
+        &[rect(9200, 9000, 10000, 10000)],
+    )
+    .cell();
+    let network = network_of(&cell, "a");
+    let exit = pin_exit(&network, "middle");
+    let (_, sections) = flowing(&network, Resistances::Typical, &[(0, MA)], &exit);
+    let figures = per_um(&network, &sections, "m1");
+    let most = |keep: &dyn Fn(&Section) -> bool| {
+        (figures.iter().filter(|(s, _)| keep(s)))
+            .map(|f| f.1)
+            .fold(f64::NEG_INFINITY, f64::max)
+    };
+    assert!(almost(
+        most(&|s: &Section| s.axis == Axis::X && s.at < 9200.0),
+        2.5,
+        6
+    ));
+    assert!(almost(
+        most(&|s: &Section| along(s, Axis::Y, 400.0, 9000.0)),
+        1.25,
+        6
+    ));
+    assert!(almost(worst_of(&figures), 2.5, 6));
+
+    let cell = Sketch::wired(
+        &[rect(4800, 400, 5200, 10000), rect(0, 0, 10000, 400)],
+        &[rect(0, 0, 400, 400), rect(9600, 0, 10000, 400)],
+    )
+    .cell();
+    let network = network_of(&cell, "a");
+    let pieces: Vec<Vec<usize>> = (components(&network).into_iter())
+        .filter(|c| c.len() > 1)
+        .collect();
+    let [component] = &pieces[..] else {
+        panic!("one piece of more than one node");
+    };
+    let (_, member) = piece_of(&network, component[0] as i64);
+    let joined = exits(&network, &member).expect("the exits").remove(0);
+    assert_eq!(joined.name, "every pin joined, at its middle");
+    let (_, sections) = flowing(&network, Resistances::Typical, &[(0, MA)], &joined);
+    let figures = per_um(&network, &sections, "m1");
+    let stem: Vec<f64> = (figures.iter())
+        .filter(|(s, _)| along(s, Axis::Y, 1000.0, 5000.0))
+        .map(|f| f.1)
+        .collect();
+    let arms: Vec<f64> = (figures.iter())
+        .filter(|(s, _)| along(s, Axis::X, 600.0, 4400.0) || along(s, Axis::X, 5600.0, 9400.0))
+        .map(|f| f.1)
+        .collect();
+    assert!(!stem.is_empty() && !arms.is_empty());
+    for figure in stem {
+        assert!(almost(figure, 2.5, 6), "{figure}");
+    }
+    for figure in arms {
+        assert!(almost(figure, 1.25, 6), "{figure}");
+    }
+}
+
+/// Two 0.28 um strips that overlap offset across, neither covering the
+/// other: where they overlap the metal is 0.38 um wide and carries the
+/// current over that, not each strip as a parallel wire
+/// (`test_offset_overlaps_count_once`).
+#[test]
+fn offset_overlaps_count_once() {
+    let cell = Sketch::wired(
+        &[
+            rect(0, 0, 2000, 280),
+            rect(0, 0, 10000, 280),
+            rect(5000, 100, 15000, 380),
+        ],
+        &[rect(14600, 100, 15000, 380)],
+    )
+    .cell();
+    let network = network_of(&cell, "a");
+    let exit = pin_exit(&network, "middle");
+    let (_, sections) = flowing(&network, Resistances::Typical, &[(0, MA)], &exit);
+    let figures = per_um(&network, &sections, "m1");
+    let overlap: Vec<&(&Section, f64)> = (figures.iter())
+        .filter(|(s, _)| along(s, Axis::X, 5000.0, 10000.0))
+        .collect();
+    assert!(!overlap.is_empty());
+    for (section, figure) in overlap {
+        assert_eq!(section.high - section.low, 380.0);
+        assert!(almost(*figure, 1.0 / 0.38, 6), "{figure}");
+    }
+    assert!(almost(worst_of(&figures), 1.0 / 0.28, 6));
+}
+
+/// Two paths between pads, 0.3 and 0.8 um wide, carry their shares of the
+/// current by their widths, 0.3 / 1.1 and 0.8 / 1.1, within the pads'
+/// spreading: their cells are shaped unlike (0.15 um and 0.2 um across), so
+/// that only each face's shared edge over the distance between its cells'
+/// centres, not its inverse, splits it so
+/// (`test_a_loop_splits_its_current_by_its_paths_widths`).
+#[test]
+fn a_loop_splits_its_current_by_its_paths_widths() {
+    let mut sketch = Sketch::default();
+    let region = looped(&mut sketch, 300, 800, "m1");
+    let network = network_of(&sketch.cell(), "a");
+    let exit = pin_exit(&network, "middle");
+    let (_, sections) = flowing(&network, Resistances::Typical, &[(region, MA)], &exit);
+    // Each path's current, in mA, by its cross-section's span, the last
+    // of those across it near the middle, as the Python's dict kept it.
+    let mut middle: Vec<((f64, f64), f64)> = Vec::new();
+    for (s, f) in per_um(&network, &sections, "m1") {
+        if along(s, Axis::X, 11800.0, 12200.0) {
+            let (span, carried) = ((s.low, s.high), f * (s.high - s.low) / 1000.0);
+            match middle.iter_mut().find(|(at, _)| *at == span) {
+                Some((_, value)) => *value = carried,
+                None => middle.push((span, carried)),
+            }
+        }
+    }
+    middle.sort_by(|a, b| a.0.0.total_cmp(&b.0.0));
+    let spans: Vec<(f64, f64)> = middle.iter().map(|m| m.0).collect();
+    assert_eq!(spans, [(0.0, 800.0), (1600.0, 1900.0)]);
+    let (wide, narrow) = (middle[0].1, middle[1].1);
+    assert!((narrow - 0.3 / 1.1).abs() <= 0.01, "{narrow}");
+    assert!(almost(wide + narrow, 1.0, 7), "{}", wide + narrow);
+}
+
+/// An L, a T's bar and an offset overlap, turned a quarter: the same
+/// cross-sections, the same figures (`test_the_same_turned_a_quarter`).
+#[test]
+fn the_same_turned_a_quarter() {
+    let rects = [
+        rect(0, 0, 10000, 400),
+        rect(9200, 0, 10000, 10000),
+        rect(3000, 300, 7000, 900),
+        rect(9100, 5000, 9900, 6000),
+    ];
+    let pins = [rect(9200, 9000, 10000, 10000)];
+    let found: Vec<Vec<(f64, f64)>> = [false, true]
+        .iter()
+        .map(|&turn| {
+            let (rects, pins): (Vec<Rect>, Vec<Rect>) = if turn {
+                (
+                    rects.iter().map(|&r| turned(r)).collect(),
+                    pins.iter().map(|&r| turned(r)).collect(),
+                )
+            } else {
+                (rects.to_vec(), pins.to_vec())
+            };
+            let network = network_of(&Sketch::wired(&rects, &pins).cell(), "a");
+            let exit = pin_exit(&network, "middle");
+            let (_, sections) = flowing(&network, Resistances::Typical, &[(0, MA)], &exit);
+            let mut figures: Vec<(f64, f64)> = (per_um(&network, &sections, "m1").into_iter())
+                .map(|(s, f)| (python_round(s.high - s.low, 3), python_round(f, 6)))
+                .collect();
+            figures.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1)));
+            figures
+        })
+        .collect();
+    assert!(!found[0].is_empty());
+    assert_eq!(found[0], found[1]);
+}
+
+/// Python's `round` of a float to `places` decimals: the nearest multiple
+/// of 10^-places to the double's exact value, of a tie the even one, read
+/// back as the nearest double.
+fn python_round(value: f64, places: u32) -> f64 {
+    let scale = BigRational::from_integer(num_bigint::BigInt::from(10u32).pow(places));
+    let scaled = BigRational::from_float(value).expect("a finite figure") * &scale;
+    let floor = scaled.floor();
+    let rest = &scaled - &floor;
+    let half = BigRational::new(1.into(), 2.into());
+    let odd = !(floor.to_integer() % num_bigint::BigInt::from(2)).is_zero();
+    let nearest = if rest > half || (rest == half && odd) {
+        floor + BigRational::one()
+    } else {
+        floor
+    };
+    (nearest / scale).to_f64().expect("a double")
+}
+
+/// Python's `round` of ties to the even, where rounding away from nought
+/// differs (!1385's review), and of the rest to the nearest.
+#[test]
+fn python_s_round() {
+    assert_eq!(python_round(0.0625, 3), 0.062);
+    assert_eq!(python_round(0.0635, 3), 0.064);
+    assert_eq!(python_round(2.5, 0), 2.0);
+    assert_eq!(python_round(-2.5, 0), -2.0);
+    assert_eq!(python_round(1.0 / 0.38, 6), 2.631579);
+    assert_eq!(python_round(400.0, 3), 400.0);
+}
+
+/// Each pin alone, at its middle and at either end, and with two, every pin
+/// joined at its middle: out at the far pin alone, the bottom bar carries
+/// all of it; with both joined, less than half
+/// (`test_where_the_current_leaves`).
+#[test]
+fn where_the_current_leaves() {
+    let mut sketch = Sketch::default();
+    let region = sketch.diffusion("a", rect(0, 0, 1000, 1000));
+    sketch.add("m1", rect(0, 0, 1000, 20000), "a");
+    sketch.add("m1", rect(1000, 0, 30000, 1000), "a");
+    sketch.add("m1", rect(29000, 0, 30000, 20000), "a");
+    sketch.pin("a", "m1", rect(0, 10000, 1000, 20000));
+    sketch.pin("a", "m1", rect(29000, 10000, 30000, 20000));
+    let network = network_of(&sketch.cell(), "a");
+    let pieces: Vec<Vec<usize>> = (components(&network).into_iter())
+        .filter(|c| c.len() > 1)
+        .collect();
+    let [component] = &pieces[..] else {
+        panic!("one piece of more than one node");
+    };
+    let (_, member) = piece_of(&network, component[0] as i64);
+    let leaving = exits(&network, &member).expect("the exits");
+    let names: Vec<&str> = leaving.iter().map(|e| e.name.as_str()).collect();
+    assert_eq!(
+        names,
+        [
+            "every pin joined, at its middle",
+            "pin m1 (0, 10)-(1, 20) um alone, at its middle",
+            "pin m1 (0, 10)-(1, 20) um alone, at its lower end",
+            "pin m1 (0, 10)-(1, 20) um alone, at its upper end",
+            "pin m1 (29, 10)-(30, 20) um alone, at its middle",
+            "pin m1 (29, 10)-(30, 20) um alone, at its lower end",
+            "pin m1 (29, 10)-(30, 20) um alone, at its upper end",
+        ]
+    );
+    let bar = |exit: &Exit| {
+        let (_, sections) = flowing(&network, Resistances::Typical, &[(region, MA)], exit);
+        (per_um(&network, &sections, "m1").into_iter())
+            .filter(|(s, _)| along(s, Axis::X, 2000.0, 28000.0))
+            .map(|f| f.1)
+            .fold(f64::NEG_INFINITY, f64::max)
+    };
+    assert!(almost(bar(&leaving[4]), 1.0, 6), "{}", bar(&leaving[4]));
+    assert!(bar(&leaving[0]) < 0.5, "{}", bar(&leaving[0]));
+}
+
+/// Four via1s where a pad meets a strap, an array no longer than they are
+/// wide, are one resistor whose cuts share its current, which carries all
+/// of it (network_test.py's `test_a_compact_array_shares_its_current`,
+/// whose array's count, resistance and share stay its own).
+#[test]
+fn a_compact_array_carries_its_current() {
+    let mut sketch = Sketch::default();
+    let region = sketch.diffusion("a", rect(0, 0, 2000, 2000));
+    sketch.add("m1", rect(0, 0, 2000, 2000), "a");
+    sketch.add("m2", rect(0, 0, 2000, 20000), "a");
+    for x in [500, 1020] {
+        for y in [500, 1020] {
+            sketch.add("via1", rect(x, y, x + 260, y + 260), "a");
+        }
+    }
+    sketch.pin("a", "m2", rect(0, 18000, 2000, 20000));
+    let network = network_of(&sketch.cell(), "a");
+    let arrays: Vec<&crate::Cut> = network.cuts.iter().filter(|c| c.layer == "via1").collect();
+    let [array] = &arrays[..] else {
+        panic!("one array of via1s");
+    };
+    assert_eq!(array.shapes.len(), 4);
+    let exit = pin_exit(&network, "middle");
+    let (cuts, _) = flowing(&network, Resistances::Typical, &[(region, MA)], &exit);
+    let found = cut_ma(&network, &cuts, "via1");
+    assert_eq!(found.len(), 1);
+    assert!((found[0] - 1.0).abs() < 5e-10, "{found:?}");
+}
+
+/// A finger's row of contacts, each its own: the diffusion joins nothing,
+/// so each carries its share of what enters it, equally
+/// (network_test.py's `test_a_diffusions_contacts_share_its_current`, whose
+/// contacts' count, implant and resistance stay its own).
+#[test]
+fn a_diffusion_s_contacts_share_its_current() {
+    let mut sketch = Sketch::default();
+    let region = sketch.add("diff", rect(0, 0, 500, 4000), "s");
+    sketch.add("pplus", rect(-200, -200, 700, 4200), "");
+    for y in (200..3800).step_by(900) {
+        sketch.add("contact", rect(140, y, 360, y + 220), "s");
+    }
+    sketch.add("m1", rect(100, 0, 400, 4000), "s");
+    sketch.pin("s", "m1", rect(100, 3600, 400, 4000));
+    let network = network_of(&sketch.cell(), "s");
+    let exit = pin_exit(&network, "upper");
+    let (cuts, _) = flowing(&network, Resistances::Typical, &[(region, MA)], &exit);
+    let found = cut_ma(&network, &cuts, "contact");
+    assert_eq!(found.len(), 4);
+    for share in found {
+        assert!((share - 0.25).abs() < 5e-13, "{share}");
+    }
+}
+
+/// solving_test.py's `_network`: a network of `nodes` joined by `edges`,
+/// the first `cuts` of them cuts of via1 and the others faces of m1.
+fn few(nodes: usize, edges: &[(i64, i64)], cuts: usize) -> Network {
+    let faces = edges.len() - cuts;
+    Network {
+        net: "a".to_string(),
+        nodes,
+        a: edges.iter().map(|e| e.0).collect(),
+        b: edges.iter().map(|e| e.1).collect(),
+        cuts: (0..cuts)
+            .map(|_| crate::Cut {
+                layer: "via1".to_string(),
+                below: "m1".to_string(),
+                implant: String::new(),
+                x_nm: 0.0,
+                y_nm: 0.0,
+                shapes: vec![0],
+            })
+            .collect(),
+        layers: vec!["m1".to_string()],
+        face_layer: vec![0; faces],
+        face_factor: vec![1.0; faces],
+        ..Default::default()
+    }
+}
+
+/// `few`'s network with a cross-section of a face each, `faces`.
+fn crossed_at(mut network: Network, faces: &[i64]) -> Network {
+    network.sections = (faces.iter())
+        .map(|_| Section {
+            layer: "m1".to_string(),
+            axis: Axis::X,
+            at: 0.0,
+            low: 0.0,
+            high: 1000.0,
+        })
+        .collect();
+    network.rows = (0..faces.len() as i64).collect();
+    network.columns = faces.to_vec();
+    network
+}
+
+/// A region's current shared by its contacts' cuts, 3 and 1, and a node
+/// that two regions' contacts share: what enters each node, by the
+/// regions' shares, is what their cuts share of it
+/// (`test_where_each_regions_current_enters`; its reference,
+/// testing.py's `injection`, went with it).
+#[test]
+fn where_each_region_s_current_enters() {
+    let network = Network {
+        contacts: vec![
+            (7, vec![(0, Amount::Float(3.0)), (2, Amount::Float(1.0))]),
+            (9, vec![(2, Amount::Float(2.0))]),
+        ],
+        ..few(3, &[(0, 1)], 0)
+    };
+    let feeds = Feeds::of(&network);
+    assert_eq!((feeds.nodes, feeds.regions), (vec![0, 2], vec![7, 9]));
+    assert_eq!(feeds.shares, [[0.75, 0.0], [0.25, 1.0]]);
+    // 4 A into 7 and 1 A into 9: 3 A into node 0, and 1 A and 1 A into 2.
+    let into: Vec<f64> = (feeds.shares.iter())
+        .map(|row| row[0] * 4.0 + row[1])
+        .collect();
+    assert_eq!(into, [3.0, 2.0]);
+}
+
+/// A network's pieces, each its nodes ascending, in the order of their
+/// least (`test_the_pieces_of_a_network`).
+#[test]
+fn the_pieces_of_a_network() {
+    let found = components(&few(5, &[(0, 1), (3, 2)], 0));
+    assert_eq!(found, [vec![0, 1], vec![2, 3], vec![4]]);
+}
+
+/// solving_test.py's `_pin`: a pin's exits, at its middle and either end.
+fn pin_of(name: &str, middle: i64, first: i64, second: i64) -> [Exit; 3] {
+    let exit = |node: i64, at: &str| Exit {
+        nodes: vec![node],
+        name: format!("{name} alone, at its {at}"),
+    };
+    [
+        exit(middle, "middle"),
+        exit(first, "left end"),
+        exit(second, "right end"),
+    ]
+}
+
+/// Every pin on the piece joined at its middle, where it has two or more,
+/// then each alone at its middle and either end, each at its own node; a
+/// pin on another piece is that piece's; and an end on another piece than
+/// its pin's middle fails (`test_where_the_current_leaves_a_piece`).
+#[test]
+fn where_the_current_leaves_a_piece_of_a_few_nodes() {
+    let network = Network {
+        pins: vec![
+            pin_of("A", 0, 0, 1),
+            pin_of("B", 1, 1, 1),
+            pin_of("C", 2, 2, 3),
+        ],
+        ..few(4, &[(0, 1), (2, 3)], 0)
+    };
+    let found = exits(&network, &[true, true, false, false]).expect("the exits");
+    let found: Vec<(Vec<i64>, &str)> = (found.iter())
+        .map(|e| (e.nodes.clone(), e.name.as_str()))
+        .collect();
+    assert_eq!(
+        found,
+        [
+            (vec![0, 1], "every pin joined, at its middle"),
+            (vec![0], "A alone, at its middle"),
+            (vec![0], "A alone, at its left end"),
+            (vec![1], "A alone, at its right end"),
+            (vec![1], "B alone, at its middle"),
+            (vec![1], "B alone, at its left end"),
+            (vec![1], "B alone, at its right end"),
+        ]
+    );
+    let other = exits(&network, &[false, false, true, true]).expect("the exits");
+    assert_eq!(other[0].name, "C alone, at its middle");
+    let broken = Network {
+        pins: vec![pin_of("D", 0, 0, 2)],
+        ..few(4, &[(0, 1), (2, 3)], 0)
+    };
+    assert_eq!(
+        exits(&broken, &[true, true, false, false]),
+        Err(Raised::Electromigration(
+            "a: its D alone, at its right end isn't on the piece of its metal that the pin's middle \
+             is on"
+                .to_string()
+        ))
+    );
+}
+
+/// A chain of 1 S and 2 S from node 0 to node 2, at 0 V, its second edge a
+/// cut: what enters node 0 flows through both, what enters node 1 through
+/// the second alone, which a cross-section across the first reads; an
+/// injection that another repeats, or that differs only at the exit, is
+/// solved once; and the edges of another piece carry nothing
+/// (`test_each_edges_current_with_the_exit_at_0_v`).
+#[test]
+fn each_edge_s_current_with_the_exit_at_0_v() {
+    let network = crossed_at(few(5, &[(1, 2), (0, 1), (3, 4)], 1), &[0, 1]);
+    let member = [true, true, true, false, false];
+    let solved = Solved::of(&network, &[0, 1, 2], &member, &[2], &[2.0, 1.0, 1.0]).expect("solved");
+    let entering = vec![
+        vec![1.0, 0.0, 1.0],
+        vec![0.0, 1.0, 0.0],
+        vec![0.0, 0.0, 5.0],
+    ];
+    let (cuts, sections, kept, inverse) = solved.currents(&[0, 1, 2], &entering).expect("currents");
+    assert_eq!((kept, inverse), (vec![0, 1], vec![0, 1, 0]));
+    let near = |found: &[Vec<f64>], expected: &[[f64; 2]]| {
+        found.len() == expected.len()
+            && (found.iter().zip(expected)).all(|(f, e)| {
+                f.len() == 2 && close(f[0], e[0], 1e-7, 0.0) && close(f[1], e[1], 1e-7, 0.0)
+            })
+    };
+    assert!(near(&cuts, &[[1.0, 1.0]]), "{cuts:?}");
+    assert!(near(&sections, &[[1.0, 0.0], [0.0, 0.0]]), "{sections:?}");
+    let found = solved.potentials(&[0], &[vec![1.0]]).expect("potentials");
+    let volts = [
+        solved.potential(&found, 0, 0),
+        solved.potential(&found, 1, 0),
+    ];
+    assert!(
+        close(volts[0], 1.5, 1e-7, 0.0) && close(volts[1], 0.5, 1e-7, 0.0),
+        "{volts:?}"
+    );
+}
+
+/// The solve's refusals in the Python's words, which the check's program
+/// and the poly checks' binding give (`solve::python`): a piece joined to
+/// the node at 0 V only by an edge of 0 S, as SciPy's singular factor was,
+/// naming a node of it, not a matrix's row; an island; a NaN conductance,
+/// naming its edge; and a network too large to hold
+/// (`test_the_solve_s_refusals_are_the_python_s`).
+#[test]
+fn the_solve_s_refusals_in_the_python_s_words() {
+    let words = |found: Result<Solved, solve::Error>| -> (&'static str, String) {
+        solve::python(&found.err().expect("refused"))
+    };
+    let zero = few(3, &[(0, 1), (1, 2)], 0);
+    let (class, said) = words(Solved::of(&zero, &[0, 1, 2], &[true; 3], &[0], &[0.0, 0.5]));
+    assert_eq!(class, "RuntimeError");
+    assert!(
+        said.starts_with("Factor is exactly singular: ") && said.contains(" holds node 1 "),
+        "{said}"
+    );
+    let island = few(4, &[(0, 1), (2, 3)], 0);
+    let (class, said) = words(Solved::of(
+        &island,
+        &[0, 1, 2, 3],
+        &[true; 4],
+        &[0],
+        &[1.0, 1.0],
+    ));
+    assert_eq!(class, "RuntimeError");
+    assert!(said.contains(" holds node 2 "), "{said}");
+    let (class, said) = words(Solved::of(
+        &zero,
+        &[0, 1, 2],
+        &[true; 3],
+        &[0],
+        &[f64::NAN, 0.5],
+    ));
+    assert_eq!(class, "RuntimeError");
+    assert!(said.contains("edge 0's conductance"), "{said}");
+    let too_large = solve::factor(1 << 62, &[0], &[1], &[0, 1], &[0], &[1.0]);
+    assert_eq!(
+        solve::python(&too_large.err().expect("refused")).0,
+        "MemoryError"
+    );
+}
+
+/// The edges of a grid of `side` by `side` nodes, its rows' first, then its
+/// columns'.
+fn grid(side: i64) -> Vec<(i64, i64)> {
+    let across =
+        (0..side).flat_map(|r| (0..side - 1).map(move |c| (r * side + c, r * side + c + 1)));
+    let down =
+        (0..side - 1).flat_map(|r| (0..side).map(move |c| (r * side + c, (r + 1) * side + c)));
+    across.chain(down).collect()
+}
+
+/// The exact potentials of nodes 1 on, node 0 at 0 V, for an ampere into
+/// each in turn, a column each, by Gaussian elimination in rationals, of
+/// each conductance's exact value.
+fn exact_potentials(nodes: usize, edges: &[(i64, i64)], g: &[f64]) -> Vec<Vec<BigRational>> {
+    let size = nodes - 1;
+    let zero = BigRational::zero();
+    let mut rows = vec![vec![zero.clone(); 2 * size]; size];
+    for (&(a, b), &conductance) in edges.iter().zip(g) {
+        let g = BigRational::from_float(conductance).expect("a finite conductance");
+        for (i, j) in [(a as usize, b as usize), (b as usize, a as usize)] {
+            if i > 0 {
+                rows[i - 1][i - 1] += &g;
+                if j > 0 {
+                    rows[i - 1][j - 1] -= &g;
+                }
+            }
+        }
+    }
+    for (k, row) in rows.iter_mut().enumerate() {
+        row[size + k] = BigRational::one();
+    }
+    for k in 0..size {
+        let pivot = (k..size).find(|&r| !rows[r][k].is_zero()).expect("a pivot");
+        rows.swap(k, pivot);
+        let head = rows[k].clone();
+        for (r, row) in rows.iter_mut().enumerate() {
+            if r != k && !row[k].is_zero() {
+                let ratio = &row[k] / &head[k];
+                for (x, y) in row.iter_mut().zip(&head) {
+                    *x -= &ratio * y;
+                }
+            }
+        }
+    }
+    (0..size)
+        .map(|column| {
+            (0..size)
+                .map(|r| &rows[r][size + column] / &rows[r][r])
+                .collect()
+        })
+        .collect()
+}
+
+/// The potentials of nodes 1 on that the crate solves, node 0 at 0 V, for
+/// an ampere into each in turn, a column each; and the solve.
+fn solved_potentials(nodes: usize, edges: &[(i64, i64)], g: &[f64]) -> (Vec<Vec<f64>>, Solved) {
+    let network = few(nodes, edges, 0);
+    let every: Vec<usize> = (0..nodes).collect();
+    let solved = Solved::of(&network, &every, &vec![true; nodes], &[0], g).expect("solved");
+    let into: Vec<i64> = (1..nodes as i64).collect();
+    let eye: Vec<Vec<f64>> = (1..nodes)
+        .map(|r| (1..nodes).map(|c| if r == c { 1.0 } else { 0.0 }).collect())
+        .collect();
+    let found = solved.potentials(&into, &eye).expect("potentials");
+    let columns = (0..nodes - 1)
+        .map(|c| (1..nodes).map(|n| solved.potential(&found, n, c)).collect())
+        .collect();
+    (columns, solved)
+}
+
+/// The largest size of `values`, NaN where any is, as NumPy's `max` of
+/// their sizes gives it.
+fn largest_of<'a>(values: impl IntoIterator<Item = &'a f64>) -> f64 {
+    values.into_iter().fold(0.0f64, |m, v| {
+        if v.is_nan() || m.is_nan() {
+            f64::NAN
+        } else {
+            m.max(v.abs())
+        }
+    })
+}
+
+/// The test of base's solving_test.py: `head` within 1e-7 of `largest`,
+/// the largest of SciPy's solution, of SciPy's `base`, or no farther from
+/// `exact` than SciPy's is, each distance exact; a figure that isn't
+/// finite, neither.
+fn as_base_held(head: f64, base: f64, exact: &BigRational, largest: f64) -> bool {
+    if !head.is_finite() {
+        return false;
+    }
+    let distance = |v: f64| (BigRational::from_float(v).expect("finite") - exact).abs();
+    (head - base).abs() <= 1e-7 * largest || distance(head) <= distance(base)
+}
+
+/// Each of `found`'s figures, a column each, held as base held it, to
+/// `base`'s, SciPy's, of `largest`, and `exact`'s, and within 1e-7 of
+/// `exact_largest`, the largest of the exact solution's, where `near`.
+fn held_as_base(
+    name: &str,
+    found: &[Vec<f64>],
+    base: &[Vec<f64>],
+    exact: &[Vec<BigRational>],
+    (largest, exact_largest): (f64, Option<f64>),
+) {
+    assert_eq!(found.len(), base.len(), "{name}");
+    assert_eq!(found.len(), exact.len(), "{name}");
+    for (c, ((head, base), truth)) in found.iter().zip(base).zip(exact).enumerate() {
+        assert_eq!(
+            (head.len(), base.len()),
+            (truth.len(), truth.len()),
+            "{name}"
+        );
+        for (r, ((h, b), t)) in head.iter().zip(base).zip(truth).enumerate() {
+            assert!(
+                as_base_held(*h, *b, t, largest),
+                "{name}: row {r}, column {c}: {h} against SciPy's {b}"
+            );
+            if let Some(exact_largest) = exact_largest {
+                let t = t.to_f64().expect("a double");
+                assert!(
+                    (h - t).abs() <= 1e-7 * exact_largest,
+                    "{name}: row {r}, column {c}: {h} against {t}"
+                );
+            }
+        }
+    }
+}
+
+/// `values`, each a double's exact rational.
+fn exactly(values: &[Vec<f64>]) -> Vec<Vec<BigRational>> {
+    (values.iter())
+        .map(|c| {
+            (c.iter())
+                .map(|v| BigRational::from_float(*v).expect("finite"))
+                .collect()
+        })
+        .collect()
+}
+
+/// `rows`, a row each, as vectors.
+fn rows_of<const N: usize>(rows: &[[f64; N]]) -> Vec<Vec<f64>> {
+    rows.iter().map(|r| r.to_vec()).collect()
+}
+
+/// Matrices that a Cholesky refuses and SciPy's LU solved: a negative
+/// conductance, and a grid of 24 decades, its conductances drawn as base's
+/// test drew them. Each potential is within 1e-7 of the largest of SciPy's
+/// solution of SciPy's, or no farther from the exact one than SciPy's is,
+/// as base held it; and within 1e-7 of the largest of the exact
+/// solution's: the negative conductance's computed here, the grid's by
+/// `fractions` (lu_references.rs), as this test can't in its time, each
+/// rounded to a double (`test_what_base_solved_the_lu_solves`; its chain is
+/// `an_alternating_chain_as_base_solved_it`). The exact bound alone would
+/// pass node 4's potential, of an ampere into node 4, 0.19 V off at
+/// 138282.34 V, though farther than SciPy's from both (!1385's review).
+#[test]
+fn what_base_solved_the_lu_solves() {
+    let edges = [(0, 1), (1, 2), (2, 3), (1, 3)];
+    let g = [1.0, 2.0, 3.0, -0.5];
+    let (found, _) = solved_potentials(4, &edges, &g);
+    let exact = exact_potentials(4, &edges, &g);
+    let rounded: Vec<Vec<f64>> = (exact.iter())
+        .map(|c| c.iter().map(|v| v.to_f64().expect("a double")).collect())
+        .collect();
+    let base = rows_of(&NEGATIVE_SCIPY);
+    let largest = (
+        largest_of(base.iter().flatten()),
+        Some(largest_of(rounded.iter().flatten())),
+    );
+    held_as_base("a negative conductance", &found, &base, &exact, largest);
+    let (found, _) = solved_potentials(25, &grid(5), &GRID_CONDUCTANCES);
+    let (base, rounded) = (rows_of(&GRID_SCIPY), rows_of(&GRID_EXACT));
+    let largest = (
+        largest_of(base.iter().flatten()),
+        Some(largest_of(rounded.iter().flatten())),
+    );
+    let exact = exactly(&rounded);
+    held_as_base("a grid of 24 decades", &found, &base, &exact, largest);
+    // The figure that the exact bound alone passes and base's test refuses.
+    let (truth, scipy) = (GRID_EXACT[3][3], GRID_SCIPY[3][3]);
+    assert!((truth - 138282.53237231297).abs() < 1e-9, "{truth}");
+    let off = 138282.34;
+    assert!((off - truth).abs() <= 1e-7 * largest.1.expect("the exact largest"));
+    assert!(!as_base_held(off, scipy, &exact[3][3], largest.0));
+}
+
+/// A chain of conductances alternating 1e-12 and 1e12 S, which SciPy's LU
+/// solved far from the exact potentials, as the crate's does: each
+/// potential is within 1e-7 of the largest of SciPy's solution
+/// (lu_references.rs), or no farther from the exact one than SciPy's is
+/// (`test_what_base_solved_the_lu_solves`'s chain, held as it held it).
+#[test]
+fn an_alternating_chain_as_base_solved_it() {
+    let edges: Vec<(i64, i64)> = (0..12).map(|k| (k, k + 1)).collect();
+    let g: Vec<f64> = (0..12)
+        .map(|k| if k % 2 == 1 { 1e12 } else { 1e-12 })
+        .collect();
+    let (found, _) = solved_potentials(13, &edges, &g);
+    let base = rows_of(&CHAIN_SCIPY);
+    let largest = (largest_of(base.iter().flatten()), None);
+    held_as_base(
+        "an alternating chain",
+        &found,
+        &base,
+        &exact_potentials(13, &edges, &g),
+        largest,
+    );
+}
+
+/// On grids whose conductances span 3 decades, as buck_stage's meshes'
+/// span 757 to 1, and 8, drawn as base's test drew them, each edge's
+/// current for an ampere into each node, read as the check reads it, is
+/// within 1e-7 of the largest of its column of SciPy's of SciPy's, or no
+/// farther from the exact one than SciPy's is, as base held it; and within
+/// 1e-7 of the largest of the exact column's, by `fractions`
+/// (lu_references.rs), as this test can't compute them in its time
+/// (`test_a_grid_s_edge_currents_within_eight_decades`).
+#[test]
+fn a_grid_s_edge_currents_within_eight_decades() {
+    let edges = grid(5);
+    let nodes = 25;
+    let faces: Vec<i64> = (0..edges.len() as i64).collect();
+    let network = crossed_at(few(nodes, &edges, 0), &faces);
+    let every: Vec<usize> = (0..nodes).collect();
+    let into: Vec<i64> = (1..nodes as i64).collect();
+    let eye: Vec<Vec<f64>> = (1..nodes)
+        .map(|r| (1..nodes).map(|c| if r == c { 1.0 } else { 0.0 }).collect())
+        .collect();
+    for (decades, g, base, exact) in [
+        (3, &GRID_3_CONDUCTANCES, &GRID_3_SCIPY, &GRID_3_CURRENTS),
+        (8, &GRID_8_CONDUCTANCES, &GRID_8_SCIPY, &GRID_8_CURRENTS),
+    ] {
+        let solved = Solved::of(&network, &every, &vec![true; nodes], &[0], g).expect("solved");
+        let (_, found, _, _) = solved.currents(&into, &eye).expect("currents");
+        assert_eq!(found.len(), edges.len());
+        assert!(found.iter().all(|row| row.len() == nodes - 1));
+        // A column each, of an ampere into each node, the crossing's sign
+        // the face's, from a to b.
+        let columns: Vec<Vec<f64>> = (0..nodes - 1)
+            .map(|c| found.iter().map(|row| row[c]).collect())
+            .collect();
+        for (column, ((head, base), exact)) in columns.iter().zip(base).zip(exact).enumerate() {
+            let name = format!("{decades} decades, column {column}");
+            let largest = (largest_of(base), Some(largest_of(exact)));
+            let exact = exactly(&[exact.to_vec()]);
+            held_as_base(
+                &name,
+                std::slice::from_ref(head),
+                &[base.to_vec()],
+                &exact,
+                largest,
+            );
+        }
+    }
+}
+
+/// A chain of 20,000 edges, an ampere into its far end: each edge carries
+/// it, a cross-section each, within 1e-7 A, and the far end's potential is
+/// the sum of the edges' resistances (`test_a_long_chain_s_currents_are_exact`).
+#[test]
+fn a_long_chain_s_currents_are_exact() {
+    let count = 20_000;
+    let edges: Vec<(i64, i64)> = (0..count as i64).map(|k| (k, k + 1)).collect();
+    let faces: Vec<i64> = (0..count as i64).collect();
+    let network = crossed_at(few(count + 1, &edges, 0), &faces);
+    let g: Vec<f64> = (0..count).map(|k| 1.0 + (k % 7) as f64).collect();
+    let every: Vec<usize> = (0..=count).collect();
+    let solved = Solved::of(&network, &every, &vec![true; count + 1], &[0], &g).expect("solved");
+    let far = [count as i64];
+    let (cuts, sections, _, _) = solved.currents(&far, &[vec![1.0]]).expect("currents");
+    assert_eq!((cuts.len(), sections.len()), (0, count));
+    // Each a row of one column, finite and within the bound, as NumPy's
+    // maximum, which a NaN fails, held them (!1385's review).
+    for (k, row) in sections.iter().enumerate() {
+        assert_eq!(row.len(), 1, "cross-section {k}");
+        assert!(
+            row[0].is_finite() && (row[0].abs() - 1.0).abs() <= 1e-7,
+            "cross-section {k}: {}",
+            row[0]
+        );
+    }
+    let found = solved.potentials(&far, &[vec![1.0]]).expect("potentials");
+    let exact: f64 = g.iter().map(|g| 1.0 / g).sum();
+    let head = solved.potential(&found, count, 0);
+    assert!(
+        head.is_finite() && (head - exact).abs() <= 1e-7 * exact,
+        "{head} against {exact}"
+    );
 }

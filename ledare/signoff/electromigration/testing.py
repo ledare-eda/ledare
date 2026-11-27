@@ -4,10 +4,7 @@ their currents, a cell without a net's pins, two capacitors on one bottom
 plate and estimates of Ledare's own of gf180mcuD's limits, a column above
 its hottest and the MIM top plate's figures (inverters.py, a library of its
 own that judges nothing, given here too); cells of wires and contacted
-diffusion of their own, and the inverter's check; and the
-references that the check's own computations are tested against, what
-enters each node (`injection`), each edge's current (`flows`) and each
-cross-section's of those (`through`)."""
+diffusion of their own, and the inverter's check."""
 
 from __future__ import annotations
 
@@ -15,15 +12,12 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-import numpy as np
-import numpy.typing as npt
-
 from ledare import units_pb2
 from ledare.child import Child
 from ledare.circuit import circuit_pb2
 from ledare.layout.cell import Cell
 from ledare.layout.geometry import Rect
-from ledare.layout.tech import Resistances, Tech
+from ledare.layout.tech import Tech
 from ledare.signoff import pool_readings
 from ledare.signoff.electromigration import electromigration_report_pb2
 from ledare.signoff.electromigration.at import At
@@ -64,9 +58,7 @@ from ledare.signoff.electromigration.inverters import (
     two_capacitors as two_capacitors,
 )
 from ledare.signoff.electromigration.inverters import without_pins as without_pins
-from ledare.signoff.electromigration.network import Exit, Network
 from ledare.signoff.electromigration.report import Known, judge
-from ledare.signoff.electromigration.solving import components, factor
 from ledare.signoff.electromigration.testing_pb2 import Use
 from ledare.spec.conditions import Condition
 from ledare.spec.spec import Spec
@@ -145,77 +137,6 @@ def loop(cell: Cell, narrow: int, wide: int, wide_layer: str = "m1") -> int:
             cell.add("via1", Rect.centered(x, wide // 2, 260, 260), "a")
     cell.pin("a", "m1", Rect(22000, 0, 24000, height))
     return region
-
-
-def injection(
-    network: Network, entering: Mapping[int, float]
-) -> npt.NDArray[np.float64]:
-    """The current into each node of `network`, shared by the contacts of
-    each region from what enters it: a reference for `Feeds`."""
-    vector = np.zeros(network.nodes)
-    for region, amperes in entering.items():
-        contacts = network.contacts.get(region)
-        if not contacts:
-            continue
-        cuts = sum(c for _, c in contacts)
-        for node, c in contacts:
-            vector[node] += amperes * c / cuts
-    return vector
-
-
-def flows(
-    network: Network,
-    tech: Tech,
-    corner: Resistances,
-    into: Mapping[int, float],
-    exit: Exit,
-) -> npt.NDArray[np.float64]:
-    """Each edge's current, from a to b, in amperes, the cuts first, with
-    `into` entering the net's diffusion, tap and poly regions (`entering`)
-    and leaving at `exit`, at `corner`'s resistances: of each edge's
-    conductance and its ends' potentials, a reference for the cuts' and
-    cross-sections' currents that the check reads (`Factored.currents`)."""
-    component = next(c for c in components(network) if exit.nodes[0] in c)
-    conductances = network.conductances(tech, corner)
-    factored = factor(network, component, exit.nodes, conductances)
-    vector = injection(network, into)
-    every = np.arange(network.nodes, dtype=np.int64)
-    found, _, _ = factored.potentials(every, vector[:, None])
-    potentials = np.zeros(network.nodes)
-    potentials[factored.unknown] = found[:, 0]
-    inside = np.isin(network.a, list(component))
-    return np.where(
-        inside,
-        conductances * (potentials[network.a] - potentials[network.b]),
-        0.0,
-    )
-
-
-def through(network: Network, flow: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
-    """The current through each cross-section of `network` (`sections`),
-    in amperes, across its line, of the edges' currents `flow`, a vector,
-    or a matrix of them, a column each: a reference for
-    `Factored.currents`."""
-    result: npt.NDArray[np.float64] = network.crossing @ flow[len(network.cuts) :]
-    return result
-
-
-def pin_exit(network: Network, which: str = "middle") -> Exit:
-    """Pin 1's exit at its middle or one of its ends."""
-    (pin,) = network.pins
-    return next(exit for exit in pin if which in exit.name)
-
-
-def cut_currents(network: Network, flow: np.ndarray, layer: str) -> list[float]:
-    """The currents of `layer`'s cuts, in mA, largest first."""
-    return sorted(
-        (
-            abs(float(i)) / MA
-            for cut, i in zip(network.cuts, flow)
-            if cut.layer == layer
-        ),
-        reverse=True,
-    )
 
 
 def layer_of(
