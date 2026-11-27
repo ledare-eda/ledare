@@ -1951,7 +1951,20 @@ Each MR's hand-in bar, for its review's findings:
       program reads them), its goldens the crate's networks, every field,
       recorded once (record_network_goldens) where network.py's still held;
       network_test.py keeps the binding's arrays, and network_golden_test.py the
-      binding's whole networks, until the binding goes.
+      binding's whole networks, until the binding goes; the third moved
+      entering_test.py's cases of the inlets and shapes_test.py's to a test of
+      the crates' own (entering_cases_rust_test), of the fixtures' cells, five
+      more that their generator draws as the Python drew them, and cells drawn
+      shape by shape, each refusal in its whole words; and the fourth deleted
+      the binding with what of the Python only it served: network.py, mesh.py,
+      inlets.py, the extension `_network` and their tests, and
+      `:electromigration`'s deps on them, which check.py never imported. The
+      network is the crate's alone since, its Python gone rather than left to
+      the pool planners' port, as no planner, reading or report carried it: only
+      tests, the sweep and the fixtures' generator did, through
+      `:electromigration`'s deps. entering_test.py keeps entering.py's own
+      cases, and shapes.py's `Flat`, `plates`, `regions` and `Face`, which only
+      the deleted modules called, stay with shapes_test.py (Follow-ups).
 
     Which checks are in 15 and which in 16 is settled: 15 has those that read
     the drawn cell, its circuit and the PDK alone; 16 those that read a pool or
@@ -2386,6 +2399,36 @@ is an MR of its own, at the point that it names.
   measuring_tests.rs's three and network_tests.rs's one. An edit of either
   reruns every report that links the crate, so the next MR that edits each names
   network_cases_tests.rs in their place.
+
+- **shapes.py's `Flat`, `plates`, `regions` and `Face`** (16j's fourth network
+  MR, which deleted their only callers, network.py and inlets.py): dead since,
+  and held by shapes_test.py, which stays with them. shapes.py is in
+  `:entering`, which every block's plans and readings carry: an edit of it
+  changes 1,506 runfiles trees and reruns about 1,302 Python actions, each
+  block's hot carriers' and electromigration plans and its electromigration
+  readings, for some 100 lines. The next MR that edits `:entering` deletes the
+  four and shapes_test.py, shapes.py keeping `ElectromigrationError`, which the
+  pool's code raises.
+
+- **check_tests.rs's copy of a drawn fixture's reading** (`Fixture` and
+  `fixture`, 16j's fourth network MR, which moved the other copy to
+  signoff_fixtures' `drawn`, which entering_cases_tests.rs reads):
+  check_tests.rs is a source of `check_rust`'s library, so an edit of it reruns
+  every block's electromigration, poly and matching reports. The next MR that
+  edits it reads `signoff_fixtures::drawn` in place of its own.
+
+- **The comments that name the network's deleted Python** (16j's fourth network
+  MR, which deleted network.py, mesh.py, inlets.py and `_network`): 54, 50 in
+  the crates (check.rs's 10, check_tests.rs's 1, entering.rs's 1, measuring.rs's
+  7, measuring_tests.rs's 3, mesh.rs's 5, network.rs's 9, poly.rs's 1 and
+  poly_tests.rs's 2; matching's cell.rs's 4, report.rs's 2 and wiring.rs's 4;
+  and poly_currents.rs's 1), and 4 in `:entering` (the package's `__init__.py`'s
+  3, which list mesh.py and network.py and the `:network` library, and
+  entering.py's docstring's 1, which names inlets.py). Each crate's edit reruns
+  its reports, and `:entering`'s every block's plans and readings, so the next
+  MR that edits each names the crate's own in their place, or drops the line.
+  The tests that link no report name the deleted modules only as where their
+  cases came from.
 
 - **Python's `float` of a str, read twice** (16i-1): pool_program.rs's
   `python_float`, of the temperature in a check's error that no limits cover,

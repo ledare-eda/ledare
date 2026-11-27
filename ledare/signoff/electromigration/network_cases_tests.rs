@@ -485,6 +485,26 @@ fn a_contact_on_diffusion_of_one_implant() {
     }
 }
 
+/// A net of one shape that meshes as one cell has a network of no edge,
+/// its arrays empty: built, not left out (network_test.py's
+/// `test_an_empty_network_s_arrays_are_the_python_s`, whose NumPy arrays
+/// went with the binding).
+#[test]
+fn a_net_of_one_cell_has_a_network_of_no_edge() {
+    let tech = tech();
+    let mut sketch = Sketch::default();
+    sketch.add("m1", rect(0, 0, 100, 100), "a");
+    let network = sketch.network(&tech, "a");
+    let sizes = (
+        network.a.len(),
+        network.b.len(),
+        network.face_layer.len(),
+        network.face_factor.len(),
+    );
+    assert_eq!(sizes, (0, 0, 0, 0));
+    assert!(network.cuts.is_empty());
+}
+
 /// Each golden cell's networks, every field, or the words of what their
 /// build raised, are what record_network_goldens recorded of them
 /// (network_golden_test.py's `test_each_cell_s_networks_are_the_python_s_bit_for_bit`,

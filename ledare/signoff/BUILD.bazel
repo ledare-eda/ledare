@@ -2080,8 +2080,12 @@ py_test(
 rust_library(
     name = "fixture_reading_rust",
     testonly = True,
-    srcs = ["fixture_reading.rs"],
+    srcs = [
+        "fixture_reading.rs",
+        "fixture_reading_tests.rs",
+    ],
     crate_name = "signoff_fixtures",
+    crate_root = "fixture_reading.rs",
     deps = [
         ":readings_rust_proto",
         ":report_rust_proto",
@@ -2096,6 +2100,17 @@ rust_library(
         "@crates//:buffa",
         "@rules_rust//rust/runfiles",
     ],
+)
+
+# The fixtures' reading, of a drawn fixture of the electromigration check's.
+rust_test(
+    name = "fixture_reading_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":fixture_reading_rust",
+    data = ["//ledare/signoff/electromigration:reading_fixtures"],
 )
 
 # The golden file of a check's fixtures' reports (report_goldens.py): the
