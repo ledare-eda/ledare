@@ -318,3 +318,74 @@ fn a_program_of_another_stdout_encoding_runs_nothing() {
     unsafe { std::env::remove_var("PYTHONIOENCODING") };
     assert_eq!(ended, 2);
 }
+
+/// Python's limit of an int's digits read as CPython reads
+/// PYTHONINTMAXSTRDIGITS when it starts: 0 or at least 640, a C int of
+/// `strtol`'s, after spaces and of a sign; of anything else, Python's
+/// refusal to start.
+#[test]
+fn the_int_digits_limit_is_read_as_python_reads_it() {
+    let read = |given: Option<&str>| int_max_str_digits_of(given.map(str::as_bytes));
+    for (given, limit) in [
+        (None, 4300),
+        (Some(""), 4300),
+        (Some("0"), 0),
+        (Some("-0"), 0),
+        (Some("640"), 640),
+        (Some("+700"), 700),
+        (Some(" \t\n\x0b\x0c\r5000"), 5000),
+        (Some("0000000000000000000000000640"), 640),
+        (Some("2147483647"), 2_147_483_647),
+    ] {
+        assert_eq!(read(given), Ok(limit), "{given:?}");
+    }
+    for given in [
+        "639",
+        "1",
+        "-1",
+        "-640",
+        "640 ",
+        " ",
+        "+",
+        "-",
+        "6_40",
+        "0x280",
+        "640.0",
+        "2147483648",
+        "99999999999999999999999",
+        "\u{a0}640",
+        "٦٤٠",
+    ] {
+        let refused = read(Some(given)).unwrap_err();
+        assert!(
+            refused.starts_with(&format!(
+                "PYTHONINTMAXSTRDIGITS={given}: invalid limit; must be >= 640 or 0 for unlimited"
+            )),
+            "{given:?}: {refused}"
+        );
+    }
+    // A value that isn't UTF-8, refused in its words as UTF-8 can show them.
+    assert!(int_max_str_digits_of(Some(b"64\xff")).is_err());
+}
+
+/// A program of a limit of an int's digits that Python refuses to start of
+/// refused when it starts, exiting 2, before it runs anything; of one that
+/// it takes, the limit that the program reads.
+#[test]
+fn a_program_of_a_refused_digits_limit_runs_nothing() {
+    fn never(_: &[std::ffi::OsString], _: &mut dyn Write) -> (i32, Vec<u8>) {
+        panic!("the program ran");
+    }
+    // SAFETY: the tests run on one thread, which alone reads the
+    // environment.
+    unsafe { std::env::set_var("PYTHONINTMAXSTRDIGITS", "100") };
+    let ended = main_with(&[], never);
+    assert_eq!(int_max_str_digits(), signoff_items::DEFAULT_MAX_DIGITS);
+    // SAFETY: as above.
+    unsafe { std::env::set_var("PYTHONINTMAXSTRDIGITS", "900") };
+    assert_eq!(int_max_str_digits(), 900);
+    // SAFETY: as above.
+    unsafe { std::env::remove_var("PYTHONINTMAXSTRDIGITS") };
+    assert_eq!(ended, 2);
+    assert_eq!(int_max_str_digits(), signoff_items::DEFAULT_MAX_DIGITS);
+}

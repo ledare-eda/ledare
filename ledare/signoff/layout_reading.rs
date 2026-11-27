@@ -157,6 +157,36 @@ pub enum Mark {
     DropsUnchecked(Bytes),
 }
 
+/// Makes `marks` on `report`, one at a time in their order, as reading.py's
+/// `_marked` makes the crate's marks on its caller's message: a parasitic's
+/// entry, a group's rule's or drops' entry, and the drops' opt-out. For a
+/// caller in Rust, the tests' program; the binding gives the marks to the
+/// Python instead. Each mark's index is one that the verdict found in the
+/// report, and its words a listing's, a str's UTF-8, so none is refused as
+/// the Python's message might refuse a lone surrogate.
+pub fn apply(report: &mut Report, marks: &[Mark]) {
+    let text = |why: &Bytes| String::from_utf8_lossy(why).into_owned();
+    for mark in marks {
+        match mark {
+            Mark::Mismatch { at, why } => {
+                if let Some(mismatch) = report.mismatches.get_mut(*at) {
+                    mismatch.known = text(why);
+                }
+            }
+            Mark::Rule { group, rule, why } => {
+                if let Some(rule) = report
+                    .groups
+                    .get_mut(*group)
+                    .and_then(|group| group.rules.get_mut(*rule))
+                {
+                    rule.known = text(why);
+                }
+            }
+            Mark::DropsUnchecked(why) => report.drops_unchecked = text(why),
+        }
+    }
+}
+
 /// What fails the comparison of `report`'s parasitics with their mirror
 /// images', by those that `listed` accepts (`parasitic_problems`), each
 /// listed one marked.

@@ -12,12 +12,15 @@ use electromigration_report_rust_proto::ledare::ElectromigrationReport;
 use hot_carriers_report_rust_proto::ledare::HotCarriersReport;
 use listing::{Bytes, Dict, Entry};
 use lvs_report_rust_proto::ledare::LvsReport;
+use matching_report_rust_proto::ledare::MatchingReport;
 use poly_currents_report_rust_proto::ledare::PolyCurrentsReport;
+use symmetry_report_rust_proto::ledare::SymmetryReport;
 use tests_program::command::Arguments;
 use tests_program::files::{
     Raised, coded, copyfile, listing_failure, print, print_problems, read_report, reader, runfile,
     taken, words, write_report,
 };
+use tests_program::int_max_str_digits;
 
 #[cfg(test)]
 #[path = "checks_tests.rs"]
@@ -77,6 +80,131 @@ pub fn lvs(args: &Arguments, outputs: &Path, out: &mut dyn Write) -> Result<bool
         print(out, &line)?;
     }
     Ok(passed)
+}
+
+/// The ValueError of a crate's refusal, `said`.
+fn value_error(said: Bytes) -> Raised {
+    Raised::new("ValueError", words(&said))
+}
+
+/// The symmetry test (`check_symmetry`): the report that its action wrote,
+/// by what the target lists for `symmetry` and `drops` (`symmetry_listing`),
+/// and its opt-out of the drops; its parasitics, then its groups' parasitic
+/// rules but the drops, then their drops, each one's marks made on the
+/// report before the next is judged, and before what it refuses is raised,
+/// as reading.py's `_judged` makes them.
+pub fn symmetry(args: &Arguments, outputs: &Path, out: &mut dyn Write) -> Result<bool, Raised> {
+    use layout_reading::{DROPS_CHECK as DROPS, SYMMETRY};
+    let mut report: SymmetryReport = read_report(
+        DESCRIPTORS,
+        args.one("--report"),
+        "SymmetryReport",
+        |r: &SymmetryReport| r.cell.as_str(),
+    )?;
+    let max_digits = int_max_str_digits();
+    let listed = args.all("--listed");
+    let mut read = reader();
+    let (entries, unchecked) =
+        listing::listed(&coded(&listed), &[SYMMETRY, DROPS], &mut read).map_err(listing_failure)?;
+    if unchecked.get(SYMMETRY.as_bytes()).is_some() {
+        return Err(Raised::new(
+            "ValueError",
+            format!("--listed names {SYMMETRY} unchecked"),
+        ));
+    }
+    let pairs = |check: &str| -> Vec<(Bytes, Bytes)> {
+        entries
+            .get(check.as_bytes())
+            .expect("a check that the test reads")
+            .items
+            .iter()
+            .map(|(item, entry)| (item.clone(), entry.why.as_bytes().to_vec()))
+            .collect()
+    };
+    let listing = layout_reading::listing_of(&pairs(SYMMETRY), &pairs(DROPS), max_digits)
+        .map_err(value_error)?;
+    let no_drops = unchecked.get(DROPS.as_bytes()).cloned().unwrap_or_default();
+    let mut marks = Vec::new();
+    let mut problems = layout_reading::parasitic_problems(&report, &listing.parasitics, &mut marks);
+    layout_reading::apply(&mut report, &marks);
+    marks.clear();
+    let found = layout_reading::rule_problems(&report, &listing.rules, max_digits, &mut marks);
+    layout_reading::apply(&mut report, &marks);
+    problems.extend(found.map_err(value_error)?);
+    marks.clear();
+    let found = layout_reading::drops_problems(
+        &report,
+        &listing.drops,
+        no_drops.as_bytes(),
+        max_digits,
+        &mut marks,
+    );
+    layout_reading::apply(&mut report, &marks);
+    problems.extend(found.map_err(value_error)?);
+    write_report(
+        DESCRIPTORS,
+        &report,
+        "SymmetryReport",
+        &outputs.join("symmetry_report.txtpb"),
+        out,
+    )?;
+    let summary = layout_reading::summary(&report)
+        .map_err(|_| Raised::new("ZeroDivisionError", "float division by zero"))?;
+    print(out, &summary)?;
+    print_problems(out, "The symmetry check fails:", &problems)?;
+    Ok(problems.is_empty())
+}
+
+/// What the matching crate refused, as the Python raised it.
+fn matching_raised(raised: matching_reading::Raised) -> Raised {
+    let (class, said) = raised.python();
+    Raised::new(class, words(&said))
+}
+
+/// The matching test (`check_matching`): the report that its action wrote,
+/// as the target takes Ledare's estimates, by the shortfalls that it lists
+/// for `matching`; of a report of an error, which names nothing that it
+/// lists, neither read.
+pub fn matching(args: &Arguments, outputs: &Path, out: &mut dyn Write) -> Result<bool, Raised> {
+    use matching_reading as matching;
+    let mut report: MatchingReport = read_report(
+        DESCRIPTORS,
+        args.one("--report"),
+        "MatchingReport",
+        |r: &MatchingReport| r.cell.as_str(),
+    )?;
+    let mut problems: Vec<Bytes> = Vec::new();
+    if report.error.is_empty() {
+        let taken = taken(args, &report.pdk.clone())?;
+        let (taking, groups) = matching::as_taken(&report, &taken);
+        matching::apply_taking(&mut report, &groups).map_err(matching_raised)?;
+        problems = taking;
+        let max_digits = int_max_str_digits();
+        let (entries, _) = pool_read(args, matching::CHECK)?;
+        let entries: Vec<(Bytes, Bytes)> = entries
+            .items
+            .iter()
+            .map(|(item, entry)| (item.clone(), entry.why.as_bytes().to_vec()))
+            .collect();
+        let known = matching::rules_of(&entries, max_digits).map_err(value_error)?;
+        let marked = matching::mark_known(&report, &known, max_digits);
+        matching::apply_known(&mut report, &marked).map_err(matching_raised)?;
+    }
+    write_report(
+        DESCRIPTORS,
+        &report,
+        "MatchingReport",
+        &outputs.join("matching_report.txtpb"),
+        out,
+    )?;
+    print(out, &matching::summary(&report))?;
+    problems.extend(
+        matching::problems(&report)
+            .into_iter()
+            .map(String::into_bytes),
+    );
+    print_problems(out, "The matching check fails:", &problems)?;
+    Ok(problems.is_empty())
 }
 
 /// What the electromigration crate stopped with, as the Python raised it.

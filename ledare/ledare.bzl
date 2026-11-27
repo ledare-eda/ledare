@@ -5392,14 +5392,12 @@ def _matching_check(name, block, pdk, drawn):
         tags = ["manual"],
         visibility = private,
     )
-    _check_test(
+    _layout_check_test(
         "matching",
         name = name,
         size = "small",
-        main_module = "ledare.signoff.reading",
         args = ["@$(rlocationpath :" + name + "_arguments)"],
         data = [":" + name + "_arguments"],
-        deps = ["//ledare/signoff:reading"],
     )
 
 # The checks that read the electromigration check's pool, that check's own
@@ -6281,14 +6279,12 @@ def _layout_checks(name, block, schematic, pdk, spec_libraries = []):
         tags = ["manual"],
         visibility = private,
     )
-    _check_test(
+    _layout_check_test(
         "symmetry",
         name = symmetry,
         size = "small",
-        main_module = "ledare.signoff.reading",
         args = ["@$(rlocationpath :" + symmetry + "_arguments)"],
         data = [":" + symmetry + "_arguments"],
-        deps = ["//ledare/signoff:reading"],
     )
 
     # How well the matched groups match, measured from the cells that the
@@ -7586,6 +7582,8 @@ _READING_PROGRAM_CHECKS = [
     "drc",
     "signoff",
     "lvs",
+    "symmetry",
+    "matching",
     "electromigration",
     "poly_currents",
     "narrow_poly",

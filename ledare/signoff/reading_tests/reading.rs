@@ -9,6 +9,10 @@
 //!
 //! ```text
 //! reading lvs --report=<rlocation> --netgen_report=<rlocation>
+//! reading symmetry --report=<rlocation> [--listed=<check>|<rlocation> ...]
+//! reading matching --report=<rlocation> [--listed=matching|<rlocation>]
+//!     [--declined-estimate=...] [--estimate-override=...]
+//!     [--estimate-figure=...]
 //! reading electromigration --report=<rlocation> --block=<label>
 //!     [--listed=electromigration|<rlocation>]
 //!     [--listed-child=<target>|electromigration|<rlocation> ...]
@@ -24,11 +28,14 @@
 //! Its command line is reading.py's, all twelve of its commands, as
 //! argparse reads it (`command`), and an argument `@<rlocation>` a file of
 //! arguments, one a line, by its path in the runfiles, as
-//! ledare/arguments.py's `parse` reads it. Of the commands, this step's
-//! judge their reports (`checks`): `lvs`, `electromigration`,
-//! `poly_currents`, `narrow_poly` and `hot_carriers`; the others' tests run
-//! reading.py until steps 16i-11b and 16i-11c port them, and this program
-//! refuses them. Each prints what its report says, writes it as textproto
+//! ledare/arguments.py's `parse` reads it. Of the commands, these judge
+//! their reports (`checks`): `lvs`, `electromigration`, `poly_currents`,
+//! `narrow_poly` and `hot_carriers` (step 16i-11a), and `symmetry` and
+//! `matching` (16i-11b); the others' tests run reading.py until step
+//! 16i-11c ports them, and this program refuses them. Python's limit of
+//! the digits that `int` reads, by which the symmetry and matching checks
+//! read their groups' names, is `PYTHONINTMAXSTRDIGITS`'s, as CPython reads
+//! it (`tests_program::int_max_str_digits`). Each prints what its report says, writes it as textproto
 //! to Bazel's undeclared outputs, with netgen's LVS report, and exits 1 if
 //! the layout doesn't pass. What the Python raised, it raises in the class
 //! and the words of the last line of Python's traceback, `<class>:
@@ -42,7 +49,8 @@
 //! Where it departs from reading.py, it refuses: the help of `-h`; an
 //! argument, or a file of arguments, that isn't UTF-8; a file of
 //! arguments' line that names another (`@`), which the rule's file never
-//! holds; and the commands that it doesn't yet judge. Its usage names it
+//! holds; a `PYTHONINTMAXSTRDIGITS` that Python refuses to start of, as
+//! CPython aborts; and the commands that it doesn't yet judge. Its usage names it
 //! `reading`, where Python named its module's file, `reading.py`.
 
 use std::io::Write;
@@ -61,8 +69,10 @@ mod tests;
 pub const PROG: &str = "reading";
 
 /// The commands that this program judges, of `command::COMMANDS`.
-pub const JUDGED: [&str; 5] = [
+pub const JUDGED: [&str; 7] = [
     "lvs",
+    "symmetry",
+    "matching",
     "electromigration",
     "poly_currents",
     "narrow_poly",
@@ -137,6 +147,8 @@ pub fn run_into(argv: &[std::ffi::OsString], out: &mut dyn Write) -> (i32, Vec<u
     };
     let judged = match args.command.as_str() {
         "lvs" => checks::lvs(&args, &outputs, out),
+        "symmetry" => checks::symmetry(&args, &outputs, out),
+        "matching" => checks::matching(&args, &outputs, out),
         "electromigration" => checks::electromigration(&args, &outputs, out),
         "hot_carriers" => checks::hot_carriers(&args, &outputs, out),
         _ => checks::poly_currents(&args, &outputs, out),
