@@ -2,8 +2,10 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
 load("//ledare:threads.bzl", "threads_main")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
+load("//tools/pyo3:defs.bzl", "pyo3_module")
 
 package(default_visibility = ["//ledare:users"])
 
@@ -95,12 +97,63 @@ py_library(
     srcs = ["poly_currents_reading.py"],
     tags = ["judges"],
     deps = [
+        ":poly_currents_reading_extension",
         ":poly_currents_report_py_pb2",
         "//ledare:listing",
-        "//ledare/signoff:holding",
-        "//ledare/signoff:pool_reading",
-        "//ledare/signoff/electromigration:ties",
-        "//ledare/sim:tolerances",
+    ],
+)
+
+# The poly checks' tests' verdict in Rust, the crate `poly_currents_reading`
+# (poly_currents_reading.rs), a judge's (proposals/layout_in_rust.md, step
+# 16i), which marks a report as the verdict sees it, for a caller in Rust
+# too, the sign-off table's. It orders a net's runs by CPython's list sort,
+# the voltage judge's (`voltages_reading::python_sort`).
+rust_library(
+    name = "poly_currents_reading_rust",
+    srcs = [
+        "poly_currents_reading.rs",
+        "poly_currents_reading_tests.rs",
+    ],
+    crate_name = "poly_currents_reading",
+    crate_root = "poly_currents_reading.rs",
+    tags = ["judges"],
+    deps = [
+        ":poly_currents_report_rust_proto",
+        "//ledare:listing_rust",
+        "//ledare/layout:python_format_rust",
+        "//ledare/signoff:holding_rust",
+        "//ledare/signoff:pool_reading_rust",
+        "//ledare/signoff/voltages:voltages_reading_rust",
+    ],
+)
+
+rust_test(
+    name = "poly_currents_reading_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":poly_currents_reading_rust",
+    deps = [
+        "//ledare/pdk:estimated_figure_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+# The crate's binding for poly_currents_reading.py, until the tests'
+# program is Rust (proposals/layout_in_rust.md, step 16i-15, where it goes).
+pyo3_module(
+    name = "poly_currents_reading_extension",
+    srcs = ["poly_currents_reading_extension.rs"],
+    module = "_poly_currents_reading",
+    tags = ["judges"],
+    visibility = ["//ledare:__pkg__"],
+    deps = [
+        ":poly_currents_reading_rust",
+        ":poly_currents_report_rust_proto",
+        "//ledare:listing_rust",
+        "//ledare/signoff:pool_reading_rust",
+        "@crates//:buffa",
     ],
 )
 
@@ -161,8 +214,10 @@ py_test(
     srcs = ["poly_currents_reading_test.py"],
     deps = [
         ":poly_currents_reading",
+        ":poly_currents_reading_extension",
         ":poly_currents_report_py_pb2",
         "//ledare:listing",
         "//ledare/pdk:estimated_figure_py_pb2",
+        "//ledare/sim:tolerances",
     ],
 )
