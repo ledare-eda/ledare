@@ -1,0 +1,17 @@
+* ledare: extracted from the GDS with sha256 00
+* ledare: device X0 at -75 3700
+* NGSPICE file created from pair.ext - technology: sky130A
+
+.subckt pair a b vdd
++ vss
+X0 a.t1 b.t1 vdd.t1 vdd.t0 sky130_fd_pr__pfet_01v8 ad=0.5565 pd=4.73 as=0.5565 ps=4.73 w=2.1 l=0.15 nrd=0.0288097 nrs=0.0288097 sa=0.265 sb=0.265
+X1 b.t0 a.t0 vss vss sky130_fd_pr__nfet_01v8 ad=0.3445 pd=3.13 as=0.3445 ps=3.13 w=1.3 l=0.15
+X2 a b sky130_fd_pr__cap_mim_m3_1 w=5 l=8
+X3 a vss sky130_fd_pr__diode_pw2nd_05v5 area=1e-12 perim=4e-06
+C0 vdd a 0.911496f
+* between the cards
+R0 a a.t0 68.4711
+R1 a.t1 a.t0 2.673e+06
+R2 b.t1 b 1e-03
+C6 a.t0 vss 0.0550115f ; **FLOATING
+.ends pair

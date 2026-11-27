@@ -99,6 +99,13 @@ fn nearest(body: &str, negative: bool) -> f64 {
         .expect("a decimal number")
 }
 
+/// The digit that `c` is, of Unicode's decimal digits, as Python's `float`
+/// and a regular expression's `\d` read them; None for any other
+/// character.
+pub fn digit(c: char) -> Option<u8> {
+    python_digits::decimal(c)
+}
+
 /// The words of Python's refusal of `float(text)`.
 pub fn refusal(text: &str) -> String {
     format!(

@@ -205,8 +205,8 @@ impl Drop for Workdir {
 }
 
 /// Where the tools run: `--workdir`, as Python's `Path` keeps it; else a
-/// new temporary directory, made at once of the owner's alone, mode 0700,
-/// as `tempfile.mkdtemp` makes it, a name that is taken tried again.
+/// new temporary directory of the owner's alone, as `tempfile.mkdtemp`
+/// makes it (eda.rs's `temporary_directory`).
 fn workdir(given: Option<&OsString>) -> Result<Workdir, Raised> {
     if let Some(path) = given {
         return Ok(Workdir {
@@ -214,28 +214,10 @@ fn workdir(given: Option<&OsString>) -> Result<Workdir, Raised> {
             temporary: false,
         });
     }
-    use std::os::unix::fs::DirBuilderExt;
-    let root = std::env::temp_dir();
-    let mut tried = 0u32;
-    loop {
-        let stamp = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |d| d.as_nanos());
-        let path =
-            eda::absolute(&root.join(format!("ledare_lvs_{}_{stamp}_{tried}", std::process::id())));
-        match std::fs::DirBuilder::new().mode(0o700).create(&path) {
-            Ok(()) => {
-                return Ok(Workdir {
-                    path,
-                    temporary: true,
-                });
-            }
-            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists && tried < 100 => {
-                tried += 1;
-            }
-            Err(error) => return Err(eda::os_raised(&error, &path)),
-        }
-    }
+    Ok(Workdir {
+        path: eda::temporary_directory(&std::env::temp_dir(), "ledare_lvs")?,
+        temporary: true,
+    })
 }
 
 fn run(given: &Arguments) -> Result<(), Stop> {
