@@ -211,9 +211,12 @@ py_library(
         "//ledare/pdk:check_estimates",
         "//ledare/pdk:descriptor_answers_py_pb2",
         "//ledare/pdk:estimate_part_py_pb2",
-        "//ledare/pdk:gf180mcuD",
+        # The processes' descriptors, not their models, as the generator
+        # simulates nothing: record_readings and the recordings test,
+        # which simulate through this module, carry the models.
+        "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:pdk_py_pb2",
-        "//ledare/pdk:sky130A",
+        "//ledare/pdk:sky130A_descriptor",
         "//ledare/pdk:voltages_estimates_listed",
         "//ledare/quantity",
         "//ledare/schematic",
@@ -254,6 +257,9 @@ py_binary(
     deps = [
         ":voltages_fixtures_library",
         "//ledare/signoff:record_readings",
+        # gf180mcuD's models, which it simulates with, as the fixtures
+        # library carries the processes' descriptors alone.
+        "//ledare/pdk:gf180mcuD",
     ],
 )
 
@@ -273,6 +279,9 @@ py_test(
     deps = [
         ":voltages_fixtures_library",
         "//ledare/signoff:recordings_held",
+        # gf180mcuD's models, which it simulates with, as the fixtures
+        # library carries the processes' descriptors alone.
+        "//ledare/pdk:gf180mcuD",
     ],
 )
 

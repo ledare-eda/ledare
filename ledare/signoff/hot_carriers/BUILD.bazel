@@ -243,7 +243,10 @@ py_library(
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk",
         "//ledare/pdk:check_estimates",
-        "//ledare/pdk:gf180mcuD",
+        # gf180mcuD's descriptor, not its models, as the generator
+        # simulates nothing: record_readings and the recordings test,
+        # which simulate through this module, carry the models.
+        "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:gf180mcuD_signoff",
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:signoff",
@@ -283,6 +286,9 @@ py_binary(
     deps = [
         ":hot_carriers_fixtures_library",
         "//ledare/signoff:record_readings",
+        # gf180mcuD's models, which it simulates with, as the fixtures
+        # library carries its descriptor alone.
+        "//ledare/pdk:gf180mcuD",
     ],
 )
 
@@ -305,6 +311,9 @@ py_test(
     deps = [
         ":hot_carriers_fixtures_library",
         "//ledare/signoff:recordings_held",
+        # gf180mcuD's models, which it simulates with, as the fixtures
+        # library carries its descriptor alone.
+        "//ledare/pdk:gf180mcuD",
     ],
 )
 

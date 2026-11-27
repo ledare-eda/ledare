@@ -2372,18 +2372,61 @@ is an MR of its own, at the point that it names.
   fill.rs in its place, and step 11, which moves the extraction's runners into
   the crate `eda`, deletes eda.py's two.
 
-- **The fixture generators' simulator and models** (!1406): the pool checks'
-  fixture generators read their simulated readings as recorded, but each still
-  carries the simulator's kernel and the PDKs' models in its runfiles, through
-  `//ledare/spec:spec`, which depends on `//ledare/sim:simulator`, and
-  `//ledare/pdk:gf180mcuD`, which carries `gf180mcuD_models`; so does every
-  generator that builds a spec or loads a PDK, the electromigration and
-  conformance ones, which never simulated, among them (Sol's review of !1406). A
-  change of the simulator or the models reruns them, their outputs the same
-  bytes, so that nothing after them reruns. Alone: `//ledare/spec` apart from
-  the simulator and the PDK's descriptor apart from its models, so that a
-  fixture generator carries neither, as an aquery of each generator's runfiles
-  shows.
+- **The fixture generators' simulator kernel** (!1406, Sol's review): seven of
+  the 22 checks' fixture generators, conformance's and those of diode_bias,
+  electromigration, high_voltage_wells, hot_carriers, resistor_currents and
+  voltages, carry the solver kernel and ngspice in their runfiles, though none
+  simulates: the pool checks' read their readings as recorded, and
+  electromigration's and conformance's never simulated. A change of the kernel
+  or of ngspice reruns them, their outputs the same bytes. Their models are
+  done: the six that carried them read the processes' descriptors, and the
+  checks' record_readings and recordings tests, which simulate, carry the models
+  themselves.
+
+  The kernel is data of `//ledare/sim:kernel_lib`, and ngspice of the kernel and
+  of `//ledare/sim:simulator`, which the generators reach through about 36
+  libraries, not `//ledare/spec:spec` alone: `//ledare/signoff:pool_readings`,
+  `pool_program`, `pool_measuring` and `pool_simulations`;
+  `//ledare/spec:preparation`, `bench` and `conditions`;
+  `//ledare/sim:session_cache` and `readback`; the checks' programs
+  (`diode_bias_program`, `voltages_program`, ...); electromigration's
+  `simulation`; symmetry's `operating_point`; `//ledare:block_spec` and
+  `//ledare:requirements`. Moving the kernel and ngspice off them, to the
+  targets that run the kernel in their process, changes the runfiles of every
+  other target that carries them. A query finds 4,355 binaries and tests that
+  depend on `kernel_lib`
+  (`bazel query 'kind("py_(binary|test)", rdeps(//..., //ledare/sim:kernel_lib))'`),
+  but 1,974 of them reach it only by an edge that puts nothing in their
+  runfiles, such as a block's edge to its `<block>_requirements_check`. By
+  `cquery` of each one's runfiles, in every configuration that it is built in,
+  searched for ledare/sim/solver/kernel and tools/ngspice/ngspice, 2,381 carry
+  the kernel and ngspice, 523 tests and 1,858 binaries; none carries one without
+  the other. Most are a block's or a fixture's own, one of each kind for each
+  block and process: the 272 `_children` tests, the 262 `_block_under_test` and
+  212 `_postlayout_block_under_test` binaries, and 217 each of the
+  electromigration, hot carriers and symmetry plan tools and the
+  electromigration and symmetry readings tools, whose actions run for every
+  block; and, besides, the 146 sweeps, the 103 `<block>_requirements_check`, 45
+  of the 306 spec tests (`<block>_<pdk>`), 38 `_generated_module_test`, 13 of
+  the 14 `_layout_test`, the 5 `record_readings` and 200 others, most of them
+  Ledare's own tests in ledare/spec, ledare/signoff and framework_tests. The
+  report text tests, the post-layout tests, the matching origins tools and the
+  sign-off and qualification tables carry neither. Each carrier that doesn't
+  simulate reruns once, its outputs the same bytes, so that nothing after it
+  reruns. The carriers that `bazel run` alone runs, which no action runs and a
+  gate reruns only where a test runs one, need their side read from their code:
+  the sweeps, a few of which a test runs (sweep_buffer_test runs the buffer's,
+  as `bazel run` does), and the checks' `record_readings`. The gain: an edit of
+  the kernel or of ngspice no longer reruns the targets that don't simulate.
+  When: as a train of its own, planned, with each kind's side listed by the
+  macro that makes it first; or once the generators' libraries stop importing
+  `kernel_lib` of themselves, whichever comes first. *Rejected:* kernel-free
+  copies of the libraries on the generators' paths (only the generators would
+  rerun, but about 36 twins would have to be kept in step with their originals);
+  a build setting that drops the kernel's data, set by a transition on the
+  generators alone (as contained, but the generators' whole closure, the
+  compiled `_core` extension among it, would be built again in a configuration
+  of its own).
 
 - **The comments that name holding.py** (16i-15a): the reports' schemas of the
   voltage, diode bias, hot carrier, poly current and resistor current checks
