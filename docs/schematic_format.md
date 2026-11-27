@@ -741,13 +741,14 @@ that holds everything that it shows, Alpine included, and loads nothing. With
   part, the part. The panel below the drawing, or beside it where the view is
   860 pixels wide or more, shows what is pointed at.
 - **Clicking** a part or a net selects it, which the drawing colours as it does
-  what is pointed at, in its own colour; nothing else of the drawing changes.
-  The inspector gives a part's kind, class, size (and the file's formula for
-  it), doc, pins and their nets, the intents that name it, and its line in the
-  file; a net's role (a port, a supply, a ground or an internal net), the pins
-  that it connects and the intents that name it. Its names are links, which
-  select what they name. A second click, a click on nothing or `Esc` clears the
-  selection.
+  what is pointed at and draws heavier, a part's outline, a net's wires and its
+  port's flag; nothing else of the drawing changes. The inspector gives a part's
+  kind, class, size (and the file's formula for it), doc, pins and their nets,
+  the intents that name it, and its line in the file; a net's role (a port, a
+  supply, a ground or an internal net), the pins that it connects and the
+  intents that name it. Its names are links, which select what they name. A
+  click on nothing or `Esc` clears the selection; a click on what is selected
+  keeps it.
 - **The intents** are listed by kind, each kind in the order of its first in the
   file; a `preset_match` stands with the preset that the variant's level chose.
   Pointing at one, or clicking it to pin it, colours its parts and nets, draws a
@@ -764,13 +765,42 @@ that holds everything that it shows, Alpine included, and loads nothing. With
   with `Ctrl` or `⌘`, the `−`, `Fit` and `+` buttons, or the keys `+`, `-` and
   `0`. Scroll or drag to pan. At its fit the drawing doesn't scroll, so a wheel
   scrolls the page around it.
-- A child block is drawn as its symbol, a box where it states none; selecting it
-  names its module.
+- **Child blocks and hierarchy:** A child block is drawn as its symbol, a box
+  where it states none; selecting it names its module. Where a child's drawing
+  was supplied (as `name_<pdk>_schematic_view` supplies every drawn child and
+  grandchild automatically), you can descend into it by double-clicking the
+  instance, clicking **Open** in its inspector entry, or pressing `Enter` while
+  it is selected. Descending fits the child's drawing; the panel becomes the
+  child's (its own parts, nets, intents and file places), and each port net's
+  inspector names the parent net it is tied to through that instance (for
+  example `` `a` is `mid` in buffer ``). A breadcrumb in the head bar names the
+  instance path (such as `buffer › X2 · inverter_x3`), with each crumb a button;
+  click an ancestor crumb or press `Backspace` to go up (`Esc` clears the
+  selection and never navigates up). `Enter` and `Backspace` are the view's
+  where the key's target is in the view or nothing on the page has the focus,
+  never from a page's own control. Going up restores the parent's zoom and
+  scroll and selects the instance you came from. A child without a drawing (such
+  as a `.schi.star` script) is not descendable and its inspector entry says why;
+  an instance with no supplied child renders without **Open** and ignores
+  double-click.
 
 A view takes its container's width and 560 pixels of height. Its program,
 `//ledare/view/schematic:schematic_view`, takes the target's inputs
 (`bazel aquery 'mnemonic(LedareSchematicView, //blocks/<block>:<block>_<pdk>_schematic_view)'`
-prints them), and `--height=<px>`, `--id=<id>` and `--fragment`.
+prints them), and `--height=<px>`, `--id=<id>` and `--fragment`. Child modules
+are optional and supplied as a graph of distinct modules (each embedded once)
+and edges from parameter fields (`Instance.child`):
+
+- `--child=<field>=<key>`: edge from the root's child field to `<key>` (a Bazel
+  label or other unique key; split on the first `=`, so `<key>` may contain `/`,
+  `:` and `=`).
+- `--module=<key>`: begins a child module definition, followed by optional
+  `--module-title=<name>` and either:
+  - a drawn module: `--module-scene=<scene.binpb>`,
+    `--module-declarations=<declarations.binpb>`,
+    `--module-schematic=<block.schi>`, optional `--module-probe-group=<group>`,
+    and zero or more `--module-child=<field>=<key>` edges to deeper modules; or
+  - an undrawn child: `--module-reason=<why>`, shown in the parent's inspector.
 
 A fragment is one element, its styles and markup encapsulated inside an open
 Declarative Shadow Root and its colours the host page's theme, its CSS variables
@@ -778,35 +808,44 @@ Declarative Shadow Root and its colours the host page's theme, its CSS variables
 `--border`, `--card`, `--font-sans` and others) with fallbacks of the system's
 colours, so it follows a light or dark host. It holds no Alpine: the page that
 holds it includes Alpine once, as `window.Alpine`, before or after the fragment,
-which mounts its panel when Alpine is there (and honours any `x-ignore`
-ancestor). Without Alpine the drawing still pans and zooms. When inserted
-dynamically via `innerHTML`, the host re-inserts the fragment's `<script>` so it
-executes and upgrades the Shadow Root. When a part or a net is selected, the
-view dispatches `ledare:select` on `window`, with `{kind, name, source, group}`
-(`source` the view's id and `group` its `data-probe-group`, which Bazel rules
-set to `<block>@<pdk>` — e.g. `//blocks/ota:ota@sky130A` — and standalone CLI
-invocations default to `<title>@<pdk>`), and follows one that another view in
-the same probe group dispatches, where its drawing has what it names.
+which mounts its panel and hierarchy navigation when Alpine is there (and
+honours any `x-ignore` ancestor). Without Alpine the root drawing still pans and
+zooms. When inserted dynamically via `innerHTML`, the host re-inserts the
+fragment's `<script>` so it executes and upgrades the Shadow Root. When a part
+or a net is selected, the view dispatches `ledare:select` on `window`, with
+`{kind, name, source, group}` (`source` the view's id and `group` its active
+probe group: at the root its `data-probe-group`, which Bazel rules set to
+`<block>@<pdk>` — e.g. `//blocks/ota:ota@sky130A` — and standalone CLI
+invocations default to `<title>@<pdk>`, and at a child level that child's own
+`<child block>@<pdk>`), and follows one that another view in the same probe
+group dispatches, where the active drawing has what it names. Before it leaves a
+level, down or up, it clears that level's selection and dispatches so in the
+level's group.
 
 A host may annotate a view's drawing: `annotate([...])` of its root's
 `_schematicView` draws each annotation, `{net}`, `{part}`, `{part, pin}` or
 `{point: [x, y]}` with a `text`, a `class` and, where `mark` is set, its net or
 part marked, as a tag in the drawing's coordinates, so that it pans and zooms
-with it. A view of a scene alone (`schematic_view::render_scene`), as a spec
-view shows a bench's fixture, has no bar and no panel, and points and selects in
-plain script, without Alpine; a host that gives it the names by which the page's
-other views know some of its nets (`outside`) has it tell a selection by them,
-its own name as `local`. Its host may be told what is pointed at and what is
-selected, each `{kind, name}` or null, by setting the view's `onPoint` and
-`onSelect`, and may select as a click does, telling the page's other views, with
-`choose({kind, name})`. A tag of the class `value` is quiet, on the drawing's
-ground; with `strong` it is drawn in `--sv-note`, and with `near` and `bad` in
-the destructive colour, dashed and filled. A tag at a part ends its leader on
-the part's drawn strokes, at the point of them nearest the tag, a little short
-of it; at a net or a pin, at its anchor. At its fit the view's frame hides its
-overflow, so that a wheel passes to the host page from its first gesture. A page
-that holds several such views holds the script once (`html::shared`) and places
-copies of them ([decisions/schematics.md](decisions/schematics.md)).
+with it. The tags are a view of a scene alone's; a view with a panel marks what
+an annotation stands at and draws no tag, and in one with a hierarchy the
+annotations are the root's drawing's, which marks no child's. A view of a scene
+alone (`schematic_view::render_scene`), as a spec view shows a bench's fixture,
+has no bar and no panel, and points and selects in plain script, without Alpine
+(using the same selection rules: a click on what is selected keeps it, and a
+click on nothing or `Esc` clears it); a host that gives it the names by which
+the page's other views know some of its nets (`outside`) has it tell a selection
+by them, its own name as `local`. Its host may be told what is pointed at and
+what is selected, each `{kind, name}` or null, by setting the view's `onPoint`
+and `onSelect`, and may select as a click does, telling the page's other views,
+with `choose({kind, name})`. A tag of the class `value` is quiet, on the
+drawing's ground; with `strong` it is drawn in `--sv-note`, and with `near` and
+`bad` in the destructive colour, dashed and filled. A tag at a part ends its
+leader on the part's drawn strokes, at the point of them nearest the tag, a
+little short of it; at a net or a pin, at its anchor. At its fit the view's
+frame hides its overflow, so that a wheel passes to the host page from its first
+gesture. A page that holds several such views holds the script once
+(`html::shared`) and places copies of them
+([decisions/schematics.md](decisions/schematics.md)).
 
 A script, `.schi.star`, states no drawing, so its block has no view: its
 `<block>_<pdk>_schematic_view` fails analysis, saying so, and its

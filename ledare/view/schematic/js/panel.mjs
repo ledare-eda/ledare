@@ -1,11 +1,14 @@
 // The schematic view's Alpine panel component: hover, selection, intent
-// pinning, drawing highlight painting, and `ledare:select` cross-probing.
+// pinning, inspector/sidebar panes per level, and `ledare:select`
+// cross-probing. Level switching itself lives in plain script (`levels.mjs`)
+// and drawing marking/probing in `select.mjs`.
 //
 // Every property is declared, as a component that a host's own Alpine
 // component holds shares any property that it doesn't declare.
 
 import { addListener, clearListeners } from "../../common/js/listeners.mjs";
-import { followed, named, painter, same, tell } from "./select.mjs";
+import { createLevels } from "./levels.mjs";
+import { followed, named, own, same, tell } from "./select.mjs";
 
 // What the panel says of a link of its inspector, or of a row.
 function linked(el) {
@@ -84,9 +87,10 @@ function reveal(panel, row) {
 }
 
 export function component(view) {
-  const { svg, sr, win } = view;
-  const paintWith = painter(view);
+  const { sr, win } = view;
   const cleanups = [];
+  let nav = null;
+
   // The intent whose row the list was last scrolled to: a pinned intent's
   // row is shown once, when it is pinned, and the reader scrolls on freely.
   let revealed = null;
@@ -95,19 +99,28 @@ export function component(view) {
   // a later paint, which the pointer on another row would cause, moving the
   // list under it.
   let pending = null;
+  let pendingModule = 0;
   let sized = null;
-  const panel = sr.querySelector(".sidebar > .panel");
-  const rowOf = (name) =>
-    panel && panel.querySelector(`.row-btn[data-intent="${name}"]`);
-  const await_size = () => {
-    if (sized || !panel || typeof win.ResizeObserver !== "function") return;
-    sized = new win.ResizeObserver(() => {
-      if (pending === null) return;
-      const row = rowOf(pending);
-      if (!row || reveal(panel, row)) pending = null;
-    });
-    sized.observe(panel);
-    cleanups.push(() => sized.disconnect());
+  const observedPanels = new Set();
+
+  const awaitSize = (targetPanel) => {
+    if (!targetPanel || typeof win.ResizeObserver !== "function") return;
+    if (!sized) {
+      sized = new win.ResizeObserver(() => {
+        if (pending === null || !nav) return;
+        const level = nav.levelAt(pendingModule);
+        if (!level || !level.panel) return;
+        const row = level.panel.querySelector(
+          `.row-btn[data-intent="${pending}"]`,
+        );
+        if (!row || reveal(level.panel, row)) pending = null;
+      });
+      cleanups.push(() => sized.disconnect());
+    }
+    if (!observedPanels.has(targetPanel)) {
+      observedPanels.add(targetPanel);
+      sized.observe(targetPanel);
+    }
   };
 
   return {
@@ -120,18 +133,90 @@ export function component(view) {
     // What is selected: a part, a net or an intent, by kind and name (an
     // intent's name is its index in the file's list).
     sel: null,
+    // Index of the active module (0 = root, 1.. = distinct drawn child modules).
+    moduleIndex: 0,
+    // Active navigation stack of frames (mirrored from `levels.mjs` for Alpine
+    // reactivity on parent-net bindings).
+    path: [],
 
     init() {
-      addListener(cleanups, svg, "pointerover", (event) => {
-        const hit = named(svg, event.target);
-        if (!same(hit, this.hover)) this.hover = hit;
+      const panesEl = sr.querySelector(".body > .panes");
+      const rootPane =
+        (panesEl && panesEl.querySelector('.level-pane[data-module="0"]')) ||
+        panesEl;
+
+      const attachSvg = (svg) => {
+        addListener(cleanups, svg, "pointerover", (event) => {
+          const hit = named(svg, event.target);
+          if (!same(hit, this.hover)) this.hover = hit;
+        });
+        addListener(cleanups, svg, "pointerleave", () => {
+          if (this.hover && this.hover.kind !== "intent") this.hover = null;
+        });
+      };
+
+      nav = createLevels(view, {
+        onInitLevel: (level, fragment) => {
+          let pane = rootPane;
+          if (level.moduleIndex > 0 && fragment && panesEl) {
+            pane = fragment.querySelector(".level-pane");
+            if (pane) {
+              pane.hidden = true;
+              panesEl.appendChild(pane);
+              if (win.Alpine && typeof win.Alpine.initTree === "function") {
+                win.Alpine.initTree(pane);
+              }
+            }
+          }
+          level.pane = pane;
+          level.panel = pane ? pane.querySelector(".sidebar > .panel") : null;
+          attachSvg(level.svg);
+        },
+        onLeave: () => {
+          // Clears the level's selection before the view leaves it, and says
+          // so in the level's probe group, so that no view that follows this
+          // one keeps showing what it no longer does.
+          this.hover = null;
+          this.peeked = null;
+          if (!this.sel) return;
+          const told = this.sel.kind !== "intent";
+          this.sel = null;
+          if (told) this.announce();
+        },
+        onChange: ({
+          action,
+          moduleIndex,
+          path,
+          prevLevel,
+          level,
+          restoredInstance,
+        }) => {
+          if (prevLevel && prevLevel.pane) prevLevel.pane.hidden = true;
+          if (level && level.pane) level.pane.hidden = false;
+          this.path = path;
+          this.moduleIndex = moduleIndex;
+          revealed = null;
+          pending = null;
+          if (action === "goTo" && restoredInstance) {
+            this.sel = { kind: "part", name: restoredInstance };
+            this.announce();
+          }
+        },
       });
-      addListener(cleanups, svg, "pointerleave", () => {
-        if (this.hover && this.hover.kind !== "intent") this.hover = null;
-      });
+
       addListener(cleanups, view.scroller, "click", (event) => {
         if (view.zoom.takeDrag()) return;
-        this.select(named(svg, event.target));
+        const level = nav.currentLevel();
+        if (!level) return;
+        this.select(named(level.svg, event.target));
+      });
+      addListener(cleanups, view.scroller, "dblclick", (event) => {
+        const level = nav.currentLevel();
+        if (!level) return;
+        const hit = named(level.svg, event.target);
+        if (hit && hit.kind === "part") {
+          this.open(hit.name);
+        }
       });
       addListener(cleanups, win, "ledare:select", (event) =>
         this.follow(event.detail),
@@ -143,11 +228,66 @@ export function component(view) {
         this.announce();
         return true;
       };
+      view.enter = () => {
+        if (this.sel && this.sel.kind === "part") {
+          return this.open(this.sel.name);
+        }
+        return false;
+      };
+      view.up = () => this.up();
     },
 
     destroy() {
+      if (nav) {
+        nav.destroy();
+        nav = null;
+      }
       clearListeners(cleanups);
       view.escape = () => false;
+      view.enter = () => false;
+      view.up = () => false;
+    },
+
+    // Descendable child metadata for `instanceName` in the active module, or null.
+    childOf(instanceName) {
+      return nav ? nav.childOf(instanceName) : null;
+    },
+
+    // Descends into `instanceName` if its drawing was supplied.
+    open(instanceName) {
+      return nav ? nav.open(instanceName) : false;
+    },
+
+    // Ascends to breadcrumb `depth` (0 = root).
+    goTo(depth) {
+      return nav ? nav.goTo(depth) : false;
+    },
+
+    // Ascends one level up.
+    up() {
+      return nav ? nav.up() : false;
+    },
+
+    // Parent net bound to a child port in the active navigation frame, or "".
+    parentNet(el) {
+      const frame =
+        this.path.length > 0 ? this.path[this.path.length - 1] : null;
+      if (!frame || !el) return "";
+      const port = el.dataset.port;
+      return (port && own(frame.pinNets, port)) || "";
+    },
+
+    // Display name of the immediate parent module in the active navigation frame.
+    parentName() {
+      const frame =
+        this.path.length > 0 ? this.path[this.path.length - 1] : null;
+      return frame ? frame.parentTitle : "";
+    },
+
+    // Active cross-probing group: root's host attribute at depth 0, or the
+    // child module's own `<child block>@<pdk>` group when descended.
+    probeGroup() {
+      return nav ? nav.probeGroup() : "";
     },
 
     // What the inspector shows: what is pointed at, else what is
@@ -157,12 +297,20 @@ export function component(view) {
     },
 
     shows(el) {
+      const pane = el.closest(".level-pane");
+      if (pane && Number(pane.dataset.module) !== this.moduleIndex) {
+        return false;
+      }
       const focus = this.focus;
       if (!focus) return el.dataset.kind === "idle";
       return el.dataset.kind === focus.kind && el.dataset.name === focus.name;
     },
 
     pinned(el) {
+      const pane = el.closest(".level-pane");
+      if (pane && Number(pane.dataset.module) !== this.moduleIndex) {
+        return false;
+      }
       return (
         !!this.sel &&
         this.sel.kind === "intent" &&
@@ -180,15 +328,28 @@ export function component(view) {
       this.announce();
     },
 
-    // Selects `it`, a part or a net, or nothing; again, nothing.
+    // Selects `it`, a part or a net of the drawing, or nothing. What is
+    // selected stays so when it is clicked again: a click on nothing lets
+    // it go, so that a second click, as a double-click's, changes nothing.
     select(it) {
-      this.sel = !it || same(it, this.sel) ? null : it;
+      if (it && same(it, this.sel)) return;
+      this.sel = it || null;
       this.announce();
     },
 
     jump(event) {
+      const openBtn =
+        event.target && event.target.closest
+          ? event.target.closest("button.open-btn")
+          : null;
+      if (openBtn && openBtn.dataset.open) {
+        this.open(openBtn.dataset.open);
+        return;
+      }
       const button =
-        event.target.closest && event.target.closest("button.jump");
+        event.target && event.target.closest
+          ? event.target.closest("button.jump")
+          : null;
       if (!button) return;
       this.peeked = null;
       this.hover = null;
@@ -201,31 +362,44 @@ export function component(view) {
 
     peek(event) {
       const button =
-        event && event.target.closest
+        event && event.target && event.target.closest
           ? event.target.closest("button.jump")
           : null;
       const it = button ? linked(button) : null;
       if (!same(it, this.peeked)) this.peeked = it;
     },
 
-    // Tells the page's other views in the same probe group what is
+    // Tells the page's other views in the active probe group what is
     // selected (select.mjs, `tell`).
     announce() {
-      tell(view, this.sel && this.sel.kind !== "intent" ? this.sel : null);
+      tell(
+        view,
+        this.sel && this.sel.kind !== "intent" ? this.sel : null,
+        this.probeGroup(),
+      );
     },
 
-    // Follows another view's selection within the same probe group, where
-    // this drawing has what it names (select.mjs, `followed`).
+    // Follows another view's selection within the active probe group, where
+    // the active drawing has what it names (select.mjs, `followed`).
     follow(detail) {
-      const next = followed(view, detail, this.sel);
-      if (next !== this.sel) this.sel = next;
+      if (!nav) return;
+      const next = followed(view, detail, this.sel, {
+        data: nav.currentModule(),
+        group: nav.probeGroup(),
+      });
+      if (!same(next, this.sel)) this.sel = next;
     },
 
-    // Marks the drawing (select.mjs, `painter`), and shows a pinned
+    // Marks the active drawing (select.mjs, `painter`), and shows a pinned
     // intent's row.
     paint() {
+      const modIndex = this.moduleIndex;
       const sel = this.sel;
-      paintWith(sel, this.hover, this.peeked);
+      const hover = this.hover;
+      const peeked = this.peeked;
+      const level = nav && nav.levelAt(modIndex);
+      if (!level) return;
+      level.paint(sel, hover, peeked);
       // A pinned intent's row is in view in its list, however it was pinned:
       // by its row, which is in view already, by a link in the inspector, or
       // by a script; in the compact and narrow layouts the list shows only
@@ -233,10 +407,14 @@ export function component(view) {
       const pinned = sel && sel.kind === "intent" ? sel.name : null;
       if (pinned !== revealed) {
         pending = null;
-        const row = pinned === null ? null : rowOf(pinned);
-        if (row && !reveal(panel, row)) {
+        const row =
+          pinned === null || !level.panel
+            ? null
+            : level.panel.querySelector(`.row-btn[data-intent="${pinned}"]`);
+        if (row && !reveal(level.panel, row)) {
           pending = pinned;
-          await_size();
+          pendingModule = modIndex;
+          awaitSize(level.panel);
         }
       }
       revealed = pinned;

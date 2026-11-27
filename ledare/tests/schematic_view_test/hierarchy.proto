@@ -1,0 +1,41 @@
+// Parameters for the hierarchical schematic view test fixtures:
+// a leaf stage (`sub_leaf` and its variant `sub_leaf_wide`), a script child
+// (`script_stub`), a mid-level block (`sub_mid`), and a top block (`hier_top`
+// and its variant `hier_top_v2`).
+
+edition = "2023";
+
+package ledare.tests.schematic_view_test;
+
+import "ledare/parameters.proto";
+import "ledare/units.proto";
+
+message SubLeafParameters {
+  // The input NMOS transistor M1.
+  ledare.MosfetSize input = 1 [features.field_presence = LEGACY_REQUIRED];
+  // The load resistor R1's length.
+  ledare.Length load_length = 2 [features.field_presence = LEGACY_REQUIRED];
+}
+
+message ScriptStubParameters {
+  // The resistor R1's length.
+  ledare.Length length = 1 [features.field_presence = LEGACY_REQUIRED];
+  // Series resistor count.
+  int32 units = 2 [default = 1];
+}
+
+message SubMidParameters {
+  // First stage: :sub_leaf.
+  SubLeafParameters first = 1 [features.field_presence = LEGACY_REQUIRED];
+  // Second stage: :sub_leaf_wide (a variant of :sub_leaf).
+  SubLeafParameters second = 2 [features.field_presence = LEGACY_REQUIRED];
+}
+
+message HierTopParameters {
+  // Two-stage mid-level child (:sub_mid).
+  SubMidParameters mid = 1 [features.field_presence = LEGACY_REQUIRED];
+  // Direct instance of :sub_leaf (shared with sub_mid.first).
+  SubLeafParameters leaf = 2 [features.field_presence = LEGACY_REQUIRED];
+  // Script-defined child (:script_stub, no drawing).
+  ScriptStubParameters scripted = 3 [features.field_presence = LEGACY_REQUIRED];
+}

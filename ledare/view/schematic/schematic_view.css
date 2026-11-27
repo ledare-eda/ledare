@@ -47,6 +47,64 @@
   display: contents;
 }
 
+.body > .panes > .level-pane {
+  display: contents;
+}
+
+.body > .panes > .level-pane[hidden] {
+  display: none;
+}
+
+/* Hierarchy breadcrumb in the head bar */
+
+.bar > .crumbs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  font-size: 11.5px;
+}
+
+.bar > .crumbs[hidden] {
+  display: none;
+}
+
+.bar > .crumbs > .crumb {
+  appearance: none;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: 11.5px/1.2 var(--lv-sans);
+  padding: 3px 6px;
+  cursor: pointer;
+  touch-action: manipulation;
+  white-space: nowrap;
+}
+
+.bar > .crumbs > .crumb:hover:not(.current) {
+  background: var(--accent-surface, rgba(128, 128, 128, 0.2));
+  border-color: var(--lv-border);
+}
+
+.bar > .crumbs > .crumb.current {
+  font-weight: 600;
+  cursor: default;
+  background: var(--secondary, rgba(128, 128, 128, 0.16));
+}
+
+.bar > .crumbs > .crumb:focus-visible {
+  outline: 2px solid var(--ring, #60a5fa);
+  outline-offset: 1px;
+}
+
+.bar > .crumbs > .sep {
+  opacity: 0.5;
+  padding: 0 1px;
+  user-select: none;
+}
+
 /* Stage & embedded schematic SVG */
 
 .body > .frame {
@@ -72,6 +130,10 @@
   position: relative;
   width: 100%;
   height: 100%;
+}
+
+.body > .frame > .scroller > .content[hidden] {
+  display: none;
 }
 
 .body > .frame > .scroller > .content > svg {
@@ -310,7 +372,6 @@ svg.schematic [data-part] {
 
 svg.schematic .wire:is(.is-hover, .is-sel) {
   stroke: var(--sv-select);
-  stroke-width: 2.6;
 }
 
 svg.schematic .wire.is-intent {
@@ -367,8 +428,24 @@ svg.schematic .part:is(.is-hover, .is-sel) .part-name {
   fill: var(--sv-select);
 }
 
-svg.schematic .part.is-sel :is(.outline, .inst-body) {
+/* What is selected is drawn heavier than what is pointed at, in the same
+ * colour: a part's outline, a net's wires and its port's flag. */
+
+svg.schematic .part.is-sel :is(.outline, .inst-body),
+svg.schematic .wire.is-sel,
+svg.schematic .flag.is-sel .flag-body {
   stroke-width: 2.6;
+}
+
+/* What a host's annotation marks is heavier already (`is-note`), so
+ * selected it is heavier still, never lighter than pointed at. */
+
+svg.schematic .wire.is-note.is-sel {
+  stroke-width: 3.8;
+}
+
+svg.schematic .part.is-note.is-sel :is(.outline, .inst-body) {
+  stroke-width: 3.4;
 }
 
 svg.schematic
@@ -395,6 +472,33 @@ svg.schematic .part.is-intent .part-name {
 .inspector .head > .size {
   font-family: var(--lv-mono);
   font-size: 10.5px;
+}
+
+.inspector .open-btn {
+  appearance: none;
+  font: 10.5px/1.2 var(--lv-sans);
+  font-weight: 600;
+  padding: 2px 7px;
+  border: 1px solid var(--sv-select);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--sv-select);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.inspector .open-btn:hover {
+  background: var(--sv-select);
+  color: var(--primary-foreground, #fff);
+}
+
+.inspector .open-btn:focus-visible {
+  outline: 2px solid var(--ring, #60a5fa);
+  outline-offset: 1px;
+}
+
+.inspector .parent-net > .binding {
+  min-width: 0;
 }
 
 .inspector .hint {

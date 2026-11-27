@@ -2961,16 +2961,17 @@ statement marks the vias and rail labels on its nets and devices as it marks
 their shapes (`entityRelation`, `netInFocus`). The rest stays dimmed
 (`G.HOVER_DIM`): a layout is full of saturated layer colours, so colour alone
 doesn't make a selection stand out, as it does among the schematic view's white
-lines ("The schematic view marks by colour alone, ...", schematics.md). A
-focused routing item stays white, as Mask drew it already: its order-only limits
-are amber (`#fde68a`), which beside gold can't be told apart at a glance. The
-legend keeps its entries and line styles; it names neither focus colour.
-*Rejected:* gold for every focus, its order-only limits in another colour (the
-legend's "order only" is the amber, "The layout view calls a free item's nearest
-limit ...", above); a gold wash over the focus's shapes (it tints the layers'
-colours, which say what each shape is); the focus at full opacity without an
-outline, as Logical drew it (the user found it hard to see); no dimming, as in
-the schematic view (the user kept it in the layout view on 2026-11-26).
+lines ("The schematic view marks by colour, never dimming the rest, ...",
+schematics.md). A focused routing item stays white, as Mask drew it already: its
+order-only limits are amber (`#fde68a`), which beside gold can't be told apart
+at a glance. The legend keeps its entries and line styles; it names neither
+focus colour. *Rejected:* gold for every focus, its order-only limits in another
+colour (the legend's "order only" is the amber, "The layout view calls a free
+item's nearest limit ...", above); a gold wash over the focus's shapes (it tints
+the layers' colours, which say what each shape is); the focus at full opacity
+without an outline, as Logical drew it (the user found it hard to see); no
+dimming, as in the schematic view (the user kept it in the layout view on
+2026-11-26).
 
 **The layout view labels every frame's rows in the right margin, and, as it
 labels columns, only the rows in the viewport, the focus, its mate and its
