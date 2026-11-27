@@ -637,36 +637,7 @@ impl Finishing<'_, '_> {
     }
 
     fn pins_on_metal(&self) -> Vec<String> {
-        let cell = &self.drawing.cell;
-        let mut metal: HashMap<(&str, &str), Vec<Rect>> = HashMap::new();
-        for s in &cell.shapes {
-            metal
-                .entry((s.layer.as_str(), s.net.as_str()))
-                .or_default()
-                .push(cell_tree::rect(s.rect.as_option()));
-        }
-        let mut problems = Vec::new();
-        for pin in &cell.pins {
-            let rect = cell_tree::rect(pin.rect.as_option());
-            let over: Vec<Rect> = metal
-                .get(&(pin.layer.as_str(), pin.net.as_str()))
-                .map(|rects| {
-                    rects
-                        .iter()
-                        .copied()
-                        .filter(|r| r.overlaps(&rect))
-                        .collect()
-                })
-                .unwrap_or_default();
-            let covered = geometry::covered::<()>(&rect, over.into_iter().map(Ok)).unwrap_or(false);
-            if !covered {
-                problems.push(format!(
-                    "pin {} at {} {rect} is not on a shape of its net",
-                    pin.net, pin.layer
-                ));
-            }
-        }
-        problems
+        pins_off_metal(&self.drawing.cell)
     }
 
     /// The cell's shapes, pins and placements off the PDK's grid
@@ -1003,4 +974,79 @@ pub fn cell_message(name: &str, geometry: &Geometry) -> cell_rust_proto::ledare:
         body: Some(cell::Body::Geometry(Box::new(geometry.clone()))),
         ..Default::default()
     }
+}
+
+/// How many pins must read a group of shapes for its index to pay: a group
+/// that fewer read is scanned whole by each, as an index of a few vast
+/// shapes fills many squares for one lookup (!1479's review: eight shapes
+/// 500 µm square and one pin, 333 ms indexed, 1.8 µs scanned in Python).
+const INDEXED: usize = 8;
+
+/// Each of `cell`'s pins that isn't on its net's metal among its shapes,
+/// in `finish`'s words (`Layout.finish`'s `pins_on_metal`, layout.py's
+/// `_pins_off_metal`): its shapes grouped by layer and net once, each group
+/// in the cell's order, and each pin's rectangle covered by those of its
+/// group that overlap it, in that order. A group that `INDEXED` pins or
+/// more read is indexed once (`relaxed_room::Near`, which `_core.RelaxedNear`
+/// gives the Python), by its rectangles alone, so that a pin reads the
+/// shapes near it, not its whole group, which was quadratic in a group of
+/// many pins: its candidates in the order of adding, the cell's, those that
+/// overlap it kept. A group that fewer read, and a pin whose rectangle is
+/// inverted, which no square of the index holds, read the group whole.
+pub fn pins_off_metal(cell: &Geometry) -> Vec<String> {
+    let mut metal: HashMap<(&str, &str), Vec<Rect>> = HashMap::new();
+    for s in &cell.shapes {
+        metal
+            .entry((s.layer.as_str(), s.net.as_str()))
+            .or_default()
+            .push(cell_tree::rect(s.rect.as_option()));
+    }
+    let mut readers: HashMap<(&str, &str), usize> = HashMap::new();
+    for pin in &cell.pins {
+        *readers
+            .entry((pin.layer.as_str(), pin.net.as_str()))
+            .or_default() += 1;
+    }
+    let mut indexed: HashMap<(&str, &str), ::relaxed_room::Near> = HashMap::new();
+    let mut problems = Vec::new();
+    for pin in &cell.pins {
+        let rect = cell_tree::rect(pin.rect.as_option());
+        let key = (pin.layer.as_str(), pin.net.as_str());
+        let inverted = rect.x0 > rect.x1 || rect.y0 > rect.y1;
+        let over: Vec<Rect> = match metal.get(&key) {
+            None => Vec::new(),
+            Some(rects) if inverted || readers[&key] < INDEXED => rects
+                .iter()
+                .copied()
+                .filter(|r| r.overlaps(&rect))
+                .collect(),
+            Some(rects) => {
+                let near = indexed.entry(key).or_insert_with(|| {
+                    let mut near = ::relaxed_room::Near::new();
+                    for r in rects {
+                        near.add(::relaxed_room::Kept {
+                            layer: String::new(),
+                            rect: *r,
+                            net: String::new(),
+                            relaxed_strip: false,
+                        });
+                    }
+                    near
+                });
+                near.indices(&[""], &rect, 0)
+                    .into_iter()
+                    .map(|i| rects[i])
+                    .filter(|r| r.overlaps(&rect))
+                    .collect()
+            }
+        };
+        let covered = geometry::covered::<()>(&rect, over.into_iter().map(Ok)).unwrap_or(false);
+        if !covered {
+            problems.push(format!(
+                "pin {} at {} {rect} is not on a shape of its net",
+                pin.net, pin.layer
+            ));
+        }
+    }
+    problems
 }

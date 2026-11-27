@@ -2016,7 +2016,17 @@ is an MR of its own, at the point that it names.
   re-check). The drawing program's `pins_on_metal` scans so too (draw/
   finishing.rs, 6d-1, as Sol's review of !1310 found). A spatial index within
   each group, its candidates given to `rects_cover` in the cell's order, with
-  step 3's `finish/` or alone, in both.
+  step 3's `finish/` or alone, in both. Done: each group that eight pins or more
+  read is indexed once by the crate `relaxed_room`'s `Near`, its rectangles
+  alone (`_core.RelaxedNear` in layout.py's `_pins_off_metal`, directly in
+  draw/finishing.rs' `pins_off_metal`), its candidates in the cell's order,
+  those that overlap the pin kept, so that every answer is the scan's; a group
+  that fewer read, and in the program a pin whose rectangle is inverted, is
+  scanned. For pins on one layer and net, each over two shapes of its own: the
+  Python 203 ms, 5.6 s and 92 s for 2,000, 10,000 and 40,000 pins before, 6, 31
+  and 98 ms after; the program, built optimised, 5.1, 91 and 1,164 ms before, 2,
+  11 and 45 ms after; and eight shapes 500 µm square with one pin, 2 µs in the
+  Python and 0.6 µs in the program, where an index of them took 333 ms.
 
 - **The fingers' runs read against every diffusion of the cell** (fingers.rs's
   `recognised`): each finger's run is found among every diffusion shape of the

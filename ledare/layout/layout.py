@@ -1250,6 +1250,56 @@ class _Applying:
             layout._draw.reserve_pad(Rect(r.x0 + by, r.y0 + by, r.x1 - by, r.y1 - by))
 
 
+# How many pins must read a group of shapes for its index to pay: a group
+# that fewer read is scanned whole by each, as an index of a few vast shapes
+# fills many squares for one lookup (!1479's review: eight shapes 500 um
+# square and one pin, 333 ms indexed, 1.8 us scanned).
+_INDEXED = 8
+
+
+def _pins_off_metal(shapes: Iterable[Shape], pins: Iterable[Pin]) -> list[str]:
+    """Each of `pins` that isn't on its net's metal among `shapes`, in
+    `finish`'s words. A pin is on its net's metal, which may be several
+    shapes: a tap row's rail exported to both edges is one pin over the
+    pieces to the edges and the rail between. The shapes are grouped by
+    layer and net once, each group in the cell's order, so that a pin reads
+    its own group alone, not every shape (Sol's review of !1286: base read
+    every shape for every pin), and covers its rect with the same rects, in
+    the same order, as base did. A group that `_INDEXED` pins or more read is
+    indexed once, by its rectangles alone (`_core.RelaxedNear`, the crate
+    `relaxed_room`'s `Near`, which the drawing program's `pins_off_metal`
+    reads too), so that a pin reads the shapes near it, not its whole group,
+    which was quadratic in a group of many pins: its candidates in the order
+    of adding, the cell's, those that overlap it kept. A group that fewer
+    read is read whole by each."""
+    problems: list[str] = []
+    pins = list(pins)
+    metal: dict[tuple[str, str], list[Rect]] = {}
+    for s in shapes:
+        metal.setdefault((s.layer, s.net), []).append(s.rect)
+    readers = Counter((pin.layer, pin.net) for pin in pins)
+    indexed: dict[tuple[str, str], _core.RelaxedNear] = {}
+    for pin in pins:
+        key = (pin.layer, pin.net)
+        rects = metal.get(key, [])
+        rect = pin.rect
+        if readers[key] < _INDEXED:
+            over = [r for r in rects if r.overlaps(rect)]
+        else:
+            if key not in indexed:
+                indexed[key] = _core.RelaxedNear([Shape("", r, "") for r in rects])
+            over = [
+                rects[i]
+                for i in indexed[key].indices([""], rect, 0)
+                if rects[i].overlaps(rect)
+            ]
+        if not rects_cover(rect, over):
+            problems.append(
+                f"pin {pin.net} at {pin.layer} {pin.rect} is not on a shape of its net"
+            )
+    return problems
+
+
 class _Finishing:
     """`Layout.finish`'s steps, run in the order of the state's crate
     (`_core.finish`, draw/'s `finish_order`), which reads the facts that a
@@ -1531,32 +1581,7 @@ class _Finishing:
         return problems
 
     def pins_on_metal(self) -> list[str]:
-        # A pin is on its net's metal, which may be several shapes: a tap
-        # row's rail exported to both edges is one pin over the pieces to
-        # the edges and the rail between. The shapes are grouped by layer
-        # and net once, each group in the cell's order, so that a pin reads
-        # its own group alone, not every shape (Sol's review of !1286: base
-        # read every shape for every pin), and covers its rect with the
-        # same rects, in the same order, as base did.
-        layout = self._layout
-        problems: list[str] = []
-        metal: dict[tuple[str, str], list[Rect]] = {}
-        for s in layout.cell.shapes:
-            metal.setdefault((s.layer, s.net), []).append(s.rect)
-        for pin in layout.cell.pins:
-            if not rects_cover(
-                pin.rect,
-                [
-                    r
-                    for r in metal.get((pin.layer, pin.net), ())
-                    if r.overlaps(pin.rect)
-                ],
-            ):
-                problems.append(
-                    f"pin {pin.net} at {pin.layer} {pin.rect} is not on a shape of "
-                    "its net"
-                )
-        return problems
+        return _pins_off_metal(self._layout.cell.shapes, self._layout.cell.pins)
 
     def off_grid(self) -> list[str]:
         return self._layout._off_grid()
