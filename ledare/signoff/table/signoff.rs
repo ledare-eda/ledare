@@ -1,0 +1,1008 @@
+//! The lines of the hazards that the sign-off checks' action answers, as
+//! table.py writes them (`signoff_line`, `_stated`, `_stated_enclosures`,
+//! `_NONE_HELD`): the tap distance, the well bias, the tap contacts, the
+//! contact coverage, the redundant and matched cuts, the device sizes and
+//! every other hazard that the PDK answers by its figures or rules, not a
+//! deck, whose check the sign-off report holds; and the line of a hazard
+//! that the PDK answers unchecked (`_unanswered_line`).
+//!
+//! A hazard's line is its test's verdict: the report of its hazard alone,
+//! as the block takes Ledare's estimates there (`answers_reading`'s
+//! `apply_taken`, which applies `as_taken`'s marks as answers_reading.py
+//! replays them), judged by `signoff_problems`, as the sign-off test judges
+//! it. A line that table.py's `lines` makes a guideline's gets its basis
+//! and its purposes in the dispatcher's hazard loop, not here.
+
+use std::collections::{HashMap, HashSet};
+
+use answers_reading::{Items, Known, apply_taken, falls_short, signoff_problems};
+use buffa_descriptor::reflect::Value;
+use catalogue::Answer;
+use estimated_figure_rust_proto::ledare::EstimatedFigure;
+use listing::{Dict, Entry, Taken};
+use pdk_rust_proto::ledare::Unchecked;
+use python_format::format_g;
+use report_rust_proto::ledare::{SignoffFinding, SignoffReport, StatedSingleCuts};
+use signoff_table_rust_proto::ledare::signoff::table::{
+    Acceptance, AcceptedItem, CheckedBy, Family, Figure, HeldEstimate, Item, LeftOut, Line, Place,
+    Rating, Resting, Sentence, estimate_note, held_estimate, left_out::Whose, resting,
+    sentence::Of as Says,
+};
+
+use crate::accepts::{KNOWN_VIOLATION, listing};
+use crate::arguments::Block;
+use crate::estimates::{declined, estimate, given, held, rests_on, taken};
+use crate::inputs::Listed;
+use crate::words::{
+    UNLISTED, and, code, failing, fails, line, natural, natural_set, note, python_min, qualified,
+    ratio, sentence, single, title, unit,
+};
+use crate::worst::{Of, Worst, at_worst, worst};
+
+#[cfg(test)]
+#[path = "signoff_tests.rs"]
+mod tests;
+
+/// What a check's line says where it has no finding, by hazard, where that
+/// means that it holds nothing rather than that nothing falls short: the
+/// matched cuts' check finds the nearest item where none falls short, so it
+/// has none where the cell has no matched device, the MOS capacitors' where
+/// the circuit has no MOSFET wired as a capacitor, and the speed-critical
+/// fanout's where the block states no net speed-critical (`_NONE_HELD`).
+const NONE_HELD: [(&str, &str); 3] = [
+    ("matched_cuts", "No matched devices"),
+    ("mos_capacitor_area", "No MOSFET wired as a capacitor"),
+    ("speed_critical_fanout", "No net stated speed-critical"),
+];
+
+/// The reader of the estimates that the sign-off checks hold, by its
+/// `--estimate-reader` (`signoff_estimates_listing`).
+const READER: &str = "signoff";
+
+/// The redundant cuts' statement, by which a block states that its nets
+/// keep single cuts.
+const SINGLE_CUTS: &str = "redundant_cuts";
+
+/// The matched cuts' statement, by which a block states that its matched
+/// devices' cuts keep their layers' own least enclosures.
+const NO_MATCHED_ENCLOSURES: &str = "no_matched_enclosures";
+
+fn text(bytes: &[u8]) -> String {
+    String::from_utf8_lossy(bytes).into_owned()
+}
+
+/// The reason of an answer that is unchecked, "" of another
+/// (`answer.unchecked.reason`).
+pub fn unchecked_reason(answer: &Answer<'_>) -> String {
+    answer
+        .member
+        .filter(|member| member.name() == "unchecked")
+        .and_then(
+            |member| match answer.hazard.field_by_number(member.number()) {
+                Some(Value::Message(found)) => found.to_message::<Unchecked>().ok(),
+                _ => None,
+            },
+        )
+        .map(|found| found.reason)
+        .unwrap_or_default()
+}
+
+/// The words of the redundant cuts' statements of a reason, `acceptance`:
+/// "Accepts `inn: via1` (2) and `f1: via2` (1, at `via.E.f1+1`): <why>"
+/// (`_stated`).
+pub fn stated_words(acceptance: &Acceptance) -> String {
+    let items: Vec<String> = acceptance
+        .items
+        .iter()
+        .map(|item| {
+            let at = if item.at.is_empty() {
+                String::new()
+            } else {
+                let vias: Vec<String> = item.at.iter().map(|via| code(via)).collect();
+                format!(", at {}", and(&vias))
+            };
+            format!("{} ({}{at})", code(&item.item), item.cuts)
+        })
+        .collect();
+    format!("Accepts {}: {}", and(&items), acceptance.why)
+}
+
+/// Why the block accepts a statement's single cuts: the statement's, or, of
+/// a block on a stick diagram or one that places such a block (`diagram`),
+/// the exceptions file's entry's for the item, of `entries`, where it lists
+/// it (`_stated`).
+fn single_cut_reason(found: &StatedSingleCuts, entries: &Dict<Entry>, diagram: bool) -> String {
+    match entries.get(found.item.as_bytes()) {
+        Some(entry) if diagram => entry.why.clone(),
+        _ => found.why.clone(),
+    }
+}
+
+/// The redundant cuts' stated answers, the single cuts on nets that the
+/// block states keep them, which it accepts, each with how many, and each
+/// via that drew them where the statement names the vias: a sentence a
+/// reason (`_stated`). The reason is the statement's, or, of a block on a
+/// stick diagram or one that places such a block, its exceptions file's
+/// entry's for the item (`Listed::diagram`). Refused where an item's place
+/// in the natural order is (`natural`), every key read first.
+pub fn stated(report: &SignoffReport, listed: &Listed) -> Result<Vec<Sentence>, String> {
+    let entries = listed.entries(SINGLE_CUTS);
+    let mut keyed = report
+        .stated
+        .iter()
+        .map(|found| Ok((natural(&found.item)?, found)))
+        .collect::<Result<Vec<_>, String>>()?;
+    keyed.sort_by(|a, b| a.0.cmp(&b.0));
+    let mut by_why: Vec<(String, Vec<AcceptedItem>)> = Vec::new();
+    for (_, found) in keyed {
+        let why = single_cut_reason(found, &entries, listed.diagram);
+        let item = AcceptedItem {
+            item: found.item.clone(),
+            at_most: entries
+                .get(found.item.as_bytes())
+                .and_then(|entry| entry.at_most),
+            cuts: i64::from(found.cuts),
+            at: found.at.clone(),
+            ..AcceptedItem::default()
+        };
+        match by_why.iter_mut().find(|(known, _)| *known == why) {
+            Some((_, items)) => items.push(item),
+            None => by_why.push((why, vec![item])),
+        }
+    }
+    Ok(by_why
+        .into_iter()
+        .map(|(why, items)| {
+            let acceptance = Acceptance {
+                statement: SINGLE_CUTS.to_string(),
+                why,
+                items,
+                ..Acceptance::default()
+            };
+            sentence(stated_words(&acceptance), acceptance)
+        })
+        .collect())
+}
+
+/// The words of a matched cuts' statement, `acceptance`, of one item:
+/// "Accepts no_matched_enclosures of X1 (4 cuts of 2 devices): <why>"
+/// (`_stated_enclosures`).
+pub fn enclosures_words(acceptance: &Acceptance) -> String {
+    let item = acceptance.items.first().cloned().unwrap_or_default();
+    let of = if item.path.is_empty() {
+        String::new()
+    } else {
+        format!(" of {}", item.path)
+    };
+    let devices = item.devices.len();
+    format!(
+        "Accepts {NO_MATCHED_ENCLOSURES}{of} ({} cut{} of {devices} device{}): {}",
+        item.cuts,
+        if item.cuts > 1 { "s" } else { "" },
+        if devices > 1 { "s" } else { "" },
+        acceptance.why
+    )
+}
+
+/// The matched cuts' stated answers, the cuts of the matched devices that
+/// the block states keep their layers' own least enclosures, which it
+/// accepts: a sentence a statement that waives a cut, a placed block's with
+/// its path, with how many cuts it waives of how many devices
+/// (`_stated_enclosures`).
+pub fn stated_enclosures(report: &SignoffReport) -> Vec<Sentence> {
+    report
+        .stated_matched_cuts
+        .iter()
+        .filter(|found| found.cuts != 0)
+        .map(|found| {
+            let acceptance = Acceptance {
+                statement: NO_MATCHED_ENCLOSURES.to_string(),
+                why: found.why.clone(),
+                items: vec![AcceptedItem {
+                    cuts: i64::from(found.cuts),
+                    path: found.path.clone(),
+                    devices: found.devices.clone(),
+                    ..AcceptedItem::default()
+                }],
+                ..Acceptance::default()
+            };
+            sentence(enclosures_words(&acceptance), acceptance)
+        })
+        .collect()
+}
+
+/// Each item of a hazard's line: its findings, as the block takes the
+/// estimates, with what the block lists of each; and its statements.
+fn items(
+    hazard: &str,
+    findings: &[SignoffFinding],
+    report: &SignoffReport,
+    listed: &Listed,
+) -> Vec<Item> {
+    let entries = listed.entries(hazard);
+    let mut found: Vec<Item> = findings
+        .iter()
+        .map(|f| {
+            let entry = entries.get(f.item.as_bytes());
+            let places = match (f.x_um, f.y_um) {
+                (None, None) => Vec::new(),
+                (x_um, y_um) => vec![Place {
+                    x_um,
+                    y_um,
+                    ..Place::default()
+                }],
+            };
+            Item {
+                item: f.item.clone(),
+                held: f.limit != 0.0,
+                value: f.value,
+                limit: f.limit,
+                ratio: f.ratio,
+                unit: f.unit.clone(),
+                least: f.at_least,
+                over: falls_short(f),
+                state: f.state.clone(),
+                condition: f.condition.clone(),
+                accepted: entry.map(|e| e.why.clone()).unwrap_or_default(),
+                at_most: entry.and_then(|e| e.at_most),
+                estimate: f.estimate.clone(),
+                places,
+                detail: f.context.clone(),
+                ..Item::default()
+            }
+        })
+        .collect();
+    // A statement's item: what it states, how many cuts, why the block
+    // accepts them and, of single cuts, the count that its exceptions file
+    // pins.
+    if hazard == SINGLE_CUTS {
+        let entries = listed.entries(SINGLE_CUTS);
+        found.extend(report.stated.iter().map(|s| Item {
+            item: s.item.clone(),
+            quantity: SINGLE_CUTS.to_string(),
+            value: f64::from(s.cuts),
+            accepted: single_cut_reason(s, &entries, listed.diagram),
+            at_most: entries.get(s.item.as_bytes()).and_then(|e| e.at_most),
+            detail: statement_detail(SINGLE_CUTS, s.cuts, 0),
+            ..Item::default()
+        }));
+    }
+    if hazard == "matched_cuts" {
+        found.extend(report.stated_matched_cuts.iter().map(|s| Item {
+            item: s.path.clone(),
+            quantity: NO_MATCHED_ENCLOSURES.to_string(),
+            value: f64::from(s.cuts),
+            accepted: s.why.clone(),
+            detail: statement_detail(NO_MATCHED_ENCLOSURES, s.cuts, s.devices.len()),
+            places: vec![Place {
+                devices: s.devices.clone(),
+                cell: s.path.clone(),
+                ..Place::default()
+            }],
+            ..Item::default()
+        }));
+    }
+    found
+}
+
+/// A statement's item's detail: "2 single cuts", "4 cuts of 2 devices".
+fn statement_detail(statement: &str, cuts: i32, devices: usize) -> String {
+    if statement == SINGLE_CUTS {
+        format!("{cuts} single cut{}", if cuts == 1 { "" } else { "s" })
+    } else {
+        format!("{cuts} cuts of {devices} devices")
+    }
+}
+
+/// What of a finding its line's worst reads, of the report's finding or of
+/// the line's item, so that the gate derives the worst from the items as
+/// the line did from the findings.
+struct Held<'a> {
+    item: &'a str,
+    value: f64,
+    limit: f64,
+    ratio: f64,
+    unit: &'a str,
+    least: bool,
+    over: bool,
+}
+
+impl<'a> Held<'a> {
+    fn of_finding(f: &'a SignoffFinding) -> Held<'a> {
+        Held {
+            item: &f.item,
+            value: f.value,
+            limit: f.limit,
+            ratio: f.ratio,
+            unit: &f.unit,
+            least: f.at_least,
+            over: falls_short(f),
+        }
+    }
+
+    fn of_item(f: &'a Item) -> Held<'a> {
+        Held {
+            item: &f.item,
+            value: f.value,
+            limit: f.limit,
+            ratio: f.ratio,
+            unit: &f.unit,
+            least: f.least,
+            over: f.over,
+        }
+    }
+}
+
+/// The worst sentence of a hazard's findings, `found`, those that a figure
+/// holds (`limit`): the most of their ratios, or, where a figure is a
+/// least, the least of their values' ratios to it, against its figure, or
+/// "their figures" where those at the worst have several (`signoff_line`);
+/// and whether any is a least. Refused where table.py raises.
+fn worst_part(found: &[Held<'_>]) -> Result<(Option<Sentence>, bool), String> {
+    let measured: Vec<&Held<'_>> = found.iter().filter(|f| f.limit != 0.0).collect();
+    let ratios: Vec<(&str, f64, bool)> =
+        measured.iter().map(|f| (f.item, f.ratio, f.over)).collect();
+    let mut at = worst(&ratios)?;
+    let least: Vec<&&Held<'_>> = measured.iter().filter(|f| f.least).collect();
+    if !least.is_empty() {
+        // A least, the value's ratio to it, the worst the lowest.
+        let value = python_min(least.iter().map(|f| f.value / f.limit))?;
+        let top = ratio(value)?;
+        let mut items = Vec::new();
+        for f in &least {
+            if ratio(f.value / f.limit)? == top {
+                items.push(f.item.to_string());
+            }
+        }
+        at = Some(Worst {
+            top,
+            value,
+            items: natural_set(items)?,
+            within: Vec::new(),
+        });
+    }
+    let Some(at) = at else {
+        return Ok((None, !least.is_empty()));
+    };
+    let mut limits_at: Vec<(f64, &str, bool)> = Vec::new();
+    for f in measured
+        .iter()
+        .filter(|f| at.items.iter().any(|i| i == f.item))
+    {
+        let key = (f.limit, f.unit, f.least);
+        // As a set of tuples keys them: a NaN apart from every other.
+        if !limits_at.contains(&key) {
+            limits_at.push(key);
+        }
+    }
+    let of = match limits_at[..] {
+        [(limit, of, at_least)] => {
+            let words = format!("{} {}", format_g(limit), unit(of));
+            if at_least {
+                Of::least_figure(words, limit, of)
+            } else {
+                Of::figure(words, limit, of)
+            }
+        }
+        _ if !least.is_empty() => Of::least_words("their figures"),
+        _ => Of::words("their figures"),
+    };
+    Ok((Some(at_worst(&at, &of)), !least.is_empty()))
+}
+
+/// A hazard that a check of the sign-off checks' action answers by the
+/// PDK's figures or rules, of `source`, a guideline where `guideline`, from
+/// the cell and the circuit (`signoff_line`): its worst item against its
+/// figure, or what breaks its rule, as the sign-off test holds them. Where
+/// the figure or the rule is Ledare's estimate, which the report names,
+/// the rating is against it, what checked the block is the estimate, and
+/// the block's decline or its own figure is as its test takes it: declined,
+/// the line is Unchecked. Refused where table.py raises, in Python's words
+/// and its order: what as the block takes the estimates divides by nought,
+/// what the sign-off test's verdict raises, a statement's or an item's
+/// natural order, a ratio, and what the block lists.
+pub fn signoff_line(
+    hazard: &str,
+    source: &str,
+    guideline: bool,
+    report: &SignoffReport,
+    listed: &Listed,
+    block: &Block,
+) -> Result<Line, String> {
+    let name = title(hazard)?;
+    let (mut by, source) = qualified(source, guideline);
+    let mut checked_by = CheckedBy {
+        sources: vec![source],
+        ..CheckedBy::default()
+    };
+    let findings: Vec<SignoffFinding> = report
+        .findings
+        .iter()
+        .filter(|f| f.hazard == hazard)
+        .cloned()
+        .collect();
+    let estimated: Vec<EstimatedFigure> = report
+        .estimated
+        .iter()
+        .filter(|e| e.hazard == hazard)
+        .cloned()
+        .collect();
+    let entries = listed.entries(hazard);
+    let mut one = SignoffReport {
+        cell: report.cell.clone(),
+        pdk: report.pdk.clone(),
+        findings: findings.clone(),
+        errors: report
+            .errors
+            .iter()
+            .filter(|e| e.hazard == hazard)
+            .cloned()
+            .collect(),
+        estimated: estimated.clone(),
+        stated: if hazard == SINGLE_CUTS {
+            report.stated.clone()
+        } else {
+            Vec::new()
+        },
+        stated_matched_cuts: if hazard == "matched_cuts" {
+            report.stated_matched_cuts.clone()
+        } else {
+            Vec::new()
+        },
+        ..SignoffReport::default()
+    };
+    // Each estimate's figure, as its check held it, the last finding's.
+    let mut limits: HashMap<&str, f64> = HashMap::new();
+    for f in findings.iter().filter(|f| !f.estimate.is_empty()) {
+        limits.insert(&f.estimate, f.limit);
+    }
+    // What the block takes of the estimates of this hazard alone, on the
+    // report's PDK, as its test takes it of the sign-off checks' every
+    // hazard.
+    let taken = taken(listed, block, READER, &report.pdk, hazard);
+    let mut problems: Vec<String> = apply_taken(&mut one, &taken)
+        .map_err(|raised| text(&raised.words))?
+        .iter()
+        .map(|p| text(p))
+        .collect();
+    let findings = one.findings.clone();
+    let mut given_sentence = None;
+    for found in &estimated {
+        by = estimate(found);
+        if taken.overridden.contains(found.estimate.as_bytes()) && found.held != 0 {
+            by = format!("The block's own figure, in place of {by}");
+            let of = unit(findings.first().map_or("", |f| f.unit.as_str()));
+            let figure = limits.get(found.estimate.as_str()).copied().unwrap_or(0.0);
+            given_sentence = Some(given(found, &taken, &[("", figure)], of)?);
+        }
+    }
+    // The estimates of which an item falls short, as the block takes them.
+    let short: HashSet<&str> = findings
+        .iter()
+        .filter(|f| !f.estimate.is_empty() && falls_short(f))
+        .map(|f| f.estimate.as_str())
+        .collect();
+    let short: Vec<&str> = short.into_iter().collect();
+    checked_by.estimates = estimated
+        .iter()
+        .map(|found| {
+            let mut kept = held(found, "", &taken);
+            if let Some(&value) = limits.get(found.estimate.as_str()) {
+                kept.ledares = vec![Figure {
+                    value,
+                    ..Figure::default()
+                }];
+            }
+            kept.unit = findings
+                .iter()
+                .find(|f| f.estimate == found.estimate)
+                .map(|f| f.unit.clone())
+                .unwrap_or_default();
+            kept.short = short.contains(&found.estimate.as_str());
+            kept
+        })
+        .collect();
+    let mut known = Known::new();
+    if !entries.is_empty() {
+        let mut items = Items::new();
+        for (item, entry) in &entries.items {
+            items.set(item, (entry.why.clone().into_bytes(), entry.at_most));
+        }
+        known.set(hazard.as_bytes(), items);
+    }
+    problems.extend(
+        signoff_problems(&one, &known)
+            .map_err(|raised| text(&raised.words))?
+            .iter()
+            .map(|p| text(p)),
+    );
+    let held_pairs: Vec<(&str, &EstimatedFigure)> = estimated.iter().map(|f| ("", f)).collect();
+    let rests = |rating: Rating| rests_on(&held_pairs, &taken, rating, &short);
+    let made = |line: Line, resting: (String, Vec<Resting>)| Line {
+        family: Family::SIGNOFF.into(),
+        key: hazard.to_string(),
+        resting: resting.0,
+        rests_on: resting.1,
+        checked_by: checked_by.clone().into(),
+        items: items(hazard, &findings, report, listed),
+        ..line
+    };
+    let none = (String::new(), Vec::new());
+    if !problems.is_empty() {
+        let line = single(&name, &by, fails(&problems), Rating::NOT_OK);
+        return Ok(made(line, rests(Rating::NOT_OK)));
+    }
+    if !report.checked.iter().any(|checked| checked == hazard) {
+        let problem = format!("the report says that {hazard} didn't run");
+        return Ok(made(failing(&name, &by, &[problem]), none));
+    }
+    if let Some(found) = estimated
+        .iter()
+        .find(|e| taken.declined.contains(e.estimate.as_bytes()))
+    {
+        let line = single(&name, &by, declined(found, &taken)?, Rating::UNCHECKED);
+        return Ok(made(line, none));
+    }
+    let stated = match hazard {
+        SINGLE_CUTS => stated(report, listed)?,
+        "matched_cuts" => stated_enclosures(report),
+        _ => Vec::new(),
+    };
+    if findings.is_empty() && !stated.is_empty() && hazard == "matched_cuts" {
+        // Every matched device's cuts that the check holds the block
+        // declines, which it accepts with its reason: Not OK.
+        return Ok(made(
+            line(&name, &by, stated, Rating::NOT_OK),
+            rests(Rating::NOT_OK),
+        ));
+    }
+    if findings.is_empty() {
+        if !stated.is_empty() {
+            // A stated single cut is a connection by one cut, which the
+            // block accepts with its reason: Not OK, as an accepted
+            // shortfall is.
+            let mut parts = vec![note("Every other connection holds two cuts")];
+            parts.extend(stated);
+            return Ok(made(
+                line(&name, &by, parts, Rating::NOT_OK),
+                rests(Rating::NOT_OK),
+            ));
+        }
+        let lead = NONE_HELD
+            .iter()
+            .find(|(key, _)| *key == hazard)
+            .map_or("None falls short", |(_, lead)| lead);
+        let mut parts = vec![note(lead)];
+        parts.extend(given_sentence);
+        return Ok(made(line(&name, &by, parts, Rating::OK), rests(Rating::OK)));
+    }
+    let mut parts: Vec<Sentence> = Vec::new();
+    let held: Vec<Held<'_>> = findings.iter().map(Held::of_finding).collect();
+    let (at, least) = worst_part(&held)?;
+    parts.extend(at);
+    parts.extend(listing(hazard, listed, &HashMap::new(), least)?);
+    let any_stated = !stated.is_empty();
+    parts.extend(stated);
+    parts.extend(given_sentence);
+    let falling = findings.iter().any(falls_short);
+    let rating = if falling || any_stated {
+        Rating::NOT_OK
+    } else {
+        Rating::OK
+    };
+    Ok(made(line(&name, &by, parts, rating), rests(rating)))
+}
+
+/// A hazard that the PDK answers as unchecked, for `reason`
+/// (`_unanswered_line`): its reason alone, Unlisted, whatever the block
+/// lists in `unchecked`, unless the test that reads the hazard fails, so
+/// that a listing can't hide behind it: the line of its report's own,
+/// `own`, where it has one (a check of the electromigration check's pool,
+/// whose family's line the dispatcher gives), by its test's verdict; else
+/// an entry that the block lists for it, which every test refuses where
+/// nothing measures it. Refused where its title is (`title`).
+pub fn unanswered_line(
+    hazard: &str,
+    reason: &str,
+    own: Option<Line>,
+    listed: &Listed,
+    pdk: &str,
+) -> Result<Line, String> {
+    if let Some(own) = own
+        && own.result.starts_with("Fails: ")
+    {
+        return Ok(own);
+    }
+    let entries = listed.entries(hazard);
+    let name = title(hazard)?;
+    let made = |line: Line| Line {
+        family: Family::UNANSWERED.into(),
+        key: hazard.to_string(),
+        ..line
+    };
+    if !entries.is_empty() {
+        let mut items: Vec<&[u8]> = entries
+            .items
+            .iter()
+            .map(|(item, _)| item.as_slice())
+            .collect();
+        items.sort();
+        let named: Vec<String> = items.iter().map(|item| text(item)).collect();
+        let problem = format!(
+            "known_violations lists {} for {hazard}, which {pdk} answers unchecked: {reason}",
+            named.join(", ")
+        );
+        return Ok(Line {
+            items: entries
+                .items
+                .iter()
+                .map(|(item, entry)| Item {
+                    item: text(item),
+                    accepted: entry.why.clone(),
+                    at_most: entry.at_most,
+                    unchecked: reason.to_string(),
+                    ..Item::default()
+                })
+                .collect(),
+            ..made(failing(&name, "", &[problem]))
+        });
+    }
+    let left_out = LeftOut {
+        what: vec![hazard.to_string()],
+        why: reason.to_string(),
+        whose: Whose::PDK.into(),
+        ..LeftOut::default()
+    };
+    Ok(made(single(
+        &name,
+        "",
+        sentence(reason.to_string(), left_out),
+        UNLISTED,
+    )))
+}
+
+/// Whether two bounds are alike: by their bits, as gate.rs compares a DRC
+/// or deck item's bound with its acceptance's, both copies of the one float
+/// that the listing's reading gives its entry, so that a NaN is alike with
+/// itself and a 0 apart from a -0; none alike with none.
+fn same_bound(a: Option<f64>, b: Option<f64>) -> bool {
+    a.map(f64::to_bits) == b.map(f64::to_bits)
+}
+
+/// Whether two figures are alike, a NaN alike with a NaN.
+fn same(a: f64, b: f64) -> bool {
+    a.to_bits() == b.to_bits()
+}
+
+/// The estimate that a line's check held, `held`, as the words that name
+/// it read it, and what the block takes of it.
+fn figure_of(held: &HeldEstimate) -> (EstimatedFigure, Taken) {
+    let found = EstimatedFigure {
+        estimate: held.estimate.clone(),
+        firmness: held.firmness.clone(),
+        basis: held.basis.clone(),
+        source: held.source.clone(),
+        missing: held.missing.clone(),
+        ..EstimatedFigure::default()
+    };
+    let mut taken = Taken::default();
+    let name = held.estimate.as_bytes();
+    match held.taken.as_known() {
+        Some(held_estimate::Taken::DECLINED) => {
+            taken.declined.set(name, held.why.clone().into_bytes());
+        }
+        Some(held_estimate::Taken::OVERRIDDEN) => {
+            taken.overridden.set(name, held.why.clone().into_bytes());
+            let mut figures = Dict::new();
+            for figure in &held.blocks {
+                figures.set(figure.name.as_bytes(), figure.value);
+            }
+            taken.figures.set(name, figures);
+        }
+        _ => {}
+    }
+    (found, taken)
+}
+
+/// What is inconsistent in a sign-off hazard's line, beside what every
+/// line holds (gate.rs, `consistent`), of what its words or its other
+/// structure decide:
+///
+/// - each finding's item: held where a figure holds it, over as its ratio
+///   says (of a least at its figure exactly, either, as the report's
+///   `may_equal` decides), a point at most, nothing of a voltage's;
+/// - each statement's item: its detail its count's, nothing measured;
+/// - its worst, derived again from its items as `signoff_line` derives it
+///   from the findings, words and structure; none on a line that fails or
+///   that the block declines;
+/// - each acceptance: a statement that the family writes; the exceptions
+///   file's, each item that it names carrying its reason and bound, and
+///   each finding that carries a reason named by one; a statement's, its
+///   words, and its items the line's statements' with their counts,
+///   reasons, bounds and devices, every statement accepted on a line that
+///   neither fails nor is declined;
+/// - what checked it: its source, or its last estimate's words, the
+///   block's own figure only where the block overrides it (or declines it,
+///   whose taking hides an override beside it), then at most the
+///   guideline's purposes;
+/// - each estimate: its unit, figure and shortfall its items', the block's
+///   figure on its items where the block gives one; each clause of what
+///   its rating rests on its estimate's words and taking, of a Not OK line
+///   only an estimate that an item falls short of; and its notes, declined
+///   or given, their words.
+///
+/// What only the report decides (a finding's value, state, condition,
+/// estimate, context and point, a least's `may_equal` at its figure) its
+/// tests hold instead.
+pub fn problems(line: &Line) -> Vec<String> {
+    let mut found = Vec::new();
+    let mut say = |problem: &str| found.push(problem.to_string());
+    let findings: Vec<&Item> = line
+        .items
+        .iter()
+        .filter(|i| i.quantity.is_empty())
+        .collect();
+    for item in &line.items {
+        match item.quantity.as_str() {
+            "" => {
+                if item.held != (item.limit != 0.0) {
+                    say("an item's held isn't its figure's");
+                }
+                let over = if item.limit == 0.0 {
+                    item.over
+                } else if item.least {
+                    !(item.ratio > 1.0 && !item.over || item.ratio < 1.0 && item.over)
+                } else {
+                    item.over == (item.ratio > 1.0)
+                };
+                if !over {
+                    say("an item's over isn't its ratio's");
+                }
+                if !item.unchecked.is_empty() || item.time_s.is_some() {
+                    say("an item has what no sign-off finding gives");
+                }
+                let point = |place: &Place| {
+                    place.devices.is_empty()
+                        && place.nets.is_empty()
+                        && place.layer.is_empty()
+                        && place.cell.is_empty()
+                        && place.role.is_empty()
+                        && place.box_nm.is_unset()
+                };
+                if item.places.len() > 1 || !item.places.iter().all(point) {
+                    say("an item's place isn't a point");
+                }
+            }
+            statement @ (SINGLE_CUTS | NO_MATCHED_ENCLOSURES) => {
+                let devices = item.places.first().map_or(0, |p| p.devices.len());
+                let cuts = item.value as i32;
+                if f64::from(cuts) != item.value
+                    || item.detail != statement_detail(statement, cuts, devices)
+                {
+                    say("a statement's detail isn't its count's");
+                }
+                if item.held || item.limit != 0.0 || item.ratio != 0.0 || item.over {
+                    say("a statement's item has what a finding has");
+                }
+                let placed = match statement {
+                    SINGLE_CUTS => item.places.is_empty(),
+                    _ => item.places.len() == 1 && item.places[0].cell == item.item,
+                };
+                if !placed {
+                    say("a statement's place isn't its statement's");
+                }
+            }
+            _ => say("an item's quantity is no statement's"),
+        }
+    }
+    let failing = line
+        .sentences
+        .iter()
+        .any(|s| matches!(s.of, Some(Says::Failure(_))));
+    let declining = line.sentences.iter().any(|s| {
+        matches!(&s.of, Some(Says::Estimate(note))
+            if note.kind.as_known() == Some(estimate_note::Kind::DECLINED))
+    });
+    let held: Vec<Held<'_>> = findings.iter().map(|item| Held::of_item(item)).collect();
+    let derived = if failing || declining {
+        Ok(None)
+    } else {
+        worst_part(&held).map(|(at, _)| at)
+    };
+    let worst_said = line
+        .sentences
+        .iter()
+        .find(|s| matches!(s.of, Some(Says::Worst(_))));
+    match derived {
+        Ok(at) if at.as_ref() == worst_said => {}
+        Ok(_) => say("its worst isn't its items'"),
+        Err(_) => say("its items' worst is refused"),
+    }
+    // Each statement's item, as an acceptance takes it.
+    let mut unaccepted: Vec<&Item> = line
+        .items
+        .iter()
+        .filter(|i| {
+            i.quantity == SINGLE_CUTS || i.quantity == NO_MATCHED_ENCLOSURES && i.value != 0.0
+        })
+        .collect();
+    let mut named: HashSet<&str> = HashSet::new();
+    for sentence in &line.sentences {
+        let Some(Says::Acceptance(acceptance)) = &sentence.of else {
+            continue;
+        };
+        match acceptance.statement.as_str() {
+            KNOWN_VIOLATION => {
+                for accepted in &acceptance.items {
+                    named.insert(&accepted.item);
+                    let of: Vec<&Item> = line
+                        .items
+                        .iter()
+                        .filter(|i| i.item == accepted.item)
+                        .collect();
+                    if of.is_empty() {
+                        say("an acceptance names no item");
+                    }
+                    let carried = of.iter().all(|i| {
+                        same_bound(i.at_most, accepted.at_most)
+                            && (!i.quantity.is_empty() || i.accepted == acceptance.why)
+                    });
+                    if !carried {
+                        say("an accepted item doesn't carry its acceptance's reason and bound");
+                    }
+                }
+            }
+            statement @ (SINGLE_CUTS | NO_MATCHED_ENCLOSURES) => {
+                let words = if statement == SINGLE_CUTS {
+                    stated_words(acceptance)
+                } else {
+                    enclosures_words(acceptance)
+                };
+                if words != sentence.words {
+                    say("a statement's acceptance isn't its words");
+                }
+                for accepted in &acceptance.items {
+                    let matches = |i: &&Item| {
+                        i.quantity == statement
+                            && i.value == accepted.cuts as f64
+                            && i.accepted == acceptance.why
+                            && same_bound(i.at_most, accepted.at_most)
+                            && if statement == SINGLE_CUTS {
+                                i.item == accepted.item
+                            } else {
+                                i.item == accepted.path
+                                    && i.places
+                                        .first()
+                                        .is_some_and(|p| p.devices == accepted.devices)
+                            }
+                    };
+                    match unaccepted.iter().position(matches) {
+                        Some(at) => {
+                            unaccepted.remove(at);
+                        }
+                        None => say("a statement's acceptance isn't its items'"),
+                    }
+                }
+            }
+            _ => say("an acceptance's statement is none that the family writes"),
+        }
+    }
+    if !failing && !declining {
+        if !unaccepted.is_empty() {
+            say("a statement's item isn't accepted");
+        }
+        if findings
+            .iter()
+            .any(|i| !i.accepted.is_empty() && !named.contains(i.item.as_str()))
+        {
+            say("an item's reason is named by no acceptance");
+        }
+    }
+    let by = line.checked_by.as_option().cloned().unwrap_or_default();
+    // What checked it, then at most a guideline's purposes.
+    let follows = |base: &str| {
+        line.by
+            .strip_prefix(base)
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with("; "))
+    };
+    match by.estimates.last() {
+        None => match by.sources.as_slice() {
+            [source] => {
+                let base = qualified(&source.words, source.guideline).0;
+                if !base.is_empty() && !follows(&base) {
+                    say("what checked it isn't its source");
+                }
+            }
+            _ => say("it names no one source"),
+        },
+        Some(last) => {
+            let (figure, _) = figure_of(last);
+            let base = estimate(&figure);
+            let own = format!("The block's own figure, in place of {base}");
+            // The block's own figure where it overrides the estimate, which
+            // a decline of it too hides in its taking (`HeldEstimate.taken`
+            // says the decline), as `signoff_line` writes it of either.
+            let overridden = matches!(
+                last.taken.as_known(),
+                Some(held_estimate::Taken::OVERRIDDEN | held_estimate::Taken::DECLINED)
+            );
+            if !(follows(&base) || overridden && follows(&own)) {
+                say("what checked it isn't its estimate's");
+            }
+        }
+    }
+    let first_unit = findings.first().map_or("", |i| i.unit.as_str());
+    for held in &by.estimates {
+        let of: Vec<&&Item> = findings
+            .iter()
+            .filter(|i| i.estimate == held.estimate)
+            .collect();
+        if held.short != of.iter().any(|i| i.over) {
+            say("an estimate's shortfall isn't its items'");
+        }
+        if held.unit != of.first().map_or("", |i| i.unit.as_str()) {
+            say("an estimate's unit isn't its items'");
+        }
+        let taking = held.taken.as_known();
+        if let (Some(held_estimate::Taken::AS_LEDARES), [figure], Some(last)) =
+            (taking, held.ledares.as_slice(), of.last())
+            && !same(figure.value, last.limit)
+        {
+            say("an estimate's figure isn't its items'");
+        }
+        if taking == Some(held_estimate::Taken::OVERRIDDEN)
+            && let Some(own) = held.blocks.iter().find(|f| f.name.is_empty())
+            && !of.iter().all(|i| same(i.limit, own.value))
+        {
+            say("the block's figure isn't on its items");
+        }
+    }
+    let rated = line.rating.as_known();
+    let not_ok = matches!(rated, Some(Rating::NOT_OK | Rating::NOT_FOLLOWED));
+    for clause in &line.rests_on {
+        let Some(held) = by.estimates.iter().find(|h| h.estimate == clause.estimate) else {
+            say("a clause names no estimate that it held");
+            continue;
+        };
+        let overridden = held.taken.as_known() == Some(held_estimate::Taken::OVERRIDDEN);
+        let against = if overridden {
+            "against the block's own figure, in place of Ledare's estimate".to_string()
+        } else {
+            format!("against {}", held.firmness)
+        };
+        let kind = if overridden {
+            resting::Kind::AGAINST_OWN_FIGURE
+        } else {
+            resting::Kind::AGAINST_ESTIMATE
+        };
+        if held.taken.as_known() == Some(held_estimate::Taken::DECLINED)
+            || clause.words != crate::words::strip(&format!("{} {against}", clause.holds))
+            || clause.kind.as_known() != Some(kind)
+            || not_ok && !held.short
+        {
+            say("a clause isn't its estimate's");
+        }
+    }
+    for sentence in &line.sentences {
+        let Some(Says::Estimate(note)) = &sentence.of else {
+            continue;
+        };
+        let Some(held) = by.estimates.iter().find(|h| h.estimate == note.estimate) else {
+            say("a note names no estimate that it held");
+            continue;
+        };
+        let (figure, taken) = figure_of(held);
+        let said = match note.kind.as_known() {
+            Some(estimate_note::Kind::DECLINED) => declined(&figure, &taken),
+            Some(estimate_note::Kind::GIVEN) => {
+                let ledares = held.ledares.first().map_or(0.0, |f| f.value);
+                given(&figure, &taken, &[("", ledares)], unit(first_unit))
+            }
+            _ => Err(String::new()),
+        };
+        if !said.is_ok_and(|said| said.words == sentence.words) {
+            say("a note isn't its estimate's");
+        }
+    }
+    found
+}

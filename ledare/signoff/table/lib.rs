@@ -64,6 +64,9 @@
 //!   matched cuts' intent scope;
 //! - `relaxed`: G13's lines, the rows' and the gaps held equal.
 //!
+//! Its fifth MR, the lines of the hazards that the sign-off checks' action
+//! answers, and of those that the PDK answers unchecked (`signoff`).
+//!
 //! A judge's crate, tagged `judges`: no action's program may link it
 //! (decisions/verification.md, "No action's program contains a test's
 //! judging code"); the table is a binary, which no action runs. Where its
@@ -82,6 +85,7 @@ pub mod lines;
 pub mod python_round;
 pub mod relaxed;
 pub mod render;
+pub mod signoff;
 pub mod spec_listing;
 pub mod table;
 pub mod words;

@@ -771,6 +771,32 @@ pub fn as_taken(report: &SignoffReport, taken: &Taken) -> AsTaken {
     found
 }
 
+/// `report` as the target takes Ledare's estimates, `taken`, with
+/// `as_taken`'s marks applied to it, as answers_reading.py's `as_taken`
+/// replays them on its message, for a caller in Rust (the sign-off table,
+/// proposals/signoff_table_in_rust.md, MR 5): each change's limit on its
+/// finding, and its ratio where its division gave one; then, where nothing
+/// raised, the findings kept alone, in their order. Gives the problems, or
+/// what raised, with the changes before it on the report and every finding
+/// kept, as the Python leaves its message when it raises.
+pub fn apply_taken(report: &mut SignoffReport, taken: &Taken) -> Result<Vec<Bytes>, Raised> {
+    let found = as_taken(report, taken);
+    for &(at, limit, ratio) in &found.changes {
+        let finding = &mut report.findings[at];
+        finding.limit = limit;
+        if let Some(ratio) = ratio {
+            finding.ratio = ratio;
+        }
+    }
+    if let Some(raised) = found.raised {
+        return Err(raised);
+    }
+    let kept = found.kept.unwrap_or_default();
+    let findings = std::mem::take(&mut report.findings);
+    report.findings = kept.into_iter().map(|at| findings[at].clone()).collect();
+    Ok(found.problems)
+}
+
 /// Python's `str.strip()` of code points: the spaces at each end trimmed
 /// by the byte offsets of the code points, each a lead byte's sequence, so
 /// that bytes that no str encodes are kept as they are, as no spaces.

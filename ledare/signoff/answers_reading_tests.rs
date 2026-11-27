@@ -430,6 +430,87 @@ fn as_the_target_takes_the_estimates() {
     );
 }
 
+/// `apply_taken` leaves the report as answers_reading.py's `as_taken`
+/// leaves its message: a declined estimate's findings dropped, an
+/// overridden one's held to the block's figure, its ratio to it, of a least
+/// the figure's to the value; and where a division raises, the findings
+/// before it held, the one that raised its limit alone, none dropped.
+#[test]
+fn the_report_as_taken() {
+    let mut f = finding(7.0, 6.0, 7.0 / 6.0);
+    f.estimate = "e".into();
+    let mut g = finding(3.0, 6.0, 0.5);
+    g.estimate = "d".into();
+    let mut least = finding(4.0, 6.0, 1.5);
+    least.estimate = "e".into();
+    least.at_least = true;
+    let report = SignoffReport {
+        pdk: "gf180mcuD".into(),
+        findings: vec![f.clone(), g, least.clone(), finding(1.0, 6.0, 1.0 / 6.0)],
+        estimated: vec![estimate("e", 1), estimate("d", 1)],
+        ..Default::default()
+    };
+    let mut taken = Taken::default();
+    taken.declined.set(b"d", b"why".to_vec());
+    taken.overridden.set(b"e", b"own".to_vec());
+    let mut figures = Dict::new();
+    figures.set(b"", 8.0);
+    taken.figures.set(b"e", figures);
+    let mut applied = report.clone();
+    assert_eq!(apply_taken(&mut applied, &taken), Ok(Vec::new()));
+    let held = |mut f: SignoffFinding, limit: f64, ratio: f64| {
+        f.limit = limit;
+        f.ratio = ratio;
+        f
+    };
+    assert_eq!(
+        applied.findings,
+        [
+            held(f.clone(), 8.0, 7.0 / 8.0),
+            held(least, 8.0, 2.0),
+            finding(1.0, 6.0, 1.0 / 6.0),
+        ]
+    );
+    // Its problems are as_taken's.
+    let mut figures = Dict::new();
+    figures.set(b"", 6.0);
+    taken.figures.set(b"e", figures);
+    let mut own = report.clone();
+    assert_eq!(
+        apply_taken(&mut own, &taken).map(|found| words(&found)),
+        Ok(vec![
+            "the target gives e's own figure, 6 um, on gf180mcuD: a block overrides an estimate \
+             with a figure of its own, or takes it"
+                .to_string()
+        ])
+    );
+    // A figure of nought raises after the findings before it are held, its
+    // own limit set and its ratio as it was, no finding dropped.
+    let mut nought = Dict::new();
+    nought.set(b"", 0.0);
+    taken.figures.set(b"e", nought);
+    let mut raised = SignoffReport {
+        findings: vec![f.clone(), report.findings[1].clone()],
+        ..report.clone()
+    };
+    raised.findings[0].value = 0.0;
+    raised.findings[0].at_least = true;
+    raised.findings.push(f.clone());
+    let before = raised.clone();
+    assert_eq!(
+        apply_taken(&mut raised, &taken),
+        Err(Raised::new("ZeroDivisionError", "float division by zero"))
+    );
+    assert_eq!(
+        raised.findings,
+        [
+            held(before.findings[0].clone(), 0.0, f64::INFINITY),
+            before.findings[1].clone(),
+            SignoffFinding { limit: 0.0, ..f },
+        ]
+    );
+}
+
 #[test]
 fn an_estimate_s_words() {
     let mut taken = Taken::default();

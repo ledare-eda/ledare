@@ -52,6 +52,8 @@ rust_library(
         "relaxed_tests.rs",
         "render.rs",
         "render_tests.rs",
+        "signoff.rs",
+        "signoff_tests.rs",
         "spec_listing.rs",
         "spec_listing_tests.rs",
         "table.rs",
@@ -103,6 +105,7 @@ rust_library(
         "//ledare/spec:reports_rust",
         "//ledare/spec:spec_report_rust_proto",
         "@crates//:buffa",
+        "@crates//:buffa-descriptor",
         "@rules_rust//rust/runfiles",
     ],
 )
