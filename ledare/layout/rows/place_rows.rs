@@ -229,7 +229,7 @@ pub(crate) fn flags(args: impl IntoIterator<Item = String>) -> Result<Flags, Str
 /// which block's layout on which process can't be drawn from which
 /// diagram, at which step, and why; where the step places the rows of the
 /// block's subcell `subcell`, that subcell by its def's name, as the
-/// drawing step names it (ledare/layout/stick/stick_layout.py, `main`),
+/// drawing step names it (stick/stick_failures.rs, `banner`),
 /// never the diagram's file, whose lines its declarations' sources aren't
 /// (decisions/routing.md, "A step of a diagram's build names the
 /// diagram's file only at its own lines: ...").

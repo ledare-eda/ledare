@@ -147,7 +147,7 @@ def _subcell_drawn(
 ) -> Layout:
     """The fixture `name`.stk drawn and finished at `parameters` on `pdk` as
     a subcell's own drawing of `schematic`, as the build's draw step draws a
-    subcell (stick_layout.py): its part, "half", owns the transistor M1, and
+    subcell (`draw --part`): its part, "half", owns the transistor M1, and
     `ports` cross its cut."""
     block = schematic(parameters, pdk)
     part = Part(name="half", devices=["M1"], ports=ports)

@@ -2107,30 +2107,30 @@ drawing drew (`PlaceRequest.subcells`). The rows' step reads them from
 byte for byte, where they list the children's cells in one order; in another,
 the request's bytes differ but the rows' don't, as the placement finds each
 child's cells by its top and the seams and indices follow the placed rows, and
-the rows' bytes are what the drawing step holds to `place_rows`'
-(stick_layout.py), so neither canonicalizes the order. A subcell with an axis of
-its own, or one that draws a member of a pair of the schematic's, stands alone
-in its row, refused among other cells before the placement, by the rows' crate
-and by `Layout` (`instances::Subcell::alone`): the row's centring would move its
-own axis off the row's, or decide silently its place against the block's axis,
-on which the pair's symmetry rests, where its pair's other member another cut
-draws. Any other stands among a row's cells as a child block's cell does, as a
-script's array of subcells does (procedural_layouts.md, "Subcells"); a diagram's
-front end still places a subcell alone in its row, whatever it draws. One that
-draws both members of a pair has an axis, as the cut rules hold it, so "draws no
-member of a pair" adds the subcell that draws one member alone, which the cut
-rules refuse too, a pair split between two cuts: the rows' crate holds it of the
-parts that it is given, whichever front end found them. *Rejected:* the rule
-kept for every subcell (an array of a script's subcells, a DAC's bits, side by
-side, would need a row each); lifted for a subcell that draws no pair, both
-members (one member's place against the block's axis, on which its pair's
-symmetry rests, would be the centring's). The placement places a subcell as an
-instance of its part's name, whose cell is its Library's top, named as no module
-is, its ports each joined to the layout's net of its name, and reads its cell as
-transparent: each net of its shapes is the layout's own, unprefixed; a block
-that it places stands at its own path, `X1/n`, as it would were the layout to
-place it, through a module of the part's instances joined as the circuit joins
-them; and its pins are of the nets that cross its cut alone
+the rows' bytes are what the drawing step holds to `place_rows`' (the drawing
+program's draw_rows.rs), so neither canonicalizes the order. A subcell with an
+axis of its own, or one that draws a member of a pair of the schematic's, stands
+alone in its row, refused among other cells before the placement, by the rows'
+crate and by `Layout` (`instances::Subcell::alone`): the row's centring would
+move its own axis off the row's, or decide silently its place against the
+block's axis, on which the pair's symmetry rests, where its pair's other member
+another cut draws. Any other stands among a row's cells as a child block's cell
+does, as a script's array of subcells does (procedural_layouts.md, "Subcells");
+a diagram's front end still places a subcell alone in its row, whatever it
+draws. One that draws both members of a pair has an axis, as the cut rules hold
+it, so "draws no member of a pair" adds the subcell that draws one member alone,
+which the cut rules refuse too, a pair split between two cuts: the rows' crate
+holds it of the parts that it is given, whichever front end found them.
+*Rejected:* the rule kept for every subcell (an array of a script's subcells, a
+DAC's bits, side by side, would need a row each); lifted for a subcell that
+draws no pair, both members (one member's place against the block's axis, on
+which its pair's symmetry rests, would be the centring's). The placement places
+a subcell as an instance of its part's name, whose cell is its Library's top,
+named as no module is, its ports each joined to the layout's net of its name,
+and reads its cell as transparent: each net of its shapes is the layout's own,
+unprefixed; a block that it places stands at its own path, `X1/n`, as it would
+were the layout to place it, through a module of the part's instances joined as
+the circuit joins them; and its pins are of the nets that cross its cut alone
 (`messages::subcells_of`, `instances::own`). It stands on its own axis, its x =
 0, where its part has one, its rows' real one, as a block's cell does where its
 module declares pairs. Turned a quarter, it stands as a child block's cell does:
@@ -9483,8 +9483,9 @@ drawing program, `draw` (ledare/layout/draw), a program of Rust's too, which
 takes stick_layout.py's `draw` step's command line and writes its files byte for
 byte, as draw_test holds it to that step, which ledare/layout/draw/
 draw_reference.py keeps (proposals/layout_in_rust.md, steps 7 and 8); and each
-other a run of `stick_layout` (ledare/layout/stick/stick_layout.py), one program
-whose steps are diagram.py's functions:
+other a run of `stick_steps` (ledare/layout/stick/stick_steps.rs), a program of
+Rust's too, which runs Stick's front end and expansion on stick_layout's command
+line as diagram.py's functions ran them (proposals/layout_in_rust.md, step 8c):
 
 1. `declarations` runs `stick_declarations` on the diagram and the variant's
    built files (its parameters in binary, its circuit from its schematic, its
@@ -9531,7 +9532,7 @@ host's plan and runs in place of the front end and of each subcell's rows and
 expansion** (proposals/done/stick_hierarchy.md, "The build" and Phase 3; the
 map_directory spike of 2026-11-21, which built and measured the shape on Bazel
 9.3.3). The front end, step 1, is given three outputs beside its own
-(`stick_layout declarations --subcells --parts --source`): the directory of each
+(`stick_steps declarations --subcells --parts --source`): the directory of each
 subcell of the variant's call tree, `level_<k>/<def>/` at its level, with its
 derived source, its rows' declarations and statements, its part and a
 `call.<callee>` per callee ("A subcell's part is a cut of its block's circuit,
@@ -9544,7 +9545,7 @@ layout's derived source, whose declarations and statements are steps 2 to 4's
 directory is written and, but at the deepest, once the level below has drawn its
 `cells`, which it takes as a second input directory; it chains, for each subcell
 of its level, its rows (`place_rows --part`), its expansion and its drawing
-(`stick_layout expand --part`, the drawing program's `draw --part`), each an
+(`stick_steps expand --part`, the drawing program's `draw --part`), each an
 action on the subcell's own files, the variant's, the children's cells and its
 callees' files: its drawing, a `Layout` of the block's whole circuit masked by
 its part (`Layout.part`), places its callees' cells and flattens them as the
@@ -9581,9 +9582,11 @@ its own layout with the formulas that it reads, is the diagram itself but for
 its note, as the front end refuses a formula that nothing reads, so its steps
 read the same bytes as before and its drawing draws the same cells. A level's
 three steps share the template's mnemonic, `LedareSubcellsLevel<k>`, and its
-environment, the default shell's, in which the expansion's Python wrapper finds
-bash, so that the subcells' drawings inherit its `PATH`, as the block's drawing
-doesn't, and an `--action_env` change reruns its rows and drawings too; each
+environment, the default shell's, in which the Python steps' wrappers found bash
+before each step was a program of Rust's (proposals/layout_in_rust.md, 8c-2): so
+an `--action_env` change reaches a level's steps and reruns them, as it doesn't
+the block's, and `stick_steps` runs where it sets a Python variable whose value
+changes nothing that Python would read or write (its `text_io_refusal`); each
 step is named in its progress message. Each output's name is its def's and its
 step's, unique within the level, as two actions that declare one output crash
 Bazel's server. *Rejected:* three templates per level, one per step (each a
@@ -10827,7 +10830,7 @@ has a `layout_script`, and `name_<pdk>_layout_script` shows the host's outputs:
 the rows' declarations, the statements that they draw by, the rows placed and
 the `Expanded`, and their text. The drawing, the drawing program's
 `draw --script=` in place of `--diagram=`, draws as stick_layout.py's script
-mode does, a function of its own (ledare/layout/procedural/script_layout.py,
+mode did, a function of its own (ledare/layout/procedural/script_layout.py,
 `drawn_from`), which draws by diagram.py's `draw`: it places the rows again in a
 `Layout` of the variant's circuit (`placed`, the script's `place`) and fails
 where they differ from the host's, a fault of Ledare's, as one Rust places both;

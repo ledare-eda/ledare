@@ -155,7 +155,7 @@ class DiagramError(LayoutError):
     end and the expansion render their diagnostics (`diagnostics`), or the
     rows' error, which names the diagram's line (placement); of its
     subcell `subcell`, by its def's name, where a subcell's own steps
-    fail, as the build's steps name it (stick_layout.py, `main`)."""
+    fail, as the build's steps name it (stick/stick_failures.rs, `banner`)."""
 
     def __init__(
         self, stage: str, block: str, diagnostics: str, subcell: str = ""
@@ -1707,8 +1707,8 @@ def drawn_with_subcells(
 class DrawingRefused(LayoutError):
     """The drawing program's refusal of a layout drawn in a tool's process
     (`run_drawing`): its words, as the build's drawing action prints them
-    after the banner that names the step, which stick_layout.py's `failed`
-    prints in the same words."""
+    after the banner that names the step, which the build's steps print in
+    the same words (stick/stick_failures.rs, `banner`)."""
 
 
 def run_drawing(program: Path, line: Sequence[str]) -> None:

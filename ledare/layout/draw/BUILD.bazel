@@ -160,9 +160,10 @@ py_test(
 # (draw_reference.py): its command line and its inputs, read as the
 # Python's step reads them, and the rows placed on step 5's state.
 
-# The command line, as stick_layout.py's parser and draw_reference.py's
-# `run` read a `draw` step's, each refusal in its words: the parser's
-# reading stick/'s `stick_arguments`, which `stick_steps` reads by too.
+# The command line, as stick_layout's parser and its `run` read a `draw`
+# step's (draw_reference.py's `parser` and `run`), each refusal in its
+# words: the parser's reading stick/'s `stick_arguments`, which
+# `stick_steps` reads by too.
 rust_library(
     name = "draw_arguments_rust",
     srcs = [
@@ -618,6 +619,7 @@ py_library(
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout",
         "//ledare/layout:cell_py_pb2",
+        "//ledare/layout:errors",
         "//ledare/layout:generate",
         "//ledare/layout:statements_py_pb2",
         "//ledare/layout/model:part_py_pb2",
@@ -626,7 +628,6 @@ py_library(
         "//ledare/layout/rows:placement_py_pb2",
         "//ledare/layout/stick:diagram",
         "//ledare/layout/stick:diagram_choices",
-        "//ledare/layout/stick:stick_layout_lib",
         "//ledare/layout/stick/expansion:expansion_py_pb2",
         "//ledare/pdk",
         "//ledare/pdk:pdk_py_pb2",
@@ -652,7 +653,6 @@ py_library(
         "//ledare/layout/routing",
         "//ledare/layout/routing/lowering:lowering_py_pb2",
         "//ledare/layout/stick:diagram",
-        "//ledare/layout/stick:stick_layout_lib",
         "//ledare/schematic",
     ],
 )
@@ -726,7 +726,6 @@ py_test(
         "//ledare/layout/rows:placement_py_pb2",
         "//ledare/layout/rows:testing",
         "//ledare/layout/stick:diagram",
-        "//ledare/layout/stick:stick_layout_lib",
         "//ledare/layout/stick/expansion:expansion_py_pb2",
         "//ledare/pdk",
         "//ledare/schematic",

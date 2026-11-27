@@ -1,5 +1,6 @@
 """The steps that draw a diagram that places a block
-(ledare/layout/stick/stick_layout.py's, the rows' and the drawing program,
+(the declarations' and the expansion's, `stick_steps`, the rows' and the
+drawing program,
 //ledare/layout/draw), on `parent_drawn`'s own files as its actions read
 them.
 
@@ -29,8 +30,6 @@ and the drawing program."""
 from __future__ import annotations
 
 import argparse
-import contextlib
-import io
 import re
 import subprocess
 import sys
@@ -50,7 +49,7 @@ from ledare.layout.layout import Layout, NativeRows
 from ledare.layout.rows.declarations_pb2 import Declarations
 from ledare.layout.rows.placed_pb2 import Rows
 from ledare.layout.statements_pb2 import Statements
-from ledare.layout.stick import diagram, stick_layout
+from ledare.layout.stick import diagram
 from ledare.pdk import pdk_pb2
 from ledare.pdk.pdk import Pdk
 from ledare.schematic.schematic import Block
@@ -205,7 +204,7 @@ class PlacedTest(unittest.TestCase):
 
 
 def _common(path: Path, circuit: Path | None = None) -> list[str]:
-    """The flags that each of `stick_layout`'s steps takes of the diagram
+    """The flags that each of the build's steps takes of the diagram
     at `path` and the variant, as the parent's actions give them, its
     circuit `circuit` where given."""
     variant = _variant()
@@ -225,13 +224,17 @@ def _common(path: Path, circuit: Path | None = None) -> list[str]:
     ]
 
 
-def _stick_layout(argv: list[str]) -> tuple[int, str]:
-    """`stick_layout`'s main run with `argv`: its status and what it
-    printed of the failure."""
-    said = io.StringIO()
-    with contextlib.redirect_stderr(said):
-        code = stick_layout.main(argv)
-    return code, said.getvalue()
+def _steps(argv: list[str]) -> tuple[int, str]:
+    """`stick_steps`, the build's declarations and expansion steps, run with
+    `argv` as the actions run it: its status and what it printed of the
+    failure, stick_layout's words."""
+    ran = subprocess.run(
+        [str(_located(ARGUMENTS.stick_steps)), *argv],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return ran.returncode, ran.stderr
 
 
 def _built(
@@ -247,7 +250,7 @@ def _built(
     path = work / "parent_drawn.stk"
     path.write_text(text)
     declared, statements = work / "declarations.binpb", work / "statements.binpb"
-    code, said = _stick_layout(
+    code, said = _steps(
         [
             "declarations",
             *_common(path, circuit),
@@ -283,7 +286,7 @@ def _built(
     if placed.returncode:
         return "rows", placed.returncode, placed.stdout + placed.stderr
     expanded = work / "expanded.binpb"
-    code, said = _stick_layout(
+    code, said = _steps(
         [
             "expand",
             *_common(path, circuit),
@@ -628,6 +631,7 @@ def _main() -> None:
         "--child-cells",
         "--stick-declarations",
         "--stick-expand",
+        "--stick-steps",
         "--place-rows",
         "--draw",
     ):

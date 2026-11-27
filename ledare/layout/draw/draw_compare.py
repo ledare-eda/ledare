@@ -55,7 +55,7 @@ from ledare.layout.procedural import script_layout
 from ledare.layout.routing import lowered as lowering
 from ledare.layout.routing.lowering import lowering_pb2, rows_messages
 from ledare.layout.routing.lowering import messages as lowering_messages
-from ledare.layout.stick import diagram, stick_layout
+from ledare.layout.stick import diagram
 from ledare.schematic.schematic import Block
 
 # The classes of the errors that ended the Python in a traceback, which the
@@ -858,10 +858,10 @@ def _bytes(written: io.StringIO) -> bytes:
 
 
 def _read(words: list[str], seen: _Seen) -> read_pb2.Read:
-    args = stick_layout.parser().parse_args(words)
+    args = draw_reference.parser().parse_args(words)
     script = args.script is not None
     seen.source = printed(
-        Path(args.script).name if script else stick_layout.diagram_of(args).name
+        Path(args.script).name if script else draw_reference.diagram_of(args).name
     )
     return read_pb2.Read(
         block=printed(args.block),

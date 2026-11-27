@@ -1,4 +1,4 @@
-//! stick_layout's failures, as ledare/layout/stick/stick_layout.py's steps
+//! stick_layout's failures, as stick_layout.py's steps (the Python's)
 //! failed and its `main` printed them, which the programs that take its
 //! place fail and print alike (proposals/layout_in_rust.md, steps 6 and
 //! 8c): the drawing program, its `draw` step's (ledare/layout/draw), and

@@ -324,6 +324,31 @@ pub fn startup_refusal(variable: &dyn Fn(&str) -> Option<Vec<u8>>) -> Option<&'s
     None
 }
 
+/// Whether `name`, a codec's name, is UTF-8's, as CPython 3.12's codecs
+/// look it up (`_Py_normalize_encoding`, then `encodings.search_function`):
+/// its ASCII letters and digits and `.`s, lower-cased, each run of other
+/// bytes between them one `_`, is `utf_8`, or an alias of it, so or with
+/// its `.`s made `_` (`encodings.aliases`).
+pub fn is_utf8(name: &[u8]) -> bool {
+    const ALIASES: [&str; 6] = ["u8", "utf", "utf8", "utf8_ucs2", "utf8_ucs4", "cp65001"];
+    let mut normal = String::new();
+    let mut gap = false;
+    for &byte in name {
+        if byte.is_ascii_alphanumeric() || byte == b'.' {
+            if gap && !normal.is_empty() {
+                normal.push('_');
+            }
+            gap = false;
+            normal.push(char::from(byte.to_ascii_lowercase()));
+        } else {
+            gap = true;
+        }
+    }
+    normal == "utf_8"
+        || ALIASES.contains(&normal.as_str())
+        || ALIASES.contains(&normal.replace('.', "_").as_str())
+}
+
 /// Python's limit of the digits that `int` reads of a str, of the process's
 /// environment (`int_max_str_digits_of`), the default of a value that
 /// Python refuses to start of, which a program refuses first

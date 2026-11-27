@@ -1,7 +1,7 @@
 //! `stick_steps`, the program of a stick diagram's declarations and
-//! expansion steps, which takes the place of ledare/layout/stick/
-//! stick_layout.py's (proposals/layout_in_rust.md, step 8c): on the same
-//! command line, it runs Stick's front end (`stick_declarations`) or its
+//! expansion steps, which the build's actions run in the place of
+//! stick_layout.py's since step 8c-2 of proposals/layout_in_rust.md: on the
+//! same command line, it runs Stick's front end (`stick_declarations`) or its
 //! expansion (`stick_expand`) as diagram.py's `declarations` and `expand`
 //! ran them, so that it writes what they wrote, and fails where
 //! stick_layout failed, in its words:
@@ -14,9 +14,17 @@
 //!         --output=<expanded.binpb> --text=<expanded.txt>
 //!         [--part=<part.binpb> [--callee=<part.binpb> ...] | --subcells=<directory>]
 //!
-//! COMMON is stick_layout's (stick_layout.py's docstring). The command line
-//! is read as `argparse` read it for stick_layout's parser
-//! (stick_arguments.rs), then refused as stick_layout's `run` refused it,
+//! COMMON is what every step reads of the diagram and the variant:
+//!
+//!     --block=<label> --variant=<name> --pdk=<pdk>
+//!     --diagram=<block>.stk --descriptors=<the protos of the block's code>
+//!     --pdks=<the block's PDKs> --pdk-descriptors=<pdk.proto's descriptors>
+//!     --parameters-text=<the built parameters> --parameters=<in binary>
+//!     --circuit-in=<the schematic's circuit> --images=<its nets' images>
+//!     --pdk-descriptor=<the PDK's descriptor, binary>
+//!
+//! The command line is read as `argparse` read it for stick_layout's
+//! parser (stick_arguments.rs), then refused as stick_layout's `run` refused it,
 //! in its order (`steps`): `draw`, which the drawing program draws; a
 //! subcell's flags that no step takes together; a script; the diagram's
 //! flags missing; children's cells; a part of the front end's. Then each
@@ -106,22 +114,6 @@ pub fn run_with(
     }
 }
 
-/// The rule that ends the chase of Python's environment (Sol's re-check of
-/// !1455): `stick_steps` reads and writes text as Python 3.12 does with its
-/// defaults for text I/O, and refuses at startup, naming it, where the
-/// environment sets a Python variable that changes them: `PYTHONUTF8=0`,
-/// which turns UTF-8 mode off in a C locale (its other values, but 1, are
-/// CPython's own refusal to start, `python_text::startup_refusal`),
-/// `PYTHONCOERCECLOCALE` and `PYTHONIOENCODING`, each set to a value, as
-/// Python takes an empty one for none. `PYTHONUNBUFFERED` is followed
-/// (`shut_down`); the locale's variables are read (`reads_utf8`); nothing
-/// else is asked of the environment.
-const TEXT_IO: [(&str, Option<&str>); 3] = [
-    ("PYTHONUTF8", Some("0")),
-    ("PYTHONCOERCECLOCALE", None),
-    ("PYTHONIOENCODING", None),
-];
-
 /// The value of the variable `name` in `env`, where it is set to one: an
 /// empty one none, as Python takes it.
 fn set(env: &dyn Fn(&str) -> Option<OsString>, name: &str) -> Option<String> {
@@ -130,19 +122,83 @@ fn set(env: &dyn Fn(&str) -> Option<OsString>, name: &str) -> Option<String> {
         .filter(|value| !value.is_empty())
 }
 
-/// The refusal, in its words, of the first of `TEXT_IO`'s variables that
-/// `env` sets to a value that it refuses.
+/// The rule that ends the chase of Python's environment (Sol's re-check of
+/// !1455, and the review of !1464): `stick_steps` reads and writes text as
+/// Python 3.12 does with its defaults for text I/O, and refuses at startup,
+/// naming it, the first Python variable that `env` sets to a value that
+/// would change what Python reads or writes here, as Python takes an empty
+/// one for none, and runs in an environment that the build may be given
+/// (`--action_env`) where none does:
+/// - `PYTHONUTF8=0`, which turns UTF-8 mode off in a C locale (its other
+///   values, but 1, are CPython's own refusal to start,
+///   `python_text::startup_refusal`);
+/// - `PYTHONCOERCECLOCALE=warn`, with which Python writes a warning to
+///   stderr where its LC_CTYPE locale is C, as the build's actions' is,
+///   whatever UTF-8 mode is; refused whatever the locale, as the variables
+///   alone can't tell a locale that isn't installed, which falls to C (a
+///   refusal, never a departure). Its other values allow or forbid coercing
+///   a C locale to a UTF-8 one, under UTF-8 mode, which a C locale turns on
+///   and which reads and writes UTF-8 either way;
+/// - `PYTHONIOENCODING` whose value isn't UTF-8, which Python fails to start
+///   of; whose encoding, the part before its first `:`, names another codec
+///   than UTF-8's as Python's codecs look it up (`python_text::is_utf8`); or
+///   whose error handler, the part after it, is none that Python registers
+///   by default (`HANDLERS`), which Python's development mode
+///   (`PYTHONDEVMODE`) refuses to start of as it sets up its standard
+///   streams (textio.c, `io_check_errors`), and which is refused outside it
+///   too, a refusal where Python would run. UTF-8's codec, or none, with
+///   one of those handlers, or none, writes what Python's default does:
+///   what the step prints to its stdout is text that Stick's output decoded
+///   strictly, of no lone surrogate, which alone a handler writes
+///   otherwise, and stderr's handler is backslashreplace whatever the
+///   variable says (CPython 3.12's initconfig.c,
+///   `config_init_stdio_encoding`; pylifecycle.c, `create_stdio`; and the
+///   build's interpreter run under each).
+///
+/// `PYTHONUNBUFFERED` is followed (`shut_down`); the locale's variables are
+/// read (`reads_utf8`); nothing else is asked of the environment.
 fn text_io_refusal(env: &dyn Fn(&str) -> Option<OsString>) -> Option<String> {
-    TEXT_IO.iter().find_map(|&(name, refused)| {
-        let value = set(env, name)?;
-        refused.is_none_or(|refused| value == refused).then(|| {
-            format!(
-                "the environment sets {name}={value}, which changes how Python reads or writes \
-                 text, and which this program doesn't follow: run it without {name}"
-            )
-        })
-    })
+    let refused = |name: &str| {
+        let value = set(env, name).unwrap_or_default();
+        Some(format!(
+            "the environment sets {name}={value}, which changes how Python reads or writes \
+             text, and which this program doesn't follow: run it without {name}"
+        ))
+    };
+    if set(env, "PYTHONUTF8").as_deref() == Some("0") {
+        return refused("PYTHONUTF8");
+    }
+    if set(env, "PYTHONCOERCECLOCALE").as_deref() == Some("warn") {
+        return refused("PYTHONCOERCECLOCALE");
+    }
+    let encoding = env("PYTHONIOENCODING").unwrap_or_default();
+    let encoding = encoding.as_bytes();
+    let (codec, handler) = match encoding.iter().position(|&byte| byte == b':') {
+        Some(at) => (&encoding[..at], &encoding[at + 1..]),
+        None => (encoding, &b""[..]),
+    };
+    let codec_read = codec.is_empty() || python_text::is_utf8(codec);
+    let handler_read =
+        handler.is_empty() || HANDLERS.iter().any(|known| known.as_bytes() == handler);
+    if std::str::from_utf8(encoding).is_err() || !codec_read || !handler_read {
+        return refused("PYTHONIOENCODING");
+    }
+    None
 }
+
+/// The error handlers that Python 3.12 registers by default, by their names
+/// (`codecs.lookup_error`, Python/codecs.c's `_PyCodecRegistry_Init`), which
+/// alone `text_io_refusal` takes of `PYTHONIOENCODING`.
+const HANDLERS: [&str; 8] = [
+    "strict",
+    "ignore",
+    "replace",
+    "xmlcharrefreplace",
+    "backslashreplace",
+    "namereplace",
+    "surrogateescape",
+    "surrogatepass",
+];
 
 /// The bytes of the str that Python's `TextIOWrapper` holds before it
 /// writes them to its buffer, its `_CHUNK_SIZE`.
@@ -428,7 +484,7 @@ fn text(bytes: &[u8], env: &dyn Fn(&str) -> Option<OsString>) -> Result<String, 
 
 /// Whether Python 3.12 reads a child's output as UTF-8 in the environment
 /// `env`, as `text=True` reads it in the locale's encoding but in UTF-8
-/// mode, of no Python variable that changes text I/O, which `TEXT_IO`'s rule
+/// mode, of no Python variable that changes text I/O, which `text_io_refusal`
 /// refuses first: yes in UTF-8 mode, which `PYTHONUTF8=1` sets, and a C or
 /// POSIX locale too; and in a locale whose name gives UTF-8 as its codeset;
 /// the locale LC_ALL's, else LC_CTYPE's, else LANG's, else C. Else refused,

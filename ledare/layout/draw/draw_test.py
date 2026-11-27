@@ -57,7 +57,7 @@ from ledare.layout.rows import declared_messages, native
 from ledare.layout.rows import testing as rows_testing
 from ledare.layout.rows.declarations_pb2 import Declarations
 from ledare.layout.statements_pb2 import Statement, Statements
-from ledare.layout.stick import diagram, stick_layout
+from ledare.layout.stick import diagram
 from ledare.layout.stick.expansion import expansion_pb2
 from ledare.layout.tech import Tech, TechError
 from ledare.pdk import pdk as pdk_lib
@@ -396,7 +396,7 @@ class DrawTest(unittest.TestCase):
             with self.subTest(given):
                 self.assertDeparted(
                     [*base, os.fsencode(given)],
-                    f"{stick_layout.parser().format_usage()}"
+                    f"{draw_reference.parser().format_usage()}"
                     f"stick_layout: error: unrecognized arguments: {given}\n",
                 )
 
@@ -2489,6 +2489,26 @@ class LoweringTest(unittest.TestCase):
         self.assertIn(
             b"The pairs whose order", words["a work limit that names its pairs"]
         )
+        # Each said whole after the drawing step's whole banner, of its
+        # diagram, the pinned gap's and the one whose room is found at once:
+        # what room_test held of stick_layout's `main`, of a limit met
+        # finding the room, until step 8c-2 of proposals/layout_in_rust.md,
+        # as stick/cases may not depend on draw/; and that limit, which
+        # names its pairs, located at the diagram's places.
+        for name, said in words.items():
+            diagram_ = "widened.stk" if name.endswith(" at once") else "conflict.stk"
+            banner = (
+                b"The layout of //ledare/tests/stick_block_test:drawn on gf180mcuD "
+                b"can't be drawn from its stick diagram, "
+                + diagram_.encode()
+                + b" (step draw): nothing that reads the layout can be built until "
+                b"it can.\n"
+            )
+            self.assertTrue(said.startswith(banner), (name, said))
+            self.assertTrue(said.endswith(b"\n") and len(said) > len(banner), name)
+        for at, diagram_ in (("", "conflict.stk"), (" at once", "widened.stk")):
+            said = words["a work limit that names its pairs" + at]
+            self.assertIn(diagram_.encode() + b":", said)
         for name, said in [
             ("a refusal", b"LayoutError: a refusal"),
             ("unanchored", b"Unanchored: no lower anchor"),

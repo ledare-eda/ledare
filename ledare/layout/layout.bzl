@@ -260,7 +260,7 @@ def _subcells_level(template_ctx, *, input_directories, output_directories, tool
     calls, each step's outputs at `<def>/` in the level's directories, a
     name of each def's and step's own. Of a diagram's subcell
     (`_diagram_subcell`): its rows placed, of its part (`place_rows
-    --part`), in `work`; its expansion on them (`stick_layout expand
+    --part`), in `work`; its expansion on them (`stick_steps expand
     --part`), in `work`; and its drawing by the drawing program
     (ledare/layout/draw, `draw --part`), its cells in `cells`, its Drawing in `drawings` and what its lowering chose
     in `choices`, as text (`--choices`), which no placer reads. Of a
@@ -363,7 +363,7 @@ def _diagram_subcell(template_ctx, subcell, chain, output_directories, tools, ad
       (`_written_line`).
     """
     name = subcell.name
-    program = tools["stick_layout"]
+    program = tools["stick_steps"]
     expand = tools["stick_expand"]
     variant = additional_inputs["variant"]
     children = additional_inputs["children"]
@@ -591,8 +591,10 @@ def _subcell_levels(ctx, prefix, depth, subcells, chain, tools, variant, cells):
                 "level": level,
             },
             # With the PATH that genrules have, in which the Python steps'
-            # wrappers find bash: a level's steps share it, as they share the
-            # mnemonic.
+            # wrappers found bash before every step was Rust's: a level's
+            # steps share it, as they share the mnemonic, and an
+            # `--action_env` reaches them, as it doesn't the block's steps
+            # (decisions/routing.md, the entry of a diagram's subcells).
             use_default_shell_env = True,
             mnemonic = "LedareSubcellsLevel%d" % level,
             implementation = _subcells_level,
@@ -603,15 +605,17 @@ def _subcell_levels(ctx, prefix, depth, subcells, chain, tools, variant, cells):
 def _stick_actions(ctx, info, pdk, made):
     """The actions that draw a block's layout from its stick diagram.
 
-    A step an action (ledare/layout/stick/diagram.py), each a program's run
-    on build outputs, so that each is cached by what it reads and an edit
-    reruns only the steps whose inputs it changes: the front end's
-    declarations, the rows placed by a program of Rust's, `place_rows`,
-    which runs no Python, the expansion on them, and the drawing, by the
-    drawing program (ledare/layout/draw), which runs no Python either,
-    whose lowering is the costly CP-SAT solve, which the layout's outputs
-    then hold (decisions/routing.md, "A block's stick diagram is
-    drawn by a chain of build actions, ..."). A parent's children's cells,
+    A step an action, each a program's run on build outputs, so that each
+    is cached by what it reads and an edit reruns only the steps whose
+    inputs it changes, and each a program of Rust's, which runs no Python:
+    the front end's declarations and the expansion, Stick's programs run
+    on stick_layout's line by `stick_steps` (ledare/layout/stick/
+    stick_steps.rs), as diagram.py's `declarations` and `expand` run them;
+    the rows placed by `place_rows`; and the drawing, by the drawing
+    program (ledare/layout/draw), whose lowering is the costly CP-SAT
+    solve, which the layout's outputs then hold (decisions/routing.md, "A
+    block's stick diagram is drawn by a chain of build actions, ..."). A
+    parent's children's cells,
     which its rows of cells place, go to the rows' step and the drawing,
     each child's Library as its own layout action drew it; neither the
     front end nor the expansion reads them, as the placed rows carry the
@@ -716,7 +720,7 @@ def _stick_actions(ctx, info, pdk, made):
         "--circuit=" + circuit.path,
         "--pdk-descriptor=" + descriptor.path,
     ] + ["--cells=" + c.path for c in cells]
-    program = ctx.attr._stick_layout[DefaultInfo].files_to_run
+    program = ctx.attr._stick_steps[DefaultInfo].files_to_run
     declare = ctx.attr._stick_declarations[DefaultInfo].files_to_run
     expand = ctx.attr._stick_expand[DefaultInfo].files_to_run
     place_rows = ctx.attr._place_rows[DefaultInfo].files_to_run
@@ -750,7 +754,7 @@ def _stick_actions(ctx, info, pdk, made):
         diagram.subcell_depth,
         subcells,
         struct(script = False, common = common, rows = rows_variant, children = child_cells, diagram = diagram.file.path),
-        {"draw": draw, "place_rows": place_rows, "stick_expand": expand, "stick_layout": program, "written_line": written_line},
+        {"draw": draw, "place_rows": place_rows, "stick_expand": expand, "stick_steps": program, "written_line": written_line},
         variant,
         cells,
     )
@@ -1285,7 +1289,9 @@ block_layout = rule(
         "_script_layout": attr.label(default = "//ledare/layout/procedural:script_layout", executable = True, cfg = "exec"),
         "_stick_declarations": attr.label(default = "//ledare/layout/stick:stick_declarations", executable = True, cfg = "exec"),
         "_stick_expand": attr.label(default = "//ledare/layout/stick:stick_expand", executable = True, cfg = "exec"),
-        "_stick_layout": attr.label(default = "//ledare/layout/stick:stick_layout", executable = True, cfg = "exec"),
+        # The declarations and expansion steps, Stick's front end and
+        # expansion run on stick_layout's line (_stick_actions).
+        "_stick_steps": attr.label(default = "//ledare/layout/stick:stick_steps", executable = True, cfg = "exec"),
         # What writes each subcell's drawing's line, for a test of a
         # drawer's lines (`_written_line`).
         "_written_line": attr.label(default = "//ledare/layout/draw:written_line", executable = True, cfg = "exec"),

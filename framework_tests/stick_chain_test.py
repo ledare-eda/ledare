@@ -1,5 +1,5 @@
 """That the build's actions that draw a block from its stick diagram
-(ledare/layout/stick/stick_layout.py, and the rows' step,
+(`stick_steps`, ledare/layout/stick/stick_steps.rs, and the rows' step,
 ledare/layout/rows/place_rows.rs) read the example diagrams
 (stick/*.stk) as the harness does, in each declared variant of their
 blocks that they pass in: the front end's step writes the declarations
@@ -7,8 +7,8 @@ and the rows' statements that the harness's genrules write, byte for
 byte, and the expansion's step, on the rows that the rows' step placed,
 writes the text that golden/stick_expansions/ holds.
 
-Each step runs as its action runs it, its main given the action's
-arguments, the rows' step a program of its own, with no block code: the
+Each step runs as its action runs it, its program given the action's
+arguments, with no block code: the
 parameters decoded by the descriptor set that a block on a diagram gets of
 its code's protos (`name_parameters_descriptors`), whose message's name
 the head of its built parameters gives, and the schematic read from the
@@ -18,7 +18,7 @@ the diagram, are cleared first, as the harness leaves them out. The lowering, wh
 check tests run and hold to DRC and LVS, isn't run here.
 
     stick_chain_test --stick-declarations=<rlocation> --stick-expand=<rlocation>
-        --place-rows=<rlocation> --pdk-descriptors=<rlocation>
+        --stick-steps=<rlocation> --place-rows=<rlocation> --pdk-descriptors=<rlocation>
         --diagram=<block>:<diagram>:<descriptors>:<pdks> ...
         --variant=<block>:<variant>:<pdk>:<declarations>:<statements>:<parameters.txtpb>:<parameters.binpb>:<circuit>:<images>:<pdk descriptor> ...
         --golden=<golden/stick_expansions/<variant>_<pdk>.txt> ...
@@ -35,7 +35,7 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
-from ledare.layout.stick import diagram, stick_layout
+from ledare.layout.stick import diagram
 from ledare.parameters_pb2 import SingleCuts
 
 
@@ -77,6 +77,7 @@ def main(argv: Sequence[str]) -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--stick-declarations", required=True)
     parser.add_argument("--stick-expand", required=True)
+    parser.add_argument("--stick-steps", required=True)
     parser.add_argument("--place-rows", required=True)
     parser.add_argument("--pdk-descriptors", required=True)
     parser.add_argument("--diagram", action="append", default=[])
@@ -88,6 +89,7 @@ def main(argv: Sequence[str]) -> int:
         block, diagram, descriptors, pdks = given.split(":")
         diagrams[block] = (_runfile(diagram), _runfile(descriptors), pdks)
     goldens = {Path(g).name: _runfile(g) for g in args.golden}
+    steps = str(_runfile(args.stick_steps))
     failures: list[str] = []
     compared = 0
     with tempfile.TemporaryDirectory() as directory:
@@ -153,9 +155,9 @@ def main(argv: Sequence[str]) -> int:
             ]
             label = f"{variant} on {pdk}"
             if (
-                stick_layout.main(declarations)
+                subprocess.run([steps, *declarations], check=False).returncode
                 or subprocess.run(rows, check=False).returncode
-                or stick_layout.main(expand)
+                or subprocess.run([steps, *expand], check=False).returncode
             ):
                 failures.append(f"{label}: a step failed (above)")
                 continue
