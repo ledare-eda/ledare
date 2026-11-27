@@ -442,6 +442,7 @@ ledare_measurement(
         "//ledare/quantity",
         "//ledare/sim:simulator",
         "//ledare/spec:conditions",
+        "@pypi//numpy",
     ],
 )
 
@@ -762,6 +763,7 @@ py_test(
         ":roles_py_pb2",
         ":switched_capacitor_step_library",
         ":switched_capacitor_step_py_pb2",
+        "//ledare:analysis",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD",
@@ -807,15 +809,20 @@ py_test(
     srcs = ["propagation_delay_test.py"],
     data = [":propagation_delay_program"],
     deps = [
+        ":figure_py_pb2",
+        ":harness_library",
         ":measured",
+        ":measurements",
         ":propagation_delay_py_pb2",
         ":protocol_py_pb2",
         ":roles_py_pb2",
+        "//ledare:analysis",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD",
         "//ledare/quantity",
         "//ledare/schematic",
+        "@pypi//numpy",
     ],
 )
 

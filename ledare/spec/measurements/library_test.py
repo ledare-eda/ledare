@@ -49,6 +49,7 @@ from pathlib import Path
 import numpy as np
 from google.protobuf.message import Message
 
+from ledare import analysis
 from ledare.circuit import circuit_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.quantity.quantity import Quantity, value_in
@@ -432,6 +433,18 @@ def _measured(kind: str, parameters: Message, testbench: Block) -> protocol_pb2.
     return extracted.result
 
 
+def _energy(source: str, start: float, end: float) -> EnergyPerCycleParameters:
+    return EnergyPerCycleParameters(
+        source=Source(name=source),
+        supply=Quantity(value=_SUPPLY, unit="V"),
+        start=Quantity(value=start, unit="s"),
+        end=Quantity(value=end, unit="s"),
+        step=Quantity(value=10e-12, unit="s"),
+        stop=Quantity(value=10e-9, unit="s"),
+        max_step=Quantity(value=20e-12, unit="s"),
+    )
+
+
 def _step(settling_s: float) -> SwitchedCapacitorStepParameters:
     return SwitchedCapacitorStepParameters(
         source=Source(name="VSTEP"),
@@ -668,27 +681,13 @@ class LibraryTest(unittest.TestCase):
         over 2 ns, its current's; each times the supply's voltage. A window
         past the transient is the call's error."""
 
-        def seconds(value: float) -> Quantity:
-            return Quantity(value=value, unit="s")
-
-        def energy(source: str, start: float, end: float) -> EnergyPerCycleParameters:
-            return EnergyPerCycleParameters(
-                source=Source(name=source),
-                supply=Quantity(value=_SUPPLY, unit="V"),
-                start=seconds(start),
-                end=seconds(end),
-                step=seconds(10e-12),
-                stop=seconds(10e-9),
-                max_step=seconds(20e-12),
-            )
-
         answered = _answered(
             "energy_per_cycle",
             {
-                "high": energy("VP", 1e-9, 5e-9),
-                "cycle": energy("VP", 0.0, 10e-9),
-                "supply": energy("VS", 1e-9, 3e-9),
-                "past": energy("VP", 1e-9, 11e-9),
+                "high": _energy("VP", 1e-9, 5e-9),
+                "cycle": _energy("VP", 0.0, 10e-9),
+                "supply": _energy("VS", 1e-9, 3e-9),
+                "past": _energy("VP", 1e-9, 11e-9),
             },
             _cycled(),
         )
@@ -716,6 +715,240 @@ class LibraryTest(unittest.TestCase):
         self.assertIn(
             "a window from 1e-09 s to 1.1e-08 s, of a transient from 0 to 1e-08 s",
             answered["past"].error,
+        )
+
+    def test_energy_per_cycle_shows_current_and_running_energy(self) -> None:
+        """The source's current over the transient above the running energy
+        from `start` to `end`, whose last value matches `extract`'s result
+        within rounding; reference lines at `start` and `end` only where they
+        stand strictly inside the transient."""
+        cases = (
+            ("VP", 1e-9, 5e-9, [(Side.X, 1e-9, "start"), (Side.X, 5e-9, "end")]),
+            ("VP", 0.0, 10e-9, []),
+            ("VS", 1e-9, 3e-9, [(Side.X, 1e-9, "start"), (Side.X, 3e-9, "end")]),
+        )
+        for source, start, end, expected_refs in cases:
+            with self.subTest(source=source, start=start, end=end):
+                packed, shown = _shown(
+                    "energy_per_cycle", _energy(source, start, end), _cycled()
+                )
+                found = unpack(packed, EnergyPerCycleResult)
+                energy_j = value_in(found.energy, "J")
+                self.assertTrue(shown.shared_x)
+                top, bottom = shown.panels
+                self.assertEqual(
+                    (top.x.label, top.x.unit, top.x.log), ("time", "s", False)
+                )
+                self.assertEqual(
+                    (top.y.label, top.y.unit, top.y.log),
+                    ("current into circuit", "A", False),
+                )
+                self.assertEqual(
+                    (bottom.y.label, bottom.y.unit, bottom.y.log),
+                    ("energy taken from supply", "J", False),
+                )
+                (current_curve,) = top.curves
+                (energy_curve,) = bottom.curves
+                self.assertEqual(
+                    (current_curve.x[0], current_curve.x[-1]), (0.0, 10e-9)
+                )
+                self.assertEqual(
+                    [(r.axis, r.value, r.label) for r in top.references],
+                    expected_refs,
+                )
+                self.assertEqual(list(bottom.references), [])
+                self.assertEqual((energy_curve.x[0], energy_curve.x[-1]), (start, end))
+                self.assertEqual(energy_curve.y[0], 0.0)
+                # The running integral's last value equals extract's result exactly.
+                self.assertEqual(energy_curve.y[-1], energy_j)
+                # The top curve integrates to the same energy that extract read.
+                integrated = _SUPPLY * analysis.integral(
+                    np.asarray(current_curve.x),
+                    np.asarray(current_curve.y),
+                    start,
+                    end,
+                )
+                self.assertTrue(
+                    math.isclose(integrated, energy_j, rel_tol=1e-12, abs_tol=1e-24)
+                )
+                if source == "VS":
+                    expected_i = _SUPPLY / _RS
+                    self.assertTrue(
+                        np.allclose(current_curve.y, expected_i, rtol=1e-6, atol=1e-12)
+                    )
+                    expected_e = (
+                        _SUPPLY * expected_i * (np.asarray(energy_curve.x) - start)
+                    )
+                    self.assertTrue(
+                        np.allclose(energy_curve.y, expected_e, rtol=1e-6, atol=1e-24)
+                    )
+                (mk,) = bottom.markers
+                self.assertEqual(
+                    (mk.x, mk.y, mk.label, mk.field),
+                    (end, energy_j, "energy", "energy"),
+                )
+                self.assertFalse(mk.HasField("value"))
+                self.assertEqual(
+                    [(f.field, f.panel, f.axis) for f in shown.fields],
+                    [("energy", 1, Side.Y)],
+                )
+                self.assertIn("trapezoidal", shown.caption)
+                self.assertIn("within the window", shown.caption)
+                self.assertIn("interpolated", shown.caption)
+
+    def _synthetic_energy_shown(
+        self,
+        time: np.ndarray,
+        current_into_circuit: np.ndarray,
+        *,
+        supply_v: float,
+        start_s: float,
+        end_s: float,
+    ) -> tuple[EnergyPerCycleResult, Figure]:
+        """Extracts and shows `EnergyPerCycle` through its program on a
+        synthetic transient `(time, current_into_circuit)` for source `VP`."""
+        # ngspice's source current is the negative of current into the circuit.
+        columns = np.column_stack([time, -current_into_circuit]).astype("<f8")
+        header = (
+            "Plotname: Transient Analysis\n"
+            "Flags: real\n"
+            "No. Variables: 2\n"
+            f"No. Points: {len(time)}\n"
+            "Variables:\n"
+            "\t0\ttime\ttime\n"
+            "\t1\ti(vvp)\tcurrent\n"
+            "Binary:\n"
+        ).encode("ascii")
+        sim_result = protocol_pb2.SimulationResult(
+            analyses=[
+                protocol_pb2.AnalysisResult(
+                    command="tran 1e-12 1e-8",
+                    plot_prefix="transient analysis",
+                    raw=header + columns.tobytes(),
+                )
+            ]
+        )
+        params = EnergyPerCycleParameters(
+            source=Source(name="VP"),
+            supply=Quantity(value=supply_v, unit="V"),
+            start=Quantity(value=start_s, unit="s"),
+            end=Quantity(value=end_s, unit="s"),
+            step=Quantity(value=1e-12, unit="s"),
+            stop=Quantity(value=float(time[-1]), unit="s"),
+            max_step=Quantity(value=1e-12, unit="s"),
+        )
+        fixture = fixture_proto(_cycled())
+        path = program("_main/ledare/spec/measurements/energy_per_cycle_program")
+        (extracted,) = run(
+            path,
+            protocol_pb2.Requests(
+                pdk=_PDK.descriptor,
+                fixtures={"fixture": fixture},
+                requests=[
+                    protocol_pb2.Request(
+                        id="extract",
+                        parameters=pack(params),
+                        fixture="fixture",
+                        extract=protocol_pb2.Extract(results=[sim_result]),
+                    )
+                ],
+            ),
+        ).responses
+        assert extracted.WhichOneof("outcome") == "result", extracted
+        (shown_resp,) = run(
+            path,
+            protocol_pb2.Requests(
+                pdk=_PDK.descriptor,
+                fixtures={"fixture": fixture},
+                requests=[
+                    protocol_pb2.Request(
+                        id="show",
+                        parameters=pack(params),
+                        fixture="fixture",
+                        show=protocol_pb2.Show(
+                            results=[sim_result], result=extracted.result
+                        ),
+                    )
+                ],
+            ),
+        ).responses
+        assert shown_resp.WhichOneof("outcome") == "figure", shown_resp
+        return unpack(extracted.result, EnergyPerCycleResult), shown_resp.figure
+
+    def test_energy_per_cycle_shows_non_finite_energy_without_marker_or_place(
+        self,
+    ) -> None:
+        """A non-finite current sample produces a non-finite energy: `show`
+        passes `figure.check` with no `energy` marker or place, keeps the
+        current curve and non-finite gaps on the running-energy curve, and
+        states in the caption that the energy is not a finite number."""
+        time = np.arange(5, dtype=float) * 1e-9
+        for bad in (math.nan, math.inf):
+            with self.subTest(bad=bad):
+                current = np.array([0.0, 0.0, bad, 0.0, 0.0])
+                found, figure = self._synthetic_energy_shown(
+                    time, current, supply_v=1.0, start_s=0.0, end_s=float(time[-1])
+                )
+                self.assertFalse(math.isfinite(value_in(found.energy, "J")))
+                top, bottom = figure.panels
+                (current_curve,) = top.curves
+                (energy_curve,) = bottom.curves
+                self.assertEqual(len(current_curve.y), 5)
+                self.assertTrue(
+                    all(math.isfinite(current_curve.y[i]) for i in (0, 1, 3, 4))
+                )
+                self.assertFalse(math.isfinite(current_curve.y[2]))
+                self.assertEqual(list(energy_curve.y[:2]), [0.0, 0.0])
+                self.assertTrue(all(not math.isfinite(v) for v in energy_curve.y[2:]))
+                self.assertEqual(list(bottom.markers), [])
+                self.assertEqual(list(figure.fields), [])
+                self.assertIn("not a finite number", figure.caption)
+
+    def test_energy_per_cycle_running_curve_ends_at_extracted_energy_exactly(
+        self,
+    ) -> None:
+        """Where `np.cumsum` and `analysis.integral` disagree in summation
+        order, the running-energy curve's last point equals the extracted
+        energy exactly while keeping earlier running values intact."""
+        dt = 2.0**-30
+        current = np.array(
+            [
+                0.0,
+                0.03125,
+                0.0,
+                2.0**-58,
+                0.0,
+                2.0**-58,
+                0.0,
+                2.0**-58,
+                0.0,
+                2.0**-58,
+                0.0,
+                -0.03125,
+                0.0,
+            ],
+            dtype=float,
+        )
+        time = np.arange(len(current), dtype=float) * dt
+        # Verify the inputs actually separate pairwise `np.sum` from `np.cumsum`.
+        traps = np.diff(time) * (current[1:] + current[:-1]) / 2.0
+        self.assertEqual(float(np.cumsum(traps)[-1]), 0.0)
+        self.assertGreater(float(np.sum(traps)), 0.0)
+
+        found, figure = self._synthetic_energy_shown(
+            time, current, supply_v=1.0, start_s=0.0, end_s=float(time[-1])
+        )
+        energy_j = value_in(found.energy, "J")
+        self.assertGreater(energy_j, 0.0)
+        bottom = figure.panels[1]
+        (energy_curve,) = bottom.curves
+        (mk,) = bottom.markers
+        self.assertEqual(energy_curve.y[-1], energy_j)
+        self.assertEqual(mk.y, energy_j)
+        # Running values before the last point stay as `np.cumsum` computed them.
+        self.assertEqual(
+            list(energy_curve.y[:-1]),
+            [0.0, *(float(v) for v in np.cumsum(traps)[:-1])],
         )
 
     def test_switched_capacitor_step(self) -> None:
@@ -829,9 +1062,9 @@ class LibraryTest(unittest.TestCase):
         places on no axis, so that a gap is a list here, not an accident: a
         rate that is no position on a figure against time, which a marker
         gives instead, and an input-referred noise, of which the figure
-        shows the output's. LogicTransfer and SweptOffset hold the same
-        property in their own test files, and the OTA's own type in its
-        package's (blocks/ota/measurements/amplifier_swing_test.py)."""
+        shows the output's. LogicTransfer, PropagationDelay and SweptOffset
+        hold the same property in their own test files, and the OTA's own
+        type in its package's (blocks/ota/measurements/amplifier_swing_test.py)."""
         cases: list[tuple[str, Message, Block, type[Message], list[str]]] = [
             (
                 "open_loop_response",
@@ -853,6 +1086,13 @@ class LibraryTest(unittest.TestCase):
                 _differential_response(stop_hz=10e9),
                 _differential_low_pass(),
                 LowPassResponseResult,
+                [],
+            ),
+            (
+                "energy_per_cycle",
+                _energy("VP", 1e-9, 5e-9),
+                _cycled(),
+                EnergyPerCycleResult,
                 [],
             ),
             (
