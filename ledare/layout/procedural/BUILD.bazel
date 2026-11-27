@@ -163,15 +163,38 @@ descriptor_set(
     deps = ["//ledare/layout:layout_test_proto"],
 )
 
+# The blocks of the tests that draw a procedural layout in a test's
+# process, script_test's and draw/'s drawers_test's (script_fixtures.py),
+# and the scripts that they draw, drawing/.
+py_library(
+    name = "script_fixtures",
+    testonly = True,
+    srcs = ["script_fixtures.py"],
+    deps = [
+        "//ledare:parameters_py_pb2",
+        "//ledare:units",
+        "//ledare/layout:layout_test_py_pb2",
+        "//ledare/pdk",
+        "//ledare/schematic",
+    ],
+)
+
+filegroup(
+    name = "drawing_scripts",
+    testonly = True,
+    srcs = glob(["drawing/*.stk.star"]),
+    visibility = ["//ledare/layout/draw:__pkg__"],
+)
+
 # ScriptLayout run in the test's process, as a tool runs it, on one
-# transistor below its tap and the scripts of drawing/: the block draws,
-# the parameters' single cuts are stated, a refusal of the host's and a
-# conflict of the lowering's stand at the script's places with their
-# callers, the parameters' pins are held to the script's, a script draws a
-# leaf, facing gate straps land on one via and a self-paired landing stands
-# on the axis, two frames stand side by side, a conflict places a frame's
-# offset with its callers, and the reference reads (script_test.py).
-# Small: its draws take a few seconds.
+# transistor below its tap and the scripts of drawing/: what the host
+# writes, read alone, each row's offset at its row's word, the drawer's
+# cache, of a stand-in for the drawing program, the reference read and the
+# host's errors naming the script (script_test.py). What a drawer does
+# around the drawing program, the block drawn, its single cuts and pins,
+# the host's refusals and the lowering's conflicts at the script's places,
+# facing gate straps on one via and the frames, is draw/'s drawers_test's.
+# Small: its host's runs take a few seconds.
 py_test(
     name = "script_test",
     size = "small",
@@ -189,6 +212,7 @@ py_test(
     ],
     deps = [
         ":script",
+        ":script_fixtures",
         "//ledare:parameters_py_pb2",
         "//ledare:units",
         "//ledare/layout:errors",

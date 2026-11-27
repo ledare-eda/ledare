@@ -14,12 +14,14 @@ actions run them, on the rows that the build placed of the same
 declarations, and through Stick's programs alone, `stick_declarations`
 writing the derived source under its name and `stick_expand` naming it by
 its file; cut.stk with the tracks over a subcell in reverse, which its
-drawing step's lowering refuses, its rows placed by `place_rows`; and
+drawing step's lowering refuses, its rows placed by `place_rows` and drawn
+by the drawing program, as the build's action draws them; and
 cut.stk with a subcell's rail pinned onto its row, which the subcell's own
 drawing's lowering refuses, and with a gap below 0 stated there, pinned or
 at the least, which its rows refuse, each through its chain's steps as the
-build's level runs them and through a tool's drawing in its process, naming
-the subcell's derived source. And what those places stand on: cut.stk with a
+build's level runs them, its drawing the drawing program's, and through a
+tool's drawing in its process, by the program too (`drawn_by_program`),
+naming the subcell's derived source. And what those places stand on: cut.stk with a
 line added to its note, whose subcells' files and expansions, each place
 among them, are the build's, byte for byte.
 
@@ -36,6 +38,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from collections.abc import Sequence
 from pathlib import Path
 
 from python.runfiles import runfiles
@@ -43,7 +46,6 @@ from python.runfiles import runfiles
 from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2
 from ledare.layout.child_cells import ChildCell, ChildCells
-from ledare.layout.routing.lowering.metric import ConstraintError
 from ledare.layout.rows.declarations_pb2 import Declarations
 from ledare.layout.stick import diagram, stick_layout
 from ledare.pdk import pdk_pb2
@@ -293,32 +295,29 @@ class DiagnosticsTest(unittest.TestCase):
                 ]
             )
             self.assertEqual(code, 0)
-            said = io.StringIO()
-            with contextlib.redirect_stderr(said):
-                code = stick_layout.main(
-                    [
-                        "draw",
-                        *_common(source),
-                        f"--declarations={declarations}",
-                        f"--statements={statements}",
-                        f"--rows={rows}",
-                        f"--expanded={expanded}",
-                        f"--subcells={parts}",
-                        f"--subcell-cells={cells}",
-                        *(
-                            f"--{output}={work / output}"
-                            for output in (
-                                "gds",
-                                "cells",
-                                "drawing",
-                                "drawn-circuit",
-                                "circuit",
-                            )
-                        ),
-                    ]
-                )
-            self.assertEqual(code, 1)
-            message = said.getvalue()
+            drawn = _drawing(
+                [
+                    *_common(source),
+                    f"--declarations={declarations}",
+                    f"--statements={statements}",
+                    f"--rows={rows}",
+                    f"--expanded={expanded}",
+                    f"--subcells={parts}",
+                    f"--subcell-cells={cells}",
+                    *(
+                        f"--{output}={work / output}"
+                        for output in (
+                            "gds",
+                            "cells",
+                            "drawing",
+                            "drawn-circuit",
+                            "circuit",
+                        )
+                    ),
+                ]
+            )
+            self.assertEqual(drawn.returncode, 1, drawn.stderr)
+            message = drawn.stderr
             self.assertIn(
                 "can't be drawn from its stick diagram's own layout, apart from its "
                 "subcells (step draw)",
@@ -337,8 +336,8 @@ class DiagnosticsTest(unittest.TestCase):
         lowering's order completion names, among them at their bands'
         definitions; with the room that it needs said by the def's statement
         that pins the gap, at its line; and saying that it is the subcell
-        that fails. The tool's drawing in its process (`drawn_with_subcells`)
-        says the same."""
+        that fails. The tool's drawing in its process (`drawn_by_program`)
+        says the same, the drawing program's refusal."""
         with tempfile.TemporaryDirectory() as directory:
             work = Path(directory)
             edited = _ringed_with(work, "exact_gap(ring_top, m, 0)")
@@ -351,7 +350,7 @@ class DiagnosticsTest(unittest.TestCase):
             source = work / "subcells" / "level_1" / "ringed" / "source.stk"
             words = message.split("\n", 1)[1].rstrip("\n")
             in_process = _in_process(work, edited)
-            self.assertIsInstance(in_process, ConstraintError)
+            self.assertIsInstance(in_process, diagram.DrawingRefused)
             self.assertEqual(str(in_process), words)
             for said in (message, words):
                 self.assertIn("Where the diagram writes them:\nringed:", said)
@@ -379,7 +378,8 @@ class DiagnosticsTest(unittest.TestCase):
         it, names the subcell by its def and the gap at the line of the
         subcell's derived source that states it (`StatedGap.source`), never
         cut.stk, whose path the step is given; and the tool's drawing in its
-        process (`drawn_with_subcells`) alike. Of cut's `ringed` at level 1,
+        process (`drawn_by_program`) alike, which places the rows in the
+        process. Of cut's `ringed` at level 1,
         and of cut_nested's, at level 2, as each level's chain places its
         subcells' rows alike."""
         for level in (1, 2):
@@ -483,8 +483,9 @@ def _at(source: Path, start: str) -> str:
 def _subcell_chain(work: Path, edited: Path, level: int = 1) -> tuple[str, str]:
     """`edited`, cut.stk changed, through the front end and `ringed`'s
     chain's steps, as the build's level runs them: its rows placed of its
-    part by `place_rows`, its derived source expanded and drawn by
-    stick_layout's steps; of `ringed` at `level`, 2 of cut_nested.stk, at
+    part by `place_rows`, its derived source expanded by stick_layout's
+    step and drawn by the drawing program; of `ringed` at `level`, 2 of
+    cut_nested.stk, at
     the depth that it needs. Of the first step that fails, its name,
     "rows", "expand" or "draw", and what it printed; ("", "") where none
     does."""
@@ -531,33 +532,33 @@ def _subcell_chain(work: Path, edited: Path, level: int = 1) -> tuple[str, str]:
         return "rows", placed.stderr
     expanded = work / "expanded.binpb"
     common = [*_common(source), f"--part={part}"]
-    for step, flags in (
-        (
-            "expand",
+    said = io.StringIO()
+    with contextlib.redirect_stderr(said):
+        code = stick_layout.main(
             [
+                "expand",
+                *common,
                 f"--stick-expand={_located(ARGUMENTS.stick_expand)}",
                 f"--rows={rows}",
                 f"--output={expanded}",
                 f"--text={work / 'expanded.txt'}",
-            ],
-        ),
-        (
-            "draw",
-            [
-                f"--declarations={ringed / 'declarations.binpb'}",
-                f"--statements={ringed / 'rows_statements.binpb'}",
-                f"--rows={rows}",
-                f"--expanded={expanded}",
-                f"--cells={work / 'cells.binpb'}",
-                f"--drawing={work / 'drawing.binpb'}",
-            ],
-        ),
-    ):
-        said = io.StringIO()
-        with contextlib.redirect_stderr(said):
-            code = stick_layout.main([step, *common, *flags])
-        if code:
-            return step, said.getvalue()
+            ]
+        )
+    if code:
+        return "expand", said.getvalue()
+    drawn = _drawing(
+        [
+            *common,
+            f"--declarations={ringed / 'declarations.binpb'}",
+            f"--statements={ringed / 'rows_statements.binpb'}",
+            f"--rows={rows}",
+            f"--expanded={expanded}",
+            f"--cells={work / 'cells.binpb'}",
+            f"--drawing={work / 'drawing.binpb'}",
+        ]
+    )
+    if drawn.returncode:
+        return "draw", drawn.stderr
     return "", ""
 
 
@@ -586,8 +587,9 @@ def _child_cells(block: Block) -> ChildCells:
 
 def _in_process(work: Path, edited: Path, depth: int = 1) -> BaseException | None:
     """What `edited`, cut.stk changed, raises drawn in the test's process
-    as a tool draws it (`diagram.drawn_with_subcells`), each subcell level
-    by level, then the block, of the variant's built files, its child X1's
+    as a tool draws it (`diagram.drawn_by_program`), each subcell level by
+    level, then the block, by the drawing program, of the variant's built
+    files, its child X1's
     cells those that its own layout action drew, as the build's drawing of
     `held` holds them (`_child_cells`), at the subcells' `depth`; None where
     it draws."""
@@ -609,11 +611,12 @@ def _in_process(work: Path, edited: Path, depth: int = 1) -> BaseException | Non
         circuit_pb2.Package.FromString(variant.circuit.read_bytes())
     )
     try:
-        diagram.drawn_with_subcells(
+        diagram.drawn_by_program(
             diagram.Programs(
                 _located(ARGUMENTS.stick_declarations),
                 _located(ARGUMENTS.stick_expand),
                 _located(ARGUMENTS.pdk_descriptors),
+                _located(ARGUMENTS.draw),
             ),
             diagram.Diagram(
                 edited,
@@ -764,6 +767,18 @@ def _program(flag: str, diagram: Path, *flags: str) -> subprocess.CompletedProce
     )
 
 
+def _drawing(flags: Sequence[str]) -> subprocess.CompletedProcess[str]:
+    """The drawing program's `draw` on `flags`, as the build's drawing
+    action runs it, what it prints to its error output the Python step's
+    words."""
+    return subprocess.run(
+        [str(_located(ARGUMENTS.draw)), "draw", *flags],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
 def _main() -> None:
     parser = argparse.ArgumentParser()
     for flag in (
@@ -778,6 +793,7 @@ def _main() -> None:
         "--stick-declarations",
         "--stick-expand",
         "--place-rows",
+        "--draw",
         "--nested",
     ):
         parser.add_argument(flag, required=True)

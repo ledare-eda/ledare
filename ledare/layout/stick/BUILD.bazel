@@ -206,12 +206,33 @@ filegroup(
     visibility = ["//ledare/layout/draw:__pkg__"],
 )
 
+# The blocks of the tests that draw a stick diagram in a test's process,
+# diagram_test's and draw/'s drawers_test's (drawer_fixtures.py).
+py_library(
+    name = "drawer_fixtures",
+    testonly = True,
+    srcs = ["drawer_fixtures.py"],
+    deps = [
+        "//ledare:parameters_py_pb2",
+        "//ledare:units",
+        "//ledare/layout:layout_test_py_pb2",
+        "//ledare/pdk",
+        "//ledare/schematic",
+        "//ledare/tests/stick_block_test:drawn",
+        "//ledare/tests/stick_block_test:drawn_py_pb2",
+    ],
+)
+
 # The steps run in the test's process, as a tool runs them, on the
 # schematic of Ledare's own block drawn from its diagram, fixtures/
-# transistor.stk a copy of its diagram: the failing fixtures' messages at
-# the diagram's places, the refusals, the statements rolled back when the
-# lowering fails, the pins' places and the references (diagram_test.py).
-# Small: its fourteen draws take about a second.
+# transistor.stk a copy of its diagram: the lowering's failures at the
+# conflict fixture's places, the drawing's statements rolled back when it
+# fails, a subcell's own drawing, the drawer's cache, the subcells' parts
+# copied apart and the references (diagram_test.py). What a drawer does
+# around the drawing program, its steps' diagnostics and refusals at the
+# diagram's places, the pins' places and the nested subcells drawn, is
+# draw/'s drawers_test's.
+# Small: its draws take about a second.
 py_test(
     name = "diagram_test",
     size = "small",
@@ -235,6 +256,7 @@ py_test(
     ],
     deps = [
         ":diagram",
+        ":drawer_fixtures",
         "//ledare:parameters_py_pb2",
         "//ledare:units",
         "//ledare/layout",

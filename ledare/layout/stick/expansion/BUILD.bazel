@@ -204,8 +204,22 @@ proto_library(
 descriptor_set(
     name = "expansion_test_descriptors",
     testonly = True,
-    visibility = ["//visibility:private"],
+    visibility = ["//ledare/layout/draw:__pkg__"],
     deps = [":expansion_test_proto"],
+)
+
+# The fixtures that draw/'s drawers_test draws by the drawing program in its
+# process, on blocks of its own: straps that are pins, and a column that
+# passes a net through, with its pin and without.
+filegroup(
+    name = "drawn_fixtures",
+    testonly = True,
+    srcs = [
+        "fixtures/pass_through_drawn.stk",
+        "fixtures/pass_through_unpinned.stk",
+        "fixtures/strap_pins_drawn.stk",
+    ],
+    visibility = ["//ledare/layout/draw:__pkg__"],
 )
 
 # The fixtures' block in binary, as the build writes a block's
@@ -935,78 +949,6 @@ py_test(
         "//ledare/pdk:sky130A_descriptor",
         "//ledare/schematic",
         "//tools/python:protobuf",
-        "@rules_python//python/runfiles",
-    ],
-)
-
-# Straps that are pins drawn to `Layout.finish` in the test's process, on
-# gf180mcuD and sky130A (strap_pins_drawn_test.py): a capacitor's and a
-# resistor's terminal each alone, a strap between them one above the other,
-# a diode and a strap beside a rail, each the block's pin. Small: two
-# drawings of a few devices.
-py_test(
-    name = "strap_pins_drawn_test",
-    size = "small",
-    srcs = ["strap_pins_drawn_test.py"],
-    args = [
-        "--stick_declarations=$(rlocationpath :stick_declarations)",
-        "--stick_expand=$(rlocationpath :stick_expand)",
-        "--descriptors=$(rlocationpath :expansion_test_descriptors)",
-        "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
-        "--diagram=$(rlocationpath fixtures/strap_pins_drawn.stk)",
-    ],
-    data = [
-        "fixtures/strap_pins_drawn.stk",
-        ":expansion_test_descriptors",
-        ":stick_declarations",
-        ":stick_expand",
-        "//ledare/layout/stick/frontend:pdk_descriptors",
-    ],
-    deps = [
-        "//ledare:units",
-        "//ledare/layout",
-        "//ledare/layout/stick:diagram",
-        "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/pdk:sky130A_descriptor",
-        "//ledare/schematic",
-        "@rules_python//python/runfiles",
-    ],
-)
-
-# A column of a net that no device has from the top edge to the bottom,
-# which nothing joins, its pin, as a subcell passes a net through, drawn to
-# `Layout.finish` in the test's process on gf180mcuD and sky130A, and the
-# same column with no pin, which the lowering refuses
-# (pass_through_drawn_test.py). Small: four drawings of one transistor.
-py_test(
-    name = "pass_through_drawn_test",
-    size = "small",
-    srcs = ["pass_through_drawn_test.py"],
-    args = [
-        "--stick_declarations=$(rlocationpath :stick_declarations)",
-        "--stick_expand=$(rlocationpath :stick_expand)",
-        "--descriptors=$(rlocationpath :expansion_test_descriptors)",
-        "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
-        "--pinned=$(rlocationpath fixtures/pass_through_drawn.stk)",
-        "--unpinned=$(rlocationpath fixtures/pass_through_unpinned.stk)",
-    ],
-    data = [
-        "fixtures/pass_through_drawn.stk",
-        "fixtures/pass_through_unpinned.stk",
-        ":expansion_test_descriptors",
-        ":stick_declarations",
-        ":stick_expand",
-        "//ledare/layout/stick/frontend:pdk_descriptors",
-    ],
-    deps = [
-        "//ledare:units",
-        "//ledare/layout",
-        "//ledare/layout/stick:diagram",
-        "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/pdk:sky130A_descriptor",
-        "//ledare/schematic",
         "@rules_python//python/runfiles",
     ],
 )

@@ -544,6 +544,65 @@ filegroup(
     visibility = ["//ledare/tests:__subpackages__"],
 )
 
+# The drawers in a test's process, a diagram's and a script's, drawing by
+# the program: what each does around it and reads back of its drawing, the
+# program's refusals in their words among it (drawers_test.py; moved from
+# stick/'s diagram_test and procedural/'s script_test at 7c-2b, as those may
+# not depend on the program).
+py_test(
+    name = "drawers_test",
+    size = "medium",
+    srcs = ["drawers_test.py"],
+    args = [
+        "--draw=$(rlocationpath :draw)",
+        "--stick-declarations=$(rlocationpath //ledare/layout/stick:stick_declarations)",
+        "--stick-expand=$(rlocationpath //ledare/layout/stick:stick_expand)",
+        "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
+        "--parameters-descriptors=$(rlocationpath //ledare/layout/stick:drawn_descriptors)",
+        "--stated-descriptors=$(rlocationpath //ledare/layout/stick:stated_descriptors)",
+        "--host=$(rlocationpath //ledare/layout/procedural:script_layout)",
+        "--fixtures",
+        "$(rlocationpaths //ledare/layout/stick:fixtures)",
+        "--scripts",
+        "$(rlocationpaths //ledare/layout/procedural:drawing_scripts)",
+        "--expansion-descriptors=$(rlocationpath //ledare/layout/stick/expansion:expansion_test_descriptors)",
+        "--expanded-fixtures",
+        "$(rlocationpaths //ledare/layout/stick/expansion:drawn_fixtures)",
+    ],
+    data = [
+        ":draw",
+        "//ledare/layout/procedural:drawing_scripts",
+        "//ledare/layout/procedural:script_layout",
+        "//ledare/layout/stick:drawn_descriptors",
+        "//ledare/layout/stick:fixtures",
+        "//ledare/layout/stick:stated_descriptors",
+        "//ledare/layout/stick:stick_declarations",
+        "//ledare/layout/stick:stick_expand",
+        "//ledare/layout/stick/expansion:drawn_fixtures",
+        "//ledare/layout/stick/expansion:expansion_test_descriptors",
+        "//ledare/layout/stick/frontend:pdk_descriptors",
+    ],
+    deps = [
+        "//ledare:parameters_py_pb2",
+        "//ledare:units",
+        "//ledare/layout",
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/layout:cells",
+        "//ledare/layout:errors",
+        "//ledare/layout:layout_test_py_pb2",
+        "//ledare/layout/procedural:script",
+        "//ledare/layout/procedural:script_fixtures",
+        "//ledare/layout/stick:diagram",
+        "//ledare/layout/stick:drawer_fixtures",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:sky130A_descriptor",
+        "//ledare/schematic",
+        "//ledare/tests/stick_block_test:drawn",
+        "@rules_python//python/runfiles",
+    ],
+)
+
 # The program against stick_layout.py's `draw` step on one command line:
 # each run's outcome, compared whole, which the test and the comparison on
 # the build's own command lines share.
