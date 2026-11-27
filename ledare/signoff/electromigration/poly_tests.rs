@@ -457,3 +457,265 @@ fn feeds_that_overflow_before_they_cancel() {
     let found = exactly(&[0.5; 15], &regions, |r| values[r as usize]);
     assert_eq!(found, Some(0.5 * 1.5e-12));
 }
+
+// What poly_test.py's PolyTest held poly.py's `measure_poly_entering` to,
+// of cells of its own, through the extension (proposals/layout_in_rust.md,
+// step 16j): the crate's own. Its drawn cells' cases are poly_currents.rs's
+// tests', and check_tests.rs's of a gate's faces.
+
+/// gf180mcuD's poly per square, as its sign-off file gives it (Magic's
+/// tech file), poly_test.py's `POLY`.
+const POLY_SHEETS: Sheets = Sheets {
+    typical: 7.3,
+    high: 15.0,
+    low: 1.0,
+};
+
+/// The typical corner and the nominal supply at 125 °C, as a condition's
+/// description names them (testing.py's `TT`).
+const TT: &str = "tt, 125 °C, vdd 3.3 V";
+
+/// A milliampere, in amperes.
+const MA: f64 = 1e-3;
+
+/// A cell drawn shape by shape, as poly_test.py's helpers draw one, each
+/// shape's index its region.
+#[derive(Default)]
+struct Drawing {
+    shapes: Vec<(&'static str, Rect, &'static str)>,
+    pins: Vec<Rect>,
+}
+
+impl Drawing {
+    /// A shape of `net` on `layer`, by its index.
+    fn add(&mut self, layer: &'static str, at: Rect, net: &'static str) -> i64 {
+        self.shapes.push((layer, at, net));
+        (self.shapes.len() - 1) as i64
+    }
+
+    /// testing.py's `diffusion`: diffusion of net a over `at`, in its
+    /// implant, with one contact at its middle, by its region.
+    fn diffusion(&mut self, at: Rect) -> i64 {
+        let region = self.add("diff", at, "a");
+        self.add(
+            "nplus",
+            rect(at.x0 - 200, at.y0 - 200, at.x1 + 200, at.y1 + 200),
+            "",
+        );
+        let (cx, cy) = ((at.x0 + at.x1) / 2, (at.y0 + at.y1) / 2);
+        self.add("contact", rect(cx - 110, cy - 110, cx + 110, cy + 110), "a");
+        region
+    }
+
+    /// poly_test.py's `_jumper`: a run of poly of net a from `x0` to `x1`,
+    /// `width` wide, at y 0, with a contact and an m1 pad over each end.
+    fn jumper(&mut self, x0: i64, x1: i64, width: i64) {
+        self.add("poly", rect(x0, 0, x1, width), "a");
+        for x in [x0, x1 - 400] {
+            let pad = rect(x, 0, x + 400, width.max(400));
+            let (cx, cy) = ((pad.x0 + pad.x1) / 2, (pad.y0 + pad.y1) / 2);
+            self.add("poly", pad, "a");
+            self.add("contact", rect(cx - 110, cy - 110, cx + 110, cy + 110), "a");
+            self.add("m1", pad, "a");
+        }
+    }
+
+    /// testing.py's `split`: net a's diffusion, 20 um long and 0.4 um wide
+    /// at y 2 um, with a contact at each end, each under a piece of m1 of
+    /// its own: the left one, from y 0 to the diffusion's top, which no pin
+    /// leads out of, and the right one, over its contact alone, with a pin.
+    /// Its region.
+    fn split(&mut self) -> i64 {
+        let at = rect(0, 2000, 20000, 2400);
+        let region = self.add("diff", at, "a");
+        self.add("nplus", rect(-200, 1800, 20200, 2600), "");
+        for x in [200, 19800] {
+            self.add("contact", rect(x - 110, 2090, x + 110, 2310), "a");
+        }
+        self.add("m1", rect(0, 0, 400, 2400), "a");
+        self.add("m1", rect(19600, 2000, 20000, 2400), "a");
+        self.pins.push(rect(19600, 2000, 20000, 2400));
+        region
+    }
+
+    fn cell(&self) -> Cell {
+        Cell {
+            shapes: (self.shapes.iter())
+                .map(|(layer, r, net)| Shape {
+                    layer: (*layer).into(),
+                    rect: *r,
+                    net: (*net).into(),
+                })
+                .collect(),
+            pins: (self.pins.iter())
+                .map(|r| Pin {
+                    net: "a".into(),
+                    layer: "m1".into(),
+                    rect: *r,
+                })
+                .collect(),
+            faces: Vec::new(),
+        }
+    }
+}
+
+/// What enters `amperes`' regions at the DC state `state` at the typical
+/// condition, each its size the same, and what the floor left out of each
+/// of `left_out`'s.
+fn at_tt(state: &str, amperes: &[(i64, f64)], left_out: &[(i64, f64)]) -> Entering {
+    Entering {
+        condition: TT.to_string(),
+        left_out: left_out.iter().map(|(r, q)| (*r, vec![*q])).collect(),
+        ..at(state, amperes)
+    }
+}
+
+/// `cell` measured on gf180mcuD at `states`, poly at gf180mcuD's sheets.
+fn measured_on_gf180(cell: &Cell, states: &[Entering]) -> (Vec<Run>, Vec<Problem>) {
+    let tech = Tech::new(gf180()).expect("gf180mcuD's rules");
+    let rules = rules_of(&tech, cell);
+    measure_poly_entering(cell, &[], &rules, &tech, states, POLY_SHEETS, 1.0, 3.0)
+        .expect("measured")
+}
+
+/// The first of `runs` of the most of `key`, as Python's `max` finds it.
+fn first_most(runs: &[Run], key: impl Fn(&Run) -> f64) -> &Run {
+    (runs.iter())
+        .reduce(|most, run| if key(run) > key(most) { run } else { most })
+        .expect("a run")
+}
+
+/// Two states 4e-7 apart, tied: the run names the first, and gives the
+/// later's larger current per um and drop as judged, which its verdicts
+/// read; a run straddling the floor is reported as above it, its states
+/// named and judged as at 1 mA (poly_test.py's
+/// `test_tied_states_name_a_run_and_its_judged_figures_hold_it`, beside
+/// `tied_states_name_a_run_and_its_judged_figures_hold_it`).
+#[test]
+fn tied_states_above_the_floor_and_straddling_it() {
+    let mut drawing = Drawing::default();
+    drawing.jumper(0, 10000, 180);
+    let near = drawing.diffusion(rect(-2000, 0, -1000, 1000));
+    let far = drawing.diffusion(rect(11000, 0, 12000, 1000));
+    drawing.add("m1", rect(-2000, 0, 400, 1000), "a");
+    drawing.add("m1", rect(9600, 0, 12000, 1000), "a");
+    drawing.pins.push(rect(11000, 0, 12000, 1000));
+    let cell = drawing.cell();
+    for amperes in [MA, 1e-12] {
+        let states: Vec<Entering> = [("before", 1.0 - 2e-7), ("after", 1.0 + 2e-7)]
+            .iter()
+            .map(|(name, scale)| at_tt(name, &[(near, amperes * scale), (far, 3e-12)], &[]))
+            .collect();
+        let (runs, problems) = measured_on_gf180(&cell, &states);
+        assert!(problems.is_empty(), "{amperes}: {problems:?}");
+        let narrow: Vec<&Run> = runs.iter().filter(|r| r.narrowest_um < 0.2).collect();
+        let [run] = &narrow[..] else {
+            panic!("{amperes}: {} narrow runs, not one", narrow.len());
+        };
+        assert_eq!(states[run.at].state, "before", "{amperes}");
+        let (judged_ma, judged_drop) = run.judged();
+        assert!(judged_ma > run.ma_per_um, "{amperes}: {judged_ma}");
+        if amperes == MA {
+            let drop_at = run.drop_at.expect("the drop's state");
+            assert_eq!(states[drop_at].state, "before");
+            assert!(judged_drop > run.drop_mv, "{judged_drop}");
+        }
+    }
+}
+
+/// A run of poly 0.18 um wide, gf180mcuD's least, the one link from a piece
+/// of net a's metal without a pin, where 1 mA enters at a diffusion
+/// contact, to one with a pin, carries it all, 5.6 mA per um; at the high
+/// resistances, 1 mA over 53 squares at 15 ohms drops about 0.8 V
+/// (`test_poly_that_joins_two_pieces_of_metal`; without the poly meshed,
+/// measuring_tests.rs's `metal_that_poly_alone_joins_has_no_way_out`).
+#[test]
+fn poly_that_joins_two_pieces_of_metal() {
+    let mut drawing = Drawing::default();
+    drawing.jumper(0, 10000, 180);
+    let region = drawing.diffusion(rect(-2000, 0, -1000, 1000));
+    drawing.add("m1", rect(-2000, 0, 400, 1000), "a");
+    drawing.add("m1", rect(9600, 0, 12000, 1000), "a");
+    drawing.pins.push(rect(11000, 0, 12000, 1000));
+    let (runs, problems) =
+        measured_on_gf180(&drawing.cell(), &[at_tt("midway", &[(region, MA)], &[])]);
+    assert!(problems.is_empty(), "{problems:?}");
+    let narrow: Vec<&Run> = runs.iter().filter(|r| r.narrowest_um < 0.2).collect();
+    assert!(!narrow.is_empty());
+    for run in narrow {
+        assert!(
+            (run.narrowest_um - 0.18).abs() < 5e-8,
+            "{}",
+            run.narrowest_um
+        );
+        assert!((run.ma() - 1.0).abs() < 5e-7, "{}", run.ma());
+        assert!(
+            (run.ma_per_um - 1.0 / 0.18).abs() < 5e-5,
+            "{}",
+            run.ma_per_um
+        );
+        assert_eq!(run.drop_resistances, "high");
+        assert!(run.drop_mv > 500.0, "{}", run.drop_mv);
+    }
+}
+
+/// What the floor left out is tolerated on a piece of metal and poly that
+/// no pin leads out of by the piece's share of each region: the left piece
+/// of `split`, with a run of poly from its m1 to a pad of its own, takes
+/// half of the diffusion's 2.2 pA and 2.6 pA, 1.1 pA and 1.3 pA, beside half
+/// of the 0.8 pA and 0.4 pA left out of it, 0.4 pA and 0.2 pA, so that 1.1
+/// pA could be 0.7 pA with every current and balances, and 1.3 pA couldn't
+/// be under 1.1 pA and fails
+/// (`test_what_the_floor_leaves_out_of_a_piece_without_a_pin`).
+#[test]
+fn what_the_floor_leaves_out_of_a_piece_without_a_pin() {
+    let mut drawing = Drawing::default();
+    let region = drawing.split();
+    drawing.jumper(0, 10000, 180);
+    let states = [
+        at_tt("early", &[(region, 2.2e-12)], &[(region, 8e-13)]),
+        at_tt("late", &[(region, 2.6e-12)], &[(region, 4e-13)]),
+    ];
+    let (_, problems) = measured_on_gf180(&drawing.cell(), &states);
+    let words: Vec<String> = problems.iter().map(|p| p.words(&states)).collect();
+    assert_eq!(
+        words,
+        [format!(
+            "late at {TT}: 1.3e-06 uA enters a piece of a's metal and poly that no pin leads out of"
+        )]
+    );
+}
+
+/// Poly beside an m1 wire of the same net, each 0.4 um wide, joined at both
+/// ends by one contact, 9.6 um apart, carries a share of the wire's 1 mA by
+/// their resistances, the most at the low ones, where poly's falls the
+/// furthest: 24 squares of m1 at 0.076 ohms against 24 of poly at 1.0 and
+/// two contacts at 8.0, 1.824 / 41.824 of it, 0.0436 mA, by hand, which the
+/// mesh, holding how the current crowds into each contact's edge, puts 7 %
+/// below. Its drop is the wire's less the contacts', the most at the high
+/// resistances: 2.496 ohms of m1 carry nearly the whole 1 mA, 2.496 mV, of
+/// which the poly's 360 ohms against its contacts' 30 take 2.30 mV
+/// (`test_poly_beside_metal_shares_its_current`).
+#[test]
+fn poly_beside_metal_shares_its_current() {
+    let mut drawing = Drawing::default();
+    drawing.jumper(0, 10000, 400);
+    let region = drawing.diffusion(rect(-2000, 0, -1000, 1000));
+    drawing.add("m1", rect(-2000, 0, -1000, 1000), "a");
+    drawing.add("m1", rect(-2000, 0, 12000, 400), "a");
+    drawing.pins.push(rect(11000, 0, 12000, 400));
+    let (runs, problems) =
+        measured_on_gf180(&drawing.cell(), &[at_tt("midway", &[(region, MA)], &[])]);
+    assert!(problems.is_empty(), "{problems:?}");
+    let worst = first_most(&runs, Run::ma);
+    assert_eq!(worst.resistances, "low");
+    let share = 1.824 / (1.824 + 24.0 + 2.0 * 8.0);
+    assert!((worst.ma() - share).abs() <= 0.1 * share, "{}", worst.ma());
+    let dropped = first_most(&runs, |r| r.drop_mv);
+    assert_eq!(dropped.drop_resistances, "high");
+    assert!(
+        (dropped.drop_mv - 2.30).abs() <= 0.15 * 2.30,
+        "{}",
+        dropped.drop_mv
+    );
+}

@@ -76,7 +76,13 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":poly_currents_rust",
-    deps = ["@crates//:buffa"],
+    # The cells that the electromigration check's generator draws, whose
+    # poly the crate's measuring is tested on.
+    data = ["//ledare/signoff/electromigration:poly_fixtures"],
+    deps = [
+        "//ledare/signoff:fixture_reading_rust",
+        "@crates//:buffa",
+    ],
 )
 
 # The checks' program (poly_currents_report.rs), built of each hazard, which

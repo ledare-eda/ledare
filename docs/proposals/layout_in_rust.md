@@ -1498,7 +1498,13 @@ Each MR's hand-in bar, for its review's findings:
       current read as the check reads it, the LU's references that a test can't
       compute in its time recorded by a script beside them
       (record_lu_references.py); and deleted solving.py, solving_test.py,
-      testing.py's references of flows and the extension's `factor`.
+      testing.py's references of flows and the extension's `factor`. Its sixth
+      moved poly_test.py's cases of the measuring of poly to the crates' tests:
+      of cells of its own to the poly crate's (poly_tests.rs), of cells drawn to
+      the poly checks' own measuring of a target (poly_currents_tests.rs), on a
+      resistor that the electromigration check's generator draws and the
+      inverter, and a gate's faces to check.rs's `inlets` (check_tests.rs);
+      poly_test.py keeps its binding's cases until poly.py goes.
 
     Which checks are in 15 and which in 16 is settled: 15 has those that read
     the drawn cell, its circuit and the PDK alone; 16 those that read a pool or

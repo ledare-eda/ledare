@@ -1023,3 +1023,41 @@ fn the_states_and_activities_by_their_first_entries() {
     assert_eq!(report.states, ["z", "a", "both"]);
     assert_eq!(report.activities, ["cycling", "both"]);
 }
+
+/// Where poly is meshed, a gate's current enters a face of poly over each
+/// finger's channel, rather than the poly's region: each gate's inlet is
+/// keyed by a face's key, each face of poly, keyed past the cell's regions;
+/// without poly meshed, no face (poly_test.py's
+/// `test_a_gates_current_enters_over_its_channel`, of check.rs's `inlets`,
+/// which the poly checks call as inlets.py's `inlets_of` was).
+#[test]
+fn a_gate_s_current_enters_over_its_channel() {
+    let inverter = fixture("inverter_gf180mcuD");
+    let (tree, package, pdk) = (&inverter.tree, &inverter.package, &inverter.pdk);
+    let flat = Flat::of(tree, package).expect("the cell flat");
+    let found = super::inlets(tree, package, pdk, &flat, true).expect("the inlets");
+    let mut gates: Vec<i64> = (found.inlets.iter())
+        .filter(|i| i.terminal == "g")
+        .map(|i| i.region)
+        .collect();
+    gates.sort_unstable();
+    let mut keys: Vec<i64> = found.faces.iter().map(|f| f.key).collect();
+    keys.sort_unstable();
+    assert!(!gates.is_empty());
+    assert_eq!(gates, keys);
+    // Past twice the cell's own shapes, counted from its serialized
+    // geometry, a single cell, apart from the flat walk that keys the
+    // faces (!1388's review).
+    let shapes = signoff_fixtures::own(FIXTURES, "inverter_gf180mcuD").len() as i64;
+    assert!(shapes > 0);
+    for face in &found.faces {
+        assert_eq!(&*face.layer, "poly");
+        assert!(
+            face.key >= 2 * shapes,
+            "{} against {shapes} shapes",
+            face.key
+        );
+    }
+    let plain = super::inlets(tree, package, pdk, &flat, false).expect("the inlets");
+    assert!(plain.faces.is_empty(), "{:?}", plain.faces);
+}

@@ -70,8 +70,11 @@ before measure.py went: `capacitors`, two capacitors on one bottom plate
 `oriented_<rotation>_mirrored`, the chain's two stages, each the inverter's
 cell drawn alone, the second turned and mirrored every way (`_oriented`);
 `chains`, two chains, two levels of hierarchy (`chains`); `drawn_inverter`
-on sky130A, the inverter drawn there; and `plates`, a capacitor of two
-multipliers as the passives' drawing draws it (`capacitor`).
+on sky130A, the inverter drawn there; `plates`, a capacitor of two
+multipliers as the passives' drawing draws it (`capacitor`); and
+`resistor`, a poly resistor of two strips as the passives' drawing draws
+it (`resistor`), whose heads of poly the poly checks' tests measure
+(poly_currents_tests.rs).
 
 It holds no judging code (fixture_files.py): the inverter is inverters.py's,
 apart from the check's testing.py, which holds its verdict.
@@ -692,6 +695,32 @@ def _plates(name: str) -> Fixture:
     return Fixture(cell.library(name), block.package, pdk)
 
 
+@generator(parameters=NoParameters, ports=[inout("a"), inout("b")])
+def resistor(p: NoParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+    """A poly resistor of two strips 5 um long between a and b, its body on
+    b."""
+    poly = pdk.resistor_class("poly_high")
+    netlist.add(
+        "R1", poly.resistor(l=units.um(5), multiplier=2), a="a", b="b", body="b"
+    )
+
+
+def _resistor(name: str) -> Fixture:
+    """`resistor` as the passives' drawing draws it, a pin on m1 over each
+    end's pad."""
+    pdk = pdk_lib.load(name)
+    block = resistor(NoParameters(), pdk)
+    (device,) = block.module.netlist.devices
+    drawing = passives.resistors(Tech(pdk), [("R1", device.pdk_resistor)], ())
+    cell = Cell(block.name)
+    for shape in drawing.shapes:
+        cell.add(shape.layer, shape.rect, shape.net)
+    for terminal in drawing.terminals:
+        if terminal.name in ("a", "b"):
+            cell.pin(terminal.shape.net, "m1", terminal.shape.rect)
+    return Fixture(cell.library(name), block.package, pdk)
+
+
 # The cases whose reports the program writes, by their inputs, which
 # check_test.py measures in process too.
 REPORTED: Mapping[str, Made] = {
@@ -733,6 +762,7 @@ CASES: Mapping[str, fixture_files.Case] = {
     "chains": _chains,
     "drawn_inverter": _drawn_inverter,
     "plates": _plates,
+    "resistor": _resistor,
     **{
         f"oriented_{rotation}{'_mirrored' if mirror else ''}": _oriented(
             rotation, mirror
