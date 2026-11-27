@@ -1963,7 +1963,12 @@ Each MR's hand-in bar, for its review's findings:
     "Tests" says, and the binding, layout.py and the extension's functions that
     only they called are deleted (Decided 6), and the rest of lowered.py with
     them (step 8): the routing's tests and tools that lower a `Layout` built in
-    Python.
+    Python. `//framework_tests:lowering_requests_record`, which records the
+    requests that lowered.py hands the lowering's program, goes with it: it
+    would record nothing, as the drawing program hands its own, and nothing
+    checked in reads a recording (decisions/routing.md, "The lowering's
+    recording holds each request whole, ..."); a recording of the program's
+    requests, should one be wanted, is a change of its own.
 18. **The decisions and the guides**
     ([Decisions to revise](#decisions-to-revise)), and this proposal to
     `proposals/done`.
@@ -2008,9 +2013,13 @@ is an MR of its own, at the point that it names.
     the Python's (`Fixture.drawn_by_python`) until it becomes a test of the
     lowering's crate, on its requests, and room_test until the conflicts' rooms
     below; the stick tests of current_dac, mirror_bank, miller_ota, ota,
-    ota_low_offset and resistor_preamp patch `Layout.finish`, add metal to the
-    drawn cell and finish it again; drawn_choices_test reads
-    `Layout.lowered_choices`, and script_layout_test's SplitGroupTest the
+    ota_low_offset and resistor_preamp patched `Layout.finish`, added metal of
+    another net to the drawn cell and finished it again, done: framework_tests'
+    stated_techniques_test runs the drawing program's own steps on each block's
+    drawing line in its process, the metal drawn between the lowering and
+    `finish`, which refuses each in its check's words, `clear` or `shield`, as
+    no input of the program carries metal past the lowering; drawn_choices_test
+    reads `Layout.lowered_choices`, and script_layout_test's SplitGroupTest the
     `Layout`'s recognised MOSFETs. Each becomes a fixture of the program's data,
     or a Rust test in the crate that holds its check;
   - **the inspection** (routing/inspection.py's `inspect`, the double tail's

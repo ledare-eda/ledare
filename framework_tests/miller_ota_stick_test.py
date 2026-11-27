@@ -10,8 +10,8 @@ test's process as a tool draws the block (ledare/layout/stick/diagram.py,
   them, placed natively, which draw none of the routing's lower layers;
 - its techniques: `clear` over the input pair's row and the mirror's,
   which the front end checks against the diagram, refusing sky130A's out
-  column written within the rows' ends, and `finish` against the drawn
-  cell, refusing ibias's metal over the mirror;
+  column written within the rows' ends (`finish`'s refusal of ibias's
+  metal over the mirror in the drawn cell is stated_techniques_test's);
 - its labels renamed, so that their names sort the other way round, which
   draws the same cell.
 
@@ -38,15 +38,12 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest import mock
 
 from python.runfiles import runfiles
 
 from blocks.miller_ota import miller_ota_parameters
 from blocks.miller_ota.miller_ota import miller_ota
 from blocks.miller_ota.miller_ota_pb2 import MillerOtaParameters
-from ledare.layout.geometry import Rect
-from ledare.layout.layout import Layout, LayoutError
 from ledare.layout.stick import diagram
 from ledare.pdk import pdk as pdks
 
@@ -172,25 +169,6 @@ class MillerOtaTechniquesTest(unittest.TestCase):
                 "that a `clear` keeps clear of other nets (in miller_ota on sky130A)"
             ),
         )
-
-    def test_finish_checks_the_rows_kept_clear(self) -> None:
-        # Metal of ibias drawn over the mirror once the diagram's routing
-        # is lowered.
-        pdk = pdks.load("gf180mcuD")
-        finish = Layout.finish
-        # The Python's drawing, whose `finish` the test patches and runs
-        # (proposals/layout_in_rust.md, 7c-2a's follow-up).
-        with mock.patch.object(Layout, "finish", lambda layout: layout.cell):
-            layout = _layout().drawn_by_python(params(pdk.name), pdk).layout
-        native = layout.native_rows
-        assert native is not None
-        rows = {row.declaration.name: row for row in native.rows}
-        load = rows["load"].active
-        layout.cell.add(
-            "m3", Rect(load.x0 + 1000, load.y0, load.x0 + 1280, load.y1), "ibias"
-        )
-        with self.assertRaisesRegex(LayoutError, re.escape("clear(")):
-            finish(layout)
 
 
 # A label, `name :=`, outside the diagram's strings.

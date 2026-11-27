@@ -11,8 +11,8 @@ test's process as a tool draws the block (ledare/layout/stick/diagram.py,
   to bottom, as its `mirror_y` states;
 - its techniques: `clear` over the sources' rows, which the front end
   checks against the diagram, refusing vdd's column written within the
-  rows' ends, and `finish` against the drawn cell, refusing a control's
-  metal over a source row; and vss's wires from m2 up as wide as the
+  rows' ends (`finish`'s refusal of a control's metal over a source row in
+  the drawn cell is stated_techniques_test's); and vss's wires from m2 up as wide as the
   parameters state (`width`);
 - its labels renamed, so that their names sort the other way round, which
   draws the same cell.
@@ -40,15 +40,12 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest import mock
 
 from python.runfiles import runfiles
 
 from blocks.current_dac import current_dac_parameters
 from blocks.current_dac.current_dac import current_dac
 from blocks.current_dac.current_dac_pb2 import CurrentDacParameters
-from ledare.layout.geometry import Rect
-from ledare.layout.layout import Layout, LayoutError
 from ledare.layout.stick import diagram
 from ledare.pdk import pdk as pdks
 
@@ -204,23 +201,6 @@ class DacTechniquesTest(unittest.TestCase):
             '                vdd := column("vdd", to = "bottom", pin = "bottom"),\n'
             "                " + "^" * 51,
         )
-
-    def test_finish_checks_the_rows_kept_clear(self) -> None:
-        # Metal of a control drawn over the sources once the diagram's
-        # routing is lowered.
-        pdk = pdks.load("gf180mcuD")
-        finish = Layout.finish
-        # The Python's drawing, whose `finish` the test patches and runs
-        # (proposals/layout_in_rust.md, 7c-2a's follow-up).
-        with mock.patch.object(Layout, "finish", lambda layout: layout.cell):
-            layout = _layout().drawn_by_python(params(pdk.name), pdk).layout
-        native = layout.native_rows
-        assert native is not None
-        rows = {row.declaration.name: row for row in native.rows}
-        r3 = rows["r3"].active
-        layout.cell.add("m3", Rect(r3.x0 + 1000, r3.y0, r3.x0 + 1280, r3.y1), "a")
-        with self.assertRaisesRegex(LayoutError, re.escape("clear(")):
-            finish(layout)
 
     def test_vss_wires_are_as_wide_as_stated(self) -> None:
         # The parameters' vss_width, 0.5 um on both PDKs, which the

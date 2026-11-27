@@ -361,3 +361,25 @@ filegroup(
     srcs = ["mirror_bank.stk"],
     visibility = ["//framework_tests:__pkg__"],
 )
+
+# mirror_bank's drawing lines on gf180mcuD, its manifest and every file that
+# they read, for //framework_tests:stated_techniques_test, which runs the
+# drawing program's steps on them in its process, with metal of another net
+# drawn over the column that its diagram shields (`shield`) before `finish`: the
+# layout's own targets are private to this package. Manual, as those are, so
+# that a wildcard build builds them only for the test.
+filegroup(
+    name = "mirror_bank_gf180mcuD_drawing_lines_for_framework_tests",
+    testonly = True,
+    srcs = [":mirror_bank_gf180mcuD_drawing_lines"],
+    tags = ["manual"],
+    visibility = ["//framework_tests:__pkg__"],
+)
+
+filegroup(
+    name = "mirror_bank_gf180mcuD_drawing_lines_files_for_framework_tests",
+    testonly = True,
+    srcs = [":mirror_bank_gf180mcuD_drawing_lines_files"],
+    tags = ["manual"],
+    visibility = ["//framework_tests:__pkg__"],
+)

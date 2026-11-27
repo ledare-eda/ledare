@@ -212,3 +212,25 @@ filegroup(
     srcs = ["resistor_preamp.stk"],
     visibility = ["//framework_tests:__pkg__"],
 )
+
+# resistor_preamp's drawing lines on sky130A, its manifest and every file that
+# they read, for //framework_tests:stated_techniques_test, which runs the
+# drawing program's steps on them in its process, with metal of another net
+# drawn over the rows that its diagram keeps clear (`clear`) before `finish`:
+# the layout's own targets are private to this package. Manual, as those are, so
+# that a wildcard build builds them only for the test.
+filegroup(
+    name = "resistor_preamp_sky130A_drawing_lines_for_framework_tests",
+    testonly = True,
+    srcs = [":resistor_preamp_sky130A_drawing_lines"],
+    tags = ["manual"],
+    visibility = ["//framework_tests:__pkg__"],
+)
+
+filegroup(
+    name = "resistor_preamp_sky130A_drawing_lines_files_for_framework_tests",
+    testonly = True,
+    srcs = [":resistor_preamp_sky130A_drawing_lines_files"],
+    tags = ["manual"],
+    visibility = ["//framework_tests:__pkg__"],
+)

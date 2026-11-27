@@ -12,8 +12,8 @@ a copy changed in memory, at the block's parameters on both PDKs:
   each of its ports;
 - its techniques: `clear` over the quads, which the front end checks
   against the diagram, refusing a column of vss written within the rows'
-  ends, and `finish` against the drawn cell, refusing another net's metal
-  over the pair;
+  ends (`finish`'s refusal of another net's metal over the pair in the
+  drawn cell is stated_techniques_test's);
 - its labels renamed, so that their names sort the other way round, which
   draws the same cell on both PDKs, as the pictures' relabelled columns and
   lines and their objects' reversed names drew the same.
@@ -45,15 +45,12 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest import mock
 
 from python.runfiles import runfiles
 
 from blocks.ota import ota_low_offset_parameters
 from blocks.ota.ota import ota
 from blocks.ota.ota_pb2 import OtaParameters
-from ledare.layout.geometry import Rect
-from ledare.layout.layout import Layout, LayoutError
 from ledare.layout.stick import diagram
 from ledare.layout.stick.expansion import expansion_pb2
 from ledare.pdk import pdk as pdks
@@ -202,25 +199,6 @@ class OtaLowOffsetTechniquesTest(unittest.TestCase):
             "that a `clear` keeps clear of other nets",
             str(raised.exception),
         )
-
-    def test_finish_checks_the_quads_kept_clear(self) -> None:
-        # Metal of ibias drawn over the pair's upper row once the diagram's
-        # routing is lowered.
-        pdk = pdks.load("gf180mcuD")
-        finish = Layout.finish
-        # The Python's drawing, whose `finish` the test patches and runs
-        # (proposals/layout_in_rust.md, 7c-2a's follow-up).
-        with mock.patch.object(Layout, "finish", lambda layout: layout.cell):
-            layout = _layout().drawn_by_python(params(pdk.name), pdk).layout
-        native = layout.native_rows
-        assert native is not None
-        rows = {row.declaration.name: row for row in native.rows}
-        pair = rows["pair1"].active
-        layout.cell.add(
-            "m3", Rect(pair.x0 + 1000, pair.y0, pair.x0 + 1280, pair.y1), "ibias"
-        )
-        with self.assertRaisesRegex(LayoutError, r'clear\("pair1"'):
-            finish(layout)
 
 
 # A label, `name :=`, outside the diagram's strings.
