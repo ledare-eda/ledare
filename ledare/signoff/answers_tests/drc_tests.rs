@@ -415,9 +415,10 @@ fn a_report_that_cant_be_opened_raises_what_open_raises() {
 /// (`copy2`, `copyfile`, `copystat`): into a directory of its name where
 /// the copy's path is one; its extended attributes; its access time as its
 /// stat gave it before the copy read it; a write's failure in its errno's
-/// words; a named pipe's SpecialFileError,
+/// words, on Linux; a named pipe's SpecialFileError,
 /// source or copy; and a copy that is the source's file a SameFileError,
-/// which `errors.extend` takes a character at a time.
+/// which `errors.extend` takes a character at a time. Its extended
+/// attributes on Linux alone, where CPython copies them.
 #[test]
 fn a_file_is_copied_as_copy2_copies_it() {
     use std::os::unix::fs::MetadataExt;
@@ -426,8 +427,11 @@ fn a_file_is_copied_as_copy2_copies_it() {
     std::fs::create_dir_all(&src).unwrap();
     std::fs::write(src.join("report.rdb"), b"source").unwrap();
     let set = c_path(&src.join("report.rdb")).unwrap();
+    // Extended attributes, which CPython copies on Linux alone.
+    #[cfg(target_os = "linux")]
     let (name, value) = (c"user.fixture", b"attribute");
     // SAFETY: a NUL-ended path and name, and the value's bytes.
+    #[cfg(target_os = "linux")]
     let attributed = unsafe {
         libc::setxattr(
             set.as_ptr(),
@@ -469,6 +473,7 @@ fn a_file_is_copied_as_copy2_copies_it() {
     assert_eq!(std::fs::read(&copied).unwrap(), b"source");
     assert_eq!(std::fs::read(dst.join("linked/inner")).unwrap(), b"inner");
     std::fs::remove_file(src.join("linked")).unwrap();
+    #[cfg(target_os = "linux")]
     if attributed {
         let path = c_path(&copied).unwrap();
         let mut found = [0u8; 16];
@@ -501,19 +506,22 @@ fn a_file_is_copied_as_copy2_copies_it() {
         raised,
         Raised::new("shutil.Error", format!("[{}]", characters.join(", ")))
     );
-    // A copy whose writes fail, to a full device: its errno's words alone,
-    // as `_fastcopy_sendfile` raises them.
-    let full = at.join("full");
-    std::fs::create_dir_all(&full).unwrap();
-    std::os::unix::fs::symlink("/dev/full", full.join("report.rdb")).unwrap();
-    assert_eq!(
-        copytree(&src, &full).unwrap_err().words,
-        format!(
-            "[({}, {}, '[Errno 28] No space left on device')]",
-            repr_of(&src.join("report.rdb")),
-            repr_of(&full.join("report.rdb"))
-        )
-    );
+    // A copy whose writes fail, to Linux's full device: its errno's words
+    // alone, as `_fastcopy_sendfile` gives up for `copyfileobj`.
+    #[cfg(target_os = "linux")]
+    {
+        let full = at.join("full");
+        std::fs::create_dir_all(&full).unwrap();
+        std::os::unix::fs::symlink("/dev/full", full.join("report.rdb")).unwrap();
+        assert_eq!(
+            copytree(&src, &full).unwrap_err().words,
+            format!(
+                "[({}, {}, '[Errno 28] No space left on device')]",
+                repr_of(&src.join("report.rdb")),
+                repr_of(&full.join("report.rdb"))
+            )
+        );
+    }
     // Named pipes, of the source and of the copy.
     let piped = at.join("piped");
     std::fs::create_dir_all(&piped).unwrap();
@@ -554,6 +562,7 @@ fn a_file_is_copied_as_copy2_copies_it() {
     );
 }
 
+#[cfg(target_os = "linux")]
 thread_local! {
     /// The stand-in sendfile's errno, and how many calls it lets send.
     static FAILING: std::cell::Cell<(i32, usize)> = const { std::cell::Cell::new((0, 0)) };
@@ -564,6 +573,7 @@ thread_local! {
 /// A sendfile that sends two bytes at a call for its first calls, then
 /// fails of its errno (`FAILING`), as the review's injection into CPython's
 /// `os.sendfile` did.
+#[cfg(target_os = "linux")]
 fn failing_sendfile(to: libc::c_int, from: libc::c_int, offset: libc::off_t, _: usize) -> isize {
     let (code, sends) = FAILING.with(std::cell::Cell::get);
     let calls = OFFSETS.with(|offsets| {
@@ -585,6 +595,7 @@ fn failing_sendfile(to: libc::c_int, from: libc::c_int, offset: libc::off_t, _: 
 /// given up for a copy by reads and writes, that copies them all; a failure
 /// after one that sent some, of both files' names, what was sent copied;
 /// and sendfile unknown between files, given up from then on.
+#[cfg(target_os = "linux")]
 #[test]
 fn a_file_is_sent_as_fastcopy_sendfile_sends_it() {
     let at = directory("sendfile");

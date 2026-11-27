@@ -238,11 +238,12 @@ fn copy2(src: &mut Entry, dst: &Path) -> Result<(), Failed> {
 }
 
 /// Copies the entry `src`'s bytes to `dst` as `shutil.copyfile` copies
-/// them on Linux: the SameFileError of a `dst` that is `src`'s file, by
-/// their stats, `src`'s kept; the SpecialFileError of either that is a
-/// named pipe; then `src` opened, `dst` opened anew, and the bytes sent
-/// (`fastcopy_sendfile`), or, where that gives up, read and written as
-/// `copyfileobj` copies them, a failure there in its errno's words alone.
+/// them: the SameFileError of a `dst` that is `src`'s file, by their stats,
+/// `src`'s kept; the SpecialFileError of either that is a named pipe; then
+/// `src` opened, `dst` opened anew, and the bytes copied as the platform's
+/// CPython copies them (`fastcopy`), or, where that gives up, read and
+/// written as `copyfileobj` copies them, a failure there in its errno's
+/// words alone.
 fn copyfile(src: &mut Entry, dst: &Path) -> Result<(), Failed> {
     use std::os::unix::fs::{FileTypeExt, MetadataExt};
     let target = std::fs::metadata(dst);
@@ -273,32 +274,99 @@ fn copyfile(src: &mut Entry, dst: &Path) -> Result<(), Failed> {
             Failed::Os(why(&e, dst))
         }
     })?;
-    if USE_SENDFILE.load(std::sync::atomic::Ordering::Relaxed) {
-        match fastcopy_sendfile(&from, &to, &src.path, dst) {
-            Ok(()) => return Ok(()),
-            Err(Some(said)) => return Err(Failed::Os(said)),
-            Err(None) => {}
-        }
+    match fastcopy(&from, &to, &src.path, dst) {
+        Ok(()) => return Ok(()),
+        Err(Some(said)) => return Err(Failed::Os(said)),
+        Err(None) => {}
     }
     std::io::copy(&mut from, &mut to)
         .map(|_| ())
         .map_err(|e| Failed::Os(tests_program::files::os_error_of(&e).words))
 }
 
+/// The bytes of `from`, `src`'s, copied to `to`, `dst`'s, as CPython's
+/// `copyfile` copies them first on Linux: by sendfile(2), until it learns
+/// that the system can't (`fastcopy_sendfile`). A failure's OSError of
+/// both files' names (`Some`), or None where it gives up, for
+/// `copyfileobj`.
+#[cfg(target_os = "linux")]
+fn fastcopy(
+    from: &std::fs::File,
+    to: &std::fs::File,
+    src: &Path,
+    dst: &Path,
+) -> Result<(), Option<String>> {
+    if !USE_SENDFILE.load(std::sync::atomic::Ordering::Relaxed) {
+        return Err(None);
+    }
+    fastcopy_sendfile(from, to, src, dst)
+}
+
+/// `fastcopy` on macOS, as `_fastcopy_fcopyfile` copies the bytes: by
+/// fcopyfile(3) of the data, giving up where it refuses them (EINVAL,
+/// ENOTSUP), any other failure its OSError of both files' names.
+#[cfg(target_os = "macos")]
+fn fastcopy(
+    from: &std::fs::File,
+    to: &std::fs::File,
+    src: &Path,
+    dst: &Path,
+) -> Result<(), Option<String>> {
+    use std::os::fd::AsRawFd;
+    // SAFETY: two open descriptors, and no state of the copy's.
+    let done = unsafe {
+        libc::fcopyfile(
+            from.as_raw_fd(),
+            to.as_raw_fd(),
+            std::ptr::null_mut(),
+            libc::COPYFILE_DATA,
+        )
+    };
+    if done == 0 {
+        return Ok(());
+    }
+    let error = errno();
+    if matches!(error.raw_os_error(), Some(libc::EINVAL | libc::ENOTSUP)) {
+        return Err(None);
+    }
+    Err(Some(format!(
+        "{}: {} -> {}",
+        tests_program::files::os_error_of(&error).words,
+        repr_of(src),
+        repr_of(dst)
+    )))
+}
+
+/// `fastcopy` elsewhere, where CPython's `copyfile` has no fast copy: none,
+/// for `copyfileobj`.
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+fn fastcopy(
+    _: &std::fs::File,
+    _: &std::fs::File,
+    _: &Path,
+    _: &Path,
+) -> Result<(), Option<String>> {
+    Err(None)
+}
+
 /// Whether `copyfile` sends a file's bytes by sendfile(2), until it learns
 /// that the system can't, as shutil's `_USE_CP_SENDFILE` is.
+#[cfg(target_os = "linux")]
 static USE_SENDFILE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
 
 /// One sendfile(2) of up to `count` bytes of `from` at `offset` to `to`,
 /// as `os.sendfile` makes it: how many it sent, or -1 of its errno.
+#[cfg(target_os = "linux")]
 type SendFile = fn(libc::c_int, libc::c_int, libc::off_t, usize) -> isize;
 
+#[cfg(target_os = "linux")]
 fn sendfile(to: libc::c_int, from: libc::c_int, offset: libc::off_t, count: usize) -> isize {
     let mut at = offset;
     // SAFETY: two open descriptors and an offset of the call's own.
     unsafe { libc::sendfile(to, from, &mut at, count) }
 }
 
+#[cfg(target_os = "linux")]
 thread_local! {
     /// The sendfile that `fastcopy_sendfile` makes, which a test stands
     /// in for.
@@ -311,6 +379,7 @@ thread_local! {
 /// but None where it gives up, for `copyfileobj`: sendfile unknown between
 /// files (ENOTSOCK), from then on, or a failure of the first call that sent
 /// nothing, other than a full device (ENOSPC).
+#[cfg(target_os = "linux")]
 fn fastcopy_sendfile(
     from: &std::fs::File,
     to: &std::fs::File,
@@ -374,7 +443,9 @@ fn errno() -> std::io::Error {
 /// `src`'s mode, times and extended attributes set on `dst`, as
 /// `shutil.copystat` sets them: of `src`'s stat, an entry's kept, its times
 /// by `dst`'s path, as `os.utime` sets them, then its extended attributes
-/// (`_copyxattr`), then its mode.
+/// on Linux (`_copyxattr`, which CPython has only where `os.listxattr`
+/// is), then its mode, then on macOS its flags (`chflags`, where the stat
+/// has `st_flags`), what the file system can't hold of them left out.
 fn copystat(src: &mut Source, dst: &Path) -> Result<(), String> {
     use std::os::unix::fs::MetadataExt;
     let metadata = src.stat().map_err(|e| why(&e, src.path()))?;
@@ -395,13 +466,28 @@ fn copystat(src: &mut Source, dst: &Path) -> Result<(), String> {
     if done != 0 {
         return Err(why(&errno(), dst));
     }
+    #[cfg(target_os = "linux")]
     copyxattr(src.path(), dst)?;
-    std::fs::set_permissions(dst, metadata.permissions()).map_err(|e| why(&e, dst))
+    std::fs::set_permissions(dst, metadata.permissions()).map_err(|e| why(&e, dst))?;
+    #[cfg(target_os = "macos")]
+    {
+        use std::os::macos::fs::MetadataExt as _;
+        // SAFETY: `path` is a NUL-ended path, which chflags reads alone.
+        let done = unsafe { libc::chflags(path.as_ptr(), metadata.st_flags()) };
+        if done != 0 {
+            let error = errno();
+            if !matches!(error.raw_os_error(), Some(libc::EOPNOTSUPP | libc::ENOTSUP)) {
+                return Err(why(&error, dst));
+            }
+        }
+    }
+    Ok(())
 }
 
 /// The bytes that `call` fills of a buffer of the size that it asks for
 /// (`call` of none), as `os.listxattr` and `os.getxattr` take them: asked
 /// again where they grew meanwhile (ERANGE); the errno where it fails.
+#[cfg(target_os = "linux")]
 fn sized(call: &dyn Fn(&mut [u8]) -> isize) -> std::io::Result<Vec<u8>> {
     loop {
         let wanted = call(&mut []);
@@ -429,6 +515,7 @@ fn sized(call: &dyn Fn(&mut [u8]) -> isize) -> std::io::Result<Vec<u8>> {
 /// (ENOTSUP, ENODATA, EINVAL); each that can't be read or set left out
 /// where Python leaves out its errno (EPERM, ENOTSUP, ENODATA, EINVAL,
 /// EACCES); any other error's words, of the path that failed.
+#[cfg(target_os = "linux")]
 fn copyxattr(src: &Path, dst: &Path) -> Result<(), String> {
     let (from, to) = (c_path(src)?, c_path(dst)?);
     let errno_of = |error: &std::io::Error, of: &[i32]| {
