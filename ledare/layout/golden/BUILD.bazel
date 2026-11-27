@@ -31,9 +31,9 @@ rust_library(
     },
     visibility = ["//ledare/layout/golden:__subpackages__"],
     deps = [
+        "//ledare:python_format_rust",
         "//ledare/layout:cell_rust_proto",
         "//ledare/layout:golden_rust_proto",
-        "//ledare/layout:python_format_rust",
         "@crates//:buffa",
         "@crates//:buffa-descriptor",
         "@crates//:sha2",
@@ -62,12 +62,12 @@ rust_binary(
     ],
     deps = [
         ":golden_rust",
+        "//ledare:python_format_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout:cell_rust_proto",
         "//ledare/layout:eda_rust",
         "//ledare/layout:geometry_rust",
         "//ledare/layout:golden_rust_proto",
-        "//ledare/layout:python_format_rust",
         "//ledare/layout/model:cell_tree_rust",
         "//ledare/signoff/cells:tree_fingers_rust",
         "@crates//:buffa",
@@ -95,7 +95,7 @@ rust_binary(
     ],
     deps = [
         ":golden_rust",
-        "//ledare/layout:python_format_rust",
+        "//ledare:python_format_rust",
         "@view_crates//:serde_json",
     ],
 )

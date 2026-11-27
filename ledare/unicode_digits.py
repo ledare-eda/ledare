@@ -1,13 +1,15 @@
-"""The table of the characters that Python reads as digits, which the sign-off
-program (signoff/program) orders names by with no Python
-(`signoff_items::Unicode`, items.rs): each run of decimal digits, whose
+"""The table of the characters that Python reads as digits, which the crate
+`python_digits` (python_digits.rs) reads with no Python, for the sign-off
+program's ordering of names (`signoff_items::Unicode`, signoff/items.rs),
+Python's `float` of a str (python_float.rs) and the grammar of external
+SPICE: each run of decimal digits, whose
 values `unicodedata.decimal` gives and Python's `int` reads, and each run of
 the other characters that `str.isdigit` accepts, of the Unicode version of
 the Python that writes it (`unicodedata.unidata_version`), as the Rust source
 unicode_digits.rs, which unicode_digits_test.py holds to this Python, every
 code point:
 
-    python -m ledare.signoff.unicode_digits > ledare/signoff/unicode_digits.rs
+    python -m ledare.unicode_digits > ledare/unicode_digits.rs
 """
 
 from __future__ import annotations
@@ -48,7 +50,7 @@ def source() -> str:
     decimals, digits = runs()
     lines = [
         "// The characters that Python reads as digits, of Unicode",
-        f"// {unicodedata.unidata_version}, as ledare/signoff/unicode_digits.py",
+        f"// {unicodedata.unidata_version}, as ledare/unicode_digits.py",
         "// writes them; unicode_digits_test.py holds them to Python's.",
         "",
         "/// The Unicode version of the table, Python's",

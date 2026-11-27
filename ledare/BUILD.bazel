@@ -6,7 +6,7 @@ load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 load("//tools/pyo3:defs.bzl", "pyo3_module")
 load(":block_attributes_bzl_test.bzl", "block_attributes_bzl_test_suite")
-load(":dependency_test.bzl", "judging_libraries")
+load(":dependency_test.bzl", "judging_libraries", "no_target_test")
 load(":dependency_test_bzl_test.bzl", "dependency_test_bzl_test_suite")
 load(":layout_file_bzl_test.bzl", "layout_file_bzl_test_suite")
 load(":listing_bzl_test.bzl", "listing_bzl_test_suite")
@@ -254,8 +254,8 @@ rust_library(
     deps = [
         ":exceptions_rust_proto",
         ":python_float_rust",
+        ":python_format_rust",
         ":python_str_rust",
-        "//ledare/layout:python_format_rust",
         "@crates//:buffa",
     ],
 )
@@ -292,7 +292,7 @@ rust_library(
     ],
     crate_name = "python_str",
     crate_root = "python_str.rs",
-    deps = ["//ledare/layout:python_format_rust"],
+    deps = [":python_format_rust"],
 )
 
 rust_test(
@@ -300,6 +300,116 @@ rust_test(
     size = "small",
     args = ["--test-threads=1"],
     crate = ":python_str_rust",
+)
+
+# Python's own formats and divisions, as Ledare's Rust writes the words
+# and computes the floats that its Python did, the layout's, the spec
+# framework's, the circuit's and sign-off's: the crate `python_format`, with
+# Python's `repr` of a float (python_format_float.rs), which the expectation
+# core's words and the reports' text write. At the root, below every
+# directory, as ledare/circuit and sign-off read it as well as the layout.
+rust_library(
+    name = "python_format_rust",
+    srcs = [
+        "python_format.rs",
+        "python_format_float.rs",
+        "python_format_float_tests.rs",
+        "python_printable.rs",
+    ],
+    crate_name = "python_format",
+)
+
+rust_test(
+    name = "python_format_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":python_format_rust",
+)
+
+# The crate's formats of a float for python_format_test.py, which holds
+# them to Python's own on a seeded corpus.
+pyo3_module(
+    name = "python_format_extension",
+    testonly = True,
+    srcs = ["python_format_extension.rs"],
+    module = "_python_format",
+    visibility = ["//visibility:private"],
+    deps = [":python_format_rust"],
+)
+
+py_test(
+    name = "python_format_test",
+    size = "small",
+    srcs = ["python_format_test.py"],
+    deps = [":python_format_extension"],
+)
+
+# Unicode's digits as Python reads them, the crate `python_digits`
+# (python_digits.rs), of the table that unicode_digits.py writes
+# (unicode_digits.rs): at the root, below every directory, so that
+# python_float, the circuit's crates and sign-off's items read one table.
+rust_library(
+    name = "python_digits_rust",
+    srcs = [
+        "python_digits.rs",
+        "unicode_digits.rs",
+    ],
+    crate_name = "python_digits",
+    crate_root = "python_digits.rs",
+    # Its readers alone: python_float, sign-off's items and the circuit's.
+    visibility = [
+        "//ledare:__pkg__",
+        "//ledare/circuit:__subpackages__",
+        "//ledare/signoff:__pkg__",
+    ],
+)
+
+rust_test(
+    name = "python_digits_rust_test",
+    size = "small",
+    args = ["--test-threads=1"],
+    crate = ":python_digits_rust",
+)
+
+# Python's formats, `float` and digits reach nothing of a directory that
+# reads them, ledare/layout's, ledare/signoff's or ledare/circuit's, so that
+# each may read them.
+no_target_test(
+    name = "python_crates_test",
+    size = "small",
+    forbidden_packages = [
+        "ledare/circuit",
+        "ledare/layout",
+        "ledare/signoff",
+    ],
+    programs = [
+        ":python_digits_rust",
+        ":python_float_rust",
+        ":python_format_rust",
+    ],
+    why = "Python's formats, float and digits stand at //ledare, below every directory that reads them (proposals/layout_in_rust.md, \"Where today's files go\")",
+)
+
+# The table of the characters that Python reads as digits
+# (unicode_digits.rs), written by unicode_digits.py of the build's Python,
+# held to that Python's `unicodedata` at every code point and its Unicode
+# version.
+py_library(
+    name = "unicode_digits",
+    srcs = ["unicode_digits.py"],
+)
+
+py_test(
+    name = "unicode_digits_test",
+    size = "small",
+    srcs = ["unicode_digits_test.py"],
+    data = ["unicode_digits.rs"],
+    deps = [
+        ":unicode_digits",
+        "@rules_python//python/runfiles",
+    ],
 )
 
 # Python's `float` of a str, the crate `python_float` (python_float.rs),
@@ -315,8 +425,8 @@ rust_library(
     crate_name = "python_float",
     crate_root = "python_float.rs",
     deps = [
-        "//ledare/layout:python_format_rust",
-        "//ledare/signoff:items_rust",
+        ":python_digits_rust",
+        ":python_format_rust",
     ],
 )
 

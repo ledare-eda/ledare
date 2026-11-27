@@ -7,7 +7,7 @@
 //! space, and an int divided by an int as Python's `/` divides them,
 //! correctly rounded.
 
-#[path = "python_float.rs"]
+#[path = "python_format_float.rs"]
 mod float;
 
 pub use float::repr as float_repr;

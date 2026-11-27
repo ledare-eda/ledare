@@ -2179,7 +2179,7 @@ Each place where Python's behaviour shapes the words, and what holds it in Rust
 
 | Hazard | Where in table.py | Rust |
 | -- | -- | -- |
-| `format(x, "g")`, `".3g"`, `".4g"`, `".Nf"` | everywhere a figure is written | `python_format::format_g`, `format_general`, `format_fixed` (//ledare/layout:python_format_rust) |
+| `format(x, "g")`, `".3g"`, `".4g"`, `".Nf"` | everywhere a figure is written | `python_format::format_g`, `format_general`, `format_fixed` (//ledare:python_format_rust) |
 | `round(x, n)`, `n` possibly negative, then `".Nf"` | `ratio` (482) | `python_round::round` (MR 3): the exact decimal of the double rounded half to even at `n` and read back correctly rounded, as CPython's dtoa mode 3, past 323 places the value, before -308 a zero of its sign, an overflow refused in its OverflowError's words |
 | `math.floor(math.log10(x))` | `ratio` | `f64::log10` calls the platform's libm as CPython does (inferred); the probe covers powers of ten |
 | `round(at_most)` to an int | `_bound` (631) | `f64::round_ties_even`, -0 written "0"; a NaN or ∞ refused, as Python raises (`accepts::bound`) |

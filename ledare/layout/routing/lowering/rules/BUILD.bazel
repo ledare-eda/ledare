@@ -22,8 +22,8 @@ rust_library(
     # Overflow checks (rust.bzl): a coordinate past 128 bits, which none of
     # 64 reaches, panics rather than wraps.
     deps = [
+        "//ledare:python_format_rust",
         "//ledare/layout:geometry_rust",
-        "//ledare/layout:python_format_rust",
         "//ledare/layout/routing/lowering/values:exact_rust",
     ],
 )
@@ -63,7 +63,7 @@ rust_library(
     crate_name = "spacings",
     crate_root = "spacings.rs",
     deps = [
-        "//ledare/layout:python_format_rust",
+        "//ledare:python_format_rust",
         "//ledare/layout:tech_rust",
         "//ledare/layout/routing:graph_rust_proto",
         "//ledare/layout/routing/lowering/values:exact_rust",
@@ -141,7 +141,7 @@ rust_test(
     env = REQUEST_TESTING_ENV,
     deps = REQUEST_TESTING_DEPS + [
         "//ledare:parameters_rust_proto",
-        "//ledare/layout:python_format_rust",
+        "//ledare:python_format_rust",
     ],
 )
 
@@ -166,8 +166,8 @@ rust_library(
         ":cut_room_rust",
         ":spacings_rust",
         ":via_choices_rust",
+        "//ledare:python_format_rust",
         "//ledare/layout:geometry_rust",
-        "//ledare/layout:python_format_rust",
         "//ledare/layout:spacing_rust",
         "//ledare/layout:tech_rust",
         "//ledare/layout/devices:devices_rust",

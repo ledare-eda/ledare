@@ -65,7 +65,7 @@ rust_library(
     tags = ["judges"],
     deps = [
         "//ledare:listing_rust",
-        "//ledare/layout:python_format_rust",
+        "//ledare:python_format_rust",
         "//ledare/signoff/lvs:lvs_report_rust_proto",
         "//ledare/signoff/matching:matching_rules_rust",
         "//ledare/signoff/symmetry:symmetry_report_rust_proto",
@@ -186,7 +186,7 @@ rust_library(
         ":report_rust_proto",
         "//ledare:listing_rust",
         "//ledare/layout:cell_rust_proto",
-        "//ledare/layout:python_format_rust",
+        "//ledare:python_format_rust",
         "//ledare/pdk:estimated_figure_rust_proto",
         "//ledare/pdk:pdk_rust_proto",
         "//ledare/signoff/drc:drc_report_rust_proto",
@@ -984,16 +984,11 @@ py_test(
 
 rust_library(
     name = "items_rust",
-    srcs = [
-        "items.rs",
-        "unicode_digits.rs",
-    ],
+    srcs = ["items.rs"],
     crate_name = "signoff_items",
     crate_root = "items.rs",
-    visibility = [
-        "//ledare:__pkg__",
-        "//ledare/signoff:__subpackages__",
-    ],
+    visibility = ["//ledare/signoff:__subpackages__"],
+    deps = ["//ledare:python_digits_rust"],
 )
 
 rust_test(
@@ -1001,26 +996,6 @@ rust_test(
     size = "small",
     args = ["--test-threads=1"],
     crate = ":items_rust",
-)
-
-# The table of the characters that Python reads as digits
-# (unicode_digits.rs), which the sign-off program orders names by with no
-# Python, written by unicode_digits.py of the build's Python, held to that
-# Python's `unicodedata` at every code point and its Unicode version.
-py_library(
-    name = "unicode_digits",
-    srcs = ["unicode_digits.py"],
-)
-
-py_test(
-    name = "unicode_digits_test",
-    size = "small",
-    srcs = ["unicode_digits_test.py"],
-    data = ["unicode_digits.rs"],
-    deps = [
-        ":unicode_digits",
-        "@rules_python//python/runfiles",
-    ],
 )
 
 # Python's float of an int and its true division of ints past any fixed
@@ -1300,7 +1275,7 @@ rust_library(
     ],
     deps = [
         ":python_os_rust",
-        "//ledare/layout:python_format_rust",
+        "//ledare:python_format_rust",
     ],
 )
 
@@ -1324,7 +1299,7 @@ rust_library(
     ],
     crate_name = "python_os",
     crate_root = "python_os.rs",
-    deps = ["//ledare/layout:python_format_rust"],
+    deps = ["//ledare:python_format_rust"],
 )
 
 rust_test(
@@ -1350,7 +1325,7 @@ rust_library(
     crate_root = "python_runfiles.rs",
     deps = [
         ":python_os_rust",
-        "//ledare/layout:python_format_rust",
+        "//ledare:python_format_rust",
         "@crates//:libc",
     ],
 )
@@ -1382,8 +1357,8 @@ rust_library(
         ":python_os_rust",
         ":readings_rust",
         ":readings_rust_proto",
+        "//ledare:python_format_rust",
         "//ledare/circuit:circuit_rust_proto",
-        "//ledare/layout:python_format_rust",
         "//ledare/layout/model:cell_tree_rust",
         "//ledare/pdk:descriptor_answers_rust_proto",
         "//ledare/pdk:pdk_rust_proto",
@@ -1439,9 +1414,9 @@ rust_library(
     visibility = ["//ledare/signoff:__subpackages__"],
     deps = [
         ":readings_rust_proto",
+        "//ledare:python_format_rust",
         "//ledare/circuit:circuit_rust",
         "//ledare/circuit:circuit_rust_proto",
-        "//ledare/layout:python_format_rust",
         "//ledare/layout:tech_rust",
         "//ledare/pdk:pdk_rust_proto",
         "//ledare/quantity:quantity_rust",
@@ -1714,7 +1689,7 @@ rust_library(
     tags = ["judges"],
     deps = [
         "//ledare:listing_rust",
-        "//ledare/layout:python_format_rust",
+        "//ledare:python_format_rust",
     ],
 )
 

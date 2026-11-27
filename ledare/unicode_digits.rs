@@ -1,5 +1,5 @@
 // The characters that Python reads as digits, of Unicode
-// 15.0.0, as ledare/signoff/unicode_digits.py
+// 15.0.0, as ledare/unicode_digits.py
 // writes them; unicode_digits_test.py holds them to Python's.
 
 /// The Unicode version of the table, Python's

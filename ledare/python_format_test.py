@@ -13,7 +13,7 @@ import random
 import struct
 import unittest
 
-from ledare.layout import _python_format
+from ledare import _python_format
 
 
 def _corpus() -> list[float]:

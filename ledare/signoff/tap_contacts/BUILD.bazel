@@ -16,9 +16,9 @@ rust_library(
     crate_name = "tap_contacts",
     crate_root = "tap_contacts.rs",
     deps = [
+        "//ledare:python_format_rust",
         "//ledare/circuit:circuit_rust",
         "//ledare/layout:geometry_rust",
-        "//ledare/layout:python_format_rust",
         "//ledare/pdk:signoff_rust_proto",
         "//ledare/signoff:exact_rust",
         "//ledare/signoff:items_rust",

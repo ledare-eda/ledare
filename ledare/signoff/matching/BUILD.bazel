@@ -53,7 +53,7 @@ rust_library(
         ":matching_report_rust_proto",
         ":matching_rules_rust",
         "//ledare:listing_rust",
-        "//ledare/layout:python_format_rust",
+        "//ledare:python_format_rust",
         "//ledare/signoff:items_rust",
     ],
 )
@@ -106,8 +106,8 @@ rust_library(
     crate_name = "matching_rules",
     crate_root = "matching_rules.rs",
     deps = [
+        "//ledare:python_format_rust",
         "//ledare:python_str_rust",
-        "//ledare/layout:python_format_rust",
         "//ledare/signoff:items_rust",
     ],
 )
@@ -183,10 +183,10 @@ rust_library(
         ":matching_measures_rust",
         ":matching_report_rust_proto",
         ":matching_rules_rust",
+        "//ledare:python_format_rust",
         "//ledare/circuit:circuit_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout:cell_rust_proto",
-        "//ledare/layout:python_format_rust",
         "//ledare/layout:tech_rust",
         "//ledare/layout/model:cell_library_rust",
         "//ledare/layout/model:cell_tree_rust",
@@ -219,8 +219,8 @@ rust_binary(
     deps = [
         ":matching_check_rust",
         ":matching_origins_rust_proto",
+        "//ledare:python_format_rust",
         "//ledare/circuit:circuit_rust_proto",
-        "//ledare/layout:python_format_rust",
         "//ledare/layout:tech_rust",
         "//ledare/layout/model:cell_tree_rust",
         "//ledare/pdk:pdk_rust_proto",
@@ -278,8 +278,8 @@ rust_library(
     visibility = ["//ledare/signoff:__pkg__"],
     deps = [
         ":matching_rules_rust",
+        "//ledare:python_format_rust",
         "//ledare/layout:geometry_rust",
-        "//ledare/layout:python_format_rust",
         "//ledare/layout:python_hypot_rust",
         "//ledare/layout:tech_rust",
         "//ledare/signoff:exact_rust",

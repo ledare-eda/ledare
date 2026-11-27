@@ -25,9 +25,9 @@ rust_library(
     deps = [
         ":lvs_report_rust_proto",
         "//ledare:python_float_rust",
+        "//ledare:python_format_rust",
         "//ledare/circuit:circuit_rust",
         "//ledare/layout:eda_rust",
-        "//ledare/layout:python_format_rust",
         "//ledare/pdk:pdk_rust_proto",
         "//ledare/signoff:items_rust",
         "@crates//:num-bigint",
@@ -68,8 +68,8 @@ rust_binary(
     data = ["//ledare/pdk:%s_verification" % pdk for pdk in PDKS],
     deps = [
         ":lvs_rust",
+        "//ledare:python_format_rust",
         "//ledare/layout:eda_rust",
-        "//ledare/layout:python_format_rust",
         "//ledare/pdk:pdk_rust_proto",
         "@crates//:buffa",
     ],

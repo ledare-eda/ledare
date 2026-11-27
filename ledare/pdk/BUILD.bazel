@@ -479,8 +479,8 @@ rust_library(
     crate_name = "pdk_classes",
     deps = [
         ":pdk_rust_proto",
+        "//ledare:python_format_rust",
         "//ledare/circuit:circuit_rust_proto",
-        "//ledare/layout:python_format_rust",
     ],
 )
 

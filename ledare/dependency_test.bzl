@@ -477,16 +477,32 @@ _targets_aspect = aspect(
     apply_to_generating_rules = True,
 )
 
+def _in_packages(label, packages):
+    """Whether `label` is of the main repository's `packages` or below one."""
+    return not label.repo_name and any([
+        label.package == package or label.package.startswith(package + "/")
+        for package in packages
+    ])
+
 def _no_target_test_impl(ctx):
+    if not ctx.attr.forbidden and not ctx.attr.forbidden_packages:
+        fail("no_target_test needs forbidden targets or forbidden packages")
     problems = []
     seen = {}
+    named = [_name(t.label) for t in ctx.attr.forbidden] + ["//%s/..." % p for p in ctx.attr.forbidden_packages]
     for program in ctx.attr.programs:
-        reached = {str(label): True for label in program[_TargetsInfo].labels.to_list()}
+        labels = program[_TargetsInfo].labels.to_list()
+        reached = {str(label): True for label in labels}
         found = [_name(target.label) for target in ctx.attr.forbidden if str(target.label) in reached]
+        found += sorted({
+            _name(label): True
+            for label in labels
+            if label != program.label and _in_packages(label, ctx.attr.forbidden_packages)
+        }.keys())
         for item in found:
             seen[item] = True
         if ctx.attr.expected and not found:
-            problems.append("%s depends on none of %s, so the test can't tell" % (_name(program.label), ", ".join([_name(t.label) for t in ctx.attr.forbidden])))
+            problems.append("%s depends on none of %s, so the test can't tell" % (_name(program.label), ", ".join(named)))
         elif not ctx.attr.expected and found:
             problems.append("%s depends on %s" % (_name(program.label), ", ".join(found)))
     if ctx.attr.expected:
@@ -504,9 +520,10 @@ def _no_target_test_impl(ctx):
     return [DefaultInfo(executable = script)]
 
 # Passes when none of `programs` depends, through any attribute, on any
-# target of `forbidden`: what a program links, as an extension's crates,
-# which `no_dependency_test`'s runfiles don't show, as well as what it
-# carries. With `expected`, when every program depends on one, and each of
+# target of `forbidden`, nor on any target of a package of
+# `forbidden_packages` or below one: what a program links, as an extension's
+# crates, which `no_dependency_test`'s runfiles don't show, as well as what
+# it carries. With `expected`, when every program depends on one, and each of
 # them is depended on by one, so that a test of the test shows that the
 # aspect finds them. The verdict is taken at analysis, as
 # `no_dependency_test`'s: nothing of `programs` is built.
@@ -514,7 +531,11 @@ no_target_test = rule(
     implementation = _no_target_test_impl,
     attrs = {
         "expected": attr.bool(),
-        "forbidden": attr.label_list(mandatory = True),
+        "forbidden": attr.label_list(),
+        # Packages of the main repository, "ledare/layout", none of whose
+        # targets, nor those of the packages below them, any program may
+        # depend on.
+        "forbidden_packages": attr.string_list(),
         "programs": attr.label_list(mandatory = True, aspects = [_targets_aspect]),
         # Why none may depend on them, which a failure prints.
         "why": attr.string(),

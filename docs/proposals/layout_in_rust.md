@@ -343,8 +343,9 @@ ledare/layout/
                 metal, net names, the tools' runners
   golden/       the golden hashes and their update tool
 
-  compat/       the helpers that reproduce Python (its floats, its formatting)
-                and the check of mirrored value types; emptied as Python goes
+  compat/       the check of mirrored value types and the extension's glue;
+                emptied as Python goes (Python's formats, `float` and digits
+                stand at //ledare, below it: "Where today's files go")
 ```
 
 What people and agents look at stands outside it, in `ledare/view/layout/`: the
@@ -388,7 +389,13 @@ of each module's docstring.
 | `fill/` | its own files; the crate `eda`, from the root, when 11d deletes eda.py (step 9) |
 | `extraction/` | extraction, extract, extracted, extracted_marks, extraction_rules (with its proto), parasitics, floating, verified, names; places, beside extracted, its move settled at its port |
 | `golden/` | golden (with golden.proto), golden_update, block_golden, cornered_answers, cornered_update, corner_cases |
-| `compat/` | python_float, python_format, python_printable, mirrored, core_extension, rust_sources.bzl |
+| `compat/` | mirrored, core_extension, rust_sources.bzl |
+
+python_format, with its float's repr and its printable table, and Python's
+`float` of a str (python_float), with the digit table that python_float reads
+(python_digits, unicode_digits), stand at `//ledare`, below every directory:
+ledare/circuit and sign-off read them as well as the layout, and none of them
+may reach ledare/layout or ledare/signoff.
 
 `inspection` (routing/inspection.py, which the double tail's inspection imports)
 stays in `routing/` until its own port settles where it goes.

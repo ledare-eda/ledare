@@ -49,9 +49,7 @@ pub trait Digits {
 /// (`sys.int_info.str_digits_check_threshold`).
 pub const LEAST_MAX_DIGITS: usize = 640;
 
-#[path = "unicode_digits.rs"]
-mod unicode_digits;
-pub use unicode_digits::UNICODE_VERSION;
+pub use python_digits::UNICODE_VERSION;
 
 /// The most digits that Python reads as an int by default, where no
 /// environment sets another (`sys.get_int_max_str_digits()`).
@@ -59,32 +57,19 @@ pub const DEFAULT_MAX_DIGITS: usize = 4300;
 
 /// Names read as Python reads them, with no Python: its decimal digits
 /// (`unicodedata.decimal`) and the other characters that `str.isdigit`
-/// accepts, of Unicode's `UNICODE_VERSION`, as unicode_digits.py writes
-/// them of Python's table, which unicode_digits_test.py holds them to, and
-/// Python's default limit of an int's digits.
+/// accepts, of Unicode's `UNICODE_VERSION`, as the crate `python_digits`
+/// reads them of the table that unicode_digits.py writes of Python's,
+/// which unicode_digits_test.py holds to it, and Python's default limit of
+/// an int's digits.
 pub struct Unicode;
-
-impl Unicode {
-    fn decimal_of(c: char) -> Option<u8> {
-        let point = u32::from(c);
-        let at = unicode_digits::DECIMALS.partition_point(|&(_, last, _)| last < point);
-        let &(first, last, value) = unicode_digits::DECIMALS.get(at)?;
-        (first <= point && point <= last).then(|| value + (point - first) as u8)
-    }
-}
 
 impl Digits for Unicode {
     fn decimal(&self, c: char) -> Option<u8> {
-        Unicode::decimal_of(c)
+        python_digits::decimal(c)
     }
 
     fn digit(&self, c: char) -> bool {
-        let point = u32::from(c);
-        let at = unicode_digits::DIGITS.partition_point(|&(_, last)| last < point);
-        Unicode::decimal_of(c).is_some()
-            || unicode_digits::DIGITS
-                .get(at)
-                .is_some_and(|&(first, last)| first <= point && point <= last)
+        python_digits::digit(c)
     }
 
     fn max_digits(&self) -> usize {
@@ -462,37 +447,13 @@ mod tests {
         assert_eq!(walk.enter(again, ROOT), Err(Cycle));
     }
 
-    /// Each run of the table read at its edges and past them: a decimal's
-    /// value, counting up by one, and a digit, as Python reads them
-    /// (unicode_digits_test.py holds the runs to Python's); a code point
-    /// past every run, neither.
+    /// Sign-off's names read Unicode's digits of the crate `python_digits`,
+    /// whose tests read each run of its table, and Python's default limit.
     #[test]
-    fn the_unicode_digits_read_their_runs() {
-        let char_of = |point: u32| char::from_u32(point).expect("a char");
-        for &(first, last, value) in unicode_digits::DECIMALS {
-            assert_eq!(Unicode.decimal(char_of(first)), Some(value));
-            assert_eq!(
-                Unicode.decimal(char_of(last)),
-                Some(value + (last - first) as u8)
-            );
-            assert!(Unicode.digit(char_of(last)));
-            if let Some(after) = char::from_u32(last + 1) {
-                let next = unicode_digits::DECIMALS
-                    .iter()
-                    .any(|&(f, _, _)| f == last + 1);
-                assert_eq!(Unicode.decimal(after).is_some(), next);
-            }
-        }
-        for &(first, last) in unicode_digits::DIGITS {
-            for point in [first, last] {
-                assert!(Unicode.digit(char_of(point)));
-                assert_eq!(Unicode.decimal(char_of(point)), None);
-            }
-        }
+    fn the_unicode_digits_are_python_digits() {
         assert_eq!(Unicode.decimal('\u{663}'), Some(3));
         assert!(Unicode.digit('\u{b2}'));
         assert!(!Unicode.digit('a'));
-        assert_eq!(Unicode.decimal('\u{10FFFF}'), None);
         assert_eq!(Unicode.max_digits(), 4300);
     }
 }
