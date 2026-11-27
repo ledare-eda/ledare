@@ -1,0 +1,47 @@
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+
+package(default_visibility = ["//ledare:users"])
+
+# The extraction in Rust, beside extraction.py, which it replaces step by
+# step (docs/proposals/layout_in_rust.md, step 11c): so far the flattening
+# of the layout's GDS that Magic reads, the same bytes as extraction.py's
+# `_flat` wrote with gdstk (flat.rs).
+rust_library(
+    name = "extraction",
+    srcs = [
+        "extraction.rs",
+        "flat.rs",
+        "flat_tests.rs",
+    ],
+    crate_root = "extraction.rs",
+    deps = [
+        "//ledare:python_format_rust",
+        "//ledare/layout:eda_rust",
+        "//ledare/layout/gds",
+        "//ledare/layout/gds:gdstk_held",
+        "//ledare/pdk:pdk_rust_proto",
+    ],
+)
+
+rust_test(
+    name = "extraction_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":extraction",
+)
+
+# The flat copy of a GDS, as the crate writes it, for the parity with
+# `_flat` (ledare/layout/flat_parity.py).
+rust_binary(
+    name = "flat_probe",
+    srcs = ["flat_probe.rs"],
+    deps = [
+        ":extraction",
+        "//ledare/layout:eda_rust",
+        "//ledare/layout/gds",
+        "//ledare/pdk:pdk_rust_proto",
+        "@crates//:buffa",
+    ],
+)

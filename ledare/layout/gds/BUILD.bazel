@@ -38,6 +38,27 @@ rust_test(
     crate = ":gds",
 )
 
+# What gdstk held of a GDS that it read and wrote of what it held: its
+# reals, an element's properties and transform, and its dates, for the Rust
+# that writes the bytes that Ledare's Python wrote with gdstk (the
+# extraction's flattening, ledare/layout/extraction).
+rust_library(
+    name = "gdstk_held",
+    srcs = [
+        "gdstk_held.rs",
+        "gdstk_held_tests.rs",
+    ],
+    crate_root = "gdstk_held.rs",
+    deps = [":gds"],
+)
+
+rust_test(
+    name = "gdstk_held_test",
+    size = "small",
+    args = ["--test-threads=1"],
+    crate = ":gdstk_held",
+)
+
 # Prints what in each GDS file that its arguments name the tools would
 # refuse, and exits non-zero on any:
 #   bazel run //ledare/layout/gds:gds_check -- $PWD/<file.gds> ...
