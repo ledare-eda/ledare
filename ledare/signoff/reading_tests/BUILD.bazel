@@ -156,7 +156,11 @@ rust_test(
     # (decisions/netlists_and_simulation.md); the tests set the environment.
     args = ["--test-threads=1"],
     crate = ":reading_program_rust",
-    deps = ["//ledare/pdk:estimated_figure_rust_proto"],
+    # The reports and the listings that the tests write.
+    deps = [
+        "//ledare:exceptions_rust_proto",
+        "//ledare/pdk:estimated_figure_rust_proto",
+    ],
 )
 
 rust_binary(

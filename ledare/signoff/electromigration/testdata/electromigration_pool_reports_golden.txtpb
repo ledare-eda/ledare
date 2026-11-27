@@ -378,6 +378,1099 @@ reports {
   }
 }
 reports {
+  name: "inverter_over_gf180mcuD:electromigration"
+  electromigration {
+    cell: "inverter_2edc2e07017b"
+    pdk: "gf180mcuD"
+    temperature_c: 125.0
+    limits_c: 125.0
+    conditions: "tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 125 °C, vdd 2.97, 3.3 and 3.63 V"
+    states: "midway"
+    nets {
+      net: "vdd"
+      amperes: 0.02
+      layers {
+        layer: "m1"
+        worst {
+          value_ma: 86.95652173925602
+          limit_ma: 0.67
+          ratio: 129.78585334217314
+          width_um: 0.23
+          x_um: -0.4
+          y_um: 8.685
+          state: "midway"
+          resistances: "typical"
+          exit: "pin m3 (-0.865, -0.16)-(-0.585, 9.78) um alone, at its middle"
+          shapes: "(-0.53, 5.055)-(-0.27, 8.685) um"
+          shapes: "(-0.515, 8.455)-(-0.285, 9.48) um"
+          condition: "tt, 125 °C, vdd 2.97 V"
+          figure: "average"
+        }
+        over {
+          value_ma: 86.95652173925602
+          limit_ma: 0.67
+          ratio: 129.78585334217314
+          width_um: 0.23
+          x_um: -0.4
+          y_um: 8.685
+          state: "midway"
+          resistances: "typical"
+          exit: "pin m3 (-0.865, -0.16)-(-0.585, 9.78) um alone, at its middle"
+          shapes: "(-0.53, 5.055)-(-0.27, 8.685) um"
+          shapes: "(-0.515, 8.455)-(-0.285, 9.48) um"
+          condition: "tt, 125 °C, vdd 2.97 V"
+          figure: "average"
+        }
+        over {
+          value_ma: 45.45454545456618
+          limit_ma: 0.67
+          ratio: 67.84260515606893
+          width_um: 0.44
+          x_um: -0.535
+          y_um: 9.41
+          state: "midway"
+          resistances: "typical"
+          exit: "pin m3 (-0.865, -0.16)-(-0.585, 9.78) um alone, at its middle"
+          shapes: "(-0.58, 9.25)-(0.58, 9.63) um"
+          shapes: "(-0.915, 9.25)-(-0.2, 9.63) um"
+          shapes: "(-0.925, 9.25)-(-0.525, 9.63) um"
+          shapes: "(-0.915, 9.19)-(-0.535, 9.69) um"
+          shapes: "(-0.535, 9.19)-(-0.515, 9.48) um"
+          condition: "tt, 125 °C, vdd 2.97 V"
+          figure: "average"
+        }
+      }
+      layers {
+        layer: "m2"
+        worst {
+          value_ma: 8.953411488912553e-13
+          limit_ma: 0.67
+          ratio: 1.3363300729720228e-12
+          width_um: 0.31
+          x_um: -0.855
+          y_um: 9.44
+          state: "midway"
+          resistances: "typical"
+          exit: "pin m3 (-0.865, -0.16)-(-0.585, 9.78) um alone, at its middle"
+          shapes: "(-0.985, 9.3)-(-0.465, 9.58) um"
+          shapes: "(-0.985, 9.285)-(-0.465, 9.3) um"
+          shapes: "(-0.985, 9.58)-(-0.465, 9.595) um"
+          condition: "tt, 125 °C, vdd 2.97 V"
+          figure: "average"
+          judged_value_ma: 2.391249591500337e-11
+          judged_limit_ma: 0.67
+          judged_ratio: 3.569029241045279e-11
+        }
+      }
+      layers {
+        layer: "m3"
+        worst {
+          value_ma: 64.51612903231906
+          limit_ma: 0.67
+          ratio: 96.29272989898367
+          width_um: 0.31
+          x_um: -0.725
+          y_um: 0.11676470588235292
+          state: "midway"
+          resistances: "typical"
+          exit: "pin m3 (-0.865, -0.16)-(-0.585, 9.78) um alone, at its lower end"
+          shapes: "(-0.865, -0.16)-(-0.585, 9.78) um"
+          shapes: "(-0.88, -0.16)-(-0.865, 9.78) um"
+          shapes: "(-0.585, -0.16)-(-0.57, 9.78) um"
+          condition: "tt, 125 °C, vdd 2.97 V"
+          figure: "average"
+        }
+        over {
+          value_ma: 64.51612903231906
+          limit_ma: 0.67
+          ratio: 96.29272989898367
+          width_um: 0.31
+          x_um: -0.725
+          y_um: 0.11676470588235292
+          state: "midway"
+          resistances: "typical"
+          exit: "pin m3 (-0.865, -0.16)-(-0.585, 9.78) um alone, at its lower end"
+          shapes: "(-0.865, -0.16)-(-0.585, 9.78) um"
+          shapes: "(-0.88, -0.16)-(-0.865, 9.78) um"
+          shapes: "(-0.585, -0.16)-(-0.57, 9.78) um"
+          condition: "tt, 125 °C, vdd 2.97 V"
+          figure: "average"
+        }
+      }
+      layers {
+        layer: "contact"
+        worst {
+          value_ma: 2.499999999998809
+          limit_ma: 0.18
+          ratio: 13.888888888882272
+          cuts: 1
+          below: "diff"
+          x_um: -0.4
+          y_um: 5.225
+          state: "midway"
+          resistances: "typical"
+          exit: "pin m3 (-0.865, -0.16)-(-0.585, 9.78) um alone, at its middle"
+          condition: "tt, 125 °C, vdd 2.97 V"
+          figure: "average"
+        }
+        over {
+          value_ma: 2.499999999998809
+          limit_ma: 0.18
+          ratio: 13.888888888882272
+          cuts: 1
+          below: "diff"
+          x_um: -0.4
+          y_um: 5.225
+          state: "midway"
+          resistances: "typical"
+          exit: "pin m3 (-0.865, -0.16)-(-0.585, 9.78) um alone, at its middle"
+          condition: "tt, 125 °C, vdd 2.97 V"
+          figure: "average"
+        }
+        over {
+          value_ma: 2.5000000000023617
+          limit_ma: 0.18
+          ratio: 13.88888888890201
+          cuts: 1
+          below: "diff"
+          x_um: -0.4
+          y_um: 5.695
+          state: "midway"
+          resistances: "typical"
+          exit: "pin m3 (-0.865, -0.16)-(-0.585, 9.78) um alone, at its middle"
+          condition: "tt, 125 °C, vdd 2.97 V"
+          figure: "average"
+        }
+        over {
+          value_ma: 2.5000000000011817
+          limit_ma: 0.18
+          ratio: 13.888888888895455
+          cuts: 1
+          below: "diff"
+          x_um: -0.4
+          y_um: 6.165
+          state: "midway"
+          resistances: "typical"
+          exit: "pin m3 (-0.865, -0.16)-(-0.585, 9.78) um alone, at its middle"
+          condition: "tt, 125 °C, vdd 2.97 V"
+          figure: "average"
+        }
+        over {
+          value_ma: 2.5000000000003215
+          limit_ma: 0.18
+          ratio: 13.888888888890676
+          cuts: 1
+          below: "diff"
+          x_um: -0.4
+          y_um: 6.635
+          state: "midway"
+          resistances: "typical"
+          exit: "pin m3 (-0.865, -0.16)-(-0.585, 9.78) um alone, at its middle"
+          condition: "tt, 125 °C, vdd 2.97 V"
+          figure: "average"
+        }
+        over {
+          value_ma: 2.5000000000020006
+          limit_ma: 0.18
+          ratio: 13.888888888900004
+          cuts: 1
+          below: "diff"
+          x_um: -0.4
+          y_um: 7.105
+          state: "midway"
+          resistances: "typical"
+          exit: "pin m3 (-0.865, -0.16)-(-0.585, 9.78) um alone, at its middle"
+          condition: "tt, 125 °C, vdd 2.97 V"
+          figure: "average"
+        }
+        over {
+          value_ma: 2.499999999997678
+          limit_ma: 0.18
+          ratio: 13.88888888887599
+          cuts: 1
+          below: "diff"
+          x_um: -0.4
+          y_um: 7.575
+          state: "midway"
+          resistances: "typical"
+          exit: "pin m3 (-0.865, -0.16)-(-0.585, 9.78) um alone, at its middle"
+          condition: "tt, 125 °C, vdd 2.97 V"
+          figure: "average"
+        }
+        over {
+          value_ma: 2.4999999999972196
+          limit_ma: 0.18
+          ratio: 13.888888888873442
+          cuts: 1
+          below: "diff"
+          x_um: -0.4
+          y_um: 8.045
+          state: "midway"
+          resistances: "typical"
+          exit: "pin m3 (-0.865, -0.16)-(-0.585, 9.78) um alone, at its middle"
+          condition: "tt, 125 °C, vdd 2.97 V"
+          figure: "average"
+        }
+        over {
+          value_ma: 2.5000000000000786
+          limit_ma: 0.18
+          ratio: 13.888888888889326
+          cuts: 1
+          below: "diff"
+          x_um: -0.4
+          y_um: 8.515
+          state: "midway"
+          resistances: "typical"
+          exit: "pin m3 (-0.865, -0.16)-(-0.585, 9.78) um alone, at its middle"
+          condition: "tt, 125 °C, vdd 2.97 V"
+          figure: "average"
+        }
+      }
+      layers {
+        layer: "via1"
+        worst {
+          value_ma: 20.000000000026105
+          limit_ma: 0.18
+          ratio: 111.11111111125615
+          cuts: 1
+          below: "m1"
+          x_um: -0.725
+          y_um: 9.44
+          state: "midway"
+          resistances: "typical"
+          exit: "pin m3 (-0.865, -0.16)-(-0.585, 9.78) um alone, at its middle"
+          condition: "tt, 125 °C, vdd 2.97 V"
+          figure: "average"
+        }
+        over {
+          value_ma: 20.000000000026105
+          limit_ma: 0.18
+          ratio: 111.11111111125615
+          cuts: 1
+          below: "m1"
+          x_um: -0.725
+          y_um: 9.44
+          state: "midway"
+          resistances: "typical"
+          exit: "pin m3 (-0.865, -0.16)-(-0.585, 9.78) um alone, at its middle"
+          condition: "tt, 125 °C, vdd 2.97 V"
+          figure: "average"
+        }
+      }
+      layers {
+        layer: "via2"
+        worst {
+          value_ma: 20.000000000021696
+          limit_ma: 0.18
+          ratio: 111.11111111123165
+          cuts: 1
+          below: "m2"
+          x_um: -0.725
+          y_um: 9.44
+          state: "midway"
+          resistances: "typical"
+          exit: "pin m3 (-0.865, -0.16)-(-0.585, 9.78) um alone, at its middle"
+          condition: "tt, 125 °C, vdd 2.97 V"
+          figure: "average"
+        }
+        over {
+          value_ma: 20.000000000021696
+          limit_ma: 0.18
+          ratio: 111.11111111123165
+          cuts: 1
+          below: "m2"
+          x_um: -0.725
+          y_um: 9.44
+          state: "midway"
+          resistances: "typical"
+          exit: "pin m3 (-0.865, -0.16)-(-0.585, 9.78) um alone, at its middle"
+          condition: "tt, 125 °C, vdd 2.97 V"
+          figure: "average"
+        }
+      }
+    }
+    nets {
+      net: "vss"
+      amperes: 0.02
+      layers {
+        layer: "m1"
+        worst {
+          value_ma: 78.43137254896351
+          limit_ma: 0.67
+          ratio: 117.06175007307986
+          width_um: 0.255
+          x_um: -0.3975
+          y_um: 0.37
+          state: "midway"
+          resistances: "typical"
+          exit: "pin m3 (0.94, -0.16)-(1.22, 9.78) um alone, at its middle"
+          shapes: "(-0.58, -0.01)-(0.58, 0.37) um"
+          shapes: "(-0.515, 0.14)-(-0.285, 1.105) um"
+          shapes: "(-0.525, 0.14)-(-0.515, 1.105) um"
+          shapes: "(-0.285, 0.14)-(-0.27, 1.105) um"
+          condition: "tt, 125 °C, vdd 2.97 V"
+          figure: "average"
+        }
+        over {
+          value_ma: 78.43137254896351
+          limit_ma: 0.67
+          ratio: 117.06175007307986
+          width_um: 0.255
+          x_um: -0.3975
+          y_um: 0.37
+          state: "midway"
+          resistances: "typical"
+          exit: "pin m3 (0.94, -0.16)-(1.22, 9.78) um alone, at its middle"
+          shapes: "(-0.58, -0.01)-(0.58, 0.37) um"
+          shapes: "(-0.515, 0.14)-(-0.285, 1.105) um"
+          shapes: "(-0.525, 0.14)-(-0.515, 1.105) um"
+          shapes: "(-0.285, 0.14)-(-0.27, 1.105) um"
+          condition: "tt, 125 °C, vdd 2.97 V"
+          figure: "average"
+        }
+        over {
+          value_ma: 52.63157894728988
+          limit_ma: 0.67
+          ratio: 78.55459544371624
+          width_um: 0.38
+          x_um: -0.125
+          y_um: 0.18
+          state: "midway"
+          resistances: "typical"
+          exit: "pin m3 (0.94, -0.16)-(1.22, 9.78) um alone, at its middle"
+          shapes: "(-0.58, -0.01)-(0.58, 0.37) um"
+          condition: "tt, 125 °C, vdd 2.97 V"
+          figure: "average"
+        }
+      }
+      layers {
+        layer: "m2"
+        worst {
+          value_ma: 0.14808177390201008
+          limit_ma: 0.67
+          ratio: 0.22101757298807473
+          width_um: 0.55
+          x_um: 0.95
+          y_um: 0.18
+          state: "midway"
+          resistances: "typical"
+          exit: "pin m3 (0.94, -0.16)-(1.22, 9.78) um alone, at its middle"
+          shapes: "(0.63, 0.04)-(1.53, 0.32) um"
+          shapes: "(0.63, 0.025)-(1.53, 0.04) um"
+          shapes: "(0.63, 0.32)-(1.53, 0.335) um"
+          shapes: "(0.62, 0.025)-(1.02, 0.335) um"
+          shapes: "(0.62, 0.025)-(1.02, 0.335) um"
+          shapes: "(0.63, -0.095)-(1.01, 0.455) um"
+          shapes: "(0.63, -0.095)-(1.01, 0.455) um"
+          condition: "tt, 125 °C, vdd 2.97 V"
+          figure: "average"
+        }
+      }
+      layers {
+        layer: "m3"
+        worst {
+          value_ma: 64.51612903218941
+          limit_ma: 0.67
+          ratio: 96.29272989879016
+          width_um: 0.31
+          x_um: 1.08
+          y_um: 0.49
+          state: "midway"
+          resistances: "typical"
+          exit: "pin m3 (0.94, -0.16)-(1.22, 9.78) um alone, at its middle"
+          shapes: "(0.94, -0.16)-(1.22, 9.78) um"
+          shapes: "(0.925, -0.16)-(0.94, 9.78) um"
+          shapes: "(1.22, -0.16)-(1.235, 9.78) um"
+          shapes: "(0.63, -0.13)-(1.01, 0.49) um"
+          shapes: "(1.15, -0.13)-(1.53, 0.49) um"
+          condition: "tt, 125 °C, vdd 2.97 V"
+          figure: "average"
+        }
+        over {
+          value_ma: 64.51612903218941
+          limit_ma: 0.67
+          ratio: 96.29272989879016
+          width_um: 0.31
+          x_um: 1.08
+          y_um: 0.49
+          state: "midway"
+          resistances: "typical"
+          exit: "pin m3 (0.94, -0.16)-(1.22, 9.78) um alone, at its middle"
+          shapes: "(0.94, -0.16)-(1.22, 9.78) um"
+          shapes: "(0.925, -0.16)-(0.94, 9.78) um"
+          shapes: "(1.22, -0.16)-(1.235, 9.78) um"
+          shapes: "(0.63, -0.13)-(1.01, 0.49) um"
+          shapes: "(1.15, -0.13)-(1.53, 0.49) um"
+          condition: "tt, 125 °C, vdd 2.97 V"
+          figure: "average"
+        }
+        over {
+          value_ma: 6.94487433684042
+          limit_ma: 0.67
+          ratio: 10.365484084836448
+          width_um: 0.62
+          x_um: 0.925
+          y_um: 0.18
+          state: "midway"
+          resistances: "typical"
+          exit: "pin m3 (0.94, -0.16)-(1.22, 9.78) um alone, at its middle"
+          shapes: "(0.68, -0.01)-(1.48, 0.37) um"
+          shapes: "(0.925, -0.16)-(0.94, 9.78) um"
+          shapes: "(0.63, -0.13)-(1.01, 0.49) um"
+          condition: "tt, 125 °C, vdd 2.97 V"
+          figure: "average"
+        }
+      }
+      layers {
+        layer: "contact"
+        worst {
+          value_ma: 5.000000000001125
+          limit_ma: 0.18
+          ratio: 27.77777777778403
+          cuts: 1
+          below: "diff"
+          x_um: -0.4
+          y_um: 2.455
+          state: "midway"
+          resistances: "typical"
+          exit: "pin m3 (0.94, -0.16)-(1.22, 9.78) um alone, at its middle"
+          condition: "tt, 125 °C, vdd 2.97 V"
+          figure: "average"
+        }
+        over {
+          value_ma: 5.000000000001125
+          limit_ma: 0.18
+          ratio: 27.77777777778403
+          cuts: 1
+          below: "diff"
+          x_um: -0.4
+          y_um: 2.455
+          state: "midway"
+          resistances: "typical"
+          exit: "pin m3 (0.94, -0.16)-(1.22, 9.78) um alone, at its middle"
+          condition: "tt, 125 °C, vdd 2.97 V"
+          figure: "average"
+        }
+        over {
+          value_ma: 5.000000000000927
+          limit_ma: 0.18
+          ratio: 27.77777777778293
+          cuts: 1
+          below: "diff"
+          x_um: -0.4
+          y_um: 1.985
+          state: "midway"
+          resistances: "typical"
+          exit: "pin m3 (0.94, -0.16)-(1.22, 9.78) um alone, at its middle"
+          condition: "tt, 125 °C, vdd 2.97 V"
+          figure: "average"
+        }
+        over {
+          value_ma: 5.0000000000021725
+          limit_ma: 0.18
+          ratio: 27.777777777789847
+          cuts: 1
+          below: "diff"
+          x_um: -0.4
+          y_um: 1.515
+          state: "midway"
+          resistances: "typical"
+          exit: "pin m3 (0.94, -0.16)-(1.22, 9.78) um alone, at its middle"
+          condition: "tt, 125 °C, vdd 2.97 V"
+          figure: "average"
+        }
+        over {
+          value_ma: 4.9999999999964135
+          limit_ma: 0.18
+          ratio: 27.777777777757855
+          cuts: 1
+          below: "diff"
+          x_um: -0.4
+          y_um: 1.045
+          state: "midway"
+          resistances: "typical"
+          exit: "pin m3 (0.94, -0.16)-(1.22, 9.78) um alone, at its middle"
+          condition: "tt, 125 °C, vdd 2.97 V"
+          figure: "average"
+        }
+      }
+      layers {
+        layer: "via1"
+        worst {
+          value_ma: 10.082258863146507
+          limit_ma: 0.18
+          ratio: 56.012549239702814
+          cuts: 1
+          below: "m1"
+          x_um: 0.82
+          y_um: 0.18
+          state: "midway"
+          resistances: "typical"
+          exit: "pin m3 (0.94, -0.16)-(1.22, 9.78) um alone, at its middle"
+          condition: "tt, 125 °C, vdd 2.97 V"
+          figure: "average"
+        }
+        over {
+          value_ma: 10.082258863146507
+          limit_ma: 0.18
+          ratio: 56.012549239702814
+          cuts: 1
+          below: "m1"
+          x_um: 0.82
+          y_um: 0.18
+          state: "midway"
+          resistances: "typical"
+          exit: "pin m3 (0.94, -0.16)-(1.22, 9.78) um alone, at its middle"
+          condition: "tt, 125 °C, vdd 2.97 V"
+          figure: "average"
+        }
+        over {
+          value_ma: 9.971144479338259
+          limit_ma: 0.18
+          ratio: 55.39524710743477
+          cuts: 1
+          below: "m1"
+          x_um: 1.34
+          y_um: 0.18
+          state: "midway"
+          resistances: "high"
+          exit: "pin m3 (0.94, -0.16)-(1.22, 9.78) um alone, at its middle"
+          condition: "tt, 125 °C, vdd 2.97 V"
+          figure: "average"
+        }
+      }
+      layers {
+        layer: "via2"
+        worst {
+          value_ma: 10.000813887494923
+          limit_ma: 0.18
+          ratio: 55.56007715274957
+          cuts: 1
+          below: "m2"
+          x_um: 0.82
+          y_um: 0.18
+          state: "midway"
+          resistances: "typical"
+          exit: "pin m3 (0.94, -0.16)-(1.22, 9.78) um alone, at its middle"
+          condition: "tt, 125 °C, vdd 2.97 V"
+          figure: "average"
+        }
+        over {
+          value_ma: 10.000813887494923
+          limit_ma: 0.18
+          ratio: 55.56007715274957
+          cuts: 1
+          below: "m2"
+          x_um: 0.82
+          y_um: 0.18
+          state: "midway"
+          resistances: "typical"
+          exit: "pin m3 (0.94, -0.16)-(1.22, 9.78) um alone, at its middle"
+          condition: "tt, 125 °C, vdd 2.97 V"
+          figure: "average"
+        }
+        over {
+          value_ma: 9.99990000109503
+          limit_ma: 0.18
+          ratio: 55.5550000060835
+          cuts: 1
+          below: "m2"
+          x_um: 1.34
+          y_um: 0.18
+          state: "midway"
+          resistances: "high"
+          exit: "pin m3 (0.94, -0.16)-(1.22, 9.78) um alone, at its middle"
+          condition: "tt, 125 °C, vdd 2.97 V"
+          figure: "average"
+        }
+      }
+    }
+    nets {
+      net: "y"
+      amperes: 0.02
+      layers {
+        layer: "m1"
+        worst {
+          value_ma: 57.69230769228938
+          limit_ma: 0.67
+          ratio: 86.10792192879012
+          width_um: 0.26
+          x_um: 0.4
+          y_um: 5.86
+          state: "midway"
+          resistances: "typical"
+          exit: "pin m3 (0.26, 2.01)-(0.54, 9.78) um alone, at its middle"
+          shapes: "(0.27, 5.055)-(0.53, 8.685) um"
+          shapes: "(0.27, 5.02)-(0.53, 5.92) um"
+          condition: "tt, 125 °C, vdd 2.97 V"
+          figure: "average"
+        }
+        over {
+          value_ma: 57.69230769228938
+          limit_ma: 0.67
+          ratio: 86.10792192879012
+          width_um: 0.26
+          x_um: 0.4
+          y_um: 5.86
+          state: "midway"
+          resistances: "typical"
+          exit: "pin m3 (0.26, 2.01)-(0.54, 9.78) um alone, at its middle"
+          shapes: "(0.27, 5.055)-(0.53, 8.685) um"
+          shapes: "(0.27, 5.02)-(0.53, 5.92) um"
+          condition: "tt, 125 °C, vdd 2.97 V"
+          figure: "average"
+        }
+        over {
+          value_ma: 38.461538461425555
+          limit_ma: 0.67
+          ratio: 57.405281285709776
+          width_um: 0.26
+          x_um: 0.4
+          y_um: 1.625
+          state: "midway"
+          resistances: "typical"
+          exit: "pin m3 (0.26, 2.01)-(0.54, 9.78) um alone, at its middle"
+          shapes: "(0.27, 0.875)-(0.53, 2.625) um"
+          condition: "tt, 125 °C, vdd 2.97 V"
+          figure: "average"
+        }
+        over {
+          value_ma: 1.4035307853593655
+          limit_ma: 0.67
+          ratio: 2.0948220677005454
+          width_um: 1.77
+          x_um: 0.51
+          y_um: 1.75
+          state: "midway"
+          resistances: "high"
+          exit: "pin m3 (0.26, 2.01)-(0.54, 9.78) um alone, at its middle"
+          shapes: "(0.27, 0.875)-(0.53, 2.625) um"
+          shapes: "(0.285, 2.035)-(0.515, 2.27) um"
+          shapes: "(0.27, 1.7)-(0.53, 2.6) um"
+          shapes: "(0.27, 0.865)-(0.53, 1.225) um"
+          shapes: "(0.27, 2.275)-(0.53, 2.635) um"
+          shapes: "(0.21, 2.22)-(0.59, 2.6) um"
+          condition: "tt, 125 °C, vdd 2.97 V"
+          figure: "average"
+        }
+        over {
+          value_ma: 0.6881088709974956
+          limit_ma: 0.67
+          ratio: 1.027028165667904
+          width_um: 3.685
+          x_um: 0.51
+          y_um: 6.8525
+          state: "midway"
+          resistances: "high"
+          exit: "pin m3 (0.26, 2.01)-(0.54, 9.78) um alone, at its middle"
+          shapes: "(0.27, 5.055)-(0.53, 8.685) um"
+          shapes: "(0.285, 5.355)-(0.515, 5.59) um"
+          shapes: "(0.27, 5.02)-(0.53, 5.92) um"
+          shapes: "(0.27, 8.335)-(0.53, 8.695) um"
+          shapes: "(0.27, 5.01)-(0.53, 5.41) um"
+          shapes: "(0.21, 5.02)-(0.59, 5.4) um"
+          condition: "tt, 125 °C, vdd 2.97 V"
+          figure: "average"
+        }
+      }
+      layers {
+        layer: "m2"
+        worst {
+          value_ma: 0.47934378494027263
+          limit_ma: 0.67
+          ratio: 0.7154384849854815
+          width_um: 0.4
+          x_um: 0.4
+          y_um: 5.34
+          state: "midway"
+          resistances: "typical"
+          exit: "pin m3 (0.26, 2.01)-(0.54, 9.78) um alone, at its middle"
+          shapes: "(0.21, 5.07)-(0.59, 5.87) um"
+          shapes: "(0.21, 5.07)-(0.59, 5.87) um"
+          shapes: "(0.2, 5.065)-(0.6, 5.41) um"
+          shapes: "(0.2, 5.065)-(0.6, 5.41) um"
+          condition: "tt, 125 °C, vdd 2.97 V"
+          figure: "average"
+        }
+      }
+      layers {
+        layer: "m3"
+        worst {
+          value_ma: 64.51612903208931
+          limit_ma: 0.67
+          ratio: 96.29272989864076
+          width_um: 0.31
+          x_um: 0.4
+          y_um: 2.54
+          state: "midway"
+          resistances: "typical"
+          exit: "pin m3 (0.26, 2.01)-(0.54, 9.78) um alone, at its middle"
+          shapes: "(0.26, 2.01)-(0.54, 9.78) um"
+          shapes: "(0.26, 1.7)-(0.54, 2.6) um"
+          shapes: "(0.245, 1.7)-(0.26, 2.6) um"
+          shapes: "(0.54, 1.7)-(0.555, 2.6) um"
+          shapes: "(0.245, 2.01)-(0.26, 9.78) um"
+          shapes: "(0.54, 2.01)-(0.555, 9.78) um"
+          condition: "tt, 125 °C, vdd 2.97 V"
+          figure: "average"
+        }
+        over {
+          value_ma: 64.51612903208931
+          limit_ma: 0.67
+          ratio: 96.29272989864076
+          width_um: 0.31
+          x_um: 0.4
+          y_um: 2.54
+          state: "midway"
+          resistances: "typical"
+          exit: "pin m3 (0.26, 2.01)-(0.54, 9.78) um alone, at its middle"
+          shapes: "(0.26, 2.01)-(0.54, 9.78) um"
+          shapes: "(0.26, 1.7)-(0.54, 2.6) um"
+          shapes: "(0.245, 1.7)-(0.26, 2.6) um"
+          shapes: "(0.54, 1.7)-(0.555, 2.6) um"
+          shapes: "(0.245, 2.01)-(0.26, 9.78) um"
+          shapes: "(0.54, 2.01)-(0.555, 9.78) um"
+          condition: "tt, 125 °C, vdd 2.97 V"
+          figure: "average"
+        }
+      }
+      layers {
+        layer: "contact"
+        worst {
+          value_ma: 5.000000000005847
+          limit_ma: 0.18
+          ratio: 27.77777777781026
+          cuts: 1
+          below: "diff"
+          x_um: 0.4
+          y_um: 2.455
+          state: "midway"
+          resistances: "typical"
+          exit: "pin m3 (0.26, 2.01)-(0.54, 9.78) um alone, at its middle"
+          condition: "tt, 125 °C, vdd 2.97 V"
+          figure: "average"
+        }
+        over {
+          value_ma: 5.000000000005847
+          limit_ma: 0.18
+          ratio: 27.77777777781026
+          cuts: 1
+          below: "diff"
+          x_um: 0.4
+          y_um: 2.455
+          state: "midway"
+          resistances: "typical"
+          exit: "pin m3 (0.26, 2.01)-(0.54, 9.78) um alone, at its middle"
+          condition: "tt, 125 °C, vdd 2.97 V"
+          figure: "average"
+        }
+        over {
+          value_ma: 5.000000000005257
+          limit_ma: 0.18
+          ratio: 27.777777777806985
+          cuts: 1
+          below: "diff"
+          x_um: 0.4
+          y_um: 1.985
+          state: "midway"
+          resistances: "typical"
+          exit: "pin m3 (0.26, 2.01)-(0.54, 9.78) um alone, at its middle"
+          condition: "tt, 125 °C, vdd 2.97 V"
+          figure: "average"
+        }
+        over {
+          value_ma: 4.999999999999557
+          limit_ma: 0.18
+          ratio: 27.777777777775317
+          cuts: 1
+          below: "diff"
+          x_um: 0.4
+          y_um: 1.515
+          state: "midway"
+          resistances: "typical"
+          exit: "pin m3 (0.26, 2.01)-(0.54, 9.78) um alone, at its middle"
+          condition: "tt, 125 °C, vdd 2.97 V"
+          figure: "average"
+        }
+        over {
+          value_ma: 5.000000000000001
+          limit_ma: 0.18
+          ratio: 27.777777777777782
+          cuts: 1
+          below: "diff"
+          x_um: 0.4
+          y_um: 1.045
+          state: "midway"
+          resistances: "typical"
+          exit: "pin m3 (0.26, 2.01)-(0.54, 9.78) um alone, at its middle"
+          condition: "tt, 125 °C, vdd 2.97 V"
+          figure: "average"
+        }
+        over {
+          value_ma: 2.4999999999818776
+          limit_ma: 0.18
+          ratio: 13.888888888788209
+          cuts: 1
+          below: "diff"
+          x_um: 0.4
+          y_um: 5.225
+          state: "midway"
+          resistances: "typical"
+          exit: "pin m3 (0.26, 2.01)-(0.54, 9.78) um alone, at its middle"
+          condition: "tt, 125 °C, vdd 2.97 V"
+          figure: "average"
+        }
+        over {
+          value_ma: 2.499999999998552
+          limit_ma: 0.18
+          ratio: 13.888888888880844
+          cuts: 1
+          below: "diff"
+          x_um: 0.4
+          y_um: 5.695
+          state: "midway"
+          resistances: "typical"
+          exit: "pin m3 (0.26, 2.01)-(0.54, 9.78) um alone, at its middle"
+          condition: "tt, 125 °C, vdd 2.97 V"
+          figure: "average"
+        }
+        over {
+          value_ma: 2.500000000000148
+          limit_ma: 0.18
+          ratio: 13.888888888889712
+          cuts: 1
+          below: "diff"
+          x_um: 0.4
+          y_um: 6.165
+          state: "midway"
+          resistances: "typical"
+          exit: "pin m3 (0.26, 2.01)-(0.54, 9.78) um alone, at its middle"
+          condition: "tt, 125 °C, vdd 2.97 V"
+          figure: "average"
+        }
+        over {
+          value_ma: 2.500000000000075
+          limit_ma: 0.18
+          ratio: 13.888888888889307
+          cuts: 1
+          below: "diff"
+          x_um: 0.4
+          y_um: 6.635
+          state: "midway"
+          resistances: "typical"
+          exit: "pin m3 (0.26, 2.01)-(0.54, 9.78) um alone, at its middle"
+          condition: "tt, 125 °C, vdd 2.97 V"
+          figure: "average"
+        }
+        over {
+          value_ma: 2.499999999999395
+          limit_ma: 0.18
+          ratio: 13.888888888885528
+          cuts: 1
+          below: "diff"
+          x_um: 0.4
+          y_um: 7.105
+          state: "midway"
+          resistances: "typical"
+          exit: "pin m3 (0.26, 2.01)-(0.54, 9.78) um alone, at its middle"
+          condition: "tt, 125 °C, vdd 2.97 V"
+          figure: "average"
+        }
+        over {
+          value_ma: 2.499999999999031
+          limit_ma: 0.18
+          ratio: 13.888888888883507
+          cuts: 1
+          below: "diff"
+          x_um: 0.4
+          y_um: 7.575
+          state: "midway"
+          resistances: "typical"
+          exit: "pin m3 (0.26, 2.01)-(0.54, 9.78) um alone, at its middle"
+          condition: "tt, 125 °C, vdd 2.97 V"
+          figure: "average"
+        }
+        over {
+          value_ma: 2.5000000000002
+          limit_ma: 0.18
+          ratio: 13.88888888889
+          cuts: 1
+          below: "diff"
+          x_um: 0.4
+          y_um: 8.045
+          state: "midway"
+          resistances: "typical"
+          exit: "pin m3 (0.26, 2.01)-(0.54, 9.78) um alone, at its middle"
+          condition: "tt, 125 °C, vdd 2.97 V"
+          figure: "average"
+        }
+        over {
+          value_ma: 2.5000000000004916
+          limit_ma: 0.18
+          ratio: 13.888888888891621
+          cuts: 1
+          below: "diff"
+          x_um: 0.4
+          y_um: 8.515
+          state: "midway"
+          resistances: "typical"
+          exit: "pin m3 (0.26, 2.01)-(0.54, 9.78) um alone, at its middle"
+          condition: "tt, 125 °C, vdd 2.97 V"
+          figure: "average"
+        }
+      }
+      layers {
+        layer: "via1"
+        worst {
+          value_ma: 10.061723241923676
+          limit_ma: 0.18
+          ratio: 55.898462455131536
+          cuts: 1
+          below: "m1"
+          x_um: 0.4
+          y_um: 5.73
+          state: "midway"
+          resistances: "typical"
+          exit: "pin m3 (0.26, 2.01)-(0.54, 9.78) um alone, at its middle"
+          condition: "tt, 125 °C, vdd 2.97 V"
+          figure: "average"
+        }
+        over {
+          value_ma: 10.061723241923676
+          limit_ma: 0.18
+          ratio: 55.898462455131536
+          cuts: 1
+          below: "m1"
+          x_um: 0.4
+          y_um: 5.73
+          state: "midway"
+          resistances: "typical"
+          exit: "pin m3 (0.26, 2.01)-(0.54, 9.78) um alone, at its middle"
+          condition: "tt, 125 °C, vdd 2.97 V"
+          figure: "average"
+        }
+        over {
+          value_ma: 10.039454487575401
+          limit_ma: 0.18
+          ratio: 55.77474715319668
+          cuts: 1
+          below: "m1"
+          x_um: 0.4
+          y_um: 1.89
+          state: "midway"
+          resistances: "typical"
+          exit: "pin m3 (0.26, 2.01)-(0.54, 9.78) um alone, at its middle"
+          condition: "tt, 125 °C, vdd 2.97 V"
+          figure: "average"
+        }
+        over {
+          value_ma: 9.985850772468083
+          limit_ma: 0.18
+          ratio: 55.476948735933796
+          cuts: 1
+          below: "m1"
+          x_um: 0.4
+          y_um: 2.41
+          state: "midway"
+          resistances: "high"
+          exit: "pin m3 (0.26, 2.01)-(0.54, 9.78) um alone, at its middle"
+          condition: "tt, 125 °C, vdd 2.97 V"
+          figure: "average"
+        }
+        over {
+          value_ma: 9.977957908808177
+          limit_ma: 0.18
+          ratio: 55.43309949337876
+          cuts: 1
+          below: "m1"
+          x_um: 0.4
+          y_um: 5.21
+          state: "midway"
+          resistances: "high"
+          exit: "pin m3 (0.26, 2.01)-(0.54, 9.78) um alone, at its middle"
+          condition: "tt, 125 °C, vdd 2.97 V"
+          figure: "average"
+        }
+      }
+      layers {
+        layer: "via2"
+        worst {
+          value_ma: 10.130014272069392
+          limit_ma: 0.18
+          ratio: 56.27785706705218
+          cuts: 1
+          below: "m2"
+          x_um: 0.4
+          y_um: 5.21
+          state: "midway"
+          resistances: "typical"
+          exit: "pin m3 (0.26, 2.01)-(0.54, 9.78) um alone, at its middle"
+          condition: "tt, 125 °C, vdd 2.97 V"
+          figure: "average"
+        }
+        over {
+          value_ma: 10.130014272069392
+          limit_ma: 0.18
+          ratio: 56.27785706705218
+          cuts: 1
+          below: "m2"
+          x_um: 0.4
+          y_um: 5.21
+          state: "midway"
+          resistances: "typical"
+          exit: "pin m3 (0.26, 2.01)-(0.54, 9.78) um alone, at its middle"
+          condition: "tt, 125 °C, vdd 2.97 V"
+          figure: "average"
+        }
+        over {
+          value_ma: 10.105757333776827
+          limit_ma: 0.18
+          ratio: 56.143096298760156
+          cuts: 1
+          below: "m2"
+          x_um: 0.4
+          y_um: 2.41
+          state: "midway"
+          resistances: "typical"
+          exit: "pin m3 (0.26, 2.01)-(0.54, 9.78) um alone, at its middle"
+          condition: "tt, 125 °C, vdd 2.97 V"
+          figure: "average"
+        }
+        over {
+          value_ma: 9.962678578565981
+          limit_ma: 0.18
+          ratio: 55.34821432536656
+          cuts: 1
+          below: "m2"
+          x_um: 0.4
+          y_um: 1.89
+          state: "midway"
+          resistances: "high"
+          exit: "pin m3 (0.26, 2.01)-(0.54, 9.78) um alone, at its middle"
+          condition: "tt, 125 °C, vdd 2.97 V"
+          figure: "average"
+        }
+        over {
+          value_ma: 9.954008576928853
+          limit_ma: 0.18
+          ratio: 55.30004764960474
+          cuts: 1
+          below: "m2"
+          x_um: 0.4
+          y_um: 5.73
+          state: "midway"
+          resistances: "high"
+          exit: "pin m3 (0.26, 2.01)-(0.54, 9.78) um alone, at its middle"
+          condition: "tt, 125 °C, vdd 2.97 V"
+          figure: "average"
+        }
+      }
+    }
+    no_activity: "the inverter held midway, biased at DC"
+    declared: "the DC state midway"
+  }
+}
+reports {
   name: "logic_gf180mcuD:electromigration"
   electromigration {
     cell: "inverter_2edc2e07017b"
