@@ -7,7 +7,7 @@ and a placed block's group under its parent's wire."""
 from __future__ import annotations
 
 import unittest
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Collection, Sequence
 
 from ledare import units
 from ledare.layout import subcells
@@ -23,7 +23,7 @@ from ledare.schematic import parts
 from ledare.schematic.intents import minimal_match, moderate_match, precise_match
 from ledare.schematic.schematic import Block, Netlist, ground, inout, inp
 from ledare.signoff import diagrams, verification_pb2
-from ledare.signoff.matching import matching_program, matching_reading
+from ledare.signoff.matching import judged_testing, matching_program
 
 # The same wiring, and a MIM capacitor's top plate.
 SAME_WIRING = "same wiring"
@@ -126,20 +126,13 @@ def row(
         strip(cell, k * (WIDTH + gap), a, b, y=y, flipped=device in flipped)
 
 
-def _group(
-    block: Block,
-    cell: Cell,
-    pdk: Pdk,
-    known: Mapping[str, Mapping[str, str]] | None = None,
-) -> verification_pb2.MatchingGroup:
+def _group(block: Block, cell: Cell, pdk: Pdk) -> verification_pb2.MatchingGroup:
     """`block`'s one group in `cell`, as the check's action measures it,
-    the non-minimum size by the PDK's figure or Ledare's estimate of it,
-    marked with what the block lists, `known`."""
+    the non-minimum size by the PDK's figure or Ledare's estimate of it."""
     cell.freeze()
     report = matching_program.report(
         cell, block.package, pdk, filled=matching_program.answers(pdk)
     )
-    matching_reading.mark_known(report, known or {})
     assert not report.error, report.error
     (group,) = report.groups
     return group
@@ -298,23 +291,25 @@ class ResistorsTest(unittest.TestCase):
         cell.freeze()
         filled = matching_program.answers(self.pdk)
 
-        def problems(rule: str) -> list[str]:
+        def problems(rule: str, expected: list[str]) -> list[str]:
+            """What the test printed of `expected`, the problems that it
+            should fail with, `rule` listed (`Judged.printed_problems`)."""
             report = matching_program.report(
                 cell, block.package, self.pdk, filled=filled
             )
-            matching_reading.mark_known(report, {"R2/R1": {rule: "why"}})
-            return matching_reading.problems(report)
+            judged = judged_testing.judged(
+                report, {"R2/R1": {rule: "why"}}, status=1 if expected else 0
+            )
+            return judged.printed_problems(expected)
 
-        self.assertEqual(problems("same well"), [])
-        self.assertEqual(
-            problems("unit devices"),
-            [
-                "known_violations lists R1/R2: unit devices for matching, which "
-                "R1/R2 meets: remove it from the list",
-                "R1/R2: same well falls short, which known_violations doesn't list "
-                "for matching on gf180mcuD",
-            ],
-        )
+        self.assertEqual(problems("same well", []), [])
+        expected = [
+            "known_violations lists R1/R2: unit devices for matching, which "
+            "R1/R2 meets: remove it from the list",
+            "R1/R2: same well falls short, which known_violations doesn't list "
+            "for matching on gf180mcuD",
+        ]
+        self.assertEqual(problems("unit devices", expected), expected)
 
     def test_gate_direction(self) -> None:
         """A strip whose current runs along x, beside one along y."""
@@ -662,7 +657,9 @@ class CapacitorsTest(unittest.TestCase):
         array(cell, ["DDDD", "DABD", "DBAD", "DDDD"])
         cell.freeze()
         report = matching_program.report(cell, block.package, self.pdk)
-        matching_reading.mark_known(report, {"C1/C2": {"current direction": "why"}})
+        report = judged_testing.judged(
+            report, {"C1/C2": {"current direction": "why"}}, status=1
+        ).report
         self.assertEqual(
             list(report.unknown),
             [
@@ -688,7 +685,9 @@ class CapacitorsTest(unittest.TestCase):
         self.assertEqual(
             rule.inapplicable, "a MIM's plates are metal, with no well of their own"
         )
-        matching_reading.mark_known(report, {"C1/C2": {"same well": "why"}})
+        report = judged_testing.judged(
+            report, {"C1/C2": {"same well": "why"}}, status=1
+        ).report
         self.assertEqual(
             list(report.unknown),
             [
