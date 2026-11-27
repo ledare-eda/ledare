@@ -3,12 +3,12 @@
 The layout techniques that analog designers and layout engineers use, set
 against what Ledare can express and check. Reviewed on 2026-10-28 against
 `1098ca2c`, including completed picture composition and removal of the automatic
-rows router. The 62 techniques below retain the original inventory; the
-assessment and evidence describe the current code, rather than the first
-stress-test layouts. ESD, pads, seal rings and whole-chip fill remain outside
-the block-level inventory. [A proposal][pdk-rules] inventories the PDKs' rules
-and guidelines that their decks don't check, by rule ID, each with the technique
-that serves it where one does.
+rows router. The 63 techniques below are the original inventory's 62 and dummy
+switches; the assessment and evidence describe the current code, rather than the
+first stress-test layouts. ESD, pads, seal rings and whole-chip fill remain
+outside the block-level inventory. [A proposal][pdk-rules] inventories the PDKs'
+rules and guidelines that their decks don't check, by rule ID, each with the
+technique that serves it where one does.
 
 ## Direction
 
@@ -193,7 +193,7 @@ Checks used below:
 | Technique | For | Ledare today | Status | Checks and remaining gaps | Evidence |
 | -- | -- | -- | -- | -- | -- |
 | Substrate and well taps | Every body tied to its net within the latch-up distance, through little resistance | Native tap rows, resistor-row taps and substrate ties; placement checks bulk topology, and each row's tap distance within each frame by the sign-off check's measure (each point to its taps' contacts, around wells, by the space to an n-well). Rails may be widened, extended and landed along their length; a tap holds as many rows of contacts as it states (`tap(..., contact_rows=n)`). | yes | Tap reach, the sign-off test's tap distance and tap contacts (GF180MCU's LU.7, each region's contacts against its channels; on sky130A, whose rules are under NDA, Ledare's rough estimate, LU.7's 3 %) over the finished cell (`:<block>_<pdk>_signoff`), finish connectivity, DRC/LVS. Substrate service regions do not isolate different grounds. | [Native placement][native-code]; [tap rules][taps]; [rail landings][rail-landings] |
-| Guard rings | A ring of substrate or well taps around a sensitive or noisy group, which collects carriers and holds the body's potential around it | `ring(tap(...), *rows, tap(...), name=...)` closes two tap rows of one net into a ring around the rows between them with columns of taps at their ends, the substrate's p+ around NMOS rows or a well's n+ around PMOS rows; routes cross it on a layer above its metal. A stick diagram states it with `ring = ` on the ring's bottom rail, naming its top rail, by whose label the ring is named. The low-offset OTA rings its quads on sky130A; the buck stage's diagram rings MN's row, in a second ring of n-well taps on gf180mcuD. | partly: check, model | finish holds each stated ring closed around its rows and of their region's type (`techniques.unringed`); DRC/LVS. GF180MCU's contacts and widths in guard rings (14.3.4 items 4 and 5) are G6's check, still to build; substrate isolation has no noise-coupling model in this flow. | [Guard rings][guard-rings]; [ring tests][ring-tests] |
+| Guard rings | A ring of substrate or well taps around a sensitive or noisy group, which collects carriers and holds the body's potential around it | `ring(tap(...), *rows, tap(...), name=...)` closes two tap rows of one net into a ring around the rows between them with columns of taps at their ends, the substrate's p+ around NMOS rows or a well's n+ around PMOS rows; routes cross it on a layer above its metal. A stick diagram states it with `ring = ` on the ring's bottom rail, naming its top rail, by whose label the ring is named. A schematic's `forward_biased(...)` requires a ring around every row that holds the stated device's fingers, and on gf180mcuD a second ring of the other region's taps around that. No intent asks for a ring for isolation: `sensitive` and `aggressor` classify nets for the wiring's coupling alone. The low-offset OTA rings its quads on sky130A; the buck stage's diagram rings MN's row, in a second ring of n-well taps on gf180mcuD. | partly: intent, model | finish holds each stated ring's tap and metal closed around its rows, of their region's type (`techniques.unringed`), and every row that holds a stated forward-biased device's fingers in a ring; on gf180mcuD it marks that device's diffusion (Latchup_MK) and holds the second ring's width, contacts and distance, and the other polarity's diffusion near it to its taps (IO.1 to IO.4). The sign-off's `guard_rings`, a guideline on gf180mcuD and unchecked on sky130A, holds each ring's contacts as many as fit, its metal closed and as wide as the cell leaves room for, and no room beside it for another row of contacts (14.3.4 items 4 and 5); DRC/LVS. Against latch-up the technique has all four parts on gf180mcuD, the voltage check comparing the `forward_biased` statements with the junctions' simulated forward bias. Against substrate noise it has the statement, the drawing and the geometric checks, and a model that nothing measures: the post-layout extraction resolves the substrate into a resistor network from the p-well's sheet resistance, and each n-well into one of its own; NMOS bodies join the substrate's network and PMOS bodies their n-well's, at nodes spread across the cell, so a ring changes the extracted networks; but no intent states which groups a ring should isolate, so no check holds a group to one, and no bench measures what passes from an aggressor to a victim through the substrate. The substrate's network is a sheet at the p-well's resistance, with no bulk below it: neither PDK's files give the bulk's resistivity or doping profile, though SkyWater's documentation gives its background concentration. | [Guard rings][guard-rings]; [forward-biased junctions][forward-biased]; [ring tests][ring-tests] |
 | Separate wells | A PMOS group in a well of its own, with its own body net (a source-tied pair), or apart from a noisy well | PMOS groups can occupy independent native frames with separate wells and taps, side by side as well as stacked. Each frame’s own bulk/well topology is validated; equal bulk nets do not merge the frames’ wells. | yes | Placement/finish, DRC and LVS; the sign-off test's well bias, whose GF180MCU rule (LU.9) a well on its own body net breaks, which its block lists, and which sky130A holds as Ledare's rough estimate. No shared-well abutment or isolated NMOS; those are separate gaps. | [Native frames][native-frames]; [frame placement][native-code]; [frame checks][frames-checks] |
 | Deep n-well and isolated NMOS | NMOS in a p-well isolated from the substrate, for a body of their own or less substrate noise | NMOS still uses the common substrate; descriptors and native construction have no deep-n-well/isolated-p-well support. | no: library | No supported construction/check of isolated NMOS. | [PDK format][pdk-format]; [native placement][native-code] |
 | Separating noisy and quiet circuits | Distance, tap rows, or grounds and substrate ties of their own between switching parts and sensitive ones | Place tap rows, separate native frames with minimum gaps, or separate child cells. These improve physical separation but cannot give quiet and noisy grounds independent substrate taps without isolation. | partly: library, model, chip | finish catches incompatible substrate nets; no substrate-noise model or chip-level floorplanner. | [Native frames][native-frames]; [composition][composition-contract] |
@@ -243,20 +243,20 @@ Checks used below:
 
 ## Summary
 
-Counts describe construction support within each row’s stated scope, not
-completeness of its checks/models or parameter coverage in blocks.
+Counts summarize each row’s status within its stated scope, not parameter
+coverage in blocks.
 
 | Area | Techniques | yes | partly | no |
 | -- | -- | -- | -- | -- |
 | MOSFETs: matching | 17 | 9 | 6 | 2 |
-| MOSFETs: building the devices | 4 | 1 | 3 | 0 |
+| MOSFETs: building the devices | 5 | 2 | 3 | 0 |
 | Routing | 13 | 6 | 7 | 0 |
-| Isolation | 5 | 2 | 1 | 2 |
+| Isolation | 5 | 2 | 2 | 1 |
 | The cell as a whole | 8 | 4 | 4 | 0 |
 | Resistors | 5 | 2 | 3 | 0 |
 | MIM capacitors | 6 | 4 | 2 | 0 |
 | Other devices | 4 | 0 | 2 | 2 |
-| All | 62 | 28 | 28 | 6 |
+| All | 63 | 29 | 29 | 5 |
 
 ## What changed, and what remains missing
 
@@ -266,8 +266,8 @@ as well as columns, wider wires and via arrays, edge pins/rails/ straps, passive
 rows, and frames beside frames with derived gaps. Quads can face each other; a
 port need not have a full-height column; groups need not span the whole cell;
 separate PMOS wells can stand side by side. These remove the old table’s broad
-picture/plan restrictions. They do not add guard rings, isolated NMOS,
-per-finger orientation choices, or the missing PDK device classes.
+picture/plan restrictions. They do not add isolated NMOS, per-finger orientation
+choices, or the missing PDK device classes.
 
 ### Composition gaps
 
@@ -285,10 +285,10 @@ per-finger orientation choices, or the missing PDK device classes.
   correspondence mechanism to compensate for that movement yet.
   [Frame tests][frames-tests] cover these refusals.
 - **Frames are a flat horizontal composition**, aligned at tops, bottoms or
-  named rows’ rails. Nested/general 2D placement, shared wells, guard rings and
-  matched array construction are not supplied by this API. The old `Beside`
-  allowed nested compositions; that interface has been removed and has no
-  general native-frame replacement.
+  named rows’ rails. Nested/general 2D placement, shared wells and matched array
+  construction are not supplied by this API; a frame's rows may stand in guard
+  rings. The old `Beside` allowed nested compositions; that interface has been
+  removed and has no general native-frame replacement.
 - **Side-edge pin coordinates need care with top-aligned frames.** `pins_at`
   measures y from the first frame’s bottom row, which moves when its gaps widen
   while the room calculation holds the top row. No current block combines these
@@ -385,10 +385,10 @@ The geometric MOS matching checks and the schematic matching contract exist; the
 old statement that blocks do not declare groups is obsolete. Passive groups
 still lack generic geometric checks. Linear MOS gradients provide a reward for
 common centroids where the spec measures them, but dummy etch, WPE, distributed
-gate resistance, thermal effects, passive gradients and the extracted wires'
-variation in Monte Carlo still lack effective models. GF180MCU’s 1 kOhm a square
-poly resistor’s mismatch is Ledare’s estimate, as GF publishes none; its
-unsalicided p+ poly resistor’s is GF’s own.
+gate resistance, thermal effects, substrate coupling, passive gradients and the
+extracted wires' variation in Monte Carlo still lack effective models.
+GF180MCU’s 1 kOhm a square poly resistor’s mismatch is Ledare’s estimate, as GF
+publishes none; its unsalicided p+ poly resistor’s is GF’s own.
 [Unmodelled matching effects][model-gaps],
 [deferred verification work][verification-deferred] and
 [framework feedback][feedback] record these gaps.
@@ -444,6 +444,7 @@ implemented.
 [feedback]: proposals/framework_feedback.md
 [fingers]: ../ledare/layout/fingers.py
 [folded-cascode]: ../blocks/folded_cascode/folded_cascode.stk
+[forward-biased]: intents.md#forward-biased-junctions
 [four-tracks]: ../blocks/strongarm/strongarm.stk
 [frame-cases]: ../ledare/layout/stick/cases/frames.py
 [frame-symmetry-tests]: ../ledare/layout/stick/cases/frames_mirrored.stk
