@@ -1580,6 +1580,30 @@ py_library(
     ],
 )
 
+# The PDKs' tools as eda.py runs them, for Ledare's Rust programs: KLayout's
+# strmrun on a script and batch Magic with a tech file of the PDK's own,
+# which the fill runs, in the tools' environment, the runfiles' variables,
+# PDK_ROOT and UTC (decisions/pdks_and_tools.md, "Tools run in UTC").
+rust_library(
+    name = "eda_rust",
+    srcs = [
+        "eda.rs",
+        "eda_tests.rs",
+    ],
+    crate_name = "eda",
+    crate_root = "eda.rs",
+    deps = ["@rules_rust//rust/runfiles"],
+)
+
+# A tool run as eda.py runs it, by a fake tool that records what it is
+# given; and Tcl's words as eda.py writes them.
+rust_test(
+    name = "eda_rust_test",
+    size = "small",
+    args = ["--test-threads=1"],
+    crate = ":eda_rust",
+)
+
 # Floating conductors taken out of an extracted netlist exactly
 # (floating.py).
 py_library(

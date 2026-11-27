@@ -900,17 +900,39 @@ These depend on no other step, start at once, and run beside Part A.
 Detailed into its MRs once Part A's step 7 is in. In order:
 
 10. **The fill,** which writes GDS, through `gds/`, and reads the block's
-    exclusions.
+    exclusions, as the drawn GDS holds them. In two:
+    - **10a: the fill in Rust beside fill.py,** switched nowhere, in two. 10a-1:
+      ledare/layout/fill's crate `fill` and `:fill_program`, of fill_layout.py's
+      arguments: each block's plan, its marks, the Magic tech file's copy, the
+      bottom-up order, the PDKs' generators run by the tools' runners in Rust
+      beside eda.py (the crate `eda`; pdks_and_tools.md, "Tools get the runfiles
+      environment, ..."), what each wrote read back as gdstk read it, and the
+      library written by `gds/` as gdstk wrote it, a mirrored block refused.
+      fill_parity.bzl, an aspect, runs it beside each layout's fill action and
+      holds its GDS to fill.py's bytes. 10a-2: a mirrored block's images and the
+      rings that they would hide as regions of rectangles, the parity holding
+      all 217 layouts that draw to fill.py's bytes. One departure: a mirrored
+      block's shape on a boundary layer that isn't rectilinear is refused, where
+      gdstk offset it, which none of the 217 has.
+    - **10b: the switch.** The layout's fill action, the sweep, which runs it as
+      a process, and the known failure's test run the program; fill.py,
+      fill_layout.py and eda.py's runners of the fill are deleted. Gate: every
+      layout's filled GDS the same bytes, so that no extraction, DRC, LVS or
+      sign-off reruns. fill_test.py and fill_pattern_test.py stay Python, run
+      the program and read its output with gdstk, as an independent check, until
+      gdstk leaves with the extraction (step 11).
 11. **The extraction,** which reads the filled GDS through `gds/` and takes its
     booleans of polygons from the crate `geometry`, with its marks, parasitics
     and floating metal, and the runners of the tools, in `extraction/`; and
     LVS's program (ledare/signoff/lvs, with mim_sizes.py), whose action runs
     beside the extraction's, at the same time, as today (`LedareLvs` and
     `LedareExtract`), and which the sweep's `extract_verified` runs with it,
-    holding LVS to pass before it uses the extracted circuit. Gate: the
-    extracted netlist of every block is the same text, as extraction already
-    writes the same netlist in every run, and every block's LVS report and
-    verdict are the same, a fixture that mismatches among them.
+    holding LVS to pass before it uses the extracted circuit; and the fill's
+    tests that read its output with gdstk, fill_test.py and
+    fill_pattern_test.py, move to Rust, as gdstk leaves with the extraction.
+    Gate: the extracted netlist of every block is the same text, as extraction
+    already writes the same netlist in every run, and every block's LVS report
+    and verdict are the same, a fixture that mismatches among them.
 12. **The goldens and their update tool,** in `golden/`, once nothing in Python
     draws.
 13. **The render** moved to `view/` as it is: render.py, KLayout's view and

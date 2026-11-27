@@ -1,6 +1,7 @@
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 
 package(default_visibility = ["//ledare:users"])
 
@@ -20,6 +21,57 @@ py_library(
         "//ledare/pdk",
         "//ledare/pdk:pdk_py_pb2",
         "@pypi//gdstk",
+    ],
+)
+
+# The fill in Rust (fill.rs), which fills a drawn GDS as fill.py does, to
+# the byte, but a mirrored block's, which 10a-2 ports, through the crate
+# `gds` and the PDKs' generators, which the crate `eda` runs
+# (proposals/layout_in_rust.md, step 10a). `:fill_program` runs it; the
+# layout's fill action runs fill.py's `:fill_layout` until 10b.
+rust_library(
+    name = "fill_rust",
+    srcs = [
+        "fill.rs",
+        "fill_tests.rs",
+    ],
+    crate_name = "fill",
+    crate_root = "fill.rs",
+    deps = [
+        "//ledare/circuit:circuit_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout:eda_rust",
+        "//ledare/layout/gds",
+        "//ledare/pdk:pdk_rust_proto",
+    ],
+)
+
+rust_test(
+    name = "fill_rust_test",
+    size = "small",
+    args = ["--test-threads=1"],
+    crate = ":fill_rust",
+    deps = ["@crates//:buffa"],
+)
+
+# The fill as a program, of fill_layout.py's arguments, with every PDK's
+# fill generator and descriptor in its runfiles, as fill_layout's.
+rust_binary(
+    name = "fill_program",
+    srcs = ["fill_main.rs"],
+    data = [
+        "//ledare/pdk:gf180mcuD_fill",
+        "//ledare/pdk:sky130A_fill",
+    ],
+    deps = [
+        ":fill_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout:eda_rust",
+        "//ledare/pdk:pdk_rust_proto",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
     ],
 )
 
