@@ -29,7 +29,7 @@ use crate::python_round::round;
 
 #[cfg(test)]
 #[path = "words_tests.rs"]
-mod tests;
+pub(crate) mod tests;
 
 /// A line that the table neither lists nor counts (table.py's `UNLISTED`),
 /// which `lines` drops: signoff_table.proto has no rating for it, as no
@@ -444,7 +444,14 @@ pub fn purposes(attributions: &[PurposeAttribution]) -> Result<(String, Vec<Purp
             ..Purpose::default()
         })
         .collect();
-    let words: Vec<String> = structure
+    Ok((purpose_words(&structure), structure))
+}
+
+/// The words of a guideline's purposes, of their structure: each its name,
+/// "(the DRC package's reading)" after one that only the package reads,
+/// joined (`_purposes`).
+pub fn purpose_words(purposes: &[Purpose]) -> String {
+    let words: Vec<String> = purposes
         .iter()
         .map(|purpose| {
             if purpose.package_reading {
@@ -454,5 +461,5 @@ pub fn purposes(attributions: &[PurposeAttribution]) -> Result<(String, Vec<Purp
             }
         })
         .collect();
-    Ok((and(&words), structure))
+    and(&words)
 }

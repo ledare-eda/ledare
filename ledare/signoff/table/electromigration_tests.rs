@@ -1222,3 +1222,95 @@ fn the_contract_on_hostile_names() {
     }
     assert!(passing > 150, "{passing} lines that don't fail");
 }
+/// Words for every position that a kept rule reads past: `gate::HOSTILE`
+/// and the gate-words review's ("; at ", "its limits at", a column's " °C",
+/// leading and trailing spaces, letters beyond ASCII).
+fn kept_words() -> Vec<String> {
+    crate::gate::HOSTILE
+        .iter()
+        .map(|w| w.to_string())
+        .chain(
+            [
+                "; at ",
+                "with after layout, ; at ",
+                "its limits at",
+                ", its limits at 90 °C",
+                " leading",
+                "trailing ",
+                "åäö 漢字",
+            ]
+            .map(String::from),
+        )
+        .collect()
+}
+
+/// Electromigration's "What checked it", whose rebuilt clauses, base and
+/// tail the gate strips and whose limits' column it reads (`problems`), of
+/// a source, conditions and a state of any words, with Ledare's estimates
+/// and without (the gate-words review's, of every word): each composed
+/// line passes the whole gate.
+#[test]
+fn what_checked_it_of_any_words() {
+    for w in kept_words() {
+        for estimated in [false, true] {
+            let mut report = if estimated {
+                estimated_report()
+            } else {
+                report()
+            };
+            report.conditions = w.clone();
+            report.states = vec![w.clone()];
+            report.declared = vec![format!("the DC state {w}")];
+            let line = electromigration_line(
+                &report,
+                &w,
+                false,
+                &listed(&[], &[], Taken::default()),
+                &block(BLOCK),
+            )
+            .expect("a line");
+            assert_eq!(
+                crate::gate::consistent_line(&line),
+                Vec::<String>::new(),
+                "{w:?} {estimated}: {}",
+                line.by
+            );
+        }
+    }
+}
+
+/// The kept rules of this family's "What checked it" (decision 9 of the
+/// proposal's items' contract), field by field: each report text field
+/// that lands in or before what they read, the source, the conditions, a state and the estimates' text, set to every word of
+/// `gate::hostile_text`, through the whole gate.
+#[test]
+fn the_kept_rules_of_every_field() {
+    use crate::gate::{Field, estimate_fields, holds_of_every_field};
+    type R = (ElectromigrationReport, String);
+    let mut fields: Vec<Field<R>> = vec![
+        ("the source", Box::new(|r: &mut R, w: &str| r.1 = w.into())),
+        (
+            "the conditions",
+            Box::new(|r: &mut R, w: &str| r.0.conditions = w.into()),
+        ),
+        (
+            "a state",
+            Box::new(|r: &mut R, w: &str| {
+                r.0.states = vec![w.into()];
+                r.0.declared = vec![format!("the DC state {w}")];
+            }),
+        ),
+    ];
+    fields.extend(estimate_fields(|r: &mut R| &mut r.0.estimated));
+    let (_, answers) = sky130a();
+    let base = (estimated_report(), answers.electromigration.source.clone());
+    holds_of_every_field(&base, &fields, |(report, source)| {
+        Ok(vec![electromigration_line(
+            report,
+            source,
+            false,
+            &listed(&[], &[], Taken::default()),
+            &block(BLOCK),
+        )?])
+    });
+}

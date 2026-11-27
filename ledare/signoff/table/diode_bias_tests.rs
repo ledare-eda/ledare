@@ -405,3 +405,125 @@ fn the_review_s_mutations_are_problems() {
         l.checked_by.get_or_insert_default().estimates[0].unit = "mV".into();
     });
 }
+
+/// The diode bias's rule as its structure names it (`CheckedBy.rule`, the
+/// gate-words review's finding 1): a rule's name of any words, the
+/// delimiters of what follows it among them ("`); extra", "; at ..."), of
+/// a report with and without conditions, composes as table.py words it and
+/// passes the whole gate, which makes what checked it again whole; and a
+/// rule renamed, its words left alone, or named on another line, is
+/// refused.
+#[test]
+fn the_rule_of_any_name() {
+    let names = crate::gate::HOSTILE.iter().map(|n| n.to_string()).chain([
+        "ANT.16`); extra".to_string(),
+        format!("ANT.16`); at the activity cycling, at {CONDITIONS}; extra"),
+        "ANT.16`".to_string(),
+    ]);
+    for rule in names {
+        for conditions in [true, false] {
+            let mut report = diode_bias_report();
+            report.rule = rule.clone();
+            if !conditions {
+                report.conditions.clear();
+            }
+            let line = diode_bias_line(&report, &block(), &listed(&[], &[], Taken::default()))
+                .expect("a line");
+            assert!(line.by.contains(&code(&rule)), "{}", line.by);
+            assert_eq!(
+                crate::gate::consistent_line(&line),
+                Vec::<String>::new(),
+                "{rule:?} {conditions}: {}",
+                line.by
+            );
+        }
+    }
+    let line = diode_bias_line(
+        &diode_bias_report(),
+        &block(),
+        &listed(&[], &[], Taken::default()),
+    )
+    .expect("a line");
+    let found = crate::gate::consistent_changed(&line, |l| {
+        l.checked_by.get_or_insert_default().rule = "ANT.17".into()
+    });
+    assert!(
+        found
+            .iter()
+            .any(|p| p.ends_with("what checked it isn't its structure's")),
+        "{found:?}"
+    );
+}
+
+/// The diode bias's "What checked it" of a source, the figures' source,
+/// conditions and a state of any words (the gate-words review's audit):
+/// each composed line passes the whole gate, which makes it again whole.
+#[test]
+fn what_checked_it_of_any_words() {
+    for w in crate::gate::HOSTILE.iter().map(|w| w.to_string()).chain(
+        [
+            "; at ",
+            "; for x",
+            "its limits at",
+            " leading",
+            "trailing ",
+            "åäö 漢字",
+        ]
+        .map(String::from),
+    ) {
+        let mut report = diode_bias_report();
+        report.source = w.clone();
+        report.figures_source = w.clone();
+        report.conditions = w.clone();
+        report.states = vec![w.clone()];
+        report.declared = vec![format!("the DC state {w}")];
+        let line = diode_bias_line(&report, &block(), &listed(&[], &[], Taken::default()))
+            .expect("a line");
+        assert_eq!(
+            crate::gate::consistent_line(&line),
+            Vec::<String>::new(),
+            "{w:?}: {}",
+            line.by
+        );
+    }
+}
+
+/// The kept rules of this family's "What checked it" (decision 9 of the
+/// proposal's items' contract), field by field: each report text field
+/// that lands in or before what they read, the rule, the source, the figures' source, the conditions, a state and the estimates' text, set to every word of
+/// `gate::hostile_text`, through the whole gate.
+#[test]
+fn the_kept_rules_of_every_field() {
+    use crate::gate::{Field, estimate_fields, holds_of_every_field};
+    type R = Report;
+    let mut fields: Vec<Field<R>> = vec![
+        ("the rule", Box::new(|r: &mut R, w: &str| r.rule = w.into())),
+        (
+            "the source",
+            Box::new(|r: &mut R, w: &str| r.source = w.into()),
+        ),
+        (
+            "the figures' source",
+            Box::new(|r: &mut R, w: &str| r.figures_source = w.into()),
+        ),
+        (
+            "the conditions",
+            Box::new(|r: &mut R, w: &str| r.conditions = w.into()),
+        ),
+        (
+            "a state",
+            Box::new(|r: &mut R, w: &str| {
+                r.states = vec![w.into()];
+                r.declared = vec![format!("the DC state {w}")];
+            }),
+        ),
+    ];
+    fields.extend(estimate_fields(|r: &mut R| &mut r.estimated));
+    holds_of_every_field(&diode_bias_report(), &fields, |report| {
+        Ok(vec![diode_bias_line(
+            report,
+            &block(),
+            &listed(&[], &[], Taken::default()),
+        )?])
+    });
+}

@@ -186,6 +186,7 @@ pub fn diode_bias_line(report: &Report, block: &Block, listed: &Listed) -> Resul
             code(&report.rule)
         );
         checked.sources = vec![structure, qualified(&report.figures_source, false).1];
+        checked.rule = report.rule.clone();
         checked.kind = kind.to_string();
         checked.measured = MEASURED.to_string();
         if report.diodes != 0 && !report.conditions.is_empty() {
@@ -476,20 +477,9 @@ pub fn problems(line: &Line) -> Vec<String> {
                     by.conditions
                 )
             };
-            // The rule, which only the words name, between them, as code,
-            // then at most a guideline's purposes.
-            let close = format!("`{tail}");
-            let said = line.by.strip_prefix(&head).and_then(|rest| {
-                let rest = rest.strip_prefix('`')?;
-                rest.match_indices(&close)
-                    .map(|(at, _)| at + close.len())
-                    .find(|&end| rest[end..].is_empty() || rest[end..].starts_with("; "))
-                    .map(|end| format!("{head}`{}", &rest[..end]))
-            });
-            if said.is_none() {
-                say("what checked it isn't its structure's");
-            }
-            said
+            // The rule, as its structure names it, in code between them, then
+            // at most a guideline's purposes (`by_is`): made again whole.
+            Some(format!("{head}{}{tail}", code(&by.rule)))
         }
         _ => {
             say("it names other than the rule's source and the figures'");

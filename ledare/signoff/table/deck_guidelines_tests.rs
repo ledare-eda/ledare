@@ -727,3 +727,91 @@ fn the_contract_on_hostile_names() {
         }
     }
 }
+
+/// The guideline deck's decline of findings, which the gate reads by its
+/// count's opening and its reason's phrase (`drc_family_problems`), of
+/// none, one and two findings and a reason of any words (the gate-words
+/// review's, of every word): each composed line passes the whole gate.
+#[test]
+fn a_decline_of_any_count_and_words() {
+    let words = crate::gate::HOSTILE.iter().map(|w| w.to_string()).chain(
+        [
+            "; at ",
+            "; declined by the block: x; at y",
+            "åäö 漢字",
+            " reason ",
+        ]
+        .map(String::from),
+    );
+    for why in words {
+        for count in 0..=2 {
+            let mut report = dfm2();
+            let violation = report.guidelines[0].violations[0].clone();
+            report.guidelines[0].violations = vec![violation; count];
+            report.guideline_findings = count as i64;
+            report.guideline_origins = vec![GuidelineOrigin::default(); count];
+            let decline = [("DFM.2".to_string(), Vec::new(), why.clone())];
+            for line in
+                package_guidelines(&report, &decline, &Package::default(), None).expect("lines")
+            {
+                assert_eq!(
+                    crate::gate::consistent_line(&line),
+                    Vec::<String>::new(),
+                    "{count} {why:?}: {}",
+                    line.result
+                );
+            }
+        }
+    }
+}
+
+/// The kept rules of this family's decline of findings (decision 9 of the
+/// proposal's items' contract), field by field: each report text field
+/// that lands in or before what they read, the decline's reason, a finding's cell and value, and the guideline's title, of none, one and two findings, set to every word of
+/// `gate::hostile_text`, through the whole gate.
+#[test]
+fn the_kept_rules_of_every_field() {
+    use crate::gate::{Field, holds_of_every_field};
+    type R = (DrcReport, String);
+    let fields: Vec<Field<R>> = vec![
+        (
+            "the decline's reason",
+            Box::new(|r: &mut R, w: &str| r.1 = w.into()),
+        ),
+        (
+            "a finding's cell",
+            Box::new(|r: &mut R, w: &str| {
+                for v in &mut r.0.guidelines[0].violations {
+                    v.places[0].cell = w.into();
+                }
+            }),
+        ),
+        (
+            "a finding's value",
+            Box::new(|r: &mut R, w: &str| {
+                for v in &mut r.0.guidelines[0].violations {
+                    v.places[0].value = w.into();
+                }
+            }),
+        ),
+        (
+            "the title",
+            Box::new(|r: &mut R, w: &str| r.0.guidelines[0].title = w.into()),
+        ),
+    ];
+    for count in 1..=2 {
+        let mut report = dfm2();
+        let violation = report.guidelines[0].violations[0].clone();
+        report.guidelines[0].violations = vec![violation; count];
+        report.guideline_findings = count as i64;
+        report.guideline_origins = vec![GuidelineOrigin::default(); count];
+        holds_of_every_field(&(report, "why".to_string()), &fields, |(report, why)| {
+            package_guidelines(
+                report,
+                &[("DFM.2".to_string(), Vec::new(), why.clone())],
+                &Package::default(),
+                None,
+            )
+        });
+    }
+}

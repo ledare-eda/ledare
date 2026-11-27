@@ -527,3 +527,80 @@ fn the_contract_on_hostile_names() {
         }
     }
 }
+
+/// The resistor currents' "What checked it", of which the gate strips at
+/// most a guideline's purposes (`pool_shared::by_is`), and its hooks, of a
+/// source, conditions and a state of any words, of the figure's check and
+/// the guideline's (the gate-words review's audit): each composed line
+/// passes the whole gate.
+#[test]
+fn what_checked_it_of_any_words() {
+    for w in crate::gate::HOSTILE.iter().map(|w| w.to_string()).chain(
+        [
+            "; at ",
+            "; for x",
+            "its limits at",
+            " leading",
+            "trailing ",
+            "åäö 漢字",
+        ]
+        .map(String::from),
+    ) {
+        for check in [CHECK, PREFERRED] {
+            let mut found = measured();
+            found.source = w.clone();
+            found.conditions = w.clone();
+            found.states = vec![w.clone()];
+            found.declared = vec![format!("the DC state {w}")];
+            let line = line_of(&found, &[], check);
+            assert_eq!(
+                crate::gate::consistent_line(&line),
+                Vec::<String>::new(),
+                "{check} {w:?}: {}",
+                line.by
+            );
+        }
+    }
+}
+
+/// The kept rules of this family's "What checked it" (decision 9 of the
+/// proposal's items' contract), field by field: each report text field
+/// that lands in or before what they read, the source, the conditions and a state, set to every word of
+/// `gate::hostile_text`, through the whole gate.
+#[test]
+fn the_kept_rules_of_every_field() {
+    use crate::gate::{Field, holds_of_every_field};
+    type R = Report;
+    let fields: Vec<Field<R>> = vec![
+        (
+            "the source",
+            Box::new(|r: &mut R, w: &str| r.source = w.into()),
+        ),
+        (
+            "the conditions",
+            Box::new(|r: &mut R, w: &str| r.conditions = w.into()),
+        ),
+        (
+            "a state",
+            Box::new(|r: &mut R, w: &str| {
+                r.states = vec![w.into()];
+                r.declared = vec![format!("the DC state {w}")];
+            }),
+        ),
+    ];
+    for check in [CHECK, PREFERRED] {
+        let mut base = measured();
+        if check == PREFERRED {
+            base.guideline = true;
+        }
+        holds_of_every_field(&base, &fields, |report| {
+            let line = resistor_currents_line(
+                report,
+                &block(),
+                &listed(&[], &[], Taken::default()),
+                check,
+            )?;
+            Ok(vec![as_listed("sky130A", check, line)])
+        });
+    }
+}

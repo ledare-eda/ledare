@@ -1778,3 +1778,83 @@ fn the_contract_on_hostile_names() {
         }
     }
 }
+
+/// A sign-off hazard's "What checked it", of which the gate strips its
+/// rebuilt base and reads past at most a guideline's purposes (`problems`,
+/// `follows`), of a source of any words, a guideline's and not, of a
+/// hazard with a figure and of one without, with findings and without (the
+/// gate-words review's audit): each composed line passes the whole gate.
+#[test]
+fn what_checked_it_of_any_source() {
+    for w in crate::gate::HOSTILE.iter().map(|w| w.to_string()).chain(
+        [
+            "; at ",
+            "; for x",
+            "its limits at",
+            " leading",
+            "trailing ",
+            "åäö 漢字",
+        ]
+        .map(String::from),
+    ) {
+        for guideline in [false, true] {
+            for (hazard, found) in [
+                (
+                    "matched_cuts",
+                    vec![finding("matched_cuts", "M1: mcon", 0.06, 0.12, "um")],
+                ),
+                ("matched_cuts", Vec::new()),
+                ("guard_rings", Vec::new()),
+            ] {
+                let mut report = report("sky130A", &[hazard]);
+                report.findings = found;
+                let line = signoff_line(
+                    hazard,
+                    &w,
+                    guideline,
+                    &report,
+                    &listed(&[], false, Taken::default()),
+                    &block(),
+                )
+                .expect("a line");
+                assert_eq!(
+                    crate::gate::consistent_line(&line),
+                    Vec::<String>::new(),
+                    "{hazard} {w:?} {guideline}: {}",
+                    line.by
+                );
+            }
+        }
+    }
+}
+
+/// The kept rules of this family's "What checked it" (decision 9 of the
+/// proposal's items' contract), field by field: each report text field
+/// that lands in or before what they read, a finding's source and the estimates' text, of each hazard that an estimate holds, set to every word of
+/// `gate::hostile_text`, through the whole gate.
+#[test]
+fn the_kept_rules_of_every_field() {
+    use crate::gate::{Field, estimate_fields, holds_of_every_field};
+    type R = SignoffReport;
+    let mut fields: Vec<Field<R>> = vec![(
+        "a finding's source",
+        Box::new(|r: &mut R, w: &str| {
+            for f in &mut r.findings {
+                f.source = w.into();
+            }
+        }),
+    )];
+    fields.extend(estimate_fields(|r: &mut R| &mut r.estimated));
+    holds_of_every_field(&estimated_report(), &fields, |report| {
+        Ok([
+            "well_bias",
+            "tap_contacts",
+            "mos_capacitor_area",
+            "speed_critical_fanout",
+            "contact_coverage",
+        ]
+        .iter()
+        .map(|hazard| estimated_line(hazard, report, Taken::default()))
+        .collect())
+    });
+}

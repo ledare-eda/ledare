@@ -2693,3 +2693,73 @@ fn the_contract_on_hostile_names() {
         }
     }
 }
+
+/// A voltage row's "What checked it", whose rebuilt evidence the gate
+/// holds it to begin with (`inconsistent`), and its hooks, of a source,
+/// conditions and a state of any words, with Ledare's estimates and
+/// without (the gate-words review's audit): each composed row passes the
+/// whole gate.
+#[test]
+fn what_checked_it_of_any_words() {
+    for w in crate::gate::HOSTILE.iter().map(|w| w.to_string()).chain(
+        [
+            "; at ",
+            "; for x",
+            "its limits at",
+            " leading",
+            "trailing ",
+            "åäö 漢字",
+        ]
+        .map(String::from),
+    ) {
+        for mut report in [toy(), estimated_toy()] {
+            report.source = w.clone();
+            report.conditions = w.clone();
+            report.states = vec![w.clone()];
+            report.declared = vec![format!("the DC state {w}")];
+            for line in split(&report, &listed(&[], Taken::default())) {
+                assert_eq!(
+                    crate::gate::consistent_line(&line),
+                    Vec::<String>::new(),
+                    "{w:?}: {}",
+                    line.by
+                );
+            }
+        }
+    }
+}
+
+/// The kept rules of this family's "What checked it" (decision 9 of the
+/// proposal's items' contract), field by field: each report text field
+/// that lands in or before what they read, a finding's sources, the conditions, a state and the estimates' text, set to every word of
+/// `gate::hostile_text`, through the whole gate.
+#[test]
+fn the_kept_rules_of_every_field() {
+    use crate::gate::{Field, estimate_fields, holds_of_every_field};
+    type R = Report;
+    let mut fields: Vec<Field<R>> = vec![
+        (
+            "a finding's sources",
+            Box::new(|r: &mut R, w: &str| {
+                for f in &mut r.terminals {
+                    f.sources = vec![w.into()];
+                }
+            }),
+        ),
+        (
+            "the conditions",
+            Box::new(|r: &mut R, w: &str| r.conditions = w.into()),
+        ),
+        (
+            "a state",
+            Box::new(|r: &mut R, w: &str| {
+                r.states = vec![w.into()];
+                r.declared = vec![format!("the DC state {w}")];
+            }),
+        ),
+    ];
+    fields.extend(estimate_fields(|r: &mut R| &mut r.estimated));
+    holds_of_every_field(&estimated_toy(), &fields, |report| {
+        Ok(split(report, &listed(&[], Taken::default())))
+    });
+}

@@ -28,8 +28,8 @@ use pdk_rust_proto::ledare::Pdk;
 use reading::words::{describe_condition, item};
 use signoff_rust_proto::ledare::SpecHeldGuideline;
 use signoff_table_rust_proto::ledare::signoff::table::{
-    Acceptance, AcceptedItem, Basis, CheckedBy, EstimateNote, Family, Item, Line, Rating, Sentence,
-    Source, estimate_note,
+    Acceptance, AcceptedItem, Basis, CheckedBy, EstimateNote, Family, Item, Line, Note, Rating,
+    Sentence, Source, estimate_note, note::Kind as NoteKind,
 };
 use spec_report_rust_proto::ledare::spec_report::Netlist;
 use spec_report_rust_proto::ledare::{ChosenMismatch, SpecReport};
@@ -38,7 +38,7 @@ use crate::accepts::KNOWN_VIOLATION;
 use crate::inputs::Listed;
 use crate::spec::{faulted, known, merged, resting_clauses, unsimulated};
 use crate::spec_listing::POSTLAYOUT;
-use crate::words::{and, code, line, note, purposes, sentence, single};
+use crate::words::{and, code, line, purposes, sentence, single};
 
 #[cfg(test)]
 #[path = "spec_held_tests.rs"]
@@ -57,6 +57,125 @@ const DEPTH: usize = 300;
 
 /// A report of the spec's, by when it was checked.
 type Checked = Vec<(&'static str, SpecReport)>;
+
+/// What a line of the guidelines of `kind` says of no spec to state the
+/// limit (`spec_held_lines`).
+const NO_SPEC: &str = "None: it has no spec, which would state the limit that holds it";
+
+/// The words of a note of a line of the guidelines of `kind`, of its
+/// structure (`Note`), as table.py writes each: of the composer and of the
+/// gate, which makes them again and compares them whole. None of a note of
+/// no kind.
+pub fn note_words(found: &Note, kind: Holds) -> Option<String> {
+    let codes = |names: &[String]| -> String {
+        let coded: Vec<String> = names.iter().map(|name| code(name)).collect();
+        and(&coded)
+    };
+    let first = |names: &[String]| names.first().cloned().unwrap_or_default();
+    let resistors = kind == Holds::RESISTOR_SIZE;
+    Some(match found.kind.as_known()? {
+        NoteKind::KIND_UNSPECIFIED => return None,
+        NoteKind::ERRS => {
+            let at = found
+                .of
+                .first()
+                .map_or(String::new(), |at| format!(" [{at}]"));
+            format!(
+                "{}{at} errs {}: {}",
+                code(&first(&found.items)),
+                first(&found.stages),
+                found.why
+            )
+        }
+        NoteKind::FALLS_SHORT => format!(
+            "{} falls short {}",
+            code(&first(&found.items)),
+            first(&found.stages)
+        ),
+        NoteKind::HELD_BY if resistors => format!(
+            "Held by {}, a spread of Monte Carlo samples that vary {}",
+            codes(&found.items),
+            codes(&found.of)
+        ),
+        NoteKind::HELD_BY => format!("Held by {}", codes(&found.items)),
+        NoteKind::UNEVALUATED => format!(
+            "{} isn't evaluated {}",
+            code(&first(&found.items)),
+            first(&found.stages)
+        ),
+        NoteKind::UNUSED => format!("{} varies none of its resistors", codes(&found.items)),
+        NoteKind::NO_LIMIT if resistors => format!(
+            "Its spec states no limit with {} on a spread of Monte Carlo samples that vary {}: \
+             it could state one of the spread that their mismatch gives what its use requires, \
+             as a divider's of its ratio",
+            holds(kind),
+            codes(&found.of)
+        ),
+        NoteKind::NO_LIMIT => {
+            let named: Vec<String> = found.of.iter().map(|port| code(port)).collect();
+            let names = match named.split_last() {
+                Some((last, [])) => last.clone(),
+                Some((last, others)) => format!("{} or {last}", others.join(", ")),
+                None => String::new(),
+            };
+            format!(
+                "Its spec states no limit with {} on a drop of {names}: it could state one from \
+                 port to port, at the current that its use draws, as a power switch's of a supply \
+                 that it passes on, but none yet of a drop within a net's wiring, which no bench \
+                 measures",
+                holds(kind)
+            )
+        }
+        NoteKind::MIXED => {
+            let at: Vec<String> = found
+                .stages
+                .iter()
+                .zip(&found.how)
+                .map(|(stage, how)| format!("{stage}, at {how}"))
+                .collect();
+            format!(
+                "{} states {} at only some of its evaluations ({}), so it holds nothing: a spec \
+                 states it with every evaluation of the limit",
+                code(&first(&found.items)),
+                holds(kind),
+                at.join("; ")
+            )
+        }
+        NoteKind::NO_SPEC => NO_SPEC.to_string(),
+    })
+}
+
+/// The words of a decline on a line of the resistors' (`EstimateNote`'s
+/// class, firmness and reason), as table.py writes it: "Its Monte Carlo
+/// tests leave `poly_high` at nominal, as its BUILD.bazel declines Ledare's
+/// estimate: why", the reason's clause where it gives one; of the composer
+/// and of the gate.
+pub fn decline_words(declined: &EstimateNote) -> String {
+    let mut words = format!(
+        "Its Monte Carlo tests leave {} at nominal, as its BUILD.bazel declines {}",
+        code(&declined.device_class),
+        declined.firmness
+    );
+    if !declined.why.is_empty() {
+        words.push_str(&format!(": {}", declined.why));
+    }
+    words
+}
+
+/// A note of a line of the guidelines of `kind`, its words its structure's
+/// (`note_words`).
+fn typed(found: Note, kind: Holds) -> Sentence {
+    let words = note_words(&found, kind).unwrap_or_default();
+    sentence(words, found)
+}
+
+/// The names of `keys` as items name them, in the order that table.py's
+/// `_held_by` sorts them.
+fn named<'a>(keys: impl IntoIterator<Item = &'a Key>) -> Vec<String> {
+    let mut keys: Vec<&Key> = keys.into_iter().collect();
+    keys.sort();
+    keys.iter().map(|(t, l)| item(t, l)).collect()
+}
 
 /// An expectation, by its test and label.
 type Key = (String, String);
@@ -109,13 +228,20 @@ pub fn spec_held_lines(
         let made = if spec {
             made
         } else {
-            let result = "None: it has no spec, which would state the limit that holds it";
+            let kind = guideline.holds.as_known().unwrap_or_default();
+            let said = typed(
+                Note {
+                    kind: NoteKind::NO_SPEC.into(),
+                    ..Note::default()
+                },
+                kind,
+            );
             Line {
                 family: made.family,
                 key: made.key.clone(),
                 checked_by: made.checked_by.clone(),
                 // No item: a block without a spec has no limit to show.
-                ..single(&made.check, &made.by, note(result), Rating::UNCHECKED)
+                ..single(&made.check, &made.by, said, Rating::UNCHECKED)
             }
         };
         found.push(Line {
@@ -136,7 +262,7 @@ fn holds(kind: Holds) -> String {
 /// measurements in `checked` record what the spec states (`expect`'s
 /// `holds`): those that state it at every evaluation; and what keeps each
 /// that states it at only some from holding (`_holding`).
-fn holding(holds_it: Holds, checked: &Checked) -> (BTreeSet<Key>, Vec<String>) {
+fn holding(holds_it: Holds, checked: &Checked) -> (BTreeSet<Key>, Vec<Sentence>) {
     let kind = holds_it.to_i32();
     let mut stated: BTreeMap<Key, Vec<(&str, BTreeSet<i32>)>> = BTreeMap::new();
     for (when, report) in checked {
@@ -161,25 +287,28 @@ fn holding(holds_it: Holds, checked: &Checked) -> (BTreeSet<Key>, Vec<String>) {
         if kinds.len() == 1 && kinds.contains(&kind) {
             held.insert(key);
         } else if kinds.contains(&kind) {
-            let at: Vec<String> = stages
+            let how: Vec<String> = stages
                 .iter()
-                .map(|(when, found)| {
-                    let how = if found.len() == 1 && found.contains(&kind) {
-                        "at every one"
+                .map(|(_, found)| {
+                    if found.len() == 1 && found.contains(&kind) {
+                        "every one"
                     } else if found.contains(&kind) {
-                        "at some"
+                        "some"
                     } else {
-                        "at none"
-                    };
-                    format!("{when}, {how}")
+                        "none"
+                    }
+                    .to_string()
                 })
                 .collect();
-            mixed.push(format!(
-                "{} states {} at only some of its evaluations ({}), so it holds nothing: a \
-                 spec states it with every evaluation of the limit",
-                code(&item(&key.0, &key.1)),
-                holds(holds_it),
-                at.join("; ")
+            mixed.push(typed(
+                Note {
+                    kind: NoteKind::MIXED.into(),
+                    items: vec![item(&key.0, &key.1)],
+                    stages: stages.iter().map(|(when, _)| when.to_string()).collect(),
+                    how,
+                    ..Note::default()
+                },
+                holds_it,
             ));
         }
     }
@@ -292,7 +421,8 @@ fn incomplete(
     holding: &BTreeSet<Key>,
     checked: &Checked,
     stages: &[&str],
-) -> Result<(Vec<String>, Vec<String>), String> {
+    kind: Holds,
+) -> Result<(Vec<Sentence>, Vec<Sentence>), String> {
     let tests: HashSet<&str> = holding.iter().map(|(test, _)| test.as_str()).collect();
     let mut errors = Vec::new();
     let mut missing = Vec::new();
@@ -312,21 +442,31 @@ fn incomplete(
                 continue;
             }
             let at = match error.condition.as_option() {
-                Some(condition) => {
-                    format!(" [{}]", describe_condition(condition).map_err(faulted)?)
-                }
-                None => String::new(),
+                Some(condition) => vec![describe_condition(condition).map_err(faulted)?],
+                None => Vec::new(),
             };
-            errors.push(format!(
-                "{}{at} errs {stage}: {}",
-                code(error.test.strip_prefix("test_").unwrap_or(&error.test)),
-                error.message
+            let test = error.test.strip_prefix("test_").unwrap_or(&error.test);
+            errors.push(typed(
+                Note {
+                    kind: NoteKind::ERRS.into(),
+                    items: vec![test.to_string()],
+                    of: at,
+                    stages: vec![stage.to_string()],
+                    why: error.message.clone(),
+                    ..Note::default()
+                },
+                kind,
             ));
         }
         for key in holding.difference(&evaluated) {
-            missing.push(format!(
-                "{} isn't evaluated {stage}",
-                code(&item(&key.0, &key.1))
+            missing.push(typed(
+                Note {
+                    kind: NoteKind::UNEVALUATED.into(),
+                    items: vec![item(&key.0, &key.1)],
+                    stages: vec![stage.to_string()],
+                    ..Note::default()
+                },
+                kind,
             ));
         }
     }
@@ -358,6 +498,7 @@ fn short(
     holding: &BTreeSet<Key>,
     checked: &[&(&'static str, SpecReport)],
     listed: &Listed,
+    kind: Holds,
 ) -> Result<(Vec<Sentence>, Vec<Item>), String> {
     let known = known(listed)?;
     let bounds = listed_bounds(listed);
@@ -405,7 +546,15 @@ fn short(
             if summary.passed {
                 continue;
             }
-            let mut words = format!("{} falls short {when}", code(&named));
+            // A shortfall that no entry accepts, which no entry gives a
+            // reason, is a note of its own words.
+            let falls = Note {
+                kind: NoteKind::FALLS_SHORT.into(),
+                items: vec![named.clone()],
+                stages: vec![when.to_string()],
+                ..Note::default()
+            };
+            let mut words = note_words(&falls, kind).unwrap_or_default();
             if !why.is_empty() {
                 words.push_str(&format!(", which its exceptions file accepts: {why}"));
             }
@@ -424,20 +573,31 @@ fn short(
                     },
                 )
             } else {
-                note(words)
+                sentence(words, falls)
             });
         }
     }
     Ok((found, items))
 }
 
-/// Expectations as items, in their order: "`ratio_spread: ratio_3sigma`"
-/// (`_held_by`).
-fn held_by<'a>(keys: impl IntoIterator<Item = &'a Key>) -> String {
-    let mut keys: Vec<&Key> = keys.into_iter().collect();
-    keys.sort();
-    let named: Vec<String> = keys.iter().map(|(t, l)| code(&item(t, l))).collect();
-    and(&named)
+/// What checked a line of the guidelines of `kind`: the spec's limits
+/// that state it, the guideline's source, `source`, and its purposes'
+/// words, `purpose`, of the composer and of the gate.
+pub fn by_words(kind: Holds, source: &str, purpose: &str) -> String {
+    if kind == Holds::SUPPLY_WIRING {
+        format!(
+            "Its spec's limit, after layout, that states {}, on a drop of its supply or ground \
+             from port to port, which its wiring's extracted resistance adds to; {source}, a \
+             guideline; for {purpose}",
+            holds(kind)
+        )
+    } else {
+        format!(
+            "Its spec's limits that state {}, on a spread of Monte Carlo samples that vary its \
+             resistors, before and after layout; {source}, a guideline; for {purpose}",
+            holds(kind)
+        )
+    }
 }
 
 /// The line's family, key, basis and what checked it: the guideline's
@@ -482,12 +642,7 @@ fn resistor_size_line(
     let kind = Holds::RESISTOR_SIZE;
     let title = guideline.title.as_str();
     let (purpose, purposes_of) = purposes(&guideline.purposes)?;
-    let by = format!(
-        "Its spec's limits that state {}, on a spread of Monte Carlo samples that vary its \
-         resistors, before and after layout; {}, a guideline; for {purpose}",
-        holds(kind),
-        guideline.source
-    );
+    let by = by_words(kind, &guideline.source, &purpose);
     let made = |line: Line| guideline_line(guideline, kind, purposes_of.clone(), line);
     let left_out = listed.left_out()?;
     if let Some((_, why)) = left_out.iter().find(|(k, _)| k == "monte_carlo") {
@@ -530,7 +685,7 @@ fn resistor_size_line(
         .iter()
         .flat_map(|(_, keys)| keys.iter().cloned())
         .collect();
-    let (errors, missing) = incomplete(&held, checked, &[BEFORE, AFTER])?;
+    let (errors, missing) = incomplete(&held, checked, &[BEFORE, AFTER], kind)?;
     // What a limit that holds a class rests on, and what the block declines.
     let resting_of: Vec<&ChosenMismatch> = classes
         .iter()
@@ -550,19 +705,14 @@ fn resistor_size_line(
         .collect::<Vec<_>>()
         .join("; ");
     let every: Vec<&(&'static str, SpecReport)> = checked.iter().collect();
-    let (falls, items) = short(&held, &every, listed)?;
+    let (falls, items) = short(&held, &every, listed, kind)?;
     let rested = |line: Line| Line {
         resting: resting.clone(),
         rests_on: rests_on.clone(),
         items: items.clone(),
         ..made(line)
     };
-    let said: Vec<Sentence> = mixed
-        .into_iter()
-        .map(note)
-        .chain(falls)
-        .chain(errors.into_iter().map(note))
-        .collect();
+    let said: Vec<Sentence> = mixed.into_iter().chain(falls).chain(errors).collect();
     if !said.is_empty() {
         return Ok(rested(line(title, &by, said, Rating::NOT_FOLLOWED)));
     }
@@ -570,8 +720,8 @@ fn resistor_size_line(
     for (class, keys) in &holding_of {
         let keys: Vec<Key> = keys.iter().cloned().collect();
         match by_keys.iter_mut().find(|(k, _)| *k == keys) {
-            Some((_, names)) => names.push(code(class)),
-            None => by_keys.push((keys, vec![code(class)])),
+            Some((_, names)) => names.push(class.to_string()),
+            None => by_keys.push((keys, vec![class.to_string()])),
         }
     }
     let empty = by_keys
@@ -581,30 +731,39 @@ fn resistor_size_line(
         .unwrap_or_default();
     let mut parts: Vec<Sentence> = by_keys
         .iter()
-        .map(|(keys, names)| {
-            note(format!(
-                "Held by {}, a spread of Monte Carlo samples that vary {}",
-                held_by(keys),
-                and(names)
-            ))
+        .map(|(keys, classes)| {
+            typed(
+                Note {
+                    kind: NoteKind::HELD_BY.into(),
+                    items: named(keys),
+                    of: classes.clone(),
+                    ..Note::default()
+                },
+                kind,
+            )
         })
         .collect();
-    parts.extend(missing.iter().cloned().map(note));
+    parts.extend(missing.iter().cloned());
     if !empty.is_empty() {
-        parts.push(note(format!(
-            "Its spec states no limit with {} on a spread of Monte Carlo samples that vary {}: \
-             it could state one of the spread that their mismatch gives what its use requires, \
-             as a divider's of its ratio",
-            holds(kind),
-            and(&empty)
-        )));
+        parts.push(typed(
+            Note {
+                kind: NoteKind::NO_LIMIT.into(),
+                of: empty.clone(),
+                ..Note::default()
+            },
+            kind,
+        ));
     }
     let unused: Vec<&Key> = spreads.difference(&held).collect();
     if !unused.is_empty() {
-        parts.push(note(format!(
-            "{} varies none of its resistors",
-            held_by(unused)
-        )));
+        parts.push(typed(
+            Note {
+                kind: NoteKind::UNUSED.into(),
+                items: named(unused),
+                ..Note::default()
+            },
+            kind,
+        ));
     }
     for found in &declined {
         let why = listed
@@ -612,22 +771,15 @@ fn resistor_size_line(
             .get(found.estimate.as_bytes())
             .map(|why| String::from_utf8_lossy(why).into_owned())
             .unwrap_or_default();
-        let mut words = format!(
-            "Its Monte Carlo tests leave {} at nominal, as its BUILD.bazel declines {}",
-            code(&found.device_class),
-            found.firmness
-        );
-        if !why.is_empty() {
-            words.push_str(&format!(": {why}"));
-        }
-        parts.push(sentence(
-            words,
-            EstimateNote {
-                estimate: found.estimate.clone(),
-                kind: estimate_note::Kind::DECLINED.into(),
-                ..EstimateNote::default()
-            },
-        ));
+        let declined = EstimateNote {
+            estimate: found.estimate.clone(),
+            kind: estimate_note::Kind::DECLINED.into(),
+            device_class: found.device_class.clone(),
+            firmness: found.firmness.clone(),
+            why,
+            ..EstimateNote::default()
+        };
+        parts.push(sentence(decline_words(&declined), declined));
     }
     let rating = if !empty.is_empty() || !declined.is_empty() || !missing.is_empty() {
         Rating::UNCHECKED
@@ -651,50 +803,42 @@ fn supply_wiring_line(
     let kind = Holds::SUPPLY_WIRING;
     let title = guideline.title.as_str();
     let (purpose, purposes_of) = purposes(&guideline.purposes)?;
-    let by = format!(
-        "Its spec's limit, after layout, that states {}, on a drop of its supply or ground from \
-         port to port, which its wiring's extracted resistance adds to; {}, a guideline; for \
-         {purpose}",
-        holds(kind),
-        guideline.source
-    );
+    let by = by_words(kind, &guideline.source, &purpose);
     let (held, mixed) = holding(kind, checked);
     let after: Vec<&(&'static str, SpecReport)> =
         checked.iter().filter(|(when, _)| *when == AFTER).collect();
-    let (errors, missing) = incomplete(&held, checked, &[AFTER])?;
-    let (falls, items) = short(&held, &after, listed)?;
+    let (errors, missing) = incomplete(&held, checked, &[AFTER], kind)?;
+    let (falls, items) = short(&held, &after, listed, kind)?;
     let made = |line: Line| Line {
         items: items.clone(),
         ..guideline_line(guideline, kind, purposes_of.clone(), line)
     };
-    let said: Vec<Sentence> = mixed
-        .into_iter()
-        .map(note)
-        .chain(falls)
-        .chain(errors.into_iter().map(note))
-        .collect();
+    let said: Vec<Sentence> = mixed.into_iter().chain(falls).chain(errors).collect();
     if !said.is_empty() {
         return Ok(made(line(title, &by, said, Rating::NOT_FOLLOWED)));
     }
     if !missing.is_empty() {
-        let said = missing.into_iter().map(note).collect();
-        return Ok(made(line(title, &by, said, Rating::UNCHECKED)));
+        return Ok(made(line(title, &by, missing, Rating::UNCHECKED)));
     }
     if !held.is_empty() {
-        let words = format!("Held by {}", held_by(&held));
-        return Ok(made(single(title, &by, note(words), Rating::OK)));
+        let said = typed(
+            Note {
+                kind: NoteKind::HELD_BY.into(),
+                items: named(&held),
+                ..Note::default()
+            },
+            kind,
+        );
+        return Ok(made(single(title, &by, said, Rating::OK)));
     }
-    let named: Vec<String> = ports.iter().map(|port| code(port)).collect();
-    let names = match named.split_last() {
-        Some((last, [])) => last.clone(),
-        Some((last, others)) => format!("{} or {last}", others.join(", ")),
-        None => unreachable!("a block without ports of supply or ground has no line"),
-    };
-    let words = format!(
-        "Its spec states no limit with {} on a drop of {names}: it could state one from port to \
-         port, at the current that its use draws, as a power switch's of a supply that it \
-         passes on, but none yet of a drop within a net's wiring, which no bench measures",
-        holds(kind)
+    // A block without ports of supply or ground has no line.
+    let said = typed(
+        Note {
+            kind: NoteKind::NO_LIMIT.into(),
+            of: ports.to_vec(),
+            ..Note::default()
+        },
+        kind,
     );
-    Ok(made(single(title, &by, note(words), Rating::UNCHECKED)))
+    Ok(made(single(title, &by, said, Rating::UNCHECKED)))
 }

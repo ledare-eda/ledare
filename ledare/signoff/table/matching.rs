@@ -32,7 +32,7 @@ use crate::accepts::{KNOWN_VIOLATION, listing};
 use crate::arguments::Block;
 use crate::estimates::{declined, estimate, given, held, meeting, rests_on, taken};
 use crate::inputs::Listed;
-use crate::words::{and, code, fails, join, line, note, qualified, sentence, words};
+use crate::words::{and, code, fails, join, line, note, qualified, sentence, strip, words};
 
 #[cfg(test)]
 #[path = "matching_tests.rs"]
@@ -1259,8 +1259,11 @@ fn estimate_problems(line: &Line, by: &CheckedBy) -> Vec<String> {
             }
             _ => String::new(),
         };
+        // Stripped as the composer strips it, as Python's `str.strip()` does
+        // (`words::strip`), not as Rust's `trim()`, which keeps U+001C to
+        // U+001F.
         let said = format!("{} {against}", rest.holds);
-        if against.is_empty() || rest.holds != held.holds || said.trim() != rest.words {
+        if against.is_empty() || rest.holds != held.holds || strip(&said) != rest.words {
             found.push(format!("what it rests on of {} isn't its", rest.estimate));
         }
     }

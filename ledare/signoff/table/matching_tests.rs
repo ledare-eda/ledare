@@ -1585,3 +1585,51 @@ fn the_inner_shortfalls_are_the_groups() {
         "{found:?}"
     );
 }
+
+/// What the sizes rest on of an estimate whose firmness ends in each of the
+/// characters that Python's `str.strip()` takes as space, U+001C to U+001F
+/// among them, which Rust's `trim()` keeps (the gate-words re-check's
+/// finding 1): composed as table.py strips it, and through the whole gate,
+/// which strips it so too.
+#[test]
+fn what_the_sizes_rest_on_of_any_space() {
+    for space in crate::words::tests::PYTHON_SPACES {
+        for at in [
+            format!("x{space}"),
+            format!("{space}x"),
+            format!("x{space}y"),
+        ] {
+            let (mut found, answers, block) = sized();
+            found.estimated[0].firmness = at.clone();
+            let lines =
+                taken_lines(&found, &answers, &block, &[], Taken::default()).expect("its lines");
+            let lines: Vec<Line> = lines.into_values().collect();
+            let table = table_of(&lines);
+            assert_eq!(
+                crate::gate::consistent(&table),
+                Vec::<String>::new(),
+                "{:?}",
+                at
+            );
+        }
+    }
+}
+
+/// The kept rules of this family's "What checked it" (decision 9 of the
+/// proposal's items' contract), field by field: each report text field
+/// that lands in or before what they read, the estimate's text, of the sizes' rule, set to every word of
+/// `gate::hostile_text`, through the whole gate.
+#[test]
+fn the_kept_rules_of_every_field() {
+    use crate::gate::{Field, estimate_fields, holds_of_every_field};
+    type R = MatchingReport;
+    let fields: Vec<Field<R>> = estimate_fields(|r: &mut R| &mut r.estimated);
+    let (found, answers, block) = sized();
+    holds_of_every_field(&found, &fields, |report| {
+        Ok(
+            taken_lines(report, &answers, &block, &[], Taken::default())?
+                .into_values()
+                .collect(),
+        )
+    });
+}
