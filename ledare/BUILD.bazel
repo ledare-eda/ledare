@@ -354,6 +354,7 @@ judging_libraries(
         "//ledare/signoff/poly_currents:poly_currents_reading",
         "//ledare/signoff/poly_currents:poly_currents_reading_extension",
         "//ledare/signoff/poly_currents:poly_currents_reading_rust",
+        "//ledare/signoff/reading_tests:reading_program_rust",
         "//ledare/signoff/resistor_currents:resistor_currents_reading",
         "//ledare/signoff/resistor_currents:resistor_currents_reading_extension",
         "//ledare/signoff/resistor_currents:resistor_currents_reading_rust",

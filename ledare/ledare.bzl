@@ -2740,8 +2740,8 @@ def ledare_block(
       `name_<pdk>_drc_files/drc.lyrdb`. It succeeds whether or not the
       layout passes, and fails, with the decks' logs, where a deck does.
     * `name_<pdk>_drc` and `name_<pdk>_lvs`: tests that the layout passes DRC
-      and LVS (ledare/signoff/answers_reading.py and
-      signoff/reading.py). Each
+      and LVS (ledare/signoff/answers_reading.py and the tests' Rust
+      program, signoff/reading_tests). Each
       reads its report, prints it, and writes it as a DrcReport or
       LvsReport textproto to the test's undeclared outputs, with KLayout's
       `drc/drc.lyrdb` or netgen's report. Rules write their arguments
@@ -2761,7 +2761,9 @@ def ledare_block(
     Each of the checks below is, as DRC is, a build action that writes its
     report, binary, `name_<pdk>_<check>_report.binpb`, whether or not the
     layout passes, without what the block lists, and a small test that reads
-    it (ledare/signoff/reading.py, or signoff/answers_reading.py for
+    it (ledare/signoff/reading.py, or the tests' Rust program,
+    signoff/reading_tests, of the checks that it judges
+    (`_READING_PROGRAM_CHECKS`), or signoff/answers_reading.py for
     the sign-off
     checks', whose verdict reads the PDK's answers, programs that contain no
     action's code and that no action's contains), judges it by what the
@@ -4480,14 +4482,12 @@ def _layout_targets(name, block, pdk, unfinished_exceptions = "", spec = True, u
         tags = ["manual"],
         visibility = private,
     )
-    _check_test(
+    _layout_check_test(
         "lvs",
         name = name + "_lvs",
         size = "small",
-        main_module = "ledare.signoff.reading",
         args = ["@$(rlocationpath :" + name + "_lvs_arguments)"],
         data = [":" + name + "_lvs_arguments"],
-        deps = ["//ledare/signoff:reading"],
     )
 
 def _symmetry_readings_impl(ctx):
@@ -4840,7 +4840,8 @@ def _matching_check(name, block, pdk, deps, drawn):
 
 # The checks that read the electromigration check's pool, that check's own
 # among them, by their keys in CHECKS (ledare/listing.bzl), the commands
-# of ledare/signoff/reading.py that judge their reports: each one's
+# of the tests' programs that judge their reports (ledare/signoff/reading.py,
+# and signoff/reading_tests of `_READING_PROGRAM_CHECKS`): each one's
 # program, and what its action and test read beside the circuit that the
 # layout action drew, the block's spec and the pool (decisions/
 # verification.md, "The checks that read the electromigration check's pool,
@@ -5362,7 +5363,8 @@ def _pool_arguments_impl(ctx):
 
 # The arguments of the test of a check of `_POOL_CHECKS` (`check`), a file of
 # them, one a line, which the test reads (`@` and its path in the runfiles;
-# see ledare/signoff/reading.py): the check's report, which says what the
+# see ledare/signoff/reading.py and signoff/reading_tests): the check's
+# report, which says what the
 # spec declares; the block's label, the target's extracted exceptions for the
 # check on the process, and, where the check reads its children, each child's
 # extracted exceptions there, by the child's target, from its
@@ -5372,8 +5374,8 @@ _pool_arguments = rule(
     implementation = _pool_arguments_impl,
     attrs = {
         "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
-        # The check's key, one of `_POOL_CHECKS`, the command of
-        # ledare/signoff/reading.py that judges its report.
+        # The check's key, one of `_POOL_CHECKS`, the command of the tests'
+        # programs that judges its report (`_layout_check_test`).
         "check": attr.string(mandatory = True, values = _POOL_CHECKS.keys()),
         # The block's `name_<pdk>_layout`.
         "layout": attr.label(mandatory = True, providers = [LedareLayoutInfo]),
@@ -5509,14 +5511,12 @@ def _pool_check(name, check, block, layout, runner, readings, answers = None, po
         tags = ["manual"],
         visibility = private,
     )
-    _check_test(
+    _layout_check_test(
         check,
         name = name,
         size = "small",
-        main_module = "ledare.signoff.reading",
         args = ["@$(rlocationpath :" + name + "_arguments)"],
         data = [":" + name + "_arguments"],
-        deps = ["//ledare/signoff:reading"],
     )
 
 # The checks that the sign-off checks' action runs, which the sign-off test
@@ -6941,6 +6941,64 @@ def _check_test(check, **kwargs):
         fail("no aggregate suite for Ledare check %s" % check)
     kwargs["tags"] = kwargs.get("tags", []) + ["ledare_check_" + check]
     py_test(**kwargs)
+
+# The checks whose tests the tests' Rust program judges
+# (//ledare/signoff/reading_tests, proposals/layout_in_rust.md, step
+# 16i-11); the others' run ledare/signoff/reading.py until it ports them.
+_READING_PROGRAM_CHECKS = [
+    "lvs",
+    "electromigration",
+    "poly_currents",
+    "narrow_poly",
+    "hot_carriers",
+]
+
+def _reading_test_impl(ctx):
+    program = ctx.executable._program
+    executable = ctx.actions.declare_file(ctx.label.name)
+    ctx.actions.symlink(output = executable, target_file = program, is_executable = True)
+    runfiles = ctx.runfiles(files = ctx.files.data).merge_all(
+        [target[DefaultInfo].default_runfiles for target in ctx.attr.data] +
+        [ctx.attr._program[DefaultInfo].default_runfiles],
+    )
+    return [DefaultInfo(executable = executable, runfiles = runfiles)]
+
+# A test of a layout's check that the tests' Rust program judges: the
+# program, run on the test's `args` and `data`, the file of its arguments.
+_reading_test = rule(
+    implementation = _reading_test_impl,
+    test = True,
+    attrs = {
+        "data": attr.label_list(allow_files = True),
+        "_program": attr.label(
+            default = "//ledare/signoff/reading_tests:reading",
+            executable = True,
+            cfg = "target",
+        ),
+    },
+)
+
+def _layout_check_test(check, **kwargs):
+    """The test of a layout's check, of the program that judges it.
+
+    The tests' Rust program's, of a check that it judges, else reading.py's.
+
+    Args:
+      check: The check's key, its test's tag's.
+      **kwargs: The test's attributes: its name, size, `args` and `data`.
+    """
+    if check in _READING_PROGRAM_CHECKS:
+        if check not in BLOCK_TEST_CHECKS:
+            fail("no aggregate suite for Ledare check %s" % check)
+        kwargs["tags"] = kwargs.get("tags", []) + ["ledare_check_" + check]
+        _reading_test(**kwargs)
+        return
+    _check_test(
+        check,
+        main_module = "ledare.signoff.reading",
+        deps = ["//ledare/signoff:reading"],
+        **kwargs
+    )
 
 def _package_check_suites():
     # With tests omitted, Bazel collects all matching tests in this package

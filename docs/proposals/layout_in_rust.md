@@ -1377,7 +1377,17 @@ Each MR's hand-in bar, for its review's findings:
       message, which its caller gives, so that the crate holds none and the
       program of the tests whose verdicts don't read the PDK's sign-off answers
       carries none of signoff.proto's; the text the spec runner's,
-      `reports::text_format`.
+      `reports::text_format`. 16i-11a, done: the tests' Rust program,
+      reading.py's (the crate `reading_program`, signoff/reading_tests), its
+      command line argparse's of all twelve commands, its words and their
+      wrapping, its files of arguments read through a stand-in for the shared
+      expansion, and the tests of `lvs`, `electromigration`, `poly_currents`,
+      `narrow_poly` and `hot_carriers` switched to it, a report read by its
+      known fields as Python's protobuf reads it (`report_files::known_fields`),
+      and its stdout as CPython 3.12's. The stand-in for the expansion is the
+      program's own, private and temporary: once the sign-off table's MR 2 gives
+      the shared crate of the `@file` expansion, a follow-up MR deletes
+      reading_tests/expanded.rs and changes the one `use` of it.
     - **16j. The tests move,** as 15j's do. The tests of plain data moved into
       each check's crate first. The resistor currents' MR made the means of the
       fixtures of the checks that read the pool, which the others reuse
