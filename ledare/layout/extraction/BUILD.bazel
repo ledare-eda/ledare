@@ -1,25 +1,41 @@
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//ledare/pdk:pdks.bzl", "PDKS")
 
 package(default_visibility = ["//ledare:users"])
 
 # The extraction in Rust, beside extraction.py, which it replaces step by
-# step (docs/proposals/layout_in_rust.md, step 11c): so far the flattening
-# of the layout's GDS that Magic reads, the same bytes as extraction.py's
-# `_flat` wrote with gdstk (flat.rs).
+# step (docs/proposals/layout_in_rust.md, step 11c): the flattening of the
+# layout's GDS that Magic reads, the same bytes as extraction.py's `_flat`
+# wrote with gdstk (flat.rs), and the extraction (extract.rs), the same
+# netlist as extraction.py's but its diffusions (step 11c-2).
 rust_library(
     name = "extraction",
     srcs = [
+        "extract.rs",
+        "extract_tests.rs",
         "extraction.rs",
         "flat.rs",
         "flat_tests.rs",
+        "floating.rs",
+        "marks.rs",
+        "named.rs",
+        "readers.rs",
     ],
     crate_root = "extraction.rs",
     deps = [
+        "//ledare:python_float_rust",
         "//ledare:python_format_rust",
+        "//ledare/circuit:circuit_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/circuit:external_spice_rust",
+        "//ledare/circuit:net_names_rust",
+        "//ledare/layout:cell_rust_proto",
         "//ledare/layout:eda_rust",
+        "//ledare/layout/devices:turned_rust",
         "//ledare/layout/gds",
         "//ledare/layout/gds:gdstk_held",
         "//ledare/pdk:pdk_rust_proto",
+        "@crates//:sha2",
     ],
 )
 
@@ -44,4 +60,30 @@ rust_binary(
         "//ledare/pdk:pdk_rust_proto",
         "@crates//:buffa",
     ],
+)
+
+# The extraction's program, beside extract.py, which the layout's action
+# runs until step 11d; the parity aspect runs this one beside it
+# (//ledare/layout:extract_parity.bzl). It carries every PDK's Magic files
+# and descriptor's file, as LVS's program does, but no Python.
+rust_binary(
+    name = "extract_program",
+    srcs = ["extract_main.rs"],
+    data = ["//ledare/pdk:%s_verification" % pdk for pdk in PDKS],
+    deps = [
+        ":extraction",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout:eda_rust",
+        "//ledare/layout/devices:turned_rust",
+        "//ledare/pdk:pdk_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+# The program's arguments, each read as the system gave it.
+rust_test(
+    name = "extract_program_test",
+    size = "small",
+    crate = ":extract_program",
 )

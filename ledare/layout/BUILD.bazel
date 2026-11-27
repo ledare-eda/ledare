@@ -1470,6 +1470,58 @@ py_library(
     ],
 )
 
+# The parity of the extraction's program in Rust
+# (//ledare/layout/extraction:extract_program) with the extraction action's
+# netlist, but each transistor's diffusion, which the aspect runs on every
+# block's extraction (extract_parity.bzl), by hand, as a gate of an MR that
+# changes either, not by every build: it runs Magic twice a block again.
+py_library(
+    name = "extract_parity",
+    srcs = ["extract_parity.py"],
+    data = ["//ledare/layout/extraction:extract_program"],
+    deps = [
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:sky130A_descriptor",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+py_binary(
+    name = "extract_parity_program",
+    srcs = ["extract_parity.py"],
+    main = "extract_parity.py",
+    deps = [":extract_parity"],
+)
+
+# The program run by Magic on a layout of a wire, of a relative working
+# directory. Small: one extraction of a wire, Magic's two runs.
+py_test(
+    name = "extract_program_test",
+    size = "small",
+    srcs = ["extract_program_test.py"],
+    args = ["$(rlocationpath //tools/magic)"],
+    data = [
+        "//ledare/layout/extraction:extract_program",
+        "//tools/magic",
+    ],
+    deps = [
+        ":cell_py_pb2",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "@pypi//gdstk",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+py_test(
+    name = "extract_parity_test",
+    size = "small",
+    srcs = ["extract_parity_test.py"],
+    deps = [":extract_parity"],
+)
+
 # The parity of the extraction's flattening in Rust
 # (//ledare/layout/extraction) with extraction.py's `_flat`, both ways,
 # which the test runs on fixtures and the aspect on every block's filled GDS
