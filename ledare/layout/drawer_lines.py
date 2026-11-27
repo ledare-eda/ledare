@@ -4,15 +4,15 @@ procedural/script_layout.py's `ScriptLayout`), its drawing program a
 stand-in that records each line that it is given and runs the program on
 it, at the parameters, on the PDK and with the children's cells that the
 build's own line gives, each line then held to the build's drawing's of
-the same subcell or of the block, which the layout's comparison files hold
-(ledare/layout/draw/draw_comparison.py, `lines_of`): the same words in the
+the same subcell or of the block, which the layout's drawing lines hold
+(ledare/layout/draw/drawing_lines.py, `lines_of`): the same words in the
 same order, but for the files that they name, which each draws in a
 directory of its own; and the block's cells that the drawer drew held to
 the build's, byte for byte, and the cell that it gives (`__call__`) the
 build's cells. So the line that a drawer writes in Python can't drift from
 layout.bzl's (proposals/layout_in_rust.md, step 7c-1).
 
-    drawer_lines <the layout's draw_comparison_manifest> \\
+    drawer_lines <the layout's drawing_lines manifest> \\
         <its layout_reference> <its cells>
 """
 
@@ -28,13 +28,13 @@ from pathlib import Path
 from python.runfiles import runfiles
 
 from ledare.layout import cell_pb2, references
-from ledare.layout.draw import draw_comparison
+from ledare.layout.draw import drawing_lines
 from ledare.layout.procedural.script_layout import ScriptLayout
 from ledare.layout.stick import stick_layout
 from ledare.layout.stick.diagram import DiagramLayout
 from ledare.pdk import pdk as pdk_lib
 
-# The test's arguments: the layout's comparison manifest, its reference's
+# The test's arguments: the layout's drawing lines' manifest, its reference's
 # file and the cells that its layout action drew, each an rlocation path.
 _ARGUMENTS: list[str] = []
 
@@ -141,7 +141,7 @@ class DrawerLinesTest(unittest.TestCase):
         found = runfiles.Create()
         assert found is not None
         manifest, given, cells = (Path(found.Rlocation(a) or a) for a in _ARGUMENTS)
-        built = draw_comparison.lines_of(manifest, found)
+        built = drawing_lines.lines_of(manifest, found)
         block = built[0]
         (reference,) = [
             w.removeprefix("--layout=")

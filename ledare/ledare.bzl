@@ -21,7 +21,7 @@ load(":block_info.bzl", "LedareBlockInfo", "check_layout", "check_process", "spe
 load(":dependency_test.bzl", "no_dependency_test", "no_judging_test")
 load(":layout_file.bzl", "layout_problem")
 load(":listing.bzl", "CHECKS", "ESTIMATES", "ESTIMATE_READERS", "GUIDELINE_CHECKS", "GUIDELINE_MATCHING_RULES", "LINE_BREAKS", "check_estimates", "check_transient_figures", "check_unsimulated", "estimate_arguments", "estimate_figure_arguments", "estimate_reason_arguments", "estimates_of", "planned_estimate_arguments", "sweep_estimate_arguments", "transient_figure_arguments", "unsimulated_arguments", "unsimulated_words")
-load(":single_cpu.bzl", "SINGLE_CPU_ENV", "single_cpu_action")
+load(":single_cpu.bzl", "single_cpu_action")
 load(":users.bzl", "USERS")
 
 visibility(USERS)
@@ -4796,46 +4796,29 @@ def _layout_targets(name, block, pdk, unfinished_exceptions = "", spec = True, u
         output_group = "choices",
     )
 
-    # The drawing program held to the Python's drawing step on the layout's
-    # own lines, the block's and each subcell's: every file that each
-    # writes, byte for byte, its exit status and its failure's words
-    # (ledare/layout/draw/draw_comparison.py; proposals/layout_in_rust.md,
-    # step 7). Manual, and `draw_comparison`, as it draws the layout twice
-    # again, the lowering solved once: `bazel test` of the targets that the
-    # tag finds runs them, `bazel test //...` none. Large, as a block's
-    # subcells' drawings run in it one after another.
+    # The command lines of the layout's own drawings, the block's and each
+    # subcell's, as its actions ran them, with every file that they read
+    # (`_files`), and their manifest (ledare/layout/layout.bzl,
+    # `_drawing_lines`): what a fixture's test of its drawer's lines in a
+    # tool's process reads (ledare/layout/drawer_lines.py).
     native.filegroup(
-        name = name + "_draw_comparison_files",
+        name = name + "_drawing_lines_files",
         testonly = True,
         srcs = [layout],
-        output_group = "draw_comparison",
-        # Built only by the comparison, as `bazel build //...` builds none of
-        # its lines.
+        output_group = "drawing_lines_files",
+        # Built only by a test of a drawer's lines, as `bazel build //...`
+        # builds none of them.
         tags = ["manual"],
         visibility = private,
     )
     native.filegroup(
-        name = name + "_draw_comparison_manifest",
+        name = name + "_drawing_lines",
         testonly = True,
         srcs = [layout],
-        output_group = "draw_comparison_manifest",
-        # Built only by the comparison, as `bazel build //...` builds none of
-        # its lines.
+        output_group = "drawing_lines",
+        # Built only by a test of a drawer's lines, as `bazel build //...`
+        # builds none of them.
         tags = ["manual"],
-        visibility = private,
-    )
-    py_test(
-        name = name + "_draw_comparison",
-        size = "large",
-        main_module = "ledare.layout.draw.draw_comparison",
-        args = ["$(rlocationpath :" + name + "_draw_comparison_manifest)"],
-        data = [
-            ":" + name + "_draw_comparison_files",
-            ":" + name + "_draw_comparison_manifest",
-        ],
-        deps = ["//ledare/layout/draw:draw_comparison_lib"],
-        env = SINGLE_CPU_ENV,
-        tags = ["manual", "draw_comparison"],
         visibility = private,
     )
 

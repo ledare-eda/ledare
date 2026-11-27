@@ -25,8 +25,8 @@
 //! `draw_choices`); and, of the block's own layout, what the lowering drew
 //! and the rows that it drew on (`--drawn`, `--lowered-rows`).
 //!
-//! Four flags of its own write what it holds, which draw_test.py and
-//! draw_comparison.py hold to the Python's on the same command line:
+//! Four flags of its own write what it holds, which draw_test.py holds to
+//! the Python's (draw_compare.py) on the same command line:
 //! `--read=<path>` what it read (read.proto), after which it stops, as the
 //! reading's comparison stops the Python where it would place the rows;
 //! `--placed=<path>` the drawing's state once its rows are placed

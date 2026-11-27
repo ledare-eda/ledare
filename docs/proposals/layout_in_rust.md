@@ -807,13 +807,13 @@ These depend on no other step, start at once, and run beside Part A.
    the lowering's swap was: the comparison; the build's action; the callers in
    process. 7a, done, the comparison: each layout's
    `<name>_<pdk>_draw_comparison` (ledare.bzl, `_layout_targets`), a test tagged
-   manual and `draw_comparison`, so that `bazel test //...` runs none, which
-   runs the layout's own drawing lines, the block's and each subcell's, by both,
-   a step at a time through the whole command, every file that each writes held
-   byte for byte (ledare/layout/draw/draw_comparison.py): the block's line,
-   which the layout rule writes, and each subcell's, which its level's template
-   writes beside its drawing (`_written_line`), each word that names an input
-   read where the test's runfiles hold it; all 217 agree, over `//blocks/...`,
+   manual and `draw_comparison`, so that `bazel test //...` ran none, which ran
+   the layout's own drawing lines, the block's and each subcell's, by both, a
+   step at a time through the whole command, every file that each writes held
+   byte for byte (draw_comparison.py, which 8a deleted): the block's line, which
+   the layout rule writes, and each subcell's, which its level's template writes
+   beside its drawing (`_written_line`), each word that names an input read
+   where the test's runfiles hold it; all 217 agreed, over `//blocks/...`,
    `//ledare/...` and `//framework_tests/...`. Then, done, a child's cells that
    hold a subcell's cell refused where both programs read them, as the Python's
    flatten took a child's flagged top for a subcell of the layout's own, and the
@@ -884,7 +884,36 @@ These depend on no other step, start at once, and run beside Part A.
    with that `Layout`. And step 8 keeps diagram.py's in-process drawing and
    script_layout.py's (`drawn_by_python`, `drawn_with_subcells`) for the tests
    that read the Python drawing's own state, until "The tests of the Python
-   drawing's own state" (Follow-ups) moves them.
+   drawing's own state" (Follow-ups) moves them. Three MRs:
+
+   - **8a, done, the comparison:** 7a's `<name>_<pdk>_draw_comparison` tests,
+     their runner and its cases go. The manifest of the layout's own drawing
+     lines and of the files that they read stays, named for what it is
+     (layout.bzl's `_drawing_lines`, the layout's output groups `drawing_lines`
+     and `drawing_lines_files`, ledare/layout/draw/drawing_lines.py), as 7c-1's
+     line tests (ledare/layout/drawer_lines.py) hold a drawer's lines to it.
+   - **8b, stick_layout.py's draw step:** its block, subcell and script modes,
+     which no build action runs since 7b, move to a test-only
+     draw/draw_reference.py, which draw_test's comparator (draw_compare.py)
+     runs, so that draw_test holds the program to the Python until the Python
+     drawing goes (Follow-ups). stick_layout.py keeps the declarations and
+     expansion steps, and drawer_lines parses a child's cells itself. Every
+     layout's declarations and expansion actions run again, on the same bytes.
+   - **8c, stick_layout.py's last two steps:** LedareStickDeclarations and
+     LedareStickExpand run Rust, as programs of their own or as the drawing
+     program's subcommands, every layout's declarations and expansion outputs
+     the same bytes, so that no build step runs stick_layout.py; and
+     cut_diagnostics, parent_drawn_steps and stick_chain, which run those two
+     steps, run the Rust ones.
+
+   What waits for "The tests of the Python drawing's own state" (Follow-ups) and
+   step 17: diagram.py's and script_layout.py's Python drawing, lowered.py's
+   part of it and generate.py, which those tests read; draw_test's comparison,
+   whose cases become recorded expectations once the Python drawing goes; and
+   the drawers' move to draw/, as their users in stick/, which may not depend on
+   draw/, must move first: stick/cases' case_drawing and fixture_goldens, with
+   the root package's stick-case tests through them, diagram_test's and
+   script_test's cache cases, and room_test's `main`.
 
 9. **Move what is Rust already** and not yet in its directory: the root's
    crates, `cuts`, `taps`, part.proto, and the lowering's crates into their
@@ -1771,6 +1800,19 @@ is an MR of its own, at the point that it names.
     - **What it needs first:** the record fields that the stick_layouts
       harness's entry names, the lowering's `Failure` and the limits that a
       solve met, where a test reads a failure's structure.
+  - **draw_test, as recorded expectations**, once the Python drawing goes:
+    draw_test holds the program to draw/draw_reference.py, stick_layout.py's
+    draw step, which 8b moves there for it, case by case through the whole
+    command. When the Python drawing goes, each case's outcome, the files that
+    the program writes, its exit status and its failure's words, becomes an
+    expectation that the test records, as a golden is, by `--update`, and
+    draw_compare.py and draw_reference.py go.
+  - **The drawers' move to draw/**, last: `DiagramLayout` and `ScriptLayout`,
+    with `drawn_by_program`, `read_drawn` and `run_drawing`, which stand in
+    stick/ and procedural/ until their users there have moved, as those may not
+    depend on draw/ (step 8): stick/cases' case_drawing and fixture_goldens,
+    with the root package's stick-case tests through them, diagram_test's and
+    script_test's cache cases, and room_test's `main`.
 
   Two fake drawers of tests, `_CapacitorRow` (subcells_test) and
   `_CountingLayout` (spec/dut's block_test), draw their cell with the Python

@@ -9481,10 +9481,10 @@ process: the rows' step a run of `place_rows`
 (proposals/done/procedural_layouts.md, step 2c); the drawing a run of the
 drawing program, `draw` (ledare/layout/draw), a program of Rust's too, which
 takes stick_layout.py's `draw` step's command line and writes its files byte for
-byte, as its tests and each layout's comparison hold it
-(`name_<pdk>_draw_comparison`; proposals/layout_in_rust.md, step 7); and each
-other a run of `stick_layout` (ledare/layout/stick/stick_layout.py), one program
-whose steps are diagram.py's functions:
+byte, as its tests hold it (ledare/layout/draw/draw_test.py;
+proposals/layout_in_rust.md, steps 7 and 8); and each other a run of
+`stick_layout` (ledare/layout/stick/stick_layout.py), one program whose steps
+are diagram.py's functions:
 
 1. `declarations` runs `stick_declarations` on the diagram and the variant's
    built files (its parameters in binary, its circuit from its schematic, its

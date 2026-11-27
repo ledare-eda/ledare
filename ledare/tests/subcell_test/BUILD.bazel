@@ -915,14 +915,14 @@ py_test(
     name = "cut_nested_drawer_lines_test",
     size = "medium",
     args = [
-        "$(rlocationpath :cut_nested_gf180mcuD_draw_comparison_manifest)",
+        "$(rlocationpath :cut_nested_gf180mcuD_drawing_lines)",
         "$(rlocationpath :cut_nested_gf180mcuD_layout_reference)",
         "$(rlocationpath :cut_nested_gf180mcuD_cells.binpb)",
     ],
     data = [
         ":cut_nested_gf180mcuD_cells.binpb",
-        ":cut_nested_gf180mcuD_draw_comparison_files",
-        ":cut_nested_gf180mcuD_draw_comparison_manifest",
+        ":cut_nested_gf180mcuD_drawing_lines",
+        ":cut_nested_gf180mcuD_drawing_lines_files",
         ":cut_nested_gf180mcuD_layout_reference",
     ],
     main_module = "ledare.layout.drawer_lines",
