@@ -1,7 +1,7 @@
 // The drawing's state once its rows are placed (`draw --placed=<path>`),
 // or once what its lowering drew is applied and the expansion's sayings of
 // the drawn cell and its rows of cells done (`--lowered=<path>`), which
-// draw_test.py and draw_comparison.py hold to the state of
+// draw_test.py holds to the state of
 // stick_layout.py's `Layout` on the same command line, where it placed
 // them (diagram.py's `place`, script_layout.py's `placed`) and checked them
 // against the rows that the build placed, or where it would finish the

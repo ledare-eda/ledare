@@ -7,7 +7,9 @@ input that failed; on made command lines and on seeded changes to them.
 What the program refuses where the Python took it, which the build never
 gives, is held to its own words. And the rows that each places, the
 drawing's state field by field, and each refusal of them, of a made
-inverter's rows in each form and of seeded changes to them."""
+inverter's rows in each form and of seeded changes to them. And a
+script's build lines, drawn_nested's, the block's and each level's, a step
+at a time and whole, every file written byte for byte."""
 
 from __future__ import annotations
 
@@ -32,7 +34,7 @@ from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2, layout_test_pb2
 from ledare.layout.cell import CellError
 from ledare.layout.child_cells import ChildCell, ChildCells
-from ledare.layout.draw import draw_compare, placed_pb2
+from ledare.layout.draw import draw_compare, drawing_lines, placed_pb2
 from ledare.layout.draw.draw_compare import Outcome, held
 from ledare.layout.draw_failure_pb2 import DrawFailure
 from ledare.layout.errors import LayoutError
@@ -3409,6 +3411,61 @@ class LoweringTest(unittest.TestCase):
         self.assertIn(b"held", python["--choices"] or b"")
         for flag in ("--drawn", "--lowered-rows"):
             self.assertIsNone(python[flag], flag)
+
+    def test_a_scripts_build_lines_are_drawn_alike_level_by_level(self) -> None:
+        # drawn_nested on gf180mcuD (ledare/tests/script_layout_test), a
+        # script whose own layout places `outer`, which places `pair`: each
+        # of the build's own drawing lines, level 2's `pair`, level 1's
+        # `outer` and the block's, as its actions ran them, read where the
+        # runfiles hold their files (drawing_lines.py), run by both a step
+        # at a time, read, placed, lowered and checked alike, and whole,
+        # every file that each writes byte for byte: each subcell's cells
+        # and Drawing, and the block's GDS, cells, Drawing, circuits, what
+        # its lowering drew and the rows that it drew on (Sol's review of
+        # !1439, as 7a's comparison held a script's levels until 8a).
+        found = runfiles.Create()
+        assert found is not None
+        lines = drawing_lines.lines_of(Path(_runfile("DRAWN_NESTED_LINES")), found)
+        program = _runfile("DRAW")
+        drawn = []
+        for line in lines:
+            part = [w for w in line if w.startswith("--part=")]
+            name = Path(part[0]).parent.name if part else "block"
+            drawn.append(name)
+            argv = [os.fsencode(word) for word in line]
+            with self.subTest(name):
+                self.assertIn(b"--script", b" ".join(argv))
+                for python, rust in (
+                    (draw_compare.python, draw_compare.rust),
+                    (draw_compare.python_placed, draw_compare.rust_placed),
+                ):
+                    expected = python(argv)
+                    self.assertEqual(
+                        draw_compare.differences(
+                            expected, rust(program, argv, self.work)
+                        ),
+                        [],
+                    )
+                    self.assertEqual(expected.status, 0, expected)
+                runs: dict[bytes, draw_compare.Ran] = {}
+                expected = draw_compare.python_lowered(argv, runs)
+                outcome = draw_compare.rust_lowered(program, argv, self.work, runs)
+                self.assertEqual(draw_compare.differences(expected, outcome), [])
+                self.assertTrue(expected.requests, name)
+                expected = draw_compare.python_checked(argv, runs)
+                outcome = draw_compare.rust_checked(program, argv, self.work, runs)
+                self.assertEqual(draw_compare.differences(expected, outcome), [])
+                python = self.assertWrittenAlike(argv, runs)
+                for flag in ("--cells", "--drawing"):
+                    self.assertIsInstance(python[flag], bytes, flag)
+                for flag in ("--gds", "--circuit", "--drawn", "--lowered-rows"):
+                    if part:
+                        self.assertIsNone(python[flag], flag)
+                    else:
+                        self.assertIsInstance(python[flag], bytes, flag)
+                # A script's lowering chooses in no diagram's names.
+                self.assertIsNone(python["--choices"])
+        self.assertEqual(drawn, ["block", "outer", "pair"])
 
     def test_the_gds_is_written_first_and_refused_before_any_file(self) -> None:
         # transistor.stk on gf180mcuD, its drawing's result replayed with a

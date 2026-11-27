@@ -1,6 +1,6 @@
 """The drawing program (`draw`) against stick_layout.py's `draw` step on one
-command line, as draw_test.py and draw_comparison.py hold it: each run's
-outcome, compared whole, at three points of the step.
+command line, as draw_test.py holds it: each run's outcome, compared whole,
+at three points of the step.
 
 The Python is run in the caller's process, as `stick_layout.main`. Its
 reading (`python`) is stopped where it has read every input and would

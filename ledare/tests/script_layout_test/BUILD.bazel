@@ -1248,14 +1248,14 @@ py_test(
     name = "drawn_nested_drawer_lines_test",
     size = "medium",
     args = [
-        "$(rlocationpath :drawn_nested_gf180mcuD_draw_comparison_manifest)",
+        "$(rlocationpath :drawn_nested_gf180mcuD_drawing_lines)",
         "$(rlocationpath :drawn_nested_gf180mcuD_layout_reference)",
         "$(rlocationpath :drawn_nested_gf180mcuD_cells.binpb)",
     ],
     data = [
         ":drawn_nested_gf180mcuD_cells.binpb",
-        ":drawn_nested_gf180mcuD_draw_comparison_files",
-        ":drawn_nested_gf180mcuD_draw_comparison_manifest",
+        ":drawn_nested_gf180mcuD_drawing_lines",
+        ":drawn_nested_gf180mcuD_drawing_lines_files",
         ":drawn_nested_gf180mcuD_layout_reference",
     ],
     main_module = "ledare.layout.drawer_lines",
@@ -1264,6 +1264,25 @@ py_test(
         "//ledare/layout:drawer_lines",
         "//ledare/pdk:gf180mcuD_descriptor",
     ],
+)
+
+# drawn_nested's drawing lines on gf180mcuD, the block's and each level's,
+# its manifest (`_manifest`) and every file that they read (`_files`), which
+# draw/'s draw_test runs by the program and by the Python reference, a
+# step at a time and whole (Sol's review of !1439): a script's levels, as a
+# layout's own targets of them are private to this package.
+filegroup(
+    name = "drawn_nested_lines_for_draw_test_manifest",
+    testonly = True,
+    srcs = [":drawn_nested_gf180mcuD_drawing_lines"],
+    visibility = ["//ledare/layout/draw:__pkg__"],
+)
+
+filegroup(
+    name = "drawn_nested_lines_for_draw_test_files",
+    testonly = True,
+    srcs = [":drawn_nested_gf180mcuD_drawing_lines_files"],
+    visibility = ["//ledare/layout/draw:__pkg__"],
 )
 
 # The layering's exception for Ledare's own fixtures' tests, held: a target

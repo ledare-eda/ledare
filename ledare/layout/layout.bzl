@@ -320,8 +320,8 @@ def _subcells_level(template_ctx, *, input_directories, output_directories, tool
         lines.append((name, drawn))
 
     # Each subcell's drawing's line and its outputs, after every subcell's
-    # steps, in a directory of the level's that only the layout's comparison
-    # reads (`_written_line`): so that a
+    # steps, in a directory of the level's that only a test of a drawer's
+    # lines reads (`_written_line`): so that a
     # step's place among the expanded actions, by which Bazel keys it, is
     # the same as before the lines were written, as a server that expanded
     # the level without them would otherwise mistake one action for another.
@@ -442,11 +442,10 @@ def _written_line(template_ctx, tools, lines, name, drawn):
 
     Its words, a word a line, into the level's `lines`, which no step reads,
     at `<def>/draw_line.txt`, and the words of it that name the drawing's
-    outputs at `<def>/draw_outputs.txt`: what the layout's comparison of the
-    drawing program with the Python reads of the subcell's drawing
-    (ledare/layout/draw/draw_comparison.py), which holds the line to the
-    outputs, as the drawing's own line exists only once the template has
-    expanded.
+    outputs at `<def>/draw_outputs.txt`: what a test of a drawer's lines
+    reads of the subcell's drawing (ledare/layout/draw/drawing_lines.py,
+    which holds the line to the outputs; ledare/layout/drawer_lines.py), as
+    the drawing's own line exists only once the template has expanded.
 
     Args:
       template_ctx: The template's context.
@@ -572,8 +571,8 @@ def _subcell_levels(ctx, prefix, depth, subcells, chain, tools, variant, cells):
             cells = ctx.actions.declare_directory(prefix + "level_%d_cells" % level),
             drawings = ctx.actions.declare_directory(prefix + "level_%d_drawings" % level),
             choices = None if chain.script else ctx.actions.declare_directory(prefix + "level_%d_choices" % level),
-            # Each subcell's drawing's line, which only the layout's
-            # comparison reads (`_written_line`).
+            # Each subcell's drawing's line, which only a test of a
+            # drawer's lines reads (`_written_line`).
             lines = ctx.actions.declare_directory(prefix + "level_%d_lines" % level),
         )
         inputs = {"subcells": subcells}
@@ -653,11 +652,12 @@ def _stick_actions(ctx, info, pdk, made):
     step reads.
 
     Returns:
-      A 3-tuple: the Files of what the steps before the drawing wrote, the
+      A 4-tuple: the Files of what the steps before the drawing wrote, the
       subcells' directories among them, which the layout's `stick` output
       group gives; those of what the drawings chose, the block's file and
-      each level's directory, which its `choices` output group gives; and
-      a struct of the routing IR Files passed to `layout_view`.
+      each level's directory, which its `choices` output group gives; a
+      struct of the routing IR Files passed to `layout_view`; and the
+      drawings' lines (`_drawing_lines`).
     """
     diagram = info.diagram
     prefix = ctx.label.name.removesuffix("_layout") + "_stick_"
@@ -832,8 +832,8 @@ def _stick_actions(ctx, info, pdk, made):
         source = source,
         statements = statements,
     )
-    compared = _compared(ctx, arguments, _outputs_of(arguments, outputs), inputs + [subcells], subcells, levels)
-    return stick, [choices] + [made.choices for made in levels], view_inputs, compared
+    lines = _drawing_lines(ctx, arguments, _outputs_of(arguments, outputs), inputs + [subcells], subcells, levels)
+    return stick, [choices] + [made.choices for made in levels], view_inputs, lines
 
 def _script_actions(ctx, info, pdk, made):
     """The actions that draw a block's layout from its procedural layout.
@@ -883,10 +883,10 @@ def _script_actions(ctx, info, pdk, made):
         (`_edit_action`); `cells`; and `drawing`, the golden's Drawing.
 
     Returns:
-      A pair: the Files of what the host's actions wrote, the plan's and the
-      subcells' directories among them, which the layout's `layout_script`
-      output group gives; and a struct of the routing IR Files passed to
-      `layout_view`.
+      A 3-tuple: the Files of what the host's actions wrote, the plan's and
+      the subcells' directories among them, which the layout's
+      `layout_script` output group gives; a struct of the routing IR Files
+      passed to `layout_view`; and the drawings' lines (`_drawing_lines`).
     """
     script = info.layout_script
     prefix = ctx.label.name.removesuffix("_layout") + "_layout_script_"
@@ -1014,14 +1014,14 @@ def _script_actions(ctx, info, pdk, made):
         source = script.file,
         statements = statements,
     )
-    return files, view_inputs, _compared(ctx, arguments, _outputs_of(arguments, outputs), inputs + [subcells], subcells, levels)
+    return files, view_inputs, _drawing_lines(ctx, arguments, _outputs_of(arguments, outputs), inputs + [subcells], subcells, levels)
 
 def _outputs_of(arguments, outputs):
     """The words of a drawing's command line that name its outputs.
 
     Each of `outputs`, the Files that the drawing's action declares, named
     by one word of `arguments`, `--<flag>=<path>`; failing where one is
-    named by none, as the layout's comparison holds the line to them.
+    named by none, as a test of a drawer's lines holds the line to them.
 
     Args:
       arguments: The drawing's command line, from its step on.
@@ -1036,21 +1036,23 @@ def _outputs_of(arguments, outputs):
         fail("the drawing's command line names none of its outputs %s" % ", ".join(missing))
     return [by_path[f.path] for f in outputs]
 
-def _compared(ctx, arguments, outputs, inputs, plan, levels):
-    """What the layout's comparison of the drawing program reads.
+def _drawing_lines(ctx, arguments, outputs, inputs, plan, levels):
+    """The command lines of the layout's own drawings, as its actions ran them.
 
-    The comparison of the drawing program with the Python, the layout's
-    `<name>_<pdk>_draw_comparison` (ledare.bzl, `_layout_targets`;
-    ledare/layout/draw/draw_comparison.py), reads the block's own drawing's
-    command line, which this writes, a word a line, and each subcell's, which
-    its level wrote into its `lines` (`_written_line`), and every file that
-    they read, which its runfiles hold. Its manifest names them, an entry a
-    line, each place by its path in the runfiles: the block's `line`; each
-    `output`, the word of the line that names a File that the drawing's
-    action declares, which the comparison holds the line to; the subcells'
-    `plan`, the front end's or the host's directory of them, by level, which
-    it holds the levels to, a line for each subcell; and each `level`, by
-    its number, its `lines`.
+    What a test of a drawer's lines in a tool's process
+    (ledare/layout/drawer_lines.py, which a fixture's `<name>_drawer_lines_test`
+    runs) holds the drawer to, through ledare/layout/draw/drawing_lines.py,
+    in the layout's output groups `drawing_lines`, the manifest, and
+    `drawing_lines_files`, every file of the lines: the block's
+    own drawing's command line, which this writes, a word a line, and each
+    subcell's, which its level wrote into its `lines` (`_written_line`), and
+    every file that they read, which the test's runfiles hold. Its manifest
+    names them, an entry a line, each place by its path in the runfiles:
+    the block's `line`; each `output`, the word of the line that names a
+    File that the drawing's action declares, which the test holds the line
+    to; the subcells' `plan`, the front end's or the host's directory of
+    them, by level, which it holds the levels to, a line for each subcell;
+    and each `level`, by its number, its `lines`.
 
     Args:
       ctx: The rule's context.
@@ -1063,13 +1065,13 @@ def _compared(ctx, arguments, outputs, inputs, plan, levels):
         level 1's first.
 
     Returns:
-      A struct of the manifest, `manifest`, and every File that the
-      comparison reads, `files`.
+      A struct of the manifest, `manifest`, and every File that the lines
+      read, `files`.
     """
     stem = ctx.label.name.removesuffix("_layout")
     line = ctx.actions.declare_file(stem + "_draw_line.txt")
     ctx.actions.write(line, "".join([word + "\n" for word in arguments]))
-    manifest = ctx.actions.declare_file(stem + "_draw_comparison.txt")
+    manifest = ctx.actions.declare_file(stem + "_drawing_lines.txt")
     entries = ["line " + line.short_path]
     entries += ["output " + word for word in outputs]
     entries.append("plan " + plan.short_path)
@@ -1111,10 +1113,10 @@ def _block_layout_impl(ctx):
             drawing = ctx.actions.declare_file(stem + "_drawing.binpb"),
             drawn_circuit = drawn_circuit,
         )
-    stick, choices, stick_view, stick_compared = _stick_actions(ctx, info, pdk, made) if info.diagram else ([], [], None, None)
-    script, script_view, script_compared = _script_actions(ctx, info, pdk, made) if info.layout_script else ([], None, None)
+    stick, choices, stick_view, stick_lines = _stick_actions(ctx, info, pdk, made) if info.diagram else ([], [], None, None)
+    script, script_view, script_lines = _script_actions(ctx, info, pdk, made) if info.layout_script else ([], None, None)
     view = stick_view or script_view
-    compared = stick_compared or script_compared
+    lines = stick_lines or script_lines
     if info.layout_edit:
         _edit_action(ctx, info, pdk, parameters_file, made, edited)
     _reference_netlist(ctx, drawn_circuit)
@@ -1127,13 +1129,13 @@ def _block_layout_impl(ctx):
         # read, for framework_tests' round trip through the GDS crate.
         # `edit`: what the drawing wrote, which a fixture's edit read, for
         # the fixture's test of what it added (`layout_edit`); none without.
-        # `draw_comparison`: what the layout's comparison of the drawing
-        # program with the Python reads (`_compared`), and
-        # `draw_comparison_manifest` its manifest alone.
+        # `drawing_lines`: the manifest of the drawings' command lines, which
+        # a test of a drawer's lines reads (`_drawing_lines`), and
+        # `drawing_lines_files` every file of the lines.
         OutputGroupInfo(
             choices = depset(choices),
-            draw_comparison = depset(compared.files),
-            draw_comparison_manifest = depset([compared.manifest]),
+            drawing_lines = depset([lines.manifest]),
+            drawing_lines_files = depset(lines.files),
             edit = depset([made.gds, made.cells, made.drawing] if info.layout_edit else []),
             gds = depset([drawn, ctx.outputs.gds]),
             stick = depset(stick),
@@ -1284,8 +1286,8 @@ block_layout = rule(
         "_stick_declarations": attr.label(default = "//ledare/layout/stick:stick_declarations", executable = True, cfg = "exec"),
         "_stick_expand": attr.label(default = "//ledare/layout/stick:stick_expand", executable = True, cfg = "exec"),
         "_stick_layout": attr.label(default = "//ledare/layout/stick:stick_layout", executable = True, cfg = "exec"),
-        # What writes each subcell's drawing's line, for the layout's
-        # comparison of the drawing program (`_written_line`).
+        # What writes each subcell's drawing's line, for a test of a
+        # drawer's lines (`_written_line`).
         "_written_line": attr.label(default = "//ledare/layout/draw:written_line", executable = True, cfg = "exec"),
     },
 )

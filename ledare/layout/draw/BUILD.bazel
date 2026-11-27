@@ -604,8 +604,7 @@ py_test(
 )
 
 # The program against stick_layout.py's `draw` step on one command line:
-# each run's outcome, compared whole, which the test and the comparison on
-# the build's own command lines share.
+# each run's outcome, compared whole, which draw_test holds.
 py_library(
     name = "draw_compare",
     testonly = True,
@@ -630,7 +629,8 @@ py_library(
 # subcell's, and each refusal, its exit status and its whole output, on
 # made command lines and seeded changes to them; and the rows that each
 # places, the drawing's state field by field, and each refusal of them, on
-# a made inverter's rows and seeded changes to them.
+# a made inverter's rows and seeded changes to them; and a script's build
+# lines, drawn_nested's, level by level, every file written byte for byte.
 py_test(
     name = "draw_test",
     # Medium, as it runs near small's 60 s: 38.6 s on an x86-64 Linux
@@ -652,12 +652,15 @@ py_test(
         "//ledare/layout/stick:stick_expand",
         "//ledare/layout/stick/frontend:pdk_descriptors",
         "//ledare/pdk:sky130A_descriptor_binpb",
+        "//ledare/tests/script_layout_test:drawn_nested_lines_for_draw_test_files",
+        "//ledare/tests/script_layout_test:drawn_nested_lines_for_draw_test_manifest",
     ],
     env = {
         "CELLS": "$(rlocationpath //ledare/layout/rows:testdata/cells.binpb)",
         "CELLS_CIRCUIT": "$(rlocationpath //ledare/layout/rows:testdata/cells_circuit.binpb)",
         "DRAW": "$(rlocationpath :draw)",
         "DRAWN_DESCRIPTORS": "$(rlocationpath //ledare/layout/stick:drawn_descriptors)",
+        "DRAWN_NESTED_LINES": "$(rlocationpath //ledare/tests/script_layout_test:drawn_nested_lines_for_draw_test_manifest)",
         "HALF": "$(rlocationpath //ledare/layout/rows:testdata/half.txtpb)",
         "LATCH": "$(rlocationpath //ledare/layout/rows:testdata/latch.txtpb)",
         "PDK": "$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)",
@@ -670,6 +673,7 @@ py_test(
     deps = [
         ":draw_compare",
         ":draw_placed_py_pb2",
+        ":drawing_lines",
         "//ledare:parameters_py_pb2",
         "//ledare:units",
         "//ledare:units_py_pb2",
@@ -699,46 +703,44 @@ py_test(
     ],
 )
 
-# The drawing program held to stick_layout.py's drawing on a layout's own
-# drawing steps, the block's and each subcell's, every file that each
-# writes byte for byte: the main of each layout's
-# `<name>_<pdk>_draw_comparison`, tagged manual and `draw_comparison`
-# (ledare.bzl, `_layout_targets`; proposals/layout_in_rust.md, step 7),
-# which reads the lines that the layout rule wrote from its runfiles.
+# The command lines of a layout's own drawing steps, the block's and each
+# subcell's, as the build's actions ran them, read from the layout's manifest
+# (drawing_lines.py; ledare/layout/layout.bzl, `_drawing_lines`), which a
+# test of a drawer in a tool's process holds its lines to
+# (ledare/layout/drawer_lines.py).
 py_library(
-    name = "draw_comparison_lib",
+    name = "drawing_lines",
     testonly = True,
-    srcs = ["draw_comparison.py"],
-    data = [":draw"],
-    visibility = [
-        "//blocks:__subpackages__",
-        "//framework_tests:__subpackages__",
-        "//ledare:__subpackages__",
-    ],
-    deps = [
-        ":draw_compare",
-        "//ledare/layout/routing/lowering:lowering_py_pb2",
-        "@rules_python//python/runfiles",
-    ],
+    srcs = ["drawing_lines.py"],
+    visibility = ["//ledare/layout:__pkg__"],
+    deps = ["@rules_python//python/runfiles"],
 )
 
 # Its reading of a layout's manifest and of each line's words, where the
-# runfiles hold the files that they name, a stale record refused; its
-# failing on a refusal alike; and the lowering's stand-in's command line.
+# runfiles hold the files that they name, a stale record refused.
 py_test(
-    name = "draw_comparison_test",
+    name = "drawing_lines_test",
     size = "small",
-    srcs = ["draw_comparison_test.py"],
+    srcs = ["drawing_lines_test.py"],
     deps = [
-        ":draw_compare",
-        ":draw_comparison_lib",
+        ":drawing_lines",
         "@rules_python//python/runfiles",
     ],
 )
 
+# draw_compare.py's stand-in for the lowering's program, which takes the
+# program's own command line alone.
+py_test(
+    name = "draw_compare_test",
+    size = "small",
+    srcs = ["draw_compare_test.py"],
+    deps = [":draw_compare"],
+)
+
 # A command line written to a file, a word a line, which a subcell level's
-# template runs beside each subcell's drawing, so that the layout's
-# comparison reads the line that the drawing ran (ledare/layout/layout.bzl).
+# template runs beside each subcell's drawing, so that a test of a drawer
+# reads the line that the drawing ran (ledare/layout/layout.bzl,
+# drawing_lines.py).
 rust_binary(
     name = "written_line",
     srcs = ["written_line.rs"],

@@ -3169,8 +3169,8 @@ _CHECK_ROWS = [
 
 # A drawer's command lines in a tool's process held to the build's
 # (drawer_lines.py): what a fixture's `name_drawer_lines_test` runs, of its
-# layout's comparison files and its reference, so that the line that a
-# drawer writes in Python can't drift from layout.bzl's.
+# layout's drawing lines (`name_<pdk>_drawing_lines`) and its reference, so
+# that the line that a drawer writes in Python can't drift from layout.bzl's.
 py_library(
     name = "drawer_lines",
     testonly = True,
@@ -3178,7 +3178,7 @@ py_library(
     visibility = ["//ledare/tests:__subpackages__"],
     deps = [
         ":references",
-        "//ledare/layout/draw:draw_comparison_lib",
+        "//ledare/layout/draw:drawing_lines",
         "//ledare/layout/procedural:script",
         "//ledare/layout/stick:diagram",
         "//ledare/layout/stick:stick_layout_lib",
