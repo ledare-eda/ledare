@@ -234,6 +234,43 @@ genrule(
     tools = [":tab_curve_fixtures"],
 )
 
+# Rust-encoded spec view fragments of Monte Carlo statistics (`every(...)`,
+# merged conditions, logarithmic units and spec formulas) for
+# tab_samples_test.mjs.
+rust_binary(
+    name = "samples_fixture",
+    testonly = True,
+    srcs = ["samples_fixture.rs"],
+    deps = [
+        ":bench_view_library",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/quantity:quantity_rust_proto",
+        "//ledare/spec:measurement_rust_proto",
+        "//ledare/spec:spec_report_rust_proto",
+        "//ledare/spec/format",
+        "//ledare/spec/runner",
+        "//ledare/spec/runner:fixtures",
+        "@crates//:buffa",
+        "@crates//:buffa-descriptor",
+    ],
+)
+
+genrule(
+    name = "samples_fixture_html",
+    testonly = True,
+    srcs = [":bench_view_test_descriptors"],
+    outs = [
+        "samples_fixture.html",
+        "samples_fixes_fixture.html",
+    ],
+    cmd = "$(execpath :samples_fixture) " +
+          "--descriptors=$(execpath :bench_view_test_descriptors) " +
+          "--output=$(execpath samples_fixture.html) " +
+          "--fixes=$(execpath samples_fixes_fixture.html)",
+    tools = [":samples_fixture"],
+)
+
 # The tests' own block and measurement type.
 proto_library(
     name = "bench_view_test_proto",
@@ -374,6 +411,7 @@ js_library(
             ":bench_view_bundle_sources",
             ":bench_view_test_source",
             ":live_markup_html",
+            ":samples_fixture_html",
             ":tab_curve_fixtures_html",
             "//:node_modules/@napi-rs/canvas",
             "//:node_modules/alpinejs",

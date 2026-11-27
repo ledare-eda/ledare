@@ -310,8 +310,8 @@ mod samples {
     use buffa_descriptor::reflect::{DynamicMessage, Value as Field};
     use spec_format::model::Expression;
 
-    use crate::results::{member_path, sample_axis};
-    use crate::testing::{descriptors, message, quantity};
+    use crate::results::{key_path, member_path, sample_axis};
+    use crate::testing::{descriptors, message, probe_result_with_outputs, quantity};
 
     fn axis(text: &str) -> &'static str {
         let expression = Expression {
@@ -371,6 +371,84 @@ mod samples {
         assert!(member_path(&crossing, &path, "{}_3sigma", "7_3sigma").is_err());
         assert!(member_path(&crossing, &path, "{}_3sigma", "1_3sigma_x").is_err());
         assert!(member_path(&crossing, &path, "linearity", "linearity").is_err());
+    }
+
+    #[test]
+    fn key_path_resolves_unsliced_sliced_and_map_crossings() {
+        let pool = Arc::new(DescriptorPool::new(descriptors()).expect("a pool"));
+        let spec_fixtures::protocol::response::Outcome::Result(packed) = probe_result_with_outputs(
+            2.0,
+            1.0,
+            &[0.1, 0.2, 0.3, 0.4],
+            &[("", 0.15, 1.5), ("outa", 0.25, 3.1), ("outb", 0.24, 3.05)],
+        ) else {
+            panic!("a result");
+        };
+        let mut result =
+            DynamicMessage::new_by_name(pool.clone(), &packed.type_name).expect("the message");
+        result.merge(&packed.payload).expect("the result");
+
+        // Unsliced list: keyed by 0-based index.
+        let whole = ["linearity".to_string()];
+        let crossing = spec_fixtures::scope::crossing(&pool, &result, "weights", &whole)
+            .expect("a walk")
+            .expect("a crossing");
+        let element = key_path(&crossing, &whole, "2").expect("code 2");
+        assert_eq!(
+            spec_fixtures::scope::read(&pool, &result, "weights", &element)
+                .expect("a figure")
+                .0
+                .value,
+            0.3
+        );
+        assert!(key_path(&crossing, &whole, "9").is_err());
+
+        // Sliced list [1:3]: keyed by whole-list index (1 and 2, not 0 or 3).
+        let parsed = spec_format::tree(
+            &Expression {
+                text: "weights.linearity[1:3]".into(),
+                ..Default::default()
+            },
+            true,
+        )
+        .expect("a slice");
+        let sliced = parsed.names()[0].0[1..].to_vec();
+        let crossing = spec_fixtures::scope::crossing(&pool, &result, "weights", &sliced)
+            .expect("a walk")
+            .expect("a crossing");
+        let element = key_path(&crossing, &sliced, "2").expect("code 2");
+        assert_eq!(
+            spec_fixtures::scope::read(&pool, &result, "weights", &element)
+                .expect("a figure")
+                .0
+                .value,
+            0.3
+        );
+        assert!(key_path(&crossing, &sliced, "0").is_err());
+        assert!(key_path(&crossing, &sliced, "3").is_err());
+
+        // Map of messages (outputs.low): keyed by map key, empty key too.
+        let mapped = ["outputs".to_string(), "low".to_string()];
+        let crossing = spec_fixtures::scope::crossing(&pool, &result, "weights", &mapped)
+            .expect("a walk")
+            .expect("a crossing");
+        let outb = key_path(&crossing, &mapped, "outb").expect("outb");
+        assert_eq!(
+            spec_fixtures::scope::read(&pool, &result, "weights", &outb)
+                .expect("a figure")
+                .0
+                .value,
+            0.24
+        );
+        let empty = key_path(&crossing, &mapped, "").expect("empty key");
+        assert_eq!(
+            spec_fixtures::scope::read(&pool, &result, "weights", &empty)
+                .expect("a figure")
+                .0
+                .value,
+            0.15
+        );
+        assert!(key_path(&crossing, &mapped, "outc").is_err());
     }
 }
 
@@ -1191,6 +1269,1124 @@ mod reading {
         assert_eq!(
             (line.expectation.as_str(), line.key.as_deref()),
             ("{}_3sigma", Some("1"))
+        );
+    }
+
+    #[test]
+    fn every_over_a_statistic_samples_the_judged_member_for_each_form_condition_and_stage() {
+        use measurement_rust_proto::ledare::{Every, Limit, Sampled, limit};
+        use spec_report_rust_proto::ledare::ExpectationSummary;
+
+        let spec: &'static str = Box::leak(
+            crate::testing::SPEC
+                .replace(
+                    "        \"area\": test(",
+                    "        \"every_mc\": test(\n            conditions = corners(\"tt\", \"ss\"),\n            measures = [curves := monte_carlo(bench().gain, samples = 3)],\n            expect = [\n                at_most(every(3 * sigma(curves.linearity)), q(\"1 1\"), label = \"lin_3sigma\"),\n                at_most(every(3 * sigma(curves.linearity[1:])), q(\"1 1\"), label = \"lin_slice_3sigma\"),\n                at_most(every(abs(mean(curves.linearity))), q(\"1 1\"), label = \"lin_abs_mean\"),\n                at_most(every(sigma(curves.outputs.low)), q(\"100 mV\"), label = \"out_low_sigma\"),\n            ],\n        ),\n        \"area\": test(",
+                )
+                .into_boxed_str(),
+        );
+
+        let make_check = |netlist: Netlist,
+                          module: &str,
+                          keys: &[(&str, &str, &str, i32, &str, f64)]|
+         -> crate::results::Check {
+            let mut found = check(netlist, module, [34.0, 31.0, 33.0]);
+            for &(label, corner, key, count, unit, bound) in keys {
+                let mut m = crate::testing::measured("every_mc", label, corner, 27.0, bound, 0.0);
+                m.unit = unit.into();
+                let limit_val = if unit == "mV" { 100.0 } else { 1.0 };
+                m.limit = MessageField::some(Limit {
+                    kind: Some(limit::Kind::AtMost(limit_val)),
+                    ..Default::default()
+                });
+                m.margin = limit_val - bound;
+                m.passed = m.margin >= 0.0;
+                m.no_relative_margin = false;
+                m.relative_margin = m.margin / limit_val;
+                m.sampled = MessageField::some(Sampled {
+                    estimate: bound * 0.8,
+                    samples: 3,
+                    confidence: 0.95,
+                    ..Default::default()
+                });
+                m.every = MessageField::some(Every {
+                    key: key.into(),
+                    count,
+                    ..Default::default()
+                });
+                found.reports[0].measurements.push(m);
+            }
+            for label in [
+                "lin_3sigma",
+                "lin_slice_3sigma",
+                "lin_abs_mean",
+                "out_low_sigma",
+            ] {
+                let worst = found.reports[0]
+                    .measurements
+                    .iter()
+                    .filter(|m| m.test == "test_every_mc" && m.label == label)
+                    .min_by(|a, b| a.relative_margin.total_cmp(&b.relative_margin))
+                    .cloned()
+                    .expect("a worst");
+                found.reports[0].expectations.push(ExpectationSummary {
+                    test: "test_every_mc".into(),
+                    label: label.into(),
+                    passed: true,
+                    evaluations: 2,
+                    worst: MessageField::some(worst),
+                    ..Default::default()
+                });
+            }
+            // Condition 0 (tt) and condition 1 (ss), 3 samples each, distinct
+            // values per member and per condition.
+            let cond0_lin = [[0.10, 0.20, 0.30], [0.11, 0.24, 0.35], [0.12, 0.22, 0.31]];
+            let cond1_lin = [[0.40, 0.50, 0.60], [0.42, 0.55, 0.61], [0.41, 0.52, 0.65]];
+            let cond0_out = [
+                [("outa", 0.20, 3.0), ("outb", 0.30, 3.0)],
+                [("outa", 0.21, 3.0), ("outb", 0.33, 3.0)],
+                [("outa", 0.22, 3.0), ("outb", 0.31, 3.0)],
+            ];
+            let cond1_out = [
+                [("outa", 0.40, 3.0), ("outb", 0.50, 3.0)],
+                [("outa", 0.44, 3.0), ("outb", 0.51, 3.0)],
+                [("outa", 0.42, 3.0), ("outb", 0.52, 3.0)],
+            ];
+            let mut ids = Vec::new();
+            let mut outcomes = Vec::new();
+            for s in 0..3 {
+                ids.push(format!("every_mc/0/curves/{s}"));
+                outcomes.push(crate::testing::probe_result_with_outputs(
+                    2.0,
+                    1.0,
+                    &cond0_lin[s],
+                    &cond0_out[s],
+                ));
+                ids.push(format!("every_mc/1/curves/{s}"));
+                outcomes.push(crate::testing::probe_result_with_outputs(
+                    2.0,
+                    1.0,
+                    &cond1_lin[s],
+                    &cond1_out[s],
+                ));
+            }
+            found.extracted = extracted(
+                ids.iter()
+                    .zip(outcomes)
+                    .map(|(id, o)| (id.as_str(), o))
+                    .collect(),
+            );
+            found
+        };
+
+        let before = make_check(
+            Netlist::SCHEMATIC,
+            "amp_0",
+            &[
+                ("lin_3sigma", "tt", "0", 3, "1", 0.2),
+                ("lin_3sigma", "ss", "2", 3, "1", 0.3),
+                ("lin_slice_3sigma", "tt", "2", 2, "1", 0.25),
+                ("lin_slice_3sigma", "ss", "1", 2, "1", 0.35),
+                ("lin_abs_mean", "tt", "1", 3, "1", 0.28),
+                ("lin_abs_mean", "ss", "0", 3, "1", 0.45),
+                ("out_low_sigma", "tt", "outb", 2, "mV", 30.0),
+                ("out_low_sigma", "ss", "outa", 2, "mV", 40.0),
+            ],
+        );
+        // After layout: judged members change for both conditions.
+        let after = make_check(
+            Netlist::EXTRACTED,
+            "amp_0_extracted",
+            &[
+                ("lin_3sigma", "tt", "2", 3, "1", 0.21),
+                ("lin_3sigma", "ss", "1", 3, "1", 0.31),
+                ("lin_slice_3sigma", "tt", "1", 2, "1", 0.26),
+                ("lin_slice_3sigma", "ss", "2", 2, "1", 0.36),
+                ("lin_abs_mean", "tt", "0", 3, "1", 0.29),
+                ("lin_abs_mean", "ss", "2", 3, "1", 0.46),
+                ("out_low_sigma", "tt", "outa", 2, "mV", 25.0),
+                ("out_low_sigma", "ss", "outb", 2, "mV", 35.0),
+            ],
+        );
+        let view = crate::testing::made_of(spec, Some(before), Some(after)).expect("a view");
+
+        let sample = |after: bool, label: &str, cond: u32| -> proto::Samples {
+            results(&view, after)
+                .samples
+                .iter()
+                .find(|s| s.test == "every_mc" && s.label == label && s.condition == cond)
+                .cloned()
+                .unwrap_or_else(|| panic!("no samples of {label}@{cond}"))
+        };
+
+        // Before layout: one member's samples per condition.
+        let s_lin0 = sample(false, "lin_3sigma", 0);
+        assert_eq!(
+            (s_lin0.error.as_str(), s_lin0.axis.as_str()),
+            ("", "spread")
+        );
+        assert_eq!(s_lin0.values, [0.10, 0.11, 0.12]);
+        assert_eq!(sample(false, "lin_3sigma", 1).values, [0.60, 0.61, 0.65]);
+
+        let s_slice0 = sample(false, "lin_slice_3sigma", 0);
+        assert_eq!(
+            (s_slice0.error.as_str(), s_slice0.axis.as_str()),
+            ("", "spread")
+        );
+        assert_eq!(s_slice0.values, [0.30, 0.35, 0.31]);
+        assert_eq!(
+            sample(false, "lin_slice_3sigma", 1).values,
+            [0.50, 0.55, 0.52]
+        );
+
+        let s_abs0 = sample(false, "lin_abs_mean", 0);
+        assert_eq!((s_abs0.error.as_str(), s_abs0.axis.as_str()), ("", "abs"));
+        assert_eq!(s_abs0.values, [0.20, 0.24, 0.22]);
+        assert_eq!(sample(false, "lin_abs_mean", 1).values, [0.40, 0.42, 0.41]);
+
+        // Map of messages, converted from V to the line's unit (mV).
+        let s_map0 = sample(false, "out_low_sigma", 0);
+        assert_eq!(
+            (
+                s_map0.error.as_str(),
+                s_map0.axis.as_str(),
+                s_map0.unit.as_str()
+            ),
+            ("", "spread", "mV")
+        );
+        assert_eq!(s_map0.values, [300.0, 330.0, 310.0]);
+        assert_eq!(
+            sample(false, "out_low_sigma", 1).values,
+            [400.0, 440.0, 420.0]
+        );
+
+        // After layout: follows after-layout's judged members.
+        assert_eq!(sample(true, "lin_3sigma", 0).values, [0.30, 0.35, 0.31]);
+        assert_eq!(sample(true, "lin_3sigma", 1).values, [0.50, 0.55, 0.52]);
+        assert_eq!(
+            sample(true, "lin_slice_3sigma", 0).values,
+            [0.20, 0.24, 0.22]
+        );
+        assert_eq!(
+            sample(true, "lin_slice_3sigma", 1).values,
+            [0.60, 0.61, 0.65]
+        );
+        assert_eq!(sample(true, "lin_abs_mean", 0).values, [0.10, 0.11, 0.12]);
+        assert_eq!(sample(true, "lin_abs_mean", 1).values, [0.60, 0.61, 0.65]);
+        assert_eq!(
+            sample(true, "out_low_sigma", 0).values,
+            [200.0, 210.0, 220.0]
+        );
+        assert_eq!(
+            sample(true, "out_low_sigma", 1).values,
+            [500.0, 510.0, 520.0]
+        );
+
+        // Exactly one Samples entry per (line, condition), not per member.
+        assert_eq!(
+            results(&view, false)
+                .samples
+                .iter()
+                .filter(|s| s.test == "every_mc")
+                .count(),
+            4 * 2
+        );
+
+        // Encoded HTML carries no collection error and keeps ev/ek beside samples.
+        let page = crate::html::render(&view, &crate::html::Options::default(), true, "results");
+        assert!(
+            !page.contains("is a collection"),
+            "collection error in page"
+        );
+        assert!(page.contains("\"ev\":\"the one nearest failing of 2, at [outb]\""));
+        assert!(page.contains("\"ek\":\"outb\""));
+    }
+
+    #[test]
+    fn every_over_a_statistic_without_a_judged_key_leaves_samples_empty_with_no_error() {
+        use measurement_rust_proto::ledare::{Condition, Limit, limit};
+        use spec_report_rust_proto::ledare::{ExpectationSummary, TestError};
+
+        let spec: &'static str = Box::leak(
+            crate::testing::SPEC
+                .replace(
+                    "        \"area\": test(",
+                    "        \"every_missing\": test(\n            conditions = corners(\"tt\", \"ss\"),\n            measures = [curves := monte_carlo(bench().gain, samples = 3)],\n            expect = [at_most(every(3 * sigma(curves.linearity[1:])), q(\"1 1\"), label = \"dnl_3sigma\")],\n        ),\n        \"area\": test(",
+                )
+                .into_boxed_str(),
+        );
+        let mut found = check(Netlist::SCHEMATIC, "amp_0", [34.0, 31.0, 33.0]);
+        // Condition 0 (tt): measured measurement with no `every` field (older report).
+        let mut older =
+            crate::testing::measured("every_missing", "dnl_3sigma", "tt", 27.0, 0.2, 0.0);
+        older.unit = "1".into();
+        older.limit = MessageField::some(Limit {
+            kind: Some(limit::Kind::AtMost(1.0)),
+            ..Default::default()
+        });
+        older.margin = 0.8;
+        older.passed = true;
+        found.reports[0].measurements.push(older.clone());
+        found.reports[0].expectations.push(ExpectationSummary {
+            test: "test_every_missing".into(),
+            label: "dnl_3sigma".into(),
+            passed: true,
+            evaluations: 1,
+            worst: MessageField::some(older),
+            ..Default::default()
+        });
+        // Condition 1 (ss): errored condition (no measurement at all).
+        found.reports[0].errors.push(TestError {
+            test: "test_every_missing".into(),
+            condition: MessageField::some(Condition {
+                corner: "ss".into(),
+                temperature: MessageField::some(crate::testing::q(27.0, "degC")),
+                vdd: MessageField::some(crate::testing::q(1.8, "V")),
+                ..Default::default()
+            }),
+            message: "the solver didn't converge".into(),
+            ..Default::default()
+        });
+        let ids: Vec<String> = (0..2)
+            .flat_map(|c| (0..3).map(move |s| format!("every_missing/{c}/curves/{s}")))
+            .collect();
+        found.extracted = extracted(
+            ids.iter()
+                .map(|id| (id.as_str(), probe_result(2.0, 1.0, &[0.1, 0.2, 0.3])))
+                .collect(),
+        );
+
+        let view = crate::testing::made_of(spec, Some(found), None).expect("a view");
+        let read = results(&view, false);
+        for cond in [0, 1] {
+            let s = read
+                .samples
+                .iter()
+                .find(|s| {
+                    s.test == "every_missing" && s.label == "dnl_3sigma" && s.condition == cond
+                })
+                .expect("samples entry");
+            assert!(s.values.is_empty(), "cond {cond}: {:?}", s.values);
+            assert_eq!(s.error, "", "cond {cond}: no collection error");
+            assert_eq!(s.axis, "spread");
+        }
+    }
+
+    /// Runs the real `spec_runner::evaluation::Evaluation` over `test_name` of
+    /// `spec` on `extracted_bytes` and returns a `Check` holding the resulting
+    /// report (with per-label summaries) and extracted outcomes.
+    fn evaluated_check(
+        spec: &'static str,
+        test_name: &str,
+        extracted_bytes: Vec<u8>,
+    ) -> crate::results::Check {
+        evaluated_check_with_area(spec, test_name, extracted_bytes, None)
+    }
+
+    fn evaluated_check_with_area(
+        spec: &'static str,
+        test_name: &str,
+        extracted_bytes: Vec<u8>,
+        area: Option<quantity_rust_proto::ledare::Quantity>,
+    ) -> crate::results::Check {
+        evaluated_check_inner(spec, test_name, extracted_bytes, area, false)
+    }
+
+    fn evaluated_check_allowing_errors(
+        spec: &'static str,
+        test_name: &str,
+        extracted_bytes: Vec<u8>,
+        area: Option<quantity_rust_proto::ledare::Quantity>,
+    ) -> crate::results::Check {
+        evaluated_check_inner(spec, test_name, extracted_bytes, area, true)
+    }
+
+    fn evaluated_check_inner(
+        spec: &'static str,
+        test_name: &str,
+        extracted_bytes: Vec<u8>,
+        area: Option<quantity_rust_proto::ledare::Quantity>,
+        allow_errors: bool,
+    ) -> crate::results::Check {
+        use buffa::DecodeOptions;
+        use spec_fixtures::load::{Block, Text, loaded};
+        use spec_fixtures::protocol;
+        use spec_report_rust_proto::ledare::{ExpectationSummary, SpecReport, TestError};
+        use spec_runner::evaluation::Evaluation;
+        use spec_runner::figures::Extracted;
+
+        let descriptors = crate::testing::descriptors();
+        let pool = std::sync::Arc::new(
+            buffa_descriptor::DescriptorPool::new(descriptors.clone()).expect("a pool"),
+        );
+        let parameters = crate::testing::message(
+            &pool,
+            crate::testing::PARAMETERS,
+            vec![("bias_current", crate::testing::quantity(&pool, 20.0, "uA"))],
+        );
+        let requirements = crate::testing::message(
+            &pool,
+            crate::testing::REQUIREMENTS,
+            vec![
+                ("load", crate::testing::quantity(&pool, 1e-12, "F")),
+                ("min_gain", crate::testing::quantity(&pool, 30.0, "dB")),
+                (
+                    "high_per_supply",
+                    buffa_descriptor::reflect::Value::F64(0.9),
+                ),
+            ],
+        );
+        let pdk = crate::testing::pdk();
+        let circuit = crate::testing::circuit();
+        let block = spec_fixtures::BlockUnderTest {
+            pdk: MessageField::some(pdk.clone()),
+            dut: MessageField::some(protocol::Fixture {
+                testbench: MessageField::some(circuit.clone()),
+                ..Default::default()
+            }),
+            parameters,
+            requirements,
+            schematic: MessageField::some(circuit),
+            area: area.map_or_else(MessageField::none, MessageField::some),
+            ..Default::default()
+        };
+        let loaded = loaded(
+            Text {
+                path: "test.bench",
+                text: crate::testing::BENCH,
+            },
+            Text {
+                path: "test.spec",
+                text: spec,
+            },
+            Block {
+                block,
+                descriptors: descriptors.clone(),
+                parameters_type: crate::testing::PARAMETERS.to_string(),
+                requirements_type: crate::testing::REQUIREMENTS.to_string(),
+                types: vec![crate::testing::probe(&descriptors)],
+            },
+        )
+        .expect("loaded");
+        let responses: protocol::Responses = DecodeOptions::new()
+            .decode_from_slice(&extracted_bytes)
+            .expect("responses");
+        let extracted_map = Extracted::new(loaded.pool.clone(), &responses).expect("extracted");
+        let eval = Evaluation {
+            spec_file: &loaded.spec_file,
+            formulas: &loaded.spec_formulas,
+            messages: &loaded.messages,
+            block: &loaded.block,
+            extracted: &extracted_map,
+        };
+        let spec_test = loaded
+            .spec
+            .tests
+            .iter()
+            .find(|t| t.name == test_name)
+            .expect("spec test");
+        let expanded = loaded
+            .spec_formulas
+            .expanded(&spec_test.conditions, &spec_test.added, &loaded.spec_file)
+            .expect("expanded");
+        let resolved = spec_fixtures::conditions::resolve(&expanded, &pdk).expect("resolved");
+        let mut report = SpecReport {
+            netlist: buffa::EnumValue::from(Netlist::SCHEMATIC),
+            module: "amp_0".into(),
+            ..Default::default()
+        };
+        for (idx, cond) in resolved.iter().enumerate() {
+            let vdd = cond.vdd(&pdk).expect("vdd");
+            let rec = eval.test(spec_test, idx, cond, vdd);
+            if let Some(err) = rec.error {
+                assert!(allow_errors, "runner eval error at {idx}: {err}");
+                report.errors.push(TestError {
+                    test: format!("test_{test_name}"),
+                    condition: MessageField::some(measurement_rust_proto::ledare::Condition {
+                        corner: cond.corner.clone(),
+                        temperature: MessageField::some(crate::testing::q(
+                            cond.temperature_c,
+                            "degC",
+                        )),
+                        vdd: MessageField::some(crate::testing::q(vdd, "V")),
+                        ..Default::default()
+                    }),
+                    message: err,
+                    ..Default::default()
+                });
+            }
+            report.measurements.extend(rec.measurements);
+        }
+        // Summarize each label as the report does, picking worst by `worst_first`.
+        let mut labels: Vec<String> = Vec::new();
+        for m in &report.measurements {
+            if !labels.contains(&m.label) {
+                labels.push(m.label.clone());
+            }
+        }
+        for label in labels {
+            let of: Vec<&measurement_rust_proto::ledare::Measurement> = report
+                .measurements
+                .iter()
+                .filter(|m| m.label == label)
+                .collect();
+            let order = crate::results::worst_first(&of);
+            let worst = of[order[0]].clone();
+            let failures = of.iter().filter(|m| !m.passed).count();
+            report.expectations.push(ExpectationSummary {
+                test: format!("test_{test_name}"),
+                label,
+                passed: failures == 0,
+                evaluations: i32::try_from(of.len()).unwrap(),
+                failures: i32::try_from(failures).unwrap(),
+                worst: MessageField::some(worst),
+                ..Default::default()
+            });
+        }
+        crate::results::Check {
+            reports: vec![report],
+            extracted: extracted_bytes,
+            pool: None,
+            figures: Vec::new(),
+            block_under_test: None,
+        }
+    }
+
+    #[test]
+    fn merged_condition_shows_note_and_no_samples_while_unmerged_cell_is_unaffected() {
+        // Two supply scales that produce the exact same recorded voltage on a
+        // 1.8 V PDK (`0.56 * 1.8 == 0.5600000000000002 * 1.8`), so the page
+        // merges them into cell 0 (`Condition.indices = [0, 1]`), alongside an
+        // unmerged supply scale `1.0` in cell 1 (`Condition.indices = [2]`).
+        // The merged cell shows no samples and a plain note for every kind of
+        // statistic line (`every`, plain, `each`), while the unmerged cell of
+        // the same lines plots its samples normally.
+        assert_eq!(0.56_f64 * 1.8, 0.560_000_000_000_000_2_f64 * 1.8);
+        let spec: &'static str = Box::leak(
+            crate::testing::SPEC
+                .replace(
+                    "        \"area\": test(",
+                    "        \"merged_mc\": test(\n            conditions = corners(\"tt\") * supplies(0.56, 0.5600000000000002, 1.0),\n            measures = [m := monte_carlo(bench().gain, samples = 3)],\n            expect = [\n                at_most(every(3 * sigma(m.linearity)), q(\"2 1\"), label = \"lin_every\"),\n                at_most(3 * sigma(m.gain), q(\"2 V/V\"), label = \"gain_plain\"),\n                at_most(each(3 * sigma(m.linearity)), q(\"2 1\"), label = \"lin_{}\"),\n            ],\n        ),\n        \"area\": test(",
+                )
+                .into_boxed_str(),
+        );
+        let c0_lin = [[0.10, 0.20, 0.80], [0.11, 0.22, 0.70], [0.12, 0.21, 0.90]];
+        let c1_lin = [[0.10, 0.20, 0.00], [0.11, 0.22, 0.10], [0.12, 0.21, 0.9583]];
+        let c2_lin = [[0.10, 0.20, 0.10], [0.11, 0.22, 0.30], [0.12, 0.21, 0.50]];
+        let c0_gain = [1.0, 1.05, 1.1];
+        let c1_gain = [1.0, 1.5, 2.0];
+        let c2_gain = [2.0, 2.2, 2.4];
+        let mut entries: Vec<(String, Outcome)> = Vec::new();
+        for s in 0..3 {
+            entries.push((
+                format!("merged_mc/0/m/{s}"),
+                probe_result(c0_gain[s], 1.0, &c0_lin[s]),
+            ));
+            entries.push((
+                format!("merged_mc/1/m/{s}"),
+                probe_result(c1_gain[s], 1.0, &c1_lin[s]),
+            ));
+            entries.push((
+                format!("merged_mc/2/m/{s}"),
+                probe_result(c2_gain[s], 1.0, &c2_lin[s]),
+            ));
+        }
+        let extracted_bytes = extracted(
+            entries
+                .iter()
+                .map(|(id, o)| (id.as_str(), o.clone()))
+                .collect(),
+        );
+        let found = evaluated_check(spec, "merged_mc", extracted_bytes);
+        let view = crate::testing::made_of(spec, Some(found), None).expect("a view");
+        let test = view
+            .tests
+            .iter()
+            .find(|t| t.name == "merged_mc")
+            .expect("merged_mc");
+        let conds = &test.conditions.as_option().unwrap().conditions;
+        assert_eq!(conds.len(), 2);
+        assert_eq!(conds[0].indices, [0, 1]);
+        assert!(!conds[0].alike.is_empty());
+        assert_eq!(conds[1].indices, [2]);
+        assert!(conds[1].alike.is_empty());
+
+        let read = results(&view, false);
+        let sample_of = |label: &str, cond: u32| {
+            read.samples
+                .iter()
+                .find(|s| s.test == "merged_mc" && s.label == label && s.condition == cond)
+                .cloned()
+                .unwrap_or_else(|| panic!("no samples of {label}@{cond}"))
+        };
+
+        // Cell 0 (merged): no samples, no red error, plain note for every line kind.
+        let expected_note = "This cell holds several conditions that the report records alike, so their samples cannot be told apart; no samples are shown.";
+        for label in ["lin_every", "gain_plain", "lin_2"] {
+            let smp = sample_of(label, 0);
+            assert!(smp.values.is_empty(), "{label}@0: {:?}", smp.values);
+            assert_eq!(smp.error, "", "{label}@0: no red error");
+            assert_eq!(smp.note, expected_note, "{label}@0");
+        }
+
+        // Cell 1 (unmerged) of the same lines: unaffected, plots condition 2's samples.
+        for (label, want) in [
+            ("lin_every", vec![0.10, 0.30, 0.50]),
+            ("gain_plain", vec![2.0, 2.2, 2.4]),
+            ("lin_2", vec![0.10, 0.30, 0.50]),
+        ] {
+            let smp = sample_of(label, 1);
+            assert_eq!(smp.error, "", "{label}@1");
+            assert_eq!(smp.note, "", "{label}@1");
+            assert_eq!(smp.values, want, "{label}@1");
+        }
+
+        let page = crate::html::render(&view, &crate::html::Options::default(), true, "results");
+        assert!(page.contains(&format!("\"nt\":\"{expected_note}\"")));
+    }
+
+    #[test]
+    fn logarithmic_line_keeps_samples_linear_and_converts_marks() {
+        // Reviewer's case: `at_most(every(mean(m.outputs.low)), q("10 dBV"))`
+        // with judged samples [0.2, 0.4, 0.6] V. Also tests plain `mean` in
+        // dBV, `abs(mean)` with negative voltages in dBV, and `mean` in V/V
+        // held to dB. Samples, mean and sigma stay in linear V (or V/V) —
+        // never converted through log10 and never infinite sigma — while marks
+        // convert back from dBV/dB onto the samples' linear axis.
+        let spec: &'static str = Box::leak(
+            crate::testing::SPEC
+                .replace(
+                    "        \"area\": test(",
+                    "        \"log_mc\": test(\n            measures = [m := monte_carlo(bench().gain, samples = 3)],\n            expect = [\n                at_most(every(mean(m.outputs.low)), q(\"10 dBV\"), label = \"out_low_dbv\"),\n                at_most(mean(m.high), q(\"10 dBV\"), label = \"plain_dbv\"),\n                at_most(abs(mean(-m.high)), q(\"10 dBV\"), label = \"abs_dbv\"),\n                at_least(mean(m.gain), q(\"3 dB\"), label = \"gain_db\"),\n            ],\n        ),\n        \"area\": test(",
+                )
+                .into_boxed_str(),
+        );
+        let samples_out = [
+            [("outa", 0.2, 3.0), ("outb", 0.05, 3.0)],
+            [("outa", 0.4, 3.0), ("outb", 0.06, 3.0)],
+            [("outa", 0.6, 3.0), ("outb", 0.07, 3.0)],
+        ];
+        let highs = [0.2, 0.4, 0.6];
+        let gains = [2.0, 2.5, 3.0];
+        let mut entries: Vec<(String, Outcome)> = Vec::new();
+        for s in 0..3 {
+            entries.push((
+                format!("log_mc/0/m/{s}"),
+                crate::testing::probe_result_with_outputs(gains[s], highs[s], &[], &samples_out[s]),
+            ));
+        }
+        let extracted_bytes = extracted(
+            entries
+                .iter()
+                .map(|(id, o)| (id.as_str(), o.clone()))
+                .collect(),
+        );
+        let found = evaluated_check(spec, "log_mc", extracted_bytes);
+        let view = crate::testing::made_of(spec, Some(found), None).expect("a view");
+        let read = results(&view, false);
+
+        for label in ["out_low_dbv", "plain_dbv"] {
+            let l = line(read, label);
+            assert_eq!(l.unit, "dBV");
+            let est_dbv = l.cells[0].estimate.expect("estimate");
+            assert!((est_dbv - 20.0 * 0.4_f64.log10()).abs() < 1e-12);
+            let smp = read
+                .samples
+                .iter()
+                .find(|s| s.test == "log_mc" && s.label == label)
+                .expect("samples");
+            assert_eq!(smp.error, "");
+            assert_eq!(smp.note, "");
+            assert_eq!(smp.unit, "V");
+            assert_eq!(smp.values, [0.2, 0.4, 0.6]);
+            assert!((smp.mean - 0.4).abs() < 1e-12, "linear mean {}", smp.mean);
+            assert!(
+                (smp.sigma - 0.2).abs() < 1e-12,
+                "linear sigma {}",
+                smp.sigma
+            );
+            assert!(smp.sigma.is_finite());
+            assert_eq!(smp.axis, "mean");
+        }
+
+        // abs(mean(-m.high)) in dBV: samples are [-0.2, -0.4, -0.6] V, linear mean -0.4 V.
+        let abs_smp = read
+            .samples
+            .iter()
+            .find(|s| s.test == "log_mc" && s.label == "abs_dbv")
+            .expect("abs samples");
+        assert_eq!(abs_smp.unit, "V");
+        assert_eq!(abs_smp.values, [-0.2, -0.4, -0.6]);
+        assert!((abs_smp.mean - (-0.4)).abs() < 1e-12);
+        assert!((abs_smp.sigma - 0.2).abs() < 1e-12);
+        assert_eq!(abs_smp.axis, "abs");
+
+        // mean(m.gain) in dB: samples stay in V/V.
+        let gain_smp = read
+            .samples
+            .iter()
+            .find(|s| s.test == "log_mc" && s.label == "gain_db")
+            .expect("gain samples");
+        assert_eq!(gain_smp.unit, "V/V");
+        assert_eq!(gain_smp.values, [2.0, 2.5, 3.0]);
+        assert_eq!(gain_smp.axis, "mean");
+
+        // Encoded JSON keeps linear mean/sigma text and emits converted `mk` marks.
+        let mut json = String::new();
+        crate::results_html::json(&view, &mut json, false);
+        assert!(
+            json.contains("\"mt\":\"0.4 V\""),
+            "linear mean text: {json}"
+        );
+        assert!(
+            json.contains("\"sdt\":\"0.2 V\""),
+            "linear sigma text: {json}"
+        );
+        assert!(!json.contains("inf dBV"), "no infinite sigma");
+        assert!(json.contains("\"mk\":["), "converted marks emitted");
+        // Limit 10 dBV converts back to 10^(10/20) ≈ 3.16227766 V.
+        assert!(
+            json.contains("3.1622776601683795"),
+            "exact 10 dBV -> V mark"
+        );
+        // Limit 3 dB converts back to 10^(3/20) ≈ 1.41253754 V/V.
+        assert!(
+            json.contains("1.4125375446227544"),
+            "exact 3 dB -> V/V mark"
+        );
+    }
+
+    #[test]
+    fn formulas_in_and_around_statistics_resolve_samples_and_axis() {
+        // Spec formulas: keyed `weights` inside `mean(...)` (both after and
+        // before the measure), literal `k = 4`, non-literal `k_expr = 2 + 2`,
+        // condition-dependent `k_cond = condition().supply_scale * 3`, and an
+        // unevaluable `layout()` expression that produces a plain note instead
+        // of a red runner error.
+        let spec: &'static str = Box::leak(
+            crate::testing::SPEC
+                .replace(
+                    "reference = q(\"1 V\")",
+                    "reference = q(\"1 V\")\nk = 4\nk_expr = 2 + 2\nk_cond = condition().supply_scale * 3\nweights = {\"outa\": q(\"1 1\"), \"outb\": q(\"2 1\")}",
+                )
+                .replace(
+                    "        \"area\": test(",
+                    "        \"formula_mc\": test(\n            measures = [m := monte_carlo(bench().gain, samples = 3)],\n            expect = [\n                at_most(every(mean(m.outputs.low * weights)), q(\"2 V\"), label = \"weighted_every\"),\n                at_most(each(mean(weights * m.outputs.low)), q(\"2 V\"), label = \"weighted_{}\"),\n                at_most(every(k * sigma(m.linearity[:-1])), q(\"5 1\"), label = \"k_lit_every\"),\n                at_most(k * sigma(m.gain), q(\"5 V/V\"), label = \"k_lit_plain\"),\n                at_most(every(k_expr * sigma(m.linearity[:-1])), q(\"5 1\"), label = \"k_expr_every\"),\n                at_most(every(k_cond * sigma(m.outputs.low)), q(\"2 V\"), label = \"k_cond_every\"),\n            ],\n        ),\n        \"area\": test(",
+                )
+                .into_boxed_str(),
+        );
+        let samples_out = [
+            [("outa", 0.2, 3.0), ("outb", 0.3, 3.0)],
+            [("outa", 0.25, 3.0), ("outb", 0.4, 3.0)],
+            [("outa", 0.3, 3.0), ("outb", 0.5, 3.0)],
+        ];
+        let samples_lin = [[0.1, 0.2, 0.9], [0.15, 0.4, 0.9], [0.12, 0.3, 0.9]];
+        let gains = [2.0, 2.2, 2.4];
+        let mut entries: Vec<(String, Outcome)> = Vec::new();
+        for s in 0..3 {
+            entries.push((
+                format!("formula_mc/0/m/{s}"),
+                crate::testing::probe_result_with_outputs(
+                    gains[s],
+                    1.0,
+                    &samples_lin[s],
+                    &samples_out[s],
+                ),
+            ));
+        }
+        let extracted_bytes = extracted(
+            entries
+                .iter()
+                .map(|(id, o)| (id.as_str(), o.clone()))
+                .collect(),
+        );
+        let found = evaluated_check(spec, "formula_mc", extracted_bytes);
+        let view = crate::testing::made_of(spec, Some(found), None).expect("a view");
+        let read = results(&view, false);
+        let sample_of = |label: &str| {
+            read.samples
+                .iter()
+                .find(|s| s.test == "formula_mc" && s.label == label)
+                .cloned()
+                .unwrap_or_else(|| panic!("no samples of {label}"))
+        };
+
+        // every(mean(m.outputs.low * weights)): outb has weight 2 -> [0.6, 0.8, 1.0] V.
+        let we = sample_of("weighted_every");
+        assert_eq!(
+            (we.error.as_str(), we.note.as_str(), we.axis.as_str()),
+            ("", "", "mean")
+        );
+        assert_eq!(we.unit, "V");
+        assert_eq!(
+            line(read, "weighted_every").cells[0].every_key.as_deref(),
+            Some("outb")
+        );
+        for (got, want) in we.values.iter().zip([0.6, 0.8, 1.0]) {
+            assert!((got - want).abs() < 1e-9, "got {got}, want {want}");
+        }
+
+        // each(mean(weights * m.outputs.low)): weights written BEFORE measure.
+        let wa = sample_of("weighted_outa");
+        assert_eq!(
+            (wa.error.as_str(), wa.note.as_str(), wa.axis.as_str()),
+            ("", "", "mean")
+        );
+        assert_eq!(wa.unit, "mV");
+        for (got, want) in wa.values.iter().zip([200.0, 250.0, 300.0]) {
+            assert!((got - want).abs() < 1e-9, "got {got}, want {want}");
+        }
+        let wb = sample_of("weighted_outb");
+        assert_eq!(
+            (wb.error.as_str(), wb.note.as_str(), wb.axis.as_str()),
+            ("", "", "mean")
+        );
+        assert_eq!(wb.unit, "V");
+        for (got, want) in wb.values.iter().zip([0.6, 0.8, 1.0]) {
+            assert!((got - want).abs() < 1e-9, "got {got}, want {want}");
+        }
+
+        // k = 4 (literal), k_expr = 2 + 2 (non-literal), k_cond (condition-dependent): all "spread".
+        for (label, want_values) in [
+            ("k_lit_every", vec![0.2, 0.4, 0.3]),
+            ("k_lit_plain", vec![2.0, 2.2, 2.4]),
+            ("k_expr_every", vec![0.2, 0.4, 0.3]),
+            ("k_cond_every", vec![0.3, 0.4, 0.5]),
+        ] {
+            let smp = sample_of(label);
+            assert_eq!(
+                (smp.error.as_str(), smp.note.as_str(), smp.axis.as_str()),
+                ("", "", "spread"),
+                "{label}"
+            );
+            assert_eq!(smp.values.len(), want_values.len(), "{label}");
+            for (got, want) in smp.values.iter().zip(&want_values) {
+                assert!((got - want).abs() < 1e-9, "{label}: got {got}, want {want}");
+            }
+        }
+
+        // An expression the view cannot evaluate (reads layout().area before layout)
+        // produces a plain note rather than a red runner error, even on a real
+        // runner report produced when layout().area was present.
+        let layout_spec: &'static str = Box::leak(
+            crate::testing::SPEC
+                .replace(
+                    "        \"area\": test(",
+                    "        \"layout_mc\": test(\n            measures = [m := monte_carlo(bench().gain, samples = 3)],\n            expect = [at_most(mean(m.high * layout().area), q(\"1 V*m^2\"), label = \"lay_mean\")],\n        ),\n        \"area\": test(",
+                )
+                .into_boxed_str(),
+        );
+        let lay_extracted = extracted(vec![
+            ("layout_mc/0/m/0", probe_result(2.0, 0.2, &[])),
+            ("layout_mc/0/m/1", probe_result(2.0, 0.4, &[])),
+            ("layout_mc/0/m/2", probe_result(2.0, 0.6, &[])),
+        ]);
+        let lay_check = evaluated_check_with_area(
+            layout_spec,
+            "layout_mc",
+            lay_extracted,
+            Some(crate::testing::q(1.0, "m^2")),
+        );
+        let lay_view = crate::testing::made_of(layout_spec, Some(lay_check), None).expect("a view");
+        let lay_smp = results(&lay_view, false)
+            .samples
+            .iter()
+            .find(|s| s.test == "layout_mc" && s.label == "lay_mean")
+            .expect("samples");
+        assert!(lay_smp.values.is_empty());
+        assert_eq!(lay_smp.error, "", "never a red runner error");
+        assert!(
+            lay_smp.note.contains("layout data"),
+            "plain view note: {:?}",
+            lay_smp.note
+        );
+    }
+
+    #[test]
+    fn condition_dependent_formula_does_not_leak_cached_value_across_conditions() {
+        // `factor = condition().supply_scale - 0.75` is -0.25 at supply scale
+        // 0.5 and +0.25 at supply scale 1.0. Each condition must get a fresh
+        // `Values` cache so neither `mean(m.high * factor)` nor `factor *
+        // sigma(m.high)` reuses condition 0's negative factor at condition 1.
+        let spec: &'static str = Box::leak(
+            crate::testing::SPEC
+                .replace(
+                    "reference = q(\"1 V\")",
+                    "reference = q(\"1 V\")\nfactor = condition().supply_scale - 0.75",
+                )
+                .replace(
+                    "        \"area\": test(",
+                    "        \"signed_mc\": test(\n            conditions = corners(\"tt\") * supplies(0.5, 1.0),\n            measures = [m := monte_carlo(bench().gain, samples = 3)],\n            expect = [\n                at_most(mean(m.high * factor), q(\"1 V\"), label = \"mean_signed\"),\n                at_most(factor * sigma(m.high), q(\"1 V\"), label = \"spread_signed\"),\n            ],\n        ),\n        \"area\": test(",
+                )
+                .into_boxed_str(),
+        );
+        let highs = [0.2, 0.3, 0.4];
+        let mut entries: Vec<(String, Outcome)> = Vec::new();
+        for cond in 0..2 {
+            for (s, &high) in highs.iter().enumerate() {
+                entries.push((
+                    format!("signed_mc/{cond}/m/{s}"),
+                    probe_result(2.0, high, &[]),
+                ));
+            }
+        }
+        let extracted_bytes = extracted(
+            entries
+                .iter()
+                .map(|(id, o)| (id.as_str(), o.clone()))
+                .collect(),
+        );
+        let found = evaluated_check(spec, "signed_mc", extracted_bytes);
+        let view = crate::testing::made_of(spec, Some(found), None).expect("a view");
+        let read = results(&view, false);
+        let sample_of = |label: &str, cond: u32| {
+            read.samples
+                .iter()
+                .find(|s| s.test == "signed_mc" && s.label == label && s.condition == cond)
+                .cloned()
+                .unwrap_or_else(|| panic!("no samples of {label}@{cond}"))
+        };
+
+        // mean(m.high * factor): cond 0 has mean -75 mV, cond 1 has mean +75 mV.
+        let m0 = sample_of("mean_signed", 0);
+        let m1 = sample_of("mean_signed", 1);
+        assert_eq!(m0.unit, "mV");
+        assert_eq!(m1.unit, "mV");
+        assert!((m0.mean - (-75.0)).abs() < 1e-9, "cond 0 mean {}", m0.mean);
+        assert!((m1.mean - 75.0).abs() < 1e-9, "cond 1 mean {}", m1.mean);
+
+        // factor * sigma(m.high): cond 0 has factor < 0 (no spread axis),
+        // cond 1 has factor > 0 (must classify as "spread", never suppressed by cond 0).
+        let s0 = sample_of("spread_signed", 0);
+        let s1 = sample_of("spread_signed", 1);
+        assert_eq!(s0.error, "");
+        assert_eq!(s1.error, "");
+        assert_eq!(s0.axis, "");
+        assert_eq!(s1.axis, "spread");
+    }
+
+    #[test]
+    fn mixed_db_and_linear_samples_use_normative_unit_in_either_order() {
+        // Samples `[-20 dB, 0.2 V/V, 0.3 V/V]` and `[0.2 V/V, -20 dB, 0.3 V/V]`
+        // both establish normative unit `V/V` (`-20 dB == 0.1 V/V`), giving
+        // linear mean 0.2 V/V and sigma 0.1 V/V regardless of order.
+        let gain_with_unit = |val: f64, unit: &str| {
+            let pool = std::sync::Arc::new(
+                buffa_descriptor::DescriptorPool::new(crate::testing::descriptors()).expect("pool"),
+            );
+            let payload = crate::testing::message(
+                &pool,
+                "ledare.bench_view_test.ProbeResult",
+                vec![
+                    ("gain", crate::testing::quantity(&pool, val, unit)),
+                    ("high", crate::testing::quantity(&pool, 1.0, "V")),
+                ],
+            );
+            Outcome::Result(Box::new(spec_fixtures::protocol::Packed {
+                type_name: "ledare.bench_view_test.ProbeResult".into(),
+                payload,
+                ..Default::default()
+            }))
+        };
+        let spec: &'static str = Box::leak(
+            crate::testing::SPEC
+                .replace(
+                    "        \"area\": test(",
+                    "        \"db_first\": test(\n            measures = [m := monte_carlo(bench().gain, samples = 3)],\n            expect = [\n                at_most(mean(m.gain), q(\"1 V/V\"), label = \"mean_gain\"),\n                at_most(3 * sigma(m.gain), q(\"1 V/V\"), label = \"sigma_gain\"),\n            ],\n        ),\n        \"area\": test(",
+                )
+                .into_boxed_str(),
+        );
+        for (order_name, samples_spec, want_values) in [
+            (
+                "dB first",
+                [(-20.0, "dB"), (0.2, "V/V"), (0.3, "V/V")],
+                [0.1, 0.2, 0.3],
+            ),
+            (
+                "V/V first",
+                [(0.2, "V/V"), (-20.0, "dB"), (0.3, "V/V")],
+                [0.2, 0.1, 0.3],
+            ),
+        ] {
+            let entries: Vec<(String, Outcome)> = samples_spec
+                .iter()
+                .enumerate()
+                .map(|(s, &(v, u))| (format!("db_first/0/m/{s}"), gain_with_unit(v, u)))
+                .collect();
+            let extracted_bytes = extracted(
+                entries
+                    .iter()
+                    .map(|(id, o)| (id.as_str(), o.clone()))
+                    .collect(),
+            );
+            let found = evaluated_check(spec, "db_first", extracted_bytes);
+            let view = crate::testing::made_of(spec, Some(found), None).expect("a view");
+            let read = results(&view, false);
+            for (label, want_axis) in [("mean_gain", "mean"), ("sigma_gain", "spread")] {
+                let smp = read
+                    .samples
+                    .iter()
+                    .find(|s| s.test == "db_first" && s.label == label)
+                    .unwrap_or_else(|| panic!("{order_name}: no samples of {label}"));
+                assert_eq!(smp.error, "", "{order_name}/{label}");
+                assert_eq!(smp.note, "", "{order_name}/{label}");
+                assert_eq!(smp.unit, "V/V", "{order_name}/{label}");
+                assert_eq!(smp.axis, want_axis, "{order_name}/{label}");
+                for (got, want) in smp.values.iter().zip(want_values) {
+                    assert!(
+                        (got - want).abs() < 1e-12,
+                        "{order_name}/{label}: got {got}, want {want}"
+                    );
+                }
+                assert!(
+                    (smp.mean - 0.2).abs() < 1e-12,
+                    "{order_name}/{label}: mean {}",
+                    smp.mean
+                );
+                assert!(
+                    (smp.sigma - 0.1).abs() < 1e-12,
+                    "{order_name}/{label}: sigma {}",
+                    smp.sigma
+                );
+            }
+            // Encoded JSON must never write dB mean/sigma or bogus mk conversion.
+            let mut json = String::new();
+            crate::results_html::json(&view, &mut json, false);
+            assert!(json.contains("\"u\":\"V/V\""), "{order_name}: {json}");
+            assert!(!json.contains("\"u\":\"dB\""), "{order_name}: {json}");
+            assert!(
+                !json.contains("\"mk\":"),
+                "{order_name}: same V/V unit needs no mk"
+            );
+        }
+    }
+
+    #[test]
+    fn extraction_failure_on_every_line_shows_sample_error() {
+        // When a sample of `every(3 * sigma(m.linearity))` fails to extract,
+        // the report has no judged key at that condition; the Samples tab must
+        // carry the extraction error rather than returning empty ("No samples.").
+        let spec: &'static str = Box::leak(
+            crate::testing::SPEC
+                .replace(
+                    "        \"area\": test(",
+                    "        \"every_err\": test(\n            conditions = corners(\"tt\", \"ss\"),\n            measures = [m := monte_carlo(bench().gain, samples = 3)],\n            expect = [\n                at_most(every(3 * sigma(m.linearity)), q(\"2 1\"), label = \"lin_every\"),\n                at_most(3 * sigma(m.gain), q(\"2 V/V\"), label = \"gain_plain\"),\n            ],\n        ),\n        \"area\": test(",
+                )
+                .into_boxed_str(),
+        );
+        let mut entries: Vec<(String, Outcome)> = Vec::new();
+        for s in 0..3 {
+            entries.push((
+                format!("every_err/0/m/{s}"),
+                probe_result(2.0 + 0.1 * s as f64, 1.0, &[0.1, 0.2, 0.3 + 0.1 * s as f64]),
+            ));
+        }
+        entries.push((
+            "every_err/1/m/0".into(),
+            probe_result(2.0, 1.0, &[0.1, 0.2, 0.3]),
+        ));
+        entries.push((
+            "every_err/1/m/1".into(),
+            Outcome::Error("the solver didn't converge".into()),
+        ));
+        entries.push((
+            "every_err/1/m/2".into(),
+            probe_result(2.2, 1.0, &[0.1, 0.2, 0.5]),
+        ));
+        let extracted_bytes = extracted(
+            entries
+                .iter()
+                .map(|(id, o)| (id.as_str(), o.clone()))
+                .collect(),
+        );
+        let found = evaluated_check_allowing_errors(spec, "every_err", extracted_bytes, None);
+        let view = crate::testing::made_of(spec, Some(found), None).expect("a view");
+        let read = results(&view, false);
+        for label in ["lin_every", "gain_plain"] {
+            let ok_smp = read
+                .samples
+                .iter()
+                .find(|s| s.test == "every_err" && s.label == label && s.condition == 0)
+                .expect("cond 0 samples");
+            assert_eq!(ok_smp.error, "", "{label}@0");
+            assert_eq!(ok_smp.values.len(), 3, "{label}@0");
+
+            let bad_smp = read
+                .samples
+                .iter()
+                .find(|s| s.test == "every_err" && s.label == label && s.condition == 1)
+                .expect("cond 1 samples");
+            assert!(bad_smp.values.is_empty(), "{label}@1");
+            assert_eq!(bad_smp.note, "", "{label}@1");
+            assert_eq!(
+                bad_smp.error, "sample 1: the solver didn't converge",
+                "{label}@1"
+            );
+        }
+    }
+
+    #[test]
+    fn extraction_failure_of_another_measure_on_every_line_shows_its_error() {
+        // The population's samples all extract, and another measure that the
+        // expectation reads outside its statistic fails: the runner refuses
+        // the condition, and the Samples tab shows that failure.
+        let spec: &'static str = Box::leak(
+            crate::testing::SPEC
+                .replace(
+                    "        \"area\": test(",
+                    "        \"every_other\": test(\n            conditions = corners(\"tt\"),\n            measures = [m := monte_carlo(bench().gain, samples = 3), n := bench().gain],\n            expect = [\n                at_most(every(3 * sigma(m.linearity) + n.linearity[0]), q(\"2 1\"), label = \"lin_every\"),\n            ],\n        ),\n        \"area\": test(",
+                )
+                .into_boxed_str(),
+        );
+        let mut entries: Vec<(String, Outcome)> = (0..3)
+            .map(|s| {
+                (
+                    format!("every_other/0/m/{s}"),
+                    probe_result(2.0 + 0.1 * s as f64, 1.0, &[0.1, 0.2, 0.3 + 0.1 * s as f64]),
+                )
+            })
+            .collect();
+        entries.push((
+            "every_other/0/n/0".into(),
+            Outcome::Error("nominal failed".into()),
+        ));
+        let extracted_bytes = extracted(
+            entries
+                .iter()
+                .map(|(id, o)| (id.as_str(), o.clone()))
+                .collect(),
+        );
+        let found = evaluated_check_allowing_errors(spec, "every_other", extracted_bytes, None);
+        let view = crate::testing::made_of(spec, Some(found), None).expect("a view");
+        let read = results(&view, false);
+        let samples = read
+            .samples
+            .iter()
+            .find(|s| s.test == "every_other" && s.label == "lin_every")
+            .expect("samples");
+        assert!(samples.values.is_empty());
+        assert_eq!(samples.error, "n: nominal failed");
+
+        // A call that the pool never extracted is refused where the runner
+        // refuses it, before a later measure's failure.
+        let missing = extracted(
+            entries
+                .iter()
+                .filter(|(id, _)| id != "every_other/0/m/0")
+                .map(|(id, o)| (id.as_str(), o.clone()))
+                .collect(),
+        );
+        let found = evaluated_check_allowing_errors(spec, "every_other", missing, None);
+        let view = crate::testing::made_of(spec, Some(found), None).expect("a view");
+        let read = results(&view, false);
+        let samples = read
+            .samples
+            .iter()
+            .find(|s| s.test == "every_other" && s.label == "lin_every")
+            .expect("samples");
+        assert_eq!(
+            samples.error,
+            "sample 0: the pool extracted no result of it"
         );
     }
 

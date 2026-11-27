@@ -276,32 +276,113 @@ pub fn json(view: &BenchView, out: &mut String, lean: bool) {
             line_json(view, line, unit, &places, &collections, ranks[i], out);
         }
         out.push_str("],\"smp\":{");
+        let lines_by_key: HashMap<(&str, &str), &proto::Line> = results
+            .lines
+            .iter()
+            .map(|l| ((l.test.as_str(), l.label.as_str()), l))
+            .collect();
         for (i, s) in results.samples.iter().enumerate() {
             if i > 0 {
                 out.push(',');
             }
             let unit = units
                 .get(&(s.test.as_str(), s.label.as_str()))
-                .filter(|(from, _)| *from == s.unit)
+                .filter(|(from, to)| {
+                    *from == s.unit && (*from == *to || crate::results::linear_scale(from, to))
+                })
                 .map_or(s.unit.as_str(), |(_, to)| to);
             let to = |v: f64| converted(v, &s.unit, unit).unwrap_or(v);
             let values: Vec<String> = s.values.iter().map(|v| num(to(*v))).collect();
             let mean = to(s.mean);
-            let sigma = difference(s.sigma, &s.unit, unit);
+            let sigma = if crate::results::linear_scale(&s.unit, unit) {
+                to(s.sigma)
+            } else {
+                s.sigma
+            };
+            let sigma_unit = crate::results::difference_unit(unit);
+            // Where the line's figures are in another unit than the samples'
+            // axis (such as dBV against V, or mK against degC), convert the
+            // report's estimate, bound and limit back onto the samples' axis
+            // where exact; otherwise draw no marks.
+            let mut axis = s.axis.as_str();
+            let mut marks: Option<[Option<f64>; 4]> = None;
+            if !s.values.is_empty()
+                && s.error.is_empty()
+                && s.note.is_empty()
+                && !axis.is_empty()
+                && let Some(line) = lines_by_key.get(&(s.test.as_str(), s.label.as_str()))
+                && let Some(cell) = line.cells.get(s.condition as usize)
+                && cell.measured
+            {
+                let shown_line_unit = units
+                    .get(&(s.test.as_str(), s.label.as_str()))
+                    .map_or(line.unit.as_str(), |(_, to)| *to);
+                if !line.mixed.is_empty() || line.unit.is_empty() {
+                    axis = "unmapped";
+                } else if unit != shown_line_unit {
+                    let target = if axis == "spread" {
+                        sigma_unit.as_str()
+                    } else {
+                        unit
+                    };
+                    let convert_mark = |v: f64| -> Option<f64> {
+                        let out = if line.unit == target {
+                            v
+                        } else {
+                            quantity::convert(v, &line.unit, target).ok()?
+                        };
+                        out.is_finite().then_some(out)
+                    };
+                    let convert_opt = |opt: Option<f64>| -> Option<Option<f64>> {
+                        match opt {
+                            Some(v) => Some(Some(convert_mark(v)?)),
+                            None => Some(None),
+                        }
+                    };
+                    match (
+                        convert_mark(cell.value),
+                        convert_opt(cell.estimate),
+                        convert_opt(cell.low),
+                        convert_opt(cell.high),
+                    ) {
+                        (Some(bound), Some(est), Some(lo), Some(hi)) => {
+                            marks = Some([Some(bound), est, lo, hi]);
+                        }
+                        _ => {
+                            axis = "unmapped";
+                        }
+                    }
+                }
+            }
             let _ = write!(
                 out,
-                "{}:{{\"s\":{},\"v\":[{}],\"m\":{},\"sd\":{},\"mt\":{},\"sdt\":{},\"u\":{},\"e\":{},\"ax\":{}}}",
+                "{}:{{\"s\":{},\"v\":[{}],\"m\":{},\"sd\":{},\"mt\":{},\"sdt\":{},\"u\":{},\"e\":{},\"ax\":{}",
                 js(&format!("{}/{}@{}", s.test, s.label, s.condition)),
                 js(&s.statistic),
                 values.join(","),
                 num(mean),
                 num(sigma),
                 js(&figure(mean, unit)),
-                js(&figure(sigma, unit)),
+                js(&figure(sigma, &sigma_unit)),
                 js(&display::unit(unit)),
                 js(&s.error),
-                js(&s.axis)
+                js(axis)
             );
+            if !s.note.is_empty() {
+                let _ = write!(out, ",\"nt\":{}", js(&s.note));
+            }
+            if let Some([bound, est, lo, hi]) = marks {
+                let opt = |v: Option<f64>| v.map_or("null".to_string(), num);
+                let _ = write!(
+                    out,
+                    ",\"mk\":[{},{},{},{}]",
+                    opt(bound),
+                    opt(est),
+                    opt(lo),
+                    opt(hi)
+                );
+            }
+            out.push('}');
         }
         out.push_str("},\"err\":[");
         for (i, e) in results.errors.iter().enumerate() {

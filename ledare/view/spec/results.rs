@@ -12,7 +12,7 @@
 //! conditions keep (decisions/specs.md, "The runner plans a spec check as
 //! calls on its types' programs, ...").
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
 use buffa::{DecodeOptions, Message as _};
@@ -22,7 +22,8 @@ use measurement_rust_proto::ledare::{Condition as Recorded, Limit, Measurement, 
 use quantity::evaluator::{Value, check, evaluate};
 use spec_fixtures::protocol;
 use spec_fixtures::protocol::response::Outcome;
-use spec_fixtures::scope::{Crossing, crossing, read};
+use spec_fixtures::scope::{Crossing, Scope, crossing, read};
+use spec_format::estimates::{Operand, analysis};
 use spec_format::model::{Expectation, Test, measure};
 use spec_report_rust_proto::ledare::SpecReport;
 use spec_report_rust_proto::ledare::spec_report::Netlist;
@@ -475,30 +476,29 @@ pub(crate) fn sample_axis(converted: &spec_format::Converted) -> &'static str {
     }
 }
 
-/// The path of the element of a collection, crossed at `crossing` by
-/// `path`, that the line `label` of an expectation labelled `pattern` reads:
-/// the key whose label, `pattern` with the key in its `{}`, is `label`
-/// exactly, never by a part of it; refused where no key, or more than
-/// one, gives the label, or the pattern names no key.
-pub(crate) fn member_path(
-    crossing: &Crossing,
-    path: &[String],
+/// The key and path part of the element of a collection, crossed at `crossing`,
+/// that the line `label` of an expectation labelled `pattern` reads: the key
+/// whose label, `pattern` with the key in its `{}`, is `label` exactly, never
+/// by a part of it; refused where no key, or more than one, gives the label, or
+/// the pattern names no key.
+fn member_key<'c>(
+    crossing: &'c Crossing,
     pattern: &str,
     label: &str,
-) -> Result<Vec<String>, String> {
+) -> Result<(&'c str, &'c str), String> {
     if !pattern.contains("{}") {
         return Err(format!(
             "the label {pattern:?} names no key of the collection"
         ));
     }
-    let found: Vec<&String> = crossing
+    let found: Vec<(&str, &str)> = crossing
         .keys
         .iter()
         .filter(|(key, _)| pattern.replace("{}", key) == label)
-        .map(|(_, part)| part)
+        .map(|(key, part)| (key.as_str(), part.as_str()))
         .collect();
     match found.as_slice() {
-        [part] => Ok(crossing.element(path, part)),
+        [one] => Ok(*one),
         [] => Err(format!(
             "no key of the collection gives the line's label {label:?}"
         )),
@@ -506,6 +506,81 @@ pub(crate) fn member_path(
             "several keys of the collection give the line's label {label:?}"
         )),
     }
+}
+
+/// The path of the element of a collection, crossed at `crossing` by
+/// `path`, that the line `label` of an expectation labelled `pattern` reads:
+/// the key whose label, `pattern` with the key in its `{}`, is `label`
+/// exactly, never by a part of it; refused where no key, or more than
+/// one, gives the label, or the pattern names no key.
+#[cfg(test)]
+pub(crate) fn member_path(
+    crossing: &Crossing,
+    path: &[String],
+    pattern: &str,
+    label: &str,
+) -> Result<Vec<String>, String> {
+    let (_, part) = member_key(crossing, pattern, label)?;
+    Ok(crossing.element(path, part))
+}
+
+/// The path of the element of a collection, crossed at `crossing` by
+/// `path`, that `key` names (`Measurement.every.key`): refused where no
+/// element of the collection has that key.
+pub(crate) fn key_path(
+    crossing: &Crossing,
+    path: &[String],
+    key: &str,
+) -> Result<Vec<String>, String> {
+    let found: Vec<&String> = crossing
+        .keys
+        .iter()
+        .filter(|(k, _)| k == key)
+        .map(|(_, part)| part)
+        .collect();
+    match found.as_slice() {
+        [part] => Ok(crossing.element(path, part)),
+        [] => Err(format!("no element of the collection has the key {key:?}")),
+        _ => Err(format!(
+            "several elements of the collection have the key {key:?}"
+        )),
+    }
+}
+
+/// Whether values in `from` convert to `to` by a positive linear scaling
+/// (`y = k * x`, `k > 0`), so sample values, their mean and their standard
+/// deviation all scale identically (never through a logarithm or offset).
+pub(crate) fn linear_scale(from: &str, to: &str) -> bool {
+    if from.is_empty() || to.is_empty() || from == to {
+        return false;
+    }
+    let (Ok(from_kind), Ok(to_kind)) = (quantity::kind(from), quantity::kind(to)) else {
+        return false;
+    };
+    matches!(from_kind, "linear" | "slope")
+        && from_kind == to_kind
+        && quantity::same_dimension(from, to) == Ok(true)
+}
+
+/// Which element of a collection a statistic's line samples at one condition:
+/// an `each(...)` member's by its pattern and line label, or an `every(...)`
+/// line's by the judged member's key at that condition (`Measurement.every.key`).
+#[derive(Clone, Copy)]
+enum SampleMember<'a> {
+    Each(&'a str, &'a str),
+    Every(&'a str),
+}
+
+/// Shown on the Samples tab when a cell merges several runner conditions that
+/// the report records alike.
+const MERGED_SAMPLES_NOTE: &str = "This cell holds several conditions that the report records alike, so their samples cannot be told apart; no samples are shown.";
+
+/// Why one condition's samples could not be read: a pool/extraction error (shown
+/// as an error) or a view-side inability to identify or evaluate the samples
+/// (shown as a plain note, never as a fault of the spec).
+enum SampleError {
+    Extraction(String),
+    View(String),
 }
 
 /// The indices of `measurements`, a line's at its conditions, worst first
@@ -754,6 +829,16 @@ impl Filler<'_> {
         let mut unjoined: Vec<String> = Vec::new();
         // The tests' conditions stated more than once.
         for (test, spec_test) in view.tests.iter().zip(&self.loaded.spec.tests) {
+            let resolved_conditions: Vec<spec_fixtures::conditions::Condition> = self
+                .loaded
+                .spec_formulas
+                .expanded(
+                    &spec_test.conditions,
+                    &spec_test.added,
+                    &self.loaded.spec_file,
+                )
+                .and_then(|expanded| spec_fixtures::conditions::resolve(&expanded, self.pdk))
+                .unwrap_or_default();
             let conditions = test
                 .conditions
                 .as_option()
@@ -1024,24 +1109,35 @@ impl Filler<'_> {
                     },
                     ..Default::default()
                 });
-                let found =
-                    expectation.and_then(|e| self.samples(test, spec_test, e, label, &outcomes));
+                let found = expectation.and_then(|e| {
+                    let line_last = lines.last()?;
+                    self.samples(
+                        test,
+                        spec_test,
+                        e,
+                        label,
+                        line_last.key.as_deref(),
+                        &line_last.cells,
+                        &resolved_conditions,
+                        block,
+                        &outcomes,
+                    )
+                });
                 if let Some(found) = found {
-                    // Each sample's figure in the line's unit, where it
-                    // converts, as the statistic's bound is written.
+                    // Each sample's figure in the line's unit where the
+                    // conversion is a positive linear scaling (never through a
+                    // logarithm, which would falsify the mean and make sigma
+                    // infinite).
                     let shown = lines
                         .last()
                         .map(|line: &proto::Line| line.unit.clone())
                         .unwrap_or_default();
                     samples.extend(found.into_iter().map(|mut found| {
-                        if !shown.is_empty()
-                            && found.unit != shown
-                            && quantity::convert(1.0, &found.unit, &shown).is_ok()
-                        {
+                        if linear_scale(&found.unit, &shown) {
                             let to = |v: f64| converted(v, &found.unit, &shown);
                             found.values = found.values.iter().map(|v| to(*v)).collect();
                             found.mean = to(found.mean);
-                            found.sigma = to(found.sigma) - to(0.0);
+                            found.sigma = to(found.sigma);
                             found.unit = shown.clone();
                         }
                         found
@@ -1317,25 +1413,35 @@ impl Filler<'_> {
 
     /// The samples' figures of a statistic's line, at each of its test's
     /// conditions: the statistic's argument read of each Monte Carlo
-    /// sample's result, as the runner reads it there.
+    /// sample's result, as the runner reads it there, with the spec's formulas
+    /// resolved; of `each(...)` at its own member's key, and of `every(...)` at
+    /// the judged member's key at that condition (`Cell.every_key`), or empty
+    /// where the report gives none. Where a cell merges several runner
+    /// conditions (`Condition.indices` holds more than one), leaves samples
+    /// empty with a plain note.
+    #[allow(clippy::too_many_arguments)]
     fn samples(
         &self,
         test: &proto::Test,
         spec_test: &Test,
         expectation: &Expectation,
         label: &str,
+        line_key: Option<&str>,
+        cells: &[proto::Cell],
+        resolved_conditions: &[spec_fixtures::conditions::Condition],
+        block: &spec_fixtures::BlockUnderTest,
         outcomes: &HashMap<&str, &Option<Outcome>>,
     ) -> Option<Vec<proto::Samples>> {
         let value = expectation.value.as_option()?;
-        let converted = spec_format::tree(value, true).ok()?;
+        let mut converted = spec_format::tree(value, true).ok()?;
+        let literal_formulas =
+            spec_format::Values::new(&self.loaded.spec_formulas, self.file(Of::Spec));
+        literal_formulas.in_place(&mut converted.tree);
+        for read in &mut converted.statistics {
+            literal_formulas.in_place(&mut read.argument);
+        }
         let statistic = converted.statistics.first()?;
-        let axis = sample_axis(&converted);
-        // A member's line of `each(...)` across a collection, labelled by its
-        // key in `{}`: the element that its label names.
-        let member = expectation
-            .label
-            .contains("{}")
-            .then_some((expectation.label.as_str(), label));
+        let static_axis = sample_axis(&converted);
         let population = spec_test.measures.iter().find(|m| {
             matches!(m.population, Some(measure::Population::MonteCarlo(_)))
                 && spec_format::names(&statistic.argument)
@@ -1346,38 +1452,207 @@ impl Filler<'_> {
             return None;
         };
         let conditions = test.conditions.as_option()?;
+        let statistic_text = crate::fill::written(value);
+        let none = BTreeMap::new();
         let mut found = Vec::new();
-        for i in 0..conditions.conditions.len() {
-            let runner = runner_index(&conditions.conditions, i);
-            let mut values = Vec::new();
-            let mut unit = String::new();
-            let mut error = String::new();
+        for (i, cond) in conditions.conditions.iter().enumerate() {
+            let cond_id = u32::try_from(i).unwrap_or(u32::MAX);
+            let empty = |error: String, note: String| proto::Samples {
+                test: test.name.clone(),
+                label: label.to_string(),
+                condition: cond_id,
+                statistic: statistic_text.clone(),
+                error,
+                note,
+                axis: static_axis.to_string(),
+                ..Default::default()
+            };
+            if cond.indices.len() > 1 {
+                found.push(empty(String::new(), MERGED_SAMPLES_NOTE.to_string()));
+                continue;
+            }
+            let runner = runner_index(&conditions.conditions, i) as usize;
+            // A member's line of `each(...)` reads the element that its label
+            // names; a line of `every(...)` reads the judged member's key at
+            // this condition, carrying through any extraction error first and
+            // leaving samples empty where the report simply gives no key.
+            let member = if expectation.label.contains("{}") {
+                Some(SampleMember::Each(expectation.label.as_str(), label))
+            } else if expectation.every {
+                match cells.get(i).and_then(|c| c.every_key.as_deref()) {
+                    Some(key) => Some(SampleMember::Every(key)),
+                    None => {
+                        // As the runner refuses the condition: the first
+                        // call of the test's measures, in their order, whose
+                        // extraction failed or is missing (evaluation.rs,
+                        // `Evaluation::test`). A population of gradients has
+                        // as many calls as its condition has cases, which the
+                        // view doesn't count: of it, the calls that the pool
+                        // holds.
+                        let error = spec_test.measures.iter().find_map(|measure| {
+                            let prefix = format!("{}/{runner}/{}/", test.name, measure.name);
+                            let calls: Vec<usize> = match &measure.population {
+                                Some(measure::Population::MonteCarlo(of)) => {
+                                    (0..of.samples as usize).collect()
+                                }
+                                None => vec![0],
+                                Some(measure::Population::Gradients(_)) => {
+                                    let mut held: Vec<usize> = outcomes
+                                        .keys()
+                                        .filter_map(|id| {
+                                            id.strip_prefix(prefix.as_str())?.parse().ok()
+                                        })
+                                        .collect();
+                                    held.sort_unstable();
+                                    held
+                                }
+                            };
+                            calls.into_iter().find_map(|sample| {
+                                let id = format!("{prefix}{sample}");
+                                let why = self.decoded(outcomes.get(id.as_str()).copied()).err()?;
+                                Some(if measure.name == population.name {
+                                    format!("sample {sample}: {why}")
+                                } else {
+                                    format!("{}: {why}", measure.name)
+                                })
+                            })
+                        });
+                        found.push(empty(error.unwrap_or_default(), String::new()));
+                        continue;
+                    }
+                }
+            } else {
+                None
+            };
+            let Some(condition) = resolved_conditions.get(runner) else {
+                found.push(empty(
+                    String::new(),
+                    "The view cannot resolve this condition, so no histogram is shown.".to_string(),
+                ));
+                continue;
+            };
+            let Ok(vdd) = condition.vdd(self.pdk) else {
+                found.push(empty(
+                    String::new(),
+                    "The view cannot resolve this condition, so no histogram is shown.".to_string(),
+                ));
+                continue;
+            };
+            // Fresh `Values` per condition so cached formula evaluations never
+            // leak from one condition to another.
+            let spec_formulas =
+                spec_format::Values::new(&self.loaded.spec_formulas, self.file(Of::Spec));
+            let scope = Scope {
+                messages: &self.loaded.messages,
+                condition,
+                vdd,
+                local: &none,
+                formulas: &spec_formulas,
+                block: Some(block),
+            };
+            let key_hint = match member {
+                Some(SampleMember::Every(key)) => Some(key),
+                Some(SampleMember::Each(..)) => line_key,
+                None => None,
+            };
+            let mut raw = Vec::new();
+            let mut resolved_key = key_hint.map(str::to_string);
+            let mut failure: Option<SampleError> = None;
             for sample in 0..mc.samples {
                 let id = format!("{}/{runner}/{}/{sample}", test.name, population.name);
-                let figure = self
+                let step = self
                     .decoded(outcomes.get(id.as_str()).copied())
+                    .map_err(|why| SampleError::Extraction(format!("sample {sample}: {why}")))
                     .and_then(|message| {
                         self.sample_figure(
                             &statistic.argument,
                             &population.name,
                             &message,
-                            runner as usize,
-                            test,
+                            &scope,
+                            runner,
+                            spec_test,
                             member,
+                            resolved_key.as_deref(),
+                            outcomes,
                         )
                     });
-                match figure {
-                    Ok(value) => {
-                        if unit.is_empty() {
-                            unit = value.unit.clone();
+                match step {
+                    Ok((val, key)) => {
+                        if resolved_key.is_none() {
+                            resolved_key = key;
                         }
-                        values.push(converted_value(&value, &unit));
+                        raw.push(val);
                     }
-                    Err(why) => {
-                        error = format!("sample {sample}: {why}");
+                    Err(err) => {
+                        failure = Some(err);
                         break;
                     }
                 }
+            }
+            if let Some(err) = failure {
+                found.push(match err {
+                    SampleError::Extraction(e) => empty(e, String::new()),
+                    SampleError::View(n) => empty(String::new(), n),
+                });
+                continue;
+            }
+            // Take the samples' unit from the whole population by the runner's
+            // normative-unit rule (`expectations::statistics::normative`),
+            // keeping a shared linear unit unchanged when every sample already
+            // carries it.
+            let raw_units: Vec<&str> = raw.iter().map(|v| v.unit.as_str()).collect();
+            let Ok(normative) =
+                expectations::statistics::normative(&raw_units, statistic.statistic.name)
+            else {
+                found.push(empty(
+                    String::new(),
+                    "The samples do not establish one linear unit, so no histogram is shown."
+                        .to_string(),
+                ));
+                continue;
+            };
+            let unit = match raw_units.first().copied() {
+                Some(first)
+                    if raw_units.iter().all(|u| *u == first)
+                        && (first == normative || linear_scale(first, &normative)) =>
+                {
+                    first.to_string()
+                }
+                _ => normative,
+            };
+            let mut values = Vec::with_capacity(raw.len());
+            for val in &raw {
+                let num_value = if val.unit == unit {
+                    Ok(val.value)
+                } else {
+                    quantity::convert(val.value, &val.unit, &unit).map_err(|_| {
+                        SampleError::View(
+                            "The samples do not convert to one unit, so no histogram is shown."
+                                .to_string(),
+                        )
+                    })
+                };
+                match num_value {
+                    Ok(v) if v.is_finite() => values.push(v),
+                    Ok(_) => {
+                        failure = Some(SampleError::View(
+                            "A sample is not finite in the samples' unit, so no histogram is shown."
+                                .to_string(),
+                        ));
+                        break;
+                    }
+                    Err(err) => {
+                        failure = Some(err);
+                        break;
+                    }
+                }
+            }
+            if let Some(err) = failure {
+                found.push(match err {
+                    SampleError::Extraction(e) => empty(e, String::new()),
+                    SampleError::View(n) => empty(String::new(), n),
+                });
+                continue;
             }
             let count = values.len() as f64;
             let mean = values.iter().sum::<f64>() / count.max(1.0);
@@ -1386,16 +1661,24 @@ impl Filler<'_> {
             } else {
                 0.0
             };
+            if !mean.is_finite() || !sigma.is_finite() {
+                found.push(empty(
+                    String::new(),
+                    "The samples' mean or standard deviation is not finite, so no histogram is shown."
+                        .to_string(),
+                ));
+                continue;
+            }
+            let axis = self.sample_axis_at(&converted, &scope, runner, spec_test, outcomes);
             found.push(proto::Samples {
                 test: test.name.clone(),
                 label: label.to_string(),
-                condition: u32::try_from(i).unwrap_or(u32::MAX),
-                statistic: crate::fill::written(value),
-                values: if error.is_empty() { values } else { Vec::new() },
+                condition: cond_id,
+                statistic: statistic_text.clone(),
+                values,
                 mean,
                 sigma,
                 unit,
-                error,
                 axis: axis.to_string(),
                 ..Default::default()
             });
@@ -1403,52 +1686,242 @@ impl Filler<'_> {
         Some(found)
     }
 
-    /// The value of `argument`, a statistic's, of one sample's result
-    /// `message` of the measure `measure`, its other names read at the
-    /// test's condition `index`.
-    fn sample_figure(
+    /// Which of the report's figures stand on the samples' axis at `scope`:
+    /// `sample_axis` (with literal formulas already in place), plus
+    /// `k * sigma(x)` where `k` is a non-literal formula or expression that
+    /// evaluates to a positive finite number at `scope`.
+    fn sample_axis_at(
         &self,
-        argument: &quantity::evaluator::Expr<quantity_from_python::Location>,
-        measure: &str,
-        message: &DynamicMessage,
-        index: usize,
-        test: &proto::Test,
-        member: Option<(&str, &str)>,
-    ) -> Result<Value, String> {
+        converted: &spec_format::Converted,
+        scope: &Scope<'_>,
+        runner: usize,
+        spec_test: &Test,
+        outcomes: &HashMap<&str, &Option<Outcome>>,
+    ) -> &'static str {
+        let static_axis = sample_axis(converted);
+        if !static_axis.is_empty() {
+            return static_axis;
+        }
+        use quantity::evaluator::{Binary, Expr, Node};
+        let [read] = converted.statistics.as_slice() else {
+            return "";
+        };
+        if read.statistic.name != "sigma" {
+            return "";
+        }
+        let is_it = |e: &Expr<quantity_from_python::Location>| matches!(&e.node, Node::Name(path) if path.len() == 1 && path[0] == read.marker);
+        let Node::Binary(Binary::Multiply, a, b) = &converted.tree.node else {
+            return "";
+        };
+        let factor = if is_it(b) {
+            a.as_ref()
+        } else if is_it(a) {
+            b.as_ref()
+        } else {
+            return "";
+        };
+        match self.eval_number_at(factor, scope, runner, spec_test, outcomes) {
+            Ok(k) if k > 0.0 && k.is_finite() => "spread",
+            _ => "",
+        }
+    }
+
+    /// Evaluates `expr`, a multiplier outside a statistic, as a pure number
+    /// (`Operand::Number`) at `scope`, resolving spec formulas and
+    /// non-population measures.
+    fn eval_number_at(
+        &self,
+        expr: &quantity::evaluator::Expr<quantity_from_python::Location>,
+        scope: &Scope<'_>,
+        runner: usize,
+        spec_test: &Test,
+        outcomes: &HashMap<&str, &Option<Outcome>>,
+    ) -> Result<f64, String> {
         let mut values: BTreeMap<String, Value> = BTreeMap::new();
-        for (path, _) in spec_format::names(argument) {
-            let value = match path.split_first() {
-                Some((root, rest)) if root == measure => {
-                    let pool = &self.loaded.pool;
-                    // Of a collection, the element of the line's own key,
-                    // which the runner's crossing names.
-                    let element = match (member, crossing(pool, message, measure, rest)?) {
-                        (Some((pattern, label)), Some(crossed)) => {
-                            member_path(&crossed, rest, pattern, label)?
-                        }
-                        _ => rest.to_vec(),
-                    };
-                    read(pool, message, measure, &element)?.0
+        let mut numbers: BTreeSet<String> = BTreeSet::new();
+        for (path, _) in spec_format::names(expr) {
+            let (value, is_number) = match path.split_first() {
+                Some((root, rest))
+                    if spec_test
+                        .measures
+                        .iter()
+                        .any(|m| &m.name == root && m.population.is_none()) =>
+                {
+                    let id = format!("{}/{runner}/{root}/0", spec_test.name);
+                    let message = self.decoded(outcomes.get(id.as_str()).copied())?;
+                    read(&self.loaded.pool, &message, root, rest)?
                 }
-                _ => {
-                    let condition = self.condition_of(test, index)?;
-                    self.name_at(path, Of::Spec, &condition)?
+                Some((root, _)) if spec_test.measures.iter().any(|m| &m.name == root) => {
+                    return Err("reads a population measure".to_string());
                 }
+                _ => scope.named(path)?,
             };
-            values.insert(path.join("."), value);
+            let joined = path.join(".");
+            if is_number {
+                numbers.insert(joined.clone());
+            }
+            values.insert(joined, value);
         }
         let units: BTreeMap<String, String> = values
             .iter()
             .map(|(name, value)| (name.clone(), value.unit.clone()))
             .collect();
-        let checked = check(argument, &units).map_err(|errors| {
-            errors
+        let checked = check(expr, &units).map_err(|_| "type check failed".to_string())?;
+        let found = evaluate(&checked, &values).map_err(|e| e.message)?;
+        let analyzed = analysis(expr, &BTreeSet::new(), &numbers).map_err(|(_, why)| why)?;
+        if analyzed.operand != Operand::Number {
+            return Err("not a number".to_string());
+        }
+        Ok(found.value)
+    }
+
+    /// The value of `argument`, a statistic's, of one sample's result
+    /// `message` of the measure `measure`, its other names (including spec
+    /// formulas and keyed formulas at the element's key) read in `scope`.
+    #[allow(clippy::too_many_arguments)]
+    fn sample_figure(
+        &self,
+        argument: &quantity::evaluator::Expr<quantity_from_python::Location>,
+        measure: &str,
+        message: &DynamicMessage,
+        scope: &Scope<'_>,
+        runner: usize,
+        spec_test: &Test,
+        member: Option<SampleMember<'_>>,
+        key_hint: Option<&str>,
+        outcomes: &HashMap<&str, &Option<Outcome>>,
+    ) -> Result<(Value, Option<String>), SampleError> {
+        let cannot_eval = || {
+            SampleError::View(
+                "The view cannot evaluate each sample's figure for this expression, so no histogram is shown."
+                    .to_string(),
+            )
+        };
+        let mut resolved_key: Option<String> = match member {
+            Some(SampleMember::Every(key)) => Some(key.to_string()),
+            _ => key_hint.map(str::to_string),
+        };
+        let mut values: BTreeMap<String, Value> = BTreeMap::new();
+        let all_names = spec_format::names(argument);
+        let resolve_crossed = |crossed: Crossing,
+                               rest: &[String],
+                               resolved_key: &mut Option<String>|
+         -> Result<Vec<String>, SampleError> {
+            match member {
+                Some(SampleMember::Each(pattern, label)) => {
+                    let (key, part) = member_key(&crossed, pattern, label).map_err(|_| {
+                        SampleError::View(format!(
+                            "The view cannot find the member for {label} in this condition's extracted samples, so no histogram is shown."
+                        ))
+                    })?;
+                    *resolved_key = Some(key.to_string());
+                    Ok(crossed.element(rest, part))
+                }
+                Some(SampleMember::Every(key)) => {
+                    let element = key_path(&crossed, rest, key).map_err(|_| {
+                        SampleError::View(format!(
+                            "The view cannot find the judged member [{key}] in this condition's extracted samples, so no histogram is shown."
+                        ))
+                    })?;
+                    *resolved_key = Some(key.to_string());
+                    Ok(element)
+                }
+                None => Err(cannot_eval()),
+            }
+        };
+        let pool = &self.loaded.pool;
+        let read_measure = |msg: &DynamicMessage,
+                            root: &str,
+                            rest: &[String],
+                            resolved_key: &mut Option<String>|
+         -> Result<Value, SampleError> {
+            let element = match crossing(pool, msg, root, rest).map_err(|_| cannot_eval())? {
+                Some(crossed) => resolve_crossed(crossed, rest, resolved_key)?,
+                None => rest.to_vec(),
+            };
+            Ok(read(pool, msg, root, &element)
+                .map_err(|_| cannot_eval())?
+                .0)
+        };
+        // First pass: resolve measure paths and layout coupling so a crossed
+        // collection's key is known before any keyed formula read beside it.
+        for &(path, _) in &all_names {
+            let Some((root, rest)) = path.split_first() else {
+                continue;
+            };
+            if root == measure {
+                let value = read_measure(message, measure, rest, &mut resolved_key)?;
+                values.insert(path.join("."), value);
+            } else if spec_test
+                .measures
                 .iter()
-                .map(|e| e.message.clone())
-                .collect::<Vec<_>>()
-                .join("; ")
-        })?;
-        evaluate(&checked, &values).map_err(|e| e.message)
+                .any(|m| &m.name == root && m.population.is_none())
+            {
+                let id = format!("{}/{runner}/{root}/0", spec_test.name);
+                let other = self
+                    .decoded(outcomes.get(id.as_str()).copied())
+                    .map_err(|why| SampleError::Extraction(format!("{root}: {why}")))?;
+                let value = read_measure(&other, root, rest, &mut resolved_key)?;
+                values.insert(path.join("."), value);
+            } else if root == spec_format::LAYOUT {
+                let value = match scope.layout_crossing(rest) {
+                    Ok(Some(crossed)) => {
+                        let mut full = vec![root.clone()];
+                        full.extend(resolve_crossed(crossed, rest, &mut resolved_key)?);
+                        scope.value(&full)
+                    }
+                    Ok(None) => scope.value(path),
+                    Err(e) => Err(e),
+                }
+                .map_err(|_| {
+                    SampleError::View(
+                        "The view cannot evaluate each sample's figure because the expression reads layout data that this view does not carry, so no histogram is shown."
+                            .to_string(),
+                    )
+                })?;
+                values.insert(path.join("."), value);
+            }
+        }
+        // Second pass: resolve spec formulas (including keyed formulas at the
+        // collection key), parameters, requirements, condition and PDK names.
+        for &(path, _) in &all_names {
+            let joined = path.join(".");
+            if values.contains_key(&joined) {
+                continue;
+            }
+            let value = match path.split_first() {
+                Some((name, [])) if self.loaded.spec_formulas.keys(name).is_some() => {
+                    let Some(key) = resolved_key.as_deref() else {
+                        return Err(SampleError::View(format!(
+                            "The view cannot evaluate the keyed formula {name} without a collection key, so no histogram is shown."
+                        )));
+                    };
+                    let keyed = [name.clone(), spec_format::key_part(key)];
+                    scope.value(&keyed).map_err(|_| {
+                        SampleError::View(format!(
+                            "The view cannot evaluate the keyed formula {name} at [{key}], so no histogram is shown."
+                        ))
+                    })?
+                }
+                Some((root, _)) if root == spec_format::PROCESS => {
+                    scope.value(path).map_err(|_| {
+                        SampleError::View(
+                            "The view cannot evaluate each sample's figure because the expression reads process data that this view does not carry, so no histogram is shown."
+                                .to_string(),
+                        )
+                    })?
+                }
+                _ => scope.value(path).map_err(|_| cannot_eval())?,
+            };
+            values.insert(joined, value);
+        }
+        let units: BTreeMap<String, String> = values
+            .iter()
+            .map(|(name, value)| (name.clone(), value.unit.clone()))
+            .collect();
+        let checked = check(argument, &units).map_err(|_| cannot_eval())?;
+        let value = evaluate(&checked, &values).map_err(|_| cannot_eval())?;
+        Ok((value, resolved_key))
     }
 
     /// The runner's condition of `test`'s condition `index`, in the
@@ -1538,10 +2011,6 @@ fn on_page(figures: Vec<proto::CallFigure>, view: &proto::BenchView) -> Vec<prot
         (&a.test, a.condition, &a.measure).cmp(&(&b.test, b.condition, &b.measure))
     });
     found
-}
-
-fn converted_value(value: &Value, unit: &str) -> f64 {
-    converted(value.value, &value.unit, unit)
 }
 
 fn first_line(text: &str) -> String {

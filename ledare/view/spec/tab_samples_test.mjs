@@ -1,8 +1,20 @@
 // The Samples tab: a statistic's histogram, its marks and figures.
 // Of js/tab_samples.mjs, in jsdom (testing.mjs).
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import test from "node:test";
-import { load, pane, specView, unitView, viewOf } from "./testing.mjs";
+import {
+  button,
+  click,
+  load,
+  pane,
+  row,
+  specView,
+  texts,
+  unitView,
+  viewOf,
+} from "./testing.mjs";
 
 test("a statistic's samples: their histogram, its marks and figures", async () => {
   const dom = await load(specView("a", "mismatch/spread", false));
@@ -187,4 +199,211 @@ test("a histogram's bins are a round step that makes 12 to 18 of them", () => {
   // Of 1: 0.06, 17 bins, as near 15 as 0.08's 13, and the first found.
   assert.equal(binWidth(1), 0.06);
   assert.equal(binWidth(15), 1);
+});
+
+// `every(...)` over a Monte Carlo statistic, rendered by the Rust encoder
+// (samples_fixture.rs): the judged member's histogram and note, following
+// stage and condition, LSB kept unprefixed, and "No samples." where the
+// report gives no judged key.
+const SAMPLES_FIXTURE = fs.readFileSync(
+  path.join(import.meta.dirname, "samples_fixture.html"),
+  "utf8",
+);
+
+test("every(...) over a statistic names its judged member, keeps LSB unprefixed, and follows stage and condition", async () => {
+  const dom = await load(SAMPLES_FIXTURE);
+  const root = viewOf(dom.window.document, "ev");
+  const detail = pane(root).querySelector(".rdetail");
+
+  // Default stage is after layout, condition 0 (tt): judged at [13].
+  assert.equal(
+    detail.querySelector('[data-set="tab"][aria-pressed="true"]').dataset.v,
+    "samples",
+  );
+  assert.ok(detail.querySelectorAll("svg.plot rect.barx").length > 0);
+  const labels = texts(detail, "svg.plot text.lab, svg.plot text.badt");
+  for (const label of ["mean", "estimate", "95% bound", "limit"])
+    assert.ok(labels.includes(label), labels.join("|"));
+  // LSB takes no SI prefix (never "mLSB").
+  const plotTexts = texts(detail, "svg.plot text");
+  assert.ok(
+    plotTexts.some((t) => t === "weights.dnl[1:] of one sample, LSB"),
+    plotTexts.join("|"),
+  );
+  assert.ok(!plotTexts.some((t) => t.includes("mLSB")), plotTexts.join("|"));
+  // Visible note directly under the plot names the judged member.
+  assert.equal(
+    detail.querySelector(".lv-figure > .fcap").textContent,
+    "Samples of the one nearest failing of 31, at [13].",
+  );
+  assert.equal(
+    detail.querySelector(".cgrid.stat tr").textContent,
+    "member[13]",
+  );
+
+  // Switch to before layout: condition 0 is judged at [16].
+  await click(dom, button(root, "stage", "s"));
+  assert.equal(
+    detail.querySelector(".lv-figure > .fcap").textContent,
+    "Samples of the one nearest failing of 31, at [16].",
+  );
+  assert.equal(
+    detail.querySelector(".cgrid.stat tr").textContent,
+    "member[16]",
+  );
+
+  // Pick condition 1 (ss) before layout: judged at [8].
+  await click(dom, detail.querySelector('td[data-cond="1"]'));
+  assert.equal(
+    detail.querySelector(".lv-figure > .fcap").textContent,
+    "Samples of the one nearest failing of 31, at [8].",
+  );
+  assert.equal(detail.querySelector(".cgrid.stat tr").textContent, "member[8]");
+
+  // Switch back to after layout at condition 1 (older report, no key):
+  // shows "No samples." with no red error and no stats table.
+  await click(dom, button(root, "stage", "x"));
+  assert.equal(detail.querySelector(".pane p.bad"), null);
+  assert.equal(detail.querySelector(".pane p.dim").textContent, "No samples.");
+  assert.equal(detail.querySelector(".cgrid.stat"), null);
+
+  // Open every(abs(mean(weights.inl))) after layout: cond 0 judged at [13],
+  // mirrored limit lines on both sides of 0; cond 1 (errored) shows "No samples.".
+  await click(dom, row(root, "mismatch/inl_abs_mean"));
+  assert.equal(
+    detail.querySelector(".lv-figure > .fcap").textContent,
+    "Samples of the one nearest failing of 32, at [13].",
+  );
+  assert.equal(
+    detail.querySelector(".cgrid.stat tr").textContent,
+    "member[13]",
+  );
+  assert.equal(detail.querySelectorAll("svg.plot line.lim").length, 2);
+  await click(dom, detail.querySelector('td[data-cond="1"]'));
+  assert.equal(detail.querySelector(".pane p.bad"), null);
+  assert.equal(detail.querySelector(".pane p.dim").textContent, "No samples.");
+});
+
+test("sampleMarks uses converted marks (`mk`) when the line's unit differs and readingOf explains it", () => {
+  const { marks, drawn } = sampleMarks(
+    { ax: "mean", m: 0.4, mt: "0.4 V", mk: [0.75, 0.4, null, 3.125] },
+    { v: -2.5, est: -7.959, lo: null, hi: 10, conf: 0.95 },
+    (x) => x * 1000,
+  );
+  assert.equal(drawn, true);
+  assert.deepEqual(at(marks, "ref"), [400]);
+  assert.deepEqual(at(marks, "refh"), [750]);
+  assert.deepEqual(at(marks, "lim"), [3125]);
+  assert.match(
+    readingOf("mean", "mean(m.outputs.low)", "dBV", "mV"),
+    /Its figures in dBV are converted to mV on this axis/,
+  );
+  assert.match(
+    readingOf("unmapped", "mean(m.outputs.low)", "dBV", "mV"),
+    /No line stands for the line's figures: they are in dBV, which does not convert onto this axis in mV/,
+  );
+  const unmapped = sampleMarks(
+    { ax: "unmapped", m: 0.4, mt: "0.4 V" },
+    { v: -2.649, lo: null, hi: 10 },
+    same,
+  );
+  assert.equal(unmapped.drawn, false);
+  assert.deepEqual(
+    unmapped.marks.map((m) => [m.x, m.cls]),
+    [[0.4, "ref"]],
+  );
+});
+
+const SAMPLES_FIXES_FIXTURE = fs.readFileSync(
+  path.join(import.meta.dirname, "samples_fixes_fixture.html"),
+  "utf8",
+);
+
+test("merged conditions, logarithmic units and spec formulas through the real Rust pipeline", async () => {
+  const dom = await load(SAMPLES_FIXES_FIXTURE);
+  const root = viewOf(dom.window.document, "fx");
+  const detail = pane(root).querySelector(".rdetail");
+
+  // 1. Merged condition (cell 0, worst): no histogram, no red error, no stats
+  // table (no mean, sigma or member), plain muted note explaining why.
+  assert.equal(detail.querySelectorAll("svg.plot rect.barx").length, 0);
+  assert.equal(detail.querySelector(".pane p.bad"), null);
+  assert.equal(detail.querySelector(".cgrid.stat"), null);
+  assert.equal(
+    detail.querySelector(".pane p.dim").textContent,
+    "This cell holds several conditions that the report records alike, so their samples cannot be told apart; no samples are shown.",
+  );
+
+  // 2. Unmerged condition (cell 1) of the same line: unaffected, shows its
+  // histogram and stats table ([0.1, 0.3, 0.5] at [2], mean 0.3, sigma 0.2).
+  await click(dom, detail.querySelector('td[data-cond="1"]'));
+  assert.ok(detail.querySelectorAll("svg.plot rect.barx").length > 0);
+  assert.equal(detail.querySelector(".pane p.bad"), null);
+  const unmergedRows = Array.from(
+    detail.querySelectorAll(".cgrid.stat tr"),
+  ).map((r) => r.textContent);
+  assert.equal(unmergedRows[0], "member[2]");
+  assert.ok(unmergedRows.includes("mean0.3"), unmergedRows.join("|"));
+  assert.ok(unmergedRows.includes("σ0.2"), unmergedRows.join("|"));
+  assert.ok(unmergedRows.includes("estimate0.6"), unmergedRows.join("|"));
+
+  // 3. Logarithmic line (at_most(every(mean(m.outputs.low)), q("10 dBV"))):
+  // linear mV histogram, linear mean 0.4 V and finite sigma 0.2 V, dBV report
+  // figures beside, and converted bound/limit marks on the linear axis.
+  await click(dom, row(root, "log_unit/out_low_dbv"));
+  assert.ok(detail.querySelectorAll("svg.plot rect.barx").length > 0);
+  assert.equal(detail.querySelector(".pane p.bad"), null);
+  const logTexts = texts(detail, "svg.plot text");
+  assert.ok(
+    logTexts.some((t) => t === "m.outputs.low of one sample, mV"),
+    logTexts.join("|"),
+  );
+  const logLabels = texts(detail, "svg.plot text.lab, svg.plot text.badt");
+  for (const label of ["mean 0.4 V", "95% bound", "limit"])
+    assert.ok(logLabels.includes(label), logLabels.join("|"));
+  const logRows = Array.from(detail.querySelectorAll(".cgrid.stat tr")).map(
+    (r) => r.textContent,
+  );
+  assert.ok(logRows.includes("mean0.4 V"), logRows.join("|"));
+  assert.ok(logRows.includes("σ0.2 V"), logRows.join("|"));
+  assert.ok(
+    logRows.some((r) => r.includes("estimate") && r.includes("dBV")),
+    logRows.join("|"),
+  );
+  assert.ok(!logRows.some((r) => r.includes("inf")), logRows.join("|"));
+  assert.match(
+    detail.textContent,
+    /Its figures in dBV are converted to mV on this axis/,
+  );
+
+  // 4. Keyed formula `weights` inside every(mean(m.outputs.low * weights)):
+  // weighted histogram, no red error, bound and limit marks drawn.
+  await click(dom, row(root, "formulas/weighted_every"));
+  assert.ok(detail.querySelectorAll("svg.plot rect.barx").length > 0);
+  assert.equal(detail.querySelector(".pane p.bad"), null);
+  const wRows = Array.from(detail.querySelectorAll(".cgrid.stat tr")).map(
+    (r) => r.textContent,
+  );
+  assert.equal(wRows[0], "member[outb]");
+  assert.ok(wRows.includes("mean700 mV"), wRows.join("|"));
+  const wLabels = texts(detail, "svg.plot text.lab, svg.plot text.badt");
+  assert.ok(wLabels.includes("95% bound"), wLabels.join("|"));
+  assert.ok(wLabels.includes("limit"), wLabels.join("|"));
+
+  // 5. Literal formula `k = 4` in every(k * sigma(m.linearity[:-1])):
+  // classified as spread, draws mean, estimate, 95% bound and limit marks.
+  await click(dom, row(root, "formulas/k_sigma_every"));
+  assert.ok(detail.querySelectorAll("svg.plot rect.barx").length > 0);
+  assert.equal(detail.querySelector(".pane p.bad"), null);
+  const kLabels = texts(detail, "svg.plot text.lab, svg.plot text.badt");
+  for (const label of ["mean", "estimate", "95% bound", "limit"])
+    assert.ok(kLabels.includes(label), kLabels.join("|"));
+
+  // 6. Expression reading layout() before layout: plain muted note, no red
+  // error, no histogram, no stats table.
+  await click(dom, row(root, "unreadable/lay_mean"));
+  assert.equal(detail.querySelectorAll("svg.plot rect.barx").length, 0);
+  assert.equal(detail.querySelector(".pane p.bad"), null);
+  assert.equal(detail.querySelector(".cgrid.stat"), null);
+  assert.match(detail.querySelector(".pane p.dim").textContent, /layout data/);
 });
