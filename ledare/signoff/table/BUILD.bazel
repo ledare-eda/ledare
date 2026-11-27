@@ -20,33 +20,52 @@ buffa_rust_library(
 # The sign-off table in Rust, which ledare/signoff/table.py's port builds
 # family by family until it renders every table as table.py does: so far its
 # inputs, the command line, each process's files and reports, KLayout's
-# rules and the spec's listings (lib.rs). A judge's crate, which no action's
+# rules and the spec's listings, and the words that its lines share
+# (lib.rs). A judge's crate, which no action's
 # program may link (decisions/verification.md, "No action's program
 # contains a test's judging code").
 rust_library(
     name = "signoff_table_rust",
     srcs = [
+        "accepts.rs",
+        "accepts_tests.rs",
         "arguments.rs",
         "arguments_tests.rs",
+        "estimates.rs",
+        "estimates_tests.rs",
+        "heading.rs",
+        "heading_tests.rs",
         "inputs.rs",
         "inputs_tests.rs",
         "klayout.rs",
         "klayout_tests.rs",
         "lib.rs",
+        "python_round.rs",
+        "python_round_tests.rs",
         "spec_listing.rs",
         "spec_listing_tests.rs",
+        "words.rs",
+        "words_tests.rs",
+        "worst.rs",
+        "worst_tests.rs",
     ],
     crate_name = "signoff_table",
     crate_root = "lib.rs",
     rustc_flags = ["-Coverflow-checks=on"],
     tags = ["judges"],
     deps = [
+        ":signoff_table_rust_proto",
+        "//drc:rules_rust_proto",
         "//ledare:listing_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout:python_format_rust",
+        "//ledare/pdk:estimated_figure_rust_proto",
         "//ledare/pdk:pdk_rust_proto",
         "//ledare/pdk:signoff_answers_rust_proto",
         "//ledare/pdk:signoff_rust_proto",
+        "//ledare/signoff:answers_reading_rust",
+        "//ledare/signoff:items_rust",
+        "//ledare/signoff:pool_reading_rust",
         "//ledare/signoff:python_os_rust",
         "//ledare/signoff:report_rust_proto",
         "//ledare/signoff/diode_bias:diode_bias_report_rust_proto",
@@ -59,6 +78,7 @@ rust_library(
         "//ledare/signoff/poly_currents:poly_currents_report_rust_proto",
         "//ledare/signoff/resistor_currents:resistor_currents_report_rust_proto",
         "//ledare/signoff/symmetry:symmetry_report_rust_proto",
+        "//ledare/signoff/voltages:voltages_reading_rust",
         "//ledare/signoff/voltages:voltages_report_rust_proto",
         "//ledare/spec:reading_rust",
         "//ledare/spec:reports_rust",

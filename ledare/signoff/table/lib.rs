@@ -25,6 +25,22 @@
 //!   spec's lines read where table.py reads them (`unsimulated`,
 //!   `expectations_of`).
 //!
+//! Its third MR adds the words that every family of lines shares, each
+//! function giving a sentence's words and the structure that the proto
+//! keeps beside them in one value:
+//!
+//! - `words`: a ratio to two significant figures, the natural order of
+//!   items, lists, joined sentences, a failing test's words, the hooks read
+//!   and the spec's refusals, a check's title, a unit, a source, a
+//!   guideline's purposes, and the lines made of them;
+//! - `python_round`: Python's `round` of a float to a place, which `ratio`
+//!   rounds by;
+//! - `worst`: the worst ratio and the items at it;
+//! - `accepts`: what the block lists and accepts, its bounds, that listing
+//!   marks it unfinished, an opt-out's line and nothing at risk's;
+//! - `estimates`: what a line says of Ledare's estimates;
+//! - `heading`: each part's counts and heading.
+//!
 //! A judge's crate, tagged `judges`: no action's program may link it
 //! (decisions/verification.md, "No action's program contains a test's
 //! judging code"); the table is a binary, which no action runs. Where its
@@ -35,3 +51,10 @@ pub mod arguments;
 pub mod inputs;
 pub mod klayout;
 pub mod spec_listing;
+
+pub mod accepts;
+pub mod estimates;
+pub mod heading;
+pub mod python_round;
+pub mod words;
+pub mod worst;

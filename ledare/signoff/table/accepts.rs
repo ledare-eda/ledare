@@ -1,0 +1,262 @@
+//! What a block lists of a check and what that says, as table.py writes
+//! it: what it accepts, by reason and bound (`_bound`, `_accepts`,
+//! `_listing`), that listing it marks the block unfinished
+//! (`_unfinished`), the line of a check that the block opts out of
+//! (`_opted_out`), and the line of a check with nothing at risk
+//! (`_absent`).
+
+use std::collections::HashMap;
+
+use answers_reading::COUNTED;
+use listing::{Dict, Entry};
+use python_format::format_g;
+use signoff_table_rust_proto::ledare::signoff::table::{
+    Acceptance, AcceptedItem, CheckedBy, LeftOut, Line, Rating, Sentence, Unfinishing,
+    left_out::Whose,
+};
+use voltages_reading::python_sort;
+
+use crate::inputs::Listed;
+use crate::words::{UNLISTED, and, code, note, ratio, sentence, single};
+
+#[cfg(test)]
+#[path = "accepts_tests.rs"]
+mod tests;
+
+/// What a known violation's entries state, as an acceptance names it.
+pub const KNOWN_VIOLATION: &str = "known_violation";
+
+/// `value` rounded to the nearest whole number, a tie to the even, in its
+/// decimal digits, as Python's `round(value)` gives an int and an f-string
+/// writes it; refused of a NaN or an infinity, in Python's words.
+fn whole(value: f64) -> Result<String, String> {
+    if value.is_nan() {
+        return Err("cannot convert float NaN to integer".to_string());
+    }
+    if value.is_infinite() {
+        return Err("cannot convert float infinity to integer".to_string());
+    }
+    let rounded = value.round_ties_even();
+    if rounded == 0.0 {
+        // An int has no negative zero.
+        return Ok("0".to_string());
+    }
+    Ok(format!("{rounded:.0}"))
+}
+
+/// The bound that an entry accepts, `at_most`, the worst ratio to the
+/// check's figure, in words (`_bound`): of a figure that is a least
+/// (`least`), whose ratio is the figure's to the value, as the value's
+/// least ratio to the figure, "at least 0.89 of the figure"; of a check
+/// whose entries pin a count of what it counts, `counted`, that count, "2
+/// Us"; else "at most 1.25". Refused where table.py raises: a count of a
+/// NaN or an infinity, and a least of a bound of 0, or one whose ratio is
+/// refused (`ratio`).
+pub fn bound(at_most: f64, least: bool, counted: &str) -> Result<String, String> {
+    if !counted.is_empty() {
+        let count = whole(at_most)?;
+        let s = if count == "1" { "" } else { "s" };
+        return Ok(format!("{count} {counted}{s}"));
+    }
+    if least {
+        if at_most == 0.0 {
+            return Err("float division by zero".to_string());
+        }
+        return Ok(format!("at least {} of the figure", ratio(1.0 / at_most)?));
+    }
+    Ok(format!("at most {}", format_g(at_most)))
+}
+
+/// A group of entries by their bound, as table.py's dict keys them by
+/// `at_most`: None apart, two floats alike where they are equal, as a 0 and
+/// a -0 are, and a NaN alike with none. A Python dict keys two NaNs alike
+/// where they are one object, which no entry's bound is: the listing's
+/// reading gives each entry a float of its own (`accepts`).
+fn same(a: Option<f64>, b: Option<f64>) -> bool {
+    match (a, b) {
+        (None, None) => true,
+        (Some(a), Some(b)) => a == b,
+        _ => false,
+    }
+}
+
+/// What the block accepts of a check, `entries` by item, a sentence a
+/// reason, in the order that the reasons first come in the items' order,
+/// its items by the bound that they accept (`bound`), the bounds in their
+/// order, each item with its `detail`: "Accepts `M3: V_DS` and `M4: V_DS`
+/// (each at most 1.09): kicked past the rail" (`_accepts`). Refused where
+/// a bound is. Each item's structure says that its bound is of a least
+/// where its words read so: of a least, `least`, but not where the entries
+/// pin a count, `counted`, whose words are the count (`bound`).
+///
+/// Its entries are as the listing's reading gives them (`Listed::entries`),
+/// each bound a float of its own: so two NaN bounds are two clauses, as
+/// table.py's `_accepts` gives them of the listing's entries, where a dict
+/// of entries that share one NaN object, `{s: Entry("w", math.nan) for s
+/// in ["M1", "M2"]}`, which no reading gives, is one clause in Python,
+/// "Accepts `M1` and `M2` (each at most nan): w".
+pub fn accepts(
+    entries: &Dict<Entry>,
+    detail: &HashMap<String, String>,
+    least: bool,
+    counted: &str,
+) -> Result<Vec<Sentence>, String> {
+    let mut sorted: Vec<(&[u8], &Entry)> = entries
+        .items
+        .iter()
+        .map(|(item, entry)| (item.as_slice(), entry))
+        .collect();
+    sorted.sort_by(|a, b| a.0.cmp(b.0));
+    type Bounds = Vec<(Option<f64>, Vec<(String, AcceptedItem)>)>;
+    let mut by_why: Vec<(&str, Bounds)> = Vec::new();
+    for (item, entry) in sorted {
+        let item = String::from_utf8_lossy(item).into_owned();
+        let note = detail.get(&item).map_or("", String::as_str);
+        let text = if note.is_empty() {
+            code(&item)
+        } else {
+            format!("{} ({note})", code(&item))
+        };
+        let accepted = AcceptedItem {
+            item,
+            at_most: entry.at_most,
+            least: least && counted.is_empty(),
+            detail: note.to_string(),
+            ..AcceptedItem::default()
+        };
+        let at = match by_why.iter().position(|(why, _)| *why == entry.why) {
+            Some(at) => at,
+            None => {
+                by_why.push((&entry.why, Vec::new()));
+                by_why.len() - 1
+            }
+        };
+        let bounds = &mut by_why[at].1;
+        match bounds.iter().position(|(b, _)| same(*b, entry.at_most)) {
+            Some(b) => bounds[b].1.push((text, accepted)),
+            None => bounds.push((entry.at_most, vec![(text, accepted)])),
+        }
+    }
+    let mut sentences = Vec::new();
+    for (why, mut bounds) in by_why {
+        // `bound[0] or 0.0`: None and a zero as 0, a NaN as itself.
+        let key = |at_most: Option<f64>| match at_most {
+            Some(value) if value != 0.0 => value,
+            _ => 0.0,
+        };
+        python_sort::sort(&mut bounds, |a, b| key(a.0) < key(b.0));
+        let mut clauses = Vec::new();
+        let mut items = Vec::new();
+        for (at_most, accepted) in bounds {
+            let texts: Vec<&str> = accepted.iter().map(|(text, _)| text.as_str()).collect();
+            let mut clause = and(&texts);
+            let mut words = String::new();
+            if let Some(at_most) = at_most {
+                words = bound(at_most, least, counted)?;
+                let each = if accepted.len() > 1 { "each " } else { "" };
+                clause = format!("{clause} ({each}{words})");
+            }
+            clauses.push(clause);
+            items.extend(accepted.into_iter().map(|(_, mut item)| {
+                item.bound_words = words.clone();
+                item
+            }));
+        }
+        sentences.push(sentence(
+            format!("Accepts {}: {why}", and(&clauses)),
+            Acceptance {
+                statement: KNOWN_VIOLATION.to_string(),
+                why: why.to_string(),
+                items,
+                ..Acceptance::default()
+            },
+        ));
+    }
+    Ok(sentences)
+}
+
+/// The count that a check's entries pin, in words, "U", where its entries
+/// pin a count of what it counts rather than a ratio
+/// (`answers_reading.COUNTED`); "" else.
+pub fn counted(check: &str) -> &'static str {
+    COUNTED
+        .iter()
+        .find(|(key, _)| *key == check)
+        .map_or("", |(_, words)| words)
+}
+
+/// What the block lists of `check`: what it accepts (`accepts`, of a
+/// figure that is a least where `least`), and that listing it marks the
+/// block unfinished, where it does (`unfinished`) (`_listing`).
+pub fn listing(
+    check: &str,
+    listed: &Listed,
+    detail: &HashMap<String, String>,
+    least: bool,
+) -> Result<Vec<Sentence>, String> {
+    let entries = listed.entries(check);
+    let mut sentences = accepts(&entries, detail, least, counted(check))?;
+    sentences.extend(unfinished(check, &entries, listed));
+    Ok(sentences)
+}
+
+/// That listing `entries` of `check` marks the block unfinished, where it
+/// does: "Listing it marks the block unfinished: no other block can use
+/// it" (`_unfinished`).
+pub fn unfinished(check: &str, entries: &Dict<Entry>, listed: &Listed) -> Vec<Sentence> {
+    if entries.is_empty() || !listed.unfinishing.contains(check) {
+        return Vec::new();
+    }
+    let them = if entries.len() == 1 { "it" } else { "them" };
+    vec![sentence(
+        format!("Listing {them} marks the block unfinished: no other block can use it"),
+        Unfinishing {
+            check: check.to_string(),
+            ..Unfinishing::default()
+        },
+    )]
+}
+
+/// The line `name` of `check`, which has nothing to read (`_opted_out`):
+/// the block's reason, as its exceptions file lists it in `unchecked`,
+/// said so, Unchecked, its words kept as they are, a final full stop too;
+/// else the report's own reason, `unchecked`, alone, Unlisted (`UNLISTED`),
+/// which is the PDK's, as each test fails a block with nothing of its own
+/// to read that its exceptions file doesn't list.
+pub fn opted_out(name: &str, check: &str, listed: &Listed, unchecked: &str) -> Line {
+    let why = listed.why_unchecked(check);
+    let (words, why, whose, rating) = if why.is_empty() {
+        (unchecked.to_string(), unchecked, Whose::PDK, UNLISTED)
+    } else {
+        (
+            format!("Unchecked, as its exceptions file lists: {why}"),
+            why,
+            Whose::BLOCK,
+            Rating::UNCHECKED,
+        )
+    };
+    let left_out = LeftOut {
+        what: vec![check.to_string()],
+        why: why.to_string(),
+        whose: whose.into(),
+        ..LeftOut::default()
+    };
+    let mut line = single(name, "", sentence(words, left_out), rating);
+    line.key = check.to_string();
+    line
+}
+
+/// The line of a check of the electromigration check's pool where the
+/// block has none of what it holds, as its report counts it: OK, as
+/// nothing is at risk, `result`, checked by that count, `inventory`,
+/// "Circuit inventory: no diode", which names where it counted and what,
+/// not by the hazard's source, whose figure held nothing (`_absent`).
+pub fn absent(name: &str, inventory: &str, result: &str) -> Line {
+    let mut line = single(name, inventory, note(result), Rating::OK);
+    line.checked_by = CheckedBy {
+        inventory: inventory.to_string(),
+        ..CheckedBy::default()
+    }
+    .into();
+    line
+}
