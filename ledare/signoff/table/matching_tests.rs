@@ -1365,6 +1365,7 @@ fn the_items_contract() {
 /// reason. Each composed line passes the whole gate.
 #[test]
 fn the_contract_on_edge_inputs() {
+    let bounded = std::cell::Cell::new(0);
     let mut passing = 0;
     for special in [f64::NAN, -0.0, 0.0, f64::INFINITY] {
         let crossing = |drawing: &str| Crossing {
@@ -1411,7 +1412,7 @@ fn the_contract_on_edge_inputs() {
             ),
             report("gf180mcuD", vec![group("M1/M2"), group("M1/M22")]),
         ] {
-            for bound in ["nan", "-0", "0", "inf", ""] {
+            for bound in ["nan", "-0", "0", "inf", "-inf", "1", ""] {
                 let known = [
                     format!("matching|M2/M1: dummies|{bound}|w"),
                     format!("matching|M1/M22: dummies|{bound}|why"),
@@ -1427,10 +1428,12 @@ fn the_contract_on_edge_inputs() {
                     "{special} {bound}: {}",
                     line.result
                 );
+                bounded.set(bounded.get() + crate::gate::bounds_are_held(&line));
             }
         }
     }
     assert!(passing > 0, "no line that doesn't fail");
+    assert!(bounded.get() > 0, "no bound held");
 }
 
 /// The items' contract on names and reasons that a sentence's words could
@@ -1632,4 +1635,71 @@ fn the_kept_rules_of_every_field() {
                 .collect(),
         )
     });
+}
+
+/// Every double of the matching report's rules and crossings that the gate reads, each set alone to NaN, -0, 0
+/// and both infinities (`gate::SPECIAL`): each line that the composer makes
+/// passes the whole gate.
+#[test]
+fn the_lines_of_every_double() {
+    use crate::gate::{Double, holds_of_every_double};
+    type R = MatchingReport;
+    fn each(r: &mut R, set: impl Fn(&mut Rule)) {
+        for g in &mut r.groups {
+            for rule in &mut g.rules {
+                set(rule);
+            }
+        }
+    }
+    let fields: Vec<Double<R>> = vec![
+        (
+            "a rule's value",
+            Box::new(|r: &mut R, v: f64| each(r, |x| x.value = v)),
+        ),
+        (
+            "a rule's limit",
+            Box::new(|r: &mut R, v: f64| each(r, |x| x.limit = v)),
+        ),
+        (
+            "a crossing's share",
+            Box::new(|r: &mut R, v: f64| {
+                each(r, |x| {
+                    for c in &mut x.crossings {
+                        c.percent = v;
+                    }
+                })
+            }),
+        ),
+    ];
+    let mut base = toy();
+    base.groups[0].rules = vec![
+        Rule {
+            value: 3.0,
+            limit: 2.0,
+            ..rule("dummies", false)
+        },
+        Rule {
+            crossings: vec![Crossing {
+                drawing: "first".into(),
+                percent: 0.5,
+                ..Default::default()
+            }],
+            ..rule("no unrelated conductors", true)
+        },
+    ];
+    for known in [vec![], vec!["matching|M1/M2: dummies||w"]] {
+        let composed = holds_of_every_double(&base, &fields, |report| {
+            Ok(vec![matching_line(report, &listed(&known), &block(), &[])?])
+        });
+        assert!(composed.iter().all(|(_, n)| *n > 0), "{composed:?}");
+    }
+    let (found, answers, block) = sized();
+    let composed = holds_of_every_double(&found, &fields, |report| {
+        Ok(
+            taken_lines(report, &answers, &block, &[], Taken::default())?
+                .into_values()
+                .collect(),
+        )
+    });
+    assert!(composed.iter().all(|(_, n)| *n > 0), "{composed:?}");
 }

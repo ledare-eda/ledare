@@ -11,8 +11,8 @@ use answers_reading::COUNTED;
 use listing::{Dict, Entry};
 use python_format::format_g;
 use signoff_table_rust_proto::ledare::signoff::table::{
-    Acceptance, AcceptedItem, CheckedBy, Item, LeftOut, Line, Rating, Sentence, Unfinishing,
-    left_out::Whose, sentence::Of as Says,
+    Acceptance, AcceptedItem, Bound, CheckedBy, Family, Item, LeftOut, Line, Rating, Sentence,
+    Unfinishing, left_out::Whose, sentence::Of as Says,
 };
 use voltages_reading::python_sort;
 
@@ -51,6 +51,55 @@ pub const ACCEPTED_BY: [&str; 15] = [
 /// What accepts an item whose entry may state a bound (`Item.at_most`):
 /// an entry of the exceptions file, and a pinned count of single cuts.
 pub const BOUNDED: [&str; 2] = [KNOWN_VIOLATION, "redundant_cuts"];
+
+/// The checks that hold a PDK's figure, whose entries bound the ratio to
+/// it (ledare/listing.bzl's `CHECKS`, `figure = True`), which a test of
+/// this crate holds to it.
+pub const FIGURE_CHECKS: [&str; 13] = [
+    "contact_coverage",
+    "electromigration",
+    "hot_carriers",
+    "matched_cuts",
+    "mos_capacitor_area",
+    "narrow_poly",
+    "poly_currents",
+    "preferred_resistor_currents",
+    "resistor_currents",
+    "speed_critical_fanout",
+    "tap_contacts",
+    "tap_distance",
+    "voltages",
+];
+
+/// The checks whose entries pin the exact count of what their items name,
+/// with one of what they count as the words name it (ledare/exceptions's
+/// `COUNTED`, of its plural, which a test of this crate holds it to).
+pub const COUNTS: [(&str, &str); 2] = [
+    ("redundant_cuts", "stated single cut"),
+    ("u_shaped_diffusion", "U"),
+];
+
+/// What an entry of `check` bounds (signoff_table.proto's `Bound`), and of
+/// a count what it counts: a ratio of a check that holds a figure, a count
+/// of one that pins one, else nothing that a test reads.
+pub fn bound_of(check: &str) -> (Bound, &'static str) {
+    if let Some((_, counts)) = COUNTS.iter().find(|(key, _)| *key == check) {
+        return (Bound::COUNT, counts);
+    }
+    if FIGURE_CHECKS.contains(&check) {
+        return (Bound::RATIO, "");
+    }
+    (Bound::UNREAD, "")
+}
+
+/// The check whose entries accept `line`'s items: its key's, but of the
+/// spec's lines, the spec's after layout (`postlayout`).
+pub fn check_of(line: &Line) -> &str {
+    match line.family.as_known() {
+        Some(Family::SPEC | Family::SPEC_HELD) => crate::spec_listing::POSTLAYOUT,
+        _ => &line.key,
+    }
+}
 
 /// `value` rounded to the nearest whole number, a tie to the even, in its
 /// decimal digits, as Python's `round(value)` gives an int and an f-string
@@ -308,11 +357,18 @@ fn place_named(item: &Item, statement: &str) -> Option<String> {
 /// by its name as the acceptance gives it (`accepted_as`, else `item`), its
 /// bound to the bit and its place, or counting what it accepts.
 pub fn accepts_item(acceptance: &Acceptance, item: &Item) -> bool {
+    accepted_in(acceptance, item).is_some()
+}
+
+/// Where `acceptance` accepts `item` (`accepts_item`): None where it
+/// doesn't; of an acceptance that counts what it accepts, Some(None); else
+/// the index of its first item that names `item` (`Item.accepted_item`).
+pub fn accepted_in(acceptance: &Acceptance, item: &Item) -> Option<Option<usize>> {
     if acceptance.statement != item.accepted_by || item.accepted_by.is_empty() {
-        return false;
+        return None;
     }
     if acceptance.items.is_empty() {
-        return acceptance.why == item.accepted;
+        return (acceptance.why == item.accepted).then_some(None);
     }
     let name = if item.accepted_as.is_empty() {
         &item.item
@@ -321,17 +377,21 @@ pub fn accepts_item(acceptance: &Acceptance, item: &Item) -> bool {
     };
     let bits = |at_most: Option<f64>| at_most.map(f64::to_bits);
     let at = place_named(item, &acceptance.statement);
-    acceptance.items.iter().any(|accepted| {
-        let why = if accepted.why.is_empty() {
-            &acceptance.why
-        } else {
-            &accepted.why
-        };
-        accepted.item == *name
-            && *why == item.accepted
-            && bits(accepted.at_most) == bits(item.at_most)
-            && at.as_ref().is_none_or(|at| *at == accepted.path)
-    })
+    acceptance
+        .items
+        .iter()
+        .position(|accepted| {
+            let why = if accepted.why.is_empty() {
+                &acceptance.why
+            } else {
+                &accepted.why
+            };
+            accepted.item == *name
+                && *why == item.accepted
+                && bits(accepted.at_most) == bits(item.at_most)
+                && at.as_ref().is_none_or(|at| *at == accepted.path)
+        })
+        .map(Some)
 }
 
 /// The sentence of `line` that accepts `item`, by its index: the first
@@ -347,17 +407,52 @@ pub fn accepting(line: &Line, item: &Item) -> Option<u32> {
 }
 
 /// `line` with each item naming the sentence that accepts it
-/// (`Item.acceptance`), as a family composes its items and its sentences
-/// apart: the one place that sets it, which the dispatcher calls of every
-/// line (`lines::Slot::line`).
+/// (`Item.acceptance`) and its item there (`Item.accepted_item`), with the
+/// bound in that item's words (`Item.bound_words`), and each bound, of the
+/// items and of the acceptances' items, saying what it bounds (`Bound`,
+/// `counts`, by the line's check, `bound_of`), as a family composes its
+/// items and its sentences apart: the one place that sets them, which the
+/// dispatcher calls of every line (`lines::Slot::line`).
 pub fn link(mut line: Line) -> Line {
-    let found: Vec<Option<u32>> = line
+    let (kind, counts) = bound_of(check_of(&line));
+    let bounding = |at_most: Option<f64>| match at_most {
+        Some(_) => (kind, counts.to_string()),
+        None => (Bound::BOUND_UNSPECIFIED, String::new()),
+    };
+    for sentence in &mut line.sentences {
+        if let Some(Says::Acceptance(acceptance)) = &mut sentence.of {
+            for accepted in &mut acceptance.items {
+                let (bound, counts) = bounding(accepted.at_most);
+                accepted.bound = bound.into();
+                accepted.counts = counts;
+            }
+        }
+    }
+    let found: Vec<(Option<u32>, Option<u32>, String)> = line
         .items
         .iter()
-        .map(|item| accepting(&line, item))
+        .map(|item| {
+            let at = accepting(&line, item);
+            let accepted = at.and_then(|at| match &line.sentences[at as usize].of {
+                Some(Says::Acceptance(acceptance)) => accepted_in(acceptance, item)
+                    .flatten()
+                    .map(|i| (i, &acceptance.items[i])),
+                _ => None,
+            });
+            (
+                at,
+                accepted.and_then(|(i, _)| u32::try_from(i).ok()),
+                accepted.map_or(String::new(), |(_, a)| a.bound_words.clone()),
+            )
+        })
         .collect();
-    for (item, at) in line.items.iter_mut().zip(found) {
+    for (item, (at, accepted_item, words)) in line.items.iter_mut().zip(found) {
+        let (bound, counts) = bounding(item.at_most);
         item.acceptance = at;
+        item.accepted_item = accepted_item;
+        item.bound_words = words;
+        item.bound = bound.into();
+        item.counts = counts;
     }
     line
 }

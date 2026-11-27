@@ -244,7 +244,7 @@ fn items(
             Item {
                 item: f.item.clone(),
                 role: FINDING.to_string(),
-                held: f.limit != 0.0,
+                held: figure_holds(f.limit),
                 value: f.value,
                 limit: f.limit,
                 ratio: f.ratio,
@@ -737,6 +737,13 @@ fn figure_of(held: &HeldEstimate) -> (EstimatedFigure, Taken) {
     (found, taken)
 }
 
+/// Whether a figure holds a finding: one that its report gives
+/// (`SignoffFinding`'s convention, 0 of none); of the composer and of the
+/// gate.
+fn figure_holds(limit: f64) -> bool {
+    limit != 0.0
+}
+
 /// What is inconsistent in a sign-off hazard's line, beside what every
 /// line holds (gate.rs, `consistent`), of what its words or its other
 /// structure decide:
@@ -789,7 +796,7 @@ pub fn problems(line: &Line) -> Vec<String> {
         }
         match item.quantity.as_str() {
             "" => {
-                if item.held != (item.limit != 0.0) {
+                if item.held != figure_holds(item.limit) {
                     say("an item's held isn't its figure's");
                 }
                 let over = if item.limit == 0.0 {

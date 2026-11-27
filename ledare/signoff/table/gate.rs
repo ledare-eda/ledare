@@ -23,7 +23,7 @@
 use answers_reading::COUNTED;
 use buffa::Message;
 use signoff_table_rust_proto::ledare::signoff::table::{
-    Acceptance, AcceptedItem, Basis, CheckedBy, Family, Item, Line, Place, SignoffTable,
+    Acceptance, AcceptedItem, Basis, Bound, CheckedBy, Family, Item, Line, Place, SignoffTable,
     Worst as WorstData, left_out::Whose, sentence::Of as Says,
 };
 
@@ -906,10 +906,10 @@ pub(crate) fn drc_family_problems(line: &Line) -> Vec<String> {
     // ratio to the drawn width, short of it where the drawn is narrower.
     if family == Some(Family::G13) {
         for item in line.items.iter().filter(|i| i.held) {
-            let ratio = item.limit / item.value;
+            let (ratio, short) = crate::relaxed::short_of(item.value, item.limit);
             let alike =
                 item.ratio.to_bits() == ratio.to_bits() || (item.ratio.is_nan() && ratio.is_nan());
-            if !item.least || !alike || item.over != (item.value < item.limit) {
+            if !item.least || !alike || item.over != short {
                 found.push(format!(
                     "its item `{}` isn't a least's comparison of its figure",
                     item.item
@@ -946,7 +946,15 @@ pub(crate) fn contract_problems(line: &Line) -> Vec<String> {
     // Only a spec-held line's notes and declines say what they are of, and
     // only the diode bias's line names its rule.
     let spec_held = line.family.as_known() == Some(Family::SPEC_HELD);
+    let voltages = line.family.as_known() == Some(Family::VOLTAGES);
     for sentence in &line.sentences {
+        // A voltage row's stale statements of forward bias say theirs.
+        if voltages
+            && matches!(&sentence.of, Some(Says::Note(note)) if note.kind.as_known()
+                == Some(signoff_table_rust_proto::ledare::signoff::table::note::Kind::STALE_FORWARD_BIAS))
+        {
+            continue;
+        }
         let typed = match &sentence.of {
             Some(Says::Note(note)) => note.kind.as_known()
                 != Some(
@@ -976,6 +984,61 @@ pub(crate) fn contract_problems(line: &Line) -> Vec<String> {
             .is_some_and(|by| !by.rule.is_empty())
     {
         found.push("what checked it names a rule, as only the diode bias's does".into());
+    }
+    // What each bound bounds, of the line's check (`accepts::bound_of`),
+    // set exactly where a bound is; each item's item of its acceptance, the
+    // first that names it, and its bound in that item's words; and words of
+    // a bound only in an acceptance whose words state them, the exceptions
+    // file's (`acceptance_problems` makes them again), but a spec's.
+    let (kind, counts) = crate::accepts::bound_of(crate::accepts::check_of(line));
+    let bounded = |at_most: Option<f64>, bound: Option<Bound>, of: &str| match at_most {
+        Some(_) => bound == Some(kind) && of == counts,
+        None => bound == Some(Bound::BOUND_UNSPECIFIED) && of.is_empty(),
+    };
+    for item in &line.items {
+        if !bounded(item.at_most, item.bound.as_known(), &item.counts) {
+            found.push(format!(
+                "its item `{}` has a bound of other than its check's kind",
+                item.item
+            ));
+        }
+        let accepted = item
+            .acceptance
+            .and_then(|at| line.sentences.get(at as usize))
+            .and_then(|sentence| match &sentence.of {
+                Some(Says::Acceptance(acceptance)) => crate::accepts::accepted_in(acceptance, item)
+                    .flatten()
+                    .map(|at| (at, &acceptance.items[at])),
+                _ => None,
+            });
+        let at = accepted.and_then(|(at, _)| u32::try_from(at).ok());
+        let words = accepted.map_or("", |(_, a)| a.bound_words.as_str());
+        if item.accepted_item != at || item.bound_words != words {
+            found.push(format!(
+                "its item `{}` isn't its acceptance's item, in its bound's words",
+                item.item
+            ));
+        }
+    }
+    let stated = |statement: &str| {
+        statement == KNOWN_VIOLATION && line.family.as_known() != Some(Family::SPEC_HELD)
+    };
+    for sentence in &line.sentences {
+        if let Some(Says::Acceptance(acceptance)) = &sentence.of {
+            for accepted in &acceptance.items {
+                if !bounded(
+                    accepted.at_most,
+                    accepted.bound.as_known(),
+                    &accepted.counts,
+                ) || (!accepted.bound_words.is_empty() && !stated(&acceptance.statement))
+                {
+                    found.push(format!(
+                        "its acceptance's item `{}` has a bound of other than its check's kind",
+                        accepted.item
+                    ));
+                }
+            }
+        }
     }
     // Only a gap's width is a whole number that its value may not hold.
     let gaps = line.family.as_known() == Some(Family::GAPS_ALIKE);
@@ -1292,6 +1355,122 @@ pub(crate) fn holds_of_every_field<R: Clone>(
         }
         assert!(composed > 0, "{field}: no line composed");
     }
+}
+
+/// The doubles that a numeric rule's tests set each field to: NaN, -0, 0
+/// and both infinities.
+#[cfg(test)]
+pub(crate) const SPECIAL: [f64; 5] = [f64::NAN, -0.0, 0.0, f64::INFINITY, f64::NEG_INFINITY];
+
+/// A setter of a double of a report, by the field's name.
+#[cfg(test)]
+pub(crate) type Double<R> = (&'static str, Box<dyn Fn(&mut R, f64)>);
+
+/// Each of `fields` of `base`, set to each of `SPECIAL` alone, the lines
+/// that `lines` composes of it, each through the whole gate, which finds
+/// nothing; a report that the composer refuses, as table.py raises of it,
+/// composes none. How many lines it composed of each field.
+#[cfg(test)]
+pub(crate) fn holds_of_every_double<R: Clone>(
+    base: &R,
+    fields: &[Double<R>],
+    lines: impl Fn(&R) -> Result<Vec<Line>, String>,
+) -> Vec<(&'static str, usize)> {
+    let mut composed = Vec::new();
+    for (field, set) in fields {
+        let mut count = 0;
+        for value in SPECIAL {
+            let mut report = base.clone();
+            set(&mut report, value);
+            let Ok(found) = lines(&report) else {
+                continue;
+            };
+            for line in &found {
+                count += 1;
+                assert_eq!(
+                    consistent_line(line),
+                    Vec::<String>::new(),
+                    "{field} {value:?}: {} | {}",
+                    line.by,
+                    line.result
+                );
+            }
+        }
+        composed.push((*field, count));
+    }
+    composed
+}
+
+/// Each change of what `line`'s bounds say (`Bound`, `counts`, the item's
+/// bound's words, its acceptance's item), its words left alone, refused by
+/// the whole gate; `line` itself passes. How many bounds it changed.
+#[cfg(test)]
+pub(crate) fn bounds_are_held(line: &Line) -> usize {
+    assert_eq!(
+        consistent_line(line),
+        Vec::<String>::new(),
+        "{}",
+        line.result
+    );
+    let refused = |problem: &str, change: &dyn Fn(&mut Line)| {
+        let found = consistent_changed(line, change);
+        assert!(
+            found.iter().any(|p| p.contains(problem)),
+            "{problem}: {found:?} of {}",
+            line.result
+        );
+    };
+    const KIND: &str = "has a bound of other than its check's kind";
+    const ITEM: &str = "isn't its acceptance's item, in its bound's words";
+    let kinds = [
+        Bound::BOUND_UNSPECIFIED,
+        Bound::RATIO,
+        Bound::COUNT,
+        Bound::UNREAD,
+    ];
+    // As the dispatcher takes it, which sets what each bound bounds.
+    let linked = crate::accepts::link(line.clone());
+    let mut changed = 0;
+    for (at, item) in linked.items.iter().enumerate() {
+        if item.at_most.is_none() {
+            continue;
+        }
+        changed += 1;
+        for other in kinds
+            .into_iter()
+            .filter(|k| Some(*k) != item.bound.as_known())
+        {
+            refused(KIND, &|l: &mut Line| l.items[at].bound = other.into());
+        }
+        refused(KIND, &|l: &mut Line| l.items[at].counts.push('s'));
+        refused(ITEM, &|l: &mut Line| l.items[at].bound_words.push('!'));
+        refused(ITEM, &|l: &mut Line| {
+            let item = &mut l.items[at];
+            item.accepted_item = Some(item.accepted_item.map_or(0, |i| i + 1));
+        });
+    }
+    for (s, sentence) in linked.sentences.iter().enumerate() {
+        let Some(Says::Acceptance(acceptance)) = &sentence.of else {
+            continue;
+        };
+        for (i, accepted) in acceptance.items.iter().enumerate() {
+            if accepted.at_most.is_none() {
+                continue;
+            }
+            changed += 1;
+            for other in kinds
+                .into_iter()
+                .filter(|k| Some(*k) != accepted.bound.as_known())
+            {
+                refused(KIND, &|l: &mut Line| {
+                    if let Some(Says::Acceptance(a)) = &mut l.sentences[s].of {
+                        a.items[i].bound = other.into();
+                    }
+                });
+            }
+        }
+    }
+    changed
 }
 
 /// What `consistent` finds of a table of `line` alone, on sky130A, with
@@ -1684,6 +1863,12 @@ fn spec_held_problems(line: &Line) -> Vec<String> {
                 item.at_most
             },
             acceptance: item.acceptance,
+            // What its bound bounds, its acceptance's item and its words,
+            // which `contract_problems` holds.
+            bound: item.bound,
+            counts: item.counts.clone(),
+            bound_words: item.bound_words.clone(),
+            accepted_item: item.accepted_item,
             ..Item::default()
         };
         let at = stages.iter().position(|stage| *stage == item.state);

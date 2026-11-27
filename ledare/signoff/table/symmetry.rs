@@ -203,6 +203,13 @@ pub fn excess(difference: f64, limit: f64) -> f64 {
     }
 }
 
+/// Whether a difference exceeds its limit, as the check finds a mismatch or
+/// a shortfall (a NaN of either exceeds none); of the composer and of the
+/// gate.
+pub fn exceeds(difference: f64, limit: f64) -> bool {
+    difference > limit
+}
+
 /// A comparison of two values within `limit`, its difference held against
 /// it: `held`, its value the difference, its ratio its excess, and over
 /// where the values differ by more, as the check finds a mismatch or a
@@ -217,7 +224,7 @@ fn compared(item: &str, quantity: &str, (a, b): (f64, f64), limit: f64, unit: &s
         limit,
         ratio: excess(difference, limit),
         unit: unit.to_string(),
-        over: difference > limit,
+        over: exceeds(difference, limit),
         ..Item::default()
     }
 }
@@ -839,7 +846,7 @@ fn item_problems(line: &Line, drops: bool, found: &mut Vec<String>) {
                     "its item `{at}`'s ratio isn't its excess over its limit"
                 ));
             }
-            if item.over != (item.value > item.limit) {
+            if item.over != exceeds(item.value, item.limit) {
                 found.push(format!(
                     "its item `{at}` is over where it doesn't exceed its limit, or not where it \
                      does"

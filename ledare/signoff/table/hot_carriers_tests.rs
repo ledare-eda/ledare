@@ -703,3 +703,160 @@ fn the_kept_rules_of_every_field() {
         Ok(vec![hot_carriers_line(report, &block(), &known(&[]))?])
     });
 }
+
+/// The first bounded item of `line` as the dispatcher takes it: what its
+/// bound bounds, its words and what it counts.
+fn bounded_item(
+    line: &Line,
+) -> (
+    Option<signoff_table_rust_proto::ledare::signoff::table::Bound>,
+    String,
+    String,
+) {
+    let linked = crate::accepts::link(line.clone());
+    let item = linked
+        .items
+        .iter()
+        .find(|i| i.at_most.is_some())
+        .expect("a bounded item");
+    eprintln!(
+        "BOUNDEX {} `{}`: {:?} {:?} {:?} {:?}",
+        line.check, item.item, item.at_most, item.bound, item.bound_words, item.counts
+    );
+    (
+        item.bound.as_known(),
+        item.bound_words.clone(),
+        item.counts.clone(),
+    )
+}
+
+/// What a hot carrier entry's bound bounds (`Item.bound`): the ratio, of
+/// every bound, the gate holding each of its bound's fields.
+#[test]
+fn what_a_bound_bounds() {
+    for bound in ["nan", "-0", "0", "inf", "-inf", "1", "2"] {
+        let entry = format!("hot_carriers|M1: V_DS|{bound}|the least");
+        let line = line_of(&hot_carriers_report(), &known(&[entry.as_str()]));
+        assert!(crate::gate::bounds_are_held(&line) > 0, "{bound}");
+        bounded_item(&line);
+    }
+}
+
+/// A hot carrier entry's bound of 2: a share of the figure, at most 2.
+#[test]
+fn a_hot_carriers_bound_in_words() {
+    let line = line_of(
+        &hot_carriers_report(),
+        &known(&["hot_carriers|M1: V_DS|2|the least"]),
+    );
+    assert_eq!(
+        bounded_item(&line),
+        (
+            Some(signoff_table_rust_proto::ledare::signoff::table::Bound::RATIO),
+            "at most 2".to_string(),
+            String::new()
+        )
+    );
+}
+
+/// Every double of the hot carriers' findings and points that the gate reads, each set alone to NaN, -0, 0
+/// and both infinities (`gate::SPECIAL`): each line that the composer makes
+/// passes the whole gate.
+#[test]
+fn the_lines_of_every_double() {
+    use crate::gate::{Double, holds_of_every_double};
+    type R = Report;
+    fn each(r: &mut R, set: impl Fn(&mut HotCarrierFinding)) {
+        for d in &mut r.devices {
+            for f in [&mut d.drain, &mut d.bidirectional, &mut d.aging_critical] {
+                if f.is_set() {
+                    set(f.get_or_insert_default());
+                }
+            }
+        }
+    }
+    let fields: Vec<Double<R>> = vec![
+        (
+            "a finding's value",
+            Box::new(|r: &mut R, v: f64| each(r, |f| f.value = v)),
+        ),
+        (
+            "a finding's figure",
+            Box::new(|r: &mut R, v: f64| each(r, |f| f.limit = v)),
+        ),
+        (
+            "a finding's ratio",
+            Box::new(|r: &mut R, v: f64| each(r, |f| f.ratio = v)),
+        ),
+        (
+            "a finding's current",
+            Box::new(|r: &mut R, v: f64| each(r, |f| f.current_ua = v)),
+        ),
+        (
+            "a finding's time",
+            Box::new(|r: &mut R, v: f64| each(r, |f| f.time_s = v)),
+        ),
+        (
+            "a finding's mark",
+            Box::new(|r: &mut R, v: f64| each(r, |f| f.at_most = v)),
+        ),
+        (
+            "a finding's beyond",
+            Box::new(|r: &mut R, v: f64| each(r, |f| f.beyond_v = v)),
+        ),
+        ("the fraction", Box::new(|r: &mut R, v: f64| r.fraction = v)),
+        (
+            "the current a square",
+            Box::new(|r: &mut R, v: f64| r.na_per_square = v),
+        ),
+    ];
+    for known in [vec![], vec!["hot_carriers|M1: V_DS|2|the least"]] {
+        let composed = holds_of_every_double(&hot_carriers_report(), &fields, |report| {
+            Ok(vec![hot_carriers_line(
+                report,
+                &block(),
+                &known_of(&known),
+            )?])
+        });
+        assert!(composed.iter().any(|(_, n)| *n > 0), "{composed:?}");
+    }
+}
+
+fn known_of(entries: &[&str]) -> Listed {
+    known(entries)
+}
+
+/// An item flipped over its figure, accepted by nothing, on a line that its
+/// test doesn't fail, which its test would fail: refused by the whole gate,
+/// the words left alone (the bound branch's re-check, `pool_shared::
+/// problems`). Of a line that fails, its failure's words are its test's,
+/// of items that no structure names, and the flip passes.
+#[test]
+fn an_unaccepted_item_over_fails_its_line() {
+    let refused = |line: &Line| {
+        let fails = line.sentences.iter().any(|s| {
+            matches!(
+                s.of,
+                Some(signoff_table_rust_proto::ledare::signoff::table::sentence::Of::Failure(_))
+            )
+        });
+        assert_eq!(crate::gate::consistent_line(line), Vec::<String>::new());
+        let mut flipped = 0;
+        for (at, item) in line.items.iter().enumerate() {
+            if item.over || !item.accepted_by.is_empty() {
+                continue;
+            }
+            let found = crate::gate::consistent_changed(line, |l| l.items[at].over = true);
+            assert_eq!(!found.is_empty(), !fails, "`{}`: {found:?}", item.item);
+            flipped += 1;
+        }
+        flipped
+    };
+    assert!(
+        refused(&line_of(
+            &hot_carriers_report(),
+            &known(&["hot_carriers|M1: V_DS|9|w"])
+        )) > 0
+    );
+    assert!(refused(&line_of(&hot_carriers_report(), &known(&[]))) > 0);
+}

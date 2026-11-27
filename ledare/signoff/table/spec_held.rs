@@ -74,7 +74,8 @@ pub fn note_words(found: &Note, kind: Holds) -> Option<String> {
     let first = |names: &[String]| names.first().cloned().unwrap_or_default();
     let resistors = kind == Holds::RESISTOR_SIZE;
     Some(match found.kind.as_known()? {
-        NoteKind::KIND_UNSPECIFIED => return None,
+        // A voltage row's, of no spec-held line.
+        NoteKind::KIND_UNSPECIFIED | NoteKind::STALE_FORWARD_BIAS => return None,
         NoteKind::ERRS => {
             let at = found
                 .of

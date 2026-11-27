@@ -161,17 +161,22 @@ rust_test(
     # no estimate of the matching check's fills, for the matching lines'
     # tests (matching_tests.rs).
     data = [
+        # What each check's entries bound, which accepts.rs's FIGURE_CHECKS
+        # copies (accepts_tests.rs).
+        "//ledare:listing.bzl",
         "//ledare/pdk:gf180mcuD_table_answers",
         "//ledare/pdk:sky130A_signoff_answers",
         "//ledare/pdk:sky130A_table_answers",
     ],
     env = {
         "GF180MCUD_ANSWERS": "$(rlocationpath //ledare/pdk:gf180mcuD_table_answers)",
+        "LISTING_BZL": "$(rlocationpath //ledare:listing.bzl)",
         "SKY130A_ANSWERS": "$(rlocationpath //ledare/pdk:sky130A_table_answers)",
         "SKY130A_OWN_ANSWERS": "$(rlocationpath //ledare/pdk:sky130A_signoff_answers)",
     },
     deps = [
         "//ledare:exceptions_rust_proto",
+        "//ledare/exceptions",
         "//ledare/pdk:high_voltage_well_rule_rust_proto",
         "//ledare/quantity:quantity_rust_proto",
         "//ledare/spec:measurement_rust_proto",

@@ -1246,6 +1246,79 @@ and the review of C1 (2026-11-27, rework) what it found.
    `HOSTILE`'s tests of each family's items cover in pairs instead, and the
    PDK's answers' own words.
 
+<!-- Decision 10 is a list of its own, so that the nine above keep their numbers' width. -->
+
+10. **An item says what its bound bounds, of its check, and carries all that a
+    view shows of it: `Item.bound` (field 24, a `Bound`) and
+    `AcceptedItem.bound` (field 11) are RATIO, COUNT or UNREAD exactly where
+    `at_most` is set; of a ratio, `at_most` is the share that the item may use,
+    on `Item.ratio`'s axis and in its direction; of a count, `counts` (fields 26
+    and 12) names what it counts; and `Item.bound_words` (field 25) and
+    `Item.accepted_item` (field 27) are the bound in its acceptance's words and
+    that acceptance's item.** ledare/listing.bzl's `CHECKS` gives each check's
+    entries a ratio's bound where `figure` is True, the exceptions file's
+    validation a count where ledare/exceptions's `COUNTED` pins one (the
+    U-shaped diffusion's Us, the redundant cuts' stated single cuts), and
+    refuses a bound of every other check, which no test reads in a listing that
+    it passes. Each figure check's test compares the ratio of the record that it
+    judges, the item's own but where below, with `at_most` directly, refusing
+    where it is above it (the sign-off hazards, electromigration, the resistor
+    and poly currents, the hot carriers, the voltages' items; the voltages' node
+    entries accept where it is no more, which differs of a NaN ratio alone); a
+    least's ratio is the figure's to the value, as `Item.ratio` is, and only its
+    words turn the bound over, "at least 0.50 of the figure" of 2. So the share
+    is `at_most` itself. The dispatcher sets the fields of every line in one
+    place (`accepts::link`) by the line's check (`accepts::bound_of`,
+    `check_of`), and the gate holds them so, each item's words and item to its
+    acceptance's, whose words `acceptance_problems` makes again, and a bound's
+    words only in an acceptance whose words state them. A test holds the crate's
+    figure checks to listing.bzl and its counts to `COUNTED`. *Rejected:* a
+    share of its own beside `at_most`, a copy that the gate would hold equal to
+    it; a share turned over of a least, which no judge compares; the kind found
+    from the family or the check's name in the view, which must know neither;
+    the figure flags passed from ledare.bzl, a change of the build's arguments
+    that a test of the crate's list against listing.bzl makes needless; the noun
+    read from the words, which of the redundant cuts' entries say "at most 2",
+    as table.py words them.
+
+    Of the lines that don't fail, an accepted item whose ratio is above its
+    share is one whose test judged another record than the item's own: of
+    electromigration, a layer's worst alone, so that another wire over its limit
+    may lie beyond the bound (a worst of 1.25 and another wire of 3, accepted at
+    2, renders as table.py renders it); a record that a report repeats, of which
+    the electromigration and poly tests hold the last; and a ratio of NaN, which
+    every test accepts but the voltages' node entries, which accept a ratio that
+    is at most the bound. The 152 tables have none; the probes' own reports have
+    each, and the crate's tests hold the first and the last
+    (`another_wire_beyond_the_bound`, `a_transient_of_a_nan_ratio`). So a view
+    marks a RATIO item's share and says an item accepted or over as
+    `accepted_by` and `over` say, never by comparing its ratio with its bound;
+    it says a count by `counts`. A bound of UNREAD's kind bounds nothing in a
+    listing that the validation passes; one that a listing gives against it, the
+    sign-off hazards' test reads all the same (a `well_bias` finding of ratio 2
+    fails at 1.5 and passes at 2).
+
+    The gate's rules that compare a double with a threshold or another double
+    call the composer's own function where one decides it (`figure_holds` of the
+    voltages, electromigration, the resistor currents, poly and the sign-off
+    hazards; symmetry's `exceeds` and `excess`; G13's `relaxed::short_of`;
+    `worst`, `worst_part`, `worst_of_items`, `accepts::bound`), compare copies
+    by their bits, and take `over` as the report's where the composer does: the
+    voltages' rule held it to a ratio above 1, which refused a transient of a
+    NaN ratio over its figure that table.py renders (the bound branch's review).
+    Each family's `the_lines_of_every_double` sets each double that its gate
+    reads, alone, to NaN, -0, 0 and both infinities, through the whole gate.
+
+    Where the gate holds an item's `over` without inferring it from its ratio:
+    of a voltage row and of the resistor currents', the hot carriers' and the
+    diode bias's lines that their tests don't fail, no item over and accepted by
+    nothing, which the test would fail, and a voltage row's rating Not OK
+    exactly where an item that its figures hold is over or a statement of
+    forward bias is stale (`voltages::row_over`, a stale statement a `Note` of
+    its own, STALE_FORWARD_BIAS); of a line that fails, whose failure's words
+    are its test's, of items that no structure names, nothing of any family's,
+    but what its own rules hold of its items.
+
 What a view still special-cases, by the rules above: an item accepted where no
 sentence of the line accepts it, `acceptance` unset (`transient_figure`, and a
 line that fails, that its block opts out of, or whose estimate it declines,

@@ -197,9 +197,9 @@ fn g13_item(
         // A drawn width of 0 under a target is infinitely short of it,
         // which is true of the line that table.py renders: no reader of
         // the finishing pass's findings refuses one.
-        ratio: if held { limit / value } else { 0.0 },
+        ratio: if held { short_of(value, limit).0 } else { 0.0 },
         least: held,
-        over: !held || value < limit,
+        over: !held || short_of(value, limit).1,
         unit: if held {
             "nm".to_string()
         } else {
@@ -439,6 +439,14 @@ const GAPS_BY: &str = "The rows' gaps as drawn, between the rows' envelopes in t
                        the routing's lowering holds equal where the layout states so (`alike`), \
                        as the drawing step states for the gaps that a stick diagram's symmetry \
                        statements keep each other's images";
+
+/// A drawn width, `value`, against its target, a least, `limit`: the
+/// target's ratio to it, and whether it falls short, narrower than the
+/// target; of a G13 item that a figure holds, of the composer and of the
+/// gate.
+pub fn short_of(value: f64, limit: f64) -> (f64, bool) {
+    (limit / value, value < limit)
+}
 
 /// `nm` in µm, as table.py writes `nm / 1000` by `:g`.
 pub fn um(nm: i64) -> String {

@@ -27,9 +27,9 @@ use listing::{Dict, Taken};
 use pool_reading::{Declared, OptOut, opt_out_verdict};
 use python_format::{format_g, format_general};
 use signoff_table_rust_proto::ledare::signoff::table::{
-    Acceptance, AcceptedItem, CheckedBy, Family, Figure, HeldEstimate, Item, LeftOut, Line, Place,
-    Rating, Resting, Sentence, Source, Worst as WorstData, held_estimate, left_out::Whose, resting,
-    sentence::Of as Says,
+    Acceptance, AcceptedItem, CheckedBy, Family, Figure, HeldEstimate, Item, LeftOut, Line, Note,
+    Place, Rating, Resting, Sentence, Source, Worst as WorstData, held_estimate, left_out::Whose,
+    note::Kind as NoteKind, resting, sentence::Of as Says,
 };
 use voltages_reading::{
     CHECK, CauseAt, List, NoKind, READS, Raised, SUBJECT, TransientFigure, apply_held, at, cause,
@@ -253,7 +253,7 @@ fn items(report: &Report, listed: &Listed) -> Vec<Item> {
             Item {
                 item: f.item.clone(),
                 quantity: f.quantity.clone(),
-                held: f.unchecked.is_empty() && f.limit_v != 0.0,
+                held: figure_holds(&f.unchecked, f.limit_v),
                 value: f.volts,
                 limit: f.limit_v,
                 ratio: f.ratio,
@@ -273,6 +273,48 @@ fn items(report: &Report, listed: &Listed) -> Vec<Item> {
             }
         })
         .collect()
+}
+
+/// The words of a stale statement of forward bias (`Note`'s
+/// `STALE_FORWARD_BIAS`), of its item and the reason of the entry that
+/// accepts it: "`M5: forward V_DB` stated forward-biased, for which the bench
+/// gives no evidence, accepted: <why>"; of the composer and of the gate.
+pub fn stale_words(stale: &Note) -> String {
+    let item = stale.items.first().map_or("", String::as_str);
+    let accepted = if stale.why.is_empty() {
+        String::new()
+    } else {
+        format!(", accepted: {}", stale.why)
+    };
+    format!(
+        "{} stated forward-biased, for which the bench gives no evidence{accepted}",
+        code(item)
+    )
+}
+
+/// Whether a judged item of a row is held to the row's figures, as the row
+/// rates it and names its worst: held by a figure (`figure_holds`), and
+/// neither stated forward-biased nor held by the block's own figure for
+/// its class's transients; of the composer's rating and worst and of the
+/// gate.
+pub fn rated(item: &Item) -> bool {
+    figure_holds(&item.unchecked, item.limit)
+        && item.accepted_by != FORWARD_BIAS
+        && item.accepted_by != OWN_FIGURE
+}
+
+/// Whether a row's judged items that its figures hold (`rated`) include
+/// one over its figure, which rates the row Not OK; of the composer and of
+/// the gate.
+pub fn row_over(items: &[Item]) -> bool {
+    judged_items(items).into_iter().any(|i| rated(i) && i.over)
+}
+
+/// Whether a figure holds a finding, of why none does, `unchecked`, and its
+/// figure, `limit`: one that the report gives, of no reason against it; of
+/// the composer and of the gate.
+pub fn figure_holds(unchecked: &str, limit: f64) -> bool {
+    unchecked.is_empty() && limit != 0.0
 }
 
 /// Ledare's figures of `estimate` that `estimated` gives, by the figure's
@@ -661,15 +703,13 @@ pub fn voltages_line(
         ));
     }
     for statement in &report.stale_forward_bias {
-        let accepted = if statement.known.is_empty() {
-            String::new()
-        } else {
-            format!(", accepted: {}", statement.known)
+        let stale = Note {
+            kind: NoteKind::STALE_FORWARD_BIAS.into(),
+            items: vec![statement.item.clone()],
+            why: statement.known.clone(),
+            ..Note::default()
         };
-        sentences.push(note(format!(
-            "{} stated forward-biased, for which the bench gives no evidence{accepted}",
-            code(&statement.item)
-        )));
+        sentences.push(sentence(stale_words(&stale), stale));
     }
     let beyond: Vec<&Finding> = judged
         .iter()
@@ -750,7 +790,7 @@ pub fn voltages_line(
     let declined = held_by
         .iter()
         .any(|(name, _)| row.declined.contains(name.as_bytes()));
-    let rating = if held_findings.iter().any(|f| f.over) || !report.stale_forward_bias.is_empty() {
+    let rating = if row_over(&items(report, listed)) || !report.stale_forward_bias.is_empty() {
         Rating::NOT_OK
     } else if declined {
         Rating::UNCHECKED
@@ -1358,12 +1398,7 @@ fn judged_items(items: &[Item]) -> Vec<&Item> {
 pub fn worst_of_items(items: &[Item]) -> Result<Option<(Worst, Of)>, String> {
     let held: Vec<&Item> = judged_items(items)
         .into_iter()
-        .filter(|i| {
-            i.unchecked.is_empty()
-                && i.limit != 0.0
-                && i.accepted_by != FORWARD_BIAS
-                && i.accepted_by != OWN_FIGURE
-        })
+        .filter(|i| rated(i))
         .collect();
     let found = worst(
         &held
@@ -1475,7 +1510,7 @@ fn composed(line: &Line) -> bool {
 
 /// What is inconsistent in a row's items, which it builds of its report's
 /// findings: each figure a most, in volts, held where it has one and no
-/// reason it hasn't, and over it only where held and above it; its worst,
+/// reason it hasn't (`held`, the composer's), over as its report says; its worst,
 /// where the row is composed of its items, theirs as `worst_of_items`
 /// derives it, every field; each item that an entry of the block's accepts,
 /// its own name's or another's (`accepted_as`), its bound the entry's, to
@@ -1490,16 +1525,49 @@ fn items_problems(line: &Line) -> Vec<String> {
     if line
         .items
         .iter()
-        .any(|i| i.held != (i.unchecked.is_empty() && i.limit != 0.0))
+        .any(|i| i.held != figure_holds(&i.unchecked, i.limit))
     {
         found.push("an item is held where no figure holds it, or not where one does".to_string());
     }
-    if line
-        .items
-        .iter()
-        .any(|i| i.over && !(i.held && i.ratio > 1.0))
-    {
-        found.push("an item is over a figure that doesn't hold it, or within it".to_string());
+    // Whether it is over is its report's (`Finding.over`), as the composer
+    // and the voltage check's test take it, not its ratio's, which a NaN, an
+    // infinity or a figure of the block's own makes other. What the row's
+    // words decide of it, of a row that its test doesn't fail: no judged
+    // item over and accepted by nothing, which the test would fail; and its
+    // rating Not OK exactly where a judged item that its figures hold is
+    // over (`row_over`) or a statement of forward bias is stale.
+    if composed(line) {
+        if judged_items(&line.items)
+            .iter()
+            .any(|i| i.over && i.accepted_by.is_empty())
+        {
+            found.push(
+                "an item is over its figure and accepted by nothing, on a row that doesn't fail"
+                    .to_string(),
+            );
+        }
+        let stale = line.sentences.iter().any(|s| {
+            matches!(&s.of, Some(Says::Note(note)) if note.kind.as_known() == Some(NoteKind::STALE_FORWARD_BIAS))
+        });
+        let not_ok = line.rating.as_known() == Some(Rating::NOT_OK);
+        if not_ok != (row_over(&line.items) || stale) {
+            found.push(
+                "its rating isn't what its items over their figures and its stale statements say"
+                    .to_string(),
+            );
+        }
+    }
+    for s in &line.sentences {
+        if let Some(Says::Note(note)) = &s.of
+            && note.kind.as_known() == Some(NoteKind::STALE_FORWARD_BIAS)
+            && (note.items.len() != 1
+                || !note.of.is_empty()
+                || !note.stages.is_empty()
+                || !note.how.is_empty()
+                || stale_words(note) != s.words)
+        {
+            found.push(format!("{:?} isn't its stale statement's words", s.words));
+        }
     }
     let worsts: Vec<&WorstData> = line
         .sentences
