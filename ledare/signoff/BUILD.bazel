@@ -434,6 +434,8 @@ no_target_test(
         ":reading_program",
         "//ledare/signoff/answers_tests:answers_reading",
         "//ledare/signoff/reading_tests:reading",
+        "//ledare/signoff/table:parity",
+        "//ledare/signoff/table:signoff_table",
         "//ledare/spec:reading_program",
     ],
     why = "The tests' programs may not link the sign-off program's crates, through any extension: a rule that a check and its test share is a crate whose binding links no measuring crate (proposals/layout_in_rust.md, Decided 15)",

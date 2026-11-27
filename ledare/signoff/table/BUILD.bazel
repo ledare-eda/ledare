@@ -1,5 +1,5 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
-load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 
 package(default_visibility = ["//ledare:users"])
@@ -33,15 +33,23 @@ rust_library(
         "arguments_tests.rs",
         "estimates.rs",
         "estimates_tests.rs",
+        "gate.rs",
+        "gate_tests.rs",
         "heading.rs",
         "heading_tests.rs",
         "inputs.rs",
         "inputs_tests.rs",
         "lib.rs",
+        "lines.rs",
+        "lines_tests.rs",
         "python_round.rs",
         "python_round_tests.rs",
+        "render.rs",
+        "render_tests.rs",
         "spec_listing.rs",
         "spec_listing_tests.rs",
+        "table.rs",
+        "table_tests.rs",
         "words.rs",
         "words_tests.rs",
         "worst.rs",
@@ -62,6 +70,7 @@ rust_library(
         "//ledare/pdk:signoff_answers_rust_proto",
         "//ledare/pdk:signoff_rust_proto",
         "//ledare/signoff:answers_reading_rust",
+        "//ledare/signoff:catalogue_rust",
         "//ledare/signoff:items_rust",
         "//ledare/signoff:pool_reading_rust",
         "//ledare/signoff:python_os_rust",
@@ -94,5 +103,44 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":signoff_table_rust",
+    # Each PDK's answers of the table's set, the catalogue whose hazards the
+    # lines' order reads.
+    data = [
+        "//ledare/pdk:gf180mcuD_table_answers",
+        "//ledare/pdk:sky130A_table_answers",
+    ],
+    env = {
+        "GF180MCUD_ANSWERS": "$(rlocationpath //ledare/pdk:gf180mcuD_table_answers)",
+        "SKY130A_ANSWERS": "$(rlocationpath //ledare/pdk:sky130A_table_answers)",
+    },
     deps = ["//ledare:exceptions_rust_proto"],
+)
+
+# The sign-off table's binary in Rust, one for every table (main.rs), which
+# the parity tests run beside table.py's until the port's last MR makes it
+# each table's binary.
+rust_binary(
+    name = "signoff_table",
+    testonly = True,
+    srcs = ["main.rs"],
+    tags = ["judges"],
+    deps = [
+        ":signoff_table_rust",
+        "//ledare/signoff:python_os_rust",
+        "@crates//:buffa",
+    ],
+)
+
+# The program of each table's parity test (parity_main.rs, parity.bzl): the
+# port's scaffold, deleted with table.py.
+rust_binary(
+    name = "parity",
+    testonly = True,
+    srcs = ["parity_main.rs"],
+    tags = ["judges"],
+    deps = [
+        ":signoff_table_rust",
+        ":signoff_table_rust_proto",
+        "@crates//:buffa",
+    ],
 )

@@ -1,7 +1,8 @@
 # Proposal: the sign-off table in Rust
 
 Status: proposed on 2026-11-27, at `8c5643d32`, and accepted; MR 1, the proto
-and the inputs, built; MR 3, the shared words, built.
+and the inputs, merged (!1364); MR 3, the shared words, merged (!1366); MR 2,
+the renderer, the lines' order and the gate, built on them.
 
 The owner decided on 2026-11-26 to port the sign-off table to Rust now, ahead of
 a sign-off view under `ledare/view`, a sibling of the spec view (the unmerged
@@ -890,8 +891,24 @@ G13's, the rows' and the package guidelines' counts, `Unfinishing`, the
 families' own sentences (matching's inner shortfalls and waivers, the voltages'
 transients and stated junctions, the spec's chosen mismatches and stresses, the
 end pads' blockers), which stay notes. Not a requirement: the words are stored.
-MR 2's consistency check re-renders the practical kinds from their structure on
-every table and compares them with the stored words.
+
+The consistency check (gate.rs, `consistent`) re-renders these kinds from their
+structure on every table and compares them with the stored words. MR 2 checks
+the kinds of MR 3's shared words: the heading's counts; `Failure`; `Worst`, in
+one of `_at_worst`'s four forms ("at least " said of a least alone, a least
+unsaid only of figures named in words, whose figure is 0 and unit ""), its
+`ratio_words` its `ratio` rounded, a ratio that `ratio` refuses a problem, and
+its items within a tolerance among its items; the acceptances of `_accepts`
+(statement `known_violation`), each clause's items, details and bound, and each
+item's bound in words its bound's; `Unfinishing`; and `_refusals`, the
+`LeftOut`s whose reason is the spec's. Each family MR adds the kinds that it
+writes: MR 4 `_stated`'s and `_stated_enclosures`' acceptances, G13's, the rows'
+and the package guidelines' counts and their acceptances (`guideline_decline`,
+`least_*`, `no_end_pads`, `no_notch_fill`), and DRC's decks; MR 5 the `LeftOut`s
+of the form "<what> unchecked: <why>" and the PDK's omissions; MR 6 the matching
+waivers' acceptances; MRs 10, 12 and 13 `_hooks` of the voltages' and the
+electromigration check's pool's lines; MRs 10 and 11 the stated junctions'
+(`forward_bias`); and every family every worst item among its line's `items`.
 
 ## 4. The MR split
 
@@ -914,18 +931,21 @@ on the families that it ports ([The gate](#5-the-gate)), plus its own.
 | 9 | The spec-held guidelines | 400; 450 tests | 8 | high |
 | 10 | Voltages: a row's words | 520; 500 tests | 2, 3 | xhigh |
 | 11 | Voltages: the rows' split | 420; 500 tests | 10 | xhigh |
-| 12 | Resistor currents, high-voltage wells, hot carriers, diode bias | 640; 450 tests | 2, 3 | high |
-| 13 | Electromigration, poly currents, narrow poly | 450; 300 tests | 3, and the layout_in_rust thread's (b) and (c) | high |
+| 12 | Resistor currents, high-voltage wells, hot carriers, diode bias | 640; 450 tests | 2, 3, 5 | high |
+| 13 | Electromigration, poly currents, narrow poly | 450; 300 tests | 3, 5, and the layout_in_rust thread's (b) and (c) | high |
 | 14 | The switch | 180; deletes 9,679 lines of Python | all | high |
 
 About 7,500 lines that aren't tests, 380 of them proto and 310 Starlark, and
 5,900 of tests, against table.py's 4,332 and table_test.py's 5,347.
 
-**In parallel**: 2 and 3 after 1; then 4, 5, 6, 7, 8, 10 and 12 at once, 9 after
-8 and 11 after 10; 13 whenever its crates land; 14 last. Each family is a module
-of its own (`drc.rs`, `matching.rs`, `voltages.rs`, ...), and the dispatcher's
-switch from "unported" to its function is a line, so parallel MRs conflict in
-one line of the dispatcher and the gate's list of ported families.
+**In parallel**: 2 and 3 after 1; then 4, 5, 6, 7, 8 and 10 at once, 9 after 8,
+11 after 10, 12 after 5, and 13 after 5 whenever its crates land; 14 last. 12
+and 13 follow 5 because an unchecked hazard of the electromigration check's pool
+keeps its own check's failure (`_unanswered_line`, MR 5's), which their lines
+then feed (MRs 4 to 13, below). Each family is a module of its own (`drc.rs`,
+`matching.rs`, `voltages.rs`, ...), and the dispatcher's switch from "unported"
+to its function is a line, so parallel MRs conflict in the dispatcher's lines
+alone.
 
 ### MR 1: the proto and the inputs
 
@@ -982,38 +1002,71 @@ As built:
 
 ### MR 2: the renderer, the lines' order and the gate
 
-- `render` (intro, headings, cells, `_rated`), the binary
-  `name_signoff_table_rust` and its launcher, `--data=<path>` writing the
-  `SignoffTable` as binary for the view.
-- `lines`' order and every line's family and check name, Unlisted ones too, so
-  that the gate can tell a Python row of an unported family from one of a ported
-  family; the trivial lines (Layout, Spec without a spec, LVS, "Unanswered by
-  the PDK's descriptor").
-- The gate: a parity test per table (`name_signoff_table_parity_test` in
-  `_signoff_table`) and its comparator; the consistency check of the data.
-- Gate: MainTest's 5 rendering cases; the comparator's own tests, a deliberate
-  difference shown failing; every table's parity test passing on the trivial
-  lines.
-- Reruns: 146 new parity tests, once.
-- What MR 1 found for it:
-  - One binary serves every table, `//ledare/signoff/table:signoff_table`, which
-    `ledare_table` wraps with
-    `@$(rlocationpath :name_signoff_table_rust_arguments)` and that file as
-    `data`; a target of a block's own that `bazel run` starts is MR 14's, when
-    it replaces table.py's.
-  - `main` reads its arguments with `std::env::args_os`, as Python's `argv` may
-    hold what isn't UTF-8, and refuses that, where `args` would panic; its exit
-    statuses are table.py's: 2 of `arguments::read_command`'s refusals, 1 of the
-    rest.
-  - It composes each process's lines before it reads the next process, as
-    `render` reads each process inside its loop, so that the first refusal is
-    table.py's; and it reads `Listed::left_out` where table.py's lines read it,
-    lazily.
-  - The parity tests' first run builds every table's reports: on this machine MR
-    1's probe built them in 10 minutes, about 10,000 actions run and 17,800 from
-    the disk cache.
-  - scratch/signoff_table_plan/probe.py's comparisons of the inputs, and its
-    aspect that builds a target's runfiles, are there to reuse.
+Built on MR 3, which merged first: its lines are made with MR 3's constructors,
+and its headings are MR 3's. As built:
+
+- `lines.rs`: the dispatcher, `slots`, every line of a process in table.py's
+  order with table.py's refusals of a missing report at their places (`need`);
+  `Slot::line`, which takes a family's line as table.py's `lines` does: a
+  guideline's Not OK made Not followed, the flags that the heading and the
+  introduction read set by `heading::marked`, there alone, and a line rated
+  `words::UNLISTED` held as Unlisted; the hazard loop, whose arms give a
+  family's line (`Made::Line`) or its placeholder (`Made::Unported`), and which
+  makes a hazard's line a guideline's where its answer says so, as table.py's
+  `lines` does to every hazard's line (`as_guideline`, with `PURPOSES` and
+  `words::capitalize`, Python's `str.capitalize` of ASCII); `own`, table.py's
+  `own[hazard]()`, an arm for each check of the electromigration check's pool,
+  its report's `need` first, `Own::Unported` until its family lands; and the
+  lines that MR 2 ports, Layout, LVS, Spec of a block without a spec, and a
+  hazard that the descriptor doesn't answer, made with `words::single`,
+  `failing`, `note` and `title`.
+- `render.rs`: the markdown of the data alone, `render`, with `cell`, `rated`
+  (the rating's words `heading::rating_words`, a line rated Unlisted refused),
+  `row`, `part_heading` (`heading::heading`) and the introduction's constants,
+  copied from table.py's values by `ast.literal_eval`.
+- `table.rs`: `compose`, each process read and its slots composed before the
+  next is read; `process_table`, a process's parts, Rules always and Guidelines
+  where a line is of them, each with its heading's words and counts of its
+  listed lines (`heading::summary`, `Part.summary` and `Part.counts`); and
+  `write`, table_file.py's.
+- `gate.rs`: `read`, both markdowns in the table's form; `compare` and
+  `consistent` ([The gate](#5-the-gate)); and `WHOLE`.
+- `main.rs`, the binary `//ledare/signoff/table:signoff_table`, one for every
+  table (`--target`, `--output`, `--data`, `@<arguments>`); `parity_main.rs`,
+  the parity program; `parity.bzl`, the test rule, which `_signoff_table` makes
+  of every table; both binaries `testonly`, tagged `judges`, and held by
+  `//ledare/signoff:reading_measuring_crates_test` to link no measuring crate.
+- The reader's cases that MR 1's review asked for, in `arguments_tests.rs` and
+  `inputs_tests.rs`: a repeated flag's empty last value, delimiters kept in
+  every kind of value, no `@file` read within a file, and the first refusal
+  across the listings, the reports, KLayout's report and the estimates'
+  arguments.
+- Departures from the plan: no `name_signoff_table_rust` target and no launcher,
+  which a tagged launcher would make `//ledare/tables:render` write twice, both
+  MR 14's; no `--gate` flag, as the parity program makes the crate's slots in
+  its own process; a part's heading compared before MR 14, where every slot of
+  the part is ported, and a table's whole text where every slot of it is.
+- Its review (rework, on the gate) found the comparison blind to the crate's own
+  markdown, to a part's duplication and order and to the framing bytes; a row
+  taken by the first of two slots that could own it; the unanswered descriptor's
+  line without its guideline basis and purposes; acceptances and a refused ratio
+  unchecked by `consistent`; and one placeholder for the pool's checks. Each is
+  fixed, its reproduction a Rust test that fails without the fix. Its re-review
+  (approve after two must-fixes) found an acceptance of a 0 and a -0 refused, an
+  empty Guidelines part of table.py's alone passed, a title's trailing
+  whitespace refused, and the spec's unfinishing refused; each is fixed and
+  tested the same way.
+- Gate, as run on main at `a61fcd3ea`, MR 3 merged: the crate's tests,
+  MainTest's rendering cases among them, of the frame on data made up for it
+  (its families' words are theirs); the comparator's tests, a deliberate
+  difference among them, the review's eleven reproductions and the framing's,
+  ownership's, headings' and consistency's cases, each fix switched off in turn
+  failing its own; and all 146 parity tests, 271 of 9,768 rows compared, 9,497
+  skipped, none differing, and 0 of 477 headings compared, as no part has every
+  slot ported yet. A deliberate change of the LVS line's words fails the
+  inverter's, naming both rows on each PDK.
+- Reruns: the 146 new parity tests, once; the crate's tests;
+  `reading_measuring_crates_test`.
 
 ### MR 3: the shared words
 
@@ -1060,64 +1113,153 @@ cases on the 146 tables at `2d3baab53` (ran), every one alike, among them
 that expose rounding), 101,376 listings, 63,700 readers' takings and 30,225
 refusals.
 
-What the family MRs need to know to call them:
-
-- **A line** is a `Line` of the proto, made by
-  `line(check, by, sentences, rating)`, whose `result` is `join` of the
-  sentences' words, `joined`, or by `single(check, by, sentence, rating)`, whose
-  `result` is the sentence's words as they are (table.py's
-  `Line(check, by, words, status)`). Both set `basis` to `RULE`; the family sets
-  `family`, `key`, `basis` of a guideline, `by`'s structure (`checked_by`) and
-  `items`. A table.py `Line(..., UNLISTED)` is a line rated `UNLISTED`, the
-  proto's `RATING_UNSPECIFIED`, which `lines` drops. Where a line has words
-  after its rating, set `resting` and `rests_on` (from `rests_on`, or its own
-  clauses) and then call `heading::marked`, which sets `against_estimate`,
-  `own_transients` and `rests_on_figure` from `resting` as table.py's `heading`
-  and `_rests` read it.
-- **A Not OK line of a guideline** is passed as `Rating::NOT_OK` to `rests_on`,
-  as table.py's is until `lines` makes it Not followed.
-- **A sentence of the family's own** is `note(words)`; one the family composes
-  of a helper's words keeps that helper's `of` where the words are its alone.
-  Where table.py adds strings to `parts`, the Rust adds `Sentence`s, and `words`
-  gives their words for `join`.
-- **A worst**: `worst(&[(item, ratio, over)])` gives `Option<Worst>` (`None` of
-  none, NaN ratios dropped), and `at_worst(&worst, &of)`, the figure in one of
-  table.py's four forms, its words apart from what the bound means:
-  `Of::words("its limit")` or `Of::words("their figures")` of figures that a
-  value may be at most; `Of::figure("1.95 V", 1.95, "V")` of one of them;
-  `Of::least_figure("3 %", 3.0, "%")` of one that it may be at least, whose
-  words get "at least "; and `Of::least_words("their figures")` of several that
-  it may be at least, whose words table.py writes without "at least "
-  (`signoff_line`'s and narrow poly's `"their figures"`), but whose structure
-  keeps `least`. A family that finds a worst of its own (a least's, narrow
-  poly's) builds `Worst { top, value, items, within: vec![] }`, its items by
-  `natural_set` where table.py sorts a set and `natural_sorted` where it sorts a
-  list.
-- **What the block lists**: `listing(check, &listed, &detail, least)`, `detail`
-  a `HashMap` of item to note (empty for table.py's None); `accepts` alone with
-  `counted(check)` where a family builds entries of its own, each bound a float
-  of its own, as the listing's reading gives them (below). An accepted item's
-  `least` holds where its words read "at least", never of a counted bound.
-- **Estimates**: `taken(&listed, &block, reader, pdk, hazard)` is `_taken`, the
-  reader by the name of its `--estimate-reader` ("signoff", "voltages", ...);
-  `estimate(found)` the words of what checked it and
-  `held(found, holds, &taken)` its `HeldEstimate` for `checked_by.estimates`,
-  whose `ledares`, `unit` and `short` the family fills.
-- **Refusals**: every helper that table.py can raise in returns
-  `Result<_, String>`, the words of Python's exception; a family propagates it
-  with `?`.
-- **Python's floats**: `python_max` and `python_min` where table.py takes
-  `max()` or `min()` of floats that may hold a NaN.
+What the family MRs need of them is in the guide below.
 
 ### MRs 4 to 13: the families
 
-Each: the family's functions, its items, its Rust tests ported from
-table_test.py's cases ([Tests](#6-tests)), its switch in the dispatcher and the
-gate's list. Where it applies a judging crate's marks, the apply function and
-its test go in that crate, gated by a probe of the Rust-applied report against
-the Python's replay on every block's report and on mutations of them (the
-layout_in_rust thread's G4). Those MRs rerun that crate's tests and each block's
-test of its check:
+How a family plugs in, on MR 2's dispatcher and gate and MR 3's words. A family
+MR ports table.py's functions of its family and table_test.py's cases of them,
+and touches nothing else of table.py's or of other families'.
+
+**Where its code goes.** A module of its own in `ledare/signoff/table`
+(`drc.rs`, `matching.rs`, `voltages.rs`, ...) and its `_tests.rs`, added to
+`lib.rs`'s modules and the crate's `srcs`; a function for each of table.py's,
+giving the family's `Line`s, or `Result<Line, String>` where table.py can raise.
+
+**Its lines**, made with one set of constructors, `words`':
+
+- `words::line(check, by, sentences, rating)` for table.py's
+  `Line(check, by, _join(parts), status)`: its `result` is `words::join` of the
+  sentences' words, and `joined` is set.
+  `words::single(check, by, sentence, rating)` for
+  `Line(check, by, words, status)`: its `result` is the sentence's words as they
+  are, `joined` where joining them would leave them so.
+  `words::failing(check, by, problems)` is `_failing`, a Not OK line of
+  `words::fails(problems)`, "Fails: <problem>; <problem>".
+- Each sets `basis` to `RULE`. The family sets the rest, by struct update as
+  `lines.rs`' lines do
+  (`Line { family: Family::LVS.into(), key: "lvs".into(), ..single(...) }`):
+  `family`; `key`, the check's or hazard's key, as `slots` names its place;
+  `basis` `GUIDELINE` of a line that table.py's function makes a guideline's (a
+  hazard's the dispatcher makes, below); `checked_by`, the structure of what
+  checked it; and `items`, every item of its check.
+- Its sentences: one of the family's own words is `words::note(words)`; one of a
+  helper is the helper's `Sentence`, whose `of` it keeps where the words are its
+  alone; `words::sentence(words, of)` makes one with the family's own structure.
+  Where table.py adds strings to `parts`, the Rust adds `Sentence`s, and
+  `words::words(&sentences)` gives their words to `join`.
+- A line that table.py makes `UNLISTED` is a line rated `words::UNLISTED`, the
+  proto's `RATING_UNSPECIFIED`, given to `Slot::line` as any other: it holds it
+  as Unlisted, which the table neither lists nor counts.
+- What follows its rating: the family sets `resting` and `rests_on`, from
+  `estimates::rests_on` or its own clauses, their words joined by "; ". It
+  doesn't set `against_estimate`, `own_transients` or `rests_on_figure`, nor
+  call `heading::marked`: `Slot::line` calls it, the one place that sets them,
+  from `resting` as table.py's `heading` and `_rests` read it. A guideline's Not
+  OK line is passed to `rests_on` as `Rating::NOT_OK`, as table.py's is until
+  `lines` makes it Not followed, which `Slot::line` does.
+- A worst: `worst::worst(&[(item, ratio, over)])` gives `Option<Worst>` (`None`
+  of none, NaN ratios dropped), and `worst::at_worst(&worst, &of)` its sentence,
+  the figure in one of table.py's four forms, its words apart from what the
+  bound means: `Of::words("its limit")` or `Of::words("their figures")` of
+  figures that a value may be at most; `Of::figure("1.95 V", 1.95, "V")` of one
+  of them; `Of::least_figure("3 %", 3.0, "%")` of one that it may be at least,
+  whose words get "at least "; and `Of::least_words("their figures")` of several
+  that it may be at least, whose words table.py writes without "at least "
+  (`signoff_line`'s and narrow poly's "their figures"), but whose structure
+  keeps `least`. A family that finds a worst of its own (a least's, narrow
+  poly's) builds `Worst { top, value, items, within: vec![] }`, `top` being
+  `ratio(value)`, its items by `natural_set` where table.py sorts a set and
+  `natural_sorted` where it sorts a list.
+- What the block lists: `accepts::listing(check, &listed, &detail, least)`,
+  `detail` a `HashMap` of item to note (empty for table.py's None);
+  `accepts::accepts` alone, with `counted(check)`, where a family builds entries
+  of its own, each bound a float of its own, as the listing's reading gives
+  them. An accepted item's `least` holds where its words read "at least", never
+  of a counted bound. `unfinished`, `opted_out` and `absent` are table.py's
+  `_unfinished`, `_opted_out` and `_absent`.
+- Estimates: `estimates::taken(&listed, &block, reader, pdk, hazard)` is
+  `_taken`, the reader by the name of its `--estimate-reader` ("signoff",
+  "voltages", ...); `estimate(found)` the words of what checked it, and
+  `held(found, holds, &taken)` its `HeldEstimate` for `checked_by.estimates`,
+  whose `ledares`, `unit` and `short` the family fills.
+- Python's words: `words::title`, `and`, `code`, `named`, `unit`, `qualified`,
+  `hooks`, `refusals`, `purposes`, `ratio`; `python_max` and `python_min` where
+  table.py takes `max()` or `min()` of floats that may hold a NaN.
+
+**Its refusals.** Every helper that table.py can raise in returns
+`Result<_, String>`, the words of Python's exception, which the family
+propagates with `?`, and in table.py's order: what a family's function computes
+before the lines (DRC's verdict, MR 4) goes where table.py computes it, and what
+a line reads lazily (`Listed::left_out`) where its line reads it.
+
+**Its place in the dispatcher.** In `lines::slots`, at the same place and under
+the same `need` calls, each of its lines, listed or `UNLISTED`, replaces its
+placeholder; a family of several lines (the voltages' rows, the guideline deck's
+outputs, G13's) gives a slot each, in table.py's order:
+
+- A line outside the hazard loop (DRC, matching, symmetry, the drops, the gaps,
+  the voltages' rows, the spec, the guideline deck's outputs, G13's, the rows',
+  the spec-held guidelines) replaces its `Slot::unported(...)` (or
+  `Slot::unported_by`) with `Slot::line(line)`.
+- A hazard's line, in the hazard loop, replaces its arm's
+  `Made::Unported(family)` with `Made::Line(line)`: MR 4 the deck's
+  (`Family::DECK`), MR 5 the sign-off report's (`Family::SIGNOFF`). The loop
+  then does what table.py's `lines` does to every hazard's line, which no family
+  does: where the answer is a guideline's, `as_guideline`, its basis and its
+  purposes after its "What checked it" (MR 2's), then `Slot::line`. The
+  descriptor's unanswered hazards' line is MR 2's.
+- A check of the electromigration check's pool replaces its own arm of
+  `lines::own`, table.py's `own[hazard]()`, whose `need` stays first:
+  `Own::Unported` becomes `Own::Line(its_line(...)?)`. MR 12 has both resistor
+  currents', the high-voltage wells', hot carriers' and diode bias's arms, MR 13
+  electromigration's, poly currents' and narrow poly's. MR 2 wrote the shared
+  dispatch: `own` is called where table.py calls it, of an answered hazard of
+  the pool, whose `Own::Line` the loop takes as any hazard's, and of an
+  unchecked one where the block has a layout.
+- The unchecked hazards are MR 5's (`_unanswered_line`), in the arm
+  `(Some("unchecked"), _)`, which has `_mine`, `own`'s result: None where the
+  hazard isn't the pool's or the block has no layout, so that MR 5 composes
+  `_unanswered_line(..., None, ...)`; `Some(Own::Line(mine))`, which it passes
+  as table.py's `mine`, whose failure the line keeps; and `Some(Own::Unported)`,
+  where the place stays `Made::Unported(UNANSWERED)` until that check's family
+  lands. So MRs 12 and 13 start after MR 5, and their arms of `own` compose both
+  their answered and their unchecked hazards' lines.
+
+Nothing else names the family: the gate compares a ported slot's rows wherever
+the slot is, so there is no list of ported families to edit, and families built
+in parallel meet in `slots` alone. A row of the family's must be owned by its
+slot alone: where two slots of a part could own one row (one title twice, or a
+check whose words read as another's rated), the gate fails, and the family's MR
+says how the two are told apart.
+
+**Its gate.**
+
+- Its Rust tests port table_test.py's cases of the family ([Tests](#6-tests)).
+- `gate::consistent` already holds every line's basis its part's, `result` its
+  sentences joined where `joined`, the words of MR 3's kinds of sentence their
+  structure's (a failure, a worst in one of the four forms, an acceptance of the
+  exceptions file, an unfinishing, the spec's refusals), `resting` its clauses,
+  the flags `marked`'s, each part's heading counts its lines', and the data
+  rendered; the family adds the kinds that it writes, as
+  [Words from structure](#words-from-structure) lists them by MR, and every
+  worst item among its line's `items`.
+- A Rust test of `gate::compare` gives the crate's markdown as `render` writes
+  it, every heading with its listed lines' counts: the gate reads both markdowns
+  in the table's form.
+- The parity test of every table compares the family's rows from the MR on, and
+  a part's heading once every slot of the part is ported, its counts then
+  reading the family's ratings, and a table's whole text once every slot of the
+  table is. The MR's description gives the counts summed over all 146 tables,
+  none differing: rows compared growing by the family's, rows skipped and
+  headings compared (`bazel test` of every `_parity_test`,
+  `bazel query 'kind(signoff_table_parity_test, //...)'`, and their test.log's
+  "parity of" lines).
+- Where it applies a judging crate's marks, the apply function and its test go
+  in that crate, gated by a probe of the Rust-applied report against the
+  Python's replay on every block's report and on mutations of them (the
+  layout_in_rust thread's G4). Those MRs rerun that crate's tests and each
+  block's test of its check:
 
 | MR | Judging crates edited | Reruns besides the crate's and the parity tests |
 | -- | -- | -- |
@@ -1138,11 +1280,16 @@ each about 700 and 500 lines of Rust with tests, xhigh, then MR 13.
 ### MR 14: the switch
 
 - The parity test compares whole files on every table: the headings and the
-  introduction too ([The gate](#5-the-gate)); it passes before the switch.
-- `_signoff_table` runs the Rust binary (`name_signoff_table`, and its
-  launcher); the second arguments file merges into the first.
+  introduction too ([The gate](#5-the-gate)), `gate::WHOLE` set; it passes
+  before the switch.
+- `_signoff_table` runs the Rust binary: `name_signoff_table`, a small rule of a
+  script that runs `//ledare/signoff/table:signoff_table` with
+  `--target=//<package>:name_signoff_table` and the arguments' file, as
+  `bazel run` does, and its launcher, `ledare_table` of that binary; the Rust
+  table's file of arguments becomes the only one.
 - Deleted: table.py, table_test.py, `//ledare/signoff:table` and its place in
-  `//ledare:judges`, the parity tests and their comparator.
+  `//ledare:judges`, the parity tests, parity.bzl, parity_main.rs and gate.rs,
+  and the parity program's place in `reading_measuring_crates_test`.
 - Docs ([Docs and decisions](#8-docs-and-decisions-to-change)).
 - Gate: the whole-file parity on all 146 tables at the MR's base; every
   `rendered_table_test` passing on the Rust binary; G2
@@ -1155,37 +1302,88 @@ each about 700 and 500 lines of Rust with tests, xhigh, then MR 13.
 ## 5. The gate
 
 **A parity test per table**, generated by `_signoff_table` beside the binary
-(`name_signoff_table_parity_test`), so that every block, variant and fixture has
-one and a new one gets one. It runs table.py's launcher and the Rust launcher on
-the same arguments into two directories, as `rendered_table_test` runs a
-launcher (ledare/tables/rendered.py), and compares. A test, not an action:
+(`name_signoff_table_parity_test`, a rule of ledare/signoff/table/parity.bzl),
+so that every block, variant and fixture has one and a new one gets one. Its
+program, `//ledare/signoff/table:parity` (parity_main.rs), runs table.py's
+binary and the crate's on the target's two files of arguments, as `bazel run`
+runs each, the crate's writing its data too; makes the crate's table again in
+its own process, which the crate's binary must have printed and its data must
+hold; checks the data's words against its structure; and compares table.py's
+rows with the crate's. On a difference it fails, naming each row on both sides,
+and writes both tables to the test's undeclared outputs. A test, not an action:
 table.py is tagged `judges`, which no action's program may contain, and
-verification.md rejected "an action that renders the table".
+verification.md rejected "an action that renders the table". No launcher is
+needed: a Rust launcher tagged `ledare_table` would write a second
+`<name>_signoff.md` for `//ledare/tables:render` until MR 14.
 
-**While families are missing**: the Rust launcher also writes, with
-`--gate=<path>`, every line that it classified, of each process and part, in
-order, with its family, its check's words and whether its family is ported, and
-the row where it is. The comparator walks table.py's rows of each process and
-part: a row whose check is of an unported family is skipped; any other must be
-the next ported row of the Rust's, byte for byte; a ported Rust row left over
-fails (a line that the Rust lists and the Python doesn't). A row's check is
-found by the Rust's check words, `"<check>: "` before the rating, never by
-parsing the Python's. Headings and the introduction are compared once every
-family is ported (MR 14), as their counts and sentences read every line. Each
-run prints how many rows it compared of how many, so that a reviewer sees the
-coverage grow. table.py stays untouched: the partial mode is the Rust's and the
-comparator's alone.
+**While families are missing**: the crate's dispatcher (lines.rs, `slots`) gives
+every line of each process in table.py's order as a `Slot`: its family, key and
+part, the words that its rows may have (its check's words, or how its "What
+checked it" begins, as the guideline deck's outputs' do), and either its
+family's line, listed or Unlisted, or nothing yet. The comparator (gate.rs,
+`compare`) holds both markdowns, table.py's and the one that the crate's binary
+wrote, to each other and to the slots:
 
-**The consistency check**: the Rust launcher's `--data` output, decoded, holds
-`result` equal to `_join` of its sentences' words where `joined`, `resting` to
-its clauses joined, each re-renderable sentence to its words, every worst item
-among `items`, and each heading's counts to its lines.
+- Each is read in the table's form (`read`): the comment that names the binary,
+  the title, the introduction, then each part's blank line, heading (as
+  `heading::heading` writes it), blank line, header, the line below it and rows
+  of three cells, and a final newline, so that every byte that no line says is
+  alike on both sides, and a markdown of another form fails.
+- Their first lines must be alike; table.py's introduction one of its four, and
+  the crate's the one that its listed lines' flags give.
+- Each's parts must be its processes' Rules, then Guidelines where it has any,
+  in the block's order, each once: a part twice, parts swapped, a process's part
+  missing, or a Guidelines part of no row, on either side, fails. A Guidelines
+  part of table.py's alone whose rows are of families not ported yet stays
+  allowed.
+- Each part's rows: each of table.py's rows is owned by the one slot of the part
+  whose check's words, `"<check>: "` and a rating after it, or whose "What
+  checked it" prefix, it has, never by parsing table.py's words for structure. A
+  row that no slot owns, or that more than one could own (two slots of one
+  title, or a check whose words read as another's rated), fails rather than
+  going to the first; so does a row of an earlier slot after a later one's. A
+  slot of a family not ported yet owns any number of rows (the guideline deck's
+  outputs), skipped; a ported one listed exactly one; a ported one Unlisted
+  none. The crate's rows are its listed slots', one each, in their order, each
+  of its slot, and table.py's row of each listed slot must be the crate's
+  written row, byte for byte.
+- The crate's headings are its listed lines' counts (`heading::summary`), and it
+  has no Guidelines part of no line; table.py's heading, which counts every
+  line, is compared where every slot of the part is ported, a table's whole text
+  where every slot of it is, and every table's whole text once `gate::WHOLE` is
+  set, which MR 14 does.
 
-**What it costs**: the Python table takes 0.13 s warm on the inverter, 6.3 s
-cold (ran, above); the Rust one less (inferred). So the 146 tests are a CPU
-minute or two warm, at most about fifteen cold (inferred), against 10,096 s of a
-full test run (verification.md:5279). Each MR that edits the crate reruns all
-146; their reports are cached. Cheap enough to stay in the suite until MR 14.
+Each run prints how many rows it compared of how many, how many it skipped, and
+how many headings it compared of how many. Three things aren't compared until
+their families are ported:
+
+- what a row of a family not ported yet says;
+- table.py's heading of a part not every slot of which is ported;
+- table.py's introduction's optional sentences, of the estimates and of the
+  block's own transients: table.py's may say one that the crate's omits, with no
+  proof that a row of a family not ported yet needs it, until the whole text is
+  compared. The crate's may say none that table.py's doesn't, and must be its
+  own lines'.
+
+table.py stays untouched: the partial mode is the crate's alone.
+
+**The consistency check** (gate.rs, `consistent`): the crate's data, decoded,
+holds each line's basis its part's, `result` equal to `_join` of its sentences'
+words where `joined`, the sentences whose structure says their words whole
+([Words from structure](#words-from-structure)) their words, `resting` its
+clauses' words joined by "; " where it has clauses, the flags that the heading
+and the introduction read the words' own (`heading::marked`), each part's
+heading counts its lines' (`heading::summary`), and it renders; the family MRs
+add what their structure holds.
+
+**What it costs**, as MR 2 ran it on main at `2d3baab53`: the 146 tests took 402
+s together, 2.8 s each on average and 6.3 s at most, against 10,096 s of a full
+test run (verification.md:5279); the Python table alone took 0.13 s warm on the
+inverter, 6.3 s cold (ran, above). Their first run builds every table's reports,
+which the blocks' own tests build anyway: on this machine 452 s, 3,865 actions
+run, mostly of main's changes since the reports were cached, and 1,856 from the
+disk cache. Each MR that edits the crate reruns all 146; their reports are
+cached. Cheap enough to stay in the suite until MR 14.
 
 **Beside it**, each MR runs what the layout_in_rust thread's MRs ran: G1, every
 test that reaches a touched file compared at base and head, for the judging
@@ -1306,8 +1504,11 @@ Each place where Python's behaviour shapes the words, and what holds it in Rust
   crates add entries there too.
 - **ledare/dependency_test.bzl**: names no table (read); no change. The crate's
   `judges` tag keeps it out of every action's program through the existing
-  `name_judging_imports_test`. MR 2 adds a `no_target_test` that the table's
-  binary links no measuring crate, as the judges' have.
+  `name_judging_imports_test`. MR 2 adds the table's binary and the parity
+  program to `//ledare/signoff:reading_measuring_crates_test`, the judges'
+  `no_target_test`, so that neither links a measuring crate; a test of their own
+  couldn't name several of those crates, visible to their own programs and
+  //ledare/signoff alone.
 - **ledare/ledare.bzl** (MR 14): `_signoff_table`'s docstring (7002-7026), the
   arguments rule's comment (6981-6989) and `ledare_block`'s docstring (2685).
 - **Comments that name signoff/table.py**: ledare/pdk/signoff.proto:171 and 201,

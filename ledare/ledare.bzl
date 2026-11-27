@@ -11,6 +11,7 @@ load("//ledare/lint:pdk_names.bzl", "BLOCK_CODE")
 load("//ledare/pdk:answers.bzl", "ANSWERS", "ANSWERS_ATTRS", "answers_action", "answers_inputs")
 load("//ledare/pdk:pdks.bzl", "PDKS", "REPOSITORIES")
 load("//ledare/schematic/procedural:script.bzl", "FINISH", "SCHEMATIC_KINDS", "generated_module", "schematic_kind", "schematic_problems", "schematic_stem", "script_circuit_actions", "shared_module_problems")
+load("//ledare/signoff/table:parity.bzl", "signoff_table_parity_test")
 load("//ledare/spec:report.bzl", "spec_report")
 load("//ledare/spec:simulation.bzl", "SimulationsInfo", "channel_simulations", "electromigration_simulations", "spec_simulations", "symmetry_simulations", _simulation_schedule = "simulation_schedule")
 load("//ledare/spec/runner:runner.bzl", "LedareSpecDataInfo", "hooks_spec", "spec_data", _spec_of_data = "spec_of_data")
@@ -7222,6 +7223,10 @@ def _signoff_table(name, block, processes, reports):
     table's (`_qualification_table`). Neither is an action: what the block
     lists reaches tests and binaries alone (decisions/verification.md, "A
     check's action measures, and its test judges by what the block lists").
+    While table.py is ported to Rust (proposals/signoff_table_in_rust.md),
+    the Rust table's file of arguments, `name_signoff_table_rust_arguments`,
+    and `name_signoff_table_parity_test`, which holds the Rust table's rows
+    to table.py's, come with them.
 
     Args:
       name: The block's name.
@@ -7243,7 +7248,7 @@ def _signoff_table(name, block, processes, reports):
     )
 
     # The Rust table's, which the crate signoff_table reads
-    # (proposals/signoff_table_in_rust.md); its binary comes with its MR 2.
+    # (proposals/signoff_table_in_rust.md), and the parity test (below).
     _signoff_table_arguments(
         name = binary + "_rust_arguments",
         testonly = True,
@@ -7285,6 +7290,17 @@ def _signoff_table(name, block, processes, reports):
         writer_args = args,
         data = [":" + binary + "_arguments"],
         visibility = ["//visibility:private"],
+    )
+
+    # The Rust table's rows held to table.py's while both exist
+    # (proposals/signoff_table_in_rust.md, "The gate").
+    signoff_table_parity_test(
+        name = binary + "_parity_test",
+        size = "small",
+        python = ":" + binary,
+        python_arguments = ":" + binary + "_arguments",
+        rust_arguments = ":" + binary + "_rust_arguments",
+        target = "//%s:%s" % (package, binary),
     )
 
 # The rules that write the arguments of a golden test, a sweep, the

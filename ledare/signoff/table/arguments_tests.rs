@@ -299,3 +299,123 @@ fn files_of_arguments_are_read_in_place() {
         Err("_main/y.args is not in the runfiles".to_string())
     );
 }
+
+/// Where the Rust table writes its data, an option of its own.
+#[test]
+fn where_its_data_goes() {
+    let (options, _) = parsed(&["--target=t", "--data=tables/toy.binpb"]).expect("parsed");
+    assert_eq!(options.data, "tables/toy.binpb");
+}
+
+/// A scalar flag given again takes its last value, an empty one too, as
+/// table.py's `setattr` keeps it: `--target` so is refused as none.
+#[test]
+fn a_repeated_flags_last_value_empty_too() {
+    let (options, block) = parsed(&[
+        "--target=t",
+        "--target=",
+        "--output=o",
+        "--output=",
+        "--data=d",
+        "--data=",
+        "--block=//a:b",
+        "--block=",
+    ])
+    .expect("parsed");
+    assert_eq!(
+        (
+            options.target.as_str(),
+            options.output.as_str(),
+            options.data.as_str()
+        ),
+        ("", "", "")
+    );
+    assert_eq!(block.label, "");
+    let none = |_: &str| None;
+    assert_eq!(
+        read_command(&strings(&["--target=t", "--target="]), &none),
+        Err("give --target".to_string())
+    );
+}
+
+/// What follows a flag's `=` is its value whole, its later `=` and `|`
+/// kept, as `str.partition` splits at the first alone; a process's
+/// `--report` splits at its first `|`, its path keeping the rest.
+#[test]
+fn delimiters_in_values_are_kept() {
+    let (options, block) = parsed(&[
+        "--target=//t:x=y|z",
+        "--output=o=p|q",
+        "--block=//a:b=c|d",
+        "--check=drc",
+        "--check=a=b|c",
+        "--unfinishing=u=v|w",
+        "--unsimulated=monte_carlo|why = a|b",
+        "--declined-estimate=e|why|with=pipes",
+        "--estimate-override=sky130A|e|why=a|b",
+        "--estimate-figure=sky130A|e||2.5",
+        "--transient-figure=sky130A|core|1.1|0.05|why, = and |",
+        "--estimate=n|p,q|a|u|v=w",
+        "--estimate-reader=r|a,b=c",
+        "--process=p=q|r",
+        "--report=drc|path=a|b",
+        "--listed=drc|l=a|b",
+        "--listed-guidelines=g=a|b",
+        "--answers=a=b|c",
+        "--descriptor=d=e|f",
+    ])
+    .expect("parsed");
+    assert_eq!(
+        (options.target.as_str(), options.output.as_str()),
+        ("//t:x=y|z", "o=p|q")
+    );
+    assert_eq!(block.label, "//a:b=c|d");
+    assert!(block.checks.contains("a=b|c") && block.unfinishing.contains("u=v|w"));
+    assert_eq!(block.unsimulated, strings(&["monte_carlo|why = a|b"]));
+    assert_eq!(block.declined, strings(&["e|why|with=pipes"]));
+    assert_eq!(block.overridden, strings(&["sky130A|e|why=a|b"]));
+    assert_eq!(block.figures, strings(&["sky130A|e||2.5"]));
+    assert_eq!(
+        block.transient_figures,
+        strings(&["sky130A|core|1.1|0.05|why, = and |"])
+    );
+    assert_eq!(block.estimates[0].unit, "u|v=w");
+    assert_eq!(block.readers[0].1, strings(&["a", "b=c"]));
+    let process = &block.processes[0];
+    assert_eq!(process.pdk, "p=q|r");
+    assert_eq!(process.reports("drc"), &strings(&["path=a|b"])[..]);
+    assert_eq!(process.listed, strings(&["drc|l=a|b"]));
+    assert_eq!(process.listed_guidelines, strings(&["g=a|b"]));
+    assert_eq!(process.answers.as_deref(), Some("a=b|c"));
+    assert_eq!(process.descriptor.as_deref(), Some("d=e|f"));
+}
+
+/// A file of arguments isn't read within another: its `@` line is an
+/// argument as it is, which the parse refuses, as ledare/arguments.py's
+/// `expanded` reads only the command line's.
+#[test]
+fn files_of_arguments_arent_read_within_files() {
+    let directory = std::env::var("TEST_TMPDIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| std::env::temp_dir());
+    let outer = directory.join("outer.args");
+    let inner = directory.join("inner.args");
+    std::fs::write(&outer, "--layout\n@_main/inner.args\n").expect("written");
+    std::fs::write(&inner, "--spec\n").expect("written");
+    let asked = std::cell::RefCell::new(Vec::new());
+    let find = |rlocation: &str| {
+        asked.borrow_mut().push(rlocation.to_string());
+        match rlocation {
+            "_main/outer.args" => Some(outer.clone()),
+            "_main/inner.args" => Some(inner.clone()),
+            _ => None,
+        }
+    };
+    let found = expanded(&strings(&["@_main/outer.args"]), &find).expect("read");
+    assert_eq!(found, strings(&["--layout", "@_main/inner.args"]));
+    assert_eq!(*asked.borrow(), strings(&["_main/outer.args"]));
+    assert_eq!(
+        parse(&found),
+        Err("@_main/inner.args: no such argument".to_string())
+    );
+}
