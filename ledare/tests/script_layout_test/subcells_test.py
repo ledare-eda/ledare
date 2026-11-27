@@ -1,8 +1,9 @@
 """Procedural layouts with subcells drawn in the test's process, as a tool
 draws them (ledare/layout/procedural/script_layout.py, `ScriptLayout`,
-`drawn_with_subcells`), on both PDKs, at the block `drawn`'s schematic and
+`drawn_by_program`), on both PDKs, at the block `drawn`'s schematic and
 parameters: the host's plan, each subcell's run and drawing, the deepest
-first, then the block's own layout, placing its level 1's cells.
+first, then the block's own layout, placing its level 1's cells, each
+drawing the drawing program's.
 
 - drawn_cut.stk.star draws the pair of drawn.stk.star apart, as the subcell
   `pair`, which its own layout places mirrored and whose pins it passes
@@ -49,8 +50,9 @@ from ledare.layout import techniques
 from ledare.layout.cell import PartialSameMetalStatement
 from ledare.layout.errors import LayoutError
 from ledare.layout.geometry import Rect
-from ledare.layout.layout import Layout, same_metal
+from ledare.layout.layout import same_metal
 from ledare.layout.procedural import script_layout
+from ledare.layout.statements import mosfets
 from ledare.layout.stick import diagram
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk.pdk import Pdk
@@ -233,18 +235,19 @@ def _split(part: str, whole: bool, depth: int) -> script_layout.ScriptLayout:
     return _layout("split_group", depth, split, script)
 
 
-def _gates(layout: Layout, member: str) -> list[Rect]:
-    """`member`'s gates in the finished cell, recognised in the drawing that
-    drew them."""
+def _gates(layout: diagram.DrawnLayout, member: str) -> list[Rect]:
+    """`member`'s gates in the cell that the drawing program drew,
+    recognised in the drawing that drew them, by the schematic's MOSFETs, as
+    `finish` recognises them."""
     found = techniques.drawn_gates(
         layout_lib._drawings(layout.cell),
         same_metal(member, coverage="none"),
-        layout._mosfets(),
+        mosfets(layout.schematic.module),
     )
     return found[member]
 
 
-def _columns(layout: Layout) -> list[Rect]:
+def _columns(layout: diagram.DrawnLayout) -> list[Rect]:
     """What the subcells draw of vss on m4: their columns across their rows,
     and the columns' vias' pads on their rails."""
     return [
@@ -254,7 +257,7 @@ def _columns(layout: Layout) -> list[Rect]:
     ]
 
 
-def _crossed(layout: Layout) -> bool:
+def _crossed(layout: diagram.DrawnLayout) -> bool:
     """Whether a column of vss on m4 stands over M1's or M2's gates."""
     gates = _gates(layout, "M1") + _gates(layout, "M2")
     return any(c.overlaps(g) for c in _columns(layout) for g in gates)
@@ -265,13 +268,8 @@ class SplitGroupTest(unittest.TestCase):
         for name in _PDKS:
             for depth in (1, 2):
                 with self.subTest(pdk=name, depth=depth):
-                    # The Python's drawing, whose recognised MOSFETs give the
-                    # gates (`_gates`; proposals/layout_in_rust.md, 7c-2a's
-                    # follow-up).
-                    layout = (
-                        _split("none", True, depth)
-                        .drawn_by_python(_parameters(name), pdk_lib.load(name))
-                        .layout
+                    layout = _split("none", True, depth).drawn(
+                        _parameters(name), pdk_lib.load(name)
                     )
                     self.assertTrue(_columns(layout))
                     self.assertTrue(_gates(layout, "M1") and _gates(layout, "M2"))
@@ -295,10 +293,8 @@ class SplitGroupTest(unittest.TestCase):
     def test_unstated_a_column_stands_over_a_gate(self) -> None:
         # What the statements hold: without them, the solve stands the
         # second column of a subcell over its member's gate on gf180mcuD.
-        layout = (
-            _split("", False, 1)
-            .drawn_by_python(_parameters("gf180mcuD"), pdk_lib.load("gf180mcuD"))
-            .layout
+        layout = _split("", False, 1).drawn(
+            _parameters("gf180mcuD"), pdk_lib.load("gf180mcuD")
         )
         self.assertTrue(_crossed(layout))
 

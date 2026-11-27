@@ -12,14 +12,15 @@ stick_blocks.md, 6e), on both PDKs:
   which a block without subcells writes nothing into: absent from the
   runfiles, as Bazel makes no entry of an empty directory there;
 - each of its records the lowering's own, field for field, as the block
-  drawn in the test's process, as a tool draws it (`DiagramLayout`),
-  reports them (`Layout.lowered_choices`), and the process's choices
-  (`Drawn.choices`) the build's;
+  drawn in the test's process by the drawing program, as a tool draws it
+  (`DiagramLayout.drawn`), reports them in what its lowering drew
+  (`--drawn`, `DrawnLayout.lowered`), and the process's choices
+  (`DrawnLayout.choices`, `--choices`) the build's;
 - its rooms' `cuts`, each written on its vias' joins, and its gaps'
   `exact_gap`s, written among its statements, in a copy of the diagram,
-  draw the same cell, whose choices then say each stated: each room
-  stated (`RoomTaken.stated`) at the same way, and each gap stated exact
-  at the same nm.
+  draw the same cell, so drawn, whose choices then say each stated: each
+  room stated (`RoomTaken.stated`) at the same way, and each gap stated
+  exact at the same nm.
 
     drawn_choices_test <rlocation of drawn_drawn_golden's arguments>
         --pdk=<pdk> <rlocations of drawn_<pdk>_choices> ...
@@ -178,13 +179,12 @@ class ChoicesTest(ChoicesChecks):
         self.assertEqual((gap.upper.name, gap.lower.name), ("ground", "m1"))
         # The ground rail's definition, `ground := rail(...)`, over lines.
         self.assertEqual(text.encode()[gap.upper.start : gap.upper.end].count(b"\n"), 6)
-        # The lowering's own records, as the process that draws it reports
-        # them, and the process's choices the build's.
-        # The Python's drawing, whose lowerings' own records the test holds
-        # the report to (proposals/layout_in_rust.md, 7c-2a's follow-up).
-        drawn = layout.drawn_by_python(params, pdk)
+        # The lowering's own records, as the drawing program, drawing the
+        # block in the process as a tool does, reports them in what its
+        # lowering drew (`--drawn`), and its choices the build's.
+        drawn = layout.drawn(params, pdk)
         self.assertEqual(list(drawn.choices), [built])
-        reported = choices_message(drawn.layout.lowered_choices[-1])
+        reported = choices_message(drawn.lowered.choices)
         self.assertEqual([r.taken for r in built.rooms], list(reported.rooms))
         self.assertEqual([o.taken for o in built.orders], list(reported.orders))
         self.assertEqual([s.taken for s in built.sides], list(reported.sides))
@@ -196,9 +196,8 @@ class ChoicesTest(ChoicesChecks):
             copy.write_text(written_back(text, built))
             stated = dataclasses.replace(
                 layout, diagram=dataclasses.replace(layout.diagram, path=copy)
-            ).drawn_by_python(params, pdk)
-        a = drawn.layout.cell.library(pdk.name)
-        b = stated.layout.cell.library(pdk.name)
+            ).drawn(params, pdk)
+        a, b = drawn.library, stated.library
         if a != b:
             self.assertEqual(unlike(a, b), _SAME)
         (again,) = stated.choices

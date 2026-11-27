@@ -1176,6 +1176,7 @@ py_test(
         "//ledare/layout",
         "//ledare/layout:cells",
         "//ledare/layout:errors",
+        "//ledare/layout:statements",
         "//ledare/layout:techniques",
         "//ledare/layout/procedural:script",
         "//ledare/layout/stick:diagram",
