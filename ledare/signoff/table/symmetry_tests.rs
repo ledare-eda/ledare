@@ -1,0 +1,1283 @@
+//! The Symmetry and Drops lines, table_test.py's cases of them, on its toy
+//! block's symmetry report, and their structure held to their words
+//! (`problems_of_line`), each check refusing a line whose structure is
+//! mutated with its words left alone.
+
+use std::collections::BTreeSet;
+
+use buffa::MessageField;
+use listing::{Dict, Entry};
+use signoff_table_rust_proto::ledare::signoff::table::Place;
+use signoff_table_rust_proto::ledare::signoff::table::{
+    Basis, Part, ProcessTable, SignoffTable, sentence::Of as Says,
+};
+use symmetry_report_rust_proto::ledare::{MirrorComparison, SymmetryMismatch};
+
+use super::*;
+use crate::heading::summary;
+use crate::render::cell;
+
+/// What a block lists: each `<check>|<item>|<at_most>|<why>`, as
+/// table_test.py's `known` gives it, `at_most` "" for none, and each
+/// `<check>|<why>` of `unchecked`.
+fn listed(known: &[&str], unchecked: &[&str]) -> Listed {
+    let mut entries: Dict<Dict<Entry>> = Dict::new();
+    for line in known {
+        let [check, item, at_most, why] = line.splitn(4, '|').collect::<Vec<_>>()[..] else {
+            panic!("{line}")
+        };
+        let entry = Entry {
+            why: why.to_string(),
+            at_most: (!at_most.is_empty()).then(|| at_most.parse().unwrap()),
+        };
+        entries
+            .entry(check.as_bytes(), Dict::new)
+            .set(item.as_bytes(), entry);
+    }
+    let mut opted_out: Dict<String> = Dict::new();
+    for line in unchecked {
+        let (check, why) = line.split_once('|').expect("<check>|<why>");
+        opted_out.set(check.as_bytes(), why.to_string());
+    }
+    Listed {
+        unfinishing: BTreeSet::new(),
+        listed_entries: entries,
+        listed_unchecked: opted_out,
+        ..Listed::default()
+    }
+}
+
+fn rule(rule: &str) -> ParasiticRule {
+    ParasiticRule {
+        rule: rule.to_string(),
+        ..ParasiticRule::default()
+    }
+}
+
+/// table_test.py's `_reports()`' symmetry report: a precise pair that asks
+/// for the drops, which it meets, and the coupling, which the mirrored
+/// pairs cover, at the DC state midway.
+fn toy() -> SymmetryReport {
+    SymmetryReport {
+        cell: "toy".into(),
+        pdk: "sky130A".into(),
+        symmetric: true,
+        typical_state: "the DC state midway".into(),
+        groups: vec![GroupParasitics {
+            group: "M1/M2".into(),
+            level: "precise".into(),
+            rules: vec![
+                ParasiticRule {
+                    compared: 1,
+                    ..rule("same drops")
+                },
+                ParasiticRule {
+                    covered: 1,
+                    ..rule("same coupling")
+                },
+            ],
+            ..GroupParasitics::default()
+        }],
+        ..SymmetryReport::default()
+    }
+}
+
+fn lines_of(report: &SymmetryReport, listed: &Listed) -> (Line, Line) {
+    symmetry_lines(report, listed).expect("composed")
+}
+
+/// table_test.py's "a block that passes": both lines OK, the drops checked
+/// by the group that asks for them at the spec's state.
+#[test]
+fn a_block_that_passes() {
+    let (symmetry, drops) = lines_of(&toy(), &listed(&[], &[]));
+    assert_eq!(
+        drops.by,
+        "The same drops of `M1/M2` across their wiring, at the DC state midway"
+    );
+    assert_eq!(drops.result, "Within their limits");
+    assert_eq!(drops.rating, Rating::OK);
+    assert_eq!(
+        symmetry.by,
+        "The parasitics of its mirrored pairs' nets, each against its mirror image's, and the \
+         same coupling of `M1/M2`"
+    );
+    assert_eq!(symmetry.result, "Every rule met");
+    assert_eq!(symmetry.rating, Rating::OK);
+    for line in [&symmetry, &drops] {
+        assert_eq!(
+            problems_of_line(line),
+            Vec::<String>::new(),
+            "{}",
+            line.check
+        );
+    }
+    assert_eq!(drops.checked_by.states, ["the DC state midway"]);
+    assert_eq!(drops.checked_by.groups[0].level, "precise");
+}
+
+/// table_test.py's "what the block opts out of": the block's reason, not
+/// the PDK's, where its spec declares no DC state.
+#[test]
+fn what_the_block_opts_out_of() {
+    let mut report = toy();
+    report.typical_state = String::new();
+    report.no_operating_point = "clocked".into();
+    let (_, drops) = lines_of(&report, &listed(&[], &["drops|a clocked comparator"]));
+    assert_eq!(
+        (
+            drops.check.as_str(),
+            drops.by.as_str(),
+            drops.result.as_str()
+        ),
+        (
+            "Drops",
+            "",
+            "Unchecked, as its exceptions file lists: a clocked comparator"
+        )
+    );
+    assert_eq!(drops.rating, Rating::UNCHECKED);
+    assert_eq!(problems_of_line(&drops), Vec::<String>::new());
+}
+
+/// table_test.py's "what nothing could check in the block": a group of
+/// instances, which the symmetry test doesn't compare, nor its drops,
+/// Unsupported on both lines.
+#[test]
+fn what_nothing_could_check_in_the_block() {
+    let report = SymmetryReport {
+        cell: "toy".into(),
+        pdk: "sky130A".into(),
+        typical_state: "the DC state midway".into(),
+        groups: vec![GroupParasitics {
+            group: "X1/X2".into(),
+            level: "moderate".into(),
+            not_checked: "groups of instances aren't compared yet".into(),
+            ..GroupParasitics::default()
+        }],
+        ..SymmetryReport::default()
+    };
+    let (symmetry, drops) = lines_of(&report, &listed(&[], &[]));
+    assert_eq!(
+        symmetry.result,
+        "No mirrored pairs, and no group compared by a parasitic rule but the drops. `X1/X2` \
+         not compared: groups of instances aren't compared yet"
+    );
+    // The group that isn't compared may ask for the drops too.
+    assert_eq!(
+        drops.result,
+        "No compared group asks for the same drops. `X1/X2` not compared: groups of instances \
+         aren't compared yet"
+    );
+    for line in [&symmetry, &drops] {
+        assert_eq!(line.rating, Rating::UNSUPPORTED, "{}", line.check);
+        assert_eq!(
+            problems_of_line(line),
+            Vec::<String>::new(),
+            "{}",
+            line.check
+        );
+        assert_eq!(
+            line.items[0].unchecked,
+            "groups of instances aren't compared yet"
+        );
+    }
+}
+
+/// table_test.py's "a group that the symmetry check doesn't compare": named
+/// on both lines with why, rated on what they compared, Unsupported where
+/// that is nothing.
+#[test]
+fn a_group_that_the_symmetry_check_doesn_t_compare() {
+    let parallel = GroupParasitics {
+        group: "M3/M4".into(),
+        level: "precise".into(),
+        not_checked: "M3 and M4 are in parallel, on the same nets, which the extracted netlist \
+                      can't tell apart"
+            .into(),
+        ..GroupParasitics::default()
+    };
+    let mut report = toy();
+    report.groups.push(parallel.clone());
+    let (symmetry, drops) = lines_of(&report, &listed(&[], &[]));
+    assert_eq!(
+        drops.result,
+        "Within their limits. `M3/M4` not compared: M3 and M4 are in parallel, on the same nets, \
+         which the extracted netlist can't tell apart"
+    );
+    assert!(
+        symmetry.result.starts_with("Every rule met. `M3/M4` not "),
+        "{}",
+        symmetry.result
+    );
+    for line in [&symmetry, &drops] {
+        assert_eq!(line.rating, Rating::OK, "{}", line.check);
+        assert_eq!(
+            problems_of_line(line),
+            Vec::<String>::new(),
+            "{}",
+            line.check
+        );
+    }
+    let alone = SymmetryReport {
+        cell: "toy".into(),
+        pdk: "sky130A".into(),
+        typical_state: "the DC state midway".into(),
+        groups: vec![parallel],
+        ..SymmetryReport::default()
+    };
+    let (symmetry, drops) = lines_of(&alone, &listed(&[], &[]));
+    assert_eq!(
+        symmetry.result,
+        "No mirrored pairs, and no group compared by a parasitic rule but the drops. `M3/M4` not \
+         compared: M3 and M4 are in parallel, on the same nets, which the extracted netlist \
+         can't tell apart"
+    );
+    for line in [&symmetry, &drops] {
+        assert_eq!(line.rating, Rating::UNSUPPORTED, "{}", line.check);
+    }
+}
+
+/// table_test.py's "what a passive group's units rest on": a group of
+/// resistors' drops held to two units' spread that rests on Ledare's
+/// estimate say so after the drops line's rating, and a group of
+/// capacitors' coupling after the symmetry line's.
+#[test]
+fn what_a_passive_groups_units_rest_on() {
+    let estimated = "with Ledare's estimated resistor mismatch";
+    let read = "with the `mim` mismatch that Ledare reads from the PDK's documented matching";
+    let mut report = toy();
+    report.groups.extend([
+        GroupParasitics {
+            group: "R1/R2".into(),
+            level: "moderate".into(),
+            rules: vec![ParasiticRule {
+                compared: 1,
+                worst: MessageField::some(MemberComparison {
+                    member: "R1".into(),
+                    value: -0.001,
+                    other: "R2".into(),
+                    other_value: -0.0011,
+                    limit: 0.002,
+                    ..MemberComparison::default()
+                }),
+                unit_spread: 0.02,
+                resting: estimated.into(),
+                passive: true,
+                ..rule("same drops")
+            }],
+            ..GroupParasitics::default()
+        },
+        GroupParasitics {
+            group: "C1/C2".into(),
+            level: "precise".into(),
+            rules: vec![ParasiticRule {
+                compared: 1,
+                worst: MessageField::some(MemberComparison {
+                    net: "top".into(),
+                    member: "C1".into(),
+                    value: 0.1,
+                    other: "C2".into(),
+                    other_value: 0.1,
+                    limit: 0.05,
+                    unit: "fF".into(),
+                    ..MemberComparison::default()
+                }),
+                unit_spread: 0.015,
+                resting: read.into(),
+                passive: true,
+                ..rule("same coupling")
+            }],
+            ..GroupParasitics::default()
+        },
+    ]);
+    let (symmetry, drops) = lines_of(&report, &listed(&[], &[]));
+    assert_eq!(drops.resting, estimated);
+    assert_eq!(symmetry.resting, read);
+    assert_eq!(drops.rests_on[0].kind, resting::Kind::UNITS);
+    // The resistors' drops, each the share of its voltage that its wiring
+    // takes, with the members as devices and no net.
+    let worst = drops
+        .items
+        .iter()
+        .find(|item| item.item == "R1/R2" && item.held)
+        .expect("the resistors' worst");
+    assert_eq!(worst.places[0].devices, ["R1", "R2"]);
+    assert!(worst.places[0].nets.is_empty());
+    assert!(!worst.over);
+    for line in [&symmetry, &drops] {
+        assert_eq!(
+            problems_of_line(line),
+            Vec::<String>::new(),
+            "{}",
+            line.check
+        );
+    }
+}
+
+/// table_test.py's MainTest "a pipe in a reason is escaped": the drops'
+/// opt-out, which its spec's DC state refuses, fails the line in the
+/// test's words, which name the reason, its pipe escaped in its cell.
+#[test]
+fn a_pipe_in_a_reason_is_escaped() {
+    let (_, drops) = lines_of(&toy(), &listed(&[], &["drops|a | in it"]));
+    assert_eq!(drops.rating, Rating::NOT_OK);
+    assert!(
+        cell(&drops.result).contains("a \\| in it"),
+        "{}",
+        drops.result
+    );
+    assert!(!cell(&drops.result).contains("a | in it"));
+}
+
+/// A report with something of everything that the lines hold: the mirror
+/// comparisons, one over its limit, which the block lists, and one within
+/// it; a mismatch of paths that numbered differently, which it lists too;
+/// a net without a mirror image; a group whose coupling falls short, which
+/// it lists by its members in the other order; and a group of instances.
+fn everything() -> SymmetryReport {
+    let over = MirrorComparison {
+        quantity: "capacitance between M1.d and vss".into(),
+        mirror: "capacitance between M2.d and vss".into(),
+        value: 1.0,
+        mirror_value: 1.2,
+        unit: "fF".into(),
+        limit: 0.02,
+        ..MirrorComparison::default()
+    };
+    let paths = SymmetryMismatch {
+        quantity: "resistance on vdd between M3.s and the pin (2 paths)".into(),
+        mirror: "resistance on vdd between M4.s and the pin (3 paths)".into(),
+        value: 5.0,
+        mirror_value: 6.0,
+        unit: "ohm".into(),
+        ..SymmetryMismatch::default()
+    };
+    let short = MemberComparison {
+        net: "s".into(),
+        member: "M1".into(),
+        value: 0.5,
+        other: "M2".into(),
+        other_value: 0.2,
+        limit: 0.05,
+        unit: "fF".into(),
+        ..MemberComparison::default()
+    };
+    SymmetryReport {
+        cell: "toy".into(),
+        pdk: "sky130A".into(),
+        symmetric: true,
+        typical_state: "the DC state midway".into(),
+        compared: 3,
+        mismatches: vec![
+            SymmetryMismatch {
+                quantity: over.quantity.clone(),
+                mirror: over.mirror.clone(),
+                value: over.value,
+                mirror_value: over.mirror_value,
+                unit: over.unit.clone(),
+                ..SymmetryMismatch::default()
+            },
+            paths,
+        ],
+        comparisons: vec![
+            over,
+            MirrorComparison {
+                quantity: "resistance on vss between M1.s and the pin".into(),
+                mirror: "resistance on vss between M2.s and the pin".into(),
+                value: 10.0,
+                mirror_value: 10.1,
+                unit: "ohm".into(),
+                limit: 1.2,
+                ..MirrorComparison::default()
+            },
+        ],
+        unmirrored: vec!["out".into()],
+        groups: vec![
+            GroupParasitics {
+                group: "M1/M2".into(),
+                level: "precise".into(),
+                rules: vec![
+                    ParasiticRule {
+                        compared: 2,
+                        worst: MessageField::some(MemberComparison {
+                            net: "s".into(),
+                            member: "M1".into(),
+                            value: 1e-6,
+                            other: "M2".into(),
+                            other_value: 2e-6,
+                            limit: 3e-5,
+                            unit: "V".into(),
+                            ..MemberComparison::default()
+                        }),
+                        ..rule("same drops")
+                    },
+                    ParasiticRule {
+                        compared: 1,
+                        worst: MessageField::some(short.clone()),
+                        shortfalls: vec![short],
+                        ..rule("same coupling")
+                    },
+                ],
+                ..GroupParasitics::default()
+            },
+            GroupParasitics {
+                group: "X1/X2".into(),
+                level: "moderate".into(),
+                not_checked: "groups of instances aren't compared yet".into(),
+                ..GroupParasitics::default()
+            },
+        ],
+        ..SymmetryReport::default()
+    }
+}
+
+fn everything_listed() -> Listed {
+    listed(
+        &[
+            "symmetry|capacitance between M1.d and vss|0.3|a stub",
+            "symmetry|resistance on vdd between M3.s and the pin (2 paths)||paths differ",
+            "symmetry|M2/M1: same coupling||side by side",
+        ],
+        &[],
+    )
+}
+
+/// What the block accepts, each item that it names accepted with its
+/// reason and bound, in the report's order, and the rest of what the
+/// lines say: Not OK, as the block lists what falls short.
+#[test]
+fn what_the_block_accepts_and_every_item() {
+    let (symmetry, drops) = lines_of(&everything(), &everything_listed());
+    assert_eq!(symmetry.rating, Rating::NOT_OK);
+    assert_eq!(
+        symmetry.result,
+        "Every other rule met. Accepts `M2/M1: same coupling`: side by side. Accepts \
+         `capacitance between M1.d and vss` (at most 0.3): a stub. Accepts `resistance on vdd \
+         between M3.s and the pin (2 paths)`: paths differ. Not compared as mirror images, as \
+         the pairs give them none: `out`. `X1/X2` not compared: groups of instances aren't \
+         compared yet"
+    );
+    let named: Vec<(&str, &str, bool, bool, &str)> = symmetry
+        .items
+        .iter()
+        .map(|i| {
+            (
+                i.item.as_str(),
+                i.quantity.as_str(),
+                i.held,
+                i.over,
+                i.accepted.as_str(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        named,
+        [
+            (
+                "capacitance between M1.d and vss",
+                MIRROR_IMAGE,
+                true,
+                true,
+                "a stub"
+            ),
+            (
+                "resistance on vss between M1.s and the pin",
+                MIRROR_IMAGE,
+                true,
+                false,
+                ""
+            ),
+            (
+                "resistance on vdd between M3.s and the pin (2 paths)",
+                MIRROR_IMAGE,
+                false,
+                true,
+                "paths differ"
+            ),
+            ("M1/M2", "", false, false, ""),
+            (
+                "M1/M2: same coupling",
+                "same coupling",
+                false,
+                false,
+                "side by side"
+            ),
+            (
+                "M1/M2: same coupling",
+                "same coupling",
+                true,
+                true,
+                "side by side"
+            ),
+            ("X1/X2", "", false, false, ""),
+        ]
+    );
+    assert_eq!(symmetry.items[0].at_most, Some(0.3));
+    assert!((symmetry.items[0].value - 0.2).abs() < 1e-12);
+    assert!((symmetry.items[5].ratio - 6.0).abs() < 1e-12);
+    assert_eq!(symmetry.items[5].places[0].nets, ["s"]);
+    assert_eq!(problems_of_line(&symmetry), Vec::<String>::new());
+
+    assert_eq!(drops.rating, Rating::OK);
+    assert_eq!(
+        drops.result,
+        "Within their limits. `X1/X2` not compared: groups of instances aren't compared yet"
+    );
+    assert_eq!(drops.items.len(), 4);
+    assert_eq!(drops.items[1].state, "the DC state midway");
+    assert_eq!(problems_of_line(&drops), Vec::<String>::new());
+}
+
+/// What fails the symmetry test fails its line in the test's words: an
+/// unlisted shortfall, and a group's drops listed under `symmetry`.
+#[test]
+fn a_shortfall_unlisted_fails() {
+    let (symmetry, drops) = lines_of(
+        &everything(),
+        &listed(&["drops|M1/M2||within, so stale"], &[]),
+    );
+    assert_eq!(symmetry.rating, Rating::NOT_OK);
+    assert!(
+        symmetry.result.starts_with(
+            "Fails: capacitance between M1.d and vss differs from its mirror image's, \
+             capacitance between M2.d and vss, which known_violations doesn't list for symmetry \
+             on sky130A: 1 and 1.2 fF"
+        ),
+        "{}",
+        symmetry.result
+    );
+    assert_eq!(
+        drops.result,
+        "Fails: known_violations lists M1/M2 for drops, whose drops are within their limit: \
+         remove it from the list"
+    );
+    for line in [&symmetry, &drops] {
+        assert_eq!(
+            problems_of_line(line),
+            Vec::<String>::new(),
+            "{}",
+            line.check
+        );
+    }
+}
+
+/// A group's rule listed twice, by its members in two orders, refused in
+/// the words of the symmetry test's listing.
+#[test]
+fn a_group_listed_twice_is_refused() {
+    let refused = symmetry_lines(
+        &everything(),
+        &listed(
+            &[
+                "symmetry|M1/M2: same coupling||a",
+                "symmetry|M2/M1: same coupling||b",
+            ],
+            &[],
+        ),
+    );
+    assert_eq!(
+        refused,
+        Err("symmetry lists M1/M2: same coupling twice".to_string())
+    );
+}
+
+/// `problems_of_line` of the everything report's symmetry line, mutated by
+/// `mutate`, with its words left alone.
+fn mutated(drops: bool, mutate: impl FnOnce(&mut Line)) -> Vec<String> {
+    let (symmetry, drops_line) = lines_of(&everything(), &everything_listed());
+    let mut line = if drops { drops_line } else { symmetry };
+    assert_eq!(problems_of_line(&line), Vec::<String>::new());
+    mutate(&mut line);
+    problems_of_line(&line)
+}
+
+fn refuses(found: Vec<String>, words: &str) {
+    assert!(
+        found.iter().any(|p| p.contains(words)),
+        "{words:?} not among {found:?}"
+    );
+}
+
+#[test]
+fn a_misstated_ratio_is_refused() {
+    refuses(
+        mutated(false, |l| l.items[0].ratio *= 2.0),
+        "ratio isn't its excess",
+    );
+}
+
+#[test]
+fn a_misstated_over_is_refused() {
+    refuses(mutated(false, |l| l.items[1].over = true), "is over where");
+    refuses(
+        mutated(false, |l| l.items[6].over = true),
+        "without a figure is over",
+    );
+}
+
+#[test]
+fn a_least_is_refused() {
+    refuses(mutated(false, |l| l.items[0].least = true), "is a least");
+}
+
+#[test]
+fn a_value_that_isnt_a_difference_is_refused() {
+    refuses(
+        mutated(false, |l| l.items[1].value = -l.items[1].value),
+        "isn't a difference",
+    );
+}
+
+#[test]
+fn an_acceptances_reason_not_copied_is_refused() {
+    refuses(
+        mutated(false, |l| l.items[0].accepted = String::new()),
+        "hasn't the reason and bound",
+    );
+    refuses(
+        mutated(false, |l| l.items[4].accepted = "another".into()),
+        "hasn't the reason and bound",
+    );
+}
+
+#[test]
+fn an_acceptances_bound_not_copied_is_refused() {
+    refuses(
+        mutated(false, |l| l.items[0].at_most = Some(0.5)),
+        "hasn't the reason and bound",
+    );
+    refuses(
+        mutated(false, |l| l.items[0].at_most = None),
+        "hasn't the reason and bound",
+    );
+}
+
+#[test]
+fn an_item_accepted_that_no_acceptance_names_is_refused() {
+    refuses(
+        mutated(false, |l| l.items[1].accepted = "a stub".into()),
+        "no acceptance names it so",
+    );
+}
+
+#[test]
+fn an_acceptance_of_another_statement_is_refused() {
+    refuses(
+        mutated(false, |l| {
+            for s in &mut l.sentences {
+                if let Some(Says::Acceptance(a)) = &mut s.of {
+                    a.statement = "waiver".into();
+                }
+            }
+        }),
+        "not of its exceptions file",
+    );
+}
+
+#[test]
+fn items_out_of_the_reports_order_are_refused() {
+    refuses(
+        mutated(false, |l| l.items.swap(1, 2)),
+        "comes after a mismatch",
+    );
+    refuses(
+        mutated(false, |l| l.items.swap(2, 3)),
+        "comes after a group's",
+    );
+    refuses(
+        mutated(false, |l| l.items.swap(3, 4)),
+        "doesn't follow its rule, or isn't of it",
+    );
+    refuses(
+        mutated(false, |l| {
+            let last = l.items.pop().expect("an item");
+            l.items.insert(3, last);
+        }),
+        "out of the report's order",
+    );
+    refuses(
+        mutated(false, |l| {
+            l.checked_by.get_or_insert_default().groups.reverse()
+        }),
+        "out of the report's order",
+    );
+}
+
+#[test]
+fn a_clause_of_the_wrong_kind_is_refused() {
+    let whose = |to: Whose| {
+        move |l: &mut Line| {
+            for s in &mut l.sentences {
+                if let Some(Says::LeftOut(left_out)) = &mut s.of {
+                    left_out.whose = to.into();
+                }
+            }
+        }
+    };
+    refuses(mutated(false, whose(Whose::PDK)), "of a kind that its line");
+    refuses(
+        mutated(true, whose(Whose::REPORT)),
+        "of a kind that its line",
+    );
+    refuses(
+        mutated(false, |l| {
+            for s in &mut l.sentences {
+                if let Some(Says::LeftOut(left_out)) = &mut s.of {
+                    left_out.why = "another reason".into();
+                }
+            }
+        }),
+        "isn't its structure's words",
+    );
+    refuses(
+        mutated(false, |l| l.items[6].unchecked = String::new()),
+        "aren't those whose items say why",
+    );
+}
+
+#[test]
+fn a_resting_of_another_kind_is_refused() {
+    refuses(
+        mutated(true, |l| {
+            l.rests_on.push(Resting {
+                words: "with it".into(),
+                kind: resting::Kind::AGAINST_ESTIMATE.into(),
+                ..Resting::default()
+            });
+        }),
+        "isn't its units' spread",
+    );
+}
+
+#[test]
+fn what_checked_it_misstated_is_refused() {
+    refuses(
+        mutated(true, |l| {
+            l.checked_by.get_or_insert_default().states = vec!["another state".into()];
+        }),
+        "isn't its groups' and its state's words",
+    );
+    refuses(
+        mutated(true, |l| l.items[1].quantity = "same coupling".into()),
+        "of the other line's rules",
+    );
+    refuses(
+        mutated(false, |l| l.items[4].item = "M3/M4: same coupling".into()),
+        "isn't its groups' rules' words",
+    );
+}
+
+/// The gate's consistency check holds the lines' structure by
+/// `problems_of_line`, through the table's data.
+#[test]
+fn the_gate_holds_their_structure() {
+    let (symmetry, drops) = lines_of(&everything(), &everything_listed());
+    let table = |lines: Vec<Line>| {
+        let (words, counts) = summary(&lines);
+        SignoffTable {
+            processes: vec![ProcessTable {
+                pdk: "sky130A".into(),
+                parts: vec![Part {
+                    basis: Basis::RULE.into(),
+                    summary: words,
+                    counts,
+                    lines,
+                    ..Part::default()
+                }],
+                ..ProcessTable::default()
+            }],
+            ..SignoffTable::default()
+        }
+    };
+    let lines = vec![symmetry.clone(), drops];
+    assert_eq!(
+        crate::gate::consistent(&table(lines.clone())),
+        Vec::<String>::new()
+    );
+    let mut wrong = lines;
+    wrong[0].items[0].ratio = 0.0;
+    let found = crate::gate::consistent(&table(wrong));
+    assert!(
+        found
+            .iter()
+            .any(|p| p.starts_with("sky130A Symmetry: its item")),
+        "{found:?}"
+    );
+}
+
+/// An item's role, name, quantity, whether held, value, limit, unit,
+/// whether over, reason and bound, as a test compares them.
+type Owned = (
+    String,
+    String,
+    String,
+    bool,
+    f64,
+    f64,
+    String,
+    bool,
+    String,
+    Option<f64>,
+);
+
+/// Every field of every item, and the groups named, copied from a known
+/// report, in its order: what the line's words don't decide, as the
+/// mirror comparisons' order and units, the members, the nets and the
+/// groups' levels, and the fields that no symmetry figure has left unset.
+#[test]
+fn every_item_is_the_reports() {
+    let (symmetry, drops) = lines_of(&everything(), &everything_listed());
+    type Row<'a> = (
+        &'a str,
+        &'a str,
+        &'a str,
+        bool,
+        f64,
+        f64,
+        &'a str,
+        bool,
+        &'a str,
+        Option<f64>,
+    );
+    let rows = |line: &Line| -> Vec<Owned> {
+        line.items
+            .iter()
+            .map(|i| {
+                assert!(i.condition.is_empty() && i.time_s.is_none() && i.estimate.is_empty());
+                assert!(!i.least);
+                (
+                    i.role.clone(),
+                    i.item.clone(),
+                    i.quantity.clone(),
+                    i.held,
+                    i.value,
+                    i.limit,
+                    i.unit.clone(),
+                    i.over,
+                    i.accepted.clone(),
+                    i.at_most,
+                )
+            })
+            .collect()
+    };
+    let owned = |expected: Vec<Row>| -> Vec<Owned> {
+        expected
+            .into_iter()
+            .map(|(r, i, q, h, v, l, u, o, a, m)| {
+                (
+                    r.into(),
+                    i.into(),
+                    q.into(),
+                    h,
+                    v,
+                    l,
+                    u.into(),
+                    o,
+                    a.into(),
+                    m,
+                )
+            })
+            .collect()
+    };
+    let close = |a: &[Owned], b: &[Owned]| {
+        assert_eq!(a.len(), b.len(), "{a:?}\n{b:?}");
+        for (x, y) in a.iter().zip(b) {
+            assert_eq!(
+                (&x.0, &x.1, &x.2, x.3, &x.6, x.7, &x.8, x.9),
+                (&y.0, &y.1, &y.2, y.3, &y.6, y.7, &y.8, y.9)
+            );
+            assert!(
+                (x.4 - y.4).abs() < 1e-12 && (x.5 - y.5).abs() < 1e-12,
+                "{x:?} {y:?}"
+            );
+        }
+    };
+    close(
+        &rows(&symmetry),
+        &owned(vec![
+            (
+                MIRROR_COMPARISON,
+                "capacitance between M1.d and vss",
+                MIRROR_IMAGE,
+                true,
+                0.2,
+                0.02,
+                "fF",
+                true,
+                "a stub",
+                Some(0.3),
+            ),
+            (
+                MIRROR_COMPARISON,
+                "resistance on vss between M1.s and the pin",
+                MIRROR_IMAGE,
+                true,
+                0.1,
+                1.2,
+                "ohm",
+                false,
+                "",
+                None,
+            ),
+            (
+                MISMATCH,
+                "resistance on vdd between M3.s and the pin (2 paths)",
+                MIRROR_IMAGE,
+                false,
+                0.0,
+                0.0,
+                "ohm",
+                true,
+                "paths differ",
+                None,
+            ),
+            (GROUP, "M1/M2", "", false, 0.0, 0.0, "", false, "", None),
+            (
+                RULE,
+                "M1/M2: same coupling",
+                "same coupling",
+                false,
+                0.0,
+                0.0,
+                "",
+                false,
+                "side by side",
+                None,
+            ),
+            (
+                COMPARISON,
+                "M1/M2: same coupling",
+                "same coupling",
+                true,
+                0.3,
+                0.05,
+                "fF",
+                true,
+                "side by side",
+                None,
+            ),
+            (GROUP, "X1/X2", "", false, 0.0, 0.0, "", false, "", None),
+        ]),
+    );
+    close(
+        &rows(&drops),
+        &owned(vec![
+            (GROUP, "M1/M2", "", false, 0.0, 0.0, "", false, "", None),
+            (
+                RULE,
+                "M1/M2",
+                "same drops",
+                false,
+                0.0,
+                0.0,
+                "",
+                false,
+                "",
+                None,
+            ),
+            (
+                COMPARISON,
+                "M1/M2",
+                "same drops",
+                true,
+                1e-6,
+                3e-5,
+                "V",
+                false,
+                "",
+                None,
+            ),
+            (GROUP, "X1/X2", "", false, 0.0, 0.0, "", false, "", None),
+        ]),
+    );
+    let place = |line: &Line, at: usize| line.items[at].places.clone();
+    assert_eq!(
+        place(&symmetry, 5),
+        [Place {
+            devices: vec!["M1".into(), "M2".into()],
+            nets: vec!["s".into()],
+            ..Place::default()
+        }]
+    );
+    assert_eq!(place(&drops, 2)[0].devices, ["M1", "M2"]);
+    assert_eq!(place(&drops, 2)[0].nets, ["s"]);
+    for line in [&symmetry, &drops] {
+        for (at, item) in line.items.iter().enumerate() {
+            if item.role != COMPARISON {
+                assert!(item.places.is_empty(), "{} {at}", line.check);
+            }
+        }
+        let groups: Vec<(&str, &str)> = line
+            .checked_by
+            .groups
+            .iter()
+            .map(|g| (g.name.as_str(), g.level.as_str()))
+            .collect();
+        assert_eq!(groups, [("M1/M2", "precise"), ("X1/X2", "moderate")]);
+    }
+    assert_eq!(
+        symmetry.items[6].unchecked,
+        "groups of instances aren't compared yet"
+    );
+    assert!(symmetry.items.iter().all(|i| i.state.is_empty()));
+    assert!(
+        drops.items[1..3]
+            .iter()
+            .all(|i| i.state == "the DC state midway")
+    );
+    assert_eq!(
+        drops.items[1].detail,
+        "2 compared, 0 left to the mirrored pairs"
+    );
+    let short = everything().groups[0].rules[1].shortfalls[0].clone();
+    assert_eq!(symmetry.items[5].detail, describe(&short, false));
+    assert_eq!(
+        symmetry.items[0].detail,
+        "1 fF against its mirror image's, capacitance between M2.d and vss, 1.2 fF"
+    );
+}
+
+/// A rule that isn't measured keeps why on its own item, and a group's
+/// level its own, as the report gives them.
+#[test]
+fn a_rule_not_measured_keeps_why() {
+    let mut report = toy();
+    report.groups[0].level = "minimal without same well".into();
+    report.groups[0].rules[0].not_checked = "its members are off at the DC state midway".into();
+    let (_, drops) = lines_of(&report, &listed(&["drops|M2/M1||off by design"], &[]));
+    assert_eq!(drops.items[1].role, RULE);
+    assert_eq!(
+        drops.items[1].unchecked,
+        "its members are off at the DC state midway"
+    );
+    assert_eq!(drops.items[1].accepted, "off by design");
+    assert_eq!(
+        drops.checked_by.groups[0].level,
+        "minimal without same well"
+    );
+    assert_eq!(problems_of_line(&drops), Vec::<String>::new());
+}
+
+/// A rule's name is any words that the report gives: one named "" or
+/// "mirror image", as no rule of Ledare's is, is told from a group's own
+/// item and from a mirror image's by its role, and its line, whose words
+/// are table.py's, passes.
+#[test]
+fn a_rule_named_as_another_role_is_told_by_its_role() {
+    for name in ["", MIRROR_IMAGE, "group", "comparison"] {
+        let report = SymmetryReport {
+            groups: vec![GroupParasitics {
+                group: "M1/M2".into(),
+                rules: vec![rule(name)],
+                ..GroupParasitics::default()
+            }],
+            ..SymmetryReport::default()
+        };
+        let (symmetry, drops) = lines_of(&report, &listed(&[], &[]));
+        assert_eq!(symmetry.result, "Every rule met", "{name:?}");
+        assert_eq!(symmetry.by, format!("The {name} of `M1/M2`"));
+        for line in [&symmetry, &drops] {
+            assert_eq!(problems_of_line(line), Vec::<String>::new(), "{name:?}");
+        }
+        let mut with_comparison = report.clone();
+        with_comparison.groups[0].rules[0].worst = MessageField::some(MemberComparison {
+            member: "M1".into(),
+            other: "M2".into(),
+            limit: 1.0,
+            ..MemberComparison::default()
+        });
+        let (symmetry, _) = lines_of(&with_comparison, &listed(&[], &[]));
+        assert_eq!(
+            problems_of_line(&symmetry),
+            Vec::<String>::new(),
+            "{name:?}"
+        );
+    }
+}
+
+/// A listed group's drops, compared at 3 and 1 V within 1 V, as the
+/// review's reproduction has them.
+fn reviewed() -> (Line, Line) {
+    let comparison = MemberComparison {
+        net: "s".into(),
+        member: "M1".into(),
+        other: "M2".into(),
+        value: 3.0,
+        other_value: 1.0,
+        limit: 1.0,
+        unit: "V".into(),
+        ..MemberComparison::default()
+    };
+    let asked = |name: &str| ParasiticRule {
+        compared: 1,
+        worst: MessageField::some(comparison.clone()),
+        shortfalls: vec![comparison.clone()],
+        ..rule(name)
+    };
+    let mut report = toy();
+    report.groups[0].rules = vec![asked("same drops"), asked("same coupling")];
+    lines_of(
+        &report,
+        &listed(
+            &[
+                "symmetry|M2/M1: same coupling|2.5|intentional",
+                "drops|M2/M1|2.5|intentional",
+            ],
+            &[],
+        ),
+    )
+}
+
+fn reviewed_mutated(drops: bool, mutate: impl FnOnce(&mut Line)) -> Vec<String> {
+    let (symmetry, drops_line) = reviewed();
+    let mut line = if drops { drops_line } else { symmetry };
+    assert_eq!(problems_of_line(&line), Vec::<String>::new());
+    mutate(&mut line);
+    problems_of_line(&line)
+}
+
+fn compared_at(line: &Line) -> usize {
+    line.items
+        .iter()
+        .position(|i| i.role == COMPARISON)
+        .expect("a comparison")
+}
+
+#[test]
+fn a_comparison_of_another_rule_is_refused() {
+    for drops in [false, true] {
+        refuses(
+            reviewed_mutated(drops, |l| {
+                let at = compared_at(l);
+                l.items[at].quantity = "wrong".into();
+            }),
+            "doesn't follow its rule, or isn't of it",
+        );
+    }
+}
+
+#[test]
+fn a_comparison_of_another_state_is_refused() {
+    refuses(
+        reviewed_mutated(true, |l| {
+            let at = compared_at(l);
+            l.items[at].state = "wrong".into();
+        }),
+        "of a state that isn't its line's",
+    );
+    refuses(
+        reviewed_mutated(true, |l| l.items[1].state = "wrong".into()),
+        "of a state that isn't its line's",
+    );
+    for at in [1, 2] {
+        refuses(
+            reviewed_mutated(false, |l| l.items[at].state = "the DC state midway".into()),
+            "of a state that isn't its line's",
+        );
+    }
+}
+
+#[test]
+fn a_field_that_no_symmetry_figure_has_is_refused() {
+    for drops in [false, true] {
+        refuses(
+            reviewed_mutated(drops, |l| l.items[1].condition = "tt".into()),
+            "a condition, a time or an estimate",
+        );
+        refuses(
+            reviewed_mutated(drops, |l| l.items[2].time_s = Some(1e-9)),
+            "a condition, a time or an estimate",
+        );
+        refuses(
+            reviewed_mutated(drops, |l| l.items[0].estimate = "estimated".into()),
+            "a condition, a time or an estimate",
+        );
+    }
+}
+
+#[test]
+fn a_role_misstated_is_refused() {
+    refuses(
+        reviewed_mutated(false, |l| l.items[0].role = String::new()),
+        "of a role that its line hasn't",
+    );
+    refuses(
+        reviewed_mutated(true, |l| l.items[1].role = MIRROR_COMPARISON.into()),
+        "of a role that its line hasn't",
+    );
+    refuses(
+        reviewed_mutated(false, |l| l.items[1].role = GROUP.into()),
+        "has a rule or an acceptance of its own",
+    );
+    refuses(
+        mutated(false, |l| l.items[0].role = MISMATCH.into()),
+        "held, or not, against its role",
+    );
+}
+
+#[test]
+fn a_comparison_without_its_members_is_refused() {
+    refuses(
+        reviewed_mutated(true, |l| l.items[2].places.clear()),
+        "hasn't its two members as its one place",
+    );
+    refuses(
+        reviewed_mutated(true, |l| l.items[1].places = l.items[2].places.clone()),
+        "a place or a state of no member's",
+    );
+}
+
+#[test]
+fn a_bound_that_no_acceptance_names_is_refused() {
+    refuses(
+        mutated(false, |l| l.items[1].at_most = Some(0.5)),
+        "no acceptance names it so",
+    );
+}
+
+#[test]
+fn a_group_left_out_without_its_item_is_refused() {
+    refuses(
+        mutated(false, |l| l.items[3].unchecked = "another reason".into()),
+        "aren't those whose items say why",
+    );
+}
+
+/// A line that lists names each mismatch that no comparison holds, and
+/// each rule not measured, as its test fails a line that doesn't.
+#[test]
+fn a_listing_line_names_what_its_test_requires() {
+    refuses(
+        mutated(false, |l| {
+            l.items[2].accepted.clear();
+            for s in &mut l.sentences {
+                if let Some(Says::Acceptance(a)) = &mut s.of {
+                    a.items.retain(|i| !i.item.contains("paths"));
+                }
+            }
+        }),
+        "isn't measured, or differs, but no acceptance names it",
+    );
+    refuses(
+        mutated(true, |l| l.items[1].unchecked = "no operating point".into()),
+        "isn't measured, or differs, but no acceptance names it",
+    );
+}
+
+#[test]
+fn a_measured_item_that_says_why_it_wasnt_is_refused() {
+    for drops in [false, true] {
+        refuses(
+            reviewed_mutated(drops, |l| {
+                let at = compared_at(l);
+                l.items[at].unchecked = "wrong".into();
+            }),
+            "was measured, but says why it wasn't",
+        );
+    }
+    refuses(
+        mutated(false, |l| l.items[2].unchecked = "wrong".into()),
+        "was measured, but says why it wasn't",
+    );
+}

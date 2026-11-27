@@ -788,6 +788,16 @@ message Item {
   // What else the report gives of it, in words: "0.45 µm wide", "2 cuts",
   // "193 cuts of 14 devices".
   string detail = 18;
+  // What the item is of its line's check, which nothing else of an item
+  // tells apart. Only the Symmetry and the Drops lines set it
+  // (`symmetry_lines`), whose items are of five kinds: "mirror comparison"
+  // (a parasitic compared with its mirror image's), "mismatch" (a parasitic
+  // that differs from its mirror image's, which no comparison holds),
+  // "group" (a matched group's own item), "rule" (one of its parasitic
+  // rules) and "comparison" (two of its members compared by that rule).
+  // Every other family leaves it "". Field 19 is left to the voltages'
+  // port, whose branch takes it.
+  string role = 20;
 }
 
 // What a layout view can show an item by, from the report's fields alone,
@@ -832,7 +842,7 @@ From the reports' fields (read: each `*_report.proto`):
 | Package guidelines | each finding (`drc.Rule.violations[].places`) | `Place.cell`, `rect`, `bounds_nm`; provenance in `detail` |
 | G13, rows, gaps | each `G13LineFinding`; each `StatedLeastRows`; each `StatedGapsAlike` gap with its width | G13's net, layer and line rect; the rows' and gaps' path |
 | Matching | each group's rules (rule, value, limit, unit, passed, estimate, detail), and each waiver crossing | the group's name; its members aren't in the report (gap 3) |
-| Symmetry, drops | each mismatch, mirror comparison and rule's worst and shortfalls (`MemberComparison`) | nets and members as devices |
+| Symmetry, drops | each mirror comparison, its difference against its limit, and each mismatch that no comparison holds; each group as the report has it, then each of its rules of the line's kind, its worst and its shortfalls (`MemberComparison`), the difference against its limit; every item that an entry names with the entry's reason and bound (MR 7, as built) | a member comparison's members as devices and its net; a mirror comparison names its nets in words alone, none |
 | Sign-off hazards | each `SignoffFinding`; each `StatedSingleCuts`; each `StatedMatchedCuts` | `x_um`, `y_um` where set; no device, net or layer field (gap 1); single cuts have no place (gap 1) |
 | Voltages | each `VoltageFinding` of `supplies`, `terminals`, `transients` (volts, limit, ratio, over, unchecked, estimate, time, causes) | `device` and the causes' nodes as nets; no coordinates (gap 2) |
 | Resistor currents | each `ResistorCurrentFinding` (ma per µm, limit, ratio, width) | the item, a resistor's name, as a device |
@@ -914,8 +924,13 @@ the PDK's omissions on DRC's line (`left_out`, "<what> <reason>"), which MR 4
 writes (MR 5's block of `consistent`, done); MR 6 the matching waivers'
 acceptances (statement `waiver`, the group the item, the drawing its `path`),
 the PDK's omissions on its lines (`matching_left_out`) and the Matching line's
-"What checked it", its groups'; MRs 10, 12 and 13 the `LeftOut`s of the form
-"<what> unchecked: <why>", which the voltages', the resistor currents' and
+"What checked it", its groups'; MR 7 the symmetry and the drops' items (each
+held item's ratio its difference's excess over its limit, and over where it
+exceeds it), their acceptances' reasons and bounds on the items that they name,
+the items' order by the groups that what checked it names, what they leave out
+(`LeftOut` of Ledare's, the report's and the block's), their units' clauses, and
+what checked them; MRs 10, 12 and 13 the `LeftOut`s of the form "<what>
+unchecked: <why>", which the voltages', the resistor currents' and
 electromigration's lines write (table.py:2335, 2420 and 1532), and `_hooks` of
 the voltages' and the electromigration check's pool's lines; MRs 10 and 11 the
 stated junctions' (`forward_bias`); and every family every worst item among its

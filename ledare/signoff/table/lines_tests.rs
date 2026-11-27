@@ -124,8 +124,8 @@ fn a_blocks_lines_in_order() {
             "LVS (ported)",
             "Matching (ported)",
             "Matched pair size (ported)",
-            "Symmetry",
-            "Drops",
+            "Symmetry (ported)",
+            "Drops (ported)",
             "Gaps held equal",
             names[7].as_str(),
         ]
@@ -170,7 +170,7 @@ fn a_blocks_lines_in_order() {
     // Ported: LVS, MR 4's DRC, deck, gaps, G13's and the rows' lines, and
     // MR 5's sign-off report's hazards and those that the PDK answers
     // unchecked but the pool checks', a guideline's through `as_guideline`,
-    // MR 6's matching lines and MR 8's spec.
+    // MR 6's matching lines, MR 7's symmetry and drops and MR 8's spec.
     assert!(found.iter().filter(|s| s.ported()).all(|s| {
         [
             Family::LVS,
@@ -183,6 +183,8 @@ fn a_blocks_lines_in_order() {
             Family::SIGNOFF,
             Family::UNANSWERED,
             Family::SPEC,
+            Family::SYMMETRY,
+            Family::DROPS,
         ]
         .contains(&s.family)
     }));
