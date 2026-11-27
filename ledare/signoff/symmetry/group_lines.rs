@@ -1,18 +1,25 @@
-//! The Rust side of the symmetry groups' gate (gate.py): `signoff_symmetry`'s
-//! answers for one block's readings and circuit, a line each, every string
-//! hex and every figure by its bits, for gate.py to hold to mirror.py's,
-//! and for the tests to read every member comparison of, which the report
-//! keeps the shortfalls of alone (group_comparisons.py).
+//! `signoff_symmetry`'s comparison of the matched groups for one block's
+//! readings and circuit, a line each, every string hex and every figure by
+//! its bits, for the tests to read every member comparison of, which the
+//! report keeps the shortfalls of alone (group_comparisons.py).
 //!
-//!     gate_rust <readings> <circuit> [<extracted cell>=<cell> ...]
+//!     group_lines <readings> <circuit> [<extracted cell>=<cell> ...]
 //!         [--calibration=<path>]
 //!
 //! With `--calibration`, a CalibrationAsked (calibration_asked.proto) of
 //! readings built in process, the calibration is its answers, as the
 //! report's program takes them of `--calibration`, every request answered.
 //!
-//! Prints `SYMMETRIC <true|false>` or `SYMMETRIC ERR <class> <words>`; then,
-//! at the readings' calibration, a `G <group> <level> <why not checked>`
+//!     group_lines --flat-mirror <circuit>
+//!
+//! prints the crate's mirror images of the circuit's top module's flat
+//! netlist, its mirrored pairs pairs too (`compare::flat_mirror`): an `N
+//! <net> <image>` line per net, a `D <device> <image>` line per device and
+//! a `U <net>` line per net without one, each sorted, or `ERR <class>
+//! <words>`, for the tests of the flat mirror (mirror_test.py's
+//! `FlatMirrorTest`).
+//!
+//! Prints, at the readings' calibration, a `G <group> <level> <why not checked>`
 //! line per group, an `R <rule> <why not checked> <covered> ~<finger
 //! current> ~<unit sigma> ~<unit spread> <resting> <passive>` line per rule,
 //! and an `MC <net> <member> <other> <unit> ~<value> ~<other value>
@@ -75,7 +82,7 @@ fn answers(asked: &CalibrationAsked) -> Result<Vec<Asked>, String> {
         .collect()
 }
 
-/// The lines of `symmetric` and `compare_groups` for the readings at
+/// The lines of `compare_groups` for the readings at
 /// `readings` and the circuit at `circuit`, `cells` the PDK's extracted
 /// cells, at the readings' calibration, or at the answers at `asked`.
 fn answered(
@@ -91,10 +98,6 @@ fn answered(
     let read = cards::cards(&netlist);
     let bits = |value: f64| format!("~{:016x}", value.to_bits());
     let mut lines = Vec::new();
-    lines.push(match compare::symmetric(&package) {
-        Ok(symmetric) => format!("SYMMETRIC {symmetric}"),
-        Err(e) => format!("SYMMETRIC ERR {} {}", e.class, hex(&e.words)),
-    });
     let calibrated = match asked {
         Some(path) => {
             let asked: CalibrationAsked = decoded(path)?;
@@ -161,8 +164,38 @@ fn cells_of(cells: &[String]) -> Result<HashMap<String, String>, String> {
         .collect()
 }
 
+/// The lines of `compare::flat_mirror` for the circuit at `circuit`.
+fn mirrored(circuit: &str) -> Result<Vec<String>, String> {
+    let package: Package = decoded(circuit)?;
+    let mut lines = Vec::new();
+    match compare::flat_mirror(&package, true) {
+        Ok(found) => {
+            let mut nets: Vec<_> = found.nets.iter().collect();
+            nets.sort();
+            for (net, image) in nets {
+                lines.push(format!("N {} {}", hex(net), hex(image)));
+            }
+            let mut devices: Vec<_> = found.devices.iter().collect();
+            devices.sort();
+            for (device, image) in devices {
+                lines.push(format!("D {} {}", hex(device), hex(image)));
+            }
+            for net in &found.unmirrored {
+                lines.push(format!("U {}", hex(net)));
+            }
+        }
+        Err(e) => lines.push(format!("ERR {} {}", e.class, hex(&e.words))),
+    }
+    Ok(lines)
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if let [mode, circuit] = args.as_slice()
+        && mode == "--flat-mirror"
+    {
+        return printed(mirrored(circuit));
+    }
     let asked = args
         .iter()
         .find_map(|arg| arg.strip_prefix("--calibration="));
@@ -175,12 +208,17 @@ fn main() -> ExitCode {
         [readings, circuit, cells @ ..] => answered(readings, circuit, cells, asked),
         _ => {
             eprintln!(
-                "usage: gate_rust <readings> <circuit> [<extracted cell>=<cell> ...] \
-                 [--calibration=<path>]"
+                "usage: group_lines <readings> <circuit> [<extracted cell>=<cell> ...] \
+                 [--calibration=<path>], or group_lines --flat-mirror <circuit>"
             );
             return ExitCode::from(2);
         }
     };
+    printed(found)
+}
+
+/// `found`'s lines printed, or what failed, on stderr.
+fn printed(found: Result<Vec<String>, String>) -> ExitCode {
     match found {
         Ok(lines) => {
             for line in lines {

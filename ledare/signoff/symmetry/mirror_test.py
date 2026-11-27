@@ -8,11 +8,10 @@ from pathlib import Path
 from typing import Literal
 from unittest import mock
 
-import numpy as np
+from google.protobuf import text_format
 
 from ledare import exceptions_pb2, units
-from ledare.circuit import canonical, circuit_pb2, external_spice, symmetry, validate
-from ledare.circuit.external_spice import Spice
+from ledare.circuit import canonical, circuit_pb2, symmetry, validate
 from ledare.parameters_pb2 import NoParameters, NoRequirements
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2
@@ -37,11 +36,14 @@ from ledare.schematic.schematic import (
 )
 from ledare.signoff import reading, verification_pb2
 from ledare.signoff.symmetry import (
+    calibration,
     group_comparisons,
     mirror,
+    mirror_rules,
     symmetry_program,
     symmetry_report_pb2,
 )
+from ledare.signoff.symmetry.calibration_pb2 import CalibrationPlan
 from ledare.signoff.symmetry.symmetry_readings import Units
 from ledare.spec import spec as spec_lib
 from ledare.spec.conditions import Condition
@@ -62,120 +64,6 @@ def _pair(pdk: pdk_lib.Pdk, intent: ParasiticSymmetry = ParasiticSymmetry()) -> 
         "pair",
         [inp("i1"), inp("i2"), out("o1"), out("o2"), inp("bias"), ground("vss")],
     )
-
-
-class FlatMirrorTest(unittest.TestCase):
-    def setUp(self) -> None:
-        self.pdk = pdk_lib.load("gf180mcuD")
-
-    def test_a_block_on_the_axis_mirrors_inside(self) -> None:
-        netlist = Netlist()
-        netlist.add(
-            "X1", _pair(self.pdk), i1="a", i2="b", o1="ya", o2="yb", bias="c", vss="vss"
-        )
-        # Loads, which make the parent symmetric too.
-        nmos = self.pdk.device_class("core").nmos(w=units.um(1), l=units.um(0.5))
-        netlist.add("M3", nmos, d="ya", g="c", s="vss", b="vss")
-        netlist.add("M4", nmos, d="yb", g="c", s="vss", b="vss")
-        netlist.add_intents(Symmetric(("M3", "M4")), ParasiticSymmetry())
-        block = netlist.build(
-            "outer", [inp("a"), inp("b"), out("ya"), out("yb"), inp("c"), ground("vss")]
-        )
-        flat = mirror.flat_mirror(block.package)
-        nets, devices = flat.nets, flat.devices
-        self.assertEqual((nets["a"], nets["ya"], nets["XX1.t"]), ("b", "yb", "XX1.t"))
-        self.assertEqual((devices["XX1.M1"], devices["XX1.M0"]), ("XX1.M2", "XX1.M0"))
-        self.assertEqual(flat.unmirrored, frozenset())
-
-    def test_paired_blocks_mirror_each_other(self) -> None:
-        netlist = Netlist()
-        pair = _pair(self.pdk)
-        for k in (1, 2):
-            netlist.add(
-                f"X{k}",
-                pair,
-                i1=f"a{k}",
-                i2=f"b{k}",
-                o1=f"ya{k}",
-                o2=f"yb{k}",
-                bias="c",
-                vss="vss",
-            )
-        netlist.add_intents(Symmetric(("X1", "X2")), ParasiticSymmetry())
-        block = netlist.build(
-            "outer",
-            [
-                *(inp(f"{n}{k}") for n in "ab" for k in (1, 2)),
-                *(out(f"y{n}{k}") for n in "ab" for k in (1, 2)),
-                inp("c"),
-                ground("vss"),
-            ],
-        )
-        flat = mirror.flat_mirror(block.package)
-        nets, devices = flat.nets, flat.devices
-        # Inside X1, each net and device is the same one of X2.
-        self.assertEqual((nets["XX1.t"], nets["a1"]), ("XX2.t", "a2"))
-        self.assertEqual(devices["XX1.M1"], "XX2.M1")
-
-    def test_a_block_used_asymmetrically(self) -> None:
-        """A parent without pairs needn't use a symmetric block symmetrically,
-        and has nothing to compare."""
-        netlist = Netlist()
-        netlist.add(
-            "X1",
-            _pair(self.pdk),
-            i1="a",
-            i2="ref",
-            o1="y",
-            o2="vss",
-            bias="c",
-            vss="vss",
-        )
-        block = netlist.build(
-            "outer", [inp("a"), inp("ref"), out("y"), inp("c"), ground("vss")]
-        )
-        self.assertFalse(mirror.symmetric(block.package))
-        self.assertEqual(mirror.flat_mirror(block.package).nets["a"], "a")
-
-    def test_mirrored_pairs(self) -> None:
-        """Nets without a mirror image are listed, not mapped."""
-        ota = _ota(self.pdk)
-        self.assertTrue(mirror.symmetric(ota.package))
-        flat = mirror.flat_mirror(ota.package)
-        self.assertEqual((flat.nets["inp"], flat.nets["tail"]), ("inn", "tail"))
-        self.assertEqual(flat.unmirrored, frozenset({"x", "out"}))
-        self.assertEqual((flat.devices["M1"], flat.devices["M3"]), ("M2", "M4"))
-
-    def test_a_block_with_mirrored_pairs_on_the_axis(self) -> None:
-        """Inside an instance on the axis, nets and devices map by the
-        block's symmetric pairs, of which the OTA has none: its parent maps
-        its ports so, and its own test compares its mirrored pairs."""
-        netlist = Netlist()
-        netlist.add(
-            "X1",
-            _ota(self.pdk),
-            inp="a",
-            inn="b",
-            out="y",
-            bias="c",
-            vdd="vdd",
-            vss="vss",
-        )
-        nmos = self.pdk.device_class("core").nmos(w=units.um(1), l=units.um(0.5))
-        netlist.add("M6", nmos, d="p", g="c", s="vss", b="vss")
-        netlist.add("M7", nmos, d="q", g="c", s="vss", b="vss")
-        netlist.add_intents(Symmetric(("M6", "M7")), ParasiticSymmetry())
-        block = netlist.build(
-            "outer",
-            [inp("a"), inp("b"), out("y"), inp("c"), out("p"), out("q")]
-            + [supply("vdd"), ground("vss")],
-        )
-        flat = mirror.flat_mirror(block.package)
-        self.assertEqual((flat.nets["p"], flat.nets["a"]), ("q", "a"))
-        self.assertEqual(
-            (flat.nets["XX1.x"], flat.devices["XX1.M1"]), ("XX1.x", "XX1.M1")
-        )
-        self.assertEqual(flat.unmirrored, frozenset())
 
 
 def _ota(pdk: pdk_lib.Pdk, load: Level | None = None) -> Block:
@@ -213,14 +101,6 @@ def _ota(pdk: pdk_lib.Pdk, load: Level | None = None) -> Block:
     )
 
 
-def _parsed(spice: str) -> Spice:
-    """`spice`, an extracted netlist on gf180mcuD, as the grammar parses it."""
-    pdk = pdk_lib.load("gf180mcuD")
-    return external_spice.parse(
-        "extracted", spice, external_spice.vocabulary(pdk.descriptor)
-    )
-
-
 def _compared(
     spice: str, package: circuit_pb2.Package
 ) -> symmetry_report_pb2.SymmetryReport:
@@ -235,6 +115,10 @@ def _compared(
 # A resistance's tolerance, absolute in ohms and relative: compare.rs's
 # `RESISTANCE_TOLERANCE`, which mirror.py's `compare` held before it went.
 _RESISTANCE_TOLERANCE = (1.0, 0.02)
+
+# A capacitance's tolerance, absolute in fF and relative: compare.rs's
+# `CAPACITANCE_TOLERANCE`, which mirror.py held before its comparison went.
+_CAPACITANCE_TOLERANCE = (0.01, 0.01)
 
 
 def _netlist(pair: Block, drain_ohms: tuple[float, float]) -> str:
@@ -329,6 +213,123 @@ C3 bias o2 0.3f
 """
 
 
+class FlatMirrorTest(unittest.TestCase):
+    """The crate's flat mirror (compare.rs's `flat_mirror`), which
+    mirror.py's held these cases of before its comparison went."""
+
+    def setUp(self) -> None:
+        self.pdk = pdk_lib.load("gf180mcuD")
+
+    def test_a_block_on_the_axis_mirrors_inside(self) -> None:
+        netlist = Netlist()
+        netlist.add(
+            "X1", _pair(self.pdk), i1="a", i2="b", o1="ya", o2="yb", bias="c", vss="vss"
+        )
+        # Loads, which make the parent symmetric too.
+        nmos = self.pdk.device_class("core").nmos(w=units.um(1), l=units.um(0.5))
+        netlist.add("M3", nmos, d="ya", g="c", s="vss", b="vss")
+        netlist.add("M4", nmos, d="yb", g="c", s="vss", b="vss")
+        netlist.add_intents(Symmetric(("M3", "M4")), ParasiticSymmetry())
+        block = netlist.build(
+            "outer", [inp("a"), inp("b"), out("ya"), out("yb"), inp("c"), ground("vss")]
+        )
+        flat = group_comparisons.flat_mirror(block.package)
+        nets, devices = flat.nets, flat.devices
+        self.assertEqual((nets["a"], nets["ya"], nets["XX1.t"]), ("b", "yb", "XX1.t"))
+        self.assertEqual((devices["XX1.M1"], devices["XX1.M0"]), ("XX1.M2", "XX1.M0"))
+        self.assertEqual(flat.unmirrored, frozenset())
+
+    def test_paired_blocks_mirror_each_other(self) -> None:
+        netlist = Netlist()
+        pair = _pair(self.pdk)
+        for k in (1, 2):
+            netlist.add(
+                f"X{k}",
+                pair,
+                i1=f"a{k}",
+                i2=f"b{k}",
+                o1=f"ya{k}",
+                o2=f"yb{k}",
+                bias="c",
+                vss="vss",
+            )
+        netlist.add_intents(Symmetric(("X1", "X2")), ParasiticSymmetry())
+        block = netlist.build(
+            "outer",
+            [
+                *(inp(f"{n}{k}") for n in "ab" for k in (1, 2)),
+                *(out(f"y{n}{k}") for n in "ab" for k in (1, 2)),
+                inp("c"),
+                ground("vss"),
+            ],
+        )
+        flat = group_comparisons.flat_mirror(block.package)
+        nets, devices = flat.nets, flat.devices
+        # Inside X1, each net and device is the same one of X2.
+        self.assertEqual((nets["XX1.t"], nets["a1"]), ("XX2.t", "a2"))
+        self.assertEqual(devices["XX1.M1"], "XX2.M1")
+
+    def test_a_block_used_asymmetrically(self) -> None:
+        """A parent without pairs needn't use a symmetric block symmetrically,
+        and has nothing to compare."""
+        netlist = Netlist()
+        netlist.add(
+            "X1",
+            _pair(self.pdk),
+            i1="a",
+            i2="ref",
+            o1="y",
+            o2="vss",
+            bias="c",
+            vss="vss",
+        )
+        block = netlist.build(
+            "outer", [inp("a"), inp("ref"), out("y"), inp("c"), ground("vss")]
+        )
+        self.assertFalse(mirror.symmetric(block.package))
+        self.assertEqual(group_comparisons.flat_mirror(block.package).nets["a"], "a")
+
+    def test_mirrored_pairs(self) -> None:
+        """Nets without a mirror image are listed, not mapped."""
+        ota = _ota(self.pdk)
+        self.assertTrue(mirror.symmetric(ota.package))
+        flat = group_comparisons.flat_mirror(ota.package)
+        self.assertEqual((flat.nets["inp"], flat.nets["tail"]), ("inn", "tail"))
+        self.assertEqual(flat.unmirrored, frozenset({"x", "out"}))
+        self.assertEqual((flat.devices["M1"], flat.devices["M3"]), ("M2", "M4"))
+
+    def test_a_block_with_mirrored_pairs_on_the_axis(self) -> None:
+        """Inside an instance on the axis, nets and devices map by the
+        block's symmetric pairs, of which the OTA has none: its parent maps
+        its ports so, and its own test compares its mirrored pairs."""
+        netlist = Netlist()
+        netlist.add(
+            "X1",
+            _ota(self.pdk),
+            inp="a",
+            inn="b",
+            out="y",
+            bias="c",
+            vdd="vdd",
+            vss="vss",
+        )
+        nmos = self.pdk.device_class("core").nmos(w=units.um(1), l=units.um(0.5))
+        netlist.add("M6", nmos, d="p", g="c", s="vss", b="vss")
+        netlist.add("M7", nmos, d="q", g="c", s="vss", b="vss")
+        netlist.add_intents(Symmetric(("M6", "M7")), ParasiticSymmetry())
+        block = netlist.build(
+            "outer",
+            [inp("a"), inp("b"), out("y"), inp("c"), out("p"), out("q")]
+            + [supply("vdd"), ground("vss")],
+        )
+        flat = group_comparisons.flat_mirror(block.package)
+        self.assertEqual((flat.nets["p"], flat.nets["a"]), ("q", "a"))
+        self.assertEqual(
+            (flat.nets["XX1.x"], flat.devices["XX1.M1"]), ("XX1.x", "XX1.M1")
+        )
+        self.assertEqual(flat.unmirrored, frozenset())
+
+
 class CompareTest(unittest.TestCase):
     def setUp(self) -> None:
         self.pair = _pair(pdk_lib.load("gf180mcuD"))
@@ -343,7 +344,7 @@ class CompareTest(unittest.TestCase):
         self.assertEqual(len(comparison.comparisons), 4)
         for compared in comparison.comparisons:
             absolute, relative = (
-                mirror.CAPACITANCE_TOLERANCE
+                _CAPACITANCE_TOLERANCE
                 if compared.unit == "fF"
                 else _RESISTANCE_TOLERANCE
             )
@@ -891,7 +892,7 @@ class GroupDropsTest(unittest.TestCase):
         self, block: Block, spice: str, currents: dict[str, float], sigma: float = 5e-3
     ) -> group_comparisons.Rule:
         (group,) = _grouped(spice, block.package, _operating(currents, sigma))
-        return _rule(group, mirror.DROPS)
+        return _rule(group, mirror_rules.DROPS)
 
     def test_sources_farther_from_the_pin(self) -> None:
         """The output's sources are farther from vss's pin than the diode's:
@@ -1059,7 +1060,7 @@ class GroupDropsTest(unittest.TestCase):
                 intent.mirror_parasitics.capacitance = False
         spice = _bank_netlist(block, [10] * 4, [0, 1.0, 2.0, 2.0])
         found = _groups(spice, block)
-        coupling = _rule(found["M1/M2"], mirror.COUPLING)
+        coupling = _rule(found["M1/M2"], mirror_rules.COUPLING)
         self.assertEqual(coupling.covered, 0)
         self.assertTrue(coupling.shortfalls)
         self.assertFalse(
@@ -1072,7 +1073,7 @@ class GroupDropsTest(unittest.TestCase):
             if intent.HasField("mirror_parasitics"):
                 intent.mirror_parasitics.exclude_capacitances.add(a="o2", b="ibias")
         spice = _bank_netlist(block, [10] * 4, [0, 1.0, 2.0, 2.0])
-        coupling = _rule(_groups(spice, block)["M1/M2"], mirror.COUPLING)
+        coupling = _rule(_groups(spice, block)["M1/M2"], mirror_rules.COUPLING)
         self.assertEqual(coupling.covered, 1)  # vss remains covered by mirror equality.
         self.assertEqual(len(coupling.comparisons), 1)
         self.assertTrue(coupling.shortfalls)
@@ -1082,7 +1083,7 @@ class GroupDropsTest(unittest.TestCase):
         block.module.netlist.intents.extend(
             ParasiticSymmetry(nets=("ibias",), resistance=False).expand()
         )
-        restored = _rule(_groups(spice, block)["M1/M2"], mirror.COUPLING)
+        restored = _rule(_groups(spice, block)["M1/M2"], mirror_rules.COUPLING)
         self.assertEqual(restored.covered, 2)
         self.assertEqual(restored.shortfalls, [])
         self.assertTrue(_compared(spice, block.package).mismatches)
@@ -1093,7 +1094,7 @@ class GroupDropsTest(unittest.TestCase):
             if intent.HasField("mirror_parasitics"):
                 intent.mirror_parasitics.nets.append("vss")
         spice = _bank_netlist(block, [10] * 4, [0, 1.0, 2.0, 2.0])
-        coupling = _rule(_groups(spice, block)["M1/M2"], mirror.COUPLING)
+        coupling = _rule(_groups(spice, block)["M1/M2"], mirror_rules.COUPLING)
         self.assertEqual(coupling.covered, 1)
         self.assertEqual(len(coupling.comparisons), 1)
         self.assertTrue(coupling.shortfalls)
@@ -1132,7 +1133,7 @@ class GroupDropsTest(unittest.TestCase):
             taps = [gates / 4] * 4 + [0.0]
             spice = _bank_netlist(block, ohms, [0.0] * 5, gate_taps=taps)
             bank = _groups(spice, block, _operating(currents, sigma))[_BANK5]
-            drops = _rule(bank, mirror.DROPS)
+            drops = _rule(bank, mirror_rules.DROPS)
             self.assertEqual(drops.shortfalls, [])
             found = {(c.net, c.member, c.other): c for c in drops.comparisons}
             m0_m3, m0_m4 = found["vss", "M0", "M3"], found["ibias", "M0", "M4"]
@@ -1160,10 +1161,10 @@ class GroupCouplingTest(unittest.TestCase):
         operating = _operating({"M0": 1e-5, "M1": 1e-5, "M2": 1e-5, "M3": 2e-5})
         alike = _bank_netlist(block, [10] * 4, [0, 1.0, 1.0, 2.0])
         bank = _groups(alike, block, operating)[_BANK]
-        self.assertEqual(_rule(bank, mirror.COUPLING).shortfalls, [])
+        self.assertEqual(_rule(bank, mirror_rules.COUPLING).shortfalls, [])
         more = _bank_netlist(block, [10] * 4, [0, 1.0, 1.0, 3.0])
         bank = _groups(more, block, operating)[_BANK]
-        shortfalls = _rule(bank, mirror.COUPLING).shortfalls
+        shortfalls = _rule(bank, mirror_rules.COUPLING).shortfalls
         self.assertEqual(
             [(c.net, c.member, c.value, c.other, c.other_value) for c in shortfalls],
             [("ibias", "M1", 1.0, "M3", 1.5), ("ibias", "M2", 1.0, "M3", 1.5)],
@@ -1178,10 +1179,12 @@ class GroupCouplingTest(unittest.TestCase):
         spice = _bank_netlist(block, [10] * 4, [0, 1.0, 1.0, 2.0], [50, 1, 1, 2])
         operating = _operating({f"M{k}": 1e-5 for k in range(4)})
         bank = _groups(spice, block, operating)[_BANK]
-        coupling = _rule(bank, mirror.COUPLING)
+        coupling = _rule(bank, mirror_rules.COUPLING)
         self.assertEqual(coupling.shortfalls, [])
         self.assertNotIn("M0", {c.member for c in coupling.comparisons})
-        self.assertIn("M0", {c.member for c in _rule(bank, mirror.DROPS).comparisons})
+        self.assertIn(
+            "M0", {c.member for c in _rule(bank, mirror_rules.DROPS).comparisons}
+        )
 
     def test_the_pairs_compare_mirror_images(self) -> None:
         """M1 and M2 are each other's mirror image, so the pairs compare
@@ -1194,12 +1197,12 @@ class GroupCouplingTest(unittest.TestCase):
             spice = _bank_netlist(block, [10] * 4, [0, 1.0, 1.0, 2.0])
             found = _groups(spice, block, operating)
             bank, pair = found[_BANK], found["M1/M2"]
-            drops = _rule(bank, mirror.DROPS).comparisons
+            drops = _rule(bank, mirror_rules.DROPS).comparisons
             self.assertEqual(
                 sum(1 for c in drops if {c.member, c.other} == {"M1", "M2"}), 2
             )
-            self.assertEqual(len(_rule(pair, mirror.DROPS).comparisons), 2)
-            coupling = _rule(pair, mirror.COUPLING)
+            self.assertEqual(len(_rule(pair, mirror_rules.DROPS).comparisons), 2)
+            coupling = _rule(pair, mirror_rules.COUPLING)
             self.assertEqual(len(coupling.comparisons), unit_outputs)
             self.assertEqual(coupling.covered, 2 - unit_outputs)
 
@@ -1220,13 +1223,13 @@ class GroupCouplingTest(unittest.TestCase):
             spice = _bank_netlist(block, [10] * 5, gate_ff)
             found = _groups(spice, block, operating)
             bank, pair = found[_BANK5], found["M1/M2"]
-            shortfalls = _rule(bank, mirror.COUPLING).shortfalls
+            shortfalls = _rule(bank, mirror_rules.COUPLING).shortfalls
             self.assertEqual(
                 [(c.member, c.other) for c in shortfalls],
                 [(f"M{a}", f"M{b}") for a, b in short],
             )
             self.assertEqual({c.net for c in shortfalls}, {"ibias"})
-            self.assertEqual(_rule(pair, mirror.COUPLING).comparisons, [])
+            self.assertEqual(_rule(pair, mirror_rules.COUPLING).comparisons, [])
             # Every row of the bank's coupling, passing ones too, in its
             # order, of the fixture (!1376's review): M1 to M4, the diode M0
             # left out as its drain is on the gates' net, two by two but M1
@@ -1234,7 +1237,7 @@ class GroupCouplingTest(unittest.TestCase):
             # on ibias each drain's coupling per finger, on vss each drain's
             # 1 fF per finger; each limit the capacitances' tolerance, 0.01
             # fF and 1 % of the larger.
-            coupling = _rule(bank, mirror.COUPLING)
+            coupling = _rule(bank, mirror_rules.COUPLING)
             self.assertEqual(coupling.covered, 2)
             expected = []
             for net in ("ibias", "vss"):
@@ -1275,7 +1278,7 @@ class GroupsTest(unittest.TestCase):
         self.assertTrue(mirror.needs_operating_point(block.package))
         result = _grouped(spice, block.package)[0]
         self.assertEqual(result.level, "custom")
-        self.assertEqual([r.rule for r in result.rules], [mirror.DROPS])
+        self.assertEqual([r.rule for r in result.rules], [mirror_rules.DROPS])
         self.assertEqual(result.rules[0].not_checked, mirror.NO_SPEC)
 
     def test_without_an_operating_point(self) -> None:
@@ -1305,7 +1308,7 @@ class GroupsTest(unittest.TestCase):
             block.package,
             _operating({"M1": 1e-12, "M2": 2e-12}),
         )
-        self.assertIn("they are off", _rule(group, mirror.DROPS).not_checked)
+        self.assertIn("they are off", _rule(group, mirror_rules.DROPS).not_checked)
 
     def test_levels(self) -> None:
         """Minimal asks for no parasitic rule, moderate for the drops, and
@@ -1322,8 +1325,8 @@ class GroupsTest(unittest.TestCase):
             found,
             {
                 "minimal": [],
-                "moderate": [mirror.DROPS],
-                "precise": [mirror.DROPS, mirror.COUPLING],
+                "moderate": [mirror_rules.DROPS],
+                "precise": [mirror_rules.DROPS, mirror_rules.COUPLING],
             },
         )
         minimal = _mirror(self.pdk, level="minimal")
@@ -1364,7 +1367,9 @@ class GroupsTest(unittest.TestCase):
         transistors, resistors = found["M1/M2"], found["R1/R2"]
         self.assertEqual(resistors.group, "R1/R2")
         self.assertEqual(resistors.not_checked, "")
-        self.assertEqual(_rule(resistors, mirror.DROPS).not_checked, mirror.NO_SPEC)
+        self.assertEqual(
+            _rule(resistors, mirror_rules.DROPS).not_checked, mirror.NO_SPEC
+        )
         self.assertEqual(transistors.group, "M1/M2")
         self.assertIn("M1 and M2 are in parallel", transistors.not_checked)
 
@@ -1464,7 +1469,7 @@ class PassiveGroupsTest(unittest.TestCase):
             operating if operating is not None else _divided(),
             units=(lambda unit: units) if units is not None else None,
         )
-        return _rule(group, mirror.DROPS)
+        return _rule(group, mirror_rules.DROPS)
 
     def test_a_divider_wired_alike(self) -> None:
         """Each unit's wiring takes the same share of its 0.5 V: 6 ohms of
@@ -1529,7 +1534,7 @@ class PassiveGroupsTest(unittest.TestCase):
         block = _divider(self.pdk)
         spice = _divider_netlist(block, 5, 5, (1, 1))
         (group,) = _grouped(spice, block.package)
-        self.assertEqual(_rule(group, mirror.DROPS).not_checked, mirror.NO_SPEC)
+        self.assertEqual(_rule(group, mirror_rules.DROPS).not_checked, mirror.NO_SPEC)
         self.assertEqual(
             self._drops(block, spice, units=None).not_checked,
             "no spread of two of its units was measured",
@@ -1548,7 +1553,7 @@ class PassiveGroupsTest(unittest.TestCase):
             block.package,
             units=lambda unit: _spread(spread, 50e-15),
         )
-        return _rule(group, mirror.COUPLING)
+        return _rule(group, mirror_rules.COUPLING)
 
     def test_capacitors_coupled_alike(self) -> None:
         """Each bottom plate's wiring couples 0.1 fF a unit to the top
@@ -1647,7 +1652,7 @@ class PassiveGroupsTest(unittest.TestCase):
         comparison refuses as validation does."""
         package, spice = self._mirrored_pair(coupling, c2_units)
         (group,) = _grouped(spice, package, units=lambda unit: _spread(0.012, 20e-15))
-        return _rule(group, mirror.COUPLING)
+        return _rule(group, mirror_rules.COUPLING)
 
     def _mirrored_pair(
         self, coupling: tuple[float, float], c2_units: int
@@ -1735,7 +1740,7 @@ class PassiveGroupsTest(unittest.TestCase):
             return _spread(0.01, 50e-15)
 
         (group,) = _grouped(spice.text(), block.package, units=units_of)
-        coupling = _rule(group, mirror.COUPLING)
+        coupling = _rule(group, mirror_rules.COUPLING)
         self.assertEqual((coupling.comparisons, coupling.not_checked), ([], ""))
         self.assertEqual(asked, [])
         array = _array(self.pdk)
@@ -1759,48 +1764,10 @@ class PassiveGroupsTest(unittest.TestCase):
         spice.capacitor("o1", "vdd", 1.0)
         spice.capacitor("o2", "vdd", 1.5)
         (group,) = _grouped(spice.text(), block.package)
-        coupling = _rule(group, mirror.COUPLING)
+        coupling = _rule(group, mirror_rules.COUPLING)
         (shortfall,) = coupling.shortfalls
         self.assertAlmostEqual(shortfall.limit, 0.01 + 0.01 * 1.5)
         self.assertEqual(coupling.unit_spread, 0.0)
-
-
-class PotentialsTest(unittest.TestCase):
-    def test_as_a_dense_solve_gives_them(self) -> None:
-        """Random networks with currents into some of their nodes: the
-        potentials are those of the Laplacian, grounded at the reference,
-        solved densely."""
-        rng = np.random.default_rng(2)
-        for _ in range(20):
-            count = int(rng.integers(3, 30))
-            nodes = [f"n.t{i}" for i in range(count)]
-            resistors = [
-                (nodes[i], nodes[int(rng.integers(0, i))], float(rng.uniform(0.1, 100)))
-                for i in range(1, count)
-            ]
-            for _ in range(int(rng.integers(0, count))):
-                a, b = rng.choice(count, 2, replace=False)
-                resistors.append((nodes[a], nodes[b], float(rng.uniform(0.1, 100))))
-            currents = {
-                nodes[int(i)]: float(rng.uniform(-1, 1))
-                for i in rng.choice(count, 3, replace=False)
-            }
-            laplacian = np.zeros((count, count))
-            for a, b, ohms in resistors:
-                i, j = nodes.index(a), nodes.index(b)
-                laplacian[[i, j], [i, j]] += 1 / ohms
-                laplacian[[i, j], [j, i]] -= 1 / ohms
-            injected = np.zeros(count)
-            for node, amperes in currents.items():
-                injected[nodes.index(node)] += amperes
-            # Grounded at the first node.
-            solved = np.linalg.solve(laplacian[1:, 1:], injected[1:])
-            found = mirror._potentials("n", resistors, nodes[0], currents)
-            for node in currents:
-                k = nodes.index(node)
-                self.assertAlmostEqual(
-                    found[node], float(solved[k - 1]) if k else 0.0, places=9
-                )
 
 
 class _BiasedSpec(
@@ -2168,7 +2135,7 @@ class GroupReportTest(unittest.TestCase):
                     no_drops="clocked",
                 ),
             )
-            self.assertEqual(mirror.group_name(["M10", "M2", "M9"]), "M2/M9/M10")
+            self.assertEqual(mirror_rules.group_name(["M10", "M2", "M9"]), "M2/M9/M10")
             dup_drops = write(
                 "dup_drops",
                 exceptions_pb2.CheckExceptions(
@@ -2291,16 +2258,9 @@ class SymmetryProgramTest(unittest.TestCase):
             called.append(unit.name)
             return _spread(0.0, 50e-15)
 
-        mirror.compare_groups(
-            _parsed(spice),
-            block.package,
-            None,
-            operating,
-            without="",
-            units=unspread,
-        )
-        python = len(called)
-        called.clear()
+        # The drops' and the coupling's, as mirror.py's comparison called
+        # them before it went (16j's symmetry groups' second MR).
+        python = 2
         # A run of the program for each request, which stops at it, and the
         # last, which writes the report: no request asked ahead.
         run = symmetry_program._run
@@ -2315,7 +2275,6 @@ class SymmetryProgramTest(unittest.TestCase):
             )
         self.assertEqual(runs.call_count, python + 1)
         self.assertEqual(len(called), python)
-        self.assertEqual(python, 2, "the drops' and the coupling's")
         self.assertTrue(
             all("don't spread" in rule.not_checked for rule in report.groups[0].rules)
         )
@@ -2357,6 +2316,98 @@ class SymmetryProgramTest(unittest.TestCase):
             renamed, self.spice, self.bank.package, spec_class=None
         )
         self.assertEqual(report.pdk, "été{PDK}")
+
+
+class _PlannedSpec(
+    Spec[NoParameters, NoRequirements], no_activity="a fixture of a bank at DC"
+):
+    """A spec that declares a typical DC state, whose currents the planner
+    is given."""
+
+    @spec_lib.operating_point(typical=True)
+    def biased(self, condition: Condition) -> Block:
+        return self.dut
+
+
+class PlannerTest(unittest.TestCase):
+    """What the symmetry planner asks the program (calibration.py's
+    `plan`): what it asked, and what it refused, when it compared the
+    matched groups in Python (mirror.py's `compare_groups`), the pairs'
+    refusals the report's (!1377's review)."""
+
+    def setUp(self) -> None:
+        self.pdk = pdk_lib.load("gf180mcuD")
+        self.bank = _bank(self.pdk)
+        self.spice = _bank_netlist(self.bank, [10] * 4, [0, 1.0, 1.0, 2.0])
+        # Every member at 10 uA a unit.
+        self.operating = _operating({f"M{k}": 1e-5 for k in range(3)} | {"M3": 2e-5})
+
+    def _plan(self, package: circuit_pb2.Package, spice: str) -> CalibrationPlan:
+        return calibration.plan(
+            self.pdk,
+            package,
+            spice,
+            _PlannedSpec(self.bank, self.pdk, NoParameters()),
+            currents={k: dict(v) for k, v in self.operating.currents.items()},
+        )
+
+    def test_what_the_pairs_refuse_is_the_reports(self) -> None:
+        """M1's drain cut from its net's pin: the planner asks for what the
+        groups' comparison asks, one unit's spread at 10 uA, as it did when
+        it compared them in Python, which deferred the drain to the report;
+        and the report, at that spread, refuses the pairs, as it did
+        then."""
+        spice = "\n".join(
+            line
+            for line in self.spice.splitlines()
+            if line.split()[1:3] != ["o1", "o1.d0"]
+        )
+        planned = self._plan(self.bank.package, spice)
+        self.assertTrue(planned.has_operating_point)
+        self.assertEqual(
+            [
+                (c.HasField("unit"), c.HasField("passive"), c.amperes)
+                for c in planned.calibrations
+            ],
+            [(True, False, 1e-5)],
+        )
+        with self.assertRaisesRegex(
+            mirror.MirrorError, r"^o1 and o1\.d0 aren't connected in the network of o1$"
+        ):
+            symmetry_program.symmetry_report(
+                self.pdk,
+                spice,
+                self.bank.package,
+                self.operating,
+                spec_class=_PlannedSpec,
+            )
+        # Connected, the same request, and a report.
+        self.assertEqual(
+            list(self._plan(self.bank.package, self.spice).calibrations),
+            list(planned.calibrations),
+        )
+
+    def test_a_member_whose_number_int_refuses(self) -> None:
+        """M1 renamed M1²2, in the package and its intents, past the
+        circuit's validation: "²" is a digit to `str.isdigit` but not to
+        `re`'s `\\d`, so that its group's name is refused as Python's `int`
+        refuses it, by the planner as when it compared the groups in
+        Python, and by the report."""
+        package = circuit_pb2.Package()
+        package.CopyFrom(self.bank.package)
+        (top,) = (m for m in package.modules if m.name == package.top)
+        text = text_format.MessageToString(top, as_utf8=True)
+        self.assertIn('"M1"', text)
+        top.CopyFrom(
+            text_format.Parse(text.replace('"M1"', '"M1²2"'), circuit_pb2.Module())
+        )
+        refused = r"^invalid literal for int\(\) with base 10: '²'$"
+        with self.assertRaisesRegex(ValueError, refused):
+            self._plan(package, self.spice)
+        with self.assertRaisesRegex(ValueError, refused):
+            symmetry_program.symmetry_report(
+                self.pdk, self.spice, package, self.operating, spec_class=_PlannedSpec
+            )
 
 
 if __name__ == "__main__":

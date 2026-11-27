@@ -14,14 +14,18 @@ from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from ledare.circuit import circuit_pb2, devices, external_spice
-from ledare.layout import eda
+from ledare.circuit import circuit_pb2, devices
 from ledare.pdk import estimate_part_pb2
 from ledare.pdk import estimates as estimates_lib
 from ledare.pdk import pdk as pdk_lib
 from ledare.quantity.quantity import Quantity
 from ledare.schematic.schematic import Block
-from ledare.signoff.symmetry import calibration_pb2, mirror, operating_point
+from ledare.signoff.symmetry import (
+    calibration_pb2,
+    mirror,
+    operating_point,
+    symmetry_program,
+)
 from ledare.signoff.symmetry.symmetry_readings import (
     Calibration,
     operating_of,
@@ -123,18 +127,20 @@ def plan(
             passives.add(key)
         return mirror.PassiveUnit(1.0, 1.0)
 
-    mirror.compare_groups(
-        external_spice.parse(
-            package.top, spice, external_spice.vocabulary(pdk.descriptor)
-        ),
+    # The check's program, its matched groups' comparison alone (`--plan`),
+    # its calibration asked of `request` and `request_units`, one call for
+    # each request, in the order that the crate's comparison asks them: the
+    # requests that the report's comparison will ask for, and no other
+    # (Decided 16). What the pairs' comparison refuses is the report's, as
+    # it was when the planner compared the groups in Python.
+    symmetry_program.planned(
+        pdk,
+        spice,
         package,
-        eda.extracted_cells(pdk),
         mirror.OperatingPoint(currents or {}, request, voltages or {})
         if result.has_operating_point
         else None,
-        without=operating_point.unchecked_drops(
-            type(spec) if spec is not None else None
-        ),
+        spec_class=type(spec) if spec is not None else None,
         units=request_units,
     )
     return result

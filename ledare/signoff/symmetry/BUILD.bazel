@@ -1,6 +1,5 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
-load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
@@ -19,11 +18,6 @@ py_library(
         ":mirror_rules",
         "//ledare/circuit",
         "//ledare/circuit:circuit_py_pb2",
-        "//ledare/circuit:external_spice",
-        "//ledare/layout:names",
-        "//ledare/layout:parasitics",
-        "@pypi//numpy",
-        "@pypi//scipy",
     ],
 )
 
@@ -42,8 +36,11 @@ py_test(
     size = "small",
     srcs = ["mirror_test.py"],
     deps = [
+        ":calibration",
+        ":calibration_py_pb2",
         ":group_comparisons",
         ":mirror",
+        ":mirror_rules",
         ":symmetry_program",
         ":symmetry_readings",
         ":symmetry_report_py_pb2",
@@ -51,7 +48,6 @@ py_test(
         "//ledare:parameters_py_pb2",
         "//ledare:units",
         "//ledare/circuit:circuit_py_pb2",
-        "//ledare/circuit:external_spice",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:pdk_py_pb2",
@@ -60,7 +56,6 @@ py_test(
         "//ledare/signoff:reading",
         "//ledare/signoff:verification_py_pb2",
         "//ledare/spec",
-        "@pypi//numpy",
     ],
 )
 
@@ -217,18 +212,14 @@ py_library(
     ],
 )
 
-# The symmetry groups' gate (gate.py), a tool run by hand:
-# `signoff_symmetry`'s groups and `symmetric` (gate.rs) held to mirror.py's
-# `compare_groups` and `symmetric` on every block's readings, with the
-# groups' least margins, until 16j's planner asks the check's program what
-# the comparison uses. Its invocation is gate.py's docstring; its test holds
-# how it compares the two's lines (gate_test.py). The tests read every member
-# comparison of the crate's groups of gate.rs's lines too
-# (group_comparisons.py), which the report keeps the shortfalls of alone.
+# The crate's comparison of the matched groups, every member comparison a
+# line, and its flat mirror (group_lines.rs), which the tests read
+# (group_comparisons.py), as the report keeps the shortfalls alone and no
+# mirror image.
 rust_binary(
-    name = "gate_rust",
+    name = "group_lines",
     testonly = True,
-    srcs = ["gate.rs"],
+    srcs = ["group_lines.rs"],
     deps = [
         ":calibration_asked_rust_proto",
         ":symmetry_readings_rust_proto",
@@ -238,40 +229,6 @@ rust_binary(
     ],
 )
 
-py_library(
-    name = "gate_library",
-    testonly = True,
-    srcs = ["gate.py"],
-    deps = [
-        ":mirror",
-        ":symmetry_readings",
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout:eda",
-        "//ledare/pdk",
-        "@rules_python//python/runfiles",
-    ],
-)
-
-py_binary(
-    name = "gate",
-    testonly = True,
-    data = [
-        ":gate_rust",
-        "//ledare/pdk:gf180mcuD_descriptor_binpb",
-        "//ledare/pdk:sky130A_descriptor_binpb",
-    ],
-    main_module = "ledare.signoff.symmetry.gate",
-    tags = ["manual"],
-    deps = [":gate_library"],
-)
-
-py_test(
-    name = "gate_test",
-    size = "small",
-    srcs = ["gate_test.py"],
-    deps = [":gate_library"],
-)
-
 # Every member comparison of the crate's groups, of readings built in
 # process with a test's operating point and units, for the tests
 # (group_comparisons.py).
@@ -279,7 +236,7 @@ py_library(
     name = "group_comparisons",
     testonly = True,
     srcs = ["group_comparisons.py"],
-    data = [":gate_rust"],
+    data = [":group_lines"],
     deps = [
         ":mirror",
         ":symmetry_program",
@@ -337,11 +294,15 @@ py_library(
 )
 
 # The planner of the check's pool, a program of its own apart from the
-# report's (proposals/layout_in_rust.md, step 16b): what blocks'
-# `<block>_<pdk>_symmetry_simulations` run. It holds none of the report's
-# program or its message (symmetry_report.rs, symmetry_report.proto), and
-# runs mirror.py's comparison of the matched groups, which the report's
-# program compares in Rust, to find what the comparisons will ask for.
+# report's action (proposals/layout_in_rust.md, step 16b): what blocks'
+# `<block>_<pdk>_symmetry_simulations` run. Its calibration runs the
+# report's program (symmetry_report.rs), the matched groups' comparison
+# alone (`--plan`, symmetry_program.py's `planned`), to find what the
+# comparisons will ask for (decisions/verification.md, "The symmetry
+# calibration is planned by the group comparison itself, ..."). So it
+# carries the report's program: an edit of the program reruns every
+# block's symmetry planning and reports, and the solver's actions keep
+# their keys wherever the planning writes the same requests' bytes.
 py_library(
     name = "plan",
     srcs = ["plan.py"],
@@ -480,11 +441,10 @@ py_library(
         ":calibration_py_pb2",
         ":mirror",
         ":operating_point",
+        ":symmetry_program",
         ":symmetry_readings",
         "//ledare/circuit",
         "//ledare/circuit:circuit_py_pb2",
-        "//ledare/circuit:external_spice",
-        "//ledare/layout:eda",
         "//ledare/pdk",
         "//ledare/pdk:estimate_part_py_pb2",
         "//ledare/pdk:estimates",
@@ -505,6 +465,7 @@ py_test(
     deps = [
         ":calibration",
         ":calibration_py_pb2",
+        ":group_comparisons",
         ":mirror",
         ":operating_point",
         "//ledare:parameters_py_pb2",
@@ -520,37 +481,6 @@ py_test(
         "//ledare/spec",
         "@pypi//numpy",
     ],
-)
-
-# The planner carries neither the report's program nor its report's message
-# (symmetry_program.py, symmetry_report.proto's module), so that the
-# report's program is apart from the planning, which stays Python
-# (proposals/layout_in_rust.md, step 16b); and the report's callers'
-# tests carry both, so that the test can tell. Both the planner and those
-# callers carry the comparison of the matched groups (mirror.py's
-# `compare_groups`), which the planner's calibration runs to find which
-# units' and operating points' simulations the comparisons will ask for,
-# and which this test doesn't forbid.
-no_dependency_test(
-    name = "plan_imports_test",
-    size = "small",
-    forbidden = [
-        "ledare/signoff/symmetry/symmetry_program.py",
-        "ledare/signoff/symmetry/symmetry_report_pb2.py",
-    ],
-    programs = [":plan_run"],
-    why = "The symmetry check's planner is a program of its own, apart from its report's (proposals/layout_in_rust.md, step 16b)",
-)
-
-no_dependency_test(
-    name = "plan_imports_found_test",
-    size = "small",
-    expected = True,
-    forbidden = [
-        "ledare/signoff/symmetry/symmetry_program.py",
-        "ledare/signoff/symmetry/symmetry_report_pb2.py",
-    ],
-    programs = [":mirror_test"],
 )
 
 # The report's program, the action's binary and the build of it that a

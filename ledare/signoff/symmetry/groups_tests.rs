@@ -189,6 +189,26 @@ fn names_and_grades_are_python_s() {
              digits; use sys.set_int_max_str_digits() to increase the limit"
         ))
     );
+    // A part of digits that aren't decimal, which `re`'s `\d` doesn't split
+    // out but `str.isdigit` reads as a number, refused as `int("²")`
+    // refuses it, before a longer number of a later member (!1377's
+    // review); decimal digits past ASCII read as their values, M٣ after M2
+    // and M١٠ after M9; and such digits within a part of letters, text.
+    assert_eq!(
+        group_name(&["M2".into(), "M1\u{b2}2".into(), long("M", 4301, '0')]),
+        Err(Raised::new(
+            "ValueError",
+            "invalid literal for int() with base 10: '\u{b2}'"
+        ))
+    );
+    assert_eq!(
+        group_name(&["M\u{663}".into(), "M2".into(), "M\u{b9}\u{b2}".into()]).unwrap(),
+        "M2/M\u{663}/M\u{b9}\u{b2}"
+    );
+    assert_eq!(
+        group_name(&["M\u{661}\u{660}".into(), "M9".into()]).unwrap(),
+        "M9/M\u{661}\u{660}"
+    );
     for (properties, grade) in [
         (vec![], "custom"),
         (vec![1, 2, 3, 16, 18], "minimal"),

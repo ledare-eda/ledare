@@ -4,7 +4,9 @@
 //! factor sums in its own order; each error by its class and its words.
 //! And the resistances as mirror_test.py held `_resistances`, which no
 //! production code calls: random networks' against the pseudo-inverse of
-//! their Laplacian, and a ladder of 20,000 rungs' against its closed form.
+//! their Laplacian, and a ladder of 20,000 rungs' against its closed form;
+//! and the potentials as it held `_potentials`: random networks' against a
+//! dense solve of their grounded Laplacian.
 
 use std::collections::HashSet;
 
@@ -413,6 +415,115 @@ fn the_potentials_are_the_injected_currents_drops() {
         [0.0]
     );
     assert_eq!(potentials("net", &[], "a", &[("a", 1.0)]).unwrap(), [0.0]);
+}
+
+/// `x` of `a x = b`, `a` a dense square matrix that isn't singular, by
+/// Gaussian elimination with partial pivoting.
+fn dense_solve(mut a: Vec<Vec<f64>>, mut b: Vec<f64>) -> Vec<f64> {
+    let n = b.len();
+    for c in 0..n {
+        let pivot = (c..n)
+            .max_by(|&i, &j| a[i][c].abs().total_cmp(&a[j][c].abs()))
+            .expect("a row from c on");
+        a.swap(c, pivot);
+        b.swap(c, pivot);
+        let row = a[c][c..].to_vec();
+        for r in c + 1..n {
+            let factor = a[r][c] / row[0];
+            for (value, pivot) in a[r][c..].iter_mut().zip(&row) {
+                *value -= factor * pivot;
+            }
+            b[r] -= factor * b[c];
+        }
+    }
+    let mut x = vec![0.0; n];
+    for r in (0..n).rev() {
+        let known: f64 = (r + 1..n).map(|k| a[r][k] * x[k]).sum();
+        x[r] = (b[r] - known) / a[r][r];
+    }
+    x
+}
+
+/// Twenty random networks, seeded, of 3 to 29 nodes, as mirror_test.py's
+/// `PotentialsTest` drew them before mirror.py's `_potentials` went
+/// (!1377's review): a random tree of resistors of 0.1 to 100 ohms that
+/// joins them, up to as many again between two of them, some beside
+/// another (asserted), and currents of -1 to 1 A into three nodes drawn
+/// apart. Each node's potential is that of the network's Laplacian,
+/// grounded at its first node, solved densely: within 5e-10, as
+/// `assertAlmostEqual`'s nine places held `_potentials`, the reference's 0
+/// V where it is drawn among the three (asserted).
+#[test]
+fn the_potentials_are_a_dense_solve_s_on_random_networks() {
+    let mut random = Lcg(2);
+    let (mut beside, mut grounded) = (0, 0);
+    for case in 0..20 {
+        let count = random.below(3, 30);
+        let mut joined: Vec<(usize, usize, f64)> = (1..count)
+            .map(|i| (i, random.below(0, i), random.uniform(0.1, 100.0)))
+            .collect();
+        for _ in 0..random.below(0, count) {
+            let a = random.below(0, count);
+            let b = (a + random.below(1, count)) % count;
+            joined.push((a, b, random.uniform(0.1, 100.0)));
+        }
+        let mut pairs = HashSet::new();
+        if !joined
+            .iter()
+            .all(|&(a, b, _)| pairs.insert((a.min(b), a.max(b))))
+        {
+            beside += 1;
+        }
+        let mut at: Vec<usize> = Vec::new();
+        while at.len() < 3 {
+            let node = random.below(0, count);
+            if !at.contains(&node) {
+                at.push(node);
+            }
+        }
+        let amperes: Vec<f64> = at.iter().map(|_| random.uniform(-1.0, 1.0)).collect();
+        let mut laplacian = vec![vec![0.0; count]; count];
+        for &(i, j, ohms) in &joined {
+            laplacian[i][i] += 1.0 / ohms;
+            laplacian[j][j] += 1.0 / ohms;
+            laplacian[i][j] -= 1.0 / ohms;
+            laplacian[j][i] -= 1.0 / ohms;
+        }
+        let mut injected = vec![0.0; count];
+        for (&node, &current) in at.iter().zip(&amperes) {
+            injected[node] += current;
+        }
+        let solved = dense_solve(
+            laplacian[1..].iter().map(|row| row[1..].to_vec()).collect(),
+            injected[1..].to_vec(),
+        );
+        let name = |i: usize| format!("n.t{i}");
+        let network: Vec<Resistor> = joined
+            .iter()
+            .map(|&(a, b, ohms)| resistor(&name(a), &name(b), ohms))
+            .collect();
+        let names: Vec<String> = at.iter().map(|&i| name(i)).collect();
+        let currents: Vec<(&str, f64)> = names
+            .iter()
+            .map(String::as_str)
+            .zip(amperes.iter().copied())
+            .collect();
+        let found = potentials("n", &network, &name(0), &currents).unwrap();
+        assert_eq!(found.len(), at.len());
+        for (p, &node) in at.iter().enumerate() {
+            let expected = if node == 0 { 0.0 } else { solved[node - 1] };
+            grounded += usize::from(node == 0);
+            assert!(
+                (found[p] - expected).abs() <= 5e-10,
+                "case {case}, node {node}: {} against {expected}",
+                found[p]
+            );
+        }
+    }
+    assert!(
+        beside > 0 && grounded > 0,
+        "{beside} beside, {grounded} grounded"
+    );
 }
 
 #[test]

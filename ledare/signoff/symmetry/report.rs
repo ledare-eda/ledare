@@ -82,11 +82,52 @@ pub fn report(
             })
             .collect();
     }
+    found.groups = compared_groups(&read, package, cells, readings, given)?;
+    Ok(found)
+}
+
+/// The matched groups' comparison alone, as the symmetry planner asks it
+/// what the comparison uses (calibration.py's `plan`, symmetry_report.rs's
+/// `--plan`): of `readings` built in process, their calibration asked of
+/// `given`, the report of the groups and of nothing else, as the planner's
+/// Python compared them before it asked the program (mirror.py's
+/// `compare_groups`). So it refuses what the groups' comparison refuses,
+/// and no more: the symmetry intents' refusal and the pairs' comparison's,
+/// which come before it, are the report's (!1377's review), where a drain
+/// cut from its pin is refused after the calibration that the groups ask
+/// for has been simulated.
+pub fn planned(
+    package: &Package,
+    pdk: &str,
+    cells: &HashMap<String, String>,
+    readings: &SymmetryReadings,
+    given: &InProcess,
+) -> Result<SymmetryReport, Raised> {
+    let empty = Default::default();
+    let read = cards::cards(readings.netlist.as_option().unwrap_or(&empty));
+    Ok(SymmetryReport {
+        cell: package.top.clone(),
+        pdk: pdk.to_string(),
+        groups: compared_groups(&read, package, cells, readings, Some(given))?,
+        ..Default::default()
+    })
+}
+
+/// The matched groups compared at the readings' calibration, or at the one
+/// that `given` asks for, as the report holds them.
+fn compared_groups(
+    read: &[cards::Card<'_>],
+    package: &Package,
+    cells: &HashMap<String, String>,
+    readings: &SymmetryReadings,
+    given: Option<&InProcess>,
+) -> Result<Vec<GroupParasitics>, Raised> {
     let calibrated = match given {
         Some(given) => calibration::asked(readings, given)?,
         None => calibration::calibrated(readings)?,
     };
-    for group in groups::compare_groups(&read, package, cells, &calibrated)? {
+    let mut found = Vec::new();
+    for group in groups::compare_groups(read, package, cells, &calibrated)? {
         let rules = group
             .rules
             .iter()
@@ -107,7 +148,7 @@ pub fn report(
                 ..Default::default()
             })
             .collect();
-        found.groups.push(GroupParasitics {
+        found.push(GroupParasitics {
             group: group.group,
             level: group.level,
             not_checked: group.not_checked,

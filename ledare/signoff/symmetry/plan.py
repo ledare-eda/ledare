@@ -15,12 +15,11 @@ block's spec declares, and the passive units' simulations of a group of
 resistors or capacitors, whose samples deal Ledare's estimates of a
 mismatch as the block takes them (taken.py), from the extracted netlist
 and the circuit (calibration.py), or, given `--out` in place of the
-stages' files, writes the calibration's plan whole. It holds neither the
-report's program nor its message, and runs the comparison of the matched
-groups in Python (mirror.py's `compare_groups`), which the report's
-program compares in Rust, its comparisons thrown away, to find which
-simulations they will ask for. The planner names its
-files by their paths, as Bazel's actions do.
+stages' files, writes the calibration's plan whole. It runs the check's
+program, as a sweep runs it (symmetry_program.py), its comparisons thrown
+away, to find which simulations they will ask for, request by request
+(calibration.py's `plan`, proposals/layout_in_rust.md, Decided 16). The
+planner names its files by their paths, as Bazel's actions do.
 """
 
 from __future__ import annotations

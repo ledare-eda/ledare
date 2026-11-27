@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import unittest
+from typing import cast
 from unittest import mock
 
 from ledare import units
@@ -11,11 +12,16 @@ from ledare.layout import names
 from ledare.parameters_pb2 import NoParameters, NoRequirements
 from ledare.pdk import pdk as pdk_lib
 from ledare.quantity.quantity import Quantity
-from ledare.schematic.intents import moderate_match, precise_match
+from ledare.schematic.intents import (
+    EqualCouplingPerUnit,
+    moderate_match,
+    precise_match,
+)
 from ledare.schematic.schematic import Block, Netlist, ground, inp, out
 from ledare.signoff.symmetry import (
     calibration,
     calibration_pb2,
+    group_comparisons,
     mirror,
     operating_point,
 )
@@ -39,6 +45,11 @@ class UnbiasedSpec(
     no_activity="a fixture of the calibration: nothing drives its block",
 ):
     pass
+
+
+class _Undeclared:
+    """A spec of a class that makes no class statement, which declares
+    nothing of its block's DC states."""
 
 
 def _fixture(pdk: pdk_lib.Pdk) -> tuple[Block, str, dict[str, dict[str, float]]]:
@@ -128,14 +139,13 @@ class CalibrationTest(unittest.TestCase):
         bound = sigma(
             [Quantity(value=sample**2 * 1e-5, unit="V") for sample in range(1, 20)]
         ).lower
-        parsed = external_spice.parse(
-            "bank", self.spice, external_spice.vocabulary(self.pdk.descriptor)
-        )
-        expected = mirror.compare_groups(
-            parsed,
+        # The crate's comparison, as the check's program compares it
+        # (group_comparisons.py).
+        expected = group_comparisons.groups(
+            self.pdk,
+            self.spice,
             self.dut.package,
-            operating=mirror.OperatingPoint(self.currents, lambda unit, amperes: bound),
-            without=mirror.NO_SPEC,
+            mirror.OperatingPoint(self.currents, lambda unit, amperes: bound),
         )
         for count in (1, 3, 16, 32):
             with self.subTest(count=count):
@@ -148,11 +158,11 @@ class CalibrationTest(unittest.TestCase):
                     self.spice,
                 )
                 self.assertEqual(
-                    mirror.compare_groups(
-                        parsed,
+                    group_comparisons.groups(
+                        self.pdk,
+                        self.spice,
                         self.dut.package,
-                        operating=measured.operating,
-                        without=mirror.NO_SPEC,
+                        measured.operating,
                         units=measured.units,
                     ),
                     expected,
@@ -353,13 +363,8 @@ class CalibrationTest(unittest.TestCase):
             sigma([Quantity(value=k * 1e-3, unit="1") for k in range(1, 20)]).lower,
         )
         self.assertAlmostEqual(found.value, 50e-15)
-        (group,) = mirror.compare_groups(
-            external_spice.parse(
-                "array", spice, external_spice.vocabulary(self.pdk.descriptor)
-            ),
-            dut.package,
-            without=mirror.NO_SPEC,
-            units=calibrated.units,
+        (group,) = group_comparisons.groups(
+            self.pdk, spice, dut.package, units=calibrated.units
         )
         self.assertEqual(group.rules[1].shortfalls, [])
 
@@ -382,6 +387,39 @@ class CalibrationTest(unittest.TestCase):
         self.assertEqual(
             calibration.catalog(self.pdk, dut.package, spice, instance).entries, []
         )
+
+    def test_the_specs_declarations_are_read_of_its_class(self) -> None:
+        """A group of capacitors whose coupling alone is matched, which asks
+        for no DC state, of a spec object of a class that makes no class
+        statement: the planner reads what the spec's class declares of its
+        DC states, which refuses it, as it did when it compared the groups
+        in Python (`operating_point.unchecked_drops`), rather than planning
+        a capacitor's units as for a block without a spec (!1377's
+        review)."""
+        netlist = Netlist()
+        mim = self.pdk.capacitor_class("mim")
+        lines = []
+        for name, count in (("C1", 1), ("C2", 2)):
+            part = mim.capacitor(w=units.um(5), l=units.um(5), multiplier=count)
+            netlist.add(name, part, a="top", b=f"b{count}")
+            lines += [f"X{name}{k} top b{count} {part.cell}" for k in range(count)]
+        netlist.add_intents(
+            *precise_match(("C1", "C2"), electrical=(EqualCouplingPerUnit(),))
+        )
+        dut = netlist.build("array", [out("top"), inp("b1"), inp("b2")])
+        spice = "\n".join([".subckt array top b1 b2", *lines, ".ends", ""])
+        undeclared = cast(Spec, _Undeclared())
+        with self.assertRaisesRegex(
+            TypeError,
+            "^_Undeclared answers for no block's DC states or activities: only "
+            "a subclass of Spec does",
+        ):
+            calibration.plan(self.pdk, dut.package, spice, undeclared, 19)
+        # Of a block without a spec, its units.
+        (requested,) = calibration.plan(
+            self.pdk, dut.package, spice, None, 19
+        ).calibrations
+        self.assertTrue(requested.HasField("passive"))
 
     def test_simulator_errors_fail_the_action(self) -> None:
         with mock.patch.object(

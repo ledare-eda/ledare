@@ -3,8 +3,10 @@ it: `symmetry_report`, the check's report of an extracted netlist's text,
 which its Rust program (symmetry_report.rs), the program of a block's
 `:<block>_<pdk>_symmetry_report` action, writes, run as a process on the
 files that its action reads (ledare/signoff/programs.py,
-proposals/layout_in_rust.md, Decided 18); and `report_of`, of a circuit
-and readings as the action's files hold them. Its test,
+proposals/layout_in_rust.md, Decided 18); `report_of`, of a circuit and
+readings as the action's files hold them; and `planned`, the matched
+groups' comparison alone, which the symmetry planner asks what the
+comparison uses (calibration.py's `plan`). Its test,
 `:<block>_<pdk>_symmetry`, is ledare/signoff/reading.py's `symmetry`, whose
 verdict the program doesn't contain.
 
@@ -71,10 +73,12 @@ def _run(
     circuit: circuit_pb2.Package | Path,
     readings: bytes | Path,
     calibration: Asked | None = None,
+    plan: bool = False,
 ) -> symmetry_report_pb2.SymmetryReport | Asked:
     """The report that the program writes, or, given `calibration`, the
     answers so far of a calibration asked in process, what it asks past
-    them."""
+    them; of the matched groups' comparison alone where `plan`
+    (`--plan`)."""
     with tempfile.TemporaryDirectory(dir=os.environ.get("TEST_TMPDIR")) as directory:
         asked = Path(directory) / "asked.binpb"
         extra: list[str] = []
@@ -86,7 +90,11 @@ def _run(
             "readings": readings,
         }
         if calibration is not None:
-            extra = ["--calibration={calibration}", "--asked={asked}"]
+            extra = [
+                "--calibration={calibration}",
+                "--asked={asked}",
+                *(["--plan"] if plan else []),
+            ]
             inputs["calibration"] = calibration.SerializeToString()
             # A path of the caller's, which the program writes and which is
             # read after it exits 3, when `run` gives no outputs.
@@ -152,18 +160,43 @@ def symmetry_report(
     return found
 
 
+def planned(
+    pdk: pdk_lib.Pdk,
+    spice: str,
+    schematic: circuit_pb2.Package,
+    operating: mirror.OperatingPoint | None,
+    *,
+    spec_class: type[Spec] | None,
+    units: Units,
+) -> None:
+    """The matched groups of `schematic`'s top module compared in `spice`,
+    as the symmetry planner asks the program what the comparison uses
+    (calibration.py's `plan`): of the readings that `symmetry_report`
+    builds, the spreads asked of `operating` and `units`, one call for each
+    request, in the groups' comparison's order, by the program's `--plan`,
+    which compares the groups alone. So it refuses what the planner's
+    Python refused when it compared the groups itself (mirror.py's
+    `compare_groups`), and no more: the symmetry intents' refusal and the
+    pairs' comparison's, which `symmetry_report` makes first, are the
+    report's (!1377's review)."""
+    readings = _readings(pdk, spice, schematic, operating, spec_class, refuse=False)
+    _asked(pdk, schematic, readings, operating, units, plan=True)
+
+
 def _readings(
     pdk: pdk_lib.Pdk,
     spice: str,
     schematic: circuit_pb2.Package,
     operating: mirror.OperatingPoint | None,
     spec_class: type[Spec] | None,
+    refuse: bool = True,
 ) -> bytes:
     """`symmetry_report`'s readings, as the program reads them: the netlist
-    parsed, after the symmetry intents' refusal, what the spec declares, and
-    the operating point's currents and voltages, where there is one, the
-    spreads to be asked."""
-    mirror.symmetric(schematic)
+    parsed, after the symmetry intents' refusal but where not `refuse`, what
+    the spec declares, and the operating point's currents and voltages,
+    where there is one, the spreads to be asked."""
+    if refuse:
+        mirror.symmetric(schematic)
     parsed = external_spice.parse(
         schematic.top, spice, external_spice.vocabulary(pdk.descriptor)
     )
@@ -182,12 +215,14 @@ def _asked(
     readings: bytes,
     operating: mirror.OperatingPoint | None,
     units: Units | None,
+    plan: bool = False,
 ) -> tuple[symmetry_report_pb2.SymmetryReport, Asked]:
     """The report of `readings`, its calibration asked of `operating` and
-    `units`, request by request, and the answers that it took."""
+    `units`, request by request, and the answers that it took; of the
+    matched groups alone where `plan`."""
     answers = Asked(units=units is not None)
     while True:
-        found = _run(pdk, schematic, readings, answers)
+        found = _run(pdk, schematic, readings, answers, plan)
         if isinstance(found, symmetry_report_pb2.SymmetryReport):
             return found, answers
         if len(found.requests) != 1:

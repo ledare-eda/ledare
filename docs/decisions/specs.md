@@ -4782,16 +4782,16 @@ holds the opt-out (verification.md, "The symmetry test reads `symmetry` and
 `drops`, ..."): `operating_point.unchecked_drops` chooses the reason from the
 spec, as the symmetry readings' `drops_unchecked` chooses it from what they
 record of the spec, a test holding the two the same
-(signoff/symmetry/symmetry_readings_test.py), and `mirror.compare_groups` and
-`check.report_of` require it (`without=`). *Rejected:* a default reason (a
-caller that forgets it reports a wrong one); a device's current read inside its
-subcircuit (each PDK names it its own way, and applies a multiplier there);
-ammeters in series with the block's devices (ideal elements in a manufacturable
-module); a bench named beside the spec in `ledare_block` (it is the spec's); the
-drops at every condition or state (they are held against the random spread at
-one bias); passing a block that refuses, its drops reported as unchecked (the
-excusal is the target's `unchecked`, which says why); failing it with no way out
-(a clocked comparator has no DC operating point).
+(signoff/symmetry/symmetry_readings_test.py), and the check's program reads it
+of the readings, as the planner's calibration gives them the spec. *Rejected:* a
+default reason (a caller that forgets it reports a wrong one); a device's
+current read inside its subcircuit (each PDK names it its own way, and applies a
+multiplier there); ammeters in series with the block's devices (ideal elements
+in a manufacturable module); a bench named beside the spec in `ledare_block` (it
+is the spec's); the drops at every condition or state (they are held against the
+random spread at one bias); passing a block that refuses, its drops reported as
+unchecked (the excusal is the target's `unchecked`, which says why); failing it
+with no way out (a clocked comparator has no DC operating point).
 
 **A spec's activities are what its use sustains at most, each a testbench, the
 transient that simulates it and the period that it ends with, which the
