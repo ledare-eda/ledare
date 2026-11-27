@@ -388,7 +388,7 @@ of each module's docstring.
 | `draw/` | layout, layout_state, generate, references, native_ports; diagram, stick_layout and diagram_choices, from `stick/`; script_layout, from `procedural/`; lowered, from `routing/` |
 | `fill/` | its own files; the crate `eda`, from the root, when 11d deletes eda.py (step 9) |
 | `extraction/` | extraction, extract, extracted, extracted_marks, extraction_rules (with its proto), parasitics, floating, verified, names; places, beside extracted, its move settled at its port |
-| `golden/` | golden (with golden.proto), golden_update, block_golden, cornered_answers, cornered_update, corner_cases |
+| `golden/` | golden (with golden.proto), golden_update, block_golden, cornered_answers, cornered_update |
 | `compat/` | mirrored, core_extension, rust_sources.bzl |
 
 python_format, with its float's repr and its printable table, and Python's
@@ -1098,8 +1098,24 @@ Detailed into its MRs once Part A's step 7 is in. In order:
     - **12c, the `cell_drawing` users and the size variants' and drawn goldens**
       (`layout_golden_test`), after step 8 and its follow-up, once nothing in
       Python draws them.
-    - **The cornered answers** (cornered_answers, cornered_update, corner_cases)
-      move to `golden/` as they are.
+    - **The cornered answers** (cornered_answers, cornered_update and
+      cornered_answers_test) move to `golden/` once golden.py leaves
+      `ledare/layout`, since a module of that name hides the directory: Python
+      takes `ledare.layout.golden` to be golden.py, so nothing in `golden/` can
+      be imported until then. golden.py leaves when the last of its users is
+      gone or reads what it needs from elsewhere, which 12c alone doesn't do:
+      12c names the `cell_drawing` users and `layout_golden_test`'s goldens,
+      which block_golden.py runs, and golden.py has users that read other parts
+      of it, each of which needs its own step, or a home for what it reads,
+      first: report_goldens.py, the sign-off reports' golden test, its `parser`
+      and `UPDATE_ALL`, which stays through 15j and 16j; unfinished_edit.py, a
+      fixture's layout edit, its `canonical_cells`; cut_goldens_alike_test, its
+      `parse`; the stick cases' fixture_golden_test, its `parser`, `run` and
+      `Shard`; and the tests that shard by its `Shard`, framework_tests'
+      proof_soundness_test and buck_stage_stick_test and the stick cases'
+      fixture_goldens_test. corner_cases.py stays with its readers,
+      connectivity_test and corner_check_test; cornered_answers reads it from
+      there.
 13. **The render** moved as it is to `ledare/view/layout/`, beside the GDS view
     that is held to its images: render.py, KLayout's view and
     `<block>_<pdk>_render` stay (Decided 9), with the PNG that agents read and
@@ -2361,6 +2377,9 @@ Each in the step that makes it untrue, by editing the entry:
 
 - layout_library.md, "The layout's geometric core moves to Rust in stages, ...":
   that Python retains the block APIs, GDS writing and the tools' orchestration.
+  Done for the drawn and filled layouts' GDS and the fill's and LVS's tools
+  (10b, 11a); the extraction's flat.gds, which extraction.py writes with gdstk,
+  and its tools at 11d.
 - layout_library.md, "A value type's data may be in both languages, ...": the
   entry itself at step 19 (its open question was answered at step 2).
 - rows.md, "Blocks write their rows in Python.", at step 1: nothing does. Done:
@@ -2375,7 +2394,7 @@ Each in the step that makes it untrue, by editing the entry:
   and the procedural layouts' entries that name it.
 - layout_library.md's entries on the golden tests, at step 12, where they name
   the Python that hashes and updates: a block's own golden test's program at
-  12a; golden_update's at 12b, done; the others' at 12c.
+  12a, done; golden_update's at 12b, done; the others' at 12c.
 - verification.md, "The checks that read the electromigration check's pool,
   ...", as its programs move: at 16c, that they read the readings' file; at 16d,
   that a check's command and the sweep no longer call one Python `measure`, as
