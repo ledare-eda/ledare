@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import math
 import re
+import sys
 import unittest
 from collections.abc import Sequence
 from pathlib import Path
@@ -474,8 +475,14 @@ class CaptureTest(unittest.TestCase):
                         contributions[f"onoise_total.{mosfet}{part}"] ** 2
                         for part in (".id", ".1overf")
                     ]
+                    # Within a few epsilons: ngspice's figures aren't the
+                    # same bits on every machine, and on an Apple-silicon
+                    # Mac the parts' powers summed to one ULP over the
+                    # device's, 3.453718329618533e-07 against
+                    # 3.453718329618532e-07 (2026-11-27).
+                    total = contributions[f"onoise_total.{mosfet}"]
                     self.assertLessEqual(
-                        sum(parts_of), contributions[f"onoise_total.{mosfet}"] ** 2
+                        sum(parts_of), total**2 * (1 + 4 * sys.float_info.epsilon)
                     )
 
     def test_each_monte_carlo_sample_captures_its_own(self) -> None:

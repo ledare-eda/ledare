@@ -7,7 +7,9 @@ kept as protobuf's Python kept them."""
 
 from __future__ import annotations
 
+import errno
 import os
+import sys
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -25,6 +27,30 @@ def _varint(value: int) -> bytes:
         value >>= 7
     written.append(value)
     return bytes(written)
+
+
+def _takes_undecodable_names(directory: bytes) -> bool:
+    """Whether the file system takes, in `directory`, a name that holds a
+    byte of no UTF-8, found by making one. Linux's file systems take any
+    bytes, so there a refusal fails the test rather than skipping its case,
+    which a skip's pass would hide. Elsewhere a refusal is the name's
+    encoding only where an ASCII name in the same place is made and the
+    other is refused with EPERM, as APFS refuses it, or EILSEQ, as a file
+    system that holds names to UTF-8 does; any other error is raised."""
+    plain = directory + b"/probe-ascii"
+    os.mkdir(plain)
+    os.rmdir(plain)
+    undecodable = directory + b"/probe-\xff"
+    try:
+        os.mkdir(undecodable)
+    except OSError as refused:
+        if sys.platform.startswith("linux"):
+            raise
+        if refused.errno in (errno.EPERM, errno.EILSEQ):
+            return False
+        raise
+    os.rmdir(undecodable)
+    return True
 
 
 class WrapperTest(unittest.TestCase):
@@ -47,7 +73,13 @@ class WrapperTest(unittest.TestCase):
         self.assertEqual(raised.exception.filename, str(missing))
 
     def test_a_temporary_directory_of_a_byte_that_isn_t_utf_8(self) -> None:
-        where = os.fsencode(os.environ["TEST_TMPDIR"]) + b"/tmp\xff"
+        base = os.fsencode(os.environ["TEST_TMPDIR"])
+        if not _takes_undecodable_names(base):
+            self.skipTest(
+                "the file system refuses a name that isn't UTF-8, as APFS "
+                "does, where Linux's take any bytes, and takes an ASCII one"
+            )
+        where = base + b"/tmp\xff"
         os.makedirs(where, exist_ok=True)
         with mock.patch.dict(os.environ, {"TEST_TMPDIR": os.fsdecode(where)}):
             found = drc_check.adapt(report_pb2.Report(cell="top"))
