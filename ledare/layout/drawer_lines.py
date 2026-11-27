@@ -115,14 +115,16 @@ def recorder(program: str, directory: Path) -> Path:
     line that it is given into `directory`'s `lines`, a word a line, a file
     a run, numbered in their order, runs `program` on it, and copies the
     cells that the run wrote (`--cells`) into `directory`'s `cells`, under
-    the run's number, exiting as the program exits where it fails."""
+    the run's number, exiting as the program exits where it fails. The
+    number is read by the shell's arithmetic, as BSD's `wc`, macOS's, pads
+    its count with spaces, which would name the file " 0" and not "0"."""
     lines, cells = directory / "lines", directory / "cells"
     lines.mkdir()
     cells.mkdir()
     stand_in = directory / "draw"
     stand_in.write_text(
         "#!/bin/sh\n"
-        f"n=$(ls {shlex.quote(str(lines))} | wc -l)\n"
+        f"n=$(($(ls {shlex.quote(str(lines))} | wc -l)))\n"
         f"printf '%s\\n' \"$@\" > {shlex.quote(str(lines))}/$n\n"
         f'{shlex.quote(program)} "$@" || exit $?\n'
         'for word in "$@"; do\n'
