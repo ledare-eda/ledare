@@ -15,6 +15,15 @@ thread_local! {
     /// by the index of the paths, each shape once, whatever the machine's
     /// load.
     pub(super) static VISITED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    /// How many diffusion shapes the runs' bands have read (`Bands::run`),
+    /// which a test counts so that each band's shapes are read once for
+    /// its fingers, not once for each.
+    pub(super) static READ: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    /// How many spans, paths and scopes the runs' bands hold, joined once
+    /// for a band or again for a path and scope, which a test counts so
+    /// that they hold each shape about once, not once for each path that
+    /// reads it.
+    pub(super) static HELD: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 fn rect(x0: i64, y0: i64, x1: i64, y1: i64) -> Rect {
@@ -830,4 +839,365 @@ fn each_cells_shapes_are_read_once_however_many_cells_are_placed() {
     VISITED.with(|visited| visited.set(0));
     assert_eq!(recognised(&shapes, &walk, &modules), Ok(vec![]));
     assert_eq!(VISITED.with(std::cell::Cell::get), shapes.len());
+}
+
+/// A diffusion shape of the flat cell, of `path` and drawn in `scope`.
+fn diff<'a>(path: &'a str, scope: &'a str, r: Rect) -> Flat<'a> {
+    Flat {
+        path,
+        layer: "diff",
+        rect: r,
+        net: "",
+        scope,
+    }
+}
+
+/// `run` of `channel` as `recognised` gave it every diffusion shape that
+/// the finger at `path`, drawn in `scope`, reads.
+fn run_of_every(
+    diffusion: &[&Flat<'_>],
+    channel: &Rect,
+    direction: Direction,
+    path: &str,
+    scope: &str,
+) -> Rect {
+    let runs: Vec<Rect> = (diffusion.iter())
+        .filter(|s| s.path != path || s.scope == scope)
+        .map(|s| s.rect)
+        .collect();
+    run(channel, direction, &runs)
+}
+
+/// A generator of numbers, xorshift's, for the cells made up here.
+struct Numbers(u64);
+
+impl Numbers {
+    fn below(&mut self, n: i64) -> i64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        (self.0 % n as u64) as i64
+    }
+}
+
+/// On cells made up of diffusion of two paths and two scopes, in rows and
+/// columns that touch, overlap and stand apart, some spanning many bands,
+/// each channel's run by the bands is `run`'s of every shape, either way,
+/// of either path and scope.
+#[test]
+fn the_bands_give_run_s_answer() {
+    let mut numbers = Numbers(0x9e37_79b9_7f4a_7c15);
+    for case in 0..200 {
+        let mut shapes = Vec::new();
+        let count = 1 + numbers.below(60);
+        for _ in 0..count {
+            let path = ["", "X1"][numbers.below(2) as usize];
+            let scope = ["", "s"][numbers.below(2) as usize];
+            let x0 = numbers.below(12) * 500 - 3000;
+            let y0 = numbers.below(12) * 500 - 3000;
+            let long = if numbers.below(10) == 0 {
+                4_000_000
+            } else {
+                500 * (1 + numbers.below(6))
+            };
+            let (w, h) = if numbers.below(2) == 0 {
+                (long, 500)
+            } else {
+                (500, long)
+            };
+            shapes.push(diff(path, scope, rect(x0, y0, x0 + w, y0 + h)));
+        }
+        let diffusion: Vec<&Flat<'_>> = shapes.iter().collect();
+        let bands = Bands::of(&diffusion);
+        let mut joined = JoinedSpans::default();
+        for s in &shapes {
+            for direction in [Direction::X, Direction::Y] {
+                for (path, scope) in [("", ""), ("X1", "s"), (s.path, s.scope)] {
+                    assert_eq!(
+                        bands.run(&mut joined, &s.rect, direction, path, scope),
+                        run_of_every(&diffusion, &s.rect, direction, path, scope),
+                        "case {case}: {} {direction:?} {path:?} {scope:?}",
+                        s.rect
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// A chain of shapes that touch end to end across a hundred bands joins
+/// whole, from a channel at either end; one that spans more bands than the
+/// grid holds a shape in is read for every band.
+#[test]
+fn a_chain_across_many_bands_and_a_shape_past_them() {
+    let mut shapes: Vec<Flat<'_>> = (0..200)
+        .map(|k| diff("", "", rect(k * 1000, 0, (k + 1) * 1000, 500)))
+        .collect();
+    shapes.push(diff(
+        "",
+        "",
+        rect(-5000, 10_000, 5000, 10_000 + 3 * BAND * MOST_BANDS),
+    ));
+    let diffusion: Vec<&Flat<'_>> = shapes.iter().collect();
+    let bands = Bands::of(&diffusion);
+    assert_eq!(bands.tall, [200]);
+    let mut joined = JoinedSpans::default();
+    for channel in [rect(0, 0, 1000, 500), rect(199_000, 0, 200_000, 500)] {
+        assert_eq!(
+            bands.run(&mut joined, &channel, Direction::Y, "", ""),
+            rect(0, 0, 200_000, 500)
+        );
+    }
+    let high = rect(
+        -1000,
+        2 * BAND * MOST_BANDS,
+        1000,
+        2 * BAND * MOST_BANDS + 500,
+    );
+    assert_eq!(
+        bands.run(&mut joined, &high, Direction::X, "", ""),
+        rect(-1000, 10_000, 1000, 10_000 + 3 * BAND * MOST_BANDS)
+    );
+}
+
+/// Of the finger's own cell, only its own drawing's diffusion joins its
+/// run; every other cell's does, each kept apart by the path and scope that
+/// read it.
+#[test]
+fn a_run_reads_its_own_drawing_and_other_cells() {
+    let shapes = [
+        diff("X1", "a", rect(0, 0, 1000, 500)),
+        diff("X1", "b", rect(1000, 0, 2000, 500)),
+        diff("X2", "", rect(-1000, 0, 0, 500)),
+    ];
+    let diffusion: Vec<&Flat<'_>> = shapes.iter().collect();
+    let bands = Bands::of(&diffusion);
+    let mut joined = JoinedSpans::default();
+    let channel = rect(0, 0, 1000, 500);
+    assert_eq!(
+        bands.run(&mut joined, &channel, Direction::Y, "X1", "a"),
+        rect(-1000, 0, 1000, 500)
+    );
+    assert_eq!(
+        bands.run(
+            &mut joined,
+            &rect(1000, 0, 2000, 500),
+            Direction::Y,
+            "X1",
+            "b"
+        ),
+        rect(1000, 0, 2000, 500)
+    );
+    assert_eq!(
+        bands.run(&mut joined, &channel, Direction::Y, "X3", ""),
+        rect(-1000, 0, 2000, 500)
+    );
+}
+
+/// Fifty rows of forty shapes, each of whose twenty fingers joins its
+/// row's run: each band's shapes are read once, for its fingers, and no
+/// other band's, where `recognised` gave each finger every shape.
+#[test]
+fn a_band_is_read_once_for_its_fingers() {
+    let mut shapes = Vec::new();
+    for row in 0..50 {
+        let y = row * 10 * BAND;
+        for k in 0..40 {
+            shapes.push(diff("", "", rect(k * 300, y, (k + 1) * 300, y + 500)));
+        }
+    }
+    let diffusion: Vec<&Flat<'_>> = shapes.iter().collect();
+    let bands = Bands::of(&diffusion);
+    let mut joined = JoinedSpans::default();
+    READ.with(|read| read.set(0));
+    for row in 0..50 {
+        let y = row * 10 * BAND;
+        for k in (0..40).step_by(2) {
+            let channel = rect(k * 300, y, (k + 1) * 300, y + 500);
+            assert_eq!(
+                bands.run(&mut joined, &channel, Direction::Y, "", ""),
+                rect(0, y, 12_000, y + 500)
+            );
+        }
+    }
+    let read = READ.with(std::cell::Cell::get);
+    assert_eq!(read, shapes.len());
+}
+
+/// Two thousand placed cells in one row, each its own shape of diffusion at
+/// the same height, each with a finger: the row's band is read once for
+/// every finger, whatever their paths, where spans joined for each path
+/// read the row for each.
+#[test]
+fn a_row_of_placed_cells_is_read_once() {
+    let paths: Vec<String> = (0..2000).map(|k| format!("X{k}")).collect();
+    let shapes: Vec<Flat<'_>> = (paths.iter().enumerate())
+        .map(|(k, path)| {
+            let x = k as i64 * 1000;
+            diff(path, "", rect(x, 0, x + 600, 500))
+        })
+        .collect();
+    let diffusion: Vec<&Flat<'_>> = shapes.iter().collect();
+    let bands = Bands::of(&diffusion);
+    let mut joined = JoinedSpans::default();
+    READ.with(|read| read.set(0));
+    HELD.with(|held| held.set(0));
+    for s in &shapes {
+        let channel = rect(s.rect.x0 + 200, 0, s.rect.x0 + 400, 500);
+        assert_eq!(
+            bands.run(&mut joined, &channel, Direction::Y, s.path, s.scope),
+            s.rect
+        );
+    }
+    let read = READ.with(std::cell::Cell::get);
+    assert!(read <= shapes.len(), "{read} shapes read");
+    // Each shape's span once, and its path and scope once.
+    let held = HELD.with(std::cell::Cell::get);
+    assert!(held <= 2 * shapes.len(), "{held} spans held");
+}
+
+/// A channel whose rectangle is inverted, as only a caller that doesn't
+/// check its rectangles gives one, along its run or across it: its run is
+/// `run`'s, of every shape, the first joined span that holds it.
+#[test]
+fn an_inverted_channel_takes_run_s_span() {
+    let shapes = [
+        diff("", "", rect(400, 0, 500, 1000)),
+        diff("", "", rect(100, 0, 200, 1000)),
+        diff("", "", rect(0, 20_000, 1000, 20_500)),
+    ];
+    let diffusion: Vec<&Flat<'_>> = shapes.iter().collect();
+    let bands = Bands::of(&diffusion);
+    let mut joined = JoinedSpans::default();
+    for (channel, found) in [
+        (rect(500, 0, 100, 1000), rect(100, 0, 200, 1000)),
+        (
+            rect(200, 25_000, 300, 20_000),
+            rect(0, 25_000, 1000, 20_000),
+        ),
+    ] {
+        let every = run_of_every(&diffusion, &channel, Direction::Y, "", "");
+        assert_eq!(every, found);
+        assert_eq!(
+            bands.run(&mut joined, &channel, Direction::Y, "", ""),
+            found
+        );
+    }
+}
+
+/// Two thousand placed cells in a row, abutting, each finger's span across
+/// its run from its own height to one top, so that each finger's band
+/// covers every earlier cell's diffusion, and a shape of the last cell's
+/// other drawing past the row's end: every run is `run`'s, of every shape
+/// that it reads, the last's without that shape, and the bands hold about
+/// as many spans as the cell's diffusion, not a band for each finger of
+/// every earlier cell's.
+#[test]
+fn nested_bands_hold_no_more_than_the_diffusion() {
+    let paths: Vec<String> = (0..2000).map(|k| format!("X{k}")).collect();
+    let mut shapes: Vec<Flat<'_>> = (paths.iter().enumerate())
+        .map(|(k, path)| {
+            let x = k as i64 * 1000;
+            diff(path, "", rect(x, k as i64, x + 1000, 10_000))
+        })
+        .collect();
+    shapes.push(diff(
+        &paths[1999],
+        "other",
+        rect(2_000_000, 0, 2_000_500, 10_000),
+    ));
+    let diffusion: Vec<&Flat<'_>> = shapes.iter().collect();
+    let bands = Bands::of(&diffusion);
+    let mut joined = JoinedSpans::default();
+    HELD.with(|held| held.set(0));
+    for s in &shapes[..2000] {
+        let channel = rect(s.rect.x0 + 200, s.rect.y0, s.rect.x0 + 400, 10_000);
+        let found = bands.run(&mut joined, &channel, Direction::Y, s.path, s.scope);
+        assert_eq!(
+            found,
+            run_of_every(&diffusion, &channel, Direction::Y, s.path, s.scope)
+        );
+        assert_eq!(found, rect(0, s.rect.y0, s.rect.x1, 10_000));
+    }
+    assert!(joined.full);
+    let held = HELD.with(std::cell::Cell::get);
+    assert!(held <= 4 * shapes.len() + 4096, "{held} spans held");
+}
+
+/// Diffusion whose rectangle is inverted, as only a caller that doesn't
+/// check its rectangles gives: every run is `run`'s, of every shape, on
+/// the review's cell and on cells made up with inverted shapes among them.
+#[test]
+fn inverted_diffusion_gives_run_s_answer() {
+    let shapes = [
+        diff("", "", rect(0, 0, 150, 1000)),
+        diff("", "", rect(-300, 0, 0, 1000)),
+        diff("", "", rect(150, 0, 450, 1000)),
+        diff("", "", rect(600, 0, -1000, 1000)),
+    ];
+    let diffusion: Vec<&Flat<'_>> = shapes.iter().collect();
+    let bands = Bands::of(&diffusion);
+    let mut joined = JoinedSpans::default();
+    let channel = rect(0, 0, 150, 1000);
+    assert_eq!(
+        run_of_every(&diffusion, &channel, Direction::Y, "", ""),
+        rect(-300, 0, 450, 1000)
+    );
+    assert_eq!(
+        bands.run(&mut joined, &channel, Direction::Y, "", ""),
+        rect(-300, 0, 450, 1000)
+    );
+    let mut numbers = Numbers(0x2545_f491_4f6c_dd1d);
+    for case in 0..200 {
+        let mut shapes = Vec::new();
+        for _ in 0..1 + numbers.below(40) {
+            let path = ["", "X1"][numbers.below(2) as usize];
+            let scope = ["", "s"][numbers.below(2) as usize];
+            let (x0, y0) = (numbers.below(12) * 250, numbers.below(12) * 250);
+            let (w, h) = (250 * (1 + numbers.below(6)), 250 * (1 + numbers.below(6)));
+            let r = match numbers.below(4) {
+                0 => rect(x0 + w, y0, x0, y0 + h),
+                1 => rect(x0, y0 + h, x0 + w, y0),
+                _ => rect(x0, y0, x0 + w, y0 + h),
+            };
+            shapes.push(diff(path, scope, r));
+        }
+        let diffusion: Vec<&Flat<'_>> = shapes.iter().collect();
+        let bands = Bands::of(&diffusion);
+        let mut joined = JoinedSpans::default();
+        for s in &shapes {
+            for direction in [Direction::X, Direction::Y] {
+                assert_eq!(
+                    bands.run(&mut joined, &s.rect, direction, s.path, s.scope),
+                    run_of_every(&diffusion, &s.rect, direction, s.path, s.scope),
+                    "case {case}: {} {direction:?}",
+                    s.rect
+                );
+            }
+        }
+    }
+}
+
+/// Six thousand long strips of diffusion, as tap rows and guard rings
+/// are, each across a thousand bands either way: each is held in at most
+/// four bands of each way, the rest apart, read for every band.
+#[test]
+fn a_long_shape_is_held_in_few_bands() {
+    let shapes: Vec<Flat<'_>> = (0..6000)
+        .map(|k| {
+            let at = k * 3000;
+            if k % 2 == 0 {
+                diff("", "", rect(0, at, 2_000_000, at + 500))
+            } else {
+                diff("", "", rect(at, 0, at + 500, 2_000_000))
+            }
+        })
+        .collect();
+    let diffusion: Vec<&Flat<'_>> = shapes.iter().collect();
+    let bands = Bands::of(&diffusion);
+    let entries: usize = (bands.rows.values().chain(bands.columns.values()))
+        .map(Vec::len)
+        .sum();
+    assert!(entries <= 8 * shapes.len(), "{entries} entries");
+    assert_eq!(bands.tall.len() + bands.wide.len(), shapes.len());
 }

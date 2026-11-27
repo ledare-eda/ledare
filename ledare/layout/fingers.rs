@@ -516,6 +516,8 @@ pub fn recognised(
         by_name.insert(name, mosfets);
     }
     let diffusion: Vec<&Flat<'_>> = flat.iter().filter(|s| s.layer == "diff").collect();
+    let bands = Bands::of(&diffusion);
+    let mut joined = JoinedSpans::default();
     let wells: Vec<Rect> = (flat.iter())
         .filter(|s| s.layer == "nwell")
         .map(|s| s.rect)
@@ -593,10 +595,6 @@ pub fn recognised(
             // flattened subcell's: another drawing's diffusion that touches
             // it there is no part of its source. Another cell's joins it as
             // drawn.
-            let runs: Vec<Rect> = (diffusion.iter())
-                .filter(|s| s.path != placed.path || s.scope == drawn.scope)
-                .map(|s| s.rect)
-                .collect();
             let (well, region_at) = region.lying(&channel);
             let mut nearby: Vec<(i128, Edge)> = (outline.iter())
                 .filter_map(|e| e.near(&channel).map(|d| (d, *e)))
@@ -610,7 +608,7 @@ pub fn recognised(
                 channel,
                 direction,
                 source,
-                diffusion: run(&channel, direction, &runs),
+                diffusion: bands.run(&mut joined, &channel, direction, placed.path, drawn.scope),
                 source_diffusion: regions_at[source_at],
                 drain_diffusion: regions_at[drain_at],
                 well,
@@ -659,6 +657,311 @@ pub fn recognised(
     Ok(found)
 }
 
+/// The side of a band of the grid by which `Bands` holds the diffusion, in
+/// nm.
+const BAND: i64 = 2000;
+
+/// The most bands of each way that a shape is held in: one that spans
+/// more, as a tap row or a guard ring does, is held apart, read for every
+/// band, so that no shape makes more than this many entries of each way,
+/// and a band's first reading reads no more than base's scan of every
+/// shape.
+const MOST_BANDS: i64 = 4;
+
+/// The spans of a band of the runs of one way, by the band's ends across
+/// the run (`Bands::run`): those of every shape that covers the band, each
+/// with the path and scope that drew it, in order, and the spans that they
+/// join where they overlap or touch (`Joined`), each with its shapes.
+#[derive(Default)]
+struct Band<'k> {
+    spans: Vec<(i64, i64, &'k str, &'k str)>,
+    joined: Vec<Joined<'k>>,
+}
+
+/// A joined span of a band: its ends; its shapes, by their places among
+/// the band's spans, from `first` to before `past`; and the paths and
+/// scopes that drew them, each once, in order.
+struct Joined<'k> {
+    start: i64,
+    end: i64,
+    first: usize,
+    past: usize,
+    drawn: Vec<(&'k str, &'k str)>,
+}
+
+impl Joined<'_> {
+    /// Whether every shape of it is one that the finger at `path`, drawn
+    /// in `scope`, reads: none of its own cell's of another drawing.
+    fn read_whole(&self, path: &str, scope: &str) -> bool {
+        let low = self.drawn.partition_point(|&(p, _)| p < path);
+        let high = self.drawn.partition_point(|&(p, _)| p <= path);
+        self.drawn[low..high].iter().all(|&(_, s)| s == scope)
+    }
+}
+
+/// A joined span of a band, by which way the run goes, the band's ends
+/// across it and the span's place among the band's, as the finger at a path
+/// drawn in a scope reads it.
+type Reading<'k> = (bool, i64, i64, usize, &'k str, &'k str);
+
+/// The runs' bands, joined once each (`Band`), by which way the run goes
+/// and the band's ends across it; and a joined span of a band that holds
+/// a finger's own cell's diffusion of another drawing, joined again of the
+/// shapes that the finger reads, once for its path and scope.
+#[derive(Default)]
+struct JoinedSpans<'k> {
+    bands: std::collections::HashMap<(bool, i64, i64), Band<'k>>,
+    rejoined: std::collections::HashMap<Reading<'k>, Vec<(i64, i64)>>,
+    // How many spans, paths and scopes they hold, which `kept` bounds, and
+    // whether a band has been too much to keep, after which no other band
+    // is joined to keep.
+    held: usize,
+    full: bool,
+}
+
+/// The most that the joined spans hold, of the spans, paths and scopes of
+/// `shapes` diffusion shapes: a band or a span joined again that would hold
+/// more isn't kept, its finger's run found as `run` found it, among the
+/// band's shapes, so that the bands hold about as much as the diffusion
+/// however the fingers' bands nest.
+fn kept(shapes: usize) -> usize {
+    4 * shapes + 4096
+}
+
+/// Of joined spans `spans`, in order, the one that holds the span from
+/// `low` to `high`, as `joined` finds it: the first that ends at or after
+/// `high`, if it starts at or before `low`.
+fn holding(spans: &[(i64, i64)], low: i64, high: i64) -> Option<(i64, i64)> {
+    let at = spans.partition_point(|&(_, end)| end < high);
+    spans.get(at).copied().filter(|&(start, _)| start <= low)
+}
+
+/// A cell's diffusion as the fingers' runs read it (`run`): by their places
+/// among `diffusion`, the shapes in each row of the grid, which a run along
+/// x reads, and in each column, which a run along y reads, each shape in
+/// every band that it spans, and those that span more than `MOST_BANDS`
+/// apart.
+struct Bands<'a, 'b> {
+    diffusion: &'b [&'b Flat<'a>],
+    // Whether a shape's rectangle is inverted, as only a caller that doesn't
+    // check its rectangles gives: every run is then `run`'s of every shape.
+    inverted: bool,
+    rows: std::collections::HashMap<i64, Vec<usize>>,
+    columns: std::collections::HashMap<i64, Vec<usize>>,
+    tall: Vec<usize>,
+    wide: Vec<usize>,
+}
+
+impl<'a, 'b> Bands<'a, 'b> {
+    fn of(diffusion: &'b [&'b Flat<'a>]) -> Bands<'a, 'b> {
+        let mut bands = Bands {
+            diffusion,
+            inverted: (diffusion.iter()).any(|s| s.rect.x0 > s.rect.x1 || s.rect.y0 > s.rect.y1),
+            rows: std::collections::HashMap::new(),
+            columns: std::collections::HashMap::new(),
+            tall: Vec::new(),
+            wide: Vec::new(),
+        };
+        for (k, s) in diffusion.iter().enumerate() {
+            let (y0, y1) = (s.rect.y0.div_euclid(BAND), s.rect.y1.div_euclid(BAND));
+            if y1 - y0 >= MOST_BANDS {
+                bands.tall.push(k);
+            } else {
+                for row in y0..=y1 {
+                    bands.rows.entry(row).or_default().push(k);
+                }
+            }
+            let (x0, x1) = (s.rect.x0.div_euclid(BAND), s.rect.x1.div_euclid(BAND));
+            if x1 - x0 >= MOST_BANDS {
+                bands.wide.push(k);
+            } else {
+                for column in x0..=x1 {
+                    bands.columns.entry(column).or_default().push(k);
+                }
+            }
+        }
+        bands
+    }
+
+    /// `run` of `channel` among the diffusion that the finger at `path`,
+    /// drawn in `scope`, reads, its own cell's of its own drawing and every
+    /// other cell's, as `recognised` gave `run` every such shape. The band
+    /// across the run that the channel spans is read once, whatever reads
+    /// it: the spans of the shapes that cover it, joined (`Band`), among
+    /// which the finger's run is found by its own span. A shape that covers
+    /// the band crosses the grid's band of the band's low end, so the
+    /// band's shapes are all read, as `run` read them, and only those. Where
+    /// the joined span that holds the channel's holds a shape of the
+    /// finger's own cell of another drawing, which the finger doesn't read,
+    /// that span's shapes are joined again without those, once for the path
+    /// and scope. An inverted channel, which only a caller that doesn't
+    /// check its rectangles gives, is `run`'s of every shape that the
+    /// finger reads.
+    fn run<'k>(
+        &self,
+        joined: &mut JoinedSpans<'k>,
+        channel: &Rect,
+        direction: Direction,
+        path: &'k str,
+        scope: &'k str,
+    ) -> Rect
+    where
+        'a: 'k,
+    {
+        if self.inverted || channel.x0 > channel.x1 || channel.y0 > channel.y1 {
+            let every: Vec<Rect> = (self.diffusion.iter())
+                .filter(|s| s.path != path || s.scope == scope)
+                .map(|s| s.rect)
+                .collect();
+            return run(channel, direction, &every);
+        }
+        let along_y = direction == Direction::X;
+        let (across, along) = if along_y {
+            ((channel.x0, channel.x1), (channel.y0, channel.y1))
+        } else {
+            ((channel.y0, channel.y1), (channel.x0, channel.x1))
+        };
+        let key = (along_y, across.0, across.1);
+        let most = kept(self.diffusion.len());
+        let JoinedSpans {
+            bands,
+            rejoined,
+            held,
+            full,
+        } = joined;
+        let covers = |r: &Rect| {
+            if along_y {
+                r.x0 <= across.0 && r.x1 >= across.1
+            } else {
+                r.y0 <= across.0 && r.y1 >= across.1
+            }
+        };
+        let span = |r: &Rect| if along_y { (r.y0, r.y1) } else { (r.x0, r.x1) };
+        let vacant = match bands.entry(key) {
+            std::collections::hash_map::Entry::Occupied(_) => None,
+            std::collections::hash_map::Entry::Vacant(vacant) => Some(vacant),
+        };
+        if let Some(vacant) = vacant {
+            if *full {
+                // The bands are full: the finger's run as `run` found it, of
+                // every shape that it reads, in one pass, as no band is kept.
+                let mut reads = Vec::new();
+                for s in self.diffusion {
+                    if covers(&s.rect) && (s.path != path || s.scope == scope) {
+                        reads.push(span(&s.rect));
+                    }
+                }
+                let (low, high) = joined_span(reads, along.0, along.1);
+                return across_run(channel, along_y, low, high);
+            }
+            let (index, apart) = if along_y {
+                (&self.columns, &self.wide)
+            } else {
+                (&self.rows, &self.tall)
+            };
+            let near = index
+                .get(&across.0.div_euclid(BAND))
+                .map_or(&[][..], Vec::as_slice);
+            let read = near.iter().chain(apart).map(|&k| self.diffusion[k]);
+            #[cfg(test)]
+            let read = read.inspect(|_| tests::READ.with(|r| r.set(r.get() + 1)));
+            let covering = read.filter(|s| covers(&s.rect));
+            let spans: Vec<(i64, i64, &'k str, &'k str)> = (covering)
+                .map(|s| {
+                    let (low, high) = span(&s.rect);
+                    (low, high, s.path, s.scope)
+                })
+                .collect();
+            if *held + 2 * spans.len() > most {
+                // Too much to keep: as `run` found it, and the bands full.
+                *full = true;
+                let reads = (spans.iter())
+                    .filter(|&&(_, _, p, s)| p != path || s == scope)
+                    .map(|&(start, end, _, _)| (start, end));
+                let (low, high) = joined_span(reads, along.0, along.1);
+                return across_run(channel, along_y, low, high);
+            }
+            let band = band_of(spans);
+            *held += band.spans.len() + band.joined.iter().map(|j| j.drawn.len()).sum::<usize>();
+            #[cfg(test)]
+            tests::HELD.with(|h| h.set(*held));
+            vacant.insert(band);
+        }
+        let band = &bands[&key];
+        let at = band.joined.partition_point(|j| j.end < along.1);
+        let found = match band.joined.get(at) {
+            Some(j) if j.start <= along.0 && j.read_whole(path, scope) => Some((j.start, j.end)),
+            Some(j) if j.start <= along.0 => {
+                let reading = (along_y, across.0, across.1, at, path, scope);
+                let reads = || {
+                    (band.spans[j.first..j.past].iter())
+                        .filter(|&&(_, _, p, s)| p != path || s == scope)
+                        .map(|&(start, end, _, _)| (start, end))
+                };
+                match rejoined.get(&reading) {
+                    Some(spans) => holding(spans, along.0, along.1),
+                    None if *held + (j.past - j.first) > most => {
+                        // Too much to keep: as `run` found it, of the
+                        // joined span's shapes that the finger reads.
+                        Some(joined_span(reads(), along.0, along.1))
+                    }
+                    None => {
+                        let spans = union(reads());
+                        *held += spans.len();
+                        #[cfg(test)]
+                        tests::HELD.with(|h| h.set(*held));
+                        holding(rejoined.entry(reading).or_insert(spans), along.0, along.1)
+                    }
+                }
+            }
+            _ => None,
+        };
+        let (low, high) = found.unwrap_or(along);
+        across_run(channel, along_y, low, high)
+    }
+}
+
+/// `channel`'s run from `low` to `high` along it, along y or along x.
+fn across_run(channel: &Rect, along_y: bool, low: i64, high: i64) -> Rect {
+    if along_y {
+        Rect::new(channel.x0, low, channel.x1, high)
+    } else {
+        Rect::new(low, channel.y0, high, channel.y1)
+    }
+}
+
+/// A band of the spans `spans` of the shapes that cover it, each with its
+/// path and scope: in order, joined, each joined span with its shapes and
+/// the paths and scopes that drew them.
+fn band_of<'k>(mut spans: Vec<(i64, i64, &'k str, &'k str)>) -> Band<'k> {
+    spans.sort_unstable();
+    let mut band = Band {
+        joined: Vec::new(),
+        spans,
+    };
+    for (k, &(start, end, path, scope)) in band.spans.iter().enumerate() {
+        match band.joined.last_mut() {
+            Some(last) if start <= last.end => {
+                last.end = last.end.max(end);
+                last.past = k + 1;
+                last.drawn.push((path, scope));
+            }
+            _ => band.joined.push(Joined {
+                start,
+                end,
+                first: k,
+                past: k + 1,
+                drawn: vec![(path, scope)],
+            }),
+        }
+    }
+    for each in &mut band.joined {
+        each.drawn.sort_unstable();
+        each.drawn.dedup();
+    }
+    band
+}
+
 /// The run of diffusion that `channel` is in: the diffusion as wide as the
 /// channel (across its length), joined along its length (`_run`).
 pub fn run(channel: &Rect, direction: Direction, diffusion: &[Rect]) -> Rect {
@@ -678,6 +981,11 @@ pub fn run(channel: &Rect, direction: Direction, diffusion: &[Rect]) -> Rect {
             Rect::new(channel.x0, low, channel.x1, high)
         }
     }
+}
+
+/// `joined`, by a name that `Bands::run`'s spans don't shadow.
+fn joined_span(spans: impl IntoIterator<Item = (i64, i64)>, low: i64, high: i64) -> (i64, i64) {
+    joined(spans, low, high)
 }
 
 /// The union of `spans` that touch, about the span from `low` to `high`,
