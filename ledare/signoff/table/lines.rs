@@ -35,9 +35,11 @@ use signoff_table_rust_proto::ledare::signoff::table::{
 use crate::arguments::Block;
 use crate::deck_guidelines::{intent_scope, package_guidelines, package_of, scoped};
 use crate::drc::{deck_line, drc_line, drc_verdict};
+use crate::electromigration::electromigration_line;
 use crate::heading::marked;
 use crate::inputs::ProcessInputs;
 use crate::matching::matching_lines;
+use crate::poly::poly_currents_line;
 use crate::relaxed::{G13, ROWS, g13_line, gaps_alike_line, rows_line};
 use crate::signoff::{signoff_line, unanswered_line, unchecked_reason};
 use crate::spec::spec_line;
@@ -248,12 +250,19 @@ pub enum Own {
 /// (MR 12: both resistor currents, the high-voltage wells, hot carriers and
 /// diode bias; MR 13: electromigration, poly currents and narrow poly).
 /// None of a hazard that isn't one of the pool's (`OWN`).
-fn own(hazard: &str, _block: &Block, inputs: &ProcessInputs) -> Result<Option<Own>, String> {
+fn own(hazard: &str, block: &Block, inputs: &ProcessInputs) -> Result<Option<Own>, String> {
     let reports = &inputs.reports;
     Ok(Some(match hazard {
         "electromigration" => {
-            need(&reports.electromigration, "electromigration")?;
-            Own::Unported
+            let report = need(&reports.electromigration, "electromigration")?;
+            let answer = &inputs.answers.electromigration;
+            Own::Line(electromigration_line(
+                report,
+                &answer.source,
+                answer.guideline,
+                &inputs.listed,
+                block,
+            )?)
         }
         "resistor_currents" => {
             need(&reports.resistor_currents, "resistor_currents")?;
@@ -271,12 +280,22 @@ fn own(hazard: &str, _block: &Block, inputs: &ProcessInputs) -> Result<Option<Ow
             Own::Unported
         }
         "poly_currents" => {
-            need(&reports.poly_currents, "poly_currents")?;
-            Own::Unported
+            let report = need(&reports.poly_currents, "poly_currents")?;
+            Own::Line(poly_currents_line(
+                report,
+                &inputs.listed,
+                block,
+                "poly_currents",
+            )?)
         }
         "narrow_poly" => {
-            need(&reports.narrow_poly, "narrow_poly")?;
-            Own::Unported
+            let report = need(&reports.narrow_poly, "narrow_poly")?;
+            Own::Line(poly_currents_line(
+                report,
+                &inputs.listed,
+                block,
+                "narrow_poly",
+            )?)
         }
         "hot_carriers" => {
             need(&reports.hot_carriers, "hot_carriers")?;

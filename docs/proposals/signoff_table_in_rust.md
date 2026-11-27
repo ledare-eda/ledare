@@ -206,8 +206,8 @@ its binding's tests and each block's test of its check.
 | `hot_carriers_reading` | `judge`, `as_taken`, `findings`, `applied`, `CURRENT_FIELD`, `CHECK` | crate (`judge` 600 on `&mut Report`, which it marks as it records events; `findings` 178; `applied` 751) | verify that the marked `&mut Report` equals the Python's replay; likely nothing |
 | `diode_bias_reading` | `judge`, `as_taken`, `CHECK` | crate (`judge` 227 on `&mut Report` returning `Marks`, `as_taken` 126) | verify what the `&mut` call leaves; apply the rest |
 | `guidelines` | `grouped`, `places`, `stated_width_why`, `stated_pad_why`, `stated_fill_why`, `measured_pad_blocker`, `listed_declines`, `scope` | crate `guidelines` (156, 183, 219, 489, 521, 504, `declines` 615, `scope` 667) | `listed_declines`' file reading (~20 lines) |
-| `electromigration.report` | `as_taken`, `judge`, `judged_of`, `columns`, `item`, `wires_of`, `CHECK` | none: pure Python, 468 lines | the layout_in_rust thread's (b); ask for a `judge` that leaves its marks on a `&mut` report |
-| `poly_currents_reading` | `judge`, `as_taken`, `DROP_FIELD`, `NARROW`, `CHECK` | none: pure Python, 333 lines | the layout_in_rust thread's (c); the same ask |
+| `electromigration.report` | `as_taken`, `judge`, `judged_of`, `columns`, `item`, `wires_of`, `CHECK` | crate `electromigration_reading` (the layout_in_rust thread's (b), since this plan: `as_taken` and `judge` mark a `&mut` report as report.py replays them; `columns`, `judged_of`, `item`, `wires_of`, `describe`); binding | nothing (MR 13 verified the marks against the replay) |
+| `poly_currents_reading` | `judge`, `as_taken`, `DROP_FIELD`, `NARROW`, `CHECK` | crate `poly_currents_reading` (the thread's (c): `judge` marks a `&mut` report; `judged_of`, `describe_run`); binding | nothing (verified alike) |
 | `drc.klayout_report` | `read_klayout_categories` | none: 32 lines of `xml.etree` | ours: ~40 lines on `roxmltree`, which `@crates` pins already (MODULE.bazel:348) |
 | `spec.reading` | `merge`, `problems`, `expectations_of`, `describe_unsimulated`, `describe_condition`, `item`, `resting`, `unsimulated`, `read`, `POSTLAYOUT` | crate `reading` (//ledare/spec:reading_rust: `merges::merge` 130, `words::problems` 673, `describe_unsimulated` 585, `describe_condition` 138, `item` 661, `resting` 220, `UNSIMULATED` 32) | `unsimulated` and `expectations_of` parse arguments in Python (~30 lines): port; `read` parses text format, which no Rust here does (below) |
 | `spec.reports.summarize` | one call | crate `reports` (`summaries::summarize` 168, `decoded` 30) | nothing |
@@ -754,7 +754,10 @@ message Item {
   // As the block lists it, or the report names it: "vdd: m3", "M1: V_GB",
   // "RZ", "n-well of M1", "DF.1b".
   string item = 1;
-  // What of it was measured: a layer, a quantity, a rule's name.
+  // What of it was measured: a layer, a quantity, a rule's name; of an
+  // electromigration item, the figure of its current, as the report names
+  // it, "average", "rms", "bidirectional" or "each direction"
+  // (`WireCurrent.figure`).
   string quantity = 2;
   // Whether a figure holds it, so that value, limit and ratio mean something
   // (0 of a rule that states none, `SignoffFinding`'s convention).
@@ -789,14 +792,20 @@ message Item {
   // "193 cuts of 14 devices".
   string detail = 18;
   // What the item is of its line's check, which nothing else of an item
-  // tells apart. Only the Symmetry and the Drops lines set it
-  // (`symmetry_lines`), whose items are of five kinds: "mirror comparison"
-  // (a parasitic compared with its mirror image's), "mismatch" (a parasitic
-  // that differs from its mirror image's, which no comparison holds),
-  // "group" (a matched group's own item), "rule" (one of its parasitic
-  // rules) and "comparison" (two of its members compared by that rule).
-  // Every other family leaves it "". Field 19 is left to the voltages'
-  // port, whose branch takes it.
+  // tells apart, by family:
+  // - the Symmetry and the Drops lines (`symmetry_lines`): "mirror
+  //   comparison" (a parasitic compared with its mirror image's),
+  //   "mismatch" (a parasitic that differs from its mirror image's, which no
+  //   comparison holds), "group" (a matched group's own item), "rule" (one
+  //   of its parasitic rules) and "comparison" (two of its members compared
+  //   by that rule);
+  // - the Electromigration line (`electromigration_line`): "worst" (a
+  //   layer's worst wire or cut, `LayerCurrent.worst`) and "over" (a wire or
+  //   a cut over its limit, `LayerCurrent.over`), each "over" after its
+  //   layer's "worst", whose item and place's net and layer it shares, so
+  //   that a view pairs them by order and by the place.
+  // Every other family leaves it "", as each of its items is of one kind.
+  // Field 19 is left to the voltages' port, whose branch takes it.
   string role = 20;
 }
 
@@ -821,6 +830,9 @@ message Place {
   // What this place is of the finding, where the finding has several, in
   // the report's own word for it ("gate", "antenna"); "" where it has one.
   string role = 8;
+  // The target of the child that `cell` places, whose own test measures
+  // that cell (`WireCurrent.child`; MR 13).
+  string child = 9;
 }
 
 message Box {
@@ -846,8 +858,8 @@ From the reports' fields (read: each `*_report.proto`):
 | Sign-off hazards | each `SignoffFinding`; each `StatedSingleCuts`; each `StatedMatchedCuts` | `x_um`, `y_um` where set; no device, net or layer field (gap 1); single cuts have no place (gap 1) |
 | Voltages | each `VoltageFinding` of `supplies`, `terminals`, `transients` (volts, limit, ratio, over, unchecked, estimate, time, causes) | `device` and the causes' nodes as nets; no coordinates (gap 2) |
 | Resistor currents | each `ResistorCurrentFinding` (ma per µm, limit, ratio, width) | the item, a resistor's name, as a device |
-| Poly currents | each `PolyNet` with its worst run | the net; the run's `x_um`, `y_um`, `instance` |
-| Electromigration | each layer's `worst` and each of its `over` (`WireCurrent`) | the net and layer; `x_um`, `y_um`, `instance`, `child` |
+| Poly currents | each `PolyNet` with its worst run | the net; the run's `x_um`, `y_um`, `instance` (`Place.cell`) |
+| Electromigration | each layer's `worst` and each of its `over` (`WireCurrent`), told apart by `Item.role`, "worst" or "over", the current's figure in `Item.quantity` | the net and layer; `x_um`, `y_um`, `instance` (`Place.cell`), `child` (`Place.child`, added in MR 13) |
 | Hot carriers | each device's findings (drain, bidirectional, aging-critical) | the device |
 | Diode bias | each `DiodeFinding` | the item, a diode's name, as a device |
 | High-voltage wells | each `WellFinding` | the net; `x_um`, `y_um` |
@@ -931,11 +943,13 @@ the items' order by the groups that what checked it names, what they leave out
 (`LeftOut` of Ledare's, the report's and the block's), their units' clauses, and
 what checked them; MRs 10, 12 and 13 the `LeftOut`s of the form "<what>
 unchecked: <why>", which the voltages', the resistor currents' and
-electromigration's lines write (table.py:2335, 2420 and 1532), and `_hooks` of
-the voltages' and the electromigration check's pool's lines; MRs 10 and 11 the
-stated junctions' (`forward_bias`); and every family every worst item among its
-line's `items`. No listed line of MR 5's has a `LeftOut`: an unanswered hazard's
-reason is a line that the table doesn't list.
+electromigration's lines write (table.py:2335, 2420, and 1523 and 1532, both
+electromigration's, done in MR 13, with the poly lines' "Over <activities>,
+unchecked: <why>"), and `_hooks` of the voltages' and the electromigration
+check's pool's lines; MRs 10 and 11 the stated junctions' (`forward_bias`); and
+every family every worst item among its line's `items`. No listed line of MR 5's
+has a `LeftOut`: an unanswered hazard's reason is a line that the table doesn't
+list.
 
 ## 4. The MR split
 
@@ -1383,7 +1397,7 @@ says how the two are told apart.
 | 7, 8, 9 | none |  |
 | 10, 11 | `voltages_reading` (`hold`'s copy, `known_issues`' marks, `KINDS`) | each block's voltage test, and the diode bias's |
 | 12 | `resistor_currents_reading`, `high_voltage_wells_reading`, `diode_bias_reading` (marks); `hot_carriers_reading` verified | those checks' tests |
-| 13 | none, if (b) and (c) give judges that mark a `&mut` report |  |
+| 13 | none: (b) and (c) mark a `&mut` report, which MR 13's probe held to their Python replays |  |
 
 **If (b) and (c) haven't landed when MR 12 has**: the table can't render those
 lines, as no Python may remain. Wait while MRs 1 to 12 land; if neither crate
@@ -1465,6 +1479,51 @@ As built, on MR 8:
   ground" or "Resistor size for accuracy", is the check of any other line, nor
   does either start with another line's check (the probe, below).
 - No judging crate edited.
+
+### MR 13: electromigration, the poly currents and narrow poly
+
+As built, on MR 5 at `df5f46dbf`, in parallel with MR 12, then rebased on main
+at `b6fa2a95b`, MRs 1 to 9 merged:
+
+- `electromigration.rs`: `electromigration_line`, its verdict the crate
+  `electromigration_reading`'s `as_taken` and `judge` on a copy of the report,
+  which they mark as report.py's replay does; each item a layer's worst (`role`
+  "worst", the figure of its current in `quantity`, over its limit where a wire
+  of its layer is) then each of its wires over the limit ("over"), named as the
+  block lists it, "vdd: m3", with the figures that its verdicts read
+  (`judged_of`), a wire's or a cut's unit, its state and condition, what the
+  block lists of it, its layer's estimate, why no figure holds a worst (no
+  source, or the block's decline), the report's words of it (`describe`) and its
+  place: its net and layer, its point, the instance that holds it and that
+  instance's child (`Place.child`, new); the "<what> unchecked: <why>"
+  `LeftOut`s that it writes, the layers that no source limits (`REPORT`) and
+  those whose estimate the block declines (`BLOCK`); and `problems`, the gate's
+  block of the family.
+- `poly.rs`: `poly_currents_line` of both keys, its verdict the crate
+  `poly_currents_reading`'s `judge` on a copy; each item a net by its worst run,
+  of narrow poly a least's in µm, held where a run's drop is critical, else in
+  mA per µm, at the run's point and instance; "Over <activities>, unchecked:
+  <why>" a `REPORT` `LeftOut`; and `problems`.
+- `lines::own`: the three arms are `Own::Line`, which the hazard loop takes as
+  any hazard's, and `_unanswered_line` as its `mine`.
+- `gate::consistent`: the two families' `problems`, each check with a test that
+  changes the structure and leaves the words. What checked a line is compared
+  before the purposes that `as_guideline` adds (narrow poly is a guideline on
+  both PDKs); a clause of what a rating rests on is matched to the estimates in
+  their order, as a report may name one twice; a re-derived worst is compared by
+  its bytes, as a NaN figure is no figure's equal.
+- No judging crate is edited.
+- Its review (approve after three must-fixes) found the gate passing a bound on
+  an item that no acceptance names, an item's over that contradicts its line's
+  rating, and rejecting a right poly line of many overridden copies of an
+  estimate, whose "What checked it" it matched by enumerating at most 64
+  combinations; each is fixed, the last clause by clause, and tested by a
+  mutation of a composed line. An electromigration item's kind moved from
+  `quantity` to `Item.role` ("worst", "over"), `quantity` now the current's
+  figure; `same_bound` and `figure_of` copy signoff.rs's, for MR 14 to share.
+- Gate, as run: the crate's tests, table_test.py's cases of the families among
+  them; all 146 parity tests; and the probe (`scratch/mr13`, G4) on two seeds.
+  Its description gives the counts.
 
 ### MR 14: the switch
 

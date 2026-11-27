@@ -422,7 +422,10 @@ message Item {
   // As the block lists it, or the report names it: "vdd: m3", "M1: V_GB",
   // "RZ", "n-well of M1", "DF.1b".
   string item = 1;
-  // What of it was measured: a layer, a quantity, a rule's name.
+  // What of it was measured: a layer, a quantity, a rule's name; of an
+  // electromigration item, the figure of its current, as the report names
+  // it, "average", "rms", "bidirectional" or "each direction"
+  // (`WireCurrent.figure`).
   string quantity = 2;
   // Whether a figure holds it, so that value, limit and ratio mean something
   // (0 of a rule that states none, `SignoffFinding`'s convention).
@@ -457,14 +460,20 @@ message Item {
   // "193 cuts of 14 devices".
   string detail = 18;
   // What the item is of its line's check, which nothing else of an item
-  // tells apart. Only the Symmetry and the Drops lines set it
-  // (`symmetry_lines`), whose items are of five kinds: "mirror comparison"
-  // (a parasitic compared with its mirror image's), "mismatch" (a parasitic
-  // that differs from its mirror image's, which no comparison holds),
-  // "group" (a matched group's own item), "rule" (one of its parasitic
-  // rules) and "comparison" (two of its members compared by that rule).
-  // Every other family leaves it "". Field 19 is left to the voltages'
-  // port, whose branch takes it.
+  // tells apart, by family:
+  // - the Symmetry and the Drops lines (`symmetry_lines`): "mirror
+  //   comparison" (a parasitic compared with its mirror image's),
+  //   "mismatch" (a parasitic that differs from its mirror image's, which no
+  //   comparison holds), "group" (a matched group's own item), "rule" (one
+  //   of its parasitic rules) and "comparison" (two of its members compared
+  //   by that rule);
+  // - the Electromigration line (`electromigration_line`): "worst" (a
+  //   layer's worst wire or cut, `LayerCurrent.worst`) and "over" (a wire or
+  //   a cut over its limit, `LayerCurrent.over`), each "over" after its
+  //   layer's "worst", whose item and place's net and layer it shares, so
+  //   that a view pairs them by order and by the place.
+  // Every other family leaves it "", as each of its items is of one kind.
+  // Field 19 is left to the voltages' port, whose branch takes it.
   string role = 20;
 }
 
@@ -489,6 +498,9 @@ message Place {
   // What this place is of the finding, where the finding has several, in
   // the report's own word for it ("gate", "antenna"); "" where it has one.
   string role = 8;
+  // The target of the child that `cell` places, whose own test measures
+  // that cell (`WireCurrent.child`); "" where none is.
+  string child = 9;
 }
 
 message Box {
