@@ -103,7 +103,7 @@ def main() -> None:
                 _runfile(args.stick_expand),
                 _runfile(args.pdk_descriptors),
             ),
-        ).drawn(p, pdk)
+        ).drawn_by_python(p, pdk)
         target, drawn, native = drawing.layout, drawing.lowered, drawing.lowered.native
         assert native is not None
         cell: Cell = target.cell
@@ -119,7 +119,7 @@ def main() -> None:
             ),
             _runfile(args.host),
         )
-        made = layout.drawn(p, pdk)
+        made = layout.drawn_by_python(p, pdk)
         target, drawn, native = made.layout, made.lowered, made.lowered.native
         assert native is not None
         cell = target.cell

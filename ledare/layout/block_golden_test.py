@@ -24,7 +24,7 @@ from unittest import mock
 from google.protobuf.message import Message
 
 from ledare.circuit import circuit_pb2
-from ledare.layout import block_golden, golden
+from ledare.layout import block_golden, golden, golden_pb2
 from ledare.layout.block_golden_test_pb2 import Parameters, Stage
 from ledare.layout.cell import Cell
 from ledare.layout.child_cells import ChildLayout, Drawer
@@ -199,6 +199,12 @@ class _Drawn:
 
     def describe(self) -> str:
         return f"M1 {self.drawn['M1']}"
+
+    @property
+    def drawing(self) -> golden_pb2.Drawing:
+        """Its golden's Drawing, as the drawing program writes a drawer's
+        (`child_cells.Drawing`)."""
+        return golden.cell_drawing(self.cell, self.drawn, self.describe())
 
 
 class _Generator:

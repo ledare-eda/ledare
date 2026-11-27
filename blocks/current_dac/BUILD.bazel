@@ -45,6 +45,7 @@ py_test(
         "--stick-declarations=$(rlocationpath //ledare/layout/stick:stick_declarations)",
         "--stick-expand=$(rlocationpath //ledare/layout/stick:stick_expand)",
         "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
+        "--draw=$(rlocationpath //ledare/layout/draw:draw)",
     ],
     data = [
         ":current_dac_%s_%s.binpb" % (pdk, kind)
@@ -54,6 +55,7 @@ py_test(
         "current_dac.stk",
         ":current_dac_data_spec",
         ":current_dac_parameters_descriptors",
+        "//ledare/layout/draw",
         "//ledare/layout/stick:stick_declarations",
         "//ledare/layout/stick:stick_expand",
         "//ledare/layout/stick/frontend:pdk_descriptors",

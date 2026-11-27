@@ -84,6 +84,7 @@ class _Files:
     """The test's files, from its arguments."""
 
     host: Path
+    draw: Path
     descriptors: Path
     scripts: dict[str, Path]
     parameters: dict[str, Path]
@@ -142,6 +143,7 @@ def _layout(
         ),
         _Files.host,
         subcell_depth,
+        draw_program=_Files.draw,
     )
 
 
@@ -154,7 +156,7 @@ def _parameters(pdk: str) -> DrawnParameters:
 type _Pin = tuple[str, str, int, int, int, int]
 
 
-def _pins(layout: Layout) -> list[_Pin]:
+def _pins(layout: diagram.DrawnLayout) -> list[_Pin]:
     """The cell's pins, sorted."""
     return sorted(
         (p.net, p.layer, p.rect.x0, p.rect.y0, p.rect.x1, p.rect.y1)
@@ -162,7 +164,7 @@ def _pins(layout: Layout) -> list[_Pin]:
     )
 
 
-def _x(layout: Layout, net: str) -> int:
+def _x(layout: diagram.DrawnLayout, net: str) -> int:
     """The centre across of the cell's leftmost pin of `net`."""
     return min(p.rect.cx for p in layout.cell.pins if p.net == net)
 
@@ -193,7 +195,7 @@ class SubcellsTest(unittest.TestCase):
                 nested = _layout("drawn_nested", 2, matched).drawn(
                     _parameters(name), pdk
                 )
-                self.assertEqual(_pins(nested.layout), _pins(cut))
+                self.assertEqual(_pins(nested), _pins(cut))
                 # The block's own layout's same metal of the pair that its
                 # subcell draws, in its `Expanded`, which the drawing stated
                 # and `finish` held on the cell.
@@ -263,9 +265,12 @@ class SplitGroupTest(unittest.TestCase):
         for name in _PDKS:
             for depth in (1, 2):
                 with self.subTest(pdk=name, depth=depth):
+                    # The Python's drawing, whose recognised MOSFETs give the
+                    # gates (`_gates`; proposals/layout_in_rust.md, 7c-2a's
+                    # follow-up).
                     layout = (
                         _split("none", True, depth)
-                        .drawn(_parameters(name), pdk_lib.load(name))
+                        .drawn_by_python(_parameters(name), pdk_lib.load(name))
                         .layout
                     )
                     self.assertTrue(_columns(layout))
@@ -292,7 +297,7 @@ class SplitGroupTest(unittest.TestCase):
         # second column of a subcell over its member's gate on gf180mcuD.
         layout = (
             _split("", False, 1)
-            .drawn(_parameters("gf180mcuD"), pdk_lib.load("gf180mcuD"))
+            .drawn_by_python(_parameters("gf180mcuD"), pdk_lib.load("gf180mcuD"))
             .layout
         )
         self.assertTrue(_crossed(layout))
@@ -342,15 +347,13 @@ class SingleCutsTest(unittest.TestCase):
     columns by `vss_above`, and whose subcell `upper` lands its tap's rail
     on its ground column by `vss_landing`."""
 
-    def _drawn(self, *at: str) -> Layout:
-        return (
-            _layout("cut_across", schematic=cut_across)
-            .drawn(_across(*at), pdk_lib.load("gf180mcuD"))
-            .layout
+    def _drawn(self, *at: str) -> diagram.DrawnLayout:
+        return _layout("cut_across", schematic=cut_across).drawn(
+            _across(*at), pdk_lib.load("gf180mcuD")
         )
 
     @staticmethod
-    def _stated(layout: Layout) -> dict[str, list[tuple[str, ...]]]:
+    def _stated(layout: diagram.DrawnLayout) -> dict[str, list[tuple[str, ...]]]:
         """The vias that each drawing's statements name, by its scope, ""
         for the block's own."""
         found = {"": [s.at for s in layout.cell.single_cuts]}
@@ -427,12 +430,13 @@ class SingleCutsTest(unittest.TestCase):
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    for flag in ("--host", "--descriptors"):
+    for flag in ("--host", "--draw", "--descriptors"):
         parser.add_argument(flag, required=True)
     parser.add_argument("--script", action="append", default=[])
     parser.add_argument("--parameters", action="append", default=[])
     args, rest = parser.parse_known_args()
     _Files.host = _runfile(args.host)
+    _Files.draw = _runfile(args.draw)
     _Files.descriptors = _runfile(args.descriptors)
     _Files.scripts = {
         Path(f).name.removesuffix(".stk.star"): _runfile(f) for f in args.script

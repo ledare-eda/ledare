@@ -56,7 +56,6 @@ from python.runfiles import runfiles
 from blocks.strongarm import strongarm_parameters
 from blocks.strongarm.strongarm import strongarm
 from blocks.strongarm.strongarm_pb2 import StrongArmParameters
-from ledare.layout.layout import Layout
 from ledare.layout.routing.lowering.metric import ConstraintError
 from ledare.layout.stick import diagram
 from ledare.layout.tech import Tech
@@ -121,12 +120,12 @@ def _layout(text: str | None = None) -> diagram.DiagramLayout:
 
 
 @functools.cache
-def _drawn(variant: str, pdk: str) -> Layout:
+def _drawn(variant: str, pdk: str) -> diagram.DrawnLayout:
     """`variant` drawn from the block's diagram on `pdk`."""
     return _layout().draw(params(variant, pdk), pdks.load(pdk))
 
 
-def _gaps(layout: Layout) -> tuple[int, ...]:
+def _gaps(layout: diagram.DrawnLayout) -> tuple[int, ...]:
     """The gaps between the rows' envelopes, top to bottom, in nm."""
     native = layout.native_rows
     assert native is not None
@@ -245,8 +244,14 @@ class StrongArmGapsTest(unittest.TestCase):
                 )
                 assert text.count(_STATEMENTS) == 1
                 pinned = text.replace(_STATEMENTS, _STATEMENTS + gaps)
+                # The Python's drawing step, by name, whose ConstraintError
+                # holds its room, which the program's refusal says in words
+                # alone, until "The tests of the Python drawing's own state"
+                # moves it (proposals/layout_in_rust.md).
                 with self.assertRaises(ConstraintError) as caught:
-                    _layout(pinned).draw(params("strongarm", pdk), pdks.load(pdk))
+                    _layout(pinned).drawn_by_python(
+                        params("strongarm", pdk), pdks.load(pdk)
+                    )
                 room = caught.exception.room
                 assert room is not None and room.gaps is not None
                 found[pdk] = tuple(g.least for g in room.gaps)
@@ -355,6 +360,19 @@ class StrongArmNamesTest(unittest.TestCase):
                 )
 
 
+class StrongArmRulesTest(unittest.TestCase):
+    def test_the_drawings_rules_keep_the_layouts_own_options(self) -> None:
+        # On gf180mcuD the diagram keeps diff's rows at the PDK's least
+        # (`least_spaces(layers = ["diff"])`), a layout's own option of its
+        # rules, which the drawing's `Tech` keeps, as the Python's `Layout`
+        # kept it once drawn (Sol's review of !1415).
+        pdk = "gf180mcuD"
+        drawn = _drawn("strongarm", pdk)
+        python = _layout().drawn_by_python(params("strongarm", pdk), pdks.load(pdk))
+        self.assertEqual(drawn.tech.least_rows, {"diff"})
+        self.assertEqual(drawn.tech.least_rows, python.layout.tech.least_rows)
+
+
 def main(argv: list[str]) -> None:
     p = argparse.ArgumentParser()
     p.add_argument("--diagram", required=True)
@@ -362,6 +380,7 @@ def main(argv: list[str]) -> None:
     p.add_argument("--stick-declarations", required=True)
     p.add_argument("--stick-expand", required=True)
     p.add_argument("--pdk-descriptors", required=True)
+    p.add_argument("--draw", required=True)
     args, rest = p.parse_known_args(argv[1:])
     _Files.diagram = _runfile(args.diagram)
     _Files.descriptors = _runfile(args.descriptors)
@@ -369,6 +388,7 @@ def main(argv: list[str]) -> None:
         _runfile(args.stick_declarations),
         _runfile(args.stick_expand),
         _runfile(args.pdk_descriptors),
+        _runfile(args.draw),
     )
     with tempfile.TemporaryDirectory() as copies:
         _Files.copies = Path(copies)

@@ -53,7 +53,6 @@ from blocks.voltage_divider import (
 )
 from blocks.voltage_divider.voltage_divider import voltage_divider
 from blocks.voltage_divider.voltage_divider_pb2 import VoltageDividerParameters
-from ledare.layout.layout import Layout
 from ledare.layout.stick import diagram
 from ledare.pdk import pdk as pdks
 
@@ -114,7 +113,7 @@ def _layout(text: str | None = None) -> diagram.DiagramLayout:
 
 
 @functools.cache
-def _drawn(target: str, pdk: str) -> Layout:
+def _drawn(target: str, pdk: str) -> diagram.DrawnLayout:
     """The block drawn from its diagram at `target`'s parameters on `pdk`."""
     return _layout().draw(params(target, pdk), pdks.load(pdk))
 
@@ -156,7 +155,7 @@ class CutsTest(unittest.TestCase):
         # pictures' parameters kept one cut at each: no variant states one.
         for target, pdk in _variants():
             with self.subTest(target=target, pdk=pdk):
-                self.assertEqual(_drawn(target, pdk).single_cuts(), ())
+                self.assertEqual(_drawn(target, pdk).cell.single_cuts, [])
 
 
 # A label, `name :=`, outside the diagram's strings.
@@ -207,6 +206,7 @@ def main(argv: list[str]) -> None:
     p.add_argument("--stick-declarations", required=True)
     p.add_argument("--stick-expand", required=True)
     p.add_argument("--pdk-descriptors", required=True)
+    p.add_argument("--draw", required=True)
     args, rest = p.parse_known_args(argv[1:])
     _Files.diagram = _runfile(args.diagram)
     _Files.descriptors = _runfile(args.descriptors)
@@ -214,6 +214,7 @@ def main(argv: list[str]) -> None:
         _runfile(args.stick_declarations),
         _runfile(args.stick_expand),
         _runfile(args.pdk_descriptors),
+        _runfile(args.draw),
     )
     with tempfile.TemporaryDirectory() as copies:
         _Files.copies = Path(copies)

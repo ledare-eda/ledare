@@ -32,7 +32,7 @@ from blocks.buffer.buffer import buffer
 from blocks.buffer.buffer_pb2 import BufferParameters
 from blocks.inverter.inverter import inverter
 from ledare.layout import child_cells
-from ledare.layout.layout import Layout, LayoutError
+from ledare.layout.layout import LayoutError
 from ledare.layout.stick import diagram
 from ledare.pdk import pdk as pdk_lib
 
@@ -95,7 +95,7 @@ _ORDERS = (
 )
 
 
-def _draw(p: BufferParameters, pdk: str) -> Layout:
+def _draw(p: BufferParameters, pdk: str) -> child_cells.Drawing:
     """The buffer drawn from its diagram at `p` on `pdk`, its stages' cells
     drawn first, in this process, from the inverter's diagram, as a sweep
     draws them."""

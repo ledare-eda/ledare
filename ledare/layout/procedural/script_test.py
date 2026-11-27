@@ -58,7 +58,9 @@ from ledare.layout.errors import LayoutError
 from ledare.layout.geometry import Rect
 from ledare.layout.layout_test_pb2 import Pinned, Stated
 from ledare.layout.procedural import script_layout
+from ledare.layout.routing.lowering import messages
 from ledare.layout.routing.lowering.metric import ConstraintError
+from ledare.layout.routing.lowering.results import Drawn
 from ledare.layout.stick import diagram
 from ledare.parameters_pb2 import EdgePin, NoParameters, SingleCuts
 from ledare.pdk import pdk as pdk_lib
@@ -187,8 +189,14 @@ def _gf180() -> Pdk:
 
 
 class DrawTest(unittest.TestCase):
+    """The Python's drawing step, by name (`drawn_by_python`), as these tests
+    held it before the drawers drew by the program: procedural/ may not
+    depend on the program (draw/), so they move to it, or go where draw_test
+    or 7a's comparison holds their case, at 7c-2b
+    (proposals/layout_in_rust.md)."""
+
     def test_the_block_draws_from_its_script(self) -> None:
-        layout = _layout("transistor").draw(Stated(), _gf180())
+        layout = _layout("transistor").drawn_by_python(Stated(), _gf180()).layout
         self.assertEqual(sorted(p.net for p in layout.cell.pins), ["d", "g", "s"])
 
     def test_a_rail_continued_to_both_edges_is_one_pin(self) -> None:
@@ -197,7 +205,7 @@ class DrawTest(unittest.TestCase):
         take the rail's height and width, and the rail and its pieces are
         the source's one pin from edge to edge, the rectangle that the
         export's `parts` make (drawing/railed.stk.star)."""
-        layout = _layout("railed").draw(Stated(), _gf180())
+        layout = _layout("railed").drawn_by_python(Stated(), _gf180()).layout
         assert layout.native_rows is not None
         rail = layout.native_rows.pins["ground.rail"].rect
         box = layout.cell.bbox
@@ -223,7 +231,7 @@ class DrawTest(unittest.TestCase):
         the rows' statements: the cell records them, where a diagram's
         parameters that state them are refused."""
         given = Stated(single_cuts=[SingleCuts(nets=["d"], why="narrow")])
-        layout = _layout("transistor").draw(given, _gf180())
+        layout = _layout("transistor").drawn_by_python(given, _gf180()).layout
         self.assertEqual(
             [(list(s.nets), s.why) for s in layout.cell.single_cuts],
             [(["d"], "narrow")],
@@ -231,7 +239,7 @@ class DrawTest(unittest.TestCase):
 
     def test_a_refusal_of_the_hosts_is_reported_at_its_place(self) -> None:
         with self.assertRaises(script_layout.ScriptError) as raised:
-            _layout("refused").draw(Stated(), _gf180())
+            _layout("refused").drawn_by_python(Stated(), _gf180())
         self.assertEqual(
             str(raised.exception),
             "//ledare/layout/procedural:transistor: its procedural layout fails in "
@@ -254,7 +262,7 @@ class DrawTest(unittest.TestCase):
         here`, the orders' among them, which the lowering's rows name as
         their source."""
         with self.assertRaises(ConstraintError) as raised:
-            _layout("conflict").draw(Stated(), _gf180())
+            _layout("conflict").drawn_by_python(Stated(), _gf180())
         said = str(raised.exception)
         self.assertIn(
             "order there: d_column (conflict.stk.star:10:12) left of g_column "
@@ -303,7 +311,7 @@ class DrawTest(unittest.TestCase):
         words."""
         pdk = _gf180()
         given = Pinned(pins=[EdgePin(port="d", at=nm(_PIN_NM))])
-        layout = _layout("pinned", pinned).draw(given, pdk)
+        layout = _layout("pinned", pinned).drawn_by_python(given, pdk).layout
         (pin,) = [p for p in layout.cell.pins if p.net == "d"]
         self.assertEqual(pin.rect.cx, _PIN_NM)
         with self.assertRaisesRegex(
@@ -313,7 +321,7 @@ class DrawTest(unittest.TestCase):
             r"place them there \(`pins_at`\): give the parameters' pins to the "
             r"script's `pins_at`",
         ):
-            _layout("transistor", pinned).draw(given, pdk)
+            _layout("transistor", pinned).drawn_by_python(given, pdk)
 
     def test_a_parent_is_given_its_childrens_cells(self) -> None:
         """A script whose schematic places blocks, drawn without their
@@ -322,7 +330,7 @@ class DrawTest(unittest.TestCase):
         the children's own layouts drew, given to it (`child_cells.drawn`),
         as script_layout_test's parent draws them."""
         for draw in (
-            lambda layout: layout.draw(NoParameters(), _gf180()),
+            lambda layout: layout.drawn_by_python(NoParameters(), _gf180()).layout,
             lambda layout: layout(NoParameters(), _gf180()),
             lambda layout: layout.written(NoParameters(), _gf180()),
         ):
@@ -374,7 +382,7 @@ class DrawTest(unittest.TestCase):
         that it drew on."""
         pdk = _gf180()
         layout = _layout("transistor")
-        drawn = layout.drawn(Stated(), pdk)
+        drawn = layout.drawn_by_python(Stated(), pdk)
         self.assertEqual(drawn.expanded, layout.written(Stated(), pdk).expanded)
         self.assertEqual(sorted(p.net for p in drawn.layout.cell.pins), ["d", "g", "s"])
         names = {
@@ -396,7 +404,7 @@ class DrawTest(unittest.TestCase):
         x = 0, where the same script without it leaves the column left of
         it."""
         pdk = _gf180()
-        drawn = _layout("facing", facing).drawn(Stated(), pdk)
+        drawn = _layout("facing", facing).drawn_by_python(Stated(), pdk)
         graph = drawn.expanded.graph
         gates = [a for a in graph.accesses if a.name in ("shared", "lower_reach")]
         self.assertEqual([a.landing for a in gates], ["shared.via", "shared.via"])
@@ -416,7 +424,7 @@ class DrawTest(unittest.TestCase):
                     path, _Files.descriptors, ("gf180mcuD",), _BLOCK, script=True
                 ),
                 _Files.host,
-            ).drawn(Stated(), pdk)
+            ).drawn_by_python(Stated(), pdk)
         moved = {name: (x, y) for name, x, y in unpaired.lowered.points}
         self.assertLess(moved["end"][0], moved["lift"][0])
         # Where the solve places it on gf180mcuD, the one PDK drawn here.
@@ -426,7 +434,7 @@ class DrawTest(unittest.TestCase):
         """The left frame's rows stand left of the right frame's, their
         boxes at least the stated gap apart, and the two frames' bottom
         rows' boxes at one height, as `align = "bottom"` says."""
-        layout = _layout("frames", framed).draw(Stated(), _gf180())
+        layout = _layout("frames", framed).drawn_by_python(Stated(), _gf180()).layout
         native = layout.native_rows
         assert native is not None
         left, right = native.frames
@@ -444,7 +452,7 @@ class DrawTest(unittest.TestCase):
         script's places, at the call of `frame` that declared it, in the
         script's function, and the call of that function, `called here`."""
         with self.assertRaises(ConstraintError) as raised:
-            _layout("frames_conflict", framed).draw(Stated(), _gf180())
+            _layout("frames_conflict", framed).drawn_by_python(Stated(), _gf180())
         said = str(raised.exception)
         self.assertIn("  frame right right of frame left: $frame.right >= ", said)
         call = 'right = _frame("right", [rail("supply", "vdd"), row("p", "M2", sd = "down")])'
@@ -464,7 +472,7 @@ class DrawTest(unittest.TestCase):
         # program draws.
         layout = _layout("transistor")
         pdk = _gf180()
-        library = layout.draw(Stated(), pdk).cell.library(pdk.name)
+        library = layout.drawn_by_python(Stated(), pdk).layout.cell.library(pdk.name)
         layout = dataclasses.replace(
             layout,
             draw_program=_stand_in(
@@ -477,14 +485,27 @@ class DrawTest(unittest.TestCase):
 def _stand_in(library: cell_pb2.Library, directory: Path) -> Path:
     """A stand-in for the drawing program, in `directory`, that writes
     `library` as the cells of every drawing that it is given (`--cells`),
-    for a test of what a drawer does around the program, as its cache."""
+    and what a drawer reads back beside them, an empty Drawing
+    (`--drawing`), a lowering that drew nothing (`--drawn`) and the rows
+    that it was given as those that it drew on (`--lowered-rows`), for a
+    test of what a drawer does around the program, as its cache."""
     cells = directory / "stand_in_cells.binpb"
     cells.write_bytes(library.SerializeToString(deterministic=True))
+    lowered = directory / "stand_in_drawn.binpb"
+    lowered.write_bytes(messages.message_of(Drawn((), (), 0)).SerializeToString())
     program = directory / "draw"
     program.write_text(
         "#!/bin/sh\n"
         'for word in "$@"; do\n'
-        f'  case "$word" in --cells=*) cp {shlex.quote(str(cells))} "${{word#--cells=}}";; esac\n'
+        '  case "$word" in --rows=*) rows="${word#--rows=}";; esac\n'
+        "done\n"
+        'for word in "$@"; do\n'
+        '  case "$word" in\n'
+        f'    --cells=*) cp {shlex.quote(str(cells))} "${{word#--cells=}}";;\n'
+        '    --drawing=*) : > "${word#--drawing=}";;\n'
+        f'    --drawn=*) cp {shlex.quote(str(lowered))} "${{word#--drawn=}}";;\n'
+        '    --lowered-rows=*) cp "$rows" "${word#--lowered-rows=}";;\n'
+        "  esac\n"
         "done\n"
     )
     program.chmod(0o755)

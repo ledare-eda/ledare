@@ -172,7 +172,10 @@ class DoubleTailProceduralLayoutTest(unittest.TestCase):
                 p = double_tail_procedural_parameters.parameters(pdk_name)
                 if not stated:
                     p.ClearField("single_cuts")
-                drawn = _Files.layout.drawn(p, pdk)
+                # The Python's drawing, whose lowering's graph and rows the
+                # inspection reads (proposals/layout_in_rust.md, 7c-2a's
+                # follow-up).
+                drawn = _Files.layout.drawn_by_python(p, pdk)
                 graph = drawn.expanded.graph
                 if stated:
                     # The graph that the host's action wrote, at the
@@ -315,6 +318,7 @@ if __name__ == "__main__":
     parser.add_argument("--script", required=True)
     parser.add_argument("--descriptors", required=True)
     parser.add_argument("--host", required=True)
+    parser.add_argument("--draw", required=True)
     for flag in ("--cells", "--circuit"):
         parser.add_argument(flag, action="append", default=[])
     parser.add_argument("--layout-script", action="append", nargs="+", default=[])
@@ -332,5 +336,6 @@ if __name__ == "__main__":
             script=True,
         ),
         _runfile(arguments.host),
+        draw_program=_runfile(arguments.draw),
     )
     unittest.main(argv=[sys.argv[0], *rest])

@@ -46,8 +46,10 @@ diagram has neither.
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import functools
 import re
+import shlex
 import sys
 import tempfile
 import unittest
@@ -119,12 +121,12 @@ def _layout(text: str | None = None) -> diagram.DiagramLayout:
 
 
 @functools.cache
-def _drawn() -> Layout:
+def _drawn() -> diagram.DrawnLayout:
     """The block drawn from its diagram."""
     return _layout().draw(params(), pdks.load(_PDK))
 
 
-def _gaps(layout: Layout) -> tuple[int, ...]:
+def _gaps(layout: diagram.DrawnLayout) -> tuple[int, ...]:
     """The gaps between the rows' envelopes, top to bottom, in nm."""
     native = layout.native_rows
     assert native is not None
@@ -243,8 +245,10 @@ class ResistorPreampTechniquesTest(unittest.TestCase):
         # routing is lowered.
         pdk = pdks.load(_PDK)
         finish = Layout.finish
+        # The Python's drawing, whose `finish` the test patches and runs
+        # (proposals/layout_in_rust.md, 7c-2a's follow-up).
         with mock.patch.object(Layout, "finish", lambda layout: layout.cell):
-            layout = _layout().draw(params(), pdk)
+            layout = _layout().drawn_by_python(params(), pdk).layout
         native = layout.native_rows
         assert native is not None
         rows = {row.declaration.name: row for row in native.rows}
@@ -360,6 +364,50 @@ class ResistorPreampNamesTest(unittest.TestCase):
         self.assertEqual(drawn.cell.fingerprint(), _drawn().cell.fingerprint())
 
 
+class RowsHeldTest(unittest.TestCase):
+    """The program's outputs that a drawer asked it for, lost or unreadable,
+    by a program that removes or empties them once it has drawn: refused as
+    a fault of Ledare's naming the file, never the rows placed in the
+    process given in their place, which the lowering placed further apart
+    here (Sol's review of !1415 and its re-check)."""
+
+    def _drawn_by(self, losing: str) -> diagram.DrawnLayout:
+        """The block drawn by the program, which then runs `losing`, a
+        shell command given `$word`, each of its words in turn."""
+        assert _Files.programs.draw is not None
+        with tempfile.TemporaryDirectory() as directory:
+            program = Path(directory) / "draw"
+            program.write_text(
+                "#!/bin/sh\n"
+                f'{shlex.quote(str(_Files.programs.draw))} "$@" || exit $?\n'
+                f'for word in "$@"; do {losing}; done\n'
+            )
+            program.chmod(0o755)
+            layout = dataclasses.replace(
+                _layout(),
+                programs=dataclasses.replace(_Files.programs, draw=program),
+            )
+            return layout.draw(params(), pdks.load(_PDK))
+
+    def test_a_drawing_that_writes_no_rows_that_it_drew_on_is_refused(self) -> None:
+        for flags in (["--lowered-rows"], ["--drawn", "--lowered-rows"], ["--drawn"]):
+            with self.subTest(flags=flags):
+                removing = "; ".join(
+                    f'case "$word" in {flag}=*) rm -f "${{word#{flag}=}}";; esac'
+                    for flag in flags
+                )
+                written = "drawn.binpb" if flags == ["--drawn"] else "lowered_rows"
+                with self.assertRaisesRegex(LayoutError, f"wrote no {written}"):
+                    self._drawn_by(removing)
+
+    def test_an_empty_file_of_its_rows_is_refused_naming_it(self) -> None:
+        emptying = (
+            'case "$word" in --lowered-rows=*) : > "${word#--lowered-rows=}";; esac'
+        )
+        with self.assertRaisesRegex(LayoutError, "lowered-rows.*lack the rows"):
+            self._drawn_by(emptying)
+
+
 def main(argv: list[str]) -> None:
     p = argparse.ArgumentParser()
     p.add_argument("--diagram", required=True)
@@ -367,6 +415,7 @@ def main(argv: list[str]) -> None:
     p.add_argument("--stick-declarations", required=True)
     p.add_argument("--stick-expand", required=True)
     p.add_argument("--pdk-descriptors", required=True)
+    p.add_argument("--draw", required=True)
     args, rest = p.parse_known_args(argv[1:])
     _Files.diagram = _runfile(args.diagram)
     _Files.descriptors = _runfile(args.descriptors)
@@ -374,6 +423,7 @@ def main(argv: list[str]) -> None:
         _runfile(args.stick_declarations),
         _runfile(args.stick_expand),
         _runfile(args.pdk_descriptors),
+        _runfile(args.draw),
     )
     with tempfile.TemporaryDirectory() as copies:
         _Files.copies = Path(copies)

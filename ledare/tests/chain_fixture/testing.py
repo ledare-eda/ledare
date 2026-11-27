@@ -20,8 +20,7 @@ from pathlib import Path
 from python.runfiles import runfiles
 
 from ledare.layout import child_cells
-from ledare.layout.layout import Layout
-from ledare.layout.stick.diagram import DiagramLayout
+from ledare.layout.stick.diagram import DiagramLayout, DrawnLayout
 from ledare.pdk import pdk as pdk_lib
 from ledare.tests.chain_fixture import built_files, chain_parameters
 from ledare.tests.chain_fixture.chain_fixture_pb2 import ChainParameters
@@ -91,13 +90,14 @@ def stage_layout() -> DiagramLayout:
     return DiagramLayout.of(built_files.STAGE_LAYOUT, runfile)
 
 
-def draw(pdk: pdk_lib.Pdk, p: ChainParameters | None = None) -> Layout:
+def draw(pdk: pdk_lib.Pdk, p: ChainParameters | None = None) -> DrawnLayout:
     """The chain drawn afresh and finished from its diagram at `p` on
-    `pdk`, by default at its built parameters, its stages drawn first from
-    theirs (`child_cells.draw`)."""
-    return child_cells.draw(
-        chain_layout(),
-        p if p is not None else parameters(pdk.name),
+    `pdk`, by default at its built parameters, by the drawing program, its
+    stages drawn first from theirs (`child_cells.drawn`)."""
+    layout = chain_layout()
+    given = p if p is not None else parameters(pdk.name)
+    return layout.draw(
+        given,
         pdk,
-        [stage_layout()],
+        child_cells.drawn(layout.schematic(given, pdk), pdk, [stage_layout()]),
     )

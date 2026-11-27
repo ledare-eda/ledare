@@ -26,7 +26,7 @@ from ledare.layout.routing import graph_texts
 from ledare.layout.routing.lowering.metric import ConstraintError
 from ledare.layout.stated_pins_test_pb2 import Parameters, TwoPins
 from ledare.layout.stick.cases import case_drawing, fixture_goldens
-from ledare.layout.stick.diagram import DiagramLayout
+from ledare.layout.stick.diagram import DiagramLayout, DrawnLayout
 from ledare.parameters_pb2 import EdgePin
 from ledare.pdk import pdk as pdks
 from ledare.schematic.intents import Symmetric
@@ -136,7 +136,7 @@ def _drawn(
     return layout
 
 
-def _pins(layout: Layout, net: str) -> list[Pin]:
+def _pins(layout: Layout | DrawnLayout, net: str) -> list[Pin]:
     return [p for p in layout.cell.pins if p.net == net]
 
 

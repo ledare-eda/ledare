@@ -85,13 +85,13 @@ def _layout() -> diagram.DiagramLayout:
     return diagram.DiagramLayout(resistor_preamp, _Files.diagram, _Files.programs)
 
 
-def _draw(p: ResistorPreampParameters) -> Layout:
+def _draw(p: ResistorPreampParameters) -> diagram.DrawnLayout:
     """The block drawn from its diagram at `p`."""
     return _layout().draw(p, pdks.load(_PDK))
 
 
 @functools.cache
-def _drawn() -> Layout:
+def _drawn() -> diagram.DrawnLayout:
     """The block drawn from its diagram at its parameters."""
     return _draw(params())
 
@@ -423,6 +423,7 @@ def main(argv: list[str]) -> None:
     p.add_argument("--stick-declarations", required=True)
     p.add_argument("--stick-expand", required=True)
     p.add_argument("--pdk-descriptors", required=True)
+    p.add_argument("--draw", required=True)
     args, rest = p.parse_known_args(argv[1:])
     _Files.cells = _runfile(args.cells)
     _Files.diagram = diagram.Diagram(
@@ -438,6 +439,7 @@ def main(argv: list[str]) -> None:
         _runfile(args.stick_declarations),
         _runfile(args.stick_expand),
         _runfile(args.pdk_descriptors),
+        _runfile(args.draw),
     )
     unittest.main(argv=[argv[0], *rest])
 

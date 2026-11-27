@@ -53,7 +53,6 @@ from python.runfiles import runfiles
 from blocks.folded_cascode import folded_cascode_parameters
 from blocks.folded_cascode.folded_cascode import folded_cascode
 from blocks.folded_cascode.folded_cascode_pb2 import FoldedCascodeParameters
-from ledare.layout.layout import Layout
 from ledare.layout.stick import diagram
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdks
@@ -105,12 +104,12 @@ def _layout(text: str | None = None) -> diagram.DiagramLayout:
 
 
 @functools.cache
-def _drawn() -> Layout:
+def _drawn() -> diagram.DrawnLayout:
     """The block drawn from its diagram."""
     return _layout().draw(params(), pdks.load(_PDK))
 
 
-def _gaps(layout: Layout) -> tuple[int, ...]:
+def _gaps(layout: diagram.DrawnLayout) -> tuple[int, ...]:
     """The gaps between the rows' envelopes, top to bottom, in nm."""
     native = layout.native_rows
     assert native is not None
@@ -280,6 +279,7 @@ def main(argv: list[str]) -> None:
     p.add_argument("--stick-declarations", required=True)
     p.add_argument("--stick-expand", required=True)
     p.add_argument("--pdk-descriptors", required=True)
+    p.add_argument("--draw", required=True)
     args, rest = p.parse_known_args(argv[1:])
     _Files.diagram = _runfile(args.diagram)
     _Files.descriptors = _runfile(args.descriptors)
@@ -287,6 +287,7 @@ def main(argv: list[str]) -> None:
         _runfile(args.stick_declarations),
         _runfile(args.stick_expand),
         _runfile(args.pdk_descriptors),
+        _runfile(args.draw),
     )
     with tempfile.TemporaryDirectory() as copies:
         _Files.copies = Path(copies)

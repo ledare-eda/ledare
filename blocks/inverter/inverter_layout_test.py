@@ -25,7 +25,6 @@ from python.runfiles import runfiles
 
 from blocks.inverter import inverter_parameters
 from blocks.inverter.inverter import inverter
-from ledare.layout.layout import Layout
 from ledare.layout.stick import diagram
 from ledare.pdk import pdk as pdk_lib
 from ledare.signoff import measuring, report_pb2
@@ -52,7 +51,9 @@ class _Files:
     layout: diagram.DiagramLayout
 
 
-def _tap_distances(drawn: Layout, pdk: pdk_lib.Pdk) -> list[report_pb2.SignoffFinding]:
+def _tap_distances(
+    drawn: diagram.DrawnLayout, pdk: pdk_lib.Pdk
+) -> list[report_pb2.SignoffFinding]:
     """The tap distance's findings of `drawn`, as the sign-off program
     writes them in its report; the check's error where it couldn't
     measure the cell."""
@@ -105,6 +106,7 @@ def main(argv: list[str]) -> None:
     p.add_argument("--stick-declarations", required=True)
     p.add_argument("--stick-expand", required=True)
     p.add_argument("--pdk-descriptors", required=True)
+    p.add_argument("--draw", required=True)
     args, rest = p.parse_known_args(argv[1:])
     _Files.layout = diagram.DiagramLayout(
         inverter,
@@ -118,6 +120,7 @@ def main(argv: list[str]) -> None:
             _runfile(args.stick_declarations),
             _runfile(args.stick_expand),
             _runfile(args.pdk_descriptors),
+            _runfile(args.draw),
         ),
     )
     unittest.main(argv=[argv[0], *rest])

@@ -183,11 +183,11 @@ py_test(
     args = [
         "--cells=%s=$(rlocationpath :double_tail_%s_cells.binpb)" % (pdk, pdk)
         for pdk in _PARAMETERS_FILES
-    ] + _DIAGRAM_ARGUMENTS,
+    ] + _DIAGRAM_ARGUMENTS + ["--draw=$(rlocationpath //ledare/layout/draw:draw)"],
     data = [
         ":double_tail_%s_cells.binpb" % pdk
         for pdk in _PARAMETERS_FILES
-    ] + _DIAGRAM_DATA,
+    ] + _DIAGRAM_DATA + ["//ledare/layout/draw"],
     deps = [
         ":double_tail",
         ":double_tail_parameters",
@@ -363,13 +363,13 @@ py_test(
         for block in ("double_tail", "double_tail_procedural")
         for pdk in _PARAMETERS_FILES
         for kind in ("cells", "circuit")
-    ] + _LAYOUT_SCRIPT_ARGUMENTS,
+    ] + _LAYOUT_SCRIPT_ARGUMENTS + ["--draw=$(rlocationpath //ledare/layout/draw:draw)"],
     data = _SCRIPT_DATA + _LAYOUT_SCRIPT_DATA + [
         ":%s_%s_%s.binpb" % (block, pdk, kind)
         for block in ("double_tail", "double_tail_procedural")
         for pdk in _PARAMETERS_FILES
         for kind in ("cells", "circuit")
-    ],
+    ] + ["//ledare/layout/draw"],
     deps = [
         ":double_tail",
         ":double_tail_procedural_parameters",

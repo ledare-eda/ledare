@@ -531,6 +531,19 @@ rust_binary(
     ],
 )
 
+# The program for the tests of Ledare's own fixtures, which draw their
+# fixtures in their process by it, as the blocks' tests do: test-only, so
+# that no library or binary there, a directory that the layering doesn't
+# list, can take it, as the build refuses a target that isn't test-only one
+# that is (Sol's review of !1415; ledare/tests/script_layout_test's
+# draws_untested_test holds it).
+filegroup(
+    name = "draw_for_tests",
+    testonly = True,
+    srcs = [":draw"],
+    visibility = ["//ledare/tests:__subpackages__"],
+)
+
 # The program against stick_layout.py's `draw` step on one command line:
 # each run's outcome, compared whole, which the test and the comparison on
 # the build's own command lines share.

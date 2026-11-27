@@ -35,6 +35,7 @@ class _Files:
     """The test's files, from its arguments."""
 
     host: Path
+    draw: Path
     descriptors: Path
     script: Path
 
@@ -57,6 +58,7 @@ class TurnedTwinTest(unittest.TestCase):
                         _Files.script, _Files.descriptors, (pdk,), _BLOCK, script=True
                     ),
                     _Files.host,
+                    draw_program=_Files.draw,
                 )
                 twin = UnitsParameters(
                     unit_width=units.um(5),
@@ -78,10 +80,11 @@ class TurnedTwinTest(unittest.TestCase):
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    for flag in ("--host", "--descriptors", "--script"):
+    for flag in ("--host", "--draw", "--descriptors", "--script"):
         parser.add_argument(flag, required=True)
     args, rest = parser.parse_known_args()
     _Files.host = _runfile(args.host)
+    _Files.draw = _runfile(args.draw)
     _Files.descriptors = _runfile(args.descriptors)
     _Files.script = _runfile(args.script)
     unittest.main(argv=[sys.argv[0], *rest])

@@ -89,7 +89,7 @@ from ledare.layout.routing.lowering.metric import (
     Unanchored,
     WorkLimit,
 )
-from ledare.layout.routing.lowering.results import Lack, Unproven
+from ledare.layout.routing.lowering.results import Drawn, Lack, Unproven
 from ledare.layout.rows.declarations_pb2 import Declarations
 from ledare.layout.rows.native import NativeRows
 from ledare.layout.statements_pb2 import Statements
@@ -246,14 +246,29 @@ def _gf180() -> Pdk:
 def _stand_in(library: cell_pb2.Library, directory: Path) -> Path:
     """A stand-in for the drawing program, in `directory`, that writes
     `library` as the cells of every drawing that it is given (`--cells`),
-    for a test of what a drawer does around the program, as its cache."""
+    and what a drawer reads back beside them, an empty Drawing
+    (`--drawing`), a lowering that drew nothing and chose nothing
+    (`--drawn`, `--choices`) and the rows that it was given as those that it
+    drew on (`--lowered-rows`), for a
+    test of what a drawer does around the program, as its cache."""
     cells = directory / "stand_in_cells.binpb"
     cells.write_bytes(library.SerializeToString(deterministic=True))
+    lowered = directory / "stand_in_drawn.binpb"
+    lowered.write_bytes(messages.message_of(Drawn((), (), 0)).SerializeToString())
     program = directory / "draw"
     program.write_text(
         "#!/bin/sh\n"
         'for word in "$@"; do\n'
-        f'  case "$word" in --cells=*) cp {shlex.quote(str(cells))} "${{word#--cells=}}";; esac\n'
+        '  case "$word" in --rows=*) rows="${word#--rows=}";; esac\n'
+        "done\n"
+        'for word in "$@"; do\n'
+        '  case "$word" in\n'
+        f'    --cells=*) cp {shlex.quote(str(cells))} "${{word#--cells=}}";;\n'
+        '    --drawing=*) : > "${word#--drawing=}";;\n'
+        '    --choices=*) : > "${word#--choices=}";;\n'
+        f'    --drawn=*) cp {shlex.quote(str(lowered))} "${{word#--drawn=}}";;\n'
+        '    --lowered-rows=*) cp "$rows" "${word#--lowered-rows=}";;\n'
+        "  esac\n"
         "done\n"
     )
     program.chmod(0o755)
@@ -317,14 +332,19 @@ def _placed(
 
 
 class DrawTest(unittest.TestCase):
+    """The Python's drawing step, by name (`drawn_by_python`), as these tests
+    held it before the drawers drew by the program: stick/ may not depend on
+    the program (draw/), so they move to it, or go where draw_test or 7a's
+    comparison holds their case, at 7c-2b (proposals/layout_in_rust.md)."""
+
     def test_the_block_draws_from_its_diagram(self) -> None:
-        layout = _layout("transistor").draw(_DRAWN, _gf180())
+        layout = _layout("transistor").drawn_by_python(_DRAWN, _gf180()).layout
         # Its pins, which the diagram makes, one for each port.
         self.assertEqual(sorted(p.net for p in layout.cell.pins), ["d", "g", "s"])
 
     def test_a_front_end_diagnostic_is_reported_at_its_place(self) -> None:
         with self.assertRaises(diagram.DiagramError) as raised:
-            _layout("diagnostic").draw(_DRAWN, _gf180())
+            _layout("diagnostic").drawn_by_python(_DRAWN, _gf180())
         self.assertEqual(raised.exception.stage, "declarations")
         self.assertEqual(
             str(raised.exception),
@@ -338,7 +358,7 @@ class DrawTest(unittest.TestCase):
 
     def test_an_expansion_refusal_is_reported_at_its_place(self) -> None:
         with self.assertRaises(diagram.DiagramError) as raised:
-            _layout("refusal").draw(_DRAWN, _gf180())
+            _layout("refusal").drawn_by_python(_DRAWN, _gf180())
         self.assertEqual(raised.exception.stage, "expansion")
         self.assertEqual(
             str(raised.exception),
@@ -357,7 +377,7 @@ class DrawTest(unittest.TestCase):
         named with its place, and each place's line shown after it, a
         row's bound by its band's definition."""
         with self.assertRaises(ConstraintError) as raised:
-            _layout("conflict").draw(_DRAWN, _gf180())
+            _layout("conflict").drawn_by_python(_DRAWN, _gf180())
         said = str(raised.exception)
         for named in (
             "row.m1 (conflict.stk:14:17)",
@@ -437,7 +457,7 @@ class DrawTest(unittest.TestCase):
                 _Files.programs,
             )
             with self.assertRaises(ConstraintError) as raised:
-                layout.draw(_DRAWN, _gf180())
+                layout.drawn_by_python(_DRAWN, _gf180())
         self.assertIn(
             f"wrapped.stk:20:9: exact_gap(ground, m1, {length}): 515 nm "
             "at the least (placed 160)\n"
@@ -550,8 +570,8 @@ class DrawTest(unittest.TestCase):
             r"\(`single_cuts`\), but it draws from its stick diagram, which "
             r"states them itself",
         ):
-            _layout("transistor", stated).draw(given, _gf180())
-        _layout("transistor", stated).draw(Stated(), _gf180())
+            _layout("transistor", stated).drawn_by_python(given, _gf180())
+        _layout("transistor", stated).drawn_by_python(Stated(), _gf180())
 
     def test_the_stated_pins_are_held_in_nm(self) -> None:
         """The parameters' pins' places, which the diagram gives to
@@ -561,7 +581,9 @@ class DrawTest(unittest.TestCase):
         some is refused."""
         pdk = _gf180()
         cells = [
-            _layout("pinned", pinned).draw(Pinned(pins=[EdgePin(port="d", at=at)]), pdk)
+            _layout("pinned", pinned)
+            .drawn_by_python(Pinned(pins=[EdgePin(port="d", at=at)]), pdk)
+            .layout
             for at in (nm(_PIN_NM), um(_PIN_NM / 1000))
         ]
         self.assertEqual(cells[0].cell.fingerprint(), cells[1].cell.fingerprint())
@@ -571,7 +593,7 @@ class DrawTest(unittest.TestCase):
             r"pins stand, but its stick diagram, transistor.stk, doesn't place "
             r"them there",
         ):
-            _layout("transistor", pinned).draw(
+            _layout("transistor", pinned).drawn_by_python(
                 Pinned(pins=[EdgePin(port="d", at=um(_PIN_NM / 1000))]), pdk
             )
 
@@ -586,7 +608,7 @@ class DrawTest(unittest.TestCase):
             r"//ledare/tests/stick_block_test:drawn: the parameters have 2 fields of "
             r"stated pins \(first, second\)",
         ):
-            _layout("transistor", twice_pinned).draw(given, _gf180())
+            _layout("transistor", twice_pinned).drawn_by_python(given, _gf180())
 
     def test_a_subcells_drawing_reads_none_of_the_blocks_pins_places(self) -> None:
         """A subcell's own drawing (`Layout.part`) reads none of the
@@ -602,12 +624,16 @@ class DrawTest(unittest.TestCase):
         )
         off_grid = Pinned(pins=[EdgePin(port="d", at=nm(_PIN_NM + 1))])
         with self.assertRaisesRegex(LayoutError, r"2 fields of stated pins"):
-            _layout("transistor", twice_pinned).draw(twice, pdk)
+            _layout("transistor", twice_pinned).drawn_by_python(twice, pdk)
         with self.assertRaisesRegex(
             LayoutError, r"d's pin is stated at 561 nm, off the \d+ nm grid"
         ):
-            _layout("pinned", pinned).draw(off_grid, pdk)
-        unpinned = _layout("transistor", pinned).draw(Pinned(), pdk).cell.proto()
+            _layout("pinned", pinned).drawn_by_python(off_grid, pdk)
+        unpinned = (
+            _layout("transistor", pinned)
+            .drawn_by_python(Pinned(), pdk)
+            .layout.cell.proto()
+        )
         for schematic, parameters in ((twice_pinned, twice), (pinned, off_grid)):
             drawing = _subcell_drawn("transistor", schematic, parameters, pdk)
             self.assertTrue(drawing.cell.name.endswith("/half"), drawing.cell.name)
@@ -625,7 +651,7 @@ class DrawTest(unittest.TestCase):
         draws."""
         pdk = _gf180()
         with self.assertRaisesRegex(LayoutError, r"export .*mid.*module port"):
-            _layout("cut", cut).draw(Stated(), pdk)
+            _layout("cut", cut).drawn_by_python(Stated(), pdk)
         drawing = _subcell_drawn("cut", cut, Stated(), pdk, ("mid", "g", "s"))
         self.assertIn("mid", {p.net for p in drawing.cell.pins})
 
@@ -658,9 +684,11 @@ class DrawTest(unittest.TestCase):
         fill reads it from there: written and read again, each cell's
         mark is as drawn."""
         pdk = _gf180()
-        whole = _layout("mirrored", mirrored).draw(Stated(), pdk)
-        within = _layout("mirrored_within", mirrored).draw(Stated(), pdk)
-        bare = _layout("transistor").draw(_DRAWN, pdk)
+        whole = _layout("mirrored", mirrored).drawn_by_python(Stated(), pdk).layout
+        within = (
+            _layout("mirrored_within", mirrored).drawn_by_python(Stated(), pdk).layout
+        )
+        bare = _layout("transistor").drawn_by_python(_DRAWN, pdk).layout
         for layout, marked in ((whole, True), (within, False), (bare, False)):
             with self.subTest(layout.cell.name):
                 self.assertEqual(layout.cell.top_to_bottom, marked)
@@ -687,10 +715,12 @@ class DrawTest(unittest.TestCase):
                     "cells drawn first",
                 ),
             ):
-                _layout("transistor", placing).draw(NoParameters(), pdk, children)
+                _layout("transistor", placing).drawn_by_python(
+                    NoParameters(), pdk, children
+                )
 
     def test_drawn_gives_the_layout_with_what_the_lowering_drew(self) -> None:
-        made = _layout("transistor").drawn(_DRAWN, _gf180())
+        made = _layout("transistor").drawn_by_python(_DRAWN, _gf180())
         self.assertEqual(sorted(p.net for p in made.layout.cell.pins), ["d", "g", "s"])
         self.assertTrue(made.lowered.shapes)
         self.assertIsNotNone(made.lowered.native)
@@ -701,7 +731,7 @@ class DrawTest(unittest.TestCase):
         the drawer's, whatever the program draws."""
         layout = _layout("transistor")
         work = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        library = layout.draw(_DRAWN, pdk).cell.library(pdk.name)
+        library = layout.drawn_by_python(_DRAWN, pdk).layout.cell.library(pdk.name)
         programs = dataclasses.replace(layout.programs, draw=_stand_in(library, work))
         return dataclasses.replace(layout, programs=programs)
 
@@ -1114,7 +1144,8 @@ class ReferenceTest(unittest.TestCase):
         deep, `held` placing `single`, is refused at a depth of 1, at the
         call that would nest deeper, naming the depth that it needs, as the
         build's front end refuses it; and a diagram without subcells draws
-        the same cell at a depth of 2, its levels empty."""
+        the same cell at a depth of 2, its levels empty. By the Python's
+        drawing step, by name, until 7c-2b, as DrawTest."""
 
         def at(name: str, depth: int) -> diagram.DiagramLayout:
             layout = _layout(name)
@@ -1133,7 +1164,7 @@ class ReferenceTest(unittest.TestCase):
 
         self.assertEqual(at("nested", 2).subcell_depth, 2)
         with self.assertRaises(diagram.DiagramError) as caught:
-            at("nested", 1).draw(_DRAWN, _gf180())
+            at("nested", 1).drawn_by_python(_DRAWN, _gf180())
         self.assertEqual(caught.exception.stage, "declarations")
         self.assertIn(
             "nested.stk:17:32: `single()` is called from the subcell `held`, at "
@@ -1142,8 +1173,8 @@ class ReferenceTest(unittest.TestCase):
             "`subcell_depth = 2` on the block (`ledare_block`)",
             caught.exception.diagnostics,
         )
-        flat = at("transistor", 1).draw(_DRAWN, _gf180())
-        deeper = at("transistor", 2).draw(_DRAWN, _gf180())
+        flat = at("transistor", 1).drawn_by_python(_DRAWN, _gf180()).layout
+        deeper = at("transistor", 2).drawn_by_python(_DRAWN, _gf180()).layout
         self.assertEqual(
             deeper.cell.library("gf180mcuD").SerializeToString(deterministic=True),
             flat.cell.library("gf180mcuD").SerializeToString(deterministic=True),
@@ -1265,7 +1296,8 @@ class ReferenceTest(unittest.TestCase):
         marker whose callee the level below lacks is a fault of Ledare's:
         the drawing in a tool's process refuses it before it draws any
         subcell, as the build's level does, at the deepest level as at
-        another."""
+        another. By the Python's drawing step, by name, until 7c-2b, as
+        DrawTest."""
         written = diagram.declarations
 
         def calling(*args: Any, **kwargs: Any) -> None:
@@ -1287,7 +1319,7 @@ class ReferenceTest(unittest.TestCase):
                     "drawing below it holds them",
                 ),
             ):
-                layout.draw(_DRAWN, _gf180())
+                layout.drawn_by_python(_DRAWN, _gf180())
 
     def test_a_reference_that_lacks_a_field_fails(self) -> None:
         with self.assertRaisesRegex(ValueError, "lacks descriptors, pdks"):

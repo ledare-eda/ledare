@@ -35,7 +35,7 @@ from blocks.voltage_divider.voltage_divider_pb2 import VoltageDividerParameters
 from ledare.layout import cell_pb2
 from ledare.layout.child_cells import ChildCell, ChildCells
 from ledare.layout.geometry import Rect
-from ledare.layout.layout import Layout, NativeRow
+from ledare.layout.layout import NativeRow
 from ledare.layout.stick import diagram
 from ledare.pdk import pdk as pdks
 from ledare.schematic.schematic import Netlist, generator, ground, inp, out
@@ -96,7 +96,7 @@ def _parent() -> diagram.DiagramLayout:
     )
 
 
-def _drawn(target: str, pdk_name: str) -> Layout:
+def _drawn(target: str, pdk_name: str) -> diagram.DrawnLayout:
     """The block drawn from its diagram at `target`'s parameters."""
     return _layout().draw(params(target, pdk_name), pdks.load(pdk_name))
 
@@ -248,6 +248,7 @@ def main(argv: list[str]) -> None:
     p.add_argument("--stick-declarations", required=True)
     p.add_argument("--stick-expand", required=True)
     p.add_argument("--pdk-descriptors", required=True)
+    p.add_argument("--draw", required=True)
     args, rest = p.parse_known_args(argv[1:])
     _Files.diagram = _runfile(args.diagram)
     _Files.parent = _runfile(args.parent)
@@ -260,6 +261,7 @@ def main(argv: list[str]) -> None:
         _runfile(args.stick_declarations),
         _runfile(args.stick_expand),
         _runfile(args.pdk_descriptors),
+        _runfile(args.draw),
     )
     ran = unittest.main(argv=[argv[0], *rest], exit=False)
     sys.exit(not ran.result.wasSuccessful())

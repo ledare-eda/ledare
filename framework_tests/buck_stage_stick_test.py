@@ -54,7 +54,6 @@ from blocks.buck_stage.buck_stage import buck_stage
 from blocks.buck_stage.buck_stage_pb2 import BuckStageParameters
 from ledare.layout import cell_pb2, golden
 from ledare.layout.cell import from_library
-from ledare.layout.layout import Layout
 from ledare.layout.stick import diagram
 from ledare.pdk import pdk as pdks
 
@@ -126,7 +125,7 @@ def _layout(text: str | None = None) -> diagram.DiagramLayout:
 
 
 @functools.cache
-def _drawn(name: str) -> Layout:
+def _drawn(name: str) -> diagram.DrawnLayout:
     """The block drawn from its diagram on `name`, at its parameters."""
     return _layout().draw(params(name), pdks.load(name))
 
@@ -218,6 +217,7 @@ def main(argv: list[str]) -> None:
     p.add_argument("--stick-declarations", required=True)
     p.add_argument("--stick-expand", required=True)
     p.add_argument("--pdk-descriptors", required=True)
+    p.add_argument("--draw", required=True)
     # Each `<block>_<pdk>_cells.binpb`.
     p.add_argument("--built-cells", nargs="+", required=True)
     args, rest = p.parse_known_args(argv[1:])
@@ -227,6 +227,7 @@ def main(argv: list[str]) -> None:
         _runfile(args.stick_declarations),
         _runfile(args.stick_expand),
         _runfile(args.pdk_descriptors),
+        _runfile(args.draw),
     )
     _Files.built = {
         name: _runfile(

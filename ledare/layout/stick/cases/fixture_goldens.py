@@ -337,9 +337,11 @@ class Fixture:
         """The case drawn on ``pdk_name`` and finished: the four steps of
         `diagram.drawn`, through `Layout.place_declarations`, so that
         derived_gaps.py's `stated` pins its rows' gaps, and the lowering
-        through `lowered.lower`, which its `lowerings` records."""
+        through `lowered.lower`, which its `lowerings` records: the Python's
+        drawing, which derived_gaps.py patches (proposals/layout_in_rust.md,
+        7c-2a's follow-up)."""
         pdk = self.pdk(pdk_name)
-        return self.layout().draw(self.on(pdk_name), pdk)
+        return self.layout().drawn_by_python(self.on(pdk_name), pdk).layout
 
     def steps(self, pdk_name: str) -> Steps:
         """The case's first three steps on ``pdk_name``, as the drawing

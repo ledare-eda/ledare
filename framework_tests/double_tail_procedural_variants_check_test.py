@@ -14,7 +14,7 @@ The layouts are drawn and checked one after the other (tests run with one
 worker, LEDARE_WORKERS=1 in .bazelrc).
 
     double_tail_procedural_variants_check_test <pdk> <magic> <netgen>
-        <script> <descriptors> <host>
+        <script> <descriptors> <host> <draw>
 
 each a program's or a file's rlocation path but the PDK.
 """
@@ -41,7 +41,7 @@ from ledare.pdk import pdk as pdks
 from ledare.signoff.drc import drc_check
 from ledare.signoff.lvs import lvs_check
 
-PDK = MAGIC = NETGEN = SCRIPT = DESCRIPTORS = HOST = ""
+PDK = MAGIC = NETGEN = SCRIPT = DESCRIPTORS = HOST = DRAW = ""
 
 # The smallest set of size variants of the block's sizes that takes the
 # other side of each choice that those sizes take one side of (a
@@ -121,6 +121,7 @@ class DoubleTailProceduralVariantsCheckTest(unittest.TestCase):
                 script=True,
             ),
             runfile(HOST),
+            draw_program=runfile(DRAW),
         )
         root = Path(os.environ.get("TEST_UNDECLARED_OUTPUTS_DIR") or tempfile.mkdtemp())
         for (field, change, dummy_switches), taken in VARIANTS[PDK].items():
@@ -135,8 +136,8 @@ class DoubleTailProceduralVariantsCheckTest(unittest.TestCase):
                 # block's actions do.
                 drawn = layout.drawn(p, pdk)
                 self.assertEqual(branches(drawn.expanded.graph), taken)
-                block = drawn.layout.schematic
-                cell = drawn.layout.cell
+                block = drawn.schematic
+                cell = drawn.cell
                 name = f"{field}_{change}_{dummy_switches}".replace("*", "x")
                 name = name.replace("/", "_")
                 directory = root / name
@@ -163,6 +164,6 @@ class DoubleTailProceduralVariantsCheckTest(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    PDK, MAGIC, NETGEN, SCRIPT, DESCRIPTORS, HOST = sys.argv[1:7]
-    del sys.argv[1:7]
+    PDK, MAGIC, NETGEN, SCRIPT, DESCRIPTORS, HOST, DRAW = sys.argv[1:8]
+    del sys.argv[1:8]
     unittest.main()

@@ -834,17 +834,46 @@ These depend on no other step, start at once, and run beside Part A.
    them to draw/, carry no dependency on draw/, which they may not; a fixture's
    lines and cells are held to the build's (ledare/layout/ drawer_lines.py), and
    every declared layout's cells were, once; and the profile went with the
-   Python drawing (step 13). 7c-2a, the drawers' `draw` and `drawn` by the
-   program, as data, with their tests that read the Python's `Layout` of a
-   drawing, the double tail's inspection among them; 7c-2b, the tests of the
-   Python drawing step.
+   Python drawing (step 13). 7c-2a, done, the drawers' `draw` and `drawn` by the
+   program, as data: a `DrawnLayout` read back from what it wrote, its cell and
+   Library, the golden's Drawing, the choices, what the lowering drew in its own
+   types and the rows that it drew on, beside the rows placed in the process and
+   the `Expanded`; the tests and tools that read a drawing's cell, rows, block
+   or Drawing take it, the goldens drawn in a process among them, and those that
+   read the Python drawing's own state draw by it by name (`drawn_by_python`),
+   until "The tests of the Python drawing's own state" (Follow-ups) moves them.
+   A refusal stays a refusal, under the drawer's class, `DrawingRefused`, in the
+   same words, as 7c-1's `__call__` raises it: where the Python raised a
+   ConstraintError or an Unproven, the goldens drawn in a process name
+   `DrawingRefused`, every word after the class the same, and a test that reads
+   the ConstraintError's room draws by the Python by name. 7c-2b, the tests of
+   the Python drawing step, each run by the program or deleted where draw_test
+   or 7a's comparison holds its case, which its MR shows test by test:
+
+   - **Run the program on its files, keeping its words:** cut_diagnostics,
+     parent_drawn_steps, stick_chain, power_switch_layout and stick_draw_report.
+   - **Fixtures drawn by the program, reading its cells:** stick's
+     `*_drawn_test`s, meets, widths, room, lowered and subcells_rows.
+   - **What 7c-2a left drawing by the Python by name**, as stick/ and
+     procedural/, where they stand, may not depend on draw/: diagram_test's
+     `DrawTest` and its `ReferenceTest`'s two cases of the drawing in a process,
+     script_test's `DrawTest`, and the stick cases' tap_distance_test. Their
+     refusals at their places, a front end's, an expansion's, a host's and the
+     lowering's conflicts with their callers, go where draw_test holds them
+     alike; what a drawer does around the program, its pins, cuts, frames,
+     children, depth and the tree that it refuses, moves to a test of the
+     program's beside the drawers, in draw/ at step 8, or in the package's root
+     before it.
 
 8. **Delete** the Python drivers (diagram.py's drawing, stick_layout.py,
    script_layout.py, and the part of lowered.py that they call), the conversions
    that only they called, and the comparison. Tests that drew through them move
    as "Tests" above says. The rest of lowered.py, which lowers a `Layout` built
    in Python for the lowering's and routing's tests and tools, goes at step 17
-   with that `Layout`.
+   with that `Layout`. And step 8 keeps diagram.py's in-process drawing and
+   script_layout.py's (`drawn_by_python`, `drawn_with_subcells`) for the tests
+   that read the Python drawing's own state, until "The tests of the Python
+   drawing's own state" (Follow-ups) moves them.
 
 9. **Move what is Rust already** and not yet in its directory: the root's
    crates, `cuts`, `taps`, part.proto, and the lowering's crates into their
@@ -1636,6 +1665,37 @@ What the port found that its gates leave as they are, as each step's outputs are
 base's: a change of what a block draws, or a worst case that base shares. Each
 is an MR of its own, at the point that it names.
 
+- **The tests of the Python drawing's own state,** at step 8 or before step 17:
+  those that 7c-2a left drawing by the Python's step by name
+  (`drawn_by_python`), as they read what only it holds, move to the program's
+  data, so that the Python's in-process drawing that step 8 keeps for them can
+  go:
+
+  - **derived_gaps.py and the tests that patch `Layout.finish`**:
+    derived_gaps.py patches `Layout.place_rows`, `place_frames` and `state` and
+    reads `Layout.lowered_choices`, for framework_tests' derived_gaps_test and
+    decided_points_test, the stick cases' tests and fixture_goldens'
+    `Fixture.drawn`; the stick tests of current_dac, mirror_bank, miller_ota,
+    ota, ota_low_offset and resistor_preamp patch `Layout.finish`, add metal to
+    the drawn cell and finish it again; drawn_choices_test reads
+    `Layout.lowered_choices`, and script_layout_test's SplitGroupTest the
+    `Layout`'s recognised MOSFETs. Each becomes a fixture of the program's data,
+    or a Rust test in the crate that holds its check;
+  - **the inspection** (routing/inspection.py's `inspect`, the double tail's
+    inspection and its procedural test): it reads the lowering's `Drawn` and the
+    rows message that the program writes, in place of the Python's `DrawnGraph`
+    and `NativeRows`;
+  - **the conflicts' rooms**: the stick tests of the preamp (two cases) and the
+    StrongARM (one) read a ConstraintError's `room`, which the program's refusal
+    says in words alone. Each becomes a fixture of the program's data that reads
+    the room as draw_test does, or a test of the lowering's room in its crate.
+
+  Two fake drawers of tests, `_CapacitorRow` (subcells_test) and
+  `_CountingLayout` (spec/dut's block_test), draw their cell with the Python
+  `Layout`'s own API, a private method of theirs, their `draw`, which nothing
+  calls, typed as `child_cells.Drawer` asks: they go at step 17 with that
+  `Layout`.
+
 - **The end pads' room read as G13 reads it,** after step 8, when one program
   draws, so that the layouts that it moves move once. Neither the via rooms nor
   G13's end pads are a step of this port, both being Rust already. The room that
@@ -1651,15 +1711,19 @@ is an MR of its own, at the point that it names.
   (2026-11-23) went past, with 333 orders left open; the goldens of the blocks
   that it moves, ten gf180mcuD blocks then, updated in the MR; and every block's
   DRC as clean as before.
+
 - **The contact arrays past 64 bits** (`devices/primitives.rs`'s `cuts`): its
   arithmetic panics past 64 bits, and it draws a cut at every pitch of a region
   that holds in 64 bits but is very wide, as base did (!1269). With the next MR
   that changes the crate, or alone.
+
 - **The rows' crate's sums past 64 bits** (`rows/rings.rs`'s `standing`, and
   `Rect::grown` in the redraw), which panic at the 64-bit edges, as base's did
   (!1271). Alone, rerunning the rows step.
+
 - **The matched cuts measured twice** in `signoff_cells`, for their findings and
   for their judgements, as base measured them (!1277): once, with 15j or before.
+
 - **The pins' cover within one layer and net** (layout.py's `pins_on_metal`,
   which `finish` runs): the shapes are grouped by layer and net once, but each
   pin scans every shape of its group, quadratic within one, as base's scan of
@@ -1668,6 +1732,7 @@ is an MR of its own, at the point that it names.
   finishing.rs, 6d-1, as Sol's review of !1310 found). A spatial index within
   each group, its candidates given to `rects_cover` in the cell's order, with
   step 3's `finish/` or alone, in both.
+
 - **The fingers' runs read against every diffusion of the cell** (fingers.rs's
   `recognised`): each finger's run is found among every diffusion shape of the
   flat cell, of its own drawing and of every other cell's, so that recognising
@@ -1676,6 +1741,7 @@ is an MR of its own, at the point that it names.
   (!1319's review). The electromigration check's inlets read the fingers where
   base did. A spatial index of the diffusion, its candidates given to `run` in
   the cell's order; with 16g's next MR or alone.
+
 - **The layout's taps.py after the taps' checks' Python** (15j's first MR):
   `measure`, `limit` and `Measured` have no caller but taps_test.py, and its
   docstrings name the deleted signoff/tap_distance/tap_distance.py and
@@ -1683,6 +1749,7 @@ is an MR of its own, at the point that it names.
   that edits it, or core_extension.rs' `tap_limit` and `tap_describe_space`,
   removes them with their bindings, the tests of `limit` moving to the crate
   `taps`.
+
 - **The comments that name the sign-off checks' deleted Python** (15j's second
   to sixth MRs): ledare/layout/cell.proto's `GuardRing` names
   signoff/well_bias/well_bias.py and signoff/guard_rings/guard_rings.py, and its
@@ -1699,6 +1766,7 @@ is an MR of its own, at the point that it names.
   the sign-off report's extension, which the seventh deleted; an edit of it
   reruns every block's matching check, so 16g, which deletes that extension,
   removes it.
+
 - **The comments that name the resistor currents' deleted Python** (16j's
   resistor currents MR): signoff/resistor_currents/resistor_currents.rs's
   docstrings name resistor_currents.py and its extension throughout, as
@@ -1709,6 +1777,7 @@ is an MR of its own, at the point that it names.
   currents' reports, of signoff.proto every check that reads it, of
   python_int.rs every program that links it, and of poly_currents.py the poly
   checks' reports, so the next MR that edits each names the crate in its place.
+
 - **The comments that name the high-voltage wells' deleted Python** (16j's wells
   MR): signoff/high_voltage_wells/high_voltage_wells.rs's docstrings and its
   tests' name high_voltage_wells.py, its `HighVoltageWellsError` and its
@@ -1720,6 +1789,7 @@ is an MR of its own, at the point that it names.
   reports, of signoff.proto every check that reads it, and of python_int.rs
   every program that links it, so the next MR that edits each names the crate in
   its place.
+
 - **The comments that name the hot carriers' deleted Python** (16j's hot
   carriers MR): signoff/hot_carriers/hot_carriers.rs's docstrings and its tests'
   name hot_carriers.py, its `HotCarriersError` and its extension throughout, the
@@ -1737,6 +1807,7 @@ is an MR of its own, at the point that it names.
   of signoff.proto or a PDK's files every check that reads them, and of
   intents.py every block's actions, so the next MR that edits each names the
   crate in its place.
+
 - **The comments that name the voltage check's and the diode bias's deleted
   Python** (16j's voltages MR): signoff/voltages/voltages.rs, devices.rs,
   series.rs and their tests, voltages_report.rs and voltages_report.proto;
@@ -1754,6 +1825,7 @@ is an MR of its own, at the point that it names.
   and narrow poly's reports and arguments, which their Python programs import,
   and of sar_adc.bzl the analysis of the blocks that load it, so the next MR
   that edits each names the crate in its place.
+
 - **The comments that name mirror.py's deleted `compare` and `compare_groups`**
   (16j's symmetry MRs): signoff/symmetry/compare.rs's, compare_tests.rs's,
   symmetry.rs's, report.rs's, groups.rs's, calibration.rs's and
@@ -1767,6 +1839,7 @@ is an MR of its own, at the point that it names.
   `CAPACITANCE_TOLERANCE` and `RESISTANCE_TOLERANCE`. An edit of the crate or
   the protos reruns every block's symmetry report, and table.py is the sign-off
   table's port's, so the next MR that edits each names the crate in its place.
+
 - **The comments that name check.py's deleted steering, measure.py, figures.py,
   solving.py and poly.py** (16j's first, third, fourth, fifth and seventh
   electromigration MRs): check.rs's `DifferentialInput`, `differential_inputs`,
@@ -1786,12 +1859,14 @@ is an MR of its own, at the point that it names.
   block's pool readings and simulations and the reports of the checks that read
   the pool; so the next MR that edits each names the crate's own in their place,
   or drops the line.
+
 - **The hot carriers' frontier's arrays** (`signoff_hot_carriers`' `frontier`),
   each of NumPy's steps an array of its own, as base's were, and each conducting
   sample's rows taken as arrays of their own: a file of four million samples
   peaks at 645 MiB, against base's 988 MiB (!1304's review). The one-dimensional
   case in one pass, its rows read as values, which changes no result; with 16f's
   next MR or alone.
+
 - **The rows' redrawing after the source taps' Python** (15j's sixth MR):
   ledare/layout/rows/redrawing.py, and the placement extension's functions that
   it alone calls (`shifted` among them), have no caller but mos_test.py since
@@ -1799,6 +1874,7 @@ is an MR of its own, at the point that it names.
   placement extension reruns every block's layout, so the next MR that edits it
   removes them, mos_test's drawing again of a planned row moving to the rows'
   crate's tests.
+
 - **Python's `float` of a str, read twice** (16i-1): pool_program.rs's
   `python_float`, of the temperature in a check's error that no limits cover,
   reads digits, points and a leading minus alone, where the crate `python_float`
@@ -1806,9 +1882,11 @@ is an MR of its own, at the point that it names.
   limits.py's pattern `-?[\d.]+` finds, the two agree, as `float` refuses what
   the narrower one refuses ("." and "1.2.3"); pool_program takes the crate's
   with the next MR that reruns the pool's reports.
+
 - **The rows' result message serialized at each placing again**
   (`Layout._place_again`, about 2.8 ms a draw on buck_stage, !1266): gone with
   step 8, as the program makes the message itself.
+
 - **The rows' placement of a long row of cells** (`rows/instances.rs`'s
   `abutted`), which clones the shapes of every cell placed before each that it
   places (`others`), so that a row's placement grows as the square of its cells.
@@ -1818,6 +1896,7 @@ is an MR of its own, at the point that it names.
   indexed, the whole draw superlinear in the placement's. Alone, rerunning the
   rows step: the earlier cells' shapes borrowed, or held once as they grow,
   which changes no result.
+
 - **The rows' flattening of a deep cell** (`rows/instances.rs`'s `flat`), which
   recurses a frame a level and overflows the stack of a cell of cells nested
   about 100,000 deep (!1283, by gdb's backtrace), where 1,100 levels place. The
@@ -1827,6 +1906,7 @@ is an MR of its own, at the point that it names.
   the rows step: a walk on a stack of its own, which changes no result, or the
   walk's bound of 300, which refuses from 300 levels in the rows step too, a
   departure to state.
+
 - **The fixture generators' simulator and models** (!1406): the pool checks'
   fixture generators read their simulated readings as recorded, but each still
   carries the simulator's kernel and the PDKs' models in its runfiles, through
@@ -1839,6 +1919,7 @@ is an MR of its own, at the point that it names.
   the simulator and the PDK's descriptor apart from its models, so that a
   fixture generator carries neither, as an aquery of each generator's runfiles
   shows.
+
 - **The comments that name holding.py** (16i-15a): the reports' schemas of the
   voltage, diode bias, hot carrier, poly current and resistor current checks
   (their .proto files), signoff/voltages/voltages_tests.rs and
@@ -1847,6 +1928,7 @@ is an MR of its own, at the point that it names.
   block's reports of its check, of a crate's tests its programs, and of
   pool_measuring.py every pool check's actions, so the next MR that edits each
   names holding.rs in its place. voltages_reading.py's go with it, in 15j.
+
 - **The comments that name table.py** (the sign-off table's MR 14): ledare/pdk/
   signoff.proto's (lines 171 and 201) and ledare/spec/holds.proto's (line 8),
   which the next MR that edits either rewrites; ledare/spec/reports.py's, in

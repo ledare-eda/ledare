@@ -107,12 +107,12 @@ def _layout(text: str | None = None) -> diagram.DiagramLayout:
 
 
 @functools.cache
-def _drawn(name: str) -> Layout:
+def _drawn(name: str) -> diagram.DrawnLayout:
     """The block drawn from its diagram on `name`, at its parameters."""
     return _layout().draw(params(name), pdks.load(name))
 
 
-def _gaps(layout: Layout) -> tuple[int, ...]:
+def _gaps(layout: diagram.DrawnLayout) -> tuple[int, ...]:
     """The gaps between `layout`'s rows, from the top, in nm."""
     native = layout.native_rows
     assert native is not None
@@ -210,8 +210,10 @@ class DacTechniquesTest(unittest.TestCase):
         # routing is lowered.
         pdk = pdks.load("gf180mcuD")
         finish = Layout.finish
+        # The Python's drawing, whose `finish` the test patches and runs
+        # (proposals/layout_in_rust.md, 7c-2a's follow-up).
         with mock.patch.object(Layout, "finish", lambda layout: layout.cell):
-            layout = _layout().draw(params(pdk.name), pdk)
+            layout = _layout().drawn_by_python(params(pdk.name), pdk).layout
         native = layout.native_rows
         assert native is not None
         rows = {row.declaration.name: row for row in native.rows}
@@ -287,6 +289,7 @@ def main(argv: list[str]) -> None:
     p.add_argument("--stick-declarations", required=True)
     p.add_argument("--stick-expand", required=True)
     p.add_argument("--pdk-descriptors", required=True)
+    p.add_argument("--draw", required=True)
     args, rest = p.parse_known_args(argv[1:])
     _Files.diagram = _runfile(args.diagram)
     _Files.descriptors = _runfile(args.descriptors)
@@ -294,6 +297,7 @@ def main(argv: list[str]) -> None:
         _runfile(args.stick_declarations),
         _runfile(args.stick_expand),
         _runfile(args.pdk_descriptors),
+        _runfile(args.draw),
     )
     with tempfile.TemporaryDirectory() as copies:
         _Files.copies = Path(copies)
