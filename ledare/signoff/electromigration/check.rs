@@ -372,6 +372,20 @@ pub fn inlets(
     flat: &Flat,
     poly: bool,
 ) -> Result<Inlets, Failure> {
+    inlets_holding(tree, package, pdk, flat, poly, false)
+}
+
+/// `inlets`, with `held_heads`, a resistor's current entering over the
+/// whole of a head that its class's model holds, as the matching check's
+/// same wiring reads them (inlets.py's `inlets_of`'s `held_heads`).
+pub fn inlets_holding(
+    tree: &Tree,
+    package: &Package,
+    pdk: &Pdk,
+    flat: &Flat,
+    poly: bool,
+    held_heads: bool,
+) -> Result<Inlets, Failure> {
     let modules: HashMap<&str, &circuit_rust_proto::ledare::Module> = package
         .modules
         .iter()
@@ -436,7 +450,7 @@ pub fn inlets(
         holds: &holds,
         junctions: &junctions,
     };
-    entering::inlets_of(&read, poly, false).map_err(|refusal| match refusal {
+    entering::inlets_of(&read, poly, held_heads).map_err(|refusal| match refusal {
         entering::Refused::Raised(raised) => built(raised),
         // Every name is text: the tree read them as such.
         entering::Refused::Unread => {

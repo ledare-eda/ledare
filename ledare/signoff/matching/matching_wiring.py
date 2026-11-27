@@ -64,24 +64,19 @@ parasitic symmetry.
 
 The crate `matching_measures` measures it (wiring.rs, proposals/
 layout_in_rust.md, step 16g), through matching's extension: the cell
-read flat, with its inlets, as here, crosses once, as network.py's
-`crossed` reads it, poly meshed (`Wiring.crossed`), and each net's network
-is built there when the rule first asks for it, solved by sign-off's
-sparse crate where the Python solved with SciPy's `splu`."""
+read flat, with its inlets, in Rust (cell.rs, `_matching.read`), crosses
+to it once, poly meshed, the first time a group shares a net
+(`_matching.Wiring.cross`), and each net's network is built there when the
+rule first asks for it, solved by sign-off's sparse crate where the Python
+solved with SciPy's `splu`."""
 
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 
-from ledare.circuit import circuit_pb2
 from ledare.circuit import devices as circuit_devices
 from ledare.layout import names
-from ledare.layout.cell import Cell
-from ledare.layout.tech import Tech, TechError
-from ledare.signoff.cell_tree import rect
-from ledare.signoff.electromigration.inlets import inlets_of
-from ledare.signoff.electromigration.network import crossed
-from ledare.signoff.electromigration.shapes import ElectromigrationError, Flat
+from ledare.signoff.electromigration.shapes import ElectromigrationError
 from ledare.signoff.matching import _matching, matching_report_pb2
 
 # GF180MCU's MP.6, the rule of `EQUAL_WIRING`.
@@ -97,80 +92,37 @@ Parts = dict[str, float]
 
 
 class Wiring:
-    """A cell's nets as the same wiring reads them: the cell flat
-    (`Flat`), where each device's terminals enter its nets (`inlets_of`),
-    with each device's kind, and the cell as the crate reads its nets
+    """A cell's nets as the same wiring reads them: the cell read flat and
+    where each device's terminals enter its nets, in Rust (`crossing`, of
+    `_matching.read`), crossed to the crate the first time a group asks
     (`crossed`), its poly meshed at `poly`, its typical resistance per
-    square in ohms, as the poly checks mesh it: a finger's gate entering
-    the poly over its whole channel, and a resistor's ends over the whole
-    of each head that its class's model holds (`heads_in_model`;
-    `Inlets.held`), which the rule takes as one node, or else where its
-    body meets the head. `poly` is None where the PDK gives no resistance
-    of poly, which reading a net raises ElectromigrationError for. Raises
-    ElectromigrationError where the electromigration check would, for a
-    cell that it can't read."""
+    square in ohms, None where `pdk`, the PDK's name, gives none."""
 
     def __init__(
-        self,
-        cell: Cell,
-        package: circuit_pb2.Package,
-        tech: Tech,
-        poly: float | None,
+        self, crossing: _matching.Wiring, pdk: str, poly: float | None
     ) -> None:
-        self.flat = Flat.of(cell, package)
-        self.tech = tech
+        self.crossing = crossing
+        self.pdk = pdk
         self.poly = poly
-        self.inlets = inlets_of(self.flat, package, tech, poly=True, held_heads=True)
-        self._crossed: _matching.Wiring | None = None
+        self._crossed = False
 
     def crossed(self) -> _matching.Wiring:
-        """The cell as the crate reads its nets, crossed the first time a
-        rule reads one: its shapes, pins and faces, poly meshed, as
-        network.py's `crossed` gives them, with where each device's
-        terminals enter its regions. Raises ElectromigrationError where the
-        PDK gives no resistance of poly, as the first net's network did."""
+        """The cell as the crate reads its nets, crossed the first time,
+        as the Python crossed it: refused, ElectromigrationError, where the
+        PDK gives no resistance of poly; then its shapes and the rules that
+        its network reads (`prepare`), then poly's figure as a float, then
+        the crossing (`cross`)."""
         if self.poly is None:
             raise ElectromigrationError(
-                f"{self.tech.pdk.name}'s sign-off file gives no resistance "
+                f"{self.pdk}'s sign-off file gives no resistance "
                 "of poly (signoff.poly_resistance), by which the same wiring "
                 "meshes a net's poly"
             )
-        if self._crossed is None:
-            shapes, pins, faces, rules = crossed(
-                self.flat.cell, self.tech, True, self.inlets.faces
-            )
-            kinds = self.inlets.kinds
-            self._crossed = _matching.Wiring(
-                list(shapes),
-                list(pins),
-                list(faces),
-                rules,
-                self.tech.descriptor_bytes,
-                float(self.poly),
-                [
-                    (
-                        device,
-                        terminal,
-                        region,
-                        rect(entry),
-                        _body(kinds.get(device), terminal),
-                    )
-                    for (device, terminal, region, _, _), entry in zip(
-                        self.inlets.inlets, self.inlets.entries
-                    )
-                ],
-                set(self.inlets.held),
-                ElectromigrationError,
-                TechError,
-            )
-        return self._crossed
-
-
-def _body(kind: circuit_devices.Kind | None, terminal: str) -> bool:
-    """Whether `terminal` is the body of a device of `kind` (`Facts.body`),
-    which carries no current between its other terminals; none of a device
-    of no kind."""
-    return kind is not None and terminal == circuit_devices.KINDS[kind].body
+        if not self._crossed:
+            self.crossing.prepare()
+            self.crossing.cross(float(self.poly))
+            self._crossed = True
+        return self.crossing
 
 
 def compared_terminals(kind: circuit_devices.Kind) -> tuple[str, ...]:
@@ -195,8 +147,10 @@ def same_wiring(
     does; and how far apart the members' wiring is on each net that they
     share, by their module's name for it, so that a placed block's group
     is compared with itself in its own cell (matching.py's `_adds`);
-    `unit` names a member's units in words ("finger"). The crate measures
-    it (wiring.rs's `same_wiring`)."""
+    `unit` names a member's units in words ("finger"); `wiring` the cell's
+    nets (`Measured.wiring`), crossed to the crate where the members share
+    one (`Wiring.crossed`). The crate measures it (wiring.rs's
+    `same_wiring`)."""
     members = [(member, list(nets.items())) for member, nets in terminals.items()]
     shared = _matching.shared(members)
     found = {local: named(local) for local, _ in shared}

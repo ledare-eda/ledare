@@ -55,7 +55,7 @@ mod tests;
 
 #[path = "matched.rs"]
 mod matched;
-pub use matched::{MatchedCut, StripError};
+pub use matched::{MatchedCut, StripError, passive_units_of};
 pub use sources::Source;
 
 #[path = "rings.rs"]

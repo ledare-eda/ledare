@@ -12,9 +12,10 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fmt;
 
+use cell_tree::Tree;
 use circuit_rust_proto::ledare::{Module, Package, PdkResistor, device, module};
 use geometry::Rect;
-use pdk_rust_proto::ledare::{MatchedCuts, ResistorLayout};
+use pdk_rust_proto::ledare::{LayoutRules, MatchedCuts, ResistorLayout};
 use report_rust_proto::ledare::{MatchedCutJudgement, SignoffFinding, StatedMatchedCuts};
 use signoff_items::{Digits, NamePart};
 use signoff_rust_proto::ledare::RoutingOverResistors;
@@ -745,50 +746,7 @@ impl Cells {
                     net: message.net.clone(),
                 });
         }
-        let mut placements: HashMap<String, geometry::Transform> = HashMap::new();
-        for placed in self.tree.placed(0, "") {
-            let (path, _, transform) = placed?;
-            placements.insert(path.to_string(), transform);
-        }
-        let names: HashSet<&str> = package.modules.iter().map(|m| m.name.as_str()).collect();
-        let identity = geometry::Transform {
-            x: 0,
-            y: 0,
-            rotation: 0,
-            mirror: false,
-        };
-        let mut held = Vec::new();
-        for (path, at) in self.tree.walk(0, "") {
-            if self.tree.external(at).is_some() {
-                continue;
-            }
-            let placement = placements.get(&*path).copied().unwrap_or(identity);
-            let name = self.tree.name(at);
-            let read = names.contains(name);
-            let mut recorded = Vec::new();
-            if read {
-                for turned in &self.tree.geometry(at).turned {
-                    for plate in &turned.plates {
-                        let r = placement
-                            .checked_rect(&cell_tree::rect(Some(plate)))
-                            .ok_or(Failure::Overflow)?;
-                        recorded.push((r, text(&turned.device)));
-                    }
-                }
-            }
-            held.push(passive_units::Placed {
-                path: text(&path),
-                name: text(name),
-                quarter: placement.rotation % 180 != 0,
-                recorded,
-                shapes: if read {
-                    by_path.get(&*path).cloned().unwrap_or_default()
-                } else {
-                    Vec::new()
-                },
-            });
-        }
-        Ok((held, wells))
+        Ok((placed_of(&self.tree, &by_path, package)?, wells))
     }
 
     /// The routing over resistors' findings (the routing over resistors' Python's
@@ -992,4 +950,98 @@ fn finding(
         context,
         ..Default::default()
     }
+}
+
+/// Each cell placed in `tree`'s top but those drawn elsewhere, as the
+/// passives' units read them (passive_units.py's `placed`): its path, its
+/// name, whether its placement turns it a quarter, the plates whose turn it
+/// records, each where it is in the top with its device, and its shapes,
+/// flat, of `by_path`; of a cell whose module the circuit hasn't, no plates
+/// nor shapes. The placements composed as `_placements` composed them, the
+/// last of a path kept, a composition or a plate past 64 bits refused
+/// there.
+fn placed_of(
+    tree: &Tree,
+    by_path: &HashMap<&str, Vec<passive_units::Shape>>,
+    package: &Package,
+) -> Result<Vec<passive_units::Placed>, Failure> {
+    let mut placements: HashMap<String, geometry::Transform> = HashMap::new();
+    for placed in tree.placed(0, "") {
+        let (path, _, transform) = placed?;
+        placements.insert(path.to_string(), transform);
+    }
+    let names: HashSet<&str> = package.modules.iter().map(|m| m.name.as_str()).collect();
+    let identity = geometry::Transform {
+        x: 0,
+        y: 0,
+        rotation: 0,
+        mirror: false,
+    };
+    let mut held = Vec::new();
+    for (path, at) in tree.walk(0, "") {
+        if tree.external(at).is_some() {
+            continue;
+        }
+        let placement = placements.get(&*path).copied().unwrap_or(identity);
+        let name = tree.name(at);
+        let read = names.contains(name);
+        let mut recorded = Vec::new();
+        if read {
+            for turned in &tree.geometry(at).turned {
+                for plate in &turned.plates {
+                    let r = placement
+                        .checked_rect(&cell_tree::rect(Some(plate)))
+                        .ok_or(Failure::Overflow)?;
+                    recorded.push((r, text(&turned.device)));
+                }
+            }
+        }
+        held.push(passive_units::Placed {
+            path: text(&path),
+            name: text(name),
+            quarter: placement.rotation % 180 != 0,
+            recorded,
+            shapes: if read {
+                by_path.get(&*path).cloned().unwrap_or_default()
+            } else {
+                Vec::new()
+            },
+        });
+    }
+    Ok(held)
+}
+
+/// The passives' units of `tree`'s top cell, the layout of `package`'s top
+/// module, by the PDK's layout `rules`, as passive_units.py's `units` gave
+/// them to the matching check: every shape's, flat, by its path, and the
+/// n-wells, in their order; units that aren't the circuit's refused, in
+/// the top's name (`Failure::Units`).
+pub fn passive_units_of(
+    tree: &Tree,
+    package: &Package,
+    rules: &LayoutRules,
+) -> Result<Vec<passive_units::Unit>, Failure> {
+    let mut paths: Vec<(std::rc::Rc<str>, passive_units::Shape)> = Vec::new();
+    let mut wells = Vec::new();
+    for shape in tree.flat(0) {
+        let shape = shape?;
+        let message = shape.message(tree);
+        if message.layer == "nwell" {
+            wells.push(shape.rect);
+        }
+        paths.push((
+            shape.path.clone(),
+            passive_units::Shape {
+                layer: message.layer.clone(),
+                rect: shape.rect,
+                net: message.net.clone(),
+            },
+        ));
+    }
+    let mut by_path: HashMap<&str, Vec<passive_units::Shape>> = HashMap::new();
+    for (path, shape) in &paths {
+        by_path.entry(path).or_default().push(shape.clone());
+    }
+    let placed = placed_of(tree, &by_path, package)?;
+    passive_units::units(tree.name(0), &placed, &wells, package, rules).map_err(Failure::Units)
 }

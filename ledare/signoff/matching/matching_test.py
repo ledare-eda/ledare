@@ -8,6 +8,7 @@ text; and what the target lists for the check, both ways."""
 from __future__ import annotations
 
 import contextlib
+import copy
 import io
 import tempfile
 import unittest
@@ -20,12 +21,18 @@ from ledare import exceptions_pb2, units
 from ledare.child import Other
 from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2, child_cells, subcells
-from ledare.layout.cell import AllowUnrelatedStatement, Cell, Shape, SubcellScope
-from ledare.layout.fingers import fingers
+from ledare.layout.cell import (
+    AllowUnrelatedStatement,
+    Cell,
+    CellError,
+    Shape,
+    SubcellScope,
+)
+from ledare.layout.fingers import FingerError, fingers
 from ledare.layout.geometry import Rect, Transform
 from ledare.layout.layout import Instance, Layout
 from ledare.layout.rows.taps.tap_distance_testing import fixture_pdk
-from ledare.layout.tech import Tech
+from ledare.layout.tech import Tech, TechError
 from ledare.parameters_pb2 import NoParameters
 from ledare.pdk import answers_files, pdk_pb2
 from ledare.pdk import pdk as pdk_lib
@@ -52,6 +59,7 @@ from ledare.schematic.schematic import (
 )
 from ledare.schematic.testing import fragment
 from ledare.signoff import diagrams, reading, verification_pb2
+from ledare.signoff.electromigration.shapes import ElectromigrationError
 from ledare.signoff.matching import (
     _matching,
     matching,
@@ -61,6 +69,7 @@ from ledare.signoff.matching import (
     matching_rules,
     matching_wiring,
 )
+from ledare.signoff.passive_units import UnitError
 
 Level = Literal["minimal", "moderate", "precise"]
 
@@ -1084,36 +1093,41 @@ class ShapesTest(unittest.TestCase):
             def __float__(self) -> float:
                 raise AssertionError("ran __float__")
 
-        tech = Tech(self.pdk)
-        empty: tuple[list, list, list, list] = ([], [], [], [])  # type: ignore[type-arg]
+        class Sheet(float):
+            def __float__(self) -> float:
+                raise AssertionError("ran __float__")
+
+        top = Cell("top")
+        top.freeze()
+        library = top._library_bytes(self.pdk.name)
+        circuit = circuit_pb2.Package(
+            top="top", modules=[circuit_pb2.Module(name="top")]
+        ).SerializeToString()
+        descriptor = self.pdk.descriptor.SerializeToString()
         with self.assertRaises(TypeError):
             _matching.shared(Hooked([]))
         with self.assertRaises(TypeError):
-            _matching.Wiring(
-                [],
-                [],
-                [],
-                empty,
-                tech.descriptor_bytes,
-                Number(),
-                [],
-                set(),
-                ValueError,
-                ValueError,
+            _matching.read(
+                library, circuit, None, None, Hooked([]), None, ValueError, ValueError
             )
         with self.assertRaises(TypeError):
-            _matching.Wiring(
+            _matching.read(
+                library,
+                circuit,
+                None,
+                None,
                 [],
-                [],
-                [],
-                empty,
-                tech.descriptor_bytes,
-                7.3,
-                [("a", "b", Number(), (0, 0, 1, 1), False)],
-                set(),
+                [("", Number(), [], [])],
                 ValueError,
                 ValueError,
             )
+        _, _, wiring = _matching.read(
+            library, circuit, None, descriptor, [], None, ValueError, ValueError
+        )
+        assert wiring is not None
+        # Poly's figure exactly a float, its subclass's hook never run.
+        with self.assertRaises(TypeError):
+            wiring.cross(Sheet(7.3))
         with self.assertRaisesRegex(ValueError, "isn't one of the members"):
             _matching.same_wiring(
                 None, [("MA", "absent")], [("MA", [("s", "s")])], [], {}, "finger"
@@ -1691,14 +1705,15 @@ class PlacedTest(unittest.TestCase):
 
     def test_a_cell_crosses_to_the_crate_once(self) -> None:
         """Each cell measured crosses to the crate once, however many
-        groups are measured in it (`Measured.crossed`): the parent, whose
-        two groups are measured there, and X1's and X2's cells, in which
-        each group's shortfalls are measured again by themselves."""
+        groups are measured in it (`Measured.crossed`, read of the cells'
+        message by `_matching.read`): the parent, whose two groups are
+        measured there, and X1's and X2's cells, in which each group's
+        shortfalls are measured again by themselves."""
         parent, cell = _parent("parent", [(self.child, self.cell)] * 2, OVER_MA)
         crossing = mock.patch.object(
             matching_measures._matching,
-            "Measured",
-            wraps=matching_measures._matching.Measured,
+            "read",
+            wraps=matching_measures._matching.read,
         )
         measuring = mock.patch.object(
             matching_measures, "measure", wraps=matching_measures.measure
@@ -2642,6 +2657,146 @@ class ReportTest(unittest.TestCase):
                 "recognised:\n"
             )
         )
+
+    def test_refusals_keep_their_problems(self) -> None:
+        """What reading the cell refuses keeps its class, its words and its
+        problems, each as the Python made it: fingers.py's FingerError of a
+        finger missing, passive_units.py's UnitError of a strip with heads
+        on one end."""
+        cell = Cell(self.block.name)
+        _along_y(cell, 0, "s", "g", "a")
+        cell.freeze()
+        with self.assertRaises(FingerError) as fingers:
+            matching_measures.Measured(cell, self.block.package)
+        self.assertEqual(
+            fingers.exception.problems,
+            [f"{self.block.name}: MB has 1 finger in the schematic but 0 in the cell"],
+        )
+        unit = self.pdk.resistor_class("poly_high").resistor(l=units.um(5))
+        netlist = Netlist()
+        netlist.add("R1", unit, a="a", b="m", body="vss")
+        block = netlist.build("lone", [inout("a"), inout("m"), ground("vss")])
+        strip = Cell(block.name)
+        strip.add("resistor", Rect(0, 0, 1000, 5000))
+        strip.add("poly", Rect(0, 5000, 1000, 6000), "a")
+        strip.freeze()
+        with self.assertRaises(UnitError) as units_error:
+            matching_measures.Measured(
+                strip, block.package, rules=self.pdk.descriptor.layout
+            )
+        self.assertEqual(len(units_error.exception.problems), 2)
+        self.assertIn(
+            "heads on upper end, not on two opposite ends",
+            units_error.exception.problems[0],
+        )
+
+    def test_what_the_library_cant_hold_is_refused(self) -> None:
+        """The cell is read of its library, which holds one cell of a name
+        and cell.proto's sources: two cells of one name that draw alike in
+        other orders are refused by name, as a shape of a source that
+        cell.proto doesn't name is; a cell that places itself is refused at
+        once, where a hierarchy of any depth else is read
+        (decisions/layout_library.md, "A cell records each MIM capacitor and
+        resistor that it turns a quarter; ...")."""
+
+        def package(*names: str) -> circuit_pb2.Package:
+            found = circuit_pb2.Package()
+            for name in names:
+                found.modules.add(name=name).netlist.SetInParent()
+            return found
+
+        alias = Cell("aliases")
+        boxes = (Rect(0, 0, 100, 50), Rect(150, 0, 250, 50))
+        for name, order, offset in (("X1", boxes, 0), ("X2", boxes[::-1], 1000)):
+            child = Cell("same")
+            for box in order:
+                child.add("m1", box, "n")
+            child.freeze()
+            alias.place(name, child).transform = Transform(offset, 0)
+        alias.freeze()
+        with self.assertRaisesRegex(ValueError, "two cells named same draw alike"):
+            matching_measures.Measured(alias, package("aliases", "same"))
+        # Two of other drawings the library refuses itself, by their
+        # fingerprints, which the guard leaves to it.
+        other = Cell("others")
+        for name, box in (("X1", boxes[0]), ("X2", boxes[1])):
+            child = Cell("one")
+            child.add("m1", box, "n")
+            child.freeze()
+            other.place(name, child)
+        other.freeze()
+        with self.assertRaisesRegex(CellError, "two different cells are named one"):
+            matching_measures.Measured(other, package("others", "one"))
+        sourced = Cell("sourced")
+        sourced.add("m1", Rect(0, 0, 100, 50), "n", source=123)
+        sourced.freeze()
+        with self.assertRaisesRegex(ValueError, "source 123, which cell.proto names"):
+            matching_measures.Measured(sourced, package("sourced"))
+        deep = Cell("level0")
+        deep.freeze()
+        levels = package(deep.name)
+        for i in range(1, 1050):
+            parent = Cell(f"level{i}")
+            parent.place("X", deep)
+            levels.modules.add(name=parent.name).netlist.instances.add(name="X")
+            parent.freeze()
+            deep = parent
+        self.assertIsNotNone(matching_measures.Measured(deep, levels).crossed)
+        # A cell can't place itself (`Cell.place`); a library that holds
+        # one is refused as the cells are read, at once.
+        loop = Cell("loop")
+        with self.assertRaisesRegex(CellError, "must be finished before it is placed"):
+            loop.place("X", loop)
+        library = cell_pb2.Library(top="loop")
+        library.cells.add(name="loop").geometry.placements.add(name="X", cell="loop")
+        with self.assertRaisesRegex(ValueError, "the library"):
+            _matching.read(
+                library.SerializeToString(),
+                package("loop").SerializeToString(),
+                None,
+                None,
+                [],
+                None,
+                ElectromigrationError,
+                TechError,
+            )
+
+    def test_wirings_refusals_in_the_pythons_order(self) -> None:
+        """The cell flat, refused for a cell drawn elsewhere, before poly's
+        figure is read, whatever it is; and a descriptor without poly, a
+        TechError, as network.py's rules raised it, where the wiring is
+        first crossed."""
+
+        class Sheet(float):
+            def __float__(self) -> float:
+                raise AssertionError("ran __float__")
+
+        external = Cell.from_gds("external", b"", [])
+        circuit = circuit_pb2.Package()
+        circuit.modules.add(name="external").netlist.SetInParent()
+        with self.assertRaisesRegex(ElectromigrationError, "drawn elsewhere"):
+            matching_measures.Measured(
+                external, circuit, tech=Tech(self.pdk), poly=Sheet(3.5)
+            )
+        descriptor = pdk_pb2.Pdk()
+        descriptor.CopyFrom(self.pdk.descriptor)
+        kept = [
+            copy.deepcopy(layer)
+            for layer in descriptor.layout.layers
+            if layer.name != "poly"
+        ]
+        del descriptor.layout.layers[:]
+        descriptor.layout.layers.extend(kept)
+        top = Cell("top")
+        top.freeze()
+        empty = circuit_pb2.Package()
+        empty.modules.add(name="top").netlist.SetInParent()
+        measured = matching_measures.Measured(
+            top, empty, tech=Tech(Pdk(descriptor)), poly=7.3
+        )
+        assert measured.wiring is not None
+        with self.assertRaisesRegex(TechError, "has no layer 'poly'"):
+            measured.wiring.crossed()
 
     def test_unrecognised(self) -> None:
         """A layout whose fingers aren't the schematic's can't be measured."""

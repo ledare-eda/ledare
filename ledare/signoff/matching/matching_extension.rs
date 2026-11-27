@@ -27,85 +27,13 @@
 mod _matching {
     use std::collections::{HashMap, HashSet};
 
-    use matching_measures::{
-        Axis, Devices, Edge, Finger, Kind, Member, Outcome, Part, Raised, Shape, Sizes, Unit,
-    };
+    use matching_measures::{Devices, Kind, Member, Outcome, Part, Raised, Sizes};
     use pyo3::exceptions::{
         PyAssertionError, PyIndexError, PyKeyError, PyMemoryError, PyOverflowError, PyRuntimeError,
         PyTypeError, PyValueError, PyZeroDivisionError,
     };
     use pyo3::prelude::*;
-    use pyo3::types::{
-        PyBool, PyBytes, PyDict, PyFloat, PyInt, PyList, PySet, PyString, PyTuple, PyType,
-    };
-
-    /// A rectangle as the Python gives it, (x0, y0, x1, y1).
-    type Box4 = (i64, i64, i64, i64);
-
-    fn rect((x0, y0, x1, y1): Box4) -> geometry::Rect {
-        geometry::Rect { x0, y0, x1, y1 }
-    }
-
-    fn axis(name: &str) -> PyResult<Axis> {
-        match name {
-            "x" => Ok(Axis::X),
-            "y" => Ok(Axis::Y),
-            _ => Err(PyValueError::new_err(format!("no direction {name:?}"))),
-        }
-    }
-
-    fn side(name: &str) -> PyResult<matching_measures::Side> {
-        use matching_measures::Side;
-        match name {
-            "left" => Ok(Side::Left),
-            "right" => Ok(Side::Right),
-            "bottom" => Ok(Side::Bottom),
-            "top" => Ok(Side::Top),
-            _ => Err(PyValueError::new_err(format!("no side {name:?}"))),
-        }
-    }
-
-    fn within(name: &str) -> PyResult<geometry::Within> {
-        match name {
-            "in" => Ok(geometry::Within::In),
-            "out" => Ok(geometry::Within::Out),
-            "across" => Ok(geometry::Within::Across),
-            _ => Err(PyValueError::new_err(format!("no lying {name:?}"))),
-        }
-    }
-
-    /// A finger as matching_measures.py gives it: its path, device,
-    /// channel, direction, source's side, run of diffusion, how it lies
-    /// against the n-wells and in which, the n-wells' edges within reach,
-    /// and whether its device is a dummy (`Measured.dummies`).
-    type FingerRead = (
-        String,
-        String,
-        Box4,
-        String,
-        Option<String>,
-        Box4,
-        (String, Option<i64>),
-        Vec<Box4>,
-        bool,
-    );
-
-    /// A unit as matching_measures.py gives it: its path, device, kind,
-    /// body, strip's direction, terminal a's side, each head's cuts, how
-    /// it lies against the n-wells and in which, the layers over a top
-    /// plate (None over a strip), and whether it is a dummy.
-    type UnitRead = (
-        String,
-        String,
-        String,
-        Box4,
-        Option<String>,
-        Option<String>,
-        Vec<i64>,
-        (String, Option<i64>),
-        Option<Vec<String>>,
-        bool,
-    );
+    use pyo3::types::{PyBytes, PyDict, PyFloat, PyList, PyString, PyTuple, PyType};
 
     fn kind(name: &str) -> Option<Kind> {
         match name {
@@ -113,45 +41,6 @@ mod _matching {
             "capacitor" => Some(Kind::Capacitor),
             _ => None,
         }
-    }
-
-    fn finger(read: FingerRead) -> PyResult<Finger> {
-        let (path, device, channel, direction, source, diffusion, (well, region), wells, dummy) =
-            read;
-        Ok(Finger {
-            path,
-            device,
-            channel: rect(channel),
-            direction: axis(&direction)?,
-            source: source.as_deref().map(side).transpose()?,
-            diffusion: rect(diffusion),
-            well: within(&well)?,
-            region,
-            wells: (wells.into_iter())
-                .map(|(x0, y0, x1, y1)| Edge { x0, y0, x1, y1 })
-                .collect(),
-            dummy,
-        })
-    }
-
-    fn unit(read: UnitRead) -> PyResult<Unit> {
-        let (path, device, named, body, direction, a_side, contacts, (well, region), over, dummy) =
-            read;
-        let kind =
-            kind(&named).ok_or_else(|| PyValueError::new_err(format!("no kind {named:?}")))?;
-        Ok(Unit {
-            path,
-            device,
-            kind,
-            body: rect(body),
-            direction: direction.as_deref().map(axis).transpose()?,
-            a_side: a_side.as_deref().map(side).transpose()?,
-            contacts,
-            well: within(&well)?,
-            region,
-            over,
-            dummy,
-        })
     }
 
     /// How Python reads a name's characters past ASCII as digits, which the
@@ -251,8 +140,8 @@ mod _matching {
         Ok(matching_measures::inapplicable_rules(kind))
     }
 
-    /// A cell as the rules see it, handed across once
-    /// (matching_measures.py's `Measured.crossed`).
+    /// A cell as the rules see it, read of the cells' message (`read`,
+    /// matching_measures.py's `Measured.crossed`).
     #[pyclass(frozen)]
     struct Measured {
         measured: matching_measures::Measured,
@@ -260,82 +149,6 @@ mod _matching {
 
     #[pymethods]
     impl Measured {
-        /// The cell from three iterables, each element read and converted
-        /// as it is given, so that no list of them all is built first:
-        /// the fingers, the units, and the shapes, each (kind, layer,
-        /// rectangle, net, drawing), the kind 0 for metal, 1 for a
-        /// conductor under it, 2 for diffusion and 3 for a contact, each
-        /// layer's in the order of its first shape.
-        #[new]
-        fn new(
-            fingers: &Bound<'_, PyAny>,
-            units: &Bound<'_, PyAny>,
-            shapes: &Bound<'_, PyAny>,
-        ) -> PyResult<Self> {
-            let fingers = (fingers.try_iter()?)
-                .map(|f| finger(f?.extract()?))
-                .collect::<PyResult<Vec<_>>>()?;
-            let units = (units.try_iter()?)
-                .map(|u| unit(u?.extract()?))
-                .collect::<PyResult<Vec<_>>>()?;
-            let mut layers: [Vec<(String, Vec<Shape>)>; 2] = [Vec::new(), Vec::new()];
-            let mut at: [HashMap<String, usize>; 2] = [HashMap::new(), HashMap::new()];
-            let (mut diffusion, mut contacts) = (Vec::new(), Vec::new());
-            // The nets and drawings, each held once by the cell, its
-            // shapes naming it by its index.
-            let mut names: Vec<String> = Vec::new();
-            let mut ids: HashMap<String, u32> = HashMap::new();
-            let mut id = |name: &Bound<'_, PyString>| -> PyResult<u32> {
-                let name = name.to_str()?;
-                if let Some(&found) = ids.get(name) {
-                    return Ok(found);
-                }
-                let found = u32::try_from(names.len())
-                    .map_err(|_| PyValueError::new_err("more than 2^32 names"))?;
-                ids.insert(name.to_string(), found);
-                names.push(name.to_string());
-                Ok(found)
-            };
-            for read in shapes.try_iter()? {
-                #[allow(clippy::type_complexity)]
-                let (kind, layer, r, net, scope): (
-                    u8,
-                    Bound<'_, PyString>,
-                    Box4,
-                    Bound<'_, PyString>,
-                    Bound<'_, PyString>,
-                ) = read?.extract()?;
-                match kind {
-                    0 | 1 => {
-                        let (layers, at) = (&mut layers[kind as usize], &mut at[kind as usize]);
-                        let layer = layer.to_str()?;
-                        let i = match at.get(layer) {
-                            Some(&i) => i,
-                            None => {
-                                at.insert(layer.to_string(), layers.len());
-                                layers.push((layer.to_string(), Vec::new()));
-                                layers.len() - 1
-                            }
-                        };
-                        layers[i].1.push(Shape {
-                            rect: rect(r),
-                            net: id(&net)?,
-                            scope: id(&scope)?,
-                        });
-                    }
-                    2 => diffusion.push(rect(r)),
-                    3 => contacts.push(rect(r)),
-                    _ => return Err(PyValueError::new_err(format!("no kind of shape {kind}"))),
-                }
-            }
-            let [metal, under] = layers;
-            Ok(Measured {
-                measured: matching_measures::Measured::new(
-                    fingers, units, metal, under, diffusion, contacts, names,
-                ),
-            })
-        }
-
         /// `rules` of the group `members`, each its name, its terminals'
         /// nets, its device class and polarity, of the cell placed at
         /// `path`; `related` the members of the groups that share one with
@@ -479,45 +292,6 @@ mod _matching {
         Ok(value.cast::<PyString>()?.to_str()?.to_string())
     }
 
-    /// `value`, exactly an int, as `T`.
-    fn int_of<T: for<'a, 'py> FromPyObject<'a, 'py>>(
-        value: &Bound<'_, PyAny>,
-        what: &str,
-    ) -> PyResult<T> {
-        if !value.is_exact_instance_of::<PyInt>() {
-            return Err(not_a(what, "an int", value));
-        }
-        value.extract::<T>().map_err(Into::into)
-    }
-
-    /// `value`, a float, its own or a subclass's, its value as stored,
-    /// running no code of its own.
-    fn float_of(value: &Bound<'_, PyAny>, what: &str) -> PyResult<f64> {
-        match value.cast::<PyFloat>() {
-            Ok(float) => Ok(float.value()),
-            Err(_) => Err(not_a(what, "a float", value)),
-        }
-    }
-
-    /// `value`, exactly a bool.
-    fn bool_of(value: &Bound<'_, PyAny>, what: &str) -> PyResult<bool> {
-        if !value.is_exact_instance_of::<PyBool>() {
-            return Err(not_a(what, "a bool", value));
-        }
-        Ok(value.cast::<PyBool>()?.is_true())
-    }
-
-    /// `value`, exactly a tuple of four ints, a rectangle's.
-    fn box_of(value: &Bound<'_, PyAny>, what: &str) -> PyResult<geometry::Rect> {
-        let items = tuple_of(value, 4, what)?;
-        Ok(rect((
-            int_of(&items[0], what)?,
-            int_of(&items[1], what)?,
-            int_of(&items[2], what)?,
-            int_of(&items[3], what)?,
-        )))
-    }
-
     /// `value`'s texts, exactly a list of strs.
     fn texts_of(value: &Bound<'_, PyAny>, what: &str) -> PyResult<Vec<String>> {
         (list_of(value, what)?.iter())
@@ -551,130 +325,268 @@ mod _matching {
             .collect()
     }
 
-    /// A cell's nets as the same wiring reads them (matching_wiring.py's
-    /// `Wiring.crossed`), with the classes of network.py's
-    /// ElectromigrationError and tech.py's TechError, which it raises as
-    /// the Python raised them.
+    /// A cell's nets as the same wiring reads them, the cell read flat and
+    /// its inlets (`read`), crossed to its crate when a group first asks
+    /// (`cross`), with the classes of network.py's ElectromigrationError and
+    /// tech.py's TechError, which it raises as the Python raised them.
     #[pyclass(unsendable)]
     struct Wiring {
-        wiring: matching_measures::wiring::Wiring,
+        pending: matching_cell::Pending,
         electromigration: Py<PyType>,
         tech_error: Py<PyType>,
     }
 
     #[pymethods]
     impl Wiring {
-        /// The flat cell, poly meshed, as network.py's `crossed` reads it,
-        /// its shapes, (layer, rectangle, net) each, its pins, (net, layer,
-        /// rectangle) each, the faces where a capacitor's or a device's
-        /// current enters, (key, plate, layer, rectangle) each, and the
-        /// PDK's rules that the network reads; on the PDK of `descriptor`,
-        /// poly's typical resistance per square `poly`, where each device's
-        /// terminals enter its regions (`inlets`, (device, terminal,
-        /// region, entry, whether it is the device's body) each), and the
-        /// regions of the resistors' heads that their models hold (`held`).
-        /// Every argument is read whole, of exact types, so that no Python
-        /// code runs as it is read.
-        #[new]
-        #[allow(clippy::too_many_arguments)]
-        fn new(
-            shapes: &Bound<'_, PyAny>,
-            pins: &Bound<'_, PyAny>,
-            faces: &Bound<'_, PyAny>,
-            rules: &Bound<'_, PyAny>,
-            descriptor: &Bound<'_, PyAny>,
-            poly: &Bound<'_, PyAny>,
-            inlets: &Bound<'_, PyAny>,
-            held: &Bound<'_, PyAny>,
-            electromigration: Bound<'_, PyType>,
-            tech_error: Bound<'_, PyType>,
-        ) -> PyResult<Self> {
-            let name = |s: String| -> em_network::Name { s.into() };
-            let mut cell = em_network::Cell::default();
-            for item in list_of(shapes, "the shapes")? {
-                let each = tuple_of(&item, 3, "a shape")?;
-                cell.shapes.push(em_network::Shape {
-                    layer: name(text_of(&each[0], "a shape's layer")?),
-                    rect: box_of(&each[1], "a shape's rectangle")?,
-                    net: name(text_of(&each[2], "a shape's net")?),
-                });
+        /// The cell as network.py's `crossed` gave it and the rules that
+        /// its network reads, once (matching_wiring.py's
+        /// `Wiring.crossed`): a capacitor's plates refused as network.py's
+        /// ElectromigrationError, a rule that the descriptor doesn't have
+        /// as tech.py's TechError.
+        fn prepare(&mut self, py: Python<'_>) -> PyResult<()> {
+            let (electromigration, tech_error) = (
+                self.electromigration.clone_ref(py),
+                self.tech_error.clone_ref(py),
+            );
+            self.pending
+                .prepare()
+                .map_err(|f| cell_error(py, f, electromigration.bind(py), tech_error.bind(py)))
+        }
+
+        /// The cell crossed to the wiring's crate, of poly's typical
+        /// resistance per square, exactly a float, once.
+        fn cross(&mut self, py: Python<'_>, poly: &Bound<'_, PyAny>) -> PyResult<()> {
+            if !poly.is_exact_instance_of::<PyFloat>() {
+                return Err(not_a("poly's sheet", "a float", poly));
             }
-            for item in list_of(pins, "the pins")? {
-                let each = tuple_of(&item, 3, "a pin")?;
-                cell.pins.push(em_network::Pin {
-                    net: name(text_of(&each[0], "a pin's net")?),
-                    layer: name(text_of(&each[1], "a pin's layer")?),
-                    rect: box_of(&each[2], "a pin's rectangle")?,
-                });
+            let poly = poly.cast::<PyFloat>()?.value();
+            let (electromigration, tech_error) = (
+                self.electromigration.clone_ref(py),
+                self.tech_error.clone_ref(py),
+            );
+            self.pending
+                .cross(poly)
+                .map_err(|f| cell_error(py, f, electromigration.bind(py), tech_error.bind(py)))
+        }
+    }
+
+    /// The names of the nets of a cell and of the cells placed in it, as
+    /// the cell names them (cell.py's `Nets`).
+    #[pyclass(unsendable)]
+    struct Nets {
+        nets: cell_tree::Nets,
+    }
+
+    #[pymethods]
+    impl Nets {
+        /// Net `net` of the cell placed at `path`, as the cell names it; ""
+        /// for no net.
+        fn net(&self, path: &str, net: &str) -> String {
+            self.nets.net(path, net)
+        }
+    }
+
+    /// The class that `name` names, a builtin's or `module.Class`.
+    fn class_named<'py>(py: Python<'py>, name: &str) -> PyResult<Bound<'py, PyType>> {
+        let (module, class) = name.rsplit_once('.').unwrap_or(("builtins", name));
+        Ok(py.import(module)?.getattr(class)?.cast_into::<PyType>()?)
+    }
+
+    /// An error of `class`, of `words`, made as `BaseException` makes one,
+    /// whatever the class's own `__init__` takes, as fingers.py's
+    /// FingerError and passive_units.py's UnitError take their cell and
+    /// problems: its `str` the words, as the Python's was.
+    fn raised_as(py: Python<'_>, class: &Bound<'_, PyType>, words: String) -> PyErr {
+        let made = (|| -> PyResult<PyErr> {
+            let error = class.call_method1("__new__", (class,))?;
+            py.import("builtins")?
+                .getattr("BaseException")?
+                .getattr("__init__")?
+                .call1((&error, words))?;
+            Ok(PyErr::from_value(error))
+        })();
+        made.unwrap_or_else(|error| error)
+    }
+
+    /// What reading the cell refused, raised as the Python raised it: the
+    /// sign-off cells' failures in their classes and words, fingers.py's
+    /// FingerError and passive_units.py's UnitError among them; network.py's
+    /// ElectromigrationError; and what reading the cell flat raised.
+    fn cell_error(
+        py: Python<'_>,
+        failure: matching_cell::Failure,
+        electromigration: &Bound<'_, PyType>,
+        tech_error: &Bound<'_, PyType>,
+    ) -> PyErr {
+        match failure {
+            matching_cell::Failure::Cells(failure) => {
+                let made = (|| -> PyResult<Option<PyErr>> {
+                    // FingerError and UnitError made of their cell and
+                    // problems, as the Python made them, `problems` theirs.
+                    let (class, cell, problems): (&str, &str, Vec<Bound<'_, PyAny>>) =
+                        match &failure {
+                            signoff_cells::Failure::Tech(error) => {
+                                return Ok(Some(tech_raised(tech_error, error.clone())));
+                            }
+                            signoff_cells::Failure::Fingers(found) => (
+                                "ledare.layout.fingers.FingerError",
+                                &found.cell,
+                                (found.problems.iter())
+                                    .map(|p| PyString::new(py, p).into_any())
+                                    .collect(),
+                            ),
+                            signoff_cells::Failure::Units(found) => (
+                                "ledare.signoff.passive_units.UnitError",
+                                &found.cell,
+                                (found.problems.iter())
+                                    .map(|p| {
+                                        PyBytes::new(py, p)
+                                            .call_method1("decode", ("utf-8", "surrogatepass"))
+                                    })
+                                    .collect::<PyResult<_>>()?,
+                            ),
+                            _ => return Ok(None),
+                        };
+                    let error =
+                        class_named(py, class)?.call1((cell, PyList::new(py, problems)?))?;
+                    Ok(Some(PyErr::from_value(error)))
+                })();
+                match made {
+                    Ok(Some(error)) => error,
+                    Err(error) => error,
+                    Ok(None) => {
+                        let (class, words) = failure.python();
+                        match class_named(py, class) {
+                            Ok(class) => raised_as(py, &class, words),
+                            Err(error) => error,
+                        }
+                    }
+                }
             }
-            for item in list_of(faces, "the faces")? {
-                let each = tuple_of(&item, 4, "a face")?;
-                cell.faces.push(em_network::Face {
-                    key: int_of(&each[0], "a face's key")?,
-                    plate: int_of(&each[1], "a face's plate")?,
-                    layer: name(text_of(&each[2], "a face's layer")?),
-                    rect: box_of(&each[3], "a face's rectangle")?,
-                });
+            matching_cell::Failure::Electromigration(words) => {
+                PyErr::from_type(electromigration.clone(), words)
             }
-            let rules = tuple_of(rules, 4, "the rules")?;
-            let mut cuts = HashMap::new();
-            for item in list_of(&rules[2], "the cut layers")? {
-                let each = tuple_of(&item, 5, "a cut layer's rule")?;
-                let rule = em_network::CutRule {
-                    below: texts_of(&each[1], "a cut layer's layers below")?,
-                    above: text_of(&each[2], "a cut layer's layer above")?,
-                    space_nm: int_of(&each[3], "a cut layer's space")?,
-                    array_space_nm: int_of(&each[4], "a cut layer's space in an array")?,
-                };
-                cuts.insert(text_of(&each[0], "a cut layer")?, rule);
+            // An int key, as the network's build raised it (check.rs's
+            // `built`), keeps its type.
+            matching_cell::Failure::Raised(raised)
+                if raised.class == signoff_readings::Class::KeyError =>
+            {
+                match raised.words.parse::<i64>() {
+                    Ok(key) => PyKeyError::new_err(key),
+                    Err(_) => PyKeyError::new_err(raised.words),
+                }
             }
-            let mut min_width_nm = HashMap::new();
-            for item in list_of(&rules[3], "the least widths")? {
-                let each = tuple_of(&item, 2, "a least width")?;
-                min_width_nm.insert(
-                    text_of(&each[0], "a least width's layer")?,
-                    int_of(&each[1], "a least width")?,
-                );
+            matching_cell::Failure::Raised(raised) => match class_named(py, raised.class.name()) {
+                Ok(class) => raised_as(py, &class, raised.words),
+                Err(error) => error,
+            },
+        }
+    }
+
+    /// A cell as the rules see it (matching_measures.py's `Measured`), of
+    /// `library`, a binary Library whose top it is, and `circuit`, a binary
+    /// Package: what crosses to the measures' crate, None for no group; its
+    /// nets; and its wiring, None but of `descriptor`, the PDK's, crossed
+    /// when a group first asks (`Wiring.prepare`, `Wiring.cross`). `rules`
+    /// are the PDK's
+    /// layout rules, a binary LayoutRules, by which its passives' units are
+    /// found, none without; `contacts` the cut layers whose shapes the same
+    /// contact positions reads; `groups` what the cell's groups read, each
+    /// (path, kind, members, rules), None for everything. Every argument is
+    /// read whole, of exact types; what reading the cell refuses is raised
+    /// as the Python raised it, `electromigration` and `tech_error` the
+    /// classes of network.py's ElectromigrationError and tech.py's
+    /// TechError.
+    #[pyfunction]
+    #[allow(clippy::too_many_arguments, clippy::type_complexity)]
+    fn read(
+        py: Python<'_>,
+        library: &Bound<'_, PyAny>,
+        circuit: &Bound<'_, PyAny>,
+        rules: &Bound<'_, PyAny>,
+        descriptor: &Bound<'_, PyAny>,
+        contacts: &Bound<'_, PyAny>,
+        groups: &Bound<'_, PyAny>,
+        electromigration: Bound<'_, PyType>,
+        tech_error: Bound<'_, PyType>,
+    ) -> PyResult<(Option<Measured>, Nets, Option<Wiring>)> {
+        let bytes_of = |value: &Bound<'_, PyAny>, what: &str| -> PyResult<Vec<u8>> {
+            if !value.is_exact_instance_of::<PyBytes>() {
+                return Err(not_a(what, "bytes", value));
             }
-            let rules = em_network::Rules {
-                wires: texts_of(&rules[0], "the wire layers")?,
-                node_layers: texts_of(&rules[1], "the node layers")?,
-                cuts,
-                min_width_nm,
-            };
-            if !descriptor.is_exact_instance_of::<PyBytes>() {
-                return Err(not_a("the descriptor", "bytes", descriptor));
-            }
-            let poly = float_of(poly, "poly's sheet")?;
-            let mut read = Vec::new();
-            for item in list_of(inlets, "the inlets")? {
-                let each = tuple_of(&item, 5, "an inlet")?;
-                read.push(matching_measures::wiring::Inlet {
-                    device: text_of(&each[0], "an inlet's device")?,
-                    terminal: text_of(&each[1], "an inlet's terminal")?,
-                    region: int_of(&each[2], "an inlet's region")?,
-                    entry: box_of(&each[3], "an inlet's entry")?,
-                    body: bool_of(&each[4], "whether an inlet is a body's")?,
-                });
-            }
-            if !held.is_exact_instance_of::<PySet>() {
-                return Err(not_a("the held heads", "a set", held));
-            }
-            let held = (held.cast::<PySet>()?.iter())
-                .map(|key| int_of(&key, "a held head"))
-                .collect::<PyResult<HashSet<i64>>>()?;
-            let descriptor = descriptor.cast::<PyBytes>()?.as_bytes();
-            let pdk: pdk_rust_proto::ledare::Pdk = buffa::DecodeOptions::new()
-                .with_element_memory_limit(usize::MAX)
-                .decode_from_slice(descriptor)
-                .map_err(|e| PyValueError::new_err(format!("the descriptor: {e}")))?;
-            let tech = tech::Tech::new(pdk).map_err(|f| tech_raised(&tech_error, f))?;
-            Ok(Wiring {
-                wiring: matching_measures::wiring::Wiring::new(cell, rules, tech, poly, read, held),
+            Ok(value.cast::<PyBytes>()?.as_bytes().to_vec())
+        };
+        let library = bytes_of(library, "the library")?;
+        let circuit = bytes_of(circuit, "the circuit")?;
+        let rules = if rules.is_none() {
+            None
+        } else {
+            Some(bytes_of(rules, "the layout rules")?)
+        };
+        let descriptor = if descriptor.is_none() {
+            None
+        } else {
+            Some(bytes_of(descriptor, "the descriptor")?)
+        };
+        let contacts = texts_of(contacts, "the contacts' layers")?;
+        let groups = if groups.is_none() {
+            None
+        } else {
+            Some(
+                (list_of(groups, "the groups")?.iter())
+                    .map(|item| {
+                        let each = tuple_of(item, 4, "a group")?;
+                        Ok(matching_cell::Asked {
+                            path: text_of(&each[0], "a group's path")?,
+                            kind: text_of(&each[1], "a group's kind")?,
+                            members: texts_of(&each[2], "a group's members")?,
+                            rules: texts_of(&each[3], "a group's rules")?,
+                        })
+                    })
+                    .collect::<PyResult<Vec<_>>>()?,
+            )
+        };
+        let decode = buffa::DecodeOptions::new().with_element_memory_limit(usize::MAX);
+        let package: circuit_rust_proto::ledare::Package = decode
+            .clone()
+            .decode_from_slice(&circuit)
+            .map_err(|e| PyValueError::new_err(format!("the circuit: {e}")))?;
+        let rules: Option<pdk_rust_proto::ledare::LayoutRules> = (rules.as_deref())
+            .map(|bytes| {
+                decode
+                    .clone()
+                    .decode_from_slice(bytes)
+                    .map_err(|e| PyValueError::new_err(format!("the layout rules: {e}")))
+            })
+            .transpose()?;
+        let pdk: Option<pdk_rust_proto::ledare::Pdk> = (descriptor.as_deref())
+            .map(|bytes| {
+                decode
+                    .clone()
+                    .decode_from_slice(bytes)
+                    .map_err(|e| PyValueError::new_err(format!("the descriptor: {e}")))
+            })
+            .transpose()?;
+        let tree = cell_tree::Tree::read(library)
+            .map_err(|e| PyValueError::new_err(format!("the library: {e}")))?;
+        let found = matching_cell::read(
+            &tree,
+            &package,
+            rules.as_ref(),
+            pdk.as_ref(),
+            &contacts,
+            groups.as_deref(),
+        )
+        .map_err(|failure| cell_error(py, failure, &electromigration, &tech_error))?;
+        Ok((
+            found.measured.map(|measured| Measured { measured }),
+            Nets { nets: found.nets },
+            found.wiring.map(|pending| Wiring {
+                pending,
                 electromigration: electromigration.unbind(),
                 tech_error: tech_error.unbind(),
-            })
-        }
+            }),
+        ))
     }
 
     /// The rules' refusal as tech.py's: `error`, its TechError, with the
@@ -802,7 +714,12 @@ mod _matching {
         }
         let classes = (wiring.as_ref())
             .map(|w| (w.electromigration.clone_ref(py), w.tech_error.clone_ref(py)));
-        let inner = wiring.as_deref_mut().map(|w| &mut w.wiring);
+        let inner = match wiring.as_deref_mut() {
+            None => None,
+            Some(w) => Some(w.pending.wiring().ok_or_else(|| {
+                PyValueError::new_err("the wiring isn't crossed: cross it first (Wiring.cross)")
+            })?),
+        };
         let (verdict, spreads) =
             matching_measures::wiring::same_wiring(inner, &flat, &members, &nets, &named, &unit)
                 .map_err(|failure| match &classes {
