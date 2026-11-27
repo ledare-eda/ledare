@@ -1,11 +1,12 @@
-"""Tests poly_currents.py: the runs of a net's poly held to each hazard's
-figures, the drop's boundary among them, both PDKs' answers with Ledare's
-estimates, and the report of a target, on a resistor of Ledare's own with
-currents made up for it, an activity's left out: against gf180mcuD's
-PL.10 and Ledare's estimates of 5.3 item 4's width and drop, and against
-Ledare's estimate of sky130A's poly current; and the actions' programs
-(poly_currents_main.py and the guideline's, signoff/narrow_poly_main.py),
-on the
+"""Tests the poly checks: the runs of a net's poly held to each hazard's
+figures through the crate (poly_currents.py's `held`), the drop's boundary
+among them, both PDKs' answers with Ledare's estimates, and the report of a
+target, measured by its program run as a process as a sweep runs it
+(poly_currents_program.py), on a resistor of Ledare's own with currents
+made up for it, an activity's left out: against gf180mcuD's PL.10 and
+Ledare's estimates of 5.3 item 4's width and drop, and against Ledare's
+estimate of sky130A's poly current; and the actions' program
+(poly_currents_report.rs, of each hazard) run as its action runs it, on the
 electromigration check's inverter, simulated in process."""
 
 from __future__ import annotations
@@ -25,7 +26,7 @@ from ledare.circuit import circuit_pb2
 from ledare.layout.cell import Cell
 from ledare.layout.devices import passives
 from ledare.layout.tech import Tech
-from ledare.pdk import answers_files, check_estimates, pdk_pb2, signoff_pb2
+from ledare.pdk import answers_files, check_estimates, signoff_answers_pb2, signoff_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
 from ledare.quantity.quantity import value_in
@@ -38,7 +39,7 @@ from ledare.schematic.schematic import (
     ground,
     supply,
 )
-from ledare.signoff import narrow_poly_main, pool_readings
+from ledare.signoff import pool, pool_program, pool_readings, programs
 from ledare.signoff.electromigration.at import At
 from ledare.signoff.electromigration.entering import Measured, Waveforms
 from ledare.signoff.electromigration.poly import Run
@@ -49,17 +50,28 @@ from ledare.signoff.electromigration.testing import (
 )
 from ledare.signoff.electromigration.testing_pb2 import Use
 from ledare.signoff.poly_currents import (
+    narrow_poly_program,
     poly_currents,
-    poly_currents_main,
+    poly_currents_program,
     poly_currents_report_pb2,
 )
 from ledare.signoff.poly_currents.poly_currents import CURRENTS, NARROW
+from ledare.signoff.poly_currents.poly_currents_program import PROGRAMS
 from ledare.signoff.readings import Readings
 from ledare.spec import spec as spec_lib
 from ledare.spec.conditions import Condition
 from ledare.spec.spec import Activity, Spec
 
 GF180 = pdk_lib.load("gf180mcuD")
+
+# Why the checks read no activity, as their reports say (poly_currents.rs's
+# `ACTIVITIES_UNCHECKED`).
+ACTIVITIES_UNCHECKED = (
+    "the check holds the DC states alone: the figure's source doesn't say "
+    "whether it is an average, an RMS or a peak, a drop that is critical is a "
+    "DC one, and a gate's current over an activity is its charge, which "
+    "reverses"
+)
 SKY130 = pdk_lib.load("sky130A")
 
 # The current that the made-up states put through the resistor.
@@ -185,7 +197,7 @@ def _answers(pdk: pdk_lib.Pdk) -> check_estimates.Filled[signoff_pb2.Signoff]:
     figures, as their programs fill it."""
     return check_estimates.filled(
         signoff_lib.load(pdk),
-        narrow_poly_main.estimated(pdk) + poly_currents_main.estimated(pdk),
+        narrow_poly_program.estimated(pdk) + poly_currents_program.estimated(pdk),
     )
 
 
@@ -197,16 +209,58 @@ def _measured(
     | None = None,
     pdk: pdk_lib.Pdk = GF180,
 ) -> poly_currents_report_pb2.PolyCurrentsReport:
+    """The report of the hazard's program of the load, its spec `spec`, on
+    `pdk`, its answers `answers`, as an answers file keeps them, or, where
+    none are given, filled from Ledare's estimates by its program."""
     spec = spec or _spec(pdk=pdk)
-    return poly_currents.measure_target(
+    return _given(
+        hazard,
         _cell(spec.dut, pdk),
         spec.dut.package,
         pdk,
-        hazard,
-        answers or _answers(pdk),
         _read(spec, "//t", read or _made_up()),
-        "//t",
+        answers,
     )
+
+
+# Each hazard's function of what it measures from, its program's.
+_MEASURES = {
+    CURRENTS: poly_currents_program.measure,
+    NARROW: narrow_poly_program.measure,
+}
+
+
+def _given(
+    hazard: str,
+    cell: Cell,
+    package: circuit_pb2.Package,
+    pdk: pdk_lib.Pdk,
+    readings: Readings,
+    answers: check_estimates.Filled[signoff_pb2.Signoff] | None,
+) -> poly_currents_report_pb2.PolyCurrentsReport:
+    """The report of the hazard's program, run as a process as a sweep runs
+    it, of `cell`, the layout of `package`, on `pdk`, of `readings`, its
+    answers `answers` written as an answers file keeps them where given."""
+    with tempfile.TemporaryDirectory() as directory:
+        path = None
+        if answers is not None:
+            records, unmade = pool_program.recorded(answers.fills)
+            assert not unmade, unmade
+            path = Path(directory) / "answers.binpb"
+            path.write_bytes(
+                signoff_answers_pb2.SignoffAnswers(
+                    answers=answers.answers, fills=records
+                ).SerializeToString()
+            )
+        given = pool.Given(
+            target="//t",
+            pdk=pdk,
+            package=package,
+            cell=cell,
+            readings=readings,
+            answers=path,
+        )
+        return _MEASURES[hazard](given)
 
 
 def _run_of(
@@ -235,8 +289,7 @@ class PartsTest(unittest.TestCase):
         for 5.3 item 4, no width and no drop, which Ledare's estimates give,
         twice the least and 1 mV; sky130A answers both unchecked, and
         Ledare's estimates give each whole, PL.10's figure and 5.3 item 4's
-        guideline, its drop the drop's estimate. Poly's resistance is each
-        sign-off file's, once."""
+        guideline, its drop the drop's estimate."""
         own = signoff_lib.load(GF180)
         self.assertEqual(
             own.narrow_poly.limits.figure.WhichOneof("figure"), "unchecked"
@@ -255,20 +308,6 @@ class PartsTest(unittest.TestCase):
         sky = signoff_lib.load(SKY130)
         for hazard in (CURRENTS, NARROW):
             self.assertEqual(getattr(sky, hazard).WhichOneof("answer"), "unchecked")
-        self.assertEqual(
-            poly_currents.resistances(own.poly_resistance, "gf180mcuD"),
-            {"typical": 7.3, "high": 15.0, "low": 1.0},
-        )
-        self.assertEqual(
-            poly_currents.resistances(sky.poly_resistance, "sky130A"),
-            {"typical": 48.2, "high": 55.8, "low": 42.2},
-        )
-
-    def test_an_answer_without_poly_s_resistance(self) -> None:
-        with self.assertRaisesRegex(
-            poly_currents.PolyCurrentsError, "gives no resistance of poly"
-        ):
-            poly_currents.resistances(pdk_pb2.LayerResistance(), "p")
 
     def test_a_net_held_to_a_current(self) -> None:
         """Each net's worst run by its current per um, over the figure
@@ -374,8 +413,6 @@ class PartsTest(unittest.TestCase):
 
     def test_the_drops_boundary(self) -> None:
         """A drop just below the figure isn't critical, and one at it is."""
-        self.assertFalse(poly_currents.critical(1.0 - 1e-6, 1.0))
-        self.assertTrue(poly_currents.critical(1.0, 1.0))
         for drop, over in ((1.0 - 1e-6, False), (1.0, True)):
             with self.subTest(drop_mv=drop):
                 (a,) = poly_currents.held(
@@ -417,18 +454,17 @@ class MeasureTargetTest(unittest.TestCase):
             raise AssertionError("read")
 
         spec = _spec()
-        self.assertGreater(poly_currents.poly_shapes(_cell(spec.dut, GF180)), 0)
+        self.assertGreater(_measured(CURRENTS).poly_shapes, 0)
         for hazard in (CURRENTS, NARROW):
             for given in (None, spec):
                 with self.subTest(hazard=hazard, spec=given is not None):
-                    report = poly_currents.measure_target(
+                    report = _given(
+                        hazard,
                         Cell("t"),
                         circuit_pb2.Package(top="t"),
                         GF180,
-                        hazard,
-                        _answers(GF180),
                         _read(given, "//t", nothing),
-                        "//t",
+                        _answers(GF180),
                     )
                     self.assertEqual(
                         (report.poly_shapes, report.unchecked, report.error),
@@ -457,9 +493,7 @@ class MeasureTargetTest(unittest.TestCase):
         self.assertFalse(report.guideline)
         self.assertEqual(list(report.states), ["biased"])
         self.assertEqual(list(report.activities), ["switched"])
-        self.assertEqual(
-            report.activities_unchecked, poly_currents.ACTIVITIES_UNCHECKED
-        )
+        self.assertEqual(report.activities_unchecked, ACTIVITIES_UNCHECKED)
         self.assertEqual([n.item for n in report.nets], ["vdd", "vss"])
         for net in report.nets:
             self.assertAlmostEqual(net.ratio, 0.3)
@@ -532,9 +566,7 @@ class MeasureTargetTest(unittest.TestCase):
         report = _measured(CURRENTS, spec=_spec(SwitchedSpec), read=nothing)
         self.assertEqual((report.unchecked, report.error), ("", ""))
         self.assertEqual(list(report.activities), ["switched"])
-        self.assertEqual(
-            report.activities_unchecked, poly_currents.ACTIVITIES_UNCHECKED
-        )
+        self.assertEqual(report.activities_unchecked, ACTIVITIES_UNCHECKED)
         self.assertEqual(list(report.nets), [])
 
     def test_a_use_without_a_lifetime_is_an_error(self) -> None:
@@ -545,52 +577,55 @@ class MeasureTargetTest(unittest.TestCase):
         self.assertEqual(list(report.nets), [])
 
 
-def _run(
-    main: Callable[[Sequence[str]], int], answers: str
-) -> poly_currents_report_pb2.PolyCurrentsReport:
-    """The report that the action's program `main` writes of the
+def _run(hazard: str) -> poly_currents_report_pb2.PolyCurrentsReport:
+    """The report that the action's program of `hazard` writes of the
     electromigration check's inverter on gf180mcuD, given no pool, at its
-    nominal supply, by gf180mcuD's answers file of `answers`' set."""
+    nominal supply, by gf180mcuD's answers file of its set, run as its
+    action runs it."""
     spec = inverter_spec(celsius=90, pdk=GF180, scales=(1.0,))
     drawn = inverter_layout.draw(units.um(2), GF180)
     with tempfile.TemporaryDirectory() as directory:
-        root = Path(directory)
-        cells = root / "cells.binpb"
-        cells.write_bytes(drawn.cell.library("gf180mcuD").SerializeToString())
-        circuit = root / "circuit.binpb"
-        circuit.write_bytes(spec.dut.package.SerializeToString())
         # Its readings, simulated in process, as a sweep reads them,
         # written where its action would read them.
-        readings = root / "readings.binpb"
+        readings = Path(directory) / "readings.binpb"
         readings.write_bytes(
-            pool_readings.in_process(spec, "//t", "gf180mcuD", answers, None)
+            pool_readings.in_process(spec, "//t", "gf180mcuD", hazard, None)
             .complete()
             .SerializeToString(deterministic=True)
         )
-        out = root / "report.binpb"
-        code = main(
+        written = programs.run(
+            PROGRAMS[hazard],
             [
                 "report",
-                f"--cells={cells}",
-                f"--circuit={circuit}",
+                "--cells={cells}",
+                "--circuit={circuit}",
                 "--pdk=gf180mcuD",
+                "--descriptor={descriptor}",
                 "--block=//t",
-                f"--readings={readings}",
-                f"--pool-answers={answers_files.path('gf180mcuD', 'pool')}",
-                f"--answers={answers_files.path('gf180mcuD', answers)}",
-                f"--report={out}",
-            ]
-        )
-        assert code == 0, code
-        return poly_currents_report_pb2.PolyCurrentsReport.FromString(out.read_bytes())
+                "--readings={readings}",
+                "--pool-answers={pool_answers}",
+                "--answers={answers}",
+                "--report={report}",
+            ],
+            {
+                "cells": drawn.cell.library("gf180mcuD").SerializeToString(),
+                "circuit": spec.dut.package.SerializeToString(),
+                "descriptor": GF180.descriptor.SerializeToString(),
+                "readings": readings,
+                "pool_answers": Path(answers_files.path("gf180mcuD", "pool")),
+                "answers": Path(answers_files.path("gf180mcuD", hazard)),
+            },
+            ["report"],
+        )["report"]
+    return poly_currents_report_pb2.PolyCurrentsReport.FromString(written)
 
 
 class MainTest(unittest.TestCase):
     def test_the_action_on_the_inverter_simulated(self) -> None:
-        """The action's program, given no pool, simulates the DC state in
-        process and writes the report: the inverter's gate draws nothing at
+        """The action's program, given its readings of the DC state
+        simulated in process, writes the report: the inverter's gate draws nothing at
         it, so no run of poly carries a DC current."""
-        report = _run(poly_currents_main.main, "poly_currents")
+        report = _run(CURRENTS)
         self.assertEqual(report.error, "")
         self.assertEqual(list(report.states), ["midway"])
         self.assertEqual(list(report.nets), [])
@@ -598,7 +633,7 @@ class MainTest(unittest.TestCase):
     def test_the_guidelines_action_reads_its_estimates(self) -> None:
         """The guideline's program fills its answer from Ledare's estimates,
         the width and the drop, which hold nothing here."""
-        report = _run(narrow_poly_main.main, "narrow_poly")
+        report = _run(NARROW)
         self.assertEqual(report.error, "")
         self.assertTrue(report.guideline)
         self.assertEqual(

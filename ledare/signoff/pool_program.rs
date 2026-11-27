@@ -404,18 +404,27 @@ pub fn message<M: Message + MessageName>(path: &Path) -> Result<M, Raised> {
 
 /// The PDK's descriptor of `given`, compiled from ledare/pdk/<name>.txtpb,
 /// as its action gives it (`--descriptor`): of the PDK that it names
-/// (`--pdk`), else the FileNotFoundError of pdk.py's `load`, which found no
-/// descriptor of that name.
+/// (`--pdk`), else, of a descriptor of another PDK or none at all, the
+/// FileNotFoundError of pdk.py's `load`, which found no descriptor of that
+/// name.
 pub fn descriptor(given: &Arguments) -> Result<Pdk, Raised> {
-    let found: Pdk = message(&given.descriptor)?;
-    if found.name != given.pdk {
-        return Err(Raised::new(
+    // The FileNotFoundError that pdk.py's `load` raised of the PDK's
+    // runfile, where the descriptor isn't there or isn't the PDK's.
+    let unknown = || {
+        Raised::new(
             Class::Os("FileNotFoundError"),
             format!(
                 "_main/ledare/pdk/{}.binpb is not in the runfiles; is the PDK a dependency?",
                 given.pdk
             ),
-        ));
+        )
+    };
+    let found: Pdk = match message(&given.descriptor) {
+        Err(raised) if raised.class == Class::Os("FileNotFoundError") => return Err(unknown()),
+        read => read?,
+    };
+    if found.name != given.pdk {
+        return Err(unknown());
     }
     Ok(found)
 }

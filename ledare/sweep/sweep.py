@@ -257,8 +257,10 @@ class PoolCheck:
         return PoolCheck(check, program, shortfalls, cells == "cells")
 
     def measure(self, given: Given) -> Message:
-        """The check's report of `given`, as its program's command line
-        writes it of what it loads (signoff/pool.py's `main`)."""
+        """The check's report of `given`, as its program, a Rust program
+        that its action runs, writes it of the files that it reads, run as
+        a process by the program's Python wrapper, the main module's
+        `measure` (signoff/pool_program.py)."""
         return importlib.import_module(self.program).measure(given)
 
     def count(self, report: Message, figures: Figures) -> int:

@@ -118,7 +118,7 @@ READERS: Mapping[str, Reads] = {
         currents=True, voltages=True, periods=False, channels=True, dut=True
     ),
     # The DC states' currents alone, as the poly checks hold no activity's
-    # (poly_currents.py's `measure_target`).
+    # (poly_currents.rs's `measure_target`).
     "narrow_poly": Reads(currents=True, voltages=False, periods=False),
     "poly_currents": Reads(currents=True, voltages=False, periods=False),
     "preferred_resistor_currents": Reads(currents=True, voltages=False, dut=True),

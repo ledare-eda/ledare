@@ -1035,7 +1035,12 @@ class ConformanceTest(unittest.TestCase):
                 fixture.cell,
                 tech,
                 fixture.states,
-                poly_currents.resistances(self.answers.poly_resistance, self.pdk.name),
+                {
+                    corner: value_in(
+                        getattr(self.answers.poly_resistance, corner), "ohm"
+                    )
+                    for corner in ("typical", "high", "low")
+                },
             )
             self.assertEqual(errors, [])
             field = poly_currents.FIGURES[hazard]

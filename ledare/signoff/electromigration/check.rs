@@ -229,7 +229,7 @@ pub fn currents(
 
 /// A crate's refusal as the Python raised or reported it: the network's
 /// ElectromigrationError reported, the rest raised.
-fn built(raised: Built) -> Failure {
+pub fn built(raised: Built) -> Failure {
     let (class, words) = match raised {
         Built::Electromigration(words) => return Failure::Reported(words),
         Built::Assertion(words) => (Class::AssertionError, words),
@@ -261,20 +261,21 @@ fn overflow(_: Overflow) -> Failure {
 /// The cell flat, as shapes.py's `Flat` reads it: every shape of the top
 /// cell and the cells placed in it, on its net as the top names it, the
 /// path of each, and which instance one level down holds it, with its net
-/// as that instance's cell names it; the top's own pins.
-struct Flat {
-    shapes: Vec<Shape>,
-    paths: Vec<String>,
-    held: Vec<(String, String)>,
-    pins: Vec<Pin>,
-    nets: Nets,
+/// as that instance's cell names it; the top's own pins. The poly checks
+/// read it so too (signoff/poly_currents).
+pub struct Flat {
+    pub shapes: Vec<Shape>,
+    pub paths: Vec<String>,
+    pub held: Vec<(String, String)>,
+    pub pins: Vec<Pin>,
+    pub nets: Nets,
 }
 
 impl Flat {
     /// `tree`'s top cell, the layout of `package`'s top module, flat.
     /// Reports a cell drawn elsewhere, in it or placed in it, whose shapes
     /// the check doesn't know.
-    fn of(tree: &Tree, package: &Package) -> Result<Flat, Failure> {
+    pub fn of(tree: &Tree, package: &Package) -> Result<Flat, Failure> {
         let external: Vec<String> = (tree.walk(0, ""))
             .filter(|(_, at)| tree.external(*at).is_some())
             .map(|(path, at)| {
@@ -359,10 +360,18 @@ fn ends_of(kind: &device::Kind) -> Vec<&String> {
     }
 }
 
-/// inlets.py's `inlets_of` of `flat`: where each device lets its current
-/// into the cell's nets, its fingers found as fingers.py finds them.
-fn inlets(check: &Check<'_>, flat: &Flat) -> Result<Inlets, Failure> {
-    let (tree, package) = (check.tree, check.package);
+/// inlets.py's `inlets_of` of `flat`, `tree`'s top cell flat, the layout of
+/// `package` on `pdk`: where each device lets its current into the cell's
+/// nets, its fingers found as fingers.py finds them; with `poly`, where
+/// the poly checks mesh poly, a gate's and a resistor's head's current
+/// entering a face of poly of its own (entering.rs's `inlets_of`).
+pub fn inlets(
+    tree: &Tree,
+    package: &Package,
+    pdk: &Pdk,
+    flat: &Flat,
+    poly: bool,
+) -> Result<Inlets, Failure> {
     let modules: HashMap<&str, &circuit_rust_proto::ledare::Module> = package
         .modules
         .iter()
@@ -409,7 +418,6 @@ fn inlets(check: &Check<'_>, flat: &Flat) -> Result<Inlets, Failure> {
         ),
         Err(refused) => (None, Some(refused)),
     };
-    let pdk = check.pdk;
     let holds: Vec<(String, bool)> = (pdk.resistor_classes.iter())
         .map(|c| (c.name.clone(), c.heads_in_model))
         .collect();
@@ -428,7 +436,7 @@ fn inlets(check: &Check<'_>, flat: &Flat) -> Result<Inlets, Failure> {
         holds: &holds,
         junctions: &junctions,
     };
-    entering::inlets_of(&read, false, false).map_err(|refusal| match refusal {
+    entering::inlets_of(&read, poly, false).map_err(|refusal| match refusal {
         entering::Refused::Raised(raised) => built(raised),
         // Every name is text: the tree read them as such.
         entering::Refused::Unread => {
@@ -478,7 +486,7 @@ type Currents<'a> = Vec<(&'a str, Vec<(&'a str, Amperes)>)>;
 /// it reads that isn't finite, a device of another kind than those it
 /// places that draws current, and a passive that draws current where the
 /// cell has none of its parts.
-fn entering_of(inlets: &Inlets, at: &At, measured: &Measured) -> Result<Entering, Failure> {
+pub fn entering_of(inlets: &Inlets, at: &At, measured: &Measured) -> Result<Entering, Failure> {
     let (currents, times): (Currents<'_>, Option<&Vec<f64>>) = match measured {
         Measured::Held(devices) => (
             (devices.iter())
@@ -653,7 +661,7 @@ fn measure(
     currents: &Dict<At, Measured>,
 ) -> Result<(ElectromigrationReport, Vec<String>), Failure> {
     let flat = Flat::of(check.tree, check.package)?;
-    let found = inlets(check, &flat)?;
+    let found = inlets(check.tree, check.package, check.pdk, &flat, false)?;
     let states = (currents.iter())
         .map(|(at, measured)| entering_of(&found, at, measured))
         .collect::<Result<Vec<_>, Failure>>()?;
@@ -704,22 +712,8 @@ fn measure_entering(
         activities: names(false),
         ..Default::default()
     };
-    let plates = entering::plates(&flat.shapes, &check.pdk.layout).map_err(built)?;
-    let faces = (plates.into_iter())
-        .flat_map(|(a, b)| [a, b])
-        .map(|f| Face {
-            key: f.key,
-            plate: f.plate,
-            layer: f.layer.as_str().into(),
-            rect: f.rect,
-        })
-        .collect();
-    let cell = Cell {
-        shapes: flat.shapes.clone(),
-        pins: flat.pins.clone(),
-        faces,
-    };
-    let rules = rules(tech, &flat.shapes)?;
+    let cell = cell_of(flat, check.pdk, &[])?;
+    let rules = rules(tech, &flat.shapes, false)?;
     let (nets, problems) = measuring::measure_entering(
         &cell,
         &flat.held,
@@ -730,16 +724,46 @@ fn measure_entering(
         MESH_SIZE,
         MESH_ASPECT,
     )
-    .map_err(|refused| match refused {
+    .map_err(refused)?;
+    report.nets = nets;
+    Ok((report, problems))
+}
+
+/// `flat` as the network takes it (network.py's `crossed`): its shapes, its
+/// pins, and the faces where a capacitor's current enters each of its
+/// plates on `pdk`, then those of `entries`, where a device's current
+/// enters its poly, as the poly checks mesh it.
+pub fn cell_of(flat: &Flat, pdk: &Pdk, entries: &[entering::Face]) -> Result<Cell, Failure> {
+    let plates = entering::plates(&flat.shapes, &pdk.layout).map_err(built)?;
+    let faces = (plates.into_iter())
+        .flat_map(|(a, b)| [a, b])
+        .chain(entries.iter().cloned())
+        .map(|f| Face {
+            key: f.key,
+            plate: f.plate,
+            layer: f.layer.as_str().into(),
+            rect: f.rect,
+        })
+        .collect();
+    Ok(Cell {
+        shapes: flat.shapes.clone(),
+        pins: flat.pins.clone(),
+        faces,
+    })
+}
+
+/// What the measuring refused, as the Python raised or reported it: the
+/// network's ElectromigrationError and the rules' TechError reported, the
+/// rest raised, the solve's of its class (solve.rs's `python`).
+pub fn refused(refused: measuring::Refused) -> Failure {
+    match refused {
         measuring::Refused::Raised(raised) => built(raised),
         measuring::Refused::Tech(error) => tech_failure(error),
         measuring::Refused::Solve(error) => {
             let (class, words) = em_network::solve::python(&error);
             Failure::Raised(Raised::new(class_of(class), words))
         }
-    })?;
-    report.nets = nets;
-    Ok((report, problems))
+    }
 }
 
 /// The class of the solve's refusal, by its name (solve.rs's `python`).
@@ -752,11 +776,15 @@ fn class_of(name: &str) -> Class {
 }
 
 /// network.py's `_rules`: the PDK's rules that the network reads, of the
-/// cell's `shapes`: the wire layers, the node layers, each cut layer of a
-/// shape with a net, its layers below and above and its spaces, and each
-/// wire layer's least width.
-fn rules(tech: &Tech, shapes: &[Shape]) -> Result<Rules, Failure> {
-    let wires: Vec<String> = tech.wires().into_iter().map(String::from).collect();
+/// cell's `shapes`: the wire layers, poly among them where the poly checks
+/// mesh it (`poly`), the node layers, each cut layer of a shape with a
+/// net, its layers below and above and its spaces, and each wire layer's
+/// least width.
+pub fn rules(tech: &Tech, shapes: &[Shape], poly: bool) -> Result<Rules, Failure> {
+    let mut wires: Vec<String> = tech.wires().into_iter().map(String::from).collect();
+    if poly && !wires.iter().any(|w| w == "poly") {
+        wires.push("poly".to_string());
+    }
     let mut layers: Vec<&str> = (shapes.iter())
         .filter(|s| !s.net.is_empty())
         .map(|s| &*s.layer)
