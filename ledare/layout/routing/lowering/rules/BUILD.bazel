@@ -114,11 +114,11 @@ rust_library(
     crate_name = "via_choices",
     crate_root = "via_choices.rs",
     deps = [
-        "//ledare/layout:cut_connections_rust",
         "//ledare/layout:geometry_rust",
         "//ledare/layout:statements_rust",
         "//ledare/layout:tech_rust",
         "//ledare/layout/devices:devices_rust",
+        "//ledare/layout/model:cut_connections_rust",
         "//ledare/layout/routing:graph_rust_proto",
         "//ledare/layout/routing/lowering/values:exact_rust",
         "//ledare/layout/routing/lowering/values:request_rust",
