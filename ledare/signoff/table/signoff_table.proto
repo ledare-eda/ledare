@@ -1,0 +1,487 @@
+// One process of a block's sign-off table, as the crate `signoff_table`
+// composes it from the checks' reports, the PDK's answers and what the block
+// lists, and the table's renderer writes it as markdown
+// (docs/proposals/signoff_table_in_rust.md). Each line keeps its words as
+// composed beside the structure that they were composed from, so that the
+// markdown is the words and a view reads the structure without parsing them.
+// Each field's comment names the functions of table.py whose port fills it,
+// family by family, as the port's MRs move them.
+//
+// Its figures are doubles, each with the unit that its report states beside
+// it, as the reports' own are, not `ledare.Quantity`: they are a report's
+// records, which proposals/done/units.md keeps so ("A report's measurement
+// keeps its value, its limit and its margins as doubles, of the one unit
+// that the record states beside them"), copied for a reader to see, which no
+// spec compares and no block is given (proposals/signoff_table_in_rust.md,
+// "Decided").
+syntax = "proto3";
+
+package ledare.signoff.table;
+
+// What the renderer reads: a block's or a variant's processes.
+message SignoffTable {
+  // The table's binary, "//blocks/inverter:inverter_signoff_table", which the
+  // first line names (`render`).
+  string target = 1;
+  // The block, "//blocks/inverter:inverter" (`render`, `--block`).
+  string block = 2;
+  // Each process, in the block's order (`render`).
+  repeated ProcessTable processes = 3;
+}
+
+// One process's table (`lines`, `heading`).
+message ProcessTable {
+  // "sky130A" (`--process`).
+  string pdk = 1;
+  // Rules, then Guidelines where a line is of them (`render`).
+  repeated Part parts = 2;
+}
+
+// Rules or guidelines: a heading and its lines.
+message Part {
+  Basis basis = 1;
+  // The heading's counts in words, after "## <pdk> <part>: ", "15 OK (2
+  // against Ledare's estimates), 2 Not OK"; "" where none (`heading`).
+  string summary = 2;
+  // The same counts, a rating each, in the heading's order (`heading`).
+  repeated Count counts = 3;
+  // Every listed line, in the table's order (`lines`); none Unlisted.
+  repeated Line lines = 4;
+}
+
+message Count {
+  Rating rating = 1;
+  int32 lines = 2;
+  // Of them, those against Ledare's estimates, and those with transients
+  // against the block's own figure (`heading`'s `against` and `own`).
+  int32 against_estimates = 3;
+  int32 own_transients = 4;
+}
+
+enum Basis {
+  BASIS_UNSPECIFIED = 0;
+  // In the Rules part (`Line.basis` "rule").
+  RULE = 1;
+  // In the Guidelines part: a guideline's answer, a guideline deck's output,
+  // G13's and the rows' figures, a spec-held guideline (`Line.basis`
+  // "guideline").
+  GUIDELINE = 2;
+}
+
+// A line's rating (table.py's OK, NOT_OK, NOT_FOLLOWED, UNCHECKED,
+// UNSUPPORTED; Unlisted lines aren't kept).
+enum Rating {
+  RATING_UNSPECIFIED = 0;
+  OK = 1;
+  NOT_OK = 2;
+  NOT_FOLLOWED = 3;
+  UNCHECKED = 4;
+  UNSUPPORTED = 5;
+}
+
+// Which kind of line it is, by the function that made it.
+enum Family {
+  FAMILY_UNSPECIFIED = 0;
+  LAYOUT = 1;              // `lines`, a block without a layout
+  DRC = 2;                 // `drc_line`
+  DECK = 3;                // `deck_line`, a hazard that a deck answers
+  LVS = 4;                 // `lvs_line`
+  MATCHING = 5;            // `matching_line`, `_matching_basis_lines`
+  SYMMETRY = 6;            // `_symmetry_line`
+  DROPS = 7;               // `_drops_line`
+  GAPS_ALIKE = 8;          // `gaps_alike_line`
+  SIGNOFF = 9;             // `signoff_line`
+  ELECTROMIGRATION = 10;   // `electromigration_line`
+  VOLTAGES = 11;           // `voltages_lines`, `_voltages_line`
+  RESISTOR_CURRENTS = 12;  // `resistor_currents_line`, both keys
+  POLY_CURRENTS = 13;      // `poly_currents_line`, both keys
+  HOT_CARRIERS = 14;       // `hot_carriers_line`
+  DIODE_BIAS = 15;         // `diode_bias_line`
+  HIGH_VOLTAGE_WELLS = 16; // `high_voltage_wells_line`
+  UNANSWERED = 17;         // `_unanswered_line`, and a hazard that the
+                           // descriptor doesn't answer (`lines`)
+  SPEC = 18;               // `spec_line`, and a block without a spec
+  PACKAGE_GUIDELINE = 19;  // `_package_guidelines`
+  G13 = 20;                // `_g13_line`
+  ROWS = 21;               // `_rows_line`
+  SPEC_HELD = 22;          // `_resistor_size_line`, `_supply_wiring_line`
+}
+
+message Line {
+  Family family = 1;
+  // The check's key: "drc", "lvs", "matching", "symmetry", "drops",
+  // "gaps_alike", a hazard's field ("tap_distance", "voltages",
+  // "preferred_resistor_currents"), "spec", a guideline deck's published ID
+  // ("DF.1b"), G13's kind ("g13", "g13_end_cap", "g13_enclosure",
+  // "g13_space"), the rows' layer ("rows_poly", "rows_diff"), a spec-held
+  // guideline's kind ("RESISTOR_SIZE"). Every line function.
+  string key = 2;
+  // A voltage row's part, "gate and channel" (`voltages_lines`); "".
+  string part = 3;
+  // The check in words, "Tap distance", "Voltages: junctions" (`_title`, each
+  // line function, `_matching_basis_lines`' rename, the package's titles).
+  string check = 4;
+  Basis basis = 5;
+  Rating rating = 6;
+  // What follows the rating, as composed: "V_GB against Ledare's rough
+  // estimate", "with Ledare's estimated resistor mismatch; before layout,
+  // ..."; "" for none (`_rests_on`, `resting` of `_voltages_line`,
+  // `_units_rest`, `_resting` and the netlists' words of `spec_line`).
+  string resting = 7;
+  // Its clauses, which "; " joins into `resting`.
+  repeated Resting rests_on = 8;
+  // Whether the heading counts it against Ledare's estimate: `_AGAINST` in
+  // `resting` (`heading`).
+  bool against_estimate = 9;
+  // Whether the heading counts it with transients against the block's own
+  // figure: `_OWN_TRANSIENTS` in `resting` (`heading`).
+  bool own_transients = 10;
+  // Whether it rests on an estimate or on the block's own figure in its
+  // place, which adds the introduction's sentence (`_rests`, `render`).
+  bool rests_on_figure = 11;
+  // The Result cell's words, as composed, before `_cell` (every line
+  // function; `lines` appends the matched cuts' intent scope).
+  string result = 12;
+  // Its parts in order, each a sentence's words and structure, which
+  // `_join` joins into `result` where `joined`.
+  repeated Sentence sentences = 13;
+  // Whether `result` is `_join` of `sentences`' words; not of a result made
+  // otherwise ("Unchecked, as its exceptions file lists: <why>", kept as it
+  // is, a final full stop too: `_opted_out`).
+  bool joined = 14;
+  // The "What checked it" cell's words, as composed, before `_cell`.
+  string by = 15;
+  CheckedBy checked_by = 16;
+  // Every item of the check that the line rates, in the report's order: not
+  // only those at the worst ratio.
+  repeated Item items = 17;
+}
+
+// A clause of what a line's rating rests on.
+message Resting {
+  string words = 1;
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    AGAINST_ESTIMATE = 1;     // "<holds> against Ledare's rough estimate" (`_against`)
+    AGAINST_OWN_FIGURE = 2;   // "... against the block's own figure, in place of Ledare's estimate"
+    OWN_TRANSIENTS = 3;       // `_OWN_TRANSIENTS` (`_voltages_line`'s `resting`)
+    UNITS = 4;                // a passive group's units' spread (`_units_rest`)
+    MISMATCH = 5;             // the spec's mismatches of Ledare's choosing (`_resting`)
+    NETLIST = 6;              // a run's netlist, "before layout, without ..." (`spec_line`)
+  }
+  Kind kind = 2;
+  // What of the line it holds: "V_GB", "the 125 °C limits", "`contact`",
+  // "the width"; "" for the whole line (`_rests_on`'s `what`).
+  string holds = 3;
+  // The estimate's name, where one is (`EstimatedFigure.estimate`).
+  string estimate = 4;
+}
+
+// A part of a line's result.
+message Sentence {
+  // Its words, as composed, before `_join` strips them.
+  string words = 1;
+  oneof of {
+    // "Fails: <problem>; <problem>", the test's words (`_fails`, `_failing`).
+    Failure failure = 2;
+    // "Worst 0.88 of 6 µm, `M6`" (`_at_worst`; the least forms of
+    // `signoff_line` and narrow poly).
+    Worst worst = 3;
+    // "Accepts ...: <why>" (`_accepts`, `_stated`, `_stated_enclosures`,
+    // `_g13_line`, `_rows_line`, `_package_guidelines`, `_waived`'s waivers,
+    // the voltages' accepted statements).
+    Acceptance acceptance = 4;
+    // "Listing them marks the block unfinished: ..." (`_unfinished`), and the
+    // spec's "Leaving them out marks the block unfinished: ...".
+    Unfinishing unfinishing = 5;
+    // What the check left out, with why (`left_out`, `matching_left_out`,
+    // "`capm` unchecked: no source limits it", "Unchecked: <why>",
+    // `_refusals`, "Over the activity slewing, unchecked: ...", "`M1/M2` not
+    // checked: ...", `spec_reading.describe_unsimulated`).
+    LeftOut left_out = 6;
+    // An estimate that the line holds: met by every item where the line is
+    // Not OK for another reason (`_meeting`), declined (`_declined`), or
+    // given in its place by the block (`_given`).
+    EstimateNote estimate = 7;
+    // Any other sentence, words alone: a lead ("No violations", "Every rule
+    // met", "None falls short", "No diode"), and the families' own sentences
+    // (matching's inner shortfalls, the voltages' transients, the spec's
+    // chosen mismatches and stresses, the end pads' blockers, ...).
+    Note note = 8;
+  }
+}
+
+message Failure {
+  // Each problem, in the test's order (the judging crates' verdicts).
+  repeated string problems = 1;
+}
+
+message Worst {
+  // The ratio to two significant figures, "0.88", "1.0", "∞" (`ratio`); of a
+  // figure that is a least, the value's to it.
+  string ratio_words = 1;
+  // The ratio before rounding: the most, or of a least the least, of the
+  // items that decided it (`_worst`, `signoff_line`, `poly_currents_line`).
+  double ratio = 2;
+  // Whether the figure is the least that the value may be ("Worst 1.1 of at
+  // least 3 %"; `SignoffFinding.at_least`, narrow poly).
+  bool least = 3;
+  // The figure in words, without "at least ": "6 µm", "3.63 V", "its
+  // limit", "their figures", "its figure, 0.5 of its class's most V_DS".
+  string figure_words = 4;
+  // Where one figure holds every item at it, its value and unit; 0 and ""
+  // where the words say "their figures" or "its limit".
+  double figure = 5;
+  string unit = 6;
+  // Every item at the worst ratio, those over their figures first, each in
+  // natural order (`Worst.items`).
+  repeated string items = 7;
+  // Of them, those above their figure that meet it within the tolerance of
+  // the analysis that gave them (`Worst.within`).
+  repeated string within = 8;
+}
+
+message Acceptance {
+  // What the block states it with: "known_violation" (its exceptions file),
+  // "guideline_decline", "redundant_cuts" (single cuts that its cells or its
+  // parameters state), "no_matched_enclosures", "least_widths",
+  // "least_end_caps", "least_enclosures", "least_spaces", "no_end_pads",
+  // "no_notch_fill", "waiver" (a matching keep-off's), "forward_bias" (a
+  // stated junction's).
+  string statement = 1;
+  // Why, as the block gives it (its exceptions file, its BUILD or its
+  // cells' statement).
+  string why = 2;
+  // Each item that it accepts; none where it accepts a count alone.
+  repeated AcceptedItem items = 3;
+  // The count that it covers where it names no item: G13's "Accepts
+  // least_widths (36)", a guideline decline's unexplained findings.
+  int64 count = 4;
+}
+
+message AcceptedItem {
+  string item = 1;
+  // The bound of a known_violation, as listed (`listing.Entry.at_most`); unset
+  // where it states none.
+  optional double at_most = 2;
+  // Whether the bound is of a figure that is a least, so that it reads "at
+  // least <1/at_most> of the figure" (`_bound`).
+  bool least = 3;
+  // The bound in words, "at most 1.25", "at least 0.89 of the figure", "2 Us"
+  // (`_bound`); "".
+  string bound_words = 4;
+  // What the parenthesis adds otherwise: "2 violations" (`_rules_result`), a
+  // node and its cause, "193 cuts of 14 devices".
+  string detail = 5;
+  // Single cuts: how many, and the routing's vias that drew them
+  // (`StatedSingleCuts.cuts`, `.at`; `_stated`).
+  int64 cuts = 6;
+  repeated string at = 7;
+  // A statement of a placed block's, by its path (`StatedMatchedCuts.path`,
+  // `StatedLeastRows.path`), and its devices (`StatedMatchedCuts.devices`).
+  string path = 8;
+  repeated string devices = 9;
+}
+
+message Unfinishing {
+  // The check whose listing marks the block unfinished, or "unsimulated".
+  string check = 1;
+}
+
+message LeftOut {
+  // What is left out: layers, quantities, items, groups, "Density",
+  // "Non-minimum size", "No DC state", the activities.
+  repeated string what = 1;
+  // Why, as the report, the PDK's answer, the spec or the block says it.
+  string why = 2;
+  // Whose reason it is.
+  enum Whose {
+    WHOSE_UNSPECIFIED = 0;
+    PDK = 1;     // the PDK's answers (`Signoff.left_out`, an unchecked answer)
+    REPORT = 2;  // the check's report (no source limits it, no figure for it)
+    SPEC = 3;    // the spec refuses it (`_refusals`)
+    BLOCK = 4;   // the block declines it, or leaves it unsimulated
+    LEDARE = 5;  // Ledare can't check it yet (a group not compared)
+  }
+  Whose whose = 3;
+}
+
+message EstimateNote {
+  string estimate = 1;
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    MET = 1;       // `_meeting`
+    DECLINED = 2;  // `_declined`
+    GIVEN = 3;     // `_given`
+  }
+  Kind kind = 2;
+}
+
+message Note {}
+
+// What checked the block, beside the words of `Line.by`.
+message CheckedBy {
+  // The decks that ran, with their options (`_deck`, `drc_line`,
+  // `deck_line`).
+  repeated Deck decks = 1;
+  // The figures' sources, each with whether it states them as a guideline
+  // (`_qualified`; the answers' and the reports' `source`, a voltage row's
+  // findings' `sources`).
+  repeated Source sources = 2;
+  // What kind of figures they are, "limits for a device's life", "model
+  // validity, not limits for a device's life" (`voltages_reading.KINDS`,
+  // `resistor_currents_reading.KINDS`); "" of a rule's.
+  string kind = 3;
+  // Each of Ledare's estimates that the check held, with what the block
+  // takes of it (`_estimate`, `_taken`, `_given`, `_declined`).
+  repeated HeldEstimate estimates = 4;
+  // What the check measured, "each resistor's current per µm of its width",
+  // "the use's highest supply, 3.63 V, against each class", "`V_GS`, `V_GD`,
+  // `V_GB` and `V_DS`" (each line function's `by`).
+  string measured = 5;
+  // The DC states, the activities and the conditions that it read
+  // (`_hooks`; each report's `states`, `activities`, `conditions`).
+  repeated string states = 6;
+  repeated string activities = 7;
+  string conditions = 8;
+  // A guideline's purposes, in words (`_purposes`, `lines`' inline map, the
+  // package's outputs' purposes).
+  repeated Purpose purposes = 9;
+  // The guideline deck's published ID, where the line is a deck output's
+  // ("DF.1b"; `_package_guidelines`).
+  string deck_guideline = 10;
+  // The matched or mirrored groups named, with their levels ("M1/M2",
+  // "precise"; `matching_line`, `_symmetry_line`, `_drops_line`).
+  repeated Group groups = 11;
+  // Where nothing is at risk, the count that found so, "Circuit inventory: no
+  // diode" (`_absent`).
+  string inventory = 12;
+}
+
+message Deck {
+  string tool = 1;   // "KLayout's", "Magic's", "the DRC package's" (`_TOOLS`)
+  string deck = 2;   // "sky130A_mr.drc"
+  repeated string options = 3;
+  // Of a deck that reports more than the hazard, how many of its rules
+  // report it (`deck_line`); 0.
+  int32 rules = 4;
+}
+
+message Source {
+  string words = 1;
+  bool guideline = 2;
+}
+
+message Purpose {
+  string words = 1;           // "manufacturing yield"
+  bool package_reading = 2;   // "(the DRC package's reading)" (`_purposes`)
+}
+
+message Group {
+  string name = 1;
+  string level = 2;
+}
+
+message HeldEstimate {
+  string estimate = 1;
+  // What it holds of the line (`Resting.holds`).
+  string holds = 2;
+  // Its words, as its report keeps them (`EstimatedFigure`): how far to
+  // trust it, its basis, its source and what the PDK leaves out.
+  string firmness = 3;
+  string basis = 4;
+  string source = 5;
+  string missing = 6;
+  enum Taken {
+    TAKEN_UNSPECIFIED = 0;
+    AS_LEDARES = 1;   // held as Ledare estimates it
+    DECLINED = 2;     // the block declines it (`declined_estimates`)
+    OVERRIDDEN = 3;   // the block gives its own figure (`estimate_overrides`)
+  }
+  Taken taken = 7;
+  // The block's reason, from its BUILD.bazel.
+  string why = 8;
+  // Ledare's figures and the block's in their place, by figure name, ""
+  // where it has one, in `unit` (`_given`).
+  repeated Figure ledares = 9;
+  repeated Figure blocks = 10;
+  string unit = 11;
+  // Whether an item that it holds falls short (`short` of each line
+  // function).
+  bool short = 12;
+}
+
+message Figure {
+  string name = 1;
+  double value = 2;
+}
+
+// One item of a check.
+message Item {
+  // As the block lists it, or the report names it: "vdd: m3", "M1: V_GB",
+  // "RZ", "n-well of M1", "DF.1b".
+  string item = 1;
+  // What of it was measured: a layer, a quantity, a rule's name.
+  string quantity = 2;
+  // Whether a figure holds it, so that value, limit and ratio mean something
+  // (0 of a rule that states none, `SignoffFinding`'s convention).
+  bool held = 3;
+  double value = 4;
+  double limit = 5;
+  // Its ratio to its figure, as its report gives it: above 1 falls short; of
+  // a figure that is a least, the figure's to the value (`at_least`).
+  double ratio = 6;
+  string unit = 7;
+  bool least = 8;
+  // Whether its test holds it over its figure, after what the block takes
+  // of the estimates (`over`, `falls_short`).
+  bool over = 9;
+  // Where and when it was worst.
+  string state = 10;
+  string condition = 11;
+  optional double time_s = 12;
+  // The entry that accepts it, and its bound (`known`, `at_most`).
+  string accepted = 13;
+  optional double at_most = 14;
+  // The estimate whose figure holds it.
+  string estimate = 15;
+  // Why no figure holds it (`unchecked`).
+  string unchecked = 16;
+  // Where it is, each place with its role in the finding where it has
+  // more than one: an antenna violation's gate and its antenna, a package
+  // guideline finding's several places.
+  repeated Place places = 17;
+  // What else the report gives of it, in words: "0.45 µm wide", "2 cuts",
+  // "193 cuts of 14 devices".
+  string detail = 18;
+}
+
+// What a layout view can show an item by, from the report's fields alone,
+// never parsed from an item's name.
+message Place {
+  // Devices, by their names in the circuit: a voltage finding's `device`, a
+  // hot carrier device, a resistor's or a diode's item, a symmetry
+  // comparison's members.
+  repeated string devices = 1;
+  // Nets: a wire's, a poly net's, a well's, a voltage cause's nodes.
+  repeated string nets = 2;
+  string layer = 3;
+  // The placed cell that holds it, its instance path ("" for the block's
+  // own); `WireCurrent.instance`, `PolyRun.instance`, a finding's `cell`.
+  string cell = 4;
+  // A point in the top cell, in µm, where the report has one.
+  optional double x_um = 5;
+  optional double y_um = 6;
+  // A box in the top cell, in nm, where the report has one.
+  Box box_nm = 7;
+  // What this place is of the finding, where the finding has several, in
+  // the report's own word for it ("gate", "antenna"); "" where it has one.
+  string role = 8;
+}
+
+message Box {
+  int64 x0 = 1;
+  int64 y0 = 2;
+  int64 x1 = 3;
+  int64 y1 = 4;
+}

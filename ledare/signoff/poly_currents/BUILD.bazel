@@ -3,6 +3,7 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:threads.bzl", "threads_main")
+load("//tools/buffa:defs.bzl", "buffa_rust_library")
 
 package(default_visibility = ["//ledare:users"])
 
@@ -17,6 +18,14 @@ proto_library(
 py_proto_library(
     name = "poly_currents_report_py_pb2",
     deps = [":poly_currents_report_proto"],
+)
+
+# The report in Rust, which the sign-off table reads (ledare/signoff/table,
+# proposals/signoff_table_in_rust.md).
+buffa_rust_library(
+    name = "poly_currents_report_rust_proto",
+    proto = ":poly_currents_report_proto",
+    deps = ["//ledare/pdk:estimated_figure_rust_proto"],
 )
 
 # Each net's runs of poly that carry a DC current against the PDK's figure,

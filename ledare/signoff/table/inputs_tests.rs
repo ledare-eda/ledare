@@ -1,0 +1,361 @@
+//! What the table reads of a process, on files of the test's own: the
+//! refusals of table.py's `_binary` and `_package`, what the block lists and
+//! takes, and the Rust table's own files.
+
+use std::path::PathBuf;
+
+use buffa::Message;
+use exceptions_rust_proto::ledare::{CheckExceptions, ExtractedItem};
+
+use super::*;
+use crate::arguments::{Estimate, parse};
+
+/// A directory of the test's own.
+fn directory(name: &str) -> PathBuf {
+    let root = std::env::var("TEST_TMPDIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| std::env::temp_dir());
+    let found = root.join(name);
+    let _ = std::fs::remove_dir_all(&found);
+    std::fs::create_dir_all(&found).expect("made");
+    found
+}
+
+/// `message` written to `name` in `at`, by its absolute path.
+fn written(at: &Path, name: &str, message: &impl Message) -> String {
+    let path = at.join(name);
+    std::fs::write(&path, message.encode_to_vec()).expect("written");
+    path.to_string_lossy().into_owned()
+}
+
+fn nothing(_: &str) -> Option<PathBuf> {
+    None
+}
+
+fn drc(cell: &str) -> DrcReport {
+    DrcReport {
+        cell: cell.to_string(),
+        ..Default::default()
+    }
+}
+
+/// A process of `reports`, by check.
+fn process(reports: &[(&str, Vec<String>)]) -> Process {
+    let mut found = Process::new("sky130A");
+    for (check, paths) in reports {
+        found.reports.push((check.to_string(), paths.clone()));
+    }
+    found
+}
+
+#[test]
+fn a_check_writes_one_report_that_names_its_cell() {
+    let at = directory("one_report");
+    let named = written(&at, "drc.binpb", &drc("inverter_f6005fb69efb"));
+    let unnamed = written(&at, "lvs.binpb", &LvsReport::default());
+    let reports = read(&process(&[("drc", vec![named.clone()])]), &nothing).expect("read");
+    assert_eq!(reports.drc.expect("DRC's").cell, "inverter_f6005fb69efb");
+    assert!(reports.lvs.is_none() && reports.spec.is_empty() && reports.circuit.is_none());
+    assert_eq!(
+        read(
+            &process(&[("drc", vec![named.clone(), named.clone()])]),
+            &nothing
+        ),
+        Err("2 reports where a check writes one".to_string())
+    );
+    assert_eq!(
+        read(
+            &process(&[("drc", vec![named.clone()]), ("lvs", vec![unnamed.clone()])]),
+            &nothing
+        ),
+        Err(format!("{unnamed} is no LvsReport: it names no cell"))
+    );
+    let missing = at.join("missing.binpb").to_string_lossy().into_owned();
+    assert_eq!(
+        read(&process(&[("drc", vec![missing.clone()])]), &nothing),
+        Err(format!("[Errno 2] No such file or directory: '{missing}'"))
+    );
+    let corrupt = at.join("corrupt.binpb");
+    std::fs::write(&corrupt, b"\xff\xff").expect("written");
+    let corrupt = corrupt.to_string_lossy().into_owned();
+    assert!(
+        read(&process(&[("drc", vec![corrupt.clone()])]), &nothing)
+            .expect_err("refused")
+            .starts_with(&format!("{corrupt} is no DrcReport: "))
+    );
+}
+
+/// The first refusal is in table.py's order: DRC's before LVS's.
+#[test]
+fn the_first_refusal_in_the_pythons_order() {
+    let at = directory("order");
+    let unnamed_drc = written(&at, "drc.binpb", &DrcReport::default());
+    let unnamed_lvs = written(&at, "lvs.binpb", &LvsReport::default());
+    assert_eq!(
+        read(
+            &process(&[
+                ("lvs", vec![unnamed_lvs]),
+                ("drc", vec![unnamed_drc.clone()])
+            ]),
+            &nothing
+        ),
+        Err(format!("{unnamed_drc} is no DrcReport: it names no cell"))
+    );
+}
+
+#[test]
+fn a_layout_writes_one_circuit_that_names_its_top() {
+    let at = directory("circuit");
+    let top = Package {
+        top: "inverter".to_string(),
+        ..Default::default()
+    };
+    let named = written(&at, "circuit.binpb", &top);
+    let unnamed = written(&at, "unnamed.binpb", &Package::default());
+    let reports = read(&process(&[("circuit", vec![named.clone()])]), &nothing).expect("read");
+    assert_eq!(reports.circuit.expect("the circuit").top, "inverter");
+    assert_eq!(
+        read(
+            &process(&[("circuit", vec![named.clone(), named])]),
+            &nothing
+        ),
+        Err("2 circuits where a layout writes one".to_string())
+    );
+    assert_eq!(
+        read(&process(&[("circuit", vec![unnamed.clone()])]), &nothing),
+        Err(format!("{unnamed} is no Package: it names no top module"))
+    );
+}
+
+/// The spec's shards, each compiled to binary, in their order.
+#[test]
+fn the_specs_shards() {
+    let at = directory("spec");
+    let shard = |module: &str| SpecReport {
+        module: module.to_string(),
+        ..Default::default()
+    };
+    let first = written(&at, "spec_0.binpb", &shard("a"));
+    let second = written(&at, "spec_1.binpb", &shard("b"));
+    let after = written(&at, "postlayout_0.binpb", &shard("c"));
+    let reports = read(
+        &process(&[("spec", vec![first, second]), ("postlayout", vec![after])]),
+        &nothing,
+    )
+    .expect("read");
+    let cells = |found: &[SpecReport]| found.iter().map(|r| r.module.clone()).collect::<Vec<_>>();
+    assert_eq!(cells(&reports.spec), ["a", "b"]);
+    assert_eq!(cells(&reports.postlayout), ["c"]);
+}
+
+/// KLayout's rules, of each directory of DRC's files that holds its report;
+/// none of one that doesn't.
+#[test]
+fn klayouts_rules_of_drcs_files() {
+    let at = directory("lyrdb");
+    let files = at.join("drc_files");
+    std::fs::create_dir_all(&files).expect("made");
+    std::fs::write(
+        files.join("drc.lyrdb"),
+        "<report-database><categories><category><name>M1.1</name></category>\
+         </categories></report-database>",
+    )
+    .expect("written");
+    let empty = at.join("empty");
+    std::fs::create_dir_all(&empty).expect("made");
+    let paths = [
+        files.to_string_lossy().into_owned(),
+        empty.to_string_lossy().into_owned(),
+    ];
+    let reports = read(&process(&[("drc_files", paths.to_vec())]), &nothing).expect("read");
+    assert_eq!(reports.drc_rules, ["M1.1"]);
+}
+
+/// A file is found in the runfiles where they have it, else read as it is.
+#[test]
+fn a_file_by_its_path_in_the_runfiles() {
+    let at = directory("runfiles");
+    let path = PathBuf::from(written(&at, "drc.binpb", &drc("x")));
+    let find = |rlocation: &str| (rlocation == "_main/drc.binpb").then(|| path.clone());
+    assert_eq!(located("_main/drc.binpb", &find), path);
+    assert_eq!(located("_main/other", &find), PathBuf::from("_main/other"));
+    assert_eq!(
+        located("/abs/drc.binpb", &find),
+        PathBuf::from("/abs/drc.binpb")
+    );
+    let reports = read(
+        &process(&[("drc", vec!["_main/drc.binpb".to_string()])]),
+        &find,
+    )
+    .expect("read");
+    assert_eq!(reports.drc.expect("DRC's").cell, "x");
+}
+
+/// A block of a process: its descriptor and its answers given, and what
+/// else `arguments` give.
+fn block_of(at: &Path, arguments: &[&str]) -> (Block, Process) {
+    let descriptor = Pdk {
+        name: "sky130A".to_string(),
+        ..Default::default()
+    };
+    let descriptor = written(at, "sky130A.binpb", &descriptor);
+    let answers = written(at, "answers.binpb", &SignoffAnswers::default());
+    let mut argv: Vec<String> = arguments.iter().map(|a| a.to_string()).collect();
+    argv.extend([
+        "--process=sky130A".to_string(),
+        format!("--answers={answers}"),
+        format!("--descriptor={descriptor}"),
+    ]);
+    let (_, block) = parse(&argv).expect("parsed");
+    let process = block.processes[0].clone();
+    (block, process)
+}
+
+/// What the block lists, by check, and why it opts out, of its extracted
+/// files; MainTest.test_listed_rejects_unknown_check_key's block that names
+/// a check that it doesn't take, refused by the listing.
+#[test]
+fn what_the_block_lists() {
+    let at = directory("listed");
+    let item = ExtractedItem {
+        name: "M1".to_string(),
+        why: "a reason".to_string(),
+        at_most: Some(1.25),
+        ..Default::default()
+    };
+    let listing = CheckExceptions {
+        check: "tap_distance".to_string(),
+        items: vec![item],
+        ..Default::default()
+    };
+    let entries = written(&at, "tap_distance.binpb", &listing);
+    let opted = CheckExceptions {
+        check: "drops".to_string(),
+        unchecked_why: Some("a | in it".to_string()),
+        ..Default::default()
+    };
+    let opted = written(&at, "drops.binpb", &opted);
+    let (block, process) = block_of(
+        &at,
+        &["--check=drops", "--check=tap_distance", "--check=drc"],
+    );
+    let mut process = process;
+    process.listed = vec![format!("tap_distance|{entries}"), format!("drops|{opted}")];
+    let found = read_process(&block, &process, &nothing)
+        .expect("read")
+        .listed;
+    let tap = found.entries("tap_distance");
+    assert_eq!(
+        tap.get(b"M1"),
+        Some(&Entry {
+            why: "a reason".to_string(),
+            at_most: Some(1.25)
+        })
+    );
+    assert!(found.entries("drc").is_empty() && found.entries("nothing").is_empty());
+    assert_eq!(found.why_unchecked("drops"), "a | in it");
+    assert_eq!(found.why_unchecked("drc"), "");
+
+    let mut bad = block.clone();
+    bad.checks = BTreeSet::from(["drc".to_string()]);
+    let mut bogus = process.clone();
+    bogus.listed = vec!["bogus|/tmp/bogus.binpb".to_string()];
+    let refusal = read_process(&bad, &bogus, &nothing).expect_err("refused");
+    assert!(refusal.contains("names 'bogus'"), "{refusal}");
+}
+
+/// Why the block declines or overrides each estimate, the latter of the
+/// process alone; what it takes of the estimates of a check's figures that
+/// the process has; and its own figures for its transients there.
+#[test]
+fn what_the_block_takes_of_ledares_estimates() {
+    let at = directory("taken");
+    let (mut block, process) = block_of(
+        &at,
+        &[
+            "--declined-estimate=estimated_well_bias|not for it",
+            "--declined-estimate=estimated_gf_only|elsewhere",
+            "--estimate-override=sky130A|estimated_tap_contacts|its own",
+            "--estimate-override=gf180mcuD|estimated_other|not here",
+            "--estimate-figure=sky130A|estimated_tap_contacts||2.5",
+            "--transient-figure=sky130A|core|1.1|0.05|brief",
+            "--transient-figure=gf180mcuD|core|1.2|0.1|elsewhere",
+        ],
+    );
+    let estimate = |name: &str, pdks: &[&str], answers: &str| Estimate {
+        name: name.to_string(),
+        pdks: pdks.iter().map(|p| p.to_string()).collect(),
+        answers: answers.to_string(),
+        unit: String::new(),
+    };
+    block.estimates = vec![
+        estimate("estimated_gf_only", &["gf180mcuD"], "well_bias"),
+        estimate("estimated_tap_contacts", &["sky130A"], "tap_contacts"),
+        estimate("estimated_unread", &["sky130A"], "nothing"),
+        estimate("estimated_well_bias", &["sky130A"], "well_bias"),
+    ];
+    block.readers = vec![(
+        "signoff".to_string(),
+        vec!["tap_contacts".to_string(), "well_bias".to_string()],
+    )];
+    let found = read_process(&block, &process, &nothing)
+        .expect("read")
+        .listed;
+    let names = |dict: &Dict<Vec<u8>>| -> Vec<String> {
+        dict.items
+            .iter()
+            .map(|(k, _)| String::from_utf8_lossy(k).into_owned())
+            .collect()
+    };
+    assert_eq!(
+        names(&found.estimates),
+        [
+            "estimated_well_bias",
+            "estimated_gf_only",
+            "estimated_tap_contacts"
+        ]
+    );
+    assert_eq!(names(&found.taken.declined), ["estimated_well_bias"]);
+    assert_eq!(names(&found.taken.overridden), ["estimated_tap_contacts"]);
+    assert_eq!(
+        found
+            .taken
+            .figures
+            .get(b"estimated_tap_contacts")
+            .and_then(|f| f.get(b"")),
+        Some(&2.5)
+    );
+    let core = found.transient_figures.get(b"core").expect("sky130A's");
+    assert_eq!((core.peak, core.duty), (1.1, 0.05));
+    assert_eq!(found.transient_figures.len(), 1);
+}
+
+/// The Rust table's own files: each process's descriptor, of its PDK, and
+/// its answers.
+#[test]
+fn the_rust_tables_own_files() {
+    let at = directory("own");
+    let (block, process) = block_of(&at, &[]);
+    let inputs = read_process(&block, &process, &nothing).expect("read");
+    assert_eq!(inputs.descriptor.name, "sky130A");
+    assert_eq!(inputs.answers, Signoff::default());
+
+    let mut other = process.clone();
+    other.pdk = "gf180mcuD".to_string();
+    assert_eq!(
+        read_process(&block, &other, &nothing),
+        Err(format!(
+            "{} is sky130A's descriptor, not gf180mcuD's",
+            process.descriptor.as_deref().expect("given")
+        ))
+    );
+    let mut bare = process.clone();
+    bare.answers = None;
+    assert_eq!(
+        read_process(&block, &bare, &nothing),
+        Err(
+            "--process=sky130A has no --answers: the Rust table's file of arguments gives it"
+                .to_string()
+        )
+    );
+}

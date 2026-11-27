@@ -5321,6 +5321,34 @@ places and values that every change moves);
   than one, as the source tree had them (`signoff_table`; in a directory of
   tables alone, `<name>_signoff.md` at the package reads as plainly).
 
+**The sign-off table is data: each process's lines a `ProcessTable`
+(ledare/signoff/table/signoff_table.proto) that the crate `signoff_table`
+composes, each line's words beside the structure that they were composed from,
+which its binary renders as markdown and a view reads; the crate links the
+judging crates as libraries, as no action runs the table.** The repo owner
+decided on 2026-11-26 to port ledare/signoff/table.py to Rust ahead of a
+sign-off view, whose "table and data that this view program reads is protobuf,
+with no major complex logic in the view program"
+(proposals/signoff_table_in_rust.md). A line keeps the words that the markdown
+has, so that the port can't move a table, and its part, rating, what follows the
+rating, its sentences each with what it says (the worst ratio with its figure
+and items, what the block accepts with its bound and reason, what the check left
+out and why), what checked it (sources, decks, estimates, purposes, states,
+activities, conditions), and every item of the check, not only the worst, with
+what a layout view can show it by, from the reports' fields alone. Its figures
+are doubles with the unit that their report states beside them, as the reports'
+records are (proposals/done/units.md), not `ledare.Quantity`: no spec compares
+them and no block is given them. table.py renders every table until the port's
+last MR, a parity test of each table holding the crate's markdown to table.py's
+as it grows. *Rejected:* the table kept in Python, running the judges' programs
+as processes (proposals/layout_in_rust.md, Decided 18 until 2026-11-26: the
+programs don't exist yet, and each judge would need a mode for the table); the
+words rendered from the structure alone (the families' own sentences, as
+matching's waivers or the voltages' transients, would each need a structure that
+only the table reads, and a slip would move the markdown); the view parsing the
+markdown, as the approved mock did (its regular expressions read a reason's
+words as structure).
+
 **The renderer discovers the tables' launchers by tag within the caller's target
 patterns, builds their current reports before writing any table, and writes the
 tables into a directory that it is given, new or empty, at each target's

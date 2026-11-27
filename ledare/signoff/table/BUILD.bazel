@@ -1,0 +1,80 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("//tools/buffa:defs.bzl", "buffa_rust_library")
+
+package(default_visibility = ["//ledare:users"])
+
+# The sign-off table's lines of a process as data (signoff_table.proto),
+# which the crate composes and its binary renders as markdown, and which a
+# view reads (docs/proposals/signoff_table_in_rust.md).
+proto_library(
+    name = "signoff_table_proto",
+    srcs = ["signoff_table.proto"],
+)
+
+buffa_rust_library(
+    name = "signoff_table_rust_proto",
+    proto = ":signoff_table_proto",
+)
+
+# The sign-off table in Rust, which ledare/signoff/table.py's port builds
+# family by family until it renders every table as table.py does: so far its
+# inputs, the command line, each process's files and reports, KLayout's
+# rules and the spec's listings (lib.rs). A judge's crate, which no action's
+# program may link (decisions/verification.md, "No action's program
+# contains a test's judging code").
+rust_library(
+    name = "signoff_table_rust",
+    srcs = [
+        "arguments.rs",
+        "arguments_tests.rs",
+        "inputs.rs",
+        "inputs_tests.rs",
+        "klayout.rs",
+        "klayout_tests.rs",
+        "lib.rs",
+        "spec_listing.rs",
+        "spec_listing_tests.rs",
+    ],
+    crate_name = "signoff_table",
+    crate_root = "lib.rs",
+    rustc_flags = ["-Coverflow-checks=on"],
+    tags = ["judges"],
+    deps = [
+        "//ledare:listing_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:python_format_rust",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/pdk:signoff_answers_rust_proto",
+        "//ledare/pdk:signoff_rust_proto",
+        "//ledare/signoff:python_os_rust",
+        "//ledare/signoff:report_rust_proto",
+        "//ledare/signoff/diode_bias:diode_bias_report_rust_proto",
+        "//ledare/signoff/drc:drc_report_rust_proto",
+        "//ledare/signoff/electromigration:electromigration_report_rust_proto",
+        "//ledare/signoff/high_voltage_wells:high_voltage_wells_report_rust_proto",
+        "//ledare/signoff/hot_carriers:hot_carriers_report_rust_proto",
+        "//ledare/signoff/lvs:lvs_report_rust_proto",
+        "//ledare/signoff/matching:matching_report_rust_proto",
+        "//ledare/signoff/poly_currents:poly_currents_report_rust_proto",
+        "//ledare/signoff/resistor_currents:resistor_currents_report_rust_proto",
+        "//ledare/signoff/symmetry:symmetry_report_rust_proto",
+        "//ledare/signoff/voltages:voltages_report_rust_proto",
+        "//ledare/spec:reading_rust",
+        "//ledare/spec:reports_rust",
+        "//ledare/spec:spec_report_rust_proto",
+        "@crates//:buffa",
+        "@crates//:roxmltree",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+rust_test(
+    name = "signoff_table_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":signoff_table_rust",
+    deps = ["//ledare:exceptions_rust_proto"],
+)

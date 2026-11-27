@@ -123,16 +123,18 @@ step 1's to measure.
     electromigration column the planner and the pool's checks too
     (pdks_and_tools.md, "A check's figure that the PDK leaves out is filled from
     Ledare's estimate ..."). ledare/pdk's proposal ports the fill.
-18. The sweep and the sign-off table stay Python for this proposal: the table a
-    tool that a person runs (1), the sweep ledare/sweep's, a later proposal's.
-    Once the checks' and the tests' judging programs are Rust, both run them as
-    processes, on files, as the build runs them, through modes that the programs
-    give them: for the sweep, a variant's circuit alone (`measure_circuit` of a
+18. The sweep stays Python for this proposal, ledare/sweep's, a later
+    proposal's. Once the checks' and the tests' judging programs are Rust, it
+    runs them as processes, on files, as the build runs them, through modes that
+    the programs give it: a variant's circuit alone (`measure_circuit` of a
     schematic-only sweep), matching without the build's attestations of the
     children, and the pool checks' shortfalls as `known_violations` keys them
-    (shortfalls.py); for the table, each test's structured result beside its
-    verdict, as a voltage report after the block's overrides. Each swap gates
-    the modes that it gives.
+    (shortfalls.py). Each swap gates the modes that it gives. The sign-off table
+    moves to Rust by a proposal of its own,
+    [signoff_table_in_rust.md](signoff_table_in_rust.md) (the repo owner's
+    decision of 2026-11-26, ahead of a sign-off view that reads its lines as
+    protobuf): a crate that links the judging crates as libraries, as no action
+    runs the table, so that the judges' programs give it no mode.
 
 ## Why
 
@@ -1275,16 +1277,23 @@ Each MR's hand-in bar, for its review's findings:
       guidelines.py, report_files.py) a crate, then reading.py and
       answers_reading.py Rust programs, each the tests' that it is today and
       apart from every action's program (verification.md, "No action's program
-      contains a test's judging code"), with the modes that the sweep and the
-      table read (Decided 18): the pool checks' shortfalls, which shortfalls.py
-      counts today and which moves here, and each test's structured result.
-      Gate: every check test's verdict and words the same; a sweep's columns and
-      the sign-off tables' lines the same; reruns every check's test. Each crate
-      first behind a binding of its own, which its Python gives, so that the
-      tests, the sweep and the table call it as they call the Python; the
-      bindings are temporary, and go in 16i-15, when the table and the sweep
-      read the programs' results. Each crate MR's gates: every check test's log
-      and outputs the same, the tables the same, a sweep's columns where it
+      contains a test's judging code"), with the modes that the sweep reads
+      (Decided 18): the pool checks' shortfalls, which shortfalls.py counts
+      today and which moves here. Gate: every check test's verdict and words the
+      same; a sweep's columns and the sign-off tables' lines the same; reruns
+      every check's test. Each crate first behind a binding of its own, which
+      its Python gives, so that the tests, the sweep and table.py call it as
+      they call the Python; the bindings are temporary, and go in 16i-15, when
+      the sweep and the tests read the programs' results. The sign-off table
+      links the crates themselves
+      ([signoff_table_in_rust.md](signoff_table_in_rust.md)), whose last MR
+      deletes table.py, so 16i-15 waits on the sweep and the tests alone. The
+      electromigration judge's crate and the poly currents reading's, still to
+      come, each leave their marks on a `&mut` report, or give a plain function
+      that does, beside what their bindings need, with a test in the crate's
+      package, so that the sign-off table's last family MR needs nothing added
+      to them (agreed on 2026-11-27). Each crate MR's gates: every check test's
+      log and outputs the same, the tables the same, a sweep's columns where it
       reads the crate, and a parity probe of base's Python against the binding
       on every block's and fixture's inputs and mutations of them. 16i-1, done:
       listing.py's reading of what a block lists (the crate `listing`), Python's
@@ -1511,11 +1520,11 @@ Rust program from step 7 on, and are otherwise untouched.
 
 Python for good, as it isn't production code or is Python by decision (Decided
 1): measurement types, whose API is Python; tests, and the fixtures that write
-their shapes directly (Decided 5); the render, with KLayout's Python module
-(Decided 9); and the sign-off table (table.py), a tool that a person runs, which
-runs the judges' programs (Decided 18). What is distributed as binaries is the
-rest. The sweep, a tool too, is ledare/sweep's, Python for this proposal, and
-runs the checks' and judges' programs.
+their shapes directly (Decided 5); and the render, with KLayout's Python module
+(Decided 9). What is distributed as binaries is the rest. The sweep, a tool too,
+is ledare/sweep's, Python for this proposal, and runs the checks' and judges'
+programs. The sign-off table (table.py) moves to Rust by
+[signoff_table_in_rust.md](signoff_table_in_rust.md) (Decided 18).
 
 Of sign-off's code, what reads the pool stays with ledare/spec and ledare/sim
 until their proposal (Decided 16): the benches of the electromigration check,
@@ -1557,9 +1566,9 @@ Each in the step that makes it untrue, by editing the entry:
   factorization of the net's network.", at 16a: the trial's crate in place of
   SciPy's `splu`.
 - verification.md, "The sign-off checks that read the cell or the circuit are
-  one action ...", at 15g, and "Ledare renders every block's and variant's
-  sign-off table, ...", at 16i, where they name main.py and the table's
-  in-process verdicts.
+  one action ...", at 15g, where it names main.py; and "Ledare renders every
+  block's and variant's sign-off table, ...", where it names table.py's
+  in-process verdicts, by signoff_table_in_rust.md's last MR.
 - specs.md, "Sweeps run the block's own spec, through layout." and "A sweep has
   two sign-off columns, ...", at 15g and 16i, where the sweep calls the checks
   and counts the shortfalls in its process.
@@ -1657,11 +1666,13 @@ render stays (Decided 9).
   sign-off's checks need only the figures that the pool gives.
 - **check_estimates.py ported into sign-off.** ledare/pdk's reflection over its
   messages would be in two languages.
-- **The checks' and judges' Python bindings kept for the sweep and the table.**
-  An extension's surface would be kept for tools, and the sweep's in-process
-  calls would hold every check to its Python API.
-- **The sign-off table ported with the judges.** It is a tool that a person
-  runs, and `ledare/tables`, a later proposal's, renders it.
+- **The checks' and judges' Python bindings kept for the sweep.** An extension's
+  surface would be kept for a tool, and the sweep's in-process calls would hold
+  every check to its Python API.
+- **The sign-off table kept in Python, running the judges' programs as
+  processes** (Decided 18 until 2026-11-26). The repo owner wants its lines as
+  protobuf, for a sign-off view; a Rust table links the crates and needs no mode
+  of the programs ([signoff_table_in_rust.md](signoff_table_in_rust.md)).
 - **One MR for each check of the sign-off report.** Each reruns every block's
   report and test, and the trains are bound by throughput; an MR of a few small
   checks costs one train.
