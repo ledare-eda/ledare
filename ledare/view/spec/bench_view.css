@@ -299,26 +299,10 @@ p.files {
   margin: 4px 0;
   padding-left: 18px;
 }
+/* The summary/triangle disclosure rules are shared via `view_fold`
+ * (`ledare/view/common/fold/fold.css`, `details.inspector`). */
 .rnotes {
   margin: 8px 0 0;
-}
-.rnotes > summary {
-  cursor: pointer;
-  list-style: none;
-}
-.rnotes > summary::-webkit-details-marker {
-  display: none;
-}
-.rnotes:not([open]) > summary {
-  margin-bottom: 0;
-}
-.rnotes > summary svg {
-  display: block;
-  fill: currentColor;
-  transition: transform 180ms ease-out;
-}
-.rnotes[open]:not(.closing) > summary svg {
-  transform: rotate(90deg);
 }
 
 /* The table: its headings, its rows and its tests' heading rows (table.mjs).
@@ -416,45 +400,10 @@ table.lines {
   fill: currentColor;
   shape-rendering: crispEdges;
 }
-.lines > thead > tr > th.chev {
-  padding: 0;
-  width: 24px;
-}
+/* Chevron geometry, disclosure button, and rotation come from `view_fold`
+ * (`fold.css`); only its muted colour token is spec-view-specific. */
 .lines > tbody > tr > td.chev {
-  width: 7px;
-  padding: 3px 7px 3px 10px;
   color: var(--bv-ink-2);
-  vertical-align: middle;
-}
-/* The row's disclosure, the chevron's box and nothing more, its focus
- * the keyboard's (component.mjs, `key`).
- */
-.lines td.chev > button.disc {
-  display: block;
-  padding: 0;
-  margin: 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  line-height: 0;
-  cursor: pointer;
-}
-.lines td.chev > button.disc:focus-visible {
-  outline: 2px solid var(--ring, var(--bv-acc));
-  outline-offset: 2px;
-}
-.lines td.chev svg {
-  display: block;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.25;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  transition: transform 180ms ease-out;
-}
-.lines tr.row.open td.chev svg {
-  transform: rotate(90deg);
 }
 .lines > tbody > tr.row > td.chev + td.line,
 .lines > tbody > tr.row > td.chev + td.test[style*="none"] + td.line {
@@ -470,20 +419,9 @@ table.lines {
   color: var(--bv-ink-2);
 }
 
-/* A test's facts and a line's detail in their rows, and their animation
- * (detail.mjs).
+/* A test's facts and a line's detail in their rows (`.fwrap`/`.dwrap`
+ * clipping and `.shut` state come from `view_fold`'s `fold.css`).
  */
-.fwrap,
-.dwrap {
-  overflow: clip;
-  width: 0;
-  min-width: 100%;
-}
-.fwrap.shut,
-.dwrap.shut {
-  height: 0;
-  visibility: hidden;
-}
 .fpad {
   padding: 2px 4px 6px 24px;
 }
@@ -544,7 +482,7 @@ table.lines {
 .moreb svg {
   display: block;
   fill: currentColor;
-  transition: transform 180ms ease-out;
+  transition: transform var(--lv-fold-duration) var(--lv-fold-easing);
 }
 .moreb[aria-expanded="true"] svg {
   transform: rotate(90deg);
@@ -654,9 +592,6 @@ table.lines {
 }
 .dhold {
   display: none;
-}
-.dbox > .frozen {
-  pointer-events: none;
 }
 .rdetail p {
   margin: 0 0 4px;
@@ -991,21 +926,7 @@ details.fdoc > p {
   margin: 2px 0 0;
 }
 
-/* The hover text.
- */
-.tip {
-  position: fixed;
-  pointer-events: none;
-  z-index: 9;
-  display: none;
-  padding: 4px 7px;
-  border-radius: 5px;
-  font-size: 12px;
-  background: var(--popover, var(--bv-solid));
-  color: var(--popover-foreground, var(--bv-fg));
-  border: 1px solid var(--bv-bd);
-  white-space: nowrap;
-}
+/* Hover text (`.tip`) styles come from `view_common::html::TIP_CSS` (`tip.css`). */
 
 /* Below a page of 600 px, the detail's columns stacked.
  */

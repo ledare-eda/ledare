@@ -4,6 +4,11 @@
 
 import { results, root, win } from "./context.mjs";
 import { setCaptionOpen } from "../../common/figure/js/figure.mjs";
+import {
+  createDetailsController,
+  createSlideController,
+  freezeElement,
+} from "../../common/js/fold.mjs";
 import { refit } from "./fit.mjs";
 import { R, detailEl, detailHold } from "./state.mjs";
 import { wholeSoon } from "./whole_pixels.mjs";
@@ -62,130 +67,31 @@ export function closeLine(user = false) {
   remember();
   R.sel = null;
 }
-const DURATION = 180;
-// Whether nothing should move: the reader asks for less motion, or the
-// host can't say.
-const still = () =>
-  typeof win.matchMedia !== "function" ||
-  win.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
 // A copy of the open detail as it is drawn, left in its row while the
 // row closes: static, with no directive for Alpine and nothing to click.
 function freeze() {
   const box = detailEl && detailEl.parentElement;
   if (!box || !box.classList.contains("dbox")) return;
-  const copy = detailEl.cloneNode(true);
-  for (const node of [copy, ...copy.querySelectorAll("*")])
-    for (const a of Array.from(node.attributes))
-      if (a.name.indexOf("x-") === 0) node.removeAttribute(a.name);
-  copy.classList.add("frozen");
-  copy.removeAttribute("data-line");
-  copy.setAttribute("inert", "");
-  copy.setAttribute("aria-hidden", "true");
-  box.appendChild(copy);
+  freezeElement(detailEl, box, { dropAttrs: ["data-line"] });
 }
 
-// `wrap` opened to its content's height or closed to none, its height
-// animated (DURATION, ease-out) unless `instant` or the reader asks for
-// less motion; at rest its height is its content's (`auto`) or none, and
-// the page's a whole pixel, however an animation ended. It is no scroll
-// container: its overflow is clipped. Animations start together once
-// Alpine has drawn the change (`startSlides`), so that the old detail's
-// closing and the new one's opening run at once, measured in one layout.
-const starting = new Map();
-function slide(wrap, open, { instant = false, then = null } = {}) {
-  if (wrap._open === open && !instant) return;
-  wrap._open = open;
-  if (wrap._stop) wrap._stop();
-  const inner = wrap.firstElementChild;
-  let ro = null;
-  let timer = null;
-  const stop = () => {
-    if (ro) ro.disconnect();
-    if (timer) win.clearTimeout(timer);
-    wrap.removeEventListener("transitionend", ended);
-    starting.delete(wrap);
-    wrap._stop = null;
-  };
-  const finish = () => {
-    stop();
-    wrap.style.transition = "";
-    wrap.style.height = "";
-    wrap.classList.toggle("shut", !open);
-    if (!open) for (const f of wrap.querySelectorAll(".frozen")) f.remove();
-    // Its views measured at their size at rest.
-    if (open)
-      for (const v of wrap.querySelectorAll(".schematic-view"))
-        if (v._schematicView && v._schematicView.zoom)
+// Height-slide controller shared via `view_common` (`fold.mjs`), with the
+// spec view's finish hooks: embedded schematic views measured at rest, and
+// the page's height settled to a whole pixel.
+const { slide } = createSlideController({
+  getWin: () => win,
+  getReflowRoot: () => root,
+  onFinish(wrap, open) {
+    if (open) {
+      for (const v of wrap.querySelectorAll(".schematic-view")) {
+        if (v._schematicView && v._schematicView.zoom) {
           v._schematicView.zoom.resize();
-    wholeSoon();
-    if (then) then();
-  };
-  function ended(event) {
-    if (event.target === wrap && event.propertyName === "height") finish();
-  }
-  wrap._stop = stop;
-  if (instant || still()) {
-    finish();
-    return;
-  }
-  const target = () =>
-    open && inner ? inner.getBoundingClientRect().height : 0;
-  // Its end however the transition ends, or doesn't (no change, or one
-  // cancelled).
-  const later = () => {
-    if (timer) win.clearTimeout(timer);
-    timer = win.setTimeout(finish, DURATION + 80);
-  };
-  starting.set(wrap, {
-    // Read: where it stands and where it goes.
-    read: () => [wrap.getBoundingClientRect().height, target()],
-    // Then written, from there to there.
-    write: ([from, to]) => {
-      wrap.classList.remove("shut");
-      wrap.style.transition = "none";
-      wrap.style.height = from + "px";
-      return to;
-    },
-    run: (to) => {
-      wrap.style.transition = "height " + DURATION + "ms ease-out";
-      wrap.style.height = to + "px";
-      wrap.addEventListener("transitionend", ended);
-      later();
-      // Content that grows while it opens (a view placed, a plot
-      // drawn) is followed.
-      if (open && inner && typeof win.ResizeObserver === "function") {
-        ro = new win.ResizeObserver(() => {
-          wrap.style.height = target() + "px";
-          later();
-        });
-        ro.observe(inner);
+        }
       }
-    },
-  });
-  later();
-  startSoon();
-}
-
-// The animations asked for in a change started together after Alpine's
-// effects (two microtasks on): every height read, then every one
-// written, one layout forced between, and each transition begun.
-let startQueued = false;
-function startSoon() {
-  if (startQueued) return;
-  startQueued = true;
-  win.queueMicrotask(() =>
-    win.queueMicrotask(() => {
-      startQueued = false;
-      const all = Array.from(starting.values());
-      starting.clear();
-      const read = all.map((s) => s.read());
-      const to = all.map((s, i) => s.write(read[i]));
-      if (all.length) void root.offsetHeight;
-      all.forEach((s, i) => s.run(to[i]));
-    }),
-  );
-}
+    }
+    wholeSoon();
+  },
+});
 
 // A line's detail row: the detail moved in where its line is the open
 // one, and animated open; moved out where it isn't any more, the row
@@ -227,74 +133,35 @@ export function slideMore(wrap, open, line) {
   slide(wrap, open, { instant });
 }
 
-const folding = new WeakMap();
+// Disclosure (`<details>`) fold controller shared via `view_common`
+// (`fold.mjs`), with the spec view's figure-caption and whole-pixel hooks.
+const detailsFold = createDetailsController({
+  getWin: () => win,
+  onToggle(details, open, finish) {
+    if (finish && details.matches("details.howread")) {
+      setCaptionOpen(details, open, finish);
+    }
+  },
+  onFinish(details, open) {
+    if (details.matches("details.howread")) setCaptionOpen(details, open);
+    wholeSoon();
+  },
+});
+
 export function finishFoldouts(pane) {
-  for (const details of pane.querySelectorAll("details"))
-    folding.get(details)?.finish();
+  detailsFold.finishAll(pane);
 }
 
 // The rest panel can also open from a link. A matching animation is
 // already taking it to the requested state.
 export function showDetails(details, open) {
-  const moving = folding.get(details);
-  if (moving?.open === open) return;
-  moving?.finish();
-  details.open = open;
+  detailsFold.show(details, open);
 }
 
 // Animate a summary's click and return the intended state immediately.
 // A click while it moves turns it round from where it stands.
 export function toggleDetails(details, event) {
-  event.preventDefault();
-  const was = folding.get(details);
-  const open = was ? !was.open : !details.open;
-  if (still()) {
-    showDetails(details, open);
-    if (details.matches("details.howread")) setCaptionOpen(details, open);
-    return open;
-  }
-  if (was) was.stop();
-  const style = details.style;
-  const height = () => details.getBoundingClientRect().height;
-  const from = height();
-  style.transition = "none";
-  style.height = "";
-  // Where it goes: its height open, or closed, as its own rules give it.
-  details.open = open;
-  details.classList.toggle("closing", !open);
-  const to = height();
-  details.open = true;
-  style.boxSizing = "border-box";
-  style.overflow = "clip";
-  style.height = from + "px";
-  void details.offsetHeight;
-  style.transition = "height " + DURATION + "ms ease-out";
-  style.height = to + "px";
-  let timer = null;
-  const stop = () => {
-    win.clearTimeout(timer);
-    details.removeEventListener("transitionend", ended);
-    folding.delete(details);
-  };
-  const finish = () => {
-    stop();
-    style.transition = "";
-    style.height = "";
-    style.overflow = "";
-    style.boxSizing = "";
-    details.classList.remove("closing");
-    details.open = open;
-    if (details.matches("details.howread")) setCaptionOpen(details, open);
-    wholeSoon();
-  };
-  function ended(e) {
-    if (e.target === details && e.propertyName === "height") finish();
-  }
-  details.addEventListener("transitionend", ended);
-  timer = win.setTimeout(finish, DURATION + 80);
-  folding.set(details, { open, stop, finish });
-  if (details.matches("details.howread")) setCaptionOpen(details, open, finish);
-  return open;
+  return detailsFold.toggle(details, event);
 }
 
 // The row that the reader opened and the top of its detail brought into

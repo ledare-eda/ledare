@@ -1,0 +1,97 @@
+/* Shared styles for collapsible `.inspector` disclosures
+ * (`<details class="... inspector">`), animated height wrappers (`.fwrap`,
+ * `.dwrap`), and expanding-table-row disclosure chevrons (`table.lines td.chev`),
+ * used by the spec and sign-off views.
+ *
+ * Fold timing tokens (`--lv-fold-duration`, `--lv-fold-easing`) stay constant
+ * so CSS icon rotation transitions match the spec view's baseline; JS height
+ * animations (`ledare/view/common/js/fold.mjs`) check
+ * `prefers-reduced-motion: reduce` directly and snap immediately.
+ */
+
+:host {
+  --lv-fold-duration: 180ms;
+  --lv-fold-easing: ease-out;
+}
+
+details.inspector > summary {
+  cursor: pointer;
+  list-style: none;
+}
+
+details.inspector > summary::-webkit-details-marker {
+  display: none;
+}
+
+details.inspector:not([open]) > summary {
+  margin-bottom: 0;
+}
+
+details.inspector > summary svg {
+  display: block;
+  fill: currentColor;
+  transition: transform var(--lv-fold-duration) var(--lv-fold-easing);
+}
+
+details.inspector[open]:not(.closing) > summary svg {
+  transform: rotate(90deg);
+}
+
+.fwrap,
+.dwrap {
+  overflow: clip;
+  width: 0;
+  min-width: 100%;
+}
+
+.fwrap.shut,
+.dwrap.shut {
+  height: 0;
+  visibility: hidden;
+}
+
+.dbox > .frozen {
+  pointer-events: none;
+}
+
+.lines > thead > tr > th.chev {
+  padding: 0;
+  width: 24px;
+}
+
+.lines > tbody > tr > td.chev {
+  width: 7px;
+  padding: 3px 7px 3px 10px;
+  vertical-align: middle;
+}
+
+.lines td.chev > button.disc {
+  display: block;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  line-height: 0;
+  cursor: pointer;
+}
+
+.lines td.chev > button.disc:focus-visible {
+  outline: 2px solid var(--ring, var(--primary, #2563eb));
+  outline-offset: 2px;
+}
+
+.lines td.chev svg {
+  display: block;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.25;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform var(--lv-fold-duration) var(--lv-fold-easing);
+}
+
+.lines tr.row.open td.chev svg {
+  transform: rotate(90deg);
+}

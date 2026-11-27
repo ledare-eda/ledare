@@ -1,0 +1,867 @@
+//! Builds a C1 fixture `SignoffTable` composed strictly through `signoff_table`'s
+//! own line functions (`drc_line`, `matching_line`, `symmetry_lines`,
+//! `signoff_line`, `voltages_lines`, `resistor_currents_line`,
+//! `gaps_alike_line`, `poly_currents_line`, `package_guidelines`, `Slot::line`,
+//! `process_table`, `render::introduction`) and gated by
+//! `signoff_table::gate::consistent`.
+//! Renders three artifacts for the jsdom tests so every `x-if` branch in
+//! `live()` is evaluated true at least once:
+//! - `fixture_page.html`: standalone single-tab page covering `unfinishing`,
+//!   `unjoined_result`, `rests_on.len() > 1`, `estimates` list, fallback
+//!   `checked_by.chips` on an opted-out `Drops` line with empty `by`,
+//!   package-reading purposes, counted acceptances, `at_most` and `accepted_as`
+//!   via `Item.acceptance`, `Worst` `"+N"` tooltip, mixed held/unheld items,
+//!   unheld-only items (including an unheld crossing item with `note_text`
+//!   alone), `Item.places` coordinates/boxes/drawings, exact `int64`
+//!   `Item.whole` gaps, folded deck members, and left-out-of-OK;
+//! - `fixture_fragment.html`: Shadow DOM fragment for the static no-JS fallback;
+//! - `fixture_two_tabs.html`: standalone two-tab page rendered via
+//!   `signoff_view::html::page` covering the `tabs.length > 1` mode switcher.
+
+use std::collections::BTreeSet;
+use std::process::ExitCode;
+
+use buffa::Message;
+use cell_rust_proto::ledare::{Rect, Shape};
+use drc_proto::drc::{Place as DrcPlace, Rect as DrcRect, Rule, Violation};
+use drc_report_rust_proto::ledare::{DrcDeck, DrcReport, GuidelineOrigin};
+use estimated_figure_rust_proto::ledare::EstimatedFigure;
+use listing::{Dict, Entry};
+use matching_report_rust_proto::ledare::{
+    MatchingCrossing, MatchingGroup, MatchingReport, MatchingRule, MatchingWaiver,
+};
+use pdk_rust_proto::ledare::voltage_figures::Kind as VoltageKind;
+use poly_currents_report_rust_proto::ledare::PolyCurrentsReport;
+use report_rust_proto::ledare::{
+    EndPadFinding, SignoffFinding, SignoffReport, StatedGap, StatedGapsAlike,
+};
+use resistor_currents_report_rust_proto::ledare::{ResistorCurrentFinding, ResistorCurrentsReport};
+use rules_rust_proto::drc::{GuidelinePurpose, PurposeAttribution, PurposeSource};
+use signoff_rust_proto::ledare::{ContactCoverage, LeftOut as PdkLeftOut, Omission, Signoff};
+use signoff_table::arguments::{Block, Estimate};
+use signoff_table::deck_guidelines::{Package, package_guidelines};
+use signoff_table::drc::drc_line;
+use signoff_table::gate::consistent;
+use signoff_table::inputs::Listed;
+use signoff_table::lines::{Slot, as_guideline};
+use signoff_table::matching::matching_line;
+use signoff_table::poly::poly_currents_line;
+use signoff_table::relaxed::gaps_alike_line;
+use signoff_table::render::introduction;
+use signoff_table::resistor_currents::resistor_currents_line;
+use signoff_table::signoff::signoff_line;
+use signoff_table::symmetry::symmetry_lines;
+use signoff_table::table::process_table;
+use signoff_table::voltages::voltages_lines;
+use signoff_table_rust_proto::ledare::signoff::table::SignoffTable;
+use signoff_view::html::Options;
+use signoff_view::model::{TabModel, build as build_model, select_process};
+use symmetry_report_rust_proto::ledare::{GroupParasitics, ParasiticRule, SymmetryReport};
+use voltages_report_rust_proto::ledare::{TimePast, VoltageCause, VoltageFinding, VoltagesReport};
+
+const PDK: &str = "sky130A";
+const GATE_BODY: &str = "estimated_gate_body_voltage";
+const GUIDELINE_KIND: i32 = 1;
+const SOURCE_GENERATED: i32 = 1;
+const BIG_GAP: i64 = 1 << 53;
+
+fn fixture_block() -> Block {
+    Block {
+        label: "//blocks/fixture:fixture".into(),
+        estimates: vec![Estimate {
+            name: GATE_BODY.into(),
+            pdks: vec![PDK.into()],
+            answers: "voltages".into(),
+            unit: "V".into(),
+        }],
+        readers: vec![("voltages".into(), vec!["voltages".into()])],
+        ..Block::default()
+    }
+}
+
+fn fixture_listed() -> Listed {
+    let mut voltage_entries: Dict<Entry> = Dict::new();
+    voltage_entries.set(
+        b"inn: overshoot",
+        Entry {
+            why: "start-up transient on `vdd`".into(),
+            at_most: Some(1.3),
+        },
+    );
+    voltage_entries.set(
+        b"M2: V_GS",
+        Entry {
+            why: "bootstrap overdrive".into(),
+            at_most: Some(1.2),
+        },
+    );
+    let mut listed_entries: Dict<Dict<Entry>> = Dict::new();
+    listed_entries.set(b"voltages", voltage_entries);
+
+    let mut listed_unchecked: Dict<String> = Dict::new();
+    listed_unchecked.set(b"poly_currents", "no DC state for `fixture`.".into());
+    listed_unchecked.set(b"drops", "a clocked comparator".into());
+
+    let mut transient_figures: Dict<listing::TransientFigure> = Dict::new();
+    transient_figures.set(
+        b"core",
+        listing::TransientFigure {
+            peak: 1.2,
+            duty: 0.1,
+            why: b"1.8 V core switching transient".to_vec(),
+        },
+    );
+
+    Listed {
+        listed_entries,
+        listed_unchecked,
+        unfinishing: ["voltages".to_owned()].into_iter().collect::<BTreeSet<_>>(),
+        transient_figures,
+        ..Listed::default()
+    }
+}
+
+fn fixture_answers() -> Signoff {
+    Signoff {
+        left_out: PdkLeftOut {
+            drc: vec![Omission {
+                what: "Density".into(),
+                reason: "isn't checked: chip-level".into(),
+                ..Omission::default()
+            }],
+            ..PdkLeftOut::default()
+        }
+        .into(),
+        contact_coverage: ContactCoverage {
+            purposes: vec![PurposeAttribution {
+                purpose: GuidelinePurpose::reliability.into(),
+                source: PurposeSource::package_reading.into(),
+                ..PurposeAttribution::default()
+            }],
+            ..ContactCoverage::default()
+        }
+        .into(),
+        ..Signoff::default()
+    }
+}
+
+fn fixture_drc_line(
+    answers: &Signoff,
+    listed: &Listed,
+) -> signoff_table_rust_proto::ledare::signoff::table::Line {
+    let report = DrcReport {
+        cell: "fixture".into(),
+        pdk: PDK.into(),
+        decks: vec![DrcDeck {
+            kind: catalogue::KLAYOUT_DRC.into(),
+            deck: "sky130A_mr.drc".into(),
+            options: vec!["feol=true".into(), "beol=true".into()],
+            ..DrcDeck::default()
+        }],
+        ..DrcReport::default()
+    };
+    let cat_bytes = answers.encode_to_vec();
+    let cat = catalogue::read(&cat_bytes).expect("catalogue");
+    let decked = catalogue::decked(&cat);
+    drc_line(&report, &decked, answers, listed, &[]).expect("drc_line")
+}
+
+fn fixture_matching_line(
+    listed: &Listed,
+    block: &Block,
+) -> signoff_table_rust_proto::ledare::signoff::table::Line {
+    // Composed matching line with a waived crossing item (`held: false`,
+    // `whole: None`, empty `unchecked` & `detail`, `value = 27.68`, `unit = "%"`),
+    // exercising the unheld `note_text`-only readout branch and `Place.drawing`.
+    let report = MatchingReport {
+        cell: "fixture".into(),
+        pdk: PDK.into(),
+        groups: vec![MatchingGroup {
+            name: "M1/M2".into(),
+            level: "precise".into(),
+            rules: vec![MatchingRule {
+                rule: "no unrelated conductors".into(),
+                passed: true,
+                crossings: vec![MatchingCrossing {
+                    drawing: "first".into(),
+                    percent: 27.68,
+                    ..MatchingCrossing::default()
+                }],
+                ..MatchingRule::default()
+            }],
+            waivers: vec![MatchingWaiver {
+                drawing: "first".into(),
+                why: "shielded return".into(),
+                ..MatchingWaiver::default()
+            }],
+            ..MatchingGroup::default()
+        }],
+        ..MatchingReport::default()
+    };
+    matching_line(&report, listed, block, &[]).expect("matching_line")
+}
+
+fn fixture_drops_line(listed: &Listed) -> signoff_table_rust_proto::ledare::signoff::table::Line {
+    // Opted-out Drops line (`Line.by` empty, `CheckedBy.groups` non-empty),
+    // driving `entry.row.checked_by.chips.length > 0` in the live template.
+    let report = SymmetryReport {
+        cell: "fixture".into(),
+        pdk: PDK.into(),
+        no_operating_point: "clocked".into(),
+        groups: vec![
+            GroupParasitics {
+                group: "M1/M2".into(),
+                level: "precise".into(),
+                rules: vec![ParasiticRule {
+                    rule: "same drops".into(),
+                    ..ParasiticRule::default()
+                }],
+                ..GroupParasitics::default()
+            },
+            GroupParasitics {
+                group: "M3/M4".into(),
+                level: "moderate".into(),
+                rules: vec![ParasiticRule {
+                    rule: "same drops".into(),
+                    ..ParasiticRule::default()
+                }],
+                ..GroupParasitics::default()
+            },
+        ],
+        ..SymmetryReport::default()
+    };
+    let (_, drops) = symmetry_lines(&report, listed).expect("symmetry_lines");
+    drops
+}
+
+fn fixture_tap_distance_line(
+    listed: &Listed,
+    block: &Block,
+) -> signoff_table_rust_proto::ledare::signoff::table::Line {
+    let report = SignoffReport {
+        cell: "fixture".into(),
+        pdk: PDK.into(),
+        checked: vec!["tap_distance".into()],
+        findings: vec![
+            SignoffFinding {
+                hazard: "tap_distance".into(),
+                item: "M6".into(),
+                x_um: Some(-0.34),
+                y_um: Some(3.7),
+                value: 5.28,
+                limit: 6.0,
+                ratio: 0.88,
+                unit: "um".into(),
+                ..SignoffFinding::default()
+            },
+            SignoffFinding {
+                hazard: "tap_distance".into(),
+                item: "M7".into(),
+                x_um: Some(1.2),
+                y_um: Some(3.7),
+                value: 5.28,
+                limit: 6.0,
+                ratio: 0.88,
+                unit: "um".into(),
+                ..SignoffFinding::default()
+            },
+        ],
+        ..SignoffReport::default()
+    };
+    signoff_line(
+        "tap_distance",
+        "SkyWater's latch-up rules",
+        false,
+        &report,
+        listed,
+        block,
+    )
+    .expect("tap_distance")
+}
+
+fn fixture_voltages_lines(
+    listed: &Listed,
+    block: &Block,
+) -> Vec<signoff_table_rust_proto::ledare::signoff::table::Line> {
+    let mut terminals = Vec::new();
+    // 10 gate-and-channel findings so the detail table exercises "worst 8" / "all 10",
+    // `Item.acceptance`, `at_most`, `accepted_as` ("inn: overshoot"), `Unfinishing`,
+    // and `CheckedBy.estimates` (`estimated_gate_body_voltage`).
+    terminals.push(VoltageFinding {
+        item: "M1: V_GB".into(),
+        device: "M1".into(),
+        device_class: "core".into(),
+        kind: "nmos".into(),
+        quantity: "V_GB".into(),
+        volts: 2.25,
+        limit_v: 1.8,
+        ratio: 1.25,
+        over: true,
+        beyond_v: 2.25,
+        estimate: GATE_BODY.into(),
+        state: "idle".into(),
+        condition: "ff, 125 °C".into(),
+        causes: vec![VoltageCause {
+            node: "inn".into(),
+            beyond_v: 0.45,
+            volts: 2.25,
+            ..VoltageCause::default()
+        }],
+        ..VoltageFinding::default()
+    });
+    for i in 2..=10 {
+        // M2: V_GS is over (1.15, listed in `fixture_listed`), M3..M10 are <= 0.95
+        // so all gate-and-channel shortfalls are listed -> produces Worst,
+        // Acceptance (with `at_most` and `accepted_as`), and Unfinishing banner.
+        let ratio = if i == 2 {
+            1.15
+        } else {
+            0.95 - f64::from(i - 3) * 0.1
+        };
+        terminals.push(VoltageFinding {
+            item: format!("M{i}: V_GS"),
+            device: format!("M{i}"),
+            device_class: "core".into(),
+            kind: "nmos".into(),
+            quantity: "V_GS".into(),
+            volts: ratio * 1.8,
+            limit_v: 1.8,
+            ratio,
+            over: ratio > 1.0,
+            state: "idle".into(),
+            condition: "ff, 125 °C".into(),
+            sources: vec!["SkyWater's ranges".into()],
+            ..VoltageFinding::default()
+        });
+    }
+    // Junction finding past 1 within analysis tolerance (`over: false`).
+    terminals.push(VoltageFinding {
+        item: "MP: forward V_DB".into(),
+        device: "MP".into(),
+        device_class: "core".into(),
+        kind: "pmos".into(),
+        quantity: "forward V_DB".into(),
+        volts: 0.1016,
+        limit_v: 0.1,
+        ratio: 1.016,
+        over: false,
+        state: "idle".into(),
+        condition: "ff, 125 °C".into(),
+        sources: vec!["SkyWater's ranges".into()],
+        ..VoltageFinding::default()
+    });
+
+    // Two transient findings held by the block's own transient figure (one also
+    // against `estimated_gate_body_voltage`, giving `rests_on.len() == 2`).
+    let transients = vec![
+        VoltageFinding {
+            item: "MN: V_GB".into(),
+            device: "MN".into(),
+            device_class: "core".into(),
+            kind: "nmos".into(),
+            quantity: "V_GB".into(),
+            volts: 2.106,
+            limit_v: 1.95,
+            ratio: 1.08,
+            over: true,
+            beyond_v: 2.106,
+            estimate: GATE_BODY.into(),
+            state: "cycling".into(),
+            condition: "ff, 125 °C".into(),
+            past: TimePast {
+                fraction: 0.02,
+                seconds: 2e-10,
+                state: "cycling".into(),
+                condition: "ff, 125 °C".into(),
+                ..TimePast::default()
+            }
+            .into(),
+            ..VoltageFinding::default()
+        },
+        VoltageFinding {
+            item: "MP: V_GS".into(),
+            device: "MP".into(),
+            device_class: "core".into(),
+            kind: "pmos".into(),
+            quantity: "V_GS".into(),
+            volts: 2.028,
+            limit_v: 1.95,
+            ratio: 1.04,
+            over: true,
+            beyond_v: 2.028,
+            state: "cycling".into(),
+            condition: "ff, 125 °C".into(),
+            sources: vec!["SkyWater's ranges".into()],
+            past: TimePast {
+                fraction: 0.01,
+                seconds: 1e-10,
+                state: "cycling".into(),
+                condition: "ff, 125 °C".into(),
+                ..TimePast::default()
+            }
+            .into(),
+            ..VoltageFinding::default()
+        },
+    ];
+
+    // Unlisted supply shortfall so `Voltages: supply` exercises `Failure`
+    // (`.failbox`), unaccepted failing dot, and shortfall caption without
+    // "(not accepted)" when no item of the line is accepted.
+    let supplies = vec![VoltageFinding {
+        item: "core: supply".into(),
+        device: "core".into(),
+        device_class: "core".into(),
+        volts: 2.1,
+        limit_v: 1.95,
+        ratio: 2.1 / 1.95,
+        over: true,
+        sources: vec!["SkyWater's ranges".into()],
+        ..VoltageFinding::default()
+    }];
+
+    let report = VoltagesReport {
+        cell: "fixture".into(),
+        pdk: PDK.into(),
+        device_count: 10,
+        declared: vec!["the DC state idle".into(), "the activity cycling".into()],
+        kind: VoltageKind::MODEL_VALIDITY.into(),
+        source: "SkyWater's ranges".into(),
+        conditions: "ff, 125 °C".into(),
+        supply_v: 2.1,
+        states: vec!["idle".into()],
+        activities: vec!["cycling".into()],
+        supplies,
+        terminals,
+        transients,
+        estimated: vec![EstimatedFigure {
+            hazard: "voltages".into(),
+            figure: "core: nmos".into(),
+            field: "gate_body".into(),
+            estimate: GATE_BODY.into(),
+            firmness: "Ledare's rough estimate".into(),
+            basis: "another PDK's rule".into(),
+            source: "GF180MCU".into(),
+            missing: "SkyWater's ranges give none".into(),
+            held: 2,
+            ..EstimatedFigure::default()
+        }],
+        ..VoltagesReport::default()
+    };
+
+    voltages_lines(&report, block, listed, None).expect("voltages_lines")
+}
+
+fn fixture_resistor_currents_line(
+    listed: &Listed,
+    block: &Block,
+) -> signoff_table_rust_proto::ledare::signoff::table::Line {
+    let report = ResistorCurrentsReport {
+        cell: "fixture".into(),
+        pdk: PDK.into(),
+        declared: vec!["the DC state idle".into(), "the activity cycling".into()],
+        kind: VoltageKind::MODEL_VALIDITY.into(),
+        source: "SkyWater's res_high_po".into(),
+        conditions: "ff, 125 °C".into(),
+        states: vec!["idle".into()],
+        activities: vec!["cycling".into()],
+        transients_unchecked: "no figure holds activity peaks".into(),
+        resistor_count: 1,
+        resistors: vec![ResistorCurrentFinding {
+            item: "RZ".into(),
+            device_class: "poly_high".into(),
+            width_um: 1.05,
+            ma: 1.4175e-15,
+            ma_per_um: 1.35e-15,
+            state: "idle".into(),
+            condition: "ff, 125 °C".into(),
+            limit_ma_per_um: 0.5,
+            ratio: 2.7e-15,
+            over: false,
+            ..ResistorCurrentFinding::default()
+        }],
+        transients: vec![ResistorCurrentFinding {
+            item: "RZ".into(),
+            device_class: "poly_high".into(),
+            width_um: 1.05,
+            ma: 0.01,
+            ma_per_um: 0.0095,
+            state: "cycling".into(),
+            condition: "ff, 125 °C".into(),
+            unchecked: "no figure holds activity peaks".into(),
+            ..ResistorCurrentFinding::default()
+        }],
+        ..ResistorCurrentsReport::default()
+    };
+    resistor_currents_line(&report, block, listed, "resistor_currents").expect("resistor_currents")
+}
+
+fn fixture_gaps_alike_line() -> signoff_table_rust_proto::ledare::signoff::table::Line {
+    let report = SignoffReport {
+        cell: "fixture".into(),
+        pdk: PDK.into(),
+        stated_gaps_alike: vec![StatedGapsAlike {
+            path: "X1".into(),
+            why: "symmetric".into(),
+            gaps: vec![
+                StatedGap {
+                    upper: "a".into(),
+                    lower: "b".into(),
+                    width: BIG_GAP,
+                    ..StatedGap::default()
+                },
+                StatedGap {
+                    upper: "c".into(),
+                    lower: "d".into(),
+                    width: BIG_GAP + 1,
+                    ..StatedGap::default()
+                },
+            ],
+            ..StatedGapsAlike::default()
+        }],
+        ..SignoffReport::default()
+    };
+    gaps_alike_line(&report)
+}
+
+fn fixture_poly_lines(
+    listed: &Listed,
+    block: &Block,
+) -> (
+    signoff_table_rust_proto::ledare::signoff::table::Line,
+    signoff_table_rust_proto::ledare::signoff::table::Line,
+) {
+    // Opted-out line (`joined: false` because of trailing full stop in reason).
+    let opted_out_report = PolyCurrentsReport {
+        cell: "fixture".into(),
+        pdk: PDK.into(),
+        poly_shapes: 4,
+        unchecked: "no DC state".into(),
+        ..PolyCurrentsReport::default()
+    };
+    let poly_currents = poly_currents_line(&opted_out_report, listed, block, "poly_currents")
+        .expect("poly_currents");
+
+    // Unchecked `joined: true` line whose `sentences[0]` is a `LeftOut` sentence.
+    let narrow_report = PolyCurrentsReport {
+        cell: "fixture".into(),
+        pdk: PDK.into(),
+        poly_shapes: 4,
+        declared: vec!["the activity cycling".into()],
+        no_operating_point: "switching block".into(),
+        source: "GF180MCU design manual".into(),
+        conditions: "ff, 125 °C".into(),
+        activities: vec!["cycling".into()],
+        activities_unchecked: "holds DC states alone".into(),
+        ..PolyCurrentsReport::default()
+    };
+    let narrow_poly =
+        poly_currents_line(&narrow_report, listed, block, "narrow_poly").expect("narrow_poly");
+
+    (poly_currents, narrow_poly)
+}
+
+fn fixture_contact_coverage_line(
+    answers: &Signoff,
+    listed: &Listed,
+    block: &Block,
+) -> signoff_table_rust_proto::ledare::signoff::table::Line {
+    let report = SignoffReport {
+        cell: "fixture".into(),
+        pdk: PDK.into(),
+        checked: vec!["contact_coverage".into()],
+        findings: vec![SignoffFinding {
+            hazard: "contact_coverage".into(),
+            item: "M1".into(),
+            x_um: Some(-0.2075),
+            y_um: Some(0.5525),
+            value: 0.4,
+            limit: 1.0,
+            ratio: 0.4,
+            unit: "um".into(),
+            ..SignoffFinding::default()
+        }],
+        ..SignoffReport::default()
+    };
+    let line = signoff_line(
+        "contact_coverage",
+        "SkyWater's contact rules",
+        true,
+        &report,
+        listed,
+        block,
+    )
+    .expect("contact_coverage");
+    as_guideline("contact_coverage", answers, line).expect("as_guideline")
+}
+
+fn fixture_deck_guideline_lines() -> Vec<signoff_table_rust_proto::ledare::signoff::table::Line> {
+    let drc_report = DrcReport {
+        cell: "fixture".into(),
+        pdk: PDK.into(),
+        guideline_findings: 2,
+        guidelines: vec![
+            Rule {
+                name: "DMF.5_Via1_Metal1".into(),
+                guideline: "DMF.5".into(),
+                title: "Route end pads".into(),
+                kind: GUIDELINE_KIND.into(),
+                purposes: vec![GuidelinePurpose::manufacturing_yield.into()],
+                violations: vec![
+                    Violation {
+                        places: vec![DrcPlace {
+                            cell: "fixture".into(),
+                            value: "cut at (1.0, 2.0)".into(),
+                            bounds_nm: DrcRect {
+                                x0: 1000,
+                                y0: 2000,
+                                x1: 1260,
+                                y1: 2260,
+                                ..DrcRect::default()
+                            }
+                            .into(),
+                            ..DrcPlace::default()
+                        }],
+                        ..Violation::default()
+                    },
+                    Violation {
+                        places: vec![DrcPlace {
+                            cell: "fixture".into(),
+                            value: "cut at (3.0, 2.0)".into(),
+                            bounds_nm: DrcRect {
+                                x0: 3000,
+                                y0: 2000,
+                                x1: 3260,
+                                y1: 2260,
+                                ..DrcRect::default()
+                            }
+                            .into(),
+                            ..DrcPlace::default()
+                        }],
+                        ..Violation::default()
+                    },
+                ],
+                ..Rule::default()
+            },
+            Rule {
+                name: "DF.1b".into(),
+                guideline: "DF.1b".into(),
+                title: "Diff spacing".into(),
+                kind: GUIDELINE_KIND.into(),
+                purposes: vec![GuidelinePurpose::manufacturing_yield.into()],
+                ..Rule::default()
+            },
+            Rule {
+                name: "PL.1a".into(),
+                guideline: "PL.1a".into(),
+                title: "Poly spacing".into(),
+                kind: GUIDELINE_KIND.into(),
+                purposes: vec![GuidelinePurpose::reliability.into()],
+                ..Rule::default()
+            },
+        ],
+        guideline_origins: vec![
+            GuidelineOrigin {
+                source: SOURCE_GENERATED.into(),
+                ..GuidelineOrigin::default()
+            },
+            GuidelineOrigin {
+                source: SOURCE_GENERATED.into(),
+                ..GuidelineOrigin::default()
+            },
+        ],
+        ..DrcReport::default()
+    };
+
+    let signoff = SignoffReport {
+        cell: "fixture".into(),
+        pdk: PDK.into(),
+        end_pads: vec![
+            EndPadFinding {
+                cell: "fixture".into(),
+                metal: "m1".into(),
+                cut: Shape {
+                    layer: "via1".into(),
+                    net: "clk".into(),
+                    rect: Rect {
+                        x0: 1000,
+                        y0: 2000,
+                        x1: 1260,
+                        y1: 2260,
+                        ..Rect::default()
+                    }
+                    .into(),
+                    ..Shape::default()
+                }
+                .into(),
+                blocker: "poly-to-diffusion spacing".into(),
+                ..EndPadFinding::default()
+            },
+            EndPadFinding {
+                cell: "fixture".into(),
+                metal: "m1".into(),
+                cut: Shape {
+                    layer: "via1".into(),
+                    net: "clk".into(),
+                    rect: Rect {
+                        x0: 3000,
+                        y0: 2000,
+                        x1: 3260,
+                        y1: 2260,
+                        ..Rect::default()
+                    }
+                    .into(),
+                    ..Shape::default()
+                }
+                .into(),
+                blocker: "poly-to-diffusion spacing".into(),
+                ..EndPadFinding::default()
+            },
+        ],
+        ..SignoffReport::default()
+    };
+
+    let package = Package {
+        end_pads: vec!["DMF.5".into()],
+        ..Package::default()
+    };
+    package_guidelines(&drc_report, &[], &package, Some(&signoff)).expect("package_guidelines")
+}
+
+fn fixture_table() -> SignoffTable {
+    let block = fixture_block();
+    let listed = fixture_listed();
+    let answers = fixture_answers();
+
+    let mut slots = vec![
+        Slot::line(fixture_drc_line(&answers, &listed)),
+        Slot::line(fixture_matching_line(&listed, &block)),
+        Slot::line(fixture_drops_line(&listed)),
+        Slot::line(fixture_tap_distance_line(&listed, &block)),
+    ];
+    for line in fixture_voltages_lines(&listed, &block) {
+        slots.push(Slot::line(line));
+    }
+    slots.push(Slot::line(fixture_resistor_currents_line(&listed, &block)));
+    slots.push(Slot::line(fixture_gaps_alike_line()));
+    let (poly_currents, narrow_poly) = fixture_poly_lines(&listed, &block);
+    slots.push(Slot::line(poly_currents));
+    slots.push(Slot::line(narrow_poly));
+    slots.push(Slot::line(fixture_contact_coverage_line(
+        &answers, &listed, &block,
+    )));
+    for line in fixture_deck_guideline_lines() {
+        slots.push(Slot::line(line));
+    }
+
+    let processes = vec![process_table(PDK, &slots)];
+    let intro = introduction(&processes);
+    SignoffTable {
+        target: "//blocks/fixture:fixture_signoff_table".into(),
+        block: block.label,
+        introduction: intro,
+        processes,
+        ..SignoffTable::default()
+    }
+}
+
+fn main() -> ExitCode {
+    let flag = |name: &str| {
+        std::env::args()
+            .skip(1)
+            .find_map(|a| a.strip_prefix(name).map(str::to_owned))
+    };
+    let (Some(page_path), Some(frag_path), Some(two_tabs_path)) =
+        (flag("--page="), flag("--fragment="), flag("--two-tabs="))
+    else {
+        eprintln!("fixture_page: --page, --fragment, and --two-tabs are required");
+        return ExitCode::FAILURE;
+    };
+    let table = fixture_table();
+    let problems = consistent(&table);
+    if !problems.is_empty() {
+        eprintln!(
+            "fixture_page: gate::consistent failed:\n{}",
+            problems.join("\n")
+        );
+        return ExitCode::FAILURE;
+    }
+    let opts = Options {
+        id: Some("fixture-signoff".to_owned()),
+        ..Options::default()
+    };
+    let page = match signoff_view::render(&table, PDK, &opts, false) {
+        Ok(html) => html,
+        Err(why) => {
+            eprintln!("fixture_page: {why}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let frag = match signoff_view::render(&table, PDK, &opts, true) {
+        Ok(html) => html,
+        Err(why) => {
+            eprintln!("fixture_page: {why}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let mut two_tab_model = match select_process(&table, PDK)
+        .and_then(|process| build_model(&table, process, opts.probe_group.as_deref()))
+    {
+        Ok(m) => m,
+        Err(why) => {
+            eprintln!("fixture_page: {why}");
+            return ExitCode::FAILURE;
+        }
+    };
+    two_tab_model.tabs.push(TabModel {
+        id: "layout".to_owned(),
+        label: "On the layout".to_owned(),
+    });
+    let two_tabs_frag = signoff_view::html::fragment(&two_tab_model, "fixture-signoff", &opts);
+    let two_tabs_page = signoff_view::html::page(
+        &format!("{} on {}: sign-off", two_tab_model.block, two_tab_model.pdk),
+        &two_tabs_frag,
+    );
+    for (path, text) in [
+        (&page_path, page),
+        (&frag_path, frag),
+        (&two_tabs_path, two_tabs_page),
+    ] {
+        if let Err(err) = std::fs::write(path, text) {
+            eprintln!("fixture_page: {path}: {err}");
+            return ExitCode::FAILURE;
+        }
+    }
+    ExitCode::SUCCESS
+}
+
+#[cfg(test)]
+mod tests {
+    use signoff_table_rust_proto::ledare::signoff::table::Family;
+
+    use super::*;
+
+    #[test]
+    fn fixture_table_passes_signoff_table_gate_with_every_family_set() {
+        let table = fixture_table();
+        let problems = consistent(&table);
+        assert!(
+            problems.is_empty(),
+            "fixture SignoffTable failed gate::consistent:\n{}",
+            problems.join("\n")
+        );
+        for process in &table.processes {
+            for part in &process.parts {
+                for line in &part.lines {
+                    let family = line.family.as_known();
+                    assert!(
+                        family.is_some_and(|f| f != Family::FAMILY_UNSPECIFIED),
+                        "line {:?} has unspecified family: {:?}",
+                        line.check,
+                        line.family
+                    );
+                }
+            }
+        }
+        signoff_table::render::render(&table).expect("fixture table renders to markdown");
+    }
+}

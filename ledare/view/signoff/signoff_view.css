@@ -1,0 +1,1033 @@
+/* Sign-off view Shadow DOM styles (ledare/view/signoff), layered after
+ * view_common::html::CHROME_CSS. Reads host CSS theme variables (`--foreground`,
+ * `--muted-foreground`, `--border`, `--card`, `--secondary`, `--primary`,
+ * `--destructive`, `--warning`, `--ring`, `--code-background`, `--radius`,
+ * `--font-sans`, `--font-mono`) so light and dark themes inherit cleanly.
+ * Designed to read cleanly at 728 px inline width with zero horizontal page
+ * or inner-table overflow and widen sensibly. Highlights use colour, never
+ * dimming other rows.
+ */
+
+.shell {
+  --so-fg: var(--foreground, currentColor);
+  --so-ink2: var(
+    --muted-foreground,
+    color-mix(in srgb, var(--so-fg) 62%, transparent)
+  );
+  --so-line: color-mix(in srgb, var(--so-fg) 10%, transparent);
+  --so-soft: var(--secondary, color-mix(in srgb, var(--so-fg) 9%, transparent));
+  --so-acc: var(--primary, #2563eb);
+  --so-bad: var(--destructive, #d03b3b);
+  --so-warn: var(--warning, #b45309);
+  --so-mark: var(--ring, var(--so-acc));
+  --so-mark-soft: color-mix(in srgb, var(--so-mark) 50%, transparent);
+  --lv-strip-bad: var(--so-bad);
+  font: 12px/16.5px var(--lv-sans);
+  color: inherit;
+  text-align: left;
+  touch-action: auto;
+}
+
+.signoff,
+.static {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  outline: none;
+}
+
+.signoff code,
+.static code {
+  font: 11px/15.5px var(--lv-mono);
+  background: var(--code-background, var(--so-soft));
+  padding: 0 3px;
+  border-radius: 3px;
+  overflow-wrap: anywhere;
+}
+
+.dim {
+  color: var(--so-ink2);
+}
+
+.bad {
+  color: var(--so-bad);
+  font-weight: 650;
+}
+
+.warn {
+  color: var(--so-warn);
+  font-weight: 650;
+}
+
+button:focus-visible,
+summary:focus-visible,
+tr.item-row:focus-visible {
+  outline: 2px solid var(--so-mark);
+  outline-offset: 1px;
+}
+
+.bar > .seg > button:focus-visible {
+  outline-offset: -2px;
+}
+
+/* Top-bar Legend toggle button (one-button `.seg` right of the order toggle)
+ * and its in-place sliding box above the table (reusing `view_fold`'s `.fwrap`
+ * clip/shut rules and shared fold timing). */
+.bar > .seg.legend-seg > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.bar > .seg.legend-seg > button > svg {
+  display: block;
+  flex: none;
+  fill: currentColor;
+  opacity: 0.7;
+  transition: transform var(--lv-fold-duration) var(--lv-fold-easing);
+}
+
+.bar > .seg.legend-seg > button[aria-expanded="true"] > svg {
+  transform: rotate(90deg);
+  opacity: 0.95;
+}
+
+.lpad {
+  padding: 0 0 8px;
+}
+
+.lpad > .frozen {
+  pointer-events: none;
+}
+
+.legend-box {
+  margin: 0;
+  outline: none;
+}
+
+/* Static no-JS fallback keeps a closed legend disclosure panel above the table,
+ * matching "Left out of checks that pass" via view_common's `details.inspector`. */
+details.legend-panel {
+  margin: 0 0 8px;
+}
+
+dl.legend-dl {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+details.legend-panel > dl.legend-dl {
+  margin-top: 6px;
+}
+
+.legend-item {
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr);
+  gap: 2px 10px;
+  align-items: baseline;
+}
+
+.legend-item dt {
+  font-weight: 600;
+  color: var(--so-fg);
+}
+
+.legend-item dd {
+  margin: 0;
+  color: var(--so-ink2);
+  min-width: 0;
+}
+
+.legend-item.legend-strip-row {
+  align-items: center;
+}
+
+.legend-strip {
+  width: 88px;
+}
+
+.legend-strip-name {
+  font-weight: 600;
+  color: var(--so-fg);
+}
+
+.est.legend-est {
+  margin-left: 0;
+  cursor: default;
+}
+
+/* Multiline prose overrides on top of view_common::html::TIP_CSS. */
+.tip {
+  z-index: 20;
+  max-width: 280px;
+  padding: 5px 8px;
+  border-radius: var(--radius, 6px);
+  font-size: 11.5px;
+  line-height: 15px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.18);
+}
+
+/* Estimate / own-figure indicator */
+.est {
+  display: inline-block;
+  font: 600 10px/12px var(--lv-sans);
+  padding: 0 3.5px;
+  border-radius: 7px;
+  border: 1px solid var(--lv-border-subtle);
+  color: var(--so-ink2);
+  vertical-align: 1px;
+  margin-left: 4px;
+  cursor: help;
+}
+
+/* Rating labels */
+.rate {
+  white-space: nowrap;
+}
+
+.rate.ok {
+  color: var(--so-ink2);
+}
+
+.rate.notok {
+  color: var(--so-bad);
+  font-weight: 650;
+}
+
+.rate.notf {
+  color: var(--so-warn);
+  font-weight: 650;
+}
+
+.rate.unch,
+.rate.unsup {
+  font-weight: 650;
+}
+
+/* Table frame and lines table: fixed layout guarantees zero overflow at 728 px
+ * while scaling cleanly to wider viewports. */
+.tframe {
+  overflow: clip;
+}
+
+table.lines {
+  border-collapse: collapse;
+  table-layout: fixed;
+  width: 100%;
+  min-width: 0;
+}
+
+.lines col.c-chev {
+  width: 24px;
+}
+
+.lines col.c-check {
+  width: 23.5%;
+}
+
+.lines col.c-held {
+  width: 13%;
+}
+
+.lines col.c-share {
+  width: auto;
+}
+
+.lines col.c-worst {
+  width: 19%;
+}
+
+.lines col.c-rate {
+  width: 92px;
+}
+
+.lines > thead > tr > th {
+  text-align: left;
+  font-weight: 600;
+  font-size: 11px;
+  color: var(--so-ink2);
+  padding: 6px 5px 5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
+  border-bottom: 1px solid var(--lv-border-subtle);
+  background: var(--lv-card);
+}
+
+.lines > thead > tr > th.n {
+  text-align: right;
+}
+
+.lines > thead > tr > th.chev + th {
+  padding-left: 0;
+}
+
+.lines > thead > tr > th:last-child {
+  padding-right: 8px;
+}
+
+.lines > tbody > tr > td {
+  padding: 4.5px 5px;
+  border-top: 1px solid var(--so-line);
+  vertical-align: middle;
+  min-width: 0;
+}
+
+.lines > tbody > tr.row > td:last-child {
+  padding-right: 8px;
+}
+
+.lines > tbody > tr.group > td {
+  font-weight: 600;
+  line-height: 16px;
+  padding: 6px 8px 5px 10px;
+  vertical-align: middle;
+  border-top: 1px solid var(--lv-border-subtle);
+  background: var(--lv-card);
+  white-space: normal;
+}
+
+.lines > tbody:first-of-type > tr.group > td {
+  border-top: 0;
+}
+
+.lines > tbody > tr.group > td > .gsummary,
+.lines > tbody > tr.group > td > span.dim {
+  font-weight: 400;
+  margin-left: 8px;
+  font-size: 11px;
+}
+
+.lines > tbody > tr.group + tr.row > td {
+  border-top: 0;
+}
+
+/* Chevron padding, button, stroke, and rotation come from `view_fold`'s
+ * `fold.css` so the row chevron matches the spec view's geometry exactly. */
+.lines > tbody > tr > td.chev {
+  color: var(--so-ink2);
+}
+
+.lines td.check {
+  padding-left: 0;
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+
+.lines td.held {
+  color: var(--so-fg);
+  white-space: normal;
+  overflow-wrap: break-word;
+  font-variant-numeric: tabular-nums;
+}
+
+.held-clamp {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  line-height: 15.5px;
+  overflow-wrap: break-word;
+}
+
+.lines td.sharecell {
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+
+.share-slot {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  font-variant-numeric: tabular-nums;
+  line-height: 15.5px;
+}
+
+.strip-slot {
+  width: 100%;
+  min-width: 0;
+}
+
+.share-sub {
+  font-size: 10.5px;
+  line-height: 13.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.words-line {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  color: var(--so-ink2);
+  line-height: 15.5px;
+  overflow-wrap: break-word;
+}
+
+/* Static no-JS fallback table holds Check, Result (+ inline resting),
+ * What checked it, and Rating within 728 px without horizontal overflow. */
+.static table.static-lines {
+  table-layout: fixed;
+}
+
+.static table.static-lines th.st-check {
+  width: 19%;
+  padding-left: 8px;
+}
+
+.static table.static-lines th.st-result {
+  width: 39%;
+}
+
+.static table.static-lines th.st-by {
+  width: 29%;
+}
+
+.static table.static-lines th.st-rate {
+  width: 13%;
+}
+
+.static table.static-lines td {
+  vertical-align: top;
+}
+
+.static table.static-lines td.check {
+  padding-left: 8px;
+}
+
+.static table.static-lines td.words,
+.static table.static-lines td.static-by {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  color: var(--so-ink2);
+}
+
+.static-held,
+.static-rest {
+  margin-top: 2px;
+  font-size: 11px;
+}
+
+.lines td.n {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.lines td.worst .wval {
+  display: inline-flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 4px;
+  max-width: 100%;
+  white-space: nowrap;
+}
+
+.lines td.worst b {
+  font-weight: 650;
+  flex: none;
+}
+
+.lines td.worst code {
+  color: var(--so-ink2);
+  display: inline-block;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+
+.lines td.worst .dim {
+  flex: none;
+}
+
+.lines tr.row {
+  cursor: pointer;
+}
+
+.lines tr.row:hover > td {
+  background: color-mix(in srgb, var(--so-soft) 55%, transparent);
+}
+
+.lines tr.row.open > td {
+  background: var(--lv-card);
+}
+
+.lines tr.row.open > td.chev {
+  box-shadow: inset 3px 0 0 var(--so-mark-soft);
+}
+
+/* Focus bar shows only when keyboard/user focus actually sits in the row,
+ * never on the first row at initial page load. */
+.lines tr.row:focus-within > td {
+  background: var(--so-soft);
+}
+
+.lines tr.row:focus-within > td.chev {
+  box-shadow: inset 3px 0 0 var(--so-mark);
+}
+
+.lines > tbody > tr.drow > td {
+  padding: 0;
+  border-top: 0;
+  white-space: normal;
+}
+
+.dpad {
+  padding: 0 0 6px;
+}
+
+/* Opened detail box sits on the page's own background (transparent, matching
+ * the spec view's `.dbox`), tied to its row by the blue left rule alone. */
+.dbox {
+  box-shadow: inset 3px 0 0 var(--so-mark-soft);
+  padding: 8px 12px 10px;
+  border-top: 1px solid var(--so-line);
+  overflow-wrap: anywhere;
+}
+
+.claim {
+  display: flex;
+  gap: 4px 8px;
+  align-items: baseline;
+  flex-wrap: wrap;
+}
+
+.chips {
+  display: inline-flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.dbox .chip {
+  display: inline-block;
+  font: 11px/15px var(--lv-sans);
+  padding: 0 6px;
+  border-radius: 8px;
+  border: 0;
+  background: var(--so-soft);
+  color: var(--so-ink2);
+  white-space: nowrap;
+}
+
+.dbox .chip.whose {
+  margin-left: 6px;
+  font-size: 10px;
+}
+
+.dbox .chip.acc-chip {
+  margin-left: 5px;
+  font-size: 10px;
+}
+
+.dbox .dsec {
+  margin-top: 8px;
+}
+
+.dbox .dsec + .dsec {
+  padding-top: 6px;
+  border-top: 1px solid var(--so-line);
+}
+
+.dbox h5 {
+  margin: 0 0 3px;
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--so-ink2);
+}
+
+.dpara {
+  margin: 4px 0 0;
+}
+
+.failbox {
+  padding: 5px 8px;
+  border-left: 2.5px solid var(--so-bad);
+  background: color-mix(in srgb, var(--so-bad) 8%, transparent);
+  border-radius: 0 4px 4px 0;
+}
+
+.dbox .dsec + .dsec.failbox,
+.dbox .dsec + .dsec.unfin {
+  border-top: 0;
+  padding-top: 5px;
+}
+
+.failbox h5 {
+  color: var(--so-bad);
+}
+
+.unfin {
+  padding: 4px 8px;
+  border-left: 2.5px solid var(--so-warn);
+  background: color-mix(in srgb, var(--so-warn) 8%, transparent);
+  border-radius: 0 4px 4px 0;
+}
+
+ul.plain {
+  margin: 0;
+  padding-left: 16px;
+}
+
+ul.plain > li {
+  margin: 0 0 2px;
+}
+
+/* Acceptances grid (named items) and full-width counted acceptances */
+.acc {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.acc-counted {
+  color: var(--so-fg);
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
+.acc-row {
+  display: grid;
+  grid-template-columns: minmax(110px, 170px) minmax(0, 1fr);
+  gap: 4px 12px;
+  align-items: baseline;
+}
+
+.acc-row > .items {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  align-items: flex-start;
+  min-width: 0;
+}
+
+.acc-item {
+  overflow-wrap: anywhere;
+}
+
+.acc-item small {
+  color: var(--so-ink2);
+  font-size: 11px;
+}
+
+.acc-row > .why {
+  color: var(--so-fg);
+  min-width: 0;
+}
+
+/* Items table: spans the full `.tframe` width via `margin: 0 -12px` and mirrors
+ * `table.lines`'s pure `<length>` + `<percentage>` `<colgroup>` split so held
+ * item strips align pixel-for-pixel with the row strip above at 728 px and
+ * wider (`ic-chev: 24px` + `ic-name: 36.5%` on the left; `19% + 92px` across
+ * Share and Value of limit on the right; matching `5px` strip cell padding).
+ * State sits under the item name in the left cell (clamped to one dim line) so
+ * right-side cells stay one line tall. */
+.items-wrap {
+  margin: 0 -12px;
+  width: auto;
+  overflow-x: auto;
+}
+
+table.items {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: 11.5px;
+}
+
+table.items col.ic-chev {
+  width: 24px;
+}
+
+table.items col.ic-name {
+  width: 36.5%;
+}
+
+table.items col.ic-strip {
+  width: auto;
+}
+
+table.items col.ic-share {
+  width: 52px;
+}
+
+table.items col.ic-val-a {
+  width: 19%;
+}
+
+table.items col.ic-val-b {
+  width: 40px;
+}
+
+table.items col.ic-unheld-name {
+  width: 36.5%;
+}
+
+table.items col.ic-unheld-note {
+  width: auto;
+}
+
+table.items th {
+  text-align: left;
+  font-weight: 600;
+  font-size: 10.5px;
+  color: var(--so-ink2);
+  padding: 2px 8px 3px 0;
+  border-bottom: 1px solid var(--lv-border-subtle);
+  white-space: nowrap;
+}
+
+table.items th:first-child,
+table.items td:first-child {
+  padding-left: 12px;
+}
+
+table.items th:last-child,
+table.items td:last-child {
+  padding-right: 12px;
+}
+
+table.items th.n {
+  text-align: right;
+}
+
+table.items th.th-strip {
+  padding-left: 5px;
+  padding-right: 5px;
+}
+
+table.items th.th-share,
+table.items td.it-share {
+  padding-left: 2px;
+  padding-right: 4px;
+}
+
+table.items th.th-val,
+table.items td.it-val {
+  padding-left: 4px;
+}
+
+table.items td {
+  padding: 3px 8px 3px 0;
+  border-top: 1px solid var(--so-line);
+  vertical-align: middle;
+  min-width: 0;
+}
+
+table.items td.it-strip {
+  padding: 2px 5px;
+}
+
+table.items .item-strip {
+  width: 100%;
+  min-width: 0;
+}
+
+table.items tbody tr:first-child td {
+  border-top: 0;
+}
+
+table.items td.n {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+table.items td.it-share {
+  white-space: nowrap;
+}
+
+table.items td.it-val {
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+
+table.items td.it-name {
+  overflow-wrap: break-word;
+}
+
+table.items .it-head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 5px;
+  min-width: 0;
+}
+
+table.items .it-head .chip.acc-chip {
+  margin-left: 0;
+}
+
+table.items .it-where {
+  margin-top: 1px;
+  font-size: 10.5px;
+  line-height: 14px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+table.items td.it-note {
+  text-align: left;
+  padding-left: 5px;
+  white-space: normal;
+  overflow-wrap: break-word;
+  color: var(--so-ink2);
+}
+
+table.items .it-note-clamp {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  line-height: 15px;
+}
+
+.item-readout {
+  margin-top: 6px;
+  padding: 6px 8px;
+  border: 1px solid var(--lv-border-subtle);
+  border-radius: 4px;
+  font-size: 11.5px;
+  line-height: 16px;
+}
+
+.item-readout .ir-line {
+  margin-top: 3px;
+}
+
+.item-readout .ir-acc {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 6px;
+  align-items: baseline;
+}
+
+.item-readout .ir-acc .acc-chip {
+  margin-left: 0;
+}
+
+.item-readout .ir-meta {
+  font-size: 11px;
+}
+
+table.items tbody tr {
+  cursor: pointer;
+}
+
+table.items tbody tr:hover td {
+  background: color-mix(in srgb, var(--so-soft) 65%, transparent);
+}
+
+table.items tbody tr:hover td:first-child,
+table.items tbody tr.pick td:first-child {
+  box-shadow: inset 3px 0 0 var(--so-mark-soft);
+}
+
+table.items tbody tr.over td:first-child {
+  box-shadow:
+    inset 3px 0 0 var(--so-mark-soft),
+    inset 5.5px 0 0 var(--so-bad);
+}
+
+table.items tbody tr.pick td {
+  background: color-mix(in srgb, var(--so-acc) 16%, transparent);
+}
+
+button.show-all {
+  appearance: none;
+  border: 0;
+  background: none;
+  color: var(--so-ink2);
+  padding: 5px 0 0;
+  cursor: pointer;
+  font-size: 12px;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+button.show-all:hover {
+  color: var(--so-fg);
+}
+
+/* Checked-by fallback chips and estimates list */
+.cb-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  margin-top: 5px;
+}
+
+.est-list {
+  margin-top: 5px;
+  font-size: 11.5px;
+}
+
+/* Folded guideline-deck member list: shows check name, code, purposes,
+ * "No findings"/notes, and what checked each output. */
+.deck {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.deck-member {
+  padding-top: 6px;
+  border-top: 1px solid var(--so-line);
+}
+
+.deck-member:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.deck-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  align-items: baseline;
+}
+
+.deck-title {
+  font-weight: 600;
+}
+
+.deck-head > code {
+  flex: none;
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+
+.deck-notes {
+  margin-top: 2px;
+  font-size: 11.5px;
+}
+
+.deck-note + .deck-note::before {
+  content: ". ";
+}
+
+.deck-by {
+  margin-top: 1px;
+  font-size: 11px;
+}
+
+/* "Left out of checks that pass" closed disclosure at the end, sharing
+ * view_common's `details.inspector` rules with the legend panel above. */
+details.left-out {
+  margin: 10px 0 0;
+}
+
+details.left-out > dl.rest {
+  margin-top: 6px;
+}
+
+details.left-out > .not-listed {
+  margin-top: 6px;
+}
+
+details.left-out > dl.rest + .not-listed {
+  margin-top: 8px;
+  padding-top: 7px;
+  border-top: 1px solid var(--so-line);
+}
+
+.not-listed h5 {
+  margin: 0 0 2px;
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--so-ink2);
+}
+
+.not-listed p {
+  margin: 0;
+  color: var(--so-ink2);
+}
+
+dl.rest {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.rest-item {
+  display: grid;
+  grid-template-columns: minmax(110px, 180px) minmax(0, 1fr);
+  gap: 2px 12px;
+  align-items: baseline;
+}
+
+.static dl.rest {
+  display: grid;
+  grid-template-columns: minmax(110px, 180px) minmax(0, 1fr);
+  gap: 4px 12px;
+}
+
+dl.rest dt {
+  font-weight: 600;
+}
+
+dl.rest dd {
+  margin: 0;
+  color: var(--so-ink2);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+button.go-row {
+  appearance: none;
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  font-weight: 600;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--so-acc) 45%, transparent);
+  text-underline-offset: 2px;
+}
+
+button.go-row:hover {
+  text-decoration-color: var(--so-acc);
+}
+
+.lo-line + .lo-line {
+  margin-top: 2px;
+}
+
+/* Narrow viewports (phones) */
+@media (max-width: 560px) {
+  .lines col.c-held,
+  .lines td.held,
+  .lines th.held {
+    display: none;
+  }
+
+  table.items col.ic-name {
+    width: 23.5%;
+  }
+
+  .acc-row,
+  .legend-item,
+  .rest-item,
+  .static dl.rest {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

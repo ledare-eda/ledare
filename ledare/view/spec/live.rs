@@ -634,11 +634,7 @@ fn names(names: &[proto::Name], written: &str) -> Markup {
 /// The view's pill, as the layout's and the schematic's views write theirs:
 /// the block and the PDK, "miller_ota · sky130A".
 pub fn badge(view: &BenchView) -> String {
-    if view.pdk.is_empty() {
-        view.block.clone()
-    } else {
-        format!("{} \u{b7} {}", view.block, view.pdk)
-    }
+    view_common::html::badge(&view.block, &view.pdk)
 }
 
 /// The first line of what the results rest on: the spec's and the bench's files, as a

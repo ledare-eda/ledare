@@ -58,44 +58,25 @@ pub fn size_target(checks: usize) -> usize {
 /// The id of a view where none is given: `bench-view-`, the block's and the
 /// PDK's names, each character but a letter, a digit, `-` and `_` written
 /// `-`, and the first eight hexadecimal digits of `digest`, a hash of what
-/// the view shows and how, as the layout viewer's (`gds_view::html`).
+/// the view shows and how (`view_common::html::default_id`).
 pub fn default_id(view: &BenchView, digest: &str) -> String {
-    let stem: String = format!("{}-{}", view.block, view.pdk)
-        .chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
-                c
-            } else {
-                '-'
-            }
-        })
-        .collect();
-    format!("bench-view-{stem}-{}", &digest[..8.min(digest.len())])
+    view_common::html::default_id(
+        "bench-view",
+        &format!("{}-{}", view.block, view.pdk),
+        digest,
+    )
 }
 
 /// A hash of `parts`: the SHA-256 of each one's length and bytes, in
-/// hexadecimal (a copy of `gds_view::html::digest`, which this crate doesn't
-/// link, as it reads no layout).
+/// hexadecimal (`view_common::html::digest`).
 pub fn digest(parts: &[&[u8]]) -> String {
-    use sha2::{Digest, Sha256};
-    let mut hasher = Sha256::new();
-    for part in parts {
-        hasher.update(u64::try_from(part.len()).unwrap_or(u64::MAX).to_le_bytes());
-        hasher.update(part);
-    }
-    hasher
-        .finalize()
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
+    view_common::html::digest(parts)
 }
 
 /// Whether `id` may name a view's root: a letter, then letters, digits, `-`
-/// and `_` (as `gds_view::html::valid_id`).
+/// and `_` (`view_common::html::valid_id`).
 pub fn valid_id(id: &str) -> bool {
-    let mut characters = id.chars();
-    characters.next().is_some_and(|c| c.is_ascii_alphabetic())
-        && characters.all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    view_common::html::valid_id(id)
 }
 
 /// A whole page, titled `title`, that holds `fragment`, in the reader's
@@ -113,16 +94,19 @@ pub fn page(title: &str, fragment: &str) -> String {
 /// the top row's and the tab row's rules taken from the chrome, and the
 /// view's file, `bench_view.css`, its comments and line breaks dropped.
 pub(crate) fn style() -> String {
-    chrome_bar() + &uncommented(STYLE)
+    chrome_bar() + &view_common::html::compact_css(STYLE)
 }
 
 /// What the view's shadow root's `<style>` holds: the shared chrome, the
-/// figures' and strips' stylesheets (`view_figure`, `view_strip`), then the
-/// view's own stylesheet (`style`).
+/// disclosures/table-fold, tooltip, figures' and strips' stylesheets
+/// (`view_fold`, `view_common::html::TIP_CSS`, `view_figure`, `view_strip`),
+/// then the view's own stylesheet (`style`).
 pub fn shadow_style() -> String {
     format!(
-        "{}{}{}\n{}",
+        "{}{}{}{}{}\n{}",
         view_common::html::CHROME_CSS,
+        view_fold::FOLD_CSS,
+        view_common::html::TIP_CSS,
         view_figure::FIGURE_CSS,
         view_strip::STRIP_CSS,
         style()
@@ -136,31 +120,7 @@ pub fn shadow_style() -> String {
 /// these rules read, are the shadow root's own, as the chrome is before
 /// them. A detail's tabs are the chrome's secondary tabs (`.tabs.pills`).
 pub(crate) fn chrome_bar() -> String {
-    let css = view_common::html::CHROME_CSS;
-    let bar = match (css.find("/* Top toolbar"), css.find("/* Native-scrolling")) {
-        (Some(start), Some(end)) if start < end => &css[start..end],
-        _ => "",
-    };
-    let out = bar
-        .replace(".bar > .seg", ".rtop > .seg")
-        .replace(".bar > .meta", ".rtop > .meta")
-        .replace(".bar {", ".rtop {");
-    // Its comments and line breaks dropped, as the view's own rules are.
-    uncommented(&out)
-}
-
-/// `css` without its comments, its whitespace one space.
-fn uncommented(css: &str) -> String {
-    let mut kept = String::new();
-    let mut rest = css;
-    while let Some(start) = rest.find("/*") {
-        kept.push_str(&rest[..start]);
-        rest = rest[start..]
-            .find("*/")
-            .map_or("", |end| &rest[start + end + 2..]);
-    }
-    kept.push_str(rest);
-    kept.split_whitespace().collect::<Vec<_>>().join(" ")
+    view_common::html::chrome_bar_as(".rtop")
 }
 
 /// The fragment of `view`, opening on the key `focus`.

@@ -1,0 +1,2003 @@
+use buffa::MessageField;
+use signoff_table_rust_proto::ledare::signoff::table::{
+    Acceptance, AcceptedItem, Basis, CheckedBy, Item, LeftOut, Line, Part, ProcessTable, Purpose,
+    Rating, Sentence, SignoffTable, Worst, left_out, sentence,
+};
+
+use super::*;
+
+fn make_line(
+    key: &str,
+    check: &str,
+    basis: Basis,
+    rating: Rating,
+    items: Vec<Item>,
+    sentences: Vec<Sentence>,
+) -> Line {
+    Line {
+        key: key.to_owned(),
+        check: check.to_owned(),
+        basis: basis.into(),
+        rating: rating.into(),
+        joined: true,
+        items,
+        sentences,
+        ..Line::default()
+    }
+}
+
+fn held_item(name: &str, ratio: f64, over: bool, least: bool) -> Item {
+    Item {
+        item: name.to_owned(),
+        held: true,
+        value: 1.0,
+        limit: 2.0,
+        ratio,
+        unit: "um".to_owned(),
+        least,
+        over,
+        ..Item::default()
+    }
+}
+
+fn note_sentence(words: &str) -> Sentence {
+    Sentence {
+        words: words.to_owned(),
+        of: Some(sentence::Of::Note(Box::default())),
+        ..Sentence::default()
+    }
+}
+
+fn left_out_sentence(words: &str, what: &[&str], why: &str, whose: left_out::Whose) -> Sentence {
+    Sentence {
+        words: words.to_owned(),
+        of: Some(sentence::Of::LeftOut(Box::new(LeftOut {
+            what: what.iter().map(|s| (*s).to_owned()).collect(),
+            why: why.to_owned(),
+            whose: whose.into(),
+            ..LeftOut::default()
+        }))),
+        ..Sentence::default()
+    }
+}
+
+fn deck_line(key: &str, check: &str, code: &str, rating: Rating) -> Line {
+    let mut line = make_line(
+        key,
+        check,
+        Basis::GUIDELINE,
+        rating,
+        vec![],
+        vec![note_sentence("No findings")],
+    );
+    line.by = format!("Guideline deck `{code}`");
+    line.result = "No findings".to_owned();
+    line.checked_by = MessageField::some(CheckedBy {
+        deck_guideline: code.to_owned(),
+        purposes: vec![Purpose {
+            words: "manufacturing yield".to_owned(),
+            package_reading: false,
+            ..Purpose::default()
+        }],
+        ..CheckedBy::default()
+    });
+    line
+}
+
+#[test]
+fn attention_first_and_worst_use_single_share_direction_ignoring_worst_ratio() {
+    // Line A: OK with held item ratio 0.90.
+    let ok_close = make_line(
+        "ok_close",
+        "OK close",
+        Basis::RULE,
+        Rating::OK,
+        vec![held_item("M1", 0.90, false, false)],
+        vec![],
+    );
+    // Line B: OK with NO held items, only an unheld item with ratio 0.
+    let ok_unheld = make_line(
+        "ok_unheld",
+        "OK unheld",
+        Basis::RULE,
+        Rating::OK,
+        vec![Item {
+            item: "peak".to_owned(),
+            held: false,
+            unchecked: "no figure".to_owned(),
+            ..Item::default()
+        }],
+        vec![],
+    );
+    // Line C: OK with `least: true` — Worst.ratio is 1.25 (value/limit),
+    // while Item.ratio is 0.80 (limit/value). Both Share and Worst columns and
+    // attention-first must use Item.ratio (0.80), never Worst.ratio (1.25).
+    let ok_least = make_line(
+        "ok_least",
+        "OK least",
+        Basis::RULE,
+        Rating::OK,
+        vec![held_item("C1", 0.80, false, true)],
+        vec![Sentence {
+            words: "Worst 1.25 of at least 3 %, `C1`".to_owned(),
+            of: Some(sentence::Of::Worst(Box::new(Worst {
+                ratio_words: "1.25".to_owned(),
+                ratio: 1.25,
+                least: true,
+                figure_words: "3 %".to_owned(),
+                items: vec!["C1".to_owned()],
+                ..Worst::default()
+            }))),
+            ..Sentence::default()
+        }],
+    );
+    // Line D: OK tie with ok_least at 0.80 — must stay after ok_least (table order).
+    let ok_tie = make_line(
+        "ok_tie",
+        "OK tie",
+        Basis::RULE,
+        Rating::OK,
+        vec![held_item("R1", 0.80, false, false)],
+        vec![],
+    );
+    // Line E: Not OK with finite ratio 1.5 (unaccepted).
+    let not_ok_fin = make_line(
+        "not_ok_fin",
+        "Not OK finite",
+        Basis::RULE,
+        Rating::NOT_OK,
+        vec![held_item("X1", 1.5, true, false)],
+        vec![],
+    );
+    // Line F: Not OK with infinite ratio (value == 0 on a least figure) — must come first!
+    let not_ok_inf = make_line(
+        "not_ok_inf",
+        "Not OK infinite",
+        Basis::RULE,
+        Rating::NOT_OK,
+        vec![held_item("X0", f64::INFINITY, true, true)],
+        vec![],
+    );
+    // Line G: Not OK with no held item — after Not OK lines with held items.
+    let not_ok_none = make_line(
+        "not_ok_none",
+        "Not OK none",
+        Basis::RULE,
+        Rating::NOT_OK,
+        vec![],
+        vec![],
+    );
+    // Line H: Unchecked, Unsupported, Not followed — in rating precedence order.
+    let unch = make_line(
+        "unch",
+        "Unchecked line",
+        Basis::RULE,
+        Rating::UNCHECKED,
+        vec![],
+        vec![],
+    );
+    let unsup = make_line(
+        "unsup",
+        "Unsupported line",
+        Basis::RULE,
+        Rating::UNSUPPORTED,
+        vec![],
+        vec![],
+    );
+    let notf = make_line(
+        "notf",
+        "Not followed line",
+        Basis::RULE,
+        Rating::NOT_FOLLOWED,
+        vec![],
+        vec![],
+    );
+
+    let table = SignoffTable {
+        block: "//blocks/demo:demo".to_owned(),
+        introduction: vec!["Intro sentence.".to_owned()],
+        processes: vec![ProcessTable {
+            pdk: "sky130A".to_owned(),
+            parts: vec![Part {
+                basis: Basis::RULE.into(),
+                summary: "4 OK, 3 Not OK".to_owned(),
+                lines: vec![
+                    ok_unheld,
+                    ok_least,
+                    ok_tie,
+                    ok_close,
+                    unsup,
+                    unch,
+                    not_ok_none,
+                    notf,
+                    not_ok_fin,
+                    not_ok_inf,
+                ],
+                ..Part::default()
+            }],
+            ..ProcessTable::default()
+        }],
+        ..SignoffTable::default()
+    };
+
+    let process = select_process(&table, "sky130A").unwrap();
+    let model = build(&table, process, None).unwrap();
+    assert_eq!(model.block, "demo");
+    assert_eq!(model.badge, "demo \u{b7} sky130A");
+    assert_eq!(model.tabs.len(), 1);
+    assert_eq!(model.tabs[0].id, "lines");
+
+    let part = &model.parts[0];
+    let attn_names: Vec<&str> = part
+        .attention_order
+        .iter()
+        .map(|&i| part.rows[i].check.as_str())
+        .collect();
+    assert_eq!(
+        attn_names,
+        vec![
+            "Not OK infinite",
+            "Not OK finite",
+            "Not OK none",
+            "Not followed line",
+            "Unchecked line",
+            "Unsupported line",
+            "OK close",
+            "OK least",
+            "OK tie",
+            "OK unheld",
+        ]
+    );
+
+    // Both Share and Worst on `ok_least` use Item.ratio (0.80), never Worst.ratio (1.25).
+    let least_row = part.rows.iter().find(|r| r.check == "OK least").unwrap();
+    assert_eq!(least_row.held_to, "\u{2265} 3 %");
+    let share = least_row.share.as_ref().unwrap();
+    assert_eq!(share.max_share, Some(0.8));
+    assert_eq!(share.max_share_text, "0.80");
+    assert_eq!(share.items_text, "1 item");
+    assert_eq!(share.over_text, "");
+    let worst = least_row.worst.as_ref().unwrap();
+    assert_eq!(worst.ratio_words, "0.80");
+    assert_eq!(worst.first_item, "C1");
+
+    // Unaccepted shortfall on a line with no accepted item omits "(not accepted)".
+    let fin_row = part
+        .rows
+        .iter()
+        .find(|r| r.check == "Not OK finite")
+        .unwrap();
+    assert_eq!(fin_row.share.as_ref().unwrap().over_text, "1 falls short");
+    assert_eq!(fin_row.share.as_ref().unwrap().over_unaccepted_count, 1);
+
+    // Infinite share is represented cleanly without non-finite JSON float.
+    let inf_row = part
+        .rows
+        .iter()
+        .find(|r| r.check == "Not OK infinite")
+        .unwrap();
+    let inf_share = inf_row.share.as_ref().unwrap();
+    assert!(inf_share.infinite);
+    assert_eq!(inf_share.max_share, None);
+    assert_eq!(inf_share.max_share_text, "\u{221e}");
+    assert_eq!(inf_row.worst.as_ref().unwrap().ratio_words, "\u{221e}");
+}
+
+#[test]
+fn left_out_of_passing_checks_keeps_only_ok_lines_with_display_whose() {
+    let ok_with_lo = make_line(
+        "drc",
+        "DRC",
+        Basis::RULE,
+        Rating::OK,
+        vec![],
+        vec![left_out_sentence(
+            "`density` left out: block check",
+            &["density"],
+            "block check",
+            left_out::Whose::REPORT,
+        )],
+    );
+    let not_ok_with_lo = make_line(
+        "voltages",
+        "Voltages: junctions",
+        Basis::RULE,
+        Rating::NOT_OK,
+        vec![],
+        vec![left_out_sentence(
+            "transients left out: no activity",
+            &["transients"],
+            "no activity",
+            left_out::Whose::SPEC,
+        )],
+    );
+    let ok_clean = make_line(
+        "lvs",
+        "LVS",
+        Basis::RULE,
+        Rating::OK,
+        vec![],
+        vec![note_sentence("Matches")],
+    );
+
+    let table = SignoffTable {
+        block: "//blocks/demo:demo".to_owned(),
+        processes: vec![ProcessTable {
+            pdk: "sky130A".to_owned(),
+            parts: vec![Part {
+                basis: Basis::RULE.into(),
+                lines: vec![ok_with_lo, not_ok_with_lo, ok_clean],
+                ..Part::default()
+            }],
+            ..ProcessTable::default()
+        }],
+        ..SignoffTable::default()
+    };
+
+    let model = build(&table, &table.processes[0], None).unwrap();
+    assert!(!model.has_estimates);
+    assert_eq!(model.left_out_ok.len(), 1);
+    assert_eq!(model.left_out_ok[0].check, "DRC");
+    assert_eq!(model.left_out_ok[0].entries.len(), 1);
+    assert_eq!(model.left_out_ok[0].entries[0].whose, "from check");
+    assert_eq!(
+        model.parts[0].rows[0].summary_plain,
+        "density left out: block check"
+    );
+    // Non-held OK row with sole note keeps its note.
+    assert_eq!(model.parts[0].rows[2].summary_plain, "Matches");
+}
+
+#[test]
+fn non_held_words_cell_shows_first_sentence_regardless_of_kind_with_shortfall_prefix() {
+    // DRC with Note first followed by LeftOut: shows the first sentence ("No violations").
+    let drc = make_line(
+        "drc",
+        "DRC",
+        Basis::RULE,
+        Rating::OK,
+        vec![],
+        vec![
+            note_sentence("No violations"),
+            left_out_sentence(
+                "density left out",
+                &["density"],
+                "die rule",
+                left_out::Whose::PDK,
+            ),
+        ],
+    );
+    // Unchecked with LeftOut first (`joined: true`): shows its reason.
+    let unchecked = make_line(
+        "narrow_poly",
+        "Narrow poly",
+        Basis::RULE,
+        Rating::UNCHECKED,
+        vec![],
+        vec![left_out_sentence(
+            "Over the activity cycling, unchecked: holds DC states alone",
+            &["cycling"],
+            "holds DC states alone",
+            left_out::Whose::REPORT,
+        )],
+    );
+    // Redundant cuts with shortfall items + Note first: shortfall count comes
+    // first, followed by the first sentence.
+    let cuts = make_line(
+        "redundant_cuts",
+        "Redundant cuts",
+        Basis::GUIDELINE,
+        Rating::NOT_FOLLOWED,
+        vec![Item {
+            item: "inn: via1".to_owned(),
+            held: false,
+            over: true,
+            accepted_by: "redundant_cuts".to_owned(),
+            ..Item::default()
+        }],
+        vec![note_sentence("Every other connection holds two cuts")],
+    );
+    // Route end pads whose first sentence is an Acceptance: keeps shortfall
+    // prefix AND shows `sentences[0].words`.
+    let pads = make_line(
+        "route_end_pads",
+        "Route end pads",
+        Basis::GUIDELINE,
+        Rating::NOT_FOLLOWED,
+        vec![Item {
+            item: "pad1".to_owned(),
+            held: false,
+            over: true,
+            accepted_by: "pad_blocker".to_owned(),
+            ..Item::default()
+        }],
+        vec![Sentence {
+            words: "1 on generated landing left without a pad".to_owned(),
+            of: Some(sentence::Of::Acceptance(Box::new(Acceptance {
+                statement: "pad_blocker".to_owned(),
+                count: 1,
+                ..Acceptance::default()
+            }))),
+            ..Sentence::default()
+        }],
+    );
+
+    let table = SignoffTable {
+        block: "//blocks/demo:demo".to_owned(),
+        processes: vec![ProcessTable {
+            pdk: "sky130A".to_owned(),
+            parts: vec![Part {
+                basis: Basis::RULE.into(),
+                lines: vec![drc, unchecked, cuts, pads],
+                ..Part::default()
+            }],
+            ..ProcessTable::default()
+        }],
+        ..SignoffTable::default()
+    };
+
+    let model = build(&table, &table.processes[0], None).unwrap();
+    let rows = &model.parts[0].rows;
+    assert_eq!(rows[0].summary_plain, "No violations");
+    assert_eq!(
+        rows[1].summary_plain,
+        "Over the activity cycling, unchecked: holds DC states alone"
+    );
+    assert_eq!(rows[2].summary_over_text, "1 falls short (accepted)");
+    assert_eq!(
+        rows[2].summary_words.plain(),
+        "Every other connection holds two cuts"
+    );
+    assert_eq!(
+        rows[2].summary_plain,
+        "1 falls short (accepted) \u{b7} Every other connection holds two cuts"
+    );
+    assert_eq!(rows[3].summary_over_text, "1 falls short (accepted)");
+    assert_eq!(
+        rows[3].summary_words.plain(),
+        "1 on generated landing left without a pad"
+    );
+    assert_eq!(
+        rows[3].summary_plain,
+        "1 falls short (accepted) \u{b7} 1 on generated landing left without a pad"
+    );
+}
+
+#[test]
+fn folds_quiet_ok_guideline_deck_lines_and_sorts_fold_by_stated_rule() {
+    let lead = make_line(
+        "lead",
+        "Lead OK",
+        Basis::GUIDELINE,
+        Rating::OK,
+        vec![],
+        vec![],
+    );
+    let d1 = deck_line("DF.1b", "Diff spacing", "DF.1b", Rating::OK);
+    let d2_notf = deck_line("DF.2a", "Diff width", "DF.2a", Rating::NOT_FOLLOWED);
+    let d3 = deck_line("PL.1a", "Poly spacing", "PL.1a", Rating::OK);
+    let after_fold_ok = make_line(
+        "g13_end_cap",
+        "Relaxed gate end cap",
+        Basis::GUIDELINE,
+        Rating::OK,
+        vec![],
+        vec![note_sentence("No findings")],
+    );
+    let tail = make_line(
+        "rows_poly",
+        "Poly rows",
+        Basis::GUIDELINE,
+        Rating::OK,
+        vec![held_item("R1", 0.5, false, false)],
+        vec![],
+    );
+
+    let table = SignoffTable {
+        block: "//blocks/demo:demo".to_owned(),
+        processes: vec![ProcessTable {
+            pdk: "gf180mcuD".to_owned(),
+            parts: vec![Part {
+                basis: Basis::GUIDELINE.into(),
+                summary: "5 OK, 1 Not followed".to_owned(),
+                lines: vec![lead, d1, d2_notf, d3, after_fold_ok, tail],
+                ..Part::default()
+            }],
+            ..ProcessTable::default()
+        }],
+        ..SignoffTable::default()
+    };
+
+    let model = build(&table, &table.processes[0], None).unwrap();
+    let part = &model.parts[0];
+    assert_eq!(part.rows.len(), 5);
+    let folded = &part.rows[1];
+    assert!(folded.folded);
+    assert_eq!(folded.rating, "2 OK");
+    assert_eq!(folded.deck_lines.len(), 2);
+    assert_eq!(folded.deck_lines[0].deck_guideline, "DF.1b");
+    assert_eq!(folded.deck_lines[0].notes[0].plain(), "No findings");
+    assert_eq!(folded.deck_lines[0].by.plain(), "Guideline deck DF.1b");
+
+    // In attention order: Not followed, then OK with held item, then OK without
+    // held items strictly in table order — placing the fold BEFORE "Relaxed gate end cap".
+    let attn_checks: Vec<&str> = part
+        .attention_order
+        .iter()
+        .map(|&i| part.rows[i].check.as_str())
+        .collect();
+    assert_eq!(
+        attn_checks,
+        vec![
+            "Diff width",
+            "Poly rows",
+            "Lead OK",
+            "The guideline deck's other outputs",
+            "Relaxed gate end cap",
+        ]
+    );
+}
+
+#[test]
+fn c1_acceptance_index_bounds_counted_acceptances_and_unheld_prose() {
+    // 1. Voltages: gate and channel — known_violation via `Item.acceptance` index,
+    //    `accepted_as`, `at_most`, and a non-over accepted item on the same line.
+    let voltages = make_line(
+        "voltages",
+        "Voltages: gate and channel",
+        Basis::RULE,
+        Rating::NOT_OK,
+        vec![
+            Item {
+                item: "M1: V_GB".to_owned(),
+                quantity: "V_GB".to_owned(),
+                held: true,
+                value: 2.411,
+                limit: 1.95,
+                ratio: 2.411 / 1.95,
+                unit: "V".to_owned(),
+                over: true,
+                state: "slewing".to_owned(),
+                condition: "fs, 90 °C".to_owned(),
+                time_s: Some(5e-10),
+                accepted_by: "known_violation".to_owned(),
+                accepted_as: "inn: overshoot".to_owned(),
+                acceptance: Some(1),
+                accepted: "input overshoot".to_owned(),
+                at_most: Some(1.25),
+                ..Item::default()
+            },
+            Item {
+                item: "M1: V_GB".to_owned(),
+                quantity: "V_GB".to_owned(),
+                held: true,
+                value: 1.75,
+                limit: 1.95,
+                ratio: 1.75 / 1.95,
+                unit: "V".to_owned(),
+                over: false,
+                state: "idle".to_owned(),
+                accepted_by: "known_violation".to_owned(),
+                accepted_as: "inn: overshoot".to_owned(),
+                acceptance: Some(1),
+                accepted: "input overshoot".to_owned(),
+                at_most: Some(1.25),
+                ..Item::default()
+            },
+            Item {
+                item: "M2: V_GS".to_owned(),
+                quantity: "V_GS".to_owned(),
+                held: true,
+                value: 2.1,
+                limit: 1.95,
+                ratio: 2.1 / 1.95,
+                unit: "V".to_owned(),
+                over: true,
+                ..Item::default()
+            },
+        ],
+        vec![
+            Sentence {
+                words: "Worst 1.2 of 1.95 V, `M1: V_GB`".to_owned(),
+                of: Some(sentence::Of::Worst(Box::new(Worst {
+                    ratio_words: "1.2".to_owned(),
+                    ratio: 2.411 / 1.95,
+                    figure_words: "1.95 V".to_owned(),
+                    items: vec!["M1: V_GB".to_owned()],
+                    ..Worst::default()
+                }))),
+                ..Sentence::default()
+            },
+            Sentence {
+                words: "Accepts `inn: overshoot` (at most 1.25): input overshoot".to_owned(),
+                of: Some(sentence::Of::Acceptance(Box::new(Acceptance {
+                    statement: "known_violation".to_owned(),
+                    why: "input overshoot".to_owned(),
+                    items: vec![AcceptedItem {
+                        item: "inn: overshoot".to_owned(),
+                        at_most: Some(1.25),
+                        bound_words: "at most 1.25".to_owned(),
+                        ..AcceptedItem::default()
+                    }],
+                    ..Acceptance::default()
+                }))),
+                ..Sentence::default()
+            },
+        ],
+    );
+
+    // 2. Voltages: transients — `transient_figure` has no acceptance sentence,
+    //    `own_transients: true`, and a held dot past 1 (`over: false`) gets a caption.
+    let mut transients = make_line(
+        "voltages",
+        "Voltages: transients",
+        Basis::RULE,
+        Rating::OK,
+        vec![Item {
+            item: "MN: V_GS".to_owned(),
+            quantity: "V_GS".to_owned(),
+            held: true,
+            value: 2.1,
+            limit: 1.95,
+            ratio: 1.08,
+            unit: "V".to_owned(),
+            over: false,
+            accepted_by: "transient_figure".to_owned(),
+            accepted: "block's transient figure for 1.8 V core".to_owned(),
+            ..Item::default()
+        }],
+        vec![],
+    );
+    transients.own_transients = true;
+
+    // 3. Redundant cuts — unheld `over: true` items accepted by `redundant_cuts`,
+    //    with `at_most` cut count and no raw snake_case tag leak.
+    let cuts = make_line(
+        "redundant_cuts",
+        "Redundant cuts",
+        Basis::GUIDELINE,
+        Rating::NOT_FOLLOWED,
+        vec![Item {
+            item: "inn: via1".to_owned(),
+            quantity: "redundant_cuts".to_owned(),
+            role: "statement".to_owned(),
+            held: false,
+            over: true,
+            detail: "2 single cuts".to_owned(),
+            accepted_by: "redundant_cuts".to_owned(),
+            acceptance: Some(0),
+            accepted: "matched input capacitance".to_owned(),
+            at_most: Some(2.0),
+            ..Item::default()
+        }],
+        vec![Sentence {
+            words: "Accepts `inn: via1` (2): matched input capacitance".to_owned(),
+            of: Some(sentence::Of::Acceptance(Box::new(Acceptance {
+                statement: "redundant_cuts".to_owned(),
+                why: "matched input capacitance".to_owned(),
+                items: vec![AcceptedItem {
+                    item: "inn: via1".to_owned(),
+                    at_most: Some(2.0),
+                    cuts: 2,
+                    ..AcceptedItem::default()
+                }],
+                ..Acceptance::default()
+            }))),
+            ..Sentence::default()
+        }],
+    );
+
+    // 4. Route end pads — counted `pad_blocker` acceptance reads as its sentence.
+    let end_pads = make_line(
+        "DMF.5",
+        "Route end pads",
+        Basis::GUIDELINE,
+        Rating::NOT_FOLLOWED,
+        vec![
+            Item {
+                item: "DMF.5_Via1_Metal1".to_owned(),
+                held: false,
+                over: true,
+                detail: "generated".to_owned(),
+                accepted_by: "pad_blocker".to_owned(),
+                acceptance: Some(0),
+                accepted: "poly-to-diffusion spacing".to_owned(),
+                ..Item::default()
+            },
+            Item {
+                item: "DMF.5_Via1_Metal1".to_owned(),
+                held: false,
+                over: true,
+                detail: "generated".to_owned(),
+                accepted_by: "pad_blocker".to_owned(),
+                acceptance: Some(0),
+                accepted: "poly-to-diffusion spacing".to_owned(),
+                ..Item::default()
+            },
+        ],
+        vec![Sentence {
+            words: "2 on generated landings left without a pad: poly-to-diffusion spacing"
+                .to_owned(),
+            of: Some(sentence::Of::Acceptance(Box::new(Acceptance {
+                statement: "pad_blocker".to_owned(),
+                why: "poly-to-diffusion spacing".to_owned(),
+                count: 2,
+                ..Acceptance::default()
+            }))),
+            ..Sentence::default()
+        }],
+    );
+
+    // 5. Symmetry — `mirror comparison` + `mirror image` deduplicated; `Resistor` unheld prose.
+    let mixed = make_line(
+        "res",
+        "Resistor currents",
+        Basis::RULE,
+        Rating::OK,
+        vec![
+            Item {
+                item: "RZ".to_owned(),
+                role: "state".to_owned(),
+                held: true,
+                value: 1.35e-15,
+                limit: 0.5,
+                ratio: 2.7e-15,
+                unit: "mA per um".to_owned(),
+                ..Item::default()
+            },
+            Item {
+                item: "RZ".to_owned(),
+                role: "peak".to_owned(),
+                held: false,
+                unchecked: "no figure holds them".to_owned(),
+                ..Item::default()
+            },
+        ],
+        vec![],
+    );
+
+    // 6. Voltages: junctions with `Worst.within` tolerance explanation.
+    let junctions = make_line(
+        "voltages",
+        "Voltages: junctions",
+        Basis::RULE,
+        Rating::OK,
+        vec![Item {
+            item: "MP: forward V_DB".to_owned(),
+            quantity: "forward V_DB".to_owned(),
+            held: true,
+            value: 0.1016,
+            limit: 0.1,
+            ratio: 1.016,
+            unit: "V".to_owned(),
+            over: false,
+            ..Item::default()
+        }],
+        vec![Sentence {
+            words: "Worst 1.0 of 0.1 V, `MP: forward V_DB`, which meets it within the tolerance of the analysis that gave it".to_owned(),
+            of: Some(sentence::Of::Worst(Box::new(Worst {
+                ratio_words: "1.0".to_owned(),
+                ratio: 1.016,
+                figure_words: "0.1 V".to_owned(),
+                items: vec!["MP: forward V_DB".to_owned()],
+                within: vec!["MP: forward V_DB".to_owned()],
+                ..Worst::default()
+            }))),
+            ..Sentence::default()
+        }],
+    );
+
+    let table = SignoffTable {
+        block: "//blocks/demo:demo".to_owned(),
+        processes: vec![ProcessTable {
+            pdk: "sky130A".to_owned(),
+            parts: vec![
+                Part {
+                    basis: Basis::RULE.into(),
+                    lines: vec![voltages, transients, mixed, junctions],
+                    ..Part::default()
+                },
+                Part {
+                    basis: Basis::GUIDELINE.into(),
+                    lines: vec![cuts, end_pads],
+                    ..Part::default()
+                },
+            ],
+            ..ProcessTable::default()
+        }],
+        ..SignoffTable::default()
+    };
+
+    let model = build(&table, &table.processes[0], None).unwrap();
+    let v_row = &model.parts[0].rows[0];
+    let v_share = v_row.share.as_ref().unwrap();
+    assert_eq!(v_share.over_count, 2);
+    assert_eq!(v_share.over_accepted_count, 1);
+    assert_eq!(v_share.over_unaccepted_count, 1);
+    assert_eq!(v_share.over_text, "2 fall short (1 accepted)");
+    let m1_over = &v_row.items[0];
+    assert!(m1_over.accepted_flag);
+    assert_eq!(m1_over.accepted_label, "known violation");
+    assert_eq!(m1_over.accepted_as, "inn: overshoot");
+    assert_eq!(m1_over.accepted_reason.plain(), "input overshoot");
+    assert_eq!(m1_over.quantity_label, "V_GB");
+    assert_eq!(m1_over.role_label, "");
+    assert_eq!(m1_over.where_text, "slewing \u{b7} fs, 90 °C \u{b7} 500 ps");
+
+    assert!(model.has_own_transients);
+    let tr_row = &model.parts[0].rows[1];
+    assert_eq!(tr_row.items[0].accepted_label, "block's transient figure");
+    assert_eq!(
+        tr_row.items[0].accepted_reason.plain(),
+        "block's transient figure for 1.8 V core"
+    );
+    let tr_share = tr_row.share.as_ref().unwrap();
+    assert_eq!(tr_share.over_count, 0);
+    assert_eq!(
+        tr_share.past_one_text,
+        "1 past 1 (block's transient figure)"
+    );
+    assert_eq!(tr_share.caption_text, "1 past 1 (block's transient figure)");
+    assert_eq!(tr_share.caption_class, "dim");
+
+    let res_row = &model.parts[0].rows[2];
+    assert_eq!(res_row.share.as_ref().unwrap().items_text, "1 held of 2");
+    assert_eq!(res_row.items_heading, "Items (2; 1 held)");
+    assert_eq!(res_row.items[0].role_label, "DC state");
+    assert_eq!(
+        res_row.items[0].value_limit_text,
+        "1.35e\u{2212}15 of 0.5 mA per \u{b5}m"
+    );
+    assert_eq!(res_row.items[1].role_label, "activity peak");
+    assert_eq!(res_row.items[1].value_limit_text, "");
+    assert_eq!(
+        res_row.items[1].note_text.plain(),
+        "unchecked: no figure holds them"
+    );
+
+    let j_row = &model.parts[0].rows[3];
+    assert_eq!(j_row.notes.len(), 1);
+    assert!(j_row.notes[0].plain().contains("within the tolerance"));
+    let j_share = j_row.share.as_ref().unwrap();
+    assert_eq!(j_share.over_count, 0);
+    assert_eq!(j_share.past_one_text, "1 past 1 (within tolerance)");
+    assert_eq!(j_share.caption_text, "1 past 1 (within tolerance)");
+    assert_eq!(j_share.caption_class, "dim");
+
+    let cuts_row = &model.parts[1].rows[0];
+    assert!(!cuts_row.has_held_items);
+    assert_eq!(cuts_row.summary_over_text, "1 falls short (accepted)");
+    // Standalone statement items (not followed by "gap" items) stay findings;
+    // `quantity_label` is suppressed when `quantity == accepted_by` (whole-field
+    // equality) so the readout does not repeat the acceptance chip's label.
+    assert_eq!(cuts_row.items[0].role_label, "statement");
+    assert_eq!(cuts_row.items[0].quantity_label, "");
+    assert_eq!(cuts_row.items[0].accepted_label, "stated single cuts");
+
+    let pads_row = &model.parts[1].rows[1];
+    assert_eq!(pads_row.summary_over_text, "2 fall short (all accepted)");
+    assert!(pads_row.acceptances[0].counted);
+    assert_eq!(
+        pads_row.acceptances[0].words.plain(),
+        "2 on generated landings left without a pad: poly-to-diffusion spacing"
+    );
+}
+
+#[test]
+fn worst_follows_table_over_first_while_attention_keeps_all_held_max_hand_built() {
+    // Hand-built proto-line unit test covering the diverging worst rule, tie
+    // preference (`over` ahead of `!over` at equal share), and `rests_on_figure`
+    // alone. The composed `signoff_table` counterpart lives in
+    // `composed_model_test.rs`.
+    // 1. Diverging case: accepted-by-own-figure (`over: false`) item at 1.30
+    //    beside a failing (`over: true`) item at 1.10. The Worst column, marked
+    //    dot, and ShareSummary follow the markdown table (`signoff_table::worst`)
+    //    and report 1.10 (`M_over`), while attention-first ordering keeps the
+    //    largest share across ALL held items (1.30), ranking this line ahead of
+    //    a sibling line whose failing item is 1.20.
+    let mut mixed_over = make_line(
+        "mixed_over",
+        "Mixed over",
+        Basis::RULE,
+        Rating::NOT_OK,
+        vec![
+            Item {
+                item: "M_over".to_owned(),
+                held: true,
+                value: 1.10,
+                limit: 1.0,
+                ratio: 1.10,
+                unit: "V".to_owned(),
+                over: true,
+                ..Item::default()
+            },
+            Item {
+                item: "M_higher_ok".to_owned(),
+                held: true,
+                value: 1.30,
+                limit: 1.0,
+                ratio: 1.30,
+                unit: "V".to_owned(),
+                over: false,
+                accepted_by: "transient_figure".to_owned(),
+                ..Item::default()
+            },
+        ],
+        vec![],
+    );
+    mixed_over.against_estimate = true;
+    mixed_over.rests_on_figure = true;
+    mixed_over.own_transients = true;
+    mixed_over.resting =
+        "V_GB against Ledare's rough estimate; transients against the block's own figure"
+            .to_owned();
+
+    // 2. Sibling Not OK line with worst 1.20 (lower than `mixed_over`'s all-held
+    //    max of 1.30, higher than `mixed_over`'s failing worst of 1.10).
+    let sibling_over = make_line(
+        "sibling_over",
+        "Sibling over",
+        Basis::RULE,
+        Rating::NOT_OK,
+        vec![Item {
+            item: "S1".to_owned(),
+            held: true,
+            value: 1.20,
+            limit: 1.0,
+            ratio: 1.20,
+            unit: "V".to_owned(),
+            over: true,
+            ..Item::default()
+        }],
+        vec![],
+    );
+
+    // 3. `rests_on_figure` alone (neither `against_estimate` nor `own_transients`)
+    //    derives `estimate_title` from line flags alone without guessing; also
+    //    verify `mirror comparison` and `mirror image` pass through display tables.
+    let mut own_fig_only = make_line(
+        "tie",
+        "Tie check",
+        Basis::RULE,
+        Rating::NOT_OK,
+        vec![
+            Item {
+                item: "A_not_over".to_owned(),
+                role: "mirror comparison".to_owned(),
+                quantity: "mirror image".to_owned(),
+                held: true,
+                value: 1.10,
+                limit: 1.0,
+                ratio: 1.10,
+                unit: "V".to_owned(),
+                over: false,
+                ..Item::default()
+            },
+            Item {
+                item: "B_over".to_owned(),
+                held: true,
+                value: 1.10,
+                limit: 1.0,
+                ratio: 1.10,
+                unit: "V".to_owned(),
+                over: true,
+                ..Item::default()
+            },
+        ],
+        vec![],
+    );
+    own_fig_only.rests_on_figure = true;
+    own_fig_only.resting = "against the block's own figure".to_owned();
+
+    let table = SignoffTable {
+        block: "//blocks/demo:demo".to_owned(),
+        processes: vec![ProcessTable {
+            pdk: "sky130A".to_owned(),
+            parts: vec![Part {
+                basis: Basis::RULE.into(),
+                lines: vec![sibling_over, mixed_over, own_fig_only],
+                ..Part::default()
+            }],
+            ..ProcessTable::default()
+        }],
+        ..SignoffTable::default()
+    };
+
+    let model = build(&table, &table.processes[0], None).unwrap();
+    let part = &model.parts[0];
+    // Attention order uses all-held max: `Mixed over` (1.30) precedes `Sibling over` (1.20).
+    let attn_checks: Vec<&str> = part
+        .attention_order
+        .iter()
+        .map(|&i| part.rows[i].check.as_str())
+        .collect();
+    assert_eq!(attn_checks, vec!["Mixed over", "Sibling over", "Tie check"]);
+
+    // On `Mixed over`, Worst column, marked `.w` dot, and ShareSummary all follow
+    // the table's `over`-first rule and report `M_over` at 1.1 (NOT `M_higher_ok` at 1.3).
+    let r0 = &part.rows[1];
+    let s0 = r0.share.as_ref().unwrap();
+    assert_eq!(s0.max_share, Some(1.10));
+    assert_eq!(s0.max_share_text, "1.1");
+    let w0 = r0.worst.as_ref().unwrap();
+    assert_eq!(w0.ratio_words, "1.1");
+    assert_eq!(w0.first_item, "M_over");
+    let worst_dot = s0.strip.dots.iter().find(|d| d.worst).unwrap();
+    assert_eq!(r0.items[worst_dot.id.unwrap()].item, "M_over");
+    // Another item on the line is accepted (`M_higher_ok`), so the unaccepted shortfall
+    // distinguishes "(not accepted)".
+    assert_eq!(
+        s0.caption_text,
+        "1 falls short (not accepted) \u{b7} 1 past 1 (block's transient figure)"
+    );
+    assert_eq!(s0.caption_class, "bad");
+    // `estimate_title` derives from line flags alone.
+    assert!(
+        r0.estimate_title
+            .contains("a figure that the PDK doesn't publish, which Ledare chose"),
+        "{}",
+        r0.estimate_title
+    );
+    assert!(
+        r0.estimate_title
+            .contains("the block's own figure for transients"),
+        "{}",
+        r0.estimate_title
+    );
+
+    let r2 = &part.rows[2];
+    assert_eq!(
+        r2.estimate_title,
+        "against the block's own figure: a figure that the PDK doesn't publish"
+    );
+    let w2 = r2.worst.as_ref().unwrap();
+    assert_eq!(w2.ratio_words, "1.1");
+    assert_eq!(w2.first_item, "B_over");
+    let worst_dot2 = r2
+        .share
+        .as_ref()
+        .unwrap()
+        .strip
+        .dots
+        .iter()
+        .find(|d| d.worst)
+        .unwrap();
+    assert_eq!(r2.items[worst_dot2.id.unwrap()].item, "B_over");
+    let mirror_it = r2.items.iter().find(|i| i.item == "A_not_over").unwrap();
+    assert_eq!(mirror_it.role_label, "mirror comparison");
+    assert_eq!(mirror_it.quantity_label, "mirror image");
+}
+
+#[test]
+fn display_tables_pass_unknown_words_through_and_rich_text_handles_unmatched_backtick() {
+    assert_eq!(display_statement("known_violation"), "known violation");
+    assert_eq!(display_statement("future_tag"), "future_tag");
+    assert_eq!(display_role("mirror comparison"), "mirror comparison");
+    assert_eq!(display_role("future_role"), "future_role");
+
+    let rich = RichText::parse("No `nwell` on `unclosed");
+    assert_eq!(rich.0.len(), 3);
+    assert_eq!(rich.0[0].text, "No ");
+    assert!(!rich.0[0].code);
+    assert_eq!(rich.0[1].text, "nwell");
+    assert!(rich.0[1].code);
+    assert_eq!(rich.0[2].text, " on `unclosed");
+    assert!(!rich.0[2].code);
+}
+
+#[test]
+fn strip_descriptions_use_shared_domain_limit_stacking_order_and_beyond_for_infinity() {
+    let acc_sentence = Sentence {
+        words: "Accepts `A_over_acc` (at most 1.3): accepted".to_owned(),
+        of: Some(sentence::Of::Acceptance(Box::new(Acceptance {
+            statement: "known_violation".to_owned(),
+            why: "accepted".to_owned(),
+            items: vec![AcceptedItem {
+                item: "A_over_acc".to_owned(),
+                at_most: Some(1.3),
+                bound_words: "at most 1.3".to_owned(),
+                ..AcceptedItem::default()
+            }],
+            ..Acceptance::default()
+        }))),
+        ..Sentence::default()
+    };
+
+    let mixed_line = make_line(
+        "mixed",
+        "Mixed strip",
+        Basis::RULE,
+        Rating::NOT_OK,
+        vec![
+            held_item("ok_low", 0.25, false, false),
+            held_item("ok_mid", 0.80, false, false),
+            Item {
+                item: "A_over_acc".to_owned(),
+                held: true,
+                value: 1.25,
+                limit: 1.0,
+                ratio: 1.25,
+                unit: "V".to_owned(),
+                over: true,
+                accepted_by: "known_violation".to_owned(),
+                acceptance: Some(0),
+                accepted: "accepted".to_owned(),
+                at_most: Some(1.3),
+                ..Item::default()
+            },
+            held_item("unacc_over", 1.15, true, false),
+            held_item("worst_unacc", 1.80, true, false),
+            Item {
+                item: "unheld_peak".to_owned(),
+                held: false,
+                unchecked: "no figure".to_owned(),
+                ..Item::default()
+            },
+        ],
+        vec![acc_sentence],
+    );
+
+    let inf_line = make_line(
+        "inf",
+        "Infinite strip",
+        Basis::RULE,
+        Rating::NOT_OK,
+        vec![
+            held_item("ok_item", 0.50, false, true),
+            held_item("zero_val", f64::INFINITY, true, true),
+        ],
+        vec![],
+    );
+
+    let no_held_line = make_line(
+        "drc",
+        "DRC",
+        Basis::RULE,
+        Rating::OK,
+        vec![],
+        vec![note_sentence("No violations")],
+    );
+
+    let table = SignoffTable {
+        block: "//blocks/demo:demo".to_owned(),
+        processes: vec![ProcessTable {
+            pdk: "sky130A".to_owned(),
+            parts: vec![Part {
+                basis: Basis::RULE.into(),
+                summary: "1 OK, 2 Not OK".to_owned(),
+                lines: vec![mixed_line, inf_line, no_held_line],
+                ..Part::default()
+            }],
+            ..ProcessTable::default()
+        }],
+        ..SignoffTable::default()
+    };
+
+    let process = select_process(&table, "sky130A").unwrap();
+    let model = build(&table, process, None).unwrap();
+
+    // Legend carries all five strip-mark descriptions on the shared [0, 1.5] scale.
+    let legend_ids: Vec<&str> = model.legend_strips.iter().map(|s| s.id.as_str()).collect();
+    assert_eq!(
+        legend_ids,
+        vec!["limit", "item", "worst", "failing", "beyond"]
+    );
+    for ls in &model.legend_strips {
+        assert_eq!(ls.strip.mode, "scale");
+        assert_eq!(ls.strip.domain, [0.0, 1.5]);
+        assert_eq!(ls.strip.limits.high, Some(1.0));
+        assert!(ls.strip.marks.is_empty());
+        assert!(ls.strip.dots.iter().all(|d| d.id.is_none()));
+    }
+
+    // Row 0 (`Mixed strip`): 5 held dots (unheld item excluded), shared domain/limit,
+    // no `marks` (unit of `at_most` not carried in proto), ordered:
+    // non-shortfall first (0.25, 0.80), accepted shortfall (1.25, failing=false),
+    // unaccepted shortfall (1.15, failing=true), worst last (1.80, failing=true, worst=true).
+    let mixed = &model.parts[0].rows[0];
+    let share = mixed.share.as_ref().unwrap();
+    let strip = &share.strip;
+    assert_eq!(strip.mode, "scale");
+    assert_eq!(strip.domain, [0.0, 1.5]);
+    assert_eq!(strip.limits.low, None);
+    assert_eq!(strip.limits.high, Some(1.0));
+    assert!(strip.marks.is_empty());
+    assert!(
+        strip
+            .tip
+            .as_deref()
+            .unwrap()
+            .contains("3 fall short (1 accepted)")
+    );
+    assert_eq!(strip.dots.len(), 5);
+
+    let dot_names: Vec<&str> = strip
+        .dots
+        .iter()
+        .map(|d| mixed.items[d.id.unwrap()].item.as_str())
+        .collect();
+    assert_eq!(
+        dot_names,
+        vec![
+            "ok_low",
+            "ok_mid",
+            "A_over_acc",
+            "unacc_over",
+            "worst_unacc"
+        ]
+    );
+    assert!(!strip.dots[0].failing && !strip.dots[0].worst);
+    assert!(!strip.dots[1].failing && !strip.dots[1].worst);
+    // Accepted shortfall: past 1, NOT failing.
+    assert!(!strip.dots[2].failing && !strip.dots[2].worst);
+    assert_eq!(strip.dots[2].value, Some(1.25));
+    // Unaccepted shortfall: failing = true.
+    assert!(strip.dots[3].failing && !strip.dots[3].worst);
+    assert_eq!(strip.dots[3].value, Some(1.15));
+    // Worst dot: last, worst = true, failing = true, value = 1.80 (widget draws beyond 1.5).
+    assert!(strip.dots[4].failing && strip.dots[4].worst);
+    assert_eq!(strip.dots[4].value, Some(1.80));
+    assert_eq!(strip.dots[4].beyond, None);
+    assert_eq!(strip.dots[4].tip.as_deref(), Some("worst_unacc \u{b7} 1.8"));
+
+    // Per-item strips exist on held items alone, all with the same [0, 1.5] domain and limit 1.
+    for it in &mixed.items {
+        if it.held {
+            let istrip = it.strip.as_ref().expect("held item has single-dot strip");
+            assert_eq!(istrip.domain, [0.0, 1.5]);
+            assert_eq!(istrip.limits.high, Some(1.0));
+            assert_eq!(istrip.dots.len(), 1);
+            assert_eq!(istrip.dots[0].id, None);
+        } else {
+            assert!(it.strip.is_none(), "unheld item has no strip");
+        }
+    }
+
+    // Row 1 (`Infinite strip`): infinite share encoded as `beyond: "high"`, `value: None`,
+    // and serializes cleanly to valid JSON.
+    let inf = &model.parts[0].rows[1];
+    let inf_strip = &inf.share.as_ref().unwrap().strip;
+    assert_eq!(inf_strip.domain, [0.0, 1.5]);
+    assert_eq!(inf_strip.limits.high, Some(1.0));
+    assert_eq!(inf_strip.dots.len(), 2);
+    assert_eq!(inf_strip.dots[0].value, Some(0.5));
+    assert_eq!(inf_strip.dots[0].beyond, None);
+    assert_eq!(inf_strip.dots[1].value, None);
+    assert_eq!(inf_strip.dots[1].beyond, Some("high"));
+    assert!(inf_strip.dots[1].failing);
+    assert!(inf_strip.dots[1].worst);
+    assert_eq!(
+        inf_strip.dots[1].tip.as_deref(),
+        Some("zero_val \u{b7} \u{221e}")
+    );
+    // Serialized JSON has no non-finite float tokens.
+    let serialized = serde_json::to_string(&model).expect("valid JSON");
+    assert!(serialized.contains("\"beyond\":\"high\""));
+
+    // Row 2 (`DRC`): no held items -> `share` is `None`.
+    assert!(model.parts[0].rows[2].share.is_none());
+}
+
+#[test]
+fn gaps_statement_headers_excluded_from_counts_and_whole_kept_exact() {
+    const BIG: i64 = 1 << 53;
+    // 1. Multi-statement Not OK gaps line: "the block" stands apart (2^53 vs 2^53+1),
+    //    "X1" holds equal (600 nm), "X2" stands apart with i64::MIN vs 0 and empty detail.
+    let gaps_apart = make_line(
+        "gaps_alike",
+        "Gaps held equal",
+        Basis::RULE,
+        Rating::NOT_OK,
+        vec![
+            Item {
+                item: "the block".to_owned(),
+                role: "statement".to_owned(),
+                detail: "images".to_owned(),
+                over: true,
+                ..Item::default()
+            },
+            Item {
+                item: "a to b".to_owned(),
+                role: "gap".to_owned(),
+                value: BIG as f64,
+                whole: Some(BIG),
+                unit: "nm".to_owned(),
+                detail: "images".to_owned(),
+                over: true,
+                ..Item::default()
+            },
+            Item {
+                item: "c to b".to_owned(),
+                role: "gap".to_owned(),
+                value: (BIG + 1) as f64,
+                whole: Some(BIG + 1),
+                unit: "nm".to_owned(),
+                detail: "images".to_owned(),
+                over: true,
+                ..Item::default()
+            },
+            Item {
+                item: "X1".to_owned(),
+                role: "statement".to_owned(),
+                detail: "images".to_owned(),
+                over: false,
+                ..Item::default()
+            },
+            Item {
+                item: "a to b".to_owned(),
+                role: "gap".to_owned(),
+                value: 600.0,
+                whole: Some(600),
+                unit: "nm".to_owned(),
+                detail: "images".to_owned(),
+                over: false,
+                ..Item::default()
+            },
+            Item {
+                item: "c to b".to_owned(),
+                role: "gap".to_owned(),
+                value: 600.0,
+                whole: Some(600),
+                unit: "nm".to_owned(),
+                detail: "images".to_owned(),
+                over: false,
+                ..Item::default()
+            },
+            Item {
+                item: "X2".to_owned(),
+                role: "statement".to_owned(),
+                detail: String::new(),
+                over: true,
+                ..Item::default()
+            },
+            Item {
+                item: "xa to b".to_owned(),
+                role: "gap".to_owned(),
+                value: i64::MIN as f64,
+                whole: Some(i64::MIN),
+                unit: "nm".to_owned(),
+                detail: String::new(),
+                over: true,
+                ..Item::default()
+            },
+            Item {
+                item: "xc to b".to_owned(),
+                role: "gap".to_owned(),
+                value: 0.0,
+                whole: Some(0),
+                unit: "nm".to_owned(),
+                detail: String::new(),
+                over: true,
+                ..Item::default()
+            },
+        ],
+        vec![note_sentence(
+            "a to b 9.0072e+12 um and c to b 9.0072e+12 um stand apart: images",
+        )],
+    );
+
+    // 2. OK gaps line: 1 statement + 2 equal gaps -> 2 items, 0 shortfalls.
+    let gaps_ok = make_line(
+        "gaps_alike_ok",
+        "Gaps held equal OK",
+        Basis::RULE,
+        Rating::OK,
+        vec![
+            Item {
+                item: "X1".to_owned(),
+                role: "statement".to_owned(),
+                detail: "symmetric".to_owned(),
+                over: false,
+                ..Item::default()
+            },
+            Item {
+                item: "a to b".to_owned(),
+                role: "gap".to_owned(),
+                value: 400.0,
+                whole: Some(400),
+                unit: "nm".to_owned(),
+                detail: "symmetric".to_owned(),
+                over: false,
+                ..Item::default()
+            },
+            Item {
+                item: "c to d".to_owned(),
+                role: "gap".to_owned(),
+                value: 400.0,
+                whole: Some(400),
+                unit: "nm".to_owned(),
+                detail: "symmetric".to_owned(),
+                over: false,
+                ..Item::default()
+            },
+        ],
+        vec![note_sentence("X1's a to b and c to d, 0.4 um: symmetric")],
+    );
+
+    // 3. Degenerate 0-gap statement: not followed by any "gap", so kept as a finding.
+    let gaps_empty_stmt = make_line(
+        "gaps_empty",
+        "Gaps empty statement",
+        Basis::RULE,
+        Rating::NOT_OK,
+        vec![Item {
+            item: "the block".to_owned(),
+            role: "statement".to_owned(),
+            detail: "no gaps recorded".to_owned(),
+            over: true,
+            ..Item::default()
+        }],
+        vec![note_sentence(" stand apart: no gaps recorded")],
+    );
+
+    let table = SignoffTable {
+        block: "//blocks/demo:demo".to_owned(),
+        processes: vec![ProcessTable {
+            pdk: "sky130A".to_owned(),
+            parts: vec![Part {
+                basis: Basis::RULE.into(),
+                lines: vec![gaps_apart, gaps_ok, gaps_empty_stmt],
+                ..Part::default()
+            }],
+            ..ProcessTable::default()
+        }],
+        ..SignoffTable::default()
+    };
+
+    let model = build(&table, &table.processes[0], None).unwrap();
+    let apart = &model.parts[0].rows[0];
+    assert!(apart.share.is_none());
+    // 6 gaps total (3 statement headers excluded), 4 gaps standing apart (not 6!).
+    assert_eq!(apart.items.len(), 6);
+    assert_eq!(apart.items_heading, "Items (6)");
+    assert_eq!(apart.summary_over_count, 4);
+    assert_eq!(apart.summary_over_text, "4 fall short");
+    // Over gaps come first, preserving statement context and exact int64 `whole` values.
+    assert_eq!(apart.items[0].item, "a to b");
+    assert_eq!(apart.items[0].where_text, "the block");
+    assert_eq!(apart.items[0].role_label, "gap");
+    assert_eq!(apart.items[0].value_limit_text, "");
+    assert_eq!(apart.items[0].whole_text, "9007199254740992 nm");
+    assert_eq!(
+        apart.items[0].note_plain,
+        "9007199254740992 nm \u{2014} images"
+    );
+    assert_eq!(apart.items[1].item, "c to b");
+    assert_eq!(apart.items[1].where_text, "the block");
+    assert_eq!(apart.items[1].whole_text, "9007199254740993 nm");
+    assert_eq!(
+        apart.items[1].note_plain,
+        "9007199254740993 nm \u{2014} images"
+    );
+    // Negative extreme int64 uses Unicode minus and omits dangling dash when detail is empty.
+    assert_eq!(apart.items[2].item, "xa to b");
+    assert_eq!(apart.items[2].where_text, "X2");
+    assert_eq!(apart.items[2].whole_text, "\u{2212}9223372036854775808 nm");
+    assert_eq!(apart.items[2].note_plain, "\u{2212}9223372036854775808 nm");
+    // Equal X1 gaps sort after over gaps and carry "X1" context to distinguish from "the block".
+    assert_eq!(apart.items[4].item, "a to b");
+    assert_eq!(apart.items[4].where_text, "X1");
+    assert!(!apart.items[4].over);
+    assert_eq!(apart.items[4].whole_text, "600 nm");
+
+    let ok_row = &model.parts[0].rows[1];
+    assert_eq!(ok_row.items.len(), 2);
+    assert_eq!(ok_row.items_heading, "Items (2)");
+    assert_eq!(ok_row.summary_over_count, 0);
+    assert_eq!(ok_row.summary_over_text, "");
+    assert_eq!(ok_row.items[0].where_text, "X1");
+    assert_eq!(ok_row.items[0].whole_text, "400 nm");
+
+    let empty_row = &model.parts[0].rows[2];
+    assert_eq!(empty_row.items.len(), 1);
+    assert_eq!(empty_row.items[0].role_label, "statement");
+    assert_eq!(empty_row.summary_over_count, 1);
+    assert_eq!(empty_row.summary_over_text, "1 falls short");
+}
+
+#[test]
+fn per_item_within_tolerance_quantity_dedup_and_plain_places() {
+    use signoff_table_rust_proto::ledare::signoff::table::Box as BoxNm;
+
+    // 1. Per-item `within tolerance`: only items explicitly named in `Worst.within`
+    //    get captioned "(within tolerance)"; another `!over` item past 1 gets "1 past 1".
+    let junctions = make_line(
+        "voltages",
+        "Voltages: junctions",
+        Basis::RULE,
+        Rating::OK,
+        vec![
+            Item {
+                item: "MP: forward V_DB".to_owned(),
+                quantity: "forward V_DB".to_owned(),
+                held: true,
+                value: 0.1016,
+                limit: 0.1,
+                ratio: 1.016,
+                unit: "V".to_owned(),
+                over: false,
+                places: vec![Place {
+                    devices: vec!["MP".to_owned()],
+                    nets: vec!["y".to_owned()],
+                    ..Place::default()
+                }],
+                ..Item::default()
+            },
+            Item {
+                item: "MN: forward V_SB".to_owned(),
+                quantity: "forward V_SB".to_owned(),
+                held: true,
+                value: 0.1004,
+                limit: 0.1,
+                ratio: 1.004,
+                unit: "V".to_owned(),
+                over: false,
+                ..Item::default()
+            },
+        ],
+        vec![Sentence {
+            words: "Worst 1.0 of 0.1 V, `MP: forward V_DB`, which meets it within the tolerance of the analysis that gave it".to_owned(),
+            of: Some(sentence::Of::Worst(Box::new(Worst {
+                ratio_words: "1.0".to_owned(),
+                ratio: 1.016,
+                figure_words: "0.1 V".to_owned(),
+                items: vec!["MP: forward V_DB".to_owned()],
+                within: vec!["MP: forward V_DB".to_owned()],
+                ..Worst::default()
+            }))),
+            ..Sentence::default()
+        }],
+    );
+
+    // 2. Whole-field `quantity == item` suppressed (DRC rule), and `Place` formats
+    //    box_nm, frame, layer, nets, drawing, role, and coordinates plainly.
+    let drc_and_places = make_line(
+        "drc",
+        "DRC",
+        Basis::RULE,
+        Rating::NOT_OK,
+        vec![
+            Item {
+                item: "M1.1".to_owned(),
+                quantity: "M1.1".to_owned(),
+                held: false,
+                over: true,
+                places: vec![
+                    Place {
+                        nets: vec!["a".to_owned()],
+                        layer: "m1".to_owned(),
+                        frame: "child_cell".to_owned(),
+                        drawing: "X1".to_owned(),
+                        box_nm: MessageField::some(BoxNm {
+                            x0: -915,
+                            y0: 950,
+                            x1: -685,
+                            y1: 1870,
+                            ..BoxNm::default()
+                        }),
+                        ..Place::default()
+                    },
+                    Place {
+                        role: "gate".to_owned(),
+                        cell: "X2".to_owned(),
+                        child: "//b:c".to_owned(),
+                        x_um: Some(-0.25),
+                        y_um: Some(3.5),
+                        ..Place::default()
+                    },
+                ],
+                ..Item::default()
+            },
+            Item {
+                item: "M2: V_GS".to_owned(),
+                quantity: "V_GS".to_owned(),
+                held: false,
+                over: true,
+                ..Item::default()
+            },
+        ],
+        vec![note_sentence("2 violations")],
+    );
+
+    let table = SignoffTable {
+        block: "//blocks/demo:demo".to_owned(),
+        processes: vec![ProcessTable {
+            pdk: "gf180mcuD".to_owned(),
+            parts: vec![Part {
+                basis: Basis::RULE.into(),
+                lines: vec![junctions, drc_and_places],
+                ..Part::default()
+            }],
+            ..ProcessTable::default()
+        }],
+        ..SignoffTable::default()
+    };
+
+    let model = build(&table, &table.processes[0], None).unwrap();
+    let j_row = &model.parts[0].rows[0];
+    let j_share = j_row.share.as_ref().unwrap();
+    assert_eq!(
+        j_share.past_one_text,
+        "1 past 1 (within tolerance) \u{b7} 1 past 1"
+    );
+    assert_eq!(j_row.items[0].places, vec!["device MP, net y"]);
+
+    let d_row = &model.parts[0].rows[1];
+    assert_eq!(d_row.summary_over_text, "2 fall short");
+    assert_eq!(d_row.items[0].quantity_label, "");
+    assert_eq!(
+        d_row.items[0].places,
+        vec![
+            "net a, layer m1, frame child_cell, drawing X1, (\u{2212}915, 950) to (\u{2212}685, 1870) nm",
+            "gate: cell X2 (//b:c), (\u{2212}0.25, 3.5) \u{b5}m",
+        ]
+    );
+    assert_eq!(d_row.items[1].quantity_label, "V_GS");
+}
+
+#[test]
+fn spec_held_acceptance_resistor_peak_crossing_and_accepted_item_notes() {
+    use signoff_table_rust_proto::ledare::signoff::table::Group;
+
+    // 1. Spec-held shortfall with structured Acceptance linked via `Item.acceptance`,
+    //    `accepted_as`, `at_most`, and empty `bound_words`.
+    let spec_held = make_line(
+        "RESISTOR_SIZE",
+        "Resistor size for accuracy",
+        Basis::GUIDELINE,
+        Rating::NOT_FOLLOWED,
+        vec![Item {
+            item: "ratio_spread: ratio_3sigma".to_owned(),
+            state: "after layout".to_owned(),
+            over: true,
+            accepted_by: "known_violation".to_owned(),
+            accepted_as: "spread: ratio_3sigma".to_owned(),
+            accepted: "accepted spread after layout".to_owned(),
+            at_most: Some(1.25),
+            acceptance: Some(0),
+            ..Item::default()
+        }],
+        vec![Sentence {
+            words: "`ratio_spread: ratio_3sigma` falls short after layout, which its exceptions file accepts: accepted spread after layout".to_owned(),
+            of: Some(sentence::Of::Acceptance(Box::new(Acceptance {
+                statement: "known_violation".to_owned(),
+                why: "accepted spread after layout".to_owned(),
+                items: vec![AcceptedItem {
+                    item: "spread: ratio_3sigma".to_owned(),
+                    at_most: Some(1.25),
+                    ..AcceptedItem::default()
+                }],
+                ..Acceptance::default()
+            }))),
+            ..Sentence::default()
+        }],
+    );
+
+    // 2. Resistor peak is never over and carries both `unchecked` and `detail`.
+    let res = make_line(
+        "resistor_currents",
+        "Resistor currents",
+        Basis::RULE,
+        Rating::OK,
+        vec![
+            Item {
+                item: "RZ".to_owned(),
+                role: "state".to_owned(),
+                held: true,
+                value: 1e-15,
+                limit: 0.5,
+                ratio: 2e-15,
+                unit: "mA per um".to_owned(),
+                detail: "1.05 µm wide".to_owned(),
+                ..Item::default()
+            },
+            Item {
+                item: "RZ".to_owned(),
+                role: "peak".to_owned(),
+                held: false,
+                over: false,
+                value: 0.02,
+                unit: "mA per um".to_owned(),
+                unchecked: "no figure holds peaks".to_owned(),
+                detail: "1.05 µm wide".to_owned(),
+                ..Item::default()
+            },
+        ],
+        vec![],
+    );
+
+    // 3. Matching with `Group.inner` (not listed separately; notes carry it),
+    //    `crossing` with value + unit `"%"`, and `no_matched_enclosures` acceptance
+    //    with `cuts`, `devices`, and `path == item`.
+    let mut matching = make_line(
+        "matching",
+        "Matching",
+        Basis::RULE,
+        Rating::NOT_OK,
+        vec![Item {
+            item: "X1:M1/M2: no unrelated conductors".to_owned(),
+            role: "crossing".to_owned(),
+            quantity: "no unrelated conductors".to_owned(),
+            held: false,
+            value: 27.68,
+            unit: "%".to_owned(),
+            over: false,
+            accepted_by: "waiver".to_owned(),
+            accepted_as: "X1:M1/M2".to_owned(),
+            accepted: "clock wire".to_owned(),
+            ..Item::default()
+        }],
+        vec![
+            note_sentence("`X1:M1/M2` (dummies) falls short as in X1's cell by itself"),
+            Sentence {
+                words: "Accepts no_matched_enclosures of X1 (4 cuts of 2 devices): tight pitch"
+                    .to_owned(),
+                of: Some(sentence::Of::Acceptance(Box::new(Acceptance {
+                    statement: "no_matched_enclosures".to_owned(),
+                    why: "tight pitch".to_owned(),
+                    items: vec![AcceptedItem {
+                        item: "X1".to_owned(),
+                        cuts: 4,
+                        path: "X1".to_owned(),
+                        devices: vec!["M1".to_owned(), "M2".to_owned()],
+                        ..AcceptedItem::default()
+                    }],
+                    ..Acceptance::default()
+                }))),
+                ..Sentence::default()
+            },
+            Sentence {
+                words: "Accepts `inn: via1` (2, at `via.E.inn+1`): tight".to_owned(),
+                of: Some(sentence::Of::Acceptance(Box::new(Acceptance {
+                    statement: "redundant_cuts".to_owned(),
+                    why: "tight".to_owned(),
+                    items: vec![AcceptedItem {
+                        item: "inn: via1".to_owned(),
+                        cuts: 2,
+                        at: vec!["via.E.inn+1".to_owned()],
+                        ..AcceptedItem::default()
+                    }],
+                    ..Acceptance::default()
+                }))),
+                ..Sentence::default()
+            },
+        ],
+    );
+    matching.by = "The geometric intents of `X1:M1/M2` (precise)".to_owned();
+    matching.checked_by = MessageField::some(CheckedBy {
+        groups: vec![Group {
+            name: "X1:M1/M2".to_owned(),
+            level: "precise".to_owned(),
+            inner: vec!["dummies".to_owned()],
+            ..Group::default()
+        }],
+        ..CheckedBy::default()
+    });
+
+    let table = SignoffTable {
+        block: "//blocks/demo:demo".to_owned(),
+        processes: vec![ProcessTable {
+            pdk: "gf180mcuD".to_owned(),
+            parts: vec![
+                Part {
+                    basis: Basis::RULE.into(),
+                    lines: vec![res, matching],
+                    ..Part::default()
+                },
+                Part {
+                    basis: Basis::GUIDELINE.into(),
+                    lines: vec![spec_held],
+                    ..Part::default()
+                },
+            ],
+            ..ProcessTable::default()
+        }],
+        ..SignoffTable::default()
+    };
+
+    let model = build(&table, &table.processes[0], None).unwrap();
+    let res_row = &model.parts[0].rows[0];
+    assert_eq!(res_row.share.as_ref().unwrap().over_count, 0);
+    let peak = &res_row.items[1];
+    assert!(!peak.over);
+    assert_eq!(
+        peak.unchecked_text.plain(),
+        "unchecked: no figure holds peaks"
+    );
+    assert_eq!(peak.detail.plain(), "1.05 µm wide");
+
+    let match_row = &model.parts[0].rows[1];
+    assert_eq!(match_row.items[0].note_plain, "27.68 %");
+    assert!(
+        match_row.checked_by.as_ref().unwrap().chips.is_empty(),
+        "Line.by already names groups; Group.inner is carried in Notes"
+    );
+    assert_eq!(
+        match_row.acceptances[0].items[0].note_text,
+        " (4 cuts of 2 devices)"
+    );
+    assert_eq!(
+        match_row.acceptances[1].items[0].note_text,
+        " (2 cuts, at via.E.inn+1)"
+    );
+
+    let sh_row = &model.parts[1].rows[0];
+    assert_eq!(sh_row.summary_over_count, 1);
+    assert_eq!(sh_row.summary_over_text, "1 falls short (accepted)");
+    assert_eq!(sh_row.acceptances.len(), 1);
+    assert_eq!(sh_row.acceptances[0].items[0].item, "spread: ratio_3sigma");
+    assert!(sh_row.items[0].accepted_flag);
+    assert_eq!(sh_row.items[0].accepted_as, "spread: ratio_3sigma");
+    assert_eq!(
+        sh_row.items[0].accepted_reason.plain(),
+        "accepted spread after layout"
+    );
+    assert_eq!(sh_row.items[0].where_text, "after layout");
+}
+
+#[test]
+fn select_process_reports_missing_pdk() {
+    let table = SignoffTable {
+        block: "//blocks/demo:demo".to_owned(),
+        processes: vec![ProcessTable {
+            pdk: "sky130A".to_owned(),
+            ..ProcessTable::default()
+        }],
+        ..SignoffTable::default()
+    };
+    let err = select_process(&table, "gf180mcuD").unwrap_err();
+    assert!(err.contains("gf180mcuD"), "{err}");
+    assert!(err.contains("sky130A"), "{err}");
+}
+
+#[test]
+fn worst_plus_n_reads_worst_sentence_items_and_omits_when_absent_or_mismatched() {
+    let items_two = || {
+        vec![
+            Item {
+                item: "M1: V_GB".to_owned(),
+                held: true,
+                value: 2.0397,
+                limit: 1.95,
+                ratio: 1.046,
+                unit: "V".to_owned(),
+                over: true,
+                ..Item::default()
+            },
+            Item {
+                item: "M2: V_GD".to_owned(),
+                held: true,
+                value: 1.97,
+                limit: 1.95,
+                ratio: 1.01,
+                unit: "V".to_owned(),
+                over: true,
+                ..Item::default()
+            },
+        ]
+    };
+
+    // 1. Worst sentence names 7 items at table worst "1.0" including `M1: V_GB`
+    //    (even though exact shares differ): +6 with tip naming 5 others + "and 1 more".
+    let with_worst = make_line(
+        "with_worst",
+        "With worst",
+        Basis::RULE,
+        Rating::NOT_OK,
+        items_two(),
+        vec![Sentence {
+            words: "Worst 1.0 of 1.95 V, 7 items".to_owned(),
+            of: Some(sentence::Of::Worst(Box::new(Worst {
+                ratio_words: "1.0".to_owned(),
+                ratio: 1.05,
+                figure_words: "1.95 V".to_owned(),
+                items: vec![
+                    "M1: V_GB".to_owned(),
+                    "M2: V_GD".to_owned(),
+                    "M3: V_GD".to_owned(),
+                    "M4: V_GD".to_owned(),
+                    "M5: V_GD".to_owned(),
+                    "M6: V_GD".to_owned(),
+                    "M7: V_GD".to_owned(),
+                ],
+                ..Worst::default()
+            }))),
+            ..Sentence::default()
+        }],
+    );
+
+    // 2. Worst sentence omits the shown item (`M1: V_GB`): no +N and empty tip.
+    let mismatched = make_line(
+        "mismatched",
+        "Mismatched worst",
+        Basis::RULE,
+        Rating::NOT_OK,
+        items_two(),
+        vec![Sentence {
+            words: "Worst 1.0 of 1.95 V, `M2: V_GD` and `M3: V_GD`".to_owned(),
+            of: Some(sentence::Of::Worst(Box::new(Worst {
+                ratio_words: "1.0".to_owned(),
+                ratio: 1.01,
+                figure_words: "1.95 V".to_owned(),
+                items: vec!["M2: V_GD".to_owned(), "M3: V_GD".to_owned()],
+                ..Worst::default()
+            }))),
+            ..Sentence::default()
+        }],
+    );
+
+    // 3. No Worst sentence at all (even with two items at the exact same share):
+    //    no +N and empty tip.
+    let no_sentence = make_line(
+        "no_sentence",
+        "No worst sentence",
+        Basis::RULE,
+        Rating::NOT_OK,
+        vec![
+            Item {
+                item: "A".to_owned(),
+                held: true,
+                value: 1.2,
+                limit: 1.0,
+                ratio: 1.2,
+                unit: "V".to_owned(),
+                over: true,
+                ..Item::default()
+            },
+            Item {
+                item: "B".to_owned(),
+                held: true,
+                value: 1.2,
+                limit: 1.0,
+                ratio: 1.2,
+                unit: "V".to_owned(),
+                over: true,
+                ..Item::default()
+            },
+        ],
+        vec![],
+    );
+
+    let table = SignoffTable {
+        block: "//blocks/demo:demo".to_owned(),
+        processes: vec![ProcessTable {
+            pdk: "sky130A".to_owned(),
+            parts: vec![Part {
+                basis: Basis::RULE.into(),
+                lines: vec![with_worst, mismatched, no_sentence],
+                ..Part::default()
+            }],
+            ..ProcessTable::default()
+        }],
+        ..SignoffTable::default()
+    };
+    let model = build(&table, &table.processes[0], None).unwrap();
+    let rows = &model.parts[0].rows;
+
+    let w0 = rows[0].worst.as_ref().unwrap();
+    assert_eq!(w0.ratio_words, "1.05");
+    assert_eq!(w0.first_item, "M1: V_GB");
+    assert_eq!(w0.more_count, 6);
+    assert_eq!(w0.more_text, "+6");
+    assert_eq!(
+        w0.more_tip,
+        "6 other items at table worst 1.0: M2: V_GD, M3: V_GD, M4: V_GD, M5: V_GD, M6: V_GD, and 1 more"
+    );
+    assert_eq!(w0.items.len(), 7);
+
+    let w1 = rows[1].worst.as_ref().unwrap();
+    assert_eq!(w1.ratio_words, "1.05");
+    assert_eq!(w1.first_item, "M1: V_GB");
+    assert_eq!(w1.more_count, 0);
+    assert_eq!(w1.more_text, "");
+    assert_eq!(w1.more_tip, "");
+    assert_eq!(w1.items, vec!["M1: V_GB"]);
+
+    let w2 = rows[2].worst.as_ref().unwrap();
+    assert_eq!(w2.ratio_words, "1.2");
+    assert_eq!(w2.first_item, "A");
+    assert_eq!(w2.more_count, 0);
+    assert_eq!(w2.more_text, "");
+    assert_eq!(w2.more_tip, "");
+    assert_eq!(w2.items, vec!["A"]);
+}

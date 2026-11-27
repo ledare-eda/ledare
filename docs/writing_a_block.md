@@ -2629,6 +2629,22 @@ extracted per-check listings for that PDK, carrying each listed line's words
 beside its structured ratings, counts, checked-by metadata and items as the
 sign-off view's data.
 
+Each block and variant also has a `manual` target per PDK,
+`<name>_<pdk>_signoff_view` (for example
+`bazel build //blocks/miller_ota:miller_ota_sky130A_signoff_view`), whose action
+writes `<name>_<pdk>_signoff_view.html`: a standalone interactive page for that
+PDK alone rendered from `<name>_<pdk>_signoff_data.binpb` by
+`//ledare/view/signoff:signoff_view`. It waits for every check's report
+(including the spec) and still builds when checks fail. The page shows Rules and
+Guidelines in table order or attention-first order with every ratio in the
+single share direction (past 1 falling short), per-line details (ratings,
+resting clauses, notes, acceptances, omissions, worst-first items and what
+checked the line), a "Legend" button in the top bar that opens the concise
+legend above the table (a closed "Legend" disclosure in the static fallback),
+and a closed "Left out of checks that pass" disclosure (including what isn't
+listed) at the end, alongside a static no-JS fallback holding Check, Result,
+What checked it, Rating and inline resting words for every line.
+
 ## Rendering the tables
 
 No table is in the source tree: each moved with most changes to its block or to

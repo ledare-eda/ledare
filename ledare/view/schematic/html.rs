@@ -467,6 +467,7 @@ fn scene_view(
         "schematic-view",
         &options.probe_group,
         &host,
+        Some("-1"),
         CSS,
         shadow_body,
         &match drawn {

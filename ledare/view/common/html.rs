@@ -29,6 +29,9 @@ use sha2::{Digest, Sha256};
 /// Shared Shadow DOM chrome CSS embedded before each viewer's own stylesheet.
 pub const CHROME_CSS: &str = include_str!("chrome.css");
 
+/// Shared Shadow DOM floating tooltip CSS (`.tip`), paired with `js/tip.mjs`.
+pub const TIP_CSS: &str = include_str!("tip.css");
+
 /// Alpine's self-contained build for a standalone page (`ledare/view/common/alpine`).
 pub const ALPINE: &str = alpine_js::ALPINE;
 
@@ -92,6 +95,52 @@ pub fn probe_group(identity: &str, pdk: &str) -> String {
     }
 }
 
+/// Formats a viewer's top-bar pill: `"<title> · <pdk>"` when `pdk` is
+/// non-empty, or `title` alone otherwise.
+#[must_use]
+pub fn badge(title: &str, pdk: &str) -> String {
+    if pdk.is_empty() {
+        title.to_owned()
+    } else {
+        format!("{title} \u{b7} {pdk}")
+    }
+}
+
+/// Strips `/* ... */` block comments from `css` and collapses runs of
+/// whitespace to a single ASCII space.
+#[must_use]
+pub fn compact_css(css: &str) -> String {
+    let mut kept = String::new();
+    let mut rest = css;
+    while let Some(start) = rest.find("/*") {
+        kept.push_str(&rest[..start]);
+        rest = rest[start..]
+            .find("*/")
+            .map_or("", |end| &rest[start + end + 2..]);
+    }
+    kept.push_str(rest);
+    kept.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// Slices [`CHROME_CSS`]'s top-toolbar, segmented-control, and badge rules
+/// and rewrites `.bar` to `selector` (compacted with [`compact_css`]), for
+/// views whose top row carries a class other than `.bar`.
+#[must_use]
+pub fn chrome_bar_as(selector: &str) -> String {
+    let bar = match (
+        CHROME_CSS.find("/* Top toolbar"),
+        CHROME_CSS.find("/* Native-scrolling"),
+    ) {
+        (Some(start), Some(end)) if start < end => &CHROME_CSS[start..end],
+        _ => "",
+    };
+    let out = bar
+        .replace(".bar > .seg", &format!("{selector} > .seg"))
+        .replace(".bar > .meta", &format!("{selector} > .meta"))
+        .replace(".bar {", &format!("{selector} {{"));
+    compact_css(&out)
+}
+
 /// Renders the shared `− / Fit / +` segmented zoom control.
 #[must_use]
 pub fn zoom_controls() -> Markup {
@@ -134,6 +183,7 @@ pub fn shadow_fragment(
         view_class,
         probe_group,
         &format!("display:block;height:{height}px"),
+        Some("-1"),
         extra_css,
         shadow_body,
         json,
@@ -141,9 +191,11 @@ pub fn shadow_fragment(
     )
 }
 
-/// [`shadow_fragment`] with the host's inline style given whole, as a view
-/// whose height follows its drawing's proportion gives `display:block`, and
-/// its script left out where a host that holds several views holds it once
+/// [`shadow_fragment`] with the host's inline style and optional `tabindex`
+/// given explicitly, as a view whose height follows its drawing's proportion
+/// gives `display:block`, a keyboard-navigable Shadow DOM view omits `tabindex`
+/// so sequential Tab reaches into its shadow tree, and its script is left out
+/// where a host that holds several views holds it once
 /// (`schematic_view::html::shared`), which then mounts each.
 #[must_use]
 #[allow(clippy::too_many_arguments)]
@@ -152,6 +204,7 @@ pub fn shadow_fragment_hosted(
     view_class: &str,
     probe_group: &str,
     host_style: &str,
+    host_tabindex: Option<&str>,
     extra_css: &str,
     shadow_body: Markup,
     json: &str,
@@ -166,7 +219,7 @@ pub fn shadow_fragment_hosted(
     let group_attr = (!probe_group.is_empty()).then_some(probe_group);
     let host_id_json = crate::json::to_script_json(id);
     html! {
-        div id=(id) class=(classes) tabindex="-1" style=(host_style) data-probe-group=[group_attr] {
+        div id=(id) class=(classes) tabindex=[host_tabindex] style=(host_style) data-probe-group=[group_attr] {
             template shadowrootmode="open" {
                 style {
                     (PreEscaped(CHROME_CSS))
@@ -340,6 +393,22 @@ mod tests {
     }
 
     #[test]
+    fn badge_compact_css_and_chrome_bar_as_work() {
+        assert_eq!(badge("miller_ota", "sky130A"), "miller_ota \u{b7} sky130A");
+        assert_eq!(badge("miller_ota", ""), "miller_ota");
+        assert_eq!(
+            compact_css("/* head */\n.a {\n  color: red; /* inline */\n}\n"),
+            ".a { color: red; }"
+        );
+        let rtop = chrome_bar_as(".rtop");
+        assert!(rtop.contains(".rtop {"), "{rtop}");
+        assert!(rtop.contains(".rtop > .seg {"), "{rtop}");
+        assert!(rtop.contains(".rtop > .meta {"), "{rtop}");
+        assert!(!rtop.contains(".bar"), "{rtop}");
+        assert!(!rtop.contains("/*"), "{rtop}");
+    }
+
+    #[test]
     fn digest_is_length_framed() {
         assert_ne!(digest(&[b"ab", b"c"]), digest(&[b"a", b"bc"]));
         assert_eq!(digest(&[b"hello"]).len(), 64);
@@ -375,6 +444,22 @@ mod tests {
         assert!(frag.ends_with(
             "<script>(function(__ledareHost,__ledareHostId){(()=>{})();\n})(this&&this.nodeType===1?this:null,\"demo-1\");</script></div>"
         ));
+
+        let untabbed = shadow_fragment_hosted(
+            "demo-2",
+            "signoff-view",
+            "",
+            "display:block",
+            None,
+            TIP_CSS,
+            html! { div { "ok" } },
+            "{}",
+            Some("(()=>{})();"),
+        );
+        assert!(untabbed.starts_with(
+            r#"<div id="demo-2" class="ledare-view signoff-view" style="display:block"><template shadowrootmode="open"><style>"#
+        ));
+        assert!(untabbed.contains(".tip"));
     }
 
     #[test]

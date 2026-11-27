@@ -2682,6 +2682,61 @@ rust_test(
     ],
 )
 
+# That the sign-off view action (`name_<pdk>_signoff_view`) builds on both an
+# unfinished two-PDK fixture (including failing gf180mcuD) and a mismatched
+# fixture, shows every Not OK line, embeds valid JSON with attention-first
+# ordering, and holds every line of the SignoffTable in its static fallback.
+rust_test(
+    name = "signoff_view_test",
+    size = "small",
+    srcs = ["signoff_view_test.rs"],
+    args = ["--test-threads=1"],
+    data = [
+        ":mismatched_gf180mcuD_signoff_data",
+        ":mismatched_gf180mcuD_signoff_view",
+        ":mismatched_parent_gf180mcuD_signoff_data",
+        ":mismatched_parent_gf180mcuD_signoff_view",
+        ":unfinished_gf180mcuD_signoff_data",
+        ":unfinished_gf180mcuD_signoff_view",
+        ":unfinished_sky130A_signoff_data",
+        ":unfinished_sky130A_signoff_view",
+    ],
+    env = {
+        "MISMATCHED_GF180_DATA": "$(rlocationpath :mismatched_gf180mcuD_signoff_data)",
+        "MISMATCHED_GF180_VIEW": "$(rlocationpath :mismatched_gf180mcuD_signoff_view)",
+        "MISMATCHED_PARENT_GF180_DATA": "$(rlocationpath :mismatched_parent_gf180mcuD_signoff_data)",
+        "MISMATCHED_PARENT_GF180_VIEW": "$(rlocationpath :mismatched_parent_gf180mcuD_signoff_view)",
+        "UNFINISHED_GF180_DATA": "$(rlocationpath :unfinished_gf180mcuD_signoff_data)",
+        "UNFINISHED_GF180_VIEW": "$(rlocationpath :unfinished_gf180mcuD_signoff_view)",
+        "UNFINISHED_SKY130_DATA": "$(rlocationpath :unfinished_sky130A_signoff_data)",
+        "UNFINISHED_SKY130_VIEW": "$(rlocationpath :unfinished_sky130A_signoff_view)",
+    },
+    deps = [
+        "//ledare/signoff/table:signoff_table_rust_proto",
+        "//ledare/view/signoff:signoff_view_library",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+        "@view_crates//:serde_json",
+    ],
+)
+
+# That `unfinished_sky130A_signoff_view` runs one LedareSignoffView single-CPU
+# action using //ledare/view/signoff:signoff_view on its own PDK's data alone.
+layout_action_test(
+    name = "unfinished_sky130A_signoff_view_action_test",
+    arguments = ["--pdk=sky130A"],
+    environment = SINGLE_CPU_ENV,
+    executable = "ledare/view/signoff/signoff_view",
+    inputs = {
+        "--table": "ledare/tests/known_failure_test/unfinished_sky130A_signoff_data.binpb",
+    },
+    mnemonic = "LedareSignoffView",
+    outputs = {
+        "--output": "ledare/tests/known_failure_test/unfinished_sky130A_signoff_view.html",
+    },
+    target_under_test = ":unfinished_sky130A_signoff_view",
+)
+
 # That `unfinished_sky130A_signoff_data` runs one LedareSignoffData single-CPU
 # action using //ledare/signoff/table:signoff_data and reads none of
 # gf180mcuD's reports, listings, answers or descriptor.

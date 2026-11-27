@@ -262,9 +262,10 @@ fn a_tests_plus_shows_always_in_one_look_and_a_line_opens_in_its_row() {
     ] {
         assert!(page.contains(found), "no {found}");
     }
-    // The animating wrappers clip and never scroll; the table's own rules
-    // reach no table of a detail.
-    assert!(style.contains(".fwrap,.dwrap{overflow:clip;"));
+    // The animating wrappers clip and never scroll (shared via view_common's
+    // chrome.css); the table's own rules reach no table of a detail.
+    let shadow: String = html::shadow_style().split_whitespace().collect();
+    assert!(shadow.contains(".fwrap,.dwrap{overflow:clip;"));
     let spaced = html::STYLE.split_whitespace().collect::<Vec<_>>().join(" ");
     assert!(!spaced.contains(".lines td {") && !spaced.contains(".lines th {"));
     assert!(spaced.contains(".lines > tbody > tr > td {"));
