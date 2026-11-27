@@ -9869,10 +9869,8 @@ writes at parameters that no target declares, or what its lowering drew, takes
 it from `ScriptLayout`: `written`, the host's run alone, its outputs read as
 their messages, and `drawn`, the drawing program's drawing read back with the
 host's `Expanded` (`DrawnLayout`), as the double tail's procedural layout test
-reads it; the double tail's inspection and its procedural test read the
-lowering's `DrawnGraph` of the Python's drawing by name (`drawn_by_python`),
-until they move to the program's data (proposals/layout_in_rust.md, "The tests
-of the Python drawing's own state") (blocks.md, "The double tail's procedural
+reads it, and the double tail's inspection too, which reads the lowering's
+`Drawn` and the rows that it drew on (blocks.md, "The double tail's procedural
 layout is a block of its own, ..."). *Rejected:* a file of the diagram's
 arguments found by the layout's generator in the runfiles (!685: a name built
 from a module, and a repository's name written into Ledare's Python); the tools

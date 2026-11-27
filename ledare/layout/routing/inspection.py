@@ -11,10 +11,11 @@ from typing import Literal
 
 from ledare.layout.cell import Shape
 from ledare.layout.geometry import Rect
-from ledare.layout.layout import NativeRows
 from ledare.layout.routing import inspection_pb2
 from ledare.layout.routing.assistance import MatchedNets
-from ledare.layout.routing.lowered import DrawnGraph
+from ledare.layout.routing.lowering.results import Drawn
+from ledare.layout.routing.lowering.rows_messages import shape_of_message
+from ledare.layout.rows.placed_pb2 import Rows
 from ledare.schematic.schematic import Block
 
 NamedShape = tuple[str, Shape]
@@ -117,8 +118,8 @@ def _comparison(
 
 def inspect(
     block: Block,
-    drawn: DrawnGraph,
-    native: NativeRows | Sequence[NamedShape],
+    drawn: Drawn,
+    native: Rows | Sequence[NamedShape],
     *,
     net: str,
     frame: Frame,
@@ -127,8 +128,19 @@ def inspect(
 ) -> inspection_pb2.Inspection:
     """Compare an intended pair and mapped surroundings, retaining source owners.
 
-    NativeRows supplies its pre-lowering snapshot with stable geometric names.
-    For other placed primitives, pass all pre-lowering/environment geometry as
+    ``drawn`` is what the lowering drew, its shapes and runs: the lowering's
+    `Drawn`, as the drawing program writes it (``--drawn``, a drawer's
+    ``DrawnLayout.lowered``), and no other drawing, a TypeError naming it
+    else, the Python lowering's `DrawnGraph` among them. The one layout
+    lowered in Python that is inspected, assistance_case.py's specimen, gives
+    its own as a `Drawn` (`Case.lowered`), until that lowering goes
+    (proposals/layout_in_rust.md, step 17).
+
+    The rows' message that the lowering drew on (rows/placed.proto's `Rows`,
+    the drawing program's ``--lowered-rows``, a drawer's
+    ``DrawnLayout.lowered_rows``) supplies its rows' shapes, drawn before the
+    lowering, with stable geometric names. For other placed primitives, pass
+    all pre-lowering/environment geometry as
     (owner, Shape) pairs, in the same frame and flat schematic as drawn. This is
     a supplied snapshot, not a scan of all metal in a hierarchy or finished cell.
     Run aliases are candidate provenance for a coalesced shape, not attribution
@@ -143,15 +155,23 @@ def inspect(
         or len(set(layers)) != len(layers)
     ):
         raise ValueError("inspection requires a nonnegative radius and distinct layers")
+    if not isinstance(drawn, Drawn):
+        raise TypeError(
+            "inspection reads the lowering's Drawn, as the drawing program writes it "
+            f"(DrawnLayout.lowered), not a {type(drawn).__name__}"
+        )
     pair = MatchedNets(block, net)
     images = pair.images
-    if isinstance(native, NativeRows):
+    if isinstance(native, Rows):
         native = tuple(
             (
                 f"native:{s.layer}:{s.net}:{s.rect.x0},{s.rect.y0},{s.rect.x1},{s.rect.y1}",
                 s,
             )
-            for s in native.shapes
+            for s in (
+                shape_of_message(m, f"rows.shapes[{i}]")
+                for i, m in enumerate(native.shapes)
+            )
         )
     if any(not name for name, _ in (*native, *drawn.shapes)):
         raise ValueError("inspection requires named shape owners")

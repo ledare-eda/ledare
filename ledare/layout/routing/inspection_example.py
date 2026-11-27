@@ -30,8 +30,8 @@ def main() -> None:
     for net in ("ina", "outa"):
         report = inspect(
             case.block,
-            case.drawn,
-            case.native,
+            case.lowered,
+            case.rows,
             net=net,
             frame=Frame("mirror_x", 0, 0),
             layers=("m1", "m2", "via1"),

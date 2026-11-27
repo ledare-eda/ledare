@@ -690,21 +690,28 @@ intent-selected pair in an explicitly chosen physical frame:
 ```python
 from ledare.layout.routing.inspection import Frame, describe, inspect
 
+drawn = drawer.drawn(parameters, pdk)
 report = inspect(
-    layout.schematic, drawn, native,
+    drawn.schematic, drawn.lowered, drawn.lowered_rows,
     net="inp", frame=Frame("mirror_x", x_sum_nm=0, y_sum_nm=0),
     layers=("m1", "m2", "via1"), radius_nm=1000,
 )
 print(describe(report))
 ```
 
-Here `drawn` is the `DrawnGraph` returned by `lower` and `native` is the
-pre-routing `NativeRows` result. Other placed primitives can supply a sequence
-of `(owner_name, Shape)` pairs instead. Inputs must describe the same flat
-schematic and coordinate frame. Include all relevant native/environment
-geometry; the inspector does not discover omitted metal or traverse a hierarchy.
-It never changes the schematic, graph or cell. File writing belongs in the
-analysis tool, not a block's layout generator.
+Here `drawer` is a block's `DiagramLayout` or `ScriptLayout`, which draws by the
+drawing program as the build's actions draw, and reads back what it wrote: what
+the lowering drew (`lowered`, the lowering's `Drawn`, `--drawn`) and the rows
+that it drew on (`lowered_rows`, rows/placed.proto's `Rows`, `--lowered-rows`).
+`lowered_rows` is None where the steps placed no native rows, so the example
+assumes some; other placed primitives can supply a sequence of
+`(owner_name, Shape)` pairs in place of the rows. `inspect` refuses any other
+drawing than the lowering's `Drawn`: the specimen below, lowered in Python,
+gives its own as one (`Case.lowered`) until that lowering goes. Inputs must
+describe the same flat schematic and coordinate frame. Include all relevant
+native/environment geometry; the inspector does not discover omitted metal or
+traverse a hierarchy. It never changes the schematic, graph or cell. File
+writing belongs in the analysis tool, not a block's layout generator.
 
 `Frame` uses integer nm sums: reflection in x is `x' = x_sum_nm - x`, reflection
 in y is analogous, and a half turn reflects both. The frame is the author's

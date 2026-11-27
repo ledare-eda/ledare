@@ -17,6 +17,8 @@ from ledare.layout.layout import Layout, NativeRows
 from ledare.layout.routing import graph_texts
 from ledare.layout.routing.graph import Graph
 from ledare.layout.routing.lowered import DrawnGraph, apply_lowering, objects_of
+from ledare.layout.routing.lowering.results import Drawn
+from ledare.layout.rows.placed_pb2 import Rows
 from ledare.layout.stick.cases import case_drawing
 from ledare.pdk.pdk import Pdk
 from ledare.schematic.intents import ParasiticSymmetry, Symmetric
@@ -44,6 +46,35 @@ class Case:
     native: NativeRows
     graph: Graph
     drawn: DrawnGraph
+
+    @property
+    def rows(self) -> Rows:
+        """The rows' message of the specimen's rows as placed
+        (rows/placed.proto, `NativeRows.placed`), at their gap stated,
+        which the inspection reads as it reads a drawing's rows that its
+        lowering drew on (the drawing program's ``--lowered-rows``)."""
+        placed = self.native.placed
+        assert placed is not None, "rows placed by the placement hold its message"
+        return placed.rows
+
+    @property
+    def lowered(self) -> Drawn:
+        """What the specimen's lowering drew, as the lowering's `Drawn`, which
+        the inspection reads alone (inspection.py's `inspect`): the fields of
+        it that the Python lowering's `DrawnGraph` keeps (lowered.py's
+        `_drawn_graph`), the rest, which the inspection doesn't read, empty.
+        The specimen alone lowers a `Layout` built in Python for the
+        inspection, until that lowering goes (proposals/layout_in_rust.md,
+        step 17)."""
+        drawn = self.drawn
+        return Drawn(
+            points=drawn.points,
+            shapes=drawn.shapes,
+            constraints=drawn.constraints,
+            runs=drawn.runs,
+            access_bounds=drawn.access_bounds,
+            orders=drawn.orders,
+        )
 
 
 def graph() -> Graph:
