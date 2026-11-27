@@ -311,6 +311,10 @@ pub type RunInto = fn(&[std::ffi::OsString], &mut dyn Write) -> (i32, Vec<u8>);
 /// finalization flushes it, and of a failure there, Python's words, and the
 /// status 120. Its exit status.
 pub fn main_with(argv: &[std::ffi::OsString], run_into: RunInto) -> i32 {
+    if let Err(words) = stdout_encoding() {
+        let _ = writeln!(std::io::stderr(), "error: {words}");
+        return 2;
+    }
     // SAFETY: isatty, fcntl and fstat read the state of a descriptor
     // alone, into a stat of their own.
     let (terminal, open, block) = unsafe {
@@ -337,6 +341,134 @@ pub fn main_with(argv: &[std::ffi::OsString], run_into: RunInto) -> i32 {
     let mut out = Stdout::new(sink, terminal, (!unbuffered).then_some(size));
     let (status, stderr) = run_into(argv, &mut out);
     ended_with(&mut out, status, &stderr, &mut std::io::stderr())
+}
+
+/// Whether `name`, a codec's name, is UTF-8's, as Python's codecs look it
+/// up: its letters and digits, each other run of characters but a `.` one
+/// `_`, lower-cased (`encodings.normalize_encoding`), `utf_8` or one of its
+/// aliases.
+pub fn is_utf8(name: &str) -> bool {
+    let mut normal = String::new();
+    let mut gap = false;
+    for c in name.chars() {
+        if c.is_ascii_alphanumeric() || c == '.' {
+            if gap && !normal.is_empty() {
+                normal.push('_');
+            }
+            gap = false;
+            normal.push(c.to_ascii_lowercase());
+        } else {
+            gap = true;
+        }
+    }
+    matches!(
+        normal.as_str(),
+        "utf_8" | "u8" | "utf" | "utf8" | "utf8_ucs2" | "utf8_ucs4" | "cp65001"
+    )
+}
+
+/// What Python 3.12's stdout would be encoded as, of the environment
+/// (`env`) and the locale, as CPython works it out, refused where it isn't
+/// UTF-8, which alone this program writes (a departure, as a refusal):
+/// `PYTHONIOENCODING`'s encoding where it names one; else UTF-8 where
+/// `PYTHONUTF8` is 1, or where it isn't 0 and the LC_CTYPE locale
+/// (`ctype`) is C or POSIX, which UTF-8 mode takes; else, of a C or POSIX
+/// locale that `PYTHONCOERCECLOCALE` doesn't forbid coercing, UTF-8 where
+/// the coercion finds a UTF-8 locale (`coerced`); else the locale's
+/// codeset (`codeset`). A `PYTHONUTF8` of another value, which Python
+/// refuses to start of, refused too.
+pub fn stdout_encoding_of(
+    env: &dyn Fn(&str) -> Option<String>,
+    ctype: &dyn Fn() -> String,
+    coerced: &dyn Fn() -> bool,
+    codeset: &dyn Fn() -> String,
+) -> Result<(), String> {
+    let refused = |encoding: &str, source: &str| {
+        Err(format!(
+            "this program writes its stdout as UTF-8 alone, where Python's would be \
+             {encoding} ({source}): give it a UTF-8 locale, or PYTHONIOENCODING=utf-8"
+        ))
+    };
+    if let Some(given) = env("PYTHONIOENCODING").filter(|given| !given.is_empty()) {
+        let encoding = given.split(':').next().unwrap_or_default();
+        if !encoding.is_empty() {
+            return if is_utf8(encoding) {
+                Ok(())
+            } else {
+                refused(encoding, &format!("PYTHONIOENCODING={given}"))
+            };
+        }
+    }
+    let utf8_mode = match env("PYTHONUTF8").as_deref() {
+        None | Some("") => None,
+        Some("1") => Some(true),
+        Some("0") => Some(false),
+        Some(other) => {
+            return Err(format!(
+                "PYTHONUTF8={other} isn't 0 or 1, which Python refuses to start of"
+            ));
+        }
+    };
+    if utf8_mode == Some(true) {
+        return Ok(());
+    }
+    let locale = ctype();
+    let legacy = locale == "C" || locale == "POSIX";
+    if legacy && utf8_mode.is_none() {
+        return Ok(());
+    }
+    if legacy && env("PYTHONCOERCECLOCALE").as_deref() != Some("0") && coerced() {
+        return Ok(());
+    }
+    let found = codeset();
+    if is_utf8(&found) {
+        Ok(())
+    } else {
+        refused(&found, &format!("the locale {locale}"))
+    }
+}
+
+/// `stdout_encoding_of` of the process's environment and locale, the
+/// locale set as Python sets it (`setlocale(LC_CTYPE, "")`) and restored
+/// after.
+pub fn stdout_encoding() -> Result<(), String> {
+    use std::ffi::{CStr, CString};
+    let env = |name: &str| std::env::var(name).ok();
+    // SAFETY: setlocale of a NUL-ended name, or of none to ask the current
+    // one, and nl_langinfo, each read before the next call, on the
+    // program's one thread before it runs anything.
+    unsafe {
+        let current = |category| {
+            let found = libc::setlocale(category, std::ptr::null());
+            (!found.is_null()).then(|| CStr::from_ptr(found).to_owned())
+        };
+        let saved = current(libc::LC_CTYPE);
+        libc::setlocale(libc::LC_CTYPE, c"".as_ptr());
+        let ctype = || {
+            current(libc::LC_CTYPE)
+                .map(|name| name.to_string_lossy().into_owned())
+                .unwrap_or_default()
+        };
+        let coerced = || {
+            ["C.UTF-8", "C.utf8", "UTF-8"].iter().any(|name| {
+                let name = CString::new(*name).unwrap_or_default();
+                !libc::setlocale(libc::LC_CTYPE, name.as_ptr()).is_null()
+            })
+        };
+        let codeset = || {
+            let found = libc::nl_langinfo(libc::CODESET);
+            if found.is_null() {
+                String::new()
+            } else {
+                CStr::from_ptr(found).to_string_lossy().into_owned()
+            }
+        };
+        let found = stdout_encoding_of(&env, &ctype, &coerced, &codeset);
+        if let Some(saved) = saved {
+            libc::setlocale(libc::LC_CTYPE, saved.as_ptr());
+        }
+        found
+    }
 }
 
 /// How a program whose stdout is `out` ends, of `status` and of what it

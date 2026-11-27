@@ -1415,9 +1415,11 @@ Each MR's hand-in bar, for its review's findings:
       read by its name and its sign-off file by the name that the descriptor
       gives, each by its known fields, as pdk.py and signoff.py read them,
       KLayout's files copied as CPython 3.12's `shutil.copytree` copies them,
-      and the DRC tests switched to it; `signoff` waits for the answers' crate's
-      apply. 16i-13: the sweep's counts of the pool checks' shortfalls and of
-      the electromigration check's, the tests' program's mode (`reading counts`,
+      and the DRC tests switched to it; and `signoff`, the sign-off test, of
+      what the target takes of Ledare's estimates applied by the answers' crate
+      (`apply_taken`), the sign-off tests switched to it. 16i-13: the sweep's
+      counts of the pool checks' shortfalls and of the electromigration check's,
+      the tests' program's mode (`reading counts`,
       signoff/reading_tests/counts.rs), a parser of its own beside reading.py's,
       run by the sweep as a process on a file of the report, which writes the
       keys as a `Shortfalls`; the voltages held by the voltages' crate, the

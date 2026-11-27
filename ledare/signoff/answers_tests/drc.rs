@@ -12,6 +12,7 @@ use answers_reading::{
     DRC, Items, Known, deck_name, describe_antenna, describe_drc_rule, drc_finding, drc_problems,
 };
 use buffa::{DecodeOptions, Message};
+use buffa_descriptor::reflect::DynamicMessage;
 use drc_report_rust_proto::ledare::DrcReport;
 use exceptions_rust_proto::ledare::GuidelineDeclines;
 use listing::{Bytes, Dict};
@@ -714,30 +715,26 @@ fn listed_declines(paths: &[&str]) -> Result<Vec<guidelines::Decline>, Raised> {
 /// The DRC test (`check_drc`): the report that its action wrote, by what
 /// the target lists for `drc` and for each hazard of the catalogue, each
 /// under its key, and by the package guidelines that it declines.
-pub fn drc(args: &Arguments, outputs: &Path, out: &mut dyn Write) -> Result<bool, Raised> {
-    let report: DrcReport = read_report(
-        DESCRIPTORS,
-        args.one("--report"),
-        "DrcReport",
-        |r: &DrcReport| r.cell.as_str(),
-    )?;
-    let (catalogue_bytes, whole) = answers(&report.pdk)?;
+/// The PDK's whole catalogue of answers, of `pdk` (`answers`), as the
+/// catalogue's crate reads it, and as a message.
+pub(crate) fn catalogue_of(pdk: &str) -> Result<(DynamicMessage, Signoff), Raised> {
+    let (catalogue_bytes, whole) = answers(pdk)?;
     let catalogue = catalogue::read(&catalogue_bytes).ok_or_else(|| {
         Raised::new(
             "google.protobuf.message.DecodeError",
             "Error parsing message with type 'ledare.Signoff'",
         )
     })?;
-    let mut checks: Vec<&str> = vec![DRC];
-    checks.extend(
-        catalogue::hazards(&catalogue)
-            .iter()
-            .map(|(hazard, _)| *hazard),
-    );
+    Ok((catalogue, whole))
+}
+
+/// What the target lists of `checks`, of the `--listed` arguments, as
+/// listing.py's `listed` reads them, by key, then item.
+pub(crate) fn known_of(args: &Arguments, checks: &[&str]) -> Result<Known, Raised> {
     let listed_arguments = args.all("--listed");
     let mut read = reader();
     let (entries, _) =
-        listing::listed(&coded(&listed_arguments), &checks, &mut read).map_err(listing_failure)?;
+        listing::listed(&coded(&listed_arguments), checks, &mut read).map_err(listing_failure)?;
     // Each key's items, as `{key: items ... if items}` keeps them: a key of
     // none reads as one that isn't listed, so it is kept as it is.
     let mut listed: Known = Dict::new();
@@ -748,6 +745,24 @@ pub fn drc(args: &Arguments, outputs: &Path, out: &mut dyn Write) -> Result<bool
         }
         listed.set(key, kept);
     }
+    Ok(listed)
+}
+
+pub fn drc(args: &Arguments, outputs: &Path, out: &mut dyn Write) -> Result<bool, Raised> {
+    let report: DrcReport = read_report(
+        DESCRIPTORS,
+        args.one("--report"),
+        "DrcReport",
+        |r: &DrcReport| r.cell.as_str(),
+    )?;
+    let (catalogue, whole) = catalogue_of(&report.pdk)?;
+    let mut checks: Vec<&str> = vec![DRC];
+    checks.extend(
+        catalogue::hazards(&catalogue)
+            .iter()
+            .map(|(hazard, _)| *hazard),
+    );
+    let listed = known_of(args, &checks)?;
     write_report(
         DESCRIPTORS,
         &report,
@@ -874,6 +889,6 @@ pub fn drc(args: &Arguments, outputs: &Path, out: &mut dyn Write) -> Result<bool
 }
 
 /// What the answers' crate raised, as the Python raised it.
-fn answers_raised(raised: answers_reading::Raised) -> Raised {
+pub(crate) fn answers_raised(raised: answers_reading::Raised) -> Raised {
     Raised::new(raised.class, words(&raised.words))
 }

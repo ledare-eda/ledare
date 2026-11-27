@@ -3155,10 +3155,10 @@ def ledare_block(
     layout passes, without what the block lists, and a small test that reads
     it (ledare/signoff/reading.py, or the tests' Rust program,
     signoff/reading_tests, of the checks that it judges
-    (`_READING_PROGRAM_CHECKS`), or signoff/answers_reading.py for
-    the sign-off
-    checks', whose verdict reads the PDK's answers, programs that contain no
-    action's code and that no action's contains), judges it by what the
+    (`_READING_PROGRAM_CHECKS`), or the tests' answers program,
+    signoff/answers_tests, for DRC's and the sign-off checks', whose
+    verdicts read the PDK's answers, programs that contain no action's code
+    and that no action's contains), judges it by what the
     block lists in its `exceptions` file, prints it and writes it,
     marked, as textproto to the test's undeclared outputs; so the check runs
     once, for its test and for anything else that reads its report, and
@@ -5885,8 +5885,8 @@ def _signoff_arguments_impl(ctx):
     )]
 
 # The sign-off test's arguments, a file of them, one a line, which the test
-# reads (`@` and its path in the runfiles; see ledare/signoff/reading.py
-# and signoff/answers_reading.py):
+# reads (`@` and its path in the runfiles; see the tests' answers program,
+# ledare/signoff/answers_tests, and signoff/answers_reading.py):
 # the report of the sign-off checks' action, and the target's extracted
 # exceptions for the checks that it runs on the process, from its
 # LedareBlockInfo. With the report and extracted exceptions in its runfiles.
@@ -5963,18 +5963,18 @@ def _layout_checks(name, block, schematic, pdk, spec_libraries = []):
         tags = ["manual"],
         visibility = private,
     )
-    _check_test(
+
+    # The tests' answers program, which reads the PDK's descriptor and
+    # sign-off file by its name, as pdk.py and signoff.py read them.
+    _layout_check_test(
         "signoff",
         name = signoff,
         size = "small",
-        main_module = "ledare.signoff.answers_reading",
         args = ["@$(rlocationpath :" + signoff + "_arguments)"],
-        data = [":" + signoff + "_arguments"],
-        # The PDK's answers, the descriptor's and the sign-off file's, whose
-        # sources the test prints for a check that finds nothing.
-        deps = [
-            "//ledare/signoff:answers_reading",
-            "//ledare/pdk:" + pdk + "_signoff",
+        data = [
+            ":" + signoff + "_arguments",
+            "//ledare/pdk:" + pdk + "_descriptor_binpb",
+            "//ledare/pdk:" + pdk + "_signoff_binpb",
         ],
     )
 
@@ -7314,11 +7314,11 @@ def _check_test(check, **kwargs):
 
 # The checks whose tests the tests' Rust programs judge
 # (//ledare/signoff/reading_tests, and //ledare/signoff/answers_tests of
-# `drc`; proposals/layout_in_rust.md, steps 16i-11 and 16i-12); the
-# others' run ledare/signoff/reading.py, and the sign-off test
-# answers_reading.py, until they port them.
+# `drc` and `signoff`; proposals/layout_in_rust.md, steps 16i-11 and
+# 16i-12); the others' run ledare/signoff/reading.py until they port them.
 _READING_PROGRAM_CHECKS = [
     "drc",
+    "signoff",
     "lvs",
     "electromigration",
     "poly_currents",
@@ -7366,7 +7366,7 @@ def _layout_check_test(check, **kwargs):
         if check not in BLOCK_TEST_CHECKS:
             fail("no aggregate suite for Ledare check %s" % check)
         kwargs["tags"] = kwargs.get("tags", []) + ["ledare_check_" + check]
-        if check == "drc":
+        if check in ("drc", "signoff"):
             kwargs["program"] = "//ledare/signoff/answers_tests:answers_reading"
         _reading_test(**kwargs)
         return
