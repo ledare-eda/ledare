@@ -33,10 +33,10 @@ use std::io::Write;
 use std::path::Path;
 
 use buffa::Message;
-use listing::{Bytes, Failure, Unread};
+use listing::{Bytes, Dict, Failure, Unread};
 use listing_arguments_rust_proto::ledare::{
-    ChildOptedOut, DeclinedEstimate, GivenArguments, GivenTransientFigure, ListingArguments,
-    OptedOut, OverriddenEstimate, Refusal,
+    ChildOptedOut, DeclinedEstimate, GivenArguments, GivenTransientFigure, ListedEntry,
+    ListingArguments, OptedOut, OverriddenEstimate, Refusal,
 };
 use tests_program::command::{Arguments, Option_, Program};
 use tests_program::files::{Raised, an_os_error, os_error_of, words};
@@ -178,6 +178,25 @@ fn fs_code_points(bytes: &[u8]) -> Bytes {
     found
 }
 
+/// The OSError that `error`, of `path`, is, as Python raises it of the
+/// path: of its errno, its words and its file.
+fn os_cause(error: &std::io::Error, path: &Path) -> Box<Cause> {
+    use std::os::unix::ffi::OsStrExt;
+    let (class, said) = python_os::os_error(error, path);
+    let strerror = os_error_of(error).words;
+    let strerror = strerror
+        .split_once("] ")
+        .map_or(strerror.as_str(), |(_, after)| after)
+        .to_string();
+    Box::new(Cause {
+        class: class.into(),
+        words: said.into_bytes(),
+        errno: error.raw_os_error(),
+        strerror,
+        filename: Some(path.as_os_str().as_bytes().to_vec()),
+    })
+}
+
 /// The reader of a listing's file at an rlocation, a str's code points, as
 /// listing.py's reads it (`_reader`, `_runfile`): its path found by the
 /// runfiles as rules_python's library finds it, of the OS's bytes of the
@@ -224,31 +243,35 @@ fn read_listing(rlocation: &[u8]) -> Result<listing::Read, Unread<Box<Cause>>> {
             });
         }
     };
-    let located = python_runfiles::located(
+    let located = python_runfiles::rlocation(
         &runfiles,
         std::ffi::OsStr::from_bytes(&fs),
         python_runfiles::MAIN,
         |_| None,
     )
     .map_err(|raised| unread(Cause::of(Raised::from(raised))))?;
-    let Some(path) = located else {
+    let Some(located) = located else {
         return Err(missing());
     };
-    let bytes = std::fs::read(&path).map_err(|error| {
-        let (class, said) = python_os::os_error(&error, &path);
-        let strerror = os_error_of(&error).words;
-        let strerror = strerror
-            .split_once("] ")
-            .map_or(strerror.as_str(), |(_, after)| after)
-            .to_string();
-        unread(Box::new(Cause {
-            class: class.into(),
-            words: said.into_bytes(),
-            errno: error.raw_os_error(),
-            strerror,
-            filename: Some(path.as_os_str().as_bytes().to_vec()),
-        }))
-    })?;
+    // `Path(located).exists()`: the path as a `Path` keeps it, no file of a
+    // stat that fails as `pathlib` ignores it (ENOENT, EBADF, ENOTDIR,
+    // ELOOP), else its OSError, of its fields.
+    let path = python_os::pathlib(located.as_os_str());
+    match std::fs::metadata(&path) {
+        Ok(_) => {}
+        Err(error)
+            if error.raw_os_error().is_none_or(|code| {
+                matches!(
+                    code,
+                    libc::ENOENT | libc::EBADF | libc::ENOTDIR | libc::ELOOP
+                )
+            }) =>
+        {
+            return Err(missing());
+        }
+        Err(error) => return Err(unread(os_cause(&error, &path))),
+    }
+    let bytes = std::fs::read(&path).map_err(|error| unread(os_cause(&error, &path)))?;
     Ok((fs_code_points(path.as_os_str().as_bytes()), bytes))
 }
 
@@ -308,6 +331,39 @@ fn slices(values: &[Bytes]) -> Vec<&[u8]> {
     values.iter().map(Vec::as_slice).collect()
 }
 
+/// The kinds of values that the mode reads, in the order that it reads
+/// them of a command line: the declines, the overrides, the figures, the
+/// listings, then the children's.
+const KINDS: [&str; 5] = [
+    "--declined-estimate",
+    "--estimate-override",
+    "--transient-figure",
+    "--listed",
+    "--listed-child",
+];
+
+/// The kinds in the order that `given`, the file of arguments, gives their
+/// first values, so that a caller that reads several kinds in one run reads
+/// them in its order, as it read them one call at a time; then the others,
+/// in `KINDS`' order.
+fn kinds(given: &GivenArguments) -> Vec<&'static str> {
+    let mut found: Vec<&'static str> = Vec::new();
+    for argument in &given.arguments {
+        if let Some(kind) = KINDS.iter().find(|kind| **kind == argument.option)
+            && !found.contains(kind)
+        {
+            found.push(kind);
+        }
+    }
+    let rest: Vec<&'static str> = KINDS
+        .iter()
+        .copied()
+        .filter(|kind| !found.contains(kind))
+        .collect();
+    found.extend(rest);
+    found
+}
+
 /// The `--in` file's arguments, none of no file: what reading it raised, as
 /// `Path.read_bytes` and protobuf's `FromString` raise it.
 fn given(args: &Arguments) -> Result<GivenArguments, Refused> {
@@ -336,20 +392,43 @@ pub fn read(args: &Arguments) -> Result<ListingArguments, Refused> {
         args,
         given: given(args)?,
     };
-    let declined = listing::declined(&slices(&values.all("--declined-estimate")))
-        .map_err(|said| refused(&said, None))?;
-    let overridden = listing::overridden(&slices(&values.all("--estimate-override")))
-        .map_err(|said| refused(&said, None))?;
-    let figures = listing::transient_figures(&slices(&values.all("--transient-figure")))
-        .map_err(|said| refused(&said, None))?;
     let checks: Vec<String> = values.all("--check").iter().map(|c| words(c)).collect();
     let checks: Vec<&str> = checks.iter().map(String::as_str).collect();
     let mut read = read_listing;
-    let (_, opted_out) =
-        listing::listed(&slices(&values.all("--listed")), &checks, &mut read).map_err(failed)?;
-    let (_, child_opted_out) =
-        listing::listed_children(&slices(&values.all("--listed-child")), &checks, &mut read)
-            .map_err(failed)?;
+    let mut declined = Dict::new();
+    let mut overridden = Dict::new();
+    let mut figures = Dict::new();
+    let (mut entries, mut opted_out) = (Dict::new(), Dict::new());
+    let mut child_opted_out = Dict::new();
+    // Each kind in turn, refused before the next is read, as the Python read
+    // them one call at a time, in the order of the kinds' first values in the
+    // file of arguments (`kinds`).
+    for kind in kinds(&values.given) {
+        match kind {
+            "--declined-estimate" => {
+                declined = listing::declined(&slices(&values.all(kind)))
+                    .map_err(|said| refused(&said, None))?;
+            }
+            "--estimate-override" => {
+                overridden = listing::overridden(&slices(&values.all(kind)))
+                    .map_err(|said| refused(&said, None))?;
+            }
+            "--transient-figure" => {
+                figures = listing::transient_figures(&slices(&values.all(kind)))
+                    .map_err(|said| refused(&said, None))?;
+            }
+            "--listed" => {
+                (entries, opted_out) =
+                    listing::listed(&slices(&values.all(kind)), &checks, &mut read)
+                        .map_err(failed)?;
+            }
+            _ => {
+                (_, child_opted_out) =
+                    listing::listed_children(&slices(&values.all(kind)), &checks, &mut read)
+                        .map_err(failed)?;
+            }
+        }
+    }
     Ok(ListingArguments {
         declined: declined
             .items
@@ -388,6 +467,19 @@ pub fn read(args: &Arguments) -> Result<ListingArguments, Refused> {
                         why: figure.why.clone(),
                         ..Default::default()
                     })
+            })
+            .collect(),
+        listed_entries: entries
+            .items
+            .iter()
+            .flat_map(|(check, by)| {
+                by.items.iter().map(move |(name, entry)| ListedEntry {
+                    check: check.clone(),
+                    name: name.clone(),
+                    why: entry.why.clone().into_bytes(),
+                    at_most: entry.at_most,
+                    ..Default::default()
+                })
             })
             .collect(),
         opted_out: opted_out

@@ -17,7 +17,7 @@ import builtins
 import os
 import subprocess
 import tempfile
-from collections.abc import Collection, Sequence
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -117,7 +117,11 @@ def _read(
     option and value, or what it raised, in its class and words, from what
     listing.py raised it from, in a handler of it, as listing.py raised it;
     or, of a program that failed and wrote nothing that decodes, its own
-    words."""
+    words. Of no values, only checks or nothing, nothing to read, and no run.
+    The program runs in its files' directory, which it names them in, so
+    that its command line is ASCII whatever the directory's name."""
+    if all(option == "--check" for option, _ in arguments):
+        return listing_arguments_pb2.ListingArguments()
     given = listing_arguments_pb2.GivenArguments(
         arguments=[
             listing_arguments_pb2.GivenArgument(
@@ -127,17 +131,25 @@ def _read(
         ]
     )
     with tempfile.TemporaryDirectory(prefix="ledare_arguments_") as directory:
-        given_file = Path(directory) / "given.binpb"
-        given_file.write_bytes(given.SerializeToString())
+        (Path(directory) / "given.binpb").write_bytes(given.SerializeToString())
         out = Path(directory) / "arguments.binpb"
+        # The paths of the environment that the program reads, its runfiles',
+        # as this process sees them, so that it reads them alike from its
+        # own directory.
+        environment = dict(os.environ)
+        for name in ("RUNFILES_MANIFEST_FILE", "RUNFILES_DIR"):
+            if environment.get(name):
+                environment[name] = os.path.abspath(environment[name])
         done = subprocess.run(
             [
                 str(_runfile(_program(_repository()))),
                 "arguments",
-                f"--in={given_file}",
-                f"--out={out}",
+                "--in=given.binpb",
+                "--out=arguments.binpb",
             ],
             capture_output=True,
+            cwd=directory,
+            env=environment,
         )
         found = _found(out) if done.returncode in (0, 1) else None
         if found is not None and found.HasField("refused"):
@@ -162,7 +174,11 @@ def declined(arguments: Sequence[str]) -> dict[str, str]:
     """`--declined-estimate` arguments, "<estimate>|<why>", why the block
     declines each of Ledare's estimates that it declines, by estimate, as
     listing.py's `declined` reads them."""
-    found = _read([("--declined-estimate", a) for a in arguments])
+    return _declined(_read([("--declined-estimate", a) for a in arguments]))
+
+
+def _declined(found: listing_arguments_pb2.ListingArguments) -> dict[str, str]:
+    """`found`'s declines, by estimate."""
     return {_text(d.estimate): _text(d.why) for d in found.declined}
 
 
@@ -171,7 +187,13 @@ def overridden(arguments: Sequence[str]) -> dict[str, dict[str, str]]:
     block gives its own figure in place of each of Ledare's estimates that
     it overrides, by PDK, then estimate, as listing.py's `overridden` reads
     them."""
-    found = _read([("--estimate-override", a) for a in arguments])
+    return _overridden(_read([("--estimate-override", a) for a in arguments]))
+
+
+def _overridden(
+    found: listing_arguments_pb2.ListingArguments,
+) -> dict[str, dict[str, str]]:
+    """`found`'s overrides, by PDK, then estimate."""
     by: dict[str, dict[str, str]] = {}
     for o in found.overridden:
         by.setdefault(_text(o.pdk), {})[_text(o.estimate)] = _text(o.why)
@@ -191,6 +213,84 @@ def transient_figures(
             f.peak, f.duty, _text(f.why)
         )
     return by
+
+
+@dataclass(frozen=True)
+class Listing:
+    """What a block's arguments say of its declines, its overrides and the
+    entries that it lists, as `listing_of` reads them in one run."""
+
+    declined: dict[str, str]
+    overridden: dict[str, dict[str, str]]
+    entries: dict[str, dict[str, "Entry"]]
+
+
+@dataclass(frozen=True)
+class Entry:
+    """An entry of what a block lists for a check: why it accepts the
+    shortfall, and the most that it accepts, where it pins one."""
+
+    why: str
+    at_most: float | None = None
+
+
+def listed_entries(
+    listed: Sequence[str], checks: Collection[str]
+) -> dict[str, dict[str, Entry]]:
+    """Of `--listed` arguments, "<check>|<rlocation>", the entries that the
+    block lists for each check of `checks`, by check, then name, an empty
+    dict of a check that it lists none of, as listing.py's `listed` gives
+    them (its `entries`)."""
+    _strs(checks)
+    found = _read([("--check", c) for c in checks] + [("--listed", a) for a in listed])
+    return _entries(found, checks)
+
+
+def _entries(
+    found: listing_arguments_pb2.ListingArguments, checks: Collection[str]
+) -> dict[str, dict[str, Entry]]:
+    """`found`'s entries, by check of `checks`, then name."""
+    by: dict[str, dict[str, Entry]] = {check: {} for check in checks}
+    for e in found.listed_entries:
+        by.setdefault(_text(e.check), {})[_text(e.name)] = Entry(
+            _text(e.why), e.at_most if e.HasField("at_most") else None
+        )
+    return by
+
+
+def listing_of(
+    *,
+    listed: Sequence[str] = (),
+    checks: Collection[str] = (),
+    declined: Sequence[str] = (),
+    overridden: Sequence[str] = (),
+    checked: Callable[[dict[str, dict[str, Entry]]], object] | None = None,
+) -> Listing:
+    """The entries that `--listed` arguments list for each check of
+    `checks` (`listed_entries`), and the declines and the overrides
+    (`declined`, `overridden`), read in one run of the program, each kind
+    refused before the next is read in that order, as a caller that read
+    them one call at a time in it met them. `checked`, the caller's check of
+    the entries, runs on them before a later kind's refusal is raised, as a
+    caller that checked them before it read the next kind raised its own
+    refusal first (of a refusal, the entries read again, in a run of their
+    own)."""
+    _strs(checks)
+    try:
+        found = _read(
+            [("--check", c) for c in checks]
+            + [("--listed", a) for a in listed]
+            + [("--declined-estimate", a) for a in declined]
+            + [("--estimate-override", a) for a in overridden]
+        )
+    except Exception:
+        if checked is not None and (declined or overridden):
+            checked(listed_entries(listed, checks))
+        raise
+    entries = _entries(found, checks)
+    if checked is not None:
+        checked(entries)
+    return Listing(_declined(found), _overridden(found), entries)
 
 
 def opted_out(listed: Sequence[str], checks: Collection[str]) -> dict[str, str]:

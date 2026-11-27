@@ -46,12 +46,14 @@ import argparse
 import sys
 from collections.abc import Collection, Mapping, Sequence
 from pathlib import Path
+from typing import Protocol
 
 from google.protobuf import text_format
 from python.runfiles import runfiles
 
-from ledare import arguments, listing
+from ledare import arguments
 from ledare.quantity import quantity
+from ledare.signoff.reading_tests import arguments as listed_arguments
 from ledare.spec import _reading, measurement_pb2, spec_report_pb2
 from ledare.spec import reports as reports_lib
 from ledare.spec.reports import CHECKS
@@ -256,7 +258,16 @@ def item(test: str, label: str) -> str:
     return _reading.item(test, label)
 
 
-def expectations_of(entries: Mapping[str, listing.Entry]) -> dict[tuple[str, str], str]:
+class _Listed(Protocol):
+    """An entry of what a block lists: why it accepts the shortfall, as the
+    tests' program's `reading arguments` reads it (listed_arguments.Entry)
+    and the sign-off table's listing gives it."""
+
+    @property
+    def why(self) -> str: ...
+
+
+def expectations_of(entries: Mapping[str, _Listed]) -> dict[tuple[str, str], str]:
     """Post-layout entries, by item, mapped to `("test_" + test, label): why`."""
     listed: dict[tuple[str, str], str] = {}
     for named, entry in entries.items():
@@ -271,10 +282,30 @@ def expectations_of(entries: Mapping[str, listing.Entry]) -> dict[tuple[str, str
 
 
 def known_expectations(listed: Sequence[str]) -> dict[tuple[str, str], str]:
-    """What the target lists for `postlayout`, from `--listed` files
-    (ledare/listing.py): why it accepts each expectation's shortfall, by the
-    spec's method, `test_` and the test, and the expectation's label."""
-    return expectations_of(listing.listed(listed, (POSTLAYOUT,))[0][POSTLAYOUT])
+    """What the target lists for `postlayout`, from `--listed` files, as the
+    tests' program reads them (`reading arguments`,
+    signoff/reading_tests/arguments.py): why it accepts each expectation's
+    shortfall, by the spec's method, `test_` and the test, and the
+    expectation's label."""
+    return expectations_of(
+        listed_arguments.listed_entries(listed, (POSTLAYOUT,))[POSTLAYOUT]
+    )
+
+
+def what_is_listed(
+    listed: Sequence[str], declined: Sequence[str], overridden: Sequence[str]
+) -> tuple[dict[tuple[str, str], str], dict[str, str], dict[str, dict[str, str]]]:
+    """What the target lists for `postlayout` (`known_expectations`), then
+    its declines and its overrides, read in one run of the tests' program,
+    each refused in that order."""
+    given = listed_arguments.listing_of(
+        listed=listed,
+        checks=(POSTLAYOUT,),
+        declined=declined,
+        overridden=overridden,
+        checked=lambda entries: expectations_of(entries[POSTLAYOUT]),
+    )
+    return expectations_of(given.entries[POSTLAYOUT]), given.declined, given.overridden
 
 
 def problems(
@@ -364,9 +395,9 @@ def main(argv: Sequence[str]) -> int:
         help="<pdk>|<estimate>|<why>",
     )
     args = arguments.parse(parser, argv)
-    listed = known_expectations(args.listed)
-    declined = listing.declined(args.declined_estimate)
-    overridden = listing.overridden(args.estimate_override)
+    listed, declined, overridden = what_is_listed(
+        args.listed, args.declined_estimate, args.estimate_override
+    )
     checks = merge(read(args.reports))
     if len(checks) != 1:
         print(

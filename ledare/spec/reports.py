@@ -3,8 +3,8 @@ summary of each expectation, and the names of the errors that are the
 check's own rather than a spec method's; and a report's text, as the
 runner writes it.
 
-The spec test and the sign-off table merge and summarize reports with it
-(ledare/spec/reading.py, ledare/signoff/table.py); it imports nothing of
+The spec test merges and summarizes reports with it (ledare/spec/reading.py),
+as the sign-off table does in Rust (ledare/signoff/table); it imports nothing of
 how reports are read, so that a report's library carries no reader's
 code.
 A report's summaries and its text are the expectation core's, in Rust

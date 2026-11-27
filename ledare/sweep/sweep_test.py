@@ -1662,7 +1662,7 @@ class PoolChecksTest(unittest.TestCase):
         """A check whose program has no `measure`, the function of what it
         measures from that the sweep calls, is refused before any variant
         runs."""
-        without = sweep.PoolCheck.parse("voltages|ledare.listing|")
+        without = sweep.PoolCheck.parse("voltages|ledare.parameters|")
         with self.assertRaisesRegex(sweep.SweepError, "has no function `measure`"):
             sweep.run(
                 dataclasses.replace(self.data(), pool_checks=(without,)),

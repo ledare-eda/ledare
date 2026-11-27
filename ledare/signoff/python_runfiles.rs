@@ -458,8 +458,12 @@ pub fn exists(path: &Path) -> Result<bool, (&'static str, String)> {
     match std::fs::metadata(&kept) {
         Ok(_) => Ok(true),
         Err(e)
-            if e.raw_os_error()
-                .is_none_or(|code| matches!(code, 2 | 9 | 20 | 40)) =>
+            if e.raw_os_error().is_none_or(|code| {
+                matches!(
+                    code,
+                    libc::ENOENT | libc::EBADF | libc::ENOTDIR | libc::ELOOP
+                )
+            }) =>
         {
             Ok(false)
         }
