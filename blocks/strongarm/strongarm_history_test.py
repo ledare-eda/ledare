@@ -20,8 +20,11 @@ there is no assertion about zero-input polarity or sub-mV decision time.
 from __future__ import annotations
 
 import math
+import os
 import unittest
 from pathlib import Path
+
+from python.runfiles import runfiles
 
 from blocks.strongarm import (
     bench_calls,
@@ -36,7 +39,6 @@ from ledare.pdk import stress_estimates
 from ledare.pdk.pdk import Pdk
 from ledare.quantity.quantity import Quantity, value_in
 from ledare.schematic.schematic import Block
-from ledare.signoff import report_files
 from ledare.signoff.lvs import lvs_report_pb2
 from ledare.spec import data_run, data_spec
 from ledare.spec.conditions import Condition
@@ -57,6 +59,15 @@ _ROOTS = ("M1.d", "M10.d")
 _SESSION_TIMEOUT_S = 60
 
 
+def _runfile(path: str) -> Path:
+    """The file at `path` in the runfiles."""
+    files = runfiles.Create()
+    assert files is not None
+    located = files.Rlocation(path)
+    assert located is not None, path
+    return Path(located)
+
+
 def _load(
     variant: str, pdk: Pdk, directory: Path
 ) -> tuple[Block, lvs_report_pb2.LvsReport, StrongArmRequirements]:
@@ -71,9 +82,9 @@ def _load(
     requirements = library.requirements(pdk.name)
     prefix = f"_main/blocks/strongarm/{variant}_{pdk.name}"
     sources = {
-        "layout.gds": report_files.runfile(prefix + ".gds"),
-        "extracted.spice": report_files.runfile(prefix + "_extracted.spice"),
-        "lvs.binpb": report_files.runfile(prefix + "_lvs_report.binpb"),
+        "layout.gds": _runfile(prefix + ".gds"),
+        "extracted.spice": _runfile(prefix + "_extracted.spice"),
+        "lvs.binpb": _runfile(prefix + "_lvs_report.binpb"),
         "parameters.txtpb": library.parameters_file(pdk.name),
         "requirements.txtpb": library.requirements_file(pdk.name),
     }
@@ -97,7 +108,7 @@ def _load(
 
 class HistoryTest(unittest.TestCase):
     def check_case(self, variant: str, steps: int, gear: bool) -> None:
-        output = report_files.undeclared_outputs() / self._testMethodName
+        output = Path(os.environ["TEST_UNDECLARED_OUTPUTS_DIR"]) / self._testMethodName
         output.mkdir(parents=True)
         pdk = pdk_lib.load("sky130A")
         dut, lvs, required = _load(variant, pdk, output / "inputs")
