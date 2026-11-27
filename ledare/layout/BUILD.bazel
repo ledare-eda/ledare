@@ -3176,12 +3176,24 @@ py_library(
     srcs = ["drawer_lines.py"],
     visibility = ["//ledare/tests:__subpackages__"],
     deps = [
+        ":layout",
         ":references",
         "//ledare/layout/draw:drawing_lines",
         "//ledare/layout/procedural:script",
         "//ledare/layout/stick:diagram",
-        "//ledare/layout/stick:stick_layout_lib",
         "//ledare/pdk",
         "@rules_python//python/runfiles",
+    ],
+)
+
+# Its reading of the children's cells that a build's line gives, each
+# refusal in stick_layout.py's words (drawer_lines_test.py).
+py_test(
+    name = "drawer_lines_test",
+    size = "small",
+    srcs = ["drawer_lines_test.py"],
+    deps = [
+        ":cell_py_pb2",
+        ":drawer_lines",
     ],
 )

@@ -4,7 +4,7 @@ its meets (`Declarations.meets`), and its rows placed by `place_rows`, the
 build's rows step, are, byte for byte, those that the drawing step places
 again in a `Layout` (`Layout.place_declarations`, through
 `diagram.place`), which carries the meets to the placement's request
-beside the rows, as `stick_layout draw` holds them to be; and those that
+beside the rows, as the drawing holds them to be; and those that
 it places again, where a lowering's solve leaves the gap, by the snapshot
 that the lowering reads and in the layout, after a second placement that
 is refused and after the message is changed.

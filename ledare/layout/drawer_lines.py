@@ -28,9 +28,9 @@ from pathlib import Path
 from python.runfiles import runfiles
 
 from ledare.layout import cell_pb2, references
+from ledare.layout.child_cells import ChildCell, ChildCells
 from ledare.layout.draw import drawing_lines
 from ledare.layout.procedural.script_layout import ScriptLayout
-from ledare.layout.stick import stick_layout
 from ledare.layout.stick.diagram import DiagramLayout
 from ledare.pdk import pdk as pdk_lib
 
@@ -136,6 +136,43 @@ def recorder(program: str, directory: Path) -> Path:
     return stand_in
 
 
+def children_given(line: list[str]) -> ChildCells:
+    """The children's cells that the build's line, `line`, gives, a
+    `--child-cells` each, "<target>|<cells>": each child's Library by its
+    module, from "<target>'s layout", as a row of cells finds it
+    (`ChildCell.of_library`), cut at the last `|`, as the programs cut it.
+    Refused as stick_layout.py's `children_of` refused them, and the drawing
+    program refuses them (draw_inputs.rs, `children_of`): a ValueError for
+    an argument of no target or no path, and for cells that hold a
+    subcell's cell, which a child's own layout flattens (Sol's review of
+    !1447)."""
+    found = []
+    for word in line:
+        if not word.startswith("--child-cells="):
+            continue
+        given = word.removeprefix("--child-cells=")
+        target, bar, path = given.rpartition("|")
+        if not bar or not target or not path:
+            raise ValueError(
+                f"--child-cells={given}: give a child's target and its cells, "
+                "<target>|<path>"
+            )
+        library = cell_pb2.Library.FromString(Path(path).read_bytes())
+        held = [
+            c.name
+            for c in library.cells
+            if c.HasField("geometry") and c.geometry.subcell
+        ]
+        if held:
+            raise ValueError(
+                f"--child-cells={given}: its cells hold a subcell's cell, "
+                f"{', '.join(held)}, which a child's own layout flattens: give the "
+                "cells that the child's layout drew"
+            )
+        found.append(ChildCell.of_library(library, f"{target}'s layout"))
+    return ChildCells(found)
+
+
 class DrawerLinesTest(unittest.TestCase):
     def test_each_drawing_is_given_the_builds_line(self) -> None:
         found = runfiles.Create()
@@ -166,13 +203,7 @@ class DrawerLinesTest(unittest.TestCase):
         parameters = layout.schematic.parameters_type.FromString(
             Path(parameters_file).read_bytes()
         )
-        children = stick_layout.children_of(
-            [
-                w.removeprefix("--child-cells=")
-                for w in block
-                if w.startswith("--child-cells=")
-            ]
-        )
+        children = children_given(block)
         with tempfile.TemporaryDirectory() as directory:
             work = Path(directory)
             if isinstance(layout, DiagramLayout):

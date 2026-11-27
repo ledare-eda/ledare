@@ -9481,10 +9481,10 @@ process: the rows' step a run of `place_rows`
 (proposals/done/procedural_layouts.md, step 2c); the drawing a run of the
 drawing program, `draw` (ledare/layout/draw), a program of Rust's too, which
 takes stick_layout.py's `draw` step's command line and writes its files byte for
-byte, as its tests hold it (ledare/layout/draw/draw_test.py;
-proposals/layout_in_rust.md, steps 7 and 8); and each other a run of
-`stick_layout` (ledare/layout/stick/stick_layout.py), one program whose steps
-are diagram.py's functions:
+byte, as draw_test holds it to that step, which ledare/layout/draw/
+draw_reference.py keeps (proposals/layout_in_rust.md, steps 7 and 8); and each
+other a run of `stick_layout` (ledare/layout/stick/stick_layout.py), one program
+whose steps are diagram.py's functions:
 
 1. `declarations` runs `stick_declarations` on the diagram and the variant's
    built files (its parameters in binary, its circuit from its schematic, its
@@ -9501,7 +9501,7 @@ are diagram.py's functions:
    none again either;
 3. `expand` runs `stick_expand` on those rows, and writes the `Expanded`, in
    binary and as text;
-4. `draw`, the drawing program, does what stick_layout.py's `draw` step does: it
+4. `draw`, the drawing program, does what stick_layout.py's `draw` step did: it
    places the rows again in a `Layout` of the variant's circuit, a parent's of
    its circuit's blocks, each instance's its module's at any depth
    (`Block.of_package`), given its children's cells (`--child-cells`, each with

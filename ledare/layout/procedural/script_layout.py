@@ -11,12 +11,13 @@ declared variant on each of its PDKs in two actions (ledare/layout/
 layout.bzl, `_script_actions`): the host's, `script_layout`, a program of
 Rust's, which evaluates the script in the variant and writes the rows'
 declarations, the statements that they draw by, the rows placed and the
-`Expanded`; and the drawing, Stick's own step, `stick_layout draw`, given
-`--script=` in place of `--diagram=`, which calls the script mode here
-(`drawn_from`, `drawn_on`): it places the rows again (`placed`), fails
-where they differ from the host's, and draws them by diagram.py's `draw`,
-which states the statements in one call, lowers the graph once and
-finishes, as for a diagram.
+`Expanded`; and the drawing, the drawing program's (ledare/layout/draw),
+given `--script=` in place of `--diagram=`, which draws as the script mode
+here draws (`drawn_from`, `drawn_on`), which its Python reference calls
+(ledare/layout/draw/draw_reference.py): it places the rows again
+(`placed`), fails where they differ from the host's, and draws them by
+diagram.py's `draw`, which states the statements in one call, lowers the
+graph once and finishes, as for a diagram.
 
 A script's rows of cells place the blocks that its schematic places, as a
 diagram's do (procedural_layouts.md, "Rows of cells"): both steps are given
@@ -352,7 +353,7 @@ def drawn_all_from(
     part: part_pb2.Part | None = None,
 ) -> Drawn:
     """As `drawn_from`, returning `Drawn` (the layout, `Expanded`, and
-    `DrawnGraph`) so callers such as `stick_layout draw` can snapshot the
+    `DrawnGraph`) so callers such as draw_reference.py's `draw` can snapshot the
     lowering's `Drawn` and lowered `Rows` without rerunning the lowering."""
     message = diagram.message_of(parameters_text.read_text(), str(parameters_text))
     decoded = diagram.parameters_of(
@@ -376,8 +377,8 @@ def drawn_from(
     subcells: Sequence[placement_pb2.Subcell] = (),
     part: part_pb2.Part | None = None,
 ) -> Layout:
-    """The layout drawn from `script` in the build's drawing action
-    (`stick_layout draw --script=`): of the variant's circuit, `circuit`,
+    """The layout drawn from `script` as the build's drawing action draws
+    it (`draw --script=`): of the variant's circuit, `circuit`,
     each instance's block its module's (`Block.of_package`), on its PDK's
     descriptor, `pdk_descriptor`, at its parameters in binary,
     `parameters`, decoded by the descriptors of the block's protos as the
@@ -385,7 +386,7 @@ def drawn_from(
     cells of `children`, which its rows of cells place, as a diagram's
     drawing is, from what the host wrote, `outputs` (`drawn_on`). A script
     with subcells is drawn so too, as a diagram's drawing step draws its
-    derived sources (stick_layout.py): the block's own layout given the
+    derived sources (draw/draw_reference.py): the block's own layout given the
     subcells that it places, `subcells`, their parts and cells; and a
     subcell's own drawing given its part, `part`, a cut of the block's whole
     circuit (`Layout.part`), and the subcells that it places, `subcells`,

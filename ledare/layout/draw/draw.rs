@@ -1,10 +1,10 @@
 //! The drawing program (proposals/layout_in_rust.md, step 6): what
-//! ledare/layout/stick/stick_layout.py's `draw` step does, for a diagram and
-//! for a script, a block and a subcell, on the same command line, written
-//! beside the Python and called by nothing but its tests until step 7's
-//! comparison swaps them.
+//! stick_layout.py's `draw` step does (draw_reference.py), for a diagram and
+//! for a script, a block and a subcell, on the same command line, which the
+//! build's drawing actions run in the Python's place since step 7b, and the
+//! drawers in a tool's process since 7c, held to the Python by draw_test.
 //!
-//! So far it reads its command line, refused as `stick_layout`'s parser
+//! It reads its command line, refused as `stick_layout`'s parser
 //! and its `run` refused it (`draw_arguments`), then each input, in the
 //! Python's order and words (`draw_inputs`), the children's cells as trees
 //! (`cell_tree`) kept as `ChildCells` kept them (`child_cells`); and it
