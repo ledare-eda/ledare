@@ -2,8 +2,8 @@
 //! `Row`, `Frame` and `Contact`, and the objects that the routing keeps its
 //! shapes from (`Object`), as rows.py holds them on the caller's side, with
 //! what the rows say of their pins, gaps and frames, from the placement's
-//! own crate `placed` (`free`, `adjacent`, `aligned`), which rows.py reads
-//! through rows/placed.py. Its mappings keep their order of insertion
+//! own crate `placed` (`free`, `aligned`) and model/'s `row_gaps`
+//! (`adjacent`), which rows.py reads through rows/placed.py. Its mappings keep their order of insertion
 //! (`exact::Ordered`), which their messages keep. A shape is the lowering's
 //! own (`shapes::Shape`), which keeps its source and compares as cell.py's
 //! `Shape` does, without it. The crate is named for the lowering's reading,
@@ -307,7 +307,7 @@ impl Rows {
     /// `one_stack` holds them to.
     pub fn adjacent(&self) -> Vec<(usize, usize)> {
         let frames: Vec<&str> = self.rows.iter().map(|r| r.frame.as_str()).collect();
-        placed::adjacent(&frames)
+        row_gaps::adjacent(&frames)
     }
 
     /// Where no frames stand, whether the rows are one stack, as a solve

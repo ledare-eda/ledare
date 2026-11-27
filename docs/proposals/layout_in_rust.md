@@ -373,7 +373,7 @@ of each module's docstring.
 | Directory | From the root, unless said |
 | -- | -- |
 | `gds/` | new: nothing of today's moves here |
-| `model/` | geometry, cell (with cell.proto), child_cells, tech, spacing, indexing, errors, abutment, gds; part.proto, from `stick/frontend`, and `cuts/` (step 9); end_pads, cut_connections, margins and cornered (step 9) |
+| `model/` | geometry, cell (with cell.proto), child_cells, tech, spacing, indexing, errors, abutment, gds; part.proto, from `stick/frontend`, and `cuts/` (step 9); end_pads, cut_connections, margins and cornered (step 9); row_gaps, `adjacent` from `rows/`'s `placed` (step 9) |
 | `devices/` | its own files; fingers, dummies, reported_dummies, passive_shapes, turned |
 | `statements/` | statements (with statements.proto), state, statements_messages, choices; its Python-visible protos (statements.proto) wait for statements.py's port, as `ledare.layout.statements` is that module until then |
 | `rows/` | its own files; `taps/`, intervening_rows |
@@ -404,7 +404,10 @@ reads end_pads and cut_connections, so `model/` is visible to it. cornered's
 licence is settled: it is written from the checks' geometry, translating none of
 KLayout's GPL source (decisions/layout_library.md, "The corner check is the
 decks' checks' geometry in exact integer arithmetic, ..."), and it is in
-`model/`.
+`model/`. And so is the crate `row_gaps`, which rows a gap between rows lies
+between (rows/placed.py's `adjacent`), a function of the rows' frames' names
+that the statements' checks read (`state`): in `rows/`'s `placed`, it made the
+statements depend on the rows, which come after them.
 
 **The lowering's directories**, settled when their moves were taken (step 9),
 each a package under the lowering's, in this order (routing/lowering's
@@ -922,7 +925,9 @@ These depend on no other step, start at once, and run beside Part A.
    into `model/`, and `taps` into `rows/`; the crates of finish's checks that
    the lowering reads too, end_pads, cut_connections, margins and cornered, into
    `model/`, and joined into `finish/`; and fingers into `devices/`; each
-   crate's name and source as they were.
+   crate's name and source as they were. And `adjacent`, from `rows/`'s `placed`
+   into model/'s new crate `row_gaps`, its callers reading it there, so that the
+   statements need nothing of `rows/`.
 
 ### Part B: the rest of `ledare/layout`
 

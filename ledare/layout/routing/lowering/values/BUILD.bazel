@@ -162,6 +162,7 @@ rust_library(
         ":shapes_rust",
         "//ledare/layout:geometry_rust",
         "//ledare/layout:python_format_rust",
+        "//ledare/layout/model:row_gaps_rust",
         "//ledare/layout/rows:placed_rust",
     ],
 )

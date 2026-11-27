@@ -9319,14 +9319,15 @@ mod _core {
         tech.check(py, found)
     }
 
-    // rows:placed, of the crate `placed`, which rows/placed.py,
-    // rows/facing.py and native_ports.py call.
+    // rows:placed, of the crate `placed` and of model/'s `row_gaps`
+    // (`adjacent`), which rows/placed.py, rows/facing.py and
+    // native_ports.py call.
 
     /// The rows of each gap between rows, by their index, whose frames are
-    /// `frames` (`placed::adjacent`).
+    /// `frames` (`row_gaps::adjacent`).
     #[pyfunction]
     fn adjacent(frames: Vec<PyBackedStr>) -> Vec<(usize, usize)> {
-        placed::adjacent(&frames)
+        row_gaps::adjacent(&frames)
     }
 
     /// Where frames are aligned, as placed.py's `Align` gives it: "top",

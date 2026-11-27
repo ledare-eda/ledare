@@ -1106,7 +1106,7 @@ fn relaxation_problem(
 /// as a statement that no record holds passes its own check.
 fn alike_problem(given: &impl Given, i: usize, rows: &[Row]) -> Result<String, Failure> {
     let frames: Vec<&str> = rows.iter().map(|r| r.frame.as_str()).collect();
-    let gaps: BTreeSet<(&str, &str)> = placed::adjacent(&frames)
+    let gaps: BTreeSet<(&str, &str)> = row_gaps::adjacent(&frames)
         .into_iter()
         .filter_map(|(u, v)| Some((rows.get(u)?.name.as_str(), rows.get(v)?.name.as_str())))
         .collect();
