@@ -1998,9 +1998,11 @@ py_library(
         "//ledare/pdk:model_bins",
         "//ledare/pdk:model_bins_py_pb2",
         "//ledare/pdk:signoff",
+        "//ledare/pdk:signoff_answers_py_pb2",
         "//ledare/pdk:signoff_py_pb2",
         "//ledare/pdk:sky130A_model_bins",
         "//ledare/pdk:sky130A_signoff",
+        "//ledare/signoff/hot_carriers:channel_readings_py_pb2",
         "//tools/python:protobuf",
     ],
 )
@@ -2060,6 +2062,7 @@ proto_library(
     deps = [
         ":report_proto",
         "//ledare/signoff/high_voltage_wells:high_voltage_wells_report_proto",
+        "//ledare/signoff/hot_carriers:hot_carriers_report_proto",
         "//ledare/signoff/resistor_currents:resistor_currents_report_proto",
     ],
 )

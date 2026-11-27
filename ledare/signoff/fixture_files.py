@@ -44,7 +44,9 @@ them:
 
 - `<case>_<pdk>.circuit.binpb` and `<case>_<pdk>.descriptor.binpb`, as a
   drawn fixture's;
-- `<case>_<pdk>.readings.binpb`: its readings, a `PoolReadings`;
+- `<case>_<pdk>.readings.binpb`: its readings, a `PoolReadings`, or of
+  the hot carrier check, which reads a pool of its own, a
+  `HotCarriersReadings`;
 - `<case>_<pdk>.signoff_file.binpb`: the PDK's sign-off file, which the
   programs that read it are given (`--signoff`), a `Signoff`: the PDK's own
   (`signoff.file_of`), or the case's;
@@ -54,7 +56,9 @@ them:
 - `<case>_<pdk>.<hazard>_report.binpb`: the report that the program of the
   check of `hazard`, its field of `Signoff`, writes of it, run as the
   check's action runs it, through programs.py (`pool_report`), on the PDK's
-  answers file of the pool's programs, as the action is given it.
+  answers file of the pool's programs, as the action is given it, and, of
+  a check that reads answers of its own, the hot carriers', on the case's
+  (`PoolFixture.answers`) or the PDK's answers file of that check.
 
 The command line gives the type of each hazard's reports before the files,
 `--message=<hazard>=<type>`, its full name, as check_fixtures.bzl's
@@ -84,10 +88,17 @@ from google.protobuf.message import Message
 
 from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2
-from ledare.pdk import answers_files, model_bins, model_bins_pb2, signoff_pb2
+from ledare.pdk import (
+    answers_files,
+    model_bins,
+    model_bins_pb2,
+    signoff_answers_pb2,
+    signoff_pb2,
+)
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
 from ledare.signoff import measuring, programs
+from ledare.signoff.hot_carriers.channel_readings_pb2 import HotCarriersReadings
 from ledare.signoff.readings_pb2 import PoolReadings
 
 # The status that a pool check's program exits with where its check reads
@@ -119,19 +130,24 @@ class PoolFixture:
     that it is read on, its readings (signoff/readings.proto), as the pool's
     readings action writes them, or, where `deferred`, without their pool's
     part, as a sweep gives a program readings built in process before the
-    check reads the pool (pool_program.py); the PDK's sign-off file that
-    its programs read their hazards' answers of, where not the PDK's own
+    check reads the pool (pool_program.py), and, of the hot carrier check,
+    which reads a pool of its own, its channels' part too
+    (`HotCarriersReadings`); the PDK's sign-off file that its programs read
+    their hazards' answers of, where not the PDK's own
     (`signoff.file_of`); the target that its programs are given, which
-    their words name; and the cells that the layout action drew, where its
-    check reads them, as the high-voltage wells' does."""
+    their words name; the cells that the layout action drew, where its
+    check reads them, as the high-voltage wells' does; and the answers
+    file of a check that reads answers of its own, where not the PDK's
+    (`answers_files.path`), the hot carriers' `SignoffAnswers`."""
 
     circuit: circuit_pb2.Package
     pdk: pdk_lib.Pdk
-    readings: PoolReadings
+    readings: PoolReadings | HotCarriersReadings
     signoff: signoff_pb2.Signoff | None = None
     deferred: bool = False
     target: str = "//t"
     library: cell_pb2.Library | None = None
+    answers: signoff_answers_pb2.SignoffAnswers | None = None
 
 
 @dataclass(frozen=True)
@@ -139,13 +155,18 @@ class Program:
     """A pool check's program as its action builds it, by its path in the
     generator's runfiles ("_main/<package>/<name>", program.bzl's
     `exec_program`), whether it reads the PDK's sign-off file, whether it
-    reads the layout's cells, and the type of the report that it writes, its
-    module's `REPORT`, which the program's callers read it as, and which
-    `--message` must give its hazard (`write`)."""
+    reads the layout's cells, whether it reads an answers file of its own
+    check's (`--answers`), the parts of its readings that it reads where
+    its check reads them, each of which a deferred fixture's readings lack
+    (`--<part>-part=deferred`), and the type of the report that it writes,
+    its module's `REPORT`, which the program's callers read it as, and
+    which `--message` must give its hazard (`write`)."""
 
     path: str
     signoff: bool
     cells: bool = False
+    answers: bool = False
+    parts: tuple[str, ...] = ("pool",)
     report: type[Message] | None = None
 
 
@@ -197,15 +218,23 @@ def _signoff_file(fixture: PoolFixture) -> signoff_pb2.Signoff:
     return signoff_lib.file_of(fixture.pdk)
 
 
-def pool_report(hazard: str, fixture: PoolFixture, program: Program) -> bytes:
-    """The report that `program`, the program of the check of `hazard`,
-    writes of `fixture`, run as its action runs it
-    (resistor_currents_report.rs's command line), on the PDK's answers file
-    of the pool's programs (answers_files.py), told that the readings defer
-    their pool's part where they do. Raises ValueError where the program
-    asks for that part, as it can't run without it: a fixture defers it to
-    hold that its check reads nothing of the pool; and what the program
-    fails with else, as programs.py raises it."""
+def _answers(fixture: PoolFixture, hazard: str) -> bytes | Path:
+    """The answers file of `hazard`'s check that `fixture` is measured by:
+    the case's, or the PDK's as the build writes it."""
+    if fixture.answers is not None:
+        return fixture.answers.SerializeToString()
+    return answers_files.path(fixture.pdk.name, hazard)
+
+
+def invocation(
+    hazard: str, fixture: PoolFixture, program: Program
+) -> tuple[list[str], dict[str, bytes | Path]]:
+    """The command line and the files that `pool_report` runs `program`,
+    the program of the check of `hazard`, with of `fixture`, as its action
+    runs it (resistor_currents_report.rs's command line), on the PDK's
+    answers file of the pool's programs (answers_files.py): of a fixture
+    whose readings defer their parts, each part that the program reads
+    told deferred (`--<part>-part=deferred`, `Program.parts`)."""
     arguments = [
         "report",
         *(["--cells={cells}"] if program.cells else []),
@@ -232,15 +261,63 @@ def pool_report(hazard: str, fixture: PoolFixture, program: Program) -> bytes:
                 f"the {hazard} check reads cells, which the fixture has none of"
             )
         inputs["cells"] = fixture.library.SerializeToString()
+    if program.answers:
+        arguments.append("--answers={answers}")
+        inputs["answers"] = _answers(fixture, hazard)
     if fixture.deferred:
-        arguments.append("--pool-part=deferred")
+        arguments.extend(f"--{part}-part=deferred" for part in program.parts)
+    return arguments, inputs
+
+
+def _deferred_read(
+    program: Program, arguments: Sequence[str], inputs: Mapping[str, bytes | Path]
+) -> list[str]:
+    """The parts of `program.parts` that the program reads of readings that
+    defer them: each that it asks for where it alone is told deferred, the
+    others read as the readings hold them, whatever reading those raises."""
+    told = {f"--{part}-part=deferred" for part in program.parts}
+    rest = [argument for argument in arguments if argument not in told]
+    found: list[str] = []
+    for part in program.parts:
+        try:
+            programs.run(
+                program.path, [*rest, f"--{part}-part=deferred"], inputs, ["report"]
+            )
+        except programs.ProgramError as error:
+            if error.status == DEFERRED:
+                found.append(part)
+        except Exception:  # noqa: BLE001 - what reading another part raised
+            # The program failed past the part, reading another as the
+            # readings hold it: it didn't ask for this one.
+            pass
+    return found
+
+
+def pool_report(hazard: str, fixture: PoolFixture, program: Program) -> bytes:
+    """The report that `program`, the program of the check of `hazard`,
+    writes of `fixture`, run as its action runs it (`invocation`), told that
+    the readings defer their parts where they do. Raises ValueError where
+    the program asks for a part that they defer, as it can't run without
+    it, naming each part that it reads so (`_deferred_read`): a fixture
+    defers them to hold that its check reads none of them; and what the
+    program fails with else, as programs.py raises it."""
+    arguments, inputs = invocation(hazard, fixture, program)
     try:
         found = programs.run(program.path, arguments, inputs, ["report"])
     except programs.ProgramError as error:
         if fixture.deferred and error.status == DEFERRED:
+            read = _deferred_read(program, arguments, inputs)
+            # Where no probe asks for a part (each failed otherwise, as of
+            # a file it couldn't write), the part read is unknown: none is
+            # named, rather than every part.
+            parts = (
+                "the " + " and ".join(read) + (" part" if len(read) == 1 else " parts")
+                if read
+                else "a part, which the probes couldn't tell,"
+            )
             raise ValueError(
-                f"the {hazard} check reads the pool, which the fixture's "
-                "readings defer, to hold that it reads none"
+                f"the {hazard} check reads {parts} of its readings, which "
+                "the fixture's readings defer, to hold that it reads none"
             ) from error
         raise
     return found["report"]
