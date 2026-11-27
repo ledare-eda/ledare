@@ -12,10 +12,13 @@ import {
   crosshair,
   familyShade,
   fitted,
+  frameOf,
   isValue,
   nice,
   padded,
   panelSvg,
+  readoutAt,
+  readoutOf,
   spanOf,
   ticksOf,
 } from "./plot.mjs";
@@ -87,7 +90,16 @@ test("a log axis's ticks are its decades, every so many where they are many, eac
   const many = ticksOf([1, 1e12], true, "Hz", 5).map(([v]) => Math.log10(v));
   nearAll(many, [0, 2, 4, 6, 8, 10, 12]);
   // Of a domain within a decade, none.
-  assert.deepEqual(ticksOf([2, 8], true, "Hz", 5), []);
+  // Of a domain within a decade, its 1, 2 and 5; failing two, round
+  // numbers.
+  assert.deepEqual(ticksOf([2, 8], true, "Hz", 5), [
+    [2, "2 Hz"],
+    [5, "5 Hz"],
+  ]);
+  assert.deepEqual(
+    ticksOf([300, 450], true, "Hz", 4).map(([v]) => v),
+    [300, 350, 400, 450],
+  );
 });
 
 test("a linear axis's ticks are written with one prefix, its largest value's", () => {
@@ -769,4 +781,193 @@ test("a gap, null, breaks a curve; it is never read out", () => {
   document.body.appendChild(svg);
   // At the gap's x, the nearest point read out, not 0.
   assert.equal(crosshair({ target: svg, clientX: 255 }), "0.25: 0.2");
+});
+
+// What a zoom left for the renderer to settle.
+
+test("a panel keeps its plot area for its zoom: its frame in its viewBox's units", () => {
+  const svg = draw({}, [0, 1], [0, 1], {}, { title: "a title" });
+  assert.deepEqual(frameOf(svg), {
+    W: 470,
+    H: 210,
+    left: 52,
+    top: 22,
+    right: 458,
+    bottom: 180,
+  });
+  assert.equal(frameOf(document.createElement("div")), null);
+});
+
+test("a limit's band partly in view, its line just outside, is drawn where it is in the plot area", () => {
+  // An upper limit 4 units left of the plot area: its forbidden side, its
+  // greater values, is a band of 10 to its right, which reaches 6 in.
+  const x = (v) => 52 + v * 406;
+  const svg = draw(
+    {
+      lines: [
+        { axis: "x", at: -4 / 406, role: "limit", forbidden: "upper" },
+        { axis: "y", at: 1 + 3 / 172, role: "limit", forbidden: "lower" },
+      ],
+    },
+    [0, 1],
+    [0, 1],
+  );
+  assert.equal(svg.querySelectorAll("line.lim").length, 0);
+  const bands = [...svg.querySelectorAll("rect.zonef")].map((b) =>
+    ["x", "y", "width", "height"].map((a) => num(b, a)),
+  );
+  assert.equal(bands.length, 2);
+  nearAll(bands[0], [x(0), 8, 6, 172]);
+  // A lower limit 3 units above the area: its band below it reaches 7 in.
+  nearAll(bands[1], [52, 8, 406, 7]);
+  for (const h of svg.querySelectorAll("line.hatch"))
+    assert.ok(
+      within([num(h, "x1"), num(h, "y1")]) &&
+        within([num(h, "x2"), num(h, "y2")]),
+    );
+  // Far outside, none.
+  const far = draw({
+    lines: [{ axis: "x", at: -1, role: "limit", forbidden: "upper" }],
+  });
+  assert.equal(far.querySelectorAll("rect.zonef").length, 0);
+});
+
+test("points of which one reaches past the plot area stand in a viewport of it, which clips them: none drawn or clicked outside it", () => {
+  const svg = draw({
+    series: [
+      {
+        kind: "points",
+        points: [
+          { x: 1 + 0.4 / 406, y: 0.5, tip: "at the edge" },
+          { x: 0.5, y: 0.5, tip: "inside" },
+        ],
+      },
+    ],
+  });
+  const area = svg.querySelector("svg.pts");
+  assert.deepEqual(
+    ["x", "y", "width", "height", "viewBox", "overflow"].map((a) =>
+      area.getAttribute(a),
+    ),
+    ["52", "8", "406", "172", "52 8 406 172", "hidden"],
+  );
+  assert.deepEqual(
+    [...area.querySelectorAll("circle.pt")].map((p) =>
+      p.getAttribute("data-tip"),
+    ),
+    ["at the edge", "inside"],
+  );
+  // No points, or all of them within the plot area, as at the domains:
+  // no viewport, the points drawn as they are.
+  assert.equal(draw({}).querySelector("svg.pts"), null);
+  const inside = draw({
+    series: [{ kind: "points", points: [{ x: 0.5, y: 0.5, tip: "inside" }] }],
+  });
+  assert.equal(inside.querySelector("svg.pts"), null);
+  assert.equal(
+    inside.querySelector(":scope > circle.pt").getAttribute("data-tip"),
+    "inside",
+  );
+});
+
+test("the crosshair over a segment whose two samples are both out of view reads out the curve's own value there", () => {
+  const svg = draw(
+    {
+      series: [
+        curve([0, 1], [0, 1], "chosen", { readout: true }),
+        curve([0, 1], [1, 0], "faint"),
+      ],
+    },
+    [0.4, 0.6],
+    [0.4, 0.6],
+    { unit: "s" },
+    { unit: "V" },
+  );
+  const read = readoutOf(svg);
+  const middle = readoutAt(read, 255);
+  near(middle.p[0], 0.5);
+  near(middle.p[1], 0.5);
+  near(middle.cx, 255);
+  near(middle.cy, 94);
+  svg.getBoundingClientRect = () => ({ left: 0, top: 0, width: WIDTH });
+  document.body.replaceChildren(svg);
+  assert.equal(crosshair({ target: svg, clientX: 255 }), "500 ms: 500 mV");
+  // Where the curve's value there is out of view up the axis, nothing.
+  const steep = draw(
+    { series: [curve([0, 1], [0, 1], "chosen", { readout: true })] },
+    [0.4, 0.6],
+    [0.9, 1],
+  );
+  assert.equal(readoutAt(readoutOf(steep), 255), null);
+  // A segment with a sample in view reads out its nearest sample, as before.
+  const seen = draw(
+    { series: [curve([0, 0.5, 1], [0, 0.5, 1], "chosen", { readout: true })] },
+    [0.4, 0.6],
+    [0, 1],
+  );
+  nearAll(readoutAt(readoutOf(seen), 100).p, [0.5, 0.5]);
+});
+
+test("a log axis's ticks over less than a decade: 1, 2 and 5, else round numbers", () => {
+  assert.deepEqual(
+    axisTicks({ log: true, unit: "Hz" }, [200, 800]).map(([, l]) => l),
+    ["200 Hz", "500 Hz"],
+  );
+  assert.deepEqual(
+    axisTicks({ log: true, unit: "Hz", ticks: { count: 3 } }, [310, 390]).map(
+      ([v]) => v,
+    ),
+    [320, 340, 360, 380],
+  );
+  // An axis turned round, the same.
+  assert.deepEqual(
+    axisTicks({ log: true, unit: "Hz" }, [800, 200]).map(([v]) => v),
+    [200, 500],
+  );
+});
+
+test("a narrow bin on an axis turned round stands at its mirror place, a unit from its start towards its end", () => {
+  const bars = [{ x0: 0.5, x1: 0.5005, n: 0.5, tip: "narrow" }];
+  const forward = draw({ series: [{ kind: "bars", bars }] }, [0, 1], [0, 1]);
+  const turned = draw({ series: [{ kind: "bars", bars }] }, [1, 0], [0, 1]);
+  const at = (svg) => {
+    const b = svg.querySelector("rect.barx");
+    return [num(b, "x"), num(b, "width")];
+  };
+  nearAll(at(forward), [256, 1]);
+  nearAll(at(turned), [253, 1]);
+});
+
+test("a run of a curve out of view at the pointer hides no other run's readout there", () => {
+  // Two runs over the same x, a gap between them: the upper one, out of
+  // view up the axis, the lower one in view.
+  const svg = draw(
+    {
+      series: [
+        curve([0, 1, null, 0, 1], [9, 9, null, 0.5, 0.5], "chosen", {
+          readout: true,
+        }),
+      ],
+    },
+    [0.4, 0.6],
+    [0, 1],
+  );
+  const found = readoutAt(readoutOf(svg), 255);
+  assert.ok(found, "a readout");
+  near(found.p[1], 0.5);
+  near(found.cy, 94);
+});
+
+test("a point whose stroke alone reaches past the plot area stands in the clipping viewport", () => {
+  // A point of radius 4 whose centre is 4.5 units inside the right edge:
+  // its fill stays inside, its stroke of 1.5 doesn't.
+  const svg = draw({
+    series: [
+      {
+        kind: "points",
+        points: [{ x: 1 - 4.5 / 406, y: 0.5, tip: "near" }],
+      },
+    ],
+  });
+  assert.ok(svg.querySelector("svg.pts > circle.pt"));
 });

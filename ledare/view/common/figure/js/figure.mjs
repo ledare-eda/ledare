@@ -95,20 +95,52 @@
 // bundle can draw the host again through a renderer of its own. A view
 // changes it through the renderer alone (`update`, `redraw`), never by
 // swapping the host's children, so that the description and what is drawn
-// can't part. A range narrower than the data cuts curves, bars and bands
+// can't part. What a host may rely on of its hover: drawn again under a
+// pointer resting over it, a figure dispatches a bubbling, composed
+// `mousemove` at the pointer's place to the element of it under the
+// pointer, so that the host's own hover handler takes its readout anew; in
+// the frame after the drawing, at most once a frame, never within the
+// drawing nor of a drawing that the handling of that event caused, and only
+// while the pointer is over the figure, which is in the document and
+// shown. A range narrower than the data cuts curves, bars and bands
 // to the plot area, leaves out markers, points, lines and labels outside
 // it, and takes its ticks anew.
+//
+// Its reader zooms it, in every view that draws it, as the schematic and
+// layout views zoom: Ctrl or ⌘ and the wheel, or a trackpad's pinch, about
+// the point under the pointer on both axes; a rectangle dragged over a
+// plot area to what it encloses; a double-click all the way out. A zoomed
+// panel pans by native scrolling: its wrapper scrolls over a surface of
+// the zoomed size, its plot pinned in view and drawn again from the scroll
+// position, so that a trackpad's pan keeps its inertia, stops at the
+// data's edges and goes on to the page from there; at its domains a panel
+// is no scroller at all. Panels on a shared x axis zoom and pan across
+// together, each its own up. The range arithmetic is range.mjs's.
 
 import { el } from "../../js/dom.mjs";
+import { wheelZoomFactor } from "../../js/viewport.mjs";
 import {
   WIDTH,
   axisTicks,
   crosshair,
   fitted,
+  frameOf,
   isValue,
   panelSvg,
   spanOf,
 } from "./plot.mjs";
+import {
+  DRAG_SLOP,
+  enclosed,
+  isWhole,
+  leastWidth,
+  rangeOfWindow,
+  scrollOf,
+  scrolls,
+  windowAtScroll,
+  windowOf,
+  zoomed,
+} from "./range.mjs";
 
 export { crosshair, WIDTH };
 
@@ -117,6 +149,15 @@ export const HOST = "lv-figure";
 
 // A host's state, `{description, range, open}`, by its element.
 const stateOf = (node) => (node && node.ledareFigure) || null;
+
+// What the renderer keeps of a host's state for itself, which is no plain
+// data: its axes at their domains, the observer of its size while it is
+// zoomed, and whether a drag's click is to reach no one.
+const kept = new WeakMap();
+const ownOf = (state) => {
+  if (!kept.has(state)) kept.set(state, {});
+  return kept.get(state);
+};
 
 // Every value that `panel` draws along `axis`, "x" or "y", and the ones
 // that `of`, the axis's description, includes: of every series, or of the
@@ -172,13 +213,15 @@ function usable(dom, log) {
 
 // A domain of no width on its scale widened, as a scale needs: of a log
 // axis halved and doubled, of a linear one a tenth of its value, or 0.1,
-// either side.
-function opened(dom, log) {
+// either side; turned round still where it was, as of a range of adjacent
+// floats on an axis turned round.
+export function opened(dom, log) {
   const t = log ? Math.log10 : (v) => v;
   if (t(dom[1]) - t(dom[0]) !== 0) return dom;
-  if (log) return [dom[0] / 2, dom[1] * 2];
+  const turned = dom[0] > dom[1];
+  if (log) return turned ? [dom[0] * 2, dom[1] / 2] : [dom[0] / 2, dom[1] * 2];
   const a = Math.abs(dom[0]) * 0.1 || 0.1;
-  return [dom[0] - a, dom[1] + a];
+  return turned ? [dom[0] + a, dom[1] - a] : [dom[0] - a, dom[1] + a];
 }
 
 // The y domain of a panel from what it draws, padded, with its headroom.
@@ -295,14 +338,27 @@ function legendRow(description, open) {
   );
 }
 
-// The nodes of a host's state: each panel's title and its plot, the notes,
-// the legend row.
-function nodesOf({ description, range, open }) {
+// The nodes of a host's state: each panel's title and its plot, in a
+// wrapper of its own that holds it when it is zoomed (`lv-plot`, a
+// scroller then, its plot pinned over a surface of the zoomed size), the
+// notes, the legend row.
+function nodesOf(state) {
+  const { description, open } = state;
   const nodes = [];
-  const drawn = resolve(description, range);
+  const drawn = resolve(description, state.range);
   (description.panels || []).forEach((panel, k) => {
     if (panel.title) nodes.push(el("div", { class: "ptitle" }, panel.title));
-    nodes.push(panelSvg(panel, drawn[k].x, drawn[k].y, drawn[k].layout));
+    nodes.push(
+      el(
+        "div",
+        { class: "lv-plot" },
+        el(
+          "div",
+          { class: "lv-surface" },
+          panelSvg(panel, drawn[k].x, drawn[k].y, drawn[k].layout),
+        ),
+      ),
+    );
   });
   for (const note of description.notes || [])
     nodes.push(el("div", { class: "fcap" }, note));
@@ -326,19 +382,93 @@ export function setCaptionOpen(details, open, finish = null) {
   else delete details.ledareCaptionTransition;
 }
 
-// A host drawn again from its state. Finish its caption's animation
-// before replacing it, so the new caption takes the reader's intent.
-function draw(host, state) {
-  const shown = host.querySelector(":scope > details.howread");
-  if (shown) {
-    shown.ledareCaptionTransition?.finish();
-    state.open = shown.open;
+// A host's panels' wrappers, in order.
+const wrappersOf = (host) =>
+  Array.from(host.children).filter((n) => n.classList.contains("lv-plot"));
+const svgOf = (wrapper) => wrapper.querySelector(":scope > .lv-surface > svg");
+
+// A host drawn again from its state: whole, its caption's animation
+// finished before it is replaced, so that the new caption takes the
+// reader's intent; or, where its panels' wrappers stand, their plots alone,
+// the caption left as it is, so that a scroller that pans keeps its place
+// and its momentum.
+function draw(host, state, whole = true) {
+  const panels = state.description.panels || [];
+  const wrappers = wrappersOf(host);
+  if (whole || wrappers.length !== panels.length) {
+    const shown = host.querySelector(":scope > details.howread");
+    if (shown) {
+      shown.ledareCaptionTransition?.finish();
+      state.open = shown.open;
+    }
+    host.replaceChildren(...nodesOf(state));
+  } else {
+    const drawn = resolve(state.description, state.range);
+    panels.forEach((panel, k) => {
+      const old = svgOf(wrappers[k]);
+      const svg = panelSvg(panel, drawn[k].x, drawn[k].y, drawn[k].layout);
+      // Sized as the plot it replaces, which `layoutZoom` measures the
+      // panel by before it sizes it anew.
+      const style = old && old.getAttribute("style");
+      if (style) svg.setAttribute("style", style);
+      wrappers[k].querySelector(":scope > .lv-surface").replaceChildren(svg);
+    });
   }
-  host.replaceChildren(...nodesOf(state));
+  layoutZoom(host, state);
+  readAgain(host, state);
+}
+
+// Where a pointer rests over a host drawn again under it, its readout and
+// hover text taken anew, or gone: a `mousemove` at the pointer's place,
+// dispatched to what is under it now, which a host's own hover handler
+// reads as it reads the pointer's own (the header says what a host may
+// rely on). After the drawing, in the next frame, once however many times
+// the host was drawn in it; never of a drawing that its own dispatch
+// caused; and only where the pointer is over the host still, in the
+// document and shown.
+function readAgain(host, state) {
+  const own = ownOf(state);
+  const win = host.ownerDocument && host.ownerDocument.defaultView;
+  if (!win || own.reading || own.readQueued || !own.pointer) return;
+  own.readQueued = true;
+  const later =
+    typeof win.requestAnimationFrame === "function"
+      ? (f) => win.requestAnimationFrame(f)
+      : (f) => win.setTimeout(f, 16);
+  later(() => {
+    own.readQueued = false;
+    const at = own.pointer;
+    if (!at || !host.isConnected || !shown(host)) return;
+    const root = host.getRootNode();
+    if (!root || typeof root.elementFromPoint !== "function") return;
+    const under = root.elementFromPoint(at[0], at[1]);
+    if (!under || !host.contains(under)) return;
+    own.reading = true;
+    try {
+      under.dispatchEvent(
+        new win.MouseEvent("mousemove", {
+          bubbles: true,
+          composed: true,
+          clientX: at[0],
+          clientY: at[1],
+        }),
+      );
+    } finally {
+      own.reading = false;
+    }
+  });
+}
+
+// Whether `host` is shown: laid out, and visible where the browser says.
+function shown(host) {
+  if (!host.getClientRects().length) return false;
+  return typeof host.checkVisibility === "function"
+    ? host.checkVisibility({ visibilityProperty: true, opacityProperty: false })
+    : true;
 }
 
 // `description` drawn into a host of its own, `div.lv-figure`, at `range`,
-// else at its domains.
+// else at its domains; zoomed and panned by its reader (`listen`).
 export function figure(description, range) {
   const state = {
     description,
@@ -347,30 +477,53 @@ export function figure(description, range) {
   };
   const host = el("div", { class: HOST }, nodesOf(state));
   host.ledareFigure = state;
-  // Its caption opened or closed by its reader, kept in its state at once.
-  // A toggle doesn't bubble: caught on its way down.
-  host.addEventListener(
-    "toggle",
-    (event) => {
-      const it = event.target;
-      if (it.parentNode === host && it.matches("details.howread"))
-        state.open = captionOpen(it);
-    },
-    true,
-  );
+  layoutZoom(host, state);
+  listen(host, state);
+  watchClicks(host.ownerDocument && host.ownerDocument.defaultView);
   return host;
 }
 
 // Whether `node` is a figure's host.
 export const isFigure = (node) => !!stateOf(node);
 
-// The figure `host` drawn of `description`, at its domains, its caption
-// open as its reader left it. Of a node that is no figure's host, nothing.
+// What tells a figure's axes apart: each one's quantity, unit and scale.
+const axisKey = (axis) =>
+  axis ? [axis.label || "", axis.unit || "", !!axis.log].join("|") : "";
+function axesKey(description) {
+  return JSON.stringify([
+    axisKey(description.x),
+    (description.panels || []).map((p) => [
+      description.x ? "" : axisKey(p.x),
+      axisKey(p.y),
+    ]),
+  ]);
+}
+
+// The figure `host` drawn of `description`, its caption open as its reader
+// left it: at the range that it was zoomed to, cut to the new domains,
+// where its axes are the same quantities in the same units and scales, as
+// of another condition of one figure; else at its domains. Of a node that
+// is no figure's host, nothing.
 export function update(host, description) {
   const state = stateOf(host);
   if (!state) return;
+  const keep = axesKey(state.description) === axesKey(description);
+  const range = state.range;
   state.description = description;
   state.range = {};
+  if (keep && range && Object.keys(range).length) {
+    const kept = {};
+    if (range.x) kept.x = range.x;
+    if (range.panels) kept.panels = range.panels;
+    // Within the new axes' limits, as a wider domain would make the same
+    // range a deeper zoom.
+    const axes = axesOf(state);
+    const windows = windowsOf(state, kept).map((w, k) => ({
+      x: enclosed(w.x, 0, 1, axes[k].x.least),
+      y: enclosed(w.y, 0, 1, axes[k].y.least),
+    }));
+    state.range = rangeOfWindows(state, windows);
+  }
   draw(host, state);
 }
 
@@ -380,7 +533,7 @@ export function redraw(host, range) {
   const state = stateOf(host);
   if (!state) return;
   state.range = range || {};
-  draw(host, state);
+  draw(host, state, false);
 }
 
 // The description that `host`, a figure's, was last drawn of.
@@ -394,3 +547,521 @@ export const rangeOf = (host) => {
   const state = stateOf(host);
   return state ? state.range : null;
 };
+
+// Zoom and pan.
+//
+// Each panel's axes at its domains, `{x, y}`, each `{dom, log, least}`, its
+// narrowest window (`leastWidth`), kept for the description they are of.
+function axesOf(state) {
+  const own = ownOf(state);
+  if (own.axesOf !== state.description) {
+    const drawn = resolve(state.description, {});
+    const shared = state.description.x;
+    own.axes = (state.description.panels || []).map((panel, k) => {
+      const of = (axis, given) => ({
+        dom: axis.dom,
+        log: axis.log,
+        least: leastWidth(axis, (given || {}).ticks),
+      });
+      return {
+        x: of(drawn[k].x, shared || panel.x),
+        y: of(drawn[k].y, panel.y),
+      };
+    });
+    own.axesOf = state.description;
+  }
+  return own.axes;
+}
+
+// Each panel's windows, `{x, y}`, of `range` (else the host's), a shared x
+// axis's the same in every panel.
+function windowsOf(state, range = state.range || {}) {
+  const shared = !!state.description.x;
+  const within = (k) => (range.panels || [])[k] || {};
+  return axesOf(state).map((axes, k) => ({
+    x: windowOf(axes.x, shared ? range.x : within(k).x),
+    y: windowOf(axes.y, within(k).y),
+  }));
+}
+
+// The range of each panel's `windows`, as `resolve` takes it: `{}` at the
+// domains.
+function rangeOfWindows(state, windows) {
+  const axes = axesOf(state);
+  const shared = !!state.description.x;
+  const range = {};
+  if (shared && windows.length) {
+    const x = rangeOfWindow(axes[0].x, windows[0].x);
+    if (x) range.x = x;
+  }
+  let any = false;
+  const panels = windows.map((w, k) => {
+    const own = {};
+    const x = shared ? null : rangeOfWindow(axes[k].x, w.x);
+    const y = rangeOfWindow(axes[k].y, w.y);
+    if (x) own.x = x;
+    if (y) own.y = y;
+    if (x || y) any = true;
+    return x || y ? own : null;
+  });
+  if (any) range.panels = panels;
+  return range;
+}
+
+// A panel's plot area in CSS pixels, across and up, as its wrapper shows
+// it; zeros where it isn't laid out.
+function pixelsOf(wrapper) {
+  const svg = svgOf(wrapper);
+  const frame = svg && frameOf(svg);
+  if (!frame) return [0, 0];
+  const box = svg.getBoundingClientRect();
+  return [
+    (box.width * (frame.right - frame.left)) / frame.W,
+    (box.height * (frame.bottom - frame.top)) / frame.H,
+  ];
+}
+
+// The figure's panels drawn at `windows`: a zoom too slight to scroll
+// stands all the same, so that a slow pinch's small steps add up.
+function zoomTo(host, state, windows) {
+  state.range = rangeOfWindows(state, windows);
+  draw(host, state, false);
+}
+
+// Each panel's wrapper as its windows show it: no scroller at the domains,
+// so that a wheel over it scrolls the page from its first gesture; zoomed,
+// a scroller over a surface of the zoomed size, in shares of its own size
+// so that it follows a resize, its plot pinned in view and its scroll
+// position the window's.
+//
+// Laid out whenever it is drawn, of a gesture, a resize, an update or a
+// redraw: an axis whose scroll range would be under two pixels at the
+// panel's size now isn't scrolled (`scrolls`), and a panel with neither
+// axis scrolled is no scroller, though its range stands.
+function layoutZoom(host, state) {
+  const windows = windowsOf(state);
+  const zoomed = windows.some((w) => !isWhole(w.x) || !isWhole(w.y));
+  wrappersOf(host).forEach((wrapper, k) => {
+    const w = windows[k];
+    const svg = svgOf(wrapper);
+    const frame = svg && frameOf(svg);
+    if (!w || !frame) return;
+    const surface = wrapper.querySelector(":scope > .lv-surface");
+    const [px, py] = pixelsOf(wrapper);
+    const sx = scrolls(w.x, px);
+    const sy = scrolls(w.y, py);
+    const on = sx || sy;
+    wrapper.classList.toggle("zoomed", on);
+    if (!on) {
+      for (const node of [wrapper, surface, svg]) node.removeAttribute("style");
+      // As at its domains: no tab stop of its own.
+      wrapper.removeAttribute("tabindex");
+      wrapper.scrolls = null;
+      wrapper.expected = null;
+      return;
+    }
+    const zx = sx ? 1 / (w.x[1] - w.x[0]) : 1;
+    const zy = sy ? 1 / (w.y[1] - w.y[0]) : 1;
+    const across =
+      100 * (1 + ((zx - 1) * (frame.right - frame.left)) / frame.W);
+    const up = 100 * (1 + ((zy - 1) * (frame.bottom - frame.top)) / frame.H);
+    wrapper.style.aspectRatio = frame.W + " / " + frame.H;
+    // A browser makes every scroller a tab stop of its own; a zoomed panel
+    // keeps the page's tab order as it was.
+    wrapper.setAttribute("tabindex", "-1");
+    surface.style.width = across + "%";
+    surface.style.height = up + "%";
+    svg.style.width = (100 * 100) / across + "%";
+    const left = sx ? scrollOf(w.x, px).at : 0;
+    const top = sy ? scrollOf(w.y, py, true).at : 0;
+    wrapper.scrolls = [sx, sy];
+    wrapper.expected = [left, top];
+    if (Math.abs(wrapper.scrollLeft - left) >= 0.5) wrapper.scrollLeft = left;
+    if (Math.abs(wrapper.scrollTop - top) >= 0.5) wrapper.scrollTop = top;
+  });
+  watchSize(host, state, zoomed);
+}
+
+// While a figure is zoomed, its wrappers' scroll positions kept to its
+// windows where its size changes, as a scroll position in pixels would
+// then show another range.
+function watchSize(host, state, zoomed) {
+  const own = ownOf(state);
+  const win = host.ownerDocument && host.ownerDocument.defaultView;
+  if (!zoomed || !win || typeof win.ResizeObserver !== "function") {
+    if (own.observer) own.observer.disconnect();
+    own.observer = null;
+    return;
+  }
+  if (own.observer) return;
+  own.observer = new win.ResizeObserver(() => {
+    if (!host.isConnected) {
+      own.observer.disconnect();
+      own.observer = null;
+      return;
+    }
+    layoutZoom(host, state);
+  });
+  own.observer.observe(host);
+}
+
+// Where a pointer stands on a panel: its shares across and down the plot
+// area, which may lie outside 0 to 1.
+function shareAt(wrapper, clientX, clientY) {
+  const svg = svgOf(wrapper);
+  const frame = svg && frameOf(svg);
+  if (!frame) return null;
+  const box = svg.getBoundingClientRect();
+  if (!box.width || !box.height) return null;
+  const vx = ((clientX - box.left) / box.width) * frame.W;
+  const vy = ((clientY - box.top) / box.height) * frame.H;
+  return [
+    (vx - frame.left) / (frame.right - frame.left),
+    (vy - frame.top) / (frame.bottom - frame.top),
+  ];
+}
+const clamp01 = (v) => Math.min(1, Math.max(0, v));
+
+// The figure's panel `k` zoomed by `factor` about the pointer's share
+// `from`, which then stands at `to`: across, every panel of a shared x
+// axis; up, the panel's own. Down the plot area is towards the lesser
+// values of a y axis that runs upwards.
+function zoomAbout(host, state, k, factor, from, to = from) {
+  const windows = windowsOf(state);
+  const axes = axesOf(state);
+  const w = windows[k];
+  if (!w) return;
+  const x = zoomed(
+    w.x,
+    factor,
+    clamp01(from[0]),
+    clamp01(to[0]),
+    axes[k].x.least,
+  );
+  const y = zoomed(
+    w.y,
+    factor,
+    1 - clamp01(from[1]),
+    1 - clamp01(to[1]),
+    axes[k].y.least,
+  );
+  if (state.description.x) for (const each of windows) each.x = x;
+  else w.x = x;
+  w.y = y;
+  zoomTo(host, state, windows);
+}
+
+// Listeners of the host for its reader's zoom: Ctrl or ⌘ and the wheel, a
+// trackpad's pinch as Chromium and Firefox send it,
+// a dragged rectangle, a double-click; and for its pan, its wrappers'
+// native scrolling. A click that ends a drag reaches no one.
+function listen(host, state) {
+  // Its caption opened or closed by its reader, kept in its state at once.
+  // A toggle doesn't bubble: caught on its way down.
+  host.addEventListener(
+    "toggle",
+    (event) => {
+      const it = event.target;
+      if (it.parentNode === host && it.matches("details.howread"))
+        state.open = captionOpen(it);
+    },
+    true,
+  );
+  const wrapperOf = (target) => {
+    const found = target && target.closest && target.closest(".lv-plot");
+    return found && found.parentNode === host ? found : null;
+  };
+  const indexOf = (wrapper) => wrappersOf(host).indexOf(wrapper);
+  // Whether a pointer's shares of a plot area (`shareAt`) are inside it:
+  // the frame of its axes, where a zoom acts; its margins, the tick labels
+  // and titles, are the page's.
+  const inside = (at) =>
+    !!at && at[0] >= 0 && at[0] <= 1 && at[1] >= 0 && at[1] <= 1;
+
+  // Where the pointer rests over the host, to take its readout again where
+  // the host is drawn again under it (`readAgain`).
+  host.addEventListener(
+    "pointermove",
+    (event) => {
+      if (event.pointerType === "touch") return;
+      ownOf(state).pointer = [event.clientX, event.clientY];
+    },
+    { passive: true },
+  );
+  // The pointer gone from the host, its crosshair goes too, which a host's
+  // hover handler, called no more over it, wouldn't hide.
+  host.addEventListener("pointerleave", () => {
+    ownOf(state).pointer = null;
+    for (const node of host.querySelectorAll(".plot .ch, .plot .chd"))
+      node.style.display = "none";
+  });
+
+  // Ctrl or ⌘ and the wheel inside a plot area zooms it, a trackpad's
+  // pinch too, as Chromium and Firefox send it; over its margins, or taken
+  // by another listener already, it is left to the page.
+  host.addEventListener(
+    "wheel",
+    (event) => {
+      if (event.defaultPrevented || (!event.ctrlKey && !event.metaKey)) return;
+      const wrapper = wrapperOf(event.target);
+      if (!wrapper) return;
+      const at = shareAt(wrapper, event.clientX, event.clientY);
+      if (!inside(at)) return;
+      event.preventDefault();
+      zoomAbout(host, state, indexOf(wrapper), wheelZoomFactor(event), at);
+    },
+    { passive: false },
+  );
+
+  // A pan: a wrapper scrolled, the window of each axis whose scroll
+  // position moved from it, the other's as it was; a shared x axis's every
+  // panel's. A scroll that the host itself placed is none.
+  host.addEventListener(
+    "scroll",
+    (event) => {
+      const wrapper = wrapperOf(event.target);
+      if (!wrapper || event.target !== wrapper || !wrapper.scrolls) return;
+      const [left, top] = wrapper.expected;
+      const [sx, sy] = wrapper.scrolls;
+      const across = sx && Math.abs(wrapper.scrollLeft - left) >= 0.75;
+      const up = sy && Math.abs(wrapper.scrollTop - top) >= 0.75;
+      if (!across && !up) return;
+      const k = indexOf(wrapper);
+      const windows = windowsOf(state);
+      const w = windows[k];
+      const [px, py] = pixelsOf(wrapper);
+      if (!w || !px || !py) return;
+      if (across) {
+        const x = windowAtScroll(wrapper.scrollLeft, w.x[1] - w.x[0], px);
+        if (state.description.x) for (const each of windows) each.x = x;
+        else w.x = x;
+      }
+      if (up)
+        w.y = windowAtScroll(wrapper.scrollTop, w.y[1] - w.y[0], py, true);
+      state.range = rangeOfWindows(state, windows);
+      draw(host, state, false);
+    },
+    true,
+  );
+
+  // What the last press on the figure was of, a mouse, a pen or a touch.
+  let lastPress = "";
+  // A rectangle dragged over a plot area zooms to what it encloses; a
+  // press that moves less than `DRAG_SLOP` stays a click. A drag is one
+  // pointer's with its first button held: it ends, zooming nothing, on
+  // Escape, a cancelled pointer, the window's blur, a move with the button
+  // no longer held, or the host leaving the document; every end takes
+  // away the rectangle, the host's `data-dragging` and the listeners.
+  host.addEventListener("pointerdown", (event) => {
+    // What the last press on the figure was of: a touch's double tap is
+    // no double-click of the figure's (below).
+    lastPress = event.pointerType || "";
+    if (event.pointerType === "touch" || event.button !== 0) return;
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)
+      return;
+    const own = ownOf(state);
+    if (own.press) return;
+    const wrapper = wrapperOf(event.target);
+    const at = wrapper && shareAt(wrapper, event.clientX, event.clientY);
+    if (!inside(at)) return;
+    const win = host.ownerDocument.defaultView;
+    const press = {
+      id: event.pointerId,
+      wrapper,
+      x: event.clientX,
+      y: event.clientY,
+      at,
+      dragging: false,
+      box: null,
+      frame: 0,
+    };
+    own.press = press;
+    const mine = (e) => e.pointerId === press.id;
+    const move = (e) => {
+      if (!mine(e)) return;
+      // Its button released unseen, or another pressed with it: the drag
+      // ends. Of the mouse's Back or Forward button, the browser then goes
+      // back or forward as it does anywhere: that is the browser's, which
+      // the figure doesn't take.
+      if (!host.isConnected || e.buttons !== 1) return finish(null, e);
+      if (
+        !press.dragging &&
+        Math.hypot(e.clientX - press.x, e.clientY - press.y) < DRAG_SLOP
+      )
+        return;
+      // Said on the host while the rectangle is dragged: the crosshair
+      // reads nothing out then and a point's hover text stays away, as
+      // either would stand over the rectangle being drawn.
+      press.dragging = true;
+      host.setAttribute("data-dragging", "");
+      drawBox(press, shareAt(wrapper, e.clientX, e.clientY));
+    };
+    const up = (e) => {
+      if (mine(e)) finish(e);
+    };
+    const cancel = (e) => {
+      if (mine(e)) finish(null, e);
+    };
+    const blur = () => finish(null);
+    const key = (e) => {
+      if (e.key !== "Escape") return;
+      // Escape ends the drag alone, not what the host's page does of it.
+      if (press.dragging) {
+        e.stopPropagation();
+        e.preventDefault();
+      }
+      finish(null);
+    };
+    // Each frame, whether the host is still in the document.
+    const frame = (f) =>
+      typeof win.requestAnimationFrame === "function"
+        ? win.requestAnimationFrame(f)
+        : 0;
+    const watch = () => {
+      if (!host.isConnected) return finish(null);
+      press.frame = frame(watch);
+    };
+    // Its end: `e`, the release that zooms, else none; `last`, the event
+    // that ended it otherwise, of which the buttons still held are read.
+    function finish(e, last = e) {
+      if (own.press !== press) return;
+      own.press = null;
+      win.removeEventListener("pointermove", move);
+      win.removeEventListener("pointerup", up);
+      win.removeEventListener("pointercancel", cancel);
+      win.removeEventListener("blur", blur);
+      win.removeEventListener("keydown", key, true);
+      if (press.frame) win.cancelAnimationFrame(press.frame);
+      host.removeAttribute("data-dragging");
+      if (press.box) press.box.remove();
+      if (!press.dragging) return;
+      swallowClicks(win, last);
+      if (!e) return;
+      const to = shareAt(wrapper, e.clientX, e.clientY);
+      const k = indexOf(wrapper);
+      const windows = windowsOf(state);
+      const axes = axesOf(state);
+      const w = windows[k];
+      if (!to || !w) return;
+      const [px, py] = pixelsOf(wrapper);
+      // An axis that the rectangle spans less than the slop of keeps its
+      // window: a drag across zooms across alone.
+      if (Math.abs(to[0] - press.at[0]) * px >= DRAG_SLOP) {
+        const x = enclosed(w.x, press.at[0], to[0], axes[k].x.least);
+        if (state.description.x) for (const each of windows) each.x = x;
+        else w.x = x;
+      }
+      if (Math.abs(to[1] - press.at[1]) * py >= DRAG_SLOP)
+        w.y = enclosed(w.y, 1 - press.at[1], 1 - to[1], axes[k].y.least);
+      zoomTo(host, state, windows);
+    }
+    win.addEventListener("pointermove", move);
+    win.addEventListener("pointerup", up);
+    win.addEventListener("pointercancel", cancel);
+    win.addEventListener("blur", blur);
+    win.addEventListener("keydown", key, true);
+    press.frame = frame(watch);
+  });
+  // A double-click zooms all the way out. Not a touchscreen's double
+  // tap, which is the page's, as a figure does nothing by touch.
+  host.addEventListener("dblclick", (event) => {
+    if (lastPress === "touch") return;
+    if (!wrapperOf(event.target)) return;
+    if (Object.keys(state.range || {}).length)
+      zoomTo(host, state, windowsOf(state, {}));
+  });
+
+  // Safari's trackpad pinch inside a plot area zooms the figure, by the
+  // Ctrl-wheel that it sends, and not the page as well, as Safari's own
+  // gestures would: guarded as the schematic and layout views guard
+  // theirs. A touch does on a figure what it does anywhere on the page.
+  for (const type of ["gesturestart", "gesturechange"])
+    host.addEventListener(
+      type,
+      (event) => {
+        const wrapper = wrapperOf(event.target);
+        if (!wrapper) return;
+        const placed = typeof event.clientX === "number";
+        if (placed && !inside(shareAt(wrapper, event.clientX, event.clientY)))
+          return;
+        event.preventDefault();
+      },
+      { passive: false },
+    );
+}
+
+// The rectangle of a drag, from where it was pressed to `to`, both shares
+// of the plot area, cut to it, over the panel's plot as it is drawn now.
+function drawBox(press, to) {
+  const svg = svgOf(press.wrapper);
+  const frame = svg && frameOf(svg);
+  if (!frame || !to) return;
+  const place = (u, lo, hi) => lo + clamp01(u) * (hi - lo);
+  const x0 = place(press.at[0], frame.left, frame.right);
+  const x1 = place(to[0], frame.left, frame.right);
+  const y0 = place(press.at[1], frame.top, frame.bottom);
+  const y1 = place(to[1], frame.top, frame.bottom);
+  if (!press.box || press.box.parentNode !== svg) {
+    if (press.box) press.box.remove();
+    press.box = el("svg:rect", { class: "zbox" });
+    svg.appendChild(press.box);
+  }
+  press.box.setAttribute("x", Math.min(x0, x1));
+  press.box.setAttribute("y", Math.min(y0, y1));
+  press.box.setAttribute("width", Math.abs(x1 - x0));
+  press.box.setAttribute("height", Math.abs(y1 - y0));
+}
+
+// After a drag, the clicks that its buttons' releases make reach no one,
+// wherever on the page they are released: caught at the window in its
+// capture phase, by a listener of each window that a figure is drawn in,
+// added with its first figure (`watchClicks`), so that it comes before
+// what the page adds after that; from the drag's end until no button of it
+// is held (of a release seen at its end, that release's alone); gone at
+// the next press, so that a click of no release of the drag, as after a
+// blur that ended it with its button released elsewhere, is a click.
+// A listener that a host put on the window's capture phase before its
+// first figure was drawn comes first and still sees such a click: a host
+// that listens there draws a figure first, or tells a drag's click by
+// its target.
+const swallowing = new WeakMap();
+function watchClicks(win) {
+  if (!win || swallowing.has(win)) return;
+  const watch = { pending: 0 };
+  swallowing.set(win, watch);
+  const eat = (event) => {
+    if (!watch.pending) return;
+    event.stopImmediatePropagation();
+    event.preventDefault();
+  };
+  for (const type of ["click", "auxclick"])
+    win.addEventListener(type, eat, true);
+}
+function swallowClicks(win, last) {
+  watchClicks(win);
+  const watch = swallowing.get(win);
+  watch.pending += 1;
+  let done = false;
+  const stop = () => {
+    if (done) return;
+    done = true;
+    watch.pending -= 1;
+    win.removeEventListener("pointerup", released, true);
+    win.removeEventListener("pointermove", released, true);
+    win.removeEventListener("pointerdown", stop, true);
+  };
+  // No button held any more: the release's click comes in this task.
+  const released = (event) => {
+    if (event.buttons) return;
+    win.removeEventListener("pointerup", released, true);
+    win.removeEventListener("pointermove", released, true);
+    win.setTimeout(stop, 0);
+  };
+  win.addEventListener("pointerdown", stop, true);
+  const held = !last || last.type === "pointercancel" ? 1 : last.buttons;
+  if (!held) win.setTimeout(stop, 0);
+  else {
+    win.addEventListener("pointerup", released, true);
+    win.addEventListener("pointermove", released, true);
+  }
+}

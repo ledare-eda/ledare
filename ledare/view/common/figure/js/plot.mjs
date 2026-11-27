@@ -81,8 +81,9 @@ export function fitted(values, log) {
 
 // An axis's ticks in engineering units: of a logarithmic one each decade,
 // or every so many where they are many, at most 7, none of a domain that
-// isn't positive; else about `count` at round numbers, all written with
-// one prefix.
+// isn't positive; of one that holds fewer than two decades, 1, 2 and 5 of
+// each, or failing two of those, round numbers as of a linear one; else
+// about `count` at round numbers, all written with one prefix.
 export function ticksOf(given, log, unit, count) {
   // Of an axis that runs the other way, the same ticks.
   const dom = [Math.min(...given), Math.max(...given)];
@@ -98,7 +99,15 @@ export function ticksOf(given, log, unit, count) {
       k += step
     )
       ticks.push([Math.pow(10, k), eng(Math.pow(10, k), unit)]);
-    return ticks;
+    if (ticks.length >= 2) return ticks;
+    const within = (v) => v >= dom[0] * (1 - 1e-9) && v <= dom[1] * (1 + 1e-9);
+    const steps = [];
+    for (let k = Math.floor(lo); k <= Math.ceil(hi) && steps.length < 8; k++)
+      for (const q of [1, 2, 5]) {
+        const v = q * Math.pow(10, k);
+        if (within(v)) steps.push(v);
+      }
+    if (steps.length >= 2) return steps.map((v) => [v, eng(v, unit)]);
   }
   const values = nice(dom[0], dom[1], count);
   if (!values.length) return [];
@@ -221,6 +230,11 @@ export function clipRun(points, box) {
 // scales and points.
 const readouts = new WeakMap();
 
+// Each plot's plot area, in its viewBox's units: `{W, H, left, top, right,
+// bottom}`, which a figure's zoom reads the pointer against.
+const frames = new WeakMap();
+export const frameOf = (svg) => frames.get(svg) || null;
+
 // One panel: `panel`, its description (figure.mjs), drawn over the
 // domains `x` and `y`, each `{dom, ticks, title, hide, log, unit}`, its
 // layout `{height, left}`.
@@ -321,13 +335,22 @@ export function panelSvg(panel, x, y, layout) {
   for (const s of series.filter((s) => s.kind === "bars"))
     for (const b of s.bars) {
       if (![b.x0, b.x1, b.n].every(isValue)) continue;
-      // Its left and right, whichever way the axis runs.
-      const lo = Math.min(X(b.x0), X(b.x1));
-      const hi = Math.max(X(b.x0), X(b.x1));
-      if (!(hi >= m.l && lo <= m.l + pw)) continue;
-      let x0 = Math.max(m.l, lo + 1);
-      const x1 = Math.min(m.l + pw, Math.max(hi - 1, x0 + 1));
-      if (x1 - x0 < 1) x0 = Math.max(m.l, x1 - 1);
+      // A unit in from its start and its end, and a unit wide at least
+      // from its start towards its end, whichever way the axis runs, so
+      // that a narrow bin stands at its mirror place on an axis turned
+      // round; then cut to the plot area.
+      const a = X(b.x0);
+      const c = X(b.x1);
+      if (!(Math.max(a, c) >= m.l && Math.min(a, c) <= m.l + pw)) continue;
+      const dir = c >= a ? 1 : -1;
+      const s = a + dir;
+      const e = dir * (c - dir - s) >= 1 ? c - dir : s + dir;
+      let x0 = Math.max(m.l, Math.min(s, e));
+      let x1 = Math.min(m.l + pw, Math.max(s, e));
+      if (x1 - x0 < 1) {
+        if (x1 >= m.l + pw) x0 = x1 - 1;
+        else x1 = x0 + 1;
+      }
       // From 0 to its count, whichever way the axis runs.
       const top = Math.max(m.t, Math.min(Y(b.n), Y(0)));
       const bottom = Math.min(m.t + ph, Math.max(Y(b.n), Y(0)));
@@ -382,11 +405,13 @@ export function panelSvg(panel, x, y, layout) {
   }
   // A line's forbidden side, a band of 10 px beside it, lightly tinted
   // and hatched by diagonal strokes clipped to it, drawn of geometry alone,
-  // as an SVG pattern would need an id that the page's own may not have.
+  // as an SVG pattern would need an id that the page's own may not have;
+  // the part of it in the plot area where its line is just outside.
   // The bands, which a label keeps clear of as of another label.
   const bands = [];
   for (const z of lines.filter((l) => l.forbidden)) {
-    if (!(z.axis === "x" ? onX(z.at) : onY(z.at))) continue;
+    const log = z.axis === "x" ? x.log : y.log;
+    if (!isValue(z.at) || (log && !(z.at > 0))) continue;
     const lower = z.forbidden === "lower";
     let x0 = m.l;
     let x1 = m.l + pw;
@@ -510,13 +535,40 @@ export function panelSvg(panel, x, y, layout) {
         prefer: k,
       });
   }
+  // The points; where one reaches past the plot area, as zoomed in, all
+  // of them in a viewport of their own the plot area's size, which clips
+  // them, so that no part of one is drawn, nor can be clicked, outside it.
+  // Within it, as at the domains, drawn as they are, which a viewport
+  // would draw a shade otherwise.
+  const area = el("svg:svg", {
+    class: "pts",
+    x: m.l,
+    y: m.t,
+    width: pw,
+    height: ph,
+    viewBox: m.l + " " + m.t + " " + pw + " " + ph,
+    overflow: "hidden",
+  });
+  const dots = [];
+  let reaches = false;
   for (const s of series.filter((s) => s.kind === "points"))
     for (const p of s.points) {
       if (!onX(p.x) || !onY(p.y)) continue;
       const data = {};
       for (const [key, value] of Object.entries(p.data || {}))
         data["data-" + key] = value;
-      add(
+      const r = p.size || 4;
+      const [cx, cy] = [X(p.x), Y(p.y)];
+      // What is painted of it: its radius and half its stroke, of 2 at most
+      // (figure.css, `.pt.pick`).
+      const painted = r + 1;
+      reaches =
+        reaches ||
+        cx - painted < m.l ||
+        cx + painted > m.l + pw ||
+        cy - painted < m.t ||
+        cy + painted > m.t + ph;
+      dots.push(
         el("svg:circle", {
           class: ["pt", p.on && "on", p.chosen && "pick", p.failing && "out"]
             .filter(Boolean)
@@ -529,6 +581,10 @@ export function panelSvg(panel, x, y, layout) {
         }),
       );
     }
+  if (reaches) {
+    area.append(...dots);
+    add(area);
+  } else dots.forEach(add);
   // The labels last, over every curve, each where it collides least: a
   // line's own limit first, then the markers and the bounds, the
   // references, and a sibling's limit.
@@ -566,25 +622,89 @@ export function panelSvg(panel, x, y, layout) {
   if (read) {
     add(el("svg:line", { class: "ch", y1: m.t, y2: m.t + ph }));
     add(el("svg:circle", { class: "chd", r: 4 }));
+    // Its runs of placeable samples, each sample's values and place.
+    const runs = [];
+    let run = [];
+    for (let i = 0; i <= read.x.length; i++) {
+      const p = [read.x[i], read.y[i]];
+      if (i < read.x.length && placeable(p)) {
+        const at = [X(p[0]), Y(p[1])];
+        run.push({ p, at, shown: onX(p[0]) && onY(p[1]) });
+      } else {
+        if (run.length) runs.push(run);
+        run = [];
+      }
+    }
     readouts.set(svg, {
       W,
-      left: m.l,
-      right: m.l + pw,
+      frame,
       X,
       Y,
-      pts: read.x
-        .map((v, i) => [v, read.y[i]])
-        .filter((p) => placeable(p) && onX(p[0]) && onY(p[1])),
+      runs,
+      // A value between two samples, on the axes' own scales.
+      between: (p, q, u) => [
+        between(x.log, p[0], q[0], u),
+        between(y.log, p[1], q[1], u),
+      ],
       fx: (v) => eng(v, x.unit || ""),
       fy: (v) => eng(v, y.unit || ""),
     });
   }
+  frames.set(svg, {
+    W,
+    H,
+    left: m.l,
+    top: m.t,
+    right: m.l + pw,
+    bottom: m.t + ph,
+  });
   return svg;
 }
 
+// The value a share `u` of the way from `a` to `b` on a scale, of a log
+// one in decades.
+function between(log, a, b, u) {
+  if (!log) return a + (b - a) * u;
+  return Math.pow(10, Math.log10(a) + (Math.log10(b) - Math.log10(a)) * u);
+}
+
+// What a plot's crosshair reads out at `at`, a place across its plot area
+// in its viewBox's units: of a segment of its curve that spans `at` with
+// both its samples out of view, as zoomed in between them, the curve's own
+// value there, where that is in view; else its sample in view nearest
+// across; `{p: [x, y], cx, cy}`, or null.
+export function readoutAt(read, at) {
+  const [left, top, right, bottom] = read.frame;
+  // Of a segment out of view up the axis, nothing: another run of the
+  // curve may be in view at the same place.
+  for (const run of read.runs)
+    for (let i = 1; i < run.length; i++) {
+      const a = run[i - 1];
+      const b = run[i];
+      if (a.shown || b.shown) continue;
+      const lo = Math.min(a.at[0], b.at[0]);
+      const hi = Math.max(a.at[0], b.at[0]);
+      if (!(at >= lo && at <= hi) || hi === lo) continue;
+      const u = (at - a.at[0]) / (b.at[0] - a.at[0]);
+      const cy = a.at[1] + (b.at[1] - a.at[1]) * u;
+      if (cy < top || cy > bottom) continue;
+      return { p: read.between(a.p, b.p, u), cx: at, cy };
+    }
+  let best = null;
+  for (const run of read.runs)
+    for (const s of run)
+      if (
+        s.shown &&
+        (!best || Math.abs(s.at[0] - at) < Math.abs(best.at[0] - at))
+      )
+        best = s;
+  if (!best || !(at >= left && at <= right)) return null;
+  return { p: best.p, cx: best.at[0], cy: best.at[1] };
+}
+
 // A plot's crosshair at the point of its readout's curve nearest the
-// pointer, of the event's plot, the other plots' of its root hidden; and
-// its readout, "x: y" in its axes' units; or none.
+// pointer (`readoutAt`), of the event's plot, the other plots' of its root
+// hidden; and its readout, "x: y" in its axes' units; or none.
 export function crosshair(event) {
   const target = event.target;
   const root = target && target.getRootNode ? target.getRootNode() : null;
@@ -592,23 +712,27 @@ export function crosshair(event) {
     for (const node of root.querySelectorAll(".plot .ch, .plot .chd"))
       node.style.display = "none";
   const svg = target && target.closest && target.closest("svg.plot");
+  // No readout while a zoom's rectangle is dragged over its figure
+  // (figure.mjs): it would stand over the rectangle.
+  if (svg && svg.closest("[data-dragging]")) return null;
   const read = svg && readouts.get(svg);
-  if (!read || !read.pts.length) return null;
+  if (!read) return null;
   const box = svg.getBoundingClientRect();
   if (!box.width) return null;
   const at = ((event.clientX - box.left) / box.width) * read.W;
-  if (at < read.left || at > read.right) return null;
-  let best = read.pts[0];
-  for (const p of read.pts)
-    if (Math.abs(read.X(p[0]) - at) < Math.abs(read.X(best[0]) - at)) best = p;
+  if (at < read.frame[0] || at > read.frame[2]) return null;
+  const found = readoutAt(read, at);
+  if (!found) return null;
   const line = svg.querySelector(".ch");
   const dot = svg.querySelector(".chd");
-  const cx = read.X(best[0]);
-  line.setAttribute("x1", cx);
-  line.setAttribute("x2", cx);
+  line.setAttribute("x1", found.cx);
+  line.setAttribute("x2", found.cx);
   line.style.display = "block";
-  dot.setAttribute("cx", cx);
-  dot.setAttribute("cy", read.Y(best[1]));
+  dot.setAttribute("cx", found.cx);
+  dot.setAttribute("cy", found.cy);
   dot.style.display = "block";
-  return read.fx(best[0]) + ": " + read.fy(best[1]);
+  return read.fx(found.p[0]) + ": " + read.fy(found.p[1]);
 }
+
+// The readout of a plot, for its tests.
+export const readoutOf = (svg) => readouts.get(svg) || null;

@@ -4038,6 +4038,54 @@ view); a shared x axis as a flag over each panel's own (their units and frames
 could differ); a left margin from the tick labels (the spec view's tabs align
 figures whose labels differ, and the page would change).
 
+**Every figure zooms and pans in the figure renderer, as the schematic and
+layout views do: Ctrl or ⌘ and the wheel, or a trackpad's pinch, about the
+pointer; a dragged rectangle; a double-click all the way out; and panning by
+native scrolling.** The owner asked for one zoom across the views, so it is the
+renderer's (ledare/view/common/figure, `figure.mjs` and `range.mjs`) and a view
+that draws a figure writes none. A wheel or a trackpad's pinch inside a plot
+area, the frame of its axes (its margins, the tick labels, are the page's),
+zooms both axes about the point under the pointer, by the views' calibration
+(`wheelZoomFactor`), every step standing however small, so that a slow pinch
+zooms as far as a fast one; a rectangle zooms to what it encloses, a press that
+moves under 3 px staying a click, so that a point is still chosen by its click,
+and the click that ends a drag reaching no one; a drag is one pointer's with its
+button held, and ends without zooming on Escape (which then reaches nothing
+else), a cancelled pointer, a blur, a move without the button or with another,
+or its figure leaving the page, and the clicks of its buttons' releases reach no
+one wherever they land, caught at the window until the next press; a
+double-click returns to the domains. A zoomed panel's wrapper is a scroller over
+a surface of the zoomed size, its plot `position: sticky` and drawn again from
+the scroll position, which is the visible range: a trackpad's pan keeps its
+inertia, stops at the data's edges and goes on to the page from there, as in the
+schematic and layout views, whose scrolling the owner asked to reuse rather than
+redo. Wherever a panel is laid out, by a gesture, a resize, an update or a
+redraw, an axis whose scroll range would be under two pixels at its size isn't
+scrolled, and a panel with neither is no scroller, as a range of a pixel or so
+swallowed the owner's first swipes before; its zoom stands all the same. Drawn
+again under a resting pointer, a figure dispatches a `mousemove` there, so that
+any host's own hover handler takes its readout anew or drops it, rather than the
+figure reaching into the host: in the frame after the drawing, once however many
+drawings it had, never of a drawing that its own handling caused, and only while
+the pointer is over the figure, which is in the document and shown, so that a
+handler that draws the figure again can't loop. Panels on a shared x axis zoom
+and pan across together, each its own up. The zoom is a window of fractions of
+each axis's domain, so a log axis and one turned round zoom alike; it stops at
+64 times (the 16 bits of a quantized curve still give steps under a pixel
+there), never so narrow that an axis with given ticks shows fewer than two of
+them wherever its window stands, zoomed or panned, and is kept through an update
+of the same axes (another condition), cut to the new domains and their limits. A
+touch zooms nothing: it does on a figure what it does anywhere on the page,
+scrolling it or pinching it, as the spec view's own rule is, since a figure that
+took two fingers swallowed a two-finger scroll of the page. _Rejected:_ a
+touchscreen's pinch (the owner never asked for it, and it took the page's
+scroll); panning by dragging (the drag is the rectangle's, and a scroller pans
+with the platform's own inertia and hand-off to the page); the plot scaled as a
+picture (its lines, labels and ticks would grow with it, and nothing past the
+domains' samples could be drawn again); a modifier to pan (a gesture to learn,
+where scrolling already pans everything else on the page); a slight zoom snapped
+back to the domains (a slow pinch's small steps were each dropped).
+
 **What the spec view defers: a bench shown on its own, all of a block's fixtures
 without going through a line, which the owner deferred.** A bench shown on its
 own, all of a block's fixtures without going through a line, is not there: the
