@@ -284,8 +284,12 @@ pub struct Annotation {
 pub enum Height {
     /// A height in CSS pixels.
     Pixels(u32),
-    /// The drawing's own proportion at the host's width, at most `most`
-    /// CSS pixels and at least `least`.
+    /// The host's whole width, and the drawing's own proportion there, at
+    /// most `most` CSS pixels and at least `least`; of a view that opens
+    /// levels, the proportion of the tallest of its own drawing and the
+    /// levels' ([`SceneOptions::level_boxes`]), so that its box keeps one
+    /// width and one height at every level, and each level is fitted at
+    /// least as large as its own proportion would draw it.
     Drawing {
         /// The least height.
         least: u32,
@@ -317,6 +321,30 @@ pub struct SceneOptions {
     /// Whether the fragment holds the script; a host that holds several
     /// views holds it once ([`shared`]).
     pub script: bool,
+    /// What its breadcrumb calls its own drawing, where it has levels to
+    /// open: a fixture's name, a block's.
+    pub title: String,
+    /// The parts that open a level of the levels that its host holds once
+    /// ([`shared_levels`]), each by the level's index and title: a fixture's
+    /// block under test, which opens the block's own drawing. A view with
+    /// any has a breadcrumb in its frame, shown once the reader descends.
+    pub children: Vec<SceneChild>,
+    /// The view boxes of the levels that it may show besides its own
+    /// drawing, `[x, y, width, height]`, whose tallest gives its box's
+    /// height where it follows its drawing's proportion ([`Height::Drawing`]).
+    pub level_boxes: Vec<[f64; 4]>,
+}
+
+/// A part of a view of a scene alone that opens a level that its host holds
+/// once ([`shared_levels`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SceneChild {
+    /// The part, an instance of a block.
+    pub part: String,
+    /// The level that it opens, by its index from 1.
+    pub level: usize,
+    /// The level's title, which the breadcrumb names.
+    pub title: String,
 }
 
 impl Default for SceneOptions {
@@ -328,6 +356,9 @@ impl Default for SceneOptions {
             outside: Vec::new(),
             probe_group: String::new(),
             script: true,
+            title: String::new(),
+            children: Vec::new(),
+            level_boxes: Vec::new(),
         }
     }
 }
@@ -346,7 +377,34 @@ pub fn scene_fragment(
     id: &str,
     options: &SceneOptions,
 ) -> String {
+    scene_view(Some((model, svg)), None, view_box, id, options)
+}
+
+/// The fragment of a view of a scene alone whose drawing is the level
+/// `level` of those that its host holds once ([`shared_levels`]), which
+/// shows `view_box`, its parts' openings the level's own: a block's
+/// drawing, which the block's fixtures' views open too, held once. The
+/// script fills it in from the level's template when its host places it
+/// (`js/main.mjs`, `place`); written without one, it shows nothing.
+#[must_use]
+pub fn level_fragment(
+    level: usize,
+    view_box: [f64; 4],
+    id: &str,
+    options: &SceneOptions,
+) -> String {
+    scene_view(None, Some(level), view_box, id, options)
+}
+
+fn scene_view(
+    drawn: Option<(&Model, &str)>,
+    level: Option<usize>,
+    view_box: [f64; 4],
+    id: &str,
+    options: &SceneOptions,
+) -> String {
     let script = format!("{}\n", SCRIPT.trim_end());
+    let levels = level.is_some() || !options.children.is_empty();
     // The drawing's proportion at the host's width, within its heights, or
     // a height of its own.
     let (host, frame) = match options.height {
@@ -355,13 +413,26 @@ pub fn scene_fragment(
             "height:100%".to_owned(),
         ),
         Height::Drawing { least, most } => {
-            let [_, _, w, h] = view_box;
+            // The tallest proportion of every level that it may show, so
+            // that its box neither narrows nor changes its height as the
+            // reader descends; its width the host's, which a proportion
+            // and a most height would otherwise narrow.
+            let [w, h] = std::iter::once(&view_box)
+                .chain(&options.level_boxes)
+                .map(|[_, _, w, h]| [w.max(1.0), h.max(1.0)])
+                .fold([1.0, 0.0], |tallest: [f64; 2], [w, h]| {
+                    if h * tallest[0] > tallest[1] * w {
+                        [w, h]
+                    } else {
+                        tallest
+                    }
+                });
             (
                 "display:block".to_owned(),
                 format!(
-                    "aspect-ratio:{} / {};min-height:{least}px;max-height:{most}px",
-                    number(w.max(1.0)),
-                    number(h.max(1.0))
+                    "width:100%;aspect-ratio:{} / {};min-height:{least}px;max-height:{most}px",
+                    number(w),
+                    number(h)
                 ),
             )
         }
@@ -372,11 +443,18 @@ pub fn scene_fragment(
         div.body.alone {
             div.frame style=[(!frame.is_empty()).then_some(&frame)] {
                 div.scroller {
-                    div.content {
-                        (PreEscaped(svg))
-                        (marks(model, view_box, id))
-                        svg.notes xmlns="http://www.w3.org/2000/svg" viewBox=(notes_box) aria-hidden="true" {}
+                    @if let Some((model, svg)) = drawn {
+                        div.content {
+                            (PreEscaped(svg))
+                            (marks(model, view_box, id))
+                            svg.notes xmlns="http://www.w3.org/2000/svg" viewBox=(notes_box) aria-hidden="true" {}
+                        }
+                    } @else {
+                        div.content data-level=[level] {}
                     }
+                }
+                @if levels {
+                    nav.crumbs aria-label="Hierarchy" hidden {}
                 }
                 @if options.zoom_buttons {
                     div.float { (view_common::html::zoom_controls()) }
@@ -391,7 +469,10 @@ pub fn scene_fragment(
         &host,
         CSS,
         shadow_body,
-        &json_with(model, &options.outside, &options.annotations),
+        &match drawn {
+            Some((model, _)) => json_with(model, options),
+            None => json_of_level(level.unwrap_or_default(), options),
+        },
         options.script.then_some(script.as_str()),
     )
 }
@@ -406,6 +487,13 @@ pub fn scene_fragment(
 /// `place` attaches it to the copy.
 #[must_use]
 pub fn shared(views: &[String]) -> String {
+    shared_with_levels(views, "")
+}
+
+/// [`shared`], with the levels that its views open, `levels`
+/// ([`shared_levels`]), held once however many views open them.
+#[must_use]
+pub fn shared_with_levels(views: &[String], levels: &str) -> String {
     let script = SCRIPT.trim_end();
     html! {
         div.schematic-views hidden {
@@ -418,6 +506,7 @@ pub fn shared(views: &[String]) -> String {
                     )))
                 }
             }
+            (PreEscaped(levels))
             script {
                 (PreEscaped("(function(__ledareHost,__ledareHostId){"))
                 (PreEscaped(script))
@@ -426,6 +515,54 @@ pub fn shared(views: &[String]) -> String {
         }
     }
     .into_string()
+}
+
+/// The levels that the views of a [`shared_with_levels`] open, each once,
+/// numbered from 1 in the order of `levels`: a block's drawing first, and
+/// each distinct drawn module below it, as a [`crate::Hierarchy`] orders
+/// them, so that an instance that the `i`th level's model links to the
+/// child of index `m` opens the level `m + 1`. Each is an inert
+/// `<template class="level-tpl">` of its drawing, its marks under the ids
+/// `level-<index>`, and a layer for its host's annotations, of which the
+/// script imports a copy into each view that opens it; and what the script
+/// reads of each, in a `<script class="levels">`: its title, its probe
+/// group, its parts, nets and intents, the levels that its instances open
+/// and its anchors.
+#[must_use]
+pub fn shared_levels(levels: &[Level<'_>]) -> String {
+    let modules: Vec<ScriptChildModule<'_>> = levels
+        .iter()
+        .map(|level| ScriptChildModule {
+            title: level.title,
+            probe_group: level.probe_group.as_str(),
+            parts: level.model.parts.iter().map(|p| p.name.as_str()).collect(),
+            nets: level.model.nets.iter().map(|n| n.name.as_str()).collect(),
+            intents: script_intents(level.model),
+            instances: script_instances(level.model, 1),
+            anchors: script_anchors(level.model),
+        })
+        .collect();
+    let json = view_common::json::to_script_json(&SharedLevels { modules });
+    html! {
+        @for (offset, level) in levels.iter().enumerate() {
+            @let index = offset + 1;
+            @let [x, y, w, h] = level.view_box;
+            template.level-tpl data-module=(index) {
+                div.content data-module=(index) {
+                    (PreEscaped(level.svg))
+                    (marks(level.model, level.view_box, &format!("level-{index}")))
+                    svg.notes xmlns="http://www.w3.org/2000/svg" viewBox=(format!("{x} {y} {w} {h}")) aria-hidden="true" {}
+                }
+            }
+        }
+        script.levels type="application/json" { (PreEscaped(json)) }
+    }
+    .into_string()
+}
+
+#[derive(Serialize)]
+struct SharedLevels<'a> {
+    modules: Vec<ScriptChildModule<'a>>,
 }
 
 /// A whole page, titled `title`, that holds `fragment` and Alpine after it.
@@ -784,6 +921,10 @@ struct ScriptModel<'a> {
     instances: BTreeMap<&'a str, ScriptInstance<'a>>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     modules: Vec<ScriptChildModule<'a>>,
+    /// The level of its host's whose drawing is the view's own
+    /// ([`level_fragment`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    level: Option<usize>,
 }
 
 /// An annotation as the script reads it: `net`, `part`, `part` and `pin`,
@@ -820,6 +961,10 @@ struct ScriptChildModule<'a> {
     intents: Vec<ScriptIntent<'a>>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     instances: BTreeMap<&'a str, ScriptInstance<'a>>,
+    /// Where its drawing shows each net, part and pin, where its host
+    /// annotates it ([`shared_levels`]); none in a view of its own.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    anchors: BTreeMap<&'a str, [f64; 2]>,
 }
 
 #[derive(Serialize)]
@@ -841,7 +986,9 @@ fn script_intents(model: &Model) -> Vec<ScriptIntent<'_>> {
         .collect()
 }
 
-fn script_instances(model: &Model) -> BTreeMap<&str, ScriptInstance<'_>> {
+/// Each instance of `model` that opens a drawn child, the child's index
+/// plus `offset` the level that it opens.
+fn script_instances(model: &Model, offset: usize) -> BTreeMap<&str, ScriptInstance<'_>> {
     let mut instances = BTreeMap::new();
     for part in &model.parts {
         if let Some(ChildLink::Drawn {
@@ -858,7 +1005,7 @@ fn script_instances(model: &Model) -> BTreeMap<&str, ScriptInstance<'_>> {
             instances.insert(
                 part.name.as_str(),
                 ScriptInstance {
-                    module: *module_index,
+                    module: *module_index + offset,
                     title: title.as_str(),
                     pins,
                 },
@@ -881,50 +1028,107 @@ fn script_anchors(model: &Model) -> BTreeMap<&str, [f64; 2]> {
 /// [`view_common::json::to_script_json`].
 #[must_use]
 pub fn json(model: &Model) -> String {
-    json_with(model, &[], &[])
+    json_with(model, &SceneOptions::default())
 }
 
 /// [`json`], and of a scene's view the names by which the page's other
-/// views know its nets and parts, `outside`, and its annotations, `notes`,
-/// where it has any.
-fn json_with(model: &Model, outside: &[(String, Vec<String>)], notes: &[Annotation]) -> String {
+/// views know its nets and parts, its annotations, its title and the
+/// levels that its parts open, where it has any ([`SceneOptions`]).
+fn json_with(model: &Model, options: &SceneOptions) -> String {
+    let outside = &options.outside;
+    let notes = &options.annotations;
     let payload = ScriptModel {
         anchors: script_anchors(model),
         outside: outside
             .iter()
             .map(|(key, names)| (key.as_str(), names.as_slice()))
             .collect(),
-        notes: notes
-            .iter()
-            .map(|note| {
-                let (net, part, pin, point) = match &note.at {
-                    Anchor::Net(net) => (Some(net.as_str()), None, None, None),
-                    Anchor::Part(part) => (None, Some(part.as_str()), None, None),
-                    Anchor::Pin { part, pin } => {
-                        (None, Some(part.as_str()), Some(pin.as_str()), None)
-                    }
-                    Anchor::Point(at) => (None, None, None, Some(*at)),
-                };
-                ScriptNote {
-                    net,
-                    part,
-                    pin,
-                    point,
-                    text: &note.text,
-                    class: &note.class,
-                    mark: note.mark,
-                }
-            })
-            .collect(),
+        notes: script_notes(notes),
         parts: model.parts.iter().map(|part| part.name.as_str()).collect(),
         nets: model.nets.iter().map(|net| net.name.as_str()).collect(),
         intents: script_intents(model),
-        title: None,
+        title: (!options.title.is_empty()).then_some(options.title.as_str()),
+        pdk: None,
+        instances: scene_instances(model, &options.children),
+        modules: Vec::new(),
+        level: None,
+    };
+    view_common::json::to_script_json(&payload)
+}
+
+/// What the script reads of a view whose drawing is its host's level
+/// `level` ([`level_fragment`]): the level, and the view's own names,
+/// annotations and title; its parts, nets and openings are the level's.
+fn json_of_level(level: usize, options: &SceneOptions) -> String {
+    let payload = ScriptModel {
+        parts: Vec::new(),
+        nets: Vec::new(),
+        intents: Vec::new(),
+        anchors: BTreeMap::new(),
+        outside: options
+            .outside
+            .iter()
+            .map(|(key, names)| (key.as_str(), names.as_slice()))
+            .collect(),
+        notes: script_notes(&options.annotations),
+        title: (!options.title.is_empty()).then_some(options.title.as_str()),
         pdk: None,
         instances: BTreeMap::new(),
         modules: Vec::new(),
+        level: Some(level),
     };
     view_common::json::to_script_json(&payload)
+}
+
+/// The annotations as the script reads them.
+fn script_notes(notes: &[Annotation]) -> Vec<ScriptNote<'_>> {
+    notes
+        .iter()
+        .map(|note| {
+            let (net, part, pin, point) = match &note.at {
+                Anchor::Net(net) => (Some(net.as_str()), None, None, None),
+                Anchor::Part(part) => (None, Some(part.as_str()), None, None),
+                Anchor::Pin { part, pin } => (None, Some(part.as_str()), Some(pin.as_str()), None),
+                Anchor::Point(at) => (None, None, None, Some(*at)),
+            };
+            ScriptNote {
+                net,
+                part,
+                pin,
+                point,
+                text: &note.text,
+                class: &note.class,
+                mark: note.mark,
+            }
+        })
+        .collect()
+}
+
+/// The parts of `model` that open a level of its host's, `children`, each
+/// with the level, its title and the part's pins' nets.
+fn scene_instances<'a>(
+    model: &'a Model,
+    children: &'a [SceneChild],
+) -> BTreeMap<&'a str, ScriptInstance<'a>> {
+    children
+        .iter()
+        .filter_map(|child| {
+            let part = model.parts.iter().find(|p| p.name == child.part)?;
+            Some((
+                part.name.as_str(),
+                ScriptInstance {
+                    module: child.level,
+                    title: child.title.as_str(),
+                    pins: part
+                        .pins
+                        .iter()
+                        .filter(|(_, net)| !net.is_empty())
+                        .map(|(pin, net)| (pin.as_str(), net.as_str()))
+                        .collect(),
+                },
+            ))
+        })
+        .collect()
 }
 
 /// What the script reads of a hierarchical view (`root` plus distinct drawn
@@ -953,7 +1157,8 @@ pub fn json_with_levels(root: &Level<'_>, children: &[Level<'_>], heading: &Head
                 .map(|net| net.name.as_str())
                 .collect(),
             intents: script_intents(child.model),
-            instances: script_instances(child.model),
+            instances: script_instances(child.model, 0),
+            anchors: BTreeMap::new(),
         })
         .collect();
     let payload = ScriptModel {
@@ -975,8 +1180,9 @@ pub fn json_with_levels(root: &Level<'_>, children: &[Level<'_>], heading: &Head
         notes: Vec::new(),
         title: Some(heading.title.as_str()),
         pdk: Some(heading.pdk.as_str()),
-        instances: script_instances(root.model),
+        instances: script_instances(root.model, 0),
         modules,
+        level: None,
     };
     view_common::json::to_script_json(&payload)
 }

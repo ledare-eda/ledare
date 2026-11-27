@@ -5,16 +5,38 @@
 // tracking the active level's probe group.
 //
 // Plain script, without Alpine, as `select.mjs` is: the Alpine panel
-// (`panel.mjs`) uses it now, and a view without a panel can use the same
-// switcher next.
+// (`panel.mjs`) uses it, and so does a view without a panel (`plain`).
+//
+// The level shown is the view's: its drawing, the index of its elements and
+// what the script knows of its module are `view.svg`, `view.index` and
+// `view.data`, and all of it `view.level`, which every code that marks,
+// tells, follows or annotates reads, so that none of it reads the root's
+// while a child is shown.
+//
+// A view's levels are its own templates, or, where its host holds levels
+// once for several views (`view.shared`, html.rs `shared_levels`), copies of
+// the host's: `shared.modules` what the script knows of each, the `i`th the
+// level `i + 1`, and `shared.template(index)` its template, which stays for
+// the next view to copy.
 
 import { addListener, clearListeners } from "../../common/js/listeners.mjs";
 import { probeGroupOf } from "../../common/js/probe.mjs";
 import { focusHostWithoutScroll } from "../../common/js/viewport.mjs";
 import { indexDrawing, own, painter } from "./select.mjs";
 
+const moduleOf = (mod) => ({
+  title: mod.title || "",
+  probeGroup: mod.probeGroup || "",
+  parts: mod.parts || [],
+  nets: mod.nets || [],
+  intents: mod.intents || [],
+  instances: mod.instances || {},
+  anchors: mod.anchors || {},
+});
+
 export function createLevels(view, hooks = {}) {
   const { root, sr, doc, scroller, data } = view;
+  const shared = view.shared || null;
   const modules = [
     {
       title: data.title || "",
@@ -24,18 +46,12 @@ export function createLevels(view, hooks = {}) {
       intents: data.intents || [],
       instances: data.instances || {},
     },
-    ...(data.modules || []).map((mod) => ({
-      title: mod.title || "",
-      probeGroup: mod.probeGroup || "",
-      parts: mod.parts || [],
-      nets: mod.nets || [],
-      intents: mod.intents || [],
-      instances: mod.instances || {},
-    })),
+    ...((shared ? shared.modules : data.modules) || []).map(moduleOf),
   ];
   const pdk = data.pdk || "";
   const badgeText = (title) => (pdk ? `${title} \u{00b7} ${pdk}` : title);
   const badgeEl = sr.querySelector(".bar > .meta > .badge");
+  // The breadcrumb, in the bar, or in the frame of a view without one.
   const crumbsEl = hooks.crumbsEl ?? sr.querySelector(".bar > .crumbs");
 
   const cleanups = [];
@@ -46,9 +62,22 @@ export function createLevels(view, hooks = {}) {
   const initLevel = (moduleIndex, content, fragment) => {
     const svg = content.querySelector("svg.schematic");
     const marks = content.querySelector("svg.marks");
+    const notes = content.querySelector("svg.notes");
     const index = moduleIndex === 0 ? view.index : indexDrawing(svg);
     const paint = painter({ svg, marks, data: modules[moduleIndex], index });
-    const level = { moduleIndex, content, svg, marks, index, paint };
+    // What the script knows of the level's module: the root's is the view's
+    // own data, with what its host gave it (`outside`, `notes`).
+    const levelData = moduleIndex === 0 ? data : modules[moduleIndex];
+    const level = {
+      moduleIndex,
+      content,
+      svg,
+      marks,
+      notes,
+      index,
+      paint,
+      data: levelData,
+    };
     levelMap.set(moduleIndex, level);
     if (typeof hooks.onInitLevel === "function") {
       hooks.onInitLevel(level, fragment);
@@ -59,15 +88,22 @@ export function createLevels(view, hooks = {}) {
   const rootContent =
     scroller.querySelector('.content[data-module="0"]') ||
     scroller.querySelector(".content");
+  // The level shown made the view's.
+  const show = (level) => {
+    view.level = level;
+    view.svg = level.svg;
+    view.index = level.index;
+    view.data = level.data;
+  };
   if (rootContent) {
-    initLevel(0, rootContent, null);
+    show(initLevel(0, rootContent, null));
   }
 
   const ensureLevel = (moduleIndex) => {
     if (levelMap.has(moduleIndex)) return levelMap.get(moduleIndex);
-    const tpl = sr.querySelector(
-      `template.level-tpl[data-module="${moduleIndex}"]`,
-    );
+    const tpl = shared
+      ? shared.template(moduleIndex)
+      : sr.querySelector(`template.level-tpl[data-module="${moduleIndex}"]`);
     if (!tpl) return null;
     const frag = doc.importNode(tpl.content, true);
     const content = frag.querySelector(".content");
@@ -75,7 +111,8 @@ export function createLevels(view, hooks = {}) {
     content.hidden = true;
     scroller.appendChild(content);
     const level = initLevel(moduleIndex, content, frag);
-    tpl.remove();
+    // A host's template stays for its other views to copy.
+    if (!shared) tpl.remove();
     return level;
   };
 
@@ -98,6 +135,10 @@ export function createLevels(view, hooks = {}) {
       btn.className = current ? "crumb current" : "crumb";
       btn.dataset.depth = String(depth);
       btn.textContent = label;
+      // Whole on hover, where its button shortens it; its length, by which
+      // its least width keeps it told apart (schematic_view.css).
+      btn.title = label;
+      btn.style.setProperty("--crumb-chars", String(label.length));
       if (current) btn.setAttribute("aria-current", "page");
       return btn;
     };
@@ -160,10 +201,12 @@ export function createLevels(view, hooks = {}) {
     };
     path = [...path, frame];
     activeModule = child.module;
-    view.svg = nextLevel.svg;
+    show(nextLevel);
     // The breadcrumb before the camera: a path that wraps takes height
-    // from the frame, which the fit is measured in.
+    // from the frame, which the fit is measured in; and so does whatever
+    // the view changes of its frame for the level (`beforeCamera`).
     syncChrome();
+    if (typeof hooks.beforeCamera === "function") hooks.beforeCamera(nextLevel);
     view.zoom.setTarget(nextLevel.content, nextLevel.svg);
     if (typeof hooks.onChange === "function") {
       hooks.onChange({
@@ -192,11 +235,13 @@ export function createLevels(view, hooks = {}) {
     targetLevel.content.hidden = false;
     path = path.slice(0, depth);
     activeModule = targetModule;
-    view.svg = targetLevel.svg;
+    show(targetLevel);
     // The breadcrumb before the camera: the saved zoom and scroll are
     // restored as they were only in the frame that they were saved in,
     // which a path that wraps over more lines makes shorter.
     syncChrome();
+    if (typeof hooks.beforeCamera === "function")
+      hooks.beforeCamera(targetLevel);
     view.zoom.setTarget(targetLevel.content, targetLevel.svg, popped.savedZoom);
     if (typeof hooks.onChange === "function") {
       hooks.onChange({
@@ -213,6 +258,21 @@ export function createLevels(view, hooks = {}) {
   };
 
   const up = () => (path.length > 0 ? goTo(path.length - 1) : false);
+
+  // The instances entered from the root to the level shown, by name.
+  const names = () => path.map((frame) => frame.instance);
+
+  // Descends through `instances`, by name from the root's, as far as they
+  // open: a host that places a view anew shows the level that its last one
+  // showed. Returns how many it opened.
+  const openPath = (instances) => {
+    let opened = 0;
+    for (const name of instances || []) {
+      if (!open(name)) break;
+      opened += 1;
+    }
+    return opened;
+  };
 
   if (crumbsEl) {
     addListener(cleanups, crumbsEl, "click", (event) => {
@@ -235,6 +295,8 @@ export function createLevels(view, hooks = {}) {
     open,
     goTo,
     up,
+    path: names,
+    openPath,
     destroy() {
       clearListeners(cleanups);
     },

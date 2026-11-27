@@ -85,13 +85,15 @@ export function blockNotes(view, row, pick, point, mode) {
   const read = readNets(row);
   const parts = data.bp || {};
   const shares = mode === "noise" ? sharesOf(point) : null;
+  const at = blockReader(view, point);
   for (const net of view.data.nets || []) {
     const strong = read.has(net.toLowerCase());
     if (mode === "noise" && !strong) continue;
-    const v = voltsAt(point, netKey(point.fixture, net));
+    const reading = at.read(net);
+    const v = voltsAt(point, reading.key);
     notes.push({
       net,
-      text: v === null ? "not kept" : volts(v),
+      text: v === null ? "not kept" : readText(reading, v),
       class: "value" + (strong ? " strong" : ""),
       mark: strong,
     });
@@ -127,90 +129,348 @@ export function blockNotes(view, row, pick, point, mode) {
   return notes;
 }
 
+// What a value of `point` is of, which every label of it names: the
+// condition that its call ran at, its measurement's own where it sets one
+// (`ranAt`), else the line's at `pick`; the check, `stage`; and the call.
+export function whereOf(row, pick, point, stage = R.stage) {
+  return (
+    (ranAt(point) || conditionName(row.test, pick)) +
+    ", " +
+    STAGES[stage] +
+    (point && point.measure ? ", of the call of " + point.measure : "")
+  );
+}
+
+// Whose a value stated in a hover text is, " at <condition>, <check>, of
+// the call of <measure>" (`whereOf`): the one place that every hover text
+// of a snapshot's value takes it from, so that none states one without it.
+export function whoseOf(row, pick, point, stage = R.stage) {
+  return " at " + whereOf(row, pick, point, stage);
+}
+
+// The reader of the block's own level (`insideOf` of no instance), of the
+// levels that `view`'s host holds, where it holds them.
+export function blockReader(view, point) {
+  return insideOf(
+    (view && view.shared && view.shared.modules) || [],
+    [],
+    point,
+  );
+}
+
+// What hovering a net tells, of its reading `read` at `point`, `v` (null
+// where the capture holds none), whose it is (`whoseOf`), and `owner`, the
+// instance whose level is shown, or "the block": its value where it is the
+// net's own; of a port, the net that it is on, named, and after layout,
+// that the port's own node lies apart from it. Without its full stop.
+function netSaid(name, read, v, provenance, owner) {
+  if (v === null)
+    return (
+      name +
+      ": the capture of this call holds no voltage of it" +
+      (R.stage === "x"
+        ? ", as the extraction names no node of it by the schematic's name"
+        : "") +
+      provenance
+    );
+  if (read.own) return name + ": " + volts(v) + provenance;
+  if (R.stage !== "x")
+    return (
+      name +
+      ": " +
+      volts(v) +
+      provenance +
+      ", on the net " +
+      read.name +
+      " of " +
+      read.of +
+      ", one node with this port before layout"
+    );
+  return (
+    name +
+    ": the net " +
+    read.name +
+    " of " +
+    read.of +
+    ", which this port is on: " +
+    volts(v) +
+    provenance +
+    ". After layout " +
+    owner +
+    "'s own node at this port lies apart from it, across the extraction's wiring, and the capture keeps no reading of it"
+  );
+}
+
+// A net's values over the line's conditions, of the same measure's calls:
+// a range where they are of more than one distinct condition, each call's
+// as its snapshot records it (`ranAt`), so that a call pinned to its own
+// condition has one value, not a range over the line's conditions. The
+// ground has none: it is 0 V by definition, of a call that has no
+// snapshot too, so its "range" would count calls that solved nothing.
+function rangeOver(row, point, key) {
+  if (key === "0") return "";
+  const byCondition = new Map();
+  (row.c ? row.c.cells : []).forEach((_, k) => {
+    const p = pointOf(row, k, R.stage, point.measure);
+    if (!solved(p)) return;
+    const v = voltsAt(p, key);
+    if (v !== null) byCondition.set(ranAt(p) || conditionName(row.test, k), v);
+  });
+  if (byCondition.size < 2) return "";
+  const all = Array.from(byCondition.values());
+  return (
+    "; " +
+    volts(Math.min(...all)) +
+    " to " +
+    volts(Math.max(...all)) +
+    " over " +
+    byCondition.size +
+    " conditions"
+  );
+}
+
 // What hovering `it`, a part or a net of the block, tells: every
-// quantity of it at `pick`, a net's range over the line's conditions,
-// and its values in the other check.
-export function blockTip(it, row, pick, point, mode) {
+// quantity of it at `pick`, whose it is, a net's range over the line's
+// conditions, and its values in the other check, whose those are.
+export function blockTip(it, row, pick, point, mode, view = null) {
   if (!it) return null;
   // Of the same measure's call, in the other check and at each condition.
   const theirs = other() ? pointOf(row, pick, other(), point.measure) : null;
-  const where = conditionName(row.test, pick);
+  const provenance = whoseOf(row, pick, point);
+  const at = blockReader(view, point);
   const parts = data.bp || {};
   if (it.kind === "net") {
-    const key = netKey(point.fixture, it.name);
-    const v = voltsAt(point, key);
-    const all = (row.c ? row.c.cells : [])
-      .map((_, k) => voltsAt(pointOf(row, k, R.stage, point.measure), key))
-      .filter((x) => x !== null);
-    let text =
-      it.name + ": " + volts(v) + " at " + where + ", " + STAGES[R.stage];
-    if (all.length > 1)
+    const read = at.read(it.name);
+    const v = voltsAt(point, read.key);
+    let text = netSaid(it.name, read, v, provenance, "the block");
+    if (v !== null) text += rangeOver(row, point, read.key);
+    if (solved(theirs) && voltsAt(theirs, read.key) !== null)
       text +=
         "; " +
-        volts(Math.min(...all)) +
-        " to " +
-        volts(Math.max(...all)) +
-        " over " +
-        all.length +
-        " conditions";
-    if (solved(theirs))
-      text += "; " + STAGES[other()] + " " + volts(voltsAt(theirs, key));
+        volts(voltsAt(theirs, read.key)) +
+        whoseOf(row, pick, theirs, other());
     return text + ".";
   }
   const part = it.name;
   const kind = (parts[part] || [])[0];
   if (kind === "instance") {
     const pins = Object.entries((parts[part] || [])[2] || {}).map(
-      ([pin, net]) =>
-        pin + " " + volts(voltsAt(point, netKey(point.fixture, net))),
+      ([pin, net]) => {
+        const read = at.read(net);
+        const v = voltsAt(point, read.key);
+        return (
+          pin +
+          " " +
+          (v === null
+            ? "not kept"
+            : read.own || R.stage !== "x"
+              ? volts(v)
+              : "on " + read.name + ", " + volts(v))
+        );
+      },
     );
     return (
       part +
       ", a block: " +
       pins.join(", ") +
-      ". What is inside it is not shown: its own schematic's view would need its nets' and devices' names under this instance."
+      provenance +
+      ". Double-click it to open its schematic."
     );
   }
-  if (mode === "noise") {
-    const shares = sharesOf(point);
-    const share = shares && shares.devices.find((d) => d.part === part);
-    if (!share) return part + ": no share of the noise.";
-    return (
-      part +
-      ": " +
-      shareText(share.power / shares.total) +
-      " of the output noise power, " +
-      eng(Math.sqrt(share.power), "V") +
-      " rms" +
-      (share.thermal || share.flicker
-        ? "; thermal " +
-          shareText(share.thermal / shares.total) +
-          ", flicker " +
-          shareText(share.flicker / shares.total)
-        : "") +
-      "."
-    );
-  }
+  if (mode === "noise") return shareSaid(part, part, point, provenance);
   const d = deviceAt(point, part);
-  if (!d) return part + ": not in the listing.";
-  const mine = deviceText(part, d);
+  if (!d) return part + ": not in the listing" + provenance + ".";
   const their = solved(theirs) ? deviceAt(theirs, part) : null;
   return (
-    mine +
+    deviceText(part, d) +
+    provenance +
+    "." +
     (their
       ? " " +
         capital(STAGES[other()]) +
         ": " +
         amps(their.id) +
         (their.mos ? ", " + marginWords(their.margin) : "") +
+        whoseOf(row, pick, theirs, other()) +
         "."
       : "")
   );
 }
 
-// A device's quantities in a sentence.
+// A device's share of `point`'s noise, `path` its name in the snapshot, in
+// words, and whose it is; that it has none, where it has none.
+function shareSaid(name, path, point, provenance) {
+  const shares = sharesOf(point);
+  const share = shares && shares.devices.find((d) => d.part === path);
+  if (!share) return name + ": no share of the noise" + provenance + ".";
+  return (
+    name +
+    ": " +
+    shareText(share.power / shares.total) +
+    " of the output noise power, " +
+    eng(Math.sqrt(share.power), "V") +
+    " rms" +
+    (share.thermal || share.flicker
+      ? "; thermal " +
+        shareText(share.thermal / shares.total) +
+        ", flicker " +
+        shareText(share.flicker / shares.total)
+      : "") +
+    provenance +
+    "."
+  );
+}
+
+// What a level inside the block's instances shows of `point`: `inside`
+// the instances entered from the block's own drawing, `modules` the levels
+// that the page holds (the block's the first), each instance's pins' nets
+// the parent's (schematic view's `shared_levels`). A net of the level is
+// read (`read`) as the instance's own, `x<dut>.x1/mid`, which the capture
+// keeps before layout and after it alike (op.rs, `nested_net`), or, of the
+// instance's port, as the net that the port is on, up to the block's or
+// the fixture's, which it names: before layout one node with the port,
+// after it apart from the instance's own node at the port by the
+// extraction's wiring, of which the capture keeps no reading. A device is
+// the instance's, by its path, `X1/MN`. Null where the page holds no such
+// instances.
+export function insideOf(modules, inside, point) {
+  let mod = modules[0];
+  const frames = [];
+  const titles = [mod ? mod.title : "the block"];
+  for (const name of inside) {
+    const instance = mod && mod.instances && ownOf(mod.instances, name);
+    if (!instance) return null;
+    frames.push(instance.pins || {});
+    mod = modules[instance.module - 1];
+    titles.push(mod ? mod.title : instance.title || "");
+  }
+  const fixture = data.fixtures[point.fixture] || {};
+  const dut = "x" + (fixture.d || "dut").toLowerCase();
+  const prefix = inside.join("/");
+  return {
+    // The reading of the level's net `net`: its snapshot's key, the net
+    // and where it is whose reading it is, and whether that is the net
+    // itself (`own`), not a parent's that its port is on.
+    read(net) {
+      let depth = frames.length;
+      let name = net;
+      while (depth > 0 && ownOf(frames[depth - 1], name) !== undefined) {
+        name = frames[depth - 1][name];
+        depth -= 1;
+      }
+      if (depth > 0)
+        return {
+          key:
+            dut +
+            "." +
+            inside.slice(0, depth).join("/").toLowerCase() +
+            "/" +
+            name.toLowerCase(),
+          name,
+          of: inside[depth - 1] + " (" + titles[depth] + ")",
+          own: depth === frames.length,
+        };
+      // The block's net, or the fixture's that the block's port is on.
+      const outer = Object.keys(fixture.p || {}).find((n) =>
+        (fixture.p[n] || []).some(
+          (p) => p.toLowerCase() === name.toLowerCase(),
+        ),
+      );
+      // A block's port is the fixture's net that it is on, read there,
+      // at the block's own level too: the capture names it the fixture's.
+      return {
+        key: netKey(point.fixture, name),
+        name: outer || name,
+        of: outer ? point.fixture : titles[0],
+        own: !outer && frames.length === 0,
+      };
+    },
+    part: (name) => prefix + "/" + name,
+    // The instance whose level is shown.
+    instance: inside[inside.length - 1],
+  };
+}
+
+// `Object.hasOwn`'s value, as a name may be an object's own property.
+const ownOf = (object, key) =>
+  object && Object.prototype.hasOwnProperty.call(object, key)
+    ? object[key]
+    : undefined;
+
+// A net's tag of its reading `read` (`insideOf`), `v`: its value where it
+// is the net's own, or before layout, where a port and the net that it is
+// on are one node; after layout, a parent's net's reading, which names it,
+// so that no one takes it for the voltage at the instance's own node.
+export function readText(read, v) {
+  return read.own || R.stage !== "x" ? volts(v) : read.name + ": " + volts(v);
+}
+
+// The annotations of a level inside the block's instances (`insideOf`):
+// each net's voltage that the snapshot keeps, and each device's current
+// and margin, or in "noise" `mode` its share; the instances below, which
+// open, have none.
+export function insideNotes(view, at, point, mode) {
+  const notes = [];
+  const shares = mode === "noise" ? sharesOf(point) : null;
+  for (const net of view.data.nets || []) {
+    if (mode === "noise") break;
+    const read = at.read(net);
+    const v = voltsAt(point, read.key);
+    if (v !== null)
+      notes.push({ net, text: readText(read, v), class: "value" });
+  }
+  const instances = view.data.instances || {};
+  for (const part of view.data.parts || []) {
+    if (ownOf(instances, part)) continue;
+    if (shares) {
+      const share = shares.devices.find((d) => d.part === at.part(part));
+      if (share)
+        notes.push({
+          part,
+          text: shareText(share.power / shares.total),
+          class: "value",
+        });
+      continue;
+    }
+    const d = deviceAt(point, at.part(part));
+    if (d && d.mos)
+      notes.push({
+        part,
+        text: amps(d.id) + " · " + marginTag(d.margin),
+        class: "value" + marginClass(d),
+      });
+    else if (d && d.id !== null)
+      notes.push({ part, text: amps(d.id), class: "value" });
+  }
+  return notes;
+}
+
+// What hovering `it` at a level inside the block's instances tells, and
+// whose it is, `provenance` (`whoseOf`).
+export function insideTip(it, at, point, mode, provenance) {
+  if (!it) return null;
+  if (it.kind === "net") {
+    const read = at.read(it.name);
+    return (
+      netSaid(
+        it.name,
+        read,
+        voltsAt(point, read.key),
+        provenance,
+        at.instance,
+      ) + "."
+    );
+  }
+  if (mode === "noise")
+    return shareSaid(it.name, at.part(it.name), point, provenance);
+  const d = deviceAt(point, at.part(it.name));
+  return d ? deviceText(it.name, d) + provenance + "." : null;
+}
+
+// A device's quantities in a sentence, without its full stop, which
+// follows whose they are (`whoseOf`).
 function deviceText(part, d) {
-  if (!d.mos) return part + ": " + amps(d.id) + ".";
+  if (!d.mos) return part + ": " + amps(d.id);
   return (
     part +
     ": id " +
@@ -235,8 +495,7 @@ function deviceText(part, d) {
         " fingers, of which the one of least margin is shown, their vds " +
         eng(d.spread, "V") +
         " apart"
-      : "") +
-    "."
+      : "")
   );
 }
 
@@ -322,7 +581,12 @@ export function opModel(chosenDevice) {
       );
       const noisy = !!(point && sharesOf(point));
       const mode = noisy && R.ov !== "v" ? "noise" : "v";
-      const where = conditionName(row.test, pick) + ", " + STAGES[R.stage];
+      // The condition that the call shown ran at, its measurement's own
+      // where it sets one, as its values are of it.
+      const where =
+        (ranAt(point) || conditionName(row.test, pick)) +
+        ", " +
+        STAGES[R.stage];
       if (!solved(point)) {
         const why = !point
           ? "This check kept no operating point of this line's calls."
@@ -342,8 +606,11 @@ export function opModel(chosenDevice) {
       const shares = mode === "noise" ? sharesOf(point) : null;
       const devices = [];
       if (shares) {
-        const largest = Math.max(...shares.devices.map((d) => d.power), 0);
-        const listed = shares.devices.map((d) => [d.part, d.power]);
+        // The block's own devices: those inside its instances, by their
+        // paths, count toward their instances' shares already.
+        const ownShares = shares.devices.filter((d) => d.part.indexOf("/") < 0);
+        const largest = Math.max(...ownShares.map((d) => d.power), 0);
+        const listed = ownShares.map((d) => [d.part, d.power]);
         if (R.stage === "x" && shares.rest > 0)
           listed.push([null, shares.rest]);
         for (const [part, power] of listed)
@@ -373,7 +640,10 @@ export function opModel(chosenDevice) {
                   ? amps(d.id)
                   : "—",
             second: d && d.mos ? marginTag(d.margin) : "",
-            secondTip: d && d.mos ? marginWords(d.margin) : null,
+            secondTip:
+              d && d.mos
+                ? marginWords(d.margin) + whoseOf(row, pick, point)
+                : null,
             secondCls: marginClass(d).trim(),
           });
         }

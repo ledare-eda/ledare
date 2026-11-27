@@ -9,6 +9,11 @@ import {
   probeGroupOf,
   tagProbeDetail,
 } from "../../common/js/probe.mjs";
+import { createLevels } from "./levels.mjs";
+
+// The gap kept below the breadcrumb's row at the fit, in CSS pixels, as
+// the row stands that far from the frame's top.
+const ROW_GAP = 6;
 
 // The part or net that a drawing's element names, nearest it.
 export function named(svg, target) {
@@ -215,39 +220,104 @@ export function followed(view, detail, sel, options = {}) {
 // Its host may be told what is pointed at and what is selected, each a
 // part's or a net's name or null, by setting `view.onPoint` and
 // `view.onSelect`, and may select, `view.choose(sel)`, as a click does.
+//
+// Where its parts open levels (`data.instances`, of its own or of its
+// host's, `view.shared`), it descends as the panel's view does: a
+// double-click on a block, or `Enter` with one selected, opens it; its
+// breadcrumb, in its frame, and `Backspace` go up. All of the above is of
+// the level shown: what is pointed at and selected is named in its names,
+// told and followed in its probe group, and the host is told each change of
+// level, `view.onLevel({ path, title })`, `path` the instances entered from
+// the root, after which `view.annotate` draws on the level shown. The host
+// may go there itself: `view.open(name)`, `view.goTo(depth)`, `view.up()`,
+// `view.openPath(names)`, and `view.path()` says where it is. Its frame
+// keeps its size at every level (html.rs, `Height::Drawing`).
 export function plain(view) {
-  const { svg, scroller, win } = view;
-  const paint = painter(view);
+  const { scroller, win, sr } = view;
   const state = { hover: null, sel: null };
+  let nav = null;
+  const level = () => (nav ? nav.currentLevel() : null);
+  const group = () => (nav ? nav.probeGroup() : probeGroupOf(view.root));
   const update = (hover, sel) => {
     const pointed = !same(hover, state.hover);
     const chosen = !same(sel, state.sel);
     state.hover = hover;
     state.sel = sel;
-    paint(sel, hover, null);
+    const shown = level();
+    if (shown) shown.paint(sel, hover, null);
     if (pointed && typeof view.onPoint === "function") view.onPoint(hover);
     if (chosen && typeof view.onSelect === "function") view.onSelect(sel);
   };
-  addListener(view.cleanups, svg, "pointerover", (event) => {
-    const hit = named(svg, event.target);
-    if (!same(hit, state.hover)) update(hit, state.sel);
-  });
-  addListener(view.cleanups, svg, "pointerleave", () => {
-    if (state.hover) update(null, state.sel);
+  const svgShown = () => (level() || view).svg;
+  const attach = (svg) => {
+    addListener(view.cleanups, svg, "pointerover", (event) => {
+      const hit = named(svg, event.target);
+      if (!same(hit, state.hover)) update(hit, state.sel);
+    });
+    addListener(view.cleanups, svg, "pointerleave", () => {
+      if (state.hover) update(null, state.sel);
+    });
+  };
+  // The height of the frame's top row that the breadcrumb and the zoom's
+  // buttons stand in, with the gap below them, where the breadcrumb shows.
+  const crumbsEl = sr.querySelector(".frame > .crumbs");
+  const crumbsRow = () => {
+    if (!crumbsEl || crumbsEl.hidden) return 0;
+    const float = sr.querySelector(".frame > .float");
+    const bottom = (el) => (el ? el.offsetTop + el.offsetHeight : 0);
+    const row = Math.max(bottom(crumbsEl), bottom(float));
+    return row > 0 ? row + ROW_GAP : 0;
+  };
+  // Below the root, the breadcrumb's row is kept free at the fit: the level
+  // and its annotations fitted beneath it, clear of the breadcrumb and the
+  // zoom's buttons, which share the row; at the root, where none shows, the
+  // fit is the drawing's own. Measured at each fit, as a copy placed before
+  // it is laid out has no row to measure yet.
+  if (crumbsEl) view.zoom.setInset(crumbsRow);
+  nav = createLevels(view, {
+    crumbsEl,
+    onInitLevel: (initial) => attach(initial.svg),
+    // What is selected and pointed at in the level left is let go, and
+    // said so in its probe group, so that no view that follows this one
+    // keeps showing what it no longer does.
+    onLeave: () => {
+      const told = !!state.sel;
+      const was = group();
+      update(null, null);
+      if (told) tell(view, null, was);
+    },
+    onChange: ({ action, path, restoredInstance }) => {
+      // Back at a parent, the block that was open is selected.
+      if (action === "goTo" && restoredInstance) {
+        const sel = { kind: "part", name: restoredInstance };
+        update(state.hover, sel);
+        tell(view, sel, group());
+      }
+      if (typeof view.onLevel === "function") {
+        view.onLevel({
+          path: path.map((frame) => frame.instance),
+          title: nav.currentModule().title,
+        });
+      }
+    },
   });
   view.choose = (sel) => {
     const next = sel ? { kind: sel.kind, name: sel.name } : null;
     if (same(next, state.sel)) return;
     update(state.hover, next);
-    tell(view, next);
+    tell(view, next, group());
   };
   addListener(view.cleanups, scroller, "click", (event) => {
     if (view.zoom.takeDrag()) return;
     // What is selected stays so when clicked again; a click on nothing lets it go.
-    view.choose(named(svg, event.target));
+    view.choose(named(svgShown(), event.target));
+  });
+  addListener(view.cleanups, scroller, "dblclick", (event) => {
+    const hit = named(svgShown(), event.target);
+    if (hit && hit.kind === "part") nav.open(hit.name);
   });
   view.follow = (detail) => {
-    const next = followed(view, detail, state.sel);
+    const next = followed(view, detail, state.sel, { group: group() });
     if (!same(next, state.sel)) update(state.hover, next);
   };
   addListener(view.cleanups, win, "ledare:select", (event) =>
@@ -256,8 +326,16 @@ export function plain(view) {
   view.escape = () => {
     if (!state.sel) return false;
     update(state.hover, null);
-    tell(view, null);
+    tell(view, null, group());
     return true;
   };
+  view.enter = () =>
+    !!state.sel && state.sel.kind === "part" && nav.open(state.sel.name);
+  view.up = () => nav.up();
+  view.open = (name) => nav.open(name);
+  view.goTo = (depth) => nav.goTo(depth);
+  view.openPath = (names) => nav.openPath(names);
+  view.path = () => nav.path();
   view.selection = () => state.sel;
+  view.cleanups.push(() => nav.destroy());
 }

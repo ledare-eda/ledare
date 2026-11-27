@@ -299,7 +299,22 @@ pub(crate) fn made_of(
         extracted,
         probe_group: "//amp:amp@test",
         block_scene: None,
+        block_levels: None,
     })
+}
+
+/// The scene of the tests' bench's fixture `follower`, as `bench_scenes`
+/// checks it.
+pub(crate) fn scene_of_follower() -> schematic_geometry::scene_proto::Scene {
+    let bench = read_bench(BENCH).expect("the bench reads");
+    let fixture = bench
+        .fixtures
+        .iter()
+        .find(|f| f.name == "follower")
+        .expect("the follower");
+    fixture_scene(fixture, "test.bench", &circuit(), None)
+        .unwrap_or_else(|errors| panic!("follower draws: {errors:?}"))
+        .scene
 }
 
 pub(crate) fn shown(evaluated: Option<&crate::proto::Evaluated>) -> String {

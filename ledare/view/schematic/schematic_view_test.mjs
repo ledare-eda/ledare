@@ -8,7 +8,10 @@
 // pinch can't be scripted). And of views of a scene alone, without Alpine:
 // pointing and selecting, telling and following by the names that the
 // page's other views know, a host's annotations, copies of a view that a
-// host holds once, and a wheel that only Ctrl or ⌘ keeps from the page.
+// host holds once, and a wheel that only Ctrl or ⌘ keeps from the page;
+// and of those whose parts open levels that their host holds once,
+// descending and going up, the level shown's names, probe group and
+// annotations, and a frame of the level's proportion.
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { createRequire } from "node:module";
@@ -46,6 +49,9 @@ const KINDS = fs.readFileSync(
 // (scene_view_fixture.rs).
 const GROUP = "latch@sky130A";
 const HIER = read("hier_top_sky130A_schematic_view_fragment.html");
+// The hierarchy's levels held once and two views of a scene alone that
+// open them (scene_view_fixture.rs, `--levels`).
+const LEVELS = read("hier_top_sky130A_scene_levels.html");
 const HIER_UNSUPPLIED = read(
   "hier_top_unsupplied_sky130A_schematic_view_fragment.html",
 );
@@ -2122,9 +2128,10 @@ test("without Alpine a hierarchical fragment keeps root zoom and hides navigatio
   window.close();
 });
 
-test("a host's annotations mark the root's drawing alone, never a child's", async () => {
+test("a host's annotations mark the level shown, and each level keeps its own", async () => {
   // A view with a panel has no layer for the annotations' tags, with a
-  // hierarchy or without: `mark` marks what an annotation stands at.
+  // hierarchy or without: `mark` marks what an annotation stands at, on
+  // the level shown.
   const { window, root } = await mounted(HIER);
   layOut(window, root, 600, 300);
   const view = root._schematicView;
@@ -2152,17 +2159,195 @@ test("a host's annotations mark the root's drawing alone, never a child's", asyn
   assert.ok(childSvg.querySelector('.wire[data-net="vin"]'));
   assert.equal(childSvg.querySelectorAll(".is-note").length, 0);
 
-  // Annotations given while descended are the root's still.
-  view.annotate([{ part: "U2", text: "updated", mark: true }]);
-  assert.equal(childSvg.querySelectorAll(".is-note").length, 0);
+  // Annotations given while descended are the child's, and leave the
+  // root's as they were.
+  view.annotate([{ net: "vin", text: "its input", mark: true }]);
+  assert.ok(noted(childSvg, '.wire[data-net="vin"]'));
+  assert.ok(noted(rootSvg, '.part[data-part="U1"]'));
   window.dispatchEvent(
     new window.KeyboardEvent("keydown", { key: "Backspace" }),
   );
   await tick(window);
   assert.equal(rootContent.hidden, false);
+  assert.ok(noted(rootSvg, '.part[data-part="U1"]'));
+  assert.ok(noted(rootSvg, '.wire[data-net="vin"]'));
+  // Those of the root replace the root's alone.
+  view.annotate([{ part: "U2", text: "updated", mark: true }]);
   assert.ok(!noted(rootSvg, '.part[data-part="U1"]'));
   assert.ok(noted(rootSvg, '.part[data-part="U2"]'));
-  assert.ok(!noted(rootSvg, '.wire[data-net="vin"]'));
+  assert.ok(noted(childSvg, '.wire[data-net="vin"]'));
+  window.close();
+});
+
+// The breadcrumb in a view's frame, as its buttons say it; none where it
+// is hidden.
+function frameCrumbs(root) {
+  const nav = sr(root).querySelector(".frame > .crumbs");
+  if (!nav || nav.hidden) return [];
+  return [...nav.querySelectorAll("button.crumb")].map((b) => b.textContent);
+}
+
+// The level's drawing shown in a view.
+function levelSvg(root) {
+  return sr(root)
+    .querySelector(".scroller > .content:not([hidden])")
+    .querySelector("svg.schematic");
+}
+
+function levelPart(root, name) {
+  return levelSvg(root).querySelector(`.part[data-part="${name}"]`);
+}
+
+const MID = "//ledare/tests/schematic_view_test:sub_mid@sky130A";
+
+test("views of a scene alone open the levels that their host holds once, and go up", () => {
+  const dom = page("");
+  const { window } = dom;
+  const host = insert(window, LEVELS);
+  const templates = () =>
+    host.querySelectorAll(":scope > template.level-tpl").length;
+  assert.equal(templates(), 4);
+  const slots = [1, 2, 3].map(() =>
+    window.document.body.appendChild(window.document.createElement("div")),
+  );
+  const { place } = host.ledareSchematicViews;
+  const one = place("scene-h", "copy-one", slots[0]);
+  const two = place("scene-h", "copy-two", slots[1]);
+  const block = place("scene-l", "copy-block", slots[2]);
+  const levels = [];
+  one.onLevel = (change) => levels.push(JSON.parse(JSON.stringify(change)));
+  const frame = sr(one.root).querySelector(".frame");
+  const ownAspect = frame.style.aspectRatio;
+  assert.ok(ownAspect);
+  // At its root a view shows its own drawing alone, its breadcrumb hidden.
+  assert.deepEqual(frameCrumbs(one.root), []);
+  assert.equal(sr(one.root).querySelectorAll(".scroller > .content").length, 1);
+  assert.deepEqual([...one.path()], []);
+
+  // A double-click on a block opens it: its level's drawing imported from
+  // the host's template, which stays for the other views.
+  levelPart(one.root, "U1").dispatchEvent(
+    new window.MouseEvent("dblclick", { bubbles: true }),
+  );
+  assert.equal(templates(), 4);
+  assert.equal(sr(one.root).querySelectorAll(".scroller > .content").length, 2);
+  assert.equal(sr(two.root).querySelectorAll(".scroller > .content").length, 1);
+  assert.deepEqual(frameCrumbs(one.root), ["hier_top", "U1 \u{00b7} sub_mid"]);
+  assert.deepEqual([...one.path()], ["U1"]);
+  // Each crumb whole on hover and its length, by which a long path's names
+  // keep a least width (schematic_view.css).
+  const buttons = [
+    ...sr(one.root).querySelectorAll(".frame > .crumbs > button.crumb"),
+  ];
+  assert.deepEqual(
+    buttons.map((b) => [b.title, b.style.getPropertyValue("--crumb-chars")]),
+    [
+      ["hier_top", "8"],
+      ["U1 \u{00b7} sub_mid", "12"],
+    ],
+  );
+  assert.deepEqual(levels, [{ path: ["U1"], title: "sub_mid" }]);
+  assert.ok(levelPart(one.root, "X1"), "sub_mid's drawing is shown");
+  assert.deepEqual([...one.data.parts].sort(), ["X1", "X2"]);
+  // The frame keeps its whole width and its proportion, the tallest of
+  // every level's, at every level.
+  assert.equal(frame.style.aspectRatio, ownAspect);
+  assert.equal(frame.style.width, "100%");
+  const ratios = [...host.querySelectorAll(":scope > template.level-tpl")].map(
+    (tpl) => {
+      const [, , w, h] = tpl.content
+        .querySelector("svg.schematic")
+        .getAttribute("viewBox")
+        .split(/[\s,]+/)
+        .map(Number);
+      return h / w;
+    },
+  );
+  const [fw, fh] = ownAspect.split("/").map(Number);
+  assert.ok(
+    Math.abs(fh / fw - Math.max(...ratios)) < 1e-3,
+    `${ownAspect} is the tallest of ${ratios}`,
+  );
+
+  // What is selected there is named in its names and told in its group.
+  const seen = told(window);
+  click(window, levelPart(one.root, "X1"));
+  assert.ok(levelPart(one.root, "X1").classList.contains("is-sel"));
+  assert.deepEqual(seen.at(-1), {
+    kind: "part",
+    name: "X1",
+    source: "copy-one",
+    group: MID,
+  });
+  // A host's annotations stand on the level shown, at its own anchors.
+  one.annotate([{ net: "mid", text: "here" }]);
+  const notesOf = (root) =>
+    [...sr(root).querySelectorAll(".scroller > .content")].map(
+      (c) => c.querySelector("svg.notes").children.length,
+    );
+  assert.deepEqual(notesOf(one.root), [0, 1]);
+
+  // Enter opens the block that is selected, once the view has the focus.
+  one.root.focus();
+  window.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Enter" }));
+  assert.deepEqual([...one.path()], ["U1", "X1"]);
+  assert.deepEqual(frameCrumbs(one.root), [
+    "hier_top",
+    "U1 \u{00b7} sub_mid",
+    "X1 \u{00b7} sub_leaf",
+  ]);
+  // Leaving sub_mid let its selection go, in its group.
+  assert.deepEqual(seen.at(-1), {
+    kind: null,
+    name: null,
+    source: "copy-one",
+    group: MID,
+  });
+
+  // Backspace goes up, the block that was open selected again.
+  window.dispatchEvent(
+    new window.KeyboardEvent("keydown", { key: "Backspace" }),
+  );
+  assert.deepEqual([...one.path()], ["U1"]);
+  assert.ok(levelPart(one.root, "X1").classList.contains("is-sel"));
+  // Another view's selection is followed in the level's group alone.
+  window.dispatchEvent(
+    new window.CustomEvent("ledare:select", {
+      detail: { kind: "part", name: "X2", source: "elsewhere", group: MID },
+    }),
+  );
+  assert.ok(levelPart(one.root, "X2").classList.contains("is-sel"));
+
+  // The breadcrumb's first button goes to the root, its names back, its
+  // frame as it was.
+  click(window, sr(one.root).querySelector(".frame > .crumbs > button.crumb"));
+  assert.deepEqual([...one.path()], []);
+  assert.deepEqual(frameCrumbs(one.root), []);
+  assert.equal(frame.style.aspectRatio, ownAspect);
+  assert.ok(levelPart(one.root, "U1").classList.contains("is-sel"));
+  assert.ok(one.data.parts.includes("U1"));
+  assert.deepEqual(levels.at(-1), { path: [], title: "hier_top" });
+
+  // A host shows again the level that a view showed: as far as it opens.
+  assert.equal(two.openPath(["U1", "X2", "nothing"]), 2);
+  assert.deepEqual(frameCrumbs(two.root), [
+    "hier_top",
+    "U1 \u{00b7} sub_mid",
+    "X2 \u{00b7} sub_leaf_wide",
+  ]);
+  // A block of no drawing opens nothing.
+  assert.equal(one.open("US"), false);
+
+  // A view whose drawing is the host's level: imported when placed, its
+  // parts opening the levels below it.
+  assert.ok(levelPart(block.root, "U1"));
+  assert.equal(block.data.title, "hier_top");
+  assert.ok(block.open("U2"));
+  assert.deepEqual(frameCrumbs(block.root), [
+    "hier_top",
+    "U2 \u{00b7} sub_leaf",
+  ]);
+  assert.ok(levelPart(block.root, "M1"));
   window.close();
 });
 
@@ -2272,5 +2457,65 @@ test("zero-size resize observations preserve zoom and pan even when browsers zer
   zoom.resize();
   assert.ok(Math.abs(scroller.scrollLeft - 540) < 1e-6);
   assert.ok(Math.abs(scroller.scrollTop - 350) < 1e-6);
+  window.close();
+});
+
+test("below the root, a level and its annotations are fitted under the breadcrumb's row", async () => {
+  const { insetBox, notesExtent } = await import("./js/zoom.mjs");
+  // The arithmetic: a 200 x 100 drawing in a 400 x 300 frame whose top 40
+  // pixels are kept: fitted at 2 px a unit, its top at 40 + (260 - 200) / 2.
+  const box = insetBox([0, 0, 200, 100], null, 400, 300, 40);
+  const scale = 400 / box[2];
+  assert.equal(scale, 2);
+  assert.equal(300 / box[3], 2, "the frame's own proportion");
+  assert.equal((0 - box[1]) * scale, 70);
+  // Nothing kept: the drawing's own box.
+  assert.deepEqual(insetBox([1, 2, 3, 4], null, 400, 300, 0), [1, 2, 3, 4]);
+  // A tag past the drawing's top is fitted too.
+  const wider = insetBox([0, 0, 200, 100], [-20, -30, 50, 20], 400, 300, 40);
+  const s2 = 400 / wider[2];
+  assert.ok((-30 - wider[1]) * s2 >= 40 - 1e-9, "the tag below the row");
+  assert.ok(
+    (-20 - wider[0]) * s2 >= -1e-9 && (200 - wider[0]) * s2 <= 400 + 1e-9,
+  );
+
+  // A placed copy, its frame and its breadcrumb laid out by hand.
+  const dom = page("");
+  const { window } = dom;
+  const host = insert(window, LEVELS);
+  const slot = window.document.body.appendChild(
+    window.document.createElement("div"),
+  );
+  const view = host.ledareSchematicViews.place("scene-h", "copy-fit", slot);
+  const crumbs = sr(view.root).querySelector(".frame > .crumbs");
+  Object.defineProperty(crumbs, "offsetTop", { get: () => 6 });
+  Object.defineProperty(crumbs, "offsetHeight", { get: () => 24 });
+  layOut(window, view.root, 600, 400);
+  const rootSvg = levelSvg(view.root);
+  const own = rootSvg.getAttribute("viewBox");
+  // At the root, where no breadcrumb shows, the drawing's own view box.
+  assert.equal(rootSvg.getAttribute("viewBox"), own);
+  assert.ok(view.open("U1"));
+  const svg = levelSvg(view.root);
+  const content = svg.parentElement;
+  const framed = svg.getAttribute("viewBox").split(" ").map(Number);
+  // The level's layers share the framed view box, of the frame's
+  // proportion, its drawing below the row of 6 + 24 + 6 pixels.
+  for (const layer of content.querySelectorAll(":scope > svg"))
+    assert.equal(layer.getAttribute("viewBox"), framed.join(" "));
+  // Within the view box's three decimals.
+  assert.ok(Math.abs(framed[2] / framed[3] - 600 / 400) < 1e-3);
+  const s = 600 / framed[2];
+  const drawn = svg._ownBox.split(" ").map(Number);
+  assert.ok((drawn[1] - framed[1]) * s >= 36 - 0.05, "below the row");
+  // Annotations past its top are fitted under the row as well.
+  view.annotate([{ point: [drawn[0], drawn[1] - 40], text: "a tag above" }]);
+  const after = svg.getAttribute("viewBox").split(" ").map(Number);
+  const tag = notesExtent(content.querySelector(":scope > svg.notes"));
+  assert.ok(tag[1] < drawn[1], "the tag stands above the drawing");
+  assert.ok((tag[1] - after[1]) * (600 / after[2]) >= 36 - 0.05);
+  // Back at the root: its own view box, untouched.
+  view.goTo(0);
+  assert.equal(levelSvg(view.root).getAttribute("viewBox"), own);
   window.close();
 });

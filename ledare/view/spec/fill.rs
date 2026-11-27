@@ -65,6 +65,11 @@ pub struct Inputs<'a> {
     /// The block's own drawn scene, of a block of a `.schi` schematic, on
     /// which a line's detail shows a call's operating point.
     pub block_scene: Option<Scene>,
+    /// The block's drawing and each distinct drawn module below it, of a
+    /// block of a `.schi` schematic, which the page holds once and its
+    /// fixtures' blocks under test and the block's view open
+    /// (`schematic_view::hierarchy`).
+    pub block_levels: Option<schematic_view::Hierarchy>,
 }
 
 /// The view of `inputs`, or every reason that its files don't check.
@@ -73,6 +78,7 @@ pub fn view(inputs: Inputs) -> Result<proto::BenchView, Vec<String>> {
     // check before layout joins by their cards (`op::Join::schematic`), and
     // its nets.
     let (cards, nets) = top_elements(&inputs.circuit, &inputs.pdk);
+    let modules = module_cards(&inputs.circuit, &inputs.pdk);
     let block = BlockUnderTest {
         pdk: MessageField::some(inputs.pdk.clone()),
         dut: MessageField::some(protocol::Fixture {
@@ -99,6 +105,11 @@ pub fn view(inputs: Inputs) -> Result<proto::BenchView, Vec<String>> {
         loaded: &loaded,
         pdk: &inputs.pdk,
         probe_group: inputs.probe_group,
+        block_title: inputs
+            .block_levels
+            .as_ref()
+            .map(|levels| levels.root.title.as_str()),
+        block_boxes: level_boxes(inputs.block_levels.as_ref()),
     };
     let mut view = filler.view(inputs.block, inputs.pdk_name, &inputs.scenes)?;
     view.probe_group = inputs.probe_group.to_string();
@@ -167,10 +178,14 @@ pub fn view(inputs: Inputs) -> Result<proto::BenchView, Vec<String>> {
             .and_then(|c| c.block_under_test.as_ref())
             .and_then(|b| b.dut.as_option())
         {
-            Some(dut) => crate::op::Devices::Extracted(dut),
+            Some(dut) => crate::op::Devices::Extracted {
+                dut,
+                modules: modules.clone(),
+            },
             None => crate::op::Devices::Schematic {
                 cards: cards.clone(),
                 nets: nets.clone(),
+                modules: modules.clone(),
             },
         };
         let op_budget = crate::curves::BUDGET.saturating_sub(figures) / 4;
@@ -205,7 +220,11 @@ pub fn view(inputs: Inputs) -> Result<proto::BenchView, Vec<String>> {
                 .is_some_and(|p| !p.snapshots.is_empty())
         });
     if let (Some(scene), true) = (&inputs.block_scene, kept) {
-        view.block_picture = fixture_view::block_view(scene, inputs.probe_group)
+        let level = inputs
+            .block_levels
+            .as_ref()
+            .map(|levels| (levels.root.title.as_str(), filler.block_boxes.as_slice()));
+        view.block_picture = fixture_view::block_view(scene, inputs.probe_group, level)
             .map_err(|why| vec![format!("the block's schematic: {why}")])?;
         view.block_parts = scene
             .parts
@@ -226,6 +245,11 @@ pub fn view(inputs: Inputs) -> Result<proto::BenchView, Vec<String>> {
                 ..Default::default()
             })
             .collect();
+    }
+    // The block's levels, held once, which its fixtures' blocks under test
+    // and its view open.
+    if let Some(levels) = &inputs.block_levels {
+        view.block_levels = schematic_view::html::shared_levels(&levels.levels());
     }
     Ok(view)
 }
@@ -256,6 +280,50 @@ fn top_elements(circuit: &Package, pdk: &Pdk) -> (Vec<(String, String)>, Vec<Str
         )
         .collect();
     (cards, netlist.nets.clone())
+}
+
+/// Each module of `circuit` by its name, its cards (`op::ModuleCards`):
+/// the block's own and each module below it, through which the operating
+/// point names what is inside an instance.
+fn module_cards(
+    circuit: &Package,
+    pdk: &Pdk,
+) -> (String, BTreeMap<String, crate::op::ModuleCards>) {
+    let modules = circuit
+        .modules
+        .iter()
+        .filter_map(|module| match &module.body {
+            Some(circuit_rust_proto::ledare::module::Body::Netlist(netlist)) => Some((
+                module.name.clone(),
+                crate::op::ModuleCards {
+                    instances: netlist
+                        .instances
+                        .iter()
+                        .map(|i| {
+                            (
+                                format!("x{}", i.name.to_ascii_lowercase()),
+                                (i.name.clone(), i.module.clone()),
+                            )
+                        })
+                        .collect(),
+                    devices: netlist
+                        .devices
+                        .iter()
+                        .filter_map(|d| {
+                            card(d, pdk).map(|c| (c.to_ascii_lowercase(), d.name.clone()))
+                        })
+                        .collect(),
+                    nets: netlist
+                        .nets
+                        .iter()
+                        .map(|n| n.to_ascii_lowercase())
+                        .collect(),
+                },
+            )),
+            _ => None,
+        })
+        .collect();
+    (circuit.top.clone(), modules)
 }
 
 /// A device's card as the netlister writes it (ledare/sim/spice_writer.py,
@@ -301,6 +369,18 @@ pub(crate) struct Filler<'a> {
     pub(crate) loaded: &'a Loaded,
     pub(crate) pdk: &'a Pdk,
     pub(crate) probe_group: &'a str,
+    /// The block's title where the page holds its levels, which a
+    /// fixture's block under test opens, and each level's view box, the
+    /// block's first, whose tallest every view that shows them keeps.
+    pub(crate) block_title: Option<&'a str>,
+    pub(crate) block_boxes: Vec<[f64; 4]>,
+}
+
+/// Each level's view box of the block's levels, the block's first.
+fn level_boxes(levels: Option<&schematic_view::Hierarchy>) -> Vec<[f64; 4]> {
+    levels.map_or_else(Vec::new, |levels| {
+        levels.levels().iter().map(|level| level.view_box).collect()
+    })
 }
 
 /// Which file an expression is of, whose formulas it reads.
@@ -1139,14 +1219,21 @@ impl Filler<'_> {
             .map(|scene| fixture_view::dut_nets(scene, &dut))
             .unwrap_or_default();
         let picture = match scene {
-            Some(scene) => {
-                fixture_view::view(scene, &dut_nets, self.probe_group).map_err(|why| {
-                    vec![format!(
-                        "{}: the picture of {}: {why}",
-                        self.loaded.bench_file, fixture.name
-                    )]
-                })?
-            }
+            Some(scene) => fixture_view::view(
+                scene,
+                &fixture.name,
+                &dut,
+                &dut_nets,
+                self.probe_group,
+                self.block_title
+                    .map(|title| (title, self.block_boxes.as_slice())),
+            )
+            .map_err(|why| {
+                vec![format!(
+                    "{}: the picture of {}: {why}",
+                    self.loaded.bench_file, fixture.name
+                )]
+            })?,
             None => String::new(),
         };
         Ok(proto::Fixture {

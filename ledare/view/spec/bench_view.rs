@@ -16,6 +16,8 @@
 //!     [--fragment] [--id=<id>] [--height=<px>] [--focus=<selector>]
 //!     [--size-target=<bytes>] [--layout=<layout_view_fragment.html>]
 //!     [--probe-group=<block's label>@<pdk>] [--block-scene=<scene.binpb>]
+//!     [--block-declarations=<declarations.binpb> --block-schematic=<block.schi>
+//!      [--block-title=<name>] [--child=<field>=<key>]... [--module=<key> ...]...]
 //!     [--block-under-test=<check>=<block_under_test.binpb>]
 //! ```
 //!
@@ -29,7 +31,10 @@
 //! under test, whose places name each extracted card's schematic device; of
 //! a block with a layout, the layout viewer's fragment of it; and of a block
 //! of a drawn schematic, its scene, on which a line shows its calls'
-//! operating points.
+//! operating points, and with its declarations, its `.schi` file and its
+//! drawn children's, as the schematic view takes them (`--child`,
+//! `--module`, ...), its levels, which the page holds once and its
+//! fixtures' blocks under test open.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -77,6 +82,9 @@ const VALUED: &[&str] = &[
     "--layout",
     "--probe-group",
     "--block-scene",
+    "--block-declarations",
+    "--block-schematic",
+    "--block-title",
     "--block-under-test",
 ];
 
@@ -124,7 +132,12 @@ fn write(path: &str, bytes: &[u8]) -> Result<(), String> {
 fn run() -> Result<(), String> {
     let mut given: Vec<(String, String)> = Vec::new();
     let mut fragment = false;
+    // The block's drawn children, as the schematic view takes them.
+    let mut hierarchy = schematic_view::HierarchyFlags::default();
     for argument in std::env::args().skip(1) {
+        if hierarchy.take(&argument)? {
+            continue;
+        }
         if argument == "--fragment" {
             fragment = true;
             continue;
@@ -237,6 +250,48 @@ fn run() -> Result<(), String> {
             Scene::decode_from_slice(&read(path)?).map_err(|error| format!("{path}: {error}"))?,
         ),
         None => None,
+    };
+
+    // The block's levels: its drawing and each distinct drawn module below
+    // it, once, of its scene, declarations, `.schi` file and its children's.
+    let (children, modules) = hierarchy.finish()?;
+    let block_levels = match (
+        optional("--block-declarations")?,
+        optional("--block-schematic")?,
+    ) {
+        (None, None) if children.is_empty() && modules.is_empty() => None,
+        (Some(declarations), Some(schematic)) => {
+            let scene = optional("--block-scene")?
+                .ok_or_else(|| format!("--block-declarations needs --block-scene\n{USAGE}"))?;
+            let loaded = schematic_view::load_modules(&modules)?;
+            let child_modules: Vec<schematic_view::ChildModule<'_>> = loaded
+                .iter()
+                .map(schematic_view::LoadedModule::child)
+                .collect();
+            let (file_name, stem) = schematic_view::file_name_and_stem(Path::new(schematic));
+            let mut found = schematic_view::hierarchy(&schematic_view::Inputs {
+                scene: &read(scene)?,
+                declarations: &read(declarations)?,
+                text: &text(schematic)?,
+                file_name: &file_name,
+                heading: schematic_view::html::Heading {
+                    title: optional("--block-title")?.unwrap_or(&stem).to_string(),
+                    pdk: one("--pdk")?.to_string(),
+                },
+                probe_group: optional("--probe-group")?,
+                children: &children,
+                modules: &child_modules,
+            })
+            .map_err(|why| format!("the block's levels: {why}"))?;
+            // Shown without a panel, so without its intents.
+            found.drop_intents();
+            Some(found)
+        }
+        _ => {
+            return Err(format!(
+                "the block's levels need --block-declarations and --block-schematic together\n{USAGE}"
+            ));
+        }
     };
 
     // Each check's report shards and its pool's extractions, by the check:
@@ -363,6 +418,7 @@ fn run() -> Result<(), String> {
         extracted,
         probe_group: optional("--probe-group")?.unwrap_or(""),
         block_scene,
+        block_levels,
     })
     .map_err(|errors| errors.join("\n"))?;
 

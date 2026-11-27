@@ -189,6 +189,117 @@ fn parse_edge(flag: &str, value: &str) -> Result<(String, String), String> {
     Ok((field.to_owned(), target.to_owned()))
 }
 
+/// Edges `(field, child_key)` from a module's parameter fields to its
+/// children's modules.
+pub type Edges = Vec<(String, String)>;
+
+/// The flags of a hierarchy's children, `--child=<field>=<key>` and each
+/// `--module=<key>` with the `--module-*` flags that follow it, read one
+/// argument at a time ([`HierarchyFlags::take`]), so that every program that
+/// views a block with its drawn children reads them alike: the schematic
+/// view's ([`parse`]) and the spec view's.
+#[derive(Default)]
+pub struct HierarchyFlags {
+    children: Vec<(String, String)>,
+    root_fields: BTreeSet<String>,
+    modules: Vec<ModuleArg>,
+    seen_modules: BTreeSet<String>,
+    current: Option<ModuleBuilder>,
+}
+
+impl HierarchyFlags {
+    /// Reads `argument` where it is a hierarchy's flag; whether it was one.
+    ///
+    /// # Errors
+    ///
+    /// Why it doesn't read: a value of the wrong form, a duplicate, or a
+    /// module's flag that follows no `--module`.
+    pub fn take(&mut self, argument: &str) -> Result<bool, String> {
+        if let Some(value) = argument.strip_prefix("--child=") {
+            let (field, target) = parse_edge("--child", value)?;
+            if !self.root_fields.insert(field.clone()) {
+                return Err(format!("--child={value}: duplicate child field `{field}`"));
+            }
+            self.children.push((field, target));
+        } else if let Some(value) = argument.strip_prefix("--module=") {
+            if let Some(prev) = self.current.take() {
+                self.modules.push(prev.finish()?);
+            }
+            if value.is_empty() {
+                return Err("--module=: module key must be non-empty".to_owned());
+            }
+            if !self.seen_modules.insert(value.to_owned()) {
+                return Err(format!("--module={value}: duplicate module"));
+            }
+            self.current = Some(ModuleBuilder::new(value.to_owned()));
+        } else if let Some(rest) = argument.strip_prefix("--module-") {
+            let builder = self
+                .current
+                .as_mut()
+                .ok_or_else(|| format!("{argument}: must follow --module=<key>"))?;
+            let key = builder.key.clone();
+            let duplicate = |flag: &str| format!("--module={key}: duplicate --module-{flag}");
+            let once = |slot: &mut Option<String>, flag: &str, value: &str| {
+                if slot.is_some() {
+                    return Err(duplicate(flag));
+                }
+                *slot = Some(value.to_owned());
+                Ok(())
+            };
+            let once_path = |slot: &mut Option<PathBuf>, flag: &str, value: &str| {
+                if slot.is_some() {
+                    return Err(duplicate(flag));
+                }
+                *slot = Some(PathBuf::from(value));
+                Ok(())
+            };
+            if let Some(value) = rest.strip_prefix("title=") {
+                once(&mut builder.title, "title", value)?;
+            } else if let Some(value) = rest.strip_prefix("scene=") {
+                once_path(&mut builder.scene, "scene", value)?;
+            } else if let Some(value) = rest.strip_prefix("declarations=") {
+                once_path(&mut builder.declarations, "declarations", value)?;
+            } else if let Some(value) = rest.strip_prefix("schematic=") {
+                once_path(&mut builder.schematic, "schematic", value)?;
+            } else if let Some(value) = rest.strip_prefix("probe-group=") {
+                once(&mut builder.probe_group, "probe-group", value)?;
+            } else if let Some(value) = rest.strip_prefix("reason=") {
+                if value.is_empty() {
+                    return Err(format!("--module={key}: --module-reason must be non-empty"));
+                }
+                once(&mut builder.reason, "reason", value)?;
+            } else if let Some(value) = rest.strip_prefix("child=") {
+                let (field, target) = parse_edge("--module-child", value)?;
+                if !builder.child_fields.insert(field.clone()) {
+                    return Err(format!(
+                        "--module={key}: duplicate --module-child field `{field}`"
+                    ));
+                }
+                builder.children.push((field, target));
+            } else {
+                return Ok(false);
+            }
+        } else {
+            return Ok(false);
+        }
+        Ok(true)
+    }
+
+    /// The root's edges `(field, child_key)` and the modules, once every
+    /// argument is read.
+    ///
+    /// # Errors
+    ///
+    /// Why the last module doesn't read: a flag of a drawn module missing,
+    /// or a reason with a drawn module's flags.
+    pub fn finish(mut self) -> Result<(Edges, Vec<ModuleArg>), String> {
+        if let Some(last) = self.current.take() {
+            self.modules.push(last.finish()?);
+        }
+        Ok((self.children, self.modules))
+    }
+}
+
 /// Reads the program's arguments, without its own name.
 ///
 /// # Errors
@@ -202,16 +313,15 @@ pub fn parse(arguments: impl IntoIterator<Item = String>) -> Result<Arguments, S
     let mut title = None;
     let mut pdk = String::new();
     let mut probe_group = None;
-    let mut children = Vec::new();
-    let mut root_fields = BTreeSet::new();
-    let mut modules = Vec::new();
-    let mut seen_modules = BTreeSet::new();
-    let mut current: Option<ModuleBuilder> = None;
+    let mut hierarchy = HierarchyFlags::default();
     let mut output = None;
     let mut fragment = false;
     let mut options = html::Options::default();
 
     for argument in arguments {
+        if hierarchy.take(&argument)? {
+            continue;
+        }
         if let Some(value) = argument.strip_prefix("--scene=") {
             scene = Some(PathBuf::from(value));
         } else if let Some(value) = argument.strip_prefix("--declarations=") {
@@ -224,107 +334,6 @@ pub fn parse(arguments: impl IntoIterator<Item = String>) -> Result<Arguments, S
             value.clone_into(&mut pdk);
         } else if let Some(value) = argument.strip_prefix("--probe-group=") {
             probe_group = Some(value.to_owned());
-        } else if let Some(value) = argument.strip_prefix("--child=") {
-            let (field, target) = parse_edge("--child", value)?;
-            if !root_fields.insert(field.clone()) {
-                return Err(format!("--child={value}: duplicate child field `{field}`"));
-            }
-            children.push((field, target));
-        } else if let Some(value) = argument.strip_prefix("--module=") {
-            if let Some(prev) = current.take() {
-                modules.push(prev.finish()?);
-            }
-            if value.is_empty() {
-                return Err("--module=: module key must be non-empty".to_owned());
-            }
-            if !seen_modules.insert(value.to_owned()) {
-                return Err(format!("--module={value}: duplicate module"));
-            }
-            current = Some(ModuleBuilder::new(value.to_owned()));
-        } else if let Some(value) = argument.strip_prefix("--module-title=") {
-            let builder = current
-                .as_mut()
-                .ok_or_else(|| format!("{argument}: must follow --module=<key>"))?;
-            if builder.title.is_some() {
-                return Err(format!(
-                    "--module={}: duplicate --module-title",
-                    builder.key
-                ));
-            }
-            builder.title = Some(value.to_owned());
-        } else if let Some(value) = argument.strip_prefix("--module-scene=") {
-            let builder = current
-                .as_mut()
-                .ok_or_else(|| format!("{argument}: must follow --module=<key>"))?;
-            if builder.scene.is_some() {
-                return Err(format!(
-                    "--module={}: duplicate --module-scene",
-                    builder.key
-                ));
-            }
-            builder.scene = Some(PathBuf::from(value));
-        } else if let Some(value) = argument.strip_prefix("--module-declarations=") {
-            let builder = current
-                .as_mut()
-                .ok_or_else(|| format!("{argument}: must follow --module=<key>"))?;
-            if builder.declarations.is_some() {
-                return Err(format!(
-                    "--module={}: duplicate --module-declarations",
-                    builder.key
-                ));
-            }
-            builder.declarations = Some(PathBuf::from(value));
-        } else if let Some(value) = argument.strip_prefix("--module-schematic=") {
-            let builder = current
-                .as_mut()
-                .ok_or_else(|| format!("{argument}: must follow --module=<key>"))?;
-            if builder.schematic.is_some() {
-                return Err(format!(
-                    "--module={}: duplicate --module-schematic",
-                    builder.key
-                ));
-            }
-            builder.schematic = Some(PathBuf::from(value));
-        } else if let Some(value) = argument.strip_prefix("--module-probe-group=") {
-            let builder = current
-                .as_mut()
-                .ok_or_else(|| format!("{argument}: must follow --module=<key>"))?;
-            if builder.probe_group.is_some() {
-                return Err(format!(
-                    "--module={}: duplicate --module-probe-group",
-                    builder.key
-                ));
-            }
-            builder.probe_group = Some(value.to_owned());
-        } else if let Some(value) = argument.strip_prefix("--module-reason=") {
-            let builder = current
-                .as_mut()
-                .ok_or_else(|| format!("{argument}: must follow --module=<key>"))?;
-            if value.is_empty() {
-                return Err(format!(
-                    "--module={}: --module-reason must be non-empty",
-                    builder.key
-                ));
-            }
-            if builder.reason.is_some() {
-                return Err(format!(
-                    "--module={}: duplicate --module-reason",
-                    builder.key
-                ));
-            }
-            builder.reason = Some(value.to_owned());
-        } else if let Some(value) = argument.strip_prefix("--module-child=") {
-            let builder = current
-                .as_mut()
-                .ok_or_else(|| format!("{argument}: must follow --module=<key>"))?;
-            let (field, target) = parse_edge("--module-child", value)?;
-            if !builder.child_fields.insert(field.clone()) {
-                return Err(format!(
-                    "--module={}: duplicate --module-child field `{field}`",
-                    builder.key
-                ));
-            }
-            builder.children.push((field, target));
         } else if let Some(value) = argument.strip_prefix("--output=") {
             output = Some(PathBuf::from(value));
         } else if argument == "--fragment" {
@@ -346,9 +355,7 @@ pub fn parse(arguments: impl IntoIterator<Item = String>) -> Result<Arguments, S
             return Err(format!("{argument}: unknown argument"));
         }
     }
-    if let Some(last) = current.take() {
-        modules.push(last.finish()?);
-    }
+    let (children, modules) = hierarchy.finish()?;
     let missing = |flag: &str| format!("missing --{flag}");
     Ok(Arguments {
         scene: scene.ok_or_else(|| missing("scene"))?,
@@ -363,6 +370,124 @@ pub fn parse(arguments: impl IntoIterator<Item = String>) -> Result<Arguments, S
         fragment,
         options,
     })
+}
+
+/// A `.schi` file's name and its stem, which a view is titled by where no
+/// title is given.
+#[must_use]
+pub fn file_name_and_stem(path: &std::path::Path) -> (String, String) {
+    let file_name = path
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let stem = file_name
+        .strip_suffix(".schi")
+        .unwrap_or(&file_name)
+        .to_owned();
+    (file_name, stem)
+}
+
+/// A child module's files, read ([`load_modules`]), which [`ChildModule`]
+/// borrows.
+pub struct LoadedModule {
+    key: String,
+    title: String,
+    kind: LoadedKind,
+}
+
+enum LoadedKind {
+    Drawn {
+        scene: Vec<u8>,
+        declarations: Vec<u8>,
+        text: String,
+        file_name: String,
+        probe_group: Option<String>,
+        children: Vec<(String, String)>,
+    },
+    Undrawn {
+        reason: String,
+    },
+}
+
+impl LoadedModule {
+    /// The module as [`Inputs`] takes it.
+    #[must_use]
+    pub fn child(&self) -> ChildModule<'_> {
+        ChildModule {
+            key: &self.key,
+            title: &self.title,
+            kind: match &self.kind {
+                LoadedKind::Drawn {
+                    scene,
+                    declarations,
+                    text,
+                    file_name,
+                    probe_group,
+                    children,
+                } => ChildModuleKind::Drawn {
+                    scene,
+                    declarations,
+                    text,
+                    file_name,
+                    probe_group: probe_group.as_deref(),
+                    children,
+                },
+                LoadedKind::Undrawn { reason } => ChildModuleKind::Undrawn { reason },
+            },
+        }
+    }
+}
+
+/// Reads each drawn module's scene, declarations and `.schi` file; a module
+/// without a title is titled by its file's stem.
+///
+/// # Errors
+///
+/// A file that doesn't read, naming it.
+pub fn load_modules(modules: &[ModuleArg]) -> Result<Vec<LoadedModule>, String> {
+    let read = |path: &std::path::Path| {
+        std::fs::read(path).map_err(|error| format!("{}: {error}", path.display()))
+    };
+    let read_str = |path: &std::path::Path| {
+        std::fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()))
+    };
+    let mut loaded = Vec::with_capacity(modules.len());
+    for module in modules {
+        let (title, kind) = match &module.kind {
+            ModuleArgKind::Drawn {
+                scene,
+                declarations,
+                schematic,
+                probe_group,
+                children,
+            } => {
+                let (file_name, default_title) = file_name_and_stem(schematic);
+                (
+                    module.title.clone().unwrap_or(default_title),
+                    LoadedKind::Drawn {
+                        scene: read(scene)?,
+                        declarations: read(declarations)?,
+                        text: read_str(schematic)?,
+                        file_name,
+                        probe_group: probe_group.clone(),
+                        children: children.clone(),
+                    },
+                )
+            }
+            ModuleArgKind::Undrawn { reason } => (
+                module.title.clone().unwrap_or_default(),
+                LoadedKind::Undrawn {
+                    reason: reason.clone(),
+                },
+            ),
+        };
+        loaded.push(LoadedModule {
+            key: module.key.clone(),
+            title,
+            kind,
+        });
+    }
+    Ok(loaded)
 }
 
 /// A child module's inputs, keyed by its unambiguous module key.
@@ -613,18 +738,66 @@ fn link_parts<'a>(
     Ok(())
 }
 
-/// The view's HTML: a whole page, or the fragment alone.
+/// One module of a [`Hierarchy`]: its title, its probe group, its view
+/// model, whose instances are linked to the hierarchy's children by their
+/// index from 1 ([`model::ChildLink`]), and its drawing for a page.
+pub struct HierarchyLevel {
+    /// Display title for breadcrumbs, badges and inspector tags.
+    pub title: String,
+    /// Cross-probing group (`<block>@<pdk>` or `<title>@<pdk>`).
+    pub probe_group: String,
+    /// The module's view model.
+    pub model: model::Model,
+    /// Its drawing (`schematic_svg::render_embedded`).
+    pub drawing: schematic_svg::EmbeddedSvg,
+}
+
+/// A drawn block and each distinct drawn module below it once: the root,
+/// and its children in the order of their first link, the `i`th child the
+/// module of index `i + 1`, which the instances that place it name.
+pub struct Hierarchy {
+    /// The block itself.
+    pub root: HierarchyLevel,
+    /// Each distinct drawn module below it, once.
+    pub children: Vec<HierarchyLevel>,
+}
+
+impl Hierarchy {
+    /// Each level as a page writes it ([`html::shared_levels`]): the root
+    /// first, then each child, so that the `i`th child is the level `i + 1`.
+    #[must_use]
+    pub fn levels(&self) -> Vec<html::Level<'_>> {
+        std::iter::once(&self.root)
+            .chain(&self.children)
+            .map(|level| html::Level {
+                model: &level.model,
+                title: &level.title,
+                probe_group: level.probe_group.clone(),
+                svg: &level.drawing.svg,
+                view_box: level.drawing.view_box,
+            })
+            .collect()
+    }
+
+    /// The hierarchy without its modules' intents, for a view that shows
+    /// none, as one of a scene alone without a panel.
+    pub fn drop_intents(&mut self) {
+        for level in std::iter::once(&mut self.root).chain(&mut self.children) {
+            level.model.intents.clear();
+            level.model.groups.clear();
+        }
+    }
+}
+
+/// The hierarchy of `inputs`: each module decoded, read and drawn once, and
+/// each instance linked to its child by its parameter field.
 ///
 /// # Errors
 ///
-/// Why a proto doesn't decode, the file doesn't read or isn't the one that
-/// the declarations are of, a supplied hierarchy edge or module is invalid,
-/// or a scene doesn't draw.
-pub fn render(
-    inputs: &Inputs<'_>,
-    fragment: bool,
-    options: &html::Options,
-) -> Result<String, String> {
+/// Why a proto doesn't decode, a file doesn't read or isn't the one that its
+/// declarations are of, a supplied hierarchy edge or module is invalid, or a
+/// scene doesn't draw.
+pub fn hierarchy(inputs: &Inputs<'_>) -> Result<Hierarchy, String> {
     let by_key = validate_graph(inputs.children, inputs.modules)?;
     let scene =
         Scene::decode_from_slice(inputs.scene).map_err(|error| format!("scene: {error:?}"))?;
@@ -725,6 +898,61 @@ pub fn render(
         linked_models.insert(key, child_model);
     }
 
+    // The drawing lives inside the view's Shadow Root; scoping its rules to
+    // `svg.schematic` keeps its class names from styling the panel's HTML
+    // without needing a per-instance `#id`.
+    let root_drawing = schematic_svg::render_embedded(&scene, "svg.schematic")
+        .map_err(|error| format!("drawing: {error}"))?;
+    let root_group = inputs.probe_group.map(str::to_owned).unwrap_or_else(|| {
+        view_common::html::probe_group(&inputs.heading.title, &inputs.heading.pdk)
+    });
+
+    let mut rendered_children = Vec::with_capacity(linked.keys.len());
+    for key in linked.keys {
+        let child = &decoded_drawn[key];
+        let drawing = schematic_svg::render_embedded(&child.scene, "svg.schematic")
+            .map_err(|error| format!("module `{key}` drawing: {error}"))?;
+        let model = linked_models
+            .remove(key)
+            .expect("queued child model was linked");
+        rendered_children.push(HierarchyLevel {
+            title: child.title.to_owned(),
+            probe_group: child.probe_group.clone(),
+            model,
+            drawing,
+        });
+    }
+
+    Ok(Hierarchy {
+        root: HierarchyLevel {
+            title: inputs.heading.title.clone(),
+            probe_group: root_group,
+            model: root_model,
+            drawing: root_drawing,
+        },
+        children: rendered_children,
+    })
+}
+
+/// The view's HTML: a whole page, or the fragment alone.
+///
+/// # Errors
+///
+/// Why a proto doesn't decode, the file doesn't read or isn't the one that
+/// the declarations are of, a supplied hierarchy edge or module is invalid,
+/// or a scene doesn't draw.
+pub fn render(
+    inputs: &Inputs<'_>,
+    fragment: bool,
+    options: &html::Options,
+) -> Result<String, String> {
+    let found = hierarchy(inputs)?;
+    let by_key = validate_graph(inputs.children, inputs.modules)?;
+    let root_edges: BTreeMap<&str, &str> = inputs
+        .children
+        .iter()
+        .map(|(f, t)| (f.as_str(), t.as_str()))
+        .collect();
     let id = options.id.clone().unwrap_or_else(|| {
         let height_bytes = options.height.to_le_bytes();
         let mut parts: Vec<&[u8]> = vec![
@@ -770,7 +998,11 @@ pub fn render(
                         }
                         // Its edges by field, not as given: their order
                         // changes nothing of the view.
-                        for (f, target) in &decoded_drawn[key].edges {
+                        let edges: BTreeMap<&str, &str> = module_children(&module.kind)
+                            .iter()
+                            .map(|(f, t)| (f.as_str(), t.as_str()))
+                            .collect();
+                        for (f, target) in &edges {
                             parts.push(f.as_bytes());
                             parts.push(target.as_bytes());
                         }
@@ -786,55 +1018,24 @@ pub fn render(
         html::default_id(&inputs.heading.title, &digest)
     });
 
-    // The drawing lives inside the view's Shadow Root; scoping its rules to
-    // `svg.schematic` keeps its class names from styling the panel's HTML
-    // without needing a per-instance `#id`.
-    let root_drawing = schematic_svg::render_embedded(&scene, "svg.schematic")
-        .map_err(|error| format!("drawing: {error}"))?;
-    let root_group = inputs.probe_group.map(str::to_owned).unwrap_or_else(|| {
-        view_common::html::probe_group(&inputs.heading.title, &inputs.heading.pdk)
-    });
-
-    struct RenderedChild<'a> {
-        title: &'a str,
-        probe_group: String,
-        model: model::Model,
-        drawing: schematic_svg::EmbeddedSvg,
-    }
-    let mut rendered_children = Vec::with_capacity(linked.keys.len());
-    for key in linked.keys {
-        let child = &decoded_drawn[key];
-        let drawing = schematic_svg::render_embedded(&child.scene, "svg.schematic")
-            .map_err(|error| format!("module `{key}` drawing: {error}"))?;
-        let model = linked_models
-            .remove(key)
-            .expect("queued child model was linked");
-        rendered_children.push(RenderedChild {
-            title: child.title,
-            probe_group: child.probe_group.clone(),
-            model,
-            drawing,
-        });
-    }
-
     let root_level = html::Level {
-        model: &root_model,
+        model: &found.root.model,
         title: &inputs.heading.title,
-        probe_group: root_group,
-        svg: &root_drawing.svg,
-        view_box: root_drawing.view_box,
+        probe_group: found.root.probe_group.clone(),
+        svg: &found.root.drawing.svg,
+        view_box: found.root.drawing.view_box,
     };
-    let child_levels: Vec<html::Level<'_>> = rendered_children
+    let child_levels: Vec<html::Level<'_>> = found
+        .children
         .iter()
         .map(|child| html::Level {
             model: &child.model,
-            title: child.title,
+            title: &child.title,
             probe_group: child.probe_group.clone(),
             svg: &child.drawing.svg,
             view_box: child.drawing.view_box,
         })
         .collect();
-
     let view = html::fragment_with_levels(
         &root_level,
         &child_levels,
@@ -854,6 +1055,14 @@ pub fn render(
         )
     };
     Ok(html::page(&title, &view))
+}
+
+/// The edges to deeper modules of a drawn module, none of an undrawn one.
+fn module_children<'a>(kind: &ChildModuleKind<'a>) -> &'a [(String, String)] {
+    match kind {
+        ChildModuleKind::Drawn { children, .. } => children,
+        ChildModuleKind::Undrawn { .. } => &[],
+    }
 }
 
 /// The fragment of a view of `scene` alone, under `#id`, as a bench's
@@ -1011,6 +1220,29 @@ mod tests {
                 },
             ]
         );
+    }
+
+    #[test]
+    fn hierarchy_flags_read_alone_what_another_program_gives() {
+        let mut flags = super::HierarchyFlags::default();
+        for argument in [
+            "--child=first=//p:leaf",
+            "--module=//p:leaf",
+            "--module-scene=l.scene",
+            "--module-declarations=l.decl",
+            "--module-schematic=leaf.schi",
+        ] {
+            assert!(flags.take(argument).unwrap(), "{argument}");
+        }
+        // A flag of the program's own is no hierarchy's.
+        assert!(!flags.take("--block-scene=b.scene").unwrap());
+        assert!(!flags.take("--module-colour=red").unwrap());
+        let (children, modules) = flags.finish().unwrap();
+        assert_eq!(children, vec![("first".to_owned(), "//p:leaf".to_owned())]);
+        assert_eq!(modules.len(), 1);
+        assert_eq!(modules[0].key, "//p:leaf");
+        let mut lone = super::HierarchyFlags::default();
+        assert!(lone.take("--module-scene=s").is_err());
     }
 
     #[test]

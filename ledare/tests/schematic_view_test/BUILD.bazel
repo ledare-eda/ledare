@@ -376,3 +376,88 @@ py_test(
 # declarations and the `.schi` file; of a script's, a failure of analysis
 # that says why (schematic_view_analysis_test.bzl).
 schematic_view_analysis_tests(name = "schematic_view_analysis_tests")
+
+# The hierarchy's blocks' scenes and declarations, which the views of a
+# scene alone with levels read (`hier_top_sky130A_scene_levels`).
+[
+    filegroup(
+        name = "%s_sky130A_%s" % (block, group),
+        srcs = [":%s_sky130A_schematic_circuit" % block],
+        output_group = group,
+    )
+    for block in [
+        "sub_leaf",
+        "sub_leaf_wide",
+        "sub_mid",
+    ]
+    for group in [
+        "declarations",
+        "scene",
+    ]
+]
+
+# The hierarchy's levels held once in a `.schematic-views`, and two views of
+# a scene alone that open them, without a panel: `hier_top`'s scene, whose
+# instances open its children's levels, and a view whose drawing is
+# `hier_top`'s level itself, which the view's script's test reads
+# (ledare/view/schematic, scene_view_fixture.rs). The flags are those that
+# `hier_top_sky130A_schematic_view` gives the schematic view, written out.
+genrule(
+    name = "hier_top_sky130A_scene_levels",
+    srcs = [
+        "hier_top.schi",
+        "sub_leaf.schi",
+        "sub_mid.schi",
+        ":hier_top_sky130A_declarations",
+        ":hier_top_sky130A_scene",
+        ":latch_sky130A_scene",
+        ":sub_leaf_sky130A_declarations",
+        ":sub_leaf_sky130A_scene",
+        ":sub_leaf_wide_sky130A_declarations",
+        ":sub_leaf_wide_sky130A_scene",
+        ":sub_mid_sky130A_declarations",
+        ":sub_mid_sky130A_scene",
+    ],
+    outs = [
+        "hier_top_sky130A_scene_levels.html",
+        "hier_top_sky130A_scene_levels_unused_alone.html",
+        "hier_top_sky130A_scene_levels_unused_shared.html",
+    ],
+    cmd = "$(execpath //ledare/view/schematic:scene_view_fixture) " +
+          "--scene=$(execpath :latch_sky130A_scene) " +
+          "--output=$(execpath hier_top_sky130A_scene_levels_unused_alone.html) " +
+          "--shared=$(execpath hier_top_sky130A_scene_levels_unused_shared.html) " +
+          "--levels=$(execpath hier_top_sky130A_scene_levels.html) " +
+          "--top-scene=$(execpath :hier_top_sky130A_scene) " +
+          "--top-declarations=$(execpath :hier_top_sky130A_declarations) " +
+          "--top-schematic=$(execpath hier_top.schi) " +
+          "--top-title=hier_top " +
+          "--child=leaf=//ledare/tests/schematic_view_test:sub_leaf " +
+          "--child=mid=//ledare/tests/schematic_view_test:sub_mid " +
+          "--child=scripted=//ledare/tests/schematic_view_test:script_stub " +
+          "--module=//ledare/tests/schematic_view_test:sub_leaf " +
+          "--module-title=sub_leaf " +
+          "--module-scene=$(execpath :sub_leaf_sky130A_scene) " +
+          "--module-declarations=$(execpath :sub_leaf_sky130A_declarations) " +
+          "--module-schematic=$(execpath sub_leaf.schi) " +
+          "--module-probe-group=//ledare/tests/schematic_view_test:sub_leaf@sky130A " +
+          "--module=//ledare/tests/schematic_view_test:sub_mid " +
+          "--module-title=sub_mid " +
+          "--module-scene=$(execpath :sub_mid_sky130A_scene) " +
+          "--module-declarations=$(execpath :sub_mid_sky130A_declarations) " +
+          "--module-schematic=$(execpath sub_mid.schi) " +
+          "--module-probe-group=//ledare/tests/schematic_view_test:sub_mid@sky130A " +
+          "--module-child=first=//ledare/tests/schematic_view_test:sub_leaf " +
+          "--module-child=second=//ledare/tests/schematic_view_test:sub_leaf_wide " +
+          "--module=//ledare/tests/schematic_view_test:script_stub " +
+          "--module-title=script_stub " +
+          "'--module-reason=Cannot open: its schematic is a script (script_stub.schi.star), which states no drawing.' " +
+          "--module=//ledare/tests/schematic_view_test:sub_leaf_wide " +
+          "--module-title=sub_leaf_wide " +
+          "--module-scene=$(execpath :sub_leaf_wide_sky130A_scene) " +
+          "--module-declarations=$(execpath :sub_leaf_wide_sky130A_declarations) " +
+          "--module-schematic=$(execpath sub_leaf.schi) " +
+          "--module-probe-group=//ledare/tests/schematic_view_test:sub_leaf_wide@sky130A",
+    tools = ["//ledare/view/schematic:scene_view_fixture"],
+    visibility = ["//ledare/view/schematic:__pkg__"],
+)

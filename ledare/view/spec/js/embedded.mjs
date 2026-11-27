@@ -1,8 +1,16 @@
 // The glue to the embedded views: copies of the fixtures' and the block's
 // schematic views placed in the detail, the annotations handed to them,
 // and the measurements' accounts.
+//
+// A fixture's block under test opens the block's own drawing, and the
+// block's drawing its children's (schematic views' levels, which the page
+// holds once). Where each drawing was left, the instances entered from its
+// root, is kept per line and drawing (`paths`), as the detail keeps a
+// line's other state, so that a copy placed anew, at another condition or
+// after another tab, shows the level that the last one showed; and its
+// annotations and hover text are of the level shown.
 
-import { cards, data, placer } from "./context.mjs";
+import { cards, data, placer, win } from "./context.mjs";
 import { deliveredBy, measureOf, pointOf, solved, voltsAt } from "./data.mjs";
 import { fillIn } from "./dom.mjs";
 import { model } from "./model.mjs";
@@ -12,10 +20,52 @@ import {
   amps,
   blockNotes,
   blockTip,
+  insideNotes,
+  insideOf,
+  insideTip,
   opModel,
+  whoseOf,
   volts,
 } from "./tab_schematic.mjs";
 import { tabShown } from "./tabs.mjs";
+
+// Where each line's drawings were left: the instances entered from the
+// root of each, by the line and the drawing, `<line>|block` or
+// `<line>|how|<measurement>`.
+const paths = new Map();
+
+// A placed view's level kept as `key`'s, and shown again where it was
+// left; `show(path)` called at each change of level, and once now, to put
+// its annotations and hover text on the level shown.
+function follow(view, key, show) {
+  view.onLevel = ({ path }) => {
+    if (key) paths.set(key, path.slice());
+    show(path);
+    // The page's hover text taken anew, which a mouse event alone takes:
+    // the level left took its own away, and the block that the reader
+    // opened no longer stands under the pointer.
+    view.root.dispatchEvent(
+      new win.MouseEvent("mousemove", { bubbles: true, composed: true }),
+    );
+  };
+  const kept = key ? paths.get(key) : null;
+  // As far as the kept path still opens; where it opens nothing (its
+  // first instance no longer there), the root with its own annotations,
+  // and the stale path dropped.
+  const opened = kept && kept.length && view.openPath ? view.openPath(kept) : 0;
+  if (opened === 0) {
+    if (key) paths.delete(key);
+    show([]);
+  }
+}
+
+// The hover text of `slot`'s view: `text`, or none.
+function tipOf(slot, text) {
+  const host = slot.firstElementChild;
+  if (!host) return;
+  if (text) host.setAttribute("data-tip", text);
+  else host.removeAttribute("data-tip");
+}
 
 // A copy of the view of the fixture that a slot names, `fixture:<name>`,
 // or of a measurement's fixture with its roles, placed in `slot`.
@@ -39,26 +89,63 @@ function placeView(slot) {
     measurement && slot.dataset.op !== undefined
       ? model().find((r) => r.key === slot.dataset.oprow)
       : null;
+  const pick = row ? Number(slot.dataset.op) : null;
   // The measurement's own call's, never another measure's of the line.
   const point = row
-    ? pointOf(
-        row,
-        Number(slot.dataset.op),
-        R.stage,
-        measureOf(row, measurement),
-      )
+    ? pointOf(row, pick, R.stage, measureOf(row, measurement))
     : null;
-  if (measurement) view.annotate(fixtureNotes(view, measurement, point));
-  if (measurement) {
-    const host = slot.firstElementChild;
-    view.onPoint = (it) => {
-      const text = fixtureTip(it, measurement, point);
-      if (!host) return;
-      if (text) host.setAttribute("data-tip", text);
-      else host.removeAttribute("data-tip");
-    };
-  }
+  const key =
+    slot.dataset.oprow !== undefined
+      ? slot.dataset.oprow + "|how|" + name
+      : null;
+  // At the fixture's own level, its roles, values and readings; inside its
+  // block under test, what the measurement's own call shows there.
+  follow(view, key, (path) => {
+    if (!measurement) return;
+    const inside =
+      path.length > 0
+        ? insideBlock(view, path.slice(1), row, pick, point, "v")
+        : null;
+    view.annotate(
+      inside ? inside.notes : fixtureNotes(view, measurement, point),
+    );
+    view.onPoint = (it) =>
+      tipOf(
+        slot,
+        inside ? inside.tip(it) : fixtureTip(it, measurement, point, row, pick),
+      );
+  });
   if (selected && view.follow) view.follow(selected);
+}
+
+// What a view shows at a level of the block: `inside` the instances
+// entered below the block's own drawing, `row`'s call's operating point
+// `point` at `pick` in `mode`, "v" or "noise": of the block's own drawing,
+// its nets' voltages and its devices' values, as the Schematic tab shows
+// them; inside its instances, the instance's own (`insideOf`). Its
+// annotations and its hover text.
+function insideBlock(view, inside, row, pick, point, mode) {
+  const none = { notes: [], tip: () => null };
+  if (!row || !solved(point)) return none;
+  if (inside.length === 0)
+    return {
+      notes: blockNotes(view, row, pick, point, mode),
+      tip: (it) => (it ? blockTip(it, row, pick, point, mode, view) : null),
+    };
+  // Inside an instance: that instance's own values, by its path.
+  const at = insideOf(
+    (view.shared && view.shared.modules) || [],
+    inside,
+    point,
+  );
+  if (!at) return none;
+  // Every label names the condition, the check and the call that the value
+  // is of, as the snapshot that it came from records them (`whoseOf`).
+  const provenance = whoseOf(row, pick, point);
+  return {
+    notes: insideNotes(view, at, point, mode),
+    tip: (it) => insideTip(it, at, point, mode, provenance),
+  };
 }
 
 // The measurements' accounts and their fixtures' views of `container`.
@@ -143,26 +230,41 @@ function fixtureNotes(view, name, point) {
 }
 
 // What hovering a fixture's net or part tells: of an element, its values
-// and their expressions; at `point`, a net's voltage and a source's
-// current.
-function fixtureTip(it, name, point) {
+// and their expressions; at `point`, `row`'s call's at `pick`, a net's
+// voltage and a source's current, each whose it is (`whoseOf`).
+function fixtureTip(it, name, point, row, pick) {
   if (!it) return null;
   const f = data.fixtures[(data.measurements[name] || {}).fixture] || {};
+  const provenance = row && solved(point) ? whoseOf(row, pick, point) : "";
   if (it.kind === "net") {
     if (!solved(point)) return null;
     const v = it.name === f.g ? 0 : voltsAt(point, it.name.toLowerCase());
-    return it.name + ": " + volts(v) + ".";
+    return it.name + ": " + volts(v) + provenance + ".";
   }
   const said = [];
   const element = (f.el || []).find((e) => e[0] === it.name);
-  if (element && element[2])
+  if (element && element[2]) {
+    // A value that varies with the condition, the snapshot's, says whose.
+    const varies = element[4] && element[1] === "vsource" && solved(point);
     said.push(
-      it.name + ": " + elementShown(element, point) + " (" + element[3] + ").",
+      it.name +
+        ": " +
+        elementShown(element, point) +
+        (varies ? provenance : "") +
+        " (" +
+        element[3] +
+        ").",
     );
+  }
   const a = solved(point) ? deliveredBy(point, it.name) : null;
   if (a !== null)
     said.push(
-      it.name + " delivers " + amps(a) + " out of its positive terminal.",
+      it.name +
+        " delivers " +
+        amps(a) +
+        " out of its positive terminal" +
+        provenance +
+        ".",
     );
   return said.length ? said.join(" ") : null;
 }
@@ -191,18 +293,18 @@ export function placeBlock(slot) {
   if (!view) return;
   slot._view = view;
   blockView = view;
-  const host = slot.firstElementChild;
-  view.annotate(blockNotes(view, row, pick, point, mode));
-  view.onPoint = (it) => {
-    const text = it && blockTip(it, row, pick, point, mode);
-    if (host) {
-      if (text) host.setAttribute("data-tip", text);
-      else host.removeAttribute("data-tip");
-    }
-  };
+  // At its root, a device chosen in it is the device table's; inside an
+  // instance, the table marks the instance entered.
   view.onSelect = (sel) => {
+    if (view.path && view.path().length) return;
     R.dev = sel && sel.kind === "part" ? sel.name : null;
   };
   const dev = quiet().dev;
   if (dev && view.choose) view.choose({ kind: "part", name: dev });
+  follow(view, row.key + "|block", (path) => {
+    if (path.length) R.dev = path[0];
+    const inside = insideBlock(view, path, row, pick, point, mode);
+    view.annotate(inside.notes);
+    view.onPoint = (it) => tipOf(slot, inside.tip(it));
+  });
 }

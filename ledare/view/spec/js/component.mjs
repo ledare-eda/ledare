@@ -233,9 +233,13 @@ export function component() {
       if (layoutView && layoutView.parentElement !== target)
         target.appendChild(layoutView);
     },
+    // A device chosen in the device table, the block's: where the block's
+    // drawing shows an instance's, it goes back to the block's first.
     pickDevice(part) {
       if (!part) return;
       const next = part === this.dev ? null : part;
+      if (blockView && blockView.path && blockView.path().length)
+        blockView.goTo(0);
       if (blockView && blockView.choose)
         blockView.choose(next ? { kind: "part", name: next } : null);
       this.dev = next;
