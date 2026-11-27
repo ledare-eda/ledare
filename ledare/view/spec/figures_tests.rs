@@ -159,29 +159,579 @@ fn a_curve_is_thinned_along_its_length() {
         y.push(100.0 - (f64::from(i) - 20.0).abs() * 5.0);
     }
     let n = x.len();
-    let kept = along(&x, &y, 300);
-    assert!(kept.len() <= 302, "{}", kept.len());
+    let kept = along(&x, &y, 300, &[]);
+    assert!(kept.len() <= 300, "{}", kept.len());
     assert_eq!((kept[0], kept[kept.len() - 1]), (0, n - 1));
     // The peak and most of the fast stretch's points survive.
     assert!(kept.contains(&(2000 + 20)));
     assert!(kept.iter().filter(|&&i| i >= 2000).count() >= 30);
-    assert_eq!(along(&[1.0, 2.0], &[3.0, 4.0], 300), vec![0, 1]);
+    assert_eq!(along(&[1.0, 2.0], &[3.0, 4.0], 300, &[]), vec![0, 1]);
+}
+
+/// The indices that an even stride over `n` points keeps for `most`.
+fn stride_indices(n: usize, most: usize) -> Vec<usize> {
+    let mut found: Vec<usize> = (0..most)
+        .map(|i| ((i * (n - 1)) as f64 / (most - 1) as f64).round() as usize)
+        .collect();
+    found.dedup();
+    found
+}
+
+/// The largest vertical distance from any finite dropped point to the
+/// polyline through `kept`, as a share of `y`'s finite span.
+fn max_vertical_error(x: &[f64], y: &[f64], kept: &[usize]) -> f64 {
+    let (lo, hi) = y
+        .iter()
+        .copied()
+        .filter(|v| v.is_finite())
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), v| {
+            (a.min(v), b.max(v))
+        });
+    let span = hi - lo;
+    if !span.is_finite() || span <= 0.0 {
+        return 0.0;
+    }
+    let mut worst: f64 = 0.0;
+    for pair in kept.windows(2) {
+        let (a, b) = (pair[0], pair[1]);
+        if !y[a].is_finite() || !y[b].is_finite() {
+            continue;
+        }
+        let dx = x[b] - x[a];
+        for i in (a + 1)..b {
+            if !y[i].is_finite() {
+                continue;
+            }
+            let expected = if dx != 0.0 {
+                y[a] + (y[b] - y[a]) * (x[i] - x[a]) / dx
+            } else {
+                y[a]
+            };
+            worst = worst.max((y[i] - expected).abs() / span);
+        }
+    }
+    worst
+}
+
+/// Evaluates the polyline through `kept` at `mx`, interpolating linearly on
+/// `x` (or `log10(x)` when `log_x` is set). Returns the value closest to
+/// `target_y` across any finite segment spanning `mx`.
+fn polyline_y_at(
+    x: &[f64],
+    y: &[f64],
+    kept: &[usize],
+    log_x: bool,
+    mx: f64,
+    target_y: f64,
+) -> Option<f64> {
+    let tx = |v: f64| if log_x { v.log10() } else { v };
+    let ok = |i: usize| x[i].is_finite() && (!log_x || x[i] > 0.0) && y[i].is_finite();
+    let mut best: Option<f64> = None;
+    for pair in kept.windows(2) {
+        let (a, b) = (pair[0], pair[1]);
+        if !ok(a) || !ok(b) {
+            continue;
+        }
+        let (lo, hi) = (x[a].min(x[b]), x[a].max(x[b]));
+        if mx < lo || mx > hi {
+            continue;
+        }
+        let val = if x[a] == x[b] {
+            y[a]
+        } else {
+            let t = (tx(mx) - tx(x[a])) / (tx(x[b]) - tx(x[a]));
+            y[a] + (y[b] - y[a]) * t
+        };
+        best = match best {
+            Some(prev) if (prev - target_y).abs() <= (val - target_y).abs() => Some(prev),
+            _ => Some(val),
+        };
+    }
+    best
+}
+
+/// Finite vertical span of `y`.
+fn finite_span(y: &[f64]) -> f64 {
+    let (lo, hi) = y
+        .iter()
+        .copied()
+        .filter(|v| v.is_finite())
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), v| {
+            (a.min(v), b.max(v))
+        });
+    hi - lo
+}
+
+/// Checks every structural invariant of a thinned index list: within budget,
+/// strictly sorted and unique, ends kept, and no bridged non-finite gap.
+fn assert_valid_thinning(x: &[f64], y: &[f64], kept: &[usize], most: usize, log_x: bool) {
+    let n = x.len().min(y.len());
+    assert!(kept.len() <= most, "{} > {most}", kept.len());
+    assert_eq!((kept[0], *kept.last().unwrap()), (0, n - 1), "ends");
+    assert!(kept.windows(2).all(|w| w[0] < w[1]), "not strictly sorted");
+    let ok = |i: usize| x[i].is_finite() && (!log_x || x[i] > 0.0) && y[i].is_finite();
+    for pair in kept.windows(2) {
+        let (a, b) = (pair[0], pair[1]);
+        if ok(a) && ok(b) {
+            assert!(
+                ((a + 1)..b).all(ok),
+                "thinned curve bridged a non-finite gap between {a} and {b}"
+            );
+        }
+    }
 }
 
 #[test]
 fn an_evenly_spaced_sweep_is_thinned_alike_at_every_condition() {
     // An AC sweep's 201 frequencies, 20 a decade: every condition's
-    // curve keeps the same points, so that they share their abscissae.
+    // curve keeps the same points, so that they share their abscissae,
+    // matching the even stride's formula.
     let x: Vec<f64> = (0..201).map(|i| 10f64.powf(f64::from(i) / 20.0)).collect();
     let one: Vec<f64> = x.iter().map(|f| -f.log10()).collect();
     let two: Vec<f64> = x.iter().map(|f| (f.log10() * 3.0).sin()).collect();
-    let kept = thinned(&x, &one, 120);
-    assert_eq!(kept, thinned(&x, &two, 120));
+    let expected_log = stride_indices(201, 120);
+    let kept = thinned(&x, &one, 120, true, &[]);
+    assert_eq!(kept, expected_log);
+    assert_eq!(kept, thinned(&x, &two, 120, true, &[]));
     assert_eq!((kept.len(), kept[0], kept[119]), (120, 0, 200));
+    // Smooth curves keep the exact same shared stride even with markers.
+    assert_eq!(thinned(&x, &one, 120, true, &[37.5, 4200.0]), expected_log);
+    assert_eq!(thinned(&x, &two, 120, true, &[37.5, 4200.0]), expected_log);
+    // A smooth linear sweep of a monotonic transfer curve keeps the same stride.
+    let vin: Vec<f64> = (0..401).map(|i| f64::from(i) * 3.3 / 400.0).collect();
+    let vout: Vec<f64> = vin
+        .iter()
+        .map(|&v| 3.3 / (1.0 + (-(v - 1.65) * 20.0).exp()))
+        .collect();
+    assert_eq!(
+        thinned(&vin, &vout, 120, false, &[]),
+        stride_indices(401, 120)
+    );
     // A transient's uneven steps: along its length, as `along` keeps.
     let t: Vec<f64> = (0..400).map(|i| f64::from(i * i)).collect();
     let y: Vec<f64> = t.iter().map(|v| v.sqrt()).collect();
-    assert_eq!(thinned(&t, &y, 120), along(&t, &y, 120));
+    assert_eq!(thinned(&t, &y, 120, false, &[]), along(&t, &y, 120, &[]));
+}
+
+#[test]
+fn an_evenly_spaced_sweep_with_a_narrow_spike_keeps_the_peak_and_its_feet() {
+    let x: Vec<f64> = (0..401).map(|i| f64::from(i) * 3.3 / 400.0).collect();
+    // Pick a peak index that the even stride drops (stride skips 189 between 188 and 192).
+    let stride = stride_indices(401, 120);
+    let peak = 189usize;
+    assert!(!stride.contains(&peak));
+    // One-sample spike.
+    let mut one_wide = vec![0.0; 401];
+    one_wide[peak] = 171.9;
+    let kept_one = thinned(&x, &one_wide, 120, false, &[]);
+    assert!(kept_one.len() <= 120);
+    assert!(kept_one.contains(&peak));
+    assert!(kept_one.contains(&(peak - 1)));
+    assert!(kept_one.contains(&(peak + 1)));
+    let max_one = kept_one
+        .iter()
+        .map(|&i| one_wide[i])
+        .fold(f64::NEG_INFINITY, f64::max);
+    assert_eq!(max_one, 171.9);
+    // Three-sample spike, like a buffer's gain curve.
+    let mut three_wide = vec![0.0; 401];
+    three_wide[peak - 1] = 42.0;
+    three_wide[peak] = 171.9;
+    three_wide[peak + 1] = 38.0;
+    let kept_three = thinned(&x, &three_wide, 120, false, &[]);
+    assert!(kept_three.len() <= 120);
+    assert!(kept_three.contains(&peak));
+    assert!(kept_three.contains(&(peak - 2)));
+    assert!(kept_three.contains(&(peak + 2)));
+    let max_three = kept_three
+        .iter()
+        .map(|&i| three_wide[i])
+        .fold(f64::NEG_INFINITY, f64::max);
+    assert_eq!(max_three, 171.9);
+    // Through the encoder (`super::json`), the encoded figure's curve high matches the peak.
+    let mut shown = figure(0);
+    shown.panels[0].x.as_option_mut().expect("x").log = false;
+    shown.panels[0].markers.clear();
+    shown.panels[0].curves = vec![Curve {
+        name: "gain".to_string(),
+        x,
+        y: three_wide,
+        ..Default::default()
+    }];
+    let mut out = String::new();
+    super::json(
+        &[proto::CallFigure {
+            test: "static_levels".to_string(),
+            condition: 0,
+            measure: "curve".to_string(),
+            figure: MessageField::some(shown),
+            ..Default::default()
+        }],
+        &[],
+        &mut out,
+    );
+    assert!(out.contains("[\"gain\",0,\"q\",0,171.9,"), "{out}");
+}
+
+#[test]
+fn even_stride_falls_back_only_past_one_percent_interpolation_error() {
+    let x: Vec<f64> = (0..401).map(f64::from).collect();
+    let stride = stride_indices(401, 120);
+    // Index 189 sits strictly between kept neighbours 188 and 192.
+    let dropped = 189usize;
+    assert!(!stride.contains(&dropped));
+    // A ramp from 0 to 100 gives span 100.0; bump `dropped` away from the
+    // straight line between 188 and 192 (`base[dropped]`) by just under and
+    // just over 1% (1.0).
+    let base: Vec<f64> = (0..401).map(|i| f64::from(i) * 100.0 / 400.0).collect();
+    let mut below = base.clone();
+    below[dropped] = base[dropped] + 0.9;
+    assert_eq!(thinned(&x, &below, 120, false, &[]), stride);
+    let mut above = base.clone();
+    above[dropped] = base[dropped] + 1.1;
+    let kept_above = thinned(&x, &above, 120, false, &[]);
+    assert_ne!(kept_above, stride);
+    assert!(kept_above.contains(&dropped));
+    let mut notch = base;
+    notch[dropped] -= 1.1;
+    let kept_notch = thinned(&x, &notch, 120, false, &[]);
+    assert_ne!(kept_notch, stride);
+    assert!(kept_notch.contains(&dropped));
+
+    // On a logarithmic x axis, interpolation error is measured in log10(x):
+    // a curve linear in log10(x) keeps the stride, while a >1% bend falls back.
+    let fx: Vec<f64> = (0..201).map(|i| 10f64.powf(f64::from(i) / 20.0)).collect();
+    let fstride = stride_indices(201, 120);
+    let fdropped = (0..201).find(|i| !fstride.contains(i)).expect("dropped");
+    let log_line: Vec<f64> = fx.iter().map(|f| 10.0 * f.log10()).collect();
+    assert_eq!(thinned(&fx, &log_line, 120, true, &[]), fstride);
+    let mut bent = log_line;
+    bent[fdropped] += 1.1; // > 1% of span 100.0
+    let kept_bent = thinned(&fx, &bent, 120, true, &[]);
+    assert_ne!(kept_bent, fstride);
+    assert!(kept_bent.contains(&fdropped));
+}
+
+#[test]
+fn thinned_curve_stays_within_one_percent_of_every_marker_on_it() {
+    // Buffer shape 1: a monotone step two samples wide across a 401-point
+    // even sweep (0..3.63 V) with a threshold marker interpolated between
+    // two transition samples, one of which the stride drops.
+    let vin: Vec<f64> = (0..401).map(|i| f64::from(i) * 3.63 / 400.0).collect();
+    let stride = stride_indices(401, 120);
+    // Stride keeps 195 and 198, dropping 196 and 197.
+    let left = 195usize;
+    assert!(stride.contains(&left));
+    assert!(!stride.contains(&(left + 1)));
+    assert!(!stride.contains(&(left + 2)));
+    assert!(stride.contains(&(left + 3)));
+    let mut vout = vec![0.0; 401];
+    vout[left] = 0.05;
+    vout[left + 1] = 3.58;
+    for y in &mut vout[(left + 2)..] {
+        *y = 3.63;
+    }
+    let marker_y = 1.815;
+    let frac = (marker_y - vout[left]) / (vout[left + 1] - vout[left]);
+    let marker_x = vin[left] + frac * (vin[left + 1] - vin[left]);
+    // Without the interpolation test, the stride drops `left + 1` and reads far from 1.815 V.
+    let stride_y = polyline_y_at(&vin, &vout, &stride, false, marker_x, marker_y).unwrap();
+    assert!((stride_y - marker_y).abs() / 3.63 > 0.25);
+    let kept_step = thinned(&vin, &vout, 120, false, &[marker_x]);
+    assert_valid_thinning(&vin, &vout, &kept_step, 120, false);
+    assert!(kept_step.contains(&left));
+    assert!(kept_step.contains(&(left + 1)));
+    let drawn_step = polyline_y_at(&vin, &vout, &kept_step, false, marker_x, marker_y).unwrap();
+    assert!(
+        (drawn_step - marker_y).abs() <= 1e-12,
+        "drawn={drawn_step} marker={marker_y}"
+    );
+
+    // Buffer shape 2: a spike whose kept neighbour sample (133.02) is
+    // within 1% of the true peak (133.15) at a stride-dropped sample,
+    // which an extreme-only test accepted while the drawn line missed it.
+    let peak = 189usize; // stride keeps 188 and 192, drops 189..191
+    assert!(stride.contains(&(peak - 1)));
+    assert!(!stride.contains(&peak));
+    assert!(stride.contains(&(peak + 3)));
+    let mut gain = vec![0.0; 401];
+    gain[peak - 2] = 10.0;
+    gain[peak - 1] = 133.02;
+    gain[peak] = 133.15;
+    gain[peak + 1] = 25.0;
+    gain[peak + 2] = 2.0;
+    let peak_x = vin[peak];
+    let peak_y = gain[peak];
+    let stride_peak_y = polyline_y_at(&vin, &gain, &stride, false, peak_x, peak_y).unwrap();
+    assert!((stride_peak_y - peak_y).abs() / peak_y > 0.20);
+    let kept_spike = thinned(&vin, &gain, 120, false, &[peak_x]);
+    assert_valid_thinning(&vin, &gain, &kept_spike, 120, false);
+    assert!(kept_spike.contains(&peak));
+    let drawn_peak = polyline_y_at(&vin, &gain, &kept_spike, false, peak_x, peak_y).unwrap();
+    assert!(
+        (drawn_peak - peak_y).abs() <= 1e-12,
+        "drawn={drawn_peak} marker={peak_y}"
+    );
+
+    // Property on a smooth log-spaced curve (keeps shared stride, within 1%):
+    let fx: Vec<f64> = (0..201).map(|i| 10f64.powf(f64::from(i) / 20.0)).collect();
+    let fy: Vec<f64> = fx.iter().map(|f| (f.log10() * 3.0).sin()).collect();
+    let k = 73usize;
+    let mx = 10f64.powf(0.5 * (fx[k].log10() + fx[k + 1].log10()));
+    let my = 0.5 * (fy[k] + fy[k + 1]);
+    let kept_smooth = thinned(&fx, &fy, 120, true, &[mx]);
+    assert_eq!(kept_smooth, stride_indices(201, 120));
+    let drawn_smooth = polyline_y_at(&fx, &fy, &kept_smooth, true, mx, my).unwrap();
+    assert!((drawn_smooth - my).abs() / finite_span(&fy) <= 0.01);
+
+    // Property on an uneven curve with markers at interpolated and exact x:
+    let ux: Vec<f64> = (0..500).map(|i| (f64::from(i) / 499.0).powi(2)).collect();
+    let uy: Vec<f64> = ux
+        .iter()
+        .map(|&v| (v * 30.0).sin() + if (v - 0.4).abs() < 0.01 { 5.0 } else { 0.0 })
+        .collect();
+    let umx = 0.3 * ux[210] + 0.7 * ux[211];
+    let umy = 0.3 * uy[210] + 0.7 * uy[211];
+    let kept_uneven = thinned(&ux, &uy, 120, false, &[umx, ux[350]]);
+    assert_valid_thinning(&ux, &uy, &kept_uneven, 120, false);
+    assert!(kept_uneven.contains(&210) && kept_uneven.contains(&211));
+    assert!(kept_uneven.contains(&350));
+    let drawn_u = polyline_y_at(&ux, &uy, &kept_uneven, false, umx, umy).unwrap();
+    assert!((drawn_u - umy).abs() <= 1e-12);
+
+    // Through `super::json`, panel markers reach `thinned`: on the two-sample
+    // monotone step, the encoded figure keeps the crossing's bracketing samples.
+    let mut shown = figure(0);
+    shown.panels[0].x.as_option_mut().expect("x").log = false;
+    shown.panels[0].curves = vec![Curve {
+        name: "output".to_string(),
+        x: vin.clone(),
+        y: vout.clone(),
+        ..Default::default()
+    }];
+    shown.panels[0].markers = vec![Marker {
+        x: marker_x,
+        y: marker_y,
+        label: "threshold".to_string(),
+        field: "threshold".to_string(),
+        ..Default::default()
+    }];
+    let mut out = String::new();
+    super::json(
+        &[proto::CallFigure {
+            test: "static_levels".to_string(),
+            condition: 0,
+            measure: "curve".to_string(),
+            figure: MessageField::some(shown),
+            ..Default::default()
+        }],
+        &[],
+        &mut out,
+    );
+    assert!(out.contains("\"threshold\""), "{out}");
+    // The encoded x axis is not the even stride (which misses `left + 1` and `left + 2`).
+    let stride_x_bytes: Vec<u8> = stride
+        .iter()
+        .flat_map(|&i| (vin[i] as f32).to_le_bytes())
+        .collect();
+    let stride_ax = crate::results_html::base64(&stride_x_bytes);
+    assert!(!out.contains(&stride_ax), "expected fallback off stride");
+}
+
+#[test]
+fn pins_exceeding_budget_keep_ends_and_earliest_pins_deterministically() {
+    let x: Vec<f64> = (0..100).map(f64::from).collect();
+    let y: Vec<f64> = x.iter().map(|&v| v.sin()).collect();
+    let pins = vec![10, 11, 25, 26, 50, 51, 75, 76];
+    let kept = along(&x, &y, 5, &pins);
+    assert_eq!(kept, vec![0, 10, 11, 25, 99]);
+    // Duplicate and end pins do not waste budget slots.
+    let kept_dedup = along(&x, &y, 5, &[0, 10, 10, 99, 25, 50, 75]);
+    assert_eq!(kept_dedup, vec![0, 10, 25, 50, 99]);
+}
+
+#[test]
+fn an_uneven_transient_with_a_sharp_pulse_keeps_the_corners_and_peak() {
+    // Flat at 0 A from 0.03 ns to 1.000 ns (80 samples), a narrow pulse from
+    // 1.002 ns to 1.010 ns (10 samples), then flat at 0 A to 5.0 ns (80 samples).
+    let mut t = Vec::new();
+    let mut y = Vec::new();
+    for i in 0..80 {
+        t.push(0.03e-9 + f64::from(i) * (0.97e-9 / 79.0));
+        y.push(0.0);
+    }
+    let last_flat_before = t.len() - 1;
+    for i in 0..10 {
+        t.push(1.002e-9 + f64::from(i) * (0.008e-9 / 9.0));
+        let phase = std::f64::consts::PI * f64::from(i + 1) / 11.0;
+        y.push(1e-3 * phase.sin());
+    }
+    let peak = last_flat_before + 5;
+    let first_flat_after = t.len();
+    for i in 0..80 {
+        t.push(1.012e-9 + f64::from(i) * (3.988e-9 / 79.0));
+        y.push(0.0);
+    }
+    assert!(t.len() > 120);
+    let kept = along(&t, &y, 120, &[]);
+    assert!(kept.len() <= 120);
+    assert!(kept.contains(&last_flat_before), "missing pre-rise corner");
+    assert!(kept.contains(&first_flat_after), "missing post-fall corner");
+    assert!(kept.contains(&peak), "missing pulse peak");
+    assert!(
+        max_vertical_error(&t, &y, &kept) <= 1e-3,
+        "err={}",
+        max_vertical_error(&t, &y, &kept)
+    );
+}
+
+#[test]
+fn along_keeps_within_budget_sorted_unique_ends_and_close_polyline() {
+    let x_lin: Vec<f64> = (0..1001).map(|i| f64::from(i) / 1000.0).collect();
+    let x_uneven: Vec<f64> = (0..1001).map(|i| (f64::from(i) / 1000.0).powi(2)).collect();
+    let shapes: Vec<(&str, &[f64], Vec<f64>, f64)> = vec![
+        (
+            "sine 5 periods",
+            &x_lin,
+            x_lin
+                .iter()
+                .map(|&v| (v * 5.0 * 2.0 * std::f64::consts::PI).sin())
+                .collect(),
+            0.01,
+        ),
+        (
+            "sine 10 periods",
+            &x_lin,
+            x_lin
+                .iter()
+                .map(|&v| (v * 10.0 * 2.0 * std::f64::consts::PI).sin())
+                .collect(),
+            0.025,
+        ),
+        (
+            "step",
+            &x_uneven,
+            (0..1001).map(|i| if i < 500 { 0.0 } else { 1.0 }).collect(),
+            1e-9,
+        ),
+        (
+            "spike",
+            &x_uneven,
+            (0..1001)
+                .map(|i| if i == 613 { 50.0 } else { 0.0 })
+                .collect(),
+            1e-9,
+        ),
+        (
+            "ramp with kink",
+            &x_uneven,
+            x_uneven
+                .iter()
+                .map(|&v| if v < 0.7 { v } else { 0.7 + 4.0 * (v - 0.7) })
+                .collect(),
+            1e-9,
+        ),
+    ];
+    for (name, x, y, bound) in shapes {
+        let kept = along(x, &y, 120, &[]);
+        assert_valid_thinning(x, &y, &kept, 120, false);
+        let err = max_vertical_error(x, &y, &kept);
+        assert!(err <= bound, "{name}: max vertical error {err} > {bound}");
+    }
+}
+
+#[test]
+fn non_finite_gaps_are_never_bridged_by_thinning() {
+    // Even grid 0..=1000, constant y, NaN at x = 4: stride would connect 0
+    // to 8, so thinning gives up the stride and keeps index 4 (and the
+    // finite shoulders 3 and 5).
+    let x_even: Vec<f64> = (0..=1000).map(f64::from).collect();
+    let mut y_even = vec![1.0; 1001];
+    y_even[4] = f64::NAN;
+    let kept_even = thinned(&x_even, &y_even, 120, false, &[]);
+    assert_valid_thinning(&x_even, &y_even, &kept_even, 120, false);
+    assert!(kept_even.contains(&4));
+    assert!(kept_even.contains(&3) && kept_even.contains(&5));
+
+    // Uneven grid, constant y, NaN at index 4: `along` preserves the gap.
+    let x_uneven: Vec<f64> = (0..=1000).map(|i| f64::from(i * i)).collect();
+    let kept_uneven = along(&x_uneven, &y_even, 120, &[]);
+    assert_valid_thinning(&x_uneven, &y_even, &kept_uneven, 120, false);
+    assert!(kept_uneven.contains(&4));
+    assert!(kept_uneven.contains(&3) && kept_uneven.contains(&5));
+
+    // Gap at the start, at the end, and at both ends.
+    for (start_nan, end_nan) in [(true, false), (false, true), (true, true)] {
+        let mut y = vec![2.0; 300];
+        if start_nan {
+            y[0] = f64::NAN;
+        }
+        if end_nan {
+            y[299] = f64::NEG_INFINITY;
+        }
+        let kept = thinned(&x_even[..300], &y, 120, false, &[]);
+        assert_valid_thinning(&x_even[..300], &y, &kept, 120, false);
+        assert_eq!(y[kept[0]].is_finite(), !start_nan);
+        assert_eq!(y[*kept.last().unwrap()].is_finite(), !end_nan);
+    }
+
+    // Several gaps (single and multi-sample) alongside a sharp peak.
+    let mut multi: Vec<f64> = (0..400)
+        .map(|i| if i == 250 { 10.0 } else { 0.0 })
+        .collect();
+    multi[0] = f64::NAN;
+    multi[12] = f64::NAN;
+    multi[100] = f64::NAN;
+    multi[101] = f64::NAN;
+    multi[102] = f64::INFINITY;
+    multi[350] = f64::NEG_INFINITY;
+    multi[399] = f64::NAN;
+    let kept_multi = thinned(&x_uneven[..400], &multi, 120, false, &[]);
+    assert_valid_thinning(&x_uneven[..400], &multi, &kept_multi, 120, false);
+    assert!(kept_multi.contains(&250));
+    assert!(kept_multi.contains(&12));
+    assert!(kept_multi.iter().any(|&i| (100..=102).contains(&i)));
+    assert!(kept_multi.contains(&350));
+
+    // More gaps than budget (alternating finite and NaN across 401 points):
+    // still sorted, unique, within budget, ends kept, and no bridged gap.
+    let alt: Vec<f64> = (0..401)
+        .map(|i| if i % 2 == 0 { f64::from(i) } else { f64::NAN })
+        .collect();
+    let kept_alt = thinned(&x_even[..401], &alt, 120, false, &[]);
+    assert_valid_thinning(&x_even[..401], &alt, &kept_alt, 120, false);
+
+    // Pins that alone fill the budget, beside a gap: markers at each
+    // integer from 100 to 219 pin 120 samples, and the NaN at x = 4 still
+    // parts x = 0 from the first pin; the pins that do not fit are dropped.
+    let markers: Vec<f64> = (100..220).map(f64::from).collect();
+    let pins = super::marker_pins(&x_even, &y_even, false, &markers);
+    assert_eq!(pins.len(), 120);
+    let kept_pinned = along(&x_even, &y_even, 120, &pins);
+    assert_valid_thinning(&x_even, &y_even, &kept_pinned, 120, false);
+    let first_pin = kept_pinned.iter().position(|&i| i >= 100).unwrap();
+    assert!(
+        kept_pinned[..first_pin]
+            .iter()
+            .any(|&i| !y_even[i].is_finite())
+    );
+    assert_eq!(kept_pinned, thinned(&x_even, &y_even, 120, false, &markers));
+
+    // A pin's own gap sample counts once: two gaps and a pin fit five
+    // points, so both gaps keep a sample.
+    let short_x: Vec<f64> = (0..8).map(f64::from).collect();
+    let mut short_y = vec![1.0; 8];
+    short_y[2] = f64::NAN;
+    short_y[4] = f64::NAN;
+    assert_eq!(
+        thinned(&short_x, &short_y, 5, false, &[6.0]),
+        vec![0, 2, 4, 6, 7]
+    );
+
+    // All non-finite values: no panic, ends kept, sorted and unique.
+    let all_nan = vec![f64::NAN; 200];
+    let kept_nan = thinned(&x_uneven[..200], &all_nan, 120, false, &[]);
+    assert_valid_thinning(&x_uneven[..200], &all_nan, &kept_nan, 120, false);
 }
 
 // A figure's curve's values as the page's script decodes them
@@ -254,6 +804,8 @@ fn a_long_discrete_points_series_is_never_thinned() {
     let xs: Vec<f64> = (0..n).map(|i| i as f64).collect();
     let ys: Vec<f64> = (0..n).map(|i| (i as f64) / 255.0).collect();
     let mut shown = figure(0);
+    shown.panels[0].x.as_option_mut().expect("x").log = false;
+    shown.panels[0].markers.clear();
     shown.panels[0].curves = vec![
         Curve {
             name: "continuous".to_string(),

@@ -3786,15 +3786,32 @@ panels with the same axes in the same roles, each axis by its label, unit and
 scale, converted where only a prefix differs, the rest left out, which the
 figure says; both domains take everything drawn: the chosen curve, the faint
 ones, the other stage's dashed, the overlaid, and every finite limit, reference
-line and marker. A point that had no value stays a gap through the encoding
-(uint16's 65535) and the drawing. _Rejected:_ the report's figures on the axis
-of any statistic (a 3 mV limit of `mean(x) - q("5 mV")` belongs at 8 mV of x);
-one axis unit of a field for every call (a 10 ns limit drawn as 1e-8 on an axis
-in ns); a limit by its field alone (a field placed on two panels took the first
-one's unit); axes compared by unit alone (two panels of one unit with their axes
-swapped overlaid); a domain of the chosen curves alone (a failing threshold, or
-the other stage's wider curve, past the frame); a gap encoded as the minimum (a
-false dip).
+line and marker. A figure's continuous curve is thinned to at most 120 points
+(`figures.rs`): an evenly spaced sweep with no gaps keeps its shared stride
+across conditions whenever every dropped point stands within 1 % of the curve's
+finite y span of the straight line between its two kept neighbours (interpolated
+in log x on a logarithmic x axis, as the plot draws), which holds any marker on
+the curve within 1 % without depending on markers; else `along` keeps both ends,
+the curve's samples either side of each panel marker's x (or the sample at it),
+a non-finite sample in each gap between finite runs where they all fit the 120
+points after the pins, else a separating non-finite sample wherever two adjacent
+kept points would join across missing data, so thinning bridges no missing
+interval, the extremes of equal stretches along the curve's length, and
+whichever dropped points stand farthest from the kept polyline so narrow peaks
+and sharp corners survive; a gap is kept before a pin, so a pin that does not
+fit the 120 points with the gap samples beside it is dropped. A point that had
+no value stays a gap through thinning, the encoding (uint16's 65535) and the
+drawing. _Rejected:_ the report's figures on the axis of any statistic (a 3 mV
+limit of `mean(x) - q("5 mV")` belongs at 8 mV of x); one axis unit of a field
+for every call (a 10 ns limit drawn as 1e-8 on an axis in ns); a limit by its
+field alone (a field placed on two panels took the first one's unit); axes
+compared by unit alone (two panels of one unit with their axes swapped
+overlaid); a domain of the chosen curves alone (a failing threshold, or the
+other stage's wider curve, past the frame); an even stride for every even sweep
+(the buffer's gain peak of 104.8 V/V was drawn at 35 V/V); an extreme-only
+fallback test for the even stride (a monotone step two samples wide kept the
+stride and put the buffer's threshold marker at 1.815 V over a curve drawn at
+1.096 V); a gap encoded as the minimum (a false dip).
 
 **A line's operating point is its own measure's call's, joined to the block's
 schematic by the netlister's own names, and the page and the summary name the
