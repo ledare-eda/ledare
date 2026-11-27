@@ -827,18 +827,21 @@ fn drc_family_problems(line: &Line) -> Vec<String> {
 }
 
 /// What is inconsistent in a table's data, whose words and structure are
-/// kept side by side: each part's basis and its lines', and its heading's
-/// counts its lines' (`heading::summary`); each line's result where it is
-/// its sentences' words joined (`words::join`); each sentence that its
-/// structure says whole, a failure's or a worst's (`sentence_problems`);
-/// what follows its rating, its clauses' words joined by "; " where it has
-/// clauses; the DC states and the activities that it read said in what
-/// checked it (`_hooks`), and a voltage row's own structure
-/// (`voltages::inconsistent`); the flags that its heading and the
-/// introduction read, as table.py reads them of its words; and the data
-/// rendered.
+/// kept side by side: its introduction (`render::introduction`) its lines';
+/// each part's basis and its lines', and its heading's counts its lines'
+/// (`heading::summary`); each line's result where it is its sentences' words
+/// joined (`words::join`); each sentence that its structure says whole, a
+/// failure's or a worst's (`sentence_problems`); what follows its rating,
+/// its clauses' words joined by "; " where it has clauses; the DC states and
+/// the activities that it read said in what checked it (`_hooks`), and a
+/// voltage row's own structure (`voltages::inconsistent`); the flags that
+/// its heading and the introduction read, as table.py reads them of its words;
+/// and the data rendered.
 pub fn consistent(table: &SignoffTable) -> Vec<String> {
     let mut found = Vec::new();
+    if table.introduction != crate::render::introduction(&table.processes) {
+        found.push("its introduction isn't its lines'".to_string());
+    }
     for process in &table.processes {
         for part in &process.parts {
             if summary(&part.lines) != (part.summary.clone(), part.counts.clone()) {

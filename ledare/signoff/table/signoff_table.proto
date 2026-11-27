@@ -27,6 +27,13 @@ message SignoffTable {
   string block = 2;
   // Each process, in the block's order (`render`).
   repeated ProcessTable processes = 3;
+  // The sentences of the table's introduction, in order: the base paragraph
+  // always; the estimates sentence where any line rests on a figure of
+  // Ledare's (or the block's own in its place, `Line.rests_on_figure`); and
+  // the own-transients sentence where any line holds transients to the block's
+  // own figure (`Line.own_transients`). Joined by a space in the table's
+  // markdown, and kept repeated so a view can lay the parts out as it likes.
+  repeated string introduction = 4;
 }
 
 // One process's table (`lines`, `heading`).

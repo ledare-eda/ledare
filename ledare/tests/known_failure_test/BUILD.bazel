@@ -2641,6 +2641,75 @@ rust_test(
     deps = ["//ledare/signoff/table:signoff_table_rust"],
 )
 
+# That the sign-off data action (`name_<pdk>_signoff_data`) builds on both an
+# unfinished two-PDK fixture and a mismatched fixture, decodes as SignoffTable
+# holding only its own PDK, matches the table binary's composed ProcessTable
+# message for that PDK, and writes nothing to stdout.
+rust_test(
+    name = "signoff_data_test",
+    size = "small",
+    srcs = ["signoff_data_test.rs"],
+    args = ["--test-threads=1"],
+    data = [
+        ":mismatched_gf180mcuD_signoff_data",
+        ":mismatched_signoff_table_rust_arguments",
+        ":unfinished_gf180mcuD_signoff_data",
+        ":unfinished_signoff_table_rust_arguments",
+        ":unfinished_sky130A_signoff_data",
+        "//ledare/signoff/table:signoff_data",
+        "//ledare/signoff/table:signoff_table",
+    ],
+    env = {
+        "MISMATCHED_ARGS": "$(rlocationpath :mismatched_signoff_table_rust_arguments)",
+        "MISMATCHED_GF180_DATA": "$(rlocationpath :mismatched_gf180mcuD_signoff_data)",
+        "SIGNOFF_DATA_BIN": "$(rlocationpath //ledare/signoff/table:signoff_data)",
+        "SIGNOFF_TABLE_BIN": "$(rlocationpath //ledare/signoff/table:signoff_table)",
+        "UNFINISHED_ARGS": "$(rlocationpath :unfinished_signoff_table_rust_arguments)",
+        "UNFINISHED_GF180_DATA": "$(rlocationpath :unfinished_gf180mcuD_signoff_data)",
+        "UNFINISHED_SKY130_DATA": "$(rlocationpath :unfinished_sky130A_signoff_data)",
+    },
+    deps = [
+        "//ledare/signoff/table:signoff_table_rust_proto",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+# That `unfinished_sky130A_signoff_data` runs one LedareSignoffData single-CPU
+# action using //ledare/signoff/table:signoff_data and reads none of
+# gf180mcuD's reports, listings, answers or descriptor.
+layout_action_test(
+    name = "unfinished_sky130A_signoff_data_action_test",
+    arguments = [
+        "--target=//ledare/tests/known_failure_test:unfinished_signoff_table",
+        "--only-process=sky130A",
+    ],
+    environment = SINGLE_CPU_ENV,
+    executable = "ledare/signoff/table/signoff_data",
+    inputs = {},
+    mnemonic = "LedareSignoffData",
+    outputs = {
+        "--data": "ledare/tests/known_failure_test/unfinished_sky130A_signoff_data.binpb",
+    },
+    target_under_test = ":unfinished_sky130A_signoff_data",
+    unread = [
+        "ledare/tests/known_failure_test/unfinished_gf180mcuD_" + file
+        for _, file in _TABLE_REPORTS
+    ] + [
+        "ledare/tests/known_failure_test/unfinished_exceptions/gf180mcuD/" + file
+        for file in (
+            "antenna.binpb",
+            "drc.binpb",
+            "guidelines.binpb",
+            "postlayout.binpb",
+            "tap_distance.binpb",
+        )
+    ] + [
+        "ledare/pdk/gf180mcuD.binpb",
+        "ledare/pdk/gf180mcuD_table_answers.binpb",
+    ],
+)
+
 # A placed child's shortfall, which its own test checks, is the parent's
 # issue too.
 rendered_table_test(

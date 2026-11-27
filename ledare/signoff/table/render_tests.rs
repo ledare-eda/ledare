@@ -29,14 +29,17 @@ fn line(check: &str, basis: Basis, rating: Rating, resting: &str, result: &str, 
 }
 
 fn table(parts: Vec<Part>) -> SignoffTable {
+    let processes = vec![ProcessTable {
+        pdk: "sky130A".to_string(),
+        parts,
+        ..Default::default()
+    }];
+    let intro = introduction(&processes);
     SignoffTable {
         target: TARGET.to_string(),
         block: BLOCK.to_string(),
-        processes: vec![ProcessTable {
-            pdk: "sky130A".to_string(),
-            parts,
-            ..Default::default()
-        }],
+        processes,
+        introduction: intro,
         ..Default::default()
     }
 }
@@ -163,8 +166,9 @@ fn the_introductions_sentences() {
     assert!(text.contains(&format!("{INTRO} {OWN_TRANSIENTS_INTRO}\n")));
 }
 
-/// A line without a rating, which would be Unlisted, or a part without its
-/// basis, is refused.
+/// A line without a rating, which would be Unlisted, a part without its
+/// basis, or a table without its introduction is refused; `render` writes
+/// `table.introduction` joined by a space.
 #[test]
 fn what_it_refuses() {
     let unrated = Line {
@@ -174,4 +178,13 @@ fn what_it_refuses() {
     };
     assert!(render(&table(vec![part(Basis::RULE, "", vec![unrated])])).is_err());
     assert!(render(&table(vec![Part::default()])).is_err());
+    let mut without_intro = table(vec![part(Basis::RULE, "", vec![])]);
+    without_intro.introduction.clear();
+    assert_eq!(
+        render(&without_intro),
+        Err("a table without its introduction".to_string())
+    );
+    without_intro.introduction = vec!["First.".into(), "Second.".into()];
+    let rendered = render(&without_intro).expect("rendered");
+    assert!(rendered.contains("\n\nFirst. Second.\n"));
 }

@@ -678,10 +678,13 @@ fn table_of(lines: &[Line]) -> signoff_table_rust_proto::ledare::signoff::table:
         .cloned()
         .map(crate::lines::Slot::line)
         .collect();
+    let processes = vec![crate::table::process_table("sky130A", &slots)];
+    let introduction = crate::render::introduction(&processes);
     signoff_table_rust_proto::ledare::signoff::table::SignoffTable {
         target: "//probe".into(),
         block: "//probe".into(),
-        processes: vec![crate::table::process_table("sky130A", &slots)],
+        processes,
+        introduction,
         ..Default::default()
     }
 }

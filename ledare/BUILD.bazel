@@ -7,6 +7,7 @@ load("//tools/buffa:defs.bzl", "buffa_rust_library")
 load("//tools/pyo3:defs.bzl", "pyo3_module")
 load(":block_attributes_bzl_test.bzl", "block_attributes_bzl_test_suite")
 load(":dependency_test.bzl", "judging_libraries")
+load(":dependency_test_bzl_test.bzl", "dependency_test_bzl_test_suite")
 load(":layout_file_bzl_test.bzl", "layout_file_bzl_test_suite")
 load(":listing_bzl_test.bzl", "listing_bzl_test_suite")
 load(":parallel.bzl", "parallel_py_test")
@@ -414,6 +415,11 @@ layout_file_bzl_test_suite(name = "layout_file_bzl")
 # block_attributes.bzl's checks give it to `ledare_block` and
 # `ledare_variant` (block_attributes_bzl_test.bzl).
 block_attributes_bzl_test_suite(name = "block_attributes_bzl")
+
+# `no_judging_test`'s `exempt` semantics: exempt-only passes, stale
+# exemption fails, and non-exempt paths beside an exempt program still fail
+# (dependency_test_bzl_test.bzl).
+dependency_test_bzl_test_suite(name = "dependency_test_bzl")
 
 # What a reference, "module:attribute", names, as the build names a
 # block's code to its actions' programs: no dependency, so that a layout

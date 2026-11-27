@@ -240,10 +240,13 @@ fn a_row_of_its_check_alone() {
 
 /// A table of one process, its parts of `slots`, as the crate makes it.
 fn table_of(slots: &[Slot]) -> SignoffTable {
+    let processes = vec![process_table("sky130A", slots)];
+    let intro = crate::render::introduction(&processes);
     SignoffTable {
         target: "//t:t_signoff_table".into(),
         block: "//t:t".into(),
-        processes: vec![process_table("sky130A", slots)],
+        processes,
+        introduction: intro,
         ..Default::default()
     }
 }
@@ -328,6 +331,7 @@ fn the_datas_consistency() {
     let table = table_of(&[Slot::line(lvs_line(&lvs()))]);
     assert_eq!(consistent(&table), Vec::<String>::new());
     let mut broken = table.clone();
+    broken.introduction.push(ESTIMATES_INTRO.into());
     let wrong = &mut broken.processes[0].parts[0].lines[0];
     wrong.result = "Devices match".into();
     wrong.resting = "against Ledare's rough estimate".into();
@@ -335,6 +339,7 @@ fn the_datas_consistency() {
     wrong.rating = Rating::RATING_UNSPECIFIED.into();
     let found = consistent(&broken);
     for problem in [
+        "its introduction isn't its lines'",
         "its heading's counts aren't its lines'",
         "its basis isn't its part's",
         "its result isn't its sentences joined",
@@ -346,7 +351,73 @@ fn the_datas_consistency() {
             "{problem}: {found:?}"
         );
     }
-    assert_eq!(found.len(), 5, "{found:?}");
+    assert_eq!(found.len(), 6, "{found:?}");
+}
+
+/// `SignoffTable.introduction` must match what the lines' flags give:
+/// missing, extra, reordered or altered sentences each fail `consistent`.
+#[test]
+fn the_datas_introduction_is_its_lines() {
+    let base = table_of(&[Slot::line(lvs_line(&lvs()))]);
+    assert_eq!(base.introduction, [INTRO]);
+    assert_eq!(consistent(&base), Vec::<String>::new());
+
+    // Cleared introduction fails both the introduction check and render.
+    let mut empty = base.clone();
+    empty.introduction.clear();
+    let found = consistent(&empty);
+    assert!(
+        found
+            .iter()
+            .any(|p| p.contains("its introduction isn't its lines'")),
+        "{found:?}"
+    );
+    assert!(
+        found.iter().any(|p| p.contains("it doesn't render")),
+        "{found:?}"
+    );
+
+    // Extra conditional sentence when no line rests on a figure fails.
+    let mut extra = base.clone();
+    extra.introduction.push(ESTIMATES_INTRO.into());
+    assert_eq!(
+        consistent(&extra),
+        ["its introduction isn't its lines'".to_string()]
+    );
+
+    // Altered sentence fails.
+    let mut altered = base.clone();
+    altered.introduction[0].push('!');
+    assert_eq!(
+        consistent(&altered),
+        ["its introduction isn't its lines'".to_string()]
+    );
+
+    // Line resting on an estimate and on own transients requires all three
+    // sentences in order; dropping either fails.
+    let mut est_and_own = lvs_line(&lvs());
+    est_and_own.resting =
+        "against Ledare's rough estimate; transients against the block's own figure".into();
+    let full = table_of(&[Slot::line(est_and_own)]);
+    assert_eq!(
+        full.introduction,
+        [INTRO, ESTIMATES_INTRO, OWN_TRANSIENTS_INTRO]
+    );
+    assert_eq!(consistent(&full), Vec::<String>::new());
+
+    let mut missing_own = full.clone();
+    missing_own.introduction.pop();
+    assert_eq!(
+        consistent(&missing_own),
+        ["its introduction isn't its lines'".to_string()]
+    );
+
+    let mut swapped = full.clone();
+    swapped.introduction.swap(1, 2);
+    assert_eq!(
+        consistent(&swapped),
+        ["its introduction isn't its lines'".to_string()]
+    );
 }
 
 /// A failure's words are its problems'.

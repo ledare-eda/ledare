@@ -83,7 +83,8 @@ ledare/listing.bzl) to why, as `ledare_block`'s and `ledare_variant`'s
 estimate. A decline of a model's data reaches the spec checks' planning
 and reports, its name alone (`estimate_arguments` in listing.bzl), whose
 samples then leave the estimate's units at their nominal values; the
-reasons reach the spec tests and the tables alone. Empty for none; a
+reasons reach the spec tests, the tables and the sign-off view's manual
+data action (`name_<pdk>_signoff_data`) alone. Empty for none; a
 variant's is its own.""",
         "diagram": """For a block whose layout is its stick diagram
 (`ledare_block`'s `layout`, a `.stk` file), a struct of what draws it:
@@ -108,7 +109,8 @@ figures there in place of Ledare's estimates, as `ledare_block`'s and
 `ledare_variant`'s `estimate_overrides` has them: a dict from an
 estimate's name to a dict of `value`, in the estimate's unit, and `why`.
 The values reach the spec checks' planning and reports, which deal a
-mismatch by them, and the reasons the spec tests and the tables alone. A
+mismatch by them, and the reasons the spec tests, the tables and the
+sign-off view's manual data action (`name_<pdk>_signoff_data`) alone. A
 process without overrides has no key; a variant's are its own.""",
         "exceptions": """Dict from process to dict from check key to the
 extracted binary `CheckExceptions` File (`name_exceptions`), for a target
@@ -233,9 +235,11 @@ spec. A variant's is its block's.""",
 figures there for its devices' transients, by device class, in place of
 the voltage figures that hold them at DC, as `ledare_block`'s and
 `ledare_variant`'s `transient_figures` has them: a dict from a class to a
-dict of `peak`, `duty` and `why`, which reach the voltage test and the
-sign-off table alone (`transient_figure_arguments` in listing.bzl). A
-process without figures has no key; a variant's are its own.""",
+dict of `peak`, `duty` and `why`, which reach the voltage test, the
+block's sweep, the sign-off table and the sign-off view's manual data
+action (`name_<pdk>_signoff_data`) alone (`transient_figure_arguments` in
+listing.bzl). A process without figures has no key; a variant's are its
+own.""",
         "unsimulated": """Dict from a kind of simulation that the spec
 checks leave out, `monte_carlo` or `gradients` (`UNSIMULATED` in
 ledare/listing.bzl), to why, as `ledare_block`'s and `ledare_variant`'s

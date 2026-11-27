@@ -1114,18 +1114,21 @@ fn table_of(line: &Line) -> SignoffTable {
     let marked = Slot::line(line.clone()).listed().cloned().unwrap();
     let lines = vec![marked];
     let (summary, counts) = summary(&lines);
-    SignoffTable {
-        processes: vec![ProcessTable {
-            pdk: SKY130A.into(),
-            parts: vec![Part {
-                basis: Basis::RULE.into(),
-                summary,
-                counts,
-                lines,
-                ..Part::default()
-            }],
-            ..ProcessTable::default()
+    let processes = vec![ProcessTable {
+        pdk: SKY130A.into(),
+        parts: vec![Part {
+            basis: Basis::RULE.into(),
+            summary,
+            counts,
+            lines,
+            ..Part::default()
         }],
+        ..ProcessTable::default()
+    }];
+    let introduction = crate::render::introduction(&processes);
+    SignoffTable {
+        processes,
+        introduction,
         ..SignoffTable::default()
     }
 }

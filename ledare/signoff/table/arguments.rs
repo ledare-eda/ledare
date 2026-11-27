@@ -21,6 +21,8 @@
 //! --data=<path>                  where to write the table's data, its
 //!                                `SignoffTable`, binary, a path taken as
 //!                                `--output` is
+//! --only-process=<pdk>           keep only the named process(es), in the
+//!                                block's order; repeatable (default: all)
 //! ```
 //!
 //! and gives each process's spec shards compiled to binary. Each refusal is
@@ -38,12 +40,14 @@ mod tests;
 
 /// How the program runs (`Options`): as `target`, its binary, printing the
 /// table, or writing it to `output`; and, the Rust table's own, writing its
-/// data, the `SignoffTable`, to `data`.
+/// data, the `SignoffTable`, to `data`, and optionally keeping only
+/// `only_processes`.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Options {
     pub target: String,
     pub output: String,
     pub data: String,
+    pub only_processes: Vec<String>,
 }
 
 /// An estimate of a check's figures (`--estimate`), as table.py's listings
@@ -151,6 +155,40 @@ impl Block {
             })
             .collect()
     }
+
+    /// Keeps only the processes named in `pdks`, in the block's order. Empty
+    /// `pdks` keeps all processes. Refuses a PDK that isn't among the block's.
+    pub fn only_processes(&self, pdks: &[String]) -> Result<Block, String> {
+        if pdks.is_empty() {
+            return Ok(self.clone());
+        }
+        for pdk in pdks {
+            if !self.processes.iter().any(|process| process.pdk == *pdk) {
+                let who = if self.label.is_empty() {
+                    "the block"
+                } else {
+                    self.label.as_str()
+                };
+                let available: Vec<&str> = self
+                    .processes
+                    .iter()
+                    .map(|process| process.pdk.as_str())
+                    .collect();
+                let listed = if available.is_empty() {
+                    "none".to_string()
+                } else {
+                    available.join(", ")
+                };
+                return Err(format!(
+                    "--only-process={pdk} names no process of {who}: {listed}"
+                ));
+            }
+        }
+        let mut kept = self.clone();
+        kept.processes
+            .retain(|process| pdks.iter().any(|wanted| wanted == &process.pdk));
+        Ok(kept)
+    }
 }
 
 /// The flags that name a process's file, which come after `--process`.
@@ -179,6 +217,12 @@ pub fn parse(argv: &[String]) -> Result<(Options, Block), String> {
                 "--target" => options.target = value.to_string(),
                 "--output" => options.output = value.to_string(),
                 "--data" => options.data = value.to_string(),
+                "--only-process" => {
+                    if value.is_empty() {
+                        return Err(format!("{argument} names no process"));
+                    }
+                    options.only_processes.push(value.to_string());
+                }
                 "--block" => block.label = value.to_string(),
                 "--check" => {
                     if value.is_empty() {

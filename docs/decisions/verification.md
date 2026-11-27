@@ -80,56 +80,60 @@ binary, as programs read them; people read the test's).
 **A check's action measures, and its test judges by what the block lists.** What
 the block lists, and what its children list (in their exceptions files), reaches
 the tests alone, as extracted per-check binary files (`--listed`,
-`--listed-child`, `--listed-guidelines`), never an action, so that editing a
-listing reruns only the target's extraction, the tests that read that check, and
-the tables. A test needs none of the block's code: the electromigration test
-judges the spec's declarations from the report too, which records what the spec
-declares and refuses (`declared`, `no_operating_point`, `no_activity`), by which
-the test holds the opt-out (`opt_out_problem`), and what is wrong with its
-steered states (`steering`, from `steering_problem`), as its action finds them,
-from the spec's class and the circuit; and the symmetry test holds the drops'
-opt-out to its report's `typical_state` and `no_operating_point`
-(`drops_opt_out_problem`), which its action records from the spec's class, as
-its readings give it (`check.report_of`; signoff/symmetry/read.py). The action
-measures what the spec declares, as the pool has simulated it, also where the
-steered states are wrong, which fails the test alone. An action does take what
-isn't a listing but a fact of the build: which cells blocks' own tests check and
-whose code each module is (the matching action's `--tested`, and `--other` of
-its origins' action), and a parent's children (the electromigration action's
-`--child`, by which it names the child whose cell holds a wire over its limit,
-`WireCurrent.child`, which the test marks `inner` where that child lists it).
-What a block takes of Ledare's estimates of a model's data, or of a figure that
-planning reads, is no check's listing (blocks.md, "A block declines one of
-Ledare's estimates ..."), and reaches the spec checks' planning and reports, as
-`unsimulated`'s kinds do (below), or, of a column of the electromigration limits
-above the PDK's hottest, which the pool's planning reads, that planning and the
-actions of the checks that read the pool, which find the use's temperature
-covered by it: the names that it declines and the figures that it gives in their
-place, as `--declined-estimate` and `--estimate-override` (`estimate_arguments`
-and `planned_estimate_arguments` in ledare/listing.bzl), as the samples must
-deal them so, or the pool's conditions and the check's limits follow them; their
-reasons reach the tests and tables alone (proposals/done/estimates.md, "A
-model's data" and "A check's figure"). What a block takes of Ledare's estimates
-of a check's figure is a listing as any other: the names, the reasons and the
-block's own figures reach the check's test and the table alone
-(`--declined-estimate`, `--estimate-override`, `--estimate-figure`), as the
-action measured against every estimate and its report keeps each item's value
-where an estimate holds it, so that a decline or an override reruns no check
-(pdks_and_tools.md, "A check's figure that the PDK leaves out is filled from
-Ledare's estimate ..."). A block's own figure for its devices' transients
-reaches the block's sweep too, never an action ("A block may hold its devices'
-transients to a figure of its own, ..."; specs.md, "A sweep has two sign-off
-columns, ..."). *Rejected:* the listing in the action (each edit would rerun the
-check, an activity's minutes, and step 2d would rerun every check); simulating
-every block with and without each estimate, so that a decline reached the tests
-alone (twice the Monte Carlo work for what few blocks decline); the reasons of a
-decline or an override in the planning's arguments (an edit of a reason would
-rerun every Monte Carlo sample whose plan changed); an action that judges and
-writes its verdict in the report (the report would say what the block lists
-rather than what the layout is; the sign-off table reads the listing from the
-block's LedareBlockInfo beside it); the electromigration test importing the
-block's spec to judge its declarations (a test that reads a report would need
-the block's code, and an edit of it would rerun the test).
+`--listed-child`, `--listed-guidelines`), never an action but the sign-off
+view's manual data action (`name_<pdk>_signoff_data`; "No action's program
+contains a test's judging code"), so that editing a listing reruns only the
+target's extraction, the tests that read that check, the tables, and any
+sign-off view data that someone builds. A test needs none of the block's code:
+the electromigration test judges the spec's declarations from the report too,
+which records what the spec declares and refuses (`declared`,
+`no_operating_point`, `no_activity`), by which the test holds the opt-out
+(`opt_out_problem`), and what is wrong with its steered states (`steering`, from
+`steering_problem`), as its action finds them, from the spec's class and the
+circuit; and the symmetry test holds the drops' opt-out to its report's
+`typical_state` and `no_operating_point` (`drops_opt_out_problem`), which its
+action records from the spec's class, as its readings give it
+(`check.report_of`; signoff/symmetry/read.py). The action measures what the spec
+declares, as the pool has simulated it, also where the steered states are wrong,
+which fails the test alone. An action does take what isn't a listing but a fact
+of the build: which cells blocks' own tests check and whose code each module is
+(the matching action's `--tested`, and `--other` of its origins' action), and a
+parent's children (the electromigration action's `--child`, by which it names
+the child whose cell holds a wire over its limit, `WireCurrent.child`, which the
+test marks `inner` where that child lists it). What a block takes of Ledare's
+estimates of a model's data, or of a figure that planning reads, is no check's
+listing (blocks.md, "A block declines one of Ledare's estimates ..."), and
+reaches the spec checks' planning and reports, as `unsimulated`'s kinds do
+(below), or, of a column of the electromigration limits above the PDK's hottest,
+which the pool's planning reads, that planning and the actions of the checks
+that read the pool, which find the use's temperature covered by it: the names
+that it declines and the figures that it gives in their place, as
+`--declined-estimate` and `--estimate-override` (`estimate_arguments` and
+`planned_estimate_arguments` in ledare/listing.bzl), as the samples must deal
+them so, or the pool's conditions and the check's limits follow them; their
+reasons reach the tests, the tables and `name_<pdk>_signoff_data` alone
+(proposals/done/estimates.md, "A model's data" and "A check's figure"). What a
+block takes of Ledare's estimates of a check's figure is a listing as any other:
+the names, the reasons and the block's own figures reach the check's test, the
+table and `name_<pdk>_signoff_data` alone (`--declined-estimate`,
+`--estimate-override`, `--estimate-figure`), as the action measured against
+every estimate and its report keeps each item's value where an estimate holds
+it, so that a decline or an override reruns no check (pdks_and_tools.md, "A
+check's figure that the PDK leaves out is filled from Ledare's estimate ..."). A
+block's own figure for its devices' transients reaches the block's sweep too,
+never a check's action ("A block may hold its devices' transients to a figure of
+its own, ..."; specs.md, "A sweep has two sign-off columns, ..."). *Rejected:*
+the listing in the action (each edit would rerun the check, an activity's
+minutes, and step 2d would rerun every check); simulating every block with and
+without each estimate, so that a decline reached the tests alone (twice the
+Monte Carlo work for what few blocks decline); the reasons of a decline or an
+override in the planning's arguments (an edit of a reason would rerun every
+Monte Carlo sample whose plan changed); an action that judges and writes its
+verdict in the report (the report would say what the block lists rather than
+what the layout is; the sign-off table reads the listing from the block's
+LedareBlockInfo beside it); the electromigration test importing the block's spec
+to judge its declarations (a test that reads a report would need the block's
+code, and an edit of it would rerun the test).
 
 **No action's program contains a test's judging code.** The tests of a layout's
 checks run the tests' Rust programs: signoff/reading_tests, of LVS's, the
@@ -194,24 +198,53 @@ path to each one that it finds (ledare/dependency_test.bzl, `no_judging_test`);
 a check's new tool is held with no edit of the test. A schematic's render and
 view, whose programs are their rules' own, are held once, on a fixture
 (`//ledare/tests/schi_block_test:schematic_render_judging_imports_test`), as
-they fail analysis for a variant of a block without a schematic file.
-`//ledare/signoff:judging_imports_found_test` holds that every listed library
-carries the tag. The aspect doesn't follow a rule's resolved toolchains (the
-Python interpreter, the compilers, protobuf's), which hold none of Ledare's
-code, nor find a copy of a judging source made under another name; a judge in
-either would pass unseen. A tag enters no action, so tagging a library reruns
-nothing. *Rejected:* a test program per check (five programs for one way of
-reading a report); the judges in the actions' programs behind commands of their
-own, as they were (an edit of a judge reran every action of its check); the
-tests' programs on what measures, as signoff/reading.py was on
-signoff/symmetry/mirror.py, the simulator and the electromigration check, and
-signoff/answers_reading.py on eda.py (each test loaded numpy and scipy, or
-gdstk, and held them in its runfiles, to read a report); a cquery that a merge
-request's author ran by hand, as it was (!281 broke the rule without a failure);
-a list of the actions' programs in the test (each check's new tool would need
-its edit, which nothing reminds its author of); the inventory alone, without the
-tag (a judging library's tag sits beside its comment, and the scan finds a
-tagged library that the inventory misses).
+they fail analysis for a variant of a block without a schematic file. Two
+programs that link judges are exempt, each a manual view's, by name in `exempt`
+of `//ledare/tests/turned_passives_test:views_judging_imports_test`, which holds
+the view rules' programs:
+
+- the sign-off view's data program, `//ledare/signoff/table:signoff_data`, which
+  `name_<pdk>_signoff_data` runs and which links the table's crate and the
+  judges it composes from (the user's decision of 2026-11-26);
+- the spec and bench views' `//ledare/view/spec:bench_view`, which has linked
+  `//ledare/spec:reading_rust` for its merges and words as merged in
+  `4c190f126`. This entry records it where it was found; it awaits the user's
+  confirmation, or else what it uses moves to a library that judges nothing.
+
+No check's action depends on either: each block's `name_judging_imports_test`
+holds its checks' actions with no exemption. Besides its tests, an edit of a
+judge reruns the views that someone builds, and the view actions that tests of
+the views read: three data actions of two fixtures (`signoff_data_test`) and
+seven bench- and spec-view actions of four blocks and one variant
+(`framework_tests`). None of them simulates or draws. `no_judging_test` takes
+`exempt`, refusing any target that is tagged `judges` or isn't executable,
+dropping any judge reachable only through an exempt program, and failing if an
+exempt program contains no judge or is reached by no target of `actions`, so
+that an exemption cannot go stale. `//ledare/signoff:judging_imports_found_test`
+holds that every listed library carries the tag. The aspect doesn't follow a
+rule's resolved toolchains (the Python interpreter, the compilers, protobuf's),
+which hold none of Ledare's code, nor find a copy of a judging source made under
+another name; a judge in either would pass unseen. A tag enters no action, so
+tagging a library reruns nothing. *Rejected:* a test program per check (five
+programs for one way of reading a report); the judges in the actions' programs
+behind commands of their own, as they were (an edit of a judge reran every
+action of its check); the tests' programs on what measures, as
+signoff/reading.py was on signoff/symmetry/mirror.py, the simulator and the
+electromigration check, and signoff/answers_reading.py on eda.py (each test
+loaded numpy and scipy, or gdstk, and held them in its runfiles, to read a
+report); a cquery that a merge request's author ran by hand, as it was (!281
+broke the rule without a failure); a list of the actions' programs in the test
+(each check's new tool would need its edit, which nothing reminds its author
+of); the inventory alone, without the tag (a judging library's tag sits beside
+its comment, and the scan finds a tagged library that the inventory misses);
+moving the table's composing out of the judging crates (would duplicate every
+check's verdict and listing logic, or require every judge to expose a structured
+CLI mode across a subprocess boundary); a sign-off view composed by a
+`bazel run` binary as the table is (would need no action and no exemption, but
+the views are pages that a build writes); a sign-off view that parses the
+rendered markdown table (its regular expressions read a reason's words as
+structure, and the user decided on 2026-11-26 that the view reads protobuf data
+with no major logic).
 
 **A sign-off check's tests read fixtures that a test-only generator of its
 package writes as a build's action: its Rust tests read the fixtures' cells as
@@ -572,9 +605,10 @@ the diode bias check's included, follows that entry, as `opt_out_follows` in
 `CHECKS` (ledare/listing.bzl) says: the exceptions' extraction
 (`name_exceptions`) gives the check's own file that entry's reason, so that its
 test and its line of the sign-off table give it, as the check's ("Unchecked, as
-its exceptions file lists: ..."), and an edit of the reason reruns their tests
-and the tables alone, as an edit of any reason does. The extraction refuses an
-`unchecked` entry of a check that follows, saying to remove it and to add an
+its exceptions file lists: ..."), and an edit of the reason reruns their tests,
+the tables and any sign-off view data (`name_<pdk>_signoff_data`) that someone
+builds, as an edit of any reason does. The extraction refuses an `unchecked`
+entry of a check that follows, saying to remove it and to add an
 `electromigration` entry only for a target that needs one and has none, as a
 stray entry would otherwise mean nothing, and an entry of `known_violation` or
 `guideline_decline` of one beside the opt-out that it follows, as of a check
@@ -746,8 +780,10 @@ item's `target` narrows its entry's).
   target or PDK, or a mismatch with the target's `unfinished` attribute. Because
   each check gets its own binary output, editing one entry's reason changes only
   that check's file, and those of the checks that follow its opt-out, and reruns
-  only their tests and the tables. Its program contains no test's judging code
-  and no check's measuring code, and no other action's program contains it.
+  only their tests, the tables and any sign-off view data
+  (`name_<pdk>_signoff_data`) that someone builds. Its program contains no
+  test's judging code and no check's measuring code, and no other action's
+  program contains it.
 - One mechanism serves every check: a check that a block can list adds its key
   to `CHECKS` in `ledare/listing.bzl` (with `figure`, `opt_out`,
   `opt_out_follows`, `layout`, `spec`, `deck` and `unfinished`; guidelines in
@@ -763,12 +799,13 @@ item's `target` narrows its entry's).
   the test names, refusing another check's file: the electromigration test reads
   `electromigration`, the voltage test `voltages`, the symmetry test `symmetry`
   and `drops`, the matching test `matching`, and the children test the parent's
-  `electromigration_opt_out`. `listing.py` is in tests' programs alone
-  (`signoff/reading.py`, `signoff/answers_reading.py`,
+  `electromigration_opt_out`. `listing.py` is in tests' and tables' programs
+  alone (`signoff/reading.py`, `signoff/answers_reading.py`,
   `signoff/matching/matching_reading.py`, `signoff/electromigration/report.py`,
   `signoff/voltages/voltages_reading.py`, `spec/reading.py` and `children.py`;
-  "No action's program contains a test's judging code"), so an edit of how a
-  test reads a listing reruns no action.
+  and `//ledare:listing_rust` in `//ledare/signoff/table:signoff_data` under the
+  manual-view exemption, "No action's program contains a test's judging code"),
+  so an edit of how a test reads a listing reruns no check's action.
 
 *Rejected:* keeping the three dicts (`known_violations`, `guideline_declines`,
 `unchecked`) in `BUILD.bazel` (they grew to half the blocks' BUILD files,
@@ -5405,7 +5442,8 @@ what fails it, in its test's words; a hazard that the PDK answers as unchecked
 shows its test's failure too, a listing of it among them, rather than no line;
 and the block's own opt-out reads as the block's ("Unchecked, as its exceptions
 file lists: ..."), apart from what the PDK leaves unchecked, which isn't listed
-(below). So what the block lists reaches tests alone, as "A check's action
+(below). So what the block lists reaches tests, tables and the sign-off view's
+manual data action (`name_<pdk>_signoff_data`) alone, as "A check's action
 measures, and its test judges by what the block lists" has it, and an edit of a
 listing reruns the block's tests; and a report is read as its action wrote it,
 never from `bazel-testlogs`. From decision 9, of 2026-10-30, each table was a
@@ -5448,29 +5486,30 @@ places and values that every change moves);
 (ledare/signoff/table/signoff_table.proto) that the crate `signoff_table`
 composes, each line's words beside the structure that they were composed from,
 which its binary renders as markdown and a view reads; the crate links the
-judging crates as libraries, as no action runs the table.** The repo owner
-decided on 2026-11-26 to port ledare/signoff/table.py to Rust ahead of a
-sign-off view, whose "table and data that this view program reads is protobuf,
-with no major complex logic in the view program"
-(proposals/signoff_table_in_rust.md). A line keeps the words that the markdown
-has, so that the port can't move a table, and its part, rating, what follows the
-rating, its sentences each with what it says (the worst ratio with its figure
-and items, what the block accepts with its bound and reason, what the check left
-out and why), what checked it (sources, decks, estimates, purposes, states,
-activities, conditions), and every item of the check, not only the worst, with
-what a layout view can show it by, from the reports' fields alone. Its figures
-are doubles with the unit that their report states beside them, as the reports'
-records are (proposals/done/units.md), not `ledare.Quantity`: no spec compares
-them and no block is given them. table.py renders every table until the port's
-last MR, a parity test of each table holding the crate's markdown to table.py's
-as it grows. *Rejected:* the table kept in Python, running the judges' programs
-as processes (proposals/layout_in_rust.md, Decided 18 until 2026-11-26: the
-programs don't exist yet, and each judge would need a mode for the table); the
-words rendered from the structure alone (the families' own sentences, as
-matching's waivers or the voltages' transients, would each need a structure that
-only the table reads, and a slip would move the markdown); the view parsing the
-markdown, as the approved mock did (its regular expressions read a reason's
-words as structure).
+judging crates as libraries, as no check's action runs it (the manual
+`name_<pdk>_signoff_data` action runs it under an exemption of "No action's
+program contains a test's judging code").** The repo owner decided on 2026-11-26
+to port ledare/signoff/table.py to Rust ahead of a sign-off view, whose "table
+and data that this view program reads is protobuf, with no major complex logic
+in the view program" (proposals/signoff_table_in_rust.md). A line keeps the
+words that the markdown has, so that the port can't move a table, and its part,
+rating, what follows the rating, its sentences each with what it says (the worst
+ratio with its figure and items, what the block accepts with its bound and
+reason, what the check left out and why), what checked it (sources, decks,
+estimates, purposes, states, activities, conditions), and every item of the
+check, not only the worst, with what a layout view can show it by, from the
+reports' fields alone. Its figures are doubles with the unit that their report
+states beside them, as the reports' records are (proposals/done/units.md), not
+`ledare.Quantity`: no spec compares them and no block is given them. table.py
+renders every table until the port's last MR, a parity test of each table
+holding the crate's markdown to table.py's as it grows. *Rejected:* the table
+kept in Python, running the judges' programs as processes
+(proposals/layout_in_rust.md, Decided 18 until 2026-11-26: the programs don't
+exist yet, and each judge would need a mode for the table); the words rendered
+from the structure alone (the families' own sentences, as matching's waivers or
+the voltages' transients, would each need a structure that only the table reads,
+and a slip would move the markdown); the view parsing the markdown, as the
+approved mock did (its regular expressions read a reason's words as structure).
 
 **The renderer discovers the tables' launchers by tag within the caller's target
 patterns, builds their current reports before writing any table, and writes the
@@ -6519,8 +6558,8 @@ reads the cell flat:
   places it at any depth, gives each item's from its entry in the exceptions
   file (`--diagram`, from the LedareBlockInfo's `diagram` of the block and its
   children), so that the reason is written once, in the exceptions file, and an
-  edit of it reruns no action (routing.md, "A stick diagram states cuts in the
-  forms of today's statements, ...");
+  edit of it reruns no check's action (routing.md, "A stick diagram states cuts
+  in the forms of today's statements, ...");
 - of a statement that names the vias that keep one cut (`at`), only a single cut
   that one of them drew is: the lowering, which knows the owner of each shape
   that it draws, records each named via's cuts in the cell with the via's name
@@ -6691,18 +6730,18 @@ fails as the layout draws. The double tail and its procedural layout's block
 decline it on sky130A, as their decision time and energy fall short after layout
 with the figure, and the StrongARM's four tracks, whose threshold scan finds no
 threshold (their READMEs, "Matched cuts"). *Rejected:* the decline as
-`guideline_decline` entries alone (they reach the tests and the table, never the
-layout action, which draws by the figure, and an item's `at_most` is a ratio to
-it, unbounded of a cut flush with its metal); with a pin of each item's count
-there, as `single_cuts`' are pinned (a count that every drawing change moves,
-for what the statement already says with its reason); a statement in the layout
-code (a variant on a PDK differs from its block by its parameters, as the four
-tracks' crossing does); a statement of a device of a group alone (the group's
-members' cuts are drawn alike); a shared cut waived where the first of its
-devices declines (another group's shortfall at a cut that it shares, a rail's
-via, disappeared, as !432's review found); the records summed by their reason (a
-stale statement beside a live one with the same reason, or a child's beside
-another's, passed).
+`guideline_decline` entries alone (they reach the tests, the table and
+`name_<pdk>_signoff_data`, never the layout action, which draws by the figure,
+and an item's `at_most` is a ratio to it, unbounded of a cut flush with its
+metal); with a pin of each item's count there, as `single_cuts`' are pinned (a
+count that every drawing change moves, for what the statement already says with
+its reason); a statement in the layout code (a variant on a PDK differs from its
+block by its parameters, as the four tracks' crossing does); a statement of a
+device of a group alone (the group's members' cuts are drawn alike); a shared
+cut waived where the first of its devices declines (another group's shortfall at
+a cut that it shares, a rail's via, disappeared, as !432's review found); the
+records summed by their reason (a stale statement beside a live one with the
+same reason, or a child's beside another's, passed).
 
 *Rejected:* every cut of every device, drawn so by the descriptor's enclosures
 (the user's decision 15: 8 of 25 layouts needed a picture edit, for what is

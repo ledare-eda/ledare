@@ -682,14 +682,19 @@ fn the_gate_holds_its_structure() {
         true,
     )
     .unwrap();
-    let table_of = |line: &Line| signoff_table_rust_proto::ledare::signoff::table::SignoffTable {
-        target: "//t:t".to_string(),
-        block: "//t".to_string(),
-        processes: vec![crate::table::process_table(
+    let table_of = |line: &Line| {
+        let processes = vec![crate::table::process_table(
             "sky130A",
             &[Slot::line(line.clone())],
-        )],
-        ..Default::default()
+        )];
+        let introduction = crate::render::introduction(&processes);
+        signoff_table_rust_proto::ledare::signoff::table::SignoffTable {
+            target: "//t:t".to_string(),
+            block: "//t".to_string(),
+            processes,
+            introduction,
+            ..Default::default()
+        }
     };
     assert_eq!(
         crate::gate::consistent(&table_of(&line)),
@@ -751,13 +756,16 @@ fn the_gate_holds_each_clause_to_its_kind() {
         ]
     );
     let problems = |line: &Line| {
+        let processes = vec![crate::table::process_table(
+            "sky130A",
+            &[Slot::line(line.clone())],
+        )];
+        let introduction = crate::render::introduction(&processes);
         let table = signoff_table_rust_proto::ledare::signoff::table::SignoffTable {
             target: "//t:t".to_string(),
             block: "//t".to_string(),
-            processes: vec![crate::table::process_table(
-                "sky130A",
-                &[Slot::line(line.clone())],
-            )],
+            processes,
+            introduction,
             ..Default::default()
         };
         crate::gate::consistent(&table)

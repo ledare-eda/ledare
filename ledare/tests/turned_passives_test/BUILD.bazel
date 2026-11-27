@@ -1,6 +1,7 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare:dependency_test.bzl", "no_judging_test")
 load("//ledare:ledare.bzl", "ledare_block", "spec_of_data")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 
@@ -194,5 +195,41 @@ py_test(
         "//ledare/layout:cell_py_pb2",
         "//ledare/signoff/lvs:lvs_report_py_pb2",
         "@rules_python//python/runfiles",
+    ],
+)
+
+# That the view rules' programs contain no library tagged `judges` outside the
+# narrow exemption for manual views: `//ledare/signoff/table:signoff_data`
+# (the sign-off view's data action) and `//ledare/view/spec:bench_view` (the
+# spec and bench views' program). Every other program in their graphs
+# (`figure_requests`, `report_compiler`, `requirements_compiler`, `answer`,
+# `layout_view`, `bench_scenes`, and every check report) must contain no judge,
+# and each exempt program is verified to contain one and to be reached by
+# `actions` so the exemption cannot go stale (decisions/verification.md,
+# "No action's program contains a test's judging code").
+# When the sign-off view's renderer (`name_<pdk>_signoff_view`) is added, add
+# `"signoff_view"` to `actions` below without adding its renderer to `exempt`,
+# so that the test holds the renderer to link no judging library of its own
+# (a non-exempt program carrying the exempt `signoff_data` binary itself would
+# pass by design) while its `signoff_data` input stays exempt.
+no_judging_test(
+    name = "views_judging_imports_test",
+    size = "small",
+    actions = [
+        ":turned_rc_drawn_%s_%s" % (pdk, target)
+        for pdk in ("gf180mcuD", "sky130A")
+        for target in (
+            "bench_view",
+            "gds_view",
+            "prelayout_spec_view",
+            "signoff_data",
+            "spec_view",
+            "view",
+            # Future: "signoff_view" (its renderer must contain no judge).
+        )
+    ],
+    exempt = [
+        "//ledare/signoff/table:signoff_data",
+        "//ledare/view/spec:bench_view",
     ],
 )
