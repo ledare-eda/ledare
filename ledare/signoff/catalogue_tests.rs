@@ -105,6 +105,16 @@ fn an_answer_claims_its_rules_of_its_deck() {
     assert!(claims(&answer, KLAYOUT_DRC, "é".as_bytes()));
     assert!(!claims(&answer, KLAYOUT_DRC, b"M1.2"));
     assert!(!claims(&answer, MAGIC_DRC, b"M1.1"));
+    // An answer of several rules claims each of them, and no other.
+    let several = deck(KLAYOUT_DRC, &["A.1", "A.2", "A.3"]);
+    for rule in [&b"A.1"[..], b"A.2", b"A.3"] {
+        assert!(claims(&several, KLAYOUT_DRC, rule));
+    }
+    assert!(!claims(&several, KLAYOUT_DRC, b"A.4"));
+    // Magic's answer claims none of KLayout's rules of its names.
+    let magic = deck(MAGIC_DRC, &["A.1"]);
+    assert!(claims(&magic, MAGIC_DRC, b"A.1"));
+    assert!(!claims(&magic, KLAYOUT_DRC, b"A.1"));
     // A deck of the hazard alone claims every rule of its own kind.
     let whole = deck(MAGIC_ANTENNA, &[]);
     assert!(claims(&whole, MAGIC_ANTENNA, b"anything"));

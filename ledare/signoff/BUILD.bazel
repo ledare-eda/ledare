@@ -2466,16 +2466,14 @@ py_library(
         ],
         main = "conformance_test.py",
         deps = [
-            ":answers_reading",
-            ":catalogue",
             ":fixtures",
             ":hazard_fixtures",
             ":hazards",
             ":pool_readings",
+            ":programs",
             ":report_py_pb2",
             ":signoff",
             ":verification_py_pb2",
-            "//ledare:listing",
             "//ledare/layout:cells",
             "//ledare/layout:gds",
             "//ledare/pdk",
@@ -2492,6 +2490,8 @@ py_library(
             "//ledare/signoff/lvs:lvs_check",
             "//ledare/signoff/matching:matching_program",
             "//ledare/signoff/poly_currents",
+            "//ledare/signoff/reading_tests:processes",
+            "//ledare/signoff/reading_tests:shortfalls_py_pb2",
             "//ledare/signoff/poly_currents:poly_currents_report_py_pb2",
             # A source of the resistor currents' package, the verdict's
             # library, beside which ty finds the report's module, generated
@@ -2500,7 +2500,9 @@ py_library(
             # alone.
             "//ledare/signoff/resistor_currents:resistor_currents_reading",
             "//ledare/signoff/resistor_currents:resistor_currents_report_py_pb2",
-            "//ledare/signoff/voltages:voltages_reading",
+            # As the resistor currents': a source of the voltages' package,
+            # its program's, which judges nothing.
+            "//ledare/signoff/voltages:voltages_program",
             "//ledare/signoff/voltages:voltages_report_py_pb2",
             "//ledare/spec:conditions",
             "//ledare/pdk:" + pdk + "_signoff",
