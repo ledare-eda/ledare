@@ -1,0 +1,50 @@
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("//tools/proto:descriptor_set.bzl", "descriptor_set")
+
+package(default_visibility = ["//ledare:users"])
+
+# golden.proto's descriptors and those of the files that it imports, which
+# golden.rs compiles in to write a Drawing in the text format (`dumped`).
+# They hold no comments, so that a comment's edit reruns nothing.
+descriptor_set(
+    name = "golden_descriptors",
+    visibility = ["//visibility:private"],
+    deps = ["//ledare/layout:golden_proto"],
+)
+
+# Golden hashes of what layout code draws, as golden.py gives them, for the
+# tests that read what was drawn (golden.rs): each entry's facts and hashes,
+# the golden file's text and its reading, how two files' entries differ, a
+# Drawing written for a diff, and a test's run, in golden.py's words. The
+# programs that read golden files are its users, here and below.
+rust_library(
+    name = "golden_rust",
+    srcs = [
+        "golden.rs",
+        "golden_tests.rs",
+    ],
+    compile_data = [":golden_descriptors"],
+    crate_name = "golden",
+    crate_root = "golden.rs",
+    rustc_env = {
+        "GOLDEN_DESCRIPTORS": "$(execpath :golden_descriptors)",
+    },
+    visibility = ["//ledare/layout/golden:__subpackages__"],
+    deps = [
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout:golden_rust_proto",
+        "//ledare/layout:python_format_rust",
+        "@crates//:buffa",
+        "@crates//:buffa-descriptor",
+        "@crates//:sha2",
+    ],
+)
+
+rust_test(
+    name = "golden_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":golden_rust",
+)
