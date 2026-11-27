@@ -3249,6 +3249,9 @@ def ledare_block(
       action (`LedareSignoffData`) writes `name_<pdk>_signoff_data.binpb`,
       the binary `SignoffTable` protobuf for that PDK alone from every
       check's report for that PDK, as the sign-off view's data.
+    * `name_<pdk>_signoff_view`: for each PDK, a `manual` target whose action
+      (`LedareSignoffView`) writes `name_<pdk>_signoff_view.html`, the
+      interactive sign-off view rendered from `name_<pdk>_signoff_data`.
     * `name_qualification_table`: unless the block has no spec, a binary
       that renders its qualification table, the datasheet of the spec
       checks' reports (ledare/spec/datasheet.py) on every PDK, before
@@ -4277,8 +4280,8 @@ def ledare_variant(
     (`name`, `name_<pdk>`, `name_<pdk>_parameters`,
     `name_<pdk>_parameters_binary`, `name_<pdk>_schematic_circuit`,
     `name_<pdk>_requirements`, `name_parameters`, `name_<pdk>_children`,
-    `name_signoff_table`, `name_<pdk>_signoff_data` and
-    `name_qualification_table`, which render its tables and sign-off view data,
+    `name_signoff_table`, `name_<pdk>_signoff_data`, `name_<pdk>_signoff_view` and
+    `name_qualification_table`, which render its tables and sign-off view,
     and `name_sweep`, with `name_measurement_types`, its block's, and
     for a block with a layout, the layout's and its
     checks, the spec after layout, `name_<pdk>_gds` and
@@ -7967,8 +7970,46 @@ _signoff_data = rule(
     },
 )
 
+def _signoff_view_impl(ctx):
+    out = ctx.outputs.html
+    single_cpu_action(
+        ctx,
+        runner = ctx.attr._signoff_view[DefaultInfo].files_to_run,
+        args = [
+            "--table=" + ctx.file.data.path,
+            "--pdk=" + ctx.attr.pdk,
+            "--output=" + out.path,
+        ],
+        inputs = [ctx.file.data],
+        outputs = [out],
+        mnemonic = "LedareSignoffView",
+        progress_message = "Rendering sign-off view of %{label}",
+    )
+    return [DefaultInfo(
+        files = depset([out]),
+        runfiles = ctx.runfiles(files = [out]),
+    )]
+
+# Manual action (`name_<pdk>_signoff_view`) writing `name_<pdk>_signoff_view.html`,
+# the interactive sign-off view for one block (or variant) and one PDK, from
+# `name_<pdk>_signoff_data`. Its renderer links no judging crate; `testonly` as
+# the checks' reports and sign-off data it reads are.
+_signoff_view = rule(
+    implementation = _signoff_view_impl,
+    attrs = {
+        "data": attr.label(mandatory = True, allow_single_file = True),
+        "html": attr.output(mandatory = True),
+        "pdk": attr.string(mandatory = True),
+        "_signoff_view": attr.label(
+            default = "//ledare/view/signoff:signoff_view",
+            executable = True,
+            cfg = "exec",
+        ),
+    },
+)
+
 def _signoff_data_targets(name, block, processes, reports):
-    """Per-PDK manual sign-off data targets (`name_<pdk>_signoff_data`)."""
+    """Per-PDK manual sign-off data (`name_<pdk>_signoff_data`) and view (`name_<pdk>_signoff_view`) targets."""
     package = native.package_name()
     target = "//%s:%s_signoff_table" % (package, name)
     for pdk in processes:
@@ -8000,6 +8041,15 @@ def _signoff_data_targets(name, block, processes, reports):
             tags = ["manual"],
             target = target,
             visibility = ["//visibility:private"],
+        )
+        view_stem = "%s_%s_signoff_view" % (name, pdk)
+        _signoff_view(
+            name = view_stem,
+            testonly = True,
+            data = ":" + stem,
+            html = view_stem + ".html",
+            pdk = pdk,
+            tags = ["manual"],
         )
 
 # The rules that write the arguments of a golden test, a sweep, the

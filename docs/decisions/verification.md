@@ -215,37 +215,40 @@ the view rules' programs:
 No check's action depends on either: each block's `name_judging_imports_test`
 holds its checks' actions with no exemption. Besides its tests, an edit of a
 judge reruns the views that someone builds, and the view actions that tests of
-the views read: three data actions of two fixtures (`signoff_data_test`) and
-seven bench- and spec-view actions of four blocks and one variant
-(`framework_tests`). None of them simulates or draws. `no_judging_test` takes
-`exempt`, refusing any target that is tagged `judges` or isn't executable,
-dropping any judge reachable only through an exempt program, and failing if an
-exempt program contains no judge or is reached by no target of `actions`, so
-that an exemption cannot go stale. `//ledare/signoff:judging_imports_found_test`
-holds that every listed library carries the tag. The aspect doesn't follow a
-rule's resolved toolchains (the Python interpreter, the compilers, protobuf's),
-which hold none of Ledare's code, nor find a copy of a judging source made under
-another name; a judge in either would pass unseen. A tag enters no action, so
-tagging a library reruns nothing. *Rejected:* a test program per check (five
-programs for one way of reading a report); the judges in the actions' programs
-behind commands of their own, as they were (an edit of a judge reran every
-action of its check); the tests' programs on what measures, as
-signoff/reading.py was on signoff/symmetry/mirror.py, the simulator and the
-electromigration check, and signoff/answers_reading.py on eda.py (each test
-loaded numpy and scipy, or gdstk, and held them in its runfiles, to read a
-report); a cquery that a merge request's author ran by hand, as it was (!281
-broke the rule without a failure); a list of the actions' programs in the test
-(each check's new tool would need its edit, which nothing reminds its author
-of); the inventory alone, without the tag (a judging library's tag sits beside
-its comment, and the scan finds a tagged library that the inventory misses);
-moving the table's composing out of the judging crates (would duplicate every
-check's verdict and listing logic, or require every judge to expose a structured
-CLI mode across a subprocess boundary); a sign-off view composed by a
-`bazel run` binary as the table is (would need no action and no exemption, but
-the views are pages that a build writes); a sign-off view that parses the
-rendered markdown table (its regular expressions read a reason's words as
-structure, and the user decided on 2026-11-26 that the view reads protobuf data
-with no major logic).
+the views read: six data and view actions of two fixtures (`signoff_data_test`,
+`signoff_view_test`), two sign-off data and two view actions of one block
+(`signoff_view_blocks_test` on `inverter`, whose reports `framework_tests`
+already builds via `inverter_signoff_table`), and seven bench- and spec-view
+actions of four blocks and one variant (`framework_tests`). None of those view
+actions adds a simulation or drawing action beyond the reports that those suites
+already build. `no_judging_test` takes `exempt`, refusing any target that is
+tagged `judges` or isn't executable, dropping any judge reachable only through
+an exempt program, and failing if an exempt program contains no judge or is
+reached by no target of `actions`, so that an exemption cannot go stale.
+`//ledare/signoff:judging_imports_found_test` holds that every listed library
+carries the tag. The aspect doesn't follow a rule's resolved toolchains (the
+Python interpreter, the compilers, protobuf's), which hold none of Ledare's
+code, nor find a copy of a judging source made under another name; a judge in
+either would pass unseen. A tag enters no action, so tagging a library reruns
+nothing. *Rejected:* a test program per check (five programs for one way of
+reading a report); the judges in the actions' programs behind commands of their
+own, as they were (an edit of a judge reran every action of its check); the
+tests' programs on what measures, as signoff/reading.py was on
+signoff/symmetry/mirror.py, the simulator and the electromigration check, and
+signoff/answers_reading.py on eda.py (each test loaded numpy and scipy, or
+gdstk, and held them in its runfiles, to read a report); a cquery that a merge
+request's author ran by hand, as it was (!281 broke the rule without a failure);
+a list of the actions' programs in the test (each check's new tool would need
+its edit, which nothing reminds its author of); the inventory alone, without the
+tag (a judging library's tag sits beside its comment, and the scan finds a
+tagged library that the inventory misses); moving the table's composing out of
+the judging crates (would duplicate every check's verdict and listing logic, or
+require every judge to expose a structured CLI mode across a subprocess
+boundary); a sign-off view composed by a `bazel run` binary as the table is
+(would need no action and no exemption, but the views are pages that a build
+writes); a sign-off view that parses the rendered markdown table (its regular
+expressions read a reason's words as structure, and the user decided on
+2026-11-26 that the view reads protobuf data with no major logic).
 
 **A sign-off check's tests read fixtures that a test-only generator of its
 package writes as a build's action: its Rust tests read the fixtures' cells as
@@ -5520,6 +5523,109 @@ from the structure alone (the families' own sentences, as matching's waivers or
 the voltages' transients, would each need a structure that only the table reads,
 and a slip would move the markdown); the view parsing the markdown, as the
 approved mock did (its regular expressions read a reason's words as structure).
+
+**A block's or variant's sign-off view is a page per process that lays out the
+sign-off table's data and judges nothing: `name_<pdk>_signoff_view`, a manual
+target, reads `name_<pdk>_signoff_data.binpb` alone, and what the page needs
+that the data doesn't say, the data is made to say.** Its program
+(ledare/view/signoff) decodes the `SignoffTable` and lays it out; it derives no
+verdict, reads no structure out of words and holds no rule of one check family,
+and links no judging crate
+(`//ledare/tests/turned_passives_test:views_judging_imports_test` holds its
+action with no exemption).
+
+The user's decisions of 2026-11-26:
+
+- a page per process, with no switch between processes, from a manual target;
+- two tabs, "Lines" and "On the layout", switched as the layout view switches
+  its modes;
+- "Table order | Attention first", as the spec view's "Spec order | Tightest
+  first";
+- a list of what the checks that pass left out, so that a passing line's
+  omissions aren't hidden;
+- no link to the spec view;
+- the page waits for every report, the spec's too, and is built for a block that
+  fails its checks ("The checks should be able to run even with bad blocks");
+- its data is protobuf, with "no major complex logic in the view program; the
+  protobuf signoff data should (be made to) have what this needs";
+- in Rust, "following the same pattern as the other views (and sharing some code
+  like the other views do)".
+
+The user's decisions of 2026-11-27, on its first builds:
+
+- no widget of another view's is drawn again: the share column is the shared
+  strip's (specs.md, "In-cell strips of every view are drawn by the shared
+  widget ..."), and what opens and closes does so as in the spec view, from
+  settings that the two share ("I also miss animations ... share the animation
+  settings CSS (timing and whatnot) between the spec page so they are
+  consistent");
+- the table's introduction isn't on the page ("too much of a wall of text"): the
+  page has a short legend of its own, opened by a button in the bar beside the
+  order toggle ("to save screen real estate. It is precious given this will live
+  in a chat GUI"), and what isn't listed is said with what the passing checks
+  left out, in one closed panel below the table ("more topically coherent");
+- its rows are the spec view's: the margin around the chevron, the group rows'
+  text centred, an opened row's detail on the page's background, and the bar at
+  a row's left edge on an open row always and on a closed one only while it has
+  the focus;
+- the Worst column shows the worst item's share on every line, also where the
+  figure is a least ("The view is technically correct, I don't find it confusing
+  myself").
+
+The page's own rules:
+
+- **The tabs and the folds:** the "On the layout" tab is a later change, and the
+  switch shows once a page has two tabs. A fold's code is
+  ledare/view/common/js/fold.mjs and its timing and rules
+  ledare/view/common/fold, which the spec view uses too.
+- **Attention first:** within a part, by rating (Not OK, Not followed,
+  Unchecked, Unsupported, OK), then by the largest share among the line's items
+  held to a figure, an infinite one first, the lines with no such item after,
+  ties in table order. The view's program computes both orders; the page only
+  switches.
+- **One ratio, the share:** `Item.ratio`, how much of its figure an item uses,
+  past 1 falling short, everywhere on the page. On a line whose figure is a
+  least it is the inverse of the markdown table's ratio there. A line's worst
+  item is the table's: where an item falls short, the largest share among those
+  that do, and otherwise the largest share. The "+N" beside it counts the other
+  items that the line's worst sentence names (`Worst.items`), which are at the
+  table's ratio to two figures, not all at the share shown; its tip says so. A
+  share is rounded as the table rounds its ratios (`ratio_parity_test` holds it
+  to `words::ratio`), but that one past 1 that falls short keeps the digits that
+  show it, and a very small one is written with an exponent.
+- **The strip:** one scale for the whole page, 0 to 1.5, the limit at 1 in every
+  row and in each item's row under it, so that shares line up down the page. A
+  dot is an item held to a figure; it is in the failing ink where it falls short
+  and nothing accepts it; dots past 1 that don't fall short are captioned, by
+  what holds them where the data says it (what accepts the item, or the worst's
+  tolerance naming it), and by their number alone otherwise. A line with no item
+  held to a figure shows its first sentence.
+- **The guideline deck's quiet outputs,** OK with nothing found, fold into one
+  row, as in the mock that the user approved.
+- **728 px:** the page is shown inline in a chat, and nothing of it scrolls
+  sideways there.
+- **Without JavaScript** the page is the table: each line's check, result, what
+  checked it and rating, with the legend and the left-out list as closed
+  disclosures; items and strips are the live page's.
+- **The legend's words** are the page's short form of the table's introduction;
+  `legend_intro_guard_test` fails when the introduction changes, so that the
+  legend is read again.
+
+What the data doesn't say yet, which the page leaves out rather than derives:
+what an accepted bound is a bound of, so the strips mark no accepted bound and
+an item's box shows none; a line's lead sentence; what a line with no worst
+sentence is held to, whose "Held to" is empty; whether an item past its figure
+is within tolerance, of any but those at the worst ratio; and whether an item's
+name already says its quantity (the item's box leaves the quantity out only
+where it is the name, or what accepts it, whole). *Rejected:* a view in Python
+(the other views are Rust, and share their code); a view that parses the
+markdown table, as the mock did (its regular expressions read a reason's words
+as structure); a switch between processes on one page; verdicts or a family's
+rules in the view (a second place for each family's rules, and its program would
+link the judges); the table's introduction on the page, folded or not; a legend
+panel's own row above the table; the markdown table's ratio on a line held to a
+least (two directions on one page, where the strip needs one); a strip, a fold
+or a tip of the view's own.
 
 **The renderer discovers the tables' launchers by tag within the caller's target
 patterns, builds their current reports before writing any table, and writes the

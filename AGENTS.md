@@ -137,6 +137,16 @@ the drawing to point at, select in and zoom, beside its intents and their
 reasons. See
 [schematic_format.md, The interactive view](docs/schematic_format.md#the-interactive-view).
 
+## Looking at a block's sign-off
+
+Show a block's or variant's sign-off table as an interactive page, to the user
+or to yourself: `bazel build //blocks/<block>:<block>_<pdk>_signoff_view`
+(tagged `manual`) writes
+`bazel-bin/blocks/<block>/<block>_<pdk>_signoff_view.html`, one page per PDK
+rendered from `<block>_<pdk>_signoff_data.binpb` with table and attention-first
+orders, per-line details and items, and what passing checks left out. See
+[Sign-off tables](docs/writing_a_block.md#sign-off-tables).
+
 ## Where a test goes
 
 A test of a block (its rules, its bench, a layout that it keeps) goes in the

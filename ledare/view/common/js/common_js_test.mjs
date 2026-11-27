@@ -4,6 +4,17 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { mountAlpineTemplate } from "./alpine.mjs";
+import {
+  DEFAULT_FOLD_DURATION,
+  DEFAULT_FOLD_EASING,
+  animateHeightTo,
+  createDetailsController,
+  createSlideController,
+  foldTiming,
+  freezeElement,
+  parseCssDurationMs,
+  prefersReducedMotion,
+} from "./fold.mjs";
 import { addListener, clearListeners } from "./listeners.mjs";
 import { announceProbe, matchesProbe, probeGroupOf } from "./probe.mjs";
 import {
@@ -14,6 +25,7 @@ import {
   findMountHost,
   hasMultipleMatchesAcrossShadows,
 } from "./shadow.mjs";
+import { findTipTarget, hideTip, placeTip, tipStyle } from "./tip.mjs";
 import {
   BUTTON_ZOOM,
   COMPACT_WIDTH,
@@ -769,4 +781,337 @@ test("activateEmbeddedViews upgrades shadow templates and mounts nested scripts 
   // Idempotent on second call (already mounted children are not re-executed).
   activateEmbeddedViews(outer);
   assert.equal(ran.length, 2);
+});
+
+test("foldTiming reads shared CSS custom properties and falls back cleanly", () => {
+  assert.equal(DEFAULT_FOLD_DURATION, 180);
+  assert.equal(DEFAULT_FOLD_EASING, "ease-out");
+  assert.equal(parseCssDurationMs("180ms"), 180);
+  assert.equal(parseCssDurationMs("0.25s"), 250);
+  assert.equal(parseCssDurationMs("0ms"), 0);
+  assert.equal(parseCssDurationMs(""), 180);
+  assert.equal(parseCssDurationMs("bogus"), 180);
+
+  const el = {};
+  assert.deepEqual(foldTiming(el, {}), { duration: 180, easing: "ease-out" });
+  const customWin = {
+    getComputedStyle: () => ({
+      getPropertyValue: (name) =>
+        name === "--lv-fold-duration"
+          ? " 240ms "
+          : name === "--lv-fold-easing"
+            ? " cubic-bezier(0.2, 0, 0, 1) "
+            : "",
+    }),
+  };
+  assert.deepEqual(foldTiming(el, customWin), {
+    duration: 240,
+    easing: "cubic-bezier(0.2, 0, 0, 1)",
+  });
+  assert.equal(prefersReducedMotion(null), true);
+  assert.equal(
+    prefersReducedMotion({ matchMedia: () => ({ matches: true }) }),
+    true,
+  );
+  assert.equal(
+    prefersReducedMotion({ matchMedia: () => ({ matches: false }) }),
+    false,
+  );
+});
+
+test("fold controllers animate height with shared timing and snap under reduced motion", async () => {
+  function makeClassList(initial = []) {
+    const set = new Set(initial);
+    return {
+      add: (c) => set.add(c),
+      remove: (c) => set.delete(c),
+      contains: (c) => set.has(c),
+      toggle: (c, force) => {
+        if (force === undefined) {
+          if (set.has(c)) set.delete(c);
+          else set.add(c);
+        } else if (force) set.add(c);
+        else set.delete(c);
+      },
+    };
+  }
+  function makeEl(height, initialClasses = []) {
+    const listeners = new Map();
+    return {
+      style: {},
+      classList: makeClassList(initialClasses),
+      open: false,
+      firstElementChild: { getBoundingClientRect: () => ({ height }) },
+      offsetHeight: height,
+      getBoundingClientRect() {
+        return { height: this.open ? height : 28 };
+      },
+      querySelectorAll: () => [],
+      addEventListener(type, fn) {
+        listeners.set(type, fn);
+      },
+      removeEventListener(type) {
+        listeners.delete(type);
+      },
+      emitTransitionEnd() {
+        const fn = listeners.get("transitionend");
+        if (fn) fn({ target: this, propertyName: "height" });
+      },
+    };
+  }
+
+  const timers = [];
+  const win = {
+    matchMedia: () => ({ matches: false }),
+    getComputedStyle: () => ({
+      getPropertyValue: (n) =>
+        n === "--lv-fold-duration"
+          ? "180ms"
+          : n === "--lv-fold-easing"
+            ? "ease-out"
+            : "",
+    }),
+    queueMicrotask: (fn) => Promise.resolve().then(fn),
+    setTimeout: (fn, ms) => {
+      const id = timers.length + 1;
+      timers.push({ id, fn, ms, cleared: false });
+      return id;
+    },
+    clearTimeout: (id) => {
+      const t = timers.find((x) => x.id === id);
+      if (t) t.cleared = true;
+    },
+  };
+
+  // Slide open + finish via transitionend.
+  let finished = 0;
+  const slider = createSlideController({
+    getWin: () => win,
+    getReflowRoot: () => ({ offsetHeight: 0 }),
+    onFinish: () => {
+      finished += 1;
+    },
+  });
+  const wrap = makeEl(120, ["shut"]);
+  wrap.getBoundingClientRect = () => ({ height: 0 });
+  slider.slide(wrap, true);
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(wrap.style.transition, "height 180ms ease-out");
+  assert.equal(wrap.style.height, "120px");
+  assert.equal(wrap.classList.contains("shut"), false);
+  wrap.emitTransitionEnd();
+  assert.equal(wrap.style.transition, "");
+  assert.equal(wrap.style.height, "");
+  assert.equal(finished, 1);
+
+  // Details open and close.
+  const detailsCtrl = createDetailsController({ getWin: () => win });
+  const det = makeEl(140);
+  let prevented = false;
+  assert.equal(
+    detailsCtrl.toggle(det, { preventDefault: () => (prevented = true) }),
+    true,
+  );
+  assert.equal(prevented, true);
+  assert.equal(det.open, true);
+  assert.equal(det.style.transition, "height 180ms ease-out");
+  det.emitTransitionEnd();
+  assert.equal(det.style.transition, "");
+  assert.equal(det.open, true);
+
+  assert.equal(detailsCtrl.toggle(det, { preventDefault: () => {} }), false);
+  assert.equal(det.open, true);
+  assert.equal(det.classList.contains("closing"), true);
+  assert.equal(det.style.transition, "height 180ms ease-out");
+  det.emitTransitionEnd();
+  assert.equal(det.open, false);
+  assert.equal(det.classList.contains("closing"), false);
+
+  // animateHeightTo normal + reduced motion.
+  const box = makeEl(200);
+  let boxDone = 0;
+  animateHeightTo(box, 80, 200, {
+    win,
+    onFinish: () => {
+      boxDone += 1;
+    },
+  });
+  assert.equal(box.style.transition, "height 180ms ease-out");
+  assert.equal(box.style.height, "200px");
+  box.emitTransitionEnd();
+  assert.equal(box.style.transition, "");
+  assert.equal(boxDone, 1);
+
+  const reducedWin = { ...win, matchMedia: () => ({ matches: true }) };
+  animateHeightTo(box, 200, 80, {
+    win: reducedWin,
+    onFinish: () => {
+      boxDone += 1;
+    },
+  });
+  assert.equal(box.style.transition, "");
+  assert.equal(boxDone, 2);
+
+  // freezeElement strips x-* attributes, caller-named dropAttrs, and marks inert.
+  const attrs = new Map([
+    ["x-show", "open"],
+    ["data-row", "r1"],
+    ["data-keep", "yes"],
+    ["class", "dcontent"],
+  ]);
+  const clone = {
+    attributes: [
+      { name: "x-show" },
+      { name: "data-row" },
+      { name: "data-keep" },
+      { name: "class" },
+    ],
+    removeAttribute: (n) => attrs.delete(n),
+    setAttribute: (n, v) => attrs.set(n, v),
+    classList: makeClassList(["dcontent"]),
+    querySelectorAll: () => [],
+  };
+  const appended = [];
+  freezeElement(
+    { cloneNode: () => clone },
+    { appendChild: (n) => appended.push(n) },
+    { dropAttrs: ["data-row"] },
+  );
+  assert.equal(appended.length, 1);
+  assert.equal(attrs.has("x-show"), false);
+  assert.equal(attrs.has("data-row"), false);
+  assert.equal(attrs.get("data-keep"), "yes");
+  assert.equal(attrs.get("inert"), "");
+  assert.equal(attrs.get("aria-hidden"), "true");
+  assert.equal(clone.classList.contains("frozen"), true);
+});
+
+test("tip helpers scope data-tip to the owning shadow root and clamp within the viewport", () => {
+  const sr = { id: "own" };
+  const otherSr = { id: "nested" };
+  const ownTarget = { getRootNode: () => sr };
+  const nestedTarget = { getRootNode: () => otherSr };
+  assert.equal(
+    findTipTarget({ target: { closest: () => ownTarget } }, sr),
+    ownTarget,
+  );
+  assert.equal(
+    findTipTarget({ target: { closest: () => nestedTarget } }, sr),
+    null,
+  );
+  assert.equal(findTipTarget({ target: { closest: () => null } }, sr), null);
+
+  const tip = { on: false, text: "", x: 0, y: 0 };
+  const win = { innerWidth: 400, innerHeight: 300 };
+  const tipEl = { offsetWidth: 120, offsetHeight: 40 };
+
+  // Above placement (spec view default): clamps x to viewport right edge, y = clientY - 30.
+  placeTip(tip, "hello", { clientX: 350, clientY: 100 }, tipEl, win);
+  assert.equal(tip.on, true);
+  assert.equal(tip.text, "hello");
+  assert.equal(tip.x, 276);
+  assert.equal(tip.y, 70);
+  assert.deepEqual(tipStyle(tip), {
+    display: "block",
+    left: "276px",
+    top: "70px",
+  });
+
+  // Below placement flips above when near bottom edge.
+  placeTip(tip, "long", { clientX: 20, clientY: 270 }, tipEl, win, {
+    placement: "below",
+  });
+  assert.equal(tip.x, 32);
+  assert.equal(tip.y, 220);
+
+  hideTip(tip);
+  assert.equal(tip.on, false);
+  assert.equal(tipStyle(tip).display, "none");
+});
+
+test("placeTip measures via a temporary clone without mutating tipEl.style and clamps to clientWidth", () => {
+  const appended = [];
+  let removed = 0;
+  const parent = {
+    appendChild(node) {
+      appended.push(node);
+    },
+    removeChild() {
+      removed += 1;
+    },
+  };
+  let clonesCreated = 0;
+  const frozenStyle = Object.freeze({ left: "100px", top: "20px" });
+  const tipEl = {
+    style: frozenStyle,
+    parentNode: parent,
+    offsetWidth: 0,
+    offsetHeight: 0,
+    cloneNode() {
+      clonesCreated += 1;
+      const attrs = new Map([
+        ["x-text", "tip.text"],
+        ["x-bind:style", "tipStyle()"],
+      ]);
+      const clone = {
+        style: { cssText: "" },
+        textContent: "",
+        removeAttribute(name) {
+          attrs.delete(name);
+        },
+        setAttribute(name, val) {
+          attrs.set(name, val);
+        },
+        getBoundingClientRect() {
+          // Simulate natural unconstrained width at left: 0 (275.4 px -> 276).
+          return { width: 275.4, height: 56.2 };
+        },
+        remove() {
+          removed += 1;
+        },
+        _attrs: attrs,
+      };
+      return clone;
+    },
+  };
+  const win = {
+    innerWidth: 728,
+    innerHeight: 900,
+    document: { documentElement: { clientWidth: 713, clientHeight: 900 } },
+  };
+  const tip = { on: false, text: "", x: 0, y: 0 };
+
+  // First hover near right edge: clamps against clientWidth (713, not innerWidth 728):
+  // 713 - 276 - 4 = 433. Never mutates frozen tipEl.style.
+  placeTip(tip, "52 other items", { clientX: 610, clientY: 395 }, tipEl, win, {
+    placement: "below",
+  });
+  assert.equal(tip.x, 433);
+  assert.equal(tip.y, 409);
+  assert.equal(clonesCreated, 1);
+  assert.equal(appended.length, 1);
+  assert.equal(removed, 1, "temporary clone is removed synchronously");
+  assert.equal(appended[0]._attrs.has("x-text"), false);
+  assert.equal(appended[0]._attrs.has("x-bind:style"), false);
+  assert.equal(appended[0]._attrs.get("x-ignore"), "");
+  assert.equal(appended[0]._attrs.get("aria-hidden"), "true");
+  assert.equal(tipEl.style.left, "100px", "bound tipEl.style untouched");
+
+  // 1 px pointer move over the same target hits cache and keeps exact same x.
+  placeTip(tip, "52 other items", { clientX: 611, clientY: 395 }, tipEl, win, {
+    placement: "below",
+  });
+  assert.equal(tip.x, 433);
+  assert.equal(clonesCreated, 1, "cached size reused on repeated moves");
+
+  // Non-edge pointer: sits at clientX + 12 from frame 1 and +1 on 1 px move.
+  placeTip(tip, "short", { clientX: 241, clientY: 120 }, tipEl, win, {
+    placement: "below",
+  });
+  assert.equal(tip.x, 253);
+  placeTip(tip, "short", { clientX: 242, clientY: 120 }, tipEl, win, {
+    placement: "below",
+  });
+  assert.equal(tip.x, 254);
 });

@@ -3584,3 +3584,26 @@ py_test(
     ],
     deps = ["@rules_python//python/runfiles"],
 )
+
+# Sign-off views of `inverter` on both PDKs (`sky130A` and `gf180mcuD`), whose
+# check reports `//framework_tests/...` already builds (via
+# `//blocks/inverter:inverter_signoff_table`), adding zero report or simulation
+# actions to `//framework_tests/...`.
+rust_test(
+    name = "signoff_view_blocks_test",
+    size = "small",
+    srcs = ["signoff_view_blocks_test.rs"],
+    args = ["--test-threads=1"],
+    data = [
+        "//blocks/inverter:inverter_gf180mcuD_signoff_view",
+        "//blocks/inverter:inverter_sky130A_signoff_view",
+    ],
+    env = {
+        "INVERTER_GF180_VIEW": "$(rlocationpath //blocks/inverter:inverter_gf180mcuD_signoff_view)",
+        "INVERTER_SKY130_VIEW": "$(rlocationpath //blocks/inverter:inverter_sky130A_signoff_view)",
+    },
+    deps = [
+        "@rules_rust//rust/runfiles",
+        "@view_crates//:serde_json",
+    ],
+)

@@ -1,0 +1,215 @@
+load("@aspect_rules_js//js:defs.bzl", "js_library", "js_test")
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//ledare/view:bundle.bzl", "view_js_bundle")
+
+# Interactive HTML sign-off view (`<name>_<pdk>_signoff_view`): renders one
+# process of a block's binary `SignoffTable` protobuf (`name_<pdk>_signoff_data`)
+# into a self-contained Declarative Shadow DOM page or fragment. Links the
+# protobuf definition alone (`signoff_table_rust_proto`), never any judging
+# crate (decisions/verification.md, "No action's program contains a test's
+# judging code" and "The sign-off table").
+package(default_visibility = ["//ledare:users"])
+
+view_js_bundle(
+    name = "signoff_view_bundle",
+    srcs = [
+        "js/component.mjs",
+        "js/main.mjs",
+        "js/state.mjs",
+    ],
+    out = "signoff_view.bundle.js",
+    entry_point = "js/main.mjs",
+    deps = [
+        "//ledare/view/common:common_js",
+        "//ledare/view/common/strip:strip_js",
+    ],
+)
+
+rust_library(
+    name = "signoff_view_library",
+    srcs = [
+        "html.rs",
+        "html_tests.rs",
+        "lib.rs",
+        "model.rs",
+        "model_tests.rs",
+    ],
+    compile_data = [
+        "signoff_view.css",
+        ":signoff_view_bundle",
+    ],
+    crate_name = "signoff_view",
+    rustc_env = {
+        "SIGNOFF_VIEW_SCRIPT": "$(execpath :signoff_view_bundle)",
+    },
+    deps = [
+        "//ledare/signoff/table:signoff_table_rust_proto",
+        "//ledare/view/common:view_common",
+        "//ledare/view/common/fold:view_fold",
+        "//ledare/view/common/strip:view_strip",
+        "@crates//:buffa",
+        "@view_crates//:maud",
+        "@view_crates//:serde",
+    ],
+)
+
+rust_binary(
+    name = "signoff_view",
+    srcs = ["signoff_view.rs"],
+    deps = [
+        ":signoff_view_library",
+        "//ledare/signoff/table:signoff_table_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+rust_test(
+    name = "signoff_view_library_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":signoff_view_library",
+    rustc_env = {
+        "SIGNOFF_VIEW_SCRIPT": "$(execpath :signoff_view_bundle)",
+    },
+    deps = [
+        "@view_crates//:serde_json",
+    ],
+)
+
+# Compares `signoff_view::model::format_ratio` with `signoff_table::words::ratio`
+# across a dense sweep including rounding ties. Test-only target: the renderer
+# library and binary link no judging crate.
+rust_test(
+    name = "ratio_parity_test",
+    size = "small",
+    srcs = ["ratio_parity_test.rs"],
+    args = ["--test-threads=1"],
+    deps = [
+        ":signoff_view_library",
+        "//ledare/signoff/table:signoff_table_rust",
+        "//ledare/view/common:view_common",
+    ],
+)
+
+# Guards the sign-off view's Legend and "Not listed" prose against silent drift
+# from `SignoffTable.introduction` (`signoff_table::render`). Test-only target:
+# the renderer library and binary link no judging crate.
+rust_test(
+    name = "legend_intro_guard_test",
+    size = "small",
+    srcs = ["legend_intro_guard_test.rs"],
+    args = ["--test-threads=1"],
+    deps = [
+        "//ledare/signoff/table:signoff_table_rust",
+    ],
+)
+
+# Tests `signoff_view::model` on composed C1 `SignoffTable`s built through
+# `signoff_table`'s own line functions and gated by `gate::consistent`
+# (multi-item `Worst.items` "+N", diverging `over` vs `!over` worst, and
+# empty-`by` `Drops` carrying `CheckedBy.groups` chips).
+# Test-only target: the renderer library and binary link no judging crate.
+rust_test(
+    name = "composed_model_test",
+    size = "small",
+    srcs = ["composed_model_test.rs"],
+    args = ["--test-threads=1"],
+    deps = [
+        ":signoff_view_library",
+        "//ledare:listing_rust",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/signoff/symmetry:symmetry_report_rust_proto",
+        "//ledare/signoff/table:signoff_table_rust",
+        "//ledare/signoff/table:signoff_table_rust_proto",
+        "//ledare/signoff/voltages:voltages_report_rust_proto",
+    ],
+)
+
+# Renders a composed C1 fixture `SignoffTable` built strictly through
+# `signoff_table`'s own line functions and gated by `gate::consistent` (plus a
+# two-tab page model for the mode switcher), so the jsdom tests evaluate every
+# Alpine `x-if` branch in `live()` true at least once on the exact Rust-emitted
+# HTML, CSS, JSON and script (real built `signoff_data` pages are verified by
+# `//ledare/tests/known_failure_test:signoff_view_test`). Test-only target: the
+# renderer library and binary link no judging crate.
+rust_binary(
+    name = "fixture_page",
+    testonly = True,
+    srcs = ["fixture_page.rs"],
+    aliases = {"//drc:report_rust_proto": "drc_proto"},
+    deps = [
+        ":signoff_view_library",
+        "//drc:report_rust_proto",
+        "//drc:rules_rust_proto",
+        "//ledare:listing_rust",
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/pdk:estimated_figure_rust_proto",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/pdk:signoff_rust_proto",
+        "//ledare/signoff:catalogue_rust",
+        "//ledare/signoff:report_rust_proto",
+        "//ledare/signoff/drc:drc_report_rust_proto",
+        "//ledare/signoff/matching:matching_report_rust_proto",
+        "//ledare/signoff/poly_currents:poly_currents_report_rust_proto",
+        "//ledare/signoff/resistor_currents:resistor_currents_report_rust_proto",
+        "//ledare/signoff/symmetry:symmetry_report_rust_proto",
+        "//ledare/signoff/table:signoff_table_rust",
+        "//ledare/signoff/table:signoff_table_rust_proto",
+        "//ledare/signoff/voltages:voltages_report_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+# Runs `signoff_table::gate::consistent` on the exact `SignoffTable` built by
+# `fixture_page` and checks that every line carries a known `Family`.
+rust_test(
+    name = "fixture_gate_test",
+    size = "small",
+    args = ["--test-threads=1"],
+    crate = ":fixture_page",
+)
+
+genrule(
+    name = "fixture_pages",
+    testonly = True,
+    outs = [
+        "fixture_page.html",
+        "fixture_fragment.html",
+        "fixture_two_tabs.html",
+    ],
+    cmd = "$(execpath :fixture_page) --page=$(execpath fixture_page.html) --fragment=$(execpath fixture_fragment.html) --two-tabs=$(execpath fixture_two_tabs.html)",
+    tools = [":fixture_page"],
+)
+
+js_library(
+    name = "signoff_view_test_source",
+    testonly = True,
+    srcs = ["signoff_view_test.mjs"],
+    deps = [
+        "//:node_modules/alpinejs",
+        "//:node_modules/jsdom",
+    ],
+)
+
+js_test(
+    name = "signoff_view_test",
+    size = "small",
+    data = [
+        ":fixture_pages",
+        ":signoff_view_bundle",
+        ":signoff_view_bundle_sources",
+        ":signoff_view_test_source",
+        "//:node_modules/alpinejs",
+        "//:node_modules/jsdom",
+        "//ledare/view/common:common_js",
+        "//ledare/view/common/strip:strip_js",
+    ],
+    entry_point = "signoff_view_test.mjs",
+    node_options = [
+        "--test",
+        "--test-concurrency=1",
+        "--test-isolation=none",
+    ],
+)

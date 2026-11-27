@@ -1,0 +1,17 @@
+load("@rules_rust//rust:defs.bzl", "rust_library")
+
+# Shared stylesheet for collapsible `.inspector` disclosures, animated height
+# wrappers (`.fwrap`, `.dwrap`), and expanding-table-row disclosure chevrons
+# (`table.lines td.chev`), used by the spec and sign-off views. Kept separate
+# from `chrome.css` so views that use none of these (layout, schematic) carry
+# none of their CSS. Floating hover tooltips (`.tip`) live in
+# `//ledare/view/common:view_common` (`TIP_CSS`).
+package(default_visibility = ["//ledare/view:__subpackages__"])
+
+# The crate `view_fold`: the stylesheet's text, `FOLD_CSS`.
+rust_library(
+    name = "view_fold",
+    srcs = ["lib.rs"],
+    compile_data = ["fold.css"],
+    crate_name = "view_fold",
+)

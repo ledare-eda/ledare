@@ -1,0 +1,17 @@
+/* Shared floating hover tooltip (`.tip`), populated from `[data-tip]` via
+ * `ledare/view/common/js/tip.mjs`.
+ */
+
+.tip {
+  position: fixed;
+  pointer-events: none;
+  z-index: 9;
+  display: none;
+  padding: 4px 7px;
+  border-radius: 5px;
+  font-size: 12px;
+  background: var(--popover, var(--background, Canvas));
+  color: var(--popover-foreground, var(--foreground, currentColor));
+  border: 1px solid var(--lv-border-subtle);
+  white-space: nowrap;
+}

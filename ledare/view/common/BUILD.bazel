@@ -16,7 +16,10 @@ rust_library(
         "json.rs",
         "lib.rs",
     ],
-    compile_data = ["chrome.css"],
+    compile_data = [
+        "chrome.css",
+        "tip.css",
+    ],
     crate_name = "view_common",
     deps = [
         "//ledare/quantity:quantity_rust",
@@ -63,10 +66,12 @@ js_library(
     srcs = [
         "js/alpine.mjs",
         "js/dom.mjs",
+        "js/fold.mjs",
         "js/format.mjs",
         "js/listeners.mjs",
         "js/probe.mjs",
         "js/shadow.mjs",
+        "js/tip.mjs",
         "js/viewport.mjs",
     ],
 )

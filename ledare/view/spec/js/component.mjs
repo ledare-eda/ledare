@@ -32,6 +32,7 @@ import { claimForms, fitForms, followDetail, readoutForms } from "./fit.mjs";
 import { chosenRow, measuredBy, ordered, pickOf, rows } from "./model.mjs";
 import { fillPane, saidOf } from "./panes.mjs";
 import { crosshair } from "../../common/figure/js/figure.mjs";
+import { findTipTarget, hideTip, placeTip } from "../../common/js/tip.mjs";
 import { PICK_EVENT, isPickClick } from "../../common/strip/js/strip.mjs";
 import { changed, resolve, show, toggleLine } from "./selectors.mjs";
 import { R, setDetail, setR, setUnwatched, unwatchedState } from "./state.mjs";
@@ -349,22 +350,22 @@ export function component() {
     hover(event) {
       const name = event.target.closest?.("td[data-whole]");
       if (name?.getRootNode() === sr) fitWholeName(name);
-      const t = event.target.closest && event.target.closest("[data-tip]");
+      const t = findTipTarget(event, sr);
       const read = t ? null : crosshair(event);
-      if ((!t || t.getRootNode() !== sr) && !read) {
-        if (this.tip.on) this.tip.on = false;
+      if (!t && !read) {
+        hideTip(this.tip);
         return;
       }
-      this.tip.text = read || t.getAttribute("data-tip");
-      this.tip.on = true;
-      const tipEl = this.$el.querySelector(":scope > .tip");
-      const width =
-        (win.innerWidth || 800) - (tipEl ? tipEl.offsetWidth : 0) - 4;
-      this.tip.x = Math.max(4, Math.min(event.clientX + 12, width));
-      this.tip.y = event.clientY - 30;
+      placeTip(
+        this.tip,
+        read || t.getAttribute("data-tip"),
+        event,
+        this.$el.querySelector(":scope > .tip"),
+        win,
+      );
     },
     unhover() {
-      this.tip.on = false;
+      hideTip(this.tip);
     },
   });
   return unwatchedState;
