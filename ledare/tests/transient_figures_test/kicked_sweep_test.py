@@ -18,7 +18,6 @@ from pathlib import Path
 
 from google.protobuf import text_format
 
-from ledare.signoff import shortfalls
 from ledare.sweep import sweep, sweep_pb2
 
 # The sweep's arguments, in the runfiles of `:kicked_sweep`, which BUILD
@@ -66,7 +65,9 @@ class KickedSweepTest(unittest.TestCase):
             sorted(f.item for f in variant.voltages.transients if f.over),
             ["M1: V_GB", "M1: V_GD", "M1: V_GS"],
         )
-        self.assertEqual(shortfalls.voltages(variant.voltages, {}), ["g: overshoot"])
+        self.assertEqual(
+            sweep.shortfalls("voltages", variant.voltages, {}), ["g: overshoot"]
+        )
 
 
 if __name__ == "__main__":

@@ -65,7 +65,7 @@ class ArgumentsTest(unittest.TestCase):
         self.assertEqual(differences(_LISTED, stale), ["the listing lacks diode_bias"])
         self.assertEqual(differences(stale, _LISTED), ["the sweep lacks diode_bias"])
         changed = [
-            sweep.PoolCheck(c.check, c.program, c.shortfalls, not c.cells)
+            sweep.PoolCheck(c.check, c.program, not c.cells)
             if c.check == "narrow_poly"
             else c
             for c in _LISTED

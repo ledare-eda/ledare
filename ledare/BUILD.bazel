@@ -738,6 +738,7 @@ _PROTO_MODULES = {
     "ledare.signoff.lvs.lvs_report_pb2": "//ledare/signoff/lvs:lvs_report_py_pb2",
     "ledare.signoff.matching.matching_report_pb2": "//ledare/signoff/matching:matching_report_py_pb2",
     "ledare.signoff.poly_currents.poly_currents_report_pb2": "//ledare/signoff/poly_currents:poly_currents_report_py_pb2",
+    "ledare.signoff.reading_tests.shortfalls_pb2": "//ledare/signoff/reading_tests:shortfalls_py_pb2",
     "ledare.signoff.report_pb2": "//ledare/signoff:report_py_pb2",
     "ledare.signoff.resistor_currents.resistor_currents_report_pb2": "//ledare/signoff/resistor_currents:resistor_currents_report_py_pb2",
     "ledare.signoff.symmetry.calibration_pb2": "//ledare/signoff/symmetry:calibration_py_pb2",

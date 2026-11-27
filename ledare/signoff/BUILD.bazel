@@ -1776,41 +1776,6 @@ py_test(
     ],
 )
 
-# What a sweep counts of the reports of the checks that read the
-# electromigration check's pool beside it, each report's shortfalls as the
-# target's known_violations keys them, which `_POOL_CHECKS` in
-# ledare/ledare.bzl names (`shortfalls`): the sweep's alone, apart from
-# the checks' programs and tests, so that an edit of it reruns neither.
-py_library(
-    name = "shortfalls",
-    srcs = ["shortfalls.py"],
-    deps = [
-        "//ledare:listing",
-        "//ledare/signoff/diode_bias:diode_bias_report_py_pb2",
-        "//ledare/signoff/high_voltage_wells:high_voltage_wells_report_py_pb2",
-        "//ledare/signoff/hot_carriers:hot_carriers_reading",
-        "//ledare/signoff/hot_carriers:hot_carriers_report_py_pb2",
-        "//ledare/signoff/poly_currents:poly_currents_report_py_pb2",
-        "//ledare/signoff/resistor_currents:resistor_currents_report_py_pb2",
-        "//ledare/signoff/voltages:voltages_reading",
-        "//ledare/signoff/voltages:voltages_report_py_pb2",
-    ],
-)
-
-py_test(
-    name = "shortfalls_test",
-    size = "small",
-    srcs = ["shortfalls_test.py"],
-    deps = [
-        ":shortfalls",
-        "//ledare:listing",
-        "//ledare/signoff/high_voltage_wells:high_voltage_wells_report_py_pb2",
-        "//ledare/signoff/poly_currents:poly_currents_report_py_pb2",
-        "//ledare/signoff/resistor_currents:resistor_currents_report_py_pb2",
-        "//ledare/signoff/voltages:voltages_report_py_pb2",
-    ],
-)
-
 # A value's tolerance and a value held to a limit, on values made up for
 # them.
 py_test(

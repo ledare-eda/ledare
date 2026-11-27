@@ -12,6 +12,7 @@ import importlib
 import multiprocessing
 import os
 import signal
+import subprocess
 import tempfile
 import time
 import unittest
@@ -602,6 +603,65 @@ class ElectromigrationTest(unittest.TestCase):
         # A line at each MOSFET corner with each passive corner and supply.
         self.assertEqual(len(pinless.error.splitlines()), 75)
         self.assertEqual(sweep._electromigration(pinless), "error")
+
+    def test_a_count_that_fails_is_a_sweep_error(self) -> None:
+        """A report whose shortfalls the tests' program can't count, of a
+        check that it doesn't know, is a SweepError of its error."""
+        with self.assertRaisesRegex(
+            sweep.SweepError,
+            "the shortfalls of lvs's report couldn't be counted: ValueError: "
+            "--check=lvs: not one of",
+        ):
+            sweep.shortfalls("lvs", verification_pb2.ElectromigrationReport(), {})
+
+    def test_a_count_stopped_by_a_signal_names_it(self) -> None:
+        """A count whose program a signal stopped, or that exited saying
+        nothing, is a SweepError that names the signal or the status."""
+        report = resistor_currents_report_pb2.ResistorCurrentsReport()
+        for ended, said in [
+            (-signal.SIGKILL, "the tests' program was stopped by SIGKILL"),
+            (3, "the tests' program exited with 3"),
+        ]:
+            done = subprocess.CompletedProcess([], ended, "", "")
+            with patch.object(sweep.subprocess, "run", return_value=done):
+                with self.assertRaisesRegex(
+                    sweep.SweepError, f"couldn't be counted: {said}$"
+                ):
+                    sweep.shortfalls("resistor_currents", report, {})
+
+    def test_a_figure_holds_whatever_its_reason(self) -> None:
+        """The block's own figures reach the voltages' count whatever their
+        reasons, one too long for a command line and one of a NUL among
+        them, and no other check's count reads them, as the sweep's Python
+        counted each check's apart."""
+        report = voltages_report_pb2.VoltagesReport(
+            cell="b", pdk="sky130A", supply_v=1.9494
+        )
+        finding = report.transients.add(
+            item="M1: V_GS",
+            device="M1",
+            kind="nmos",
+            quantity="V_GS",
+            volts=2.1,
+            limit_v=1.95,
+            ratio=2.1 / 1.95,
+            over=True,
+            state="cycling",
+            time_s=0.25e-9,
+            device_class="core",
+            beyond_v=2.1 - 0.004,
+        )
+        finding.past.fraction, finding.past.seconds = 0.03, 6e-11
+        finding.causes.add(node="y", beyond_v=0.15, volts=2.099)
+        resistors = resistor_currents_report_pb2.ResistorCurrentsReport()
+        resistors.resistors.add(item="R1", over=True)
+        self.assertEqual(sweep.shortfalls("voltages", report, {}), ["y: overshoot"])
+        for why in ("x" * 131072, "a\0b"):
+            figures = {"core": listing.TransientFigure(1.1, 0.05, why)}
+            self.assertEqual(sweep.shortfalls("voltages", report, figures), [])
+            self.assertEqual(
+                sweep.shortfalls("resistor_currents", resistors, figures), ["R1"]
+            )
 
 
 class LimitsTest(unittest.TestCase):
@@ -1491,9 +1551,7 @@ class PoolChecksTest(unittest.TestCase):
         self.assertIs(tech.pdk, own)
 
     def test_a_check_that_fails_is_its_reports_error(self) -> None:
-        broken = sweep.PoolCheck.parse(
-            f"voltages|{__name__}|ledare.signoff.shortfalls:voltages|"
-        )
+        broken = sweep.PoolCheck.parse(f"voltages|{__name__}|")
         block = dataclasses.replace(self.block, pool_checks=(broken,))
         report = sweep_pb2.VariantReport(name="v")
         sweep.pool_reports(
@@ -1523,9 +1581,7 @@ class PoolChecksTest(unittest.TestCase):
         """A check whose program has no `measure`, the function of what it
         measures from that the sweep calls, is refused before any variant
         runs."""
-        without = sweep.PoolCheck.parse(
-            "voltages|ledare.signoff.shortfalls|ledare.signoff.shortfalls:voltages|"
-        )
+        without = sweep.PoolCheck.parse("voltages|ledare.listing|")
         with self.assertRaisesRegex(sweep.SweepError, "has no function `measure`"):
             sweep.run(
                 dataclasses.replace(self.data(), pool_checks=(without,)),
@@ -1540,7 +1596,6 @@ class PoolChecksTest(unittest.TestCase):
         has no field for, is refused before any variant runs."""
         missing = sweep.PoolCheck.parse(
             "preferred|ledare.signoff.voltages.voltages_program|"
-            "ledare.signoff.shortfalls:voltages|"
         )
         block = dataclasses.replace(self.data(), pool_checks=(missing,))
         with self.assertRaisesRegex(sweep.SweepError, "no field of that name"):
@@ -1551,14 +1606,11 @@ class PoolChecksTest(unittest.TestCase):
                 jobs=1,
                 workers=1,
             )
-        with self.assertRaisesRegex(sweep.SweepError, "<module>:<function>"):
+        with self.assertRaisesRegex(sweep.SweepError, r"<check>\|<program>\|\[cells\]"):
             sweep.PoolCheck.parse("voltages|ledare.signoff.voltages.voltages_program||")
         # A field of a report that lacks what the sweep reads of every
         # check's: LVS's has no `error` and no `unchecked`.
-        lvs = sweep.PoolCheck.parse(
-            "lvs|ledare.signoff.voltages.voltages_program|"
-            "ledare.signoff.shortfalls:voltages|"
-        )
+        lvs = sweep.PoolCheck.parse("lvs|ledare.signoff.voltages.voltages_program|")
         with self.assertRaisesRegex(
             sweep.SweepError, "ledare.LvsReport, which has no error, unchecked"
         ):

@@ -4870,16 +4870,15 @@ def _matching_check(name, block, pdk, deps, drawn):
 #   MOSFET's channel current over the activities' periods
 #   (`<block>_<pdk>_<check>_simulations`, `channel_simulations`);
 # - its action's mnemonic and progress message;
-# - `shortfalls`: the library and the function of it that give the
-#   shortfalls in its report as the target's `known_violations` keys them,
-#   nothing listed, which a sweep counts in its `volts` column, as a sweep
-#   runs each check here but the one that plans the pool, whose column,
-#   `em`, it counts itself: it calls the check's function of what it
-#   measures from, its program's `measure`, which the program's command
-#   line calls too (the sweep's `--pool-check`; ledare/sweep/sweep.py),
-#   and records each report in its field of the sweep's record named by the
-#   check's key (VariantReport in ledare/sweep/sweep.proto); None for
-#   that one.
+# A sweep runs each check here but the one that plans the pool: it calls
+# the check's function of what it measures from, its program's `measure`,
+# which the program's command line calls too (the sweep's `--pool-check`;
+# ledare/sweep/sweep.py), records each report in its field of the sweep's
+# record named by the check's key (VariantReport in
+# ledare/sweep/sweep.proto), and counts its shortfalls in its `volts`
+# column by the tests' program's mode of that key (`reading counts`,
+# ledare/signoff/reading_tests/counts.rs), as the electromigration check's
+# in its `em` column.
 _POOL_CHECKS = {
     # Each diode's forward bias against the voltage check's figure of its
     # junction, a guideline that reads each terminal's voltage.
@@ -4895,7 +4894,6 @@ _POOL_CHECKS = {
         memory = 512,
         mnemonic = "LedareDiodeBiasReport",
         progress_message = "Holding the diodes of %{label} reverse-biased",
-        shortfalls = ("//ledare/signoff:shortfalls", "diode_bias"),
     ),
     "electromigration": struct(
         answers = "electromigration",
@@ -4911,7 +4909,6 @@ _POOL_CHECKS = {
         memory = 1024,
         mnemonic = "LedareElectromigrationReport",
         progress_message = "Measuring the current in the wires of %{label}",
-        shortfalls = None,
     ),
     "high_voltage_wells": struct(
         answers = "",
@@ -4925,7 +4922,6 @@ _POOL_CHECKS = {
         memory = 512,
         mnemonic = "LedareHighVoltageWellsReport",
         progress_message = "Measuring the voltages of the wells of %{label}",
-        shortfalls = ("//ledare/signoff:shortfalls", "high_voltage_wells"),
     ),
     # Each MOSFET at its class's least length that conducts at a high V_DS,
     # each NMOS at it whose current reverses, and each that the block
@@ -4947,7 +4943,6 @@ _POOL_CHECKS = {
         channels = True,
         mnemonic = "LedareHotCarriersReport",
         progress_message = "Holding the least-length MOSFETs of %{label} to hot carriers' figures",
-        shortfalls = ("//ledare/signoff:shortfalls", "hot_carriers"),
     ),
     # A run of poly narrower than a width whose DC drop is critical, a
     # guideline beside `poly_currents`' figure, which the same code holds.
@@ -4966,7 +4961,6 @@ _POOL_CHECKS = {
         memory = 1024,
         mnemonic = "LedareNarrowPolyReport",
         progress_message = "Measuring the width and the DC drop of the poly of %{label}",
-        shortfalls = ("//ledare/signoff:shortfalls", "poly_currents"),
     ),
     # Each run of poly's current per um of its width, poly meshed in each
     # net's network by the poly checks' crate, whose peak memory it
@@ -4983,7 +4977,6 @@ _POOL_CHECKS = {
         memory = 1024,
         mnemonic = "LedarePolyCurrentsReport",
         progress_message = "Measuring the current in the poly of %{label}",
-        shortfalls = ("//ledare/signoff:shortfalls", "poly_currents"),
     ),
     # The current that the PDK prefers in a resistor, a guideline beside
     # `resistor_currents`' figure, which the same code holds.
@@ -4999,7 +4992,6 @@ _POOL_CHECKS = {
         memory = 512,
         mnemonic = "LedarePreferredResistorCurrentsReport",
         progress_message = "Holding the resistors of %{label} to the current that the PDK prefers",
-        shortfalls = ("//ledare/signoff:shortfalls", "resistor_currents"),
     ),
     "resistor_currents": struct(
         answers = "",
@@ -5013,7 +5005,6 @@ _POOL_CHECKS = {
         memory = 512,
         mnemonic = "LedareResistorCurrentsReport",
         progress_message = "Measuring the current in the resistors of %{label}",
-        shortfalls = ("//ledare/signoff:shortfalls", "resistor_currents"),
     ),
     "voltages": struct(
         answers = "voltages",
@@ -5027,7 +5018,6 @@ _POOL_CHECKS = {
         memory = 512,
         mnemonic = "LedareVoltagesReport",
         progress_message = "Measuring the voltages across the devices of %{label}",
-        shortfalls = ("//ledare/signoff:shortfalls", "voltages"),
     ),
 }
 
@@ -5043,34 +5033,26 @@ def _library_module(label):
 def _pool_check_argument(check, traits):
     """A check of `_SWEPT_POOL_CHECKS` as a sweep's `--pool-check` gives it.
 
-    "<check>|<program>|<module>:<function>|[cells]": its key, its program's
-    main module, the function that gives its shortfalls as the target's
-    `known_violations` keys them, and whether it reads the cells
-    (ledare/sweep/sweep.py's `PoolCheck`).
+    "<check>|<program>|[cells]": its key, by which the tests' program counts
+    its shortfalls too, its program's main module, and whether it reads the
+    cells (ledare/sweep/sweep.py's `PoolCheck`).
     """
-    return "%s|%s|%s:%s|%s" % (
+    return "%s|%s|%s" % (
         check,
         _library_module(traits.program),
-        _library_module(traits.shortfalls[0]),
-        traits.shortfalls[1],
         "cells" if traits.cells else "",
     )
 
 def swept_pool_check_libraries():
-    """The libraries of the swept checks' programs and shortfalls.
+    """The libraries of the swept checks' programs.
 
-    Of `_SWEPT_POOL_CHECKS`: each program's library, and that of the
-    function that gives its shortfalls, which a test that runs them as a
-    sweep does depends on, as a block's sweep does.
+    Of `_SWEPT_POOL_CHECKS`: each program's library, which a test that runs
+    them as a sweep does depends on, as a block's sweep does.
 
     Returns:
       A list of labels, each once.
     """
-    return list({
-        label: None
-        for traits in _SWEPT_POOL_CHECKS.values()
-        for label in (traits.program, traits.shortfalls[0])
-    })
+    return list({traits.program: None for traits in _SWEPT_POOL_CHECKS.values()})
 
 def _pool_checks_listing_impl(ctx):
     checks = "".join([
@@ -6195,9 +6177,9 @@ def _sweep_arguments_impl(ctx):
 # label, declared generator and source modules of each other block that it
 # depends on, which the `_depended_on` aspect gathers, as for the children
 # test; and with a layout, the tools that check it and the checks that read
-# the electromigration check's pool beside it, each by its key, its
-# program's main module, the function that gives its report's shortfalls
-# and whether it reads the cells. With the files in its runfiles. The macro
+# the electromigration check's pool beside it, each by its key, by which
+# the tests' program counts its report's shortfalls, its program's main
+# module and whether it reads the cells. With the files in its runfiles. The macro
 # gives the tools only to a block with a layout, which it knows when BUILD
 # files load, so that a sweep without a layout doesn't depend on them.
 _sweep_arguments = rule(
@@ -6824,11 +6806,9 @@ def _block_checks(
             for estimate in estimates_of(pdk, "signoff")
         ] + (list({
             # The programs of the checks that read the pool beside the
-            # electromigration check, and what counts their shortfalls
-            # (`_SWEPT_POOL_CHECKS`).
-            label: None
+            # electromigration check (`_SWEPT_POOL_CHECKS`).
+            traits.program: None
             for traits in _SWEPT_POOL_CHECKS.values()
-            for label in (traits.program, traits.shortfalls[0])
         }) if layout else []),
     )
 

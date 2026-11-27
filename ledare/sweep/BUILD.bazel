@@ -46,7 +46,11 @@ py_library(
 py_library(
     name = "sweep",
     srcs = ["sweep.py"],
+    # The tests' program, whose mode counts a check's shortfalls, which the
+    # `em` and `volts` columns count (`shortfalls` in sweep.py).
+    data = ["//ledare/signoff/reading_tests:reading"],
     deps = [
+        "//ledare/signoff/reading_tests:shortfalls_py_pb2",
         "//ledare/signoff/electromigration:limits",
         "//ledare/signoff:readings",
         "//ledare/signoff:pool_program",
@@ -190,9 +194,8 @@ py_test(
         "@rules_python//python/runfiles",
         ":pool_checks_listed",
         # The programs of the checks that a sweep runs beside the
-        # electromigration check, and what counts their shortfalls, as a
-        # block's sweep depends on them, which the tests run from the
-        # listing (`pool_checks_listing`).
+        # electromigration check, as a block's sweep depends on them, which
+        # the tests run from the listing (`pool_checks_listing`).
     ] + swept_pool_check_libraries() + [
         # The sweeps' variants deal the estimates of a mismatch of each PDK,
         # their extracted fingers take those of a finger's stress, and their

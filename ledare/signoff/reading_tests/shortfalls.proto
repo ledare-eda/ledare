@@ -1,0 +1,32 @@
+// The shortfalls of a check's report as the target's `known_violations`
+// keys them, nothing listed, which the tests' program writes of a report
+// for a sweep (`reading counts`, ledare/signoff/reading_tests/counts.rs)
+// and the sweep counts in its `em` and `volts` columns
+// (ledare/sweep/sweep.py; proposals/layout_in_rust.md, Decided 18).
+
+syntax = "proto3";
+
+package ledare;
+
+message Shortfalls {
+  // Each entry that the target would list to accept the report's
+  // shortfalls, in the check's order: "vdd: m3", "fn: overshoot", "R1".
+  repeated string keys = 1;
+}
+
+// The block's own figures for its devices' transients on the sweep's
+// process, by which the mode holds the voltages (`--figures`), as the sweep
+// has them (`listing.transient_figures`): in a file, so that no figure's
+// reason can stop a count's launch.
+message BlockTransientFigures {
+  repeated BlockTransientFigure figures = 1;
+}
+
+message BlockTransientFigure {
+  // The device class, and why, each a str's code points, as the crates
+  // take a str (`encode("utf-8", "surrogatepass")`).
+  bytes device_class = 1;
+  double peak = 2;
+  double duty = 3;
+  bytes why = 4;
+}
