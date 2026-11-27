@@ -231,10 +231,72 @@ pyo3_module(
 py_library(
     name = "report_files",
     srcs = ["report_files.py"],
+    tags = ["judges"],
     deps = [
+        ":report_files_extension",
+        "//ledare:descriptor_set",
+        "//ledare:listing",
         "//tools/python:protobuf",
         "@rules_python//python/runfiles",
     ],
+)
+
+# The tests' files in Rust, the crate `report_files` (report_files.rs), a
+# report written as text by its own descriptors, by the spec runner's
+# writer (proposals/layout_in_rust.md, step 16i-10).
+rust_library(
+    name = "report_files_rust",
+    srcs = [
+        "report_files.rs",
+        "report_files_tests.rs",
+    ],
+    crate_name = "report_files",
+    crate_root = "report_files.rs",
+    tags = ["judges"],
+    deps = [
+        ":python_os_rust",
+        ":python_runfiles_rust",
+        "//ledare/spec:reports_rust",
+        "@crates//:buffa",
+        "@crates//:buffa-descriptor",
+    ],
+)
+
+# A report's text against Python's protobuf, on reports of every kind
+# that the tests read; what isn't a generated message refused.
+py_test(
+    name = "report_files_test",
+    size = "small",
+    srcs = ["report_files_test.py"],
+    deps = [
+        ":report_files",
+        ":report_py_pb2",
+        ":verification_py_pb2",
+        "//ledare:parameters_py_pb2",
+        "//ledare/signoff/high_voltage_wells:high_voltage_wells_report_py_pb2",
+        "//ledare/signoff/voltages:voltages_report_py_pb2",
+        "//tools/python:protobuf",
+    ],
+)
+
+rust_test(
+    name = "report_files_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":report_files_rust",
+)
+
+# The crate's binding for report_files.py, until the tests' programs are
+# Rust (proposals/layout_in_rust.md, step 16i-15, where it goes).
+pyo3_module(
+    name = "report_files_extension",
+    srcs = ["report_files_extension.rs"],
+    module = "_report_files",
+    tags = ["judges"],
+    visibility = ["//ledare:__pkg__"],
+    deps = [":report_files_rust"],
 )
 
 # That the tests whose verdicts don't read the PDK's sign-off answers carry
@@ -1221,6 +1283,35 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":python_os_rust",
+)
+
+# A program's runfiles as rules_python's library finds them, and a temporary
+# directory as `tempfile` makes one, which the sign-off program and the
+# tests' files share (python_runfiles.rs): apart from python_os.rs, so that
+# the checks' programs, which link that, are as they were.
+rust_library(
+    name = "python_runfiles_rust",
+    srcs = [
+        "python_runfiles.rs",
+        "python_runfiles_tests.rs",
+    ],
+    crate_name = "python_runfiles",
+    crate_root = "python_runfiles.rs",
+    deps = [
+        ":python_os_rust",
+        "//ledare/layout:python_format_rust",
+        "@crates//:libc",
+    ],
+)
+
+rust_test(
+    name = "python_runfiles_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md); the tests set the working
+    # directory.
+    args = ["--test-threads=1"],
+    crate = ":python_runfiles_rust",
 )
 
 # What the Rust program of a check that reads the pool does of its action's
