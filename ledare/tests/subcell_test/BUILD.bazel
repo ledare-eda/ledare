@@ -448,8 +448,8 @@ layout_action_test(
     name = "cut_drawing_test",
     arguments = ["draw"],
     block = "//ledare/tests/subcell_test:cut",
-    environment = {"PATH": "/bin:/usr/bin:/usr/local/bin"},
-    executable = "ledare/layout/stick/stick_layout",
+    environment = {},
+    executable = "ledare/layout/draw/draw",
     files = ["--child-cells=//ledare/tests/stick_block_test:drawn_opened|ledare/tests/stick_block_test/drawn_opened_gf180mcuD_cells.binpb"],
     gds = "ledare/tests/subcell_test/cut_gf180mcuD.gds",
     inputs = {

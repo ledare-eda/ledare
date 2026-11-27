@@ -808,7 +808,12 @@ These depend on no other step, start at once, and run beside Part A.
    flatten took a child's flagged top for a subcell of the layout's own, and the
    two handed the lowering different requests (!1353's review;
    layout_library.md, "A placed block's cell is the one that its own layout
-   drew, ..."). 7b, the build's action, in an MR of its own; 7c-1,
+   drew, ..."). 7b, done, the build's action: each drawing step of layout.bzl,
+   the block's and each subcell's, of a diagram and of a script, runs the
+   program on the same command line, and every layout's outputs are the same
+   bytes, so that no check after the drawing runs again, the extraction, the
+   fill, DRC, LVS and sign-off among them; the program's errors keep the
+   Python's words, `stick_layout draw:` among them, until step 8. 7c-1,
    `child_cells.Drawer`, the sweep and the tools; 7c-2, the tests that draw in
    their process.
 
@@ -1628,7 +1633,8 @@ Each in the step that makes it untrue, by editing the entry:
 - blocks.md, "A block's layout code is apart from its other code, ...", at step
   1: `layout_py_srcs`. Done.
 - routing.md, "A block's stick diagram is drawn by a chain of build actions,
-  ...", at step 7: the drawing step's program.
+  ...", at step 7: the drawing step's program. Done at 7b, with the subcells'
+  and the procedural layouts' entries that name it.
 - layout_library.md's entries on the golden tests, at step 12, where they name
   the Python that hashes and updates.
 - verification.md, "The checks that read the electromigration check's pool,

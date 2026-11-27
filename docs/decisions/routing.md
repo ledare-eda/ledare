@@ -9475,9 +9475,13 @@ layout as data"; proposals/done/stick_blocks.md, step 3).** `block_layout`
 (ledare/layout/layout.bzl) makes the four actions of a diagram's block on a
 process: the rows' step a run of `place_rows`
 (ledare/layout/rows/place_rows.rs), a program of Rust's that runs no Python
-(proposals/done/procedural_layouts.md, step 2c), and each other a run of
-`stick_layout` (ledare/layout/stick/stick_layout.py), one program whose steps
-are diagram.py's functions:
+(proposals/done/procedural_layouts.md, step 2c); the drawing a run of the
+drawing program, `draw` (ledare/layout/draw), a program of Rust's too, which
+takes stick_layout.py's `draw` step's command line and writes its files byte for
+byte, as its tests and each layout's comparison hold it
+(`name_<pdk>_draw_comparison`; proposals/layout_in_rust.md, step 7); and each
+other a run of `stick_layout` (ledare/layout/stick/stick_layout.py), one program
+whose steps are diagram.py's functions:
 
 1. `declarations` runs `stick_declarations` on the diagram and the variant's
    built files (its parameters in binary, its circuit from its schematic, its
@@ -9494,25 +9498,27 @@ are diagram.py's functions:
    none again either;
 3. `expand` runs `stick_expand` on those rows, and writes the `Expanded`, in
    binary and as text;
-4. `draw` places the rows again in a `Layout` of the variant's circuit, a
-   parent's of its circuit's blocks, each instance's its module's at any depth
+4. `draw`, the drawing program, does what stick_layout.py's `draw` step does: it
+   places the rows again in a `Layout` of the variant's circuit, a parent's of
+   its circuit's blocks, each instance's its module's at any depth
    (`Block.of_package`), given its children's cells (`--child-cells`, each with
    the child's target, which its errors name), whose rows of cells place each
    cell as an instance of the layout's cell; fails where they differ from step
    2's, and, as one transaction on a copy of the layout, which the layout takes
    once all of it succeeds, `finish` included (layout_library.md, "A step that
    draws many things draws them as one transaction, ..."), states the
-   expansion's edges, pins and statements, lowers the graph once, through
-   routing/lowered.py, which runs the lowering's program, marks the cell as its
-   own image top to bottom where the expansion says so
-   (`Expanded.top_to_bottom`), states the layers that the cell leaves open
-   (`Expanded.open_layers`) as `Layout.leave_open`, and finishes the layout;
-   then it writes what every layout action writes (generate.py, `write`): the
-   cells, the Drawing, the circuit as drawn, of which an action of its own
-   writes LVS's netlist (layout_library.md, "A layout's reference netlist ..."),
-   the circuit and the drawn GDS, which the fill action fills; and what its
-   lowering chose, in the diagram's names, `name_<pdk>_choices.txtpb`, which no
-   step reads ("Each drawing of a diagram writes what its lowering chose, ...").
+   expansion's edges, pins and statements, lowers the graph once, running the
+   lowering's program, which the drawing program finds in its runfiles
+   (draw/lowering.rs), as routing/lowered.py runs it, marks the cell as its own
+   image top to bottom where the expansion says so (`Expanded.top_to_bottom`),
+   states the layers that the cell leaves open (`Expanded.open_layers`) as
+   `Layout.leave_open`, and finishes the layout; then it writes what every
+   layout action writes (generate.py, `write`): the cells, the Drawing, the
+   circuit as drawn, of which an action of its own writes LVS's netlist
+   (layout_library.md, "A layout's reference netlist ..."), the circuit and the
+   drawn GDS, which the fill action fills; and what its lowering chose, in the
+   diagram's names, `name_<pdk>_choices.txtpb`, which no step reads ("Each
+   drawing of a diagram writes what its lowering chose, ...").
 
 **A diagram's subcells are drawn by chains of their own, one `map_directory`
 template per level of the block's `subcell_depth`, each subcell's steps on its
@@ -9535,11 +9541,11 @@ layout's derived source, whose declarations and statements are steps 2 to 4's
 directory is written and, but at the deepest, once the level below has drawn its
 `cells`, which it takes as a second input directory; it chains, for each subcell
 of its level, its rows (`place_rows --part`), its expansion and its drawing
-(`stick_layout expand --part`, `draw --part`), each an action on the subcell's
-own files, the variant's, the children's cells and its callees' files: its
-drawing, a `Layout` of the block's whole circuit masked by its part
-(`Layout.part`), places its callees' cells and flattens them as the block
-flattens level 1's, and writes its cells and its Drawing alone
+(`stick_layout expand --part`, the drawing program's `draw --part`), each an
+action on the subcell's own files, the variant's, the children's cells and its
+callees' files: its drawing, a `Layout` of the block's whole circuit masked by
+its part (`Layout.part`), places its callees' cells and flattens them as the
+block flattens level 1's, and writes its cells and its Drawing alone
 (`generate.write_cells`), and what its lowering chose, at `<def>/` of the
 level's `cells`, `drawings` and `choices`, the last a directory of its own,
 which no step reads, so that what a subcell chose is no input of the block's. A
@@ -9572,19 +9578,20 @@ its own layout with the formulas that it reads, is the diagram itself but for
 its note, as the front end refuses a formula that nothing reads, so its steps
 read the same bytes as before and its drawing draws the same cells. A level's
 three steps share the template's mnemonic, `LedareSubcellsLevel<k>`, and its
-environment, the default shell's that the drawing needs, so an `--action_env`
-change reruns its rows and expansions too; each step is named in its progress
-message. Each output's name is its def's and its step's, unique within the
-level, as two actions that declare one output crash Bazel's server. *Rejected:*
-three templates per level, one per step (each a barrier on the whole level's
-directory between steps, which the spike found needless: steps declared in one
-template's output directories chain); the block's steps reading the front end's
-whole directory (an edit of any subcell's text would rerun the block's drawing,
-a CP-SAT solve, though its cells were the same bytes); the parts copied by an
-action of the template's per subcell (an action and a program for what the front
-end's step holds already); the parts as a directory of the front end's own (a
-flag of `stick_declarations`, in the files that Stick's ports edit, for a copy
-that its wrapper makes).
+environment, the default shell's, in which the expansion's Python wrapper finds
+bash, so that the subcells' drawings inherit its `PATH`, as the block's drawing
+doesn't, and an `--action_env` change reruns its rows and drawings too; each
+step is named in its progress message. Each output's name is its def's and its
+step's, unique within the level, as two actions that declare one output crash
+Bazel's server. *Rejected:* three templates per level, one per step (each a
+barrier on the whole level's directory between steps, which the spike found
+needless: steps declared in one template's output directories chain); the
+block's steps reading the front end's whole directory (an edit of any subcell's
+text would rerun the block's drawing, a CP-SAT solve, though its cells were the
+same bytes); the parts copied by an action of the template's per subcell (an
+action and a program for what the front end's step holds already); the parts as
+a directory of the front end's own (a flag of `stick_declarations`, in the files
+that Stick's ports edit, for a copy that its wrapper makes).
 
 A procedural layout's subcells ("A script's subcell is a call of a top-level
 function that a row of cells places, ...") are drawn by this shape too, as the
@@ -9602,40 +9609,40 @@ diagram's template (`_subcell_levels`, `_subcells_level`), told by its chain's
 `script` which steps to chain for each subcell (`_script_subcell`): the host's
 run of its function, given its part and its callees' parts and cells
 (`script_layout --part --callee`), which writes what a diagram's subcell's rows
-and expansion write, and the drawing step in its script mode, given the same
-(`stick_layout draw --script --part --callee`), which writes the subcell's cells
-and Drawing, and no choices, which are a diagram's names. The block's host run
-and drawing then read the plan's level 1 parts and level 1's cells
-(`--subcells`, `--subcell-cells`), as a diagram's steps 2 to 4 do. Every script
-plans, as every diagram's front end writes its directories, since what a script
-places is known only once it runs: a script without subcells plans none, in
-milliseconds, and its levels expand to no action. The plan reads no child's
-cells, as the front end doesn't, since it stops each function at its
-`place_rows`. Unlike a diagram's steps, which read their own derived sources,
-every step reads the script itself, a direct input, as a subcell's function may
-read any of its top level's values: an edit of the script, a comment's included,
-reruns the plan, every host run and every drawing, each subcell's among them,
-even where what each reads of the steps before it comes out the same bytes, as
-Bazel reruns an action whose own inputs change; outputs of the same bytes spare
-only the actions that read them and not the script, the block's checks after its
-drawing. A subcell's part alone can't key its host run, the script left out, as
-its routing can change where its cut doesn't; and each drawing reads the script
-for the places of its diagnostics. So the parts' copy apart keeps only the
-plan's other files out of the block's inputs, as a diagram's does. The
-parameters' single cuts that name vias (`at`) are stated in the drawing of each
-via alone: an entry is a subcell's via where it holds a `/`, its path all of it
-before the last, `upper/vss_landing` or `outer/pair/xn_foot`, the path that the
-sign-off shows it at, as a script's names hold no `/`, and the block's own where
-it holds none, by its name; each run states its own entries by their names there
-(plan.rs, `drawn_statements`), so that a drawing's finish checks its own vias,
-and two cuts may name their vias alike, as each cut names its own things; an
-entry whose path names no subcell that the variant draws is refused, at no place
-of the script's, as a stale parameter, rather than read as a via of another
-drawing's; a statement of nets whole is stated in every drawing, as each holds
-its own cuts of them. *Rejected:* the path read as the longest of the variant's
-subcells' paths that an entry begins with, names free to hold `/` (a via of
-`outer` named `pair/xn_foot` and `pair`'s `xn_foot` would be one entry); a field
-of `SingleCuts` for the drawing (a second form beside the path that the sign-off
+and expansion write, and the drawing program in its script mode, given the same
+(`draw --script --part --callee`), which writes the subcell's cells and Drawing,
+and no choices, which are a diagram's names. The block's host run and drawing
+then read the plan's level 1 parts and level 1's cells (`--subcells`,
+`--subcell-cells`), as a diagram's steps 2 to 4 do. Every script plans, as every
+diagram's front end writes its directories, since what a script places is known
+only once it runs: a script without subcells plans none, in milliseconds, and
+its levels expand to no action. The plan reads no child's cells, as the front
+end doesn't, since it stops each function at its `place_rows`. Unlike a
+diagram's steps, which read their own derived sources, every step reads the
+script itself, a direct input, as a subcell's function may read any of its top
+level's values: an edit of the script, a comment's included, reruns the plan,
+every host run and every drawing, each subcell's among them, even where what
+each reads of the steps before it comes out the same bytes, as Bazel reruns an
+action whose own inputs change; outputs of the same bytes spare only the actions
+that read them and not the script, the block's checks after its drawing. A
+subcell's part alone can't key its host run, the script left out, as its routing
+can change where its cut doesn't; and each drawing reads the script for the
+places of its diagnostics. So the parts' copy apart keeps only the plan's other
+files out of the block's inputs, as a diagram's does. The parameters' single
+cuts that name vias (`at`) are stated in the drawing of each via alone: an entry
+is a subcell's via where it holds a `/`, its path all of it before the last,
+`upper/vss_landing` or `outer/pair/xn_foot`, the path that the sign-off shows it
+at, as a script's names hold no `/`, and the block's own where it holds none, by
+its name; each run states its own entries by their names there (plan.rs,
+`drawn_statements`), so that a drawing's finish checks its own vias, and two
+cuts may name their vias alike, as each cut names its own things; an entry whose
+path names no subcell that the variant draws is refused, at no place of the
+script's, as a stale parameter, rather than read as a via of another drawing's;
+a statement of nets whole is stated in every drawing, as each holds its own cuts
+of them. *Rejected:* the path read as the longest of the variant's subcells'
+paths that an entry begins with, names free to hold `/` (a via of `outer` named
+`pair/xn_foot` and `pair`'s `xn_foot` would be one entry); a field of
+`SingleCuts` for the drawing (a second form beside the path that the sign-off
 and the path statements already write, for names that two test fixtures alone
 held). A script whose drawing fails names its subcell by its function, as a
 diagram's names its `def`. `//ledare/tests/script_layout_test`'s `drawn_cut`, a
@@ -10791,50 +10798,51 @@ whole).
 **A block's procedural layout is drawn by two build actions, for each drawing
 after the host's plan, the block's own and each subcell's: the host's,
 `LedareScriptLayout` of the block's, which writes what Stick's first three steps
-write of a diagram, and the drawing, `LedareLayout` of the block's, Stick's own
-step in its script mode, which states the `Expanded`'s statements in one
-`Layout.state` call.** `block_layout` makes them (`_script_actions`,
-ledare/layout/layout.bzl) where the block's LedareBlockInfo has a
-`layout_script`, and `name_<pdk>_layout_script` shows the host's outputs: the
-rows' declarations, the statements that they draw by, the rows placed and the
-`Expanded`, and their text. The drawing, `stick_layout draw --script=` in place
-of `--diagram=`, calls the script mode, a function of its own
-(ledare/layout/procedural/script_layout.py, `drawn_from`), which draws by
-diagram.py's `draw`: it places the rows again in a `Layout` of the variant's
-circuit (`placed`, the script's `place`) and fails where they differ from the
-host's, a fault of Ledare's, as one Rust places both; states the host's rows'
-statements, the parameters' among them, in one call, where for a diagram it
-refuses the parameters' single cuts and states their least enclosures itself;
-holds the parameters' stated pins to the script's `pins_at`; states the
-`Expanded`'s statements in one call, as for a diagram, so that statements that
-are each other's images, a net's relaxation and its image's stated by two calls
-of the script's, pass together, as the host checked them; lowers the graph once,
-finishes, and writes what a diagram's drawing writes. The host's action reruns
-on every edit of the script, a comment's included, and places the rows again in
-milliseconds; the drawing reads the script too, for the places of its
-diagnostics, a conflict's lines, so it reruns on every edit, through that input,
-even where the host's outputs come out the same bytes; an edit that draws the
-same cells reruns nothing that reads them alone, the checks after it. Neither
-reads the nets' images or pdk.proto's descriptors, which only Stick's front end
-reads. A parent's two are given its children's cells, each child's Library as
-its own layout action drew it, the host's a `--cells` each, as Stick's rows
-step, and the drawing's a `--child-cells` each, as a diagram's drawing, which
-places them in a `Layout` of the circuit's blocks (`Block.of_package`) and draws
-what the `Expanded` says of rows of cells, the pins passed through, the meets'
-check and the fill's exclusions (diagram.py, `cells`), as for a diagram: the
-host writes what Stick's chain writes, so no step after it is the script's own
-(proposals/done/stick_hierarchy.md, Phase 3). The two are given the subcells of
-a script that places them too, level 1's parts and cells, which the host's plan,
-an action before them, and each level's template draw first, and
-`name_<pdk>_layout_script` shows the plan's and each level's directories beside
-the block's own outputs ("A diagram's subcells are drawn by chains of their own,
-..."). *Rejected:* a rows step of its own, as a diagram's (the host places in
-milliseconds; Stick's rows step is apart as a diagram's declarations are a
-program of their own); a drawing step of the script's own (the drawing is the
-framework's Python, `Layout`, the lowering's caller and the finish, one for a
-diagram and a script); the `Expanded`'s statements stated one by one, as the
-script's calls state them (a net's relaxation stated before its image's would
-fail alone, where the host, which checks images after the run, passed both).
+write of a diagram, and the drawing, `LedareLayout` of the block's, the drawing
+program in its script mode, which states the `Expanded`'s statements in one
+call, as `Layout.state` states them.** `block_layout` makes them
+(`_script_actions`, ledare/layout/layout.bzl) where the block's LedareBlockInfo
+has a `layout_script`, and `name_<pdk>_layout_script` shows the host's outputs:
+the rows' declarations, the statements that they draw by, the rows placed and
+the `Expanded`, and their text. The drawing, the drawing program's
+`draw --script=` in place of `--diagram=`, draws as stick_layout.py's script
+mode does, a function of its own (ledare/layout/procedural/script_layout.py,
+`drawn_from`), which draws by diagram.py's `draw`: it places the rows again in a
+`Layout` of the variant's circuit (`placed`, the script's `place`) and fails
+where they differ from the host's, a fault of Ledare's, as one Rust places both;
+states the host's rows' statements, the parameters' among them, in one call,
+where for a diagram it refuses the parameters' single cuts and states their
+least enclosures itself; holds the parameters' stated pins to the script's
+`pins_at`; states the `Expanded`'s statements in one call, as for a diagram, so
+that statements that are each other's images, a net's relaxation and its image's
+stated by two calls of the script's, pass together, as the host checked them;
+lowers the graph once, finishes, and writes what a diagram's drawing writes. The
+host's action reruns on every edit of the script, a comment's included, and
+places the rows again in milliseconds; the drawing reads the script too, for the
+places of its diagnostics, a conflict's lines, so it reruns on every edit,
+through that input, even where the host's outputs come out the same bytes; an
+edit that draws the same cells reruns nothing that reads them alone, the checks
+after it. Neither reads the nets' images or pdk.proto's descriptors, which only
+Stick's front end reads. A parent's two are given its children's cells, each
+child's Library as its own layout action drew it, the host's a `--cells` each,
+as Stick's rows step, and the drawing's a `--child-cells` each, as a diagram's
+drawing, which places them in a `Layout` of the circuit's blocks
+(`Block.of_package`) and draws what the `Expanded` says of rows of cells, the
+pins passed through, the meets' check and the fill's exclusions (diagram.py,
+`cells`), as for a diagram: the host writes what Stick's chain writes, so no
+step after it is the script's own (proposals/done/stick_hierarchy.md, Phase 3).
+The two are given the subcells of a script that places them too, level 1's parts
+and cells, which the host's plan, an action before them, and each level's
+template draw first, and `name_<pdk>_layout_script` shows the plan's and each
+level's directories beside the block's own outputs ("A diagram's subcells are
+drawn by chains of their own, ..."). *Rejected:* a rows step of its own, as a
+diagram's (the host places in milliseconds; Stick's rows step is apart as a
+diagram's declarations are a program of their own); a drawing step of the
+script's own (the drawing is the framework's Python, `Layout`, the lowering's
+caller and the finish, one for a diagram and a script); the `Expanded`'s
+statements stated one by one, as the script's calls state them (a net's
+relaxation stated before its image's would fail alone, where the host, which
+checks images after the run, passed both).
 
 **Adopt routing on placed terminals one complete block at a time.** The
 interleaved current mirror owns its native-row/M1/M2 construction and uses it by

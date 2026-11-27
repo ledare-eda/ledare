@@ -145,10 +145,11 @@ py_test(
     ],
 )
 
-# The drawing program (proposals/layout_in_rust.md, step 6), beside
-# stick_layout.py's `draw` step, which it replaces at step 7: so far its
-# command line and its inputs, read as the Python's step reads them, and
-# the rows placed on step 5's state.
+# The drawing program (proposals/layout_in_rust.md, step 6), which the
+# build's drawing steps run in place of stick_layout.py's `draw` step since
+# step 7b (ledare/layout/layout.bzl), beside it until step 8: its command
+# line and its inputs, read as the Python's step reads them, and the rows
+# placed on step 5's state.
 
 # The command line, as stick_layout.py's parser and its `run` read a `draw`
 # step's, each refusal in its words.

@@ -90,7 +90,9 @@ py_library(
 
 # The program of the build's actions that draw a block's layout from its
 # diagram, a step an action (stick_layout.py), which `block_layout` runs
-# (ledare/layout/layout.bzl).
+# (ledare/layout/layout.bzl): the front end's declarations and the expansion;
+# the drawing, its `draw` step, is the drawing program's in the build
+# (//ledare/layout/draw:draw), and this step's in a tool's or a test's process.
 py_binary(
     name = "stick_layout",
     srcs = ["stick_layout.py"],
