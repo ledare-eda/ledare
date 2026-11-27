@@ -1673,31 +1673,54 @@ given what `extract` was and the result that it gave (figure.proto,
 measurement_type.py's `Shows`): its curves, its result's fields as markers and
 as places on its axes, its reference lines, and one sentence of how the result
 is read; a spec view's own actions call it, and the view draws a spec line's
-limit on a figure only where the line's expectation judges bare a field that the
-figure places.** A type knows how its value is read off its simulations, which
-neither the view nor the spec does, so it states it, sharing its computation
-with `extract` so that what it shows is what was judged; the spec knows the
-limit, so the view adds it, but only of a bare field, as
-`loop.unity_gain_frequency at least ...`, whose value is the point that the
-figure places, and of no expression of fields, as `3 * sigma(...)`, which is no
-point of it. The call is the protocol's `Show`, beside plan, advance and
+limit on a figure only where the line's expectation judges a placed field bare
+or across a placed collection with `each(...)` or `every(...)`.** A type knows
+how its value is read off its simulations, which neither the view nor the spec
+does, so it states it, sharing its computation with `extract` so that what it
+shows is what was judged; the spec knows the limit, so the view adds it, of a
+bare field (`loop.unity_gain_frequency`), or of `each(measure.field)` or
+`every(measure.field)` over a repeated quantity or a map of quantities whose
+every member lies on that axis, and of no expression of fields, as
+`each(3 * sigma(...))`, which is no point of it. A `FieldPlace` names the
+collection field once without a member key (every member of that collection
+shares the axis); a `Marker` adds an optional `key` with explicit presence (the
+map key, including an empty string, or the repeated index as a decimal string,
+matching `proto::Line.key` and `proto::Cell.every_key`), which the view draws
+only when the line (`each(...)`) or condition (`every(...)`) judging that member
+is open so that many members on one panel do not clutter it. `figure.check`
+holds every field marker (singular or keyed) to the result's quantity on its
+placed axis or explicit `value` within float round-trip tolerance
+(`rel_tol=1e-9, abs_tol=1e-15`), and refuses one on a panel that places its
+field on no axis and gives no value. Sibling limits from multiple lines of one
+`each(...)` expectation that share identical bounds on one axis collapse into
+one sibling line. The call is the protocol's `Show`, beside plan, advance and
 extract, made by the view's rule (`_view_figures`) from the pool's last plan,
 first round, results and extractions, of a type whose description says that it
 shows, so that building a check runs nothing more and no simulation reruns; a
-type without `show` describes itself as before. A figure places every singular
-quantity of its type's result on an axis, or its type's test lists it, with why,
-as a rate that is no position on a figure against time, which a marker gives as
-its value instead (`Marker.value`), or an input-referred noise of a figure of
-the output's; and where a line judges a field that its figure doesn't place, or
-an expression of fields, the page says so in a sentence under the figure, so
-that a sibling's limit is never the only limit on it unexplained (the Miller
-OTA's unity-gain and phase-margin lines showed only `dc_gain`'s). _Rejected:_
-the figure in `extract`'s result (every report and sign-off check would rerun at
-each change of a figure, and carry its curves); the view reading the curves by
-each type's name (the type's knowledge in the view, twice); a show call in the
-pool (a check would run it whether a view is built or not); limits drawn on
-expressions of fields (a statistic's bound is no point of the figure); a rate's
-limit drawn as a slope (a slope's angle reads as no value).
+type without `show` describes itself as before. A curve's `kind` (`CurveKind`:
+line by default, `POINTS` for discrete samples) lets a figure draw discrete
+measurements such as a DAC's codes or a capacitor array's weights without
+segments suggesting values between them, while keeping line curves' serialized
+bytes unchanged when unset; discrete point series are never thinned by the view
+(so a type uses `POINTS` only for series few enough to read as points). A figure
+places every quantity (singular or collection) of its type's result on an axis,
+or its type's test lists it, with why, as a rate that is no position on a figure
+against time, which a marker gives as its value instead (`Marker.value`), or an
+input-referred noise of a figure of the output's; and where a line judges a
+field that its figure doesn't place, or an expression of fields, the page says
+so in a sentence under the figure, so that a sibling's limit is never the only
+limit on it unexplained (the Miller OTA's unity-gain and phase-margin lines
+showed only `dc_gain`'s). _Rejected:_ the figure in `extract`'s result (every
+report and sign-off check would rerun at each change of a figure, and carry its
+curves); the view reading the curves by each type's name (the type's knowledge
+in the view, twice); a show call in the pool (a check would run it whether a
+view is built or not); limits drawn on expressions of fields (a statistic's
+bound is no point of the figure); a rate's limit drawn as a slope (a slope's
+angle reads as no value); a separate `Points` message beside `Curve` (duplicates
+coordinates and forces every consumer to encode, thin and merge two parallel
+lists); per-member keys on `FieldPlace` (unneeded when all members share one
+axis and would repeat the same place once per code); drawing every collection
+member's marker at once (clutters a panel with 8 or 13 overlapping labels).
 
 **A type's roles are the fields of its parameters message whose types are
 `ledare.Net`, a net of its fixture's testbench's own module, and
@@ -3724,38 +3747,44 @@ page is requested).
 budget, each limit, reference line and marker on the axes of the panel that it
 is drawn in.** A line's "Curve" tab shows the figure that the line's type shows
 of each condition (see "A measurement type shows the figure that it judges,
-..."), with the line's limit where it judges a placed field bare, and "Saved
-vectors" what its calls' simulations saved (the view's `curves`, of each pool's
-last plan and results, which the view's actions alone take): each analysis that
-swept something, its plot's vectors, those that the measurement's roles name
-first, which know nothing of the type, so draw no limit and no reading. A
-check's saved curves and its types' figures keep every condition's within a
-budget of 2 MB a check (`curves::BUDGET`), as a page of 1 or 2 MB travels over
-no network: the Miller OTA's 45 conditions keep all theirs, about 1.8 MB a
-check, its page 1.75 MB. Past it, as of the StrongARM's long transients, they
-keep only some of each line's conditions: its worst before and after layout, the
-nominal one, and of every value of every axis its worst by the report's order,
-so that each corner, temperature and supply is seen at its worst; a condition
-without them is still chosen, its figure area saying which conditions have one
-and drawing theirs faint. A figure's caption is its type's sentence; which
-curves are drawn how is a row of swatches under it, and what an operating point
-is stands once, behind "About these values". A family of more than four faint
-curves is drawn in a group whose opacity caps what they add up to where they
-overlap, each curve fainter as they grow many, as the Miller OTA's 44 others at
-.32 each stacked to the ink's full strength. A statistic's histogram draws the
-report's estimate, bound and limit only where the line's value maps onto the
-samples' axis (results.rs, `sample_axis`): of a bare `mean(x)` where they are,
-of `abs(mean(x))` either side of 0, of `sigma(x)` and `k * sigma(x)` either side
-of the samples' mean, each limit that the line has, lower and upper; of any
-other, the raw distribution and the figures beside it, with a sentence of why no
-line is drawn; and its "how this is read" states the form's mapping; and a
-member's line of `each(...)` across a collection samples its own key's element,
-by the runner's crossing of the collection (`member_path`). A limit is converted
-against the axis of each panel and side that its own call's figure places its
-field on, and drawn in each; another call's figure is overlaid only where it has
-the same panels with the same axes in the same roles, each axis by its label,
-unit and scale, converted where only a prefix differs, the rest left out, which
-the figure says; both domains take everything drawn: the chosen curve, the faint
+..."), with the line's limit where it judges a placed field bare or across a
+placed collection with `each(...)` or `every(...)` (drawing a collection
+member's marker only when that member's line, or for `every(...)` the
+condition's judged member, is open), and "Saved vectors" what its calls'
+simulations saved (the view's `curves`, of each pool's last plan and results,
+which the view's actions alone take): each analysis that swept something, its
+plot's vectors, those that the measurement's roles name first, which know
+nothing of the type, so draw no limit and no reading. A check's saved curves and
+its types' figures keep every condition's within a budget of 2 MB a check
+(`curves::BUDGET`), as a page of 1 or 2 MB travels over no network: the Miller
+OTA's 45 conditions keep all theirs, about 1.8 MB a check, its page 1.75 MB.
+Past it, as of the StrongARM's long transients, they keep only some of each
+line's conditions: its worst before and after layout, the nominal one, and of
+every value of every axis its worst by the report's order, so that each corner,
+temperature and supply is seen at its worst; a condition without them is still
+chosen, its figure area saying which conditions have one, drawing theirs faint,
+and still drawing the chosen condition's limit wherever its dropped figure's
+shared place (`dropped_figure_places` / `fg.dp`) matches the fallback panel's
+axis by label, unit and scale (converted where only a prefix differs). A
+figure's caption is its type's sentence; which curves are drawn how is a row of
+swatches under it, and what an operating point is stands once, behind "About
+these values". A family of more than four faint curves is drawn in a group whose
+opacity caps what they add up to where they overlap, each curve fainter as they
+grow many, as the Miller OTA's 44 others at .32 each stacked to the ink's full
+strength. A statistic's histogram draws the report's estimate, bound and limit
+only where the line's value maps onto the samples' axis (results.rs,
+`sample_axis`): of a bare `mean(x)` where they are, of `abs(mean(x))` either
+side of 0, of `sigma(x)` and `k * sigma(x)` either side of the samples' mean,
+each limit that the line has, lower and upper; of any other, the raw
+distribution and the figures beside it, with a sentence of why no line is drawn;
+and its "how this is read" states the form's mapping; and a member's line of
+`each(...)` across a collection samples its own key's element, by the runner's
+crossing of the collection (`member_path`). A limit is converted against the
+axis of each panel and side that its own call's figure places its field on, and
+drawn in each; another call's figure is overlaid only where it has the same
+panels with the same axes in the same roles, each axis by its label, unit and
+scale, converted where only a prefix differs, the rest left out, which the
+figure says; both domains take everything drawn: the chosen curve, the faint
 ones, the other stage's dashed, the overlaid, and every finite limit, reference
 line and marker. A point that had no value stays a gap through the encoding
 (uint16's 65535) and the drawing. _Rejected:_ the report's figures on the axis

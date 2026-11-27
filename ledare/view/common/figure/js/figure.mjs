@@ -35,7 +35,7 @@
 //     x: Axis,                // its own, where the figure states none
 //     y: Axis,
 //     series: [Series],
-//     markers: [{x, y, label, below}],
+//     markers: [{x, y, label, below, ring}], // ring: focus ring round a drawn point
 //     lines: [Line],          // across it (axis "y") or up it ("x")
 //     rowLabels: [{y, text}], // a label at the left of each row
 //   }
@@ -56,19 +56,26 @@
 //                             // or the chosen curves alone
 //     headroom: number,       // of a linear y from the data, its share
 //                             // added above, for a marker's label
+//     pad: number,            // of a linear x from the data, its share
+//                             // added either side, for discrete points
 //     include: [number],      // values that a domain from the data spans
 //                             // though nothing is drawn at them
 //     ticks: {count, style: "engineering" | "number"}
 //          | [[value, label]],// given ones, of those within the domain
 //   }
-//   Series = {kind: "curve", role, x: [number], y: [number], readout}
+//   Series = {kind: "curve", role, name, x: [number], y: [number], readout}
+//          | {kind: "points", role, name, x: [number], y: [number], readout,
+//             mark}
 //          | {kind: "points", points: [{x, y, size, tip, on, chosen,
 //                                       failing, data: {key: value}}]}
 //          | {kind: "bars", bars: [{x0, x1, n, tip}]}
 //     role: "chosen" (the emphasized one, which labels keep clear of),
 //           "faint" (a family, shaded together where they are many),
-//           "other" (dashed: the same at another stage) or "plain";
-//     readout: whether the crosshair reads this curve out.
+//           "other" (dashed line or hollow point: the same at another stage)
+//           or "plain";
+//     readout: whether the crosshair reads this series out;
+//     mark: optional index (0 circle, 1 diamond, 2 square) distinguishing
+//           named discrete series on one panel.
 //   Line = {axis: "x" | "y", at, role: "limit" | "sibling" | "ref" |
 //           "bound", label, forbidden: "lower" | "upper" | null,
 //           left, right, below}  // where its label prefers to stand
@@ -170,7 +177,7 @@ function valuesAlong(panel, axis, of, logs) {
   const drawn = (x, y) =>
     isValue(x) && isValue(y) && (!logs.x || x > 0) && (!logs.y || y > 0);
   for (const s of panel.series || []) {
-    if (s.kind === "curve") {
+    if (s.kind === "curve" || (s.kind === "points" && Array.isArray(s.x))) {
       if (!chosen || s.role === "chosen") {
         const xs = s.x || [];
         const ys = s.y || [];
@@ -243,19 +250,25 @@ export function resolve(description, range = {}) {
   const within = (k) => (range.panels || [])[k] || {};
   const axisOf = (panel) => shared || panel.x || {};
   const fallback = (log) => (log ? [1, 10] : [0, 1]);
+  const xSpan = (values, axis) => {
+    const span = spanOf(values, !!axis.log);
+    if (!span || axis.log || !axis.pad) return span;
+    const pad = (span[1] - span[0]) * axis.pad;
+    return pad > 0 ? [span[0] - pad, span[1] + pad] : span;
+  };
   // Of the shared axis, one domain of every panel's data.
   const sharedDom = shared
     ? opened(
         usable(range.x, !!shared.log) ||
           usable(shared.domain, !!shared.log) ||
-          spanOf(
+          xSpan(
             panels.flatMap((p) =>
               valuesAlong(p, "x", shared, {
                 x: !!shared.log,
                 y: !!(p.y || {}).log,
               }),
             ),
-            !!shared.log,
+            shared,
           ) ||
           fallback(!!shared.log),
         !!shared.log,
@@ -272,7 +285,7 @@ export function resolve(description, range = {}) {
       opened(
         usable(within(k).x, xlog) ||
           usable(xAxis.domain, xlog) ||
-          spanOf(valuesAlong(panel, "x", xAxis, { x: xlog, y: ylog }), xlog) ||
+          xSpan(valuesAlong(panel, "x", xAxis, { x: xlog, y: ylog }), xAxis) ||
           fallback(xlog),
         xlog,
       );
@@ -338,6 +351,30 @@ function legendRow(description, open) {
   );
 }
 
+// Distinct named discrete series on a panel, for its title's inline key
+// when two or more share one axis.
+function panelSeriesKeys(panel) {
+  const seen = new Map();
+  for (const s of panel.series || []) {
+    if (
+      s.kind === "points" &&
+      Array.isArray(s.x) &&
+      s.role === "chosen" &&
+      s.name &&
+      !seen.has(s.name)
+    )
+      seen.set(s.name, s.mark || 0);
+  }
+  if (seen.size < 2) return null;
+  return el(
+    "span",
+    { class: "pkeys" },
+    Array.from(seen.entries()).map(([name, mark]) =>
+      el("span", {}, el("i", { class: "sp" + (mark % 3) }), name),
+    ),
+  );
+}
+
 // The nodes of a host's state: each panel's title and its plot, in a
 // wrapper of its own that holds it when it is zoomed (`lv-plot`, a
 // scroller then, its plot pinned over a surface of the zoomed size), the
@@ -347,7 +384,14 @@ function nodesOf(state) {
   const nodes = [];
   const drawn = resolve(description, state.range);
   (description.panels || []).forEach((panel, k) => {
-    if (panel.title) nodes.push(el("div", { class: "ptitle" }, panel.title));
+    const keys = panelSeriesKeys(panel);
+    if (panel.title && keys)
+      nodes.push(
+        el("div", { class: "ptitle" }, el("span", {}, panel.title), keys),
+      );
+    else if (panel.title)
+      nodes.push(el("div", { class: "ptitle" }, panel.title));
+    else if (keys) nodes.push(el("div", { class: "ptitle" }, keys));
     nodes.push(
       el(
         "div",

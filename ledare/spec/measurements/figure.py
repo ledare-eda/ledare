@@ -13,16 +13,20 @@ of the result whose unit converts to its axis's.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Sequence
+from typing import Literal
 
 import numpy as np
 import numpy.typing as npt
+from google.protobuf.descriptor import FieldDescriptor
 from google.protobuf.message import Message
 
 from ledare.quantity.quantity import Quantity, value_in
 from ledare.spec.measurements.figure_pb2 import (
     Axis,
     Curve,
+    CurveKind,
     FieldPlace,
     Figure,
     Marker,
@@ -32,6 +36,7 @@ from ledare.spec.measurements.figure_pb2 import (
 )
 
 __all__ = [
+    "CurveKind",
     "FieldPlace",
     "Figure",
     "Marker",
@@ -44,6 +49,7 @@ __all__ = [
     "marker",
     "panel",
     "place",
+    "points",
     "reference",
 ]
 
@@ -66,17 +72,39 @@ def curve(
     return Curve(name=name, x=xs, y=ys)
 
 
+def points(
+    name: str,
+    x: Sequence[float] | npt.NDArray[np.float64],
+    y: Sequence[float] | npt.NDArray[np.float64],
+) -> Curve:
+    """A named series of discrete points, its x and y in its panel's axes'
+    units, drawn without segments between them."""
+    found = curve(name, x, y)
+    found.kind = CurveKind.POINTS
+    return found
+
+
 def marker(
-    x: float, y: float, label: str, field: str = "", value: Quantity | None = None
+    x: float,
+    y: float,
+    label: str,
+    field: str = "",
+    value: Quantity | None = None,
+    key: str | None = None,
 ) -> Marker:
     """A point with a short label; `field` the result's field whose value
     it shows, which the view writes in its own number format; `value` that
     field's value where it is no position on the panel's axes, as a slew
-    rate on a figure of an output against time."""
+    rate on a figure of an output against time; `key` the member of a
+    collection `field` (a map key, including "", or a repeated field's
+    decimal index), drawn only for the line or `every(...)` cell that judges
+    that member."""
     found = Marker(x=float(x), y=float(y), label=label, field=field)
     if value is not None:
         found.value = value.value
         found.unit = value.unit
+    if key is not None:
+        found.key = key
     return found
 
 
@@ -129,54 +157,213 @@ def figure(
     )
 
 
-def check(figure: Figure, result: Message, kind: str) -> None:
-    """Raises ValueError where `figure` names a field that `result`, a
-    `kind`'s, doesn't hold as a set quantity whose unit converts to its
-    axis's, or to a marker's value's, or a panel or an axis that it doesn't
-    have, or gives the value of a field that it places."""
-    placed = {f.field for f in figure.fields}
-    for m in (m for p in figure.panels for m in p.markers if m.HasField("value")):
-        if not m.field or m.field in placed:
-            raise ValueError(
-                f"{kind}'s figure gives a value of {m.field or 'no field'}, "
-                "where a marker gives the value of a field that it doesn't place"
-            )
-        try:
-            value_in(getattr(result, m.field), m.unit)
-        except (AttributeError, ValueError) as error:
-            raise ValueError(
-                f"{kind}'s figure gives {m.field} in {m.unit!r}: {error}"
-            ) from error
-    shown = {m.field for p in figure.panels for m in p.markers if m.field}
-    for name in sorted(placed | shown):
-        descriptor = result.DESCRIPTOR
-        assert descriptor is not None
-        field = descriptor.fields_by_name.get(name)
+def _field_kind(
+    field: FieldDescriptor | None,
+) -> Literal["singular", "list", "map"] | None:
+    """Whether `field` is a singular `ledare.Quantity`, a repeated one, or a
+    string-keyed map of them; None of any other field."""
+    if field is None or field.message_type is None:
+        return None
+    if field.message_type.GetOptions().map_entry:
+        key = field.message_type.fields_by_name.get("key")
+        value = field.message_type.fields_by_name.get("value")
         if (
-            field is None
-            or field.message_type is None
-            or (field.message_type.full_name != "ledare.Quantity")
+            key is not None
+            and key.type == FieldDescriptor.TYPE_STRING
+            and value is not None
+            and value.message_type is not None
+            and value.message_type.full_name == "ledare.Quantity"
         ):
+            return "map"
+        return None
+    if field.message_type.full_name != "ledare.Quantity":
+        return None
+    return "list" if field.is_repeated else "singular"
+
+
+def _quantity_set(quantity: Quantity) -> bool:
+    """Whether `quantity` has both its value and its unit set."""
+    return quantity.HasField("value") and quantity.HasField("unit")
+
+
+# Relative and absolute tolerances for holding a marker's coordinate or
+# explicit value to the result's quantity across unit conversions and float
+# round trips, matching `spec_view_blocks_test.py`.
+_VALUE_REL_TOL = 1e-9
+_VALUE_ABS_TOL = 1e-15
+
+
+def _member(
+    result: Message,
+    name: str,
+    field_kind: Literal["singular", "list", "map"],
+    key: str | None,
+    kind: str,
+) -> Quantity:
+    """The quantity of `result` named by `name` and `key`, raising ValueError
+    where the key doesn't match the field's kind, doesn't exist, or is unset."""
+    if field_kind == "singular":
+        if key is not None:
             raise ValueError(
-                f"{kind}'s figure names {name!r}, no quantity of its result"
+                f"{kind}'s figure gives key {key!r} of {name!r}, which is no collection"
             )
         if not result.HasField(name):
             raise ValueError(
                 f"{kind}'s figure names {name!r}, which its result leaves unset"
             )
+        quantity: Quantity = getattr(result, name)
+        if not _quantity_set(quantity):
+            raise ValueError(
+                f"{kind}'s figure names {name!r}, which its result leaves unset"
+            )
+        return quantity
+    if key is None:
+        raise ValueError(
+            f"{kind}'s figure names collection {name!r} on a marker with no key"
+        )
+    if field_kind == "list":
+        if not (key.isascii() and key.isdigit() and str(int(key)) == key):
+            raise ValueError(
+                f"{kind}'s figure gives key {key!r} of repeated {name!r}, "
+                "which is no decimal index"
+            )
+        items = getattr(result, name)
+        index = int(key)
+        if index >= len(items):
+            raise ValueError(
+                f"{kind}'s figure names {name!r}[{key}], out of {len(items)}"
+            )
+        quantity = items[index]
+    else:
+        mapping = getattr(result, name)
+        if key not in mapping:
+            raise ValueError(
+                f"{kind}'s figure names {name!r}[{key!r}], "
+                "which its result doesn't have"
+            )
+        quantity = mapping[key]
+    if not _quantity_set(quantity):
+        raise ValueError(
+            f"{kind}'s figure names {name!r}[{key!r}], which its result leaves unset"
+        )
+    return quantity
+
+
+def check(figure: Figure, result: Message, kind: str) -> None:
+    """Raises ValueError where `figure` names a field that `result`, a
+    `kind`'s, doesn't hold as a set quantity or non-empty collection of
+    quantities whose units convert to its axis's, or to a marker's value's,
+    or a collection member that doesn't exist or is unset, or a panel or an
+    axis that it doesn't have, or gives the value of a field that it places,
+    or places a field's marker at a coordinate or explicit value that
+    disagrees with the result's quantity beyond float round-trip tolerance,
+    or marks a field on a panel that places it on no axis without giving
+    its value."""
+    descriptor = result.DESCRIPTOR
+    assert descriptor is not None
+    placed = {f.field for f in figure.fields}
+    placed_on: dict[tuple[int, str], list[tuple[int, str]]] = {}
     for found in figure.fields:
+        field_kind = _field_kind(descriptor.fields_by_name.get(found.field))
+        if field_kind is None:
+            raise ValueError(
+                f"{kind}'s figure names {found.field!r}, no quantity of its result"
+            )
         if found.panel >= len(figure.panels):
             raise ValueError(
                 f"{kind}'s figure places {found.field} on no panel {found.panel}"
             )
         on = figure.panels[found.panel]
-        unit = on.x.unit if found.axis == Side.X else on.y.unit
         if found.axis not in (Side.X, Side.Y):
             raise ValueError(f"{kind}'s figure places {found.field} on no axis")
-        value: Quantity = getattr(result, found.field)
-        try:
-            value_in(value, unit)
-        except ValueError as error:
-            raise ValueError(
-                f"{kind}'s figure places {found.field} on an axis in {unit}: {error}"
-            ) from error
+        unit = on.x.unit if found.axis == Side.X else on.y.unit
+        if field_kind == "singular":
+            values: Sequence[Quantity] = [
+                _member(result, found.field, "singular", None, kind)
+            ]
+        elif field_kind == "list":
+            values = list(getattr(result, found.field))
+            if not values:
+                raise ValueError(
+                    f"{kind}'s figure places {found.field!r}, "
+                    "which its result leaves empty"
+                )
+        else:
+            mapping = getattr(result, found.field)
+            if not mapping:
+                raise ValueError(
+                    f"{kind}'s figure places {found.field!r}, "
+                    "which its result leaves empty"
+                )
+            values = [mapping[k] for k in sorted(mapping)]
+        for value in values:
+            if not _quantity_set(value):
+                raise ValueError(
+                    f"{kind}'s figure places {found.field!r}, "
+                    "which has an unset quantity"
+                )
+            try:
+                value_in(value, unit)
+            except ValueError as error:
+                raise ValueError(
+                    f"{kind}'s figure places {found.field} on an axis in {unit}: "
+                    f"{error}"
+                ) from error
+        placed_on.setdefault((found.panel, found.field), []).append((found.axis, unit))
+    for panel_index, panel in enumerate(figure.panels):
+        for m in panel.markers:
+            key = m.key if m.HasField("key") else None
+            if key is not None and not m.field:
+                raise ValueError(
+                    f"{kind}'s figure gives key {key!r} on a marker with no field"
+                )
+            if m.HasField("value") and (not m.field or m.field in placed):
+                raise ValueError(
+                    f"{kind}'s figure gives a value of {m.field or 'no field'}, "
+                    "where a marker gives the value of a field that it doesn't place"
+                )
+            if not m.field:
+                continue
+            field_kind = _field_kind(descriptor.fields_by_name.get(m.field))
+            if field_kind is None:
+                raise ValueError(
+                    f"{kind}'s figure names {m.field!r}, no quantity of its result"
+                )
+            target = _member(result, m.field, field_kind, key, kind)
+            named = f"{m.field!r}[{key!r}]" if key is not None else f"{m.field!r}"
+            if m.HasField("value"):
+                try:
+                    expected = value_in(target, m.unit)
+                except ValueError as error:
+                    raise ValueError(
+                        f"{kind}'s figure gives {m.field} in {m.unit!r}: {error}"
+                    ) from error
+                if not math.isclose(
+                    m.value,
+                    expected,
+                    rel_tol=_VALUE_REL_TOL,
+                    abs_tol=_VALUE_ABS_TOL,
+                ):
+                    raise ValueError(
+                        f"{kind}'s figure gives {named} as {m.value} {m.unit}, "
+                        f"not {expected} {m.unit}"
+                    )
+            places = placed_on.get((panel_index, m.field), ())
+            if not places and not m.HasField("value"):
+                raise ValueError(
+                    f"{kind}'s figure marks {named} on panel {panel_index}, "
+                    "which places it on no axis, and gives no value of it"
+                )
+            for axis_side, axis_unit in places:
+                coord = m.x if axis_side == Side.X else m.y
+                expected = value_in(target, axis_unit)
+                if not math.isclose(
+                    coord,
+                    expected,
+                    rel_tol=_VALUE_REL_TOL,
+                    abs_tol=_VALUE_ABS_TOL,
+                ):
+                    raise ValueError(
+                        f"{kind}'s figure marks {named} at {coord} {axis_unit}, "
+                        f"not {expected} {axis_unit}"
+                    )

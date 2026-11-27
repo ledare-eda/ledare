@@ -2,7 +2,7 @@
 
 use buffa::{EnumValue, Message, MessageField};
 use figure_rust_proto::ledare::measurements::{
-    Axis, Curve, FieldPlace, Figure, Marker, Panel, Side,
+    Axis, Curve, CurveKind, FieldPlace, Figure, Marker, Panel, Side,
 };
 use spec_fixtures::protocol::response::Outcome;
 use spec_fixtures::protocol::{Response, Responses};
@@ -217,4 +217,199 @@ fn a_type_that_shows_nothing_gives_its_calls_no_figure_and_an_errored_show_its_s
         .expect("its call");
     assert!(errored.figure.as_option().is_none());
     assert_eq!(errored.error, "ValueError: no gain");
+}
+
+#[test]
+fn a_discrete_points_curve_is_tagged_p_and_a_line_curve_stays_untagged() {
+    let mut shown = figure(0);
+    shown.panels[0].curves.push(Curve {
+        name: "codes".to_string(),
+        x: vec![0.0, 1.0, 2.0],
+        y: vec![0.0, 0.5, 1.0],
+        kind: EnumValue::from(CurveKind::POINTS),
+        ..Default::default()
+    });
+    let mut out = String::new();
+    super::json(
+        &[proto::CallFigure {
+            test: "transfer".to_string(),
+            condition: 0,
+            measure: "curve".to_string(),
+            figure: MessageField::some(shown),
+            ..Default::default()
+        }],
+        &[],
+        &mut out,
+    );
+    assert!(out.contains("[\"gain\",0,\"q\","), "{out}");
+    assert!(
+        out.contains("[\"codes\",1,\"p\",\"q\",0,1,\"AAD/f/7/\"]"),
+        "{out}"
+    );
+}
+
+#[test]
+fn a_long_discrete_points_series_is_never_thinned() {
+    let n = 256usize;
+    let xs: Vec<f64> = (0..n).map(|i| i as f64).collect();
+    let ys: Vec<f64> = (0..n).map(|i| (i as f64) / 255.0).collect();
+    let mut shown = figure(0);
+    shown.panels[0].curves = vec![
+        Curve {
+            name: "continuous".to_string(),
+            x: xs.clone(),
+            y: ys.clone(),
+            ..Default::default()
+        },
+        Curve {
+            name: "codes".to_string(),
+            x: xs,
+            y: ys,
+            kind: EnumValue::from(CurveKind::POINTS),
+            ..Default::default()
+        },
+    ];
+    let mut out = String::new();
+    super::json(
+        &[proto::CallFigure {
+            test: "transfer".to_string(),
+            condition: 0,
+            measure: "curve".to_string(),
+            figure: MessageField::some(shown),
+            ..Default::default()
+        }],
+        &[],
+        &mut out,
+    );
+    // Extract the two abscissa base64 entries from `"ax":[...]`: first is the
+    // thinned continuous curve (MOST_POINTS = 120 floats = 480 bytes = 640 b64),
+    // second is the unthinned discrete points series (256 floats = 1024 bytes = 1368 b64).
+    let ax_start = out.find("\"ax\":[").expect("ax") + 6;
+    let ax_end = ax_start + out[ax_start..].find(']').expect("ax end");
+    let ax_items: Vec<&str> = out[ax_start..ax_end]
+        .split(',')
+        .map(|s| s.trim_matches('"'))
+        .collect();
+    assert_eq!(ax_items.len(), 2, "{ax_items:?}");
+    assert_eq!(ax_items[0].len(), (super::MOST_POINTS * 4).div_ceil(3) * 4);
+    assert_eq!(ax_items[1].len(), (n * 4).div_ceil(3) * 4);
+}
+
+#[test]
+fn a_collection_member_marker_keeps_its_key_as_the_seventh_entry() {
+    let mut shown = figure(0);
+    shown.panels[0].markers = vec![
+        Marker {
+            x: 1.0,
+            y: 34.0,
+            label: "gain".to_string(),
+            field: "gain".to_string(),
+            ..Default::default()
+        },
+        Marker {
+            x: 3.5,
+            y: 0.02,
+            label: "dnl_3_4".to_string(),
+            field: "linearity".to_string(),
+            key: Some("dnl_3_4".to_string()),
+            ..Default::default()
+        },
+        Marker {
+            x: 0.0,
+            y: 0.0,
+            label: "empty".to_string(),
+            field: "linearity".to_string(),
+            key: Some(String::new()),
+            ..Default::default()
+        },
+        Marker {
+            x: 2.0,
+            y: 1.0,
+            label: "rate".to_string(),
+            field: "rates".to_string(),
+            value: Some(10.0),
+            unit: "V/us".to_string(),
+            key: Some("2".to_string()),
+            ..Default::default()
+        },
+    ];
+    let mut out = String::new();
+    super::json(
+        &[proto::CallFigure {
+            test: "transfer".to_string(),
+            condition: 0,
+            measure: "curve".to_string(),
+            figure: MessageField::some(shown),
+            ..Default::default()
+        }],
+        &[],
+        &mut out,
+    );
+    assert!(
+        out.contains("\"m\":[[1,34,\"gain\",\"gain\"],[3.5,0.02,\"dnl_3_4\",\"linearity\",null,\"\",\"dnl_3_4\"],[0,0,\"empty\",\"linearity\",null,\"\",\"\"],[2,1,\"rate\",\"rates\",10,\"V/µs\",\"2\"]]"),
+        "{out}"
+    );
+}
+
+#[test]
+fn dropped_figure_places_are_shared_by_panel_and_axis() {
+    let placed = |condition: u32, unit: &str| proto::CallFigurePlaces {
+        test: "transfer".to_string(),
+        condition,
+        measure: "curve".to_string(),
+        fields: vec![
+            proto::PlacedField {
+                field: "linearity".to_string(),
+                panel: 1,
+                axis: EnumValue::from(Side::Y),
+                on: MessageField::some(Axis {
+                    label: "linearity".to_string(),
+                    unit: "LSB".to_string(),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+            proto::PlacedField {
+                field: "dnl".to_string(),
+                panel: 1,
+                axis: EnumValue::from(Side::Y),
+                on: MessageField::some(Axis {
+                    label: "linearity".to_string(),
+                    unit: "LSB".to_string(),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+            proto::PlacedField {
+                field: "input_voltage".to_string(),
+                panel: 3,
+                axis: EnumValue::from(Side::Y),
+                on: MessageField::some(Axis {
+                    label: "reference input voltage".to_string(),
+                    unit: unit.to_string(),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let mut out = String::new();
+    super::json(
+        &[proto::CallFigure {
+            test: "transfer".to_string(),
+            condition: 0,
+            measure: "curve".to_string(),
+            figure: MessageField::some(figure(0)),
+            ..Default::default()
+        }],
+        &[placed(1, "V"), placed(2, "V"), placed(3, "mV")],
+        &mut out,
+    );
+    // Conditions 1 and 2 share place-set 0 (deduplicating linearity & dnl on
+    // panel 1 y); condition 3 gets place-set 1 (mV).
+    assert!(
+        out.contains("\"dp\":{\"p\":[[[1,\"y\",[\"linearity\",\"LSB\",0]],[3,\"y\",[\"reference input voltage\",\"V\",0]]],[[1,\"y\",[\"linearity\",\"LSB\",0]],[3,\"y\",[\"reference input voltage\",\"mV\",0]]]],\"c\":{\"transfer/curve\":[[0,[1,2]],[1,[3]]]}}"),
+        "{out}"
+    );
 }

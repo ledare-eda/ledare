@@ -196,20 +196,23 @@ fn a_line_of_each_is_its_members_expectation() {
         (low.value.as_str(), low.measures.as_slice()),
         ("low.gain", &["low".to_string()][..])
     );
-    assert_eq!(crate::results_html::bare_field(&low), Some(("low", "gain")));
+    assert_eq!(
+        crate::results_html::judged_field(&low),
+        Some(crate::results_html::JudgedField::Bare("low", "gain"))
+    );
     assert!(low.members.is_empty());
     // A label that no declared member has is of no line of it, never the
     // whole expectation's by its pattern.
     assert!(crate::results::expectation_of(&test, &of("gain_at_mid")).is_none());
     // A line is of the expectation and key that the reader found it of.
-    let line = |expectation: &str, key: &str| crate::proto::Line {
+    let line = |expectation: &str, key: Option<&str>| crate::proto::Line {
         expectation: expectation.into(),
-        key: key.into(),
+        key: key.map(str::to_string),
         ..Default::default()
     };
-    let high = crate::results::line_expectation(&test, &line("gain_at_{}", "high")).unwrap();
+    let high = crate::results::line_expectation(&test, &line("gain_at_{}", Some("high"))).unwrap();
     assert_eq!(high.value, "high.gain");
-    assert!(crate::results::line_expectation(&test, &line("", "")).is_none());
+    assert!(crate::results::line_expectation(&test, &line("", None)).is_none());
 }
 
 // The report's own order of nearest failing (expectations::order), which
@@ -1113,8 +1116,8 @@ mod reading {
         // Its line is the member of its own key.
         let line = line(read, "1_3sigma");
         assert_eq!(
-            (line.expectation.as_str(), line.key.as_str()),
-            ("{}_3sigma", "1")
+            (line.expectation.as_str(), line.key.as_deref()),
+            ("{}_3sigma", Some("1"))
         );
     }
 
@@ -1125,7 +1128,7 @@ mod reading {
         let found = codes_check(&[("1_3sigma", 0.6), ("7_3sigma", 0.3)]);
         let view = crate::testing::made_of(codes_spec(), Some(found), None).expect("a view");
         let read = results(&view, false);
-        assert_eq!(line(read, "1_3sigma").key, "1");
+        assert_eq!(line(read, "1_3sigma").key.as_deref(), Some("1"));
         let stray = line(read, "7_3sigma");
         assert_eq!(stray.expectation, "");
         assert_eq!(
@@ -1181,8 +1184,8 @@ mod reading {
         let read = results(&view, true);
         let clk = line(read, "inp_from_clk");
         assert_eq!(
-            (clk.expectation.as_str(), clk.key.as_str()),
-            ("inp_from_{}", "clk")
+            (clk.expectation.as_str(), clk.key.as_deref()),
+            ("inp_from_{}", Some("clk"))
         );
         assert_eq!(
             line(read, "inp_from_out").unowned,
@@ -1240,8 +1243,8 @@ mod reading {
         let read = results(&view, false);
         let member = line(read, "1_3sigma");
         assert_eq!(
-            (member.expectation.as_str(), member.key.as_str()),
-            ("{}_3sigma", "1")
+            (member.expectation.as_str(), member.key.as_deref()),
+            ("{}_3sigma", Some("1"))
         );
         assert!(!member.mixed.is_empty());
         assert!(member.checked && !member.passed);
@@ -1404,5 +1407,44 @@ mod reading {
         // `gain`, of the spec, is in neither report: unchecked in both.
         assert!(!line(results(&view, false), "gain").checked);
         assert!(!line(results(&view, true), "gain").checked);
+    }
+
+    #[test]
+    fn judged_field_accepts_bare_each_and_every_and_refuses_expressions() {
+        use crate::results_html::{JudgedField, judged_field};
+        let exp = |value: &str, measures: &[&str]| proto::Expectation {
+            value: value.into(),
+            measures: measures.iter().map(|m| (*m).into()).collect(),
+            ..Default::default()
+        };
+        assert_eq!(
+            judged_field(&exp("curve.gain_error", &["curve"])),
+            Some(JudgedField::Bare("curve", "gain_error"))
+        );
+        assert_eq!(
+            judged_field(&exp("each(curve.linearity)", &["curve"])),
+            Some(JudgedField::Each("curve", "linearity"))
+        );
+        assert_eq!(
+            judged_field(&exp("every(curve.current_budget)", &["curve"])),
+            Some(JudgedField::Every("curve", "current_budget"))
+        );
+        // Expressions, indexing, unknown measures and layout hooks are refused.
+        for bad in [
+            "each(3 * sigma(curves.linearity))",
+            "each(threshold_sensitivity(cases.linearity))",
+            "each(curve.a + curve.b)",
+            "each(curve.a) + each(curve.b)",
+            "each(curve.a[0])",
+            "curve.a[0]",
+            "other.gain",
+            "layout().area",
+        ] {
+            assert_eq!(
+                judged_field(&exp(bad, &["curve", "curves", "cases"])),
+                None,
+                "{bad}"
+            );
+        }
     }
 }

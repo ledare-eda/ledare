@@ -1534,3 +1534,73 @@ test("after a blur ends a drag, its button released elsewhere, the next press's 
     win.removeEventListener("click", hear);
   }
 });
+
+test("discrete points series support x padding, extent: chosen, panel title keys and zoom redraw", () => {
+  const description = {
+    x: { label: "code", unit: "1", title: "code", pad: 0.03 },
+    panels: [
+      {
+        title: "linearity, LSB",
+        y: { label: "linearity", unit: "LSB" },
+        series: [
+          {
+            kind: "points",
+            role: "faint",
+            name: "DNL",
+            x: [0.5, 6.5],
+            y: [0.01, -0.01],
+            mark: 0,
+          },
+          {
+            kind: "points",
+            role: "chosen",
+            name: "DNL",
+            x: [0.5, 1.5, 2.5, 3.5, 4.5, 5.5, 6.5],
+            y: [0.01, -0.01, 0, 0.02, -0.01, 0, 0],
+            mark: 0,
+            readout: true,
+          },
+          {
+            kind: "points",
+            role: "chosen",
+            name: "INL",
+            x: [0, 1, 2, 3, 4, 5, 6, 7],
+            y: [0, 0.01, 0, 0, 0.02, 0.01, 0.01, 0],
+            mark: 1,
+            readout: true,
+          },
+        ],
+      },
+    ],
+  };
+  const copy = JSON.parse(JSON.stringify(description));
+  assert.deepEqual(copy, description);
+  const [drawn] = resolve(copy);
+  nearAll(drawn.x.dom, [-0.21, 7.21]);
+  assert.deepEqual(
+    drawn.x.ticks.map(([, label]) => label),
+    ["0", "1", "2", "3", "4", "5", "6", "7"],
+  );
+  // extent: "chosen" spans only chosen discrete points.
+  const [chosenOnly] = resolve({
+    x: { extent: "chosen" },
+    panels: [
+      {
+        series: [
+          { kind: "points", role: "faint", x: [-5, 15], y: [0, 0] },
+          { kind: "points", role: "chosen", x: [0, 7], y: [0, 1] },
+        ],
+      },
+    ],
+  });
+  assert.deepEqual(chosenOnly.x.dom, [0, 7]);
+  // Panel title carries inline keys for two named discrete series.
+  const node = figure(description);
+  assert.deepEqual(texts(node, ".ptitle .pkeys > span"), ["DNL", "INL"]);
+  assert.equal(node.querySelectorAll("circle.sp.main").length, 7);
+  assert.equal(node.querySelectorAll("polygon.sp.main.s1").length, 8);
+  // Narrower range leaves out points outside it.
+  redraw(node, { x: [2, 4] });
+  assert.equal(node.querySelectorAll("circle.sp.main").length, 2);
+  assert.equal(node.querySelectorAll("polygon.sp.main.s1").length, 3);
+});

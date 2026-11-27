@@ -124,6 +124,7 @@ fn a_cells_evaluations_and_its_every_are_two_keys_of_its_data() {
             measured: true,
             value: 1.0,
             every: "the one nearest failing of 8, at [2]".into(),
+            every_key: Some("2".into()),
             evaluations: vec![
                 "1 A against ≤ 2 A, passes".into(),
                 "1.5 A against ≤ 2 A, passes".into(),
@@ -146,6 +147,7 @@ fn a_cells_evaluations_and_its_every_are_two_keys_of_its_data() {
         out.contains("\"ev\":\"the one nearest failing of 8, at [2]\""),
         "{out}"
     );
+    assert!(out.contains("\"ek\":\"2\""), "{out}");
     assert!(
         out.contains("\"es\":[\"1 A against ≤ 2 A, passes\",\"1.5 A against ≤ 2 A, passes\"]"),
         "{out}"
@@ -189,8 +191,26 @@ mod places {
 
     #[test]
     fn each_calls_limit_is_in_the_unit_of_the_axis_that_it_is_drawn_on() {
+        let dropped = proto::CallFigurePlaces {
+            test: "t".into(),
+            condition: 2,
+            measure: "step".into(),
+            fields: vec![proto::PlacedField {
+                field: "delay".into(),
+                panel: 0,
+                axis: EnumValue::from(Side::X),
+                on: MessageField::some(Axis {
+                    label: "time".into(),
+                    unit: "us".into(),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
         let results = proto::Results {
             figures: vec![call(0, "s"), call(1, "ns")],
+            dropped_figure_places: vec![dropped],
             ..Default::default()
         };
         let found = places(&results);
@@ -205,8 +225,11 @@ mod places {
         };
         assert_eq!(unit(0), Some(vec![(0, "x", "s")]));
         assert_eq!(unit(1), Some(vec![(0, "x", "ns")]));
-        // A 10 ns limit of a line in ns: 1e-8 on the first's axis, 10 on the
-        // second's, and none of a condition whose call placed no field.
+        assert_eq!(unit(2), Some(vec![(0, "x", "us")]));
+        assert_eq!(unit(3), None);
+        // A 10 ns limit of a line in ns: 1e-8 on the first's axis (s), 10 on
+        // the second's (ns), 0.01 on the dropped figure's axis (us), and none
+        // of condition 3 which placed no field at all.
         let cell = |condition: u32| proto::Cell {
             condition,
             measured: true,
@@ -216,7 +239,7 @@ mod places {
         let line = proto::Line {
             test: "t".into(),
             unit: "ns".into(),
-            cells: vec![cell(0), cell(1), cell(2)],
+            cells: vec![cell(0), cell(1), cell(2), cell(3)],
             ..Default::default()
         };
         let cells = field_limits(&line, "ns", &found, "step", "delay").expect("limits");
@@ -224,7 +247,10 @@ mod places {
         let (panel, side, low, high) = cells[0][0];
         assert_eq!((panel, side, low), (0, "x", None));
         assert!((high.unwrap() - 1e-8).abs() < 1e-20);
-        assert!(cells[2].is_empty());
+        let (panel, side, low, high) = cells[2][0];
+        assert_eq!((panel, side, low), (0, "x", None));
+        assert!((high.unwrap() - 0.01).abs() < 1e-15);
+        assert!(cells[3].is_empty());
     }
 
     #[test]
@@ -267,5 +293,249 @@ mod places {
             cells[0],
             [(0, "x", Some(500.0), None), (1, "y", Some(0.5), None)]
         );
+    }
+
+    #[test]
+    fn each_and_every_over_a_placed_collection_carry_limits_and_member_key() {
+        use buffa::Message;
+        use measurement_rust_proto::ledare::{Condition, Every, Limit, Measurement, limit};
+        use spec_fixtures::protocol::response::Outcome;
+        use spec_fixtures::protocol::{Response, Responses};
+        use spec_report_rust_proto::ledare::{ExpectationSummary, SpecReport};
+
+        // Spec on the tests' bench judging ProbeResult.linearity (a repeated
+        // Quantity) with each(...), every(...), and an expression over Monte Carlo.
+        let spec: &'static str = r#"
+spec(
+    dc_states = {
+        "follower": dc_state(bench().follower, typical = True, doc = "Balanced."),
+    },
+    no_activity = "biased at DC",
+    no_steering = "a follower",
+    tests = {
+        "codes": test(
+            measures = [gain := bench().gain],
+            expect = [
+                at_most(each(gain.linearity), q("0.05 1"), label = "code_{}"),
+                at_most(every(gain.linearity), q("0.08 1"), label = "all_codes"),
+            ],
+        ),
+        "mismatch": test(
+            measures = [gains := monte_carlo(bench().gain, samples = 2)],
+            expect = [
+                at_most(each(3 * sigma(gains.linearity)), q("0.2 1"), label = "{}_3sigma"),
+            ],
+        ),
+    },
+)
+"#;
+        let measurement = |test: &str, label: &str, value: f64, at_most: f64| Measurement {
+            test: format!("test_{test}"),
+            label: label.into(),
+            condition: MessageField::some(Condition {
+                corner: "tt".into(),
+                temperature: MessageField::some(crate::testing::q(27.0, "degC")),
+                vdd: MessageField::some(crate::testing::q(1.8, "V")),
+                ..Default::default()
+            }),
+            value,
+            unit: "1".into(),
+            limit: MessageField::some(Limit {
+                kind: Some(limit::Kind::AtMost(at_most)),
+                ..Default::default()
+            }),
+            passed: value <= at_most,
+            margin: at_most - value,
+            no_relative_margin: true,
+            quantity: true,
+            ..Default::default()
+        };
+        let mut all_codes = measurement("codes", "all_codes", 0.02, 0.08);
+        all_codes.every = MessageField::some(Every {
+            count: 2,
+            key: "1".into(),
+            ..Default::default()
+        });
+        let rows = [
+            measurement("codes", "code_0", 0.01, 0.05),
+            measurement("codes", "code_1", 0.02, 0.05),
+            all_codes,
+            measurement("mismatch", "0_3sigma", 0.03, 0.2),
+        ];
+        let summaries = rows
+            .iter()
+            .map(|m| ExpectationSummary {
+                test: m.test.clone(),
+                label: m.label.clone(),
+                passed: true,
+                evaluations: 1,
+                worst: MessageField::some(m.clone()),
+                ..Default::default()
+            })
+            .collect();
+        let report = SpecReport {
+            block: "//test:amp".into(),
+            pdk: "test".into(),
+            module: "amp_0".into(),
+            netlist: EnumValue::from(crate::testing::Netlist::SCHEMATIC),
+            expectations: summaries,
+            measurements: rows.to_vec(),
+            ..Default::default()
+        };
+        let shown = Figure {
+            panels: vec![Panel {
+                x: MessageField::some(Axis {
+                    label: "code".into(),
+                    unit: "1".into(),
+                    ..Default::default()
+                }),
+                y: MessageField::some(Axis {
+                    label: "linearity".into(),
+                    unit: "1".into(),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            fields: vec![FieldPlace {
+                field: "linearity".into(),
+                panel: 0,
+                axis: EnumValue::from(Side::Y),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let figures = Responses {
+            responses: vec![Response {
+                id: "codes/0/gain/0".into(),
+                outcome: Some(Outcome::Figure(Box::new(shown))),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let check = crate::results::Check {
+            reports: vec![report],
+            extracted: crate::testing::extracted(vec![
+                (
+                    "codes/0/gain/0",
+                    crate::testing::probe_result(30.0, 1.0, &[0.01, 0.02]),
+                ),
+                (
+                    "mismatch/0/gains/0",
+                    crate::testing::probe_result(30.0, 1.0, &[0.01, 0.02]),
+                ),
+                (
+                    "mismatch/0/gains/1",
+                    crate::testing::probe_result(30.0, 1.0, &[0.02, 0.03]),
+                ),
+            ]),
+            pool: None,
+            figures: vec![figures.encode_to_vec()],
+            block_under_test: None,
+        };
+        let view = crate::testing::made_of(spec, Some(check), None).expect("view");
+        let page = crate::html::render(&view, &crate::html::Options::default(), true, "results");
+        // each(gain.linearity): bf, member key mk, and placed limit fl.
+        let slice = |label: &str| {
+            let start = page.find(&format!("\"l\":\"{label}\"")).expect(label);
+            let rest = &page[start..];
+            let end = rest
+                .find("},{\"t\":")
+                .or_else(|| rest.find("],\"smp\":"))
+                .unwrap();
+            &rest[..end]
+        };
+        let code0 = slice("code_0");
+        assert!(code0.contains("\"bf\":[\"gain\",\"linearity\"]"), "{code0}");
+        assert!(code0.contains("\"mk\":\"0\""), "{code0}");
+        assert!(
+            code0.contains(
+                "\"fl\":{\"m\":\"gain\",\"f\":\"linearity\",\"at\":[[[0,\"y\",null,0.05]]]}"
+            ),
+            "{code0}"
+        );
+        let code1 = slice("code_1");
+        assert!(code1.contains("\"mk\":\"1\""), "{code1}");
+        // every(gain.linearity): bf, placed limit fl, and cell-level judged key ek (no line mk).
+        let all = slice("all_codes");
+        assert!(all.contains("\"bf\":[\"gain\",\"linearity\"]"), "{all}");
+        assert!(!all.contains("\"mk\":"), "{all}");
+        assert!(all.contains("\"ek\":\"1\""), "{all}");
+        assert!(
+            all.contains(
+                "\"fl\":{\"m\":\"gain\",\"f\":\"linearity\",\"at\":[[[0,\"y\",null,0.08]]]}"
+            ),
+            "{all}"
+        );
+        // Expression over collection (each(3 * sigma(...))): neither bf, mk nor fl.
+        let spread = slice("0_3sigma");
+        assert!(!spread.contains("\"bf\":"), "{spread}");
+        assert!(!spread.contains("\"mk\":"), "{spread}");
+        assert!(!spread.contains("\"fl\":"), "{spread}");
+    }
+
+    #[test]
+    fn an_empty_collection_key_is_kept_on_each_and_every_lines() {
+        let view = crate::proto::BenchView {
+            tests: vec![crate::proto::Test {
+                name: "t".into(),
+                expectations: vec![
+                    crate::proto::Expectation {
+                        label: "code_{}".into(),
+                        value: "each(g.m)".into(),
+                        measures: vec!["g".into()],
+                        ..Default::default()
+                    },
+                    crate::proto::Expectation {
+                        label: "all".into(),
+                        value: "every(g.m)".into(),
+                        measures: vec!["g".into()],
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let each_line = crate::proto::Line {
+            test: "t".into(),
+            label: "code_".into(),
+            expectation: "code_{}".into(),
+            key: Some(String::new()),
+            checked: true,
+            cells: vec![crate::proto::Cell {
+                measured: true,
+                value: 1.0,
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let mut out = String::new();
+        super::super::line_json(&view, &each_line, "", &Default::default(), (0, 0), &mut out);
+        assert!(out.contains("\"mk\":\"\""), "{out}");
+
+        let every_line = crate::proto::Line {
+            test: "t".into(),
+            label: "all".into(),
+            expectation: "all".into(),
+            checked: true,
+            cells: vec![crate::proto::Cell {
+                measured: true,
+                value: 1.0,
+                every: "the one nearest failing of 1, at []".into(),
+                every_key: Some(String::new()),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let mut out2 = String::new();
+        super::super::line_json(
+            &view,
+            &every_line,
+            "",
+            &Default::default(),
+            (0, 0),
+            &mut out2,
+        );
+        assert!(out2.contains("\"ek\":\"\""), "{out2}");
     }
 }

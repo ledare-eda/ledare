@@ -727,3 +727,593 @@ test("another figure whose axes are swapped, though of the same units, is left o
     /curves of other calls' figures are left out: their axes aren't these/,
   );
 });
+
+test("discrete point series in a figure draw with roles, multi-series keys, padded code axis and readout", async () => {
+  const data = JSON.parse(JSON.stringify(FIGURES));
+  const codes = [0, 1, 2, 3];
+  const steps = [0.5, 1.5, 2.5];
+  // Encoded in the shared-frame shape that figures.rs writes (`fg.h` + `h: 0`).
+  const make = (scale) => {
+    const calls = {};
+    for (let i = 0; i < 3; i++) {
+      const shift = i * 0.01;
+      calls["response/" + i + "/gain"] = {
+        e: "",
+        h: 0,
+        p: [
+          {
+            c: [
+              [
+                "differential current",
+                0,
+                "p",
+                ...q16(codes.map((c) => scale * (c - 1.5 + shift) * 1e-5)),
+              ],
+              ["endpoint fit", 1, ...q16([-1.5e-5, 1.5e-5])],
+            ],
+            m: [[1.5, 0, "LSB", "lsb", 1e-5, "A"]],
+            r: [],
+          },
+          {
+            c: [
+              ["DNL", 2, "p", ...q16([0.01 + shift, -0.02, 0.01])],
+              ["INL", 0, "p", ...q16([0, 0.01 + shift, -0.01, 0])],
+            ],
+            m: [],
+            r: [["y", 0, "0 LSB"]],
+          },
+        ],
+      };
+    }
+    return {
+      ax: [f32(codes), f32([0, 3]), f32(steps)],
+      h: [
+        {
+          sx: 1,
+          cap: "DNL at half-steps, INL at codes.",
+          f: [],
+          a: [
+            [
+              ["code", "1", 0],
+              ["differential current", "A", 0],
+            ],
+            [
+              ["code", "1", 0],
+              ["linearity", "LSB", 0],
+            ],
+          ],
+        },
+      ],
+      calls,
+    };
+  };
+  data.results.s.fg = make(1);
+  data.results.x.fg = make(0.98);
+  for (const stage of [data.results.s, data.results.x])
+    for (const l of stage.lines) delete l.fl;
+  const dom = await load(specView("a", "response/gain@1", false, data));
+  const root = viewOf(dom.window.document, "a");
+  const tab = figureTab(root);
+  const host = tab.querySelector(".lv-figure");
+  const desc = descriptionOf(host);
+  // Panel 0 hands discrete points (readout) and continuous fit line; panel 1
+  // hands DNL (mark 0) and INL (mark 1), both with readout.
+  assert.equal(desc.x.pad, 0.03);
+  const p0Chosen = desc.panels[0].series.filter((s) => s.role === "chosen");
+  assert.deepEqual(
+    Array.from(p0Chosen, (s) => [s.kind, s.name, s.readout]),
+    [
+      ["points", "differential current", true],
+      ["curve", "endpoint fit", false],
+    ],
+  );
+  const p1Chosen = desc.panels[1].series.filter((s) => s.role === "chosen");
+  assert.deepEqual(
+    Array.from(p1Chosen, (s) => [s.kind, s.name, s.mark, s.readout]),
+    [
+      ["points", "DNL", 0, true],
+      ["points", "INL", 1, true],
+    ],
+  );
+  const [p0, p1] = tab.querySelectorAll("svg.plot");
+  assert.equal(p0.querySelectorAll("circle.sp.main").length, 4);
+  assert.equal(p0.querySelectorAll("polyline.main").length, 1);
+  assert.equal(p0.querySelectorAll("circle.sp.oth").length, 4);
+  assert.equal(p0.querySelectorAll("circle.sp.fam").length, 8);
+  // Panel 1 title carries the DNL / INL inline key.
+  assert.deepEqual(texts(tab, ".ptitle .pkeys > span"), ["DNL", "INL"]);
+  assert.equal(p1.querySelectorAll("circle.sp.main").length, 3);
+  assert.equal(p1.querySelectorAll("polygon.sp.main.s1").length, 4);
+  assert.equal(p1.querySelectorAll("circle.sp.oth").length, 3);
+  assert.equal(p1.querySelectorAll("polygon.sp.oth").length, 4);
+  // LSB ticks keep no SI prefix.
+  const p1Ticks = texts(p1, "text");
+  assert.ok(
+    p1Ticks.every((t) => !/mLSB/.test(t)),
+    p1Ticks.join("|"),
+  );
+  // Zoomed to codes 1..2 keeps only in-range discrete points.
+  globalThis.document = dom.window.document;
+  redraw(host, { x: [0.8, 2.2] });
+  const [, zoomed] = tab.querySelectorAll("svg.plot");
+  assert.equal(zoomed.querySelectorAll("circle.sp.main").length, 1);
+  assert.equal(zoomed.querySelectorAll("polygon.sp.main.s1").length, 2);
+});
+
+test("collection limits draw for each, every (ringing judged member), dropped conditions and empty keys, from encoder-shaped page data", async () => {
+  const data = JSON.parse(JSON.stringify(FIGURES));
+  const codes = [0, 1, 2];
+  const steps = [0.5, 1.5];
+  // Per-condition linearity (LSB) and budget (µA) values, shared by cells,
+  // markers and curves so every row's cell agrees with its figure.
+  const dnlByCond = [
+    [0.02, -0.01],
+    [0.015, -0.025],
+    [0.01, -0.015],
+  ];
+  const inlByCond = [
+    [0, 0.02, 0],
+    [0, 0.015, 0],
+    [0, 0.01, 0],
+  ];
+  const budgetUaByCond = [
+    [45.0, 45.2, 45.1],
+    [45.0, 45.1, 45.3],
+    [44.9, 45.0, 45.2],
+  ];
+  // Condition 0 worst budget is code 1 (45.2 µA); condition 1 is code 2 (45.3 µA);
+  // condition 2 is code 2 (45.2 µA). Condition 2's figure is dropped by the
+  // budget, keeping its placed axes in `fg.dp` (with budget on mA to test prefix
+  // conversion onto the kept figures' A axis).
+  const makeFg = () => {
+    const calls = {};
+    for (const i of [0, 1]) {
+      const bA = budgetUaByCond[i].map((u) => u * 1e-6);
+      calls["response/" + i + "/gain"] = {
+        e: "",
+        h: 0,
+        p: [
+          {
+            c: [
+              ["DNL", 0, "p", ...q16(dnlByCond[i])],
+              ["INL", 1, "p", ...q16(inlByCond[i])],
+            ],
+            m: [
+              [
+                0.5,
+                dnlByCond[i][0],
+                "dnl_0_1",
+                "linearity",
+                null,
+                "",
+                "dnl_0_1",
+              ],
+              [
+                1.5,
+                dnlByCond[i][1],
+                "dnl_1_2",
+                "linearity",
+                null,
+                "",
+                "dnl_1_2",
+              ],
+              [1, inlByCond[i][1], "inl_1", "linearity", null, "", "inl_1"],
+              [0, 0, "empty", "linearity", null, "", ""],
+            ],
+            r: [["y", 0, "0 LSB"]],
+          },
+          {
+            c: [["static current", 1, "p", ...q16(bA)]],
+            m: bA.map((v, k) => [
+              k,
+              v,
+              "code " + k,
+              "budget",
+              null,
+              "",
+              String(k),
+            ]),
+            r: [],
+          },
+        ],
+      };
+    }
+    return {
+      ax: [f32(steps), f32(codes)],
+      h: [
+        {
+          sx: 1,
+          cap: "DNL at half-steps, INL at codes.",
+          f: [
+            ["linearity", 0, "y"],
+            ["budget", 1, "y"],
+          ],
+          a: [
+            [
+              ["code", "1", 0],
+              ["linearity", "LSB", 0],
+            ],
+            [
+              ["code", "1", 0],
+              ["static current", "A", 0],
+            ],
+          ],
+        },
+      ],
+      calls,
+      dp: {
+        p: [
+          [
+            [0, "y", ["linearity", "LSB", 0]],
+            [1, "y", ["static current", "mA", 0]],
+          ],
+        ],
+        c: { "response/gain": [[0, [2]]] },
+      },
+    };
+  };
+  data.tests.response.e = {
+    "{}": {
+      m: ["gain"],
+      v: "each(gain.linearity)",
+      k: "within",
+      claim: "within ±0.05 LSB",
+      h: "",
+      rl: 0,
+      lim: "−0.05 to 0.05 LSB",
+      mb: [],
+    },
+    budget_all: {
+      m: ["gain"],
+      v: "every(gain.budget)",
+      k: "at_most",
+      claim: "at most 49.5 µA",
+      h: "",
+      rl: 0,
+      lim: "≤ 49.5 µA",
+      mb: [],
+    },
+    "budget_code{}": {
+      m: ["gain"],
+      v: "each(gain.budget)",
+      k: "within_relative",
+      claim: "45 µA ± 10%",
+      h: "",
+      rl: 0,
+      lim: "40.5 to 49.5 µA",
+      mb: [],
+    },
+    gain_error: {
+      m: ["gain"],
+      v: "gain.gain_error",
+      k: "within",
+      claim: "within ±0.03",
+      h: "",
+      rl: 0,
+      lim: "−0.03 to 0.03",
+      mb: [],
+    },
+  };
+  const stageLines = () => {
+    const linFl = placedLimits(
+      "gain",
+      "linearity",
+      [-0.05, -0.05, -0.05],
+      [0.05, 0.05, 0.05],
+      0,
+      "y",
+    );
+    // Condition 2's dropped figure placed budget on an axis in mA (0.0405..0.0495 mA),
+    // while conditions 0 and 1 placed it in A (40.5e-6..49.5e-6 A).
+    const budgetCodeFl = {
+      m: "gain",
+      f: "budget",
+      at: [
+        [[1, "y", 40.5e-6, 49.5e-6]],
+        [[1, "y", 40.5e-6, 49.5e-6]],
+        [[1, "y", 0.0405, 0.0495]],
+      ],
+    };
+    const budgetAllFl = {
+      m: "gain",
+      f: "budget",
+      at: [
+        [[1, "y", null, 49.5e-6]],
+        [[1, "y", null, 49.5e-6]],
+        [[1, "y", null, 0.0495]],
+      ],
+    };
+    const lines = [
+      line(
+        "response",
+        "dnl_0_1",
+        [0, 1, 2].map((i) => cell(dnlByCond[i][0], -0.05, 0.05)),
+        {
+          e: "{}",
+          u: "LSB",
+          du: "LSB",
+          bf: ["gain", "linearity"],
+          mk: "dnl_0_1",
+          fl: linFl,
+        },
+      ),
+      line(
+        "response",
+        "dnl_1_2",
+        [0, 1, 2].map((i) => cell(dnlByCond[i][1], -0.05, 0.05)),
+        {
+          e: "{}",
+          u: "LSB",
+          du: "LSB",
+          bf: ["gain", "linearity"],
+          mk: "dnl_1_2",
+          fl: linFl,
+        },
+      ),
+      line(
+        "response",
+        "inl_1",
+        [0, 1, 2].map((i) => cell(inlByCond[i][1], -0.05, 0.05)),
+        {
+          e: "{}",
+          u: "LSB",
+          du: "LSB",
+          bf: ["gain", "linearity"],
+          mk: "inl_1",
+          fl: linFl,
+        },
+      ),
+      line(
+        "response",
+        "budget_all",
+        [
+          cell(45.2, null, 49.5, {
+            ev: "the one nearest failing of 3, at [1]",
+            ek: "1",
+          }),
+          cell(45.3, null, 49.5, {
+            ev: "the one nearest failing of 3, at [2]",
+            ek: "2",
+          }),
+          cell(45.2, null, 49.5, {
+            ev: "the one nearest failing of 3, at [2]",
+            ek: "2",
+          }),
+        ],
+        {
+          e: "budget_all",
+          u: "µA",
+          du: "µA",
+          bf: ["gain", "budget"],
+          fl: budgetAllFl,
+        },
+      ),
+      ...[0, 1, 2].map((code) =>
+        line(
+          "response",
+          "budget_code" + code,
+          [0, 1, 2].map((i) => cell(budgetUaByCond[i][code], 40.5, 49.5)),
+          {
+            e: "budget_code{}",
+            u: "µA",
+            du: "µA",
+            bf: ["gain", "budget"],
+            mk: String(code),
+            fl: budgetCodeFl,
+          },
+        ),
+      ),
+      line(
+        "response",
+        "gain_error",
+        [0, 1, 2].map(() => cell(0.01, -0.03, 0.03)),
+        {
+          e: "gain_error",
+          u: "1",
+          du: "1",
+          bf: ["gain", "gain_error"],
+        },
+      ),
+    ];
+    ranked(lines);
+    return lines;
+  };
+  data.tests.response.c = data.tests.response.c.slice(0, 3);
+  data.results.s = { ...data.results.s, fg: makeFg(), lines: stageLines() };
+  data.results.x = { ...data.results.x, fg: makeFg(), lines: stageLines() };
+
+  // 1. Open member line `dnl_0_1`: own ±0.05 LSB limit (no sibling duplicates
+  // from dnl_1_2 / inl_1), ONLY the dnl_0_1 ring marker, collapsed budget siblings.
+  const dom = await load(specView("a", "response/dnl_0_1@0", false, data));
+  const root = viewOf(dom.window.document, "a");
+  const [lin, bud] = figureTab(root).querySelectorAll("svg.plot");
+  assert.equal(lin.querySelectorAll("line.lim:not(.sib)").length, 2);
+  assert.equal(lin.querySelectorAll("line.lim.sib").length, 0);
+  assert.deepEqual(texts(lin, "text.badt").sort(), [
+    "limit ≤ 0.05 LSB",
+    "limit ≥ −0.05 LSB",
+  ]);
+  assert.equal(lin.querySelectorAll("circle.mk.ring").length, 1);
+  assert.ok(
+    texts(lin, "text.lab").includes("dnl_0_1 0.02 LSB"),
+    texts(lin, "text.lab").join("|"),
+  );
+  assert.equal(bud.querySelectorAll("circle.mk").length, 0);
+  assert.deepEqual(texts(bud, "text.badt").sort(), [
+    "budget_all ≤ 49.5 µA",
+    "budget_code{} ≤ 49.5 µA",
+    "budget_code{} ≥ 40.5 µA",
+  ]);
+
+  // 2. Open `every(gain.budget)` line: opens at its worst condition (cond 1,
+  // 45.3 µA at code 2), ringing code 2; clicking cond 0 moves the ring to
+  // code 1 (45.2 µA).
+  await click(dom, cells(row(root, "response/budget_all"))[0]);
+  const [lin2, bud2] = figureTab(root).querySelectorAll("svg.plot");
+  assert.equal(lin2.querySelectorAll("circle.mk").length, 0);
+  assert.equal(bud2.querySelectorAll("circle.mk.ring").length, 1);
+  assert.ok(
+    texts(bud2, "text.lab").includes("code 2 45.3 µA"),
+    texts(bud2, "text.lab").join("|"),
+  );
+  assert.equal(bud2.querySelectorAll("line.lim:not(.sib)").length, 1);
+  assert.deepEqual(texts(lin2, "text.badt").sort(), [
+    "linearity ≤ 0.05 LSB",
+    "linearity ≥ −0.05 LSB",
+  ]);
+  // Switching to condition 0 moves the ring to code 1 (45.2 µA).
+  await click(dom, pane(root).querySelector('.cgrid td[data-cond="0"]'));
+  const [, bud2c0] = figureTab(root).querySelectorAll("svg.plot");
+  assert.equal(bud2c0.querySelectorAll("circle.mk.ring").length, 1);
+  assert.ok(
+    texts(bud2c0, "text.lab").includes("code 1 45.2 µA"),
+    texts(bud2c0, "text.lab").join("|"),
+  );
+
+  // 3. Dropped condition 2 (not in fg.calls, kept in fg.dp with budget in mA):
+  // draws its limit and forbidden band on the fallback figure, converted to A.
+  await click(dom, pane(root).querySelector('.cgrid td[data-cond="2"]'));
+  const [, bud2drop] = figureTab(root).querySelectorAll("svg.plot");
+  assert.equal(bud2drop.querySelectorAll("circle.sp.main").length, 0);
+  assert.equal(bud2drop.querySelectorAll("line.lim:not(.sib)").length, 1);
+  assert.equal(bud2drop.querySelectorAll("rect.zonef").length, 1);
+  assert.ok(
+    texts(bud2drop, "text.badt").includes("limit ≤ 49.5 µA"),
+    texts(bud2drop, "text.badt").join("|"),
+  );
+
+  // 4. Open unplaced `gain_error`: keeps the explanatory sentence under the
+  // figure and draws no member markers.
+  await click(dom, cells(row(root, "response/gain_error"))[0]);
+  const cap = figureTab(root).querySelector(".fcap").textContent;
+  assert.ok(
+    cap.includes("This figure does not show where gain_error is read."),
+    cap,
+  );
+  for (const svg of figureTab(root).querySelectorAll("svg.plot"))
+    assert.equal(svg.querySelectorAll("circle.mk").length, 0);
+});
+
+test("an empty map key identifies its member marker for both each and every lines", async () => {
+  const data = JSON.parse(JSON.stringify(FIGURES));
+  const fg = {
+    ax: [f32([0, 1])],
+    h: [
+      {
+        sx: 0,
+        cap: "Two members, one keyed by the empty string.",
+        f: [["linearity", 0, "y"]],
+        a: [
+          [
+            ["code", "1", 0],
+            ["linearity", "LSB", 0],
+          ],
+        ],
+      },
+    ],
+    calls: {
+      "response/0/gain": {
+        e: "",
+        h: 0,
+        p: [
+          {
+            c: [["INL", 0, "p", ...q16([-0.02, 0.01])]],
+            m: [
+              [0, -0.02, "empty", "linearity", null, "", ""],
+              [1, 0.01, "other", "linearity", null, "", "other"],
+            ],
+            r: [],
+          },
+        ],
+      },
+    },
+  };
+  data.tests.response.c = data.tests.response.c.slice(0, 1);
+  data.tests.response.e = {
+    "code_{}": {
+      m: ["gain"],
+      v: "each(gain.linearity)",
+      k: "within",
+      claim: "within ±0.05 LSB",
+      h: "",
+      rl: 0,
+      lim: "−0.05 to 0.05 LSB",
+      mb: [],
+    },
+    all_codes: {
+      m: ["gain"],
+      v: "every(gain.linearity)",
+      k: "within",
+      claim: "within ±0.05 LSB",
+      h: "",
+      rl: 0,
+      lim: "−0.05 to 0.05 LSB",
+      mb: [],
+    },
+  };
+  const lines = ranked([
+    line("response", "code_", [cell(-0.02, -0.05, 0.05)], {
+      e: "code_{}",
+      u: "LSB",
+      du: "LSB",
+      bf: ["gain", "linearity"],
+      mk: "",
+      fl: placedLimits("gain", "linearity", [-0.05], [0.05], 0, "y"),
+    }),
+    line(
+      "response",
+      "all_codes",
+      [
+        cell(-0.02, -0.05, 0.05, {
+          ev: "the one nearest failing of 2, at []",
+          ek: "",
+        }),
+      ],
+      {
+        e: "all_codes",
+        u: "LSB",
+        du: "LSB",
+        bf: ["gain", "linearity"],
+        fl: placedLimits("gain", "linearity", [-0.05], [0.05], 0, "y"),
+      },
+    ),
+  ]);
+  data.results.s = { ...data.results.s, fg, lines };
+  data.results.x = { ...data.results.x, fg, lines };
+
+  const dom = await load(specView("a", "response/code_@0", false, data));
+  const root = viewOf(dom.window.document, "a");
+  const [eachPlot] = figureTab(root).querySelectorAll("svg.plot");
+  assert.equal(eachPlot.querySelectorAll("circle.mk.ring").length, 1);
+  assert.ok(
+    texts(eachPlot, "text.lab").includes("empty −0.02 LSB"),
+    texts(eachPlot, "text.lab").join("|"),
+  );
+
+  await click(dom, cells(row(root, "response/all_codes"))[0]);
+  const [everyPlot] = figureTab(root).querySelectorAll("svg.plot");
+  assert.equal(everyPlot.querySelectorAll("circle.mk.ring").length, 1);
+  assert.ok(
+    texts(everyPlot, "text.lab").includes("empty −0.02 LSB"),
+    texts(everyPlot, "text.lab").join("|"),
+  );
+});
+
+test("a dropped figure whose axis does not match the fallback figure draws no limit on that panel", async () => {
+  const data = JSON.parse(JSON.stringify(FIGURES));
+  const after = withFigures(CURVES.results.x, 0.97);
+  delete after.fg.calls["response/2/gain"];
+  // Condition 2's dropped figure placed gain on panel 0 y, an axis in dB
+  // as the fallback's, so that its limit is written, but of another
+  // quantity by its label: no axis of the fallback figure.
+  after.fg.dp = {
+    p: [[[0, "y", ["closed-loop gain", "dB", 0]]]],
+    c: { "response/gain": [[0, [2]]] },
+  };
+  data.results.x = after;
+  const dom = await load(specView("a", "response/gain@2", false, data));
+  const root = viewOf(dom.window.document, "a");
+  const [gain] = figureTab(root).querySelectorAll("svg.plot");
+  assert.equal(gain.querySelectorAll("line.lim").length, 0);
+  assert.equal(gain.querySelectorAll("rect.zonef").length, 0);
+});

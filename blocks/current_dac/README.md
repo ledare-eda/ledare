@@ -163,9 +163,12 @@ both PDKs, and on the same solver requests
 ([proposals/done/measurements.md](../../docs/proposals/done/measurements.md),
 step 6). Its instances are of the DAC's own types: CodeTransfer
 (`measurements/code_transfer.py`), a testbench a code, whose controls it drives
-at each code's levels, and CodeTransition (`measurements/code_transition.py`),
-whose controls it drives from code to code, against the final code's operating
-point ([decisions/specs.md](../../docs/decisions/specs.md#measurement-types),
+at each code's levels and whose `show` draws four panels over integer code
+(differential current with endpoint fit, DNL and INL in fitted LSB, static
+current, and reference input voltage), and CodeTransition
+(`measurements/code_transition.py`), whose controls it drives from code to code,
+against the final code's operating point
+([decisions/specs.md](../../docs/decisions/specs.md#measurement-types),
 "CurrentSettling is no library type: ..."). Its tables choose the outputs'
 levels by the output case and the codes by the transition,
 `{0: lowest, 1: middle, ...}[condition()["output_case"]]`, and its expectations

@@ -95,6 +95,10 @@ message Results {
   // The operating point that each call's simulation kept (op.rs), on the
   // block's schematic and the fixture.
   OperatingPoints operating_points = 10;
+  // Where each placed field of a figure dropped by the budget lies (fill.rs):
+  // its panel, side and axis, without its curves or markers, so the view
+  // still knows a line's limit at every condition.
+  repeated CallFigurePlaces dropped_figure_places = 11;
 }
 
 // The operating points of a check's calls (op.rs; docs/simulations.md, "What
@@ -199,6 +203,21 @@ message CallFigure {
   string error = 5;
 }
 
+// Where a dropped figure's fields lie, without its series or markers.
+message CallFigurePlaces {
+  string test = 1;
+  uint32 condition = 2;
+  string measure = 3;
+  repeated PlacedField fields = 4;
+}
+
+message PlacedField {
+  string field = 1;
+  uint32 panel = 2;
+  ledare.measurements.Side axis = 3;
+  ledare.measurements.Axis on = 4;
+}
+
 // The curves of a check's calls (curves.rs): of each call that isn't a
 // sample's, by its test, condition and measure, the plot of each analysis of
 // its last stage that swept something, its vectors kept at most about 300
@@ -291,9 +310,10 @@ message Line {
   string difference_unit = 12;
   // The spec's expectation that it is of, by its label, and of `each(...)`
   // its key (results.rs, `owner`); or why it is of none, or of several,
-  // which the page says rather than guess.
+  // which the page says rather than guess. Explicit presence distinguishes an
+  // empty map key from none.
   string expectation = 13;
-  string key = 14;
+  optional string key = 14;
   string unowned = 15;
   // Of a line whose measurements the report keeps but gives no summary,
   // as of a label recorded in units that don't convert to one another
@@ -332,6 +352,9 @@ message Cell {
   uint32 rank = 22;
   // Of `every(...)`: which value `value` is, and of how many.
   string every = 12;
+  // Of `every(...)`: the judged member's key (map key or decimal index),
+  // with explicit presence so an empty map key is distinguishable from none.
+  optional string every_key = 24;
   // Why the cell has no measurement: the test's error at the condition, or
   // the call's refusal.
   string error = 13;

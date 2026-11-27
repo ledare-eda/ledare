@@ -544,6 +544,7 @@ test("markers and their labels, points with their states, data and tips; those o
   const svg = draw({
     markers: [
       { x: 0.5, y: 0.5, label: "unity gain" },
+      { x: 0.25, y: 0.5, ring: true },
       { x: 2, y: 0.5, label: "beyond" },
       { x: 0.5, y: NaN, label: "nowhere" },
     ],
@@ -566,8 +567,12 @@ test("markers and their labels, points with their states, data and tips; those o
     ],
   });
   const markers = [...svg.querySelectorAll("circle.mk")];
-  assert.equal(markers.length, 1);
+  assert.equal(markers.length, 2);
   assert.deepEqual([num(markers[0], "cx"), num(markers[0], "cy")], [255, 94]);
+  assert.equal(markers[0].getAttribute("class"), "mk");
+  assert.equal(markers[0].getAttribute("r"), "4.5");
+  assert.equal(markers[1].getAttribute("class"), "mk ring");
+  assert.equal(markers[1].getAttribute("r"), "6");
   assert.deepEqual(
     [...svg.querySelectorAll("text")].map((t) => t.textContent),
     ["unity gain"],
@@ -970,4 +975,105 @@ test("a point whose stroke alone reaches past the plot area stands in the clippi
     ],
   });
   assert.ok(svg.querySelector("svg.pts > circle.pt"));
+});
+
+test("discrete points series draw by role and mark without segments, shade many faint series, and never interpolate readout", () => {
+  document.body.replaceChildren();
+  const pts = (x, y, role = "chosen", more = {}) => ({
+    kind: "points",
+    role,
+    x,
+    y,
+    ...more,
+  });
+  const faint = [0, 1, 2, 3, 4].map((k) =>
+    pts([0, 1], [0.1 + k * 0.05, 0.2 + k * 0.05], "faint"),
+  );
+  const svg = draw(
+    {
+      series: [
+        ...faint,
+        pts([0, 1], [0.4, 0.6], "other", { mark: 0 }),
+        pts([0, 1], [0.5, 0.7], "other", { mark: 1 }),
+        pts([0.5, 1.5], [0.2, -0.1], "chosen", {
+          name: "DNL",
+          mark: 0,
+          readout: true,
+        }),
+        pts([0, 1, 2], [0, 0.3, 0], "chosen", {
+          name: "INL",
+          mark: 1,
+          readout: true,
+        }),
+      ],
+    },
+    [-0.1, 2.1],
+    [-0.2, 0.8],
+    { unit: "1" },
+    { unit: "LSB" },
+  );
+  // No polylines are drawn for discrete series.
+  assert.equal(svg.querySelectorAll("polyline").length, 0);
+  // Five faint discrete series share a capping group.
+  const group = svg.querySelector("g.famg");
+  assert.ok(group);
+  assert.equal(group.querySelectorAll(".sp.fam").length, 10);
+  // Other check draws hollow circle (mark 0) and diamond (mark 1).
+  assert.equal(svg.querySelectorAll("circle.sp.oth").length, 2);
+  assert.equal(svg.querySelectorAll("polygon.sp.oth").length, 2);
+  // Chosen draws circles for DNL (mark 0) and diamonds for INL (mark 1).
+  assert.equal(svg.querySelectorAll("circle.sp.main").length, 2);
+  assert.equal(svg.querySelectorAll("polygon.sp.main.s1").length, 3);
+  // Multi-series readout names each series and keeps LSB unprefixed.
+  svg.getBoundingClientRect = () => ({ left: 0, top: 0, width: WIDTH });
+  document.body.appendChild(svg);
+  const X = (v) => 52 + ((v - -0.1) / 2.2) * 406;
+  assert.equal(crosshair({ target: svg, clientX: X(0.5) }), "0.5: DNL 0.2 LSB");
+  assert.equal(crosshair({ target: svg, clientX: X(1) }), "1: INL 0.3 LSB");
+  // Zoomed between two discrete samples: no interpolated readout.
+  const between = draw(
+    {
+      series: [pts([0, 1], [0, 1], "chosen", { name: "codes", readout: true })],
+    },
+    [0.2, 0.8],
+    [0, 1],
+  );
+  assert.equal(readoutAt(readoutOf(between), 255), null);
+});
+
+test("readout y tie-break applies to discrete point series only, not continuous curves", () => {
+  // Continuous curve with samples at x = 0 (y = 0, bottom) and x = 1 (y = 1,
+  // top): at the midpoint x = 255, moving atY up or down keeps the first sample.
+  const cont = draw({
+    series: [curve([0, 1], [0, 1], "chosen", { readout: true })],
+  });
+  const contRead = readoutOf(cont);
+  assert.deepEqual(readoutAt(contRead, 255, 8).p, [0, 0]);
+  assert.deepEqual(readoutAt(contRead, 255, 180).p, [0, 0]);
+
+  // Two discrete point series sharing x = 0.5 at y = 0.2 (lower, higher screen y)
+  // and y = 0.8 (upper, lower screen y): atY chooses the nearer point.
+  const disc = draw({
+    series: [
+      {
+        kind: "points",
+        role: "chosen",
+        name: "low",
+        x: [0.5],
+        y: [0.2],
+        readout: true,
+      },
+      {
+        kind: "points",
+        role: "chosen",
+        name: "high",
+        x: [0.5],
+        y: [0.8],
+        readout: true,
+      },
+    ],
+  });
+  const discRead = readoutOf(disc);
+  assert.equal(readoutAt(discRead, 255, 20).name, "high");
+  assert.equal(readoutAt(discRead, 255, 160).name, "low");
 });

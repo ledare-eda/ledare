@@ -49,7 +49,11 @@ export function unprefixed(unit) {
     M: 6,
     G: 9,
   };
-  if (!unit || unit.length < 2 || /^(dB|°|mol|min|m\^|m$)/.test(unit))
+  if (
+    !unit ||
+    unit.length < 2 ||
+    /^(dB|°|mol|min|m\^|m$)|^(LSB|%|ppm|sq)(?:$|[^a-zA-Z])/.test(unit)
+  )
     return [0, unit || ""];
   const p = unit.charAt(0);
   return p in powers ? [powers[p], unit.slice(1)] : [0, unit];
@@ -80,15 +84,16 @@ export function prefixOf(top) {
 // A value in engineering units, as display.rs's `engineering`: "1.2 MHz",
 // "350 µV", the prefix chosen for `scale` (else the value itself), of a
 // unit with a prefix of its own anew, "1 µV" of 0.001 mV; of a ratio, unit
-// "1" or none, the number alone; of a unit that takes no prefix, dB and
-// degrees, and of one with a prefix and a power, "µm²", where a prefix
-// anew would misstate the power, the number and its unit.
+// "1" or none, the number alone; of a unit that takes no prefix, dB,
+// degrees, LSB, %, ppm and sq, and of one with a prefix and a power,
+// "µm²", where a prefix anew would misstate the power, the number and its
+// unit.
 export function eng(value, unit, scale) {
   const [given, base] = unprefixed(unit);
   if (
     !unit ||
     unit === "1" ||
-    /^dB|^°/.test(unit) ||
+    /^dB|^°|^(LSB|%|ppm|sq)(?:$|[^a-zA-Z])/.test(unit) ||
     (given !== 0 && /[²³^]/.test(base))
   )
     return unit === "°" ? num(value) + "°" : withUnit(num(value), unit);

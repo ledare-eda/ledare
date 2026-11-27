@@ -1,0 +1,521 @@
+"""Figures that a measurement type shows (figure.py, figure.proto): its
+helpers (`curve`, `points`, `marker`, `reference`, `place`, `panel`,
+`figure`) and `check`'s validation against a type's result."""
+
+from __future__ import annotations
+
+import unittest
+
+from ledare.quantity.quantity import Quantity
+from ledare.spec.measurements import figure
+from ledare.spec.measurements.amplifier_offset_pb2 import AmplifierOffsetResult
+from ledare.spec.measurements.figure_pb2 import CurveKind, Side
+from ledare.spec.measurements.operating_point_pb2 import OperatingPointResult
+from ledare.spec.measurements.output_noise_pb2 import OutputNoiseResult
+from ledare.spec.measurements.switched_capacitor_step_pb2 import (
+    SwitchedCapacitorStepResult,
+)
+
+
+def _offset_result(value: float = 1e-3, unit: str = "V") -> AmplifierOffsetResult:
+    return AmplifierOffsetResult(offset=Quantity(value=value, unit=unit))
+
+
+def _offset_figure(
+    *,
+    field: str = "offset",
+    unit: str = "mV",
+    side: str = "x",
+    panel_index: int = 0,
+    marker_value: Quantity | None = None,
+    place_field: bool = True,
+) -> figure.Figure:
+    return figure.figure(
+        [
+            figure.panel(
+                figure.axis("offset", unit),
+                figure.axis("level", "V"),
+                [figure.curve("trace", [0.0, 1.0], [1.0, 2.0])],
+                markers=[
+                    figure.marker(1.0, 2.0, "offset", field, value=marker_value),
+                ],
+                references=[figure.reference("y", 0.0, "0 V")],
+            )
+        ],
+        "The offset is where the trace crosses.",
+        [figure.place(field, panel_index, side)] if place_field else [],
+    )
+
+
+class HelpersTest(unittest.TestCase):
+    def test_curve_and_points_differ_only_in_kind(self) -> None:
+        line = figure.curve("fit", [0.0, 7.0], [-40e-6, 30e-6])
+        discrete = figure.points("codes", [0.0, 7.0], [-40e-6, 30e-6])
+        self.assertEqual(line.kind, CurveKind.CURVE_KIND_UNSPECIFIED)
+        self.assertEqual(discrete.kind, CurveKind.POINTS)
+        self.assertEqual(list(discrete.x), [0.0, 7.0])
+        self.assertEqual(list(discrete.y), [-40e-6, 30e-6])
+        # Leaving kind unset on line curves adds no bytes on the wire.
+        self.assertLess(
+            len(line.SerializeToString()), len(discrete.SerializeToString())
+        )
+
+    def test_mismatched_lengths_and_unknown_side_are_refused(self) -> None:
+        with self.assertRaisesRegex(ValueError, "2 x and 1 y"):
+            figure.curve("bad", [0.0, 1.0], [0.0])
+        with self.assertRaisesRegex(ValueError, "2 x and 1 y"):
+            figure.points("bad", [0.0, 1.0], [0.0])
+        with self.assertRaisesRegex(ValueError, "x or y"):
+            figure.reference("z", 0.0, "bad")
+        with self.assertRaisesRegex(ValueError, "x or y"):
+            figure.place("offset", 0, "z")
+
+
+class CheckTest(unittest.TestCase):
+    def test_valid_placed_singular_quantity_and_marker_value_are_accepted(self) -> None:
+        figure.check(_offset_figure(), _offset_result(), "AmplifierOffset")
+        result = SwitchedCapacitorStepResult(
+            slew_rising=Quantity(value=1e7, unit="V/s"),
+            low=Quantity(value=0.0, unit="V"),
+        )
+        shown = figure.figure(
+            [
+                figure.panel(
+                    figure.axis("time", "s"),
+                    figure.axis("output", "V"),
+                    [figure.points("samples", [0.0, 1e-9], [0.0, 1.0])],
+                    markers=[
+                        figure.marker(
+                            0.5e-9,
+                            0.5,
+                            "slew",
+                            "slew_rising",
+                            value=Quantity(value=10.0, unit="V/us"),
+                        )
+                    ],
+                )
+            ],
+            "Samples against time.",
+            [figure.place("low", 0, "y")],
+        )
+        figure.check(shown, result, "SwitchedCapacitorStep")
+
+    def test_invalid_singular_places_and_markers_are_refused(self) -> None:
+        result = _offset_result()
+        with self.assertRaisesRegex(ValueError, "names 'missing'"):
+            figure.check(_offset_figure(field="missing"), result, "T")
+        with self.assertRaisesRegex(ValueError, "leaves unset"):
+            figure.check(_offset_figure(), AmplifierOffsetResult(), "T")
+        with self.assertRaisesRegex(ValueError, "no panel 1"):
+            figure.check(_offset_figure(panel_index=1), result, "T")
+        bad_axis = _offset_figure()
+        bad_axis.fields[0].axis = Side.SIDE_UNSPECIFIED
+        with self.assertRaisesRegex(ValueError, "on no axis"):
+            figure.check(bad_axis, result, "T")
+        with self.assertRaisesRegex(ValueError, "on an axis in Hz"):
+            figure.check(_offset_figure(unit="Hz"), result, "T")
+        with self.assertRaisesRegex(ValueError, "field that it doesn't place"):
+            figure.check(
+                _offset_figure(
+                    marker_value=Quantity(value=1.0, unit="mV"), place_field=True
+                ),
+                result,
+                "T",
+            )
+        # A marker of a field that its panel places on no axis says nothing
+        # of the field's value, wherever it stands.
+        with self.assertRaisesRegex(ValueError, "gives no value of it"):
+            figure.check(_offset_figure(place_field=False), result, "T")
+        with self.assertRaisesRegex(ValueError, "gives a value of no field"):
+            figure.check(
+                _offset_figure(
+                    field="",
+                    marker_value=Quantity(value=1.0, unit="mV"),
+                    place_field=False,
+                ),
+                result,
+                "T",
+            )
+        with self.assertRaisesRegex(ValueError, "gives offset in 'Hz'"):
+            figure.check(
+                _offset_figure(
+                    marker_value=Quantity(value=1.0, unit="Hz"), place_field=False
+                ),
+                result,
+                "T",
+            )
+        # A key (including empty string) on a singular field or with no field is refused.
+        for bad_key in ("0", ""):
+            bad = _offset_figure()
+            bad.panels[0].markers[0].key = bad_key
+            with self.assertRaisesRegex(ValueError, "no collection"):
+                figure.check(bad, result, "T")
+            orphan = figure.figure(
+                [
+                    figure.panel(
+                        figure.axis("x", "1"),
+                        figure.axis("y", "V"),
+                        [figure.points("p", [0.0], [1.0])],
+                        markers=[figure.marker(0.0, 1.0, "a", key=bad_key)],
+                    )
+                ],
+                "Orphan key.",
+            )
+            with self.assertRaisesRegex(ValueError, "with no field"):
+                figure.check(orphan, result, "T")
+
+        # A singular marker whose coordinate or explicit value disagrees with
+        # the result is refused; a float round-trip within tolerance passes.
+        wrong_coord = _offset_figure()
+        wrong_coord.panels[0].markers[0].x = 2.0
+        with self.assertRaisesRegex(ValueError, "marks 'offset' at 2.0 mV, not 1.0 mV"):
+            figure.check(wrong_coord, result, "T")
+        wrong_val = _offset_figure(
+            marker_value=Quantity(value=2.0, unit="mV"), place_field=False
+        )
+        with self.assertRaisesRegex(ValueError, "gives 'offset' as 2.0 mV, not 1.0 mV"):
+            figure.check(wrong_val, result, "T")
+        near_coord = _offset_figure()
+        near_coord.panels[0].markers[0].x = 1.0 + 1e-11
+        figure.check(near_coord, result, "T")
+        near_zero = _offset_figure()
+        near_zero.panels[0].markers[0].x = 1e-16
+        figure.check(near_zero, _offset_result(0.0, "V"), "T")
+
+    def test_placed_repeated_and_map_collections_and_member_markers(self) -> None:
+        # Repeated Quantity: OutputNoiseResult.output_density.
+        noise = OutputNoiseResult(
+            output_density=[
+                Quantity(value=1e-8, unit="V/Hz^(1/2)"),
+                Quantity(value=2e-8, unit="V/Hz^(1/2)"),
+            ]
+        )
+        noise_fig = figure.figure(
+            [
+                figure.panel(
+                    figure.axis("spot", "1"),
+                    figure.axis("density", "nV/Hz^(1/2)"),
+                    [figure.points("spots", [0.0, 1.0], [10.0, 20.0])],
+                    markers=[
+                        figure.marker(0.0, 10.0, "s0", "output_density", key="0"),
+                        figure.marker(1.0, 20.0, "s1", "output_density", key="1"),
+                    ],
+                )
+            ],
+            "Spot densities.",
+            [figure.place("output_density", 0, "y")],
+        )
+        figure.check(noise_fig, noise, "OutputNoise")
+
+        # Map<string, Quantity>: OperatingPointResult.voltages (including an
+        # empty map key "") and unplaced currents with value.
+        op = OperatingPointResult(
+            voltages={
+                "": Quantity(value=0.9, unit="V"),
+                "out": Quantity(value=1.2, unit="V"),
+                "bias": Quantity(value=0.6, unit="V"),
+            },
+            currents={"vdd": Quantity(value=45e-6, unit="A")},
+        )
+        empty_marker = figure.marker(2.0, 900.0, "default", "voltages", key="")
+        self.assertTrue(empty_marker.HasField("key"))
+        self.assertEqual(empty_marker.key, "")
+        op_fig = figure.figure(
+            [
+                figure.panel(
+                    figure.axis("net", "1"),
+                    figure.axis("voltage", "mV"),
+                    [figure.points("nets", [0.0, 1.0, 2.0], [1200.0, 600.0, 900.0])],
+                    markers=[
+                        figure.marker(0.0, 1200.0, "out", "voltages", key="out"),
+                        empty_marker,
+                        figure.marker(
+                            0.5,
+                            900.0,
+                            "vdd",
+                            "currents",
+                            value=Quantity(value=45.0, unit="uA"),
+                            key="vdd",
+                        ),
+                    ],
+                )
+            ],
+            "Node voltages.",
+            [figure.place("voltages", 0, "y")],
+        )
+        figure.check(op_fig, op, "OperatingPoint")
+
+    def test_invalid_collection_places_and_member_markers_are_refused(self) -> None:
+        noise = OutputNoiseResult(
+            output_density=[Quantity(value=1e-8, unit="V/Hz^(1/2)")],
+        )
+        op = OperatingPointResult(voltages={"out": Quantity(value=1.2, unit="V")})
+
+        # Empty repeated / empty map cannot be placed.
+        with self.assertRaisesRegex(ValueError, "leaves empty"):
+            figure.check(
+                figure.figure(
+                    [
+                        figure.panel(
+                            figure.axis("x", "1"), figure.axis("y", "V/Hz^(1/2)"), []
+                        )
+                    ],
+                    "Empty.",
+                    [figure.place("output_density", 0, "y")],
+                ),
+                OutputNoiseResult(),
+                "OutputNoise",
+            )
+        with self.assertRaisesRegex(ValueError, "leaves empty"):
+            figure.check(
+                figure.figure(
+                    [figure.panel(figure.axis("x", "1"), figure.axis("y", "V"), [])],
+                    "Empty.",
+                    [figure.place("voltages", 0, "y")],
+                ),
+                OperatingPointResult(),
+                "OperatingPoint",
+            )
+
+        # Non-quantity repeated field refused.
+        with self.assertRaisesRegex(ValueError, "no quantity"):
+            figure.check(
+                figure.figure(
+                    [figure.panel(figure.axis("x", "1"), figure.axis("y", "1"), [])],
+                    "Raw doubles.",
+                    [figure.place("x", 0, "y")],
+                ),
+                figure.curve("c", [1.0, 2.0], [3.0, 4.0]),
+                "RawDoubles",
+            )
+
+        # Incompatible axis unit on collection element refused.
+        with self.assertRaisesRegex(ValueError, "on an axis in A"):
+            figure.check(
+                figure.figure(
+                    [figure.panel(figure.axis("x", "1"), figure.axis("y", "A"), [])],
+                    "Wrong unit.",
+                    [figure.place("voltages", 0, "y")],
+                ),
+                op,
+                "OperatingPoint",
+            )
+
+        # Unset Quantity inside a collection refused.
+        with self.assertRaisesRegex(ValueError, "unset quantity"):
+            figure.check(
+                figure.figure(
+                    [
+                        figure.panel(
+                            figure.axis("x", "1"), figure.axis("y", "V/Hz^(1/2)"), []
+                        )
+                    ],
+                    "Unset item.",
+                    [figure.place("output_density", 0, "y")],
+                ),
+                OutputNoiseResult(output_density=[Quantity()]),
+                "OutputNoise",
+            )
+
+        # Collection marker without key refused.
+        with self.assertRaisesRegex(ValueError, "with no key"):
+            figure.check(
+                figure.figure(
+                    [
+                        figure.panel(
+                            figure.axis("x", "1"),
+                            figure.axis("y", "V"),
+                            [],
+                            markers=[figure.marker(0.0, 1.2, "v", "voltages")],
+                        )
+                    ],
+                    "No key.",
+                ),
+                op,
+                "OperatingPoint",
+            )
+
+        # Missing map key, non-decimal repeated key, leading zero, out of range.
+        for bad_key, msg in (("missing", "doesn't have"),):
+            with self.assertRaisesRegex(ValueError, msg):
+                figure.check(
+                    figure.figure(
+                        [
+                            figure.panel(
+                                figure.axis("x", "1"),
+                                figure.axis("y", "V"),
+                                [],
+                                markers=[
+                                    figure.marker(
+                                        0.0, 1.2, "v", "voltages", key=bad_key
+                                    )
+                                ],
+                            )
+                        ],
+                        "Bad map key.",
+                    ),
+                    op,
+                    "OperatingPoint",
+                )
+        for bad_key, msg in (
+            ("abc", "no decimal index"),
+            ("-1", "no decimal index"),
+            ("00", "no decimal index"),
+            ("1", "out of 1"),
+        ):
+            with self.subTest(bad_key=bad_key):
+                with self.assertRaisesRegex(ValueError, msg):
+                    figure.check(
+                        figure.figure(
+                            [
+                                figure.panel(
+                                    figure.axis("x", "1"),
+                                    figure.axis("y", "V/Hz^(1/2)"),
+                                    [],
+                                    markers=[
+                                        figure.marker(
+                                            0.0,
+                                            1e-8,
+                                            "d",
+                                            "output_density",
+                                            key=bad_key,
+                                        )
+                                    ],
+                                )
+                            ],
+                            "Bad list key.",
+                        ),
+                        noise,
+                        "OutputNoise",
+                    )
+
+        # Marker.value on a placed collection or incompatible unit refused.
+        with self.assertRaisesRegex(ValueError, "field that it doesn't place"):
+            figure.check(
+                figure.figure(
+                    [
+                        figure.panel(
+                            figure.axis("x", "1"),
+                            figure.axis("y", "V"),
+                            [],
+                            markers=[
+                                figure.marker(
+                                    0.0,
+                                    1.2,
+                                    "out",
+                                    "voltages",
+                                    value=Quantity(value=1.2, unit="V"),
+                                    key="out",
+                                )
+                            ],
+                        )
+                    ],
+                    "Placed and valued.",
+                    [figure.place("voltages", 0, "y")],
+                ),
+                op,
+                "OperatingPoint",
+            )
+        with self.assertRaisesRegex(ValueError, "gives voltages in 'A'"):
+            figure.check(
+                figure.figure(
+                    [
+                        figure.panel(
+                            figure.axis("x", "1"),
+                            figure.axis("y", "1"),
+                            [],
+                            markers=[
+                                figure.marker(
+                                    0.0,
+                                    1.2,
+                                    "out",
+                                    "voltages",
+                                    value=Quantity(value=1.2, unit="A"),
+                                    key="out",
+                                )
+                            ],
+                        )
+                    ],
+                    "Bad value unit.",
+                ),
+                op,
+                "OperatingPoint",
+            )
+
+        # Keyed marker coordinate or explicit value disagreeing with its member is refused.
+        with self.assertRaisesRegex(
+            ValueError, r"marks 'voltages'\['out'\] at 0\.1 V, not 1\.2 V"
+        ):
+            figure.check(
+                figure.figure(
+                    [
+                        figure.panel(
+                            figure.axis("x", "1"),
+                            figure.axis("y", "V"),
+                            [],
+                            markers=[
+                                figure.marker(0.0, 0.1, "out", "voltages", key="out")
+                            ],
+                        )
+                    ],
+                    "Wrong placed map marker.",
+                    [figure.place("voltages", 0, "y")],
+                ),
+                op,
+                "OperatingPoint",
+            )
+        with self.assertRaisesRegex(
+            ValueError,
+            r"marks 'output_density'\['0'\] at 20\.0 nV/Hz\^\(1/2\), not 10\.0 nV/Hz\^\(1/2\)",
+        ):
+            figure.check(
+                figure.figure(
+                    [
+                        figure.panel(
+                            figure.axis("x", "1"),
+                            figure.axis("y", "nV/Hz^(1/2)"),
+                            [],
+                            markers=[
+                                figure.marker(
+                                    0.0, 20.0, "s0", "output_density", key="0"
+                                )
+                            ],
+                        )
+                    ],
+                    "Wrong placed list marker.",
+                    [figure.place("output_density", 0, "y")],
+                ),
+                noise,
+                "OutputNoise",
+            )
+        with self.assertRaisesRegex(
+            ValueError, r"gives 'voltages'\['out'\] as 500\.0 mV, not 1200\.0 mV"
+        ):
+            figure.check(
+                figure.figure(
+                    [
+                        figure.panel(
+                            figure.axis("x", "1"),
+                            figure.axis("y", "1"),
+                            [],
+                            markers=[
+                                figure.marker(
+                                    0.0,
+                                    0.0,
+                                    "out",
+                                    "voltages",
+                                    value=Quantity(value=500.0, unit="mV"),
+                                    key="out",
+                                )
+                            ],
+                        )
+                    ],
+                    "Wrong explicit value.",
+                ),
+                op,
+                "OperatingPoint",
+            )
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -31,6 +31,10 @@ const TABLE: &[(f64, &str)] = &[
     (1.5e-5, "1"),
     (2.0e7, "1"),
     (-123456.0, "1"),
+    (0.05, "LSB"),
+    (-0.0025, "LSB"),
+    (0.5, "%"),
+    (50.0, "ppm"),
 ];
 
 /// Each row of `TABLE`, tab-separated: the value, exactly; its unit as the

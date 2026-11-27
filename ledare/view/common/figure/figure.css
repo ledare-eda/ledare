@@ -15,14 +15,56 @@
     color-mix(in srgb, var(--lv-fg) 62%, transparent)
   );
   --lv-hue: var(--chart-1, var(--primary, #2563eb));
+  --lv-hue-2: var(--chart-2, light-dark(#0f766e, #2dd4bf));
+  --lv-hue-3: var(--chart-3, light-dark(#b45309, #fbbf24));
   --lv-bad: var(--destructive, #d03b3b);
   --lv-solid: var(--background, Canvas);
 }
 
 .lv-figure > .ptitle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 480px;
+  box-sizing: border-box;
+  padding: 0 12px 0 2px;
   color: var(--lv-ink-2);
   font-size: 11.5px;
-  margin: 2px 0 0 2px;
+  margin: 2px 0 0;
+}
+
+.lv-figure > .ptitle .pkeys {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  white-space: nowrap;
+}
+
+.lv-figure > .ptitle .pkeys > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.lv-figure > .ptitle .pkeys i {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  background: var(--lv-hue);
+}
+
+.lv-figure > .ptitle .pkeys i.sp0 {
+  border-radius: 50%;
+}
+
+.lv-figure > .ptitle .pkeys i.sp1 {
+  background: var(--lv-hue-2);
+  transform: rotate(45deg);
+}
+
+.lv-figure > .ptitle .pkeys i.sp2 {
+  background: var(--lv-hue-3);
 }
 
 .lv-figure .fcap {
@@ -255,6 +297,39 @@
   stroke-dasharray: 5 4;
 }
 
+.lv-figure .plot .sp.main {
+  fill: var(--lv-hue);
+  stroke: var(--lv-solid);
+  stroke-width: 1;
+}
+
+.lv-figure .plot .sp.main.s1 {
+  fill: var(--lv-hue-2);
+}
+
+.lv-figure .plot .sp.main.s2 {
+  fill: var(--lv-hue-3);
+}
+
+.lv-figure .plot .sp.oth {
+  fill: none;
+  stroke: var(--lv-ink-2);
+  stroke-width: 1.5;
+  stroke-dasharray: none;
+}
+
+.lv-figure .plot .sp.fam {
+  fill: var(--lv-ink-2);
+  stroke: none;
+  opacity: 0.32;
+}
+
+.lv-figure .plot .sp.cor {
+  fill: var(--lv-ink-2);
+  stroke: none;
+  opacity: 0.65;
+}
+
 .lv-figure .plot .ch {
   stroke: var(--lv-ink-2);
   stroke-width: 1;
@@ -274,6 +349,12 @@
   fill: var(--lv-hue);
   stroke: var(--lv-solid);
   stroke-width: 2;
+}
+
+.lv-figure .plot .mk.ring {
+  fill: none;
+  stroke: var(--lv-fg);
+  stroke-width: 1.8;
 }
 
 .lv-figure .plot .lim.sib {

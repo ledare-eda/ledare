@@ -23,9 +23,12 @@ from ledare.pdk import pdk as pdk_lib
 from ledare.quantity.quantity import Quantity, value_in
 from ledare.schematic import parts
 from ledare.schematic.schematic import Block, Netlist, ground
-from ledare.sim.simulator import Op
+from ledare.sim import rawfile
+from ledare.sim.simulator import Op, Result
 from ledare.spec.conditions import nominal
-from ledare.spec.measurements.measurement_type import Fixture, RoleError
+from ledare.spec.measurements import figure
+from ledare.spec.measurements.figure_pb2 import CurveKind
+from ledare.spec.measurements.measurement_type import Fixture, Results, RoleError
 from ledare.spec.measurements.roles_pb2 import Net, Source
 
 _REFERENCE_A = 5e-6
@@ -178,6 +181,183 @@ class PlanTest(unittest.TestCase):
             CodeTransfer().plan(
                 _parameters((*_CONTROLS[:5], "VD")), _fixture(), _CONDITION
             )
+
+
+def _results(
+    outp_a: np.ndarray,
+    outn_a: np.ndarray,
+    input_voltage_v: np.ndarray,
+    supply_current_a: np.ndarray,
+) -> Results:
+    """One operating point per code with the ammeter, supply and input
+    vectors that `CodeTransfer.extract` and `show` read."""
+    sessions = []
+    for outp, outn, vin, isup in zip(
+        outp_a, outn_a, input_voltage_v, supply_current_a, strict=True
+    ):
+        vectors: dict[str, np.ndarray] = {
+            "i(vap)": np.array([outp]),
+            "i(van)": np.array([outn]),
+            "i(vvdd)": np.array([-isup]),
+            "v(ibias)": np.array([vin]),
+        }
+        plot = rawfile.Plot("operating point", vectors, list(vectors))
+        sessions.append((Result(Op(), plot),))
+    return Results(sessions=tuple(sessions))
+
+
+class ShowTest(unittest.TestCase):
+    def test_it_shows_four_panels_agreeing_with_extract(self) -> None:
+        """On a transfer whose DNL and INL are known exactly, the figure's
+        four panels, discrete series, endpoint fit and LSB marker agree with
+        `extract`, and `figure.check` accepts it."""
+        msb = 4.7
+        codes = np.arange(8)
+        positive = (codes & 1) + 2 * ((codes >> 1) & 1) + msb * ((codes >> 2) & 1)
+        negative = 1 + 1 + 2 + msb - positive
+        outp_a = positive * _REFERENCE_A
+        outn_a = negative * _REFERENCE_A
+        input_v = 0.65 + 0.01 * codes
+        supply_a = 1e-6 * np.ones(8)
+        results = _results(outp_a, outn_a, input_v, supply_a)
+        parameters = _parameters()
+        fixture = _fixture()
+
+        found = CodeTransfer().extract(parameters, fixture, results)
+        shown = CodeTransfer().show(parameters, fixture, results, found)
+        figure.check(shown, found, "CodeTransfer")
+
+        self.assertTrue(shown.shared_x)
+        self.assertEqual(len(shown.panels), 4)
+        self.assertEqual(
+            [(p.x.label, p.x.unit, p.y.label, p.y.unit) for p in shown.panels],
+            [
+                ("code", "1", "differential current", "A"),
+                ("code", "1", "linearity", "LSB"),
+                ("code", "1", "static current", "A"),
+                ("code", "1", "reference input voltage", "V"),
+            ],
+        )
+
+        # Panel 0: discrete differential current, continuous endpoint fit, LSB marker.
+        p0 = shown.panels[0]
+        self.assertEqual(
+            [(c.name, c.kind) for c in p0.curves],
+            [
+                ("differential current", CurveKind.POINTS),
+                ("endpoint fit", CurveKind.CURVE_KIND_UNSPECIFIED),
+            ],
+        )
+        np.testing.assert_allclose(p0.curves[0].x, codes)
+        np.testing.assert_allclose(p0.curves[0].y, outp_a - outn_a)
+        np.testing.assert_allclose(p0.curves[1].x, [0.0, 7.0])
+        np.testing.assert_allclose(
+            p0.curves[1].y, [outp_a[0] - outn_a[0], outp_a[-1] - outn_a[-1]]
+        )
+        (lsb_marker,) = p0.markers
+        self.assertEqual((lsb_marker.field, lsb_marker.label), ("lsb", "LSB"))
+        self.assertAlmostEqual(lsb_marker.x, 3.5)
+        self.assertAlmostEqual(lsb_marker.value, value_in(found.lsb, "A"), places=15)
+        self.assertEqual(lsb_marker.unit, "A")
+
+        # Panel 1: DNL at half-steps k+0.5 and INL at integer codes, with 0 LSB reference.
+        p1 = shown.panels[1]
+        self.assertEqual(
+            [(c.name, c.kind) for c in p1.curves],
+            [("DNL", CurveKind.POINTS), ("INL", CurveKind.POINTS)],
+        )
+        np.testing.assert_allclose(p1.curves[0].x, np.arange(7) + 0.5)
+        np.testing.assert_allclose(
+            p1.curves[0].y, [value_in(q, "LSB") for q in found.dnl]
+        )
+        np.testing.assert_allclose(p1.curves[1].x, codes)
+        np.testing.assert_allclose(
+            p1.curves[1].y, [value_in(q, "LSB") for q in found.inl]
+        )
+        (zero_ref,) = p1.references
+        self.assertEqual(
+            (zero_ref.axis, zero_ref.value, zero_ref.label),
+            (figure.Side.Y, 0.0, "0 LSB"),
+        )
+
+        # Panel 2: static current budget; Panel 3: reference input voltage.
+        p2, p3 = shown.panels[2], shown.panels[3]
+        self.assertEqual(p2.curves[0].kind, CurveKind.POINTS)
+        np.testing.assert_allclose(
+            p2.curves[0].y, [value_in(q, "A") for q in found.current_budget]
+        )
+        self.assertEqual(p3.curves[0].kind, CurveKind.POINTS)
+        np.testing.assert_allclose(
+            p3.curves[0].y, [value_in(q, "V") for q in found.input_voltage]
+        )
+
+        # Collection places and member markers agree with extract.
+        self.assertEqual(
+            [(f.field, f.panel, f.axis) for f in shown.fields],
+            [
+                ("linearity", 1, figure.Side.Y),
+                ("dnl", 1, figure.Side.Y),
+                ("inl", 1, figure.Side.Y),
+                ("current_budget", 2, figure.Side.Y),
+                ("input_voltage", 3, figure.Side.Y),
+            ],
+        )
+        lin_markers = {
+            m.key: (m.x, m.y, m.label) for m in p1.markers if m.field == "linearity"
+        }
+        self.assertEqual(len(p1.markers), len(found.linearity))
+        self.assertEqual(sorted(lin_markers), sorted(found.linearity))
+        for key, q in found.linearity.items():
+            x_pos, y_val, label = lin_markers[key]
+            self.assertEqual(label, key)
+            self.assertAlmostEqual(y_val, value_in(q, "LSB"), places=15)
+            if key.startswith("dnl_"):
+                k = int(key.split("_")[1])
+                self.assertEqual(x_pos, k + 0.5)
+            else:
+                k = int(key.split("_")[1])
+                self.assertEqual(x_pos, float(k))
+        self.assertEqual(
+            [(m.field, m.key, m.x) for m in p2.markers],
+            [("current_budget", str(k), float(k)) for k in range(8)],
+        )
+        np.testing.assert_allclose(
+            [m.y for m in p2.markers],
+            [value_in(q, "A") for q in found.current_budget],
+        )
+        self.assertEqual(
+            [(m.field, m.key, m.x) for m in p3.markers],
+            [("input_voltage", str(k), float(k)) for k in range(8)],
+        )
+        np.testing.assert_allclose(
+            [m.y for m in p3.markers],
+            [value_in(q, "V") for q in found.input_voltage],
+        )
+
+        # Every quantity field of TransferCurve (singular and collection) is
+        # placed or explicitly listed here with why not.
+        unplaced = {
+            "lsb": "slope of the endpoint line, shown as a marker value on panel 0",
+            "gain_error": "fractional slope error against 2*reference, no position on these axes",
+            "offset": "code 0 departure from -8*reference in nominal LSB, no position on these axes",
+        }
+        descriptor = found.DESCRIPTOR
+        assert descriptor is not None
+        quantities = set()
+        for f in descriptor.fields:
+            if f.message_type is None:
+                continue
+            if f.message_type.GetOptions().map_entry:
+                val = f.message_type.fields_by_name.get("value")
+                if (
+                    val is not None
+                    and val.message_type is not None
+                    and val.message_type.full_name == "ledare.Quantity"
+                ):
+                    quantities.add(f.name)
+            elif f.message_type.full_name == "ledare.Quantity":
+                quantities.add(f.name)
+        self.assertEqual(quantities - {f.field for f in shown.fields}, set(unplaced))
 
 
 if __name__ == "__main__":
