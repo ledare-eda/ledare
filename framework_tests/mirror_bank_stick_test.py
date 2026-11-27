@@ -8,9 +8,9 @@ test's process as a tool draws the block (ledare/layout/stick/diagram.py,
 - its rows, a dummy at each end of each, placed natively, which draw none
   of the routing's layers;
 - its shield, which the front end checks against the diagram, refusing
-  the swap of ibias's column with the shield on its left, and `finish`
-  against the drawn cell, refusing another net's metal between ibias's
-  column and a shield;
+  the swap of ibias's column with the shield on its left (`finish`'s
+  refusal of another net's metal between ibias's column and a shield in
+  the drawn cell is stated_techniques_test's);
 - a `mirror_y` over the middle rows alone, which the expansion refuses, as
   the array's members stand in all six rows in unequal shares;
 - the gaps that the lowering derives, each other's images top to bottom
@@ -44,15 +44,12 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest import mock
 
 from python.runfiles import runfiles
 
 from blocks.mirror_bank import mirror_bank_parameters
 from blocks.mirror_bank.mirror_bank import mirror_bank
 from blocks.mirror_bank.mirror_bank_pb2 import MirrorBankParameters
-from ledare.layout.geometry import Rect
-from ledare.layout.layout import Layout, LayoutError
 from ledare.layout.stick import diagram
 from ledare.pdk import pdk as pdks
 
@@ -167,37 +164,6 @@ class BankShieldTest(unittest.TestCase):
             '        shield("ibias", by = "vss"),\n'
             "        ^^^^^^^^^^^^^^^^^^^^^^^^^^^",
         )
-
-    def test_finish_checks_the_shield_in_the_drawn_cell(self) -> None:
-        # Metal of outc between ibias's column and the shield on its right,
-        # drawn once the diagram's routing is lowered.
-        pdk = pdks.load("gf180mcuD")
-        finish = Layout.finish
-        # The Python's drawing, whose `finish` the test patches and runs
-        # (proposals/layout_in_rust.md, 7c-2a's follow-up).
-        with mock.patch.object(Layout, "finish", lambda layout: layout.cell):
-            layout = _layout().drawn_by_python(params(pdk.name), pdk).layout
-        ibias = [
-            s.rect for s in layout.cell.shapes if s.layer == "m3" and s.net == "ibias"
-        ]
-        column = max(ibias, key=lambda r: r.height)
-        shields = [
-            s.rect
-            for s in layout.cell.shapes
-            if s.layer == "m3" and s.net == "vss" and s.rect.x0 >= column.x1
-        ]
-        right = min(shields, key=lambda r: r.x0)
-        grid = layout.tech.grid
-        between = Rect(column.x1 + grid, column.y0, right.x0 - grid, column.y1)
-        layout.cell.add("m3", between, "outc")
-        with self.assertRaisesRegex(
-            LayoutError,
-            re.escape(
-                f'shield("ibias", by="vss"): ibias\'s m3 column at x = '
-                f"{column.cx / 1000:g} um has outc's m3 nearest on its right"
-            ),
-        ):
-            finish(layout)
 
 
 class BankSymmetryTest(unittest.TestCase):

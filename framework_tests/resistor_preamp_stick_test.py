@@ -13,8 +13,8 @@ from a copy changed in memory:
 - the gaps between the rows that its one lowering derives;
 - its techniques: `clear` over the quad, which the front end checks
   against the diagram, refusing a column of another net written within
-  the rows' ends, and `finish` against the drawn cell, refusing another
-  net's metal over the quad;
+  the rows' ends (`finish`'s refusal of another net's metal over the quad
+  in the drawn cell is stated_techniques_test's);
 - its crossings, each net's step and the other net's free end on each
   outer track mirror images about the axis, which the diagram's
   `mirror_x` over each outer track holds, and the steps by the axis, where
@@ -54,15 +54,13 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest import mock
 
 from python.runfiles import runfiles
 
 from blocks.resistor_preamp import resistor_preamp_parameters
 from blocks.resistor_preamp.resistor_preamp import resistor_preamp
 from blocks.resistor_preamp.resistor_preamp_pb2 import ResistorPreampParameters
-from ledare.layout.geometry import Rect
-from ledare.layout.layout import Layout, LayoutError
+from ledare.layout.layout import LayoutError
 from ledare.layout.stick import diagram
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdks
@@ -239,25 +237,6 @@ class ResistorPreampTechniquesTest(unittest.TestCase):
             "that a `clear` keeps clear of other nets",
             str(raised.exception),
         )
-
-    def test_finish_checks_the_quad_kept_clear(self) -> None:
-        # Metal of ibias drawn over the quad's upper row once the diagram's
-        # routing is lowered.
-        pdk = pdks.load(_PDK)
-        finish = Layout.finish
-        # The Python's drawing, whose `finish` the test patches and runs
-        # (proposals/layout_in_rust.md, 7c-2a's follow-up).
-        with mock.patch.object(Layout, "finish", lambda layout: layout.cell):
-            layout = _layout().drawn_by_python(params(), pdk).layout
-        native = layout.native_rows
-        assert native is not None
-        rows = {row.declaration.name: row for row in native.rows}
-        quad = rows["quad1"].active
-        layout.cell.add(
-            "m3", Rect(quad.x0 + 1000, quad.y0, quad.x0 + 1300, quad.y1), "ibias"
-        )
-        with self.assertRaisesRegex(LayoutError, re.escape('clear("quad1"')):
-            finish(layout)
 
 
 # The gaps across the axis between the m2 of each crossing's nets that face

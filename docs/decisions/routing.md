@@ -9904,13 +9904,18 @@ the library, and the program reads the edited files as it reads the build's, so
 nothing that the build runs changes. The statements are the graph's, as a
 lowering's choices pinned are: one that the rows read too, as a net's single
 cuts, changes the rows that the program places past the `Expanded`'s pins, which
-the lowering refuses. *Rejected:* an input of the drawing program's that gives
-pinned gaps and statements (a test's input in the program that every block's
-build runs, whose binary would change and rerun every drawing); a hook in the
-drawers' own steps (code that no block's build uses in the drawers that they all
-run, which testonly can't keep from them); the pins written into a derived
-diagram (Stick states no order or side, nor a gap between bands without labels,
-diagram_choices.py says).
+the lowering refuses. A test that needs what no input of the program carries,
+metal of another net past the lowering, which no diagram can draw over a row
+kept clear, runs the program's own steps in its process on a layout's drawing
+line, that metal the one thing set by hand between them (framework_tests'
+stated_techniques_test), as the program refuses rows edited in its `--rows` and
+the `Expanded` holds no shapes. *Rejected:* an input of the drawing program's
+that gives pinned gaps and statements (a test's input in the program that every
+block's build runs, whose binary would change and rerun every drawing); a hook
+in the drawers' own steps (code that no block's build uses in the drawers that
+they all run, which testonly can't keep from them); the pins written into a
+derived diagram (Stick states no order or side, nor a gap between bands without
+labels, diagram_choices.py says).
 
 **What fails in a diagram is reported at the diagram's places: the front end's
 diagnostics and the expansion's refusals as their programs render them, the
