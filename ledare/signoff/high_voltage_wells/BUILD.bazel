@@ -158,12 +158,15 @@ py_library(
         "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",
         "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD",
+        # The processes' descriptors, not their models, as the generator
+        # simulates nothing: record_readings and the recordings test,
+        # which simulate through this module, carry the models.
+        "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:gf180mcuD_signoff",
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:signoff",
         "//ledare/pdk:signoff_py_pb2",
-        "//ledare/pdk:sky130A",
+        "//ledare/pdk:sky130A_descriptor",
         "//ledare/pdk:sky130A_signoff",
         "//ledare/signoff:fixture_files",
         "//ledare/signoff:hazard_fixtures",
@@ -196,6 +199,9 @@ py_binary(
     deps = [
         ":high_voltage_wells_fixtures_library",
         "//ledare/signoff:record_readings",
+        # sky130A's models, which it simulates with, as the fixtures
+        # library carries the processes' descriptors alone.
+        "//ledare/pdk:sky130A",
     ],
 )
 
@@ -218,6 +224,9 @@ py_test(
     deps = [
         ":high_voltage_wells_fixtures_library",
         "//ledare/signoff:recordings_held",
+        # sky130A's models, which it simulates with, as the fixtures
+        # library carries the processes' descriptors alone.
+        "//ledare/pdk:sky130A",
     ],
 )
 

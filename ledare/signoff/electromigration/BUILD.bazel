@@ -784,9 +784,11 @@ py_library(
         "//ledare/layout:cells",
         "//ledare/layout/devices",
         "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD",
+        # The processes' descriptors, not their models, as the generator
+        # simulates nothing.
+        "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:pdk_py_pb2",
-        "//ledare/pdk:sky130A",
+        "//ledare/pdk:sky130A_descriptor",
         "//ledare/schematic",
         "//ledare/signoff:diagrams",
         "//ledare/signoff:fixture_files",
