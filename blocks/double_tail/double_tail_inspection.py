@@ -4,8 +4,10 @@ as its stick diagram draws them, at the double tail's parameters on the
 PDK, its build's steps run in the process (`DiagramLayout`), or as the
 procedural layout draws them (`--layout=procedural`), the block
 `double_tail_procedural`'s, at its parameters, drawn in the process
-through `ScriptLayout`; each gives what the lowering drew of each thing;
-or at those of `--parameters-file`."""
+through `ScriptLayout`; or at those of `--parameters-file`. Each draws by
+the drawing program, as the build's actions draw, and reads back what it
+wrote: what the lowering drew of each thing (`--drawn`) and the rows that
+it drew on (`--lowered-rows`)."""
 
 import argparse
 from pathlib import Path
@@ -21,11 +23,8 @@ from blocks.double_tail.double_tail import double_tail
 from blocks.double_tail.double_tail_pb2 import DoubleTailParameters
 from ledare import parameters
 from ledare.layout import gds
-from ledare.layout.cell import Cell
-from ledare.layout.layout import Layout
 from ledare.layout.procedural import script_layout
 from ledare.layout.routing.inspection import Frame, describe, inspect
-from ledare.layout.routing.lowered import DrawnGraph
 from ledare.layout.stick import diagram
 from ledare.pdk import pdk as pdks
 
@@ -68,6 +67,13 @@ def main() -> None:
     parser.add_argument("--stick-declarations", required=True)
     parser.add_argument("--stick-expand", required=True)
     parser.add_argument("--pdk-descriptors", required=True)
+    parser.add_argument(
+        "--draw",
+        required=True,
+        help="the drawing program, //ledare/layout/draw:draw, which draws either "
+        "layout as the build's actions do, by its rlocation path, which BUILD "
+        "gives (`bazel run` supplies it)",
+    )
     args = parser.parse_args()
     if not args.out.is_absolute():
         parser.error("--out must be absolute")
@@ -87,10 +93,10 @@ def main() -> None:
             str(args.parameters_file),
         )
     pdk = pdks.load(args.pdk)
-    target: Layout
-    drawn: DrawnGraph
+    draw = _runfile(args.draw)
+    drawn: diagram.DrawnLayout
     if args.layout == "diagram":
-        drawing = diagram.DiagramLayout(
+        drawn = diagram.DiagramLayout(
             double_tail,
             diagram.Diagram(
                 _runfile(args.diagram),
@@ -102,13 +108,11 @@ def main() -> None:
                 _runfile(args.stick_declarations),
                 _runfile(args.stick_expand),
                 _runfile(args.pdk_descriptors),
+                draw,
             ),
-        ).drawn_by_python(p, pdk)
-        target, drawn, native = drawing.layout, drawing.lowered, drawing.lowered.native
-        assert native is not None
-        cell: Cell = target.cell
+        ).drawn(p, pdk)
     else:
-        layout = script_layout.ScriptLayout(
+        drawn = script_layout.ScriptLayout(
             double_tail,
             diagram.Diagram(
                 _runfile(args.script),
@@ -118,19 +122,18 @@ def main() -> None:
                 script=True,
             ),
             _runfile(args.host),
-        )
-        made = layout.drawn_by_python(p, pdk)
-        target, drawn, native = made.layout, made.lowered, made.lowered.native
-        assert native is not None
-        cell = target.cell
+            draw_program=draw,
+        ).drawn(p, pdk)
+    rows = drawn.lowered_rows
+    assert rows is not None
     # Native rows explicitly use the vertical axis x=0. Intent selects nets.
     frame = Frame("mirror_x", 0, 0)
     args.out.mkdir(parents=True, exist_ok=True)
     for net in ("inp", "fn", "outp"):
         report = inspect(
-            target.schematic,
-            drawn,
-            native,
+            drawn.schematic,
+            drawn.lowered,
+            rows,
             net=net,
             frame=frame,
             layers=("m1", "m2", "m3", "m4", "via1", "via2", "via3"),
@@ -138,7 +141,7 @@ def main() -> None:
         )
         (args.out / (net + ".txtpb")).write_text(text_format.MessageToString(report))
         print(describe(report), flush=True)
-    gds.write(cell, target.tech, args.out / "layout.gds")
+    gds.write(drawn.cell, drawn.tech, args.out / "layout.gds")
 
 
 if __name__ == "__main__":

@@ -10,11 +10,11 @@ from google.protobuf import text_format
 from ledare import units
 from ledare.layout.cell import Shape
 from ledare.layout.geometry import Rect
-from ledare.layout.layout import Layout, LayoutError, Routed
+from ledare.layout.layout import LayoutError
 from ledare.layout.routing import inspection_pb2
 from ledare.layout.routing.assistance_case import build
 from ledare.layout.routing.inspection import Frame, difference, inspect
-from ledare.layout.routing.lowered import DrawnGraph
+from ledare.layout.routing.lowering.results import Drawn
 from ledare.pdk import pdk as pdks
 from ledare.schematic.intents import ParasiticSymmetry, Symmetric
 from ledare.schematic.schematic import Block, Netlist, ground, inout
@@ -31,10 +31,11 @@ def block() -> Block:
     return n.build("inspection", [inout("a"), inout("b"), ground("vss")])
 
 
-def drawn(*shapes: tuple[str, Shape]) -> DrawnGraph:
-    snapshot = Layout(block(), pdks.load("gf180mcuD")).snapshot()
-    routed = Routed(snapshot, tuple(shape for _, shape in shapes))
-    return DrawnGraph((), shapes, 0, routed=routed)
+def drawn(*shapes: tuple[str, Shape]) -> Drawn:
+    """What a lowering drew of `shapes`, each with its owner, as the
+    lowering's `Drawn` holds it, as the drawing program writes it
+    (``--drawn``)."""
+    return Drawn((), shapes, 0)
 
 
 class InspectionTest(unittest.TestCase):
@@ -123,15 +124,18 @@ class InspectionTest(unittest.TestCase):
         )
 
     def test_native_placement_and_lowering_are_not_mutated(self) -> None:
+        # What `inspect` is given, the specimen's drawing and its rows'
+        # message, each as it was after.
         for pdk_name in ("gf180mcuD", "sky130A"):
             case = build(pdks.load(pdk_name))
             fingerprint = case.cell.fingerprint()
-            before = (case.native.shapes, case.drawn, case.graph)
+            lowered, rows = case.lowered, case.rows
+            before = (lowered, rows.SerializeToString(deterministic=True), case.graph)
             for net in ("ina", "outa"):
                 report = inspect(
                     case.block,
-                    case.drawn,
-                    case.native,
+                    lowered,
+                    rows,
                     net=net,
                     frame=Frame("mirror_x", 0, 0),
                     layers=("m1", "m2", "via1"),
@@ -144,7 +148,63 @@ class InspectionTest(unittest.TestCase):
                 )
                 self.assertEqual(report, restored)
             self.assertEqual(case.cell.fingerprint(), fingerprint)
-            self.assertEqual((case.native.shapes, case.drawn, case.graph), before)
+            self.assertEqual(
+                (lowered, rows.SerializeToString(deterministic=True), case.graph),
+                before,
+            )
+
+    def test_the_rows_shapes_are_in_each_routes_union(self) -> None:
+        # Each route's area on a layer is the union's of the rows' shapes
+        # of its net there, from their message, and of what the lowering
+        # drew of it; and the rows' add to some route's, so that rows that
+        # the inspection dropped would show.
+        for pdk_name in ("gf180mcuD", "sky130A"):
+            case = build(pdks.load(pdk_name))
+            added = 0
+            for net in ("ina", "outa"):
+                report = inspect(
+                    case.block,
+                    case.lowered,
+                    case.rows,
+                    net=net,
+                    frame=Frame("mirror_x", 0, 0),
+                    layers=("m1", "m2", "via1"),
+                    radius_nm=1000,
+                )
+                for c in report.comparisons:
+                    if c.role != c.ROUTE:
+                        continue
+                    own = [
+                        Rect.of(s.rect)
+                        for s in case.rows.shapes
+                        if s.net == c.net and s.layer == c.layer
+                    ]
+                    drew = [
+                        s.rect
+                        for _, s in case.lowered.shapes
+                        if s.net == c.net and s.layer == c.layer
+                    ]
+                    whole = sum(r.area for r in difference([*own, *drew]))
+                    self.assertEqual(c.area_nm2, whole, (pdk_name, net, c.layer))
+                    if whole > sum(r.area for r in difference(drew)):
+                        added += 1
+            self.assertGreater(added, 0, pdk_name)
+
+    def test_only_the_lowerings_drawn_is_inspected(self) -> None:
+        # The Python lowering's `DrawnGraph` refused, as any other drawing
+        # than the lowering's `Drawn`, which the specimen gives of its own
+        # (`Case.lowered`).
+        case = build(pdks.load("gf180mcuD"))
+        with self.assertRaisesRegex(TypeError, "not a DrawnGraph"):
+            inspect(
+                case.block,
+                case.drawn,  # ty: ignore[invalid-argument-type]
+                case.rows,
+                net="ina",
+                frame=Frame("mirror_x", 0, 0),
+                layers=("m1",),
+                radius_nm=0,
+            )
 
     def test_normalized_runs_keep_all_candidate_owners(self) -> None:
         source = replace(

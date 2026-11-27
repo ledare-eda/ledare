@@ -38,6 +38,7 @@ from blocks.double_tail.double_tail import double_tail
 from blocks.double_tail.double_tail_pb2 import DoubleTailParameters
 from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2
+from ledare.layout.geometry import Rect
 from ledare.layout.procedural import script_layout
 from ledare.layout.routing.graph_pb2 import Graph
 from ledare.layout.routing.inspection import Frame, difference, inspect
@@ -172,10 +173,11 @@ class DoubleTailProceduralLayoutTest(unittest.TestCase):
                 p = double_tail_procedural_parameters.parameters(pdk_name)
                 if not stated:
                     p.ClearField("single_cuts")
-                # The Python's drawing, whose lowering's graph and rows the
-                # inspection reads (proposals/layout_in_rust.md, 7c-2a's
-                # follow-up).
-                drawn = _Files.layout.drawn_by_python(p, pdk)
+                # The drawing program's drawing, read back from what it
+                # wrote: what its lowering drew (`--drawn`) and the rows
+                # that it drew on (`--lowered-rows`), which the inspection
+                # reads.
+                drawn = _Files.layout.drawn(p, pdk)
                 graph = drawn.expanded.graph
                 if stated:
                     # The graph that the host's action wrote, at the
@@ -218,13 +220,13 @@ class DoubleTailProceduralLayoutTest(unittest.TestCase):
                             2,
                             via,
                         )
-                native = drawn.lowered.native
-                assert native is not None
+                rows = drawn.lowered_rows
+                assert rows is not None
                 reports = {
                     net: inspect(
-                        drawn.layout.schematic,
+                        drawn.schematic,
                         drawn.lowered,
-                        native,
+                        rows,
                         net=net,
                         frame=Frame("mirror_x", 0, 0),
                         layers=("m1", "m2", "m3", "m4", "via1", "via2", "via3"),
@@ -232,6 +234,7 @@ class DoubleTailProceduralLayoutTest(unittest.TestCase):
                     )
                     for net in ("inp", "fn", "outp")
                 }
+                added = 0
                 for net, report in reports.items():
                     self.assertFalse(report.unmapped_nets, net)
                     self.assertFalse(
@@ -242,6 +245,28 @@ class DoubleTailProceduralLayoutTest(unittest.TestCase):
                         ),
                         net,
                     )
+                    # Each route's area on a layer is the union's of the
+                    # rows' shapes of its net there and of what the lowering
+                    # drew of it, the rows' adding to some route's, so that
+                    # rows that the inspection dropped would show.
+                    for c in report.comparisons:
+                        if c.role != c.ROUTE:
+                            continue
+                        own = [
+                            Rect.of(s.rect)
+                            for s in rows.shapes
+                            if s.net == c.net and s.layer == c.layer
+                        ]
+                        drew = [
+                            s.rect
+                            for _, s in drawn.lowered.shapes
+                            if s.net == c.net and s.layer == c.layer
+                        ]
+                        whole = sum(r.area for r in difference([*own, *drew]))
+                        self.assertEqual(c.area_nm2, whole, (net, c.layer))
+                        if whole > sum(r.area for r in difference(drew)):
+                            added += 1
+                self.assertGreater(added, 0)
                 owners = {
                     owner
                     for comparison in reports["outp"].comparisons
@@ -250,7 +275,7 @@ class DoubleTailProceduralLayoutTest(unittest.TestCase):
                     for owner in residual.owners
                 }
                 self.assertTrue(owners & {"cross_p", "cross_n"})
-                cell = drawn.layout.cell
+                cell = drawn.cell
                 for layer in {
                     s.layer for s in cell.shapes if s.net in ("outp", "outn")
                 }:

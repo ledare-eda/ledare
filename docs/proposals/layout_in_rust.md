@@ -1902,9 +1902,12 @@ is an MR of its own, at the point that it names.
     `Layout`'s recognised MOSFETs. Each becomes a fixture of the program's data,
     or a Rust test in the crate that holds its check;
   - **the inspection** (routing/inspection.py's `inspect`, the double tail's
-    inspection and its procedural test): it reads the lowering's `Drawn` and the
-    rows message that the program writes, in place of the Python's `DrawnGraph`
-    and `NativeRows`;
+    inspection and its procedural test), done: it reads the lowering's `Drawn`
+    and the rows' message that the program writes (`DrawnLayout.lowered`,
+    `lowered_rows`), in place of the Python's `DrawnGraph` and `NativeRows`, and
+    the two draw by the program; the native-row specimen (assistance_case.py),
+    which lowers a `Layout` built in Python, gives its `DrawnGraph` and its
+    rows' message until step 17;
   - **the conflicts' rooms**: the stick tests of the preamp (two cases) and the
     StrongARM (one) read a ConstraintError's `room`, which the program's refusal
     says in words alone. Each becomes a fixture of the program's data that reads

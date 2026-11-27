@@ -480,8 +480,9 @@ py_library(
     deps = [
         ":inspection_py_pb2",
         ":routing",
-        "//ledare/layout",
         "//ledare/layout:cells",
+        "//ledare/layout/routing/lowering",
+        "//ledare/layout/rows:placed_py_pb2",
         "//ledare/schematic",
     ],
 )
@@ -499,6 +500,7 @@ py_library(
             "//ledare:units",
             "//ledare/layout",
             "//ledare/layout:cells",
+            "//ledare/layout/routing/lowering",
             "//ledare/pdk:gf180mcuD_descriptor",
             "//ledare/pdk:sky130A_descriptor",
             "//ledare/schematic",
@@ -524,6 +526,7 @@ py_library(
         "//ledare:units",
         "//ledare/layout",
         "//ledare/layout:cells",
+        "//ledare/layout/rows:placed_py_pb2",
         "//ledare/layout/stick/cases:case_drawing",
         "//ledare/pdk",
         "//ledare/schematic",

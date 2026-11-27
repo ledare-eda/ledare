@@ -496,23 +496,22 @@ py_library(
 # process, whose diagram, descriptor set and Stick's programs it is given
 # here, or with `--layout=procedural` the procedural layout's at its own,
 # drawn through `ScriptLayout`, whose script, descriptor set and host it is
-# given here; or with `--parameters-file=<absolute path>` at others.
+# given here; or with `--parameters-file=<absolute path>` at others. Each
+# draws by the drawing program, given here too, as the build's actions draw.
 py_binary(
     name = "double_tail_inspection",
     testonly = True,
     srcs = ["double_tail_inspection.py"],
-    args = _SCRIPT_ARGUMENTS + _DIAGRAM_ARGUMENTS,
-    data = _SCRIPT_DATA + _DIAGRAM_DATA,
+    args = _SCRIPT_ARGUMENTS + _DIAGRAM_ARGUMENTS + ["--draw=$(rlocationpath //ledare/layout/draw:draw)"],
+    data = _SCRIPT_DATA + _DIAGRAM_DATA + ["//ledare/layout/draw"],
     deps = [
         ":double_tail",
         ":double_tail_parameters",
         ":double_tail_procedural_parameters",
         ":double_tail_py_pb2",
         "//ledare:parameters",
-        "//ledare/layout",
         "//ledare/layout:gds",
         "//ledare/layout/procedural:script",
-        "//ledare/layout/routing",
         "//ledare/layout/routing:inspection",
         "//ledare/layout/stick:diagram",
         "//ledare/pdk:gf180mcuD_descriptor",
