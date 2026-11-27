@@ -17,6 +17,8 @@ supply, 0.1 mA through it at every condition (`_alike`), of its DC state
 
 - `inverter`: on sky130A, its spec sky130A's, whose limits are tabulated
   at 90 °C alone;
+- `inverter_over`: 20 mA through it at every condition (`_over`), which its
+  supplies' wires can't carry;
 - `logic`: of the activity of `LogicSpec`;
 - `idle`, `no_spec`: of a spec that declares no DC state and no activity
   (`IdleSpec`), and of none, its readings without their pool's part, which
@@ -153,6 +155,11 @@ Simulate = Callable[[Spec[Any, Any], Sequence[Condition]], Mapping[At, Measured]
 def _alike(spec: Spec[Any, Any], conditions: Sequence[Condition]) -> dict[At, Measured]:
     """0.1 mA through the inverter at every condition."""
     return {At("midway", c.describe()): through_inverter(0.1 * _MA) for c in conditions}
+
+
+def _over(spec: Spec[Any, Any], conditions: Sequence[Condition]) -> dict[At, Measured]:
+    """20 mA through the inverter at every condition."""
+    return {At("midway", c.describe()): through_inverter(20 * _MA) for c in conditions}
 
 
 def _unsimulated(
@@ -725,6 +732,7 @@ def _resistor(name: str) -> Fixture:
 # check_test.py measures in process too.
 REPORTED: Mapping[str, Made] = {
     "inverter": _inverter(lambda pdk: inverter_spec(pdk=pdk)),
+    "inverter_over": _inverter(lambda pdk: inverter_spec(pdk=pdk), _over),
     "logic": _inverter(lambda pdk: inverter_spec(cls=LogicSpec, pdk=pdk)),
     "idle": _inverter(
         lambda pdk: inverter_spec(cls=IdleSpec, pdk=pdk), _unsimulated, deferred=True

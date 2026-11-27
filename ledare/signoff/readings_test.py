@@ -298,8 +298,8 @@ class FieldsTest(unittest.TestCase):
 
     def test_the_electromigration_checks_steering_and_children(self) -> None:
         """Its readings name each steered state's and activity's inputs, why
-        the use holds none, and the child that each instance places; no
-        other check's readings hold them."""
+        the use holds none, and the child that each instance places, by its
+        generator and its parameters; no other check's readings hold them."""
         use = Use(lifetime=lifetime(125, (1.0,)))
         spec = _Steering(
             chain(units.um(2), GF180), GF180, units.um(2), requirements=use
@@ -337,6 +337,16 @@ class FieldsTest(unittest.TestCase):
         self.assertEqual(read.steered_states, {"balanced": None, "high_inp": "inp"})
         self.assertIsNone(read.no_steering)
         self.assertEqual(read.children, {"X1": "//t:inverter", "X2": "//t:inverter"})
+        # A child of the same generator at other parameters is no instance's.
+        larger = Child(
+            stage.field,
+            stage.target,
+            stage.reference,
+            stage.generator,
+            stage.path,
+            units.um(3),
+        )
+        self.assertEqual(pool_readings.children_of(spec.dut, [larger]), {})
         other = pool_readings.base(spec, TARGET, GF180.name, "voltages", [stage])
         self.assertEqual(dict(other.children), {})
         self.assertFalse(any(s.HasField("steered") for s in other.declared.states))

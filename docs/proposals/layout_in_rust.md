@@ -1542,7 +1542,14 @@ Each MR's hand-in bar, for its review's findings:
       drawn beside it, whose runs are those that poly.py measured of it; moved
       poly_currents_test.py's cases of `held` to the crate's; and deleted
       poly.py, poly_test.py, the `_poly` extension, poly_currents.py's `held`
-      and the `_poly_currents` extension.
+      and the `_poly_currents` extension. Its eighth (16i-14b's first) moved
+      report_test.py's cases of the verdict and its words to the judge's crate
+      (electromigration_reading_tests.rs), its shortfalls of the check's
+      fixtures' reports; of the arguments that list what a target and each child
+      accept to the tests' program (reading_tests/checks_tests.rs); and of a
+      child named by its parameters to pool_readings.py's own
+      (readings_test.py); report_test.py keeps its binding's cases until
+      report.py's binding goes.
 
     Which checks are in 15 and which in 16 is settled: 15 has those that read
     the drawn cell, its circuit and the PDK alone; 16 those that read a pool or

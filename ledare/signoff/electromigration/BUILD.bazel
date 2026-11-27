@@ -472,11 +472,18 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":electromigration_reading_rust",
-    # The layout's rules' node layers, which the crate copies, and the
-    # reports that the tests make.
+    # The check's fixtures' reports that the tests judge, of the inverter at
+    # 20 mA and at 0.1 mA.
+    data = [
+        "fixtures/inverter_gf180mcuD.electromigration_report.binpb",
+        "fixtures/inverter_over_gf180mcuD.electromigration_report.binpb",
+    ],
+    # The layout's rules' node layers, which the crate copies, the reports
+    # that the tests make, and the fixtures' reader.
     deps = [
         "//ledare/layout:tech_rust",
         "//ledare/pdk:estimated_figure_rust_proto",
+        "//ledare/signoff:fixture_reading_rust",
         "@crates//:buffa",
     ],
 )
@@ -715,24 +722,16 @@ py_test(
     ],
 )
 
-# What fails a report, and the report in words.
+# report.py's binding of the crate `electromigration_reading`, which goes
+# with it (16i-15), and its own `judged_of`, which table.py reads.
 py_test(
     name = "report_test",
-    # Small: 1.1 s on a quiet machine.
     size = "small",
     srcs = ["report_test.py"],
     deps = [
-        ":at",
-        ":electromigration",
         ":report",
-        ":testing",
-        "//ledare:child",
-        "//ledare:exceptions_py_pb2",
         "//ledare:listing",
-        "//ledare:units",
-        "//ledare/signoff:pool_readings",
         "//ledare/signoff:verification_py_pb2",
-        "//tools/python:protobuf",
     ],
 )
 
@@ -784,6 +783,7 @@ py_library(
 # The fixtures whose reports the program writes.
 _REPORTED = [
     "inverter",
+    "inverter_over",
     "logic",
     "idle",
     "no_spec",
