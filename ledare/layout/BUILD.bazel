@@ -1162,9 +1162,11 @@ py_library(
     ],
 )
 
-py_binary(
+# The golden files' update tool, a Rust program in golden/, by the label
+# that every golden file's header names.
+alias(
     name = "golden_update",
-    srcs = ["golden_update.py"],
+    actual = "//ledare/layout/golden:golden_update",
 )
 
 py_test(
@@ -1246,13 +1248,6 @@ py_test(
         "//ledare/pdk:sky130A_descriptor",
         "//tools/python:protobuf",
     ],
-)
-
-py_test(
-    name = "golden_update_test",
-    size = "small",
-    srcs = ["golden_update_test.py"],
-    deps = [":golden_update"],
 )
 
 py_library(

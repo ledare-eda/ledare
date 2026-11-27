@@ -80,3 +80,36 @@ rust_test(
     args = ["--test-threads=1"],
     crate = ":block_golden",
 )
+
+# Updates the golden files of what layout code draws (golden_update.rs),
+# as golden_update.py did: queries the golden tests, builds them, runs each
+# with --update and --written, formats what they wrote, and names those that
+# failed to build, from the build's events, which serde_json reads. Run it
+# as //ledare/layout:golden_update, its alias, which every golden file's
+# header names.
+rust_binary(
+    name = "golden_update",
+    srcs = [
+        "golden_update.rs",
+        "golden_update_tests.rs",
+    ],
+    deps = [
+        ":golden_rust",
+        "//ledare/layout:python_format_rust",
+        "@view_crates//:serde_json",
+    ],
+)
+
+rust_test(
+    name = "golden_update_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":golden_update",
+    # The program itself, which some tests run as `bazel run` would, for
+    # what only its `main` does: its output held off a terminal, $BAZEL's
+    # bytes and $TMPDIR read as Python's tempfile reads it.
+    data = [":golden_update"],
+    env = {"GOLDEN_UPDATE": "$(rootpath :golden_update)"},
+)
