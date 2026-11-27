@@ -9,7 +9,7 @@ use buffa::{EnumValue, MessageField};
 use buffa_descriptor::{DescriptorPool, DynamicMessage, MapKey, MapValue, ReflectMessageMut};
 use lvs_report_rust_proto::ledare::LvsReport;
 use measurement_rust_proto::ledare::__buffa::oneof::limit::Kind;
-use measurement_rust_proto::ledare::{Condition, Limit, Measurement, Range};
+use measurement_rust_proto::ledare::{Condition, Every, EveryMember, Limit, Measurement, Range};
 use pdk_rust_proto::ledare::voltage_figures;
 use quantity_rust_proto::ledare::Quantity;
 use spec_report_rust_proto::ledare::spec_report::Netlist;
@@ -210,6 +210,68 @@ supply_cap {
   }
 }
 resting: ""
+"#
+    );
+}
+
+#[test]
+fn every_members_keep_optional_zero_estimates_and_leave_unset_ones_out() {
+    let report = SpecReport {
+        measurements: vec![Measurement {
+            test: "test_mismatch".to_owned(),
+            label: "inl_3sigma".to_owned(),
+            every: MessageField::some(Every {
+                key: "1".to_owned(),
+                count: 3,
+                members: vec![
+                    EveryMember {
+                        key: "0".to_owned(),
+                        value: 0.0,
+                        estimate: Some(0.0),
+                        ..Default::default()
+                    },
+                    EveryMember {
+                        key: "1".to_owned(),
+                        value: 0.12,
+                        estimate: Some(0.1),
+                        ..Default::default()
+                    },
+                    EveryMember {
+                        key: "plain".to_owned(),
+                        value: -0.0,
+                        estimate: None,
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            }),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    assert_eq!(
+        spec_report(&report),
+        r#"measurements {
+  test: "test_mismatch"
+  label: "inl_3sigma"
+  every {
+    key: "1"
+    count: 3
+    members {
+      key: "0"
+      estimate: 0.0
+    }
+    members {
+      key: "1"
+      value: 0.12
+      estimate: 0.1
+    }
+    members {
+      key: "plain"
+      value: -0.0
+    }
+  }
+}
 "#
     );
 }

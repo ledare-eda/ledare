@@ -32,6 +32,11 @@ _PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 #   "Every simulation keeps an operating point ..."): the manifest names each
 #   session by its request's digest, which covers the deck. The planned
 #   operating_point requests and the hooks' spec kept their bytes.
+# - `_EXPECTED_HOOKS_SPEC_SHA256` was recorded again when
+#   ledare/spec/measurement.proto gained `Every.members` (`EveryMember`): the
+#   hooks' spec keeps the spec's descriptors (`DataSpec.descriptors`), a set
+#   that holds measurement.proto. The manifest and the planned operating_point
+#   requests kept their bytes.
 _EXPECTED_MANIFEST_SHA256 = (
     "bd2bc59c5977b89ac4a7e0c3589dffd78c1476f00c87b9c5746f027a83a54171"
 )
@@ -39,7 +44,7 @@ _EXPECTED_OPERATING_POINT_REQUESTS_SHA256 = (
     "47d7725ff3636ec2f001106c3175e0602d30059e08f5b1c70242403b6355d12c"
 )
 _EXPECTED_HOOKS_SPEC_SHA256 = (
-    "0369338192cd1d377966c1429de8ac56f17344c1477210d14adfaa924816467c"
+    "62a63e732351c92067fec1b513b8a922a4f44524875028b7d44989417f9e8444"
 )
 
 

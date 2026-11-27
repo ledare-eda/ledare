@@ -257,6 +257,255 @@ fn of_several_values_the_one_nearest_failing_is_recorded() {
         (measured.value, measured.margin, measured.relative_margin),
         (3.0, 1.0, 0.25)
     );
+    let members: Vec<(&str, f64, Option<f64>)> = which
+        .members
+        .iter()
+        .map(|m| (m.key.as_str(), m.value, m.estimate))
+        .collect();
+    assert_eq!(
+        members,
+        [
+            ("0", 1.0, None),
+            ("1", 3.0, None),
+            ("2", 2.0, None),
+            ("3", 3.0, None),
+        ]
+    );
+    check_every_invariants(&measured);
+}
+
+/// Checks every invariant of a measurement's `Every`: member count matches
+/// `count`, keys are unique, and the judged member (`Every.key`) holds the
+/// exact doubles of `Measurement.value` and (for a statistic) `Sampled.estimate`.
+fn check_every_invariants(measurement: &Measurement) {
+    let which = measurement.every.as_option().expect("an every measurement");
+    assert_eq!(
+        usize::try_from(which.count).expect("non-negative count"),
+        which.members.len()
+    );
+    let mut keys = HashSet::new();
+    for member in &which.members {
+        assert!(
+            keys.insert(member.key.as_str()),
+            "duplicate key {:?}",
+            member.key
+        );
+    }
+    let judged = which
+        .members
+        .iter()
+        .find(|m| m.key == which.key)
+        .expect("judged member present");
+    assert_eq!(judged.value.to_bits(), measurement.value.to_bits());
+    match measurement.sampled.as_option() {
+        Some(sampled) => {
+            assert_eq!(
+                judged.estimate.map(f64::to_bits),
+                Some(sampled.estimate.to_bits())
+            );
+            assert!(which.members.iter().all(|m| m.estimate.is_some()));
+        }
+        None => {
+            assert!(which.members.iter().all(|m| m.estimate.is_none()));
+        }
+    }
+}
+
+#[test]
+fn every_keeps_every_members_value_in_the_limits_unit_and_order() {
+    // Map keys in their given order, converted from mV into the limit's V.
+    let values = vec![
+        ("outb".to_string(), Given::Quantity(q(1200.0, "mV"))),
+        ("outa".to_string(), Given::Quantity(q(800.0, "mV"))),
+        ("outc".to_string(), Given::Quantity(q(1500.0, "mV"))),
+    ];
+    let every = Expectation::new("headroom", true, values, none()).unwrap();
+    let at_least = recorded(every.at_least(&q(0.5, "V")));
+    let which = at_least.every.as_option().unwrap();
+    assert_eq!((which.key.as_str(), which.count), ("outa", 3));
+    let members: Vec<(&str, f64, Option<f64>)> = which
+        .members
+        .iter()
+        .map(|m| (m.key.as_str(), m.value, m.estimate))
+        .collect();
+    assert_eq!(
+        members,
+        [
+            ("outb", 1.2, None),
+            ("outa", 0.8, None),
+            ("outc", 1.5, None),
+        ]
+    );
+    check_every_invariants(&at_least);
+    // Sliced positions under a range limit keep their keys and order.
+    let sliced = vec![
+        ("1".to_string(), Given::Quantity(q(0.92, "V"))),
+        ("2".to_string(), Given::Quantity(q(1.09, "V"))),
+        ("3".to_string(), Given::Quantity(q(1.01, "V"))),
+    ];
+    let range = Expectation::new("bias", true, sliced, none()).unwrap();
+    let within = recorded(range.within(&q(1.0, "V"), &q(0.1, "V")));
+    let which = within.every.as_option().unwrap();
+    assert_eq!((which.key.as_str(), which.count), ("2", 3));
+    let keys: Vec<&str> = which.members.iter().map(|m| m.key.as_str()).collect();
+    assert_eq!(keys, ["1", "2", "3"]);
+    check_every_invariants(&within);
+}
+
+#[test]
+fn every_statistic_keeps_each_members_bound_and_estimate() {
+    // Spread statistics (`k * sigma`), converted from mV into V, including an
+    // unspread end code (0.0 estimate and bound, as the CDAC's endpoint INL).
+    let values = vec![
+        (
+            "0".to_string(),
+            Given::Statistic(spread(0.0, 0.0, 0.0, "mV")),
+        ),
+        (
+            "1".to_string(),
+            Given::Statistic(spread(12.0, 9.5, 14.5, "mV")),
+        ),
+        (
+            "2".to_string(),
+            Given::Statistic(spread(18.0, 14.0, 22.0, "mV")),
+        ),
+        (
+            "3".to_string(),
+            Given::Statistic(spread(0.0, 0.0, 0.0, "mV")),
+        ),
+    ];
+    let every = Expectation::new("inl_3sigma", true, values, none()).unwrap();
+    let measured = recorded(every.at_most(&q(0.025, "V")));
+    let which = measured.every.as_option().unwrap();
+    assert_eq!((which.key.as_str(), which.count), ("2", 4));
+    assert_eq!(measured.value, quantity::convert(22.0, "mV", "V").unwrap());
+    let members: Vec<(&str, f64, Option<f64>)> = which
+        .members
+        .iter()
+        .map(|m| (m.key.as_str(), m.value, m.estimate))
+        .collect();
+    assert_eq!(
+        members,
+        [
+            ("0", 0.0, Some(0.0)),
+            (
+                "1",
+                quantity::convert(14.5, "mV", "V").unwrap(),
+                Some(quantity::convert(12.0, "mV", "V").unwrap()),
+            ),
+            (
+                "2",
+                quantity::convert(22.0, "mV", "V").unwrap(),
+                Some(quantity::convert(18.0, "mV", "V").unwrap()),
+            ),
+            ("3", 0.0, Some(0.0)),
+        ]
+    );
+    check_every_invariants(&measured);
+
+    // Under a range limit (`between`), each member's value is its own bound
+    // towards whichever end applies: member "a" uses its lower bound, "b" its
+    // upper bound.
+    let ranged = vec![
+        (
+            "a".to_string(),
+            Given::Statistic(statistic(0.95, 0.91, 0.99, "V")),
+        ),
+        (
+            "b".to_string(),
+            Given::Statistic(statistic(1.06, 1.02, 1.12, "V")),
+        ),
+    ];
+    let every = Expectation::new("mean_level", true, ranged, none()).unwrap();
+    let measured = recorded(every.between(&q(0.9, "V"), &q(1.1, "V")));
+    let which = measured.every.as_option().unwrap();
+    assert_eq!((which.key.as_str(), which.count), ("b", 2));
+    assert!(!measured.passed);
+    let members: Vec<(&str, f64, Option<f64>)> = which
+        .members
+        .iter()
+        .map(|m| (m.key.as_str(), m.value, m.estimate))
+        .collect();
+    assert_eq!(members, [("a", 0.91, Some(0.95)), ("b", 1.12, Some(1.06))]);
+    check_every_invariants(&measured);
+}
+
+#[test]
+fn every_handles_unspread_judged_nan_and_duplicate_keys() {
+    // If the judged member does not spread, record() refuses it (no measurement).
+    let unspread = vec![
+        (
+            "0".to_string(),
+            Given::Statistic(spread(0.0, 0.0, 0.0, "V")),
+        ),
+        (
+            "1".to_string(),
+            Given::Statistic(spread(0.0, 0.0, 0.0, "V")),
+        ),
+    ];
+    let refused = Expectation::new("inl_3sigma", true, unspread, none())
+        .unwrap()
+        .at_most(&q(0.25, "V"))
+        .unwrap()
+        .record()
+        .unwrap_err();
+    assert!(
+        refused
+            .to_string()
+            .starts_with("inl_3sigma[0]: its 20 samples")
+    );
+
+    // A NaN member is judged as failing; finite siblings keep their values.
+    let with_nan = vec![
+        (
+            "0".to_string(),
+            Given::Statistic(spread(0.05, 0.04, 0.06, "V")),
+        ),
+        (
+            "1".to_string(),
+            Given::Statistic(spread(0.1, f64::NAN, f64::NAN, "V")),
+        ),
+        (
+            "2".to_string(),
+            Given::Statistic(spread(0.08, 0.07, 0.1, "V")),
+        ),
+    ];
+    let failed = recorded(
+        Expectation::new("inl_3sigma", true, with_nan, none())
+            .unwrap()
+            .at_most(&q(0.25, "V")),
+    );
+    assert!(!failed.passed && failed.value.is_nan());
+    let which = failed.every.as_option().unwrap();
+    assert_eq!((which.key.as_str(), which.count), ("1", 3));
+    assert_eq!(which.members[0].value, 0.06);
+    assert_eq!(which.members[0].estimate, Some(0.05));
+    assert!(which.members[1].value.is_nan());
+    assert_eq!(which.members[1].estimate, Some(0.1));
+    assert_eq!(which.members[2].value, 0.1);
+    assert_eq!(which.members[2].estimate, Some(0.08));
+    check_every_invariants(&failed);
+
+    // Duplicate keys are refused for both expectations and functional checks.
+    let duplicate = vec![
+        ("a".to_string(), Given::Quantity(q(1.0, "V"))),
+        ("a".to_string(), Given::Quantity(q(2.0, "V"))),
+    ];
+    let err = Expectation::new("dup", true, duplicate, none())
+        .unwrap()
+        .at_most(&q(3.0, "V"))
+        .unwrap()
+        .record()
+        .unwrap_err();
+    assert_eq!(err.to_string(), "dup: duplicate key \"a\" in `every`");
+    let err = Made::functional(
+        "dup_ok",
+        true,
+        vec![("0".to_string(), 1.0), ("0".to_string(), 0.0)],
+    )
+    .record()
+    .unwrap_err();
+    assert_eq!(err.to_string(), "dup_ok: duplicate key \"0\" in `every`");
 }
 
 #[test]
@@ -406,6 +655,16 @@ fn a_functional_check_records_one_or_zero_against_at_least_one() {
     assert!(!failed.passed);
     let which = failed.every.as_option().unwrap();
     assert_eq!((which.key.as_str(), which.count), ("1", 3));
+    let members: Vec<(&str, f64, Option<f64>)> = which
+        .members
+        .iter()
+        .map(|m| (m.key.as_str(), m.value, m.estimate))
+        .collect();
+    assert_eq!(
+        members,
+        [("0", 1.0, None), ("1", 0.0, None), ("2", 0.0, None)]
+    );
+    check_every_invariants(&failed);
     assert_eq!((failed.margin, failed.relative_margin), (-1.0, -1.0));
     assert_eq!(
         Made::functional("none", true, vec![])

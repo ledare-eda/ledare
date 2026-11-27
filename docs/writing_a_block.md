@@ -548,8 +548,10 @@ The notes below say what each part of a spec states
   holds every one to the limit and records the one nearest failing, which the
   limit picks, with a map's key or a position, a slice keeping the positions in
   the whole list (`every(cycles.cycles[1:].energy)`), so that the report says
-  which cycle it was; `is_true(every(cycles.cycles.decided), label = ...)` holds
-  every condition true ([decisions/specs.md](decisions/specs.md#expectations)).
+  which cycle it was and keeps every member's key and value (and point estimate
+  for a statistic) in `Measurement.every`;
+  `is_true(every(cycles.cycles.decided), label = ...)` holds every condition
+  true ([decisions/specs.md](decisions/specs.md#expectations)).
 
 - State a requirement on values that the report names apart with `each`, never
   an expectation for each:

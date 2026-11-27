@@ -542,7 +542,9 @@ mod owners {
 // The join from a report's recorded conditions to the test's, by identity:
 // one cell of each distinct condition, in any order, from any shard.
 mod join {
-    use measurement_rust_proto::ledare::{Condition as Recorded, NamedQuantity};
+    use measurement_rust_proto::ledare::{
+        Condition as Recorded, Every, EveryMember, NamedQuantity,
+    };
     use quantity_rust_proto::ledare::Quantity;
     use spec_report_rust_proto::ledare::{SpecReport, TestError};
 
@@ -918,6 +920,77 @@ mod join {
                 && e.contains("is of none of the test's conditions")),
             "{errors:?}"
         );
+    }
+
+    #[test]
+    fn measurements_differing_only_in_every_members_are_distinct_and_legacy_every_reads() {
+        let with_every = |second_value: f64, include_members: bool| {
+            let mut m = measured("response", "gain", "tt", -40.0, 34.0, 30.0);
+            let members = if include_members {
+                vec![
+                    EveryMember {
+                        key: "0".into(),
+                        value: 34.0,
+                        estimate: Some(35.0),
+                        ..Default::default()
+                    },
+                    EveryMember {
+                        key: "1".into(),
+                        value: second_value,
+                        estimate: Some(36.0),
+                        ..Default::default()
+                    },
+                ]
+            } else {
+                vec![]
+            };
+            m.every = buffa::MessageField::some(Every {
+                key: "0".into(),
+                count: 2,
+                members,
+                ..Default::default()
+            });
+            m
+        };
+        let mut base = shard(&[
+            ("tt", -40.0, 34.0),
+            ("tt", 125.0, 31.0),
+            ("ss", -40.0, 33.0),
+            ("ss", 125.0, 32.0),
+        ]);
+        // Two measurements at tt -40 °C identical in every field including
+        // every.members collapse to one evaluation.
+        base.measurements[0] = with_every(37.0, true);
+        let mut same = base.clone();
+        same.measurements.push(with_every(37.0, true));
+        let view = view_of(vec![same]).expect("deduplicated");
+        let (_, cells) = gain(&view);
+        assert_eq!(cells[0], (Some(34.0), vec![]));
+
+        // Two measurements at tt -40 °C differing ONLY in a non-judged member's
+        // value in every.members are kept as distinct evaluations.
+        let mut diff = base.clone();
+        diff.measurements.push(with_every(38.0, true));
+        let view = view_of(vec![diff]).expect("distinct every.members");
+        let (_, cells) = gain(&view);
+        assert_eq!(cells[0].0, Some(34.0));
+        assert_eq!(cells[0].1.len(), 2, "{:?}", cells[0]);
+
+        // Members that differ only in the sign of a zero are two records
+        // of the report, and stay two evaluations.
+        let mut signed = base.clone();
+        signed.measurements[0] = with_every(0.0, true);
+        signed.measurements.push(with_every(-0.0, true));
+        let view = view_of(vec![signed]).expect("signed zeros");
+        let (_, cells) = gain(&view);
+        assert_eq!(cells[0].1.len(), 2, "{:?}", cells[0]);
+
+        // An older report whose Every has no members still reads cleanly.
+        let mut legacy = base;
+        legacy.measurements[0] = with_every(37.0, false);
+        let view = view_of(vec![legacy]).expect("legacy every");
+        let (_, cells) = gain(&view);
+        assert_eq!(cells[0], (Some(34.0), vec![]));
     }
 }
 

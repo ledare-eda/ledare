@@ -11,13 +11,14 @@
 //! What isn't a quantity, its caller refuses before (spec.py, naming its
 //! Python type; the runner of data, its type checker).
 
+use std::collections::HashSet;
 use std::fmt;
 
 use buffa::{EnumValue, Enumeration, MessageField};
 use expectations_rust_proto::ledare::Statistic;
 use holds_rust_proto::ledare::Holds;
 use measurement_rust_proto::ledare::__buffa::oneof::limit::Kind;
-use measurement_rust_proto::ledare::{Every, Limit, Measurement, Sampled};
+use measurement_rust_proto::ledare::{Every, EveryMember, Limit, Measurement, Sampled};
 use quantity_rust_proto::ledare::Quantity;
 
 use crate::Error;
@@ -287,9 +288,12 @@ impl Made {
     /// The measurement that it records, but its test and condition: of the
     /// value nearest failing its limit, which a statistic is by its bound
     /// towards it (`limits::measure`), with its margins, and of several
-    /// values which one it is. Refused where the limit holds a guideline
-    /// but has no upper bound, where the statistic that it records has
-    /// samples that don't spread (`spread`), and of no values.
+    /// values (`every`) which one it is, how many there are, and every
+    /// member's key and value (and point estimate for statistics) in the
+    /// keys' order. Refused where the limit holds a guideline but has no
+    /// upper bound, where the statistic that it records has samples that
+    /// don't spread (`spread`), where `every` names a key twice, and of no
+    /// values.
     pub fn record(&self) -> Result<Measurement, Error> {
         let limit = &self.limit;
         if self.holds.to_i32() != 0 && matches!(limit.kind, Some(Kind::AtLeast(_))) {
@@ -315,9 +319,36 @@ impl Made {
             });
         }
         let every = if self.every {
+            let mut seen = HashSet::with_capacity(self.values.len());
+            let mut members = Vec::with_capacity(self.values.len());
+            for ((member_key, held), figure) in self.values.iter().zip(&figures) {
+                if !seen.insert(member_key.as_str()) {
+                    return Err(Error(format!(
+                        "{}: duplicate key {member_key:?} in `every`",
+                        self.label
+                    )));
+                }
+                let estimate = match held {
+                    Held::Number(_) => None,
+                    Held::Statistic(statistic) => Some(statistic.estimate),
+                };
+                members.push(EveryMember {
+                    key: member_key.clone(),
+                    value: figure.checked(limit),
+                    estimate,
+                    ..Default::default()
+                });
+            }
+            debug_assert_eq!(members[found.index].key, *key);
+            debug_assert_eq!(members[found.index].value.to_bits(), found.value.to_bits());
+            debug_assert_eq!(
+                members[found.index].estimate.map(f64::to_bits),
+                sampled.as_option().map(|s| s.estimate.to_bits())
+            );
             MessageField::some(Every {
                 key: key.clone(),
                 count: i32::try_from(self.values.len()).unwrap_or(i32::MAX),
+                members,
                 ..Default::default()
             })
         } else {

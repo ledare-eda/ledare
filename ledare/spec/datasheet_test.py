@@ -146,6 +146,11 @@ class DatasheetTest(unittest.TestCase):
             "8, at [3] (≤ 100 ps; ",
             datasheet.render([report]),
         )
+        # Populated every.members does not alter the datasheet rendering.
+        before = datasheet.render([report])
+        worst.every.members.add(key="0", value=0.0, estimate=0.0)
+        worst.every.members.add(key="3", value=1.3e-10, estimate=1.08e-10)
+        self.assertEqual(datasheet.render([report]), before)
 
     def test_post_layout_column(self) -> None:
         schematic = text_format.Parse(_REPORT, spec_report_pb2.SpecReport())

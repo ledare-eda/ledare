@@ -558,9 +558,11 @@ spec(
 - Several figures are `each(...)`, `every(...)` or `sum(...)`, the expectation's
   whole value: `each` holds each key's figure to the limit as a measurement of
   its own, labelled by its key in the label's `{}`; `every` holds every one to
-  it as one measurement of the one nearest failing, which records its key, its
-  label without `{}`. Their figures are an expression with one path of a
-  measure's result across a collection, every element's figure: across a map,
+  it as one measurement of the one nearest failing, which records its key, how
+  many there are, and every member's key and value (and point estimate for a
+  statistic of Monte Carlo samples) in `Measurement.every`, its label without
+  `{}`. Their figures are an expression with one path of a measure's result
+  across a collection, every element's figure: across a map,
   `each(headroom.voltages)`, by its keys, sorted by their code points; across a
   list, `every(curve.current_budget)`, by its positions from 0; across a range
   of a list's positions, `every(cycles.cycles[1:].decision_time)`, by their
