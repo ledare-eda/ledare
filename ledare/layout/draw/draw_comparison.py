@@ -11,8 +11,8 @@ program, byte for byte, the program's lowering's program a stand-in that
 replays the Python's runs, so that each solve runs once
 (`draw_compare.rust_lowered`), with the requests and the decisions'
 drawing requests counted. Each refused alike is counted apart from those
-placed or lowered alike, and a lowering that the program doesn't draw
-yet apart too; one whose inputs aren't there is counted, not run.
+placed or lowered alike; one whose inputs aren't there is counted, not
+run.
 
     bazel aquery --output=jsonproto 'mnemonic("LedareLayout", deps(//blocks/...))' \\
         > /tmp/actions.json
@@ -168,12 +168,10 @@ def main(argv: list[str]) -> int:
         "lowered alike": 0,
         "lowered apart": 0,
         "lowering refused alike": 0,
-        "lowering not yet": 0,
         "checked alike": 0,
         "checked apart": 0,
         "written alike": 0,
         "written apart": 0,
-        "written not yet": 0,
         "checks refused alike": 0,
         "not given": 0,
         # The requests that the lowerings alike made, and those of them
@@ -207,9 +205,6 @@ def main(argv: list[str]) -> int:
             runs: dict[bytes, draw_compare.Ran] = {}
             expected = draw_compare.python_lowered(words, runs)
             outcome = draw_compare.rust_lowered(program, words, Path(work), runs)
-            if draw_compare.not_yet_alike(expected, outcome):
-                counts["lowering not yet"] += 1
-                continue
             apart = draw_compare.differences(expected, outcome)
             # A failure before `finish` that both agree on, the state that
             # a failed `apply` left among it, ends the line here (Sol's
@@ -252,11 +247,6 @@ def main(argv: list[str]) -> int:
             outcome, rust = draw_compare.rust_written(
                 program, words, Path(work), runs, into / "program"
             )
-            if outcome.status == 3 and outcome.stderr.startswith(b"draw: not yet: "):
-                counts["written not yet"] += 1
-                print("NOT YET\n  written\n  " + " ".join(line), flush=True)
-                print("  " + os.fsdecode(outcome.stderr), flush=True)
-                continue
             apart = draw_compare.written_differences(
                 expected, outcome, python, rust, words
             )

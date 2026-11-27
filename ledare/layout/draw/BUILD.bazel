@@ -294,7 +294,10 @@ rust_library(
         "//ledare/layout/model:cell_tree_rust",
         "//ledare/layout/routing:graph_rust_proto",
         "//ledare/layout/routing/lowering:lowering_rust_proto",
+        "//ledare/layout/routing/lowering/values:conflicts_rust",
+        "//ledare/layout/routing/lowering/values:failures_rust",
         "//ledare/layout/routing/lowering/values:messages_rust",
+        "//ledare/layout/routing/lowering/values:results_rust",
         "//ledare/layout/rows:placed_rust_proto",
         "//ledare/layout/rows:placement_rust_proto",
         "//ledare/layout/rows:rows_inputs_rust",
@@ -438,6 +441,8 @@ rust_test(
     env = {
         "SKY130A": "$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)",
     },
+    # A conflict's factor past 64 bits, which its room's request refuses.
+    deps = ["@crates//:num-bigint"],
 )
 
 # The state that a placement's result fills, the rows checked against the
@@ -590,6 +595,7 @@ py_test(
         "//ledare/layout/model:part_py_pb2",
         "//ledare/layout/procedural:script",
         "//ledare/layout/routing:graph_py_pb2",
+        "//ledare/layout/routing/lowering",
         "//ledare/layout/routing/lowering:lowering_py_pb2",
         "//ledare/layout/rows:placement",
         "//ledare/layout/rows:placement_py_pb2",
@@ -651,12 +657,15 @@ rust_library(
     ],
     crate_name = "failure_words",
     deps = [
+        ":draw_choices_rust",
         "//ledare/layout:python_format_rust",
         "//ledare/layout:python_text_rust",
         "//ledare/layout/routing:graph_rust_proto",
         "//ledare/layout/routing/lowering/values:conflicts_rust",
         "//ledare/layout/routing/lowering/values:failures_rust",
+        "//ledare/layout/routing/lowering/values:results_rust",
         "//ledare/layout/routing/lowering/values:work_rust",
+        "//ledare/layout/rows:placement_rust_proto",
         "//ledare/layout/stick/expansion:expansion_rust_proto",
         "@crates//:num-bigint",
     ],
@@ -684,6 +693,7 @@ pyo3_module(
         "//ledare/layout/routing/lowering:lowering_rust_proto",
         "//ledare/layout/routing/lowering/values:failures_rust",
         "//ledare/layout/routing/lowering/values:messages_rust",
+        "//ledare/layout/rows:placement_rust_proto",
         "//ledare/layout/stick/expansion:expansion_rust_proto",
         "@crates//:buffa",
     ],
@@ -698,6 +708,7 @@ py_test(
     deps = [
         ":failure_words_testing_extension",
         "//ledare/layout/routing/lowering",
+        "//ledare/layout/rows:placement_py_pb2",
         "//ledare/layout/stick:diagram",
     ],
 )

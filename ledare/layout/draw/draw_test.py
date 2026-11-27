@@ -29,20 +29,32 @@ from python.runfiles import runfiles
 from ledare import parameters_pb2, units_pb2
 from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2, layout_test_pb2
+from ledare.layout.cell import CellError
 from ledare.layout.child_cells import ChildCell, ChildCells
 from ledare.layout.draw import draw_compare, placed_pb2
 from ledare.layout.draw.draw_compare import Outcome, held
+from ledare.layout.errors import LayoutError
 from ledare.layout.layout import Layout
 from ledare.layout.model import part_pb2
 from ledare.layout.procedural import script_layout
-from ledare.layout.routing import graph_pb2
-from ledare.layout.routing.lowering import lowering_pb2
+from ledare.layout.routing import graph_pb2, lowered
+from ledare.layout.routing.lowering import lowering_pb2, messages
+from ledare.layout.routing.lowering.failures import Corner, Limit, OpenChoices, OpenPair
+from ledare.layout.routing.lowering.metric import (
+    BoxDependent,
+    Fault,
+    Unanchored,
+    UnspecifiedGeometry,
+    WorkLimit,
+)
+from ledare.layout.routing.lowering.results import Lack, Unproven
 from ledare.layout.rows import declared_messages, native
 from ledare.layout.rows import testing as rows_testing
 from ledare.layout.rows.declarations_pb2 import Declarations
 from ledare.layout.statements_pb2 import Statement, Statements
 from ledare.layout.stick import diagram, stick_layout
 from ledare.layout.stick.expansion import expansion_pb2
+from ledare.layout.tech import TechError
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2
 from ledare.pdk.pdk import Pdk
@@ -2249,7 +2261,7 @@ class LoweringTest(unittest.TestCase):
         # A drawing of nothing, a result that names no limits, and a
         # conflict between the rows that its messages refuse, which the
         # Python refuses before it asks for its room: each a ProgramError
-        # in the messages' words, alike, none taken as not drawn yet.
+        # in the messages' words, alike, and no room asked for.
         def nothing(result: lowering_pb2.Result) -> None:
             result.drawn.CopyFrom(lowering_pb2.Drawn())
 
@@ -2267,7 +2279,348 @@ class LoweringTest(unittest.TestCase):
                 expected, found = self.changed(argv, change)
                 self.assertEqual(draw_compare.differences(expected, found), [])
                 self.assertEqual(expected.failed and expected.failed[0], "ProgramError")
-                self.assertNotEqual(found.status, 3, found)
+                self.assertEqual(len(found.requests), 1, found)
+
+    def test_a_conflicts_room_is_said_alike_of_every_result(self) -> None:
+        # conflict.stk, whose diagram pins its rows' gap, so that the room
+        # is found as the conflict's words are said; and the same diagram
+        # with the gap free, its first request's result that conflict, so
+        # that the room is found at once and the conflict led by what can't
+        # hold whatever the gaps (lowered.py's `_failed`): the room's
+        # request given each kind of result, the room as found, no room, a
+        # work limit, named or not, other failures, a drawing's kind, a
+        # room whatever the gaps or undetermined, one that the messages
+        # refuse, and the program's own ends; each said alike, byte for
+        # byte, after the same requests.
+        free = (
+            _fixture("conflict")
+            .read_text()
+            .replace("        exact_gap(ground, m1, 0),\n", "")
+        )
+        widened = self.line("widened", free)
+        widened_runs: dict[bytes, draw_compare.Ran] = {}
+        decided = draw_compare.python_lowered(widened, widened_runs)
+        decision = lowering_pb2.Result.FromString(widened_runs[decided.requests[0]][1])
+        self.assertEqual(decision.WhichOneof("result"), "decision")
+        # Each diagram's inputs in the work's same files: the pinned one's
+        # written last, and the freed one's rewritten for its own cases.
+        pinned = self.line("conflict")
+        runs: dict[bytes, draw_compare.Ran] = {}
+        said = draw_compare.python_lowered(pinned, runs)
+        first, room = said.requests
+        conflict = lowering_pb2.Result.FromString(runs[first][1])
+        self.assertEqual(conflict.failure.WhichOneof("failure"), "conflict")
+
+        def failure(error: Exception) -> lowering_pb2.Result:
+            found = lowering_pb2.Result(failure=messages.failure_of(error))
+            found.limits.CopyFrom(conflict.limits)
+            return found
+
+        def result(**given: Any) -> lowering_pb2.Result:
+            found = lowering_pb2.Result(**given)
+            found.limits.CopyFrom(conflict.limits)
+            return found
+
+        whatever = result(
+            room=lowering_pb2.Room(conflict=conflict.failure.conflict.conflict)
+        )
+        framed = result(
+            room=lowering_pb2.Room(
+                conflict=conflict.failure.conflict.conflict, framed=True
+            )
+        )
+        unproven = Unproven(
+            Corner("native.ground.rail", "m1.d", "m1", "s", 100, "width", 140),
+            [Lack("native.ground.rail", "m1", "m1.d", "m2", "", "")],
+            0,
+            None,
+        )
+        undetermined = result(room=lowering_pb2.Room(framed=True))
+        undetermined.room.undetermined.unanchored.names.append("t_d.y")
+        refused = result(
+            room=lowering_pb2.Room(conflict=conflict.failure.conflict.conflict)
+        )
+        refused.room.conflict.factors.factors[:] = ["x"] * len(
+            refused.room.conflict.rows
+        )
+        limit = WorkLimit.of("room", "level 1", Limit("work", 10.0), [], None)
+        named = WorkLimit.of(
+            "room",
+            "level 1",
+            Limit("work", 10.0),
+            [],
+            OpenChoices(
+                pairs=(OpenPair(("native.ground.rail", "t_d.d/m1.d.sd.1.via"), 1),)
+            ),
+        )
+        given: dict[str, draw_compare.Ran | None] = {
+            "found": None,
+            "no room": (0, result(no_room=True).SerializeToString(), b""),
+            "a work limit": (0, failure(limit).SerializeToString(), b""),
+            "a work limit that names its pairs": (
+                0,
+                failure(named).SerializeToString(),
+                b"",
+            ),
+            "a refusal": (
+                0,
+                failure(LayoutError("a refusal")).SerializeToString(),
+                b"",
+            ),
+            "unanchored": (0, failure(Unanchored(["m1.y"])).SerializeToString(), b""),
+            "box dependent": (
+                0,
+                failure(BoxDependent(["m1.y"])).SerializeToString(),
+                b"",
+            ),
+            "unproven": (0, failure(unproven).SerializeToString(), b""),
+            "unspecified": (
+                0,
+                failure(UnspecifiedGeometry("u")).SerializeToString(),
+                b"",
+            ),
+            "a fault": (0, failure(Fault("f")).SerializeToString(), b""),
+            "a cell's": (0, failure(CellError("c")).SerializeToString(), b""),
+            "a PDK's": (0, failure(TechError("t")).SerializeToString(), b""),
+            "a conflict": (0, conflict.SerializeToString(), b""),
+            "a decision": (
+                0,
+                result(decision=decision.decision).SerializeToString(),
+                b"",
+            ),
+            "whatever the gaps": (0, whatever.SerializeToString(), b""),
+            "whatever the gaps between frames": (0, framed.SerializeToString(), b""),
+            "undetermined": (0, undetermined.SerializeToString(), b""),
+            "refused by the messages": (0, refused.SerializeToString(), b""),
+            "a panic": (3, b"", b"thread 'main' panicked\n"),
+            "malformed": (1, b"", b"lower: - is malformed: a request's words\n"),
+            "its I/O": (4, b"", b"lower: its I/O\n"),
+            "undecodable": (0, b"\xff", b""),
+        }
+        words: dict[str, bytes] = {}
+
+        def each(
+            argv: Argv, base: dict[bytes, draw_compare.Ran], asked: bytes, at: str
+        ) -> None:
+            for name, ran in given.items():
+                with self.subTest(name + at):
+                    changed = dict(base)
+                    if ran is not None:
+                        changed[asked] = ran
+                    expected = draw_compare.python_lowered(argv, changed)
+                    found = draw_compare.rust_lowered(
+                        _runfile("DRAW"), argv, self.work, changed
+                    )
+                    self.assertEqual(
+                        draw_compare.differences(expected, found), [], expected
+                    )
+                    self.assertEqual(len(expected.requests), 2, expected)
+                    self.assertEqual(expected.status, 1, expected)
+                    words[name + at] = expected.stderr
+
+        each(pinned, runs, room, "")
+        widened = self.line("widened", free)
+        status, _, ran = widened_runs[decided.requests[0]]
+        widened_runs[decided.requests[0]] = (status, conflict.SerializeToString(), ran)
+        at_once = draw_compare.python_lowered(widened, widened_runs)
+        self.assertEqual(len(at_once.requests), 2, at_once)
+        each(widened, widened_runs, at_once.requests[1], " at once")
+        self.assertIn(b"which the diagram pins nearer", words["found"])
+        self.assertIn(b"conflict.stk", words["found"])
+        self.assertIn(
+            b"whatever the gaps, every row's order", words["whatever the gaps"]
+        )
+        self.assertIn(
+            b"constraints, whatever the gaps between the rows, every",
+            words["whatever the gaps at once"],
+        )
+        self.assertIn(
+            b"whatever the gaps between the rows and the frames, every row's order",
+            words["whatever the gaps between frames"],
+        )
+        self.assertIn(
+            b"constraints, whatever the gaps between the rows and the frames, every",
+            words["whatever the gaps between frames at once"],
+        )
+        self.assertIn(b"could not be determined", words["undetermined"])
+        self.assertIn(b"the room's metric solve", words["a work limit"])
+        self.assertIn(b"the room's metric solve", words["a work limit at once"])
+        self.assertIn(
+            b"The pairs whose order", words["a work limit that names its pairs"]
+        )
+        for name, said in [
+            ("a refusal", b"LayoutError: a refusal"),
+            ("unanchored", b"Unanchored: no lower anchor"),
+            ("box dependent", b"BoxDependent: the values"),
+            ("unproven", b"Unproven: "),
+            ("unspecified", b"UnspecifiedGeometry: u"),
+            ("a fault", b"Fault: f"),
+            ("a cell's", b"CellError: c"),
+            ("a PDK's", b"TechError: t"),
+            ("a conflict", b"ConstraintError: contradictory geometry constraints"),
+            ("a decision", b"ProgramError: the room's request gave a Decision"),
+            ("refused by the messages", b"ProgramError: the lowering wrote a result"),
+            ("a panic", b"ProgramError: thread 'main' panicked"),
+            ("malformed", b"LayoutError: a request's words"),
+            ("its I/O", b"OSError: lower: its I/O"),
+            ("undecodable", b"ProgramError: the lowering wrote a result that doesn't"),
+        ]:
+            for at_once_ in ("", " at once"):
+                self.assertIn(
+                    b"couldn't be found: " + said,
+                    words[name + at_once_],
+                    name + at_once_,
+                )
+        self.assertNotIn(b"couldn't be found", words["no room"])
+
+    def test_a_held_conflict_that_cant_be_written_asks_for_no_room(self) -> None:
+        # conflict.stk, its first request's conflict of a kind held, the
+        # run-cycle's, and of factors whose excess is past a float's range:
+        # asked anew of no kind, it can't be written, a LayoutError where
+        # `ConstraintError.of` makes it (`Unwritable`), before any room's
+        # request (Sol's review of !1362).
+        argv = self.line("conflict")
+        runs: dict[bytes, draw_compare.Ran] = {}
+        first = draw_compare.python_lowered(argv, runs).requests[0]
+        status, out, said = runs[first]
+        result = lowering_pb2.Result.FromString(out)
+        failed = result.failure.conflict
+        failed.held = lowering_pb2.ConstraintFailure.RUN_CYCLE
+        conflict = failed.conflict
+        conflict.ClearField("stopped")
+        conflict.chooses = conflict.off_grid = False
+        conflict.grid = 5
+        conflict.rows[0].lower = 1000
+        conflict.factors.factors[:] = ["9" * 400] + ["0"] * (len(conflict.rows) - 1)
+        runs[first] = (status, result.SerializeToString(), said)
+        expected = draw_compare.python_lowered(argv, runs)
+        found = draw_compare.rust_lowered(_runfile("DRAW"), argv, self.work, runs)
+        self.assertEqual(draw_compare.differences(expected, found), [], expected)
+        self.assertEqual(len(expected.requests), 1, expected)
+        self.assertIn(b"add up to an excess past a float", expected.stderr)
+
+    def test_a_program_that_cant_be_run_is_named_by_its_errors_class(self) -> None:
+        # conflict.stk, the lowering's program unable to run after it gave
+        # the first request's conflict, as its file loses its execute bit:
+        # the room couldn't be found, by the PermissionError that
+        # `subprocess` raises of its errno, as CPython names an OSError by
+        # its errno (Sol's review of !1362).
+        argv = self.line("conflict")
+        runs: dict[bytes, draw_compare.Ran] = {}
+        first = draw_compare.python_lowered(argv, runs).requests[0]
+        given = {first: runs[first]}
+        unrunnable = self.work / "unrunnable"
+        unrunnable.write_text("")
+        unrunnable.chmod(0o644)
+        with mock.patch.object(lowered, "program", return_value=str(unrunnable)):
+            expected = draw_compare.python_lowered(argv, given)
+        losing = draw_compare._STAND_IN.replace(  # noqa: SLF001
+            "sys.exit(code)", "os.chmod(__file__, 0o644)\nsys.exit(code)"
+        )
+        with mock.patch.object(draw_compare, "_STAND_IN", losing):
+            found = draw_compare.rust_lowered(_runfile("DRAW"), argv, self.work, given)
+        self.assertEqual((found.status, found.requests), (1, (first,)), found)
+        self.assertEqual(expected.status, 1, expected)
+        said = b"couldn't be found: PermissionError: [Errno 13] Permission denied: "
+        self.assertIn(said, expected.stderr)
+        self.assertIn(said, found.stderr)
+
+    def test_a_drawing_requests_conflict_asks_for_the_room_of_the_first(self) -> None:
+        # conflict.stk with its gap free, its first request's decision drawn
+        # by a drawing request whose result is the pinned diagram's
+        # conflict: the room's request holds the first request, as
+        # lowered.py's `_failed` makes it of the request that `lower` made
+        # first, alike (Sol's review of !1362).
+        pinned = self.line("conflict")
+        pinned_runs: dict[bytes, draw_compare.Ran] = {}
+        pinned_first = draw_compare.python_lowered(pinned, pinned_runs).requests[0]
+        conflict = pinned_runs[pinned_first][1]
+        free = (
+            _fixture("conflict")
+            .read_text()
+            .replace("        exact_gap(ground, m1, 0),\n", "")
+        )
+        argv = self.line("widened", free)
+        runs: dict[bytes, draw_compare.Ran] = {}
+        first, drawing = draw_compare.python_lowered(argv, runs).requests
+        self.assertEqual(
+            lowering_pb2.LoweringRequest.FromString(drawing).WhichOneof("request"),
+            "drawing",
+        )
+        status, _, said = runs[drawing]
+        runs[drawing] = (status, conflict, said)
+        expected = draw_compare.python_lowered(argv, runs)
+        found = draw_compare.rust_lowered(_runfile("DRAW"), argv, self.work, runs)
+        self.assertEqual(draw_compare.differences(expected, found), [], expected)
+        self.assertEqual(len(expected.requests), 3, expected)
+        room = lowering_pb2.LoweringRequest.FromString(expected.requests[2])
+        self.assertEqual(room.WhichOneof("request"), "room")
+        self.assertEqual(
+            room.room.request, lowering_pb2.LoweringRequest.FromString(first).first
+        )
+
+    def test_a_statement_in_a_strings_line_is_quoted_alike(self) -> None:
+        # conflict.stk, its pinned gap's statement after a triple-quoted
+        # string's last line, which a bracket opens, on the same line: the
+        # statement's place from the line's first character, its words
+        # alike (Sol's review of !1362).
+        text = (
+            _fixture("conflict")
+            .read_text()
+            .replace(
+                "        exact_gap(ground, m1, 0),",
+                '        require(True, why = """Accept this fixture.\n'
+                '        ((((((((((("""), exact_gap(ground, m1, 0),',
+            )
+        )
+        expected = self.assertLoweredAlike(self.line("scanned", text))
+        self.assertIn(b"which the diagram pins nearer", expected.stderr)
+        self.assertIn(b'((((((((((("""), exact_gap(ground, m1, 0)', expected.stderr)
+
+    def test_a_conflict_is_asked_anew_of_its_room(self) -> None:
+        # conflict.stk, its first request's conflict given its own lead, a
+        # note, an order and crossings out of their order: the room's
+        # request holds the order written again and the crossings sorted,
+        # and the conflict is said anew, of its default lead and without
+        # the note, as `ConstraintError.of` makes it (lowered.py's
+        # `_failed`); alike, byte for byte.
+        argv = self.line("conflict")
+        runs: dict[bytes, draw_compare.Ran] = {}
+        first = draw_compare.python_lowered(argv, runs).requests[0]
+        status, out, said = runs[first]
+        result = lowering_pb2.Result.FromString(out)
+        failed = result.failure.conflict
+        failed.lead = lowering_pb2.ConstraintFailure.ROWS
+        failed.notes.append("a note of the lowering's")
+        failed.orders.add(
+            direction=graph_pb2.SpatialOrder.LEFT_TO_RIGHT,
+            items=["m1", "ground"],
+            name="o",
+            layers=["m1"],
+            own=True,
+            label="an order",
+        )
+        for owner, y0 in (("b", 5), ("a", 7), ("a", 3)):
+            failed.crossings.crossings.add(
+                owner=owner,
+                layer="m1",
+                band=lowering_pb2.Band(
+                    statement="s", row="$zero", y0=y0, y1=9, frame="f"
+                ),
+            )
+        runs[first] = (status, result.SerializeToString(), said)
+        expected = draw_compare.python_lowered(argv, runs)
+        found = draw_compare.rust_lowered(_runfile("DRAW"), argv, self.work, runs)
+        self.assertEqual(draw_compare.differences(expected, found), [], expected)
+        room = lowering_pb2.LoweringRequest.FromString(expected.requests[1]).room
+        self.assertEqual(
+            [(c.owner, c.band.y0) for c in room.crossings],
+            [("a", 3), ("a", 7), ("b", 5)],
+        )
+        self.assertEqual(room.orders[-1].label, "an order")
+        self.assertEqual(len(room.orders), len(failed.orders))
+        self.assertNotIn(b"a note of the lowering's", expected.stderr)
+        self.assertIn(b"contradictory geometry constraints: ", expected.stderr)
 
     def test_a_decision_is_written_again_as_python_writes_it(self) -> None:
         # A decision's `stated` out of order, which the drawing request
@@ -3213,10 +3566,9 @@ class LoweringTest(unittest.TestCase):
         self.assertEqual(len(expected.requests), 1)
         self.assertIn(b"before a lowering placed the rows again", expected.stderr)
 
-    def test_a_result_left_unwritten_or_a_room_unasked_is_apart(self) -> None:
-        # A successful outcome that lacks its result differs; and a refusal
-        # as not drawn yet is alike only where the Python asked for the
-        # room after the same requests.
+    def test_a_result_left_unwritten_is_apart(self) -> None:
+        # A successful outcome that lacks its result differs; and outcomes
+        # of other requests, the room's among them, differ.
         written = Outcome(0, b"", b"", placed=placed_pb2.Placed())
         self.assertNotEqual(
             draw_compare.differences(written, replace(written, placed=None)), []
@@ -3226,34 +3578,28 @@ class LoweringTest(unittest.TestCase):
         asked = Outcome(
             1, b"", b"", requests=(first.SerializeToString(), room.SerializeToString())
         )
-        refused = Outcome(
-            3, b"", b"draw: not yet: x\n", requests=(first.SerializeToString(),)
-        )
-        self.assertTrue(draw_compare.not_yet_alike(asked, refused))
-        self.assertFalse(
-            draw_compare.not_yet_alike(
-                replace(asked, requests=asked.requests[:1]), refused
-            )
-        )
-        self.assertFalse(
-            draw_compare.not_yet_alike(asked, replace(refused, requests=(b"other",)))
+        self.assertNotEqual(
+            draw_compare.differences(
+                asked, replace(asked, requests=asked.requests[:1])
+            ),
+            [],
         )
 
-    def test_a_conflict_whose_words_ask_for_its_room_is_not_said_yet(self) -> None:
+    def test_a_conflict_is_said_with_its_room(self) -> None:
         # conflict.stk: the lowering's ConstraintError between the rows,
-        # whose words the Python says with its room, a request of its own,
-        # which the program doesn't make yet (6e-2): the first request
-        # alike, then the program's refusal of what it doesn't draw yet.
+        # whose words the Python says with its room, a request of its own
+        # (6e-2): the first request and the room's alike, and the words.
         argv = self.line("conflict")
-        runs: dict[bytes, draw_compare.Ran] = {}
-        expected = draw_compare.python_lowered(argv, runs)
+        expected = self.assertLoweredAlike(argv)
         self.assertEqual(expected.status, 1, expected)
-        found = draw_compare.rust_lowered(_runfile("DRAW"), argv, self.work, runs)
-        self.assertEqual(found.requests, expected.requests[:1])
-        room = lowering_pb2.LoweringRequest.FromString(expected.requests[1])
-        self.assertEqual(room.WhichOneof("request"), "room")
-        self.assertEqual(found.status, 3, found)
-        self.assertTrue(found.stderr.startswith(b"draw: not yet: "), found)
+        self.assertEqual(
+            [
+                lowering_pb2.LoweringRequest.FromString(r).WhichOneof("request")
+                for r in expected.requests
+            ],
+            ["first", "room"],
+        )
+        self.assertIn(b"contradictory geometry constraints", expected.stderr)
 
 
 if __name__ == "__main__":

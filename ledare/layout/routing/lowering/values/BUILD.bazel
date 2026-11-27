@@ -215,6 +215,12 @@ rust_library(
         "results_tests.rs",
     ],
     crate_name = "results",
+    # And the drawing program, which writes a conflict's room as its Python
+    # caller did (draw/failure_words.rs).
+    visibility = [
+        ":users",
+        "//ledare/layout/draw:__pkg__",
+    ],
     deps = [
         ":conflicts_rust",
         ":exact_rust",

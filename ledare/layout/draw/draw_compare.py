@@ -991,24 +991,6 @@ def _lowered_differences(expected: Outcome, found: Outcome) -> list[str]:
     return apart
 
 
-def not_yet_alike(expected: Outcome, found: Outcome) -> bool:
-    """Whether `found` is the program's refusal of a lowering's conflict
-    whose words ask for its room, as not drawn yet, where the Python asked
-    for it: the program's requests the Python's first, and the Python's
-    next request a room's."""
-    asked = len(found.requests)
-    return (
-        found.status == 3
-        and found.stderr.startswith(b"draw: not yet: ")
-        and found.requests == expected.requests[:asked]
-        and len(expected.requests) > asked
-        and lowering_pb2.LoweringRequest.FromString(
-            expected.requests[asked]
-        ).WhichOneof("request")
-        == "room"
-    )
-
-
 def placed_differences(
     expected: placed_pb2.Placed, found: placed_pb2.Placed
 ) -> list[str]:
