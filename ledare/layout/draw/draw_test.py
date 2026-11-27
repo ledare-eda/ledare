@@ -2339,18 +2339,18 @@ class LoweringTest(unittest.TestCase):
                 self.assertTrue(cell.single_cuts, cell)
 
     def test_the_files_are_written_alike(self) -> None:
-        # transistor.stk on sky130A and on gf180mcuD, run whole: the cells,
-        # the Drawing, the circuit as drawn and the circuit that each writes
-        # (generate.py's `write`), what its lowering chose in the diagram's
-        # names, what the lowering drew and the rows that it drew on, byte
-        # for byte.
+        # transistor.stk on sky130A and on gf180mcuD, run whole: the GDS, the
+        # cells, the Drawing, the circuit as drawn and the circuit that each
+        # writes (generate.py's `write`), what its lowering chose in the
+        # diagram's names, what the lowering drew and the rows that it drew
+        # on, byte for byte.
         for pdk_name in ("sky130A", "gf180mcuD"):
             with self.subTest(pdk_name):
                 python = self.assertWrittenAlike(
                     self.line("transistor", pdk_name=pdk_name)
                 )
                 for flag in draw_compare.WRITTEN:
-                    self.assertTrue(python[flag], flag)
+                    self.assertIsInstance(python[flag], bytes, flag)
         # Its g column labelled `Ᲊ`, U+1C89, which Stick's front end reads
         # as an identifier, by a newer Unicode than Python 3.12's: the via
         # at it given no join in its choices, alike (Sol's review of !1346,
@@ -2359,6 +2359,50 @@ class LoweringTest(unittest.TestCase):
             text = _fixture("transistor").read_text().replace("g_col", "\u1c89")
             python = self.assertWrittenAlike(self.line("transistor", written=text))
             self.assertTrue(python["--choices"])
+
+    def test_a_file_that_cant_be_written_ends_both_alike(self) -> None:
+        # transistor.stk on gf180mcuD, run whole with a directory where the
+        # GDS goes, the first file, and then where the circuit goes, the last
+        # of generate.py's: each run ends in the OSError of the file that it
+        # couldn't write, in the Python's words, `IsADirectoryError: [Errno
+        # 21] Is a directory: '<path>'`, the files before it written, alike
+        # (!1353's review, where the program said it in its own words).
+        argv = self.line("transistor")
+        runs: dict[bytes, draw_compare.Ran] = {}
+        draw_compare.python_lowered(argv, runs)
+        for flag in ("--gds", "--circuit"):
+            with self.subTest(flag):
+                into = Path(tempfile.mkdtemp(dir=self.work))
+                blocked = into / flag.lstrip("-")
+
+                def fresh() -> None:
+                    for path in into.iterdir():
+                        if path.is_file():
+                            path.unlink()
+                    blocked.mkdir(exist_ok=True)
+
+                fresh()
+                expected, python = draw_compare.python_written(argv, runs, into)
+                fresh()
+                found, rust = draw_compare.rust_written(
+                    _runfile("DRAW"), argv, self.work, runs, into
+                )
+                self.assertEqual(
+                    draw_compare.written_differences(
+                        expected, found, python, rust, argv
+                    ),
+                    [],
+                )
+                self.assertEqual(expected.status, 1, expected)
+                self.assertEqual(
+                    expected.failed and expected.failed[0], "IsADirectoryError"
+                )
+                before = draw_compare.WRITTEN[: draw_compare.WRITTEN.index(flag)]
+                self.assertEqual(
+                    [f for f in draw_compare.WRITTEN if isinstance(rust[f], bytes)],
+                    list(before),
+                )
+                self.assertEqual(rust[flag], draw_compare.DIRECTORY)
 
     def test_the_drawn_is_written_again_as_python_writes_it(self) -> None:
         # transistor.stk, its drawing's result replayed with two vias found
@@ -2407,7 +2451,7 @@ class LoweringTest(unittest.TestCase):
         self.assertEqual(expected.status, 1, expected)
         self.assertIn(b"'utf-8' codec can't decode", expected.stderr)
         for flag in ("--cells", "--drawing", "--drawn-circuit", "--circuit"):
-            self.assertTrue(rust[flag], flag)
+            self.assertIsInstance(rust[flag], bytes, flag)
         for flag in ("--choices", "--drawn", "--lowered-rows"):
             self.assertIsNone(rust[flag], flag)
 
@@ -2502,14 +2546,45 @@ class LoweringTest(unittest.TestCase):
         ]
         python = self.assertWrittenAlike([os.fsencode(word) for word in words])
         for flag in ("--cells", "--drawing", "--choices"):
-            self.assertTrue(python[flag], flag)
+            self.assertIsInstance(python[flag], bytes, flag)
         self.assertIn(b"held", python["--choices"] or b"")
         for flag in ("--drawn", "--lowered-rows"):
             self.assertIsNone(python[flag], flag)
 
+    def test_the_gds_is_written_first_and_refused_before_any_file(self) -> None:
+        # transistor.stk on gf180mcuD, its drawing's result replayed with a
+        # pin of its own on a gate's poly, a shape of the pin's net, which
+        # `finish` takes and the GDS, the first file, refuses, as poly has
+        # no pin layers: a ValueError after the step's banner, so that
+        # neither writes any file, as `generate.write` writes the GDS first
+        # (the re-check of !1340, where the program wrote the cells before
+        # the file that refused).
+        argv = self.line("transistor")
+        runs: dict[bytes, draw_compare.Ran] = {}
+        request = draw_compare.python_lowered(argv, runs).requests[-1]
+        status, out, said = runs[request]
+        result = lowering_pb2.Result.FromString(out)
+        checked = draw_compare.python_checked(argv, runs).placed
+        assert checked is not None
+        gate = next(s for s in checked.cell.shapes if s.layer == "poly" and s.net)
+        pin = result.drawn.pins.add(net=gate.net)
+        pin.shape.CopyFrom(gate)
+        runs[request] = (status, result.SerializeToString(), said)
+        into = Path(tempfile.mkdtemp(dir=self.work))
+        expected, python = draw_compare.python_written(argv, runs, into / "python")
+        found, rust = draw_compare.rust_written(
+            _runfile("DRAW"), argv, self.work, runs, into / "program"
+        )
+        self.assertEqual(
+            draw_compare.written_differences(expected, found, python, rust, argv), []
+        )
+        self.assertEqual(expected.status, 1, expected)
+        self.assertIn(b"gf180mcuD has no pin layers for poly", expected.stderr)
+        self.assertEqual([flag for flag in rust if rust[flag] is not None], [])
+
     def assertWrittenAlike(  # noqa: N802
         self, argv: Argv, runs: dict[bytes, draw_compare.Ran] | None = None
-    ) -> dict[str, bytes | None]:
+    ) -> dict[str, draw_compare.Left]:
         """`argv` run whole by both, each writing its files into a directory
         of its own, the lowering's runs `runs`, else the Python's: alike,
         outcome and files, and successful; the files that the Python
@@ -2559,6 +2634,24 @@ class LoweringTest(unittest.TestCase):
                 "--cells: given, but a run wrote none where it was put",
                 "--drawing: given, but a run wrote none where it was put",
             ],
+        )
+        # A directory where one run's file goes, which the other left
+        # nothing at, apart, a run that failed before it as the other did
+        # (!1353's re-check, where a directory counted as no file).
+        left = {}
+        for side, made in (("python", False), ("program", True)):
+            place = into / side
+            place.mkdir(parents=True)
+            if made:
+                (place / "cells").mkdir()
+            left[side] = draw_compare.files_of(place)
+        self.assertEqual(left["program"]["--cells"], draw_compare.DIRECTORY)
+        failed = Outcome(1, b"", b"")
+        self.assertEqual(
+            draw_compare.written_differences(
+                failed, failed, left["python"], left["program"], argv
+            ),
+            ["--cells: the Python left nothing, the program a directory"],
         )
 
     def test_what_the_layout_states_is_recorded_alike(self) -> None:

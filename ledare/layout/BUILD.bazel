@@ -1339,7 +1339,9 @@ rust_library(
         ":cell_rust_proto",
         ":outlines_rust",
         ":python_format_rust",
+        ":tech_rust",
         "//ledare/layout/gds",
+        "//ledare/pdk:pdk_rust_proto",
         "@crates//:buffa",
     ],
 )
@@ -1356,6 +1358,10 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":cell_gds_rust",
+    # sky130A's descriptor, through `tech::Tech`'s `Rules`.
+    data = ["//ledare/pdk:sky130A_descriptor_binpb"],
+    env = {"SKY130A": "$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)"},
+    deps = ["@rules_rust//rust/runfiles"],
 )
 
 # Writes cells to GDS.

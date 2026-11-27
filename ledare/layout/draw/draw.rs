@@ -20,8 +20,8 @@
 //! refusing the layout in `finish`'s words where a check finds a problem,
 //! and else writing its records into the cell, its subcells flattened into
 //! it (`draw_finishing`). Then it writes the files that `generate.write`
-//! writes of the cell, but the GDS, which is step 6d-4d's (`draw_finishing`'s
-//! `files`); what its lowering chose, in the diagram's names (`--choices`,
+//! writes of the cell, the GDS first (`draw_finishing`'s `files`); what
+//! its lowering chose, in the diagram's names (`--choices`,
 //! `draw_choices`); and, of the block's own layout, what the lowering drew
 //! and the rows that it drew on (`--drawn`, `--lowered-rows`).
 //!
@@ -192,11 +192,11 @@ fn main() -> ExitCode {
         return failed(&arguments, Failure::Refused(words));
     }
     // The files, each where its flag names it, in turn, as `generate.write`
-    // writes them, until one fails; the GDS is step 6d-4d's.
+    // writes them, until one fails.
     if let Some(written) = checked.written {
         for (flag, bytes) in &written.files {
             if let Some(path) = arguments.get(flag) {
-                let wrote = files_written(path, bytes);
+                let wrote = files_written(&arguments, path, bytes);
                 if wrote != ExitCode::SUCCESS {
                     return wrote;
                 }
@@ -230,7 +230,7 @@ fn main() -> ExitCode {
                 return failed(&arguments, Failure::Refused(words));
             }
         };
-        let wrote = files_written(path, draw_choices::text_of(&found).as_bytes());
+        let wrote = files_written(&arguments, path, draw_choices::text_of(&found).as_bytes());
         if wrote != ExitCode::SUCCESS {
             return wrote;
         }
@@ -241,7 +241,7 @@ fn main() -> ExitCode {
     if let Some(path) = arguments.get("--drawn") {
         // Written again of its values, as `message_of` writes it, not as
         // the lowering wrote it.
-        let wrote = files_written(path, &lowered.drawn.encode_to_vec());
+        let wrote = files_written(&arguments, path, &lowered.drawn.encode_to_vec());
         if wrote != ExitCode::SUCCESS {
             return wrote;
         }
@@ -258,16 +258,21 @@ fn main() -> ExitCode {
             None => None,
         };
         if let Some(rows) = rows {
-            return files_written(path, &rows);
+            return files_written(&arguments, path, &rows);
         }
     }
     ExitCode::SUCCESS
 }
 
 /// `bytes` written to the file that the step's own flag names, `path`, as
-/// `pathlib` names it.
-fn files_written(path: &OsStr, bytes: &[u8]) -> ExitCode {
-    written(&python_text::path(path), bytes)
+/// `pathlib` names it: where it can't be, the OSError that ended the
+/// Python's step in a traceback, of its class and in its words, `[Errno
+/// <n>] <strerror>: '<path>'` (`draw_inputs::os_unread`).
+fn files_written(arguments: &Arguments, path: &OsStr, bytes: &[u8]) -> ExitCode {
+    match std::fs::write(python_text::path(path), bytes) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => failed(arguments, draw_inputs::os_unread(path, path, &error)),
+    }
 }
 
 /// `bytes` written to the file `path`, which the program's own flag names.

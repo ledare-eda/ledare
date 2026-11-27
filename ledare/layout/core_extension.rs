@@ -17575,9 +17575,12 @@ mod _core {
                 type_name(fractured)?
             )));
         }
-        // gdstk's limit, 199 vertices, the classic format's 200 points, its
-        // first repeated.
-        let most = if fractured.is_truthy()? { 199 } else { 0 };
+        // gdstk's limit, the classic format's 200 points, its first repeated.
+        let most = if fractured.is_truthy()? {
+            ::cell_gds::FRACTURED
+        } else {
+            0
+        };
         let library = ::cell_gds::read(&library)
             .map_err(|error| PyValueError::new_err(format!("the cells' Library: {error}")))?;
         let rules = cell_gds_reading::Layers {
@@ -17609,7 +17612,8 @@ mod _core {
         }
 
         /// The PDK's GDS layers, metals and grid, as `cell_gds` asks them,
-        /// of the `Tech`'s rules, refused in its words.
+        /// of the `Tech`'s rules (`cell_gds`'s `Rules` of a `tech::Tech`),
+        /// refused in its words.
         pub(super) struct Layers<'py, 't> {
             pub(super) py: Python<'py>,
             pub(super) tech: &'t Tech,
@@ -17619,34 +17623,23 @@ mod _core {
             type Error = PyErr;
 
             fn name(&self) -> &str {
-                self.tech.tech.name()
+                ::cell_gds::Rules::name(&self.tech.tech)
             }
 
             fn layer(&self, name: &str) -> PyResult<::cell_gds::Layer> {
-                let layer = self.tech.check(self.py, self.tech.tech.layer(name))?;
-                // gdstk's 16 bits of the descriptor's int.
-                let pair = |gds: &pdk_rust_proto::ledare::GdsLayer| {
-                    (gds.layer as u16, gds.datatype as u16)
-                };
-                Ok(::cell_gds::Layer {
-                    drawing: layer.gds.as_option().map_or((0, 0), pair),
-                    pin: layer.pin.as_option().map(pair),
-                    label: layer.label.as_option().map(pair),
-                })
+                self.tech
+                    .check(self.py, ::cell_gds::Rules::layer(&self.tech.tech, name))
             }
 
             fn metal(&self, name: &str) -> Option<usize> {
-                self.tech
-                    .tech
-                    .pdk()
-                    .layout
-                    .metals
-                    .iter()
-                    .position(|metal| metal == name)
+                ::cell_gds::Rules::metal(&self.tech.tech, name)
             }
 
             fn snap_down(&self, value: i64) -> PyResult<i64> {
-                self.tech.check(self.py, self.tech.tech.snap_down(value))
+                self.tech.check(
+                    self.py,
+                    ::cell_gds::Rules::snap_down(&self.tech.tech, value),
+                )
             }
         }
     }

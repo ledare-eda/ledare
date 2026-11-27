@@ -101,6 +101,47 @@ pub trait Rules {
     fn snap_down(&self, value: i64) -> Result<i64, Self::Error>;
 }
 
+/// The most vertices that a polygon of a layout's GDS is written with,
+/// gdstk's limit: the classic format's 200 points, its first repeated. A
+/// union of more is cut into pieces of at most as many, and a cell drawn
+/// elsewhere with a polygon of more refused, as gds.py's `FRACTURED` asks;
+/// ledare.layout._core's `gds_file` and the drawing program write with it.
+pub const FRACTURED: usize = 199;
+
+/// A PDK's layout rules as the file asks them, their refusals the rules'
+/// own: the drawing program's, and ledare.layout._core's `gds_file`'s,
+/// which raises them as the Python's `Tech` raised them.
+impl Rules for tech::Tech {
+    type Error = tech::Error;
+
+    fn name(&self) -> &str {
+        tech::Tech::name(self)
+    }
+
+    fn layer(&self, name: &str) -> Result<Layer, tech::Error> {
+        let layer = tech::Tech::layer(self, name)?;
+        // gdstk's 16 bits of the descriptor's int.
+        let pair = |gds: &pdk_rust_proto::ledare::GdsLayer| (gds.layer as u16, gds.datatype as u16);
+        Ok(Layer {
+            drawing: layer.gds.as_option().map_or((0, 0), pair),
+            pin: layer.pin.as_option().map(pair),
+            label: layer.label.as_option().map(pair),
+        })
+    }
+
+    fn metal(&self, name: &str) -> Option<usize> {
+        self.pdk()
+            .layout
+            .metals
+            .iter()
+            .position(|metal| metal == name)
+    }
+
+    fn snap_down(&self, value: i64) -> Result<i64, tech::Error> {
+        tech::Tech::snap_down(self, value)
+    }
+}
+
 /// Why the cells have no file: the caller's error, of its rules; or a
 /// refusal in ledare/layout/gds.py's words, which it raised a ValueError
 /// of, or of cells or bytes that it was never given, which its own code

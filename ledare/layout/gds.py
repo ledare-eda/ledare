@@ -41,30 +41,24 @@ UNIT = 1e-6
 # doesn't run DRC, LVS and extraction again for a layout that didn't change.
 # The crate `cell_gds` writes the same dates.
 TIMESTAMP = datetime.datetime(2000, 1, 1)
-# The most vertices that a polygon is written with, cutting one of more
-# into pieces, as gdstk's `write_gds` does by default and the crate
-# `cell_gds` does a union's, and refusing a cell drawn elsewhere with one;
-# 0 for none, whole, as `library` gives them.
-FRACTURED = 199
-WHOLE = 0
 
 
-def _gds(cells: cell_pb2.Library, tech: Tech, max_points: int) -> bytes:
-    """The file of `cells`, its polygons of more than `max_points` vertices
-    cut into pieces (`FRACTURED`), or none (`WHOLE`)."""
-    return _core.gds_file(
-        cells.SerializeToString(deterministic=True), tech._core, max_points != WHOLE
-    )
+def _gds(cells: cell_pb2.Library, tech: Tech, cut: bool) -> bytes:
+    """The file of `cells`, its polygons of more vertices than the crate
+    `cell_gds`'s limit (`FRACTURED`, gdstk's 199) cut into pieces where
+    `cut`, and a cell drawn elsewhere with one refused; else every polygon
+    whole."""
+    return _core.gds_file(cells.SerializeToString(deterministic=True), tech._core, cut)
 
 
 def library(top: Cell, tech: Tech) -> gdstk.Library:
     """`top` and the cells it places, as a gdstk library: a ValueError where
     one is a subcell's (`Cell.subcell`). Its polygons are whole: the unions
-    of relaxed strips, which `write` cuts into pieces of 199 vertices at
-    most, and the cells drawn elsewhere's, which `write` refuses past 199."""
+    of relaxed strips, which `write` cuts into pieces at `cell_gds`'s limit,
+    and the cells drawn elsewhere's, which `write` refuses past it."""
     with tempfile.TemporaryDirectory() as directory:
         path = Path(directory) / "library.gds"
-        path.write_bytes(_gds(top.library(tech.name), tech, WHOLE))
+        path.write_bytes(_gds(top.library(tech.name), tech, cut=False))
         return gdstk.read_gds(str(path), unit=UNIT)
 
 
@@ -75,6 +69,7 @@ def write(top: Cell, tech: Tech, path: Path | str) -> None:
 
 def write_library(cells: cell_pb2.Library, tech: Tech, path: Path | str) -> None:
     """Writes the cells of `cells`, a cell's `library`, to a GDS file, as
-    `write` writes the cell: a ValueError where one is a subcell's, or a
-    cell drawn elsewhere with a polygon of more than 199 vertices."""
-    Path(path).write_bytes(_gds(cells, tech, FRACTURED))
+    `write` writes the cell, its unions cut at `cell_gds`'s limit: a
+    ValueError where one is a subcell's, or a cell drawn elsewhere with a
+    polygon of more vertices than the limit."""
+    Path(path).write_bytes(_gds(cells, tech, cut=True))
