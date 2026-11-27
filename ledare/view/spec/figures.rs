@@ -592,7 +592,9 @@ fn quantized(values: &[f64]) -> String {
 /// A check's figures: `"fg":{"ax":[...],"h":[...],"calls":{"<test>/<index>/
 /// <measure>":{...}},"dp":{"p":[...],"c":{...}}}`, each call's figure's
 /// panels, each panel's curves `[name, abscissa, values...]` (or
-/// `[name, abscissa, "p", values...]` for discrete points, kept unthinned),
+/// `[name, abscissa, "p", values...]` for discrete points, kept unthinned,
+/// with trailing collection and member key strings only when both
+/// `Curve.collection` and `Curve.key` are set),
 /// markers `[x, y, label, field]` and references `[side, value, label]`; and
 /// its frame, `h`, an index into the frames that the calls share: whether its
 /// panels share their x axis, its caption, where its result's fields lie,
@@ -669,8 +671,12 @@ pub fn json(figures: &[proto::CallFigure], dropped: &[proto::CallFigurePlaces], 
                     }
                 };
                 let kind = if discrete { "\"p\"," } else { "" };
+                let member = match (curve.collection.as_str(), curve.key.as_deref()) {
+                    (col, Some(k)) if !col.is_empty() => format!(",{},{}", js(col), js(k)),
+                    _ => String::new(),
+                };
                 curves.push(format!(
-                    "[{},{},{}{}]",
+                    "[{},{},{}{}{member}]",
                     js(&curve.name),
                     at,
                     kind,

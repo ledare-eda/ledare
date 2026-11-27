@@ -463,6 +463,29 @@ pub(crate) fn probe_result(
     high: f64,
     linearity: &[f64],
 ) -> spec_fixtures::protocol::response::Outcome {
+    probe_result_with_outputs(gain, high, linearity, &[])
+}
+
+/// Like `probe_result`, with named `outputs` (`ProbeSpan` entries with `low`
+/// and `high` in V) for testing dotted paths through maps of messages.
+pub(crate) fn probe_result_with_outputs(
+    gain: f64,
+    high: f64,
+    linearity: &[f64],
+    outputs: &[(&str, f64, f64)],
+) -> spec_fixtures::protocol::response::Outcome {
+    probe_result_with_collections(gain, high, linearity, outputs, &[])
+}
+
+/// Like `probe_result_with_outputs`, also filling `alt_outputs` for testing
+/// two collections whose members share a key in one figure.
+pub(crate) fn probe_result_with_collections(
+    gain: f64,
+    high: f64,
+    linearity: &[f64],
+    outputs: &[(&str, f64, f64)],
+    alt_outputs: &[(&str, f64, f64)],
+) -> spec_fixtures::protocol::response::Outcome {
     let descriptors = descriptors();
     let pool = Arc::new(DescriptorPool::new(descriptors).expect("a pool"));
     let mut fields = vec![
@@ -474,6 +497,34 @@ pub(crate) fn probe_result(
             "linearity",
             Field::List(linearity.iter().map(|v| quantity(&pool, *v, "1")).collect()),
         ));
+    }
+    let build_spans = |entries: &[(&str, f64, f64)]| {
+        let mut map = buffa_descriptor::reflect::MapValue::new();
+        for &(name, low, high) in entries {
+            let mut span =
+                DynamicMessage::new_by_name(pool.clone(), "ledare.bench_view_test.ProbeSpan")
+                    .expect("ProbeSpan");
+            let span_bytes = message(
+                &pool,
+                "ledare.bench_view_test.ProbeSpan",
+                vec![
+                    ("low", quantity(&pool, low, "V")),
+                    ("high", quantity(&pool, high, "V")),
+                ],
+            );
+            span.merge(&span_bytes).expect("span bytes");
+            map.insert(
+                buffa_descriptor::reflect::MapKey::String(name.to_string()),
+                Field::Message(span),
+            );
+        }
+        Field::Map(map)
+    };
+    if !outputs.is_empty() {
+        fields.push(("outputs", build_spans(outputs)));
+    }
+    if !alt_outputs.is_empty() {
+        fields.push(("alt_outputs", build_spans(alt_outputs)));
     }
     spec_fixtures::protocol::response::Outcome::Result(Box::new(spec_fixtures::protocol::Packed {
         type_name: "ledare.bench_view_test.ProbeResult".to_string(),

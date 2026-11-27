@@ -198,7 +198,7 @@ fn a_line_of_each_is_its_members_expectation() {
     );
     assert_eq!(
         crate::results_html::judged_field(&low),
-        Some(crate::results_html::JudgedField::Bare("low", "gain"))
+        Some(crate::results_html::JudgedField::Bare("low", "gain".into()))
     );
     assert!(low.members.is_empty());
     // A label that no declared member has is of no line of it, never the
@@ -1419,29 +1419,57 @@ mod reading {
         };
         assert_eq!(
             judged_field(&exp("curve.gain_error", &["curve"])),
-            Some(JudgedField::Bare("curve", "gain_error"))
+            Some(JudgedField::Bare("curve", "gain_error".into()))
+        );
+        assert_eq!(
+            judged_field(&exp("curve.nested.gain", &["curve"])),
+            Some(JudgedField::Bare("curve", "nested.gain".into()))
         );
         assert_eq!(
             judged_field(&exp("each(curve.linearity)", &["curve"])),
-            Some(JudgedField::Each("curve", "linearity"))
+            Some(JudgedField::Each("curve", "linearity".into()))
+        );
+        assert_eq!(
+            judged_field(&exp("each(curve.outputs.low)", &["curve"])),
+            Some(JudgedField::Each("curve", "outputs.low".into()))
         );
         assert_eq!(
             judged_field(&exp("every(curve.current_budget)", &["curve"])),
-            Some(JudgedField::Every("curve", "current_budget"))
+            Some(JudgedField::Every("curve", "current_budget".into()))
         );
-        // Expressions, indexing, unknown measures and layout hooks are refused.
+        assert_eq!(
+            judged_field(&exp("every(weights.dnl_magnitude[1:])", &["weights"])),
+            Some(JudgedField::Every("weights", "dnl_magnitude".into()))
+        );
+        assert_eq!(
+            judged_field(&exp("every(weights.dnl_magnitude[:16])", &["weights"])),
+            Some(JudgedField::Every("weights", "dnl_magnitude".into()))
+        );
+        assert_eq!(
+            judged_field(&exp("each(cycles.cycles[1:-1].energy)", &["cycles"])),
+            Some(JudgedField::Each("cycles", "cycles.energy".into()))
+        );
+        // Expressions, bare slices, single-element indexing, stepped slices,
+        // double slices, malformed paths, unknown measures and layout hooks are refused.
         for bad in [
             "each(3 * sigma(curves.linearity))",
             "each(threshold_sensitivity(cases.linearity))",
             "each(curve.a + curve.b)",
             "each(curve.a) + each(curve.b)",
             "each(curve.a[0])",
+            "each(curve.outputs[\"outa\"].low)",
             "curve.a[0]",
+            "weights.dnl_magnitude[1:]",
+            "every(weights.dnl_magnitude[1:10:2])",
+            "each(curve.a[1:].b[2:])",
+            "each(curve.a[1:]x)",
+            "each(curve..a)",
+            "each(curve.a.)",
             "other.gain",
             "layout().area",
         ] {
             assert_eq!(
-                judged_field(&exp(bad, &["curve", "curves", "cases"])),
+                judged_field(&exp(bad, &["curve", "curves", "cases", "weights"])),
                 None,
                 "{bad}"
             );

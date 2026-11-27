@@ -1125,10 +1125,11 @@ impl Filler<'_> {
         found
     }
 
-    /// The dimension of the field that the line of `test` that `found` is
-    /// of judges directly, `measure.field`, `each(measure.field)` or
-    /// `every(measure.field)`, as its type's result declares it, of the
-    /// result that one of the test's calls gave; none of another expectation.
+    /// The dimension of the field path that the line of `test` that `found` is
+    /// of judges directly, `measure.path`, `each(measure.path)` or
+    /// `every(measure.path)` (crossing at most one collection, with any slice
+    /// stripped), as its type's result declares it, of the result that one of
+    /// the test's calls gave; none of another expectation.
     fn judged_dimension(
         &self,
         test: &proto::Test,
@@ -1137,8 +1138,8 @@ impl Filler<'_> {
         outcomes: &HashMap<&str, &Option<Outcome>>,
     ) -> Option<String> {
         let expectation = expectation_of(test, found)?;
-        let (measure, field) = crate::results_html::judged_field(&expectation)
-            .map(crate::results_html::JudgedField::pair)?;
+        let judged = crate::results_html::judged_field(&expectation)?;
+        let (measure, field) = judged.pair();
         let type_name = (0..conditions.len()).find_map(|i| {
             let runner = runner_index(conditions, i);
             match outcomes.get(format!("{}/{runner}/{measure}/0", test.name).as_str()) {
@@ -1146,14 +1147,34 @@ impl Filler<'_> {
                 _ => None,
             }
         })?;
-        let message = self.loaded.pool.message_by_name(&type_name)?;
-        let found = message.field_by_name(field)?;
-        match spec_format::field_type(&self.loaded.pool, found) {
-            spec_format::FieldType::Quantity(dimension)
-            | spec_format::FieldType::QuantityList(dimension)
-            | spec_format::FieldType::QuantityMap(dimension) => dimension,
-            _ => None,
+        let mut current = self.loaded.pool.message_by_name(&type_name)?;
+        let mut segments = field.split('.').peekable();
+        let mut seen_collection = false;
+        while let Some(segment) = segments.next() {
+            let descriptor = current.field_by_name(segment)?;
+            let last = segments.peek().is_none();
+            match spec_format::field_type(&self.loaded.pool, descriptor) {
+                spec_format::FieldType::Quantity(dimension) if last => return dimension,
+                spec_format::FieldType::QuantityList(dimension)
+                | spec_format::FieldType::QuantityMap(dimension)
+                    if last && !seen_collection =>
+                {
+                    return dimension;
+                }
+                spec_format::FieldType::Message(name) if !last => {
+                    current = self.loaded.pool.message_by_name(&name)?;
+                }
+                spec_format::FieldType::MessageList(name)
+                | spec_format::FieldType::MessageMap(name)
+                    if !last && !seen_collection =>
+                {
+                    seen_collection = true;
+                    current = self.loaded.pool.message_by_name(&name)?;
+                }
+                _ => return None,
+            }
         }
+        None
     }
 
     fn decoded(&self, outcome: Option<&Option<Outcome>>) -> Result<DynamicMessage, String> {

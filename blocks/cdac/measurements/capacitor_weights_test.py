@@ -29,6 +29,7 @@ from ledare.sim import kernel
 from ledare.sim.simulator import Ac, _ngspice
 from ledare.spec.conditions import nominal
 from ledare.spec.measurements import protocol_pb2
+from ledare.spec.measurements.figure_pb2 import CurveKind, Figure, Side
 from ledare.spec.measurements.harness import program, run
 from ledare.spec.measurements.measurement_type import Fixture, RoleError
 from ledare.spec.measurements.protocol import (
@@ -49,12 +50,13 @@ _AC = 2.0
 _FREQUENCY_HZ = 1e6
 
 
-def _array(*, ac: float = _AC, plate_ac: float = 0.0) -> Block:
+def _array(*, ac: float = _AC, plate_ac: float = 0.0, b1: float = 2 * _C) -> Block:
     """The ideal array, its top plate driven by VTOP at 0 V and `ac` of
-    AC, its first bit's plate held by a source of `plate_ac`."""
+    AC, its first bit's plate held by a source of `plate_ac`, and its MSB
+    capacitor `b1`."""
     netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
     netlist.add("VTOP", parts.vsource(0.0, ac=ac), p="top", n="gnd")
-    for name, capacitance in (("b0", _C), ("b1", 2 * _C), ("bd", _C)):
+    for name, capacitance in (("b0", _C), ("b1", b1), ("bd", _C)):
         netlist.add(f"C{name.upper()}", parts.capacitor(capacitance), a="top", b=name)
         netlist.add(
             f"V{name.upper()}",
@@ -89,9 +91,8 @@ def _call(testbench: Block, request: protocol_pb2.Request) -> protocol_pb2.Respo
     return response
 
 
-def _measured(testbench: Block) -> CapacitorWeightsResult:
-    """The program planning its simulation, the solver simulating it and
-    the program extracting the result from its."""
+def _shown(testbench: Block) -> tuple[CapacitorWeightsResult, Figure]:
+    """The program planning, simulating, extracting and showing `testbench`."""
     (condition,) = nominal.resolve(_PDK)
     planned = _call(
         testbench,
@@ -126,7 +127,24 @@ def _measured(testbench: Block) -> CapacitorWeightsResult:
         ),
     )
     assert extracted.WhichOneof("outcome") == "result", extracted
-    return unpack(extracted.result, CapacitorWeightsResult)
+    shown = _call(
+        testbench,
+        protocol_pb2.Request(
+            id="show",
+            parameters=pack(_parameters()),
+            fixture="array",
+            show=protocol_pb2.Show(results=results, result=extracted.result),
+        ),
+    )
+    assert shown.WhichOneof("outcome") == "figure", shown
+    return unpack(extracted.result, CapacitorWeightsResult), shown.figure
+
+
+def _measured(testbench: Block) -> CapacitorWeightsResult:
+    """The program planning its simulation, the solver simulating it and
+    the program extracting the result from its."""
+    found, _ = _shown(testbench)
+    return found
 
 
 class NonlinearityTest(unittest.TestCase):
@@ -187,6 +205,103 @@ class CapacitorWeightsTest(unittest.TestCase):
         parameters.frequency.value = 0.0
         with self.assertRaisesRegex(ValueError, "an AC analysis at 0 Hz"):
             CapacitorWeights().plan(parameters, Fixture(_array()), condition)
+
+    def test_show_through_program_matches_extract_and_lists_gaps(self) -> None:
+        # Ideal array and a non-ideal one with a heavier MSB so DNL and INL
+        # are non-zero (worst step at code 2, not code 1).
+        for label, b1 in (("ideal", 2 * _C), ("heavier_msb", 2.4 * _C)):
+            with self.subTest(array=label):
+                found, shown = _shown(_array(b1=b1))
+                self.assertFalse(shown.shared_x)
+                self.assertEqual(len(shown.panels), 3)
+                p_dnl, p_inl, p_wt = shown.panels
+                self.assertEqual(
+                    [(p.x.label, p.x.unit, p.y.label, p.y.unit) for p in shown.panels],
+                    [
+                        ("code", "1", "|DNL|", "LSB"),
+                        ("code", "1", "|INL|", "LSB"),
+                        ("plate", "1", "weight", "V/V"),
+                    ],
+                )
+                # Panel 0: |DNL| points from code 1 only (code 0 omitted).
+                self.assertEqual(p_dnl.curves[0].kind, CurveKind.POINTS)
+                np.testing.assert_allclose(p_dnl.curves[0].x, [1.0, 2.0, 3.0])
+                np.testing.assert_allclose(
+                    p_dnl.curves[0].y,
+                    [value_in(q, "LSB") for q in found.dnl_magnitude[1:]],
+                )
+                self.assertEqual(
+                    [(m.field, m.key, m.x) for m in p_dnl.markers],
+                    [("dnl_magnitude", str(k), float(k)) for k in range(1, 4)],
+                )
+                np.testing.assert_allclose(
+                    [m.y for m in p_dnl.markers],
+                    [value_in(q, "LSB") for q in found.dnl_magnitude[1:]],
+                )
+                # Panel 1: |INL| points for every code 0..3.
+                self.assertEqual(p_inl.curves[0].kind, CurveKind.POINTS)
+                np.testing.assert_allclose(p_inl.curves[0].x, [0.0, 1.0, 2.0, 3.0])
+                np.testing.assert_allclose(
+                    p_inl.curves[0].y,
+                    [value_in(q, "LSB") for q in found.inl_magnitude],
+                )
+                self.assertEqual(
+                    [(m.field, m.key, m.x) for m in p_inl.markers],
+                    [("inl_magnitude", str(k), float(k)) for k in range(4)],
+                )
+                np.testing.assert_allclose(
+                    [m.y for m in p_inl.markers],
+                    [value_in(q, "LSB") for q in found.inl_magnitude],
+                )
+                # Panel 2: cumulative weight ending at gain, plus individual plate weights.
+                self.assertEqual(
+                    [(c.name, c.kind) for c in p_wt.curves],
+                    [
+                        ("cumulative weight", CurveKind.POINTS),
+                        ("plate weight", CurveKind.POINTS),
+                    ],
+                )
+                plate_weights = [*found.bits, found.dummy]
+                np.testing.assert_allclose(p_wt.curves[0].x, [0.0, 1.0, 2.0])
+                np.testing.assert_allclose(p_wt.curves[0].y, np.cumsum(plate_weights))
+                np.testing.assert_allclose(p_wt.curves[1].x, [0.0, 1.0, 2.0])
+                np.testing.assert_allclose(p_wt.curves[1].y, plate_weights)
+                (gain_m,) = p_wt.markers
+                self.assertEqual((gain_m.field, gain_m.label), ("gain", "gain"))
+                self.assertAlmostEqual(gain_m.x, 2.0, places=12)
+                self.assertAlmostEqual(gain_m.y, value_in(found.gain, "V/V"), places=12)
+                self.assertEqual(
+                    [(r.axis, r.value, r.label) for r in p_wt.references],
+                    [(Side.Y, 1.0, "ideal 1 V/V")],
+                )
+                self.assertEqual(
+                    [(f.field, f.panel, f.axis) for f in shown.fields],
+                    [
+                        ("dnl_magnitude", 0, Side.Y),
+                        ("inl_magnitude", 1, Side.Y),
+                        ("gain", 2, Side.Y),
+                    ],
+                )
+                self.assertIn("no step reaches code 0", shown.caption)
+
+        # Every Quantity field of CapacitorWeightsResult (singular and repeated)
+        # is placed or explicitly listed here with why not.
+        unplaced = {
+            "array": "single top-plate capacitance scalar; no multi-point curve",
+            "parasitic": "single parasitic capacitance scalar; its fractional attenuation is visible as 1 - gain",
+            "capacitance": "single total load scalar (array + parasitic); a panel would repeat one number",
+            "dnl": "signed DNL; the spec bounds dnl_magnitude, which panel 0 places on a non-negative axis",
+            "inl": "signed INL; the spec bounds inl_magnitude, which panel 1 places on a non-negative axis",
+        }
+        descriptor = found.DESCRIPTOR
+        assert descriptor is not None
+        quantities = {
+            f.name
+            for f in descriptor.fields
+            if f.message_type is not None
+            and f.message_type.full_name == "ledare.Quantity"
+        }
+        self.assertEqual(quantities - {f.field for f in shown.fields}, set(unplaced))
 
 
 if __name__ == "__main__":

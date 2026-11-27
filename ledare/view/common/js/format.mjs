@@ -81,19 +81,31 @@ export function prefixOf(top) {
   );
 }
 
+// Whether `unit` is a ratio of two units of one dimension, as "V/V", "A/A" or
+// "mV/V", which takes no new SI prefix (quantity::with_prefix: "mV/V" of "V/V"
+// reads as another unit).
+function isRatio(unit) {
+  const slash = unit.indexOf("/");
+  if (slash <= 0 || unit.indexOf("/", slash + 1) >= 0) return false;
+  const [, numBase] = unprefixed(unit.slice(0, slash));
+  const [, denBase] = unprefixed(unit.slice(slash + 1));
+  return !!numBase && numBase === denBase;
+}
+
 // A value in engineering units, as display.rs's `engineering`: "1.2 MHz",
 // "350 µV", the prefix chosen for `scale` (else the value itself), of a
 // unit with a prefix of its own anew, "1 µV" of 0.001 mV; of a ratio, unit
 // "1" or none, the number alone; of a unit that takes no prefix, dB,
-// degrees, LSB, %, ppm and sq, and of one with a prefix and a power,
-// "µm²", where a prefix anew would misstate the power, the number and its
-// unit.
+// degrees, LSB, %, ppm, sq, a ratio of one dimension ("V/V", "A/A", "mV/V"),
+// and of one with a prefix and a power, "µm²", where a prefix anew would
+// misstate the power, the number and its unit.
 export function eng(value, unit, scale) {
   const [given, base] = unprefixed(unit);
   if (
     !unit ||
     unit === "1" ||
     /^dB|^°|^(LSB|%|ppm|sq)(?:$|[^a-zA-Z])/.test(unit) ||
+    isRatio(unit) ||
     (given !== 0 && /[²³^]/.test(base))
   )
     return unit === "°" ? num(value) + "°" : withUnit(num(value), unit);

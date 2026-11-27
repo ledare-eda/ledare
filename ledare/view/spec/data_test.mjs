@@ -76,6 +76,45 @@ test("figureCurve decodes line curves and discrete points tagged p", () => {
     x: [0, 1, 2],
     y: [0.5, 0.5, 0.5],
   });
+  // Optional trailing collection and member key on quantized and discrete
+  // curves, matching figures_tests.rs.
+  const keyedLine = figureCurve("s", [
+    "outa",
+    0,
+    "q",
+    0,
+    1,
+    "AAD/f/7/",
+    "outputs",
+    "outa",
+  ]);
+  assert.deepEqual(keyedLine, {
+    name: "outa",
+    kind: "curve",
+    x: [0, 1, 2],
+    y: [0, 32767 / 65534, 1],
+    collection: "outputs",
+    key: "outa",
+  });
+  const keyedConst = figureCurve("s", [
+    "empty",
+    0,
+    "p",
+    "c",
+    0.5,
+    "outputs",
+    "",
+  ]);
+  assert.deepEqual(keyedConst, {
+    name: "empty",
+    kind: "points",
+    x: [0, 1, 2],
+    y: [0.5, 0.5, 0.5],
+    collection: "outputs",
+    key: "",
+  });
+  assert.equal("collection" in line, false);
+  assert.equal("key" in line, false);
 });
 
 test("callFigure joins shared frames and droppedPlaceAxis decodes shared dropped places", () => {

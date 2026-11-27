@@ -284,24 +284,38 @@ array's weights; discrete point series are never thinned and keep every point,
 so a type shows as points only what is few enough to read as points); its
 markers, each a point with a short label and, where it shows one, the result's
 field, whose value the view writes in its own number format; and its reference
-lines. `place(field, panel, side)` says that a field of the result — a singular
-quantity, a repeated quantity, or a map of quantities — is a value of that
-panel's axis: where a spec's expectation judges that field bare (`curve.low`) or
-across a collection (`each(curve.linearity)`, `every(curve.current_budget)`),
-the view draws the expectation's limit on the axis. For a collection field, a
-marker names its member with `key` (the map key, including an empty string, or
-the repeated field's decimal index, as the runner keys its lines), and the view
-draws that marker only when the line (or, for `every(...)`, the condition's
-judged cell) judging that member is open, so many members on one panel do not
-clutter it. Arrange the axes so that a field lies on one, as LoopGain draws its
-phase above −180°, so that its phase margin is a value of its y axis. The
-program holds the figure to the result (`figure.check`): each field that it
-places or a marker shows is a set quantity (or non-empty collection of set
-quantities, with an existing member key on a collection marker) of the result
-whose unit converts to its axis's, and each field marker's coordinate on a
-placed axis (or explicit `value` when unplaced) agrees with the result's
-quantity within float round-trip tolerance (`rel_tol=1e-9, abs_tol=1e-15`). A
-marker names a field only on a panel that places the field, or with its value.
+lines. `place(field, panel, side)` says that a field path of the result — a
+singular quantity, a repeated quantity or string-keyed map of quantities, or a
+dot-separated path crossing at most one repeated message or string-keyed map of
+messages to a singular quantity (`outputs.low`) — is a value of that panel's
+axis: where a spec's expectation judges that path bare (`curve.low`) or across a
+collection or list slice (`each(curve.outputs.low)`,
+`every(weights.dnl_magnitude[1:])`), the view draws the expectation's limit on
+the axis. For a path crossing a collection, a marker names its member with `key`
+(the map key, including an empty string, or the repeated field's decimal index
+in the whole list, as the runner keys its lines), and the view draws that marker
+only when the line (or, for `every(...)`, the condition's judged cell) judging
+that member is open, so many members on one panel do not clutter it. A curve may
+likewise carry `collection` (the path up to and including the result's
+collection, as `outputs` or `dnl_magnitude`) together with `key` (both validated
+by `figure.check` against the result): when the open line or `every(...)` cell
+judges a path crossing that collection for a member, the view draws that
+member's curve as chosen (with hover readout priority, wherever it stands among
+the panel's curves), every other curve on that panel in the quiet plain look,
+and filters other conditions' and the other stage's curves to that member; where
+the judged member has no curve on a keyed panel, all curves stay quiet with no
+readout and a note under the figure says so. A line of another collection leaves
+the panel as an unkeyed panel. Arrange the axes so that a field lies on one, as
+LoopGain draws its phase above −180°, so that its phase margin is a value of its
+y axis. The program holds the figure to the result (`figure.check`): each path
+that it places or a marker shows resolves through at most one collection to a
+set quantity (non-empty when placed, with every member set, and an existing
+member key on a collection marker) whose unit converts to its axis's, each keyed
+curve names both a collection of the result and an existing key of it, and each
+field marker's coordinate on a placed axis (or explicit `value` when unplaced)
+agrees with the result's quantity within float round-trip tolerance
+(`rel_tol=1e-9, abs_tol=1e-15`). A marker names a field only on a panel that
+places the field, or with its value.
 
 Place every quantity of the result (singular or collection) on an axis where it
 is a position there, so that a spec line that judges it shows its limit:

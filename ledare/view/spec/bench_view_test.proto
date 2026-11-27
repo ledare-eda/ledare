@@ -25,10 +25,21 @@ message ProbeParameters {
   ledare.Quantity start = 3 [(ledare.dimension) = "Hz"];
 }
 
+message ProbeSpan {
+  ledare.Quantity low = 1 [(ledare.dimension) = "V"];
+  ledare.Quantity high = 2 [(ledare.dimension) = "V"];
+}
+
 message ProbeResult {
   ledare.Quantity gain = 1 [(ledare.dimension) = "V/V"];
   ledare.Quantity high = 2 [(ledare.dimension) = "V"];
   // A figure per code, as a transfer's linearity is
   // (blocks/current_dac), which `each(...)` reads across.
   repeated ledare.Quantity linearity = 3 [(ledare.dimension) = "1"];
+  // A message per output, as a mirror bank's compliance is
+  // (blocks/mirror_bank), which `each(gain.outputs.low)` reads across.
+  map<string, ProbeSpan> outputs = 4;
+  // A second map of messages for testing two collections whose members share
+  // a key in one figure.
+  map<string, ProbeSpan> alt_outputs = 5;
 }

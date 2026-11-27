@@ -27,12 +27,49 @@ from blocks.mirror_bank.measurements.output_ratios import outputs
 from ledare.quantity.quantity import Quantity, value_in
 from ledare.sim.simulator import Dc
 from ledare.spec.conditions import Condition
+from ledare.spec.measurements import figure as shown
 from ledare.spec.measurements import program
 from ledare.spec.measurements.measurement_type import Fixture, Results, Simulation
 
 # The step of the outputs' voltage in the sweep, in volts: the compliance is
 # interpolated between steps, to well within a millivolt.
 SWEEP_STEP_V = 10e-3
+
+
+def _span_points(
+    voltage: np.ndarray, current: np.ndarray, nominal: float, fraction: float
+) -> tuple[tuple[float, float], tuple[float, float]]:
+    """The `(voltage, current / nominal)` endpoints of the span within
+    `fraction` of `nominal` amperes around half the sweep: from where the
+    output last rises into the band below half the sweep to where it first
+    leaves it above, interpolated on the curve; half the sweep when outside
+    the band there, or the sweep's end when the band is never left."""
+    ratio = current / nominal
+    error = np.abs(ratio - 1) - fraction
+    middle = int(np.argmin(np.abs(voltage - voltage[-1] / 2)))
+    if error[middle] > 0:
+        point = (float(voltage[middle]), float(ratio[middle]))
+        return point, point
+
+    def edge(step: int) -> tuple[float, float]:
+        k = middle
+        while 0 <= k + step < len(voltage) and error[k + step] <= 0:
+            k += step
+        if not 0 <= k + step < len(voltage):
+            return float(voltage[k]), float(ratio[k])
+        # Where the error's magnitude crosses the band's edge between k and
+        # k + step. Interpolating ratio with the same parameter puts the
+        # marker on the drawn straight segment at that voltage, even when
+        # adjacent points straddle unity.
+        e0, e1 = error[k], error[k + step]
+        v0, v1 = voltage[k], voltage[k + step]
+        r0, r1 = ratio[k], ratio[k + step]
+        return (
+            float(v0 + (v1 - v0) * e0 / (e0 - e1)),
+            float(r0 + (r1 - r0) * e0 / (e0 - e1)),
+        )
+
+    return edge(-1), edge(1)
 
 
 def span(
@@ -42,23 +79,8 @@ def span(
     `nominal` amperes, around half the sweep: from where it last rises into
     that band below it to where it first leaves it above, interpolated.
     Both are half the sweep if it is outside the band there."""
-    error = np.abs(current / nominal - 1) - fraction
-    middle = int(np.argmin(np.abs(voltage - voltage[-1] / 2)))
-    if error[middle] > 0:
-        return float(voltage[middle]), float(voltage[middle])
-
-    def edge(step: int) -> float:
-        k = middle
-        while 0 <= k + step < len(voltage) and error[k + step] <= 0:
-            k += step
-        if not 0 <= k + step < len(voltage):
-            return float(voltage[k])
-        # Where the error crosses the band's edge between k and k + step.
-        e0, e1 = error[k], error[k + step]
-        v0, v1 = voltage[k], voltage[k + step]
-        return float(v0 + (v1 - v0) * e0 / (e0 - e1))
-
-    return edge(-1), edge(1)
+    (low, _), (high, _) = _span_points(voltage, current, nominal, fraction)
+    return low, high
 
 
 def output_curve(
@@ -130,6 +152,83 @@ class OutputCompliance:
             value_in(parameters.reference, "A"),
             value_in(parameters.stop, "V"),
             value_in(parameters.band, "1") if parameters.HasField("band") else None,
+        )
+
+    def show(
+        self,
+        parameters: OutputComplianceParameters,
+        fixture: Fixture,
+        results: Results,
+        result: OutputCurve,
+    ) -> shown.Figure:
+        """Each output's current over its nominal current (its weight times
+        the reference) against output voltage; with `band`, reference lines at
+        `1 ± band` and keyed markers at each output's `low` and `high`."""
+        found = outputs(parameters.ammeters, parameters.weights, fixture)
+        reference = value_in(parameters.reference, "A")
+        band = value_in(parameters.band, "1") if parameters.HasField("band") else None
+        voltage = np.asarray(result.voltage, dtype=np.float64)
+        curves: list[shown.Curve] = []
+        markers: list[shown.Marker] = []
+        for net, _, weight in found:
+            current = np.asarray(result.outputs[net].current, dtype=np.float64)
+            nominal = weight * reference
+            curves.append(
+                shown.curve(
+                    net,
+                    voltage,
+                    current / nominal,
+                    collection="outputs" if band is not None else "",
+                    key=net if band is not None else None,
+                )
+            )
+            if band is not None:
+                (low_v, low_r), (high_v, high_r) = _span_points(
+                    voltage, current, nominal, band
+                )
+                markers.append(
+                    shown.marker(low_v, low_r, f"{net} low", "outputs.low", key=net)
+                )
+                markers.append(
+                    shown.marker(high_v, high_r, f"{net} high", "outputs.high", key=net)
+                )
+        if band is not None:
+            pct = f"{band * 100:g}%"
+            references = [
+                shown.reference("y", 1.0 - band, f"1 − {pct}"),
+                shown.reference("y", 1.0 + band, f"1 + {pct}"),
+            ]
+            places = [
+                shown.place("outputs.low", 0, "x"),
+                shown.place("outputs.high", 0, "x"),
+            ]
+            caption = (
+                "Each output's current over its nominal current (its weight "
+                "times the reference) as output voltage sweeps. "
+                "About half the sweep, low and high are where the current's "
+                "error, as a magnitude interpolated between the sweep's "
+                f"points, meets {pct} (or half the sweep when outside the "
+                "band there, or the sweep's end when the band is never left)."
+            )
+        else:
+            references = []
+            places = []
+            caption = (
+                "Each output's current over its nominal current (its weight "
+                "times the reference) as output voltage sweeps."
+            )
+        return shown.figure(
+            [
+                shown.panel(
+                    shown.axis("output voltage", "V"),
+                    shown.axis("current / nominal", "A/A"),
+                    curves,
+                    markers=markers,
+                    references=references,
+                )
+            ],
+            caption,
+            places,
         )
 
 

@@ -189,6 +189,51 @@ genrule(
     tools = [":live_markup"],
 )
 
+# Writes real Rust-encoded spec-view HTML fixtures (keyed curves, background
+# curve order, missing member, two collections sharing a key, and sliced every
+# lines whose reports and markers share one result) for tab_curve_test.mjs.
+rust_binary(
+    name = "tab_curve_fixtures",
+    testonly = True,
+    srcs = ["tab_curve_fixtures.rs"],
+    deps = [
+        ":bench_view_library",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/quantity:quantity_rust_proto",
+        "//ledare/spec:measurement_rust_proto",
+        "//ledare/spec:spec_report_rust_proto",
+        "//ledare/spec/format",
+        "//ledare/spec/runner:figure_rust_proto",
+        "//ledare/spec/runner:fixtures",
+        "@crates//:buffa",
+        "@crates//:buffa-descriptor",
+    ],
+)
+
+genrule(
+    name = "tab_curve_fixtures_html",
+    testonly = True,
+    srcs = [":bench_view_test_descriptors"],
+    outs = [
+        "tab_curve_keyed_and_sliced.html",
+        "tab_curve_background_first.html",
+        "tab_curve_missing_member.html",
+        "tab_curve_two_collections.html",
+        "tab_curve_partial_missing_member.html",
+        "tab_curve_multi_missing_member.html",
+    ],
+    cmd = "$(execpath :tab_curve_fixtures) " +
+          "--descriptors=$(execpath :bench_view_test_descriptors) " +
+          "--keyed-and-sliced=$(execpath tab_curve_keyed_and_sliced.html) " +
+          "--background-first=$(execpath tab_curve_background_first.html) " +
+          "--missing-member=$(execpath tab_curve_missing_member.html) " +
+          "--two-collections=$(execpath tab_curve_two_collections.html) " +
+          "--partial-missing-member=$(execpath tab_curve_partial_missing_member.html) " +
+          "--multi-missing-member=$(execpath tab_curve_multi_missing_member.html)",
+    tools = [":tab_curve_fixtures"],
+)
+
 # The tests' own block and measurement type.
 proto_library(
     name = "bench_view_test_proto",
@@ -329,6 +374,7 @@ js_library(
             ":bench_view_bundle_sources",
             ":bench_view_test_source",
             ":live_markup_html",
+            ":tab_curve_fixtures_html",
             "//:node_modules/@napi-rs/canvas",
             "//:node_modules/alpinejs",
             "//:node_modules/jsdom",

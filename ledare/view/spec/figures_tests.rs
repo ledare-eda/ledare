@@ -965,3 +965,65 @@ fn dropped_figure_places_are_shared_by_panel_and_axis() {
         "{out}"
     );
 }
+
+#[test]
+fn keyed_curves_append_their_collection_and_member_key_while_unkeyed_stay_unchanged() {
+    let mut shown = figure(0);
+    shown.panels[0].x.as_option_mut().expect("x").log = false;
+    shown.panels[0].curves = vec![
+        Curve {
+            name: "plain".to_string(),
+            x: vec![0.0, 1.0],
+            y: vec![1.0, 1.0],
+            ..Default::default()
+        },
+        Curve {
+            name: "outa".to_string(),
+            x: vec![0.0, 1.0],
+            y: vec![0.0, 1.0],
+            collection: "outputs".to_string(),
+            key: Some("outa".to_string()),
+            ..Default::default()
+        },
+        Curve {
+            name: "empty".to_string(),
+            x: vec![0.0, 1.0],
+            y: vec![2.0, 2.0],
+            kind: EnumValue::from(CurveKind::POINTS),
+            collection: "outputs".to_string(),
+            key: Some(String::new()),
+            ..Default::default()
+        },
+        Curve {
+            name: "orphan_key".to_string(),
+            x: vec![0.0, 1.0],
+            y: vec![3.0, 3.0],
+            key: Some("outa".to_string()),
+            ..Default::default()
+        },
+    ];
+    let mut out = String::new();
+    super::json(
+        &[proto::CallFigure {
+            test: "output_range".to_string(),
+            condition: 0,
+            measure: "curve".to_string(),
+            figure: MessageField::some(shown),
+            ..Default::default()
+        }],
+        &[],
+        &mut out,
+    );
+    // Unkeyed (or incomplete) curves keep their 4-element encoding; keyed
+    // quantized and discrete curves append collection and key strings.
+    assert!(out.contains("[\"plain\",0,\"c\",1]"), "{out}");
+    assert!(
+        out.contains("[\"outa\",0,\"q\",0,1,\"AAD+/w==\",\"outputs\",\"outa\"]"),
+        "{out}"
+    );
+    assert!(
+        out.contains("[\"empty\",0,\"p\",\"c\",2,\"outputs\",\"\"]"),
+        "{out}"
+    );
+    assert!(out.contains("[\"orphan_key\",0,\"c\",3]"), "{out}");
+}
