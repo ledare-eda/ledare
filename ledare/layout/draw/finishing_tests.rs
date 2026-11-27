@@ -935,3 +935,157 @@ fn a_cell_placed_past_64_bits_is_pythons_overflow_error() {
         format!("b: OverflowError: {}", cell_tree::Overflow)
     );
 }
+
+/// The pins' cover, each pin's group indexed once, finds what a scan of the
+/// whole group in the cell's order finds (layout.py's
+/// `test_the_pins_cover_reads_its_neighbours_as_its_whole_group`'s cells):
+/// on seeded cells of two layers and two nets, shapes that overlap, touch,
+/// cover a pin in parts or span many of the index's squares, and pins on
+/// their metal, off it, or over another net's or layer's alone.
+#[test]
+fn the_pins_cover_reads_its_neighbours_as_its_whole_group() {
+    use cell_rust_proto::ledare::{Pin, Rect as RectMessage, Shape as ShapeMessage};
+
+    fn message(r: Rect) -> buffa::MessageField<RectMessage, buffa::Inline<RectMessage>> {
+        buffa::MessageField::some(RectMessage {
+            x0: r.x0,
+            y0: r.y0,
+            x1: r.x1,
+            y1: r.y1,
+            ..Default::default()
+        })
+    }
+    fn scanned(cell: &Geometry) -> Vec<String> {
+        let mut problems = Vec::new();
+        for pin in &cell.pins {
+            let rect = cell_tree::rect(pin.rect.as_option());
+            let over = cell.shapes.iter().filter_map(|s| {
+                let r = cell_tree::rect(s.rect.as_option());
+                (s.layer == pin.layer && s.net == pin.net && r.overlaps(&rect)).then_some(Ok::<
+                    Rect,
+                    (),
+                >(
+                    r
+                ))
+            });
+            if !geometry::covered(&rect, over).unwrap() {
+                problems.push(format!(
+                    "pin {} at {} {rect} is not on a shape of its net",
+                    pin.net, pin.layer
+                ));
+            }
+        }
+        problems
+    }
+
+    /// A seeded xorshift, which the test's cells are drawn of.
+    struct Seeded(u64);
+    impl Seeded {
+        fn below(&mut self, n: i64) -> i64 {
+            self.0 ^= self.0 << 13;
+            self.0 ^= self.0 >> 7;
+            self.0 ^= self.0 << 17;
+            (self.0 % n as u64) as i64
+        }
+        fn rect(&mut self, span: i64) -> Rect {
+            let (x, y) = (5 * self.below(4000), 5 * self.below(4000));
+            let (w, h) = (5 + 5 * self.below(span / 5), 5 + 5 * self.below(span / 5));
+            Rect::new(x, y, x + w, y + h)
+        }
+        fn name(&mut self, of: [&str; 2]) -> String {
+            of[self.below(2) as usize].to_string()
+        }
+    }
+
+    for seed in 1..=40u64 {
+        let mut rng = Seeded(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15));
+        let mut cell = Geometry::default();
+        for _ in 0..1 + rng.below(300) {
+            let r = rng.rect(3000);
+            let (layer, net) = (rng.name(["m1", "m2"]), rng.name(["a", "b"]));
+            cell.shapes.push(ShapeMessage {
+                layer,
+                net,
+                rect: message(r),
+                ..Default::default()
+            });
+        }
+        for _ in 0..rng.below(3) {
+            cell.shapes.push(ShapeMessage {
+                layer: "m1".into(),
+                net: "a".into(),
+                rect: message(rng.rect(60_000)),
+                ..Default::default()
+            });
+        }
+        // Pins over shapes of their own net and layer, then anywhere.
+        let mut pins: Vec<(String, String, Rect)> = cell
+            .shapes
+            .iter()
+            .take(40)
+            .map(|s| {
+                (
+                    s.net.clone(),
+                    s.layer.clone(),
+                    cell_tree::rect(s.rect.as_option()),
+                )
+            })
+            .collect();
+        for _ in 0..1 + rng.below(100) {
+            let (net, layer) = (rng.name(["a", "b"]), rng.name(["m1", "m2"]));
+            pins.push((net, layer, rng.rect(2000)));
+        }
+        for (net, layer, r) in pins {
+            cell.pins.push(Pin {
+                net,
+                layer,
+                rect: message(r),
+                ..Default::default()
+            });
+        }
+        let found = pins_off_metal(&cell);
+        assert_eq!(found, scanned(&cell), "seed {seed}");
+        assert!(found.len() < cell.pins.len(), "seed {seed}");
+    }
+}
+
+/// A pin whose rectangle is inverted, in a group that enough pins read to
+/// be indexed, reads its group whole, as the scan did: no square of the
+/// index holds it (!1479's review's case, a pin (3000, 0, 0, 100) on metal
+/// (-100, -100, 4000, 200)).
+#[test]
+fn an_inverted_pin_reads_its_group_whole() {
+    use cell_rust_proto::ledare::{Pin, Rect as RectMessage, Shape as ShapeMessage};
+
+    let message = |x0: i64, y0: i64, x1: i64, y1: i64| {
+        buffa::MessageField::some(RectMessage {
+            x0,
+            y0,
+            x1,
+            y1,
+            ..Default::default()
+        })
+    };
+    let mut cell = Geometry::default();
+    cell.shapes.push(ShapeMessage {
+        layer: "m1".into(),
+        net: "a".into(),
+        rect: message(-100, -100, 4000, 200),
+        ..Default::default()
+    });
+    for _ in 0..INDEXED {
+        cell.pins.push(Pin {
+            net: "a".into(),
+            layer: "m1".into(),
+            rect: message(0, 0, 100, 100),
+            ..Default::default()
+        });
+    }
+    cell.pins.push(Pin {
+        net: "a".into(),
+        layer: "m1".into(),
+        rect: message(3000, 0, 0, 100),
+        ..Default::default()
+    });
+    assert_eq!(pins_off_metal(&cell), Vec::<String>::new());
+}

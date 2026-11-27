@@ -15,6 +15,7 @@ import dataclasses
 import gc
 import inspect
 import itertools
+import random
 import re
 import sys
 import unittest
@@ -41,6 +42,7 @@ from ledare.layout.cell import (
 from ledare.layout.child_cells import ChildCell, ChildCells
 from ledare.layout.choices import Choices, OrderTaken, RoomTaken, RoomVia
 from ledare.layout.devices import primitives
+from ledare.layout.geometry import covered
 from ledare.layout.layout import (
     Cell,
     Layout,
@@ -2981,6 +2983,89 @@ class NativeRowsTest(unittest.TestCase):
                 for net, layer, rect in (pins[0], pins[2], pins[4])
             ],
         )
+
+    def test_the_pins_cover_reads_its_neighbours_as_its_whole_group(self) -> None:
+        """The pins' cover, its group of each pin indexed once, finds what a
+        scan of the whole group in the cell's order finds, on seeded cells of
+        two layers and two nets: shapes that overlap, touch, cover a pin in
+        parts or span many of the index's squares, and pins on their metal,
+        off it, or over another net's or layer's alone."""
+        from ledare.layout import layout as layout_module
+
+        def scanned(shapes: list[Shape], pins: list[Pin]) -> list[str]:
+            return [
+                f"pin {pin.net} at {pin.layer} {pin.rect} is not on a shape of its net"
+                for pin in pins
+                if not covered(
+                    pin.rect,
+                    [
+                        s.rect
+                        for s in shapes
+                        if (s.layer, s.net) == (pin.layer, pin.net)
+                        and s.rect.overlaps(pin.rect)
+                    ],
+                )
+            ]
+
+        for seed in range(40):
+            rng = random.Random(seed)
+
+            def rect(span: int) -> Rect:
+                x, y = rng.randrange(0, 20_000, 5), rng.randrange(0, 20_000, 5)
+                return Rect(
+                    x, y, x + rng.randrange(5, span, 5), y + rng.randrange(5, span, 5)
+                )
+
+            shapes = [
+                Shape(rng.choice(("m1", "m2")), rect(3000), rng.choice(("a", "b")))
+                for _ in range(rng.randrange(1, 300))
+            ]
+            shapes += [Shape("m1", rect(60_000), "a") for _ in range(rng.randrange(3))]
+            pins = [
+                Pin(s.net, s.layer, s.rect)
+                for s in rng.sample(shapes, min(len(shapes), 40))
+            ] + [
+                Pin(rng.choice(("a", "b")), rng.choice(("m1", "m2")), rect(2000))
+                for _ in range(rng.randrange(1, 100))
+            ]
+            with self.subTest(seed=seed):
+                found = layout_module._pins_off_metal(shapes, pins)
+                self.assertEqual(found, scanned(shapes, pins))
+                self.assertLess(len(found), len(pins))
+
+    def test_the_pins_cover_of_an_indexed_group_reads_no_name(self) -> None:
+        """A group that enough pins read to be indexed gives the scan's
+        diagnostics where its names hold a lone surrogate, which the index
+        never reads, as it holds the rectangles alone (!1479's review).
+        Python's `Rect` refuses an inverted rectangle, which the drawing
+        program's test holds instead."""
+        from ledare.layout import layout as layout_module
+
+        many = layout_module._INDEXED
+        layer = "m1\ud800"
+        off = Rect(0, 0, 100, 100)
+        found = layout_module._pins_off_metal(
+            [Shape(layer, Rect(100, 0, 200, 100), "a")], [Pin("a", layer, off)] * many
+        )
+        self.assertEqual(
+            found, [f"pin a at {layer} {off} is not on a shape of its net"] * many
+        )
+
+    def test_a_group_that_few_pins_read_builds_no_index(self) -> None:
+        """A group that fewer than `_INDEXED` pins read is scanned, its
+        index never built, as an index of a few vast shapes fills many
+        squares for one lookup (!1479's review: eight shapes 500 um square
+        and one pin)."""
+        from unittest import mock
+
+        from ledare.layout import layout as layout_module
+
+        vast = [Shape("m1", Rect(i, 0, i + 499_995, 499_995), "a") for i in range(8)]
+        pins = [Pin("a", "m1", Rect(0, 0, 100, 100))] * (layout_module._INDEXED - 1)
+        with mock.patch.object(
+            layout_module._core, "RelaxedNear", side_effect=AssertionError
+        ):
+            self.assertEqual(layout_module._pins_off_metal(vast, pins), [])
 
     def test_apply_takes_a_result_of_its_own_layout_alone(self) -> None:
         """Two layouts of the same block, as yet without rows, so that every
