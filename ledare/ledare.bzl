@@ -3327,10 +3327,9 @@ def ledare_block(
     Each of the checks below is, as DRC is, a build action that writes its
     report, binary, `name_<pdk>_<check>_report.binpb`, whether or not the
     layout passes, without what the block lists, and a small test that reads
-    it (ledare/signoff/reading.py, or the tests' Rust program,
-    signoff/reading_tests, of the checks that it judges
-    (`_READING_PROGRAM_CHECKS`), or the tests' answers program,
-    signoff/answers_tests, for DRC's and the sign-off checks', whose
+    it (the tests' Rust program, signoff/reading_tests, or the tests'
+    answers program, signoff/answers_tests, for DRC's and the sign-off
+    checks', whose
     verdicts read the PDK's answers, programs that contain no action's code
     and that no action's contains), judges it by what the
     block lists in its `exceptions` file, prints it and writes it,
@@ -5119,7 +5118,7 @@ def _symmetry_arguments_impl(ctx):
     )]
 
 # The symmetry test's arguments, a file of them, one a line, which the test
-# reads (`@` and its path in the runfiles; see ledare/signoff/reading.py):
+# reads (`@` and its path in the runfiles; see signoff/reading_tests):
 # the check's report, which says what the spec declares, and the target's
 # extracted exceptions for `symmetry` and `drops` on the process, from its
 # LedareBlockInfo. With the report and extracted exceptions in its runfiles.
@@ -5316,7 +5315,7 @@ def _matching_arguments_impl(ctx):
     )]
 
 # The matching test's arguments, a file of them, one a line, which the test
-# reads (`@` and its path in the runfiles; see ledare/signoff/reading.py):
+# reads (`@` and its path in the runfiles; see signoff/reading_tests):
 # the check's report, and the target's extracted exceptions for `matching` on
 # the process, from its LedareBlockInfo. With the report and extracted
 # exceptions in its runfiles.
@@ -5403,8 +5402,8 @@ def _matching_check(name, block, pdk, drawn):
 
 # The checks that read the electromigration check's pool, that check's own
 # among them, by their keys in CHECKS (ledare/listing.bzl), the commands
-# of the tests' programs that judge their reports (ledare/signoff/reading.py,
-# and signoff/reading_tests of `_READING_PROGRAM_CHECKS`): each one's
+# of the tests' program that judges their reports (signoff/reading_tests):
+# each one's
 # program, and what its action and test read beside the circuit that the
 # layout action drew, the block's spec and the pool (decisions/
 # verification.md, "The checks that read the electromigration check's pool,
@@ -5908,7 +5907,7 @@ def _pool_arguments_impl(ctx):
 
 # The arguments of the test of a check of `_POOL_CHECKS` (`check`), a file of
 # them, one a line, which the test reads (`@` and its path in the runfiles;
-# see ledare/signoff/reading.py and signoff/reading_tests): the check's
+# see signoff/reading_tests): the check's
 # report, which says what the
 # spec declares; the block's label, the target's extracted exceptions for the
 # check on the process, and, where the check reads its children, each child's
@@ -7551,8 +7550,8 @@ def _check_test(check, **kwargs):
 # The checks of a layout whose tests the tests' Rust programs judge, every
 # one's (//ledare/signoff/reading_tests, and //ledare/signoff/answers_tests
 # of `drc` and `signoff`; proposals/layout_in_rust.md, steps 16i-11 and
-# 16i-12), so that none runs ledare/signoff/reading.py, which 16i-15
-# deletes.
+# 16i-12), so that none ran ledare/signoff/reading.py, which 16i-15h
+# deleted.
 _READING_PROGRAM_CHECKS = [
     "drc",
     "signoff",

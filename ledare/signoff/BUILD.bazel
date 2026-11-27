@@ -16,41 +16,6 @@ load(":heavy.bzl", "HEAVY", "MEASURING")
 
 package(default_visibility = ["//ledare:users"])
 
-# The tests of a block's layout's checks (`ledare_block`'s): each reads its
-# check's report and judges it, in a program that no check's action
-# contains, so that an edit of how a test judges reruns tests alone
-# (decisions/verification.md, "No action's program contains a test's
-# judging code"); but for those whose verdicts read the PDK's sign-off
-# answers, :answers_reading's, which this program doesn't carry
-# (`reading_signoff_imports_test`).
-py_library(
-    name = "reading",
-    srcs = ["reading.py"],
-    tags = ["judges"],
-    deps = [
-        ":layout_reading_extension",
-        ":pool_reading",
-        ":report_files",
-        ":verification_py_pb2",
-        "//ledare:arguments",
-        "//ledare:listing",
-        "//ledare/signoff/diode_bias:diode_bias_reading",
-        "//ledare/signoff/diode_bias:diode_bias_report_py_pb2",
-        "//ledare/signoff/electromigration:report",
-        "//ledare/signoff/high_voltage_wells:high_voltage_wells_reading",
-        "//ledare/signoff/high_voltage_wells:high_voltage_wells_report_py_pb2",
-        "//ledare/signoff/hot_carriers:hot_carriers_reading",
-        "//ledare/signoff/hot_carriers:hot_carriers_report_py_pb2",
-        "//ledare/signoff/matching:matching_reading",
-        "//ledare/signoff/poly_currents:poly_currents_reading",
-        "//ledare/signoff/poly_currents:poly_currents_report_py_pb2",
-        "//ledare/signoff/resistor_currents:resistor_currents_reading",
-        "//ledare/signoff/resistor_currents:resistor_currents_report_py_pb2",
-        "//ledare/signoff/voltages:voltages_reading",
-        "//ledare/signoff/voltages:voltages_report_py_pb2",
-    ],
-)
-
 # The symmetry test's verdict and summary and LVS's words in Rust, the crate
 # `layout_reading` (layout_reading.rs), a judge's (proposals/layout_in_rust.md,
 # step 16i).
@@ -79,22 +44,6 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":layout_reading_rust",
-)
-
-# The crate's binding for reading.py, until the tests' program is Rust
-# (proposals/layout_in_rust.md, step 16i-15, where it goes).
-pyo3_module(
-    name = "layout_reading_extension",
-    srcs = ["layout_reading_extension.rs"],
-    module = "_layout_reading",
-    tags = ["judges"],
-    visibility = ["//ledare:__pkg__"],
-    deps = [
-        ":layout_reading_rust",
-        "//ledare/signoff/lvs:lvs_report_rust_proto",
-        "//ledare/signoff/symmetry:symmetry_report_rust_proto",
-        "@crates//:buffa",
-    ],
 )
 
 # The answers' binding through answers_reading.py: its constants, the marks'
@@ -126,21 +75,6 @@ py_test(
         "//drc:decks_py_pb2",
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:signoff_py_pb2",
-    ],
-)
-
-# The binding through reading.py: a group's name within Python's limit of an
-# int's digits, its arguments' exact types, and the marks' order.
-py_test(
-    name = "layout_reading_test",
-    size = "small",
-    srcs = ["layout_reading_test.py"],
-    deps = [
-        ":layout_reading_extension",
-        ":reading",
-        ":verification_py_pb2",
-        "//ledare:listing",
-        "//ledare/signoff/symmetry:mirror_rules",
     ],
 )
 
@@ -313,10 +247,7 @@ no_dependency_test(
         ":catalogue_extension_pyo3",
         ":hazards_extension_pyo3",
     ],
-    programs = [
-        ":reading",
-        "//ledare/signoff/reading_tests:reading",
-    ],
+    programs = ["//ledare/signoff/reading_tests:reading"],
     why = "The tests of a layout's checks whose verdicts don't read the PDK's sign-off answers may not depend on //ledare/pdk:signoff_py_pb2, so that a new hazard reruns none of them (decisions/verification.md, \"The tests of a layout's checks whose verdicts read the PDK's sign-off answers have a program of their own, ...\")",
 )
 
@@ -395,10 +326,7 @@ no_target_test(
         ":hazards_rust",
         ":report_rust",
     ],
-    programs = [
-        ":reading_program",
-        "//ledare/signoff/reading_tests:reading",
-    ],
+    programs = ["//ledare/signoff/reading_tests:reading"],
     why = "The tests whose verdicts don't read the PDK's sign-off answers may not link the catalogue's crates, through any extension, so that a new hazard reruns none of them (proposals/layout_in_rust.md, Decided 15)",
 )
 
@@ -431,7 +359,6 @@ no_target_test(
     ],
     programs = [
         ":answers_reading_program",
-        ":reading_program",
         "//ledare/signoff/answers_tests:answers_reading",
         "//ledare/signoff/reading_tests:reading",
         "//ledare/signoff/table:consistency",
@@ -483,7 +410,7 @@ no_target_test(
         ":items_rust",
     ],
     programs = [
-        ":reading_program",
+        "//ledare/signoff/reading_tests:reading",
         "//ledare/signoff/voltages:voltages_report",
     ],
 )
@@ -522,14 +449,6 @@ no_target_test(
 # tests. Never built: the test reads what they would carry when the build
 # is analysed.
 py_binary(
-    name = "reading_program",
-    testonly = True,
-    main_module = "ledare.signoff.reading",
-    tags = ["manual"],
-    deps = [":reading"],
-)
-
-py_binary(
     name = "answers_reading_program",
     testonly = True,
     main_module = "ledare.signoff.answers_reading",
@@ -546,7 +465,6 @@ no_dependency_test(
     forbidden_targets = HEAVY,
     programs = [
         ":answers_reading_program",
-        ":reading_program",
         "//ledare/signoff/answers_tests:answers_reading",
         "//ledare/signoff/reading_tests:reading",
         "//ledare/spec:reading_program",
@@ -583,7 +501,7 @@ no_judging_test(
     size = "small",
     actions = [
         ":answers_reading_program",
-        ":reading_program",
+        "//ledare/signoff/reading_tests:reading",
         "//ledare/spec:reading_program",
     ],
     expected = True,
