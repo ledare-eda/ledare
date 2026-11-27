@@ -305,15 +305,18 @@ impl Write for Descriptor {
 pub type RunInto = fn(&[std::ffi::OsString], &mut dyn Write) -> (i32, Vec<u8>);
 
 /// A tests' program on the process's arguments, `argv` without its name,
-/// that `run_into` runs: its stdout held as `sys.stdout` holds it
+/// that `run_into` runs, of an environment that CPython would start of
+/// (`startup_of`): its stdout held as `sys.stdout` holds it
 /// (`Stdout`), flushed when it ends, what fails ignored (`flush_io`), then
 /// what it raised written to stderr, then flushed again as Python's
 /// finalization flushes it, and of a failure there, Python's words, and the
 /// status 120. Its exit status.
 pub fn main_with(argv: &[std::ffi::OsString], run_into: RunInto) -> i32 {
-    if let Err(words) = stdout_encoding().and(int_max_str_digits_given().map(|_| ())) {
-        let _ = writeln!(std::io::stderr(), "error: {words}");
-        return 2;
+    use std::os::unix::ffi::OsStrExt;
+    let variable = |name: &str| std::env::var_os(name).map(|value| value.as_bytes().to_vec());
+    if let Err((status, said)) = startup_of(&variable, stdout_encoding) {
+        let _ = std::io::stderr().write_all(said.as_bytes());
+        return status;
     }
     // SAFETY: isatty, fcntl and fstat read the state of a descriptor
     // alone, into a stat of their own.
@@ -482,18 +485,12 @@ fn c_space(byte: u8) -> bool {
 /// (`config_init_int_max_str_digits`, `_Py_str_to_int`): unset or empty,
 /// 4300; else a C `int` as `strtol` reads it in base 10, after spaces and
 /// of a sign, nothing after its digits, of 0 or at least 640. Else Python
-/// refuses to start of it, and so does this program, in Python's words.
-pub fn int_max_str_digits_of(given: Option<&[u8]>) -> Result<usize, String> {
+/// refuses to start of it (`startup_of`).
+pub fn int_max_str_digits_of(given: Option<&[u8]>) -> Option<usize> {
     let Some(given) = given.filter(|given| !given.is_empty()) else {
-        return Ok(signoff_items::DEFAULT_MAX_DIGITS);
+        return Some(signoff_items::DEFAULT_MAX_DIGITS);
     };
-    let refused = || {
-        Err(format!(
-            "PYTHONINTMAXSTRDIGITS={}: invalid limit; must be >= 640 or 0 for unlimited, \
-             which Python refuses to start of",
-            String::from_utf8_lossy(given)
-        ))
-    };
+    let refused = || None;
     let start = given
         .iter()
         .position(|&b| !c_space(b))
@@ -515,13 +512,46 @@ pub fn int_max_str_digits_of(given: Option<&[u8]>) -> Result<usize, String> {
     }
     let value = if negative { -value } else { value };
     match usize::try_from(value) {
-        Ok(limit) if limit == 0 || (640..=i32::MAX as usize).contains(&limit) => Ok(limit),
+        Ok(limit) if limit == 0 || (640..=i32::MAX as usize).contains(&limit) => Some(limit),
         _ => refused(),
     }
 }
 
+/// What CPython 3.12 writes to stderr of a `PYTHONUTF8` that it refuses to
+/// start of, exiting 1 (`preconfig_init_utf8_mode`).
+pub const UTF8_MODE_REFUSED: &str = "Fatal Python error: preconfig_init_utf8_mode: invalid \
+                                     PYTHONUTF8 environment variable value\nPython runtime \
+                                     state: preinitializing\n\n";
+
+/// What CPython 3.12 writes to stderr of a `PYTHONINTMAXSTRDIGITS` that it
+/// refuses to start of, exiting 1 (`config_init_int_max_str_digits`).
+pub const DIGITS_REFUSED: &str = "Fatal Python error: config_init_int_max_str_digits: \
+                                  PYTHONINTMAXSTRDIGITS: invalid limit; must be >= 640 or 0 \
+                                  for unlimited.\nPython runtime state: preinitialized\n\n";
+
+/// Whether a tests' program starts of the environment, `variable` giving
+/// each variable's bytes, as CPython 3.12 starts, in its order: a
+/// `PYTHONUTF8` but empty, 0 or 1 refused as CPython refuses it, exiting 1,
+/// in its words (`UTF8_MODE_REFUSED`); then a `PYTHONINTMAXSTRDIGITS` that
+/// it refuses (`int_max_str_digits_of`, `DIGITS_REFUSED`); then a stdout
+/// that Python's wouldn't encode as UTF-8 (`encoding`, `stdout_encoding`),
+/// which this program refuses, exiting 2 (a departure, as a refusal). Each
+/// refusal its status and what it writes to stderr.
+pub fn startup_of(
+    variable: &dyn Fn(&str) -> Option<Vec<u8>>,
+    encoding: impl FnOnce() -> Result<(), String>,
+) -> Result<(), (i32, String)> {
+    if variable("PYTHONUTF8").is_some_and(|mode| !matches!(mode.as_slice(), b"" | b"0" | b"1")) {
+        return Err((1, UTF8_MODE_REFUSED.to_string()));
+    }
+    if int_max_str_digits_of(variable("PYTHONINTMAXSTRDIGITS").as_deref()).is_none() {
+        return Err((1, DIGITS_REFUSED.to_string()));
+    }
+    encoding().map_err(|words| (2, format!("error: {words}\n")))
+}
+
 /// `int_max_str_digits_of` of the process's environment.
-fn int_max_str_digits_given() -> Result<usize, String> {
+fn int_max_str_digits_given() -> Option<usize> {
     use std::os::unix::ffi::OsStrExt;
     int_max_str_digits_of(
         std::env::var_os("PYTHONINTMAXSTRDIGITS")

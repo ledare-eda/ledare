@@ -60,12 +60,6 @@ fn what_the_program_refuses() {
         refusal(&run(&argv)),
         "reading: error: an argument isn't UTF-8: lvs\\udcff"
     );
-    assert!(
-        refusal(&ran(&["voltages", "--report=r", "--block=b"])).ends_with(
-            "voltages's test runs ledare/signoff/reading.py, not this program, until \
-             proposals/layout_in_rust.md's step 16i-11 ports it"
-        )
-    );
     assert_eq!(
         refusal(&ran(&["lvs"])),
         "reading lvs: error: the following arguments are required: --report, --netgen_report"
@@ -136,10 +130,11 @@ fn a_failing_test_exits_one() {
     }
 }
 
-/// Each of the commands of step 16i-11b judged by its own check: its report
+/// Each of the commands of steps 16i-11b and 16i-11c judged by its own
+/// check: its report
 /// written by its own name.
 #[test]
-fn symmetry_and_matching_are_judged_by_their_checks() {
+fn each_command_is_judged_by_its_own_check() {
     use buffa::Message;
     let at = directory("judged");
     let symmetry = at.join("symmetry.binpb");
@@ -156,8 +151,68 @@ fn symmetry_and_matching_are_judged_by_their_checks() {
         ..Default::default()
     };
     std::fs::write(&matching, report.encode_to_vec()).unwrap();
-    for (command, report) in [("symmetry", &symmetry), ("matching", &matching)] {
-        let ended = ran(&[command, &format!("--report={}", report.display())]);
+    // 16i-11c's, of a target.
+    let file = |name: &str, bytes: Vec<u8>| {
+        let path = at.join(format!("{name}.binpb"));
+        std::fs::write(&path, bytes).unwrap();
+        path
+    };
+    let voltages = file(
+        "voltages",
+        voltages_report_rust_proto::ledare::VoltagesReport {
+            cell: "pair".into(),
+            pdk: "sky130A".into(),
+            ..Default::default()
+        }
+        .encode_to_vec(),
+    );
+    let resistors = file(
+        "resistors",
+        resistor_currents_report_rust_proto::ledare::ResistorCurrentsReport {
+            cell: "pair".into(),
+            pdk: "sky130A".into(),
+            ..Default::default()
+        }
+        .encode_to_vec(),
+    );
+    let wells = file(
+        "wells",
+        high_voltage_wells_report_rust_proto::ledare::HighVoltageWellsReport {
+            cell: "pair".into(),
+            pdk: "sky130A".into(),
+            ..Default::default()
+        }
+        .encode_to_vec(),
+    );
+    let diodes = file(
+        "diodes",
+        diode_bias_report_rust_proto::ledare::DiodeBiasReport {
+            cell: "pair".into(),
+            pdk: "sky130A".into(),
+            ..Default::default()
+        }
+        .encode_to_vec(),
+    );
+    for (command, report) in [
+        ("symmetry", &symmetry),
+        ("matching", &matching),
+        ("voltages", &voltages),
+        ("resistor_currents", &resistors),
+        ("preferred_resistor_currents", &resistors),
+        ("high_voltage_wells", &wells),
+        ("diode_bias", &diodes),
+    ] {
+        let block = ["symmetry", "matching"]
+            .contains(&command)
+            .then_some(vec![])
+            .unwrap_or_else(|| vec!["--block=//t:pair".to_string()]);
+        let mut given = vec![
+            command.to_string(),
+            format!("--report={}", report.display()),
+        ];
+        given.extend(block);
+        let given: Vec<&str> = given.iter().map(String::as_str).collect();
+        let ended = ran(&given);
         let (status, stdout) = (ended.status, String::from_utf8(ended.stdout).unwrap());
         let first = stdout.lines().next().unwrap_or_default();
         assert!(

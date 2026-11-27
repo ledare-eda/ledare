@@ -136,11 +136,9 @@ to judge its declarations (a test that reads a report would need the block's
 code, and an edit of it would rerun the test).
 
 **No action's program contains a test's judging code.** The tests of a layout's
-checks run the tests' Rust programs: signoff/reading_tests, of LVS's, the
-symmetry and matching checks' and the pool's checks that it judges, the others'
-running ledare/signoff/reading.py until proposals/layout_in_rust.md's step
-16i-11c ports them; and signoff/answers_tests for those whose verdicts read the
-PDK's sign-off answers (next entry). Their verdicts are their judges' crates'
+checks run the tests' Rust programs: signoff/answers_tests for those whose
+verdicts read the PDK's sign-off answers (next entry), and signoff/reading_tests
+for every other. Their verdicts are their judges' crates'
 (signoff/layout_reading.rs's LVS's and the symmetry check's, the answers'
 crates' DRC's and the sign-off checks'), whose bindings the Python keeps until
 16i-15: signoff/matching/matching_reading.py's, the electromigration package's

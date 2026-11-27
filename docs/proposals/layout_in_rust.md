@@ -1416,32 +1416,39 @@ Each MR's hand-in bar, for its review's findings:
       reading.py set them, and the names of groups read within Python's limit of
       an int's digits as CPython 3.12 reads `PYTHONINTMAXSTRDIGITS` when it
       starts (`tests_program::int_max_str_digits`), a value that it refuses to
-      start of refused. 16i-12's drc part: the tests' answers program,
-      answers_reading.py's (the crate `answers_program`, signoff/answers_tests),
-      of the parser, files and stdout that both programs share, a crate that
-      holds no check (`tests_program`, signoff/reading_tests), so that an edit
-      of one program's check reruns no test of the other's; its `drc` judged by
-      the answers', the catalogue's, the guidelines' and KLayout's crates, the
-      PDK's descriptor read by its name and its sign-off file by the name that
-      the descriptor gives, each by its known fields, as pdk.py and signoff.py
-      read them, KLayout's files copied as CPython 3.12's `shutil.copytree`
-      copies them, and the DRC tests switched to it; and `signoff`, the sign-off
-      test, of what the target takes of Ledare's estimates applied by the
-      answers' crate (`apply_taken`), the sign-off tests switched to it. 16i-13:
-      the sweep's counts of the pool checks' shortfalls and of the
-      electromigration check's, the tests' program's mode (`reading counts`,
-      signoff/reading_tests/counts.rs), a parser of its own beside reading.py's,
-      run by the sweep as a process on a file of the report, which writes the
-      keys as a `Shortfalls`; the voltages held by the voltages' crate, the
-      block's figures for its transients as the sweep has them, in a file
-      (`BlockTransientFigures`) that the voltages' count alone reads, so that no
-      figure's reason can stop a count's launch; signoff/shortfalls.py deleted.
-      A count that fails is a SweepError of the program's error, or of the
-      signal or status that stopped it, where the Python's exception escaped;
-      each count costs about 5 ms a report. 16i-14a: what a block's arguments
-      say it takes of Ledare's estimates, of its own figures for its transients
-      and of what its listings and its children's opt out of, read by a mode of
-      the tests' program (`reading arguments`,
+      start of refused. 16i-11c, done: the tests of `voltages`,
+      `resistor_currents`, `preferred_resistor_currents`, `high_voltage_wells`
+      and `diode_bias` switched to it, the voltage report held by
+      `voltages_reading`'s `hold` and its events set on a copy by `apply_held`,
+      the others' marks set by their crates' `apply_marks`, so that no block's
+      layout check test runs reading.py; known_failure_test's reports_test.py
+      and the sweep's count of the symmetry report (`measured_rules`) still call
+      it, which 16i-15d and 16i-15b move. 16i-12's drc part: the tests' answers
+      program, answers_reading.py's (the crate `answers_program`,
+      signoff/answers_tests), of the parser, files and stdout that both programs
+      share, a crate that holds no check (`tests_program`,
+      signoff/reading_tests), so that an edit of one program's check reruns no
+      test of the other's; its `drc` judged by the answers', the catalogue's,
+      the guidelines' and KLayout's crates, the PDK's descriptor read by its
+      name and its sign-off file by the name that the descriptor gives, each by
+      its known fields, as pdk.py and signoff.py read them, KLayout's files
+      copied as CPython 3.12's `shutil.copytree` copies them, and the DRC tests
+      switched to it; and `signoff`, the sign-off test, of what the target takes
+      of Ledare's estimates applied by the answers' crate (`apply_taken`), the
+      sign-off tests switched to it. 16i-13: the sweep's counts of the pool
+      checks' shortfalls and of the electromigration check's, the tests'
+      program's mode (`reading counts`, signoff/reading_tests/counts.rs), a
+      parser of its own beside reading.py's, run by the sweep as a process on a
+      file of the report, which writes the keys as a `Shortfalls`; the voltages
+      held by the voltages' crate, the block's figures for its transients as the
+      sweep has them, in a file (`BlockTransientFigures`) that the voltages'
+      count alone reads, so that no figure's reason can stop a count's launch;
+      signoff/shortfalls.py deleted. A count that fails is a SweepError of the
+      program's error, or of the signal or status that stopped it, where the
+      Python's exception escaped; each count costs about 5 ms a report. 16i-14a:
+      what a block's arguments say it takes of Ledare's estimates, of its own
+      figures for its transients and of what its listings and its children's opt
+      out of, read by a mode of the tests' program (`reading arguments`,
       signoff/reading_tests/arguments.rs) that the Python that judges nothing
       runs as a process on files, through one helper
       (signoff/reading_tests/arguments.py): the qualification table's declines
