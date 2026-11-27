@@ -106,13 +106,12 @@ from ledare.signoff.drc import drc_check, klayout_report
 from ledare.signoff.electromigration.limits import limits_of
 from ledare.signoff.electromigration.measure import measure
 from ledare.signoff.electromigration.poly import measure_poly_entering
-from ledare.signoff.electromigration.simulation import VoltageReadings
 from ledare.signoff.hazards import hazards
 from ledare.signoff.high_voltage_wells import high_voltage_wells_report_pb2
 from ledare.signoff.matching import matching
 from ledare.signoff.poly_currents import poly_currents
 from ledare.signoff.resistor_currents import resistor_currents_report_pb2
-from ledare.signoff.voltages import voltages, voltages_reading, voltages_report_pb2
+from ledare.signoff.voltages import voltages_reading, voltages_report_pb2
 
 PDK = ""
 
@@ -756,37 +755,19 @@ class ConformanceTest(unittest.TestCase):
         signoff = begun("voltages", self.pdk.name, self.answers)
         # The fixture puts each quantity that the check holds beyond its
         # figure, so that it reaches every figure only if the check's
-        # quantities hold every figure that a descriptor can give.
-        terminals = pdk_pb2.TerminalVoltages.DESCRIPTOR
-        passives = pdk_pb2.PassiveVoltages.DESCRIPTOR
-        assert terminals is not None and passives is not None
-        self.assertEqual(
-            set(voltages.MOSFET.values()), {f.name for f in terminals.fields}
-        )
-        self.assertEqual(
-            set(voltages.PASSIVE.values()),
-            {f.name for f in passives.fields} - {"device_class"},
-        )
+        # quantities hold every figure that a descriptor can give, which
+        # voltages_fixtures_test.rs's `the_quantities_hold_every_figure`
+        # holds of the crate.
         if answer.WhichOneof("answer") == "limits":
-            # Beyond each figure that the check holds, its estimates' too.
-            fixture = fixtures.voltage_fixture(self.pdk, answer.limits)
-            devices = voltages.placed(fixture.block)
-            # Each state and period at the fixture's supply.
-            supplies = {
-                at.condition: fixture.supply_v
-                for at in [*fixture.states, *fixture.periods]
-            }
-            # Measured as the check measures a block, the use's highest
-            # supply against the PDK's figures alone
-            # (signoff/voltages/voltages.py's `measure_devices`).
-            measured = voltages.measure_devices(
-                self.pdk.descriptor.signoff.voltages.limits,
-                answer.limits,
-                devices,
-                lambda: VoltageReadings(fixture.states, fixture.periods),
-                fixture.supply_v,
-                supplies,
+            # Beyond each figure that the check holds, its estimates' too,
+            # measured as the check measures a block, the use's highest
+            # supply against the PDK's figures alone: the report that the
+            # check's program writes of the suite's fixture, as its action
+            # writes it (conformance_fixtures.py's `_voltage`).
+            measured = voltages_report_pb2.VoltagesReport.FromString(
+                _fixture_file(f"voltage_{self.pdk.name}.voltages_report.binpb")
             )
+            self.assertEqual(measured.error, "")
             found = [*measured.supplies, *measured.terminals, *measured.transients]
             within = [f.item for f in found if not f.unchecked and not f.over]
             self.assertEqual(within, [], "figures that the check holds no quantity to")

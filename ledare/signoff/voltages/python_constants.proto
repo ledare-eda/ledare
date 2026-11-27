@@ -1,0 +1,26 @@
+// What Python holds that the voltage check's crate copies, as the build
+// writes it of Python (voltages_constants.py), which a Rust test holds the
+// crate's constants to (voltages_fixtures_test.rs), so that an edit of
+// either side fails there (proposals/layout_in_rust.md, step 16j: the test
+// that the binding's constants are Python's, which the binding went with).
+
+syntax = "proto3";
+
+package ledare;
+
+message PythonConstants {
+  // ledare/sim/tolerances.py's.
+  double static_reltol = 1;
+  double transient_reltol = 2;
+  double vntol = 3;
+  // ledare/spec/conditions.py's `SUPPLY_BOUNDED`, in its order.
+  repeated string supply_bounded = 4;
+  // The PDK's devices, circuit/devices.py's `KINDS` that aren't ideal, by
+  // their fields of `Device.kind`, in their order.
+  repeated string devices = 5;
+  // The fields of a MOSFET's polarity's voltage figures
+  // (pdk.proto's `TerminalVoltages`), and of a passive's
+  // (`PassiveVoltages`) but its class, which the check's quantities hold.
+  repeated string terminal_fields = 6;
+  repeated string passive_fields = 7;
+}

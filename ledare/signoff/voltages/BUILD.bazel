@@ -1,9 +1,12 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//ledare:dependency_test.bzl", "no_judging_test")
 load("//ledare:listing.bzl", "estimates_read_by")
+load("//ledare/signoff:check_fixtures.bzl", "check_fixtures")
 load("//ledare/signoff:program.bzl", "exec_program")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 load("//tools/pyo3:defs.bzl", "pyo3_module")
@@ -73,7 +76,7 @@ rust_test(
 )
 
 # The voltage check's measuring in Rust, the crate `signoff_voltages`
-# (voltages.rs), which its extension binds for voltages.py, of the devices'
+# (voltages.rs), which its program runs, of the devices'
 # crate (`devices_rust`), which it gives again as its own.
 rust_library(
     name = "voltages_rust",
@@ -133,58 +136,6 @@ rust_test(
     ],
 )
 
-# The crate's binding for voltages.py, `ledare.signoff.voltages._voltages`.
-pyo3_module(
-    name = "voltages_extension",
-    srcs = ["voltages_extension.rs"],
-    module = "_voltages",
-    visibility = ["//visibility:private"],
-    deps = [
-        ":voltages_report_rust_proto",
-        ":voltages_rust",
-        "//ledare/circuit:circuit_rust_proto",
-        "//ledare/pdk:descriptor_answers_rust_proto",
-        "//ledare/pdk:estimated_figure_rust_proto",
-        "//ledare/pdk:pdk_rust_proto",
-        "//ledare/signoff:readings_rust",
-        "//ledare/signoff:readings_rust_proto",
-        "@crates//:buffa",
-    ],
-)
-
-# The voltages across each device's terminals against the PDK's figures, at
-# the use's supplies: the highest supply against each class, and each
-# device's terminals at the DC states and over the activities' periods that
-# the electromigration check's pool simulates, which it reads with that
-# pool's code alone (its `:simulation`).
-# A library of its own, as the catalogue is, so that the check's action
-# holds none of the catalogue, which the DRC test judges by, nor any test's
-# verdict.
-py_library(
-    name = "voltages",
-    srcs = ["voltages.py"],
-    deps = [
-        ":voltages_extension",
-        ":voltages_report_py_pb2",
-        "//ledare/circuit",
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/pdk",
-        "//ledare/pdk:check_estimates",
-        "//ledare/pdk:descriptor_answers_py_pb2",
-        "//ledare/pdk:estimated_figure_py_pb2",
-        "//ledare/pdk:pdk_py_pb2",
-        "//ledare/quantity",
-        "//ledare/schematic",
-        # The errors that the check reports of reading its pool in process,
-        # which its extension takes as the Python did.
-        "//ledare/signoff:pool_measuring",
-        "//ledare/signoff:readings",
-        "//ledare/signoff:readings_py_pb2",
-        "//ledare/signoff/electromigration:at",
-        "@pypi//numpy",
-    ],
-)
-
 # The check's program, of blocks' `<block>_<pdk>_voltages_report` actions
 # (see `_layout_checks` in ledare/ledare.bzl), which voltages_main.py was,
 # one for every block and PDK, which each action gives its PDK's files
@@ -218,12 +169,181 @@ py_library(
     srcs = ["voltages_program.py"],
     data = [":voltages_report_program"],
     deps = [
-        ":voltages",
         ":voltages_report_py_pb2",
         "//ledare/pdk:voltages_estimates_listed",
         "//ledare/signoff:pool",
         "//ledare/signoff:pool_measuring",
         "//ledare/signoff:pool_program",
+    ],
+)
+
+# The voltage check's fixtures, a circuit whose modules state forward-biased
+# junctions, and the readings of the electromigration check's inverter and
+# other blocks, made up or simulated in process, and the program's reports
+# of them (voltages_fixtures.py), which the generator writes running the
+# program as its action does.
+py_binary(
+    name = "voltages_fixtures",
+    testonly = True,
+    main_module = "ledare.signoff.voltages.voltages_fixtures",
+    visibility = ["//visibility:private"],
+    deps = [":voltages_fixtures_library"],
+)
+
+# The generator's cases and programs, which voltages_test.py reads the
+# deferred cases' command lines of.
+py_library(
+    name = "voltages_fixtures_library",
+    testonly = True,
+    srcs = ["voltages_fixtures.py"],
+    visibility = ["//visibility:private"],
+    deps = [
+        ":voltages_program",
+        "//ledare/circuit",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout:cells",
+        "//ledare/pdk",
+        "//ledare/pdk:check_estimates",
+        "//ledare/pdk:descriptor_answers_py_pb2",
+        "//ledare/pdk:estimate_part_py_pb2",
+        "//ledare/pdk:gf180mcuD",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/pdk:sky130A",
+        "//ledare/pdk:voltages_estimates_listed",
+        "//ledare/quantity",
+        "//ledare/schematic",
+        "//ledare/signoff:fixture_files",
+        "//ledare/signoff:pool_program",
+        "//ledare/signoff:pool_readings",
+        "//ledare/signoff:readings",
+        "//ledare/signoff:readings_py_pb2",
+        "//ledare/signoff/electromigration:at",
+        "//ledare/signoff/electromigration:inverters",
+        # The pool's benches, which the simulated fixtures' readings are
+        # simulated by in the generator's process, as a sweep reads them.
+        "//ledare/signoff/electromigration:simulation",
+        "//ledare/signoff/electromigration:testing_py_pb2",
+        "//ledare/spec",
+        "@pypi//numpy",
+    ] + [
+        # gf180mcuD's estimates of the voltage figures that it leaves out,
+        # which the `estimates` fixture is filled from.
+        "//ledare/pdk:gf180mcuD_" + estimate
+        for estimate in estimates_read_by("gf180mcuD", "voltages")
+    ],
+)
+
+# The fixtures of the program's reports, each on the PDK that it is read
+# on, as voltages_test.py measured them.
+_REPORTED = {
+    "action": ["gf180mcuD"],
+    "activity": ["gf180mcuD"],
+    "activity_simulated": ["gf180mcuD"],
+    "at_cap": [
+        "gf180mcuD",
+        "sky130A",
+    ],
+    "bare": ["gf180mcuD"],
+    "classless": ["gf180mcuD"],
+    "dc_state": [
+        "gf180mcuD",
+        "sky130A",
+    ],
+    "estimates": ["gf180mcuD"],
+    "gate_body": ["sky130A"],
+    "kinds": ["sky130A"],
+    "lifeless": ["gf180mcuD"],
+    "simulated": ["gf180mcuD"],
+    "unanswered": ["gf180mcuD"],
+    "unset": ["gf180mcuD"],
+}
+
+check_fixtures(
+    name = "fixtures",
+    check = "voltages",
+    # The circuit whose statements the Rust test finds.
+    circuits = {"stating": ["gf180mcuD"]},
+    generator = ":voltages_fixtures",
+    messages = {"voltages": "ledare.VoltagesReport"},
+    pool_reports = {
+        "voltages": [
+            "%s_%s" % (case, pdk)
+            for case, pdks in _REPORTED.items()
+            for pdk in pdks
+        ],
+    },
+    pooled = _REPORTED,
+)
+
+# What Python holds that the crate copies (python_constants.proto), which
+# the build writes of Python (voltages_constants.py) and the Rust test holds
+# the crate's constants to.
+proto_library(
+    name = "python_constants_proto",
+    testonly = True,
+    srcs = ["python_constants.proto"],
+)
+
+py_proto_library(
+    name = "python_constants_py_pb2",
+    testonly = True,
+    deps = [":python_constants_proto"],
+)
+
+buffa_rust_library(
+    name = "python_constants_rust_proto",
+    testonly = True,
+    proto = ":python_constants_proto",
+)
+
+py_binary(
+    name = "voltages_constants",
+    testonly = True,
+    srcs = ["voltages_constants.py"],
+    visibility = ["//visibility:private"],
+    deps = [
+        ":python_constants_py_pb2",
+        "//ledare/circuit",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/sim:tolerances",
+        "//ledare/spec:conditions",
+    ],
+)
+
+genrule(
+    name = "python_constants",
+    testonly = True,
+    outs = ["fixtures/python_constants.binpb"],
+    cmd = "$(execpath :voltages_constants) $@",
+    tools = [":voltages_constants"],
+    visibility = ["//visibility:private"],
+)
+
+# The generator is an action's program, so it may contain no test's judging
+# code (decisions/verification.md, "No action's program contains a test's
+# judging code").
+no_judging_test(
+    name = "python_constants_judging_imports_test",
+    size = "small",
+    actions = [":python_constants"],
+)
+
+# The crate on what the build writes of Python: the circuit's statements of
+# forward-biased junctions, and the crate's constants Python's.
+rust_test(
+    name = "voltages_fixtures_test",
+    size = "small",
+    srcs = ["voltages_fixtures_test.rs"],
+    args = ["--test-threads=1"],
+    data = [
+        ":fixtures",
+        ":python_constants",
+    ],
+    deps = [
+        ":python_constants_rust_proto",
+        ":voltages_rust",
+        "//ledare/signoff:fixture_reading_rust",
+        "@crates//:buffa",
     ],
 )
 
@@ -296,43 +416,38 @@ pyo3_module(
     ],
 )
 
-# The check's parts against both descriptors' figures, with voltages made
-# up for it, and the action's program on the inverter of Ledare's
-# electromigration tests, simulated in process. Small: a few seconds.
+# The check's program on its reports of the fixtures that the build writes
+# (voltages_fixtures.py), of what Python that stays holds, and as a sweep
+# runs it, of readings built in process. Small: a few seconds.
 py_test(
     name = "voltages_test",
     size = "small",
     srcs = ["voltages_test.py"],
+    data = [":fixtures"],
     deps = [
-        ":voltages",
+        ":voltages_fixtures_library",
         ":voltages_program",
         ":voltages_report_py_pb2",
-        "//ledare:units",
         "//ledare/circuit",
         "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout:cells",
         "//ledare/pdk",
-        "//ledare/pdk:answers_files",
         "//ledare/pdk:check_estimates",
         "//ledare/pdk:estimate_part_py_pb2",
         "//ledare/pdk:gf180mcuD",
         "//ledare/pdk:pdk_py_pb2",
-        "//ledare/pdk:sky130A_descriptor",
+        "//ledare/pdk:sky130A",
         "//ledare/pdk:voltages_estimates_listed",
         "//ledare/quantity",
-        "//ledare/schematic",
+        "//ledare/signoff:fixture_files",
         "//ledare/signoff:items",
-        "//ledare/signoff:pool_readings",
-        "//ledare/signoff:programs",
+        "//ledare/signoff:pool",
         "//ledare/signoff:readings",
         "//ledare/signoff:readings_py_pb2",
-        "//ledare/signoff/electromigration:at",
-        "//ledare/signoff/electromigration:simulation",
-        "//ledare/signoff/electromigration:testing",
-        "//ledare/signoff/electromigration:testing_py_pb2",
+        "//ledare/signoff/electromigration:entering",
         "//ledare/sim:tolerances",
         "//ledare/spec",
         "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
     ] + [
         # gf180mcuD's estimates of the voltage figures that it leaves out,
         # which the program that the test runs on it loads, and so the test.

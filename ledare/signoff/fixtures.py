@@ -1,200 +1,34 @@
-"""The fixtures of the conformance suite's checks that read simulations
-(conformance_test.py), whose layouts, a layout a hazard, are
-hazard_fixtures.py's. The voltage check, which reads no layout, has a
-fixture of its own (`voltage_fixture`): devices and their DC states'
-voltages, and their activities' periods, beyond each figure that the check
-holds, the descriptor's and Ledare's estimates of what it leaves out (the
-resistor current check's, a resistor of each class and its DC states'
-currents beyond each figure, is conformance_fixtures.py's, which its
-programs report, as the high-voltage wells' check's is, a well that a tap
-ties to a net, drawn without the marker, and a DC state that puts the net
-above the rule's voltage); the electromigration check
+"""The fixtures of the conformance suite's checks that read simulations in
+its process (conformance_test.py), whose layouts, a layout a hazard, are
+hazard_fixtures.py's: the electromigration check's
 (`electromigration_fixture`), an inverter of Ledare's own drawn on the PDK
 and a DC state whose current from vdd to vss, at every column of the
 limits, the PDK's and Ledare's estimates' of those that it leaves out, puts
 a wire or a cut over its limit, and each layer whose figure an estimate
-gives there; and the poly checks (`poly_fixture`), a run of poly at its
+gives there; and the poly checks' (`poly_fixture`), a run of poly at its
 least width, the one link between two pieces of a net's metal, and a DC
 state whose current through it is over the PDK's figure per um, and which
 is narrower than Ledare's estimate of the width below which a run is
-narrow. The diode bias check, which reads no layout, has an inverter whose
-input two diodes protect (`protected_inverter`), a chain of two, whose
-diodes are in its children (`protected_chain`), an input of diodes alone
-(`protected_input`), and an NMOS whose gate a P+ diode protects
-(`protected_nmos`), each junction's figure held by diodes alone.
+narrow. The fixtures of the checks whose programs report them, the voltage
+check's, the resistor currents' and the high-voltage wells', are
+conformance_fixtures.py's.
 """
 
 from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import assert_never
 
-import numpy as np
-
-from ledare import units, units_pb2
+from ledare import units
 from ledare.circuit import circuit_pb2
-from ledare.circuit import devices as circuit_devices
 from ledare.layout.cell import Cell
 from ledare.layout.devices import primitives
 from ledare.layout.geometry import Rect
 from ledare.layout.tech import Tech
-from ledare.pdk import pdk_pb2
 from ledare.pdk.pdk import Pdk
-from ledare.quantity.quantity import value_in
-from ledare.schematic.parts import Part
-from ledare.schematic.schematic import (
-    Block,
-    Netlist,
-    generator,
-    ground,
-    inp,
-    out,
-    supply,
-)
-from ledare.schematic.testing import fragment
 from ledare.signoff.electromigration.at import At
 from ledare.signoff.electromigration.entering import Currents, Entering
 from ledare.signoff.electromigration.testing import inverter_layout, through_inverter
-from ledare.signoff.hazard_fixtures import BEYOND, BEYOND_V
-from ledare.signoff.readings import Voltages, VoltageWaveforms
-from ledare.signoff.symmetry import operating_point
-from ledare.signoff.voltages import voltages
-
-
-@dataclass(frozen=True)
-class VoltageFixture:
-    """The voltage check's fixture on a PDK (`voltage_fixture`): a block of
-    devices, the DC states of their terminals' voltages and the periods of
-    their activities, as the electromigration check's pool gives them, and
-    the use's highest supply."""
-
-    block: Block
-    states: Mapping[At, Voltages]
-    periods: Mapping[At, VoltageWaveforms]
-    supply_v: float
-
-
-# The times of the fixture's activities' periods, in seconds: a quantity
-# beyond its figure at the middle one alone, as an excursion is.
-_TIMES = np.array([0.0, 1e-9, 2e-9])
-
-
-def _beyond(
-    device: circuit_pb2.Device, quantity: str, volts: float
-) -> dict[str, float]:
-    """`device`'s terminals' voltages that put `quantity` at `volts`, the
-    others at 0."""
-    kind = circuit_devices.which(device)
-    match kind:
-        case "pdk_diode":
-            return {"a": volts, "c": 0.0}
-        case "mosfet":
-            pass
-        case (
-            "pdk_resistor"
-            | "pdk_capacitor"
-            | "ideal_resistor"
-            | "ideal_capacitor"
-            | "ideal_inductor"
-            | "voltage_source"
-            | "current_source"
-            | "vcvs"
-            | "vccs"
-            | None
-        ):
-            return {"a": volts, "b": 0.0, "body": 0.0}
-        case _:
-            assert_never(kind)
-    nmos = device.mosfet.polarity == circuit_pb2.NMOS
-    raised = {
-        "V_GS": "g",
-        "V_GD": "g",
-        "V_GB": "g",
-        "V_DS": "d",
-        "forward V_SB": "b" if nmos else "s",
-        "forward V_DB": "b" if nmos else "d",
-        "reverse V_SB": "s" if nmos else "b",
-        "reverse V_DB": "d" if nmos else "b",
-    }[quantity]
-    terminals = {"d": 0.0, "g": 0.0, "s": 0.0, "b": 0.0}
-    terminals[raised] = volts
-    return terminals
-
-
-def voltage_fixture(pdk: Pdk, held: pdk_pb2.VoltageFigures) -> VoltageFixture:
-    """A device of the least size of each class of the PDK, an NMOS and a
-    PMOS of each device class, a resistor, a capacitor and a diode of each
-    of theirs; for each figure that the check holds a quantity of one of them
-    to (`voltages.figures`), `held`, the descriptor's figures with what it
-    leaves out filled from Ledare's estimates as the check's program fills
-    them (ledare/pdk/check_estimates.py), a DC state that
-    puts that quantity beyond it, `BEYOND`, the other terminals at 0, and
-    an activity's period that puts it beyond it at one time, within it
-    before and after; and a supply beyond the least figure of the
-    descriptor's that it bounds of any class, as the check holds the use's
-    highest supply to the PDK's figures alone. Drawn from the figures, as
-    the other fixtures from the PDK's rules, so that it serves every PDK
-    whose descriptor answers the hazard by them, and Ledare's check finds
-    each of them exceeded."""
-    netlist = Netlist()
-    for k, device_class in enumerate(pdk.descriptor.device_classes):
-        cls = pdk.device_class(device_class.name)
-        size = {"w": cls.min_width_nm, "l": cls.min_length_nm}
-        netlist.add(
-            f"MN{k}", cls.nmos(**size), d=f"dn{k}", g=f"gn{k}", s=f"sn{k}", b=f"bn{k}"
-        )
-        netlist.add(
-            f"MP{k}", cls.pmos(**size), d=f"dp{k}", g=f"gp{k}", s=f"sp{k}", b=f"bp{k}"
-        )
-    for k, resistor_class in enumerate(pdk.descriptor.resistor_classes):
-        resistor = pdk.resistor_class(resistor_class.name).resistor(
-            l=resistor_class.min_length_nm
-        )
-        netlist.add(f"R{k}", resistor, a=f"ra{k}", b=f"rb{k}", body=f"rbody{k}")
-    for k, capacitor_class in enumerate(pdk.descriptor.capacitor_classes):
-        capacitor = pdk.capacitor_class(capacitor_class.name).capacitor(
-            w=capacitor_class.min_width_nm, l=capacitor_class.min_length_nm
-        )
-        netlist.add(f"C{k}", capacitor, a=f"ca{k}", b=f"cb{k}")
-    for k, diode_class in enumerate(pdk.descriptor.diode_classes):
-        diode = pdk.diode_class(diode_class.name).diode(
-            w=diode_class.min_width_nm, l=diode_class.min_length_nm
-        )
-        netlist.add(f"D{k}", diode, a=f"da{k}", c=f"dc{k}")
-    # Every terminal on a port of its own, which a DC state may hold at any
-    # voltage, so that no gate floats.
-    block = fragment(netlist, "voltages", inp)
-    devices = operating_point.flat_devices(block)
-    limits = pdk.descriptor.signoff.voltages.limits
-    rest = {name: _beyond(device, "V_GS", 0.0) for name, _, device in devices}
-    states: dict[At, Voltages] = {}
-    periods: dict[At, VoltageWaveforms] = {}
-    for name, _, device in devices:
-        for quantity, figure in voltages.figures(held, device).items():
-            if figure.HasField("at_most"):
-                volts = BEYOND * value_in(figure.at_most, "V") + BEYOND_V
-                at = At(f"{name}: {quantity}", pdk.name)
-                states[at] = {**rest, name: _beyond(device, quantity, volts)}
-                periods[at] = VoltageWaveforms(
-                    _TIMES,
-                    {
-                        other: {
-                            terminal: np.array([0.0, v, 0.0])
-                            for terminal, v in terminals.items()
-                        }
-                        for other, terminals in states[at].items()
-                    },
-                )
-    bounded = [
-        finding.limit_v
-        for finding in voltages.supply_findings(limits, [d for _, _, d in devices], 0.0)
-        if not finding.unchecked
-    ]
-    return VoltageFixture(
-        block, states, periods, BEYOND * max(bounded, default=0.0) + BEYOND_V
-    )
-
 
 # The electromigration fixture's current from vdd to vss: 20 mA, far beyond
 # the limits of the wires and cuts that it crosses on either PDK, the
@@ -285,69 +119,3 @@ def poly_fixture(pdk: Pdk) -> PolyFixture:
     return PolyFixture(
         cell, {At("on", pdk.name): Entering({region: amperes}, {region: amperes})}
     )
-
-
-@generator(
-    parameters=units_pb2.Length,
-    ports=[inp("a"), out("y"), supply("vdd"), ground("vss")],
-)
-def protected_inverter(p: units_pb2.Length, pdk: Pdk, netlist: Netlist) -> None:
-    """The electromigration tests' inverter (testing.py's `inverter`), its
-    input, the gates' net, protected by two diodes of their classes' least
-    sides: an N+ diode in the substrate, D1, from vss, and a P+ diode in an
-    n-well, D2, to vdd, each reverse-biased while the input stays within
-    the supplies."""
-    core = pdk.device_class("core")
-    width, length = units.length_nm(p), core.min_length_nm
-    netlist.add("MP", core.pmos(w=2 * width, l=length), d="y", g="a", s="vdd", b="vdd")
-    netlist.add("MN", core.nmos(w=width, l=length), d="y", g="a", s="vss", b="vss")
-    netlist.add("D1", _least_diode(pdk, "ndiode"), a="vss", c="a")
-    netlist.add("D2", _least_diode(pdk, "pdiode"), a="a", c="vdd")
-
-
-@generator(
-    parameters=units_pb2.Length,
-    ports=[inp("a"), out("y"), supply("vdd"), ground("vss")],
-)
-def protected_chain(p: units_pb2.Length, pdk: Pdk, netlist: Netlist) -> None:
-    """Two protected inverters (`protected_inverter`), X1 driving X2
-    through mid, so that the diodes are in its children."""
-    netlist.add("X1", protected_inverter(p, pdk), a="a", y="mid", vdd="vdd", vss="vss")
-    netlist.add("X2", protected_inverter(p, pdk), a="mid", y="y", vdd="vdd", vss="vss")
-
-
-def _least_diode(pdk: Pdk, of: str) -> Part:
-    """A diode of class `of`, at its class's least sides."""
-    least = pdk.diode_class(of)
-    return least.diode(
-        w=least.descriptor.min_width_nm, l=least.descriptor.min_length_nm
-    )
-
-
-@generator(
-    parameters=units_pb2.Length,
-    ports=[inp("a"), supply("vdd"), ground("vss")],
-)
-def protected_input(p: units_pb2.Length, pdk: Pdk, netlist: Netlist) -> None:
-    """An input's diodes alone, `protected_inverter`'s without its
-    MOSFETs: D1, N+ in the substrate, from vss, and D2, P+ in an n-well, to
-    vdd."""
-    del p
-    netlist.add("D1", _least_diode(pdk, "ndiode"), a="vss", c="a")
-    netlist.add("D2", _least_diode(pdk, "pdiode"), a="a", c="vdd")
-
-
-@generator(
-    parameters=units_pb2.Length,
-    ports=[inp("a"), out("y"), supply("vdd"), ground("vss")],
-)
-def protected_nmos(p: units_pb2.Length, pdk: Pdk, netlist: Netlist) -> None:
-    """An NMOS `p` wide from y to vss, its gate a, which a P+ diode in an
-    n-well, D1, protects to vdd: so that no PMOS has the diode's
-    junction."""
-    core = pdk.device_class("core")
-    width = units.length_nm(p)
-    netlist.add(
-        "MN", core.nmos(w=width, l=core.min_length_nm), d="y", g="a", s="vss", b="vss"
-    )
-    netlist.add("D1", _least_diode(pdk, "pdiode"), a="a", c="vdd")

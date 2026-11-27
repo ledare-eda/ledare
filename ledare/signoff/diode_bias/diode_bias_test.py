@@ -1,209 +1,82 @@
-"""Tests diode_bias.py, with its test's verdict (diode_bias_reading.py), on
-Ledare's own fixtures, an inverter whose input two diodes protect and a
-chain of two (signoff/fixtures.py's `protected_inverter`,
-`protected_chain`), at
-voltages made up for them or simulated in process: reverse-biased at a DC
-state and over an activity's period; forward-biased at a DC state, and
-only in a transient, each failing; a diode in a child, counted and named
-by its instance; a listed diode and a declined estimate, refused as the
-rule's, an override held, an opt-out and a block without a diode; an
-override of a figure that diodes alone rest on, of an input of diodes
-alone and of an NMOS that a P+ diode protects (`protected_input`,
-`protected_nmos`), with the voltage test's verdict on it; the action's
-program (diode_bias_report.rs), through programs.py, and of a block
-without a diode, its pool unread; and what the extension takes in
-process: what reading the pool raised, and an estimate put in words only
-where it holds a diode. The crate's measuring on plain data, a block of
-one diode, is diode_bias_tests.rs's."""
+"""Tests the diode bias check's program (diode_bias_report.rs), with its
+test's verdict (diode_bias_reading.py), on its reports of Ledare's own
+fixtures, which the build writes (diode_bias_fixtures.py): an inverter
+whose input two diodes protect and a chain of two, at voltages made up for
+them or simulated in process: reverse-biased at a DC state and over an
+activity's period; forward-biased at a DC state, and only in a transient,
+each failing; a diode in a child, counted and named by its instance; a
+listed diode and a declined estimate, refused as the rule's, an override
+held, an opt-out and a block without a diode; an override of a figure that
+diodes alone rest on, of an input of diodes alone and of an NMOS that a P+
+diode protects, with the voltage test's verdict on the voltage check's
+report of it; what keeps the check from measuring, and a PDK that leaves it
+unchecked; the action's program on readings simulated in process; and the
+program as a sweep runs it, through diode_bias_program.py and programs.py:
+what reading the pool raised in process, an estimate put in words only
+where it holds a diode, and of a block without a diode, its pool unread.
+The crate's measuring on plain data, a block of one diode, is
+diode_bias_tests.rs's."""
 
 from __future__ import annotations
 
+import re
 import unittest
-from collections.abc import Callable, Mapping, Sequence
+import unittest.mock
+from collections.abc import Mapping
+from pathlib import Path
 from typing import Any
 
-import numpy as np
 from google.protobuf.message import DecodeError
+from python.runfiles import runfiles
 
-from ledare import listing, units, units_pb2
+from ledare import listing
 from ledare.circuit import circuit_pb2
-from ledare.layout.tech import Tech
-from ledare.pdk import (
-    answers_files,
-    check_estimates,
-    diode_bias_estimates_listing,
-    estimate_part_pb2,
-    pdk_pb2,
-    signoff_pb2,
-)
+from ledare.pdk import answers_files, check_estimates, pdk_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
-from ledare.schematic.schematic import Block
-from ledare.signoff import fixtures, pool_readings, programs
+from ledare.signoff import fixture_files, pool, programs
 from ledare.signoff.diode_bias import (
-    diode_bias,
+    diode_bias_fixtures,
     diode_bias_program,
     diode_bias_reading,
     diode_bias_report_pb2,
 )
-from ledare.signoff.electromigration.at import At
+from ledare.signoff.electromigration.inverters import inverter_spec
 from ledare.signoff.electromigration.shapes import ElectromigrationError
-from ledare.signoff.electromigration.simulation import (
-    VoltageReadings,
-    VoltageWaveforms,
-    conditions_of,
-    simulated_voltages,
-)
-from ledare.signoff.electromigration.testing import (
-    BiasedSpec,
-    LogicSpec,
-    inverter_spec,
-    lifetime,
-    midway_bench,
-    toggling,
-)
-from ledare.signoff.electromigration.testing_pb2 import Use
 from ledare.signoff.readings import Readings
 from ledare.signoff.readings_pb2 import PoolReadings
-from ledare.signoff.voltages import voltages, voltages_reading
-from ledare.spec import spec as spec_lib
+from ledare.signoff.voltages import voltages_reading, voltages_report_pb2
 from ledare.spec.conditions import Condition
-from ledare.spec.spec import Activity, Spec
 
 GF180 = pdk_lib.load("gf180mcuD")
-SKY130 = pdk_lib.load("sky130A")
 TARGET = "//t:protected"
 NONE_TAKEN = listing.Taken({}, {}, {})
 
 
-def _read(
-    spec: Spec[Any, Any] | None,
-    target: str,
-    read: Callable[[Spec[Any, Any], Sequence[Condition]], VoltageReadings],
-) -> Readings:
-    """The check's readings of `spec`, `target`'s, the pool's part what
-    `read` gives, as a test builds them in process
-    (signoff/pool_readings.py's `of_spec`)."""
-    return pool_readings.of_spec(
-        spec,
-        target,
-        spec.pdk.name if spec is not None else "",
-        "diode_bias",
-        voltages=read,
+def _fixture_file(name: str) -> bytes:
+    """The file `name` of the package's fixtures, which the build writes
+    (diode_bias_fixtures.py)."""
+    rlocation = f"_main/ledare/signoff/diode_bias/fixtures/{name}"
+    files = runfiles.Create()
+    located = files.Rlocation(rlocation) if files is not None else None
+    if located is None or not Path(located).exists():
+        raise FileNotFoundError(f"{rlocation} is not in the runfiles")
+    return Path(located).read_bytes()
+
+
+def _report(fixture: str) -> diode_bias_report_pb2.DiodeBiasReport:
+    """The report that the diode bias's program wrote of `fixture`,
+    "<case>_<pdk>", as its action runs it, by the PDK's sign-off file and
+    its voltage figures filled from Ledare's estimates, read anew."""
+    return diode_bias_report_pb2.DiodeBiasReport.FromString(
+        _fixture_file(f"{fixture}.diode_bias_report.binpb")
     )
 
 
-class BothSpec(
-    Spec[units_pb2.Length, Use],
-):
-    """The protected inverter's spec, which declares a DC state, its input
-    at half the supply, and an activity, its input cycling."""
-
-    @spec_lib.operating_point(typical=True)
-    def midway(self, condition: Condition) -> Block:
-        return midway_bench(self.dut, condition)
-
-    @spec_lib.activity
-    def cycling(self, condition: Condition) -> Activity:
-        return toggling(self.dut, condition)
-
-
-def _spec(
-    pdk: pdk_lib.Pdk = GF180,
-    generator: Callable[..., Block] = fixtures.protected_inverter,
-    cls: type[Spec[units_pb2.Length, Use]] = BothSpec,
-    celsius: float = 125,
-) -> Spec[units_pb2.Length, Use]:
-    """The spec of `generator`'s block, 2 um wide, at a use's lifetime at
-    `celsius`, as the electromigration tests' inverter's (`inverter_spec`)."""
-    p = units.um(2)
-    return cls(generator(p, pdk), pdk, p, requirements=Use(lifetime=lifetime(celsius)))
-
-
-# Each net's voltage at a time, by its name in the block's terms
-# (`voltages.placed`): of a DC state, a value; over a period, a series.
-Nets = Callable[[Condition], Mapping[str, Any]]
-
-
-def _readings(
-    dc: Nets | None = None, period: Nets | None = None
-) -> Callable[[Spec[Any, Any], Sequence[Condition]], VoltageReadings]:
-    """A reader of the pool that gives each device's terminals, at every
-    condition, the voltages of their nets that `dc` gives at the DC state
-    midway and that `period` gives over the activity cycling's period, at
-    three times 0.5 ns apart."""
-
-    def read(spec: Spec[Any, Any], conditions: Sequence[Condition]) -> VoltageReadings:
-        placed = voltages.placed(spec.dut)
-
-        def terminals(nets: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
-            return {
-                device.flat: {t: nets[net] for t, net in device.nets.items()}
-                for device in placed
-            }
-
-        states = {
-            At("midway", c.describe()): terminals(dc(c))
-            for c in conditions
-            if dc is not None
-        }
-        times = np.array([1e-9, 1.5e-9, 2e-9])
-        periods = {
-            At("cycling", c.describe()): VoltageWaveforms(times, terminals(period(c)))
-            for c in conditions
-            if period is not None
-        }
-        return VoltageReadings(states, periods)
-
-    return read
-
-
-def _midway(c: Condition) -> dict[str, float]:
-    """The input at half the supply, the output low."""
-    return {"a": c.vdd / 2, "mid": c.vdd / 2, "y": 0.0, "vdd": c.vdd, "vss": 0.0}
-
-
-def _swinging(kick: float = 0.0) -> Nets:
-    """The input from the rail at 0 V to the supply, `kick` above it in
-    the middle of the period."""
-
-    def nets(c: Condition) -> dict[str, Any]:
-        rail = np.full(3, c.vdd)
-        swing = np.array([0.0, c.vdd + kick, c.vdd])
-        return {
-            "a": swing,
-            "mid": swing,
-            "y": rail - swing,
-            "vdd": rail,
-            "vss": 0 * rail,
-        }
-
-    return nets
-
-
-def _filled(pdk: pdk_lib.Pdk) -> check_estimates.Filled[pdk_pb2.DescriptorSignoff]:
-    """`pdk`'s voltage figures, filled from Ledare's estimates as the
-    check's program fills them (diode_bias_program.py)."""
-    estimated = check_estimates.load(
-        pdk, diode_bias_estimates_listing.ESTIMATES, estimate_part_pb2.EstimatePart
-    )
-    return check_estimates.filled(pdk.descriptor.signoff, estimated)
-
-
-def _measure(
-    read: Callable[[Spec[Any, Any], Sequence[Condition]], VoltageReadings],
-    pdk: pdk_lib.Pdk = GF180,
-    spec: Spec[Any, Any] | None = None,
-) -> diode_bias_report_pb2.DiodeBiasReport:
-    """The report of `spec`'s block (the protected inverter's by default)
-    on `pdk`, by its sign-off answer and its filled figures."""
-    return diode_bias.measure_target(
-        (spec or _spec(pdk)).dut.package,
-        pdk,
-        signoff_lib.load(pdk).diode_bias,
-        _read(spec or _spec(pdk), TARGET, read),
-        TARGET,
-        _filled(pdk),
+def _voltages(fixture: str) -> voltages_report_pb2.VoltagesReport:
+    """The report that the voltage check's program wrote of `fixture`."""
+    return voltages_report_pb2.VoltagesReport.FromString(
+        _fixture_file(f"{fixture}.voltages_report.binpb")
     )
 
 
@@ -221,7 +94,7 @@ class ReverseBiasedTest(unittest.TestCase):
     activity's period: OK."""
 
     def test_on_gf180mcuD_by_ledares_estimate(self) -> None:
-        report = _measure(_readings(_midway, _swinging()))
+        report = _report("reverse_gf180mcuD")
         self.assertEqual((report.error, report.unchecked), ("", ""))
         self.assertEqual(report.diodes, 2)
         self.assertEqual(list(report.states), ["midway"])
@@ -257,8 +130,7 @@ class ReverseBiasedTest(unittest.TestCase):
         )
 
     def test_at_a_dc_state_alone_on_sky130A_by_skywaters_figures(self) -> None:
-        spec = _spec(SKY130, cls=BiasedSpec, celsius=90)
-        report = _measure(_readings(_midway), SKY130, spec)
+        report = _report("dc_state_sky130A")
         self.assertEqual(report.error, "")
         self.assertEqual(report.kind, pdk_pb2.VoltageFigures.MODEL_VALIDITY)
         self.assertIn("SkyWater's device details", report.figures_source)
@@ -281,11 +153,7 @@ class ForwardBiasedTest(unittest.TestCase):
     def test_at_a_dc_state(self) -> None:
         """The input 0.5 V below ground at the DC state: D1's substrate
         0.5 V above its N+ diffusion, over the core NMOS's 0.3 V."""
-
-        def below(c: Condition) -> dict[str, float]:
-            return {**_midway(c), "a": -0.5}
-
-        report = _measure(_readings(below, _swinging()))
+        report = _report("below_gf180mcuD")
         d1 = next(f for f in report.findings if f.item == "D1")
         self.assertTrue(d1.over)
         self.assertAlmostEqual(d1.volts, 0.5)
@@ -306,7 +174,7 @@ class ForwardBiasedTest(unittest.TestCase):
         """The input kicked 0.4 V above the supply half-way into the period,
         within the supplies at the DC state: D2's P+ diffusion 0.4 V above
         its n-well, over the core PMOS's 0.1 V, at that time."""
-        report = _measure(_readings(_midway, _swinging(kick=0.4)))
+        report = _report("kicked_gf180mcuD")
         d2 = next(f for f in report.findings if f.item == "D2")
         self.assertTrue(d2.over)
         self.assertAlmostEqual(d2.volts, 0.4)
@@ -321,7 +189,7 @@ class ForwardBiasedTest(unittest.TestCase):
             problem,
         )
         # Within its figure at the DC state alone.
-        dc_only = _measure(_readings(_midway), spec=_spec(cls=BiasedSpec))
+        dc_only = _report("dc_only_gf180mcuD")
         self.assertFalse(any(f.over for f in dc_only.findings))
 
 
@@ -330,11 +198,7 @@ class ChildTest(unittest.TestCase):
     each read at its own nets: X2's input is mid, X1's output."""
 
     def test_the_chains_diodes(self) -> None:
-        def kicked(c: Condition) -> dict[str, float]:
-            return {**_midway(c), "mid": c.vdd + 0.4}
-
-        spec = _spec(generator=fixtures.protected_chain, cls=BiasedSpec)
-        report = _measure(_readings(kicked), spec=spec)
+        report = _report("chain_gf180mcuD")
         self.assertEqual(report.error, "")
         self.assertEqual(report.diodes, 4)
         self.assertEqual(
@@ -351,7 +215,7 @@ class DeclineTest(unittest.TestCase):
     estimate's place."""
 
     def _over(self) -> diode_bias_report_pb2.DiodeBiasReport:
-        return _measure(_readings(_midway, _swinging(kick=0.4)))
+        return _report("kicked_gf180mcuD")
 
     def test_a_listed_diode_still_fails(self) -> None:
         """A diode listed for the check, which the BUILD file refuses too,
@@ -406,18 +270,9 @@ class DeclineTest(unittest.TestCase):
         which the check follows, and the check measures nothing."""
         (refused,) = _judge(self._over(), no_check="no figure")
         self.assertIn("but its spec declares the DC state midway", refused)
-
-        class Idle(
-            Spec[units_pb2.Length, Use], no_operating_point="idle", no_activity="idle"
-        ):
-            pass
-
-        def unread(
-            spec: Spec[Any, Any], conditions: Sequence[Condition]
-        ) -> VoltageReadings:
-            raise AssertionError("an idle block's diodes are read")
-
-        idle = _measure(unread, spec=_spec(cls=Idle))
+        # Its readings without their pool's part, which its program would
+        # have asked for to read its diodes.
+        idle = _report("idle_gf180mcuD")
         self.assertIn("its spec declares no DC state and no activity", idle.unchecked)
         (needed,) = _judge(idle)
         self.assertIn(
@@ -429,14 +284,10 @@ class DeclineTest(unittest.TestCase):
     def test_a_block_without_a_diode(self) -> None:
         """The electromigration tests' inverter has no diode: nothing is at
         risk, so the check reads nothing, its test passes, the
-        electromigration check's opt-out or none, and an entry is refused."""
-
-        def unread(
-            spec: Spec[Any, Any], conditions: Sequence[Condition]
-        ) -> VoltageReadings:
-            raise AssertionError("a block without a diode is read")
-
-        report = _measure(unread, spec=inverter_spec())
+        electromigration check's opt-out or none, and an entry is refused.
+        Its readings hold no pool's part, which its program would have asked
+        for to read a diode."""
+        report = _report("no_diode_gf180mcuD")
         self.assertEqual((report.diodes, report.unchecked, report.error), (0, "", ""))
         self.assertEqual(list(report.findings), [])
         self.assertEqual(_judge(report), [])
@@ -455,39 +306,36 @@ class OverrideTest(unittest.TestCase):
 
     def _taken(
         self,
-        spec: Spec[Any, Any],
+        fixture: str,
         taken: listing.Taken,
         diodes_counted: bool = True,
     ) -> tuple[list[str], diode_bias_report_pb2.DiodeBiasReport, list[str]]:
-        """What the voltage test and the diode bias test say of `spec`'s
-        block at the DC state midway, taking `taken`; the voltage test's
+        """What the voltage test and the diode bias test say of `fixture`'s
+        block at the DC state midway, taking `taken`, of the reports that
+        each check's program wrote of the same readings; the voltage test's
         without the diodes counted, as it was, unless `diodes_counted`."""
-        read = _readings(_midway)
-        found = voltages.measure_target(
-            spec.dut.package, GF180, _read(spec, TARGET, read), TARGET, _filled(GF180)
-        )
+        found = _voltages(fixture)
         self.assertEqual(found.error, "")
         if not diodes_counted:
             del found.junction_diodes[:]
-        report = _measure(read, spec=spec)
+        report = _report(fixture)
         voltage = voltages_reading.hold(found, taken, {}).problems
         return voltage, report, _judge(report, taken=taken)
 
     def test_a_p_plus_diode_beside_an_nmos_alone(self) -> None:
         """No PMOS has the P+ diode's junction: its override of the PMOS's
         figure holds D1, and the voltage test takes it."""
-        spec = _spec(generator=fixtures.protected_nmos, cls=BiasedSpec)
         own = listing.Taken(
             {},
             {"estimated_forward_bias": "its diode's leakage measured"},
             {"estimated_forward_bias": {"core: pmos": 0.4}},
         )
-        voltage, report, diode = self._taken(spec, own)
+        voltage, report, diode = self._taken("nmos_gf180mcuD", own)
         self.assertEqual((voltage, diode), ([], []))
         (d1,) = report.findings
         self.assertEqual((d1.junction, d1.limit_v), ("core: pmos", 0.4))
         # Counting the MOSFETs alone, the voltage test refused it.
-        (stale,), _, _ = self._taken(spec, own, diodes_counted=False)
+        (stale,), _, _ = self._taken("nmos_gf180mcuD", own, diodes_counted=False)
         self.assertIn("'core: pmos' on gf180mcuD, which held no item", stale)
 
     def test_diodes_alone(self) -> None:
@@ -495,19 +343,18 @@ class OverrideTest(unittest.TestCase):
         them, which the voltage test takes; its decline the voltage test
         doesn't refuse as stale, and the diode bias test refuses as the
         rule's."""
-        spec = _spec(generator=fixtures.protected_input, cls=BiasedSpec)
         own = listing.Taken(
             {},
             {"estimated_forward_bias": "its diodes' leakage measured"},
             {"estimated_forward_bias": {"core: nmos": 0.4, "core: pmos": 0.2}},
         )
-        voltage, report, diode = self._taken(spec, own)
+        voltage, report, diode = self._taken("input_gf180mcuD", own)
         self.assertEqual((voltage, diode), ([], []))
         self.assertEqual(
             [(f.item, f.limit_v) for f in report.findings], [("D1", 0.4), ("D2", 0.2)]
         )
         declined = listing.Taken({"estimated_forward_bias": "measured"}, {}, {})
-        voltage, _, diode = self._taken(spec, declined)
+        voltage, _, diode = self._taken("input_gf180mcuD", declined)
         self.assertEqual(voltage, [])
         (refused,) = diode
         self.assertIn("a rule that no block declines", refused)
@@ -518,37 +365,17 @@ class ErrorTest(unittest.TestCase):
     unchecked."""
 
     def test_a_class_without_a_junction_and_an_unchecked_answer(self) -> None:
-        bare = pdk_pb2.Pdk()
-        bare.CopyFrom(GF180.descriptor)
-        next(c for c in bare.diode_classes if c.name == "pdiode").ClearField(
-            "junction_class"
-        )
-        unjoined = pdk_lib.Pdk(bare)
-        answer = signoff_lib.load(GF180).diode_bias
-        spec = _spec()
-        report = diode_bias.measure_target(
-            spec.dut.package,
-            unjoined,
-            answer,
-            _read(spec, TARGET, _readings(_midway)),
-            TARGET,
-            _filled(GF180),
-        )
+        """A descriptor whose P+ diode's class names no junction, and a
+        sign-off file that answers the hazard unchecked (`unjoined`,
+        `unanswered`)."""
+        report = _report("unjoined_gf180mcuD")
         self.assertEqual(
             report.error,
             "gf180mcuD's diode class pdiode names no device class whose junction "
             "its own is (DiodeClass.junction_class: '')",
         )
         self.assertEqual(_judge(report), [report.error])
-        answer = signoff_pb2.DiodeBias()
-        answer.unchecked.reason = "no rule"
-        unchecked = diode_bias.measure_target(
-            spec.dut.package,
-            GF180,
-            answer,
-            _read(spec, TARGET, _readings(_midway)),
-            TARGET,
-        )
+        unchecked = _report("unanswered_gf180mcuD")
         self.assertEqual(unchecked.unchecked, "gf180mcuD answers it unchecked: no rule")
 
 
@@ -558,66 +385,39 @@ class SimulatedTest(unittest.TestCase):
     simulation."""
 
     def test_the_protected_inverter_simulated_in_process(self) -> None:
-        for cls, state in ((BiasedSpec, "midway"), (LogicSpec, "cycling")):
+        """Simulated in the generator's process at the pool's first
+        condition, of the DC state alone and of the activity alone
+        (`simulated_dc`, `simulated_cycling`)."""
+        for fixture, state in (
+            ("simulated_dc_gf180mcuD", "midway"),
+            ("simulated_cycling_gf180mcuD", "cycling"),
+        ):
             with self.subTest(state):
-                spec = _spec(cls=cls)
-                conditions = conditions_of(spec, Tech(GF180), TARGET)[:1]
-
-                def one(
-                    spec: Spec[Any, Any], _: Sequence[Condition]
-                ) -> VoltageReadings:
-                    return simulated_voltages(spec, conditions)
-
-                report = _measure(one, spec=spec)
+                report = _report(fixture)
                 self.assertEqual(report.error, "")
                 self.assertEqual([f.item for f in report.findings], ["D1", "D2"])
                 self.assertEqual({f.state for f in report.findings}, {state})
                 self.assertFalse(any(f.over for f in report.findings))
                 if state == "midway":
-                    vdd = conditions[0].vdd
                     for finding in report.findings:
+                        # The supply of the condition that it names, as
+                        # its words give it.
+                        found = re.search(r"vdd ([0-9.]+) V", finding.condition)
+                        assert found is not None, finding.condition
+                        vdd = float(found.group(1))
                         self.assertAlmostEqual(finding.volts, -vdd / 2, delta=1e-3)
 
 
 class MainTest(unittest.TestCase):
-    """The action's program, given no pool, simulating the DC state itself."""
+    """The action's program, of readings simulated in process at the
+    nominal supply, as a sweep reads them (`action`)."""
 
     def test_the_report_of_the_protected_inverter(self) -> None:
-        spec = _spec(cls=BiasedSpec)
-        spec = BiasedSpec(
-            spec.dut,
-            GF180,
-            spec.parameters,
-            requirements=Use(lifetime=lifetime(125, scales=(1.0,))),
+        report = _report("action_gf180mcuD")
+        circuit = circuit_pb2.Package.FromString(
+            _fixture_file("action_gf180mcuD.circuit.binpb")
         )
-        # Its readings, simulated in process, as a sweep reads them.
-        readings = pool_readings.in_process(
-            spec, TARGET, "gf180mcuD", "diode_bias", None
-        ).complete()
-        found = programs.run(
-            diode_bias_program.PROGRAM,
-            [
-                "report",
-                "--circuit={circuit}",
-                "--pdk=gf180mcuD",
-                "--descriptor={descriptor}",
-                "--signoff={signoff}",
-                f"--block={TARGET}",
-                "--readings={readings}",
-                f"--pool-answers={answers_files.path('gf180mcuD', 'pool')}",
-                f"--answers={answers_files.path('gf180mcuD', 'voltages')}",
-                "--report={report}",
-            ],
-            {
-                "circuit": spec.dut.package.SerializeToString(),
-                "descriptor": GF180.descriptor.SerializeToString(),
-                "signoff": signoff_lib.file_of(GF180).SerializeToString(),
-                "readings": readings.SerializeToString(deterministic=True),
-            },
-            ["report"],
-        )
-        report = diode_bias_report_pb2.DiodeBiasReport.FromString(found["report"])
-        self.assertEqual((report.cell, report.error), (spec.dut.package.top, ""))
+        self.assertEqual((report.cell, report.error), (circuit.top, ""))
         self.assertEqual([f.item for f in report.findings], ["D1", "D2"])
         self.assertEqual(report.findings[0].condition, "tt, 125 °C, vdd 3.3 V")
         self.assertEqual(
@@ -660,110 +460,82 @@ def _held(message: PoolReadings, a: float, c: float) -> PoolReadings:
     return part
 
 
+def _given(package: circuit_pb2.Package, readings: Readings) -> pool.Given:
+    return pool.Given(
+        target=TARGET,
+        pdk=GF180,
+        package=package,
+        cell=None,
+        readings=readings,
+        answers=None,
+    )
+
+
 class InProcessRefusalTest(unittest.TestCase):
     def test_a_refusal_in_process_reported(self) -> None:
         """What reading the pool raises in process that the check reports,
-        an ElectromigrationError or a VoltagesError, is its report's error,
-        with the DC states read recorded first, as diode_bias.py's Python
-        reported it; anything else is raised again."""
+        an ElectromigrationError, is the program's report's error, as a
+        sweep runs it, with the DC states read recorded first, as
+        the check's Python reported it; anything else is raised again."""
         package, message = _one_diode()
-        answer = signoff_lib.load(GF180).diode_bias
         # A part read in process that records the pool's error, though it
         # says that it read nothing, as readings.py's `_pool_part` holds a
         # file's readings alone to that.
         returned = Readings(message, lambda: PoolReadings(error="returned refusal"))
-        report = diode_bias.measure_target(package, GF180, answer, returned, "//t:b")
+        report = diode_bias_program.measure(_given(package, returned))
         self.assertEqual(report.error, "returned refusal")
         self.assertEqual(list(report.states), ["held"])
-        for error in (ElectromigrationError, voltages.VoltagesError, ValueError):
+        for error in (ElectromigrationError, ValueError):
 
             def raising(error: type[Exception] = error) -> PoolReadings:
                 raise error("in-process refusal")
 
-            read = Readings(message, raising)
+            given = _given(package, Readings(message, raising))
             with self.subTest(error=error.__name__):
                 if error is ValueError:
                     with self.assertRaisesRegex(ValueError, "^in-process refusal$"):
-                        diode_bias.measure_target(package, GF180, answer, read, "//t:b")
+                        diode_bias_program.measure(given)
                     continue
-                report = diode_bias.measure_target(
-                    package, GF180, answer, read, "//t:b"
-                )
+                report = diode_bias_program.measure(given)
                 self.assertEqual(report.error, "in-process refusal")
                 self.assertEqual(list(report.states), ["held"])
 
 
-class TakenAsBaseTest(unittest.TestCase):
-    """What diode_bias.py's Python did that the crate does too."""
+def _unworded(*args: Any, **kwargs: Any) -> Any:
+    """check_estimates.py's `load`, each estimate of a firmness that Ledare
+    doesn't know, whose words `Fill.record` refuses, a KeyError."""
+    found = []
+    for estimate in _LOAD(*args, **kwargs):
+        copy = type(estimate)()
+        copy.CopyFrom(estimate)
+        setattr(copy, "firmness", 32000)
+        found.append(copy)
+    return found
 
-    def _report(
-        self,
-        part: PoolReadings,
-        filled: check_estimates.Filled[pdk_pb2.DescriptorSignoff] | None = None,
-    ) -> diode_bias_report_pb2.DiodeBiasReport:
-        package, message = _one_diode()
-        return diode_bias.measure_target(
-            package,
-            GF180,
-            signoff_lib.load(GF180).diode_bias,
-            Readings(message, lambda: part),
-            TARGET,
-            filled or _filled(GF180),
-        )
+
+_LOAD = check_estimates.load
+
+
+class TakenAsBaseTest(unittest.TestCase):
+    """What the check's deleted Python did that the program does too, as a
+    sweep runs it."""
 
     def test_an_estimate_put_in_words_only_where_it_holds_a_diode(self) -> None:
         """An estimate whose words check_estimates.py's `Fill.record`
         refuses, of a firmness that Ledare doesn't know, is refused only
         where it holds a diode."""
-        filled = _filled(GF180)
-        for fill in filled.fills:
-            if fill.estimate is not None:
-                setattr(fill.estimate, "firmness", 32000)
-        report = diode_bias.measure_target(
-            inverter_spec().dut.package,
-            GF180,
-            signoff_lib.load(GF180).diode_bias,
-            Readings(PoolReadings(spec=True)),
-            TARGET,
-            filled,
-        )
-        self.assertEqual((report.diodes, report.error), (0, ""))
-        _, message = _one_diode()
-        with self.assertRaises(KeyError) as raised:
-            self._report(_held(message, 0.5, 0.0), filled)
-        self.assertEqual(raised.exception.args, (32000,))
-
-    def test_the_block_under_test_read_once_the_pool_is(self) -> None:
-        """The binding reads the block under test once it has read the pool,
-        and refuses readings of none in its own words, which
-        diode_bias_tests.rs's crate test, of a closure of its own, can't
-        hold: it stays until the binding goes."""
-        package, message = _one_diode()
-        message.ClearField("dut")
-
-        def pool() -> PoolReadings:
-            message.dut.CopyFrom(package)
-            return _held(message, 0.8, 0.0)
-
-        report = diode_bias.measure_target(
-            package,
-            GF180,
-            signoff_lib.load(GF180).diode_bias,
-            Readings(message, pool),
-            TARGET,
-        )
-        self.assertEqual([(f.item, f.volts) for f in report.findings], [("D1", 0.8)])
-        message.ClearField("dut")
-        with self.assertRaisesRegex(
-            ValueError, "^the readings have no block under test$"
-        ):
-            diode_bias.measure_target(
-                package,
-                GF180,
-                signoff_lib.load(GF180).diode_bias,
-                Readings(message, lambda: _held(message, 0.8, 0.0)),
-                TARGET,
+        with unittest.mock.patch.object(check_estimates, "load", _unworded):
+            report = diode_bias_program.measure(
+                _given(inverter_spec().dut.package, Readings(PoolReadings(spec=True)))
             )
+            self.assertEqual((report.diodes, report.error), (0, ""))
+            package, message = _one_diode()
+            part = _held(message, 0.5, 0.0)
+            with self.assertRaises(KeyError) as raised:
+                diode_bias_program.measure(
+                    _given(package, Readings(message, lambda: part))
+                )
+        self.assertEqual(raised.exception.args, (32000,))
 
     def test_the_actions_program_reads_no_pool_without_a_diode(self) -> None:
         """Of the action's file, a block without a diode: a pool's part that
@@ -810,6 +582,26 @@ class TakenAsBaseTest(unittest.TestCase):
         with self.assertRaises(DecodeError) as raised:
             report(malformed)
         self.assertEqual(str(raised.exception), str(upb.exception))
+
+
+class FixturesTest(unittest.TestCase):
+    """The command lines of the fixtures that the build writes
+    (diode_bias_fixtures.py), which only a check that reads a deferred part would show:
+    of a fixture whose readings defer the pool's part, the part told
+    deferred to each program whose report the generator writes."""
+
+    def test_the_deferred_fixtures_tell_the_pool_part(self) -> None:
+        """The diode bias's fixtures whose readings defer the pool's
+        part tell each program so, so that a check that read it would be
+        refused where the fixture is written (!1365's review)."""
+        for case in ("idle", "no_diode"):
+            fixture = diode_bias_fixtures.CASES[case]("gf180mcuD")
+            assert isinstance(fixture, fixture_files.PoolFixture)
+            for hazard, program in diode_bias_fixtures.PROGRAMS.items():
+                with self.subTest(case=case, hazard=hazard):
+                    self.assertTrue(fixture.deferred)
+                    arguments, _ = fixture_files.invocation(hazard, fixture, program)
+                    self.assertIn("--pool-part=deferred", arguments)
 
 
 if __name__ == "__main__":

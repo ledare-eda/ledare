@@ -2859,7 +2859,7 @@ def ledare_block(
       that `known_violations` lists for `voltages`, or, where its target's
       `unchecked` names `electromigration`, whose opt-out it follows, that
       it is unchecked (see
-      ledare/signoff/voltages/voltages.py). It reads the VoltagesReport of
+      ledare/signoff/voltages/voltages.rs). It reads the VoltagesReport of
       `name_<pdk>_voltages_report`, which its own program writes
       (ledare/signoff/voltages/voltages_report.rs), from the LedareBlockInfo of `name`, the
       layout's circuit and the electromigration check's pool; and its
@@ -2946,7 +2946,7 @@ def ledare_block(
       the activities' periods, from the electromigration check's pool; or,
       where its target's `unchecked` names `electromigration`, whose
       opt-out it follows, that it is unchecked (see
-      ledare/signoff/diode_bias/diode_bias.py). A block without a diode
+      ledare/signoff/diode_bias/diode_bias.rs). A block without a diode
       passes it. It reads the DiodeBiasReport of
       `name_<pdk>_diode_bias_report`, which its own program writes
       (ledare/signoff/diode_bias/diode_bias_report.rs).
@@ -5764,7 +5764,7 @@ def _layout_checks(name, block, schematic, pdk, spec_libraries = []):
     # own, plans the pool, as the symmetry check's does its own; and,
     # reading the pool beside it,
     # the voltages across each device's terminals against the PDK's figures
-    # (ledare/signoff/voltages/voltages.py), each resistor's current per um
+    # (ledare/signoff/voltages/voltages.rs), each resistor's current per um
     # of its width (signoff/resistor_currents/resistor_currents.rs),
     # against the PDK's figure and the
     # current that it prefers, each run of poly's current per um of its
@@ -5776,7 +5776,7 @@ def _layout_checks(name, block, schematic, pdk, spec_libraries = []):
     # hot carriers' figures (signoff/hot_carriers/hot_carriers.rs), and
     # each diode's forward
     # bias against its junction's figure
-    # (signoff/diode_bias/diode_bias.py). Of the block's
+    # (signoff/diode_bias/diode_bias.rs). Of the block's
     # programs, those that read the PDK's answers in its sign-off file alone
     # load it (decisions/pdks_and_tools.md, "A sign-off answer is in a file
     # that only its readers load, ...").

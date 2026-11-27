@@ -212,3 +212,3125 @@ reports {
     resistor_count: 1
   }
 }
+reports {
+  name: "voltage_gf180mcuD:voltages"
+  voltages {
+    cell: "voltages_20ec78ac1fa0"
+    pdk: "gf180mcuD"
+    declared: "the DC state C0: V_AB"
+    declared: "the DC state MN0: V_GS"
+    declared: "the DC state MN0: V_GD"
+    declared: "the DC state MN0: V_GB"
+    declared: "the DC state MN0: V_DS"
+    declared: "the DC state MN0: forward V_SB"
+    declared: "the DC state MN0: forward V_DB"
+    declared: "the DC state MN1: V_GS"
+    declared: "the DC state MN1: V_GD"
+    declared: "the DC state MN1: V_GB"
+    declared: "the DC state MN1: V_DS"
+    declared: "the DC state MN1: forward V_SB"
+    declared: "the DC state MN1: forward V_DB"
+    declared: "the DC state MP0: V_GS"
+    declared: "the DC state MP0: V_GD"
+    declared: "the DC state MP0: V_GB"
+    declared: "the DC state MP0: V_DS"
+    declared: "the DC state MP0: forward V_SB"
+    declared: "the DC state MP0: forward V_DB"
+    declared: "the DC state MP1: V_GS"
+    declared: "the DC state MP1: V_GD"
+    declared: "the DC state MP1: V_GB"
+    declared: "the DC state MP1: V_DS"
+    declared: "the DC state MP1: forward V_SB"
+    declared: "the DC state MP1: forward V_DB"
+    declared: "the DC state R0: V_AB"
+    declared: "the DC state R1: V_AB"
+    declared: "the activity C0: V_AB"
+    declared: "the activity MN0: V_GS"
+    declared: "the activity MN0: V_GD"
+    declared: "the activity MN0: V_GB"
+    declared: "the activity MN0: V_DS"
+    declared: "the activity MN0: forward V_SB"
+    declared: "the activity MN0: forward V_DB"
+    declared: "the activity MN1: V_GS"
+    declared: "the activity MN1: V_GD"
+    declared: "the activity MN1: V_GB"
+    declared: "the activity MN1: V_DS"
+    declared: "the activity MN1: forward V_SB"
+    declared: "the activity MN1: forward V_DB"
+    declared: "the activity MP0: V_GS"
+    declared: "the activity MP0: V_GD"
+    declared: "the activity MP0: V_GB"
+    declared: "the activity MP0: V_DS"
+    declared: "the activity MP0: forward V_SB"
+    declared: "the activity MP0: forward V_DB"
+    declared: "the activity MP1: V_GS"
+    declared: "the activity MP1: V_GD"
+    declared: "the activity MP1: V_GB"
+    declared: "the activity MP1: V_DS"
+    declared: "the activity MP1: forward V_SB"
+    declared: "the activity MP1: forward V_DB"
+    declared: "the activity R0: V_AB"
+    declared: "the activity R1: V_AB"
+    kind: RELIABILITY
+    source: "GF180MCU design manual, 14.1; GF180MCU electrical specifications, 6.2(c), for the MIM capacitor"
+    conditions: "tt, passives tt, 90 °C, vdd 7.27 V"
+    supply_v: 7.27
+    states: "C0: V_AB"
+    states: "MN0: V_GS"
+    states: "MN0: V_GD"
+    states: "MN0: V_GB"
+    states: "MN0: V_DS"
+    states: "MN0: forward V_SB"
+    states: "MN0: forward V_DB"
+    states: "MN1: V_GS"
+    states: "MN1: V_GD"
+    states: "MN1: V_GB"
+    states: "MN1: V_DS"
+    states: "MN1: forward V_SB"
+    states: "MN1: forward V_DB"
+    states: "MP0: V_GS"
+    states: "MP0: V_GD"
+    states: "MP0: V_GB"
+    states: "MP0: V_DS"
+    states: "MP0: forward V_SB"
+    states: "MP0: forward V_DB"
+    states: "MP1: V_GS"
+    states: "MP1: V_GD"
+    states: "MP1: V_GB"
+    states: "MP1: V_DS"
+    states: "MP1: forward V_SB"
+    states: "MP1: forward V_DB"
+    states: "R0: V_AB"
+    states: "R1: V_AB"
+    activities: "C0: V_AB"
+    activities: "MN0: V_GS"
+    activities: "MN0: V_GD"
+    activities: "MN0: V_GB"
+    activities: "MN0: V_DS"
+    activities: "MN0: forward V_SB"
+    activities: "MN0: forward V_DB"
+    activities: "MN1: V_GS"
+    activities: "MN1: V_GD"
+    activities: "MN1: V_GB"
+    activities: "MN1: V_DS"
+    activities: "MN1: forward V_SB"
+    activities: "MN1: forward V_DB"
+    activities: "MP0: V_GS"
+    activities: "MP0: V_GD"
+    activities: "MP0: V_GB"
+    activities: "MP0: V_DS"
+    activities: "MP0: forward V_SB"
+    activities: "MP0: forward V_DB"
+    activities: "MP1: V_GS"
+    activities: "MP1: V_GD"
+    activities: "MP1: V_GB"
+    activities: "MP1: V_DS"
+    activities: "MP1: forward V_SB"
+    activities: "MP1: forward V_DB"
+    activities: "R0: V_AB"
+    activities: "R1: V_AB"
+    supplies {
+      item: "core: supply"
+      device: "core"
+      device_class: "core"
+      quantity: "supply"
+      volts: 7.27
+      limit_v: 3.63
+      ratio: 2.002754820936639
+      over: true
+      bound: "V_GS"
+      bound: "V_GD"
+      bound: "V_GB"
+      bound: "V_DS"
+      sources: "GF180MCU design manual, 14.1"
+    }
+    supplies {
+      item: "thick_oxide: supply"
+      device: "thick_oxide"
+      device_class: "thick_oxide"
+      quantity: "supply"
+      volts: 7.27
+      limit_v: 6.0
+      ratio: 1.2116666666666667
+      over: true
+      bound: "V_GS"
+      bound: "V_GD"
+      bound: "V_GB"
+      sources: "GF180MCU design manual, 14.1"
+    }
+    supplies {
+      item: "poly_high: supply"
+      device: "poly_high"
+      device_class: "poly_high"
+      quantity: "supply"
+      volts: 7.27
+      unchecked: "GF180MCU\'s electrical specifications give its 1 kOhm/sq poly resistor no voltage"
+    }
+    supplies {
+      item: "poly_p: supply"
+      device: "poly_p"
+      device_class: "poly_p"
+      quantity: "supply"
+      volts: 7.27
+      unchecked: "GF180MCU\'s electrical specifications give its unsalicided p+ poly resistor no voltage"
+    }
+    supplies {
+      item: "mim: supply"
+      device: "mim"
+      device_class: "mim"
+      quantity: "supply"
+      volts: 7.27
+      limit_v: 6.6
+      ratio: 1.1015151515151516
+      over: true
+      bound: "V_AB"
+      sources: "GF180MCU electrical specifications, 6.2(c), for the MIM capacitor"
+    }
+    supplies {
+      item: "ndiode: supply"
+      device: "ndiode"
+      device_class: "ndiode"
+      quantity: "supply"
+      volts: 7.27
+      unchecked: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+    }
+    supplies {
+      item: "pdiode: supply"
+      device: "pdiode"
+      device_class: "pdiode"
+      quantity: "supply"
+      volts: 7.27
+      unchecked: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+    }
+    terminals {
+      item: "C0: V_AB"
+      device: "C0"
+      device_class: "mim"
+      kind: "capacitor"
+      quantity: "V_AB"
+      volts: 7.27
+      state: "C0: V_AB"
+      condition: "tt, 90 °C, vdd 7.27 V"
+      limit_v: 6.6
+      ratio: 1.1015151515151516
+      over: true
+      sources: "GF180MCU electrical specifications, 6.2(c), for the MIM capacitor"
+    }
+    terminals {
+      item: "D0: V_AC"
+      device: "D0"
+      device_class: "ndiode"
+      kind: "diode"
+      quantity: "V_AC"
+      state: "C0: V_AB"
+      condition: "tt, 90 °C, vdd 7.27 V"
+      unchecked: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+    }
+    terminals {
+      item: "D1: V_AC"
+      device: "D1"
+      device_class: "pdiode"
+      kind: "diode"
+      quantity: "V_AC"
+      state: "C0: V_AB"
+      condition: "tt, 90 °C, vdd 7.27 V"
+      unchecked: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+    }
+    terminals {
+      item: "MN0: V_GS"
+      device: "MN0"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "V_GS"
+      volts: 4.003
+      state: "MN0: V_GS"
+      condition: "tt, 90 °C, vdd 7.27 V"
+      limit_v: 3.63
+      ratio: 1.1027548209366391
+      over: true
+      sources: "GF180MCU design manual, 14.1"
+    }
+    terminals {
+      item: "MN0: V_GD"
+      device: "MN0"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "V_GD"
+      volts: 4.003
+      state: "MN0: V_GS"
+      condition: "tt, 90 °C, vdd 7.27 V"
+      limit_v: 3.63
+      ratio: 1.1027548209366391
+      over: true
+      sources: "GF180MCU design manual, 14.1"
+    }
+    terminals {
+      item: "MN0: V_GB"
+      device: "MN0"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "V_GB"
+      volts: 4.003
+      state: "MN0: V_GS"
+      condition: "tt, 90 °C, vdd 7.27 V"
+      limit_v: 3.63
+      ratio: 1.1027548209366391
+      over: true
+      sources: "GF180MCU design manual, 14.1"
+    }
+    terminals {
+      item: "MN0: V_DS"
+      device: "MN0"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "V_DS"
+      volts: 4.003
+      state: "MN0: V_DS"
+      condition: "tt, 90 °C, vdd 7.27 V"
+      limit_v: 3.63
+      ratio: 1.1027548209366391
+      over: true
+      sources: "GF180MCU design manual, 14.1"
+    }
+    terminals {
+      item: "MN0: forward V_SB"
+      device: "MN0"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "forward V_SB"
+      volts: 0.34
+      state: "MN0: forward V_SB"
+      condition: "tt, 90 °C, vdd 7.27 V"
+      limit_v: 0.3
+      ratio: 1.1333333333333335
+      over: true
+      beyond_v: 0.33999766000000003
+      estimate: "estimated_forward_bias"
+    }
+    terminals {
+      item: "MN0: forward V_DB"
+      device: "MN0"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "forward V_DB"
+      volts: 0.34
+      state: "MN0: forward V_SB"
+      condition: "tt, 90 °C, vdd 7.27 V"
+      limit_v: 0.3
+      ratio: 1.1333333333333335
+      over: true
+      beyond_v: 0.33999766000000003
+      estimate: "estimated_forward_bias"
+    }
+    terminals {
+      item: "MN0: reverse V_SB"
+      device: "MN0"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "reverse V_SB"
+      state: "C0: V_AB"
+      condition: "tt, 90 °C, vdd 7.27 V"
+      unchecked: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+    }
+    terminals {
+      item: "MN0: reverse V_DB"
+      device: "MN0"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "reverse V_DB"
+      volts: 4.003
+      state: "MN0: V_DS"
+      condition: "tt, 90 °C, vdd 7.27 V"
+      unchecked: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+    }
+    terminals {
+      item: "MN1: V_GS"
+      device: "MN1"
+      device_class: "thick_oxide"
+      kind: "nmos"
+      quantity: "V_GS"
+      volts: 6.61
+      state: "MN1: V_GS"
+      condition: "tt, 90 °C, vdd 7.27 V"
+      limit_v: 6.0
+      ratio: 1.1016666666666668
+      over: true
+      sources: "GF180MCU design manual, 14.1"
+    }
+    terminals {
+      item: "MN1: V_GD"
+      device: "MN1"
+      device_class: "thick_oxide"
+      kind: "nmos"
+      quantity: "V_GD"
+      volts: 7.27
+      state: "MN1: V_DS"
+      condition: "tt, 90 °C, vdd 7.27 V"
+      limit_v: 6.0
+      ratio: 1.2116666666666667
+      over: true
+      sources: "GF180MCU design manual, 14.1"
+    }
+    terminals {
+      item: "MN1: V_GB"
+      device: "MN1"
+      device_class: "thick_oxide"
+      kind: "nmos"
+      quantity: "V_GB"
+      volts: 6.61
+      state: "MN1: V_GS"
+      condition: "tt, 90 °C, vdd 7.27 V"
+      limit_v: 6.0
+      ratio: 1.1016666666666668
+      over: true
+      sources: "GF180MCU design manual, 14.1"
+    }
+    terminals {
+      item: "MN1: V_DS"
+      device: "MN1"
+      device_class: "thick_oxide"
+      kind: "nmos"
+      quantity: "V_DS"
+      volts: 7.27
+      state: "MN1: V_DS"
+      condition: "tt, 90 °C, vdd 7.27 V"
+      limit_v: 6.6
+      ratio: 1.1015151515151516
+      over: true
+      sources: "GF180MCU design manual, 14.1"
+    }
+    terminals {
+      item: "MN1: forward V_SB"
+      device: "MN1"
+      device_class: "thick_oxide"
+      kind: "nmos"
+      quantity: "forward V_SB"
+      volts: 0.01
+      state: "MN1: forward V_SB"
+      condition: "tt, 90 °C, vdd 7.27 V"
+      ratio: inf
+      over: true
+      beyond_v: 0.00999799
+      estimate: "estimated_forward_bias"
+    }
+    terminals {
+      item: "MN1: forward V_DB"
+      device: "MN1"
+      device_class: "thick_oxide"
+      kind: "nmos"
+      quantity: "forward V_DB"
+      volts: 0.01
+      state: "MN1: forward V_SB"
+      condition: "tt, 90 °C, vdd 7.27 V"
+      ratio: inf
+      over: true
+      beyond_v: 0.00999799
+      estimate: "estimated_forward_bias"
+    }
+    terminals {
+      item: "MN1: reverse V_SB"
+      device: "MN1"
+      device_class: "thick_oxide"
+      kind: "nmos"
+      quantity: "reverse V_SB"
+      state: "C0: V_AB"
+      condition: "tt, 90 °C, vdd 7.27 V"
+      unchecked: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+    }
+    terminals {
+      item: "MN1: reverse V_DB"
+      device: "MN1"
+      device_class: "thick_oxide"
+      kind: "nmos"
+      quantity: "reverse V_DB"
+      volts: 7.27
+      state: "MN1: V_DS"
+      condition: "tt, 90 °C, vdd 7.27 V"
+      unchecked: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+    }
+    terminals {
+      item: "MP0: V_GS"
+      device: "MP0"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "V_GS"
+      volts: 4.003
+      state: "MP0: V_GS"
+      condition: "tt, 90 °C, vdd 7.27 V"
+      limit_v: 3.63
+      ratio: 1.1027548209366391
+      over: true
+      sources: "GF180MCU design manual, 14.1"
+    }
+    terminals {
+      item: "MP0: V_GD"
+      device: "MP0"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "V_GD"
+      volts: 4.003
+      state: "MP0: V_GS"
+      condition: "tt, 90 °C, vdd 7.27 V"
+      limit_v: 3.63
+      ratio: 1.1027548209366391
+      over: true
+      sources: "GF180MCU design manual, 14.1"
+    }
+    terminals {
+      item: "MP0: V_GB"
+      device: "MP0"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "V_GB"
+      volts: 4.003
+      state: "MP0: V_GS"
+      condition: "tt, 90 °C, vdd 7.27 V"
+      limit_v: 3.63
+      ratio: 1.1027548209366391
+      over: true
+      sources: "GF180MCU design manual, 14.1"
+    }
+    terminals {
+      item: "MP0: V_DS"
+      device: "MP0"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "V_DS"
+      volts: 4.003
+      state: "MP0: V_DS"
+      condition: "tt, 90 °C, vdd 7.27 V"
+      limit_v: 3.63
+      ratio: 1.1027548209366391
+      over: true
+      sources: "GF180MCU design manual, 14.1"
+    }
+    terminals {
+      item: "MP0: forward V_SB"
+      device: "MP0"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "forward V_SB"
+      volts: 0.12000000000000001
+      state: "MP0: forward V_SB"
+      condition: "tt, 90 °C, vdd 7.27 V"
+      limit_v: 0.1
+      ratio: 1.2
+      over: true
+      beyond_v: 0.11999788000000002
+      estimate: "estimated_forward_bias"
+    }
+    terminals {
+      item: "MP0: forward V_DB"
+      device: "MP0"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "forward V_DB"
+      volts: 4.003
+      state: "MP0: V_DS"
+      condition: "tt, 90 °C, vdd 7.27 V"
+      limit_v: 0.1
+      ratio: 40.03
+      over: true
+      beyond_v: 4.002993997
+      estimate: "estimated_forward_bias"
+    }
+    terminals {
+      item: "MP0: reverse V_SB"
+      device: "MP0"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "reverse V_SB"
+      volts: -0.0
+      state: "C0: V_AB"
+      condition: "tt, 90 °C, vdd 7.27 V"
+      unchecked: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+    }
+    terminals {
+      item: "MP0: reverse V_DB"
+      device: "MP0"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "reverse V_DB"
+      volts: -0.0
+      state: "C0: V_AB"
+      condition: "tt, 90 °C, vdd 7.27 V"
+      unchecked: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+    }
+    terminals {
+      item: "MP1: V_GS"
+      device: "MP1"
+      device_class: "thick_oxide"
+      kind: "pmos"
+      quantity: "V_GS"
+      volts: 6.61
+      state: "MP1: V_GS"
+      condition: "tt, 90 °C, vdd 7.27 V"
+      limit_v: 6.0
+      ratio: 1.1016666666666668
+      over: true
+      sources: "GF180MCU design manual, 14.1"
+    }
+    terminals {
+      item: "MP1: V_GD"
+      device: "MP1"
+      device_class: "thick_oxide"
+      kind: "pmos"
+      quantity: "V_GD"
+      volts: 7.27
+      state: "MP1: V_DS"
+      condition: "tt, 90 °C, vdd 7.27 V"
+      limit_v: 6.0
+      ratio: 1.2116666666666667
+      over: true
+      sources: "GF180MCU design manual, 14.1"
+    }
+    terminals {
+      item: "MP1: V_GB"
+      device: "MP1"
+      device_class: "thick_oxide"
+      kind: "pmos"
+      quantity: "V_GB"
+      volts: 6.61
+      state: "MP1: V_GS"
+      condition: "tt, 90 °C, vdd 7.27 V"
+      limit_v: 6.0
+      ratio: 1.1016666666666668
+      over: true
+      sources: "GF180MCU design manual, 14.1"
+    }
+    terminals {
+      item: "MP1: V_DS"
+      device: "MP1"
+      device_class: "thick_oxide"
+      kind: "pmos"
+      quantity: "V_DS"
+      volts: 7.27
+      state: "MP1: V_DS"
+      condition: "tt, 90 °C, vdd 7.27 V"
+      limit_v: 6.6
+      ratio: 1.1015151515151516
+      over: true
+      sources: "GF180MCU design manual, 14.1"
+    }
+    terminals {
+      item: "MP1: forward V_SB"
+      device: "MP1"
+      device_class: "thick_oxide"
+      kind: "pmos"
+      quantity: "forward V_SB"
+      volts: 0.01
+      state: "MP1: forward V_SB"
+      condition: "tt, 90 °C, vdd 7.27 V"
+      ratio: inf
+      over: true
+      beyond_v: 0.00999799
+      estimate: "estimated_forward_bias"
+    }
+    terminals {
+      item: "MP1: forward V_DB"
+      device: "MP1"
+      device_class: "thick_oxide"
+      kind: "pmos"
+      quantity: "forward V_DB"
+      volts: 7.27
+      state: "MP1: V_DS"
+      condition: "tt, 90 °C, vdd 7.27 V"
+      ratio: inf
+      over: true
+      beyond_v: 7.26999073
+      estimate: "estimated_forward_bias"
+    }
+    terminals {
+      item: "MP1: reverse V_SB"
+      device: "MP1"
+      device_class: "thick_oxide"
+      kind: "pmos"
+      quantity: "reverse V_SB"
+      volts: -0.0
+      state: "C0: V_AB"
+      condition: "tt, 90 °C, vdd 7.27 V"
+      unchecked: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+    }
+    terminals {
+      item: "MP1: reverse V_DB"
+      device: "MP1"
+      device_class: "thick_oxide"
+      kind: "pmos"
+      quantity: "reverse V_DB"
+      volts: -0.0
+      state: "C0: V_AB"
+      condition: "tt, 90 °C, vdd 7.27 V"
+      unchecked: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+    }
+    terminals {
+      item: "R0: V_AB"
+      device: "R0"
+      device_class: "poly_high"
+      kind: "resistor"
+      quantity: "V_AB"
+      volts: 5.51
+      state: "R0: V_AB"
+      condition: "tt, 90 °C, vdd 7.27 V"
+      limit_v: 5.0
+      ratio: 1.1019999999999999
+      over: true
+      beyond_v: 5.50999249
+      estimate: "estimated_poly_resistor_voltage"
+    }
+    terminals {
+      item: "R1: V_AB"
+      device: "R1"
+      device_class: "poly_p"
+      kind: "resistor"
+      quantity: "V_AB"
+      volts: 5.51
+      state: "R1: V_AB"
+      condition: "tt, 90 °C, vdd 7.27 V"
+      limit_v: 5.0
+      ratio: 1.1019999999999999
+      over: true
+      beyond_v: 5.50999249
+      estimate: "estimated_poly_resistor_voltage"
+    }
+    transients {
+      item: "C0: V_AB"
+      device: "C0"
+      device_class: "mim"
+      kind: "capacitor"
+      quantity: "V_AB"
+      volts: 7.27
+      state: "C0: V_AB"
+      condition: "tt, 90 °C, vdd 7.27 V"
+      limit_v: 6.6
+      ratio: 1.1015151515151516
+      over: true
+      time_s: 1e-09
+      beyond_v: 7.262727999999999
+      past {
+        fraction: 0.0912505352670414
+        seconds: 1.825010705340828e-10
+        state: "C0: V_AB"
+        condition: "tt, 90 °C, vdd 7.27 V"
+      }
+      sources: "GF180MCU electrical specifications, 6.2(c), for the MIM capacitor"
+    }
+    transients {
+      item: "D0: V_AC"
+      device: "D0"
+      device_class: "ndiode"
+      kind: "diode"
+      quantity: "V_AC"
+      state: "C0: V_AB"
+      condition: "tt, 90 °C, vdd 7.27 V"
+      unchecked: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+      time_s: 0.0
+    }
+    transients {
+      item: "D1: V_AC"
+      device: "D1"
+      device_class: "pdiode"
+      kind: "diode"
+      quantity: "V_AC"
+      state: "C0: V_AB"
+      condition: "tt, 90 °C, vdd 7.27 V"
+      unchecked: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+      time_s: 0.0
+    }
+    transients {
+      item: "MN0: V_GS"
+      device: "MN0"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "V_GS"
+      volts: 4.003
+      state: "MN0: V_GS"
+      condition: "tt, 90 °C, vdd 7.27 V"
+      limit_v: 3.63
+      ratio: 1.1027548209366391
+      over: true
+      time_s: 1e-09
+      beyond_v: 3.9989950000000003
+      past {
+        fraction: 0.0922718871757094
+        seconds: 1.8454377435141883e-10
+        state: "MN0: V_GS"
+        condition: "tt, 90 °C, vdd 7.27 V"
+      }
+      sources: "GF180MCU design manual, 14.1"
+    }
+    transients {
+      item: "MN0: V_GD"
+      device: "MN0"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "V_GD"
+      volts: 4.003
+      state: "MN0: V_GS"
+      condition: "tt, 90 °C, vdd 7.27 V"
+      limit_v: 3.63
+      ratio: 1.1027548209366391
+      over: true
+      time_s: 1e-09
+      beyond_v: 3.9989950000000003
+      past {
+        fraction: 0.0922718871757094
+        seconds: 1.8454377435141883e-10
+        state: "MN0: V_GS"
+        condition: "tt, 90 °C, vdd 7.27 V"
+      }
+      sources: "GF180MCU design manual, 14.1"
+    }
+    transients {
+      item: "MN0: V_GB"
+      device: "MN0"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "V_GB"
+      volts: 4.003
+      state: "MN0: V_GS"
+      condition: "tt, 90 °C, vdd 7.27 V"
+      limit_v: 3.63
+      ratio: 1.1027548209366391
+      over: true
+      time_s: 1e-09
+      beyond_v: 3.9989950000000003
+      past {
+        fraction: 0.0922718871757094
+        seconds: 1.8454377435141883e-10
+        state: "MN0: V_GS"
+        condition: "tt, 90 °C, vdd 7.27 V"
+      }
+      sources: "GF180MCU design manual, 14.1"
+    }
+    transients {
+      item: "MN0: V_DS"
+      device: "MN0"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "V_DS"
+      volts: 4.003
+      state: "MN0: V_DS"
+      condition: "tt, 90 °C, vdd 7.27 V"
+      limit_v: 3.63
+      ratio: 1.1027548209366391
+      over: true
+      time_s: 1e-09
+      beyond_v: 3.9989950000000003
+      past {
+        fraction: 0.0922718871757094
+        seconds: 1.8454377435141883e-10
+        state: "MN0: V_DS"
+        condition: "tt, 90 °C, vdd 7.27 V"
+      }
+      sources: "GF180MCU design manual, 14.1"
+    }
+    transients {
+      item: "MN0: forward V_SB"
+      device: "MN0"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "forward V_SB"
+      volts: 0.34
+      state: "MN0: forward V_SB"
+      condition: "tt, 90 °C, vdd 7.27 V"
+      limit_v: 0.3
+      ratio: 1.1333333333333335
+      over: true
+      time_s: 1e-09
+      beyond_v: 0.339658
+      estimate: "estimated_forward_bias"
+      past {
+        fraction: 0.11675793440499328
+        seconds: 2.335158688099866e-10
+        state: "MN0: forward V_SB"
+        condition: "tt, 90 °C, vdd 7.27 V"
+      }
+    }
+    transients {
+      item: "MN0: forward V_DB"
+      device: "MN0"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "forward V_DB"
+      volts: 0.34
+      state: "MN0: forward V_SB"
+      condition: "tt, 90 °C, vdd 7.27 V"
+      limit_v: 0.3
+      ratio: 1.1333333333333335
+      over: true
+      time_s: 1e-09
+      beyond_v: 0.339658
+      estimate: "estimated_forward_bias"
+      past {
+        fraction: 0.11675793440499328
+        seconds: 2.335158688099866e-10
+        state: "MN0: forward V_SB"
+        condition: "tt, 90 °C, vdd 7.27 V"
+      }
+    }
+    transients {
+      item: "MN0: reverse V_SB"
+      device: "MN0"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "reverse V_SB"
+      state: "C0: V_AB"
+      condition: "tt, 90 °C, vdd 7.27 V"
+      unchecked: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+      time_s: 0.0
+    }
+    transients {
+      item: "MN0: reverse V_DB"
+      device: "MN0"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "reverse V_DB"
+      volts: 4.003
+      state: "MN0: V_DS"
+      condition: "tt, 90 °C, vdd 7.27 V"
+      unchecked: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+      time_s: 1e-09
+    }
+    transients {
+      item: "MN1: V_GS"
+      device: "MN1"
+      device_class: "thick_oxide"
+      kind: "nmos"
+      quantity: "V_GS"
+      volts: 6.61
+      state: "MN1: V_GS"
+      condition: "tt, 90 °C, vdd 7.27 V"
+      limit_v: 6.0
+      ratio: 1.1016666666666668
+      over: true
+      time_s: 1e-09
+      beyond_v: 6.603388000000001
+      past {
+        fraction: 0.09137549046777498
+        seconds: 1.8275098093554997e-10
+        state: "MN1: V_GS"
+        condition: "tt, 90 °C, vdd 7.27 V"
+      }
+      sources: "GF180MCU design manual, 14.1"
+    }
+    transients {
+      item: "MN1: V_GD"
+      device: "MN1"
+      device_class: "thick_oxide"
+      kind: "nmos"
+      quantity: "V_GD"
+      volts: 7.27
+      state: "MN1: V_DS"
+      condition: "tt, 90 °C, vdd 7.27 V"
+      limit_v: 6.0
+      ratio: 1.2116666666666667
+      over: true
+      time_s: 1e-09
+      beyond_v: 7.262727999999999
+      past {
+        fraction: 0.17386409793562466
+        seconds: 3.4772819587124935e-10
+        state: "MN1: V_DS"
+        condition: "tt, 90 °C, vdd 7.27 V"
+      }
+      sources: "GF180MCU design manual, 14.1"
+    }
+    transients {
+      item: "MN1: V_GB"
+      device: "MN1"
+      device_class: "thick_oxide"
+      kind: "nmos"
+      quantity: "V_GB"
+      volts: 6.61
+      state: "MN1: V_GS"
+      condition: "tt, 90 °C, vdd 7.27 V"
+      limit_v: 6.0
+      ratio: 1.1016666666666668
+      over: true
+      time_s: 1e-09
+      beyond_v: 6.603388000000001
+      past {
+        fraction: 0.09137549046777498
+        seconds: 1.8275098093554997e-10
+        state: "MN1: V_GS"
+        condition: "tt, 90 °C, vdd 7.27 V"
+      }
+      sources: "GF180MCU design manual, 14.1"
+    }
+    transients {
+      item: "MN1: V_DS"
+      device: "MN1"
+      device_class: "thick_oxide"
+      kind: "nmos"
+      quantity: "V_DS"
+      volts: 7.27
+      state: "MN1: V_DS"
+      condition: "tt, 90 °C, vdd 7.27 V"
+      limit_v: 6.6
+      ratio: 1.1015151515151516
+      over: true
+      time_s: 1e-09
+      beyond_v: 7.262727999999999
+      past {
+        fraction: 0.0912505352670414
+        seconds: 1.825010705340828e-10
+        state: "MN1: V_DS"
+        condition: "tt, 90 °C, vdd 7.27 V"
+      }
+      sources: "GF180MCU design manual, 14.1"
+    }
+    transients {
+      item: "MN1: forward V_SB"
+      device: "MN1"
+      device_class: "thick_oxide"
+      kind: "nmos"
+      quantity: "forward V_SB"
+      volts: 0.01
+      state: "MN1: forward V_SB"
+      condition: "tt, 90 °C, vdd 7.27 V"
+      ratio: inf
+      over: true
+      time_s: 1e-09
+      beyond_v: 0.009988
+      estimate: "estimated_forward_bias"
+      past {
+        fraction: 0.9997997997997998
+        seconds: 1.9995995995995998e-09
+        state: "MN1: forward V_SB"
+        condition: "tt, 90 °C, vdd 7.27 V"
+      }
+    }
+    transients {
+      item: "MN1: forward V_DB"
+      device: "MN1"
+      device_class: "thick_oxide"
+      kind: "nmos"
+      quantity: "forward V_DB"
+      volts: 0.01
+      state: "MN1: forward V_SB"
+      condition: "tt, 90 °C, vdd 7.27 V"
+      ratio: inf
+      over: true
+      time_s: 1e-09
+      beyond_v: 0.009988
+      estimate: "estimated_forward_bias"
+      past {
+        fraction: 0.9997997997997998
+        seconds: 1.9995995995995998e-09
+        state: "MN1: forward V_SB"
+        condition: "tt, 90 °C, vdd 7.27 V"
+      }
+    }
+    transients {
+      item: "MN1: reverse V_SB"
+      device: "MN1"
+      device_class: "thick_oxide"
+      kind: "nmos"
+      quantity: "reverse V_SB"
+      state: "C0: V_AB"
+      condition: "tt, 90 °C, vdd 7.27 V"
+      unchecked: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+      time_s: 0.0
+    }
+    transients {
+      item: "MN1: reverse V_DB"
+      device: "MN1"
+      device_class: "thick_oxide"
+      kind: "nmos"
+      quantity: "reverse V_DB"
+      volts: 7.27
+      state: "MN1: V_DS"
+      condition: "tt, 90 °C, vdd 7.27 V"
+      unchecked: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+      time_s: 1e-09
+    }
+    transients {
+      item: "MP0: V_GS"
+      device: "MP0"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "V_GS"
+      volts: 4.003
+      state: "MP0: V_GS"
+      condition: "tt, 90 °C, vdd 7.27 V"
+      limit_v: 3.63
+      ratio: 1.1027548209366391
+      over: true
+      time_s: 1e-09
+      beyond_v: 3.9989950000000003
+      past {
+        fraction: 0.0922718871757094
+        seconds: 1.8454377435141883e-10
+        state: "MP0: V_GS"
+        condition: "tt, 90 °C, vdd 7.27 V"
+      }
+      sources: "GF180MCU design manual, 14.1"
+    }
+    transients {
+      item: "MP0: V_GD"
+      device: "MP0"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "V_GD"
+      volts: 4.003
+      state: "MP0: V_GS"
+      condition: "tt, 90 °C, vdd 7.27 V"
+      limit_v: 3.63
+      ratio: 1.1027548209366391
+      over: true
+      time_s: 1e-09
+      beyond_v: 3.9989950000000003
+      past {
+        fraction: 0.0922718871757094
+        seconds: 1.8454377435141883e-10
+        state: "MP0: V_GS"
+        condition: "tt, 90 °C, vdd 7.27 V"
+      }
+      sources: "GF180MCU design manual, 14.1"
+    }
+    transients {
+      item: "MP0: V_GB"
+      device: "MP0"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "V_GB"
+      volts: 4.003
+      state: "MP0: V_GS"
+      condition: "tt, 90 °C, vdd 7.27 V"
+      limit_v: 3.63
+      ratio: 1.1027548209366391
+      over: true
+      time_s: 1e-09
+      beyond_v: 3.9989950000000003
+      past {
+        fraction: 0.0922718871757094
+        seconds: 1.8454377435141883e-10
+        state: "MP0: V_GS"
+        condition: "tt, 90 °C, vdd 7.27 V"
+      }
+      sources: "GF180MCU design manual, 14.1"
+    }
+    transients {
+      item: "MP0: V_DS"
+      device: "MP0"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "V_DS"
+      volts: 4.003
+      state: "MP0: V_DS"
+      condition: "tt, 90 °C, vdd 7.27 V"
+      limit_v: 3.63
+      ratio: 1.1027548209366391
+      over: true
+      time_s: 1e-09
+      beyond_v: 3.9989950000000003
+      past {
+        fraction: 0.0922718871757094
+        seconds: 1.8454377435141883e-10
+        state: "MP0: V_DS"
+        condition: "tt, 90 °C, vdd 7.27 V"
+      }
+      sources: "GF180MCU design manual, 14.1"
+    }
+    transients {
+      item: "MP0: forward V_SB"
+      device: "MP0"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "forward V_SB"
+      volts: 0.12000000000000001
+      state: "MP0: forward V_SB"
+      condition: "tt, 90 °C, vdd 7.27 V"
+      limit_v: 0.1
+      ratio: 1.2
+      over: true
+      time_s: 1e-09
+      beyond_v: 0.11987800000000001
+      estimate: "estimated_forward_bias"
+      past {
+        fraction: 0.16581581581581586
+        seconds: 3.3163163163163174e-10
+        state: "MP0: forward V_SB"
+        condition: "tt, 90 °C, vdd 7.27 V"
+      }
+    }
+    transients {
+      item: "MP0: forward V_DB"
+      device: "MP0"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "forward V_DB"
+      volts: 4.003
+      state: "MP0: V_DS"
+      condition: "tt, 90 °C, vdd 7.27 V"
+      limit_v: 0.1
+      ratio: 40.03
+      over: true
+      time_s: 1e-09
+      beyond_v: 3.9989950000000003
+      estimate: "estimated_forward_bias"
+      past {
+        fraction: 0.9749932295523103
+        seconds: 1.9499864591046206e-09
+        state: "MP0: V_DS"
+        condition: "tt, 90 °C, vdd 7.27 V"
+      }
+    }
+    transients {
+      item: "MP0: reverse V_SB"
+      device: "MP0"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "reverse V_SB"
+      volts: -0.0
+      state: "C0: V_AB"
+      condition: "tt, 90 °C, vdd 7.27 V"
+      unchecked: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+      time_s: 0.0
+    }
+    transients {
+      item: "MP0: reverse V_DB"
+      device: "MP0"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "reverse V_DB"
+      volts: -0.0
+      state: "C0: V_AB"
+      condition: "tt, 90 °C, vdd 7.27 V"
+      unchecked: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+      time_s: 0.0
+    }
+    transients {
+      item: "MP1: V_GS"
+      device: "MP1"
+      device_class: "thick_oxide"
+      kind: "pmos"
+      quantity: "V_GS"
+      volts: 6.61
+      state: "MP1: V_GS"
+      condition: "tt, 90 °C, vdd 7.27 V"
+      limit_v: 6.0
+      ratio: 1.1016666666666668
+      over: true
+      time_s: 1e-09
+      beyond_v: 6.603388000000001
+      past {
+        fraction: 0.09137549046777498
+        seconds: 1.8275098093554997e-10
+        state: "MP1: V_GS"
+        condition: "tt, 90 °C, vdd 7.27 V"
+      }
+      sources: "GF180MCU design manual, 14.1"
+    }
+    transients {
+      item: "MP1: V_GD"
+      device: "MP1"
+      device_class: "thick_oxide"
+      kind: "pmos"
+      quantity: "V_GD"
+      volts: 7.27
+      state: "MP1: V_DS"
+      condition: "tt, 90 °C, vdd 7.27 V"
+      limit_v: 6.0
+      ratio: 1.2116666666666667
+      over: true
+      time_s: 1e-09
+      beyond_v: 7.262727999999999
+      past {
+        fraction: 0.17386409793562466
+        seconds: 3.4772819587124935e-10
+        state: "MP1: V_DS"
+        condition: "tt, 90 °C, vdd 7.27 V"
+      }
+      sources: "GF180MCU design manual, 14.1"
+    }
+    transients {
+      item: "MP1: V_GB"
+      device: "MP1"
+      device_class: "thick_oxide"
+      kind: "pmos"
+      quantity: "V_GB"
+      volts: 6.61
+      state: "MP1: V_GS"
+      condition: "tt, 90 °C, vdd 7.27 V"
+      limit_v: 6.0
+      ratio: 1.1016666666666668
+      over: true
+      time_s: 1e-09
+      beyond_v: 6.603388000000001
+      past {
+        fraction: 0.09137549046777498
+        seconds: 1.8275098093554997e-10
+        state: "MP1: V_GS"
+        condition: "tt, 90 °C, vdd 7.27 V"
+      }
+      sources: "GF180MCU design manual, 14.1"
+    }
+    transients {
+      item: "MP1: V_DS"
+      device: "MP1"
+      device_class: "thick_oxide"
+      kind: "pmos"
+      quantity: "V_DS"
+      volts: 7.27
+      state: "MP1: V_DS"
+      condition: "tt, 90 °C, vdd 7.27 V"
+      limit_v: 6.6
+      ratio: 1.1015151515151516
+      over: true
+      time_s: 1e-09
+      beyond_v: 7.262727999999999
+      past {
+        fraction: 0.0912505352670414
+        seconds: 1.825010705340828e-10
+        state: "MP1: V_DS"
+        condition: "tt, 90 °C, vdd 7.27 V"
+      }
+      sources: "GF180MCU design manual, 14.1"
+    }
+    transients {
+      item: "MP1: forward V_SB"
+      device: "MP1"
+      device_class: "thick_oxide"
+      kind: "pmos"
+      quantity: "forward V_SB"
+      volts: 0.01
+      state: "MP1: forward V_SB"
+      condition: "tt, 90 °C, vdd 7.27 V"
+      ratio: inf
+      over: true
+      time_s: 1e-09
+      beyond_v: 0.009988
+      estimate: "estimated_forward_bias"
+      past {
+        fraction: 0.9997997997997998
+        seconds: 1.9995995995995998e-09
+        state: "MP1: forward V_SB"
+        condition: "tt, 90 °C, vdd 7.27 V"
+      }
+    }
+    transients {
+      item: "MP1: forward V_DB"
+      device: "MP1"
+      device_class: "thick_oxide"
+      kind: "pmos"
+      quantity: "forward V_DB"
+      volts: 7.27
+      state: "MP1: V_DS"
+      condition: "tt, 90 °C, vdd 7.27 V"
+      ratio: inf
+      over: true
+      time_s: 1e-09
+      beyond_v: 7.262727999999999
+      estimate: "estimated_forward_bias"
+      past {
+        fraction: 0.9999997246214577
+        seconds: 1.9999994492429154e-09
+        state: "MP1: V_DS"
+        condition: "tt, 90 °C, vdd 7.27 V"
+      }
+    }
+    transients {
+      item: "MP1: reverse V_SB"
+      device: "MP1"
+      device_class: "thick_oxide"
+      kind: "pmos"
+      quantity: "reverse V_SB"
+      volts: -0.0
+      state: "C0: V_AB"
+      condition: "tt, 90 °C, vdd 7.27 V"
+      unchecked: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+      time_s: 0.0
+    }
+    transients {
+      item: "MP1: reverse V_DB"
+      device: "MP1"
+      device_class: "thick_oxide"
+      kind: "pmos"
+      quantity: "reverse V_DB"
+      volts: -0.0
+      state: "C0: V_AB"
+      condition: "tt, 90 °C, vdd 7.27 V"
+      unchecked: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+      time_s: 0.0
+    }
+    transients {
+      item: "R0: V_AB"
+      device: "R0"
+      device_class: "poly_high"
+      kind: "resistor"
+      quantity: "V_AB"
+      volts: 5.51
+      state: "R0: V_AB"
+      condition: "tt, 90 °C, vdd 7.27 V"
+      limit_v: 5.0
+      ratio: 1.1019999999999999
+      over: true
+      time_s: 1e-09
+      beyond_v: 5.504487999999999
+      estimate: "estimated_poly_resistor_voltage"
+      past {
+        fraction: 0.09165027096061568
+        seconds: 1.8330054192123136e-10
+        state: "R0: V_AB"
+        condition: "tt, 90 °C, vdd 7.27 V"
+      }
+    }
+    transients {
+      item: "R1: V_AB"
+      device: "R1"
+      device_class: "poly_p"
+      kind: "resistor"
+      quantity: "V_AB"
+      volts: 5.51
+      state: "R1: V_AB"
+      condition: "tt, 90 °C, vdd 7.27 V"
+      limit_v: 5.0
+      ratio: 1.1019999999999999
+      over: true
+      time_s: 1e-09
+      beyond_v: 5.504487999999999
+      estimate: "estimated_poly_resistor_voltage"
+      past {
+        fraction: 0.09165027096061568
+        seconds: 1.8330054192123136e-10
+        state: "R1: V_AB"
+        condition: "tt, 90 °C, vdd 7.27 V"
+      }
+    }
+    estimated {
+      hazard: "voltages"
+      figure: "core: nmos"
+      field: "forward_bias"
+      estimate: "estimated_forward_bias"
+      phrase: "junctions\' forward bias"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s model range"
+      source: "SKY130\'s"
+      missing: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+      held: 4
+    }
+    estimated {
+      hazard: "voltages"
+      figure: "core: pmos"
+      field: "forward_bias"
+      estimate: "estimated_forward_bias"
+      phrase: "junctions\' forward bias"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s model range"
+      source: "SKY130\'s"
+      missing: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+      held: 4
+    }
+    estimated {
+      hazard: "voltages"
+      figure: "thick_oxide: nmos"
+      field: "forward_bias"
+      estimate: "estimated_forward_bias"
+      phrase: "junctions\' forward bias"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s model range"
+      source: "SKY130\'s"
+      missing: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+      held: 4
+    }
+    estimated {
+      hazard: "voltages"
+      figure: "thick_oxide: pmos"
+      field: "forward_bias"
+      estimate: "estimated_forward_bias"
+      phrase: "junctions\' forward bias"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s model range"
+      source: "SKY130\'s"
+      missing: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+      held: 4
+    }
+    estimated {
+      hazard: "voltages"
+      figure: "poly_high"
+      field: "across"
+      estimate: "estimated_poly_resistor_voltage"
+      phrase: "poly resistors\' voltage"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s model range"
+      source: "SKY130\'s res_high_po"
+      missing: "GF180MCU\'s electrical specifications give its poly resistors no voltage"
+      held: 2
+    }
+    estimated {
+      hazard: "voltages"
+      figure: "poly_p"
+      field: "across"
+      estimate: "estimated_poly_resistor_voltage"
+      phrase: "poly resistors\' voltage"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s model range"
+      source: "SKY130\'s res_high_po"
+      missing: "GF180MCU\'s electrical specifications give its poly resistors no voltage"
+      held: 2
+    }
+    junction_diodes {
+      estimate: "estimated_forward_bias"
+      figure: "core: nmos"
+      diodes: 1
+    }
+    junction_diodes {
+      estimate: "estimated_forward_bias"
+      figure: "core: pmos"
+      diodes: 1
+    }
+    latchup_marked: true
+    device_count: 9
+  }
+}
+reports {
+  name: "voltage_sky130A:voltages"
+  voltages {
+    cell: "voltages_743021b6fa90"
+    pdk: "sky130A"
+    declared: "the DC state C0: V_AB"
+    declared: "the DC state D0: V_AC"
+    declared: "the DC state D1: V_AC"
+    declared: "the DC state MN0: V_GS"
+    declared: "the DC state MN0: V_GD"
+    declared: "the DC state MN0: V_GB"
+    declared: "the DC state MN0: V_DS"
+    declared: "the DC state MN0: forward V_SB"
+    declared: "the DC state MN0: forward V_DB"
+    declared: "the DC state MN0: reverse V_SB"
+    declared: "the DC state MN0: reverse V_DB"
+    declared: "the DC state MN1: V_GS"
+    declared: "the DC state MN1: V_GD"
+    declared: "the DC state MN1: V_GB"
+    declared: "the DC state MN1: V_DS"
+    declared: "the DC state MN1: forward V_SB"
+    declared: "the DC state MN1: forward V_DB"
+    declared: "the DC state MN1: reverse V_SB"
+    declared: "the DC state MN1: reverse V_DB"
+    declared: "the DC state MP0: V_GS"
+    declared: "the DC state MP0: V_GD"
+    declared: "the DC state MP0: V_GB"
+    declared: "the DC state MP0: V_DS"
+    declared: "the DC state MP0: forward V_SB"
+    declared: "the DC state MP0: forward V_DB"
+    declared: "the DC state MP0: reverse V_SB"
+    declared: "the DC state MP0: reverse V_DB"
+    declared: "the DC state MP1: V_GS"
+    declared: "the DC state MP1: V_GD"
+    declared: "the DC state MP1: V_GB"
+    declared: "the DC state MP1: V_DS"
+    declared: "the DC state MP1: forward V_SB"
+    declared: "the DC state MP1: forward V_DB"
+    declared: "the DC state MP1: reverse V_SB"
+    declared: "the DC state MP1: reverse V_DB"
+    declared: "the DC state R0: V_AB"
+    declared: "the activity C0: V_AB"
+    declared: "the activity D0: V_AC"
+    declared: "the activity D1: V_AC"
+    declared: "the activity MN0: V_GS"
+    declared: "the activity MN0: V_GD"
+    declared: "the activity MN0: V_GB"
+    declared: "the activity MN0: V_DS"
+    declared: "the activity MN0: forward V_SB"
+    declared: "the activity MN0: forward V_DB"
+    declared: "the activity MN0: reverse V_SB"
+    declared: "the activity MN0: reverse V_DB"
+    declared: "the activity MN1: V_GS"
+    declared: "the activity MN1: V_GD"
+    declared: "the activity MN1: V_GB"
+    declared: "the activity MN1: V_DS"
+    declared: "the activity MN1: forward V_SB"
+    declared: "the activity MN1: forward V_DB"
+    declared: "the activity MN1: reverse V_SB"
+    declared: "the activity MN1: reverse V_DB"
+    declared: "the activity MP0: V_GS"
+    declared: "the activity MP0: V_GD"
+    declared: "the activity MP0: V_GB"
+    declared: "the activity MP0: V_DS"
+    declared: "the activity MP0: forward V_SB"
+    declared: "the activity MP0: forward V_DB"
+    declared: "the activity MP0: reverse V_SB"
+    declared: "the activity MP0: reverse V_DB"
+    declared: "the activity MP1: V_GS"
+    declared: "the activity MP1: V_GD"
+    declared: "the activity MP1: V_GB"
+    declared: "the activity MP1: V_DS"
+    declared: "the activity MP1: forward V_SB"
+    declared: "the activity MP1: forward V_DB"
+    declared: "the activity MP1: reverse V_SB"
+    declared: "the activity MP1: reverse V_DB"
+    declared: "the activity R0: V_AB"
+    kind: MODEL_VALIDITY
+    source: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    conditions: "tt, passives tt, 90 °C, vdd 6.06 V"
+    supply_v: 6.0600000000000005
+    states: "C0: V_AB"
+    states: "D0: V_AC"
+    states: "D1: V_AC"
+    states: "MN0: V_GS"
+    states: "MN0: V_GD"
+    states: "MN0: V_GB"
+    states: "MN0: V_DS"
+    states: "MN0: forward V_SB"
+    states: "MN0: forward V_DB"
+    states: "MN0: reverse V_SB"
+    states: "MN0: reverse V_DB"
+    states: "MN1: V_GS"
+    states: "MN1: V_GD"
+    states: "MN1: V_GB"
+    states: "MN1: V_DS"
+    states: "MN1: forward V_SB"
+    states: "MN1: forward V_DB"
+    states: "MN1: reverse V_SB"
+    states: "MN1: reverse V_DB"
+    states: "MP0: V_GS"
+    states: "MP0: V_GD"
+    states: "MP0: V_GB"
+    states: "MP0: V_DS"
+    states: "MP0: forward V_SB"
+    states: "MP0: forward V_DB"
+    states: "MP0: reverse V_SB"
+    states: "MP0: reverse V_DB"
+    states: "MP1: V_GS"
+    states: "MP1: V_GD"
+    states: "MP1: V_GB"
+    states: "MP1: V_DS"
+    states: "MP1: forward V_SB"
+    states: "MP1: forward V_DB"
+    states: "MP1: reverse V_SB"
+    states: "MP1: reverse V_DB"
+    states: "R0: V_AB"
+    activities: "C0: V_AB"
+    activities: "D0: V_AC"
+    activities: "D1: V_AC"
+    activities: "MN0: V_GS"
+    activities: "MN0: V_GD"
+    activities: "MN0: V_GB"
+    activities: "MN0: V_DS"
+    activities: "MN0: forward V_SB"
+    activities: "MN0: forward V_DB"
+    activities: "MN0: reverse V_SB"
+    activities: "MN0: reverse V_DB"
+    activities: "MN1: V_GS"
+    activities: "MN1: V_GD"
+    activities: "MN1: V_GB"
+    activities: "MN1: V_DS"
+    activities: "MN1: forward V_SB"
+    activities: "MN1: forward V_DB"
+    activities: "MN1: reverse V_SB"
+    activities: "MN1: reverse V_DB"
+    activities: "MP0: V_GS"
+    activities: "MP0: V_GD"
+    activities: "MP0: V_GB"
+    activities: "MP0: V_DS"
+    activities: "MP0: forward V_SB"
+    activities: "MP0: forward V_DB"
+    activities: "MP0: reverse V_SB"
+    activities: "MP0: reverse V_DB"
+    activities: "MP1: V_GS"
+    activities: "MP1: V_GD"
+    activities: "MP1: V_GB"
+    activities: "MP1: V_DS"
+    activities: "MP1: forward V_SB"
+    activities: "MP1: forward V_DB"
+    activities: "MP1: reverse V_SB"
+    activities: "MP1: reverse V_DB"
+    activities: "R0: V_AB"
+    supplies {
+      item: "core: supply"
+      device: "core"
+      device_class: "core"
+      quantity: "supply"
+      volts: 6.0600000000000005
+      limit_v: 1.95
+      ratio: 3.107692307692308
+      over: true
+      bound: "V_GS"
+      bound: "V_GD"
+      bound: "V_DS"
+      bound: "reverse V_SB"
+      bound: "reverse V_DB"
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    supplies {
+      item: "thick_oxide: supply"
+      device: "thick_oxide"
+      device_class: "thick_oxide"
+      quantity: "supply"
+      volts: 6.0600000000000005
+      limit_v: 5.5
+      ratio: 1.1018181818181818
+      over: true
+      bound: "V_GS"
+      bound: "V_GD"
+      bound: "reverse V_SB"
+      bound: "reverse V_DB"
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    supplies {
+      item: "poly_high: supply"
+      device: "poly_high"
+      device_class: "poly_high"
+      quantity: "supply"
+      volts: 6.0600000000000005
+      limit_v: 5.0
+      ratio: 1.2120000000000002
+      over: true
+      bound: "V_AB"
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    supplies {
+      item: "mim: supply"
+      device: "mim"
+      device_class: "mim"
+      quantity: "supply"
+      volts: 6.0600000000000005
+      limit_v: 5.0
+      ratio: 1.2120000000000002
+      over: true
+      bound: "V_AB"
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    supplies {
+      item: "ndiode: supply"
+      device: "ndiode"
+      device_class: "ndiode"
+      quantity: "supply"
+      volts: 6.0600000000000005
+      limit_v: 5.0
+      ratio: 1.2120000000000002
+      over: true
+      bound: "V_AC"
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    supplies {
+      item: "pdiode: supply"
+      device: "pdiode"
+      device_class: "pdiode"
+      quantity: "supply"
+      volts: 6.0600000000000005
+      limit_v: 5.0
+      ratio: 1.2120000000000002
+      over: true
+      bound: "V_AC"
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    terminals {
+      item: "C0: V_AB"
+      device: "C0"
+      device_class: "mim"
+      kind: "capacitor"
+      quantity: "V_AB"
+      volts: 5.51
+      state: "C0: V_AB"
+      condition: "tt, 90 °C, vdd 6.06 V"
+      limit_v: 5.0
+      ratio: 1.1019999999999999
+      over: true
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    terminals {
+      item: "D0: V_AC"
+      device: "D0"
+      device_class: "ndiode"
+      kind: "diode"
+      quantity: "V_AC"
+      volts: 5.51
+      state: "D0: V_AC"
+      condition: "tt, 90 °C, vdd 6.06 V"
+      limit_v: 5.0
+      ratio: 1.1019999999999999
+      over: true
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    terminals {
+      item: "D1: V_AC"
+      device: "D1"
+      device_class: "pdiode"
+      kind: "diode"
+      quantity: "V_AC"
+      volts: 5.51
+      state: "D1: V_AC"
+      condition: "tt, 90 °C, vdd 6.06 V"
+      limit_v: 5.0
+      ratio: 1.1019999999999999
+      over: true
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    terminals {
+      item: "MN0: V_GS"
+      device: "MN0"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "V_GS"
+      volts: 2.155
+      state: "MN0: V_GS"
+      condition: "tt, 90 °C, vdd 6.06 V"
+      limit_v: 1.95
+      ratio: 1.105128205128205
+      over: true
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    terminals {
+      item: "MN0: V_GD"
+      device: "MN0"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "V_GD"
+      volts: 2.155
+      state: "MN0: V_GS"
+      condition: "tt, 90 °C, vdd 6.06 V"
+      limit_v: 1.95
+      ratio: 1.105128205128205
+      over: true
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    terminals {
+      item: "MN0: V_GB"
+      device: "MN0"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "V_GB"
+      volts: 2.155
+      state: "MN0: V_GS"
+      condition: "tt, 90 °C, vdd 6.06 V"
+      limit_v: 1.95
+      ratio: 1.105128205128205
+      over: true
+      beyond_v: 2.1549958449999997
+      estimate: "estimated_gate_body_voltage"
+    }
+    terminals {
+      item: "MN0: V_DS"
+      device: "MN0"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "V_DS"
+      volts: 2.155
+      state: "MN0: V_DS"
+      condition: "tt, 90 °C, vdd 6.06 V"
+      limit_v: 1.95
+      ratio: 1.105128205128205
+      over: true
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    terminals {
+      item: "MN0: forward V_SB"
+      device: "MN0"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "forward V_SB"
+      volts: 0.34
+      state: "MN0: forward V_SB"
+      condition: "tt, 90 °C, vdd 6.06 V"
+      limit_v: 0.3
+      ratio: 1.1333333333333335
+      over: true
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    terminals {
+      item: "MN0: forward V_DB"
+      device: "MN0"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "forward V_DB"
+      volts: 0.34
+      state: "MN0: forward V_SB"
+      condition: "tt, 90 °C, vdd 6.06 V"
+      limit_v: 0.3
+      ratio: 1.1333333333333335
+      over: true
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    terminals {
+      item: "MN0: reverse V_SB"
+      device: "MN0"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "reverse V_SB"
+      volts: 2.155
+      state: "MN0: reverse V_SB"
+      condition: "tt, 90 °C, vdd 6.06 V"
+      limit_v: 1.95
+      ratio: 1.105128205128205
+      over: true
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    terminals {
+      item: "MN0: reverse V_DB"
+      device: "MN0"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "reverse V_DB"
+      volts: 2.155
+      state: "MN0: V_DS"
+      condition: "tt, 90 °C, vdd 6.06 V"
+      limit_v: 1.95
+      ratio: 1.105128205128205
+      over: true
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    terminals {
+      item: "MN1: V_GS"
+      device: "MN1"
+      device_class: "thick_oxide"
+      kind: "nmos"
+      quantity: "V_GS"
+      volts: 6.0600000000000005
+      state: "MN1: V_GS"
+      condition: "tt, 90 °C, vdd 6.06 V"
+      limit_v: 5.5
+      ratio: 1.1018181818181818
+      over: true
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    terminals {
+      item: "MN1: V_GD"
+      device: "MN1"
+      device_class: "thick_oxide"
+      kind: "nmos"
+      quantity: "V_GD"
+      volts: 12.110000000000001
+      state: "MN1: V_DS"
+      condition: "tt, 90 °C, vdd 6.06 V"
+      limit_v: 5.5
+      ratio: 2.201818181818182
+      over: true
+      causes {
+        node: "dn1"
+        beyond_v: 6.050000000000001
+        volts: 12.110000000000001
+      }
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    terminals {
+      item: "MN1: V_GB"
+      device: "MN1"
+      device_class: "thick_oxide"
+      kind: "nmos"
+      quantity: "V_GB"
+      volts: 6.0600000000000005
+      state: "MN1: V_GS"
+      condition: "tt, 90 °C, vdd 6.06 V"
+      limit_v: 5.5
+      ratio: 1.1018181818181818
+      over: true
+      beyond_v: 6.059991940000001
+      estimate: "estimated_gate_body_voltage"
+    }
+    terminals {
+      item: "MN1: V_DS"
+      device: "MN1"
+      device_class: "thick_oxide"
+      kind: "nmos"
+      quantity: "V_DS"
+      volts: 12.110000000000001
+      state: "MN1: V_DS"
+      condition: "tt, 90 °C, vdd 6.06 V"
+      limit_v: 11.0
+      ratio: 1.100909090909091
+      over: true
+      causes {
+        node: "dn1"
+        beyond_v: 6.050000000000001
+        volts: 12.110000000000001
+      }
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    terminals {
+      item: "MN1: forward V_SB"
+      device: "MN1"
+      device_class: "thick_oxide"
+      kind: "nmos"
+      quantity: "forward V_SB"
+      volts: 0.01
+      state: "MN1: forward V_SB"
+      condition: "tt, 90 °C, vdd 6.06 V"
+      ratio: inf
+      over: true
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    terminals {
+      item: "MN1: forward V_DB"
+      device: "MN1"
+      device_class: "thick_oxide"
+      kind: "nmos"
+      quantity: "forward V_DB"
+      volts: 0.01
+      state: "MN1: forward V_SB"
+      condition: "tt, 90 °C, vdd 6.06 V"
+      ratio: inf
+      over: true
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    terminals {
+      item: "MN1: reverse V_SB"
+      device: "MN1"
+      device_class: "thick_oxide"
+      kind: "nmos"
+      quantity: "reverse V_SB"
+      volts: 6.0600000000000005
+      state: "MN1: reverse V_SB"
+      condition: "tt, 90 °C, vdd 6.06 V"
+      limit_v: 5.5
+      ratio: 1.1018181818181818
+      over: true
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    terminals {
+      item: "MN1: reverse V_DB"
+      device: "MN1"
+      device_class: "thick_oxide"
+      kind: "nmos"
+      quantity: "reverse V_DB"
+      volts: 12.110000000000001
+      state: "MN1: V_DS"
+      condition: "tt, 90 °C, vdd 6.06 V"
+      limit_v: 5.5
+      ratio: 2.201818181818182
+      over: true
+      causes {
+        node: "dn1"
+        beyond_v: 6.050000000000001
+        volts: 12.110000000000001
+      }
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    terminals {
+      item: "MP0: V_GS"
+      device: "MP0"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "V_GS"
+      volts: 2.155
+      state: "MP0: V_GS"
+      condition: "tt, 90 °C, vdd 6.06 V"
+      limit_v: 1.95
+      ratio: 1.105128205128205
+      over: true
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    terminals {
+      item: "MP0: V_GD"
+      device: "MP0"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "V_GD"
+      volts: 2.155
+      state: "MP0: V_GS"
+      condition: "tt, 90 °C, vdd 6.06 V"
+      limit_v: 1.95
+      ratio: 1.105128205128205
+      over: true
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    terminals {
+      item: "MP0: V_GB"
+      device: "MP0"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "V_GB"
+      volts: 2.155
+      state: "MP0: V_GS"
+      condition: "tt, 90 °C, vdd 6.06 V"
+      limit_v: 1.95
+      ratio: 1.105128205128205
+      over: true
+      beyond_v: 2.1549958449999997
+      estimate: "estimated_gate_body_voltage"
+    }
+    terminals {
+      item: "MP0: V_DS"
+      device: "MP0"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "V_DS"
+      volts: 2.155
+      state: "MP0: V_DS"
+      condition: "tt, 90 °C, vdd 6.06 V"
+      limit_v: 1.95
+      ratio: 1.105128205128205
+      over: true
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    terminals {
+      item: "MP0: forward V_SB"
+      device: "MP0"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "forward V_SB"
+      volts: 0.12000000000000001
+      state: "MP0: forward V_SB"
+      condition: "tt, 90 °C, vdd 6.06 V"
+      limit_v: 0.1
+      ratio: 1.2
+      over: true
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    terminals {
+      item: "MP0: forward V_DB"
+      device: "MP0"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "forward V_DB"
+      volts: 2.155
+      state: "MP0: V_DS"
+      condition: "tt, 90 °C, vdd 6.06 V"
+      limit_v: 0.1
+      ratio: 21.549999999999997
+      over: true
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    terminals {
+      item: "MP0: reverse V_SB"
+      device: "MP0"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "reverse V_SB"
+      volts: 2.155
+      state: "MP0: reverse V_SB"
+      condition: "tt, 90 °C, vdd 6.06 V"
+      limit_v: 1.95
+      ratio: 1.105128205128205
+      over: true
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    terminals {
+      item: "MP0: reverse V_DB"
+      device: "MP0"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "reverse V_DB"
+      volts: 2.155
+      state: "MP0: reverse V_SB"
+      condition: "tt, 90 °C, vdd 6.06 V"
+      limit_v: 1.95
+      ratio: 1.105128205128205
+      over: true
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    terminals {
+      item: "MP1: V_GS"
+      device: "MP1"
+      device_class: "thick_oxide"
+      kind: "pmos"
+      quantity: "V_GS"
+      volts: 6.0600000000000005
+      state: "MP1: V_GS"
+      condition: "tt, 90 °C, vdd 6.06 V"
+      limit_v: 5.5
+      ratio: 1.1018181818181818
+      over: true
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    terminals {
+      item: "MP1: V_GD"
+      device: "MP1"
+      device_class: "thick_oxide"
+      kind: "pmos"
+      quantity: "V_GD"
+      volts: 12.110000000000001
+      state: "MP1: V_DS"
+      condition: "tt, 90 °C, vdd 6.06 V"
+      limit_v: 5.5
+      ratio: 2.201818181818182
+      over: true
+      causes {
+        node: "dp1"
+        beyond_v: 6.050000000000001
+        volts: 12.110000000000001
+      }
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    terminals {
+      item: "MP1: V_GB"
+      device: "MP1"
+      device_class: "thick_oxide"
+      kind: "pmos"
+      quantity: "V_GB"
+      volts: 6.0600000000000005
+      state: "MP1: V_GS"
+      condition: "tt, 90 °C, vdd 6.06 V"
+      limit_v: 5.5
+      ratio: 1.1018181818181818
+      over: true
+      beyond_v: 6.059991940000001
+      estimate: "estimated_gate_body_voltage"
+    }
+    terminals {
+      item: "MP1: V_DS"
+      device: "MP1"
+      device_class: "thick_oxide"
+      kind: "pmos"
+      quantity: "V_DS"
+      volts: 12.110000000000001
+      state: "MP1: V_DS"
+      condition: "tt, 90 °C, vdd 6.06 V"
+      limit_v: 11.0
+      ratio: 1.100909090909091
+      over: true
+      causes {
+        node: "dp1"
+        beyond_v: 6.050000000000001
+        volts: 12.110000000000001
+      }
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    terminals {
+      item: "MP1: forward V_SB"
+      device: "MP1"
+      device_class: "thick_oxide"
+      kind: "pmos"
+      quantity: "forward V_SB"
+      volts: 0.01
+      state: "MP1: forward V_SB"
+      condition: "tt, 90 °C, vdd 6.06 V"
+      ratio: inf
+      over: true
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    terminals {
+      item: "MP1: forward V_DB"
+      device: "MP1"
+      device_class: "thick_oxide"
+      kind: "pmos"
+      quantity: "forward V_DB"
+      volts: 12.110000000000001
+      state: "MP1: V_DS"
+      condition: "tt, 90 °C, vdd 6.06 V"
+      ratio: inf
+      over: true
+      causes {
+        node: "dp1"
+        beyond_v: 6.050000000000001
+        volts: 12.110000000000001
+      }
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    terminals {
+      item: "MP1: reverse V_SB"
+      device: "MP1"
+      device_class: "thick_oxide"
+      kind: "pmos"
+      quantity: "reverse V_SB"
+      volts: 6.0600000000000005
+      state: "MP1: reverse V_SB"
+      condition: "tt, 90 °C, vdd 6.06 V"
+      limit_v: 5.5
+      ratio: 1.1018181818181818
+      over: true
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    terminals {
+      item: "MP1: reverse V_DB"
+      device: "MP1"
+      device_class: "thick_oxide"
+      kind: "pmos"
+      quantity: "reverse V_DB"
+      volts: 6.0600000000000005
+      state: "MP1: reverse V_SB"
+      condition: "tt, 90 °C, vdd 6.06 V"
+      limit_v: 5.5
+      ratio: 1.1018181818181818
+      over: true
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    terminals {
+      item: "R0: V_AB"
+      device: "R0"
+      device_class: "poly_high"
+      kind: "resistor"
+      quantity: "V_AB"
+      volts: 5.51
+      state: "R0: V_AB"
+      condition: "tt, 90 °C, vdd 6.06 V"
+      limit_v: 5.0
+      ratio: 1.1019999999999999
+      over: true
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    transients {
+      item: "C0: V_AB"
+      device: "C0"
+      device_class: "mim"
+      kind: "capacitor"
+      quantity: "V_AB"
+      volts: 5.51
+      state: "C0: V_AB"
+      condition: "tt, 90 °C, vdd 6.06 V"
+      limit_v: 5.0
+      ratio: 1.1019999999999999
+      over: true
+      time_s: 1e-09
+      beyond_v: 5.504487999999999
+      past {
+        fraction: 0.09165027096061568
+        seconds: 1.8330054192123136e-10
+        state: "C0: V_AB"
+        condition: "tt, 90 °C, vdd 6.06 V"
+      }
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    transients {
+      item: "D0: V_AC"
+      device: "D0"
+      device_class: "ndiode"
+      kind: "diode"
+      quantity: "V_AC"
+      volts: 5.51
+      state: "D0: V_AC"
+      condition: "tt, 90 °C, vdd 6.06 V"
+      limit_v: 5.0
+      ratio: 1.1019999999999999
+      over: true
+      time_s: 1e-09
+      beyond_v: 5.504487999999999
+      past {
+        fraction: 0.09165027096061568
+        seconds: 1.8330054192123136e-10
+        state: "D0: V_AC"
+        condition: "tt, 90 °C, vdd 6.06 V"
+      }
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    transients {
+      item: "D1: V_AC"
+      device: "D1"
+      device_class: "pdiode"
+      kind: "diode"
+      quantity: "V_AC"
+      volts: 5.51
+      state: "D1: V_AC"
+      condition: "tt, 90 °C, vdd 6.06 V"
+      limit_v: 5.0
+      ratio: 1.1019999999999999
+      over: true
+      time_s: 1e-09
+      beyond_v: 5.504487999999999
+      past {
+        fraction: 0.09165027096061568
+        seconds: 1.8330054192123136e-10
+        state: "D1: V_AC"
+        condition: "tt, 90 °C, vdd 6.06 V"
+      }
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    transients {
+      item: "MN0: V_GS"
+      device: "MN0"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "V_GS"
+      volts: 2.155
+      state: "MN0: V_GS"
+      condition: "tt, 90 °C, vdd 6.06 V"
+      limit_v: 1.95
+      ratio: 1.105128205128205
+      over: true
+      time_s: 1e-09
+      beyond_v: 2.152843
+      past {
+        fraction: 0.09422090303760831
+        seconds: 1.8844180607521664e-10
+        state: "MN0: V_GS"
+        condition: "tt, 90 °C, vdd 6.06 V"
+      }
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    transients {
+      item: "MN0: V_GD"
+      device: "MN0"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "V_GD"
+      volts: 2.155
+      state: "MN0: V_GS"
+      condition: "tt, 90 °C, vdd 6.06 V"
+      limit_v: 1.95
+      ratio: 1.105128205128205
+      over: true
+      time_s: 1e-09
+      beyond_v: 2.152843
+      past {
+        fraction: 0.09422090303760831
+        seconds: 1.8844180607521664e-10
+        state: "MN0: V_GS"
+        condition: "tt, 90 °C, vdd 6.06 V"
+      }
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    transients {
+      item: "MN0: V_GB"
+      device: "MN0"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "V_GB"
+      volts: 2.155
+      state: "MN0: V_GS"
+      condition: "tt, 90 °C, vdd 6.06 V"
+      limit_v: 1.95
+      ratio: 1.105128205128205
+      over: true
+      time_s: 1e-09
+      beyond_v: 2.152843
+      estimate: "estimated_gate_body_voltage"
+      past {
+        fraction: 0.09422090303760831
+        seconds: 1.8844180607521664e-10
+        state: "MN0: V_GS"
+        condition: "tt, 90 °C, vdd 6.06 V"
+      }
+    }
+    transients {
+      item: "MN0: V_DS"
+      device: "MN0"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "V_DS"
+      volts: 2.155
+      state: "MN0: V_DS"
+      condition: "tt, 90 °C, vdd 6.06 V"
+      limit_v: 1.95
+      ratio: 1.105128205128205
+      over: true
+      time_s: 1e-09
+      beyond_v: 2.152843
+      past {
+        fraction: 0.09422090303760831
+        seconds: 1.8844180607521664e-10
+        state: "MN0: V_DS"
+        condition: "tt, 90 °C, vdd 6.06 V"
+      }
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    transients {
+      item: "MN0: forward V_SB"
+      device: "MN0"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "forward V_SB"
+      volts: 0.34
+      state: "MN0: forward V_SB"
+      condition: "tt, 90 °C, vdd 6.06 V"
+      limit_v: 0.3
+      ratio: 1.1333333333333335
+      over: true
+      time_s: 1e-09
+      beyond_v: 0.339658
+      past {
+        fraction: 0.11675793440499328
+        seconds: 2.335158688099866e-10
+        state: "MN0: forward V_SB"
+        condition: "tt, 90 °C, vdd 6.06 V"
+      }
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    transients {
+      item: "MN0: forward V_DB"
+      device: "MN0"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "forward V_DB"
+      volts: 0.34
+      state: "MN0: forward V_SB"
+      condition: "tt, 90 °C, vdd 6.06 V"
+      limit_v: 0.3
+      ratio: 1.1333333333333335
+      over: true
+      time_s: 1e-09
+      beyond_v: 0.339658
+      past {
+        fraction: 0.11675793440499328
+        seconds: 2.335158688099866e-10
+        state: "MN0: forward V_SB"
+        condition: "tt, 90 °C, vdd 6.06 V"
+      }
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    transients {
+      item: "MN0: reverse V_SB"
+      device: "MN0"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "reverse V_SB"
+      volts: 2.155
+      state: "MN0: reverse V_SB"
+      condition: "tt, 90 °C, vdd 6.06 V"
+      limit_v: 1.95
+      ratio: 1.105128205128205
+      over: true
+      time_s: 1e-09
+      beyond_v: 2.152843
+      past {
+        fraction: 0.09422090303760831
+        seconds: 1.8844180607521664e-10
+        state: "MN0: reverse V_SB"
+        condition: "tt, 90 °C, vdd 6.06 V"
+      }
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    transients {
+      item: "MN0: reverse V_DB"
+      device: "MN0"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "reverse V_DB"
+      volts: 2.155
+      state: "MN0: V_DS"
+      condition: "tt, 90 °C, vdd 6.06 V"
+      limit_v: 1.95
+      ratio: 1.105128205128205
+      over: true
+      time_s: 1e-09
+      beyond_v: 2.152843
+      past {
+        fraction: 0.09422090303760831
+        seconds: 1.8844180607521664e-10
+        state: "MN0: V_DS"
+        condition: "tt, 90 °C, vdd 6.06 V"
+      }
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    transients {
+      item: "MN1: V_GS"
+      device: "MN1"
+      device_class: "thick_oxide"
+      kind: "nmos"
+      quantity: "V_GS"
+      volts: 6.0600000000000005
+      state: "MN1: V_GS"
+      condition: "tt, 90 °C, vdd 6.06 V"
+      limit_v: 5.5
+      ratio: 1.1018181818181818
+      over: true
+      time_s: 1e-09
+      beyond_v: 6.0539380000000005
+      past {
+        fraction: 0.09150041130239157
+        seconds: 1.8300082260478316e-10
+        state: "MN1: V_GS"
+        condition: "tt, 90 °C, vdd 6.06 V"
+      }
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    transients {
+      item: "MN1: V_GD"
+      device: "MN1"
+      device_class: "thick_oxide"
+      kind: "nmos"
+      quantity: "V_GD"
+      volts: 12.110000000000001
+      state: "MN1: V_DS"
+      condition: "tt, 90 °C, vdd 6.06 V"
+      limit_v: 5.5
+      ratio: 2.201818181818182
+      over: true
+      time_s: 1e-09
+      causes {
+        node: "dn1"
+        beyond_v: 6.050000000000001
+        volts: 12.110000000000001
+      }
+      beyond_v: 12.097888000000001
+      past {
+        fraction: 0.5453751026005361
+        seconds: 1.0907502052010723e-09
+        state: "MN1: V_DS"
+        condition: "tt, 90 °C, vdd 6.06 V"
+      }
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    transients {
+      item: "MN1: V_GB"
+      device: "MN1"
+      device_class: "thick_oxide"
+      kind: "nmos"
+      quantity: "V_GB"
+      volts: 6.0600000000000005
+      state: "MN1: V_GS"
+      condition: "tt, 90 °C, vdd 6.06 V"
+      limit_v: 5.5
+      ratio: 1.1018181818181818
+      over: true
+      time_s: 1e-09
+      beyond_v: 6.0539380000000005
+      estimate: "estimated_gate_body_voltage"
+      past {
+        fraction: 0.09150041130239157
+        seconds: 1.8300082260478316e-10
+        state: "MN1: V_GS"
+        condition: "tt, 90 °C, vdd 6.06 V"
+      }
+    }
+    transients {
+      item: "MN1: V_DS"
+      device: "MN1"
+      device_class: "thick_oxide"
+      kind: "nmos"
+      quantity: "V_DS"
+      volts: 12.110000000000001
+      state: "MN1: V_DS"
+      condition: "tt, 90 °C, vdd 6.06 V"
+      limit_v: 11.0
+      ratio: 1.100909090909091
+      over: true
+      time_s: 1e-09
+      causes {
+        node: "dn1"
+        beyond_v: 6.050000000000001
+        volts: 12.110000000000001
+      }
+      beyond_v: 12.097888000000001
+      past {
+        fraction: 0.09075037051915673
+        seconds: 1.8150074103831346e-10
+        state: "MN1: V_DS"
+        condition: "tt, 90 °C, vdd 6.06 V"
+      }
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    transients {
+      item: "MN1: forward V_SB"
+      device: "MN1"
+      device_class: "thick_oxide"
+      kind: "nmos"
+      quantity: "forward V_SB"
+      volts: 0.01
+      state: "MN1: forward V_SB"
+      condition: "tt, 90 °C, vdd 6.06 V"
+      ratio: inf
+      over: true
+      time_s: 1e-09
+      beyond_v: 0.009988
+      past {
+        fraction: 0.9997997997997998
+        seconds: 1.9995995995995998e-09
+        state: "MN1: forward V_SB"
+        condition: "tt, 90 °C, vdd 6.06 V"
+      }
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    transients {
+      item: "MN1: forward V_DB"
+      device: "MN1"
+      device_class: "thick_oxide"
+      kind: "nmos"
+      quantity: "forward V_DB"
+      volts: 0.01
+      state: "MN1: forward V_SB"
+      condition: "tt, 90 °C, vdd 6.06 V"
+      ratio: inf
+      over: true
+      time_s: 1e-09
+      causes {
+        node: "dn1"
+        beyond_v: 6.050000000000001
+        volts: 12.110000000000001
+      }
+      beyond_v: 0.009988
+      past {
+        fraction: 0.9997997997997998
+        seconds: 1.9995995995995998e-09
+        state: "MN1: forward V_SB"
+        condition: "tt, 90 °C, vdd 6.06 V"
+      }
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    transients {
+      item: "MN1: reverse V_SB"
+      device: "MN1"
+      device_class: "thick_oxide"
+      kind: "nmos"
+      quantity: "reverse V_SB"
+      volts: 6.0600000000000005
+      state: "MN1: reverse V_SB"
+      condition: "tt, 90 °C, vdd 6.06 V"
+      limit_v: 5.5
+      ratio: 1.1018181818181818
+      over: true
+      time_s: 1e-09
+      beyond_v: 6.0539380000000005
+      past {
+        fraction: 0.09150041130239157
+        seconds: 1.8300082260478316e-10
+        state: "MN1: reverse V_SB"
+        condition: "tt, 90 °C, vdd 6.06 V"
+      }
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    transients {
+      item: "MN1: reverse V_DB"
+      device: "MN1"
+      device_class: "thick_oxide"
+      kind: "nmos"
+      quantity: "reverse V_DB"
+      volts: 12.110000000000001
+      state: "MN1: V_DS"
+      condition: "tt, 90 °C, vdd 6.06 V"
+      limit_v: 5.5
+      ratio: 2.201818181818182
+      over: true
+      time_s: 1e-09
+      causes {
+        node: "dn1"
+        beyond_v: 6.050000000000001
+        volts: 12.110000000000001
+      }
+      beyond_v: 12.097888000000001
+      past {
+        fraction: 0.5453751026005361
+        seconds: 1.0907502052010723e-09
+        state: "MN1: V_DS"
+        condition: "tt, 90 °C, vdd 6.06 V"
+      }
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    transients {
+      item: "MP0: V_GS"
+      device: "MP0"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "V_GS"
+      volts: 2.155
+      state: "MP0: V_GS"
+      condition: "tt, 90 °C, vdd 6.06 V"
+      limit_v: 1.95
+      ratio: 1.105128205128205
+      over: true
+      time_s: 1e-09
+      beyond_v: 2.152843
+      past {
+        fraction: 0.09422090303760831
+        seconds: 1.8844180607521664e-10
+        state: "MP0: V_GS"
+        condition: "tt, 90 °C, vdd 6.06 V"
+      }
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    transients {
+      item: "MP0: V_GD"
+      device: "MP0"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "V_GD"
+      volts: 2.155
+      state: "MP0: V_GS"
+      condition: "tt, 90 °C, vdd 6.06 V"
+      limit_v: 1.95
+      ratio: 1.105128205128205
+      over: true
+      time_s: 1e-09
+      beyond_v: 2.152843
+      past {
+        fraction: 0.09422090303760831
+        seconds: 1.8844180607521664e-10
+        state: "MP0: V_GS"
+        condition: "tt, 90 °C, vdd 6.06 V"
+      }
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    transients {
+      item: "MP0: V_GB"
+      device: "MP0"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "V_GB"
+      volts: 2.155
+      state: "MP0: V_GS"
+      condition: "tt, 90 °C, vdd 6.06 V"
+      limit_v: 1.95
+      ratio: 1.105128205128205
+      over: true
+      time_s: 1e-09
+      beyond_v: 2.152843
+      estimate: "estimated_gate_body_voltage"
+      past {
+        fraction: 0.09422090303760831
+        seconds: 1.8844180607521664e-10
+        state: "MP0: V_GS"
+        condition: "tt, 90 °C, vdd 6.06 V"
+      }
+    }
+    transients {
+      item: "MP0: V_DS"
+      device: "MP0"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "V_DS"
+      volts: 2.155
+      state: "MP0: V_DS"
+      condition: "tt, 90 °C, vdd 6.06 V"
+      limit_v: 1.95
+      ratio: 1.105128205128205
+      over: true
+      time_s: 1e-09
+      beyond_v: 2.152843
+      past {
+        fraction: 0.09422090303760831
+        seconds: 1.8844180607521664e-10
+        state: "MP0: V_DS"
+        condition: "tt, 90 °C, vdd 6.06 V"
+      }
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    transients {
+      item: "MP0: forward V_SB"
+      device: "MP0"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "forward V_SB"
+      volts: 0.12000000000000001
+      state: "MP0: forward V_SB"
+      condition: "tt, 90 °C, vdd 6.06 V"
+      limit_v: 0.1
+      ratio: 1.2
+      over: true
+      time_s: 1e-09
+      beyond_v: 0.11987800000000001
+      past {
+        fraction: 0.16581581581581586
+        seconds: 3.3163163163163174e-10
+        state: "MP0: forward V_SB"
+        condition: "tt, 90 °C, vdd 6.06 V"
+      }
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    transients {
+      item: "MP0: forward V_DB"
+      device: "MP0"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "forward V_DB"
+      volts: 2.155
+      state: "MP0: V_DS"
+      condition: "tt, 90 °C, vdd 6.06 V"
+      limit_v: 0.1
+      ratio: 21.549999999999997
+      over: true
+      time_s: 1e-09
+      beyond_v: 2.152843
+      past {
+        fraction: 0.9535489085373076
+        seconds: 1.9070978170746153e-09
+        state: "MP0: V_DS"
+        condition: "tt, 90 °C, vdd 6.06 V"
+      }
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    transients {
+      item: "MP0: reverse V_SB"
+      device: "MP0"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "reverse V_SB"
+      volts: 2.155
+      state: "MP0: reverse V_SB"
+      condition: "tt, 90 °C, vdd 6.06 V"
+      limit_v: 1.95
+      ratio: 1.105128205128205
+      over: true
+      time_s: 1e-09
+      beyond_v: 2.152843
+      past {
+        fraction: 0.09422090303760831
+        seconds: 1.8844180607521664e-10
+        state: "MP0: reverse V_SB"
+        condition: "tt, 90 °C, vdd 6.06 V"
+      }
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    transients {
+      item: "MP0: reverse V_DB"
+      device: "MP0"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "reverse V_DB"
+      volts: 2.155
+      state: "MP0: reverse V_SB"
+      condition: "tt, 90 °C, vdd 6.06 V"
+      limit_v: 1.95
+      ratio: 1.105128205128205
+      over: true
+      time_s: 1e-09
+      beyond_v: 2.152843
+      past {
+        fraction: 0.09422090303760831
+        seconds: 1.8844180607521664e-10
+        state: "MP0: reverse V_SB"
+        condition: "tt, 90 °C, vdd 6.06 V"
+      }
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    transients {
+      item: "MP1: V_GS"
+      device: "MP1"
+      device_class: "thick_oxide"
+      kind: "pmos"
+      quantity: "V_GS"
+      volts: 6.0600000000000005
+      state: "MP1: V_GS"
+      condition: "tt, 90 °C, vdd 6.06 V"
+      limit_v: 5.5
+      ratio: 1.1018181818181818
+      over: true
+      time_s: 1e-09
+      beyond_v: 6.0539380000000005
+      past {
+        fraction: 0.09150041130239157
+        seconds: 1.8300082260478316e-10
+        state: "MP1: V_GS"
+        condition: "tt, 90 °C, vdd 6.06 V"
+      }
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    transients {
+      item: "MP1: V_GD"
+      device: "MP1"
+      device_class: "thick_oxide"
+      kind: "pmos"
+      quantity: "V_GD"
+      volts: 12.110000000000001
+      state: "MP1: V_DS"
+      condition: "tt, 90 °C, vdd 6.06 V"
+      limit_v: 5.5
+      ratio: 2.201818181818182
+      over: true
+      time_s: 1e-09
+      causes {
+        node: "dp1"
+        beyond_v: 6.050000000000001
+        volts: 12.110000000000001
+      }
+      beyond_v: 12.097888000000001
+      past {
+        fraction: 0.5453751026005361
+        seconds: 1.0907502052010723e-09
+        state: "MP1: V_DS"
+        condition: "tt, 90 °C, vdd 6.06 V"
+      }
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    transients {
+      item: "MP1: V_GB"
+      device: "MP1"
+      device_class: "thick_oxide"
+      kind: "pmos"
+      quantity: "V_GB"
+      volts: 6.0600000000000005
+      state: "MP1: V_GS"
+      condition: "tt, 90 °C, vdd 6.06 V"
+      limit_v: 5.5
+      ratio: 1.1018181818181818
+      over: true
+      time_s: 1e-09
+      beyond_v: 6.0539380000000005
+      estimate: "estimated_gate_body_voltage"
+      past {
+        fraction: 0.09150041130239157
+        seconds: 1.8300082260478316e-10
+        state: "MP1: V_GS"
+        condition: "tt, 90 °C, vdd 6.06 V"
+      }
+    }
+    transients {
+      item: "MP1: V_DS"
+      device: "MP1"
+      device_class: "thick_oxide"
+      kind: "pmos"
+      quantity: "V_DS"
+      volts: 12.110000000000001
+      state: "MP1: V_DS"
+      condition: "tt, 90 °C, vdd 6.06 V"
+      limit_v: 11.0
+      ratio: 1.100909090909091
+      over: true
+      time_s: 1e-09
+      causes {
+        node: "dp1"
+        beyond_v: 6.050000000000001
+        volts: 12.110000000000001
+      }
+      beyond_v: 12.097888000000001
+      past {
+        fraction: 0.09075037051915673
+        seconds: 1.8150074103831346e-10
+        state: "MP1: V_DS"
+        condition: "tt, 90 °C, vdd 6.06 V"
+      }
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    transients {
+      item: "MP1: forward V_SB"
+      device: "MP1"
+      device_class: "thick_oxide"
+      kind: "pmos"
+      quantity: "forward V_SB"
+      volts: 0.01
+      state: "MP1: forward V_SB"
+      condition: "tt, 90 °C, vdd 6.06 V"
+      ratio: inf
+      over: true
+      time_s: 1e-09
+      beyond_v: 0.009988
+      past {
+        fraction: 0.9997997997997998
+        seconds: 1.9995995995995998e-09
+        state: "MP1: forward V_SB"
+        condition: "tt, 90 °C, vdd 6.06 V"
+      }
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    transients {
+      item: "MP1: forward V_DB"
+      device: "MP1"
+      device_class: "thick_oxide"
+      kind: "pmos"
+      quantity: "forward V_DB"
+      volts: 12.110000000000001
+      state: "MP1: V_DS"
+      condition: "tt, 90 °C, vdd 6.06 V"
+      ratio: inf
+      over: true
+      time_s: 1e-09
+      causes {
+        node: "dp1"
+        beyond_v: 6.050000000000001
+        volts: 12.110000000000001
+      }
+      beyond_v: 12.097888000000001
+      past {
+        fraction: 0.9999998346819156
+        seconds: 1.9999996693638312e-09
+        state: "MP1: V_DS"
+        condition: "tt, 90 °C, vdd 6.06 V"
+      }
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    transients {
+      item: "MP1: reverse V_SB"
+      device: "MP1"
+      device_class: "thick_oxide"
+      kind: "pmos"
+      quantity: "reverse V_SB"
+      volts: 6.0600000000000005
+      state: "MP1: reverse V_SB"
+      condition: "tt, 90 °C, vdd 6.06 V"
+      limit_v: 5.5
+      ratio: 1.1018181818181818
+      over: true
+      time_s: 1e-09
+      beyond_v: 6.0539380000000005
+      past {
+        fraction: 0.09150041130239157
+        seconds: 1.8300082260478316e-10
+        state: "MP1: reverse V_SB"
+        condition: "tt, 90 °C, vdd 6.06 V"
+      }
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    transients {
+      item: "MP1: reverse V_DB"
+      device: "MP1"
+      device_class: "thick_oxide"
+      kind: "pmos"
+      quantity: "reverse V_DB"
+      volts: 6.0600000000000005
+      state: "MP1: reverse V_SB"
+      condition: "tt, 90 °C, vdd 6.06 V"
+      limit_v: 5.5
+      ratio: 1.1018181818181818
+      over: true
+      time_s: 1e-09
+      beyond_v: 6.0539380000000005
+      past {
+        fraction: 0.09150041130239157
+        seconds: 1.8300082260478316e-10
+        state: "MP1: reverse V_SB"
+        condition: "tt, 90 °C, vdd 6.06 V"
+      }
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    transients {
+      item: "R0: V_AB"
+      device: "R0"
+      device_class: "poly_high"
+      kind: "resistor"
+      quantity: "V_AB"
+      volts: 5.51
+      state: "R0: V_AB"
+      condition: "tt, 90 °C, vdd 6.06 V"
+      limit_v: 5.0
+      ratio: 1.1019999999999999
+      over: true
+      time_s: 1e-09
+      beyond_v: 5.504487999999999
+      past {
+        fraction: 0.09165027096061568
+        seconds: 1.8330054192123136e-10
+        state: "R0: V_AB"
+        condition: "tt, 90 °C, vdd 6.06 V"
+      }
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    estimated {
+      hazard: "voltages"
+      figure: "core: nmos"
+      field: "gate_body"
+      estimate: "estimated_gate_body_voltage"
+      phrase: "gate-to-body voltage"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s rule"
+      source: "GF180MCU\'s gate maximum to any node, and IHP\'s VGB_MAX"
+      missing: "SkyWater\'s ranges give none"
+      held: 2
+    }
+    estimated {
+      hazard: "voltages"
+      figure: "core: pmos"
+      field: "gate_body"
+      estimate: "estimated_gate_body_voltage"
+      phrase: "gate-to-body voltage"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s rule"
+      source: "GF180MCU\'s gate maximum to any node, and IHP\'s VGB_MAX"
+      missing: "SkyWater\'s ranges give none"
+      held: 2
+    }
+    estimated {
+      hazard: "voltages"
+      figure: "thick_oxide: nmos"
+      field: "gate_body"
+      estimate: "estimated_gate_body_voltage"
+      phrase: "gate-to-body voltage"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s rule"
+      source: "GF180MCU\'s gate maximum to any node, and IHP\'s VGB_MAX"
+      missing: "SkyWater\'s ranges give none"
+      held: 2
+    }
+    estimated {
+      hazard: "voltages"
+      figure: "thick_oxide: pmos"
+      field: "gate_body"
+      estimate: "estimated_gate_body_voltage"
+      phrase: "gate-to-body voltage"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s rule"
+      source: "GF180MCU\'s gate maximum to any node, and IHP\'s VGB_MAX"
+      missing: "SkyWater\'s ranges give none"
+      held: 2
+    }
+    device_count: 8
+  }
+}

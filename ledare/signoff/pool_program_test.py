@@ -18,12 +18,21 @@ from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
+from google.protobuf import text_format
+from google.protobuf.message import Message
+from python.runfiles import runfiles
+
 from ledare.circuit import circuit_pb2
 from ledare.pdk import check_estimates
 from ledare.pdk import pdk as pdk_lib
-from ledare.pdk import signoff as signoff_lib
-from ledare.signoff import fixture_files, pool, pool_program, programs
-from ledare.signoff.diode_bias import diode_bias, diode_bias_program
+from ledare.signoff import (
+    fixture_files,
+    pool,
+    pool_program,
+    programs,
+    report_golden_pb2,
+)
+from ledare.signoff.diode_bias import diode_bias_program, diode_bias_report_pb2
 from ledare.signoff.electromigration.shapes import ElectromigrationError
 from ledare.signoff.readings import Readings
 from ledare.signoff.readings_pb2 import PoolReadings
@@ -31,11 +40,38 @@ from ledare.signoff.resistor_currents import (
     preferred_resistor_currents_program,
     resistor_currents_program,
 )
-from ledare.signoff.voltages import voltages, voltages_program
+from ledare.signoff.voltages import voltages_program, voltages_report_pb2
 from ledare.spec.conditions import Condition
 
 GF180 = pdk_lib.load("gf180mcuD")
 SKY130 = pdk_lib.load("sky130A")
+
+
+def _recorded() -> dict[tuple[str, str], Message]:
+    """The reports that the checks' bindings wrote at base of the cases
+    that write one, by name and by the field of `ReportGolden` of their
+    type (testdata/pool_program_base_reports.txtpb, recorded once)."""
+    files = runfiles.Create()
+    path = (
+        files.Rlocation("_main/ledare/signoff/testdata/pool_program_base_reports.txtpb")
+        if files is not None
+        else None
+    )
+    assert path is not None, "the recorded reports are in the runfiles"
+    goldens = text_format.Parse(
+        Path(path).read_text(encoding="utf-8"), report_golden_pb2.ReportGoldens()
+    )
+    found: dict[tuple[str, str], Message] = {}
+    for golden in goldens.reports:
+        for field, value in golden.ListFields():
+            if field.name != "name":
+                found[golden.name, field.name] = value
+    return found
+
+
+# Each report that its check's binding wrote at base, before !1365 deleted
+# it, which each program's report is held to whole (!1365's review).
+_BASE = _recorded()
 
 
 def _block(diode: bool) -> tuple[circuit_pb2.Package, PoolReadings]:
@@ -175,41 +211,39 @@ class DeferredTest(unittest.TestCase):
     def test_a_refusal_of_no_words(self) -> None:
         """A refusal of reading the pool that the check reports, of no
         words, stops the measuring as one of words does: each program's
-        report, given the readings apart or within `sharing`, is the bytes
-        that its check's binding writes in process of the same readings and
-        answers."""
+        report, given the readings apart or within `sharing`, the same
+        bytes, holds no finding, as the check's binding wrote it in process
+        of the same readings and answers; of the voltage check, its six
+        estimates named, as it names each fill before it measures."""
         package, message = _block(diode=True)
 
         def raising() -> PoolReadings:
             raise ElectromigrationError()
 
-        answer = signoff_lib.load(GF180).diode_bias
-        for sharing in (False, True):
-            for program in (diode_bias_program, voltages_program):
+        for program in (diode_bias_program, voltages_program):
+            reports: list[bytes] = []
+            for sharing in (False, True):
                 given = _given(package, Readings(message, raising))
-                filled = pool.filled_descriptor(given, program.ESTIMATES)
-                if program is diode_bias_program:
-                    expected = diode_bias.measure_target(
-                        package,
-                        GF180,
-                        answer,
-                        Readings(message, raising),
-                        "//t:b",
-                        filled,
-                    )
-                else:
-                    expected = voltages.measure_target(
-                        package, GF180, Readings(message, raising), "//t:b", filled
-                    )
                 with self.subTest(sharing=sharing, program=program.__name__):
                     with (
                         pool_program.sharing() if sharing else contextlib.nullcontext()
                     ):
                         found = program.measure(given)
+                    # Kept before the assertions, so that a report unlike
+                    # the binding's fails its subtest alone, and the two
+                    # modes are still compared below.
+                    reports.append(found.SerializeToString())
                     self.assertEqual((found.error, list(found.states)), ("", ["held"]))
-                    self.assertEqual(
-                        found.SerializeToString(), expected.SerializeToString()
+                    # The binding's whole report, the voltage check's six
+                    # estimates' records among it.
+                    field = (
+                        "diode_bias"
+                        if isinstance(found, diode_bias_report_pb2.DiodeBiasReport)
+                        else "voltages"
                     )
+                    self.assertEqual(found, _BASE["the refusal of no words", field])
+            if len(reports) == 2:
+                self.assertEqual(reports[0], reports[1])
 
 
 def _resistor_block() -> tuple[circuit_pb2.Package, PoolReadings]:
@@ -266,19 +300,17 @@ def _written(message: PoolReadings, part: PoolReadings) -> PoolReadings:
 class PartTest(unittest.TestCase):
     """The pool's part read in process stands for the readings' own whole,
     as readings.py's `_pool_part` read it: each program's report the bytes
-    that its check's binding writes in process of the same readings, or,
-    of a check whose binding is gone, the resistor currents', that the
-    program writes of the readings' file whose part it stands for
-    (`_written`), run directly as its action runs it
-    (fixture_files.py's `pool_report`)."""
+    that the program writes of the readings' file whose part it stands for
+    (`_written`), run directly as its action runs it (fixture_files.py's
+    `pool_report`)."""
 
     def _cases(
         self, stale: bool, read: bool
     ) -> list[tuple[str, Callable[[], tuple[bytes, bytes]]]]:
-        """Each program's report and its binding's, or the program's of the
-        readings' file, of readings whose part is `read` or not, and whose
-        message holds readings of its own where `stale`, which an empty part
-        stands for."""
+        """Each program's report and the program's own of the readings'
+        file, run directly, of readings whose part is `read` or not, and
+        whose message holds readings of its own where `stale`, which an
+        empty part stands for."""
         cases: list[tuple[str, Callable[[], tuple[bytes, bytes]]]] = []
         package, message = _block(diode=True)
         held = _part(message)
@@ -287,28 +319,35 @@ class PartTest(unittest.TestCase):
             message.MergeFrom(held)
             held = PoolReadings()
         part = held
-        answer = signoff_lib.load(GF180).diode_bias
-        for program in (diode_bias_program, voltages_program):
+        for program, hazard, signoff in (
+            (diode_bias_program, "diode_bias", True),
+            (voltages_program, "voltages", False),
+        ):
 
             def run(
                 program: Any = program,
+                hazard: str = hazard,
+                signoff: bool = signoff,
                 package: circuit_pb2.Package = package,
                 message: PoolReadings = message,
                 part: PoolReadings = part,
             ) -> tuple[bytes, bytes]:
                 given = _given(package, Readings(message, lambda: part))
-                filled = pool.filled_descriptor(given, program.ESTIMATES)
-                inner = Readings(message, lambda: part)
-                if program is diode_bias_program:
-                    expected = diode_bias.measure_target(
-                        package, GF180, answer, inner, "//t:b", filled
-                    )
-                else:
-                    expected = voltages.measure_target(
-                        package, GF180, inner, "//t:b", filled
-                    )
-                found = program.measure(given)
-                return found.SerializeToString(), expected.SerializeToString()
+                found = program.measure(given).SerializeToString()
+                # The program run directly on the readings' file, as its
+                # action runs it, by the PDK's answers file of the voltage
+                # figures, apart from the sweep's Python.
+                fixture = fixture_files.PoolFixture(
+                    package, GF180, _written(message, part), target="//t:b"
+                )
+                expected = fixture_files.pool_report(
+                    hazard,
+                    fixture,
+                    fixture_files.Program(
+                        program.PROGRAM, signoff=signoff, answers="voltages"
+                    ),
+                )
+                return found, expected
 
             cases.append((program.__name__, run))
         package, message = _resistor_block()
@@ -439,13 +478,71 @@ def _outcome(run: Callable[[], Any]) -> tuple[Any, ...]:
         return (type(error), error.args)
 
 
+def _summary(program: Any, outcome: tuple[Any, ...]) -> tuple[Any, ...]:
+    """`outcome` as RecordsTest holds it: of a report, its error; of what
+    was raised, its class and args."""
+    if outcome[0] != "report":
+        return outcome
+    if program is diode_bias_program:
+        return (
+            "report",
+            diode_bias_report_pb2.DiodeBiasReport.FromString(outcome[1]).error,
+        )
+    return ("report", voltages_report_pb2.VoltagesReport.FromString(outcome[1]).error)
+
+
+def _expected(
+    diode: Mapping[str, tuple[tuple[Any, ...], int]], voltages: tuple[Any, ...]
+) -> dict[tuple[str, str], tuple[tuple[Any, ...], int]]:
+    """RecordsTest's outcomes: the diode bias's of each case, the cases
+    that read the pool and ask for a record as `diode` gives them, the
+    others as the patch leaves them; and the voltage check's, which puts
+    every fill in words after counting the block's devices and before it
+    reads anything, `voltages` of each case but the absent top's, whose
+    count raises first; neither reads the pool but where the diode bias
+    measures a diode."""
+    found: dict[tuple[str, str], tuple[tuple[Any, ...], int]] = {
+        ("diode_bias_program", "no diode"): (("report", ""), 0),
+        ("diode_bias_program", "no DC state"): (("report", ""), 0),
+        ("diode_bias_program", "a pool refused"): (("report", "pool refused"), 1),
+        ("diode_bias_program", "a pool that raises"): (
+            (ValueError, ("pool raises",)),
+            1,
+        ),
+        ("diode_bias_program", "an absent top"): ((KeyError, ("absent",)), 0),
+    }
+    for case, outcome in diode.items():
+        found[("diode_bias_program", case)] = outcome
+    for case in (
+        "a diode",
+        "no diode",
+        "no DC state",
+        "a pool refused",
+        "a pool that raises",
+        "a PMOS's junction",
+    ):
+        found[("voltages_program", case)] = (voltages, 0)
+    found[("voltages_program", "an absent top")] = ((KeyError, ("absent",)), 0)
+    return found
+
+
+# The recorded reports of RecordsTest's cases that write one whatever the
+# patch, by case (`_BASE`).
+_REPORTS = {
+    "no diode": "no diode",
+    "no DC state": "no DC state",
+    "a pool refused": "a pool refused",
+}
+
+
 class RecordsTest(unittest.TestCase):
     """Each fill's record made in process where the check asks for it, as
     the Python made it (check_estimates.py's `Fill.words`): an estimate
     whose record raises refuses nothing where the check never asks for it,
     and where it does, what it raised is raised, or reported where the
-    check reports it. Each program's report, or what it raised, that of
-    its check's binding of the same readings and answers."""
+    check reports it. Each program's outcome, and how often it read the
+    pool, that of its check's binding of the same readings and answers
+    before the binding went, held to it (`_expected`)."""
 
     def _cases(
         self, reads: list[int]
@@ -495,40 +592,45 @@ class RecordsTest(unittest.TestCase):
             "a PMOS's junction": made(device_class="pdiode"),
         }
 
-    def _check(self, refusal: Any) -> dict[tuple[str, str], tuple[Any, ...]]:
-        """Each case's program's outcome, held to its binding's, with
-        `refusal` patched in; by program and case."""
-        answer = signoff_lib.load(GF180).diode_bias
+    def _check(
+        self,
+        refusal: Any,
+        expected: Mapping[tuple[str, str], tuple[tuple[Any, ...], int]],
+        reports: Mapping[str, str],
+    ) -> dict[tuple[str, str], tuple[Any, ...]]:
+        """Each case's program's outcome, with `refusal` patched in, by
+        program and case, held to `expected`: of a report, its error; of
+        what it raised, its class and args; and how often the pool was read,
+        once or never; each the outcome that the check's binding gave of the
+        same readings and answers before it went; and each report whole to
+        the binding's, recorded (`_BASE`), of the name that `reports` gives
+        its case: only the diode bias writes one here."""
         found: dict[tuple[str, str], tuple[Any, ...]] = {}
         reads: list[int] = []
         for case, make in self._cases(reads).items():
             for program in (diode_bias_program, voltages_program):
 
-                def binding(program: Any = program, make: Any = make) -> Any:
-                    package, readings = make()
-                    given = _given(package, readings)
-                    filled = pool.filled_descriptor(given, program.ESTIMATES)
-                    if program is diode_bias_program:
-                        return diode_bias.measure_target(
-                            package, GF180, answer, readings, "//t:b", filled
-                        )
-                    return voltages.measure_target(
-                        package, GF180, readings, "//t:b", filled
-                    )
-
                 def measured(program: Any = program, make: Any = make) -> Any:
                     package, readings = make()
                     return program.measure(_given(package, readings))
 
-                with self.subTest(case=case, program=program.__name__), refusal:
-                    expected = _outcome(binding)
-                    read = len(reads)
+                name = program.__name__.split(".")[-1]
+                with self.subTest(case=case, program=name), refusal:
                     reads.clear()
-                    self.assertEqual(_outcome(measured), expected)
-                    # The pool read as often, once or never.
-                    self.assertEqual(len(reads), read)
-                    reads.clear()
-                    found[(program.__name__.split(".")[-1], case)] = expected
+                    outcome = _outcome(measured)
+                    found[(name, case)] = outcome
+                    self.assertEqual(
+                        (_summary(program, outcome), len(reads)),
+                        expected[(name, case)],
+                    )
+                    if outcome[0] == "report":
+                        self.assertIs(program, diode_bias_program)
+                        self.assertEqual(
+                            diode_bias_report_pb2.DiodeBiasReport.FromString(
+                                outcome[1]
+                            ),
+                            _BASE[reports[case], "diode_bias"],
+                        )
         return found
 
     def test_an_estimates_words_that_no_firmness_names(self) -> None:
@@ -548,7 +650,15 @@ class RecordsTest(unittest.TestCase):
             return found
 
         found = self._check(
-            unittest.mock.patch.object(check_estimates, "load", firmness_123)
+            unittest.mock.patch.object(check_estimates, "load", firmness_123),
+            _expected(
+                {
+                    "a diode": ((KeyError, (123,)), 1),
+                    "a PMOS's junction": ((KeyError, (123,)), 1),
+                },
+                (KeyError, (123,)),
+            ),
+            _REPORTS,
         )
         self.assertEqual(found[("diode_bias_program", "a diode")], (KeyError, (123,)))
         self.assertEqual(found[("diode_bias_program", "no diode")][0], "report")
@@ -573,7 +683,19 @@ class RecordsTest(unittest.TestCase):
         found = self._check(
             unittest.mock.patch.object(
                 check_estimates.Fill, "record", property(refused)
-            )
+            ),
+            _expected(
+                {
+                    "a diode": (("report", "record refused"), 1),
+                    "a PMOS's junction": (("report", "record refused"), 1),
+                },
+                (ElectromigrationError, ("record refused",)),
+            ),
+            {
+                **_REPORTS,
+                "a diode": "record refused",
+                "a PMOS's junction": "record refused",
+            },
         )
         report = found[("diode_bias_program", "a diode")]
         self.assertEqual(report[0], "report")
@@ -598,7 +720,18 @@ class RecordsTest(unittest.TestCase):
         found = self._check(
             unittest.mock.patch.object(
                 check_estimates.Fill, "record", property(nmos_refused)
-            )
+            ),
+            _expected(
+                {
+                    "a diode": ((KeyError, (123,)), 1),
+                    "a PMOS's junction": (("report", ""), 1),
+                },
+                (KeyError, (123,)),
+            ),
+            {
+                **_REPORTS,
+                "a PMOS's junction": "a PMOS's junction, the NMOS's record refused",
+            },
         )
         report = found[("diode_bias_program", "a PMOS's junction")]
         self.assertEqual(report[0], "report")

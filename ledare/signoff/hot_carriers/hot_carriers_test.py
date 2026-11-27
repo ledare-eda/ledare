@@ -293,7 +293,7 @@ class ProgramTest(unittest.TestCase):
             fixture_files.Program(
                 hot_carriers_program.PROGRAM,
                 signoff=False,
-                answers=True,
+                answers="hot_carriers",
                 parts=("pool", "channels"),
                 report=hot_carriers_program.REPORT,
             ),
@@ -616,7 +616,7 @@ class FixturesTest(unittest.TestCase):
                 program = fixture_files.Program(
                     hot_carriers_program.PROGRAM,
                     signoff=False,
-                    answers=True,
+                    answers="hot_carriers",
                     parts=parts,
                     report=hot_carriers_program.REPORT,
                 )

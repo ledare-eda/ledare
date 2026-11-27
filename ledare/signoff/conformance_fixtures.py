@@ -27,20 +27,29 @@ process before step 16j:
 - `high_voltage_well`: the high-voltage wells' fixture, its well drawn
   without the marker, and a DC state that puts the well's net beyond the
   rule of the PDK's answer (`_high_voltage_well`), which the check's program
-  reports of its cells (high_voltage_wells_report.rs)."""
+  reports of its cells (high_voltage_wells_report.rs);
+- `voltage`: a device of the least size of each class of the PDK, and a DC
+  state and an activity's period of each quantity that the voltage check
+  holds to a figure that put it beyond the figure, and a use's supply beyond
+  every class's (`_voltage`), which the check's program reports
+  (voltages_report.rs), by the PDK's answers file of the voltage figures."""
 
 from __future__ import annotations
 
 from collections.abc import Mapping
+from typing import assert_never
+
+import numpy as np
 
 from ledare.circuit import circuit_pb2
+from ledare.circuit import devices as circuit_devices
 from ledare.layout.cell import Cell
 from ledare.layout.geometry import Rect
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
 from ledare.quantity.quantity import value_in
-from ledare.schematic.schematic import Netlist, inp
+from ledare.schematic.schematic import Block, Netlist, inp
 from ledare.schematic.testing import fragment
 from ledare.signoff import fixture_files, hazard_fixtures, items
 from ledare.signoff.electromigration.at import At
@@ -50,6 +59,7 @@ from ledare.signoff.high_voltage_wells import high_voltage_wells_program
 from ledare.signoff.readings import (
     VoltageReadings,
     Voltages,
+    VoltageWaveforms,
     condition_part,
     currents_part,
     voltages_part,
@@ -60,7 +70,8 @@ from ledare.signoff.resistor_currents import (
     resistor_currents_program,
 )
 from ledare.signoff.symmetry import operating_point
-from ledare.spec.conditions import Condition
+from ledare.signoff.voltages import voltages_program, voltages_report_pb2
+from ledare.spec.conditions import SUPPLY_CLASS, Condition
 
 
 def _of(fixture: hazard_fixtures.Fixture, pdk: pdk_lib.Pdk) -> Fixture:
@@ -228,6 +239,168 @@ def _high_voltage_well(name: str) -> PoolFixture:
     return PoolFixture(package, pdk, readings, library=cell.library(pdk.name))
 
 
+# The voltage check's hazard, its field of the descriptor's `signoff`.
+_VOLTAGES = "voltages"
+
+# The times of the voltage fixture's activities' periods, in seconds: a
+# quantity beyond its figure at the middle one alone, as an excursion is.
+_TIMES = np.array([0.0, 1e-9, 2e-9])
+
+
+def _beyond(
+    device: circuit_pb2.Device, quantity: str, volts: float
+) -> dict[str, float]:
+    """`device`'s terminals' voltages that put `quantity` at `volts`, the
+    others at 0."""
+    kind = circuit_devices.which(device)
+    match kind:
+        case "pdk_diode":
+            return {"a": volts, "c": 0.0}
+        case "mosfet":
+            pass
+        case (
+            "pdk_resistor"
+            | "pdk_capacitor"
+            | "ideal_resistor"
+            | "ideal_capacitor"
+            | "ideal_inductor"
+            | "voltage_source"
+            | "current_source"
+            | "vcvs"
+            | "vccs"
+            | None
+        ):
+            return {"a": volts, "b": 0.0, "body": 0.0}
+        case _:
+            assert_never(kind)
+    nmos = device.mosfet.polarity == circuit_pb2.NMOS
+    raised = {
+        "V_GS": "g",
+        "V_GD": "g",
+        "V_GB": "g",
+        "V_DS": "d",
+        "forward V_SB": "b" if nmos else "s",
+        "forward V_DB": "b" if nmos else "d",
+        "reverse V_SB": "s" if nmos else "b",
+        "reverse V_DB": "d" if nmos else "b",
+    }[quantity]
+    terminals = {"d": 0.0, "g": 0.0, "s": 0.0, "b": 0.0}
+    terminals[raised] = volts
+    return terminals
+
+
+def _voltage_block(pdk: pdk_lib.Pdk) -> Block:
+    """A device of the least size of each class of the PDK, an NMOS and a
+    PMOS of each device class, a resistor, a capacitor and a diode of each
+    of theirs, every terminal on a port of its own, which a DC state may
+    hold at any voltage, so that no gate floats."""
+    netlist = Netlist()
+    for k, device_class in enumerate(pdk.descriptor.device_classes):
+        cls = pdk.device_class(device_class.name)
+        size = {"w": cls.min_width_nm, "l": cls.min_length_nm}
+        netlist.add(
+            f"MN{k}", cls.nmos(**size), d=f"dn{k}", g=f"gn{k}", s=f"sn{k}", b=f"bn{k}"
+        )
+        netlist.add(
+            f"MP{k}", cls.pmos(**size), d=f"dp{k}", g=f"gp{k}", s=f"sp{k}", b=f"bp{k}"
+        )
+    for k, resistor_class in enumerate(pdk.descriptor.resistor_classes):
+        resistor = pdk.resistor_class(resistor_class.name).resistor(
+            l=resistor_class.min_length_nm
+        )
+        netlist.add(f"R{k}", resistor, a=f"ra{k}", b=f"rb{k}", body=f"rbody{k}")
+    for k, capacitor_class in enumerate(pdk.descriptor.capacitor_classes):
+        capacitor = pdk.capacitor_class(capacitor_class.name).capacitor(
+            w=capacitor_class.min_width_nm, l=capacitor_class.min_length_nm
+        )
+        netlist.add(f"C{k}", capacitor, a=f"ca{k}", b=f"cb{k}")
+    for k, diode_class in enumerate(pdk.descriptor.diode_classes):
+        diode = pdk.diode_class(diode_class.name).diode(
+            w=diode_class.min_width_nm, l=diode_class.min_length_nm
+        )
+        netlist.add(f"D{k}", diode, a=f"da{k}", c=f"dc{k}")
+    return fragment(netlist, "voltages", inp)
+
+
+def _voltage_readings(
+    block: Block,
+    condition: Condition,
+    states: Mapping[At, Voltages],
+    periods: Mapping[At, VoltageWaveforms],
+) -> PoolReadings:
+    """`block`'s readings of `states` and `periods`, at `condition`, its
+    use's one, at `_CELSIUS`, each declared."""
+    readings = PoolReadings(spec=True, dut=block.package, read=True)
+    for at in states:
+        readings.declared.states.add(name=at.state)
+    for at in periods:
+        readings.declared.activities.add(name=at.state)
+    if not periods:
+        readings.declared.no_activity = "the fixture's devices, held at DC"
+    readings.use.temperature_c = _CELSIUS
+    readings.use.conditions.append(condition_part(condition))
+    readings.voltages.extend(voltages_part(VoltageReadings(states, periods)))
+    return readings
+
+
+def _voltage(name: str) -> PoolFixture:
+    """`_voltage_block`'s devices; for each quantity that the voltage check
+    holds one of them to a figure, of the PDK's answers file, the
+    descriptor's figures with what it leaves out filled from Ledare's
+    estimates as the check's program fills them, a DC state that puts that
+    quantity beyond it, `BEYOND`, the other terminals at 0, and an
+    activity's period that puts it beyond it at one time, within it before
+    and after; and the use's one condition at a supply beyond the least
+    figure of the descriptor's that it bounds of any class, as the check
+    holds the use's highest supply to the PDK's figures alone, at
+    `_CELSIUS`. The figures are those that the check's program reports of
+    the devices at rest, at 0 V at the nominal supply: drawn from them, as
+    the other fixtures from the PDK's rules, so that it serves every PDK
+    whose descriptor answers the hazard by them, and Ledare's check finds
+    each of them exceeded; and no copy of the check's figures in Python
+    finds them."""
+    pdk = pdk_lib.load(name)
+    block = _voltage_block(pdk)
+    devices = {flat: device for flat, _, device in operating_point.flat_devices(block)}
+    rest = {flat: _beyond(device, "V_GS", 0.0) for flat, device in devices.items()}
+    nominal = Condition(pdk=pdk, temperature_c=_CELSIUS)
+    at_rest = PoolFixture(
+        block.package,
+        pdk,
+        _voltage_readings(
+            block, nominal, {At("at rest", nominal.describe()): rest}, {}
+        ),
+    )
+    held = voltages_report_pb2.VoltagesReport.FromString(
+        fixture_files.pool_report(_VOLTAGES, at_rest, PROGRAMS[_VOLTAGES])
+    )
+    assert held.error == "", held.error
+    bounded = [f.limit_v for f in held.supplies if not f.unchecked]
+    supply_v = (
+        hazard_fixtures.BEYOND * max(bounded, default=0.0) + hazard_fixtures.BEYOND_V
+    )
+    scale = supply_v / pdk.device_class(SUPPLY_CLASS).nominal_supply
+    beyond = Condition(pdk=pdk, temperature_c=_CELSIUS, supply_scale=scale)
+    states: dict[At, Voltages] = {}
+    periods: dict[At, VoltageWaveforms] = {}
+    for finding in held.terminals:
+        if finding.unchecked:
+            continue
+        flat, quantity = finding.item.split(": ", 1)
+        volts = hazard_fixtures.BEYOND * finding.limit_v + hazard_fixtures.BEYOND_V
+        at = At(finding.item, beyond.describe())
+        states[at] = {**rest, flat: _beyond(devices[flat], quantity, volts)}
+        periods[at] = VoltageWaveforms(
+            _TIMES,
+            {
+                other: {t: np.array([0.0, v, 0.0]) for t, v in terminals.items()}
+                for other, terminals in states[at].items()
+            },
+        )
+    readings = _voltage_readings(block, beyond, states, periods)
+    return PoolFixture(block.package, pdk, readings)
+
+
 # The programs of the pool checks whose reports of the fixtures the suite
 # reads, each of its hazard, which read the PDK's sign-off file, and the
 # high-voltage wells' the drawn cells too.
@@ -248,6 +421,12 @@ PROGRAMS: Mapping[str, Program] = {
         cells=True,
         report=high_voltage_wells_program.REPORT,
     ),
+    _VOLTAGES: Program(
+        voltages_program.PROGRAM,
+        signoff=False,
+        answers="voltages",
+        report=voltages_program.REPORT,
+    ),
 }
 
 
@@ -261,6 +440,7 @@ CASES: dict[str, fixture_files.Case] = {
     "resistors": _resistors("resistor_currents"),
     "preferred_resistors": _resistors("preferred_resistor_currents"),
     "high_voltage_well": _high_voltage_well,
+    "voltage": _voltage,
 }
 
 

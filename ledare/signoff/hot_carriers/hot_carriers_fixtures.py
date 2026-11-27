@@ -249,7 +249,7 @@ PROGRAMS: Mapping[str, Program] = {
     hot_carriers_program.HAZARD: Program(
         hot_carriers_program.PROGRAM,
         signoff=False,
-        answers=True,
+        answers="hot_carriers",
         parts=("pool", "channels"),
         report=hot_carriers_program.REPORT,
     ),

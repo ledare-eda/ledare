@@ -1,0 +1,2817 @@
+# proto-file: ledare/signoff/report_golden.proto
+# proto-message: ledare.ReportGoldens
+#
+# The reports of the fixtures of
+#   //ledare/signoff/voltages:voltages_pool_reports_golden_test
+# whole, as their checks' programs wrote them. After a change that is meant
+# to change them, update this file with
+#   bazel run //ledare/signoff/voltages:voltages_pool_reports_golden_test -- --update
+reports {
+  name: "action_gf180mcuD:voltages"
+  voltages {
+    cell: "inverter_2edc2e07017b"
+    pdk: "gf180mcuD"
+    declared: "the DC state midway"
+    no_activity: "the inverter held midway, biased at DC"
+    kind: RELIABILITY
+    source: "GF180MCU design manual, 14.1"
+    conditions: "tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 125 °C, vdd 3.3 V"
+    supply_v: 3.3
+    states: "midway"
+    supplies {
+      item: "core: supply"
+      device: "core"
+      device_class: "core"
+      quantity: "supply"
+      volts: 3.3
+      limit_v: 3.63
+      ratio: 0.9090909090909091
+      bound: "V_GS"
+      bound: "V_GD"
+      bound: "V_GB"
+      bound: "V_DS"
+      sources: "GF180MCU design manual, 14.1"
+    }
+    terminals {
+      item: "MN: V_GS"
+      device: "MN"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "V_GS"
+      volts: 1.65
+      state: "midway"
+      condition: "tt, 125 °C, vdd 3.3 V"
+      limit_v: 3.63
+      ratio: 0.45454545454545453
+      sources: "GF180MCU design manual, 14.1"
+    }
+    terminals {
+      item: "MN: V_GD"
+      device: "MN"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "V_GD"
+      volts: 1.3015711903903084
+      state: "midway"
+      condition: "fs, 125 °C, vdd 3.3 V"
+      limit_v: 3.63
+      ratio: 0.3585595565813522
+      sources: "GF180MCU design manual, 14.1"
+    }
+    terminals {
+      item: "MN: V_GB"
+      device: "MN"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "V_GB"
+      volts: 1.65
+      state: "midway"
+      condition: "tt, 125 °C, vdd 3.3 V"
+      limit_v: 3.63
+      ratio: 0.45454545454545453
+      sources: "GF180MCU design manual, 14.1"
+    }
+    terminals {
+      item: "MN: V_DS"
+      device: "MN"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "V_DS"
+      volts: 2.2276055959962493
+      state: "midway"
+      condition: "sf, 125 °C, vdd 3.3 V"
+      limit_v: 3.63
+      ratio: 0.6136654534424929
+      sources: "GF180MCU design manual, 14.1"
+    }
+    terminals {
+      item: "MN: forward V_SB"
+      device: "MN"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "forward V_SB"
+      state: "midway"
+      condition: "tt, 125 °C, vdd 3.3 V"
+      limit_v: 0.3
+      beyond_v: -2e-06
+      estimate: "estimated_forward_bias"
+    }
+    terminals {
+      item: "MN: forward V_DB"
+      device: "MN"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "forward V_DB"
+      state: "midway"
+      condition: "tt, 125 °C, vdd 3.3 V"
+      limit_v: 0.3
+      beyond_v: -2.3484288096096914e-06
+      estimate: "estimated_forward_bias"
+    }
+    terminals {
+      item: "MN: reverse V_SB"
+      device: "MN"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "reverse V_SB"
+      state: "midway"
+      condition: "tt, 125 °C, vdd 3.3 V"
+      unchecked: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+    }
+    terminals {
+      item: "MN: reverse V_DB"
+      device: "MN"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "reverse V_DB"
+      volts: 2.2276055959962493
+      state: "midway"
+      condition: "sf, 125 °C, vdd 3.3 V"
+      unchecked: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+    }
+    terminals {
+      item: "MP: V_GS"
+      device: "MP"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "V_GS"
+      volts: 1.65
+      state: "midway"
+      condition: "tt, 125 °C, vdd 3.3 V"
+      limit_v: 3.63
+      ratio: 0.45454545454545453
+      sources: "GF180MCU design manual, 14.1"
+    }
+    terminals {
+      item: "MP: V_GD"
+      device: "MP"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "V_GD"
+      volts: 1.3015711903903084
+      state: "midway"
+      condition: "fs, 125 °C, vdd 3.3 V"
+      limit_v: 3.63
+      ratio: 0.3585595565813522
+      sources: "GF180MCU design manual, 14.1"
+    }
+    terminals {
+      item: "MP: V_GB"
+      device: "MP"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "V_GB"
+      volts: 1.65
+      state: "midway"
+      condition: "tt, 125 °C, vdd 3.3 V"
+      limit_v: 3.63
+      ratio: 0.45454545454545453
+      sources: "GF180MCU design manual, 14.1"
+    }
+    terminals {
+      item: "MP: V_DS"
+      device: "MP"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "V_DS"
+      volts: 2.9515711903903084
+      state: "midway"
+      condition: "fs, 125 °C, vdd 3.3 V"
+      limit_v: 3.63
+      ratio: 0.8131050111268068
+      sources: "GF180MCU design manual, 14.1"
+    }
+    terminals {
+      item: "MP: forward V_SB"
+      device: "MP"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "forward V_SB"
+      volts: -0.0
+      state: "midway"
+      condition: "tt, 125 °C, vdd 3.3 V"
+      limit_v: 0.1
+      ratio: -0.0
+      beyond_v: -8.599999999999999e-06
+      estimate: "estimated_forward_bias"
+    }
+    terminals {
+      item: "MP: forward V_DB"
+      device: "MP"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "forward V_DB"
+      state: "midway"
+      condition: "tt, 125 °C, vdd 3.3 V"
+      limit_v: 0.1
+      beyond_v: -5.6484288096096916e-06
+      estimate: "estimated_forward_bias"
+    }
+    terminals {
+      item: "MP: reverse V_SB"
+      device: "MP"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "reverse V_SB"
+      volts: -0.0
+      state: "midway"
+      condition: "tt, 125 °C, vdd 3.3 V"
+      unchecked: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+    }
+    terminals {
+      item: "MP: reverse V_DB"
+      device: "MP"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "reverse V_DB"
+      volts: 2.9515711903903084
+      state: "midway"
+      condition: "fs, 125 °C, vdd 3.3 V"
+      unchecked: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+    }
+    estimated {
+      hazard: "voltages"
+      figure: "core: nmos"
+      field: "forward_bias"
+      estimate: "estimated_forward_bias"
+      phrase: "junctions\' forward bias"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s model range"
+      source: "SKY130\'s"
+      missing: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+      held: 2
+    }
+    estimated {
+      hazard: "voltages"
+      figure: "core: pmos"
+      field: "forward_bias"
+      estimate: "estimated_forward_bias"
+      phrase: "junctions\' forward bias"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s model range"
+      source: "SKY130\'s"
+      missing: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+      held: 2
+    }
+    estimated {
+      hazard: "voltages"
+      figure: "thick_oxide: nmos"
+      field: "forward_bias"
+      estimate: "estimated_forward_bias"
+      phrase: "junctions\' forward bias"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s model range"
+      source: "SKY130\'s"
+      missing: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+    }
+    estimated {
+      hazard: "voltages"
+      figure: "thick_oxide: pmos"
+      field: "forward_bias"
+      estimate: "estimated_forward_bias"
+      phrase: "junctions\' forward bias"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s model range"
+      source: "SKY130\'s"
+      missing: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+    }
+    estimated {
+      hazard: "voltages"
+      figure: "poly_high"
+      field: "across"
+      estimate: "estimated_poly_resistor_voltage"
+      phrase: "poly resistors\' voltage"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s model range"
+      source: "SKY130\'s res_high_po"
+      missing: "GF180MCU\'s electrical specifications give its poly resistors no voltage"
+    }
+    estimated {
+      hazard: "voltages"
+      figure: "poly_p"
+      field: "across"
+      estimate: "estimated_poly_resistor_voltage"
+      phrase: "poly resistors\' voltage"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s model range"
+      source: "SKY130\'s res_high_po"
+      missing: "GF180MCU\'s electrical specifications give its poly resistors no voltage"
+    }
+    latchup_marked: true
+    device_count: 2
+  }
+}
+reports {
+  name: "activity_gf180mcuD:voltages"
+  voltages {
+    cell: "inverter_2edc2e07017b"
+    pdk: "gf180mcuD"
+    declared: "the activity cycling"
+    no_operating_point: "CMOS logic: no current at rest but leakage"
+    kind: RELIABILITY
+    source: "GF180MCU design manual, 14.1"
+    conditions: "tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 125 °C, vdd 2.97, 3.3 and 3.63 V"
+    supply_v: 3.63
+    activities: "cycling"
+    supplies {
+      item: "core: supply"
+      device: "core"
+      device_class: "core"
+      quantity: "supply"
+      volts: 3.63
+      limit_v: 3.63
+      ratio: 1.0
+      bound: "V_GS"
+      bound: "V_GD"
+      bound: "V_GB"
+      bound: "V_DS"
+      sources: "GF180MCU design manual, 14.1"
+    }
+    transients {
+      item: "MN: V_GS"
+      device: "MN"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "V_GS"
+      state: "cycling"
+      condition: "tt, 125 °C, vdd 2.97 V"
+      limit_v: 3.63
+      time_s: 0.0
+      sources: "GF180MCU design manual, 14.1"
+    }
+    transients {
+      item: "MN: V_GD"
+      device: "MN"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "V_GD"
+      volts: 4.03
+      state: "cycling"
+      condition: "tt, 125 °C, vdd 3.63 V"
+      limit_v: 3.63
+      ratio: 1.1101928374655647
+      over: true
+      time_s: 4.999999999999999e-10
+      causes {
+        node: "y"
+        beyond_v: 0.40000000000000036
+        volts: 4.03
+      }
+      beyond_v: 4.025968000000001
+      past {
+        fraction: 0.5446321755999176
+        seconds: 5.446321755999177e-10
+        state: "cycling"
+        condition: "tt, 125 °C, vdd 3.63 V"
+      }
+      sources: "GF180MCU design manual, 14.1"
+    }
+    transients {
+      item: "MN: V_GB"
+      device: "MN"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "V_GB"
+      state: "cycling"
+      condition: "tt, 125 °C, vdd 2.97 V"
+      limit_v: 3.63
+      time_s: 0.0
+      sources: "GF180MCU design manual, 14.1"
+    }
+    transients {
+      item: "MN: V_DS"
+      device: "MN"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "V_DS"
+      volts: 4.03
+      state: "cycling"
+      condition: "tt, 125 °C, vdd 3.63 V"
+      limit_v: 3.63
+      ratio: 1.1101928374655647
+      over: true
+      time_s: 4.999999999999999e-10
+      causes {
+        node: "y"
+        beyond_v: 0.40000000000000036
+        volts: 4.03
+      }
+      beyond_v: 4.025968000000001
+      past {
+        fraction: 0.5446321755999176
+        seconds: 5.446321755999177e-10
+        state: "cycling"
+        condition: "tt, 125 °C, vdd 3.63 V"
+      }
+      sources: "GF180MCU design manual, 14.1"
+    }
+    transients {
+      item: "MN: forward V_SB"
+      device: "MN"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "forward V_SB"
+      state: "cycling"
+      condition: "tt, 125 °C, vdd 2.97 V"
+      unchecked: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+      time_s: 0.0
+    }
+    transients {
+      item: "MN: forward V_DB"
+      device: "MN"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "forward V_DB"
+      state: "cycling"
+      condition: "tt, 125 °C, vdd 2.97 V"
+      unchecked: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+      time_s: 0.0
+      causes {
+        node: "y"
+        beyond_v: 0.40000000000000036
+        volts: 4.03
+      }
+    }
+    transients {
+      item: "MN: reverse V_SB"
+      device: "MN"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "reverse V_SB"
+      state: "cycling"
+      condition: "tt, 125 °C, vdd 2.97 V"
+      unchecked: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+      time_s: 0.0
+    }
+    transients {
+      item: "MN: reverse V_DB"
+      device: "MN"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "reverse V_DB"
+      volts: 4.03
+      state: "cycling"
+      condition: "tt, 125 °C, vdd 3.63 V"
+      unchecked: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+      time_s: 4.999999999999999e-10
+      causes {
+        node: "y"
+        beyond_v: 0.40000000000000036
+        volts: 4.03
+      }
+    }
+    transients {
+      item: "MP: V_GS"
+      device: "MP"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "V_GS"
+      volts: 3.63
+      state: "cycling"
+      condition: "tt, 125 °C, vdd 3.63 V"
+      limit_v: 3.63
+      ratio: 1.0
+      time_s: 0.0
+      sources: "GF180MCU design manual, 14.1"
+    }
+    transients {
+      item: "MP: V_GD"
+      device: "MP"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "V_GD"
+      volts: 4.03
+      state: "cycling"
+      condition: "tt, 125 °C, vdd 3.63 V"
+      limit_v: 3.63
+      ratio: 1.1101928374655647
+      over: true
+      time_s: 4.999999999999999e-10
+      causes {
+        node: "y"
+        beyond_v: 0.40000000000000036
+        volts: 4.03
+      }
+      beyond_v: 4.025968000000001
+      past {
+        fraction: 0.5446321755999176
+        seconds: 5.446321755999177e-10
+        state: "cycling"
+        condition: "tt, 125 °C, vdd 3.63 V"
+      }
+      sources: "GF180MCU design manual, 14.1"
+    }
+    transients {
+      item: "MP: V_GB"
+      device: "MP"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "V_GB"
+      volts: 3.63
+      state: "cycling"
+      condition: "tt, 125 °C, vdd 3.63 V"
+      limit_v: 3.63
+      ratio: 1.0
+      time_s: 0.0
+      sources: "GF180MCU design manual, 14.1"
+    }
+    transients {
+      item: "MP: V_DS"
+      device: "MP"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "V_DS"
+      volts: 3.63
+      state: "cycling"
+      condition: "tt, 125 °C, vdd 3.63 V"
+      limit_v: 3.63
+      ratio: 1.0
+      time_s: 0.0
+      sources: "GF180MCU design manual, 14.1"
+    }
+    transients {
+      item: "MP: forward V_SB"
+      device: "MP"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "forward V_SB"
+      volts: -0.0
+      state: "cycling"
+      condition: "tt, 125 °C, vdd 2.97 V"
+      unchecked: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+      time_s: 0.0
+    }
+    transients {
+      item: "MP: forward V_DB"
+      device: "MP"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "forward V_DB"
+      volts: 0.40000000000000036
+      state: "cycling"
+      condition: "tt, 125 °C, vdd 3.63 V"
+      unchecked: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+      time_s: 4.999999999999999e-10
+      causes {
+        node: "y"
+        beyond_v: 0.40000000000000036
+        volts: 4.03
+      }
+    }
+    transients {
+      item: "MP: reverse V_SB"
+      device: "MP"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "reverse V_SB"
+      volts: -0.0
+      state: "cycling"
+      condition: "tt, 125 °C, vdd 2.97 V"
+      unchecked: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+      time_s: 0.0
+    }
+    transients {
+      item: "MP: reverse V_DB"
+      device: "MP"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "reverse V_DB"
+      volts: 3.63
+      state: "cycling"
+      condition: "tt, 125 °C, vdd 3.63 V"
+      unchecked: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+      time_s: 0.0
+    }
+    latchup_marked: true
+    device_count: 2
+  }
+}
+reports {
+  name: "activity_simulated_gf180mcuD:voltages"
+  voltages {
+    cell: "inverter_2edc2e07017b"
+    pdk: "gf180mcuD"
+    declared: "the activity cycling"
+    no_operating_point: "CMOS logic: no current at rest but leakage"
+    kind: RELIABILITY
+    source: "GF180MCU design manual, 14.1"
+    conditions: "tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 125 °C, vdd 2.97, 3.3 and 3.63 V"
+    supply_v: 3.63
+    activities: "cycling"
+    supplies {
+      item: "core: supply"
+      device: "core"
+      device_class: "core"
+      quantity: "supply"
+      volts: 3.63
+      limit_v: 3.63
+      ratio: 1.0
+      bound: "V_GS"
+      bound: "V_GD"
+      bound: "V_GB"
+      bound: "V_DS"
+      sources: "GF180MCU design manual, 14.1"
+    }
+    transients {
+      item: "MN: V_GS"
+      device: "MN"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "V_GS"
+      volts: 3.3000000000000003
+      state: "cycling"
+      condition: "tt, 125 °C, vdd 3.3 V"
+      limit_v: 3.63
+      ratio: 0.9090909090909092
+      time_s: 5.205e-10
+      sources: "GF180MCU design manual, 14.1"
+    }
+    transients {
+      item: "MN: V_GD"
+      device: "MN"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "V_GD"
+      volts: 3.2999999622315617
+      state: "cycling"
+      condition: "tt, 125 °C, vdd 3.3 V"
+      limit_v: 3.63
+      ratio: 0.9090908986863806
+      time_s: 1.4999999999999998e-09
+      sources: "GF180MCU design manual, 14.1"
+    }
+    transients {
+      item: "MN: V_GB"
+      device: "MN"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "V_GB"
+      volts: 3.3000000000000003
+      state: "cycling"
+      condition: "tt, 125 °C, vdd 3.3 V"
+      limit_v: 3.63
+      ratio: 0.9090909090909092
+      time_s: 5.205e-10
+      sources: "GF180MCU design manual, 14.1"
+    }
+    transients {
+      item: "MN: V_DS"
+      device: "MN"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "V_DS"
+      volts: 3.482017113255936
+      state: "cycling"
+      condition: "tt, 125 °C, vdd 3.3 V"
+      limit_v: 3.63
+      ratio: 0.9592333645333158
+      time_s: 5.162500000000002e-10
+      causes {
+        node: "y"
+        beyond_v: 0.18201711325593628
+        volts: 3.482017113255936
+      }
+      sources: "GF180MCU design manual, 14.1"
+    }
+    transients {
+      item: "MN: forward V_SB"
+      device: "MN"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "forward V_SB"
+      state: "cycling"
+      condition: "tt, 125 °C, vdd 2.97 V"
+      unchecked: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+      time_s: 0.0
+    }
+    transients {
+      item: "MN: forward V_DB"
+      device: "MN"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "forward V_DB"
+      volts: 0.15131593370136803
+      state: "cycling"
+      condition: "tt, 125 °C, vdd 3.3 V"
+      unchecked: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+      time_s: 1.5124999999999999e-09
+      causes {
+        node: "y"
+        beyond_v: 0.15131593370136803
+        volts: -0.15131593370136803
+      }
+    }
+    transients {
+      item: "MN: reverse V_SB"
+      device: "MN"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "reverse V_SB"
+      state: "cycling"
+      condition: "tt, 125 °C, vdd 2.97 V"
+      unchecked: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+      time_s: 0.0
+    }
+    transients {
+      item: "MN: reverse V_DB"
+      device: "MN"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "reverse V_DB"
+      volts: 3.482017113255936
+      state: "cycling"
+      condition: "tt, 125 °C, vdd 3.3 V"
+      unchecked: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+      time_s: 5.162500000000002e-10
+      causes {
+        node: "y"
+        beyond_v: 0.18201711325593628
+        volts: 3.482017113255936
+      }
+    }
+    transients {
+      item: "MP: V_GS"
+      device: "MP"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "V_GS"
+      volts: 3.3000000000000003
+      state: "cycling"
+      condition: "tt, 125 °C, vdd 3.3 V"
+      limit_v: 3.63
+      ratio: 0.9090909090909092
+      time_s: 0.0
+      sources: "GF180MCU design manual, 14.1"
+    }
+    transients {
+      item: "MP: V_GD"
+      device: "MP"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "V_GD"
+      volts: 3.2999999622315617
+      state: "cycling"
+      condition: "tt, 125 °C, vdd 3.3 V"
+      limit_v: 3.63
+      ratio: 0.9090908986863806
+      time_s: 1.4999999999999998e-09
+      sources: "GF180MCU design manual, 14.1"
+    }
+    transients {
+      item: "MP: V_GB"
+      device: "MP"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "V_GB"
+      volts: 3.3000000000000003
+      state: "cycling"
+      condition: "tt, 125 °C, vdd 3.3 V"
+      limit_v: 3.63
+      ratio: 0.9090909090909092
+      time_s: 0.0
+      sources: "GF180MCU design manual, 14.1"
+    }
+    transients {
+      item: "MP: V_DS"
+      device: "MP"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "V_DS"
+      volts: 3.4513159337013684
+      state: "cycling"
+      condition: "tt, 125 °C, vdd 3.3 V"
+      limit_v: 3.63
+      ratio: 0.9507757393116717
+      time_s: 1.5124999999999999e-09
+      causes {
+        node: "y"
+        beyond_v: 0.15131593370136803
+        volts: -0.15131593370136803
+      }
+      sources: "GF180MCU design manual, 14.1"
+    }
+    transients {
+      item: "MP: forward V_SB"
+      device: "MP"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "forward V_SB"
+      volts: -0.0
+      state: "cycling"
+      condition: "tt, 125 °C, vdd 2.97 V"
+      unchecked: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+      time_s: 0.0
+    }
+    transients {
+      item: "MP: forward V_DB"
+      device: "MP"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "forward V_DB"
+      volts: 0.18201711325593584
+      state: "cycling"
+      condition: "tt, 125 °C, vdd 3.3 V"
+      unchecked: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+      time_s: 5.162500000000002e-10
+      causes {
+        node: "y"
+        beyond_v: 0.18201711325593628
+        volts: 3.482017113255936
+      }
+    }
+    transients {
+      item: "MP: reverse V_SB"
+      device: "MP"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "reverse V_SB"
+      volts: -0.0
+      state: "cycling"
+      condition: "tt, 125 °C, vdd 2.97 V"
+      unchecked: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+      time_s: 0.0
+    }
+    transients {
+      item: "MP: reverse V_DB"
+      device: "MP"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "reverse V_DB"
+      volts: 3.4513159337013684
+      state: "cycling"
+      condition: "tt, 125 °C, vdd 3.3 V"
+      unchecked: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+      time_s: 1.5124999999999999e-09
+      causes {
+        node: "y"
+        beyond_v: 0.15131593370136803
+        volts: -0.15131593370136803
+      }
+    }
+    latchup_marked: true
+    device_count: 2
+  }
+}
+reports {
+  name: "at_cap_gf180mcuD:voltages"
+  voltages {
+    cell: "inverter_2edc2e07017b"
+    pdk: "gf180mcuD"
+    declared: "the DC state midway"
+    no_activity: "the inverter held midway, biased at DC"
+    kind: RELIABILITY
+    source: "GF180MCU design manual, 14.1"
+    conditions: "tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 125 °C, vdd 3.63 V"
+    supply_v: 3.63
+    states: "midway"
+    supplies {
+      item: "core: supply"
+      device: "core"
+      device_class: "core"
+      quantity: "supply"
+      volts: 3.63
+      limit_v: 3.63
+      ratio: 1.0
+      bound: "V_GS"
+      bound: "V_GD"
+      bound: "V_GB"
+      bound: "V_DS"
+      sources: "GF180MCU design manual, 14.1"
+    }
+    terminals {
+      item: "MN: V_GS"
+      device: "MN"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "V_GS"
+      volts: 1.815
+      state: "midway"
+      condition: "tt, 125 °C, vdd 3.63 V"
+      limit_v: 3.63
+      ratio: 0.5
+      sources: "GF180MCU design manual, 14.1"
+    }
+    terminals {
+      item: "MN: V_GD"
+      device: "MN"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "V_GD"
+      volts: 0.605
+      state: "midway"
+      condition: "tt, 125 °C, vdd 3.63 V"
+      limit_v: 3.63
+      ratio: 0.16666666666666666
+      sources: "GF180MCU design manual, 14.1"
+    }
+    terminals {
+      item: "MN: V_GB"
+      device: "MN"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "V_GB"
+      volts: 1.815
+      state: "midway"
+      condition: "tt, 125 °C, vdd 3.63 V"
+      limit_v: 3.63
+      ratio: 0.5
+      sources: "GF180MCU design manual, 14.1"
+    }
+    terminals {
+      item: "MN: V_DS"
+      device: "MN"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "V_DS"
+      volts: 1.21
+      state: "midway"
+      condition: "tt, 125 °C, vdd 3.63 V"
+      limit_v: 3.63
+      ratio: 0.3333333333333333
+      sources: "GF180MCU design manual, 14.1"
+    }
+    terminals {
+      item: "MN: forward V_SB"
+      device: "MN"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "forward V_SB"
+      state: "midway"
+      condition: "tt, 125 °C, vdd 3.63 V"
+      unchecked: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+    }
+    terminals {
+      item: "MN: forward V_DB"
+      device: "MN"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "forward V_DB"
+      state: "midway"
+      condition: "tt, 125 °C, vdd 3.63 V"
+      unchecked: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+    }
+    terminals {
+      item: "MN: reverse V_SB"
+      device: "MN"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "reverse V_SB"
+      state: "midway"
+      condition: "tt, 125 °C, vdd 3.63 V"
+      unchecked: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+    }
+    terminals {
+      item: "MN: reverse V_DB"
+      device: "MN"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "reverse V_DB"
+      volts: 1.21
+      state: "midway"
+      condition: "tt, 125 °C, vdd 3.63 V"
+      unchecked: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+    }
+    terminals {
+      item: "MP: V_GS"
+      device: "MP"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "V_GS"
+      volts: 1.815
+      state: "midway"
+      condition: "tt, 125 °C, vdd 3.63 V"
+      limit_v: 3.63
+      ratio: 0.5
+      sources: "GF180MCU design manual, 14.1"
+    }
+    terminals {
+      item: "MP: V_GD"
+      device: "MP"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "V_GD"
+      volts: 0.605
+      state: "midway"
+      condition: "tt, 125 °C, vdd 3.63 V"
+      limit_v: 3.63
+      ratio: 0.16666666666666666
+      sources: "GF180MCU design manual, 14.1"
+    }
+    terminals {
+      item: "MP: V_GB"
+      device: "MP"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "V_GB"
+      volts: 1.815
+      state: "midway"
+      condition: "tt, 125 °C, vdd 3.63 V"
+      limit_v: 3.63
+      ratio: 0.5
+      sources: "GF180MCU design manual, 14.1"
+    }
+    terminals {
+      item: "MP: V_DS"
+      device: "MP"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "V_DS"
+      volts: 2.42
+      state: "midway"
+      condition: "tt, 125 °C, vdd 3.63 V"
+      limit_v: 3.63
+      ratio: 0.6666666666666666
+      sources: "GF180MCU design manual, 14.1"
+    }
+    terminals {
+      item: "MP: forward V_SB"
+      device: "MP"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "forward V_SB"
+      volts: -0.0
+      state: "midway"
+      condition: "tt, 125 °C, vdd 3.63 V"
+      unchecked: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+    }
+    terminals {
+      item: "MP: forward V_DB"
+      device: "MP"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "forward V_DB"
+      state: "midway"
+      condition: "tt, 125 °C, vdd 3.63 V"
+      unchecked: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+    }
+    terminals {
+      item: "MP: reverse V_SB"
+      device: "MP"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "reverse V_SB"
+      volts: -0.0
+      state: "midway"
+      condition: "tt, 125 °C, vdd 3.63 V"
+      unchecked: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+    }
+    terminals {
+      item: "MP: reverse V_DB"
+      device: "MP"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "reverse V_DB"
+      volts: 2.42
+      state: "midway"
+      condition: "tt, 125 °C, vdd 3.63 V"
+      unchecked: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+    }
+    latchup_marked: true
+    device_count: 2
+  }
+}
+reports {
+  name: "at_cap_sky130A:voltages"
+  voltages {
+    cell: "inverter_f4c9e43976c3"
+    pdk: "sky130A"
+    declared: "the DC state midway"
+    no_activity: "the inverter held midway, biased at DC"
+    kind: MODEL_VALIDITY
+    source: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    conditions: "tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 90 °C, vdd 1.95 V"
+    supply_v: 1.95
+    states: "midway"
+    supplies {
+      item: "core: supply"
+      device: "core"
+      device_class: "core"
+      quantity: "supply"
+      volts: 1.95
+      limit_v: 1.95
+      ratio: 1.0
+      bound: "V_GS"
+      bound: "V_GD"
+      bound: "V_DS"
+      bound: "reverse V_SB"
+      bound: "reverse V_DB"
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    terminals {
+      item: "MN: V_GS"
+      device: "MN"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "V_GS"
+      volts: 0.975
+      state: "midway"
+      condition: "tt, 90 °C, vdd 1.95 V"
+      limit_v: 1.95
+      ratio: 0.5
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    terminals {
+      item: "MN: V_GD"
+      device: "MN"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "V_GD"
+      volts: 0.32499999999999996
+      state: "midway"
+      condition: "tt, 90 °C, vdd 1.95 V"
+      limit_v: 1.95
+      ratio: 0.16666666666666666
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    terminals {
+      item: "MN: V_GB"
+      device: "MN"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "V_GB"
+      volts: 0.975
+      state: "midway"
+      condition: "tt, 90 °C, vdd 1.95 V"
+      unchecked: "SkyWater\'s ranges give none"
+    }
+    terminals {
+      item: "MN: V_DS"
+      device: "MN"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "V_DS"
+      volts: 0.65
+      state: "midway"
+      condition: "tt, 90 °C, vdd 1.95 V"
+      limit_v: 1.95
+      ratio: 0.33333333333333337
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    terminals {
+      item: "MN: forward V_SB"
+      device: "MN"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "forward V_SB"
+      state: "midway"
+      condition: "tt, 90 °C, vdd 1.95 V"
+      limit_v: 0.3
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    terminals {
+      item: "MN: forward V_DB"
+      device: "MN"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "forward V_DB"
+      state: "midway"
+      condition: "tt, 90 °C, vdd 1.95 V"
+      limit_v: 0.3
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    terminals {
+      item: "MN: reverse V_SB"
+      device: "MN"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "reverse V_SB"
+      state: "midway"
+      condition: "tt, 90 °C, vdd 1.95 V"
+      limit_v: 1.95
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    terminals {
+      item: "MN: reverse V_DB"
+      device: "MN"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "reverse V_DB"
+      volts: 0.65
+      state: "midway"
+      condition: "tt, 90 °C, vdd 1.95 V"
+      limit_v: 1.95
+      ratio: 0.33333333333333337
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    terminals {
+      item: "MP: V_GS"
+      device: "MP"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "V_GS"
+      volts: 0.975
+      state: "midway"
+      condition: "tt, 90 °C, vdd 1.95 V"
+      limit_v: 1.95
+      ratio: 0.5
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    terminals {
+      item: "MP: V_GD"
+      device: "MP"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "V_GD"
+      volts: 0.32499999999999996
+      state: "midway"
+      condition: "tt, 90 °C, vdd 1.95 V"
+      limit_v: 1.95
+      ratio: 0.16666666666666666
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    terminals {
+      item: "MP: V_GB"
+      device: "MP"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "V_GB"
+      volts: 0.975
+      state: "midway"
+      condition: "tt, 90 °C, vdd 1.95 V"
+      unchecked: "SkyWater\'s ranges give none"
+    }
+    terminals {
+      item: "MP: V_DS"
+      device: "MP"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "V_DS"
+      volts: 1.2999999999999998
+      state: "midway"
+      condition: "tt, 90 °C, vdd 1.95 V"
+      limit_v: 1.95
+      ratio: 0.6666666666666666
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    terminals {
+      item: "MP: forward V_SB"
+      device: "MP"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "forward V_SB"
+      volts: -0.0
+      state: "midway"
+      condition: "tt, 90 °C, vdd 1.95 V"
+      limit_v: 0.1
+      ratio: -0.0
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    terminals {
+      item: "MP: forward V_DB"
+      device: "MP"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "forward V_DB"
+      state: "midway"
+      condition: "tt, 90 °C, vdd 1.95 V"
+      limit_v: 0.1
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    terminals {
+      item: "MP: reverse V_SB"
+      device: "MP"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "reverse V_SB"
+      volts: -0.0
+      state: "midway"
+      condition: "tt, 90 °C, vdd 1.95 V"
+      limit_v: 1.95
+      ratio: -0.0
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    terminals {
+      item: "MP: reverse V_DB"
+      device: "MP"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "reverse V_DB"
+      volts: 1.2999999999999998
+      state: "midway"
+      condition: "tt, 90 °C, vdd 1.95 V"
+      limit_v: 1.95
+      ratio: 0.6666666666666666
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    device_count: 2
+  }
+}
+reports {
+  name: "bare_gf180mcuD:voltages"
+  voltages {
+    cell: "t"
+    pdk: "gf180mcuD"
+    declared: "the DC state midway"
+    no_activity: "the inverter held midway, biased at DC"
+    kind: RELIABILITY
+    source: "GF180MCU design manual, 14.1"
+  }
+}
+reports {
+  name: "classless_gf180mcuD:voltages"
+  voltages {
+    cell: "inverter_2edc2e07017b"
+    pdk: "gf180mcuD"
+    declared: "the DC state midway"
+    no_activity: "the inverter held midway, biased at DC"
+    error: "the descriptor gives no voltage figures of class core (signoff.voltages)"
+    kind: RELIABILITY
+    source: "GF180MCU design manual, 14.1"
+    conditions: "tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 125 °C, vdd 2.97, 3.3 and 3.63 V"
+    supply_v: 3.63
+    device_count: 2
+  }
+}
+reports {
+  name: "dc_state_gf180mcuD:voltages"
+  voltages {
+    cell: "inverter_2edc2e07017b"
+    pdk: "gf180mcuD"
+    declared: "the DC state midway"
+    no_activity: "the inverter held midway, biased at DC"
+    kind: RELIABILITY
+    source: "GF180MCU design manual, 14.1"
+    conditions: "tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 125 °C, vdd 2.97, 3.3 and 3.63 V"
+    supply_v: 3.63
+    states: "midway"
+    supplies {
+      item: "core: supply"
+      device: "core"
+      device_class: "core"
+      quantity: "supply"
+      volts: 3.63
+      limit_v: 3.63
+      ratio: 1.0
+      bound: "V_GS"
+      bound: "V_GD"
+      bound: "V_GB"
+      bound: "V_DS"
+      sources: "GF180MCU design manual, 14.1"
+    }
+    terminals {
+      item: "MN: V_GS"
+      device: "MN"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "V_GS"
+      volts: 1.815
+      state: "midway"
+      condition: "tt, 125 °C, vdd 3.63 V"
+      limit_v: 3.63
+      ratio: 0.5
+      sources: "GF180MCU design manual, 14.1"
+    }
+    terminals {
+      item: "MN: V_GD"
+      device: "MN"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "V_GD"
+      volts: 0.605
+      state: "midway"
+      condition: "tt, 125 °C, vdd 3.63 V"
+      limit_v: 3.63
+      ratio: 0.16666666666666666
+      sources: "GF180MCU design manual, 14.1"
+    }
+    terminals {
+      item: "MN: V_GB"
+      device: "MN"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "V_GB"
+      volts: 1.815
+      state: "midway"
+      condition: "tt, 125 °C, vdd 3.63 V"
+      limit_v: 3.63
+      ratio: 0.5
+      sources: "GF180MCU design manual, 14.1"
+    }
+    terminals {
+      item: "MN: V_DS"
+      device: "MN"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "V_DS"
+      volts: 1.21
+      state: "midway"
+      condition: "tt, 125 °C, vdd 3.63 V"
+      limit_v: 3.63
+      ratio: 0.3333333333333333
+      sources: "GF180MCU design manual, 14.1"
+    }
+    terminals {
+      item: "MN: forward V_SB"
+      device: "MN"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "forward V_SB"
+      state: "midway"
+      condition: "tt, 125 °C, vdd 2.97 V"
+      unchecked: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+    }
+    terminals {
+      item: "MN: forward V_DB"
+      device: "MN"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "forward V_DB"
+      state: "midway"
+      condition: "tt, 125 °C, vdd 2.97 V"
+      unchecked: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+    }
+    terminals {
+      item: "MN: reverse V_SB"
+      device: "MN"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "reverse V_SB"
+      state: "midway"
+      condition: "tt, 125 °C, vdd 2.97 V"
+      unchecked: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+    }
+    terminals {
+      item: "MN: reverse V_DB"
+      device: "MN"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "reverse V_DB"
+      volts: 1.21
+      state: "midway"
+      condition: "tt, 125 °C, vdd 3.63 V"
+      unchecked: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+    }
+    terminals {
+      item: "MP: V_GS"
+      device: "MP"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "V_GS"
+      volts: 1.815
+      state: "midway"
+      condition: "tt, 125 °C, vdd 3.63 V"
+      limit_v: 3.63
+      ratio: 0.5
+      sources: "GF180MCU design manual, 14.1"
+    }
+    terminals {
+      item: "MP: V_GD"
+      device: "MP"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "V_GD"
+      volts: 0.605
+      state: "midway"
+      condition: "tt, 125 °C, vdd 3.63 V"
+      limit_v: 3.63
+      ratio: 0.16666666666666666
+      sources: "GF180MCU design manual, 14.1"
+    }
+    terminals {
+      item: "MP: V_GB"
+      device: "MP"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "V_GB"
+      volts: 1.815
+      state: "midway"
+      condition: "tt, 125 °C, vdd 3.63 V"
+      limit_v: 3.63
+      ratio: 0.5
+      sources: "GF180MCU design manual, 14.1"
+    }
+    terminals {
+      item: "MP: V_DS"
+      device: "MP"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "V_DS"
+      volts: 2.42
+      state: "midway"
+      condition: "tt, 125 °C, vdd 3.63 V"
+      limit_v: 3.63
+      ratio: 0.6666666666666666
+      sources: "GF180MCU design manual, 14.1"
+    }
+    terminals {
+      item: "MP: forward V_SB"
+      device: "MP"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "forward V_SB"
+      volts: -0.0
+      state: "midway"
+      condition: "tt, 125 °C, vdd 2.97 V"
+      unchecked: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+    }
+    terminals {
+      item: "MP: forward V_DB"
+      device: "MP"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "forward V_DB"
+      state: "midway"
+      condition: "tt, 125 °C, vdd 2.97 V"
+      unchecked: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+    }
+    terminals {
+      item: "MP: reverse V_SB"
+      device: "MP"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "reverse V_SB"
+      volts: -0.0
+      state: "midway"
+      condition: "tt, 125 °C, vdd 2.97 V"
+      unchecked: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+    }
+    terminals {
+      item: "MP: reverse V_DB"
+      device: "MP"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "reverse V_DB"
+      volts: 2.42
+      state: "midway"
+      condition: "tt, 125 °C, vdd 3.63 V"
+      unchecked: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+    }
+    latchup_marked: true
+    device_count: 2
+  }
+}
+reports {
+  name: "dc_state_sky130A:voltages"
+  voltages {
+    cell: "inverter_f4c9e43976c3"
+    pdk: "sky130A"
+    declared: "the DC state midway"
+    no_activity: "the inverter held midway, biased at DC"
+    kind: MODEL_VALIDITY
+    source: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    conditions: "tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 90 °C, vdd 1.62, 1.8 and 1.98 V"
+    supply_v: 1.9800000000000002
+    states: "midway"
+    supplies {
+      item: "core: supply"
+      device: "core"
+      device_class: "core"
+      quantity: "supply"
+      volts: 1.9800000000000002
+      limit_v: 1.95
+      ratio: 1.0153846153846156
+      over: true
+      bound: "V_GS"
+      bound: "V_GD"
+      bound: "V_DS"
+      bound: "reverse V_SB"
+      bound: "reverse V_DB"
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    terminals {
+      item: "MN: V_GS"
+      device: "MN"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "V_GS"
+      volts: 0.9900000000000001
+      state: "midway"
+      condition: "tt, 90 °C, vdd 1.98 V"
+      limit_v: 1.95
+      ratio: 0.5076923076923078
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    terminals {
+      item: "MN: V_GD"
+      device: "MN"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "V_GD"
+      volts: 0.33000000000000007
+      state: "midway"
+      condition: "tt, 90 °C, vdd 1.98 V"
+      limit_v: 1.95
+      ratio: 0.16923076923076927
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    terminals {
+      item: "MN: V_GB"
+      device: "MN"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "V_GB"
+      volts: 0.9900000000000001
+      state: "midway"
+      condition: "tt, 90 °C, vdd 1.98 V"
+      unchecked: "SkyWater\'s ranges give none"
+    }
+    terminals {
+      item: "MN: V_DS"
+      device: "MN"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "V_DS"
+      volts: 0.66
+      state: "midway"
+      condition: "tt, 90 °C, vdd 1.98 V"
+      limit_v: 1.95
+      ratio: 0.3384615384615385
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    terminals {
+      item: "MN: forward V_SB"
+      device: "MN"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "forward V_SB"
+      state: "midway"
+      condition: "tt, 90 °C, vdd 1.62 V"
+      limit_v: 0.3
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    terminals {
+      item: "MN: forward V_DB"
+      device: "MN"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "forward V_DB"
+      state: "midway"
+      condition: "tt, 90 °C, vdd 1.62 V"
+      limit_v: 0.3
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    terminals {
+      item: "MN: reverse V_SB"
+      device: "MN"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "reverse V_SB"
+      state: "midway"
+      condition: "tt, 90 °C, vdd 1.62 V"
+      limit_v: 1.95
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    terminals {
+      item: "MN: reverse V_DB"
+      device: "MN"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "reverse V_DB"
+      volts: 0.66
+      state: "midway"
+      condition: "tt, 90 °C, vdd 1.98 V"
+      limit_v: 1.95
+      ratio: 0.3384615384615385
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    terminals {
+      item: "MP: V_GS"
+      device: "MP"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "V_GS"
+      volts: 0.9900000000000001
+      state: "midway"
+      condition: "tt, 90 °C, vdd 1.98 V"
+      limit_v: 1.95
+      ratio: 0.5076923076923078
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    terminals {
+      item: "MP: V_GD"
+      device: "MP"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "V_GD"
+      volts: 0.33000000000000007
+      state: "midway"
+      condition: "tt, 90 °C, vdd 1.98 V"
+      limit_v: 1.95
+      ratio: 0.16923076923076927
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    terminals {
+      item: "MP: V_GB"
+      device: "MP"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "V_GB"
+      volts: 0.9900000000000001
+      state: "midway"
+      condition: "tt, 90 °C, vdd 1.98 V"
+      unchecked: "SkyWater\'s ranges give none"
+    }
+    terminals {
+      item: "MP: V_DS"
+      device: "MP"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "V_DS"
+      volts: 1.3200000000000003
+      state: "midway"
+      condition: "tt, 90 °C, vdd 1.98 V"
+      limit_v: 1.95
+      ratio: 0.6769230769230771
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    terminals {
+      item: "MP: forward V_SB"
+      device: "MP"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "forward V_SB"
+      volts: -0.0
+      state: "midway"
+      condition: "tt, 90 °C, vdd 1.62 V"
+      limit_v: 0.1
+      ratio: -0.0
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    terminals {
+      item: "MP: forward V_DB"
+      device: "MP"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "forward V_DB"
+      state: "midway"
+      condition: "tt, 90 °C, vdd 1.62 V"
+      limit_v: 0.1
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    terminals {
+      item: "MP: reverse V_SB"
+      device: "MP"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "reverse V_SB"
+      volts: -0.0
+      state: "midway"
+      condition: "tt, 90 °C, vdd 1.62 V"
+      limit_v: 1.95
+      ratio: -0.0
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    terminals {
+      item: "MP: reverse V_DB"
+      device: "MP"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "reverse V_DB"
+      volts: 1.3200000000000003
+      state: "midway"
+      condition: "tt, 90 °C, vdd 1.98 V"
+      limit_v: 1.95
+      ratio: 0.6769230769230771
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    device_count: 2
+  }
+}
+reports {
+  name: "estimates_gf180mcuD:voltages"
+  voltages {
+    cell: "inverter_2edc2e07017b"
+    pdk: "gf180mcuD"
+    declared: "the DC state midway"
+    no_activity: "the inverter held midway, biased at DC"
+    kind: RELIABILITY
+    source: "GF180MCU design manual, 14.1"
+    conditions: "tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 125 °C, vdd 2.97, 3.3 and 3.63 V"
+    supply_v: 3.63
+    states: "midway"
+    supplies {
+      item: "core: supply"
+      device: "core"
+      device_class: "core"
+      quantity: "supply"
+      volts: 3.63
+      limit_v: 3.63
+      ratio: 1.0
+      bound: "V_GS"
+      bound: "V_GD"
+      bound: "V_GB"
+      bound: "V_DS"
+      sources: "GF180MCU design manual, 14.1"
+    }
+    terminals {
+      item: "MN: V_GS"
+      device: "MN"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "V_GS"
+      volts: 1.815
+      state: "above"
+      condition: "tt, 125 °C, vdd 3.63 V"
+      limit_v: 3.63
+      ratio: 0.5
+      sources: "GF180MCU design manual, 14.1"
+    }
+    terminals {
+      item: "MN: V_GD"
+      device: "MN"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "V_GD"
+      volts: 2.015
+      state: "above"
+      condition: "tt, 125 °C, vdd 3.63 V"
+      limit_v: 3.63
+      ratio: 0.5550964187327824
+      causes {
+        node: "y"
+        beyond_v: 0.20000000000000018
+        volts: 3.83
+      }
+      sources: "GF180MCU design manual, 14.1"
+    }
+    terminals {
+      item: "MN: V_GB"
+      device: "MN"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "V_GB"
+      volts: 1.815
+      state: "above"
+      condition: "tt, 125 °C, vdd 3.63 V"
+      limit_v: 3.63
+      ratio: 0.5
+      sources: "GF180MCU design manual, 14.1"
+    }
+    terminals {
+      item: "MN: V_DS"
+      device: "MN"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "V_DS"
+      volts: 3.83
+      state: "above"
+      condition: "tt, 125 °C, vdd 3.63 V"
+      limit_v: 3.63
+      ratio: 1.0550964187327825
+      over: true
+      causes {
+        node: "y"
+        beyond_v: 0.20000000000000018
+        volts: 3.83
+      }
+      sources: "GF180MCU design manual, 14.1"
+    }
+    terminals {
+      item: "MN: forward V_SB"
+      device: "MN"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "forward V_SB"
+      state: "above"
+      condition: "tt, 125 °C, vdd 2.97 V"
+      limit_v: 0.3
+      beyond_v: -2e-06
+      estimate: "estimated_forward_bias"
+    }
+    terminals {
+      item: "MN: forward V_DB"
+      device: "MN"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "forward V_DB"
+      volts: 0.2
+      state: "below"
+      condition: "tt, 125 °C, vdd 2.97 V"
+      limit_v: 0.3
+      ratio: 0.6666666666666667
+      causes {
+        node: "y"
+        beyond_v: 0.2
+        volts: -0.2
+      }
+      beyond_v: 0.1999978
+      estimate: "estimated_forward_bias"
+    }
+    terminals {
+      item: "MN: reverse V_SB"
+      device: "MN"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "reverse V_SB"
+      state: "above"
+      condition: "tt, 125 °C, vdd 2.97 V"
+      unchecked: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+    }
+    terminals {
+      item: "MN: reverse V_DB"
+      device: "MN"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "reverse V_DB"
+      volts: 3.83
+      state: "above"
+      condition: "tt, 125 °C, vdd 3.63 V"
+      unchecked: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+      causes {
+        node: "y"
+        beyond_v: 0.20000000000000018
+        volts: 3.83
+      }
+    }
+    terminals {
+      item: "MP: V_GS"
+      device: "MP"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "V_GS"
+      volts: 1.815
+      state: "above"
+      condition: "tt, 125 °C, vdd 3.63 V"
+      limit_v: 3.63
+      ratio: 0.5
+      sources: "GF180MCU design manual, 14.1"
+    }
+    terminals {
+      item: "MP: V_GD"
+      device: "MP"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "V_GD"
+      volts: 2.015
+      state: "above"
+      condition: "tt, 125 °C, vdd 3.63 V"
+      limit_v: 3.63
+      ratio: 0.5550964187327824
+      causes {
+        node: "y"
+        beyond_v: 0.20000000000000018
+        volts: 3.83
+      }
+      sources: "GF180MCU design manual, 14.1"
+    }
+    terminals {
+      item: "MP: V_GB"
+      device: "MP"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "V_GB"
+      volts: 1.815
+      state: "above"
+      condition: "tt, 125 °C, vdd 3.63 V"
+      limit_v: 3.63
+      ratio: 0.5
+      sources: "GF180MCU design manual, 14.1"
+    }
+    terminals {
+      item: "MP: V_DS"
+      device: "MP"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "V_DS"
+      volts: 3.83
+      state: "below"
+      condition: "tt, 125 °C, vdd 3.63 V"
+      limit_v: 3.63
+      ratio: 1.0550964187327825
+      over: true
+      causes {
+        node: "y"
+        beyond_v: 0.2
+        volts: -0.2
+      }
+      sources: "GF180MCU design manual, 14.1"
+    }
+    terminals {
+      item: "MP: forward V_SB"
+      device: "MP"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "forward V_SB"
+      volts: -0.0
+      state: "above"
+      condition: "tt, 125 °C, vdd 2.97 V"
+      limit_v: 0.1
+      ratio: -0.0
+      beyond_v: -7.939999999999999e-06
+      estimate: "estimated_forward_bias"
+    }
+    terminals {
+      item: "MP: forward V_DB"
+      device: "MP"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "forward V_DB"
+      volts: 0.20000000000000018
+      state: "above"
+      condition: "tt, 125 °C, vdd 2.97 V"
+      limit_v: 0.1
+      ratio: 2.0000000000000018
+      over: true
+      causes {
+        node: "y"
+        beyond_v: 0.20000000000000018
+        volts: 3.17
+      }
+      beyond_v: 0.1999918600000002
+      estimate: "estimated_forward_bias"
+    }
+    terminals {
+      item: "MP: reverse V_SB"
+      device: "MP"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "reverse V_SB"
+      volts: -0.0
+      state: "above"
+      condition: "tt, 125 °C, vdd 2.97 V"
+      unchecked: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+    }
+    terminals {
+      item: "MP: reverse V_DB"
+      device: "MP"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "reverse V_DB"
+      volts: 3.83
+      state: "below"
+      condition: "tt, 125 °C, vdd 3.63 V"
+      unchecked: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+      causes {
+        node: "y"
+        beyond_v: 0.2
+        volts: -0.2
+      }
+    }
+    estimated {
+      hazard: "voltages"
+      figure: "core: nmos"
+      field: "forward_bias"
+      estimate: "estimated_forward_bias"
+      phrase: "junctions\' forward bias"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s model range"
+      source: "SKY130\'s"
+      missing: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+      held: 2
+    }
+    estimated {
+      hazard: "voltages"
+      figure: "core: pmos"
+      field: "forward_bias"
+      estimate: "estimated_forward_bias"
+      phrase: "junctions\' forward bias"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s model range"
+      source: "SKY130\'s"
+      missing: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+      held: 2
+    }
+    estimated {
+      hazard: "voltages"
+      figure: "thick_oxide: nmos"
+      field: "forward_bias"
+      estimate: "estimated_forward_bias"
+      phrase: "junctions\' forward bias"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s model range"
+      source: "SKY130\'s"
+      missing: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+    }
+    estimated {
+      hazard: "voltages"
+      figure: "thick_oxide: pmos"
+      field: "forward_bias"
+      estimate: "estimated_forward_bias"
+      phrase: "junctions\' forward bias"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s model range"
+      source: "SKY130\'s"
+      missing: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+    }
+    estimated {
+      hazard: "voltages"
+      figure: "poly_high"
+      field: "across"
+      estimate: "estimated_poly_resistor_voltage"
+      phrase: "poly resistors\' voltage"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s model range"
+      source: "SKY130\'s res_high_po"
+      missing: "GF180MCU\'s electrical specifications give its poly resistors no voltage"
+    }
+    estimated {
+      hazard: "voltages"
+      figure: "poly_p"
+      field: "across"
+      estimate: "estimated_poly_resistor_voltage"
+      phrase: "poly resistors\' voltage"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s model range"
+      source: "SKY130\'s res_high_po"
+      missing: "GF180MCU\'s electrical specifications give its poly resistors no voltage"
+    }
+    latchup_marked: true
+    device_count: 2
+  }
+}
+reports {
+  name: "gate_body_sky130A:voltages"
+  voltages {
+    cell: "inverter_f4c9e43976c3"
+    pdk: "sky130A"
+    declared: "the DC state midway"
+    no_activity: "the inverter held midway, biased at DC"
+    kind: MODEL_VALIDITY
+    source: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    conditions: "tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 90 °C, vdd 1.62, 1.8 and 1.98 V"
+    supply_v: 1.9800000000000002
+    states: "midway"
+    supplies {
+      item: "core: supply"
+      device: "core"
+      device_class: "core"
+      quantity: "supply"
+      volts: 1.9800000000000002
+      limit_v: 1.95
+      ratio: 1.0153846153846156
+      over: true
+      bound: "V_GS"
+      bound: "V_GD"
+      bound: "V_DS"
+      bound: "reverse V_SB"
+      bound: "reverse V_DB"
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    terminals {
+      item: "MN: V_GS"
+      device: "MN"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "V_GS"
+      volts: 0.9900000000000001
+      state: "midway"
+      condition: "tt, 90 °C, vdd 1.98 V"
+      limit_v: 1.95
+      ratio: 0.5076923076923078
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    terminals {
+      item: "MN: V_GD"
+      device: "MN"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "V_GD"
+      volts: 0.33000000000000007
+      state: "midway"
+      condition: "tt, 90 °C, vdd 1.98 V"
+      limit_v: 1.95
+      ratio: 0.16923076923076927
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    terminals {
+      item: "MN: V_GB"
+      device: "MN"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "V_GB"
+      volts: 0.9900000000000001
+      state: "midway"
+      condition: "tt, 90 °C, vdd 1.98 V"
+      limit_v: 0.5
+      ratio: 1.9800000000000002
+      over: true
+      beyond_v: 0.9899970100000001
+      estimate: "estimated_gate_body_voltage"
+    }
+    terminals {
+      item: "MN: V_DS"
+      device: "MN"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "V_DS"
+      volts: 0.66
+      state: "midway"
+      condition: "tt, 90 °C, vdd 1.98 V"
+      limit_v: 1.95
+      ratio: 0.3384615384615385
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    terminals {
+      item: "MN: forward V_SB"
+      device: "MN"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "forward V_SB"
+      state: "midway"
+      condition: "tt, 90 °C, vdd 1.62 V"
+      limit_v: 0.3
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    terminals {
+      item: "MN: forward V_DB"
+      device: "MN"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "forward V_DB"
+      state: "midway"
+      condition: "tt, 90 °C, vdd 1.62 V"
+      limit_v: 0.3
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    terminals {
+      item: "MN: reverse V_SB"
+      device: "MN"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "reverse V_SB"
+      state: "midway"
+      condition: "tt, 90 °C, vdd 1.62 V"
+      limit_v: 1.95
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    terminals {
+      item: "MN: reverse V_DB"
+      device: "MN"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "reverse V_DB"
+      volts: 0.66
+      state: "midway"
+      condition: "tt, 90 °C, vdd 1.98 V"
+      limit_v: 1.95
+      ratio: 0.3384615384615385
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    terminals {
+      item: "MP: V_GS"
+      device: "MP"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "V_GS"
+      volts: 0.9900000000000001
+      state: "midway"
+      condition: "tt, 90 °C, vdd 1.98 V"
+      limit_v: 1.95
+      ratio: 0.5076923076923078
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    terminals {
+      item: "MP: V_GD"
+      device: "MP"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "V_GD"
+      volts: 0.33000000000000007
+      state: "midway"
+      condition: "tt, 90 °C, vdd 1.98 V"
+      limit_v: 1.95
+      ratio: 0.16923076923076927
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    terminals {
+      item: "MP: V_GB"
+      device: "MP"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "V_GB"
+      volts: 0.9900000000000001
+      state: "midway"
+      condition: "tt, 90 °C, vdd 1.98 V"
+      limit_v: 0.5
+      ratio: 1.9800000000000002
+      over: true
+      beyond_v: 0.9899950300000001
+      estimate: "estimated_gate_body_voltage"
+    }
+    terminals {
+      item: "MP: V_DS"
+      device: "MP"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "V_DS"
+      volts: 1.3200000000000003
+      state: "midway"
+      condition: "tt, 90 °C, vdd 1.98 V"
+      limit_v: 1.95
+      ratio: 0.6769230769230771
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    terminals {
+      item: "MP: forward V_SB"
+      device: "MP"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "forward V_SB"
+      volts: -0.0
+      state: "midway"
+      condition: "tt, 90 °C, vdd 1.62 V"
+      limit_v: 0.1
+      ratio: -0.0
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    terminals {
+      item: "MP: forward V_DB"
+      device: "MP"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "forward V_DB"
+      state: "midway"
+      condition: "tt, 90 °C, vdd 1.62 V"
+      limit_v: 0.1
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    terminals {
+      item: "MP: reverse V_SB"
+      device: "MP"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "reverse V_SB"
+      volts: -0.0
+      state: "midway"
+      condition: "tt, 90 °C, vdd 1.62 V"
+      limit_v: 1.95
+      ratio: -0.0
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    terminals {
+      item: "MP: reverse V_DB"
+      device: "MP"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "reverse V_DB"
+      volts: 1.3200000000000003
+      state: "midway"
+      condition: "tt, 90 °C, vdd 1.98 V"
+      limit_v: 1.95
+      ratio: 0.6769230769230771
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    estimated {
+      hazard: "voltages"
+      figure: "core: nmos"
+      field: "gate_body"
+      estimate: "estimated_gate_body_voltage"
+      phrase: "gate-to-body voltage"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s rule"
+      held: 1
+    }
+    estimated {
+      hazard: "voltages"
+      figure: "core: pmos"
+      field: "gate_body"
+      estimate: "estimated_gate_body_voltage"
+      phrase: "gate-to-body voltage"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s rule"
+      held: 1
+    }
+    device_count: 2
+  }
+}
+reports {
+  name: "kinds_sky130A:voltages"
+  voltages {
+    cell: "kinds"
+    pdk: "sky130A"
+    declared: "the DC state held"
+    no_activity: "the fixture\'s devices, held at DC"
+    kind: MODEL_VALIDITY
+    source: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    conditions: "tt, passives tt, 90 °C, vdd 1.8 V"
+    supply_v: 1.8
+    states: "held"
+    supplies {
+      item: "core: supply"
+      device: "core"
+      device_class: "core"
+      quantity: "supply"
+      volts: 1.8
+      limit_v: 1.95
+      ratio: 0.9230769230769231
+      bound: "V_GS"
+      bound: "V_GD"
+      bound: "V_DS"
+      bound: "reverse V_SB"
+      bound: "reverse V_DB"
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    supplies {
+      item: "poly_high: supply"
+      device: "poly_high"
+      device_class: "poly_high"
+      quantity: "supply"
+      volts: 1.8
+      limit_v: 5.0
+      ratio: 0.36
+      bound: "V_AB"
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    supplies {
+      item: "mim: supply"
+      device: "mim"
+      device_class: "mim"
+      quantity: "supply"
+      volts: 1.8
+      limit_v: 5.0
+      ratio: 0.36
+      bound: "V_AB"
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    supplies {
+      item: "ndiode: supply"
+      device: "ndiode"
+      device_class: "ndiode"
+      quantity: "supply"
+      volts: 1.8
+      limit_v: 5.0
+      ratio: 0.36
+      bound: "V_AC"
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    terminals {
+      item: "M1: V_GS"
+      device: "M1"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "V_GS"
+      state: "held"
+      condition: "tt, 90 °C, vdd 1.8 V"
+      limit_v: 1.95
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    terminals {
+      item: "M1: V_GD"
+      device: "M1"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "V_GD"
+      state: "held"
+      condition: "tt, 90 °C, vdd 1.8 V"
+      limit_v: 1.95
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    terminals {
+      item: "M1: V_GB"
+      device: "M1"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "V_GB"
+      state: "held"
+      condition: "tt, 90 °C, vdd 1.8 V"
+      unchecked: "SkyWater\'s ranges give none"
+    }
+    terminals {
+      item: "M1: V_DS"
+      device: "M1"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "V_DS"
+      state: "held"
+      condition: "tt, 90 °C, vdd 1.8 V"
+      limit_v: 1.95
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    terminals {
+      item: "M1: forward V_SB"
+      device: "M1"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "forward V_SB"
+      state: "held"
+      condition: "tt, 90 °C, vdd 1.8 V"
+      limit_v: 0.3
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    terminals {
+      item: "M1: forward V_DB"
+      device: "M1"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "forward V_DB"
+      state: "held"
+      condition: "tt, 90 °C, vdd 1.8 V"
+      limit_v: 0.3
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    terminals {
+      item: "M1: reverse V_SB"
+      device: "M1"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "reverse V_SB"
+      state: "held"
+      condition: "tt, 90 °C, vdd 1.8 V"
+      limit_v: 1.95
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    terminals {
+      item: "M1: reverse V_DB"
+      device: "M1"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "reverse V_DB"
+      state: "held"
+      condition: "tt, 90 °C, vdd 1.8 V"
+      limit_v: 1.95
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    terminals {
+      item: "R1: V_AB"
+      device: "R1"
+      device_class: "poly_high"
+      kind: "resistor"
+      quantity: "V_AB"
+      state: "held"
+      condition: "tt, 90 °C, vdd 1.8 V"
+      limit_v: 5.0
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    terminals {
+      item: "C1: V_AB"
+      device: "C1"
+      device_class: "mim"
+      kind: "capacitor"
+      quantity: "V_AB"
+      state: "held"
+      condition: "tt, 90 °C, vdd 1.8 V"
+      limit_v: 5.0
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    terminals {
+      item: "D1: V_AC"
+      device: "D1"
+      device_class: "ndiode"
+      kind: "diode"
+      quantity: "V_AC"
+      state: "held"
+      condition: "tt, 90 °C, vdd 1.8 V"
+      limit_v: 5.0
+      sources: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    }
+    device_count: 4
+  }
+}
+reports {
+  name: "lifeless_gf180mcuD:voltages"
+  voltages {
+    cell: "inverter_2edc2e07017b"
+    pdk: "gf180mcuD"
+    declared: "the DC state midway"
+    no_activity: "the inverter held midway, biased at DC"
+    error: "//t:inverter on gf180mcuD: its requirements don\'t set lifetime, the junction temperature at which its use\'s chip runs for its lifetime and the supplies that it runs at, which the electromigration and voltage checks need"
+    kind: RELIABILITY
+    source: "GF180MCU design manual, 14.1"
+    device_count: 2
+  }
+}
+reports {
+  name: "simulated_gf180mcuD:voltages"
+  voltages {
+    cell: "inverter_2edc2e07017b"
+    pdk: "gf180mcuD"
+    declared: "the DC state midway"
+    no_activity: "the inverter held midway, biased at DC"
+    kind: RELIABILITY
+    source: "GF180MCU design manual, 14.1"
+    conditions: "tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 125 °C, vdd 2.97, 3.3 and 3.63 V"
+    supply_v: 3.63
+    states: "midway"
+    supplies {
+      item: "core: supply"
+      device: "core"
+      device_class: "core"
+      quantity: "supply"
+      volts: 3.63
+      limit_v: 3.63
+      ratio: 1.0
+      bound: "V_GS"
+      bound: "V_GD"
+      bound: "V_GB"
+      bound: "V_DS"
+      sources: "GF180MCU design manual, 14.1"
+    }
+    terminals {
+      item: "MN: V_GS"
+      device: "MN"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "V_GS"
+      volts: 1.65
+      state: "midway"
+      condition: "tt, 125 °C, vdd 3.3 V"
+      limit_v: 3.63
+      ratio: 0.45454545454545453
+      sources: "GF180MCU design manual, 14.1"
+    }
+    terminals {
+      item: "MN: V_GD"
+      device: "MN"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "V_GD"
+      volts: 1.0452181008752452
+      state: "midway"
+      condition: "tt, 125 °C, vdd 3.3 V"
+      limit_v: 3.63
+      ratio: 0.2879388707645304
+      sources: "GF180MCU design manual, 14.1"
+    }
+    terminals {
+      item: "MN: V_GB"
+      device: "MN"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "V_GB"
+      volts: 1.65
+      state: "midway"
+      condition: "tt, 125 °C, vdd 3.3 V"
+      limit_v: 3.63
+      ratio: 0.45454545454545453
+      sources: "GF180MCU design manual, 14.1"
+    }
+    terminals {
+      item: "MN: V_DS"
+      device: "MN"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "V_DS"
+      volts: 0.6047818991247548
+      state: "midway"
+      condition: "tt, 125 °C, vdd 3.3 V"
+      limit_v: 3.63
+      ratio: 0.1666065837809242
+      sources: "GF180MCU design manual, 14.1"
+    }
+    terminals {
+      item: "MN: forward V_SB"
+      device: "MN"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "forward V_SB"
+      state: "midway"
+      condition: "tt, 125 °C, vdd 2.97 V"
+      unchecked: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+    }
+    terminals {
+      item: "MN: forward V_DB"
+      device: "MN"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "forward V_DB"
+      state: "midway"
+      condition: "tt, 125 °C, vdd 2.97 V"
+      unchecked: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+    }
+    terminals {
+      item: "MN: reverse V_SB"
+      device: "MN"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "reverse V_SB"
+      state: "midway"
+      condition: "tt, 125 °C, vdd 2.97 V"
+      unchecked: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+    }
+    terminals {
+      item: "MN: reverse V_DB"
+      device: "MN"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "reverse V_DB"
+      volts: 0.6047818991247548
+      state: "midway"
+      condition: "tt, 125 °C, vdd 3.3 V"
+      unchecked: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+    }
+    terminals {
+      item: "MP: V_GS"
+      device: "MP"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "V_GS"
+      volts: 1.65
+      state: "midway"
+      condition: "tt, 125 °C, vdd 3.3 V"
+      limit_v: 3.63
+      ratio: 0.45454545454545453
+      sources: "GF180MCU design manual, 14.1"
+    }
+    terminals {
+      item: "MP: V_GD"
+      device: "MP"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "V_GD"
+      volts: 1.0452181008752452
+      state: "midway"
+      condition: "tt, 125 °C, vdd 3.3 V"
+      limit_v: 3.63
+      ratio: 0.2879388707645304
+      sources: "GF180MCU design manual, 14.1"
+    }
+    terminals {
+      item: "MP: V_GB"
+      device: "MP"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "V_GB"
+      volts: 1.65
+      state: "midway"
+      condition: "tt, 125 °C, vdd 3.3 V"
+      limit_v: 3.63
+      ratio: 0.45454545454545453
+      sources: "GF180MCU design manual, 14.1"
+    }
+    terminals {
+      item: "MP: V_DS"
+      device: "MP"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "V_DS"
+      volts: 2.695218100875245
+      state: "midway"
+      condition: "tt, 125 °C, vdd 3.3 V"
+      limit_v: 3.63
+      ratio: 0.7424843253099849
+      sources: "GF180MCU design manual, 14.1"
+    }
+    terminals {
+      item: "MP: forward V_SB"
+      device: "MP"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "forward V_SB"
+      volts: -0.0
+      state: "midway"
+      condition: "tt, 125 °C, vdd 2.97 V"
+      unchecked: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+    }
+    terminals {
+      item: "MP: forward V_DB"
+      device: "MP"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "forward V_DB"
+      state: "midway"
+      condition: "tt, 125 °C, vdd 2.97 V"
+      unchecked: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+    }
+    terminals {
+      item: "MP: reverse V_SB"
+      device: "MP"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "reverse V_SB"
+      volts: -0.0
+      state: "midway"
+      condition: "tt, 125 °C, vdd 2.97 V"
+      unchecked: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+    }
+    terminals {
+      item: "MP: reverse V_DB"
+      device: "MP"
+      device_class: "core"
+      kind: "pmos"
+      quantity: "reverse V_DB"
+      volts: 2.695218100875245
+      state: "midway"
+      condition: "tt, 125 °C, vdd 3.3 V"
+      unchecked: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+    }
+    latchup_marked: true
+    device_count: 2
+  }
+}
+reports {
+  name: "unanswered_gf180mcuD:voltages"
+  voltages {
+    cell: "inverter_2edc2e07017b"
+    pdk: "gf180mcuD"
+    declared: "the DC state midway"
+    no_activity: "the inverter held midway, biased at DC"
+    unchecked: "gf180mcuD answers it unchecked: no figures"
+    device_count: 2
+    unanswered: true
+  }
+}
+reports {
+  name: "unset_gf180mcuD:voltages"
+  voltages {
+    cell: "inverter_2edc2e07017b"
+    pdk: "gf180mcuD"
+    declared: "the DC state midway"
+    no_activity: "the inverter held midway, biased at DC"
+    error: "gf180mcuD\'s voltages (signoff.voltages) is unanswered; this reader requires figures"
+    device_count: 2
+  }
+}
