@@ -172,7 +172,7 @@ class CheckTest(unittest.TestCase):
             f"Electromigration of {report.cell} on gf180mcuD: unchecked: logic",
         )
         (problem,) = check_inverter(
-            inverter_spec(cls=IdleSpec), "logic", {("vdd", "m1"): Known(2, "why")}
+            inverter_spec(cls=IdleSpec), "logic", {("vdd", "m1"): Known(2.0, "why")}
         )[1]
         self.assertIn(
             "known_violations lists vdd: m1, which the check doesn't measure on "
@@ -199,7 +199,7 @@ class CheckTest(unittest.TestCase):
         (problem,) = _check_chain(0.05 * MA, 0.1 * MA, no_check="logic")[1]
         self.assertIn("unchecked names electromigration ('logic')", problem)
         (problem,) = _check_chain(
-            0.05 * MA, 0.1 * MA, known={("vdd", "m1"): Known(2, "why")}
+            0.05 * MA, 0.1 * MA, known={("vdd", "m1"): Known(2.0, "why")}
         )[1]
         self.assertIn("known_violations lists vdd: m1, whose worst wire", problem)
 

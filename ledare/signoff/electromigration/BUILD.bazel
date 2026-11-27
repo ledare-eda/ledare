@@ -414,11 +414,63 @@ py_library(
     srcs = ["report.py"],
     tags = ["judges"],
     deps = [
-        ":at",
+        ":electromigration_reading_extension",
         ":electromigration_report_py_pb2",
         "//ledare:listing",
-        "//ledare/layout:cells",
         "//ledare/signoff:pool_reading",
+    ],
+)
+
+# The electromigration test's verdict in Rust, the crate
+# `electromigration_reading` (electromigration_reading.rs), a judge's
+# (proposals/layout_in_rust.md, step 16i), which marks a report as the
+# verdict sees it, for a caller in Rust too, the sign-off table's.
+rust_library(
+    name = "electromigration_reading_rust",
+    srcs = [
+        "electromigration_reading.rs",
+        "electromigration_reading_tests.rs",
+    ],
+    crate_name = "electromigration_reading",
+    crate_root = "electromigration_reading.rs",
+    tags = ["judges"],
+    deps = [
+        ":electromigration_report_rust_proto",
+        "//ledare:listing_rust",
+        "//ledare/layout:python_format_rust",
+        "//ledare/signoff:pool_reading_rust",
+    ],
+)
+
+rust_test(
+    name = "electromigration_reading_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":electromigration_reading_rust",
+    # The layout's rules' node layers, which the crate copies, and the
+    # reports that the tests make.
+    deps = [
+        "//ledare/layout:tech_rust",
+        "//ledare/pdk:estimated_figure_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+# The crate's binding for report.py, until the tests' program is Rust
+# (proposals/layout_in_rust.md, step 16i-15, where it goes).
+pyo3_module(
+    name = "electromigration_reading_extension",
+    srcs = ["electromigration_reading_extension.rs"],
+    module = "_electromigration_reading",
+    tags = ["judges"],
+    visibility = ["//ledare:__pkg__"],
+    deps = [
+        ":electromigration_reading_rust",
+        ":electromigration_report_rust_proto",
+        "//ledare:listing_rust",
+        "@crates//:buffa",
     ],
 )
 

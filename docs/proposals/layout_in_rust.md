@@ -1339,7 +1339,13 @@ Each MR's hand-in bar, for its review's findings:
       hazards found from the catalogue's descriptors, as `signoff_hazards` finds
       them. 7c, done: answers_reading.py's verdicts and words (the crate
       `answers_reading`), its reading of the reports and its printing left in
-      Python.
+      Python. 16i-8, done: the electromigration verdict, report.py's (the crate
+      `electromigration_reading`), which marks a `&mut` report as the Python
+      marked its message and records each mark for the binding to replay, so
+      that the sign-off table's Rust calls `as_taken`, `judge`, `wires_of`,
+      `columns`, `judged_of` and `item` as they are; the reading of what a
+      target lists, the report's columns and a wire's judged figures left in
+      Python for its callers there.
     - **16j. The tests move,** as 15j's do. The tests of plain data moved into
       each check's crate first. The resistor currents' MR made the means of the
       fixtures of the checks that read the pool, which the others reuse

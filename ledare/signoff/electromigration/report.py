@@ -31,19 +31,33 @@ no activity, must name `electromigration` in an `unchecked` entry of its
 exceptions file, with why, which is the opt-out of every check that reads
 the pool too. No other target may opt out (`opt_out_verdict`); the test
 marks an accepted opt-out as unchecked. A PDK without limits is an error
-of the measurement (check.rs's `measure_layout`), not an opt-out."""
+of the measurement (check.rs's `measure_layout`), not an opt-out.
+
+The verdict and its words are the crate `electromigration_reading`'s
+(electromigration_reading.rs), through its binding,
+`ledare.signoff.electromigration._electromigration_reading`, which this
+module gives until the tests' program is Rust
+(proposals/layout_in_rust.md, step 16i-15): a message goes to it as the
+bytes of its known fields (`listing.known_fields`), a str as its code
+points, of exact types, and the marks come back in the Python's order,
+which this module makes on the caller's message one at a time, as the
+Python's verdict made them, so that a str that the message refuses leaves
+it as the Python's did. What the target lists is read here, and so are
+the report's columns and a wire's judged figures, which the crate gives
+its Rust callers too (`columns`, `judged_of`, `item`)."""
 
 from __future__ import annotations
 
-import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from typing import Any
 
 from ledare import listing
-from ledare.layout.tech import NODE_LAYERS
 from ledare.signoff import pool_reading
-from ledare.signoff.electromigration import electromigration_report_pb2
-from ledare.signoff.electromigration.at import At
+from ledare.signoff.electromigration import (
+    _electromigration_reading,
+    electromigration_report_pb2,
+)
 
 # The key that names the check in `known_violation` and `unchecked`
 # (ledare/listing.bzl, `CHECKS`).
@@ -52,6 +66,9 @@ CHECK = "electromigration"
 # What the check reads at the DC states and the activities that the spec
 # declares, as its opt-out's problem says.
 READS = "its wires' and cuts' currents"
+
+_Report = electromigration_report_pb2.ElectromigrationReport
+_Wire = electromigration_report_pb2.WireCurrent
 
 
 @dataclass(frozen=True)
@@ -64,14 +81,163 @@ class Known:
     why: str
 
 
-def declined(firmness: str, why: str) -> str:
-    """What a layer whose estimate the target declines says of it, in the
-    words of how far to trust the estimate, as its report gives them:
-    "Ledare's rough estimate declined, as its BUILD.bazel lists: ..."."""
-    return f"{firmness[:1].upper()}{firmness[1:]} declined, as its BUILD.bazel lists: {why}"
+def _exactly(value: object, kind: type, what: str) -> None:
+    """A TypeError of `value`, `what`, unless it is exactly of `kind`: a
+    message of another type would cross as its bytes, read as the other's,
+    and a subclass's hooks would run."""
+    if type(value) is not kind:
+        raise TypeError(f"{what} is a {kind.__name__}, not {listing.type_name(value)}")
 
 
-def columns(report: electromigration_report_pb2.ElectromigrationReport) -> set[str]:
+def _code(text: str, what: str = "a str") -> bytes:
+    """`text`'s code points, as the binding takes a str: a TypeError of
+    another type, a str's subclass among them."""
+    _exactly(text, str, what)
+    return text.encode("utf-8", "surrogatepass")
+
+
+def _report(report: _Report) -> bytes:
+    """`report` as the binding takes it: a TypeError of another message."""
+    _exactly(report, _Report, "the report")
+    return listing.known_fields(report)
+
+
+def _key(key: tuple[str, str]) -> tuple[bytes, bytes]:
+    """A known layer's key, a net and a layer, as the binding takes it: a
+    TypeError of one that isn't a tuple of two strs."""
+    _exactly(key, tuple, "a known layer's key")
+    if len(key) != 2:
+        raise TypeError("a known layer's key is a net and a layer")
+    net, layer = key
+    return _code(net), _code(layer)
+
+
+def _wires(
+    known: Mapping[tuple[str, str], Known],
+) -> list[tuple[tuple[bytes, bytes], float, bytes]]:
+    """The target's entries by net and layer, as the binding takes them: a
+    TypeError of a mapping that isn't a dict, of a key that isn't a tuple
+    of two strs, of an entry that isn't a `Known`, or of its `at_most` that
+    isn't a float (`listing.a_float`)."""
+    _exactly(known, dict, "what is known")
+    found = []
+    for key, entry in known.items():
+        wire = _key(key)
+        _exactly(entry, Known, "a known layer")
+        found.append(
+            (
+                wire,
+                listing.a_float(entry.at_most, "a known layer's at_most"),
+                _code(entry.why),
+            )
+        )
+    return found
+
+
+def _children(
+    children: Mapping[str, Mapping[tuple[str, str], Known]] | None,
+) -> list[tuple[bytes, list[tuple[bytes, bytes]]]]:
+    """What each child's own target lists, as the binding takes it, the
+    keys alone, which are all that `mark_inner` reads of it: None as none;
+    a TypeError of a mapping that isn't a dict, at either level, or of a
+    key that `_key` refuses."""
+    if children is None:
+        return []
+    _exactly(children, dict, "what the children list")
+    found = []
+    for target, wires in children.items():
+        _exactly(wires, dict, "what a child lists")
+        found.append((_code(target), [_key(key) for key in wires]))
+    return found
+
+
+def _taken(taken: listing.Taken) -> tuple[list, list, list]:
+    """What a target takes, as the binding takes it: its declines and
+    overrides, each `(name, why)`, and its figures, floats
+    (`listing.a_float`). A TypeError of a `Taken` that isn't exactly one, or
+    of its dicts that aren't."""
+    _exactly(taken, listing.Taken, "what is taken")
+    for held in (taken.declined, taken.overridden, taken.figures):
+        _exactly(held, dict, "what is taken of the estimates")
+    for given in taken.figures.values():
+        _exactly(given, dict, "an estimate's figures")
+    return (
+        [(_code(name), _code(why)) for name, why in taken.declined.items()],
+        [(_code(name), _code(why)) for name, why in taken.overridden.items()],
+        [
+            (
+                _code(estimate),
+                [
+                    (_code(figure), listing.a_float(value, "a figure"))
+                    for figure, value in given.items()
+                ],
+            )
+            for estimate, given in taken.figures.items()
+        ],
+    )
+
+
+def _held(wire: _Wire, figure: float, ratio: float, judged_ratio: float | None) -> None:
+    """Holds `wire` to `figure`, a block's own in place of an estimate's,
+    at the crate's ratios: its own figures, and the judged where the
+    report gives them apart."""
+    wire.limit_ma = figure
+    wire.ratio = ratio
+    if judged_ratio is not None:
+        wire.judged_limit_ma = figure
+        wire.judged_ratio = judged_ratio
+
+
+def _mark(report: _Report, events: Sequence[tuple[Any, ...]]) -> None:
+    """Makes the crate's marks on `report`, one at a time, in the order that
+    the Python made them."""
+    for event in events:
+        kind = event[0]
+        if kind == "unchecked":
+            report.unchecked = event[1]
+            continue
+        measured = report.nets[event[1]].layers[event[2]]
+        if kind == "declined":
+            measured.declined = event[3]
+            for wire in (measured.worst, *measured.over):
+                wire.limit_ma = wire.ratio = 0.0
+                if wire.HasField("judged_value_ma"):
+                    wire.judged_limit_ma = wire.judged_ratio = 0.0
+            del measured.over[:]
+        elif kind == "held":
+            _, _, _, figure, wires, worst = event
+            copies = []
+            for source, ratio, judged_ratio in wires:
+                copy = _Wire()
+                copy.CopyFrom(
+                    measured.worst if source is None else measured.over[source]
+                )
+                _held(copy, figure, ratio, judged_ratio)
+                copies.append(copy)
+            _held(measured.worst, figure, worst[1], worst[2])
+            del measured.over[:]
+            measured.over.extend(copies)
+        elif kind == "limited":
+            measured.worst.limit_ma = event[3]
+        elif kind == "known":
+            measured.known = event[3]
+            measured.at_most = event[4]
+        else:
+            wire = measured.over[event[3]]
+            wire.inner = wire.child
+
+
+def _stopped(refused: str | None) -> None:
+    """Raises why the crate's verdict stopped, after its marks: the
+    ZeroDivisionError of a division by zero, as the Python's raised it. A
+    mark of a lone surrogate's code points, the last, the message refused
+    as `_mark` made it, so that it stops nothing here."""
+    if refused == "ZeroDivisionError":
+        raise ZeroDivisionError(_electromigration_reading.DIVISION_BY_ZERO)
+    assert refused is None, "a mark that the message refused, before this"
+
+
+def columns(report: _Report) -> set[str]:
     """The estimates of `report` that give a whole column of limits above
     the PDK's hottest ("125 °C"), which the pool's planning reads, so that
     a block's decline or its own figure of one reaches the action, not
@@ -79,9 +245,7 @@ def columns(report: electromigration_report_pb2.ElectromigrationReport) -> set[s
     return {found.estimate for found in report.estimated if ": " not in found.figure}
 
 
-def judged_of(
-    wire: electromigration_report_pb2.WireCurrent,
-) -> tuple[float, float, float]:
+def judged_of(wire: _Wire) -> tuple[float, float, float]:
     """The figures that a wire's verdicts read, its value, its limit and its
     ratio: those that the check judged, which the report gives apart where
     the wire names a place, a state or a set among tied ones
@@ -91,19 +255,7 @@ def judged_of(
     return wire.value_ma, wire.limit_ma, wire.ratio
 
 
-def _hold(wire: electromigration_report_pb2.WireCurrent, figure: float) -> None:
-    """Holds `wire` to `figure`, a block's own in place of an estimate's:
-    its own figures, and the judged where the report gives them apart."""
-    wire.limit_ma = figure
-    wire.ratio = wire.value_ma / figure
-    if wire.HasField("judged_value_ma"):
-        wire.judged_limit_ma = figure
-        wire.judged_ratio = wire.judged_value_ma / figure
-
-
-def as_taken(
-    report: electromigration_report_pb2.ElectromigrationReport, taken: listing.Taken
-) -> list[str]:
+def as_taken(report: _Report, taken: listing.Taken) -> list[str]:
     """`report` as the target takes Ledare's estimates of the limits that held
     its layers (`ElectromigrationReport.estimated`), `taken`, and what is
     wrong with what it takes. A layer whose estimate the target declines is
@@ -118,61 +270,14 @@ def as_taken(
     the estimate's own figure, as where the check measured nothing: a block
     without a spec, one that declares no DC state and no activity, or a use
     that no limits cover, as one whose block declines the column above the
-    PDK's hottest."""
-    held: dict[str, int] = {}
-    firmness: dict[str, str] = {}
-    for found in report.estimated:
-        held[found.estimate] = held.get(found.estimate, 0) + found.held
-        firmness[found.estimate] = found.firmness
-    problems = listing.stale(taken, held, CHECK, report.pdk)
-    if not report.states and not report.activities:
-        return problems
-    whole = columns(report)
-    for name in sorted(whole & set(taken.figures)):
-        figure = taken.figures[name].get("")
-        if figure is not None and math.isclose(
-            figure, report.estimated_derating, rel_tol=1e-9
-        ):
-            problems.append(
-                f"the target gives {name}'s own figure, {figure:g}, on "
-                f"{report.pdk}: a block overrides an estimate with a figure of its "
-                "own, or takes it"
-            )
-    for net in report.nets:
-        for measured in net.layers:
-            name = measured.estimate
-            if not name or name in whole:
-                continue
-            if name in taken.declined:
-                measured.declined = declined(
-                    firmness.get(name, "Ledare's estimate"), taken.declined[name]
-                )
-                for wire in (measured.worst, *measured.over):
-                    wire.limit_ma = wire.ratio = 0.0
-                    if wire.HasField("judged_value_ma"):
-                        wire.judged_limit_ma = wire.judged_ratio = 0.0
-                del measured.over[:]
-                continue
-            figure = taken.figures.get(name, {}).get("")
-            if figure is None:
-                continue
-            if math.isclose(figure, judged_of(measured.worst)[1], rel_tol=1e-9):
-                problems.append(
-                    f"the target gives {name}'s own figure, {figure:g}, on "
-                    f"{report.pdk}: a block overrides an estimate with a figure of "
-                    "its own, or takes it"
-                )
-            over = [wire for wire in measured.over if judged_of(wire)[0] > figure]
-            if not over and judged_of(measured.worst)[0] > figure:
-                over = [measured.worst]
-            copies = [type(wire)() for wire in over]
-            for copy, wire in zip(copies, over):
-                copy.CopyFrom(wire)
-                _hold(copy, figure)
-            _hold(measured.worst, figure)
-            del measured.over[:]
-            measured.over.extend(copies)
-    return list(dict.fromkeys(problems))
+    PDK's hottest. A ZeroDivisionError where a figure of 0 holds a wire,
+    after the marks before it, as the Python's division raised it."""
+    problems, events, refused = _electromigration_reading.as_taken(
+        _report(report), _taken(taken)
+    )
+    _mark(report, events)
+    _stopped(refused)
+    return problems
 
 
 def item(net: str, layer: str) -> str:
@@ -182,17 +287,28 @@ def item(net: str, layer: str) -> str:
 
 
 def wires_of(entries: Mapping[str, listing.Entry]) -> dict[tuple[str, str], Known]:
-    """The check's entries, by item, by net and layer."""
-    found: dict[tuple[str, str], Known] = {}
+    """The check's entries, by item, by net and layer: a ValueError of one
+    that isn't a net and a layer with the worst ratio to its limit that it
+    accepts."""
+    _exactly(entries, dict, "the check's entries")
+    given = []
+    pins = []
     for listed, entry in entries.items():
-        net, separator, layer = listed.rpartition(": ")
-        if not separator or entry.at_most is None:
-            raise ValueError(
-                f"{CHECK} lists {listed}, which isn't a net and a layer with the "
-                "worst ratio to its limit that it accepts"
-            )
-        found[(net, layer)] = Known(entry.at_most, entry.why)
-    return found
+        _exactly(entry, listing.Entry, "an entry")
+        pin = entry.at_most
+        # A pin of another type crosses as any, so that every entry's form
+        # is read first, as base read it, then refused as no float
+        # (`listing.a_pin`).
+        typed = pin is None or type(pin) is float
+        given.append((_code(listed), _code(entry.why), pin if typed else 0.0, typed))
+        pins.append(pin)
+    found, refused, untyped = _electromigration_reading.wires_of(given)
+    if refused is not None:
+        raise ValueError(refused)
+    if untyped is not None:
+        listing.a_pin(pins[untyped])
+    assert found is not None, "the entries, where none is refused"
+    return {key: Known(at_most, why) for key, at_most, why in found}
 
 
 def known_wires(listed: Sequence[str]) -> dict[tuple[str, str], Known]:
@@ -217,7 +333,7 @@ def known_children(
 
 
 def mark_inner(
-    report: electromigration_report_pb2.ElectromigrationReport,
+    report: _Report,
     children: Mapping[str, Mapping[tuple[str, str], Known]],
 ) -> None:
     """Marks, for a reader, each wire and cut over its limit in `report`
@@ -229,16 +345,20 @@ def mark_inner(
     test has no figure of the child's own to compare its own with
     (decisions/verification.md, "A block of blocks is measured flat,
     ...")."""
-    for net in report.nets:
-        for measured in net.layers:
-            for wire in measured.over:
-                if (wire.instance_net, measured.layer) in children.get(wire.child, {}):
-                    wire.inner = wire.child
+    if children is None:
+        # As base's `children.get` raised it, at a wire over its limit.
+        _exactly(report, _Report, "the report")
+        if any(measured.over for net in report.nets for measured in net.layers):
+            raise AttributeError("'NoneType' object has no attribute 'get'")
+        return
+    _mark(
+        report,
+        _electromigration_reading.mark_inner(_report(report), _children(children)),
+    )
 
 
 def known_problems(
-    report: electromigration_report_pb2.ElectromigrationReport,
-    known: Mapping[tuple[str, str], Known],
+    report: _Report, known: Mapping[tuple[str, str], Known]
 ) -> list[str]:
     """What fails `report` by what `known` lists: a wire over its limit on
     a net and layer that it doesn't list, or more over it than the entry
@@ -247,187 +367,27 @@ def known_problems(
     a child's cell counts as any other, whether or not the child's own
     target lists it too (`mark_inner`). Marks each listed layer in `report`
     with its entry."""
-    problems: list[str] = []
-    nets = {net.net: net for net in report.nets}
-    for (net, layer), entry in sorted(known.items()):
-        found = nets.get(net)
-        measured = (
-            next((m for m in found.layers if m.layer == layer), None)
-            if found is not None
-            else None
-        )
-        listed = item(net, layer)
-        if found is None:
-            problems.append(
-                f"known_violations lists {listed}, but {net} carries no current "
-                f"in {report.cell}'s wires"
-            )
-            continue
-        if measured is None:
-            problems.append(
-                f"known_violations lists {listed}, but {net} has no current on {layer}"
-            )
-            continue
-        measured.known = entry.why
-        measured.at_most = entry.at_most
-        if measured.declined:
-            problems.append(
-                f"known_violations lists {listed}, but the target declines "
-                f"{measured.estimate}, which alone limits {layer}"
-            )
-        elif not judged_of(measured.worst)[1]:
-            problems.append(
-                f"known_violations lists {listed}, but no source limits {layer}"
-            )
-        elif not measured.over:
-            problems.append(
-                f"known_violations lists {listed}, whose worst wire is "
-                f"{judged_of(measured.worst)[2]:.3g} of its limit: remove it from the list"
-            )
-        elif judged_of(measured.worst)[2] > entry.at_most:
-            problems.append(
-                f"{listed} is {judged_of(measured.worst)[2]:.3g} of its limit, more than "
-                f"the {entry.at_most:g} that known_violations accepts: "
-                f"{_describe(measured.worst, layer)}"
-            )
-    for net in report.nets:
-        for measured in net.layers:
-            if measured.over and (net.net, measured.layer) not in known:
-                problems.append(
-                    f"{item(net.net, measured.layer)} is over its limit, which "
-                    f"known_violations doesn't list on {report.pdk}: "
-                    f"{_describe(measured.worst, measured.layer)}"
-                )
+    problems, events, refused = _electromigration_reading.known_problems(
+        _report(report), _wires(known)
+    )
+    _mark(report, events)
+    _stopped(refused)
     return problems
 
 
-# A figure of a wire's current (`FIGURES`) in words, after its value; none
-# for the average, a DC state's current.
-_FIGURE_WORDS = {
-    "bidirectional": " averaged over the direction with the higher peak",
-    "each direction": " averaged in one direction",
-    "rms": " RMS",
-}
-
-
-def _describe(wire: electromigration_report_pb2.WireCurrent, layer: str) -> str:
+def _describe(wire: _Wire, layer: str) -> str:
     """A wire's current, for people."""
-    if wire.cuts:
-        on = f" on {wire.below}" if wire.below in NODE_LAYERS else ""
-        size = f"{wire.cuts} cut{'s' if wire.cuts > 1 else ''} of {layer}{on}"
-        unit = "mA a cut"
-    else:
-        shapes = ", ".join(wire.shapes[:2]) + (
-            f" and {len(wire.shapes) - 2} more" if len(wire.shapes) > 2 else ""
-        )
-        size = f"{layer} {wire.width_um:.3g} um wide across {shapes}"
-        unit = "mA per um"
-    figure = _FIGURE_WORDS.get(wire.figure, "")
-    text = (
-        f"{wire.value_ma:.3g} {unit}{figure}, {size}, at ({wire.x_um:.2f}, "
-        f"{wire.y_um:.2f}) um"
-    )
-    if wire.limit_ma:
-        text += f", {wire.ratio:.2f} of its limit, {wire.limit_ma:g}"
-    else:
-        text += ", which no source limits"
-    at = At(wire.state, wire.condition).describe()
-    return text + f"; {at}, {wire.resistances} resistances, {wire.exit}"
+    _exactly(wire, _Wire, "the wire")
+    return _electromigration_reading.describe(listing.known_fields(wire), _code(layer))
 
 
-def _split(split: electromigration_report_pb2.SteeredSplit) -> str:
-    """How a steered DC state's pair splits its current, for people."""
-    return (
-        f"{split.state} holds {split.input} above {split.image}: the pair's "
-        f"drains split {100 * split.input_share:.1f} % "
-        f"({', '.join(split.input_devices)}, on {split.input}) to "
-        f"{100 * (1 - split.input_share):.1f} % "
-        f"({', '.join(split.image_devices)}, on {split.image}) at its most even, "
-        f"{split.amperes * 1e3:.3g} mA in all, at {split.condition}"
-    )
-
-
-def summary(report: electromigration_report_pb2.ElectromigrationReport) -> str:
+def summary(report: _Report) -> str:
     """What `report` says, for people."""
-    if report.unchecked:
-        return f"Electromigration of {report.cell} on {report.pdk}: unchecked: {report.unchecked}"
-    if not report.states and not report.activities:
-        # Nothing simulated or measured: the use, the layout or the circuit
-        # that the check couldn't take as they are.
-        return f"Electromigration of {report.cell} on {report.pdk}: not measured: {report.error}"
-    at = f" at {report.conditions}" if report.conditions else ""
-    measured = [
-        *(f"the DC state {state}" for state in report.states),
-        *(f"the activity {name}" for name in report.activities),
-    ]
-    lines = [
-        f"Electromigration of {report.cell} on {report.pdk}, at a junction of "
-        f"{report.temperature_c:g} °C, held to the limits of {report.limits_c:g} °C; "
-        f"{', '.join(measured)}{at}"
-    ]
-    lines += [f"  {_split(split)}" for split in report.steered]
-    lines += [
-        f"  {found.figure}: {found.firmness} of the {found.phrase}, "
-        f"{found.estimate} ({found.basis}: {found.source}), as {found.missing}; "
-        f"it held {found.held} of the nets' layers"
-        + (
-            f", at a derating of {report.estimated_derating:g} of the PDK's hottest"
-            if ": " not in found.figure and report.estimated_derating
-            else ""
-        )
-        for found in report.estimated
-    ]
-    wires = cuts = 0
-    for net in report.nets:
-        lines.append(f"  {net.net}: {net.amperes * 1e3:.3g} mA at most")
-        for measured in net.layers:
-            known = (
-                f"; known, at most {measured.at_most:g}: {measured.known}"
-                if measured.known
-                else ""
-            )
-            # A cut layer's entries are compact arrays or cuts alone.
-            many = sum(wire.cuts for wire in measured.over)
-            what = "cut" if many else "wire"
-            many = many or len(measured.over)
-            childs = sorted({wire.inner for wire in measured.over if wire.inner})
-            count = (
-                f"; {many} {what}{'s' if many > 1 else ''} over the limit"
-                + (
-                    f", some in children's cells whose targets list them too: "
-                    f"{', '.join(childs)}"
-                    if childs
-                    else ""
-                )
-                if measured.over
-                else ""
-            )
-            by = (
-                f"; {measured.declined}"
-                if measured.declined
-                else f"; by {measured.estimate}"
-                if measured.estimate
-                else ""
-            )
-            lines.append(
-                f"    {measured.layer}: {_describe(measured.worst, measured.layer)}{count}{known}{by}"
-            )
-            if what == "cut":
-                cuts += many
-            else:
-                wires += many
-    lines.append(
-        f"  {wires} wire{'' if wires == 1 else 's'} and {cuts} "
-        f"cut{'' if cuts == 1 else 's'} over their limits"
-    )
-    if report.error:
-        lines.append("  Current with no way out as drawn:")
-        lines += [f"    {line}" for line in report.error.splitlines()]
-    return "\n".join(lines)
+    return _electromigration_reading.summary(_report(report))
 
 
 def judge(
-    report: electromigration_report_pb2.ElectromigrationReport,
+    report: _Report,
     target: str,
     no_check: str,
     known: Mapping[tuple[str, str], Known],
@@ -448,21 +408,13 @@ def judge(
     target; `mark_inner`). It marks `report` as the target sees it:
     unchecked for the opt-out's reason, and each listed layer with its
     entry."""
-    verdict = pool_reading.opt_out_verdict(
-        report,
-        CHECK,
-        READS,
-        target=target,
-        no_check=no_check,
-        listed=[item(net, layer) for net, layer in sorted(known)],
+    problems, events, refused = _electromigration_reading.judge(
+        _report(report),
+        _code(target),
+        _code(no_check),
+        _wires(known),
+        _children(children),
     )
-    if verdict is not None:
-        return verdict
-    if report.steering:
-        return [report.steering]
-    if not report.states and not report.activities:
-        # Nothing measured: the use, the layout or the circuit that the
-        # check couldn't take as they are.
-        return [report.error or f"the check measured nothing of {report.cell}"]
-    mark_inner(report, children or {})
-    return report.error.splitlines() + known_problems(report, known)
+    _mark(report, events)
+    _stopped(refused)
+    return problems
