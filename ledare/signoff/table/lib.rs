@@ -24,6 +24,22 @@
 //!   spec's lines read where table.py reads them (`unsimulated`,
 //!   `expectations_of`).
 //!
+//! Its second MR, the table's frame and its gate, on the third's words:
+//!
+//! - `lines`: the table's lines on a process, in table.py's order, each a
+//!   `Slot`, the line of a family ported so far, Layout, LVS, Spec without
+//!   a spec and a hazard that the descriptor doesn't answer, made with
+//!   `words`' constructors and taken as table.py's `lines` takes a family's
+//!   line (`Slot::line`), or the words by which the gate tells a row of a
+//!   family not ported yet (`slots`);
+//! - `table`: each process read and composed in table.py's order, the
+//!   table's data, each part's counts `heading`'s, and the table written
+//!   (`compose`, `write`);
+//! - `render`: the markdown of the data alone (`render`);
+//! - `gate`: the parity test's comparison of table.py's markdown with the
+//!   crate's (`compare`), and of the data's words with its structure
+//!   (`consistent`); the port's scaffold, deleted with table.py.
+//!
 //! Its third MR adds the words that every family of lines shares, each
 //! function giving a sentence's words and the structure that the proto
 //! keeps beside them in one value:
@@ -46,13 +62,16 @@
 //! words or its refusals depart from table.py's, the departure is a refusal,
 //! never another answer: what the Python read, it reads the same.
 
-pub mod arguments;
-pub mod inputs;
-pub mod spec_listing;
-
 pub mod accepts;
+pub mod arguments;
 pub mod estimates;
+pub mod gate;
 pub mod heading;
+pub mod inputs;
+pub mod lines;
 pub mod python_round;
+pub mod render;
+pub mod spec_listing;
+pub mod table;
 pub mod words;
 pub mod worst;

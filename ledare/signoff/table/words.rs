@@ -356,10 +356,9 @@ const TITLES: [(&str, &str); 8] = [
 ];
 
 /// A check's key in words, as its line names it: "Tap distance"
-/// (`_title`), its first character upper-cased and the rest lower-cased,
-/// as Python's `str.capitalize` writes an ASCII key; refused of a key past
-/// ASCII, whose case Python's Unicode decides, as no key of the
-/// catalogue's is (protoc's field names are ASCII).
+/// (`_title`), its underscores spaces, capitalized (`capitalize`); refused
+/// of a key past ASCII, as no key of the catalogue's is (protoc's field
+/// names are ASCII).
 pub fn title(check: &str) -> Result<String, String> {
     if let Some((_, words)) = TITLES.iter().find(|(key, _)| *key == check) {
         return Ok((*words).to_string());
@@ -370,8 +369,21 @@ pub fn title(check: &str) -> Result<String, String> {
             repr(check)
         ));
     }
-    let spaced = check.replace('_', " ");
-    let mut chars = spaced.chars();
+    capitalize(&check.replace('_', " "))
+}
+
+/// `text` as Python's `str.capitalize` writes ASCII: its first character
+/// upper-cased and the rest lower-cased, "For manufacturing yield (the drc
+/// package's reading)"; refused of words past ASCII, whose case Python's
+/// Unicode decides.
+pub fn capitalize(text: &str) -> Result<String, String> {
+    if !text.is_ascii() {
+        return Err(format!(
+            "{} isn't ASCII, whose capitalization the table doesn't write",
+            repr(text)
+        ));
+    }
+    let mut chars = text.chars();
     Ok(match chars.next() {
         Some(first) => first
             .to_ascii_uppercase()

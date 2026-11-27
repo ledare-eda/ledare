@@ -1,0 +1,750 @@
+//! The parity test's comparison of table.py's markdown with the crate's,
+//! while both exist (proposals/signoff_table_in_rust.md, "The gate"), of
+//! one table. Both markdowns are read in the table's form, byte for byte
+//! but for what their lines say (`read`); their first lines, which name the
+//! binary and the block, must be alike; table.py's introduction one of its
+//! four, and the crate's its lines'; each's parts its processes' Rules and
+//! Guidelines in the block's order, each once. Each part's rows are held to
+//! the places that the crate's dispatcher gives the part's lines (lines.rs's
+//! `Slot`), in their order: each of table.py's rows is of the one slot that
+//! could own it, by its check's words or how its "What checked it" begins,
+//! and a row that no slot owns, or that more than one could, fails; a row of
+//! a family not ported yet is skipped; a ported one must be the row that the
+//! crate wrote of it, byte for byte, and the crate's rows its listed lines',
+//! one each; a ported slot's row that table.py lacks, and a row of a line
+//! that the crate rates Unlisted, fail. The crate's headings are its lines'
+//! counts; table.py's, which count every line, are compared where every slot
+//! of the part is ported; and the whole text where every slot of the table
+//! is, and of every table once `WHOLE` is set (MR 14).
+//!
+//! table.py is untouched: the partial comparison is the crate's alone. The
+//! gate is the port's scaffold, deleted with table.py.
+
+use answers_reading::COUNTED;
+use signoff_table_rust_proto::ledare::signoff::table::{
+    Acceptance, AcceptedItem, Basis, Line, SignoffTable, Worst as WorstData, left_out::Whose,
+    sentence::Of as Says,
+};
+
+use crate::accepts::{KNOWN_VIOLATION, bound};
+
+use crate::heading::{heading, summary};
+use crate::lines::{Composed as Held, Slot};
+use crate::render::{ESTIMATES_INTRO, INTRO, OWN_TRANSIENTS_INTRO, cell, render, row};
+use crate::words::{and, code, fails, join, ratio, words};
+use crate::worst::{Of, Worst, at_worst};
+
+#[cfg(test)]
+#[path = "gate_tests.rs"]
+mod tests;
+
+/// Whether the parity test compares every table's whole text, its headings
+/// and its introduction too, as it can once every family is ported: MR 14
+/// sets it. Until then a table's whole text is compared where every slot of
+/// it is ported, and a part's heading where every slot of the part is.
+pub const WHOLE: bool = false;
+
+/// The ratings, as a row's first cell says them after its check.
+const RATINGS: [&str; 5] = ["OK", "Not OK", "Not followed", "Unchecked", "Unsupported"];
+
+/// What the comparison of a table found: its rows, table.py's, those
+/// compared with the crate's and those of families not ported yet, which
+/// it skipped; its parts' headings, table.py's, and those compared, of
+/// parts whose every slot is ported; and what differs.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Comparison {
+    pub rows: usize,
+    pub compared: usize,
+    pub skipped: usize,
+    pub headings: usize,
+    pub headings_compared: usize,
+    pub problems: Vec<String>,
+}
+
+impl Comparison {
+    fn push_problem(&mut self, problem: &str) {
+        self.problems.push(problem.to_string());
+    }
+}
+
+/// A part of a table's markdown: its process, its basis, its heading and
+/// its rows.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Section {
+    pub pdk: String,
+    pub basis: Basis,
+    pub heading: String,
+    pub rows: Vec<String>,
+}
+
+/// A table's markdown read in `render`'s form: its first four lines, which
+/// name the binary and the block, its introduction and its parts.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Markdown {
+    pub head: Vec<String>,
+    pub intro: String,
+    pub sections: Vec<Section>,
+}
+
+/// The header of every part's table, and the line below it.
+const HEADER: [&str; 2] = ["| Check | Result | What checked it |", "|---|---|---|"];
+
+/// `markdown`, `whose` ("table.py's", "the crate's"), read in `render`'s
+/// form, byte for byte but for what the lines say: the comment that names
+/// the binary, a blank line, the title, a blank line and the introduction;
+/// then each part, a blank line, its heading as `heading::heading` writes
+/// it, a blank line, the header and the line below it, and its rows, each
+/// of three cells; and a newline at its end, after which nothing. Refused
+/// at the first line that isn't of that form.
+pub fn read(markdown: &str, whose: &str) -> Result<Markdown, String> {
+    let Some(text) = markdown.strip_suffix('\n') else {
+        return Err(format!("{whose} markdown doesn't end with a newline"));
+    };
+    let lines: Vec<&str> = text.split('\n').collect();
+    let refused = |at: usize, what: &str| -> String {
+        format!(
+            "{whose} markdown isn't of the table's form at its line {}, {:?}: {what}",
+            at + 1,
+            lines.get(at).copied().unwrap_or("")
+        )
+    };
+    let comment = lines[0]
+        .strip_prefix("<!-- Rendered by `bazel run ")
+        .and_then(|rest| rest.strip_suffix("`. -->"));
+    if comment.is_none_or(str::is_empty) {
+        return Err(refused(0, "not the comment that names the binary"));
+    }
+    if lines.get(1) != Some(&"") || lines.get(3) != Some(&"") {
+        return Err(refused(
+            if lines.get(1) == Some(&"") { 3 } else { 1 },
+            "not blank",
+        ));
+    }
+    if !lines.get(2).is_some_and(|title| {
+        title
+            .strip_prefix("# Sign-off of ")
+            .is_some_and(|b| !b.is_empty())
+    }) {
+        return Err(refused(2, "not the title"));
+    }
+    let intro = match lines.get(4) {
+        Some(intro)
+            if !intro.is_empty() && !intro.starts_with("## ") && !intro.starts_with("| ") =>
+        {
+            (*intro).to_string()
+        }
+        _ => return Err(refused(4, "not an introduction")),
+    };
+    let mut sections = Vec::new();
+    let mut at = 5;
+    while at < lines.len() {
+        if !lines[at].is_empty() {
+            return Err(refused(at, "not the blank line before a part"));
+        }
+        let heading = lines.get(at + 1).copied().unwrap_or("");
+        let (pdk, basis) =
+            heading_of(heading).ok_or_else(|| refused(at + 1, "not a part's heading"))?;
+        if lines.get(at + 2) != Some(&"") {
+            return Err(refused(at + 2, "not blank"));
+        }
+        for (k, header) in HEADER.iter().enumerate() {
+            if lines.get(at + 3 + k) != Some(header) {
+                return Err(refused(at + 3 + k, "not the part's header"));
+            }
+        }
+        at += 5;
+        let mut rows = Vec::new();
+        while at < lines.len() && !lines[at].is_empty() {
+            if cells(lines[at]).is_none() {
+                return Err(refused(at, "not a row of three cells"));
+            }
+            rows.push(lines[at].to_string());
+            at += 1;
+        }
+        sections.push(Section {
+            pdk,
+            basis,
+            heading: heading.to_string(),
+            rows,
+        });
+    }
+    Ok(Markdown {
+        head: lines[..4].iter().map(|line| (*line).to_string()).collect(),
+        intro,
+        sections,
+    })
+}
+
+/// A part's process and basis, of its heading as `heading::heading` writes
+/// it: "## <pdk> rules" or "## <pdk> guidelines", and ": <counts>" after it
+/// where it has any; None of another line.
+fn heading_of(line: &str) -> Option<(String, Basis)> {
+    let rest = line.strip_prefix("## ")?;
+    let (named, summary) = rest.split_once(": ").unwrap_or((rest, ""));
+    let (pdk, part) = named.split_once(' ')?;
+    let basis = match part {
+        "rules" => Basis::RULE,
+        "guidelines" => Basis::GUIDELINE,
+        _ => return None,
+    };
+    (!pdk.is_empty() && heading(pdk, part, summary) == line).then(|| (pdk.to_string(), basis))
+}
+
+/// A row's cells: its rated check, its result and what checked it, each
+/// as `_cell` wrote it, its pipes escaped, so that " | " parts them alone.
+pub fn cells(row: &str) -> Option<[&str; 3]> {
+    let inner = row.strip_prefix("| ")?.strip_suffix(" |")?;
+    let parts: Vec<&str> = inner.split(" | ").collect();
+    match parts.as_slice() {
+        [rated, result, by] => Some([rated, result, by]),
+        _ => None,
+    }
+}
+
+/// Whether a row's rated check is `check` rated: "<check>: <rating>", as
+/// `_cell` writes the whole first cell, its whitespace runs one space, a
+/// title's trailing space too, then ", " and what follows the rating, or
+/// nothing.
+fn of_check(rated: &str, check: &str) -> bool {
+    RATINGS.iter().any(|rating| {
+        rated
+            .strip_prefix(&cell(&format!("{check}: {rating}")))
+            .is_some_and(|after| after.is_empty() || after.starts_with(", "))
+    })
+}
+
+/// Whether `row` is of `slot`'s line: of one of its checks, rated, or of
+/// one checked by what its `by_prefix` says.
+fn matches(slot: &Slot, row: &str) -> bool {
+    let Some([rated, _, by]) = cells(row) else {
+        return false;
+    };
+    slot.checks.iter().any(|check| of_check(rated, check))
+        || slot
+            .by_prefix
+            .as_ref()
+            .is_some_and(|prefix| by.starts_with(&cell(prefix)))
+}
+
+/// What a slot's check is called in a problem.
+fn named(slot: &Slot) -> String {
+    match (slot.listed(), slot.checks.first(), &slot.by_prefix) {
+        (Some(line), _, _) => line.check.clone(),
+        (None, Some(check), _) => check.clone(),
+        (None, None, Some(by)) => format!("by {by}"),
+        (None, None, None) => slot.key.clone(),
+    }
+}
+
+/// The rows of a part, table.py's, `python`, and the crate's, `rust`,
+/// against its slots, in their order. Each of table.py's rows is of the one
+/// slot that could own it, by its check's words or how its "What checked
+/// it" begins: a row that no slot owns, or that more than one could own,
+/// fails, as does a row of an earlier slot after a later one's. A slot of a
+/// family not ported yet owns any number of rows, which are skipped; a
+/// ported one listed, exactly one; a ported one Unlisted, none. The crate's
+/// rows are its listed slots', one each, in their order, each of its slot,
+/// and table.py's row of each listed slot must be the crate's, byte for
+/// byte.
+fn part(
+    pdk: &str,
+    basis: Basis,
+    python: &[String],
+    rust: &[String],
+    slots: &[&Slot],
+    found: &mut Comparison,
+) {
+    let mut owned: Vec<Vec<&String>> = vec![Vec::new(); slots.len()];
+    let mut last = 0;
+    for theirs in python {
+        found.rows += 1;
+        let owners: Vec<usize> = (0..slots.len())
+            .filter(|&at| matches(slots[at], theirs))
+            .collect();
+        match owners.as_slice() {
+            [] => found.problems.push(format!(
+                "{pdk} {basis:?}: no line of the crate's is table.py's row {theirs}"
+            )),
+            [at] if *at < last => found.problems.push(format!(
+                "{pdk}: table.py's row {theirs} comes after a row of a later line, `{}`",
+                named(slots[last])
+            )),
+            [at] => {
+                last = *at;
+                owned[*at].push(theirs);
+            }
+            _ => found.problems.push(format!(
+                "{pdk}: table.py's row {theirs} could be of several of the crate's lines: {}",
+                owners
+                    .iter()
+                    .map(|&at| format!("`{}`", named(slots[at])))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            )),
+        }
+    }
+    let listed: Vec<usize> = (0..slots.len())
+        .filter(|&at| slots[at].listed().is_some())
+        .collect();
+    if rust.len() != listed.len() {
+        found.problems.push(format!(
+            "{pdk} {basis:?}: the crate's markdown has {} rows where it lists {} lines",
+            rust.len(),
+            listed.len()
+        ));
+    }
+    let mut ours = rust.iter();
+    for (at, slot) in slots.iter().enumerate() {
+        let rows = &owned[at];
+        match &slot.composed {
+            Held::Unported => found.skipped += rows.len(),
+            Held::Unlisted => {
+                for theirs in rows {
+                    found.problems.push(format!(
+                        "{pdk}: the crate rates Unlisted the line of table.py's row {theirs}"
+                    ));
+                }
+            }
+            Held::Listed(line) => {
+                let mine = ours.next();
+                if let Some(mine) = mine
+                    && !matches(slot, mine)
+                {
+                    found.problems.push(format!(
+                        "{pdk}: the crate's row {mine} isn't of its line `{}`",
+                        line.check
+                    ));
+                }
+                match (rows.as_slice(), mine) {
+                    ([theirs], Some(mine)) if theirs == &mine => found.compared += 1,
+                    ([theirs], Some(mine)) => found.problems.push(format!(
+                        "{pdk}: rows differ:\n  table.py: {theirs}\n  crate:    {mine}"
+                    )),
+                    ([_], None) => {}
+                    ([], _) => found.problems.push(format!(
+                        "{pdk}: the crate lists `{}`, which table.py doesn't: {}",
+                        line.check,
+                        mine.map_or_else(|| row(line).unwrap_or_default(), String::clone)
+                    )),
+                    (more, _) => found.problems.push(format!(
+                        "{pdk}: table.py has {} rows of the crate's line `{}`",
+                        more.len(),
+                        line.check
+                    )),
+                }
+            }
+        }
+    }
+}
+
+/// Whether `markdown`'s parts are each process's Rules, then its Guidelines
+/// where it has any, in `processes`' order, each once; else the problem.
+fn in_order(markdown: &Markdown, processes: &[&str], whose: &str) -> Option<String> {
+    let mut parts = markdown.sections.iter().peekable();
+    let mut fits = true;
+    for pdk in processes {
+        match parts.next() {
+            Some(section) if section.pdk == *pdk && section.basis == Basis::RULE => {}
+            _ => fits = false,
+        }
+        if parts
+            .peek()
+            .is_some_and(|next| next.pdk == *pdk && next.basis == Basis::GUIDELINE)
+        {
+            parts.next();
+        }
+    }
+    if fits && parts.next().is_none() {
+        return None;
+    }
+    let found: Vec<String> = markdown
+        .sections
+        .iter()
+        .map(|section| format!("{} {:?}", section.pdk, section.basis))
+        .collect();
+    Some(format!(
+        "{whose} parts, {found:?}, aren't the processes' Rules and Guidelines, each once, \
+         in the crate's processes' order, {processes:?}"
+    ))
+}
+
+/// The sentences that an introduction adds to `INTRO`, of the estimates
+/// and of the block's own transients, or None where it is none of the four
+/// that table.py writes.
+fn added(intro: &str) -> Option<(bool, bool)> {
+    [(false, false), (true, false), (false, true), (true, true)]
+        .into_iter()
+        .find(|&(estimates, own)| {
+            let mut known = INTRO.to_string();
+            if estimates {
+                known = format!("{known} {ESTIMATES_INTRO}");
+            }
+            if own {
+                known = format!("{known} {OWN_TRANSIENTS_INTRO}");
+            }
+            known == intro
+        })
+}
+
+/// table.py's markdown, `python`, against the crate's, `rust`, and its
+/// processes' slots, `slots`, in the block's order: both read in the
+/// table's form (`read`), so that every byte that neither's lines say is
+/// alike; their first four lines alike; each introduction one of table.py's
+/// four, and the crate's sentences of the estimates and of the block's own
+/// transients each table.py's too, as the crate's lines are some of
+/// table.py's, though table.py's may say one that the crate's doesn't, of a
+/// line of a family not ported yet or not, until the whole text is
+/// compared; each's parts the processes' Rules and Guidelines in the
+/// processes' order, each once (`in_order`), and neither a Guidelines part
+/// of no row; each part's rows (`part`); a part's heading where every slot
+/// of the part is ported; and the whole text where every slot of the table
+/// is, or once `WHOLE` is set.
+pub fn compare(python: &str, rust: &str, slots: &[(String, Vec<Slot>)]) -> Comparison {
+    let mut found = Comparison::default();
+    let (theirs, ours) = match (read(python, "table.py's"), read(rust, "the crate's")) {
+        (Ok(theirs), Ok(ours)) => (theirs, ours),
+        (theirs, ours) => {
+            found.problems.extend(theirs.err());
+            found.problems.extend(ours.err());
+            return found;
+        }
+    };
+    if theirs.head != ours.head {
+        found.problems.push(format!(
+            "the first lines differ:\n  table.py: {:?}\n  crate:    {:?}",
+            theirs.head, ours.head
+        ));
+    }
+    match (added(&theirs.intro), added(&ours.intro)) {
+        (None, _) => found.problems.push(format!(
+            "table.py's introduction is none of the crate's: {:?}",
+            theirs.intro
+        )),
+        (_, None) => found.problems.push(format!(
+            "the crate's introduction is none of table.py's four: {:?}",
+            ours.intro
+        )),
+        (Some((estimates, own)), Some((my_estimates, my_own))) => {
+            if (my_estimates && !estimates) || (my_own && !own) {
+                found.problems.push(
+                    "the crate's introduction says a sentence that table.py's doesn't".to_string(),
+                );
+            }
+        }
+    }
+    let listed = || {
+        slots
+            .iter()
+            .flat_map(|(_, of)| of.iter().filter_map(Slot::listed))
+    };
+    let said = (
+        listed().any(|line| line.rests_on_figure),
+        listed().any(|line| line.own_transients),
+    );
+    if added(&ours.intro).is_some_and(|ours| ours != said) {
+        found.push_problem("the crate's introduction isn't its lines'");
+    }
+    let processes: Vec<&str> = slots.iter().map(|(pdk, _)| pdk.as_str()).collect();
+    let disordered: Vec<String> = [(&theirs, "table.py's"), (&ours, "the crate's")]
+        .into_iter()
+        .filter_map(|(markdown, whose)| in_order(markdown, &processes, whose))
+        .collect();
+    if !disordered.is_empty() {
+        found.problems.extend(disordered);
+        return found;
+    }
+    let section = |markdown: &Markdown, pdk: &str, basis: Basis| {
+        markdown
+            .sections
+            .iter()
+            .find(|section| section.pdk == pdk && section.basis == basis)
+            .cloned()
+    };
+    for (pdk, of) in slots {
+        for basis in [Basis::RULE, Basis::GUIDELINE] {
+            let mine: Vec<&Slot> = of.iter().filter(|slot| slot.basis == basis).collect();
+            let python = section(&theirs, pdk, basis);
+            let rust = section(&ours, pdk, basis);
+            let rows = |found: &Option<Section>| {
+                found.as_ref().map(|s| s.rows.clone()).unwrap_or_default()
+            };
+            part(pdk, basis, &rows(&python), &rows(&rust), &mine, &mut found);
+            let lines: Vec<Line> = mine
+                .iter()
+                .filter_map(|slot| slot.listed())
+                .cloned()
+                .collect();
+            let named = if basis == Basis::RULE {
+                "rules"
+            } else {
+                "guidelines"
+            };
+            if basis == Basis::GUIDELINE && python.as_ref().is_some_and(|s| s.rows.is_empty()) {
+                found.push_problem(&format!("{pdk}: table.py has a Guidelines part of no row"));
+            }
+            match &rust {
+                Some(_) if basis == Basis::GUIDELINE && lines.is_empty() => found.push_problem(
+                    &format!("{pdk}: the crate has a Guidelines part of no line"),
+                ),
+                Some(section) if section.heading != heading(pdk, named, &summary(&lines).0) => {
+                    found.push_problem(&format!(
+                        "{pdk}: the crate's heading isn't its lines': {}",
+                        section.heading
+                    ));
+                }
+                _ => {}
+            }
+            let Some(python) = python else {
+                continue;
+            };
+            found.headings += 1;
+            if !mine.iter().all(|slot| slot.ported()) {
+                continue;
+            }
+            let heading = rust.as_ref().map(|section| section.heading.as_str());
+            if heading == Some(python.heading.as_str()) {
+                found.headings_compared += 1;
+            } else {
+                found.problems.push(format!(
+                    "{pdk}: headings differ:\n  table.py: {}\n  crate:    {}",
+                    python.heading,
+                    heading.unwrap_or("none")
+                ));
+            }
+        }
+    }
+    let every = slots
+        .iter()
+        .all(|(_, of)| of.iter().all(|slot| slot.ported()));
+    if (WHOLE || every) && python != rust {
+        found
+            .problems
+            .push("the tables differ, their headings or introductions".to_string());
+    }
+    found
+}
+
+/// What is inconsistent in a worst ratio's sentence, `words` of `worst`:
+/// its words must be `_at_worst`'s of its structure, in one of table.py's
+/// four forms (worst.rs's `Of`), which keep the words' "at least " apart
+/// from the structure's `least`: said only of a least, and a least not said
+/// only of several figures named in words, "their figures", whose figure
+/// is 0 and unit ""; its rounded ratio its ratio's; and the items that meet
+/// their figure within a tolerance among those at it.
+fn worst_problems(words: &str, worst: &WorstData) -> Vec<String> {
+    let mut found = Vec::new();
+    let at = Worst {
+        top: worst.ratio_words.clone(),
+        value: worst.ratio,
+        items: worst.items.clone(),
+        within: worst.within.clone(),
+    };
+    let of = |said_least: bool| Of {
+        words: worst.figure_words.clone(),
+        said_least,
+        least: worst.least,
+        figure: worst.figure,
+        unit: worst.unit.clone(),
+    };
+    let said = at_worst(&at, &of(true)).words == words;
+    if !said && at_worst(&at, &of(false)).words != words {
+        found.push("its worst's words aren't its structure's".to_string());
+    }
+    if said && !worst.least {
+        found.push("its worst says \"at least\" of a figure that isn't a least".to_string());
+    }
+    if !said && worst.least && (worst.figure != 0.0 || !worst.unit.is_empty()) {
+        found.push("its worst's least figure is one, but not said \"at least\"".to_string());
+    }
+    match ratio(worst.ratio) {
+        Ok(top) if top == worst.ratio_words => {}
+        Ok(_) => found.push("its worst's ratio isn't its rounded ratio's".to_string()),
+        Err(why) => found.push(format!("its worst's ratio has no words: {why}")),
+    }
+    if !worst.within.iter().all(|item| worst.items.contains(item)) {
+        found.push("its worst's items within a tolerance aren't among its items".to_string());
+    }
+    found
+}
+
+/// What is inconsistent in an acceptance of what the block's exceptions
+/// file lists, `words` of `acceptance` (`_accepts`): its words must be
+/// "Accepts <clauses>: <why>" of its structure, a clause each run of items
+/// that accept one bound, "<item> (<detail>)" each, and "(each <bound>)"
+/// after them where they state one; and each item's bound in words its
+/// bound's (`accepts::bound`): of a least, "at least <ratio> of the
+/// figure", else "at most <bound>" or a count of what a check counts.
+/// The acceptances of the families' own statements are their MRs'
+/// (proposals/signoff_table_in_rust.md, "Words from structure").
+fn acceptance_problems(words: &str, acceptance: &Acceptance) -> Vec<String> {
+    let mut found = Vec::new();
+    if acceptance.statement != KNOWN_VIOLATION {
+        return found;
+    }
+    let mut clauses: Vec<String> = Vec::new();
+    let mut at = 0;
+    let items = &acceptance.items;
+    while at < items.len() {
+        let first = &items[at];
+        // Two NaN bounds are two clauses, as `accepts` gives them.
+        let alike = |item: &AcceptedItem| match (first.at_most, item.at_most) {
+            (None, None) => true,
+            (Some(a), Some(b)) => a == b,
+            _ => false,
+        };
+        let mut end = at + 1;
+        while end < items.len() && alike(&items[end]) {
+            end += 1;
+        }
+        let texts: Vec<String> = items[at..end]
+            .iter()
+            .map(|item| {
+                if item.detail.is_empty() {
+                    code(&item.item)
+                } else {
+                    format!("{} ({})", code(&item.item), item.detail)
+                }
+            })
+            .collect();
+        let mut clause = and(&texts);
+        if first.at_most.is_some() {
+            let each = if end - at > 1 { "each " } else { "" };
+            clause = format!("{clause} ({each}{})", first.bound_words);
+        }
+        clauses.push(clause);
+        // The clause's bound, its first item's, in words, as `accepts`
+        // writes it once of the bound that keys the clause, a 0 and a -0
+        // alike; every item of it with those words.
+        let said = match first.at_most {
+            None => first.bound_words.is_empty(),
+            Some(at_most) if first.least => {
+                bound(at_most, true, "").is_ok_and(|words| words == first.bound_words)
+            }
+            Some(at_most) => std::iter::once("")
+                .chain(COUNTED.iter().map(|(_, counted)| *counted))
+                .any(|counted| {
+                    bound(at_most, false, counted).is_ok_and(|words| words == first.bound_words)
+                }),
+        };
+        for item in &items[at..end] {
+            if !said || item.bound_words != first.bound_words || item.least != first.least {
+                found.push(format!(
+                    "its acceptance's bound of `{}` isn't its bound's words",
+                    item.item
+                ));
+            }
+        }
+        at = end;
+    }
+    if format!("Accepts {}: {}", and(&clauses), acceptance.why) != words {
+        found.push("its acceptance's words aren't its structure's".to_string());
+    }
+    found
+}
+
+/// What is inconsistent in a line's sentences, of the kinds whose words
+/// their structure says whole: a failure's words must be `_fails`' of its
+/// problems; a worst's `worst_problems`'; an acceptance of the exceptions
+/// file's `acceptance_problems`'; a listing that marks the block
+/// unfinished `_unfinished`'s, and what the spec's checks leave out
+/// `spec_line`'s; and what the spec refuses `_refusals`'.
+fn sentence_problems(line: &Line) -> Vec<String> {
+    let mut found = Vec::new();
+    for sentence in &line.sentences {
+        match &sentence.of {
+            Some(Says::Failure(failure)) => {
+                if fails(&failure.problems).words != sentence.words {
+                    found.push("its failure's words aren't its problems'".to_string());
+                }
+            }
+            Some(Says::Worst(worst)) => found.extend(worst_problems(&sentence.words, worst)),
+            Some(Says::Acceptance(acceptance)) => {
+                found.extend(acceptance_problems(&sentence.words, acceptance));
+            }
+            Some(Says::Unfinishing(unfinishing)) => {
+                let said = if unfinishing.check == "unsimulated" {
+                    // What the spec's checks leave out (`spec_line`).
+                    sentence.words
+                        == "Leaving them out marks the block unfinished: no other block can use it"
+                } else {
+                    ["it", "them"].iter().any(|them| {
+                        sentence.words
+                            == format!(
+                                "Listing {them} marks the block unfinished: no other block can \
+                                 use it"
+                            )
+                    })
+                };
+                if !said {
+                    found.push("its unfinishing's words aren't its kind's".to_string());
+                }
+            }
+            Some(Says::LeftOut(left_out)) if left_out.whose == Whose::SPEC => {
+                let said = match left_out.what.as_slice() {
+                    [what] => format!("No {what}: \"{}\", as the spec says", left_out.why),
+                    _ => String::new(),
+                };
+                if said != sentence.words {
+                    found.push("its spec's refusal's words aren't its structure's".to_string());
+                }
+            }
+            _ => {}
+        }
+    }
+    found
+}
+
+/// What is inconsistent in a table's data, whose words and structure are
+/// kept side by side: each part's basis and its lines', and its heading's
+/// counts its lines' (`heading::summary`); each line's result where it is
+/// its sentences' words joined (`words::join`); each sentence that its
+/// structure says whole, a failure's or a worst's (`sentence_problems`);
+/// what follows its rating, its clauses' words joined by "; " where it has
+/// clauses; the flags that its heading and the introduction read, as
+/// table.py reads them of its words; and the data rendered.
+pub fn consistent(table: &SignoffTable) -> Vec<String> {
+    let mut found = Vec::new();
+    for process in &table.processes {
+        for part in &process.parts {
+            if summary(&part.lines) != (part.summary.clone(), part.counts.clone()) {
+                found.push(format!(
+                    "{} {:?}: its heading's counts aren't its lines'",
+                    process.pdk, part.basis
+                ));
+            }
+            for line in &part.lines {
+                let at = format!("{} {}", process.pdk, line.check);
+                if line.basis != part.basis {
+                    found.push(format!("{at}: its basis isn't its part's"));
+                }
+                if line.joined && join(&words(&line.sentences)) != line.result {
+                    found.push(format!("{at}: its result isn't its sentences joined"));
+                }
+                for problem in sentence_problems(line) {
+                    found.push(format!("{at}: {problem}"));
+                }
+                let clauses: Vec<&str> = line.rests_on.iter().map(|r| r.words.as_str()).collect();
+                if !clauses.is_empty() && clauses.join("; ") != line.resting {
+                    found.push(format!("{at}: what follows its rating isn't its clauses"));
+                }
+                let mut marked = line.clone();
+                crate::heading::marked(&mut marked);
+                if (
+                    line.against_estimate,
+                    line.own_transients,
+                    line.rests_on_figure,
+                ) != (
+                    marked.against_estimate,
+                    marked.own_transients,
+                    marked.rests_on_figure,
+                ) {
+                    found.push(format!("{at}: its flags aren't its resting's"));
+                }
+            }
+        }
+    }
+    if let Err(why) = render(table) {
+        found.push(format!("it doesn't render: {why}"));
+    }
+    found
+}

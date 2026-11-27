@@ -359,3 +359,67 @@ fn the_rust_tables_own_files() {
         )
     );
 }
+
+/// The first refusal of a process, in table.py's order: what the block
+/// lists (`listing.listed`, before its lines), then the reports, DRC's
+/// before KLayout's rules and KLayout's before LVS's (`read`), then the
+/// estimates' arguments (`Listed`'s); each fixed in turn gives the next.
+#[test]
+fn the_first_refusal_across_the_inputs() {
+    let at = directory("first_refusal");
+    let unnamed_drc = written(&at, "drc.binpb", &DrcReport::default());
+    let named_drc = written(&at, "named_drc.binpb", &drc("x"));
+    let unnamed_lvs = written(&at, "lvs.binpb", &LvsReport::default());
+    let files = at.join("drc_files");
+    std::fs::create_dir_all(&files).expect("made");
+    std::fs::write(files.join("drc.lyrdb"), "<report-database><categories>").expect("written");
+    let missing = at.join("missing.binpb").to_string_lossy().into_owned();
+    let (mut block, mut process) = block_of(&at, &["--check=drc", "--declined-estimate=no reason"]);
+    process.listed = vec![format!("drc|{missing}")];
+    process.reports = vec![
+        ("drc".to_string(), vec![unnamed_drc.clone()]),
+        (
+            "drc_files".to_string(),
+            vec![files.to_string_lossy().into_owned()],
+        ),
+        ("lvs".to_string(), vec![unnamed_lvs.clone()]),
+    ];
+    let first = |block: &Block, process: &Process| {
+        read_process(block, process, &nothing).expect_err("refused")
+    };
+    assert_eq!(
+        first(&block, &process),
+        format!(
+            "cannot read CheckExceptions for drc from {missing}: [Errno 2] No such file or \
+             directory: '{missing}'"
+        )
+    );
+    process.listed.clear();
+    assert_eq!(
+        first(&block, &process),
+        format!("{unnamed_drc} is no DrcReport: it names no cell")
+    );
+    process.reports[0].1 = vec![named_drc];
+    assert!(
+        first(&block, &process).starts_with(&format!("{}: ", files.join("drc.lyrdb").display())),
+        "{}",
+        first(&block, &process)
+    );
+    std::fs::write(
+        files.join("drc.lyrdb"),
+        "<report-database><categories/></report-database>",
+    )
+    .expect("written");
+    assert_eq!(
+        first(&block, &process),
+        format!("{unnamed_lvs} is no LvsReport: it names no cell")
+    );
+    process.reports.pop();
+    assert!(
+        first(&block, &process).contains("no reason"),
+        "{}",
+        first(&block, &process)
+    );
+    block.declined.clear();
+    assert!(read_process(&block, &process, &nothing).is_ok());
+}

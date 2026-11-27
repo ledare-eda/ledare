@@ -17,6 +17,9 @@
 //! --answers=<rlocation>          after --process: the PDK's answers of the
 //!                                table's set, a SignoffAnswers
 //! --descriptor=<rlocation>       after --process: the PDK's descriptor
+//! --data=<path>                  where to write the table's data, its
+//!                                `SignoffTable`, binary, a path taken as
+//!                                `--output` is
 //! ```
 //!
 //! and gives each process's spec shards compiled to binary. Each refusal is
@@ -32,11 +35,13 @@ use python_format::{repr, splitlines};
 mod tests;
 
 /// How the program runs (`Options`): as `target`, its binary, printing the
-/// table, or writing it to `output`.
+/// table, or writing it to `output`; and, the Rust table's own, writing its
+/// data, the `SignoffTable`, to `data`.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Options {
     pub target: String,
     pub output: String,
+    pub data: String,
 }
 
 /// An estimate of a check's figures (`--estimate`), as table.py's listings
@@ -171,6 +176,7 @@ pub fn parse(argv: &[String]) -> Result<(Options, Block), String> {
             _ => match name {
                 "--target" => options.target = value.to_string(),
                 "--output" => options.output = value.to_string(),
+                "--data" => options.data = value.to_string(),
                 "--block" => block.label = value.to_string(),
                 "--check" => {
                     if value.is_empty() {

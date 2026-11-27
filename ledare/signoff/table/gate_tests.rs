@@ -1,0 +1,1009 @@
+//! The parity test's comparison, on tables made up for it: table.py's rows
+//! of families not ported yet skipped, ported ones compared byte for byte,
+//! and each difference, a deliberate one among them, failing it.
+
+use signoff_table_rust_proto::ledare::signoff::table::{Family, Rating, Sentence};
+
+use super::*;
+use crate::lines::{Slot, lvs_line, no_spec_line};
+use crate::render::INTRO;
+use crate::table::process_table;
+use crate::words::{UNLISTED, failing, single};
+use crate::worst::{Of, Worst, at_worst};
+
+const HEAD: &str =
+    "<!-- Rendered by `bazel run //t:t_signoff_table`. -->\n\n# Sign-off of //t:t\n\n";
+
+fn lvs() -> lvs_report_rust_proto::ledare::LvsReport {
+    lvs_report_rust_proto::ledare::LvsReport {
+        netlists_match: true,
+        properties_match: true,
+        ..Default::default()
+    }
+}
+
+const LVS_ROW: &str = "| LVS: OK | Devices, sizes, connections and bodies match | Magic's \
+    extraction, compared with the schematic by netgen |";
+const SPEC_ROW: &str =
+    "| Spec: Unchecked | None: nothing judges the block, so no other block can use it |  |";
+
+/// table.py's markdown of `parts`, each a heading and its rows.
+fn markdown(intro: &str, parts: &[(&str, &[&str])]) -> String {
+    let mut out = format!("{HEAD}{intro}\n");
+    for (heading, rows) in parts {
+        out.push_str(&format!(
+            "\n{heading}\n\n| Check | Result | What checked it |\n|---|---|---|\n"
+        ));
+        for row in *rows {
+            out.push_str(row);
+            out.push('\n');
+        }
+    }
+    out
+}
+
+fn slots() -> Vec<(String, Vec<Slot>)> {
+    vec![(
+        "sky130A".to_string(),
+        vec![
+            Slot::unported(Family::DRC, "drc", Basis::RULE, vec!["DRC".to_string()]),
+            Slot::line(lvs_line(&lvs())),
+            Slot::unported(
+                Family::VOLTAGES,
+                "voltages: supply",
+                Basis::RULE,
+                vec!["Voltages: supply".to_string()],
+            ),
+            Slot::unported(
+                Family::VOLTAGES,
+                "voltages: junctions",
+                Basis::RULE,
+                vec!["Voltages: junctions".to_string()],
+            ),
+            Slot::line(no_spec_line()),
+            Slot::unported_by(
+                Family::PACKAGE_GUIDELINE,
+                "package_guidelines",
+                Basis::GUIDELINE,
+                "The DRC package's guideline deck (",
+            ),
+        ],
+    )]
+}
+
+fn python() -> String {
+    markdown(
+        INTRO,
+        &[
+            (
+                "## sky130A rules: 3 OK, 1 Unchecked",
+                &[
+                    "| DRC: OK | No violations | KLayout's `x.drc` |",
+                    LVS_ROW,
+                    "| Voltages: junctions: OK | Worst 0.94 of 1.95 V, `M2: reverse V_DB` | y |",
+                    SPEC_ROW,
+                ],
+            ),
+            (
+                "## sky130A guidelines: 2 OK",
+                &[
+                    "| Bus turns: OK | No findings | The DRC package's guideline deck (DMF.1); for \
+                     manufacturing yield |",
+                    "| Acute corners: OK | No findings | The DRC package's guideline deck (SH.2) |",
+                ],
+            ),
+        ],
+    )
+}
+
+/// The crate's markdown: the same frame, its ported rows alone.
+fn rust() -> String {
+    markdown(
+        INTRO,
+        &[("## sky130A rules: 1 OK, 1 Unchecked", &[LVS_ROW, SPEC_ROW])],
+    )
+}
+
+#[test]
+fn ported_rows_compared_and_the_others_skipped() {
+    let found = compare(&python(), &rust(), &slots());
+    assert_eq!(found.problems, Vec::<String>::new());
+    assert_eq!((found.rows, found.compared, found.skipped), (6, 2, 4));
+    assert_eq!((found.headings, found.headings_compared), (2, 0));
+}
+
+/// A deliberate difference in a ported row fails it, naming both rows.
+#[test]
+fn a_deliberate_difference_fails() {
+    let changed = python().replace(
+        "Devices, sizes, connections",
+        "Devices, sizes and connections",
+    );
+    let found = compare(&changed, &rust(), &slots());
+    assert_eq!(found.problems.len(), 1, "{:?}", found.problems);
+    assert!(found.problems[0].contains("rows differ"));
+    assert!(found.problems[0].contains("Devices, sizes and connections"));
+}
+
+/// A ported row that table.py lacks, and one of table.py's that no slot
+/// gives, each fail.
+#[test]
+fn a_row_on_one_side_alone_fails() {
+    let without = python().replace(&format!("{LVS_ROW}\n"), "");
+    let found = compare(&without, &rust(), &slots());
+    assert!(
+        found
+            .problems
+            .iter()
+            .any(|p| p.contains("the crate lists `LVS`")),
+        "{:?}",
+        found.problems
+    );
+    let extra = python().replace(SPEC_ROW, &format!("| Spurious: OK | x | y |\n{SPEC_ROW}"));
+    let found = compare(&extra, &rust(), &slots());
+    assert!(
+        found
+            .problems
+            .iter()
+            .any(|p| p.contains("no line of the crate's")),
+        "{:?}",
+        found.problems
+    );
+}
+
+/// A row of a line that the crate rates Unlisted fails, as the crate would
+/// leave out what table.py lists.
+#[test]
+fn an_unlisted_line_that_table_py_lists_fails() {
+    let mut mine = slots();
+    mine[0].1[1] = Slot::line(Line {
+        rating: UNLISTED.into(),
+        ..lvs_line(&lvs())
+    });
+    let found = compare(&python(), &rust(), &mine);
+    assert!(
+        found.problems.iter().any(|p| p.contains("rates Unlisted")),
+        "{:?}",
+        found.problems
+    );
+}
+
+/// Rows out of the slots' order fail: a ported row before an unported one
+/// that table.py has after it.
+#[test]
+fn rows_in_another_order_fail() {
+    let swapped = python().replace(
+        &format!("| DRC: OK | No violations | KLayout's `x.drc` |\n{LVS_ROW}"),
+        &format!("{LVS_ROW}\n| DRC: OK | No violations | KLayout's `x.drc` |"),
+    );
+    let found = compare(&swapped, &rust(), &slots());
+    assert!(!found.problems.is_empty());
+}
+
+/// The first lines, the introduction, one of table.py's four, and the
+/// processes in order.
+#[test]
+fn the_frame() {
+    let other = python().replace("//t:t\n", "//t:u\n");
+    assert!(compare(&other, &rust(), &slots()).problems[0].contains("first lines"));
+    let intro = python().replace(INTRO, &format!("{INTRO} Something else."));
+    assert!(compare(&intro, &rust(), &slots()).problems[0].contains("introduction"));
+    let estimates = python().replace(INTRO, &format!("{INTRO} {ESTIMATES_INTRO}"));
+    assert_eq!(
+        compare(&estimates, &rust(), &slots()).problems,
+        Vec::<String>::new()
+    );
+    let pdk = python().replace("## sky130A", "## gf180mcuD");
+    assert!(
+        compare(&pdk, &rust(), &slots())
+            .problems
+            .iter()
+            .any(|p| p.contains("processes"))
+    );
+}
+
+/// A row's cells, its escaped pipes kept within them.
+#[test]
+fn a_rows_cells() {
+    assert_eq!(
+        cells("| a: OK | b \\| c |  |"),
+        Some(["a: OK", "b \\| c", ""])
+    );
+    assert_eq!(cells("| a | b |"), None);
+    assert_eq!(cells("|---|---|---|"), None);
+}
+
+/// A row is of a check rated, not of a check whose name another begins
+/// with: "Voltages" isn't "Voltages: supply".
+#[test]
+fn a_row_of_its_check_alone() {
+    let voltages = Slot::unported(
+        Family::UNANSWERED,
+        "voltages",
+        Basis::RULE,
+        vec!["Voltages".to_string()],
+    );
+    assert!(!matches(&voltages, "| Voltages: supply: OK | x | y |"));
+    assert!(matches(&voltages, "| Voltages: Unsupported | x |  |"));
+    assert!(matches(
+        &voltages,
+        "| Voltages: OK, V_GB against Ledare's rough estimate | x |  |"
+    ));
+    let matching = Slot::unported(
+        Family::MATCHING,
+        "matching",
+        Basis::RULE,
+        vec!["Matching".to_string()],
+    );
+    assert!(!matches(&matching, "| Matching guidance: OK | x | y |"));
+}
+
+/// A table of one process, its parts of `slots`, as the crate makes it.
+fn table_of(slots: &[Slot]) -> SignoffTable {
+    SignoffTable {
+        target: "//t:t_signoff_table".into(),
+        block: "//t:t".into(),
+        processes: vec![process_table("sky130A", slots)],
+        ..Default::default()
+    }
+}
+
+/// A part's heading is compared where every slot of the part is ported,
+/// and the whole text where every slot of the table is: here the rules',
+/// whose heading's counts the crate makes, and not the guidelines', one of
+/// whose slots isn't ported.
+#[test]
+fn a_ported_parts_heading_and_a_ported_tables_text() {
+    let mut mine = slots();
+    mine[0]
+        .1
+        .retain(|slot| slot.ported() || slot.basis == Basis::GUIDELINE);
+    let rust = render(&table_of(&mine[0].1)).expect("rendered");
+    assert!(rust.contains("\n## sky130A rules: 1 OK, 1 Unchecked\n"));
+    let python = markdown(
+        INTRO,
+        &[
+            ("## sky130A rules: 1 OK, 1 Unchecked", &[LVS_ROW, SPEC_ROW]),
+            (
+                "## sky130A guidelines: 1 OK",
+                &["| Acute corners: OK | No findings | The DRC package's guideline deck (SH.2) |"],
+            ),
+        ],
+    );
+    let found = compare(&python, &rust, &mine);
+    assert_eq!(found.problems, Vec::<String>::new());
+    assert_eq!((found.headings, found.headings_compared), (2, 1));
+    let counted = python.replace("rules: 1 OK, 1 Unchecked", "rules: 2 OK");
+    let found = compare(&counted, &rust, &mine);
+    assert!(
+        found.problems.iter().any(|p| p.contains("headings differ")),
+        "{:?}",
+        found.problems
+    );
+    // Every slot ported: the whole text, introduction and all.
+    mine[0].1.retain(|slot| slot.ported());
+    let rust = render(&table_of(&mine[0].1)).expect("rendered");
+    let python = markdown(
+        INTRO,
+        &[("## sky130A rules: 1 OK, 1 Unchecked", &[LVS_ROW, SPEC_ROW])],
+    );
+    assert_eq!(rust, python);
+    assert_eq!(
+        compare(&python, &rust, &mine).problems,
+        Vec::<String>::new()
+    );
+    let estimates = python.replace(INTRO, &format!("{INTRO} {ESTIMATES_INTRO}"));
+    assert!(
+        compare(&estimates, &rust, &mine)
+            .problems
+            .iter()
+            .any(|p| p.contains("the tables differ"))
+    );
+}
+
+/// A ported line of a part that table.py lacks fails: a guideline that the
+/// crate lists where table.py has no Guidelines part.
+#[test]
+fn a_ported_line_of_a_part_that_table_py_lacks_fails() {
+    let mut guideline = no_spec_line();
+    guideline.basis = Basis::GUIDELINE.into();
+    let mut mine = slots();
+    mine[0].1.push(Slot::line(guideline));
+    let python = python();
+    let without = &python[..python.find("\n## sky130A guidelines").expect("a part")];
+    let found = compare(without, &rust(), &mine);
+    assert!(
+        found
+            .problems
+            .iter()
+            .any(|p| p.contains("the crate lists `Spec`, which table.py doesn't")),
+        "{:?}",
+        found.problems
+    );
+}
+
+/// The data's words against its structure.
+#[test]
+fn the_datas_consistency() {
+    let table = table_of(&[Slot::line(lvs_line(&lvs()))]);
+    assert_eq!(consistent(&table), Vec::<String>::new());
+    let mut broken = table.clone();
+    let wrong = &mut broken.processes[0].parts[0].lines[0];
+    wrong.result = "Devices match".into();
+    wrong.resting = "against Ledare's rough estimate".into();
+    wrong.basis = Basis::GUIDELINE.into();
+    wrong.rating = Rating::RATING_UNSPECIFIED.into();
+    let found = consistent(&broken);
+    for problem in [
+        "its heading's counts aren't its lines'",
+        "its basis isn't its part's",
+        "its result isn't its sentences joined",
+        "its flags aren't its resting's",
+        "it doesn't render",
+    ] {
+        assert!(
+            found.iter().any(|p| p.contains(problem)),
+            "{problem}: {found:?}"
+        );
+    }
+    assert_eq!(found.len(), 5, "{found:?}");
+}
+
+/// A failure's words are its problems'.
+#[test]
+fn a_failures_words() {
+    let line = failing("LVS", "x", &["a".to_string(), "b".to_string()]);
+    assert_eq!(sentence_problems(&line), Vec::<String>::new());
+    let mut changed = line.clone();
+    changed.sentences[0].words = "Fails: a, b".into();
+    assert_eq!(
+        sentence_problems(&changed),
+        ["its failure's words aren't its problems'"]
+    );
+}
+
+/// A worst's sentence in each of table.py's four forms is consistent, its
+/// words apart from its least; a structure that its words don't say, or a
+/// least said otherwise than its form says it, is not.
+#[test]
+fn a_worsts_words_and_its_least() {
+    let worst = Worst {
+        top: "1.1".into(),
+        value: 1.06,
+        items: vec!["M1".into(), "M2".into()],
+        within: vec!["M2".into()],
+    };
+    let said = |of: &Of| -> Line { single("Tap distance", "x", at_worst(&worst, of), Rating::OK) };
+    for of in [
+        Of::words("its limit"),
+        Of::figure("1.95 V", 1.95, "V"),
+        Of::least_figure("3 %", 3.0, "%"),
+        Of::least_words("their figures"),
+    ] {
+        assert_eq!(
+            sentence_problems(&said(&of)),
+            Vec::<String>::new(),
+            "{of:?}"
+        );
+    }
+    fn structure(line: &mut Line) -> &mut WorstData {
+        match &mut line.sentences[0].of {
+            Some(Says::Worst(worst)) => worst,
+            _ => panic!("a worst"),
+        }
+    }
+    let problems = |mut line: Line, change: &dyn Fn(&mut WorstData)| -> Vec<String> {
+        change(structure(&mut line));
+        sentence_problems(&line)
+    };
+    // "at least " said of a figure that isn't a least.
+    let found = problems(said(&Of::least_figure("3 %", 3.0, "%")), &|w| {
+        w.least = false
+    });
+    assert!(
+        found.iter().any(|p| p.contains("isn't a least")),
+        "{found:?}"
+    );
+    // A least of one figure not said "at least ".
+    let found = problems(said(&Of::figure("1.95 V", 1.95, "V")), &|w| w.least = true);
+    assert!(found.iter().any(|p| p.contains("not said")), "{found:?}");
+    // Its words other than its structure's: a figure, an item, a ratio.
+    for change in [
+        &(|w: &mut WorstData| w.figure_words = "2 V".into()) as &dyn Fn(&mut WorstData),
+        &|w| w.items.push("M3".into()),
+        &|w| w.ratio_words = "1.2".into(),
+    ] {
+        let found = problems(said(&Of::figure("1.95 V", 1.95, "V")), change);
+        assert!(
+            found.iter().any(|p| p.contains("words aren't")),
+            "{found:?}"
+        );
+    }
+    let found = problems(said(&Of::words("its limit")), &|w| w.ratio = 0.5);
+    assert!(
+        found.iter().any(|p| p.contains("rounded ratio")),
+        "{found:?}"
+    );
+    let found = problems(said(&Of::words("its limit")), &|w| {
+        w.within = vec!["M9".into()]
+    });
+    assert!(
+        found.iter().any(|p| p.contains("among its items")),
+        "{found:?}"
+    );
+}
+
+/// The review's table: a process of four slots, a ported line and a family
+/// not ported yet in each part, and the crate's markdown of it, which is
+/// table.py's too, as its unported slots have no rows.
+fn reviewed() -> (String, Vec<(String, Vec<Slot>)>) {
+    let mut guide = no_spec_line();
+    guide.check = "Guide".into();
+    guide.basis = Basis::GUIDELINE.into();
+    let slots = vec![
+        Slot::unported(Family::DRC, "drc", Basis::RULE, vec!["DRC".into()]),
+        Slot::line(no_spec_line()),
+        Slot::line(guide),
+        Slot::unported(
+            Family::G13,
+            "g13",
+            Basis::GUIDELINE,
+            vec!["Relaxed metal line width".into()],
+        ),
+    ];
+    let markdown = render(&table_of(&slots)).expect("rendered");
+    (markdown, vec![("sky130A".into(), slots)])
+}
+
+/// Whether the gate finds a difference between `python` and `rust`.
+fn refused(python: &str, rust: &str, slots: &[(String, Vec<Slot>)]) -> Vec<String> {
+    let found = compare(python, rust, slots).problems;
+    assert!(!found.is_empty(), "the gate passed a difference");
+    found
+}
+
+/// The review's control: the same markdowns pass, and a ported row of
+/// table.py's changed fails.
+#[test]
+fn the_reviewed_table_passes_alike() {
+    let (markdown, slots) = reviewed();
+    assert_eq!(
+        compare(&markdown, &markdown, &slots).problems,
+        Vec::<String>::new()
+    );
+    refused(
+        &markdown.replace("None: nothing judges the block", "Changed"),
+        &markdown,
+        &slots,
+    );
+}
+
+/// A ported row of the crate's markdown changed fails: the gate compares
+/// the rows that the crate wrote, not its lines rendered again.
+#[test]
+fn a_changed_row_of_the_crates_fails() {
+    let (markdown, slots) = reviewed();
+    let found = refused(
+        &markdown,
+        &markdown.replace("None: nothing judges the block", "Changed"),
+        &slots,
+    );
+    assert!(found.iter().any(|p| p.contains("rows differ")), "{found:?}");
+}
+
+/// Ported rows missing from the crate's markdown fail.
+#[test]
+fn rows_missing_from_the_crates_markdown_fail() {
+    let (markdown, slots) = reviewed();
+    let without = markdown
+        .lines()
+        .filter(|line| !line.starts_with("| Spec:") && !line.starts_with("| Guide:"))
+        .collect::<Vec<_>>()
+        .join("\n")
+        + "\n";
+    let found = refused(&markdown, &without, &slots);
+    assert!(found.iter().any(|p| p.contains("has 0 rows")), "{found:?}");
+}
+
+/// The crate's markdown without its process's parts fails, as the review
+/// cut it, a blank line after its introduction, and without it.
+#[test]
+fn the_crates_parts_missing_fail() {
+    let (markdown, slots) = reviewed();
+    let cut = markdown.split("\n## ").next().expect("a head").to_string() + "\n";
+    refused(&markdown, &cut, &slots);
+    let without = &markdown[..markdown.find("\n## sky130A rules").expect("rules")];
+    let found = refused(&markdown, without, &slots);
+    assert!(
+        found.iter().any(|p| p.contains("the crate's parts")),
+        "{found:?}"
+    );
+}
+
+/// Parts in another order fail, on either side: Guidelines before Rules.
+#[test]
+fn parts_in_another_order_fail() {
+    let (markdown, slots) = reviewed();
+    let rules = markdown.find("\n## sky130A rules").expect("rules");
+    let guidelines = markdown
+        .find("\n## sky130A guidelines")
+        .expect("guidelines");
+    let swapped = format!(
+        "{}{}\n{}",
+        &markdown[..rules],
+        markdown[guidelines..].trim_end_matches('\n'),
+        &markdown[rules..guidelines]
+    );
+    assert_ne!(swapped, markdown);
+    for (python, rust, whose) in [
+        (&swapped, &markdown, "table.py's parts"),
+        (&markdown, &swapped, "the crate's parts"),
+    ] {
+        let found = refused(python, rust, &slots);
+        assert!(found.iter().any(|p| p.contains(whose)), "{found:?}");
+    }
+}
+
+/// A part twice fails, on either side, though the first is alike: here a
+/// second Rules of table.py's whose ported row differs.
+#[test]
+fn a_part_twice_fails() {
+    let (markdown, slots) = reviewed();
+    let rules = &markdown[markdown.find("\n## sky130A rules").expect("rules")
+        ..markdown
+            .find("\n## sky130A guidelines")
+            .expect("guidelines")];
+    let twice = markdown.clone() + &rules.replace("None: nothing judges", "Changed");
+    for (python, rust) in [(&twice, &markdown), (&markdown, &twice)] {
+        let found = refused(python, rust, &slots);
+        assert!(found.iter().any(|p| p.contains("each once")), "{found:?}");
+    }
+}
+
+/// The bytes that neither table's lines say are compared, on either side:
+/// a missing final newline, one more, a blank line more, the header
+/// changed, a heading of no counts after its colon, and a line where a row
+/// should be.
+#[test]
+fn the_framing_bytes_are_compared() {
+    let (markdown, slots) = reviewed();
+    let changes = [
+        markdown.trim_end_matches('\n').to_string(),
+        format!("{markdown}\n"),
+        markdown.replacen("\n\n## sky130A rules", "\n\n\n## sky130A rules", 1),
+        markdown.replacen(
+            "| Check | Result | What checked it |",
+            "| Check | Result | By |",
+            1,
+        ),
+        markdown.replacen("## sky130A rules: 1 Unchecked", "## sky130A rules: ", 1),
+        markdown.replacen("| Spec: Unchecked", "Spec: Unchecked", 1),
+        markdown.replacen("# Sign-off of //t:t", "# Sign-off of //t:t ", 1),
+    ];
+    for changed in &changes {
+        assert_ne!(changed, &markdown);
+        let found = refused(changed, &markdown, &slots);
+        assert!(
+            found
+                .iter()
+                .any(|p| p.contains("table.py's markdown") || p.contains("first lines")),
+            "{found:?}"
+        );
+        let found = refused(&markdown, changed, &slots);
+        assert!(
+            found
+                .iter()
+                .any(|p| p.contains("the crate's markdown") || p.contains("first lines")),
+            "{found:?}"
+        );
+    }
+}
+
+/// A row that two slots could own fails, rather than going to the first:
+/// table.py's spec-held guideline titled as the matching guidance, whose
+/// slot the crate rates Unlisted, after the matching guidance's row, whose
+/// family isn't ported yet.
+#[test]
+fn a_row_that_two_lines_could_own_fails() {
+    let mut matching = no_spec_line();
+    matching.check = "Matching guidance".into();
+    matching.basis = Basis::GUIDELINE.into();
+    let mut held = matching.clone();
+    held.key = "RESISTOR_SIZE".into();
+    held.family = Family::SPEC_HELD.into();
+    held.rating = UNLISTED.into();
+    let slots = vec![
+        Slot::line(no_spec_line()),
+        Slot::unported(
+            Family::MATCHING,
+            "matching_guidance",
+            Basis::GUIDELINE,
+            vec!["Matching guidance".into()],
+        ),
+        Slot::unported_by(
+            Family::PACKAGE_GUIDELINE,
+            "package_guidelines",
+            Basis::GUIDELINE,
+            "The DRC package's guideline deck (",
+        ),
+        Slot::line(held),
+    ];
+    let rust = render(&table_of(&slots)).expect("rendered");
+    let row = row(&Slot::line(matching).listed().expect("listed").clone()).expect("a row");
+    let python = format!(
+        "{rust}\n## sky130A guidelines\n\n{}\n{}\n{row}\n{row}\n",
+        HEADER[0], HEADER[1]
+    );
+    let found = refused(&python, &rust, &[("sky130A".into(), slots)]);
+    assert!(
+        found.iter().any(|p| p.contains("could be of several")),
+        "{found:?}"
+    );
+}
+
+/// A check whose words read as another's rated is ambiguous, and fails:
+/// "Matching guidance: OK, devices: OK" is "Matching guidance" rated OK
+/// with ", devices: OK" after it, or "Matching guidance: OK, devices" rated
+/// OK.
+#[test]
+fn a_check_whose_words_read_as_a_rating_fails() {
+    let mut line = no_spec_line();
+    line.check = "Matching guidance: OK, devices".into();
+    line.basis = Basis::GUIDELINE.into();
+    line.rating = UNLISTED.into();
+    let slots = vec![
+        Slot::line(no_spec_line()),
+        Slot::unported(
+            Family::MATCHING,
+            "matching_guidance",
+            Basis::GUIDELINE,
+            vec!["Matching guidance".into()],
+        ),
+        Slot::line(line),
+    ];
+    let rust = render(&table_of(&slots)).expect("rendered");
+    let python = format!(
+        "{rust}\n## sky130A guidelines\n\n{}\n{}\n| Matching guidance: OK, devices: OK | result | by |\n",
+        HEADER[0], HEADER[1]
+    );
+    let found = refused(&python, &rust, &[("sky130A".into(), slots)]);
+    assert!(
+        found.iter().any(|p| p.contains("could be of several")),
+        "{found:?}"
+    );
+}
+
+/// The crate's introduction may say no sentence that table.py's doesn't,
+/// as its lines are some of table.py's; table.py's may say more.
+#[test]
+fn the_crates_introduction_says_no_more_than_table_pys() {
+    let (markdown, slots) = reviewed();
+    let more = markdown.replacen(INTRO, &format!("{INTRO} {ESTIMATES_INTRO}"), 1);
+    assert_eq!(
+        compare(&more, &markdown, &slots).problems,
+        Vec::<String>::new()
+    );
+    let found = refused(&markdown, &more, &slots);
+    assert!(
+        found.iter().any(|p| p.contains("introduction says")),
+        "{found:?}"
+    );
+}
+
+/// A ported line's row twice in table.py's part fails, as does a row of the
+/// crate's more than its listed lines, and the crate's rows in another
+/// order than its lines'.
+#[test]
+fn rows_more_or_in_another_order_fail() {
+    let mut first = no_spec_line();
+    first.check = "Alpha".into();
+    let slots = vec![Slot::line(first), Slot::line(no_spec_line())];
+    let markdown = render(&table_of(&slots)).expect("rendered");
+    let slots = vec![("sky130A".to_string(), slots)];
+    assert_eq!(
+        compare(&markdown, &markdown, &slots).problems,
+        Vec::<String>::new()
+    );
+    let twice = markdown.replacen(SPEC_ROW, &format!("{SPEC_ROW}\n{SPEC_ROW}"), 1);
+    let found = refused(&twice, &markdown, &slots);
+    assert!(found.iter().any(|p| p.contains("2 rows of")), "{found:?}");
+    let found = refused(&markdown, &twice, &slots);
+    assert!(found.iter().any(|p| p.contains("has 3 rows")), "{found:?}");
+    let alpha = markdown
+        .lines()
+        .find(|line| line.starts_with("| Alpha:"))
+        .expect("a row")
+        .to_string();
+    let swapped = markdown.replacen(&format!("{alpha}\n"), "", 1).replacen(
+        SPEC_ROW,
+        &format!("{SPEC_ROW}\n{alpha}"),
+        1,
+    );
+    let found = refused(&markdown, &swapped, &slots);
+    assert!(
+        found.iter().any(|p| p.contains("isn't of its line")),
+        "{found:?}"
+    );
+    let found = refused(&swapped, &markdown, &slots);
+    assert!(found.iter().any(|p| p.contains("comes after")), "{found:?}");
+}
+
+/// A worst whose ratio has no words, as `ratio` refuses a NaN, is
+/// inconsistent, though its words are its structure's.
+#[test]
+fn a_worst_of_a_ratio_without_words_fails() {
+    let worst = Worst {
+        top: "1".into(),
+        value: f64::NAN,
+        items: vec!["M1".into()],
+        within: vec![],
+    };
+    let line = single(
+        "Test",
+        "x",
+        at_worst(&worst, &Of::words("their figures")),
+        Rating::OK,
+    );
+    let found = consistent(&table_of(&[Slot::line(line)]));
+    assert!(
+        found.iter().any(|p| p.contains("has no words")),
+        "{found:?}"
+    );
+}
+
+/// An acceptance of the exceptions file whose structure differs from its
+/// words is inconsistent: its reason, an item's bound, or that bound's
+/// words changed.
+#[test]
+fn an_acceptances_structure_is_its_words() {
+    let mut entries: listing::Dict<listing::Entry> = listing::Dict::new();
+    for (item, at_most) in [("M1", Some(1.1)), ("M2", Some(1.1)), ("M3", None)] {
+        entries.set(
+            item.as_bytes(),
+            listing::Entry {
+                why: "accepted reason".into(),
+                at_most,
+            },
+        );
+    }
+    let detail = std::collections::HashMap::from([("M2".to_string(), "kicked".to_string())]);
+    let sentence = crate::accepts::accepts(&entries, &detail, false, "")
+        .expect("accepted")
+        .remove(0);
+    let line = |sentence: Sentence| single("Test", "x", sentence, Rating::NOT_OK);
+    assert_eq!(
+        sentence_problems(&line(sentence.clone())),
+        Vec::<String>::new()
+    );
+    fn item<'a>(acceptance: &'a mut Acceptance, name: &str) -> &'a mut AcceptedItem {
+        acceptance
+            .items
+            .iter_mut()
+            .find(|item| item.item == name)
+            .expect("an item")
+    }
+    let changes: [&dyn Fn(&mut Acceptance); 5] = [
+        &|a| a.why = "another reason".into(),
+        &|a| item(a, "M1").at_most = Some(9.0),
+        &|a| item(a, "M3").at_most = Some(1.1),
+        &|a| item(a, "M2").bound_words = "at most 9".into(),
+        &|a| item(a, "M2").detail = String::new(),
+    ];
+    for change in changes {
+        let mut changed = sentence.clone();
+        let Some(Says::Acceptance(acceptance)) = &mut changed.of else {
+            panic!("an acceptance")
+        };
+        change(acceptance);
+        assert!(
+            !sentence_problems(&line(changed)).is_empty(),
+            "a changed acceptance passed"
+        );
+    }
+    let least = crate::accepts::accepts(&entries, &detail, true, "")
+        .expect("accepted")
+        .remove(0);
+    assert_eq!(sentence_problems(&line(least)), Vec::<String>::new());
+    let counted = crate::accepts::accepts(&entries, &detail, false, "U")
+        .expect("accepted")
+        .remove(0);
+    assert_eq!(sentence_problems(&line(counted)), Vec::<String>::new());
+}
+
+/// A listing that marks the block unfinished, and what the spec refuses,
+/// are inconsistent where their words aren't their structure's.
+#[test]
+fn an_unfinishing_and_a_refusal_are_their_words() {
+    let refusal = crate::words::refusals("no state", "").remove(0);
+    let unfinishing = crate::words::sentence(
+        "Listing it marks the block unfinished: no other block can use it".into(),
+        signoff_table_rust_proto::ledare::signoff::table::Unfinishing::default(),
+    );
+    for sentence in [&refusal, &unfinishing] {
+        let line = single("Test", "x", sentence.clone(), Rating::OK);
+        assert_eq!(sentence_problems(&line), Vec::<String>::new());
+        let mut changed = sentence.clone();
+        changed.words = changed.words.replace("no", "No");
+        let line = single("Test", "x", changed, Rating::OK);
+        assert_eq!(sentence_problems(&line).len(), 1);
+    }
+}
+
+/// The crate's heading and introduction are its lines', though its parts
+/// aren't every slot's yet: a heading whose counts differ from its listed
+/// lines', an introduction that says a sentence that none of them rests
+/// on, and a Guidelines part of no line each fail.
+#[test]
+fn the_crates_headings_and_introduction_are_its_lines() {
+    let (markdown, slots) = reviewed();
+    let changes = [
+        markdown.replacen(
+            "## sky130A rules: 1 Unchecked",
+            "## sky130A rules: 2 Unchecked",
+            1,
+        ),
+        markdown.replacen(
+            "## sky130A guidelines: 1 Unchecked",
+            "## sky130A guidelines",
+            1,
+        ),
+    ];
+    for changed in &changes {
+        assert_ne!(changed, &markdown);
+        assert_eq!(
+            compare(changed, &markdown, &slots).problems,
+            Vec::<String>::new()
+        );
+        let found = refused(&markdown, changed, &slots);
+        assert!(
+            found.iter().any(|p| p.contains("heading isn't its lines'")),
+            "{found:?}"
+        );
+    }
+    let python = markdown.replacen(INTRO, &format!("{INTRO} {ESTIMATES_INTRO}"), 1);
+    let found = refused(&python, &python, &slots);
+    assert!(
+        found
+            .iter()
+            .any(|p| p.contains("introduction isn't its lines'")),
+        "{found:?}"
+    );
+    let rules_only = vec![(
+        "sky130A".to_string(),
+        slots[0]
+            .1
+            .iter()
+            .filter(|slot| slot.basis == Basis::RULE)
+            .cloned()
+            .collect(),
+    )];
+    let guideline_rows = markdown
+        .lines()
+        .filter(|line| line.starts_with("| Guide:"))
+        .collect::<Vec<_>>();
+    let empty = markdown.replacen(&format!("{}\n", guideline_rows[0]), "", 1);
+    let python = &markdown[..markdown
+        .find("\n## sky130A guidelines")
+        .expect("guidelines")];
+    let found = refused(python, &empty, &rules_only);
+    assert!(
+        found
+            .iter()
+            .any(|p| p.contains("Guidelines part of no line")),
+        "{found:?}"
+    );
+}
+
+/// An acceptance of a 0 and a -0 for one reason is one clause, its bound
+/// the first's in words, "(each at most 0)", as `accepts` and `_accepts`
+/// write it, either sign first; an item of the clause whose bound in words
+/// is another's isn't.
+#[test]
+fn an_acceptance_of_both_signed_zeros() {
+    for (first, second) in [(0.0, -0.0), (-0.0, 0.0)] {
+        let mut entries: listing::Dict<listing::Entry> = listing::Dict::new();
+        for (item, at_most) in [("M1", first), ("M2", second)] {
+            entries.set(
+                item.as_bytes(),
+                listing::Entry {
+                    why: "same reason".into(),
+                    at_most: Some(at_most),
+                },
+            );
+        }
+        let sentence = crate::accepts::accepts(&entries, &Default::default(), false, "")
+            .expect("accepted")
+            .remove(0);
+        let words = format!(
+            "Accepts `M1` and `M2` (each {}): same reason",
+            crate::accepts::bound(first, false, "").expect("a bound")
+        );
+        assert_eq!(sentence.words, words);
+        let line = single("Test", "x", sentence.clone(), Rating::NOT_OK);
+        assert_eq!(sentence_problems(&line), Vec::<String>::new());
+        let mut changed = sentence;
+        let Some(Says::Acceptance(acceptance)) = &mut changed.of else {
+            panic!("an acceptance")
+        };
+        acceptance.items[1].bound_words = "at most 1".into();
+        let line = single("Test", "x", changed, Rating::NOT_OK);
+        assert_eq!(sentence_problems(&line).len(), 1);
+    }
+}
+
+/// A Guidelines part of no row fails on table.py's side too, where the
+/// crate has none; table.py's Guidelines of rows of a family not ported yet
+/// stays allowed (`ported_rows_compared_and_the_others_skipped`).
+#[test]
+fn an_empty_guidelines_part_of_table_pys_fails() {
+    let slots = vec![
+        Slot::line(no_spec_line()),
+        Slot::unported(
+            Family::G13,
+            "g13",
+            Basis::GUIDELINE,
+            vec!["Relaxed metal line width".into()],
+        ),
+    ];
+    let rust = render(&table_of(&slots)).expect("rendered");
+    let slots = vec![("sky130A".to_string(), slots)];
+    assert_eq!(compare(&rust, &rust, &slots).problems, Vec::<String>::new());
+    let python = format!(
+        "{rust}\n## sky130A guidelines\n\n{}\n{}\n",
+        HEADER[0], HEADER[1]
+    );
+    let found = refused(&python, &rust, &slots);
+    assert!(
+        found
+            .iter()
+            .any(|p| p.contains("table.py has a Guidelines part of no row")),
+        "{found:?}"
+    );
+}
+
+/// A title that ends in whitespace is owned by its slot, as `_cell` writes
+/// the whole first cell: "Resistor accuracy : OK".
+#[test]
+fn a_title_that_ends_in_whitespace() {
+    for title in ["Resistor accuracy ", "Resistor accuracy\t"] {
+        let mut line = no_spec_line();
+        line.check = title.into();
+        let slots = vec![("sky130A".to_string(), vec![Slot::line(line)])];
+        let markdown = render(&table_of(&slots[0].1)).expect("rendered");
+        assert!(markdown.contains("| Resistor accuracy : Unchecked |"));
+        assert_eq!(
+            compare(&markdown, &markdown, &slots).problems,
+            Vec::<String>::new()
+        );
+    }
+}
+
+/// What the spec's checks leave out marks the block unfinished in the spec
+/// line's words, "Leaving them out ...", and a listing in `_unfinished`'s;
+/// each kind's words, not the other's.
+#[test]
+fn the_specs_unfinishing() {
+    use signoff_table_rust_proto::ledare::signoff::table::Unfinishing;
+    let leaving = "Leaving them out marks the block unfinished: no other block can use it";
+    let listing = "Listing them marks the block unfinished: no other block can use it";
+    for (check, words, right) in [
+        ("unsimulated", leaving, true),
+        ("unsimulated", listing, false),
+        ("drc", listing, true),
+        ("drc", leaving, false),
+    ] {
+        let sentence = crate::words::sentence(
+            words.into(),
+            Unfinishing {
+                check: check.into(),
+                ..Default::default()
+            },
+        );
+        let line = single("Test", "x", sentence, Rating::OK);
+        assert_eq!(
+            sentence_problems(&line).is_empty(),
+            right,
+            "{check}: {words}"
+        );
+    }
+}
