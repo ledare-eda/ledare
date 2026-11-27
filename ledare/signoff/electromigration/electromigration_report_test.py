@@ -1,12 +1,10 @@
-"""Tests main.py: the check's command line, on the inverter of Ledare's
-own, from files as a target's are (ledare/block_spec_test.py tests the
-block's spec built from its generator, parameters and requirements): the
-report action, with the test of a target that opts out
-(ledare/signoff/reading.py's), and its pool's plan."""
+"""Tests the check's program (electromigration_report.rs), run as its
+action runs it, on the inverter of Ledare's own fixtures, with the test's
+verdict on its report (ledare/signoff/reading.py), the pool's planner
+(plan.py), and the limits that the answers files give."""
 
 from __future__ import annotations
 
-import argparse
 import contextlib
 import io
 import os
@@ -20,11 +18,12 @@ from python.runfiles import runfiles
 
 from ledare import exceptions_pb2, units
 from ledare.layout.tech import Tech, TechError
-from ledare.pdk import answers, answers_files
+from ledare.pdk import answers, answers_files, descriptor_answers, pdk_pb2
 from ledare.pdk import pdk as pdk_lib
-from ledare.signoff import pool_readings, reading, verification_pb2
+from ledare.signoff import pool_readings, programs, reading, verification_pb2
 from ledare.signoff.electromigration import plan as planner
-from ledare.signoff.electromigration.main import limits, main
+from ledare.signoff.electromigration.check import PROGRAM
+from ledare.signoff.electromigration.limits import limited
 from ledare.signoff.electromigration.testing import drawn_inverter, lifetime
 from ledare.signoff.electromigration.testing_pb2 import Use
 from ledare.spec import preparation_pb2
@@ -72,10 +71,13 @@ class CommandTest(unittest.TestCase):
         self.directory = Path(tempfile.mkdtemp())
         self.files = _Files(self.directory)
 
-    def _report(self) -> verification_pb2.ElectromigrationReport:
+    def _report(
+        self, descriptor: bytes | None = None
+    ) -> verification_pb2.ElectromigrationReport:
         """The report that the action writes, of the inverter whose spec
         declares no DC state and no activity, from the readings that the
-        pool's readings action writes of its empty pool."""
+        pool's readings action writes of its empty pool, on gf180mcuD's
+        descriptor or `descriptor`."""
         manifest = self.directory / "manifest.binpb"
         manifest.write_bytes(preparation_pb2.Preparation().SerializeToString())
         read = self.directory / "electromigration_readings.binpb"
@@ -88,21 +90,32 @@ class CommandTest(unittest.TestCase):
             ]
         )
         self.assertEqual(status, 0)
-        report = self.directory / "electromigration_report.binpb"
-        status = main(
+        written = programs.run(
+            PROGRAM,
             [
                 "report",
-                f"--cells={self.files.cells}",
-                f"--circuit={self.files.circuit}",
+                "--cells={cells}",
+                "--circuit={circuit}",
                 "--pdk=gf180mcuD",
+                "--descriptor={descriptor}",
                 "--block=//t:inverter",
-                f"--answers={answers_files.path('gf180mcuD', 'electromigration')}",
-                f"--readings={read}",
-                f"--report={report}",
-            ]
-        )
-        self.assertEqual(status, 0)
-        return verification_pb2.ElectromigrationReport.FromString(report.read_bytes())
+                "--answers={answers}",
+                "--readings={readings}",
+                "--report={report}",
+            ],
+            {
+                "cells": self.files.cells,
+                "circuit": self.files.circuit,
+                "descriptor": descriptor
+                or pdk_lib.load("gf180mcuD").descriptor.SerializeToString(),
+                "answers": Path(answers_files.path("gf180mcuD", "electromigration")),
+                "readings": read,
+            },
+            ["report"],
+        )["report"]
+        report = self.directory / "electromigration_report.binpb"
+        report.write_bytes(written)
+        return verification_pb2.ElectromigrationReport.FromString(written)
 
     def _check(
         self, *extra: str
@@ -185,6 +198,18 @@ class CommandTest(unittest.TestCase):
         self.assertIn(
             "known_violations lists vdd: m1, which the check doesn't", printed
         )
+
+    def test_a_descriptor_without_rules(self) -> None:
+        """A descriptor whose layout rules the program can't read fails it,
+        with tech.py's TechError in the rules' words, as main.py's `Tech`
+        raised it."""
+        descriptor = pdk_pb2.Pdk()
+        descriptor.CopyFrom(pdk_lib.load("gf180mcuD").descriptor)
+        descriptor.ClearField("layout")
+        with self.assertRaisesRegex(
+            TechError, "^gf180mcuD's descriptor has no layout rules$"
+        ):
+            self._report(descriptor.SerializeToString())
 
     def test_an_empty_report_fails(self) -> None:
         """A report that names no cell, which no action writes whole, is
@@ -280,15 +305,14 @@ class PlannedLimitsTest(unittest.TestCase):
             for checked in (False, True):
                 with self.subTest(overridden=overridden, checked=checked):
                     out = self._answers(overridden, checked, directory / "a.binpb")
-                    args = argparse.Namespace(answers=str(out))
-                    tech = Tech(limits(args, pdk).pdk)
+                    tech = Tech(limited(pdk, descriptor_answers.read(out)).pdk)
                     self.assertAlmostEqual(
                         tech.current_limit("m1", 125), share * _M1_AT_90
                     )
         out = self._answers(
             [f"--declined-estimate={_COLUMN}"], False, directory / "d.binpb"
         )
-        tech = Tech(limits(argparse.Namespace(answers=str(out)), pdk).pdk)
+        tech = Tech(limited(pdk, descriptor_answers.read(out)).pdk)
         with self.assertRaisesRegex(TechError, "no source covers sky130A at 125 °C"):
             tech.limit_column(125)
 

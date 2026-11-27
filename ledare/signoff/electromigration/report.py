@@ -31,7 +31,7 @@ no activity, must name `electromigration` in an `unchecked` entry of its
 exceptions file, with why, which is the opt-out of every check that reads
 the pool too. No other target may opt out (`opt_out_verdict`); the test
 marks an accepted opt-out as unchecked. A PDK without limits is an error
-of the measurement (`check.measure_layout`), not an opt-out."""
+of the measurement (check.rs's `measure_layout`), not an opt-out."""
 
 from __future__ import annotations
 

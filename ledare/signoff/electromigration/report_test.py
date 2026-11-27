@@ -7,13 +7,13 @@ from __future__ import annotations
 
 import tempfile
 import unittest
+from collections.abc import Mapping
 from pathlib import Path
 
 from ledare import exceptions_pb2, listing, units
 from ledare.child import Child
 from ledare.signoff import verification_pb2
 from ledare.signoff.electromigration.at import At
-from ledare.signoff.electromigration.check import mark_children
 from ledare.signoff.electromigration.measure import measure
 from ledare.signoff.electromigration.report import (
     Known,
@@ -63,6 +63,19 @@ def _wire(**fields: object) -> verification_pb2.WireCurrent:
         else:
             setattr(wire, name, value)
     return wire
+
+
+def _mark_children(
+    report: verification_pb2.ElectromigrationReport, children: Mapping[str, str]
+) -> None:
+    """Names, in each wire and cut over its limit that the cell of an
+    instance one level down holds, the target of the child placed there, of
+    `children`, by instance, as the check's program names it."""
+    for net in report.nets:
+        for measured in net.layers:
+            for wire in measured.over:
+                if wire.instance and wire.instance in children:
+                    wire.child = children[wire.instance]
 
 
 class ReportTest(unittest.TestCase):
@@ -613,9 +626,10 @@ class ChildrenTest(unittest.TestCase):
                     stage.path,
                     parameters,
                 )
-                # The action names the child whose cell holds a wire, and the
-                # test marks it where the child's target lists it.
-                mark_children(report, children_of(chain(units.um(2), GF180), [child]))
+                # The action names the child whose cell holds a wire, as its
+                # program does (check.rs's `mark_children`), and the test
+                # marks it where the child's target lists it.
+                _mark_children(report, children_of(chain(units.um(2), GF180), [child]))
                 self.assertEqual(
                     [wire.child for wire in m1.over], [target, "", target, ""]
                 )

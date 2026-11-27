@@ -1277,10 +1277,11 @@ layout_action_test(
         "--block=//ledare/tests/known_failure_test:mismatched",
     ],
     environment = SINGLE_CPU_ENV,
-    executable = "ledare/tests/known_failure_test/mismatched_gf180mcuD_electromigration_tool",
+    executable = "ledare/signoff/electromigration/electromigration_report",
     inputs = {
         "--cells": "ledare/tests/known_failure_test/mismatched_gf180mcuD_cells.binpb",
         "--circuit": "ledare/tests/known_failure_test/mismatched_gf180mcuD_circuit.binpb",
+        "--descriptor": "ledare/pdk/gf180mcuD.binpb",
         "--readings": "ledare/tests/known_failure_test/mismatched_gf180mcuD_electromigration_readings.binpb",
     },
     mnemonic = "LedareElectromigrationReport",
@@ -1696,9 +1697,10 @@ rules_for_tests.pool_report(
     answers = ":mismatched_gf180mcuD_electromigration_answers",
     block = ":mismatched_overcurrents",
     check = "electromigration",
+    descriptor = "//ledare/pdk:gf180mcuD_descriptor_binpb",
     layout = ":mismatched_gf180mcuD_layout",
     readings = ":mismatched_gf180mcuD_electromigration_readings",
-    runner = ":mismatched_gf180mcuD_electromigration_tool",
+    runner = "//ledare/signoff/electromigration:electromigration_report",
     tags = ["manual"],
 )
 
@@ -1722,10 +1724,11 @@ layout_action_test(
         "--block=//ledare/tests/known_failure_test:mismatched",
     ],
     environment = SINGLE_CPU_ENV,
-    executable = "ledare/tests/known_failure_test/mismatched_gf180mcuD_electromigration_tool",
+    executable = "ledare/signoff/electromigration/electromigration_report",
     inputs = {
         "--cells": "ledare/tests/known_failure_test/mismatched_gf180mcuD_cells.binpb",
         "--circuit": "ledare/tests/known_failure_test/mismatched_gf180mcuD_circuit.binpb",
+        "--descriptor": "ledare/pdk/gf180mcuD.binpb",
         "--readings": "ledare/tests/known_failure_test/mismatched_gf180mcuD_electromigration_readings.binpb",
     },
     mnemonic = "LedareElectromigrationReport",
@@ -1825,9 +1828,10 @@ rules_for_tests.pool_report(
     answers = ":mismatched_parent_gf180mcuD_electromigration_answers",
     block = ":mismatched_parent_overcurrents",
     check = "electromigration",
+    descriptor = "//ledare/pdk:gf180mcuD_descriptor_binpb",
     layout = ":mismatched_parent_gf180mcuD_layout",
     readings = ":mismatched_parent_gf180mcuD_electromigration_readings",
-    runner = ":mismatched_parent_gf180mcuD_electromigration_tool",
+    runner = "//ledare/signoff/electromigration:electromigration_report",
     tags = ["manual"],
 )
 
@@ -1851,10 +1855,11 @@ layout_action_test(
         "--block=//ledare/tests/known_failure_test:mismatched_parent",
     ],
     environment = SINGLE_CPU_ENV,
-    executable = "ledare/tests/known_failure_test/mismatched_parent_gf180mcuD_electromigration_tool",
+    executable = "ledare/signoff/electromigration/electromigration_report",
     inputs = {
         "--cells": "ledare/tests/known_failure_test/mismatched_parent_gf180mcuD_cells.binpb",
         "--circuit": "ledare/tests/known_failure_test/mismatched_parent_gf180mcuD_circuit.binpb",
+        "--descriptor": "ledare/pdk/gf180mcuD.binpb",
         "--readings": "ledare/tests/known_failure_test/mismatched_parent_gf180mcuD_electromigration_readings.binpb",
     },
     mnemonic = "LedareElectromigrationReport",

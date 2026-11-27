@@ -19,15 +19,13 @@
 //! class and words, and exits 1 (`fail`).
 
 use std::borrow::Cow;
-use std::os::unix::ffi::OsStrExt;
 
-use cell_tree::{Refusal, Tree};
 use circuit_rust_proto::ledare::Package;
 use descriptor_answers_rust_proto::ledare::DescriptorAnswers;
 use signoff_devices::Terminals;
 use signoff_high_voltage_wells::{Fault, Late};
 use signoff_pool_program::{
-    Arguments, Pooled, Takes, arguments, descriptor, fail, limited, message, read, refuse,
+    Arguments, Pooled, Takes, arguments, cells, descriptor, fail, limited, message, refuse,
     uncovered, write,
 };
 use signoff_readings::{Class, PoolReadings, Raised, Readings};
@@ -42,6 +40,7 @@ const TAKES: Takes = Takes {
     cells: true,
     channels: false,
     records: false,
+    limits: false,
 };
 
 fn main() {
@@ -53,38 +52,6 @@ fn main() {
     if let Err(raised) = report(&given) {
         fail(&raised);
     }
-}
-
-/// The error of a library that the tree refused, as `Library.FromString`
-/// or `from_library` raised it.
-fn refused_cells(refusal: Refusal) -> Raised {
-    let class = match refusal.kind() {
-        "DecodeError" => Class::DecodeError,
-        "CellError" => Class::CellError,
-        "RecursionError" => Class::RecursionError,
-        _ => Class::ValueError,
-    };
-    Raised::new(class, refusal.to_string())
-}
-
-/// The cells that the block's layout action drew of `package`, its
-/// circuit, as pool.py's `_cells` read them: a ValueError of the cells of
-/// another top.
-fn cells(given: &Arguments, package: &Package) -> Result<Tree, Raised> {
-    let bytes = read(&given.cells)?;
-    let library = Tree::decoded(&bytes).map_err(refused_cells)?;
-    if library.top != package.top {
-        return Err(Raised::new(
-            Class::ValueError,
-            format!(
-                "{} has the cells of {}, not of {}",
-                python_os::fs_words(given.cells.as_os_str().as_bytes()),
-                library.top,
-                package.top
-            ),
-        ));
-    }
-    Tree::of(library, bytes).map_err(refused_cells)
 }
 
 /// What the action writes of `given`'s files.

@@ -1,0 +1,1265 @@
+//! The electromigration check of a target, as its report's action measures
+//! it (check.py's `measure_target`), of the cells' message read as a tree
+//! (`cell_tree`) and the readings that the readings' action wrote
+//! (signoff_readings), with no Python (proposals/layout_in_rust.md, step
+//! 16g): its layout measured at every condition of its use, or reported as
+//! unchecked; the cell read flat, as shapes.py's `Flat` reads it, its
+//! fingers (tree_fingers) and its devices' inlets (entering.rs); what
+//! enters its regions at each DC state and over each activity's period,
+//! as inlets.py's `Inlets.entering` gives it; the measuring (measuring.rs);
+//! how each steered DC state's pair splits its current; what the spec
+//! declares and refuses; each figure's estimate of the limits; and the
+//! wires in a child's cell named by the child's target. Each in the
+//! Python's order, with its words, its arithmetic the Python's.
+
+use std::collections::{HashMap, HashSet};
+
+use cell_tree::{Nets, Overflow, Tree};
+use circuit::modules::Modules;
+use circuit::symmetry;
+use circuit_rust_proto::ledare::{Package, device, module, port};
+use descriptor_answers_rust_proto::ledare::DescriptorAnswers;
+use electromigration_report_rust_proto::ledare::{ElectromigrationReport, SteeredSplit};
+use em_network::entering::{self, Finger, Inlets, Read};
+use em_network::measuring::{self, Entering, FLOOR};
+use em_network::{Cell, CutRule, Face, Name, Pin, Raised as Built, Rules, Shape};
+use estimated_figure_rust_proto::ledare::EstimatedFigure;
+use pdk_rust_proto::ledare::Pdk;
+use python_format::{format_g, repr};
+use readings_rust_proto::ledare::PoolReadings;
+use signoff_readings::{At, Class, Dict, Failure, PartMeasured, PoolPart, Raised, Readings};
+use tech::Tech;
+
+#[cfg(test)]
+#[path = "check_tests.rs"]
+mod tests;
+
+/// The bounds of a mesh's cells (mesh.py's `MESH_SIZE`, `MESH_ASPECT`).
+const MESH_SIZE: f64 = 1.0;
+const MESH_ASPECT: f64 = 3.0;
+
+/// The catalogue's field of the electromigration limits, which names their
+/// fills (check_estimates.py's `ELECTROMIGRATION`).
+const ELECTROMIGRATION: &str = "electromigration";
+
+/// The rule that a block with a differential pair at its inputs breaks
+/// where it declares no steered state (check.py's `_STEERING_RULE`).
+const STEERING_RULE: &str = "decisions/specs.md, \"A block with a differential pair at its inputs \
+                             declares its steered states, ...\"";
+
+/// What a DC state's devices draw, by device and terminal, in amperes, or
+/// each at each time of an activity's period (entering.py's `Measured`,
+/// `Waveforms`), as the readings give them (readings.py's `currents`).
+#[derive(Clone, Debug, PartialEq)]
+pub enum Measured {
+    Held(Dict<String, Dict<String, f64>>),
+    Cycled {
+        times: Vec<f64>,
+        currents: Dict<String, Dict<String, Vec<f64>>>,
+    },
+}
+
+/// The PDK's electromigration limits filled from Ledare's estimates, as the
+/// check's answers file gives them (descriptor_answers.py's `of`): each
+/// fill's record, in their order; and of each estimate of a column above
+/// the PDK's hottest that fills one, Ledare's derating of the hottest.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Limits {
+    pub fills: Vec<EstimatedFigure>,
+    pub deratings: Dict<String, f64>,
+}
+
+impl Limits {
+    /// What `answers` keeps of the fills: a QuantityError of a derating
+    /// that isn't a number of no unit.
+    pub fn of(answers: &DescriptorAnswers) -> Result<Limits, Raised> {
+        let mut deratings = Dict::new();
+        for column in answers.planned.iter().filter(|c| !c.declined) {
+            let derating = quantity::value_in(
+                &column.derating.as_option().cloned().unwrap_or_default(),
+                "1",
+            )
+            .map_err(|e| Raised::new(Class::QuantityError, e.to_string()))?;
+            deratings.insert(column.estimate.clone(), derating);
+        }
+        Ok(Limits {
+            fills: answers.fills.clone(),
+            deratings,
+        })
+    }
+}
+
+/// What a target's check reads: its drawn cells, its circuit, its PDK's
+/// descriptor with the electromigration limits that the check holds, and
+/// its rules; the readings of its spec and its pool; the target, as errors
+/// name it; and the limits' fills, where its answers give them.
+pub struct Check<'a> {
+    pub tree: &'a Tree,
+    pub package: &'a Package,
+    pub pdk: &'a Pdk,
+    pub tech: &'a Tech,
+    pub readings: &'a PoolReadings,
+    pub target: &'a str,
+    pub limits: Option<&'a Limits>,
+}
+
+/// The report that a target's action writes (check.py's `measure_target`):
+/// what it measures (`measure_layout`), the pool's part read by `pool`
+/// where the check reads it; what kept it from measuring as its error,
+/// `uncovered` naming a declined column above the PDK's hottest that would
+/// have covered the use; and each wire over its limit in a child's cell
+/// named by the child's target. What the Python let through it raises.
+pub fn measure_target(
+    check: &Check<'_>,
+    pool: impl FnOnce() -> Result<Dict<At, Measured>, Failure>,
+    uncovered: impl FnOnce(&str) -> Result<String, Raised>,
+) -> Result<ElectromigrationReport, Raised> {
+    let readings = Readings(check.readings);
+    match measure_layout(check, pool) {
+        Ok((mut measured, _)) => {
+            if readings.given() && measured.unchecked.is_empty() {
+                mark_children(&mut measured, check.readings);
+            }
+            Ok(measured)
+        }
+        Err(Failure::Reported(words)) => {
+            let mut report = ElectromigrationReport {
+                cell: check.tree.name(0).to_string(),
+                pdk: check.pdk.name.clone(),
+                error: uncovered(&words)?,
+                ..Default::default()
+            };
+            declare(&mut report, check)?;
+            Ok(report)
+        }
+        Err(Failure::Raised(raised)) => Err(raised),
+    }
+}
+
+/// check.py's `measure_layout`: the current in the wires and cuts of the
+/// target's layout at every DC state and over every activity's period at
+/// every condition of its use, whose currents `pool` reads, and the
+/// problems; what the spec declares; and whose each limit is. Reported as
+/// unchecked: a target without a spec, and a spec that declares no DC
+/// state and no activity. What the Python reported (a PDK without limits, a
+/// use that states no lifetime or that no limits cover, a layout or a
+/// circuit that the check can't measure) is `Failure::Reported`.
+pub fn measure_layout(
+    check: &Check<'_>,
+    pool: impl FnOnce() -> Result<Dict<At, Measured>, Failure>,
+) -> Result<(ElectromigrationReport, Vec<String>), Failure> {
+    let readings = Readings(check.readings);
+    let mut report = ElectromigrationReport {
+        cell: check.tree.name(0).to_string(),
+        pdk: check.pdk.name.clone(),
+        ..Default::default()
+    };
+    if !readings.given() {
+        report.unchecked = format!("{} has no spec", check.target);
+    } else if readings.declared().is_empty() {
+        report.unchecked = format!(
+            "its spec declares no DC state and no activity: {}; {}",
+            readings.no_operating_point().unwrap_or("None"),
+            readings.no_activity().unwrap_or("None")
+        );
+    }
+    if !report.unchecked.is_empty() {
+        declare(&mut report, check)?;
+        return Ok((report, Vec::new()));
+    }
+    let conditions = readings.conditions(check.tech, check.target, check.pdk)?;
+    let Some(first) = conditions.first() else {
+        return Err(Raised::new(Class::IndexError, "list index out of range").into());
+    };
+    let currents = pool()?;
+    let (mut measured, problems) = measure(check, first.temperature_c, &currents)?;
+    measured.conditions = signoff_readings::described(&conditions);
+    measured.steered = steered_splits(check.readings, check.package, &currents)?;
+    measured.error = problems.join("\n");
+    declare(&mut measured, check)?;
+    if let Some(limits) = check.limits {
+        mark_estimates(&mut measured, limits);
+    }
+    Ok((measured, problems))
+}
+
+/// readings.py's `currents`: each DC state's currents and each activity's
+/// at each condition, of the pool's `part`, refused as the check refuses
+/// it (`pool_part`), each period's devices' waveforms fetched by `fetch`,
+/// by the reading's and the device's indices, a later reading of a state
+/// and condition in an earlier one's place.
+pub fn currents(
+    part: &PoolPart,
+    fetch: impl Fn(usize, usize) -> Dict<String, Vec<f64>>,
+) -> Result<Dict<At, Measured>, Failure> {
+    let part = signoff_readings::pool_part(part)?;
+    let mut found = Dict::new();
+    for (k, reading) in part.currents.iter().enumerate() {
+        let at = At {
+            state: reading.state.clone(),
+            condition: reading.condition.clone(),
+        };
+        let measured = match &reading.measured {
+            PartMeasured::Held(values) => {
+                let values = values
+                    .as_ref()
+                    .map_err(|raised| Failure::Raised(raised.clone()))?;
+                Measured::Held(
+                    (values.iter())
+                        .map(|(device, terminals)| {
+                            let terminals =
+                                terminals.iter().map(|(t, v)| (t.to_string(), v)).collect();
+                            (device.to_string(), terminals)
+                        })
+                        .collect(),
+                )
+            }
+            PartMeasured::Cycled { times, devices } => Measured::Cycled {
+                times: times.clone(),
+                currents: (devices.iter().enumerate())
+                    .map(|(d, name)| (name.clone(), fetch(k, d)))
+                    .collect(),
+            },
+            PartMeasured::Unset => Measured::Held(Dict::new()),
+        };
+        found.insert(at, measured);
+    }
+    Ok(found)
+}
+
+/// A crate's refusal as the Python raised or reported it: the network's
+/// ElectromigrationError reported, the rest raised.
+fn built(raised: Built) -> Failure {
+    let (class, words) = match raised {
+        Built::Electromigration(words) => return Failure::Reported(words),
+        Built::Assertion(words) => (Class::AssertionError, words),
+        Built::Overflow(words) => (Class::OverflowError, words),
+        Built::Value(words) => (Class::ValueError, words),
+        Built::Index(words) => (Class::IndexError, words),
+        Built::ZeroDivision(words) => (Class::ZeroDivisionError, words),
+        Built::Memory(words) => (Class::MemoryError, words),
+        Built::Key(key) => (Class::KeyError, key.to_string()),
+    };
+    Failure::Raised(Raised::new(class, words))
+}
+
+/// The rules' refusal: a TechError reported, the others raised as Python
+/// raised them.
+fn tech_failure(error: tech::Error) -> Failure {
+    signoff_readings::tech_failure(error)
+}
+
+/// The Python's OverflowError of a shape moved past 64 bits as the cell is
+/// read flat.
+fn overflow(_: Overflow) -> Failure {
+    Failure::Raised(Raised::new(
+        Class::OverflowError,
+        "a coordinate past the 64 bits that a Rect or a Transform holds",
+    ))
+}
+
+/// The cell flat, as shapes.py's `Flat` reads it: every shape of the top
+/// cell and the cells placed in it, on its net as the top names it, the
+/// path of each, and which instance one level down holds it, with its net
+/// as that instance's cell names it; the top's own pins.
+struct Flat {
+    shapes: Vec<Shape>,
+    paths: Vec<String>,
+    held: Vec<(String, String)>,
+    pins: Vec<Pin>,
+    nets: Nets,
+}
+
+impl Flat {
+    /// `tree`'s top cell, the layout of `package`'s top module, flat.
+    /// Reports a cell drawn elsewhere, in it or placed in it, whose shapes
+    /// the check doesn't know.
+    fn of(tree: &Tree, package: &Package) -> Result<Flat, Failure> {
+        let external: Vec<String> = (tree.walk(0, ""))
+            .filter(|(_, at)| tree.external(*at).is_some())
+            .map(|(path, at)| {
+                if path.is_empty() {
+                    tree.name(at).to_string()
+                } else {
+                    format!("{path} ({})", tree.name(at))
+                }
+            })
+            .collect();
+        if !external.is_empty() {
+            return Err(Failure::Reported(format!(
+                "{} has cells drawn elsewhere, whose shapes the check doesn't know: {}",
+                tree.name(0),
+                external.join(", ")
+            )));
+        }
+        let nets = Nets::new(tree, 0, package);
+        // Each instance of the top's nets, by its name, the last of a name.
+        let mut inner: HashMap<&str, Nets> = HashMap::new();
+        for instance in &tree.cells()[0].instances {
+            inner.insert(&instance.name, Nets::new(tree, instance.cell, package));
+        }
+        let mut names: HashSet<Name> = HashSet::new();
+        let mut name = |of: &str| -> Name {
+            if let Some(found) = names.get(of) {
+                return found.clone();
+            }
+            let made: Name = of.into();
+            names.insert(made.clone());
+            made
+        };
+        let (mut shapes, mut paths, mut held) = (Vec::new(), Vec::new(), Vec::new());
+        for flat in tree.flat(0) {
+            let flat = flat.map_err(overflow)?;
+            let message = flat.message(tree);
+            let path: &str = &flat.path;
+            shapes.push(Shape {
+                layer: name(&message.layer),
+                rect: flat.rect,
+                net: name(&nets.net(path, &message.net)),
+            });
+            paths.push(path.to_string());
+            held.push(if path.is_empty() {
+                (String::new(), String::new())
+            } else {
+                let (instance, below) = path.split_once('/').unwrap_or((path, ""));
+                let net = inner
+                    .get(instance)
+                    .ok_or_else(|| Raised::key(instance))?
+                    .net(below, &message.net);
+                (instance.to_string(), net)
+            });
+        }
+        let pins = (tree.geometry(0).pins.iter())
+            .map(|pin| Pin {
+                net: name(&pin.net),
+                layer: name(&pin.layer),
+                rect: cell_tree::rect(pin.rect.as_option()),
+            })
+            .collect();
+        Ok(Flat {
+            shapes,
+            paths,
+            held,
+            pins,
+            nets,
+        })
+    }
+}
+
+/// The terminals of each kind whose nets the inlets read (inlets.py's
+/// `_ENDS`): a MOSFET's bulk, a resistor's ends and body, a capacitor's and
+/// a diode's ends.
+fn ends_of(kind: &device::Kind) -> Vec<&String> {
+    match kind {
+        device::Kind::Mosfet(m) => vec![&m.b],
+        device::Kind::PdkResistor(r) => vec![&r.a, &r.b, &r.body],
+        device::Kind::PdkCapacitor(c) => vec![&c.a, &c.b],
+        device::Kind::PdkDiode(d) => vec![&d.a, &d.c],
+        _ => Vec::new(),
+    }
+}
+
+/// inlets.py's `inlets_of` of `flat`: where each device lets its current
+/// into the cell's nets, its fingers found as fingers.py finds them.
+fn inlets(check: &Check<'_>, flat: &Flat) -> Result<Inlets, Failure> {
+    let (tree, package) = (check.tree, check.package);
+    let modules: HashMap<&str, &circuit_rust_proto::ledare::Module> = package
+        .modules
+        .iter()
+        .map(|m| (m.name.as_str(), m))
+        .collect();
+    let walk: Vec<(String, String)> = (tree.walk(0, ""))
+        .map(|(path, at)| (path.to_string(), tree.name(at).to_string()))
+        .collect();
+    // Each terminal's net that the inlets read, as the top names it.
+    let mut ends: HashMap<(String, String), String> = HashMap::new();
+    for (path, name) in &walk {
+        let Some(module) = modules.get(name.as_str()) else {
+            continue;
+        };
+        let Some(module::Body::Netlist(netlist)) = &module.body else {
+            continue;
+        };
+        for device in &netlist.devices {
+            let Some(kind) = &device.kind else {
+                continue;
+            };
+            for net in ends_of(kind) {
+                ends.insert((path.clone(), net.clone()), flat.nets.net(path, net));
+            }
+        }
+    }
+    // What finding the fingers refuses, the crate refuses where the Python
+    // found them, after what it refuses before.
+    let (fingers, refused) = match tree_fingers::of_tree(tree, package) {
+        Ok(found) => (
+            Some(
+                (found.into_iter())
+                    .map(|f| Finger {
+                        path: f.path,
+                        device: f.device,
+                        channel: f.channel,
+                        source_diffusion: f.source_diffusion,
+                        drain_diffusion: f.drain_diffusion,
+                        dummy: f.dummy,
+                    })
+                    .collect::<Vec<_>>(),
+            ),
+            None,
+        ),
+        Err(refused) => (None, Some(refused)),
+    };
+    let pdk = check.pdk;
+    let holds: Vec<(String, bool)> = (pdk.resistor_classes.iter())
+        .map(|c| (c.name.clone(), c.heads_in_model))
+        .collect();
+    let junctions: Vec<(String, i32)> = (pdk.diode_classes.iter())
+        .map(|c| (c.cell.clone(), c.junction.to_i32()))
+        .collect();
+    let read = Read {
+        shapes: &flat.shapes,
+        paths: &flat.paths,
+        unread: None,
+        walk: &walk,
+        package,
+        ends: &ends,
+        fingers: fingers.as_deref(),
+        rules: &pdk.layout,
+        holds: &holds,
+        junctions: &junctions,
+    };
+    entering::inlets_of(&read, false, false).map_err(|refusal| match refusal {
+        entering::Refused::Raised(raised) => built(raised),
+        // Every name is text: the tree read them as such.
+        entering::Refused::Unread => {
+            Raised::new(Class::ValueError, "a name that isn't text").into()
+        }
+        entering::Refused::Fingers => match refused {
+            Some(tree_fingers::Refused::Fingers(error)) => Failure::Reported(error.to_string()),
+            _ => overflow(Overflow),
+        },
+    })
+}
+
+/// What a passive's drawing its current enters at (inlets.py's `_PARTS`).
+fn parts(kind: &str) -> &'static str {
+    match kind {
+        "pdk_resistor" => {
+            "strips, the bodies of the PDK's resistor cells between heads of its nets"
+        }
+        "pdk_capacitor" => {
+            "plates, the PDK's MIM capacitors' top plates over bottom plates of its nets"
+        }
+        _ => "diffusions, of its net under its class's markers",
+    }
+}
+
+/// Whether the check lets the current of a device of `kind` into the cell's
+/// nets (inlets.py's `_placed`).
+fn placed(kind: &str) -> bool {
+    matches!(
+        kind,
+        "mosfet" | "pdk_resistor" | "pdk_capacitor" | "pdk_diode"
+    )
+}
+
+/// A current, one value at a DC state or one at each time of a period.
+type Amperes = Vec<f64>;
+
+/// Each device's currents, by name, its terminals' each, in their order.
+type Currents<'a> = Vec<(&'a str, Vec<(&'a str, Amperes)>)>;
+
+/// inlets.py's `Inlets.entering`: the current that enters each region at
+/// `at`, whose devices draw `measured`, a DC state's or each at each time
+/// of an activity's period, each a vector of one value or of one at each
+/// time, broadcast to the period's times as measure.py broadcast them;
+/// none of a resistor, a capacitor or a diode that draws less than 1 pA at
+/// every time, whose currents' sizes it gives apart. Reports a current that
+/// it reads that isn't finite, a device of another kind than those it
+/// places that draws current, and a passive that draws current where the
+/// cell has none of its parts.
+fn entering_of(inlets: &Inlets, at: &At, measured: &Measured) -> Result<Entering, Failure> {
+    let (currents, times): (Currents<'_>, Option<&Vec<f64>>) = match measured {
+        Measured::Held(devices) => (
+            (devices.iter())
+                .map(|(d, t)| {
+                    (
+                        d.as_str(),
+                        t.iter().map(|(t, v)| (t.as_str(), vec![*v])).collect(),
+                    )
+                })
+                .collect(),
+            None,
+        ),
+        Measured::Cycled { times, currents } => (
+            (currents.iter())
+                .map(|(d, t)| {
+                    (
+                        d.as_str(),
+                        t.iter().map(|(t, v)| (t.as_str(), v.clone())).collect(),
+                    )
+                })
+                .collect(),
+            Some(times),
+        ),
+    };
+    let by_device: HashMap<&str, &Vec<(&str, Amperes)>> =
+        currents.iter().map(|(d, t)| (*d, t)).collect();
+    let kinds: HashMap<&str, Option<&str>> =
+        inlets.kinds.iter().map(|(n, k)| (n.as_str(), *k)).collect();
+    let passives: HashMap<&str, &str> = (inlets.passives.iter())
+        .map(|(n, w)| (n.as_str(), w.as_str()))
+        .collect();
+    let draws = |terminals: Option<&&Vec<(&str, Amperes)>>| -> bool {
+        terminals.is_some_and(|t| t.iter().any(|(_, a)| a.iter().any(|v| v.abs() >= FLOOR)))
+    };
+    // The terminals whose currents let current in.
+    let fed: HashSet<(&str, &str)> = (inlets.inlets.iter())
+        .map(|i| (i.device.as_str(), i.terminal.as_str()))
+        .collect();
+    for (name, device) in &currents {
+        let Some(&Some(kind)) = kinds.get(name) else {
+            continue;
+        };
+        let whole = passives.contains_key(name) || !placed(kind);
+        for (terminal, amperes) in device {
+            if !whole && !fed.contains(&(*name, *terminal)) {
+                continue;
+            }
+            if let Some(bad) = amperes.iter().find(|v| !v.is_finite()) {
+                return Err(Failure::Reported(format!(
+                    "{name}'s current into its {terminal} is {}{}, not a finite current",
+                    python_float(*bad),
+                    if times.is_some() {
+                        " at a time of the period"
+                    } else {
+                        ""
+                    }
+                )));
+            }
+        }
+        if placed(kind) {
+            continue;
+        }
+        if draws(by_device.get(name)) {
+            return Err(Failure::Reported(format!(
+                "{name}, a {kind}, draws current, and the check knows only how MOSFETs', \
+                 resistors', capacitors' and diodes' enters their nets"
+            )));
+        }
+    }
+    let drawn: HashSet<&str> = inlets.drawn.iter().map(String::as_str).collect();
+    let mut sorted: Vec<(&str, &str)> = passives.iter().map(|(n, w)| (*n, *w)).collect();
+    sorted.sort();
+    for (name, what) in sorted {
+        if !drawn.contains(name) && draws(by_device.get(name)) {
+            let kind = kinds.get(name).copied().flatten().unwrap_or("");
+            return Err(Failure::Reported(format!(
+                "{name}, {what}, draws current, and the cell has none of its {}",
+                parts(kind)
+            )));
+        }
+    }
+    let quiet: HashSet<&str> = (passives.keys())
+        .copied()
+        .filter(|name| !draws(by_device.get(name)))
+        .collect();
+    let width = times.map_or(1, Vec::len);
+    // Each current broadcast to the period's times, as measuring.rs's
+    // `by_region` broadcasts what enters each region, by NumPy's
+    // `broadcast_to`'s rule: one sample to every time, its ValueError, in
+    // NumPy's words, of another number.
+    let broadcast = |a: &Amperes| -> Result<Amperes, Failure> {
+        match a.len() {
+            n if n == width => Ok(a.clone()),
+            1 => Ok(vec![a[0]; width]),
+            n => Err(Raised::new(
+                Class::ValueError,
+                format!(
+                    "operands could not be broadcast together with remapped shapes \
+                     [original->remapped]: ({n},)  and requested shape ({width},)"
+                ),
+            )
+            .into()),
+        }
+    };
+    // Each region's sums, from Python's float 0, in the order first met.
+    let mut found: Dict<i64, Amperes> = Dict::new();
+    let mut gross: Dict<i64, Amperes> = Dict::new();
+    let mut left_out: Dict<i64, Amperes> = Dict::new();
+    let add =
+        |sums: &mut Dict<i64, Amperes>, region: i64, by: &Amperes, f: &dyn Fn(f64, f64) -> f64| {
+            let held = sums
+                .get(&region)
+                .cloned()
+                .unwrap_or_else(|| vec![0.0; width]);
+            let next: Amperes = held.iter().zip(by).map(|(s, a)| f(*s, *a)).collect();
+            sums.insert(region, next);
+        };
+    for inlet in &inlets.inlets {
+        let current = match (by_device.get(inlet.device.as_str()))
+            .and_then(|t| t.iter().rev().find(|(name, _)| *name == inlet.terminal))
+        {
+            Some((_, a)) => broadcast(a)?,
+            None => vec![0.0; width],
+        };
+        let (part, parts) = (as_float(inlet.part), as_float(inlet.parts));
+        let amperes: Amperes = current.iter().map(|a| a * part / parts).collect();
+        if quiet.contains(inlet.device.as_str()) {
+            add(&mut left_out, inlet.region, &amperes, &|s, a| s + a.abs());
+            continue;
+        }
+        // Into the net, out of the device.
+        add(&mut found, inlet.region, &amperes, &|s, a| s - a);
+        add(&mut gross, inlet.region, &amperes, &|s, a| s + a.abs());
+    }
+    Ok(Entering {
+        state: at.state.clone(),
+        condition: at.condition.clone(),
+        times: times.cloned(),
+        amperes: found.into_iter().collect(),
+        gross: gross.into_iter().collect(),
+        left_out: left_out.into_iter().collect(),
+    })
+}
+
+/// An int or a float of a share, as Python's float.
+fn as_float(amount: em_network::Amount) -> f64 {
+    match amount {
+        // Rust's cast rounds to the nearest, ties to even, as Python's.
+        em_network::Amount::Int(n) => n as f64,
+        em_network::Amount::Float(f) => f,
+    }
+}
+
+/// A current that isn't finite as an f-string writes it: "nan", "inf",
+/// "-inf".
+fn python_float(value: f64) -> String {
+    if value.is_nan() {
+        "nan".to_string()
+    } else if value > 0.0 {
+        "inf".to_string()
+    } else {
+        "-inf".to_string()
+    }
+}
+
+/// measure.py's `measure`: the cell flat, its inlets, what enters its
+/// regions at each of `currents`, and the measuring of it, at a junction of
+/// `temperature_c`; the report's figures and the problems.
+fn measure(
+    check: &Check<'_>,
+    temperature_c: f64,
+    currents: &Dict<At, Measured>,
+) -> Result<(ElectromigrationReport, Vec<String>), Failure> {
+    let flat = Flat::of(check.tree, check.package)?;
+    let found = inlets(check, &flat)?;
+    let states = (currents.iter())
+        .map(|(at, measured)| entering_of(&found, at, measured))
+        .collect::<Result<Vec<_>, Failure>>()?;
+    measure_entering(check, &flat, temperature_c, &states)
+}
+
+/// measure.py's `measure_entering`: the report's header, the rules'
+/// column read first, then the cell as the crate takes it, its plates'
+/// faces among it, and the crate's measuring.
+fn measure_entering(
+    check: &Check<'_>,
+    flat: &Flat,
+    temperature_c: f64,
+    states: &[Entering],
+) -> Result<(ElectromigrationReport, Vec<String>), Failure> {
+    let tech = check.tech;
+    let column = tech.limit_column(temperature_c).map_err(tech_failure)?;
+    // The column's temperature, as tech.py's `limit_column` gives it.
+    let limits = match (check.pdk.signoff.as_option())
+        .and_then(|s| s.electromigration.as_option())
+        .and_then(|e| e.answer.as_ref())
+    {
+        Some(pdk_rust_proto::ledare::electromigration::Answer::Limits(limits)) => {
+            (limits.columns.get(column))
+                .and_then(|c| c.temperature.as_option())
+                .cloned()
+                .unwrap_or_default()
+        }
+        _ => Default::default(),
+    };
+    let limits_c = quantity::value_in(&limits, "degC")
+        .map_err(|e| Raised::new(Class::QuantityError, e.to_string()))?;
+    let names = |dc: bool| -> Vec<String> {
+        let mut found: Vec<String> = Vec::new();
+        for state in states.iter().filter(|s| s.times.is_none() == dc) {
+            if !found.contains(&state.state) {
+                found.push(state.state.clone());
+            }
+        }
+        found
+    };
+    let mut report = ElectromigrationReport {
+        cell: check.tree.name(0).to_string(),
+        pdk: check.pdk.name.clone(),
+        temperature_c,
+        limits_c,
+        states: names(true),
+        activities: names(false),
+        ..Default::default()
+    };
+    let plates = entering::plates(&flat.shapes, &check.pdk.layout).map_err(built)?;
+    let faces = (plates.into_iter())
+        .flat_map(|(a, b)| [a, b])
+        .map(|f| Face {
+            key: f.key,
+            plate: f.plate,
+            layer: f.layer.as_str().into(),
+            rect: f.rect,
+        })
+        .collect();
+    let cell = Cell {
+        shapes: flat.shapes.clone(),
+        pins: flat.pins.clone(),
+        faces,
+    };
+    let rules = rules(tech, &flat.shapes)?;
+    let (nets, problems) = measuring::measure_entering(
+        &cell,
+        &flat.held,
+        &rules,
+        tech,
+        temperature_c,
+        states,
+        MESH_SIZE,
+        MESH_ASPECT,
+    )
+    .map_err(|refused| match refused {
+        measuring::Refused::Raised(raised) => built(raised),
+        measuring::Refused::Tech(error) => tech_failure(error),
+        measuring::Refused::Solve(error) => {
+            let (class, words) = em_network::solve::python(&error);
+            Failure::Raised(Raised::new(class_of(class), words))
+        }
+    })?;
+    report.nets = nets;
+    Ok((report, problems))
+}
+
+/// The class of the solve's refusal, by its name (solve.rs's `python`).
+fn class_of(name: &str) -> Class {
+    match name {
+        "ValueError" => Class::ValueError,
+        "MemoryError" => Class::MemoryError,
+        _ => Class::RuntimeError,
+    }
+}
+
+/// network.py's `_rules`: the PDK's rules that the network reads, of the
+/// cell's `shapes`: the wire layers, the node layers, each cut layer of a
+/// shape with a net, its layers below and above and its spaces, and each
+/// wire layer's least width.
+fn rules(tech: &Tech, shapes: &[Shape]) -> Result<Rules, Failure> {
+    let wires: Vec<String> = tech.wires().into_iter().map(String::from).collect();
+    let mut layers: Vec<&str> = (shapes.iter())
+        .filter(|s| !s.net.is_empty())
+        .map(|s| &*s.layer)
+        .collect();
+    layers.sort_unstable();
+    layers.dedup();
+    let mut cuts = HashMap::new();
+    for layer in layers {
+        if tech.is_cut(layer) {
+            let cut = tech.cut(layer).map_err(tech_failure)?;
+            cuts.insert(
+                layer.to_string(),
+                CutRule {
+                    below: cut.below.clone(),
+                    above: cut.above.clone(),
+                    space_nm: cut.space_nm,
+                    array_space_nm: cut.array_space_nm,
+                },
+            );
+        }
+    }
+    let mut min_width_nm = HashMap::new();
+    for layer in &wires {
+        let width = tech.layer(layer).map_err(tech_failure)?.min_width_nm;
+        min_width_nm.insert(layer.clone(), width);
+    }
+    Ok(Rules {
+        wires,
+        node_layers: tech::NODE_LAYERS.iter().map(|l| l.to_string()).collect(),
+        cuts,
+        min_width_nm,
+    })
+}
+
+/// A differential pair at a block's inputs (check.py's `DifferentialInput`):
+/// two of its input ports, mirror images of each other, and the pair's
+/// MOSFETs on each, by their flat names, each with the terminal that
+/// carries its side of the tail.
+#[derive(Clone, Debug, PartialEq)]
+pub struct DifferentialInput {
+    pub input: String,
+    pub image: String,
+    pub on_input: Vec<(String, String)>,
+    pub on_image: Vec<(String, String)>,
+}
+
+/// The symmetry's failure as the Python raised it: its SymmetryError, a
+/// KeyError of what the package lacks, or a ValueError.
+fn symmetry_failure(failure: symmetry::Failure) -> Raised {
+    match failure {
+        symmetry::Failure::Symmetry(words) => Raised::new(Class::SymmetryError, words),
+        symmetry::Failure::Missing(missing) => Raised::new(Class::KeyError, missing.0),
+        symmetry::Failure::Unsupported(unsupported) => {
+            Raised::new(Class::ValueError, unsupported.0)
+        }
+    }
+}
+
+/// The MOSFETs on one side of a pair, by their flat names, each with the
+/// terminal that carries its side of the tail.
+type Sides = Vec<(String, String)>;
+
+/// check.py's `_coupled`, of the module `name` placed at `path`: the
+/// MOSFETs of its symmetric or mirrored pairs whose gates are on its nets
+/// `a` and `b`, sharing their source, a net other than a supply's or
+/// ground's, and not their drains; and those of each block on its axis,
+/// in neither pair, whose ports `a` and `b` reach, each block's after its
+/// parent's, in the order placed. A stack of its own holds the blocks to
+/// visit, where the Python recursed.
+fn coupled(
+    modules: &HashMap<&str, &circuit_rust_proto::ledare::Module>,
+    name: &str,
+    a: &str,
+    b: &str,
+) -> Result<(Sides, Sides), Raised> {
+    let (mut on_a, mut on_b) = (Vec::new(), Vec::new());
+    let mut stack: Vec<(String, String, String, Vec<String>)> =
+        vec![(name.to_string(), a.to_string(), b.to_string(), Vec::new())];
+    while let Some((name, a, b, path)) = stack.pop() {
+        if path.len() > 1000 {
+            return Err(Raised::recursion());
+        }
+        let module = *modules
+            .get(name.as_str())
+            .ok_or_else(|| Raised::key(&name))?;
+        let Some(module::Body::Netlist(netlist)) = &module.body else {
+            continue;
+        };
+        let mut partners = symmetry::pairs(module).map_err(symmetry_failure)?;
+        partners.extend(symmetry::mirrored(module).map_err(symmetry_failure)?);
+        let devices: HashMap<&str, &circuit_rust_proto::ledare::Device> = netlist
+            .devices
+            .iter()
+            .map(|d| (d.name.as_str(), d))
+            .collect();
+        let rails: HashSet<&str> = (module.ports.iter())
+            .filter(|p| {
+                matches!(
+                    p.role.as_known(),
+                    Some(port::Role::SUPPLY | port::Role::GROUND)
+                )
+            })
+            .map(|p| p.name.as_str())
+            .collect();
+        for (x, y) in &partners {
+            let (Some(first), Some(second)) = (devices.get(x.as_str()), devices.get(y.as_str()))
+            else {
+                continue;
+            };
+            if x > y {
+                continue;
+            }
+            let (Some(device::Kind::Mosfet(one)), Some(device::Kind::Mosfet(other))) =
+                (&first.kind, &second.kind)
+            else {
+                continue;
+            };
+            if !((one.g == a && other.g == b) || (one.g == b && other.g == a)) {
+                continue;
+            }
+            let ends = |m: &circuit_rust_proto::ledare::Mosfet| -> HashSet<String> {
+                [m.d.clone(), m.s.clone()].into()
+            };
+            let shared: Vec<String> = ends(one).intersection(&ends(other)).cloned().collect();
+            if shared.len() != 1
+                || shared[0] == a
+                || shared[0] == b
+                || rails.contains(shared[0].as_str())
+            {
+                continue;
+            }
+            let source = &shared[0];
+            for (device, mosfet) in [(x, one), (y, other)] {
+                let drain = if mosfet.d == *source { "s" } else { "d" };
+                let named = (
+                    cell_tree::flat_name(&path.join("/"), device),
+                    drain.to_string(),
+                );
+                if mosfet.g == a {
+                    on_a.push(named);
+                } else {
+                    on_b.push(named);
+                }
+            }
+        }
+        // The blocks on its axis, each visited after the last pushed, in
+        // the order placed: pushed in reverse.
+        let mut visits = Vec::new();
+        for instance in &netlist.instances {
+            if partners.contains_key(&instance.name) {
+                continue;
+            }
+            let mut ports: Dict<String, Vec<String>> = Dict::new();
+            for connection in &instance.connections {
+                let mut held = ports.get(&connection.net).cloned().unwrap_or_default();
+                held.push(connection.port.clone());
+                ports.insert(connection.net.clone(), held);
+            }
+            for port_a in ports.get(&a).cloned().unwrap_or_default() {
+                for port_b in ports.get(&b).cloned().unwrap_or_default() {
+                    let mut inner = path.clone();
+                    inner.push(instance.name.clone());
+                    visits.push((instance.module.clone(), port_a.clone(), port_b, inner));
+                }
+            }
+        }
+        stack.extend(visits.into_iter().rev());
+    }
+    Ok((on_a, on_b))
+}
+
+/// check.py's `differential_inputs`: the differential pairs at the inputs
+/// of `package`'s top module, the first in name order first.
+pub fn differential_inputs(package: &Package) -> Result<Vec<DifferentialInput>, Raised> {
+    let modules: HashMap<&str, &circuit_rust_proto::ledare::Module> = package
+        .modules
+        .iter()
+        .map(|m| (m.name.as_str(), m))
+        .collect();
+    let top = *modules
+        .get(package.top.as_str())
+        .ok_or_else(|| Raised::key(&package.top))?;
+    if !matches!(top.body, Some(module::Body::Netlist(_))) {
+        return Ok(Vec::new());
+    }
+    let inputs: HashSet<&str> = (top.ports.iter())
+        .filter(|p| p.direction.as_known() == Some(port::Direction::INPUT))
+        .map(|p| p.name.as_str())
+        .collect();
+    let images =
+        symmetry::partial(&Modules::of(package), &package.top).map_err(symmetry_failure)?;
+    let mut found = Vec::new();
+    for (net, image) in &images {
+        if !inputs.contains(net.as_str()) || !inputs.contains(image.as_str()) || net >= image {
+            continue;
+        }
+        let (on_net, on_image) = coupled(&modules, &package.top, net, image)?;
+        if !on_net.is_empty() && !on_image.is_empty() {
+            found.push(DifferentialInput {
+                input: net.clone(),
+                image: image.clone(),
+                on_input: on_net,
+                on_image,
+            });
+        }
+    }
+    Ok(found)
+}
+
+/// Each DC state and activity that holds inputs above their mirror images,
+/// by name, with those inputs (readings.py's `steered_hooks`), a later
+/// hook of a name in an earlier one's place.
+fn steered_hooks(readings: &PoolReadings) -> Dict<String, Vec<String>> {
+    let mut found = Dict::new();
+    if let Some(declared) = readings.declared.as_option() {
+        for state in &declared.states {
+            if let Some(steered) = &state.steered {
+                found.insert(state.name.clone(), vec![steered.clone()]);
+            }
+        }
+        for activity in &declared.activities {
+            if !activity.steered.is_empty() {
+                found.insert(activity.name.clone(), activity.steered.clone());
+            }
+        }
+    }
+    found
+}
+
+/// check.py's `steering_problem`: what is wrong with what `target`'s spec
+/// says of its steered states, as its `readings` give them, given its
+/// circuit, `package`.
+pub fn steering_problem(
+    readings: &PoolReadings,
+    package: &Package,
+    target: &str,
+) -> Result<Option<String>, Raised> {
+    let pairs = match differential_inputs(package) {
+        Ok(pairs) => pairs,
+        Err(raised) if raised.class == Class::SymmetryError => {
+            return Ok(Some(format!(
+                "{target}'s schematic's pairs can't say which inputs are a pair: {}",
+                raised.words
+            )));
+        }
+        Err(raised) => return Err(raised),
+    };
+    let mut images: HashMap<&str, &str> = HashMap::new();
+    for p in &pairs {
+        images.insert(&p.input, &p.image);
+    }
+    for p in &pairs {
+        images.insert(&p.image, &p.input);
+    }
+    let hooks = steered_hooks(readings);
+    let refusal = (readings.declared.as_option()).and_then(|d| d.no_steering.as_deref());
+    let named = if pairs.is_empty() {
+        "none".to_string()
+    } else {
+        (pairs.iter())
+            .map(|p| format!("{} and {}", p.input, p.image))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    let mut wrong: Vec<String> = (hooks.iter())
+        .flat_map(|(hook, inputs)| {
+            (inputs.iter())
+                .filter(|name| !images.contains_key(name.as_str()))
+                .map(move |name| format!("{hook}'s {}", repr(name)))
+        })
+        .collect();
+    wrong.sort();
+    if !wrong.is_empty() {
+        return Ok(Some(format!(
+            "{target}'s spec marks {} steered, but no differential pair of its schematic has such \
+             an input (its pairs of inputs: {named}): a steered hook names an input port that the \
+             schematic's symmetric or mirrored pairs map to another input, both on the gates of a \
+             source-coupled pair ({STEERING_RULE})",
+            wrong.join(", ")
+        )));
+    }
+    if let Some(refusal) = refusal {
+        if pairs.is_empty() {
+            return Ok(Some(format!(
+                "{target}'s spec says no_steering={}, but its schematic has no differential pair \
+                 at its inputs, two input ports that its symmetric or mirrored pairs map to each \
+                 other, on the gates of a source-coupled pair: remove it from the spec's class \
+                 statement",
+                repr(refusal)
+            )));
+        }
+        return Ok(None);
+    }
+    let held: HashSet<&str> = hooks
+        .iter()
+        .flat_map(|(_, inputs)| inputs.iter().map(String::as_str))
+        .collect();
+    let missing: Vec<&str> = (pairs.iter())
+        .flat_map(|p| [p.input.as_str(), p.image.as_str()])
+        .filter(|name| !held.contains(name))
+        .collect();
+    if missing.is_empty() {
+        return Ok(None);
+    }
+    Ok(Some(format!(
+        "{target}'s schematic has a differential pair at its inputs ({named}), but its spec \
+         declares no DC state or activity that holds {}, as wear follows the most current that \
+         each side carries: mark the hook that does, @operating_point(steered=...) or \
+         @activity(steered=...) with the input that it holds high, or say why its use holds no \
+         input apart, no_steering=\"why\" in its class statement ({STEERING_RULE})",
+        (missing.iter())
+            .map(|name| format!("{name} above {}", images[name]))
+            .collect::<Vec<_>>()
+            .join(", ")
+    )))
+}
+
+/// check.py's `steered_splits`: how the pair of `package` splits its
+/// current at each DC state that the spec declares, as its `readings` give
+/// them, that holds an input above its mirror image, at the condition of
+/// `currents` where it is the most even.
+pub fn steered_splits(
+    readings: &PoolReadings,
+    package: &Package,
+    currents: &Dict<At, Measured>,
+) -> Result<Vec<SteeredSplit>, Raised> {
+    let mut pairs: HashMap<String, (DifferentialInput, bool)> = HashMap::new();
+    for pair in differential_inputs(package)? {
+        for (name, first) in [(pair.input.clone(), true), (pair.image.clone(), false)] {
+            pairs.insert(name, (pair.clone(), first));
+        }
+    }
+    let mut steered_states: Dict<String, Option<String>> = Dict::new();
+    if let Some(declared) = readings.declared.as_option() {
+        for state in &declared.states {
+            steered_states.insert(state.name.clone(), state.steered.clone());
+        }
+    }
+    let mut found = Vec::new();
+    for (state, steered) in steered_states.iter() {
+        let Some(steered) = steered else {
+            continue;
+        };
+        let Some((pair, first)) = pairs.get(steered) else {
+            continue;
+        };
+        let (high, low) = if *first {
+            (&pair.on_input, &pair.on_image)
+        } else {
+            (&pair.on_image, &pair.on_input)
+        };
+        let mut best: Option<(f64, f64, f64, String)> = None;
+        for (at, measured) in currents.iter() {
+            let Measured::Held(devices) = measured else {
+                continue;
+            };
+            if at.state != *state {
+                continue;
+            }
+            let current = |name: &str, end: &str| -> Result<f64, Raised> {
+                let device = devices
+                    .get(&name.to_string())
+                    .ok_or_else(|| Raised::key(name))?;
+                Ok(device
+                    .get(&end.to_string())
+                    .ok_or_else(|| Raised::key(end))?
+                    .abs())
+            };
+            // Python's `sum`, from the int 0.
+            let mut through = 0.0;
+            for (name, end) in high {
+                through += current(name, end)?;
+            }
+            let mut beside = 0.0;
+            for (name, end) in low {
+                beside += current(name, end)?;
+            }
+            let total = through + beside;
+            if total < FLOOR {
+                continue;
+            }
+            let share = through / total;
+            let other = 1.0 - share;
+            let even = if other < share { other } else { share };
+            if best.as_ref().is_none_or(|b| even > b.0) {
+                best = Some((even, share, total, at.condition.clone()));
+            }
+        }
+        let Some((_, share, total, condition)) = best else {
+            continue;
+        };
+        found.push(SteeredSplit {
+            state: state.clone(),
+            input: steered.clone(),
+            image: if *first {
+                pair.image.clone()
+            } else {
+                pair.input.clone()
+            },
+            input_devices: high.iter().map(|(n, _)| n.clone()).collect(),
+            image_devices: low.iter().map(|(n, _)| n.clone()).collect(),
+            input_share: share,
+            amperes: total,
+            condition,
+            ..Default::default()
+        });
+    }
+    Ok(found)
+}
+
+/// check.py's `declare`: what the target's spec says of what the check
+/// reads, so that its test judges it from the report alone.
+fn declare(report: &mut ElectromigrationReport, check: &Check<'_>) -> Result<(), Raised> {
+    let readings = Readings(check.readings);
+    if !readings.given() {
+        return Ok(());
+    }
+    report.declared = readings.declared();
+    report.no_operating_point = readings.no_operating_point().unwrap_or("").to_string();
+    report.no_activity = readings.no_activity().unwrap_or("").to_string();
+    if !report.declared.is_empty() {
+        report.steering =
+            steering_problem(check.readings, check.package, check.target)?.unwrap_or_default();
+    }
+    Ok(())
+}
+
+/// A figure's place within its hazard's answer (check_estimates.py's
+/// `_place`): its key's parts, then its field.
+fn place(fill: &EstimatedFigure) -> Vec<&str> {
+    let mut found: Vec<&str> = if fill.figure.is_empty() {
+        Vec::new()
+    } else {
+        fill.figure.split(": ").collect()
+    };
+    if !fill.field.is_empty() {
+        found.push(&fill.field);
+    }
+    found
+}
+
+/// check.py's `mark_estimates`: each of Ledare's estimates that gives a
+/// limit of the report's column, named on each layer that it held, and in
+/// its words, with how many it held; and, of a column's, Ledare's
+/// derating.
+fn mark_estimates(report: &mut ElectromigrationReport, limits: &Limits) {
+    let column = format!("{} °C", format_g(report.limits_c));
+    let mut whole: Option<usize> = None;
+    let mut layers: Dict<String, usize> = Dict::new();
+    for (k, fill) in limits.fills.iter().enumerate() {
+        if fill.hazard != ELECTROMIGRATION {
+            continue;
+        }
+        let place = place(fill);
+        if place.first() != Some(&column.as_str()) {
+            continue;
+        }
+        if place.len() == 1 {
+            whole = Some(k);
+        } else {
+            layers.insert(place[1].to_string(), k);
+        }
+    }
+    let mut held: HashMap<usize, i32> = HashMap::new();
+    for net in &mut report.nets {
+        for measured in &mut net.layers {
+            let fill = layers.get(&measured.layer).copied().or(whole);
+            let limit = measured.worst.as_option().map_or(0.0, |w| w.limit_ma);
+            let Some(fill) = fill else {
+                continue;
+            };
+            if limit == 0.0 {
+                continue;
+            }
+            measured.estimate = limits.fills[fill].estimate.clone();
+            *held.entry(fill).or_insert(0) += 1;
+        }
+    }
+    for fill in whole.into_iter().chain(layers.iter().map(|(_, k)| *k)) {
+        let mut words = limits.fills[fill].clone();
+        words.held = held.get(&fill).copied().unwrap_or(0);
+        report.estimated.push(words);
+    }
+    if let Some(whole) = whole {
+        let name = &limits.fills[whole].estimate;
+        report.estimated_derating = limits.deratings.get(name).copied().unwrap_or(0.0);
+    }
+}
+
+/// check.py's `mark_children`: the target of the child that the parent
+/// places at each instance that holds a wire or a cut over its limit
+/// whole, of the readings' children.
+fn mark_children(report: &mut ElectromigrationReport, readings: &PoolReadings) {
+    for net in &mut report.nets {
+        for measured in &mut net.layers {
+            for wire in &mut measured.over {
+                if wire.instance.is_empty() {
+                    continue;
+                }
+                if let Some(target) = readings.children.get(&wire.instance) {
+                    wire.child = target.clone();
+                }
+            }
+        }
+    }
+}

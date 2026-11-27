@@ -56,7 +56,7 @@ pool_actions_test = analysistest.make(
 # (`pool_check_answers`), so that it builds as the block's does.
 _CHECKS = {
     "diode_bias": ("//ledare/signoff/diode_bias:diode_bias_report", "LedareDiodeBiasReport", "pool"),
-    "electromigration": ("electromigration_tool", "LedareElectromigrationReport", "electromigration"),
+    "electromigration": ("//ledare/signoff/electromigration:electromigration_report", "LedareElectromigrationReport", "electromigration"),
     "high_voltage_wells": ("//ledare/signoff/high_voltage_wells:high_voltage_wells_report", "LedareHighVoltageWellsReport", "pool"),
     "hot_carriers": ("//ledare/signoff/hot_carriers:hot_carriers_report", "LedareHotCarriersReport", "pool"),
     "narrow_poly": ("narrow_poly_tool", "LedareNarrowPolyReport", "pool"),

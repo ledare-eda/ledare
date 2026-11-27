@@ -1,16 +1,16 @@
 """Tests check.py: the check of the inverter and of a chain of two, a
-block of blocks, as a target runs it: its opt-out, a PDK without
-limits, the use's lifetime and conditions, and a child's shortfalls; the
-opt-out and an unchecked target's report on their own; and the steered
-states that a block with a differential pair at its inputs declares, and
-how its pair splits its current at them."""
+block of blocks, as a target runs it, its program run as a process: its
+opt-out, a PDK without limits, the use's lifetime and conditions, and a
+child's shortfalls; the opt-out and an unchecked target's report on their
+own; and the steered states that a block with a differential pair at its
+inputs declares, and how its pair splits its current at them, of the
+program's crate through the extension."""
 
 from __future__ import annotations
 
 import unittest
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any
-from unittest import mock
 
 from ledare import units, units_pb2
 from ledare.child import Child
@@ -22,12 +22,10 @@ from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2
 from ledare.schematic.intents import Mirrored, Symmetric
 from ledare.schematic.schematic import Block, Netlist, generator, ground, inp, out
-from ledare.signoff import pool_readings, verification_pb2
+from ledare.signoff import diagrams, pool_readings, verification_pb2
 from ledare.signoff.electromigration.at import At
 from ledare.signoff.electromigration.check import (
-    declare,
     differential_inputs,
-    measure_layout,
     measure_target,
     steered_splits,
     steering_problem,
@@ -300,15 +298,16 @@ class CheckTest(unittest.TestCase):
                 for condition in conditions
             }
 
-        report, problems = measure_layout(
+        report = measure_target(
             cell,
             package,
             Tech(filled.pdk),
             _read(inverter_spec(celsius=150, scales=(1.0,)), simulate),
             "//t:inverter",
             limits=filled,
+            in_process=True,
         )
-        self.assertEqual(problems, [])
+        self.assertEqual(report.error, "")
         self.assertEqual(report.limits_c, 150)
         limited = [m for net in report.nets for m in net.layers if m.worst.limit_ma]
         self.assertTrue(limited)
@@ -321,13 +320,14 @@ class CheckTest(unittest.TestCase):
             ],
         )
         self.assertEqual(report.estimated_derating, 0.5)
-        report, _ = measure_layout(
+        report = measure_target(
             cell,
             package,
             Tech(filled.pdk),
             _read(inverter_spec(scales=(1.0,)), simulate),
             "//t:inverter",
             limits=filled,
+            in_process=True,
         )
         self.assertEqual(report.limits_c, 125)
         self.assertEqual({m.estimate for net in report.nets for m in net.layers}, {""})
@@ -521,30 +521,28 @@ class OptOutTest(unittest.TestCase):
                 self.assertEqual(report.steering, "")
 
     def test_an_unchecked_layout_simulates_nothing(self) -> None:
-        """A target that opts out, a block without a spec, and a spec that
-        declares no DC state and no activity are reported as unchecked,
-        why, without simulating or measuring."""
+        """A block without a spec, and a spec that declares no DC state and
+        no activity, are reported as unchecked, why, without simulating or
+        measuring."""
         cell, package = drawn_inverter()
-        for spec, no_check, why in (
-            (inverter_spec(), "logic", "logic"),
-            (None, "", "//t:inverter has no spec"),
+        for spec, why in (
+            (None, "//t:inverter has no spec"),
             (
                 inverter_spec(cls=IdleSpec),
-                "",
                 "its spec declares no DC state and no activity: CMOS logic: no "
                 "current at rest but leakage; a fixture whose input nothing drives",
             ),
         ):
             with self.subTest(why=why):
-                report, problems = measure_layout(
+                report = measure_target(
                     cell,
                     package,
                     TECH,
                     _read(spec, _unsimulated),
                     "//t:inverter",
-                    no_check,
+                    in_process=True,
                 )
-                self.assertEqual((report.unchecked, problems), (why, []))
+                self.assertEqual((report.unchecked, report.error), (why, ""))
                 self.assertEqual((report.cell, report.pdk), (cell.name, "gf180mcuD"))
                 self.assertEqual(list(report.nets), [])
 
@@ -808,15 +806,17 @@ class SteeringTest(unittest.TestCase):
         measured = verification_pb2.ElectromigrationReport(
             cell="inv", pdk="gf180mcuD", states=["midway"], error="no way out"
         )
-        declare(measured, _declared(_Balanced), self.inverter, "//t:inv")
+        # What the program declares of the spec in the report (check.rs's
+        # `declare`).
+        declared = _declared(_Balanced)
+        measured.declared.extend(declared.declared)
+        measured.steering = steering_problem(declared, self.inverter, "//t:inv") or ""
         self.assertIn("says no_steering='a follower of a DC level'", measured.steering)
         problems = judge(measured, "//t:inv", "", {})
         self.assertEqual(problems, [measured.steering])
         unchecked = verification_pb2.ElectromigrationReport(
             cell="pair", pdk="gf180mcuD", unchecked="its spec declares neither"
         )
-        declare(unchecked, _declared(IdleSpec), self.pair, "//t:pair")
-        self.assertEqual(unchecked.steering, "")
         problems = judge(unchecked, "//t:pair", "logic", {})
         self.assertEqual((unchecked.unchecked, problems), ("logic", []))
         # Nothing measured and no error: the test fails, saying so.
@@ -889,13 +889,21 @@ class SteeringTest(unittest.TestCase):
         )
 
     def test_the_report_has_the_splits(self) -> None:
-        """`measure_layout` puts each steered state's split in the report
-        that it measures."""
-        spec = _Steered(
-            differential_pair(units.um(2), GF180),
+        """The program puts each steered DC state's split in the report that
+        it measures: of the pair's row, placed unrouted, each state's
+        currents through M1's and M2's drains."""
+        block = differential_pair(units.um(2), GF180)
+        layout, _ = diagrams.rows(
+            block,
+            "pair.stk",
             GF180,
-            units.um(2),
-            requirements=Use(lifetime=lifetime(125, (1.0,))),
+            text=diagrams.frame_of(
+                'nmos := row("M1 M2", sd = "down")', 'ground := rail("vss")'
+            ),
+        )
+        layout.cell.freeze()
+        spec = _Steered(
+            block, GF180, units.um(2), requirements=Use(lifetime=lifetime(125, (1.0,)))
         )
 
         def simulate(
@@ -914,20 +922,37 @@ class SteeringTest(unittest.TestCase):
                 )
             }
 
-        cell, _ = drawn_inverter()
-        measured = verification_pb2.ElectromigrationReport(cell="pair", pdk="gf180mcuD")
-        with mock.patch(
-            "ledare.signoff.electromigration.check.measure",
-            return_value=(measured, []),
-        ):
-            report, problems = measure_layout(
-                cell, self.pair, TECH, _read(spec, simulate, "//t:pair"), "//t:pair"
-            )
-        self.assertEqual(problems, [])
+        report = measure_target(
+            layout.cell,
+            block.package,
+            TECH,
+            _read(spec, simulate, "//t:pair"),
+            "//t:pair",
+            in_process=True,
+        )
         self.assertEqual(
             [(s.state, s.input, s.input_share) for s in report.steered],
             [("high_inn", "inn", 1.0), ("high_inp", "inp", 1.0)],
         )
+
+    def test_a_spec_that_declares_nothing_has_no_steering_problem(self) -> None:
+        """Of a spec that declares no DC state and no activity, which the
+        check reports as unchecked, nothing is said of its steered states,
+        though the schematic has a pair at its inputs."""
+        block = differential_pair(units.um(2), GF180)
+        spec = IdleSpec(
+            block, GF180, units.um(2), requirements=Use(lifetime=lifetime())
+        )
+        report = measure_target(
+            Cell(block.name),
+            block.package,
+            TECH,
+            _read(spec, _unsimulated, "//t:pair"),
+            "//t:pair",
+            in_process=True,
+        )
+        self.assertTrue(report.unchecked)
+        self.assertEqual(report.steering, "")
 
 
 if __name__ == "__main__":

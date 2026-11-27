@@ -27,6 +27,8 @@ use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::path::{Path, PathBuf};
 
 use buffa::{DecodeOptions, Message, MessageName};
+use cell_tree::{Refusal, Tree};
+use circuit_rust_proto::ledare::Package;
 use descriptor_answers_rust_proto::ledare::DescriptorAnswers;
 use pdk_rust_proto::ledare::Pdk;
 use python_format::repr;
@@ -106,6 +108,10 @@ pub struct Takes {
     pub cells: bool,
     pub channels: bool,
     pub records: bool,
+    /// That the check's own answers hold the electromigration limits, the
+    /// electromigration check's, which takes no answers of the pool's
+    /// programs (`--pool-answers`).
+    pub limits: bool,
 }
 
 /// Why a command line isn't the `report` command's, in words.
@@ -178,7 +184,7 @@ pub fn arguments(argv: &[OsString], takes: Takes) -> Result<Arguments, Usage> {
                 found.readings = PathBuf::from(value);
                 "--readings"
             }
-            b"--pool-answers" => {
+            b"--pool-answers" if !takes.limits => {
                 found.pool_answers = PathBuf::from(value);
                 "--pool-answers"
             }
@@ -290,7 +296,10 @@ pub fn arguments(argv: &[OsString], takes: Takes) -> Result<Arguments, Usage> {
     if takes.signoff {
         required.push("--signoff");
     }
-    required.extend(["--readings", "--pool-answers"]);
+    required.push("--readings");
+    if !takes.limits {
+        required.push("--pool-answers");
+    }
     if takes.answers {
         required.push("--answers");
     }
@@ -326,6 +335,38 @@ pub fn arguments(argv: &[OsString], takes: Takes) -> Result<Arguments, Usage> {
         ));
     }
     Ok(found)
+}
+
+/// The error of a library that the tree refused, as `Library.FromString`
+/// or `from_library` raised it.
+pub fn refused_cells(refusal: Refusal) -> Raised {
+    let class = match refusal.kind() {
+        "DecodeError" => Class::DecodeError,
+        "CellError" => Class::CellError,
+        "RecursionError" => Class::RecursionError,
+        _ => Class::ValueError,
+    };
+    Raised::new(class, refusal.to_string())
+}
+
+/// The cells that the block's layout action drew of `package`, its
+/// circuit, as pool.py's `_cells` read them: a ValueError of the cells of
+/// another top.
+pub fn cells(given: &Arguments, package: &Package) -> Result<Tree, Raised> {
+    let bytes = read(&given.cells)?;
+    let library = Tree::decoded(&bytes).map_err(refused_cells)?;
+    if library.top != package.top {
+        return Err(Raised::new(
+            Class::ValueError,
+            format!(
+                "{} has the cells of {}, not of {}",
+                fs_words(given.cells.as_os_str().as_bytes()),
+                library.top,
+                package.top
+            ),
+        ));
+    }
+    Tree::of(library, bytes).map_err(refused_cells)
 }
 
 /// `bytes` decoded as `M`, as protobuf's Python decodes it, its repeated
@@ -723,10 +764,15 @@ pub fn refuse(program: &str, takes: Takes, usage: &Usage) -> ! {
     } else {
         ""
     };
+    let pool_answers = if takes.limits {
+        ""
+    } else {
+        " --pool-answers POOL_ANSWERS"
+    };
     eprintln!(
         "usage: {program} report --block BLOCK{cells} --circuit CIRCUIT --pdk PDK \
-         --descriptor DESCRIPTOR{signoff} --readings READINGS --pool-answers POOL_ANSWERS\
-         {answers} --report REPORT [--pool-part {{given,deferred}}] [--pool POOL] \
+         --descriptor DESCRIPTOR{signoff} --readings READINGS{pool_answers}{answers} --report \
+         REPORT [--pool-part {{given,deferred}}] [--pool POOL] \
          [--pool-error POOL_ERROR]{channels}{records} [--in-process]"
     );
     eprintln!("{program}: error: {usage}");

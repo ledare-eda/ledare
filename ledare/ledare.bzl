@@ -2841,7 +2841,8 @@ def ledare_block(
       Rules build the check's simulations
       (`name_<pdk>_electromigration_simulations`), which its planner plans
       (`name_<pdk>_electromigration_plan_tool`), and its report, which its
-      report's program writes (`name_<pdk>_electromigration_tool`), from the
+      report's program writes (signoff/electromigration/electromigration_report.rs),
+      from the
       LedareBlockInfo of `name` and the layout's LedareLayoutInfo,
       and the test's arguments (`name_<pdk>_electromigration_arguments`)
       from the report and the LedareBlockInfo of `name`.
@@ -4874,7 +4875,8 @@ _POOL_CHECKS = {
     ),
     "electromigration": struct(
         answers = "electromigration",
-        program = "//ledare/signoff/electromigration:main",
+        program = "//ledare/signoff/electromigration",
+        binary = "//ledare/signoff/electromigration:electromigration_report",
         planner = "//ledare/signoff/electromigration:plan",
         plans = True,
         signoff = False,
@@ -5177,8 +5179,8 @@ _pool_report = rule(
         "pool_answers": attr.label(allow_single_file = [".binpb"]),
         # The pools' readings, `name_<pdk>_electromigration_readings`.
         "readings": attr.label(mandatory = True, providers = [LedareReadingsInfo]),
-        # The check's report's program as a binary with its PDK, without
-        # the block's code: ledare/signoff/electromigration/main.py or the
+        # The check's report's program, without the block's code: a Rust
+        # program (`binary` of its traits), or a binary with its PDK of the
         # check's main module under ledare/signoff.
         "runner": attr.label(executable = True, cfg = "exec", mandatory = True),
         "signoff": attr.label(allow_single_file = [".binpb"]),
