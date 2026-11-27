@@ -14,7 +14,8 @@
 //! which holds the check through its extension, reached only with care:
 //! squares rounded once past 2^53 and a length of 0; NumPy's `where`,
 //! `sign` and `minimum` of NaNs and zeros; NumPy's broadcasting and
-//! indexing errors of a period's arrays; the frontier's order; Python's
+//! indexing errors of a period's arrays; the frontier's order, and of a
+//! period of one dimension in one pass as of its arrays; Python's
 //! `max` and `min` of ties; the stated walk's refusals; and the channels of
 //! a file, their failures and a device without its current.
 
@@ -173,6 +174,145 @@ fn a_frontier_of_currents_falling_and_voltages_rising() {
     );
     // Reversed, nothing conducts the other way.
     assert!(frontier(&periods, -1.0).unwrap().is_empty());
+}
+
+/// Of a seeded generator, the next of `palette`: a period's values among
+/// zeros of either sign, NaNs, infinities, and drain voltages at their
+/// tolerance's edge, where a sample is or isn't beyond it to the last bit.
+fn drawn(state: &mut u64, palette: &[f64]) -> f64 {
+    *state ^= *state << 13;
+    *state ^= *state >> 7;
+    *state ^= *state << 17;
+    palette[(*state % palette.len() as u64) as usize]
+}
+
+#[test]
+fn a_period_of_one_dimension_measured_in_one_pass_as_by_its_arrays() {
+    // The drain's voltages about where |V_DS| meets its tolerance with the
+    // source at 0, d = reltol * d + 2 * VNTOL, a few ulps either side, of
+    // each reltol: some equal to it, which `>` leaves out.
+    let mut edges = Vec::new();
+    for reltol in [STATIC_RELTOL, TRANSIENT_RELTOL] {
+        let root = 2.0 * VNTOL / (1.0 - reltol);
+        let mut d = root;
+        for _ in 0..8 {
+            d = f64::from_bits(d.to_bits() - 1);
+        }
+        for _ in 0..17 {
+            edges.push(d);
+            edges.push(-d);
+            d = f64::from_bits(d.to_bits() + 1);
+        }
+    }
+    let currents = [
+        0.0,
+        -0.0,
+        1e-3,
+        -1e-3,
+        2e-3,
+        1e-3,
+        5e-4,
+        f64::NAN,
+        f64::INFINITY,
+        f64::NEG_INFINITY,
+        f64::MIN_POSITIVE,
+    ];
+    let mut volts = vec![
+        0.0,
+        -0.0,
+        1.0,
+        -1.0,
+        3.3,
+        -3.3,
+        1e-9,
+        f64::NAN,
+        f64::INFINITY,
+        f64::NEG_INFINITY,
+    ];
+    volts.extend(&edges);
+    let sources = [0.0, -0.0, 0.0, 1.0, -1.0, f64::NAN, f64::INFINITY];
+    let states = [at("a"), at("b")];
+    let mut state = 0x9e37_79b9_7f4a_7c15;
+    let (mut points, mut beyond_edge, mut at_edge) = (0, 0, 0);
+    for case in 0..400 {
+        let n = case % 23;
+        let mut series =
+            |palette: &[f64]| -> Vec<f64> { (0..n).map(|_| drawn(&mut state, palette)).collect() };
+        let times: Vec<f64> = (0..n).map(|k| k as f64 * 1e-9).collect();
+        let current = series(&currents);
+        let d = series(&volts);
+        // The source mostly at 0, so that the drain meets its edge.
+        let s: Vec<f64> = series(&sources)
+            .into_iter()
+            .map(|v| if case % 3 == 0 { v } else { 0.0 })
+            .collect();
+        let mut held = period(&states[case % 2], &times, &current, &d, &s);
+        held.reltol = [STATIC_RELTOL, TRANSIENT_RELTOL][case % 4 / 2];
+        // What `frontier` measures in one pass.
+        assert_eq!(one_dimensional(&held), Some(n));
+        for sign in [1.0, -1.0] {
+            let (mut once, mut arrays) = (Vec::new(), Vec::new());
+            line_points(&held, sign, n, &mut once);
+            array_points(&held, sign, &mut arrays).unwrap();
+            let bits = |found: &[Point<'_>]| -> Vec<(u64, u64, u64, *const At, u64)> {
+                found
+                    .iter()
+                    .map(|&(c, v, p, at, t)| {
+                        (
+                            c.to_bits(),
+                            v.to_bits(),
+                            p.to_bits(),
+                            at as *const At,
+                            t.to_bits(),
+                        )
+                    })
+                    .collect()
+            };
+            assert_eq!(bits(&once), bits(&arrays), "case {case}, sign {sign}");
+            points += once.len();
+            for k in 0..n {
+                let vds = sign * (d[k] - s[k]);
+                let within = held.reltol * (d[k].abs() + s[k].abs()) + 2.0 * VNTOL;
+                if sign * current[k] > 0.0 && edges.contains(&d[k]) && s[k] == 0.0 {
+                    beyond_edge += usize::from(vds > within);
+                    at_edge += usize::from(vds == within);
+                }
+            }
+        }
+    }
+    // The cases reach what they hold: points of either way, beyond the
+    // edge and at it.
+    assert!(points > 400, "{points}");
+    assert!(beyond_edge > 10 && at_edge > 0, "{beyond_edge} {at_edge}");
+}
+
+#[test]
+fn a_series_shorter_than_its_shape_is_measured_by_its_arrays() {
+    // A current of one sample by its shape and none by its values, as a
+    // Rust caller may build it, which no file's readings give: the arrays'
+    // path, which finds nothing, where the one pass would index past it.
+    let here = at("a");
+    let mut short = period(&here, &[0.0], &[1.0], &[1.0], &[0.0]);
+    short.current = Nd::of(vec![], vec![1]);
+    let mut arrays = Vec::new();
+    array_points(&short, 1.0, &mut arrays).unwrap();
+    assert!(arrays.is_empty());
+    assert_eq!(frontier(std::slice::from_ref(&short), 1.0), Ok(vec![]));
+    assert_eq!(one_dimensional(&short), None);
+    // So of each series, and of values beyond the shape.
+    for k in 0..4 {
+        for values in [vec![], vec![1.0, 1.0]] {
+            let mut held = period(&here, &[0.0], &[1.0], &[1.0], &[0.0]);
+            let series = [
+                &mut held.current,
+                &mut held.drain_v,
+                &mut held.source_v,
+                &mut held.times,
+            ];
+            *series.into_iter().nth(k).unwrap() = Nd::of(values.clone(), vec![1]);
+            assert_eq!(one_dimensional(&held), None, "series {k}, {values:?}");
+        }
+    }
 }
 
 #[test]

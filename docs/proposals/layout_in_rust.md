@@ -2266,13 +2266,6 @@ is an MR of its own, at the point that it names.
   the pool; so the next MR that edits each names the crate's own in their place,
   or drops the line.
 
-- **The hot carriers' frontier's arrays** (`signoff_hot_carriers`' `frontier`),
-  each of NumPy's steps an array of its own, as base's were, and each conducting
-  sample's rows taken as arrays of their own: a file of four million samples
-  peaks at 645 MiB, against base's 988 MiB (!1304's review). The one-dimensional
-  case in one pass, its rows read as values, which changes no result; with 16f's
-  next MR or alone.
-
 - **The rows' redrawing after the source taps' Python** (15j's sixth MR):
   ledare/layout/rows/redrawing.py, and the placement extension's functions that
   it alone calls (`shifted` among them), have no caller but mos_test.py since
