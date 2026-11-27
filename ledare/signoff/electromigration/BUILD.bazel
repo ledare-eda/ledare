@@ -88,8 +88,14 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":network_rust",
-    data = ["//ledare/pdk:gf180mcuD_descriptor_binpb"],
-    env = {"GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)"},
+    data = [
+        "//ledare/pdk:gf180mcuD_descriptor_binpb",
+        "//ledare/pdk:sky130A_descriptor_binpb",
+    ],
+    env = {
+        "GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
+        "SKY130A": "$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)",
+    },
     deps = [
         # The judge's summary of the reports that measure_test.py's cases,
         # moved here, held measure.py's to (measuring_tests.rs).
@@ -366,7 +372,6 @@ py_library(
     name = "electromigration",
     srcs = [
         "check.py",
-        "figures.py",
         "solving.py",
     ],
     # The check's program, which `check.measure_target` runs.
@@ -700,22 +705,6 @@ py_test(
         "//ledare/layout/devices",
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/schematic",
-    ],
-)
-
-# The figures of a current over a period, and their limits.
-py_test(
-    name = "figures_test",
-    # Small: 1.1 s on a quiet machine.
-    size = "small",
-    srcs = ["figures_test.py"],
-    deps = [
-        ":electromigration",
-        ":testing",
-        "//ledare/layout:cells",
-        "//ledare/pdk",
-        "//ledare/pdk:sky130A_descriptor",
-        "@pypi//numpy",
     ],
 )
 

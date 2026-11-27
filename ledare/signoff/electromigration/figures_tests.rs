@@ -108,6 +108,10 @@ fn equal_periods_are_integrated_once() {
     let (v, _) = flat(&[&a, &b, &a]);
     let times = [0.0, 1.0, 2.0];
     let other_times = [0.0, 1.5, 2.0];
+    // The repeated period's currents and times, copies allocated apart, so
+    // that periods are alike by their values, not their addresses.
+    let (w_again, times_again) = (w.clone(), times.to_vec());
+    assert_ne!(w.as_ptr(), w_again.as_ptr());
     let response = [1.0, 2.0, 3.0, -1.0, 1.0, 0.0];
     let periods = [
         Period {
@@ -123,8 +127,8 @@ fn equal_periods_are_integrated_once() {
             times: &other_times,
         },
         Period {
-            w: matrix(&w, regions_columns),
-            times: &times,
+            w: matrix(&w_again, regions_columns),
+            times: &times_again,
         },
     ];
     let mut seen = Seen::default();
@@ -153,6 +157,8 @@ fn the_figures_of_a_current_over_a_period() {
         }],
     );
     let expected = [0.25, 0.5, 0.5, (5.0f64 / 6.0).sqrt()];
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].len(), expected.len(), "{found:?}");
     for (f, e) in found[0].iter().zip(expected) {
         assert!((f - e).abs() <= 1e-15, "{f} {e}");
     }
@@ -513,4 +519,380 @@ fn a_period_of_the_least_step_has_its_figures() {
     assert!(near(&found, [2.0; 4]), "{found:?}");
     let found = one_region(&[least, least], &[0.0, 1.0]);
     assert_eq!(found, vec![least; 4]);
+}
+
+// What figures_test.py held figures.py's `over_period`, `over_periods` and
+// `period_carried` to through the extension, which went with figures.py
+// (proposals/layout_in_rust.md, step 16j). Its `figure_limits` case is
+// measuring_tests.rs's, where the crate's are.
+
+/// figures_test.py's `_integrated`: the `FIGURES` of each row of
+/// `current`, a row of `times.len()` each, linear between `times`, over
+/// their period, integrated step by step: a reference for `over_periods`.
+fn integrated(current: &[f64], times: &[f64]) -> Vec<f64> {
+    let n = times.len();
+    let period = times[n - 1] - times[0];
+    let mut found = Vec::new();
+    for row in current.chunks(n) {
+        let (mut mean, mut size, mut square) = (0.0, 0.0, 0.0);
+        for k in 0..n - 1 {
+            let (a, b, step) = (row[k], row[k + 1], times[k + 1] - times[k]);
+            mean += (a + b) / 2.0 * step;
+            square += (a * a + a * b + b * b) / 3.0 * step;
+            if a * b < 0.0 {
+                size += (a * a + b * b) / (2.0 * (a.abs() + b.abs())) * step;
+            } else {
+                size += (a.abs() + b.abs()) / 2.0 * step;
+            }
+        }
+        let (mean, size, square) = (mean / period, size / period, square / period);
+        let up = ((size + mean) / 2.0).max(0.0);
+        let down = ((size - mean) / 2.0).max(0.0);
+        let most = row.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+        let least = row.iter().copied().fold(f64::INFINITY, f64::min);
+        let higher = most >= -least;
+        found.extend([
+            mean.abs(),
+            if higher { up } else { down },
+            up.max(down),
+            square.max(0.0).sqrt(),
+        ]);
+    }
+    found
+}
+
+/// `response`, a row each of `regions`, times `w`, a row each of
+/// `samples`: each row's current at each time.
+fn currents_at(response: &[f64], regions: usize, w: &[f64], samples: usize) -> Vec<f64> {
+    let mut found = Vec::new();
+    for row in response.chunks(regions.max(1)) {
+        for t in 0..samples {
+            found.push((0..regions).map(|r| row[r] * w[r * samples + t]).sum());
+        }
+    }
+    found
+}
+
+/// Whether `found` is `expected`, each within `atol` + `rtol` of its own
+/// size, as NumPy's `assert_allclose` holds it.
+fn allclose(found: &[f64], expected: &[f64], rtol: f64, atol: f64) -> bool {
+    found.len() == expected.len()
+        && found
+            .iter()
+            .zip(expected)
+            .all(|(f, e)| (f - e).abs() <= atol + rtol * e.abs())
+}
+
+/// A period of `w`, a row each of its regions, at `times`.
+fn period_of<'a>(w: &'a [f64], times: &'a [f64]) -> Period<'a> {
+    Period {
+        w: matrix(w, times.len()),
+        times,
+    }
+}
+
+/// figures_test.py's `test_the_figures_of_a_current_over_a_period`, but its
+/// first figures, `the_figures_of_a_current_over_a_period`'s: a current
+/// that changes sign at the middle of its one step; a tall short pulse one
+/// way and a long low current the other, whose higher peak, not its larger
+/// average, chooses the direction; and two regions' currents, a wire
+/// carrying their difference.
+#[test]
+fn the_figures_of_currents_over_their_periods() {
+    let one = [1.0];
+    let found = over_periods(matrix(&one, 1), &[period_of(&[1.0, -1.0], &[0.0, 1.0])]);
+    assert!(
+        allclose(
+            &found[0],
+            &[0.0, 0.25, 0.25, (1.0f64 / 3.0).sqrt()],
+            1e-7,
+            1e-15
+        ),
+        "{found:?}"
+    );
+    let w = [0.0, 4.0, 0.0, -1.0, -1.0, -1.0, 0.0];
+    let times = [0.0, 0.5, 1.0, 2.0, 3.0, 4.0, 5.0];
+    let found = over_periods(matrix(&one, 1), &[period_of(&w, &times)]);
+    assert!(
+        allclose(&found[0][..3], &[0.2, 0.4, 0.6], 1e-7, 0.0),
+        "{found:?}"
+    );
+    let response = [1.0, -1.0, 2.0, 0.0];
+    let w = [1.0, 1.0, 1.0, 1.0];
+    let found = over_periods(matrix(&response, 2), &[period_of(&w, &[0.0, 1.0])]);
+    assert!(
+        allclose(
+            &found[0],
+            &[0.0, 0.0, 0.0, 0.0, 2.0, 2.0, 2.0, 2.0],
+            1e-7,
+            0.0
+        ),
+        "{found:?}"
+    );
+}
+
+/// Over several periods together, each period's figures are those that
+/// integrating each row's current step by step gives, from its values at
+/// either end of each step: of 40 rows of the currents of 3 regions, over
+/// periods of their own times, one with a step of no length, currents that
+/// change sign within steps; and each the figures of its period alone
+/// (`test_the_figures_over_several_periods`, its draws this generator's).
+#[test]
+fn the_figures_over_several_periods() {
+    let mut random = Random(7);
+    let response: Vec<f64> = (0..40 * 3).map(|_| random.normal()).collect();
+    let mut drawn: Vec<(Vec<f64>, Vec<f64>)> = Vec::new();
+    for length in [9usize, 14, 2] {
+        let mut times = Vec::new();
+        let mut at = 0.0;
+        for _ in 0..length {
+            at += 0.5 + random.next();
+            times.push(at);
+        }
+        if length > 2 {
+            times[4] = times[3];
+        }
+        let w: Vec<f64> = (0..3 * length).map(|_| random.normal()).collect();
+        drawn.push((w, times));
+    }
+    let periods: Vec<Period<'_>> = drawn.iter().map(|(w, t)| period_of(w, t)).collect();
+    let found = over_periods(matrix(&response, 3), &periods);
+    assert_eq!(found.len(), 3);
+    for (k, ((w, times), figures)) in drawn.iter().zip(&found).enumerate() {
+        let expected = integrated(&currents_at(&response, 3, w, times.len()), times);
+        assert!(allclose(figures, &expected, 1e-12, 1e-15), "period {k}");
+        let alone = over_periods(matrix(&response, 3), &[period_of(w, times)]);
+        assert!(
+            allclose(&alone[0], figures, 1e-12, 1e-15),
+            "period {k} alone"
+        );
+    }
+}
+
+/// Repeated current histories and repeated periods give each period's
+/// figures in the given order, those of its own integral
+/// (`test_duplicate_regions_and_periods_are_integrated_once`; that the
+/// crate integrates each distinct period once is
+/// `equal_periods_are_integrated_once`'s).
+#[test]
+fn repeated_regions_and_periods_keep_their_order() {
+    let mut random = Random(17);
+    let response: Vec<f64> = (0..7 * 5).map(|_| random.normal()).collect();
+    let regions = [0, 1, 0, 2, 0];
+    let pick = |rows: &[f64], samples: usize| -> Vec<f64> {
+        regions
+            .iter()
+            .flat_map(|&r| rows[r * samples..(r + 1) * samples].to_vec())
+            .collect()
+    };
+    let a_rows: Vec<f64> = (0..3 * 9).map(|_| random.normal()).collect();
+    let b_rows: Vec<f64> = (0..3 * 6).map(|_| random.normal()).collect();
+    let (a, b) = (pick(&a_rows, 9), pick(&b_rows, 6));
+    let ta: Vec<f64> = (0..9).map(f64::from).collect();
+    let tb: Vec<f64> = (0..6).map(f64::from).collect();
+    // The repeated periods' currents and times, copies allocated apart, as
+    // base's were.
+    let (a_again, ta_again, b_again, tb_again) = (a.clone(), ta.clone(), b.clone(), tb.clone());
+    let periods = [
+        period_of(&a, &ta),
+        period_of(&b, &tb),
+        period_of(&a_again, &ta_again),
+        period_of(&b_again, &tb_again),
+    ];
+    let found = over_periods(matrix(&response, 5), &periods);
+    assert_eq!(found.len(), periods.len());
+    for (k, (period, figures)) in periods.iter().zip(&found).enumerate() {
+        let samples = period.times.len();
+        let expected = integrated(
+            &currents_at(&response, 5, period.w.values, samples),
+            period.times,
+        );
+        assert!(allclose(figures, &expected, 1e-12, 1e-15), "period {k}");
+    }
+}
+
+/// Regions that match in one period but differ by even one float in
+/// another don't share their response coefficients
+/// (`test_regions_must_match_exactly_at_every_period`).
+#[test]
+fn regions_must_match_exactly_at_every_period() {
+    let row = [0.0, 2.0, -1.0];
+    let a: Vec<f64> = row.repeat(3);
+    let mut b = a.clone();
+    b[3 + 1] = b[3 + 1].next_up();
+    let response = [1.0, 2.0, 3.0, -1.0, 1.0, 0.0];
+    let times = [0.0, 1.0, 2.0];
+    let periods = [period_of(&a, &times), period_of(&b, &times)];
+    let found = over_periods(matrix(&response, 3), &periods);
+    for (k, (period, figures)) in periods.iter().zip(&found).enumerate() {
+        let expected = integrated(&currents_at(&response, 3, period.w.values, 3), &times);
+        assert!(allclose(figures, &expected, 1e-12, 1e-15), "period {k}");
+    }
+}
+
+/// Regrouping coefficients can turn unequal peaks into a tie, but the two
+/// directions' averages can differ enough to hide a failure: the original
+/// peak comparison is kept, for either sign and either direction having
+/// the larger peak. The figures that don't depend on the direction are
+/// held to the reference, and the bidirectional figure to exact
+/// arithmetic's direction; against gf180mcuD's m1 limits at 125 °C, 0.67
+/// mA per um steady and 1.0 bidirectional, which measuring_tests.rs's
+/// `the_limits_that_each_pdk_holds_a_current_to` holds
+/// (`test_grouping_preserves_the_direction_of_nearly_equal_peaks`).
+#[test]
+fn grouping_preserves_the_direction_of_nearly_equal_peaks() {
+    let x: Vec<f64> = [0.0, 0.1, 0.0, 0.0, 0.0, 0.0]
+        .iter()
+        .map(|v| v / 128.0)
+        .collect();
+    let y: Vec<f64> = [0.0, 0.0, 0.0, -1.0, -1.0, 0.0]
+        .iter()
+        .map(|v| v / 128.0)
+        .collect();
+    let w: Vec<f64> = [x.clone(), y, x].concat();
+    let times: Vec<f64> = [0.0, 1.0, 2.0, 2.5, 4.0, 4.5]
+        .iter()
+        .map(|t| t * 1e-9)
+        .collect();
+    let (steady, bidirectional_limit) = (0.67, 1.0);
+    let spacing = 0.08f64.next_up() - 0.08;
+    for (middle, bidirectional) in [
+        (0.08, 1.1377777777777778),
+        (0.08 - 4.0 * spacing, 0.5688888888888889),
+    ] {
+        for sign in [1.0, -1.0] {
+            let response: Vec<f64> = [0.1, middle, 0.7]
+                .iter()
+                .map(|r| r * 4096.0 * sign)
+                .collect();
+            let found = over_periods(
+                matrix(&response, 3),
+                &[period_of(&w, &times), period_of(&w, &times)],
+            );
+            let expected = integrated(&currents_at(&response, 3, &w, times.len()), &times);
+            for figures in &found {
+                for k in [0, 2, 3] {
+                    assert!(
+                        allclose(&[figures[k]], &[expected[k]], 1e-12, 0.0),
+                        "{middle} {sign}: figure {k}"
+                    );
+                }
+                // To seven places, as `assertAlmostEqual` held it.
+                assert!(
+                    (figures[1] - bidirectional).abs() < 5e-8,
+                    "{middle} {sign}: {}",
+                    figures[1]
+                );
+                let ratio = (figures[0] / steady).max(figures[1] / bidirectional_limit);
+                assert_eq!(ratio > 1.0, middle == 0.08, "{middle} {sign}");
+            }
+        }
+    }
+}
+
+/// Peaks that tie in exact arithmetic, though the computed ones don't: the
+/// direction is the positive one, whose average is 1.375, not the computed
+/// negative one's 0.875, which would pass gf180mcuD's m1 bidirectional limit
+/// of 1.0 where the steady figure, 0.5, is within its 0.67 (!1383's review).
+#[test]
+fn peaks_tied_exactly_take_the_positive_direction() {
+    let h = 2f64.powi(-53);
+    let w = [1.0, 1.0, -h, h, h, -h, h, h, -1.0];
+    let times = [0.0, 0.125, 1.0];
+    let found = over_periods(matrix(&[4.0, 4.0, 4.0], 3), &[period_of(&w, &times)]);
+    assert_eq!(found[0].len(), 4, "{found:?}");
+    let (steady, bidirectional) = (found[0][0], found[0][1]);
+    assert!(
+        (steady - 0.5).abs() < 1e-12 && (bidirectional - 1.375).abs() < 1e-12,
+        "{found:?}"
+    );
+    assert!((steady / 0.67).max(bidirectional / 1.0) > 1.0);
+}
+
+/// Periods are alike only where both their currents and their times are
+/// (`test_periods_must_match_both_currents_and_time_samples`).
+#[test]
+fn periods_must_match_both_currents_and_time_samples() {
+    let a = [0.0_f64, 2.0, 1.0];
+    let mut b = a;
+    b[1] = b[1].next_up();
+    let (ta, tb) = ([0.0, 0.25, 1.0], [0.0, 0.75, 1.0]);
+    let periods = [
+        period_of(&a, &ta),
+        period_of(&a, &tb),
+        period_of(&b, &ta),
+        period_of(&a, &ta),
+    ];
+    let found = over_periods(matrix(&[1.0], 1), &periods);
+    for (k, (period, figures)) in periods.iter().zip(&found).enumerate() {
+        let expected = integrated(period.w.values, period.times);
+        assert!(allclose(figures, &expected, 1e-12, 1e-15), "period {k}");
+    }
+    assert_ne!(found[0][0], found[1][0]);
+}
+
+/// No cross-section or cut gives each period no figure, whatever its
+/// currents and times; no period, none; and regions that carry nothing,
+/// each row's figures nought (`test_no_cross_sections_or_cuts`,
+/// `test_no_rows_and_times_of_another_rank`'s first, `test_no_periods`,
+/// `test_no_regions_carrying_current`).
+#[test]
+fn no_rows_no_periods_and_no_regions() {
+    let none = Matrix {
+        values: &[],
+        rows: 0,
+        columns: 2,
+    };
+    let found = over_periods(none, &[period_of(&[1.0; 6], &[0.0, 1.0, 2.0])]);
+    assert_eq!(found, [Vec::<f64>::new()]);
+    let none = Matrix {
+        values: &[],
+        rows: 0,
+        columns: 1,
+    };
+    let found = over_periods(
+        none,
+        &[Period {
+            w: Matrix {
+                values: &[],
+                rows: 1,
+                columns: 0,
+            },
+            times: &[],
+        }],
+    );
+    assert_eq!(found, [Vec::<f64>::new()]);
+    assert!(over_periods(matrix(&[1.0; 6], 3), &[]).is_empty());
+    let unconnected = Matrix {
+        values: &[],
+        rows: 2,
+        columns: 0,
+    };
+    let empty = |samples: usize| Matrix {
+        values: &[],
+        rows: 0,
+        columns: samples,
+    };
+    let (t3, t4) = ([0.0, 1.0, 2.0], [0.0, 1.0, 2.0, 3.0]);
+    let found = over_periods(
+        unconnected,
+        &[
+            Period {
+                w: empty(3),
+                times: &t3,
+            },
+            Period {
+                w: empty(4),
+                times: &t4,
+            },
+            Period {
+                w: empty(3),
+                times: &t3,
+            },
+        ],
+    );
+    assert_eq!(found.len(), 3);
+    for figures in &found {
+        assert_eq!(figures, &vec![0.0; 2 * 4]);
+    }
 }
