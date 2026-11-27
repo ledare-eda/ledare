@@ -474,60 +474,10 @@ pub fn stdout_encoding() -> Result<(), String> {
     }
 }
 
-/// The C library's `isspace` of the C locale, which `strtol` skips.
-fn c_space(byte: u8) -> bool {
-    matches!(byte, b' ' | b'\t' | b'\n' | 0x0b | 0x0c | b'\r')
-}
-
-/// Python 3.12's limit of the digits that `int` reads of a str,
-/// `sys.get_int_max_str_digits()`, 0 for none, of `PYTHONINTMAXSTRDIGITS`'s
-/// value, `given`, as CPython reads it when it starts
-/// (`config_init_int_max_str_digits`, `_Py_str_to_int`): unset or empty,
-/// 4300; else a C `int` as `strtol` reads it in base 10, after spaces and
-/// of a sign, nothing after its digits, of 0 or at least 640. Else Python
-/// refuses to start of it (`startup_of`).
-pub fn int_max_str_digits_of(given: Option<&[u8]>) -> Option<usize> {
-    let Some(given) = given.filter(|given| !given.is_empty()) else {
-        return Some(signoff_items::DEFAULT_MAX_DIGITS);
-    };
-    let refused = || None;
-    let start = given
-        .iter()
-        .position(|&b| !c_space(b))
-        .unwrap_or(given.len());
-    let rest = &given[start..];
-    let (negative, digits) = match rest.split_first() {
-        Some((b'-', digits)) => (true, digits),
-        Some((b'+', digits)) => (false, digits),
-        _ => (false, rest),
-    };
-    if digits.is_empty() || !digits.iter().all(u8::is_ascii_digit) {
-        return refused();
-    }
-    let mut value: i64 = 0;
-    for &digit in digits {
-        value = value
-            .saturating_mul(10)
-            .saturating_add(i64::from(digit - b'0'));
-    }
-    let value = if negative { -value } else { value };
-    match usize::try_from(value) {
-        Ok(limit) if limit == 0 || (640..=i32::MAX as usize).contains(&limit) => Some(limit),
-        _ => refused(),
-    }
-}
-
-/// What CPython 3.12 writes to stderr of a `PYTHONUTF8` that it refuses to
-/// start of, exiting 1 (`preconfig_init_utf8_mode`).
-pub const UTF8_MODE_REFUSED: &str = "Fatal Python error: preconfig_init_utf8_mode: invalid \
-                                     PYTHONUTF8 environment variable value\nPython runtime \
-                                     state: preinitializing\n\n";
-
-/// What CPython 3.12 writes to stderr of a `PYTHONINTMAXSTRDIGITS` that it
-/// refuses to start of, exiting 1 (`config_init_int_max_str_digits`).
-pub const DIGITS_REFUSED: &str = "Fatal Python error: config_init_int_max_str_digits: \
-                                  PYTHONINTMAXSTRDIGITS: invalid limit; must be >= 640 or 0 \
-                                  for unlimited.\nPython runtime state: preinitialized\n\n";
+// Python's limit of an int's digits and its refusals to start, of a crate that
+// judges nothing, which the programs that take Python's places share
+// (proposals/layout_in_rust.md, Decided 16).
+pub use python_text::{DIGITS_REFUSED, UTF8_MODE_REFUSED, int_max_str_digits_of};
 
 /// Whether a tests' program starts of the environment, `variable` giving
 /// each variable's bytes, as CPython 3.12 starts, in its order: a
@@ -541,11 +491,8 @@ pub fn startup_of(
     variable: &dyn Fn(&str) -> Option<Vec<u8>>,
     encoding: impl FnOnce() -> Result<(), String>,
 ) -> Result<(), (i32, String)> {
-    if variable("PYTHONUTF8").is_some_and(|mode| !matches!(mode.as_slice(), b"" | b"0" | b"1")) {
-        return Err((1, UTF8_MODE_REFUSED.to_string()));
-    }
-    if int_max_str_digits_of(variable("PYTHONINTMAXSTRDIGITS").as_deref()).is_none() {
-        return Err((1, DIGITS_REFUSED.to_string()));
+    if let Some(words) = python_text::startup_refusal(variable) {
+        return Err((1, words.to_string()));
     }
     encoding().map_err(|words| (2, format!("error: {words}\n")))
 }

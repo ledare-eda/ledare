@@ -54,7 +54,7 @@ use buffa::{Message, MessageField};
 use draw_arguments::Arguments;
 use draw_failure_rust_proto::ledare::DrawFailure;
 use draw_failure_rust_proto::ledare::draw_failure::Kind;
-use draw_inputs::{Failure, Inputs, Source, diagram_of};
+use draw_inputs::{Failure, Inputs, Source};
 use draw_placed_rust_proto::ledare::draw::{
     Checked, Count, FillExclusion, Placed, RowCell, Sources,
 };
@@ -302,7 +302,7 @@ fn failed(arguments: &Arguments, failure: Failure) -> ExitCode {
             ExitCode::from(1)
         }
         Failure::Refused(words) => {
-            eprintln!("{}", banner(arguments, &words));
+            eprintln!("{}", stick_failures::banner(arguments, &words));
             ExitCode::from(1)
         }
         Failure::Unread(words) => {
@@ -344,41 +344,6 @@ fn failure_record(failure: &Failure) -> DrawFailure {
         words,
         ..Default::default()
     }
-}
-
-/// `stick_layout`'s `main`'s words for a refusal, `words`: the block, its
-/// PDK, and what it can't be drawn from, its subcell, its own layout apart
-/// from its subcells, or its diagram's or script's file, which it named
-/// again as `run` had read them.
-fn banner(arguments: &Arguments, words: &str) -> String {
-    let script = arguments.script();
-    let kind = if script {
-        "procedural layout"
-    } else {
-        "stick diagram"
-    };
-    let part = arguments.get("--part").and_then(|path| {
-        let bytes = std::fs::read(python_text::path(path)).ok()?;
-        part_rust_proto::ledare::stick::Part::decode_from_slice(&bytes).ok()
-    });
-    let source = if script {
-        Source::Script(python_text::path(arguments.get("--script").unwrap_or_default()).into())
-    } else {
-        let given = arguments.get("--diagram").unwrap_or_default();
-        Source::Diagram(diagram_of(given).unwrap_or_else(|_| python_text::path(given).into()))
-    };
-    let file = source.name();
-    let what = match part {
-        Some(part) => format!("its {kind}'s subcell {}", part.name),
-        None if file == "layout" => format!("its {kind}'s own layout, apart from its subcells"),
-        None => format!("its {kind}, {file}"),
-    };
-    format!(
-        "The layout of {} on {} can't be drawn from {what} (step draw): nothing that reads the \
-         layout can be built until it can.\n{words}",
-        arguments.printed("--block"),
-        arguments.printed("--pdk"),
-    )
 }
 
 /// What the step read, as read.proto holds it.

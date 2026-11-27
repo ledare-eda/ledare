@@ -167,3 +167,89 @@ fn word_characters_are_pythons_137936() {
         assert!(!is_word(c), "{c:?}");
     }
 }
+
+/// Python's limit of an int's digits read as CPython reads
+/// PYTHONINTMAXSTRDIGITS when it starts: 0 or at least 640, a C int of
+/// `strtol`'s, after spaces and of a sign; of anything else, Python's
+/// refusal to start.
+#[test]
+fn the_int_digits_limit_is_read_as_python_reads_it() {
+    let read = |given: Option<&str>| int_max_str_digits_of(given.map(str::as_bytes));
+    for (given, limit) in [
+        (None, 4300),
+        (Some(""), 4300),
+        (Some("0"), 0),
+        (Some("-0"), 0),
+        (Some("640"), 640),
+        (Some("+700"), 700),
+        (Some(" \t\n\x0b\x0c\r5000"), 5000),
+        (Some("0000000000000000000000000640"), 640),
+        (Some("2147483647"), 2_147_483_647),
+    ] {
+        assert_eq!(read(given), Some(limit), "{given:?}");
+    }
+    for given in [
+        "639",
+        "1",
+        "-1",
+        "-640",
+        "640 ",
+        " ",
+        "+",
+        "-",
+        "6_40",
+        "0x280",
+        "640.0",
+        "2147483648",
+        "99999999999999999999999",
+        "\u{a0}640",
+        "٦٤٠",
+    ] {
+        assert_eq!(read(Some(given)), None, "{given:?}");
+    }
+    assert!(int_max_str_digits_of(Some(b"64\xff")).is_none());
+}
+
+/// What CPython 3.12 refuses to start of, in its words: a PYTHONUTF8 but
+/// empty, 0 or 1, then a PYTHONINTMAXSTRDIGITS that it doesn't read as a
+/// limit; else nothing.
+#[test]
+fn an_environment_that_python_refuses_to_start_of_is_its_words() {
+    let of = |utf8: Option<&str>, digits: Option<&str>| {
+        startup_refusal(&|name: &str| match name {
+            "PYTHONUTF8" => utf8.map(|v| v.as_bytes().to_vec()),
+            "PYTHONINTMAXSTRDIGITS" => digits.map(|v| v.as_bytes().to_vec()),
+            _ => None,
+        })
+    };
+    assert_eq!(of(None, None), None);
+    assert_eq!(of(Some("1"), Some("640")), None);
+    assert_eq!(of(Some(""), Some("0")), None);
+    assert_eq!(of(Some("2"), Some("1")), Some(UTF8_MODE_REFUSED));
+    assert_eq!(of(None, Some("639")), Some(DIGITS_REFUSED));
+}
+
+/// An int of more digits than a limit, past 640, refused, as Python's
+/// int() refuses it under a smaller `sys.set_int_max_str_digits`; 0 for
+/// none.
+#[test]
+fn an_int_past_a_limit_of_its_digits_is_refused() {
+    let digits = "1".repeat(641);
+    assert!(!int_literal_within(digits.as_bytes(), 640));
+    assert!(int_literal_within(digits.as_bytes(), 641));
+    assert!(int_literal_within("1".repeat(5000).as_bytes(), 0));
+    assert!(int_literal_within(
+        format!("-{}", "1_".repeat(639) + "1").as_bytes(),
+        640
+    ));
+}
+
+/// A str's code points as Python decodes its bytes with "surrogateescape":
+/// each byte of no UTF-8 its lone surrogate, U+DC80 to U+DCFF, so that
+/// `sorted` orders them after `é`.
+#[test]
+fn code_points_are_the_strs_of_surrogateescape() {
+    assert_eq!(code_points("é".as_bytes()), vec![0xe9]);
+    assert_eq!(code_points(b"a\x80"), vec![0x61, 0xdc80]);
+    assert!(code_points(b"\x80") > code_points("é".as_bytes()));
+}

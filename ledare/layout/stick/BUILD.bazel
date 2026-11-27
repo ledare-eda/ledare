@@ -3,13 +3,39 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("@rules_rust//rust:defs.bzl", "rust_test")
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare:dependency_test.bzl", "no_dependency_test")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/pdk:pdks.bzl", "PDKS")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 
 package(default_visibility = ["//ledare:users"])
+
+# Who may take stick/'s crates of stick_layout's command line and failures
+# (`stick_arguments`, `stick_failures`): stick/ and the directories after it,
+# the drawing program's among them, never those that stick/ stands on
+# (proposals/layout_in_rust.md, "Where today's files go"), as rows/'s and
+# finish/'s groups keep their order. Narrower than the order on purpose:
+# routing/ and finish/ are left out too, though they come after stick/, as
+# the routing IR, the lowering and finish's checks are what a front end and
+# the drawing stand on, which must not depend on a front end's command line
+# (Sol's re-check of !1455).
+package_group(
+    name = "after_stick",
+    packages = [
+        "-//ledare/layout/devices/...",
+        "-//ledare/layout/finish/...",
+        "-//ledare/layout/gds/...",
+        "-//ledare/layout/model/...",
+        "-//ledare/layout/routing/...",
+        "-//ledare/layout/rows/...",
+        "-//ledare/layout/statements/...",
+        "-//ledare/layout/subcells/...",
+        "//framework_tests/...",
+        "//ledare/layout/...",
+        "//scratch/...",
+    ],
+)
 
 # A block's layout drawn from its stick diagram (proposals/done/stick_blocks.md,
 # step 3): the four steps of the build's actions, and `DiagramLayout`, which
@@ -389,4 +415,102 @@ rust_test(
         "@crates//:buffa-descriptor",
         "@rules_rust//rust/runfiles",
     ],
+)
+
+# stick_layout's command line, as `argparse` read it for stick_layout.py's
+# parser, which the programs that take its steps' places read alike: the
+# drawing program's `draw` (//ledare/layout/draw:draw_arguments_rust) and
+# `stick_steps`'s declarations and expansion (proposals/layout_in_rust.md,
+# step 8c).
+rust_library(
+    name = "stick_arguments_rust",
+    srcs = [
+        "stick_arguments.rs",
+        "stick_arguments_tests.rs",
+    ],
+    crate_name = "stick_arguments",
+    visibility = [":after_stick"],
+    deps = [
+        "//ledare/layout:python_format_rust",
+        "//ledare/layout:python_text_rust",
+    ],
+)
+
+rust_test(
+    name = "stick_arguments_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":stick_arguments_rust",
+)
+
+# stick_layout's failures, as its steps failed and its `main` printed them,
+# and what every step reads, each refusal in its words, which the drawing
+# program and `stick_steps` fail and read alike.
+rust_library(
+    name = "stick_failures_rust",
+    srcs = [
+        "stick_failures.rs",
+        "stick_failures_tests.rs",
+    ],
+    crate_name = "stick_failures",
+    visibility = [":after_stick"],
+    deps = [
+        ":stick_arguments_rust",
+        "//ledare/layout:python_text_rust",
+        "//ledare/layout/model:part_rust_proto",
+        "//ledare/layout/rows:stated_parameters",
+        "@crates//:buffa",
+    ],
+)
+
+rust_test(
+    name = "stick_failures_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":stick_failures_rust",
+)
+
+# A stick diagram's declarations and expansion steps on stick_layout's
+# command line, which take the place of stick_layout.py's
+# (proposals/layout_in_rust.md, step 8c): Stick's front end and expansion
+# run as diagram.py ran them, each refusal in stick_layout's words
+# (stick_steps.rs).
+rust_library(
+    name = "stick_steps_rust",
+    srcs = [
+        "stick_steps.rs",
+        "stick_steps_tests.rs",
+    ],
+    crate_name = "stick_steps",
+    deps = [
+        ":stick_arguments_rust",
+        ":stick_failures_rust",
+        "//ledare/layout:python_format_rust",
+        "//ledare/layout:python_text_rust",
+        "//ledare/layout/model:part_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+rust_test(
+    name = "stick_steps_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":stick_steps_rust",
+    # The program itself, which the tests of its stdin, its stdout and its
+    # environment run.
+    data = [":stick_steps"],
+    env = {"STICK_STEPS": "$(rootpath :stick_steps)"},
+)
+
+rust_binary(
+    name = "stick_steps",
+    srcs = ["stick_steps_main.rs"],
+    deps = [":stick_steps_rust"],
 )
