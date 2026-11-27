@@ -1,8 +1,18 @@
-//! The schematic's net names in an extracted netlist, as ledare/layout's
-//! names.py reads them for the symmetry check: a node's net, the schematic's
-//! devices flat, the flat netlist's nets, the extracted devices, the
-//! capacitors, and each extracted device matched with the schematic devices
-//! that it can be (`matched`).
+//! The schematic's net names in a flat netlist extracted from a layout, as
+//! ledare/layout's names.py reads them (proposals/layout_in_rust.md, step
+//! 11c): a node's net (`net`), the schematic's devices flat
+//! (`schematic_devices`) and the dummies that a layout's cells report
+//! (`dummy_devices`), the flat netlist's nets (`flat_nets`), the extracted
+//! devices (`extracted_devices`) and capacitors (`capacitors`), each
+//! extracted device matched with the schematic devices that it can be
+//! (`matched`), and the check that the netlist names its nets as the
+//! schematic does (`check`). The symmetry check reads it
+//! (ledare/signoff/symmetry), and the extraction (ledare/layout/extraction).
+//!
+//! It reads an extracted netlist's element cards through `Card`, whatever
+//! holds them: the external SPICE crate's, as the extraction parses Magic's
+//! netlist, or the symmetry check's readings. Each refusal is Python's, by
+//! its class and its words (`Raised`).
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::rc::Rc;
@@ -10,11 +20,95 @@ use std::rc::Rc;
 use circuit::devices;
 use circuit_rust_proto::ledare::{Device as Message, Module, Package, device::Kind, module::Body};
 
-use crate::Raised;
-use crate::cards::{self, Card};
+#[cfg(test)]
+#[path = "net_names_tests.rs"]
+mod tests;
 
 /// names.py's `NamesError`.
-const NAMES_ERROR: &str = "ledare.layout.names.NamesError";
+pub const NAMES_ERROR: &str = "ledare.layout.names.NamesError";
+
+/// An error as the Python raised it: its class, by the name that a
+/// traceback gives it, and its words.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Raised {
+    pub class: String,
+    pub words: String,
+}
+
+impl Raised {
+    pub fn new(class: &str, words: impl Into<String>) -> Raised {
+        Raised {
+            class: class.to_owned(),
+            words: words.into(),
+        }
+    }
+}
+
+/// An element card of an extracted netlist, as external_spice.py's `Card`
+/// reads it of its words: its name, its kind, its nodes and its value, each
+/// Python's IndexError where it has none.
+pub trait Card {
+    /// Its words, as read.
+    fn words(&self) -> &[String];
+
+    /// Its name, its first word.
+    fn name(&self) -> Result<&str, Raised> {
+        (self.words().first())
+            .map(String::as_str)
+            .ok_or_else(|| Raised::new("IndexError", "tuple index out of range"))
+    }
+
+    /// Its kind, its name's first character: R, C, X, M or D.
+    fn kind(&self) -> Result<char, Raised> {
+        (self.name()?.chars().next())
+            .ok_or_else(|| Raised::new("IndexError", "string index out of range"))
+    }
+
+    /// Its words before its parameters: its name, its nodes, and its value,
+    /// its cell or its model.
+    fn positional(&self) -> Vec<&str> {
+        (self.words().iter())
+            .map(String::as_str)
+            .filter(|word| !word.contains('='))
+            .collect()
+    }
+
+    /// Its nodes, its positional words but the first and the last, as
+    /// Python's `[1:-1]` slices them.
+    fn nodes(&self) -> Vec<&str> {
+        let positional = self.positional();
+        if positional.len() < 2 {
+            return Vec::new();
+        }
+        positional[1..positional.len() - 1].to_vec()
+    }
+
+    /// An R or a C card's value, an X card's cell or a D card's model: its
+    /// last positional word.
+    fn value(&self) -> Result<&str, Raised> {
+        (self.positional().last().copied())
+            .ok_or_else(|| Raised::new("IndexError", "tuple index out of range"))
+    }
+}
+
+impl Card for external_spice::Card {
+    fn words(&self) -> &[String] {
+        &self.words
+    }
+}
+
+impl<T: Card + ?Sized> Card for &T {
+    fn words(&self) -> &[String] {
+        (**self).words()
+    }
+}
+
+/// `value`, a number of external SPICE's grammar, in units of 10^`power`
+/// (external_spice.py's `number`), its SpiceError raised as Python raised it.
+pub fn number(value: &str, power: i32) -> Result<f64, Raised> {
+    external_spice::number(value, power)
+        .map_err(|error| Raised::new(external_spice::SPICE_ERROR, error.0))
+}
 
 /// The name in a flat netlist of net or device `name` of instance
 /// `instance`: `XX1.mid` for net `mid` of `X1` (names.py's `inside`).
@@ -31,7 +125,6 @@ pub fn net(node: &str, nets: &HashSet<String>) -> String {
     if nets.contains(node) {
         return node.to_string();
     }
-    use signoff_items::Digits;
     let body = node.strip_suffix('\n').unwrap_or(node);
     let Some(dot) = body.rfind('.') else {
         return node.to_string();
@@ -44,7 +137,7 @@ pub fn net(node: &str, nets: &HashSet<String>) -> String {
         && !numbered.is_empty()
         && numbered
             .iter()
-            .all(|&c| signoff_items::Unicode.decimal(c).is_some())
+            .all(|&c| python_digits::decimal(c).is_some())
         && !head.contains('\n')
     {
         head.to_string()
@@ -182,6 +275,27 @@ struct Frame<'a> {
 /// modules a set; and a module whose walk gave no devices is walked once,
 /// as it gives none again where it has room for its levels below.
 pub fn schematic_devices(package: &Package) -> Result<Vec<Device>, Raised> {
+    flat(package, None)
+}
+
+/// The dummies that the cells of `package`'s top module and of the modules
+/// that it instantiates report (`dummies`, by module, as dummies.py's
+/// `by_module` gives them), with the flat netlist's names of their nets, as
+/// names.py's `dummy_devices` gives them: walked as `schematic_devices`
+/// walks the schematic's devices.
+pub fn dummy_devices(
+    package: &Package,
+    dummies: &HashMap<String, Vec<Message>>,
+) -> Result<Vec<Device>, Raised> {
+    flat(package, Some(dummies))
+}
+
+/// The devices of each module of the walk (names.py's `_flat`): its
+/// netlist's, or of `dummies`, those that its cell reports.
+fn flat(
+    package: &Package,
+    dummies: Option<&HashMap<String, Vec<Message>>>,
+) -> Result<Vec<Device>, Raised> {
     let modules: HashMap<&str, &Module> = package
         .modules
         .iter()
@@ -233,7 +347,11 @@ pub fn schematic_devices(package: &Package) -> Result<Vec<Device>, Raised> {
                     format!("{} has no netlist", frame.module.name),
                 ));
             };
-            for device in &netlist.devices {
+            let own: &[Message] = match dummies {
+                None => &netlist.devices,
+                Some(dummies) => dummies.get(&frame.module.name).map_or(&[], Vec::as_slice),
+            };
+            for device in own {
                 let cell = cell(device)?;
                 let terminals = devices::terminals(device)
                     .map_err(|unsupported| Raised::new("ValueError", unsupported.0))?;
@@ -336,8 +454,8 @@ fn extracted_prefixes() -> BTreeSet<char> {
 /// The devices, not the resistors or the capacitors, of an extracted
 /// netlist's `cards`, whose nets are `nets`, with the nets of their
 /// terminals (names.py's `extracted_devices`).
-pub fn extracted_devices(
-    cards: &[Card<'_>],
+pub fn extracted_devices<C: Card>(
+    cards: &[C],
     nets: &HashSet<String>,
 ) -> Result<Vec<Device>, Raised> {
     let prefixes = extracted_prefixes();
@@ -359,18 +477,14 @@ pub fn extracted_devices(
 
 /// The capacitors of an extracted netlist's `cards`: their nodes, and
 /// femtofarads (names.py's `capacitors`).
-pub fn capacitors(cards: &[Card<'_>]) -> Result<Vec<(String, String, f64)>, Raised> {
+pub fn capacitors<C: Card>(cards: &[C]) -> Result<Vec<(String, String, f64)>, Raised> {
     let mut found = Vec::new();
     for card in cards {
         if card.kind()? != 'C' {
             continue;
         }
         let [a, b] = two(&card.nodes())?;
-        found.push((
-            a.to_string(),
-            b.to_string(),
-            cards::number(card.value()?, -15)?,
-        ));
+        found.push((a.to_string(), b.to_string(), number(card.value()?, -15)?));
     }
     Ok(found)
 }
@@ -431,8 +545,8 @@ pub type Match = (Device, Rc<[Device]>);
 /// nets, each group held once and shared by the devices of its key; `cells`
 /// the schematic's cells of those that Magic extracts as their keys
 /// (names.py's `matched`).
-pub fn matched(
-    cards: &[Card<'_>],
+pub fn matched<C: Card>(
+    cards: &[C],
     package: &Package,
     cells: &HashMap<String, String>,
 ) -> Result<Vec<Match>, Raised> {
@@ -460,4 +574,124 @@ pub fn matched(
         }
     }
     Ok(found)
+}
+
+impl Device {
+    /// The device as names.py's `describe` names it: its cell on its nets.
+    pub fn describe(&self) -> String {
+        format!("{} on {}", self.cell, self.nets.join(" "))
+    }
+}
+
+/// Devices by their keys, in the order of their keys' first devices, as a
+/// dict of them keeps them (names.py's `_by_key`).
+struct Grouped {
+    groups: Vec<(Key, Vec<Device>)>,
+    at: HashMap<Key, usize>,
+}
+
+impl Grouped {
+    fn of(devices: Vec<Device>, mosfets: &HashSet<String>, diodes: &HashSet<String>) -> Grouped {
+        let mut grouped = Grouped {
+            groups: Vec::new(),
+            at: HashMap::new(),
+        };
+        for device in devices {
+            let key = device.key(mosfets, diodes);
+            match grouped.at.get(&key) {
+                Some(&k) => grouped.groups[k].1.push(device),
+                None => {
+                    grouped.at.insert(key.clone(), grouped.groups.len());
+                    grouped.groups.push((key, vec![device]));
+                }
+            }
+        }
+        grouped
+    }
+}
+
+/// Checks that the extracted netlist's `cards`, of `package`'s top module,
+/// name its nets as the schematic does (names.py's `check`): that each of
+/// its devices is a schematic device, or a dummy that the layout's cells
+/// report (`dummies`, by module, as dummies.py's `by_module` gives them),
+/// by its cell and the names of the nets on its terminals, and that each
+/// schematic device and each dummy is in it; `cells` the schematic's cells
+/// of those that Magic extracts devices as, where they differ
+/// (`CapacitorClass.extracted_cell`). A NamesError that lists each problem,
+/// in names.py's order and words, where it doesn't.
+///
+/// # Errors
+///
+/// As said, and the refusals of the walk of `package` (`schematic_devices`)
+/// and of the cards (`Card`), in the order in which names.py met them.
+pub fn check<C: Card>(
+    cards: &[C],
+    package: &Package,
+    cells: &HashMap<String, String>,
+    dummies: &HashMap<String, Vec<Message>>,
+) -> Result<(), Raised> {
+    let (mosfets, diodes) = (mosfet_cells(package), diode_cells(package));
+    let expected = Grouped::of(schematic_devices(package)?, &mosfets, &diodes);
+    // A dummy is of the cell of the device beside it, one of the package's
+    // MOSFETs'.
+    let drawn = Grouped::of(dummy_devices(package, dummies)?, &mosfets, &diodes);
+    let nets = flat_nets(package)?;
+    let mut extracted = extracted_devices(cards, &nets)?;
+    for device in &mut extracted {
+        if let Some(cell) = cells.get(&device.cell) {
+            device.cell = cell.clone();
+        }
+    }
+    let mut problems: Vec<String> = Vec::new();
+    for device in &extracted {
+        let unknown: BTreeSet<&str> = (device.nets.iter())
+            .filter(|net| !nets.contains(*net))
+            .map(String::as_str)
+            .collect();
+        let key = device.key(&mosfets, &diodes);
+        if !unknown.is_empty() {
+            problems.push(format!(
+                "{} ({}) is on {}, which the schematic has no net of: a net without a label, or \
+                 one that is two pieces in the layout",
+                device.name,
+                device.describe(),
+                unknown.into_iter().collect::<Vec<&str>>().join(", ")
+            ));
+        } else if !expected.at.contains_key(&key) && !drawn.at.contains_key(&key) {
+            let what = if drawn.groups.is_empty() {
+                "schematic device"
+            } else {
+                "schematic device or dummy"
+            };
+            problems.push(format!(
+                "{} ({}) is no {what}: a label names the wrong net",
+                device.name,
+                device.describe()
+            ));
+        }
+    }
+    let found: HashSet<Key> = (extracted.iter())
+        .map(|device| device.key(&mosfets, &diodes))
+        .collect();
+    for (key, group) in expected.groups.iter().chain(&drawn.groups) {
+        if !found.contains(key) {
+            problems.extend(group.iter().map(|device| {
+                format!(
+                    "{} ({}) is not in the extracted netlist with these nets",
+                    device.name,
+                    device.describe()
+                )
+            }));
+        }
+    }
+    if problems.is_empty() {
+        return Ok(());
+    }
+    Err(Raised::new(
+        NAMES_ERROR,
+        format!(
+            "the extracted netlist doesn't name its nets as the schematic does:\n{}",
+            problems.join("\n")
+        ),
+    ))
 }

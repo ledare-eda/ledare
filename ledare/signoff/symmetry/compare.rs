@@ -20,9 +20,9 @@ use circuit_rust_proto::ledare::{Intent, Module, Package, intent, module::Body};
 
 use crate::Raised;
 use crate::cards::Card;
-use crate::names::{self, LEVELS};
 use crate::networks;
 use crate::parasitics;
+use net_names::{self as names, LEVELS};
 
 #[cfg(test)]
 #[path = "compare_tests.rs"]

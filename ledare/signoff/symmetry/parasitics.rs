@@ -5,7 +5,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 
 use crate::Raised;
 use crate::cards::Card;
-use crate::names;
+use net_names as names;
 
 /// The total wiring capacitance of each unordered pair of nets, in farads,
 /// of an extracted netlist's `cards`, whose nets are `nets`, in the order

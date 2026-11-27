@@ -15,6 +15,7 @@ use symmetry_readings_rust_proto::ledare::symmetry_readings::{
 };
 
 use super::*;
+use crate::cards;
 
 fn resistor(a: &str, b: &str, ohms: f64) -> Resistor {
     Resistor {
