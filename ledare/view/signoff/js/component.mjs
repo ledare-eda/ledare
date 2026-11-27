@@ -7,6 +7,7 @@ import {
   freezeElement,
   prefersReducedMotion,
 } from "../../common/js/fold.mjs";
+import { activateEmbeddedViews } from "../../common/js/shadow.mjs";
 import {
   findTipTarget,
   hideTip,
@@ -21,6 +22,18 @@ import {
   strip as drawStrip,
   update as updateStrip,
 } from "../../common/strip/js/strip.mjs";
+import {
+  activeFindingTabId,
+  countLayoutItems,
+  countLayoutOver,
+  describeMissing,
+  findLayoutItem,
+  groupMoreLabel,
+  orderedVisibleIds,
+  resolveLayoutGroups,
+  resolveLayoutUnplaced,
+  visibleItemsOf,
+} from "./layout.mjs";
 import {
   INITIAL_ITEMS_SHOWN,
   initialState,
@@ -106,6 +119,71 @@ function focusLegendButton(sr) {
   if (btn) btn.focus({ preventScroll: true });
 }
 
+// Finds `button.f-btn` for `findingId` inside Shadow Root `sr`.
+function findFindingButton(sr, findingId) {
+  if (!sr || !findingId) return null;
+  for (const btn of sr.querySelectorAll("button.f-btn")) {
+    if (btn.dataset.findingId === findingId) return btn;
+  }
+  return null;
+}
+
+// Runs `fn` once `panel` is no longer hidden by Alpine's `x-show` (which clears
+// `display: none` on the next animation frame rather than inside `$nextTick`).
+function whenPanelShown(panel, win, fn, retries = 3) {
+  if (!panel || panel.style.display !== "none" || retries <= 0) {
+    fn();
+    return;
+  }
+  if (win && typeof win.requestAnimationFrame === "function") {
+    win.requestAnimationFrame(() =>
+      whenPanelShown(panel, win, fn, retries - 1),
+    );
+  } else {
+    fn();
+  }
+}
+
+// Finds the Lines tab's `.tab-panel` inside Shadow Root `sr`.
+function linesPanelOf(sr) {
+  return sr ? sr.querySelector(".tab-panel:not(.layout-panel)") : null;
+}
+
+// Finds the Layout tab's `.layout-panel` inside Shadow Root `sr`.
+function layoutPanelOf(sr) {
+  return sr ? sr.querySelector(".layout-panel") : null;
+}
+
+// Moves focus to a finding button inside the right-hand list and ensures it
+// (or its enclosing `.f-entry`, including `"Open its line"`, when `wholeEntry`
+// is true) is visible in the scrollable pane. Returns false when the button is
+// not mounted in the DOM yet.
+function focusFindingButton(
+  sr,
+  findingId,
+  win,
+  { block = "nearest", instant = false, wholeEntry = false } = {},
+) {
+  const btn = findFindingButton(sr, findingId);
+  if (!btn) return false;
+  const scrollTarget =
+    (wholeEntry &&
+      typeof btn.closest === "function" &&
+      btn.closest(".f-entry")) ||
+    btn;
+  // Force layout when the Layout tab just un-hid (`display: none -> block`)
+  // so `scrollIntoView` computes against `.fp-scroll`'s live geometry.
+  void scrollTarget.offsetHeight;
+  btn.focus({ preventScroll: true });
+  if (typeof scrollTarget.scrollIntoView === "function") {
+    scrollTarget.scrollIntoView({
+      behavior: instant || prefersReducedMotion(win) ? "auto" : "smooth",
+      block,
+    });
+  }
+  return true;
+}
+
 // Normalizes an event target (possibly a Text node) to an Element.
 function targetElement(event) {
   const raw =
@@ -114,6 +192,20 @@ function targetElement(event) {
       : event && event.target;
   if (!raw) return null;
   return raw.nodeType === 1 ? raw : raw.parentElement || null;
+}
+
+// True when `event` originated inside an embedded view (such as `.layout-view`
+// mounted in `.layout-slot`), using the retargeted `event.target` in our own
+// shadow tree so events from inside `.layout-view`'s shadow root are detected.
+function inEmbeddedEvent(event) {
+  const raw = event && event.target;
+  if (!raw) return false;
+  const el = raw.nodeType === 1 ? raw : raw.parentElement || null;
+  return Boolean(
+    el &&
+    typeof el.closest === "function" &&
+    el.closest(".layout-slot, .layout-embed"),
+  );
 }
 
 // True when `target` is inside a native interactive control that owns Enter /
@@ -127,6 +219,17 @@ function ownsActivationKey(target) {
   return Boolean(btn && !btn.classList.contains("disc"));
 }
 
+// True when `target` is inside a native interactive control on the Layout tab
+// that owns Enter / Space (everything interactive except a finding's `.f-btn`).
+function ownsLayoutActivationKey(target) {
+  if (!target || typeof target.closest !== "function") return false;
+  if (target.closest("summary, a, input, select, textarea")) {
+    return true;
+  }
+  const btn = target.closest("button");
+  return Boolean(btn && !btn.classList.contains("f-btn"));
+}
+
 // True when `target` is inside an editable/select control that owns arrow keys.
 function ownsArrowKey(target) {
   if (!target || typeof target.closest !== "function") return false;
@@ -135,7 +238,7 @@ function ownsArrowKey(target) {
 
 // Builds the Alpine component bound to `.signoff`. Every reactive property is
 // declared explicitly so an enclosing host `x-data` never leaks into it.
-export function signoffComponent(data, sr) {
+export function signoffComponent(data, sr, layoutView = null) {
   const init = initialState(data);
   const parts = Array.isArray(data.parts) ? data.parts : [];
   const tabs = Array.isArray(data.tabs) ? data.tabs : [];
@@ -143,6 +246,15 @@ export function signoffComponent(data, sr) {
   const legendStrips = Array.isArray(data.legend_strips)
     ? data.legend_strips
     : [];
+  const hasLayout = Boolean(data.has_layout);
+  const layoutGroups = hasLayout
+    ? resolveLayoutGroups(parts, data.layout_groups)
+    : [];
+  const layoutUnplaced = hasLayout
+    ? resolveLayoutUnplaced(parts, data.layout_unplaced)
+    : null;
+  const placedItemCount = countLayoutItems(layoutGroups);
+  const placedOverCount = countLayoutOver(layoutGroups);
   const firstIds = orderedRowIds(parts, init.order);
 
   // Unwatched mirror of `(open, pick)` so mounting a strip reads the current
@@ -151,12 +263,23 @@ export function signoffComponent(data, sr) {
   let activePick = init.pick;
   // Item to scroll into view once its row's opening fold finishes animating.
   let pendingReveal = null;
+  // Finding waiting to focus the layout view once `mountLayout` moves it into
+  // `.layout-slot`.
+  let pendingLayoutFocus = null;
 
   const getWin = () =>
     sr && sr.ownerDocument ? sr.ownerDocument.defaultView : null;
   const getReflowRoot = () => (sr ? sr.host : null);
   const slider = createSlideController({ getWin, getReflowRoot });
   const detailsFold = createDetailsController({ getWin });
+
+  function layoutApi() {
+    return layoutView &&
+      layoutView._layoutView &&
+      typeof layoutView._layoutView.focus === "function"
+      ? layoutView._layoutView
+      : null;
+  }
 
   function revealItem(rowId, idx) {
     const box = detailBoxOf(sr, rowId);
@@ -222,18 +345,29 @@ export function signoffComponent(data, sr) {
     focus: init.focus,
     all: init.all,
     pick: init.pick,
+    layoutVisited: init.layoutVisited,
+    expandedGroups: init.expandedGroups,
+    pickedFinding: init.pickedFinding,
+    findingFocus: init.findingFocus,
+    pickedMissing: init.pickedMissing,
     tip: { on: false, text: "", x: 0, y: 0 },
     badge: data.badge || "",
     label: data.label || "Sign-off",
+    hasLayout,
     hasEstimates: Boolean(data.has_estimates),
     hasOwnTransients: Boolean(data.has_own_transients),
     legendStrips,
     tabs,
     parts,
     leftOutOk,
+    layoutGroups,
+    layoutUnplaced,
 
     init() {
       this.$el.addEventListener(PICK_EVENT, (event) => this.onStripPick(event));
+      this.$el.addEventListener("ledare:focus", (event) =>
+        this.onLayoutFocus(event),
+      );
       this.$watch("open", () => this.$nextTick(() => this.syncStripPicks()));
       this.$watch("pick", () => this.$nextTick(() => this.syncStripPicks()));
       this.$watch("order", () => this.$nextTick(() => this.syncStripPicks()));
@@ -326,6 +460,7 @@ export function signoffComponent(data, sr) {
     },
 
     onClick(event) {
+      if (inEmbeddedEvent(event)) return;
       const summary =
         event && event.target && typeof event.target.closest === "function"
           ? event.target.closest("summary")
@@ -340,6 +475,7 @@ export function signoffComponent(data, sr) {
     },
 
     onFocusIn(event) {
+      if (inEmbeddedEvent(event)) return;
       const target = targetElement(event);
       const tr =
         target && typeof target.closest === "function"
@@ -347,6 +483,13 @@ export function signoffComponent(data, sr) {
           : null;
       if (tr && tr.dataset.row) {
         this.focus = tr.dataset.row;
+      }
+      const fBtn =
+        target && typeof target.closest === "function"
+          ? target.closest("button.f-btn")
+          : null;
+      if (fBtn && fBtn.dataset.findingId) {
+        this.findingFocus = fBtn.dataset.findingId;
       }
     },
 
@@ -408,6 +551,7 @@ export function signoffComponent(data, sr) {
 
     setTab(id) {
       if (this.tabs.some((t) => t.id === id)) {
+        if (id === "layout") this.layoutVisited = true;
         this.tab = id;
       }
     },
@@ -472,9 +616,12 @@ export function signoffComponent(data, sr) {
         this.all = false;
         this.pick = null;
       }
+      const win = getWin();
       const run = () => {
-        scrollRowIntoView(sr, rowId, getWin());
-        focusRowButton(sr, rowId);
+        whenPanelShown(linesPanelOf(sr), win, () => {
+          scrollRowIntoView(sr, rowId, win);
+          focusRowButton(sr, rowId);
+        });
       };
       if (typeof this.$nextTick === "function") {
         this.$nextTick(run);
@@ -588,6 +735,10 @@ export function signoffComponent(data, sr) {
     },
 
     onHover(event) {
+      if (inEmbeddedEvent(event)) {
+        hideTip(this.tip);
+        return;
+      }
       const target = findTipTarget(event, sr);
       const text = target ? target.getAttribute("data-tip") : "";
       if (!text) {
@@ -612,10 +763,362 @@ export function signoffComponent(data, sr) {
       return tipStyle(this.tip);
     },
 
+    layoutCountText() {
+      const itemsLabel =
+        placedItemCount === 1 ? "1 item" : `${placedItemCount} items`;
+      if (placedOverCount <= 0) return itemsLabel;
+      const shortLabel =
+        placedOverCount === 1
+          ? "1 falls short"
+          : `${placedOverCount} fall short`;
+      return `${itemsLabel} \u00b7 ${shortLabel}`;
+    },
+
+    isGroupExpanded(rowId) {
+      return Boolean(this.expandedGroups && this.expandedGroups[rowId]);
+    },
+
+    visibleGroupItems(grp) {
+      return visibleItemsOf(grp, this.expandedGroups, INITIAL_ITEMS_SHOWN);
+    },
+
+    moreGroupItemsLabel(grp) {
+      return groupMoreLabel(
+        grp,
+        this.isGroupExpanded(grp.row_id),
+        INITIAL_ITEMS_SHOWN,
+      );
+    },
+
+    onToggleGroupAll(grp, event) {
+      if (event) event.stopPropagation();
+      if (!grp || !grp.row_id) return;
+      const rowId = grp.row_id;
+      const win = getWin();
+      const groupEl =
+        event && event.target && typeof event.target.closest === "function"
+          ? event.target.closest(".f-group")
+          : null;
+      const wrap = groupEl ? groupEl.querySelector(".f-list-wrap") : null;
+      const expanded = this.isGroupExpanded(rowId);
+      const clearHiddenState = () => {
+        if (this.pickedFinding !== null) {
+          const picked = findLayoutItem(this.layoutGroups, this.pickedFinding);
+          if (
+            picked &&
+            picked.group.row_id === rowId &&
+            picked.pos >= INITIAL_ITEMS_SHOWN
+          ) {
+            this.clearFinding();
+          }
+        }
+        if (this.findingFocus !== null) {
+          const focused = findLayoutItem(this.layoutGroups, this.findingFocus);
+          if (
+            focused &&
+            focused.group.row_id === rowId &&
+            focused.pos >= INITIAL_ITEMS_SHOWN
+          ) {
+            this.findingFocus = null;
+          }
+        }
+      };
+      if (!wrap || prefersReducedMotion(win)) {
+        this.expandedGroups = { ...this.expandedGroups, [rowId]: !expanded };
+        if (expanded) clearHiddenState();
+        return;
+      }
+      const from = wrap.getBoundingClientRect().height;
+      if (!expanded) {
+        wrap.style.overflow = "clip";
+        wrap.style.height = `${from}px`;
+        this.expandedGroups = { ...this.expandedGroups, [rowId]: true };
+        const measureAndGrow = () => {
+          const list = wrap.querySelector(".f-list");
+          const to = list ? list.getBoundingClientRect().height : from;
+          animateHeightTo(wrap, from, to, { win });
+        };
+        if (typeof this.$nextTick === "function") {
+          this.$nextTick(measureAndGrow);
+        } else {
+          measureAndGrow();
+        }
+      } else {
+        const list = wrap.querySelector(".f-list");
+        const entries = list ? list.querySelectorAll(":scope > .f-entry") : [];
+        const lastKept =
+          entries[Math.min(INITIAL_ITEMS_SHOWN, entries.length) - 1];
+        const to =
+          list && lastKept
+            ? Math.max(
+                0,
+                lastKept.getBoundingClientRect().bottom -
+                  list.getBoundingClientRect().top,
+              )
+            : 0;
+        animateHeightTo(wrap, from, to, {
+          win,
+          onFinish: () => {
+            this.expandedGroups = { ...this.expandedGroups, [rowId]: false };
+            clearHiddenState();
+          },
+        });
+      }
+    },
+
+    mountLayout(slot) {
+      // Read `this.tab` unconditionally so Alpine re-runs this effect when
+      // switching to the "On the layout" tab.
+      const active = this.tab === "layout";
+      if (!active || !layoutView || !slot) return;
+      if (layoutView.parentElement !== slot) {
+        if (!layoutView._layoutView && layoutView.parentElement) {
+          activateEmbeddedViews(layoutView.parentElement);
+        }
+        layoutView.style.height = "100%";
+        slot.append(layoutView);
+      }
+      if (pendingLayoutFocus) {
+        const finding = pendingLayoutFocus;
+        pendingLayoutFocus = null;
+        this.applyFindingFocus(finding);
+      }
+    },
+
+    applyFindingFocus(finding) {
+      const api = layoutApi();
+      if (!finding || !finding.focus) {
+        if (api) api.focus(null);
+        this.pickedMissing = "";
+        return;
+      }
+      if (!api) {
+        this.pickedMissing = "";
+        return;
+      }
+      const spec = JSON.parse(JSON.stringify(finding.focus));
+      const result = api.focus(spec);
+      this.pickedMissing = describeMissing(result, finding);
+    },
+
+    toggleFinding(finding) {
+      if (!finding) return;
+      this.findingFocus = finding.id;
+      if (this.pickedFinding === finding.id) {
+        this.clearFinding();
+        return;
+      }
+      this.pickedFinding = finding.id;
+      this.applyFindingFocus(finding);
+    },
+
+    clearFinding() {
+      pendingLayoutFocus = null;
+      this.pickedFinding = null;
+      this.pickedMissing = "";
+      const api = layoutApi();
+      if (api) api.focus(null);
+    },
+
+    onLayoutFocus(event) {
+      if (!event || !layoutView) return;
+      const src = event.target;
+      if (src !== layoutView && (!src || !layoutView.contains(src))) return;
+      if (event.detail === null) {
+        pendingLayoutFocus = null;
+        this.pickedFinding = null;
+        this.pickedMissing = "";
+      }
+    },
+
+    isFindingPicked(id) {
+      return this.pickedFinding === id;
+    },
+
+    findingPressed(id) {
+      return String(this.pickedFinding === id);
+    },
+
+    findingTabIndex(id) {
+      const active = activeFindingTabId(
+        this.layoutGroups,
+        this.expandedGroups,
+        this.findingFocus,
+        INITIAL_ITEMS_SHOWN,
+      );
+      return active === id ? 0 : -1;
+    },
+
+    showItemOnLayout(rowId, itemIndex, event) {
+      if (event) event.stopPropagation();
+      if (!this.hasLayout || !rowId || !Number.isInteger(itemIndex)) return;
+      const id = `${rowId}:${itemIndex}`;
+      const found = findLayoutItem(this.layoutGroups, id);
+      if (!found) return;
+      const { group, item, pos } = found;
+      this.layoutVisited = true;
+      if (pos >= INITIAL_ITEMS_SHOWN && !this.isGroupExpanded(group.row_id)) {
+        this.expandedGroups = {
+          ...this.expandedGroups,
+          [group.row_id]: true,
+        };
+      }
+      this.pickedFinding = item.id;
+      this.findingFocus = item.id;
+      const alreadyOnLayout = this.tab === "layout";
+      if (!alreadyOnLayout) {
+        pendingLayoutFocus = item;
+        this.tab = "layout";
+      }
+      const win = getWin();
+      const reveal = (retries) => {
+        if (pendingLayoutFocus === item) {
+          pendingLayoutFocus = null;
+          this.applyFindingFocus(item);
+        } else if (alreadyOnLayout) {
+          this.applyFindingFocus(item);
+        }
+        whenPanelShown(layoutPanelOf(sr), win, () => {
+          const focused = focusFindingButton(sr, item.id, win, {
+            block: "center",
+            instant: !alreadyOnLayout,
+            wholeEntry: true,
+          });
+          if (!focused && retries > 0) {
+            if (typeof this.$nextTick === "function") {
+              this.$nextTick(() => reveal(retries - 1));
+            } else {
+              reveal(retries - 1);
+            }
+          }
+        });
+      };
+      if (typeof this.$nextTick === "function") {
+        this.$nextTick(() => reveal(2));
+      } else {
+        reveal(0);
+      }
+    },
+
+    openLineFromSummary(rowId, event) {
+      if (event) event.stopPropagation();
+      if (!rowId) return;
+      this.tab = "lines";
+      this.openRow(rowId);
+    },
+
+    openFindingLine(finding, event) {
+      if (event) event.stopPropagation();
+      if (!finding || !finding.row_id) return;
+      const rowId = finding.row_id;
+      const idx = finding.item_index;
+      const needAll = Number.isInteger(idx) && idx >= INITIAL_ITEMS_SHOWN;
+      this.tab = "lines";
+      this.focus = rowId;
+      const opening = this.open !== rowId;
+      if (opening) {
+        if (this.open !== null) freezeRow(this.open);
+        clearFrozen(rowId);
+        pendingReveal = Number.isInteger(idx) ? { rowId, idx } : null;
+        this.open = rowId;
+        this.all = needAll;
+        this.pick = Number.isInteger(idx) ? idx : null;
+      } else {
+        pendingReveal = null;
+        if (needAll && !this.all) this.all = true;
+        this.pick = Number.isInteger(idx) ? idx : null;
+      }
+      this.syncStripPicks();
+      const win = getWin();
+      const afterPaint = () => {
+        whenPanelShown(linesPanelOf(sr), win, () => {
+          scrollRowIntoView(sr, rowId, win);
+          focusRowButton(sr, rowId);
+          if (!opening && Number.isInteger(idx)) {
+            revealItem(rowId, idx);
+          }
+        });
+      };
+      if (typeof this.$nextTick === "function") {
+        this.$nextTick(afterPaint);
+      } else {
+        afterPaint();
+      }
+    },
+
     onKey(event) {
-      if (this.tab !== "lines") return;
+      if (inEmbeddedEvent(event)) return;
       const key = event.key;
       const target = targetElement(event);
+      if (this.tab === "layout") {
+        if (key === "Escape") {
+          if (this.pickedFinding !== null) {
+            event.preventDefault();
+            const cur = this.pickedFinding;
+            this.clearFinding();
+            focusFindingButton(sr, cur, getWin());
+          }
+          return;
+        }
+        if (
+          key !== "ArrowDown" &&
+          key !== "ArrowUp" &&
+          key !== "Home" &&
+          key !== "End" &&
+          key !== "Enter" &&
+          key !== " "
+        ) {
+          return;
+        }
+        if (
+          (key === "Enter" || key === " ") &&
+          ownsLayoutActivationKey(target)
+        ) {
+          return;
+        }
+        if (ownsArrowKey(target)) {
+          return;
+        }
+        const groups = this.layoutGroups;
+        const ids = orderedVisibleIds(
+          groups,
+          this.expandedGroups,
+          INITIAL_ITEMS_SHOWN,
+        );
+        if (ids.length === 0) return;
+        const btn =
+          target && typeof target.closest === "function"
+            ? target.closest("button.f-btn")
+            : null;
+        const current = (btn && btn.dataset.findingId) || this.findingFocus;
+        const idx = ids.indexOf(current);
+        if (key === "ArrowDown") {
+          event.preventDefault();
+          const next = ids[idx < 0 ? 0 : Math.min(idx + 1, ids.length - 1)];
+          this.findingFocus = next;
+          focusFindingButton(sr, next, getWin());
+        } else if (key === "ArrowUp") {
+          event.preventDefault();
+          const prev = ids[idx <= 0 ? 0 : idx - 1];
+          this.findingFocus = prev;
+          focusFindingButton(sr, prev, getWin());
+        } else if (key === "Home") {
+          event.preventDefault();
+          this.findingFocus = ids[0];
+          focusFindingButton(sr, ids[0], getWin());
+        } else if (key === "End") {
+          event.preventDefault();
+          this.findingFocus = ids[ids.length - 1];
+          focusFindingButton(sr, ids[ids.length - 1], getWin());
+        } else if (key === "Enter" || key === " ") {
+          event.preventDefault();
+          const curId = current || ids[0];
+          const found = findLayoutItem(groups, curId);
+          if (found) this.toggleFinding(found.item);
+        }
+        return;
+      }
+      if (this.tab !== "lines") return;
       if (key === "Escape") {
         if (
           this.legendOpen &&

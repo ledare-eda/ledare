@@ -1242,3 +1242,740 @@ test("without Alpine, fragment retains readable static fallback holding Check, R
   }
   dom.window.close();
 });
+
+test("On the layout tab shows one placed-items list (shortfalls first), truncates groups past 8 with fold control, summarizes unplaced findings once, focuses model specs, reports missing in reader words, clears on re-pick/Escape/ledare:focus, supports roving keyboard nav, and jumps cleanly across tabs", async () => {
+  const { dom, problems } = await loadHtml(TWO_TABS_HTML);
+  const host = dom.window.document.getElementById("fixture-signoff");
+  const sr = shadowOf(dom);
+  assertCleanConsole(problems);
+
+  // 1. Before switching to On the layout, the layout view stays in light DOM
+  //    `.layout-embed` (deferred mount), no filter toggle exists in the bar,
+  //    and the list is not rendered until first visit.
+  const layoutHost = host.querySelector(":scope > .layout-embed .layout-view");
+  assert.ok(layoutHost, "layout fragment starts in light DOM .layout-embed");
+  assert.ok(layoutHost._layoutView, "stub layout view mounted");
+  assert.equal(
+    sr.querySelector(".layout-slot .layout-view"),
+    null,
+    "layout view is not moved into .layout-slot before Layout tab opens",
+  );
+  assert.equal(
+    sr.querySelector(".bar > .seg.layout-filter"),
+    null,
+    "Findings | All items with a place toggle is gone",
+  );
+  assert.equal(
+    sr.querySelectorAll("button.f-btn").length,
+    0,
+    "layout list DOM deferred until first Layout tab visit",
+  );
+
+  // 2. Switch to On the layout tab: bar shows ONLY the tab switch and badge
+  //    (Legend and order toggle hidden), and layout view moves into `.layout-slot`.
+  const tabBtns = Array.from(
+    sr.querySelectorAll('.bar > .seg.mode button[role="tab"]'),
+  );
+  tabBtns[1].click();
+  await tick(dom);
+  assert.equal(
+    sr.querySelector(".bar > .seg.legend-seg").style.display,
+    "none",
+    "Legend button belongs to Lines tab only",
+  );
+  const visibleBarSegs = Array.from(sr.querySelectorAll(".bar > .seg")).filter(
+    (seg) => seg.style.display !== "none",
+  );
+  assert.equal(
+    visibleBarSegs.length,
+    1,
+    "Layout tab top bar holds the tab switch alone (beside badge)",
+  );
+  assert.equal(
+    sr.querySelector(".layout-slot > .layout-view"),
+    layoutHost,
+    "layout view moved into .layout-slot on first visit to On the layout",
+  );
+  assert.equal(layoutHost.style.height, "100%");
+
+  // 3. Groups are ordered in Lines tab's attention order (Rules before
+  //    Guidelines), containing only lines that have placed items. JSON stores
+  //    pointer refs into `parts` rather than copying item fields. Unplaced
+  //    `Voltages: supply` (`core: supply`) has NO group and NO per-row `no place`.
+  const dataEl = host.querySelector(':scope > script[type="application/json"]');
+  const pageData = JSON.parse(dataEl.textContent);
+  const rowOf = (g) => pageData.parts[g.part_index].rows[g.row_index];
+  assert.equal(
+    pageData.layout_groups[0].items[0].focus,
+    undefined,
+    "layout_groups stores pointer refs into parts, not copied item objects",
+  );
+  const groupTitles = Array.from(sr.querySelectorAll(".f-gcheck")).map(
+    (el) => el.textContent,
+  );
+  assert.deepEqual(
+    groupTitles,
+    pageData.layout_groups.map((g) => rowOf(g).check),
+  );
+  assert.ok(
+    !groupTitles.includes("Voltages: supply"),
+    "line with no placed item has no group",
+  );
+  assert.ok(
+    groupTitles.includes("Voltages: gate and channel"),
+    "Voltages: gate and channel group present",
+  );
+  assert.ok(
+    groupTitles.includes("Tap distance"),
+    "passing line with placed items is shown in the one list",
+  );
+  assert.ok(
+    groupTitles.includes("Contact coverage"),
+    "passing guideline with placed items is shown in the one list",
+  );
+  assert.equal(
+    sr.querySelector(".f-noplace"),
+    null,
+    "no per-row 'no place' entries remain",
+  );
+
+  // Entries with the same name in one group (`Route end pads`: two
+  // `DMF.5_Via1_Metal1` cuts at different boxes) are told apart in the list.
+  const padsGroup = sr.querySelector('.f-group[data-row="guideline:DMF.5"]');
+  assert.ok(padsGroup, "Route end pads group rendered");
+  const padsTexts = Array.from(padsGroup.querySelectorAll("button.f-btn")).map(
+    (b) => b.textContent.trim(),
+  );
+  assert.equal(padsTexts.length, 2);
+  assert.notEqual(
+    padsTexts[0],
+    padsTexts[1],
+    "same-name entries with distinct boxes must not read identically",
+  );
+  assert.ok(padsTexts[0].includes("1000"), padsTexts[0]);
+  assert.ok(padsTexts[1].includes("3000"), padsTexts[1]);
+
+  // `Voltages: gate and channel` has 10 placed items (2 accepted shortfalls
+  // leading before 8 passing items): header reports "2 of 10 fall short",
+  // initial render truncates at 8 items with an "all 10" control.
+  const gcRowId = "rule:voltages:gate and channel";
+  const gcGroup = sr.querySelector(`.f-group[data-row="${gcRowId}"]`);
+  assert.ok(gcGroup, "Voltages: gate and channel group rendered");
+  assert.equal(
+    gcGroup.querySelector(".f-gshort").textContent,
+    "2 of 10 fall short",
+  );
+  assert.ok(gcGroup.querySelector(".f-gshort").classList.contains("warn"));
+  assert.equal(
+    gcGroup.querySelectorAll("button.f-btn").length,
+    8,
+    "groups with > 8 items initially show first 8",
+  );
+  const moreBtn = gcGroup.querySelector('button[data-toggle="group-all"]');
+  assert.ok(moreBtn, "per-group truncation button shown for > 8 items");
+  assert.equal(moreBtn.textContent, "all 10");
+
+  // Shortfalls are marked by colour (`.over-warn` for accepted, `.over-bad`
+  // for unaccepted) with acceptance chip on shortfalls; passing items are plain.
+  const gcEntries = Array.from(gcGroup.querySelectorAll(".f-entry"));
+  assert.ok(gcEntries[0].classList.contains("over-warn"));
+  assert.ok(gcEntries[0].querySelector(".acc-chip"));
+  assert.ok(gcEntries[1].classList.contains("over-warn"));
+  assert.ok(!gcEntries[2].classList.contains("over-bad"));
+  assert.ok(!gcEntries[2].classList.contains("over-warn"));
+  assert.equal(gcEntries[2].querySelector(".acc-chip"), null);
+
+  // Clicking "all 10" expands to all 10 items and flips label to "first 8";
+  // clicking "first 8" collapses back to 8.
+  moreBtn.click();
+  await tick(dom);
+  assert.equal(gcGroup.querySelectorAll("button.f-btn").length, 10);
+  assert.equal(moreBtn.textContent, "first 8");
+  moreBtn.click();
+  await tick(dom);
+  assert.equal(gcGroup.querySelectorAll("button.f-btn").length, 8);
+  assert.equal(moreBtn.textContent, "all 10");
+
+  // List starts as a single roving-tabindex tab stop over visible items.
+  const fBtns = Array.from(sr.querySelectorAll("button.f-btn"));
+  assert.equal(
+    fBtns.filter((b) => b.getAttribute("tabindex") === "0").length,
+    1,
+    "layout list is a single roving-tabindex tab stop",
+  );
+  assert.equal(fBtns[0].getAttribute("tabindex"), "0");
+
+  // 4. Unplaced findings summary block appears once with per-line link.
+  const unplacedBox = sr.querySelector(".f-unplaced");
+  assert.ok(unplacedBox, "unplaced findings summary block rendered");
+  assert.ok(
+    unplacedBox.textContent.includes("1 finding has no place in the data"),
+    unplacedBox.textContent,
+  );
+  const unplacedLink = unplacedBox.querySelector(
+    'button[data-action="open-unplaced-line"]',
+  );
+  assert.ok(unplacedLink);
+  assert.equal(unplacedLink.textContent, "Voltages: supply");
+
+  // 5. Picking an item calls `focus(spec)` with the exact model spec, driven
+  //    against the REAL `applyFocus` from `ledare/view/layout/js/focus.mjs`.
+  const { applyFocus } = await import("../layout/js/focus.mjs");
+  const noopCtx = new Proxy(
+    { measureText: () => ({ width: 0 }) },
+    { get: (t, k) => (k in t ? t[k] : () => {}) },
+  );
+  const makeRealFocusView = ({
+    devices = [],
+    nets = [],
+    instances = [],
+    maskPolys = [],
+    structures = [{ name: "top", references: [] }],
+  } = {}) => ({
+    destroyed: false,
+    mode: "mask",
+    modeT: 1,
+    ratio: 1,
+    x: 0,
+    y: 0,
+    scale: 1,
+    canvas: { width: 0, height: 0, clientWidth: 0, clientHeight: 0 },
+    context: noopCtx,
+    chrome: null,
+    hover: null,
+    pinned: null,
+    pendingReveal: null,
+    data: {
+      topCell: "top",
+      unit: 1e-3,
+      layers: [{ name: "m1", visible: true }],
+      layerIndices: { m1: [0] },
+      devices,
+      nets,
+      entities: [],
+      instances,
+      mask: {
+        unit: 1e-3,
+        extent: [0, 0, 10000, 10000],
+        style: {
+          background: "#000000",
+          lineWidth: () => 1,
+          snap: (v) => v,
+          middle: () => 0.5,
+          before: () => 0,
+          fill: () => {},
+          stroke: () => {},
+        },
+        layers: [],
+        structures,
+        tops: [0],
+      },
+      maskPolys,
+      pMerged: [],
+      lMerged: [],
+      hasMaskGeometry: true,
+      bounds: [0, 0, 10000, 10000],
+    },
+  });
+
+  const gcModel = pageData.layout_groups.find((g) => rowOf(g).id === gcRowId);
+  const gcRow = rowOf(gcModel);
+  const m1Ref = gcModel.items[0];
+  const m2Ref = gcModel.items[1];
+  const m1Item = gcRow.items[m1Ref.item_index];
+  assert.equal(m1Item.item, "M1: V_GB");
+  const m1Btn = sr.querySelector(
+    `button.f-btn[data-finding-id="${gcRowId}:${m1Ref.item_index}"]`,
+  );
+  const m2Btn = sr.querySelector(
+    `button.f-btn[data-finding-id="${gcRowId}:${m2Ref.item_index}"]`,
+  );
+
+  // 5a. Real `applyFocus` where `M1` exists in the scene but `inn` is absent.
+  const partialView = makeRealFocusView({
+    devices: [{ name: "M1", kind: "NMOS" }],
+    nets: [],
+    maskPolys: [
+      {
+        device: 0,
+        net: null,
+        layer: 0,
+        loops: [[0, 0, 100, 0, 100, 100, 0, 100]],
+      },
+    ],
+  });
+  layoutHost._layoutView.onFocus = (spec) => applyFocus(partialView, spec);
+  const plain = (v) => JSON.parse(JSON.stringify(v));
+  m1Btn.click();
+  await tick(dom);
+  assert.equal(layoutHost._layoutView.calls.length, 1);
+  assert.deepEqual(plain(layoutHost._layoutView.calls[0]), m1Item.focus);
+  assert.equal(m1Btn.getAttribute("aria-pressed"), "true");
+  let missingEl = sr.querySelector(".f-missing");
+  assert.ok(missingEl);
+  assert.equal(missingEl.textContent, "net inn isn't in the layout");
+
+  // 5b. Real `applyFocus` where `M2` is absent from the scene.
+  m2Btn.click();
+  await tick(dom);
+  missingEl = sr.querySelector(".f-missing");
+  assert.equal(missingEl.textContent, "device M2 isn't in the layout");
+
+  // 5c. Picking the same item again clears the pick and calls `focus(null)`.
+  layoutHost._layoutView.onFocus = null;
+  const callsBeforeUnpick = layoutHost._layoutView.calls.length;
+  m2Btn.click();
+  await tick(dom);
+  assert.equal(m2Btn.getAttribute("aria-pressed"), "false");
+  assert.equal(layoutHost._layoutView.calls.length, callsBeforeUnpick + 1);
+  assert.equal(layoutHost._layoutView.calls[callsBeforeUnpick], null);
+
+  // 6. Keyboard navigation: ArrowDown/ArrowUp/Home/End move roving focus over
+  //    visible items, Enter/Space picks, Escape clears focus and keeps focus.
+  fBtns[0].focus();
+  await tick(dom);
+  fBtns[0].dispatchEvent(
+    new dom.window.KeyboardEvent("keydown", {
+      key: "ArrowDown",
+      bubbles: true,
+      cancelable: true,
+    }),
+  );
+  await tick(dom);
+  assert.equal(sr.activeElement, fBtns[1]);
+  assert.equal(fBtns[1].getAttribute("tabindex"), "0");
+  assert.equal(fBtns[0].getAttribute("tabindex"), "-1");
+  fBtns[1].dispatchEvent(
+    new dom.window.KeyboardEvent("keydown", {
+      key: "Enter",
+      bubbles: true,
+      cancelable: true,
+    }),
+  );
+  await tick(dom);
+  assert.equal(fBtns[1].getAttribute("aria-pressed"), "true");
+  const callsBeforeEsc = layoutHost._layoutView.calls.length;
+  fBtns[1].dispatchEvent(
+    new dom.window.KeyboardEvent("keydown", {
+      key: "Escape",
+      bubbles: true,
+      cancelable: true,
+    }),
+  );
+  await tick(dom);
+  assert.equal(fBtns[1].getAttribute("aria-pressed"), "false");
+  assert.equal(sr.activeElement, fBtns[1]);
+  assert.equal(layoutHost._layoutView.calls.length, callsBeforeEsc + 1);
+  assert.equal(layoutHost._layoutView.calls[callsBeforeEsc], null);
+
+  fBtns[1].dispatchEvent(
+    new dom.window.KeyboardEvent("keydown", {
+      key: "End",
+      bubbles: true,
+      cancelable: true,
+    }),
+  );
+  await tick(dom);
+  assert.equal(sr.activeElement, fBtns[fBtns.length - 1]);
+  fBtns[fBtns.length - 1].dispatchEvent(
+    new dom.window.KeyboardEvent("keydown", {
+      key: " ",
+      bubbles: true,
+      cancelable: true,
+    }),
+  );
+  await tick(dom);
+  assert.equal(fBtns[fBtns.length - 1].getAttribute("aria-pressed"), "true");
+
+  // 7. `ledare:focus` with `detail: null` from the layout view clears the list
+  //    pick WITHOUT calling `focus(null)` back.
+  const callsBeforeEvent = layoutHost._layoutView.calls.length;
+  layoutHost.dispatchEvent(
+    new dom.window.CustomEvent("ledare:focus", {
+      detail: null,
+      bubbles: true,
+      composed: true,
+    }),
+  );
+  await tick(dom);
+  assert.equal(fBtns[fBtns.length - 1].getAttribute("aria-pressed"), "false");
+  assert.equal(
+    layoutHost._layoutView.calls.length,
+    callsBeforeEvent,
+    "ledare:focus(null) clears pick without calling focus(null) back",
+  );
+
+  // 8. Unplaced summary line link opens that line on the Lines tab.
+  unplacedLink.click();
+  await tick(dom);
+  assert.equal(tabBtns[0].getAttribute("aria-selected"), "true");
+  assert.ok(
+    sr
+      .querySelector('tr.row[data-row="rule:voltages:supply"]')
+      .classList.contains("open"),
+    "unplaced summary link opens Voltages: supply on Lines tab",
+  );
+
+  // 9. Cross-tab navigation for an item past index 8: open `Voltages: gate and
+  //    channel` on Lines tab, show all 10 items, pick item index 9 (`M10: V_GS`),
+  //    and click "Show on the layout" -> expands the group on the Layout tab,
+  //    picks `M10: V_GS`, and focuses it.
+  sr.querySelector(`tr.row[data-row="${gcRowId}"]`).click();
+  await tick(dom);
+  sr.querySelector('button[data-toggle="all"]').click();
+  await tick(dom);
+  sr.querySelector('tr.item-row[data-item-index="9"]').click();
+  await tick(dom);
+  const showOnLayoutBtn = sr.querySelector(
+    'button[data-action="show-on-layout"]',
+  );
+  assert.ok(
+    showOnLayoutBtn,
+    "Show on the layout button shown in Lines item readout for placed item",
+  );
+  const callsBeforeJump = layoutHost._layoutView.calls.length;
+  showOnLayoutBtn.click();
+  await tick(dom);
+  assert.equal(tabBtns[1].getAttribute("aria-selected"), "true");
+  assert.equal(
+    gcGroup.querySelectorAll("button.f-btn").length,
+    10,
+    "Show on the layout automatically expands truncated group for item past 8",
+  );
+  assert.equal(layoutHost._layoutView.calls.length, callsBeforeJump + 1);
+  assert.deepEqual(
+    plain(layoutHost._layoutView.calls[callsBeforeJump].devices),
+    ["M10"],
+  );
+
+  // 10. "Open its line" jumps back to Lines tab with that line open and item 9 picked.
+  const openLineBtn = sr.querySelector('button[data-action="open-line"]');
+  assert.ok(openLineBtn, "Open its line button shown on picked item");
+  openLineBtn.click();
+  await tick(dom);
+  assert.equal(tabBtns[0].getAttribute("aria-selected"), "true");
+  assert.ok(
+    sr
+      .querySelector(`tr.row[data-row="${gcRowId}"]`)
+      .classList.contains("open"),
+  );
+  assert.ok(
+    sr
+      .querySelector('tr.item-row[data-item-index="9"]')
+      .classList.contains("pick"),
+    "Open its line picks the matching item past 8 on Lines tab",
+  );
+
+  assertCleanConsole(problems);
+  dom.window.close();
+});
+
+test("layout tab per-group 'all N' fold animates with shared timing and stops under reduced motion", async () => {
+  const gcRowId = "rule:voltages:gate and channel";
+  {
+    const { dom, problems } = await loadHtml(TWO_TABS_HTML, {
+      motion: "no-preference",
+    });
+    const sr = shadowOf(dom);
+    const settled = () => new Promise((r) => dom.window.setTimeout(r, 300));
+    sr.querySelector('button[data-tab="layout"]').click();
+    await tick(dom);
+    const grp = sr.querySelector(`.f-group[data-row="${gcRowId}"]`);
+    const wrap = grp.querySelector(".f-list-wrap");
+    const moreBtn = grp.querySelector('button[data-toggle="group-all"]');
+    moreBtn.click();
+    await tick(dom);
+    assert.match(wrap.style.transition, /height 180ms ease-out/);
+    await settled();
+    assert.equal(wrap.style.transition, "");
+    assert.equal(grp.querySelectorAll("button.f-btn").length, 10);
+    moreBtn.click();
+    await tick(dom);
+    assert.match(wrap.style.transition, /height 180ms ease-out/);
+    await settled();
+    assert.equal(wrap.style.transition, "");
+    assert.equal(grp.querySelectorAll("button.f-btn").length, 8);
+    assertCleanConsole(problems);
+    dom.window.close();
+  }
+  {
+    const { dom, problems } = await loadHtml(TWO_TABS_HTML, {
+      motion: "reduce",
+    });
+    const sr = shadowOf(dom);
+    sr.querySelector('button[data-tab="layout"]').click();
+    await tick(dom);
+    const grp = sr.querySelector(`.f-group[data-row="${gcRowId}"]`);
+    const wrap = grp.querySelector(".f-list-wrap");
+    const moreBtn = grp.querySelector('button[data-toggle="group-all"]');
+    moreBtn.click();
+    await tick(dom);
+    assert.equal(wrap.style.transition, "");
+    assert.equal(grp.querySelectorAll("button.f-btn").length, 10);
+    moreBtn.click();
+    await tick(dom);
+    assert.equal(wrap.style.transition, "");
+    assert.equal(grp.querySelectorAll("button.f-btn").length, 8);
+    assertCleanConsole(problems);
+    dom.window.close();
+  }
+});
+
+test("Show on the layout from Lines tab on first visit mounts layout, expands truncated group past 8, focuses, and scrolls item into view", async () => {
+  const { dom, problems } = await loadHtml(TWO_TABS_HTML, {
+    motion: "no-preference",
+  });
+  const sr = shadowOf(dom);
+  const gcRowId = "rule:voltages:gate and channel";
+  // Never visited Layout tab yet.
+  assert.equal(sr.querySelectorAll("button.f-btn").length, 0);
+  sr.querySelector(`tr.row[data-row="${gcRowId}"]`).click();
+  await tick(dom);
+  sr.querySelector('button[data-toggle="all"]').click();
+  await tick(dom);
+  await new Promise((r) => dom.window.setTimeout(r, 260));
+  sr.querySelector('tr.item-row[data-item-index="9"]').click();
+  await tick(dom);
+  const scrollCalls = [];
+  const origScroll = dom.window.Element.prototype.scrollIntoView;
+  dom.window.Element.prototype.scrollIntoView = function (opts) {
+    scrollCalls.push({
+      tag: this.tagName,
+      cls: this.className,
+      btnId:
+        this.querySelector && this.querySelector("button.f-btn")
+          ? this.querySelector("button.f-btn").dataset.findingId
+          : this.dataset && this.dataset.findingId,
+      opts,
+    });
+  };
+  try {
+    sr.querySelector('button[data-action="show-on-layout"]').click();
+    await tick(dom);
+  } finally {
+    dom.window.Element.prototype.scrollIntoView = origScroll;
+  }
+  const expectedId = `${gcRowId}:9`;
+  const m10Btn = sr.querySelector(
+    `button.f-btn[data-finding-id="${expectedId}"]`,
+  );
+  assert.ok(m10Btn, "deep item button mounted on first visit");
+  assert.equal(m10Btn.getAttribute("aria-pressed"), "true");
+  assert.equal(sr.activeElement, m10Btn);
+  assert.ok(
+    scrollCalls.some(
+      (c) =>
+        c.cls.includes("f-entry") &&
+        c.btnId === expectedId &&
+        c.opts &&
+        c.opts.block === "center" &&
+        c.opts.behavior === "auto",
+    ),
+    `expected instant center scroll of whole .f-entry for ${expectedId}, got ${JSON.stringify(scrollCalls)}`,
+  );
+  assertCleanConsole(problems);
+  dom.window.close();
+});
+
+test("describeMissing translates real applyFocus replies accurately across all missing shapes", async () => {
+  const { applyFocus } = await import("../layout/js/focus.mjs");
+  const { describeMissing } = await import("./js/layout.mjs");
+  const noopCtx = new Proxy(
+    { measureText: () => ({ width: 0 }) },
+    { get: (t, k) => (k in t ? t[k] : () => {}) },
+  );
+  const makeView = ({
+    devices = [
+      { name: "X1", kind: "CELL" },
+      { name: "M1", kind: "NMOS" },
+    ],
+    nets = [{ name: "inn" }, { name: "vdd" }],
+    instances = [
+      { path: "X1", cell: "inv", x: 0, y: 0, rotation: 0, mirror: false },
+    ],
+    maskPolys = [
+      {
+        device: 0,
+        net: null,
+        layer: 0,
+        loops: [[0, 0, 500, 0, 500, 500, 0, 500]],
+      },
+      {
+        device: 1,
+        net: null,
+        layer: 0,
+        loops: [[600, 0, 900, 0, 900, 500, 600, 500]],
+      },
+      {
+        device: null,
+        net: 1,
+        layer: 0,
+        loops: [[0, 0, 1000, 0, 1000, 100, 0, 100]],
+      },
+    ],
+    structures = [
+      {
+        name: "top",
+        references: [
+          {
+            structure: 1,
+            matrix: [1, 0, 0, 1, 0, 0],
+            lattice: { columns: 40, rows: 40, column: [10, 0], row: [0, 10] },
+          },
+        ],
+      },
+      { name: "unit", references: [] },
+    ],
+  } = {}) => ({
+    destroyed: false,
+    mode: "mask",
+    modeT: 1,
+    ratio: 1,
+    x: 0,
+    y: 0,
+    scale: 1,
+    canvas: { width: 0, height: 0, clientWidth: 0, clientHeight: 0 },
+    context: noopCtx,
+    chrome: null,
+    hover: null,
+    pinned: null,
+    pendingReveal: null,
+    data: {
+      topCell: "top",
+      unit: 1e-3,
+      layers: [{ name: "m1", visible: true }],
+      layerIndices: { m1: [0] },
+      devices,
+      nets,
+      entities: [],
+      instances,
+      mask: {
+        unit: 1e-3,
+        extent: [0, 0, 10000, 10000],
+        style: {
+          background: "#000000",
+          lineWidth: () => 1,
+          snap: (v) => v,
+          middle: () => 0.5,
+          before: () => 0,
+          fill: () => {},
+          stroke: () => {},
+        },
+        layers: [],
+        structures,
+        tops: [0],
+      },
+      maskPolys,
+      pMerged: [],
+      lMerged: [],
+      hasMaskGeometry: true,
+      bounds: [0, 0, 10000, 10000],
+    },
+  });
+
+  // 1. Child device inside top-level instance X1 -> real reply has shown.devices=["X1"], missing.devices=["X1:M3"].
+  {
+    const spec = { devices: ["X1:M3"], reveal: true };
+    const reply = applyFocus(makeView(), spec);
+    assert.deepEqual(reply.shown.devices, ["X1"]);
+    assert.deepEqual(reply.missing.devices, ["X1:M3"]);
+    assert.equal(
+      describeMissing(reply, { focus: spec }),
+      "its device is inside X1: X1 is shown",
+    );
+  }
+
+  // 2. Net `inn` on layer `m1` where `inn` has no `m1` polys -> real reply moves `m1` to `missing.layer`.
+  {
+    const spec = { nets: ["inn"], layer: "m1", reveal: true };
+    const reply = applyFocus(makeView(), spec);
+    assert.equal(reply.shown.layer, null);
+    assert.equal(reply.missing.layer, "m1");
+    assert.deepEqual(reply.missing.nets, ["inn"]);
+    assert.equal(
+      describeMissing(reply, { focus: spec }),
+      "its net can't be highlighted on layer m1",
+    );
+  }
+
+  // 3. Well layer (`nwell`) that the layout API cannot highlight -> "can't be highlighted".
+  {
+    const spec = { layer: "nwell", reveal: true };
+    const reply = applyFocus(makeView(), spec);
+    assert.equal(reply.shown.layer, null);
+    assert.equal(reply.missing.layer, "nwell");
+    assert.equal(
+      describeMissing(reply, { focus: spec }),
+      "layer nwell can't be highlighted",
+    );
+  }
+
+  // 4. Device + layer (no nets): devices stay shown in full, layer in missing.
+  {
+    const spec = { devices: ["M1"], layer: "m1", reveal: true };
+    const reply = applyFocus(makeView(), spec);
+    assert.deepEqual(reply.shown.devices, ["M1"]);
+    assert.equal(reply.missing.layer, "m1");
+    assert.equal(
+      describeMissing(reply, { focus: spec }),
+      "layer m1 doesn't filter devices (shown in full)",
+    );
+  }
+
+  // 5. Missing cell + out-of-bounds point (`truncated` stays false!).
+  {
+    const spec = {
+      cellBoxes: [{ cell: "subcell", boxes: [[0, 0, 100, 100]] }],
+      points: [[50000, 50000]],
+      reveal: true,
+    };
+    const reply = applyFocus(makeView(), spec);
+    assert.equal(reply.shown.truncated, false);
+    assert.deepEqual(reply.missing.cells, ["subcell"]);
+    assert.deepEqual(reply.missing.points, [[50000, 50000]]);
+    assert.equal(
+      describeMissing(reply, { focus: spec }),
+      "cell subcell isn't placed in the layout; its point lies outside the layout",
+    );
+  }
+
+  // 6. Truncated AREF (`unit` placed 40x40 = 1600 times > 1024 cap): real `shown.truncated === true`.
+  {
+    const spec = {
+      cellBoxes: [{ cell: "unit", boxes: [[0, 0, 50, 50]] }],
+      reveal: true,
+    };
+    const reply = applyFocus(makeView(), spec);
+    assert.equal(reply.shown.truncated, true);
+    assert.deepEqual(reply.shown.cells, ["unit"]);
+    assert.equal(
+      describeMissing(reply, { focus: spec }),
+      "more than 1024 cell placements (truncated)",
+    );
+  }
+});
+
+test("layout.mjs groupMoreLabel reports extra shortfalls past the 8-item cut", async () => {
+  const { groupMoreLabel } = await import("./js/layout.mjs");
+  const makeItems = (total, overCount) =>
+    Array.from({ length: total }, (_, i) => ({
+      id: `r:${i}`,
+      over: i < overCount,
+    }));
+  assert.equal(
+    groupMoreLabel({ row_id: "r", items: makeItems(12, 3) }, false, 8),
+    "all 12",
+  );
+  assert.equal(
+    groupMoreLabel({ row_id: "r", items: makeItems(12, 9) }, false, 8),
+    "all 12 (1 more falls short)",
+  );
+  assert.equal(
+    groupMoreLabel({ row_id: "r", items: makeItems(36, 36) }, false, 8),
+    "all 36 (28 more fall short)",
+  );
+  assert.equal(
+    groupMoreLabel({ row_id: "r", items: makeItems(36, 36) }, true, 8),
+    "first 8",
+  );
+});

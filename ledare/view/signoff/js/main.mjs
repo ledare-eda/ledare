@@ -9,7 +9,11 @@
 
 import { mountAlpineTemplate } from "../../common/js/alpine.mjs";
 import { clearListeners } from "../../common/js/listeners.mjs";
-import { attachShadow, findMountHost } from "../../common/js/shadow.mjs";
+import {
+  activateEmbeddedViews,
+  attachShadow,
+  findMountHost,
+} from "../../common/js/shadow.mjs";
 import { signoffComponent } from "./component.mjs";
 
 /* global __ledareHost, __ledareHostId */
@@ -36,6 +40,10 @@ function mount(root) {
   } catch {
     return;
   }
+  // Upgrade any embedded layout view fragment in the light DOM when inserted
+  // dynamically (static page loads are a no-op because its script already ran).
+  activateEmbeddedViews(root);
+  const layoutView = root.querySelector(":scope > .layout-embed .layout-view");
   const doc = root.ownerDocument || document;
   const win = doc.defaultView || {};
   const cleanups = [];
@@ -47,7 +55,7 @@ function mount(root) {
     cleanups,
     selector: ".shell > template.live",
     attach: (el) => {
-      el.ledareSignoffView = () => signoffComponent(data, sr);
+      el.ledareSignoffView = () => signoffComponent(data, sr, layoutView);
     },
     onMounted: () => {
       const fallback = sr.querySelector(".shell > .static");
@@ -58,6 +66,13 @@ function mount(root) {
   root._signoffView = {
     destroy() {
       alpineCtrl.destroy();
+      if (
+        layoutView &&
+        layoutView._layoutView &&
+        typeof layoutView._layoutView.destroy === "function"
+      ) {
+        layoutView._layoutView.destroy();
+      }
       clearListeners(cleanups);
       delete root._signoffView;
     },

@@ -5,8 +5,9 @@
 //! and lays it out directly, linking no judging crate and applying no
 //! per-family logic or prose parsing. It emits a Declarative Shadow DOM
 //! fragment (`html::fragment`) with a readable static no-JS fallback and an
-//! Alpine.js live view (`Lines` tab), wrapped in the shared standalone page
-//! (`html::page`) when not invoked with `--fragment`.
+//! Alpine.js live view (`Lines` tab, plus `On the layout` when a layout view
+//! fragment is supplied), wrapped in the shared standalone page (`html::page`)
+//! when not invoked with `--fragment`.
 
 #![deny(missing_docs)]
 
@@ -15,7 +16,8 @@ pub mod model;
 
 /// Command-line usage line for the `signoff_view` binary.
 pub const USAGE: &str = "usage: signoff_view --table=<signoff_data.binpb> --pdk=<pdk> \
-    --output=<page.html> [--fragment] [--id=<id>] [--height=<px>] [--probe-group=<group>]";
+    --output=<page.html> [--layout=<gds_view_fragment.html>] [--fragment] \
+    [--id=<id>] [--height=<px>] [--probe-group=<group>]";
 
 /// Renders `table` for `pdk` into a standalone HTML page (or, when `fragment`
 /// is true, a Shadow DOM fragment alone).
@@ -38,7 +40,12 @@ pub fn render(
         ));
     }
     let process = model::select_process(table, pdk)?;
-    let page_model = model::build(table, process, options.probe_group.as_deref())?;
+    let page_model = model::build_with_layout(
+        table,
+        process,
+        options.probe_group.as_deref(),
+        options.layout.is_some(),
+    )?;
     let id = match &options.id {
         Some(id) => id.clone(),
         None => {
@@ -50,6 +57,7 @@ pub fn render(
                     &bytes,
                     pdk.as_bytes(),
                     &options.height.unwrap_or(0).to_le_bytes(),
+                    options.layout.as_deref().unwrap_or("").as_bytes(),
                 ]),
             )
         }

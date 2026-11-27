@@ -10,7 +10,7 @@
 //! so Alpine attribute expressions contain no inline string concatenation and
 //! backtick parsing lives in one place.
 
-use maud::{Markup, html};
+use maud::{Markup, PreEscaped, html};
 
 use crate::model::{FoldedDeckLine, PageModel, RichText, RowModel};
 
@@ -22,7 +22,8 @@ pub const SCRIPT: &str = include_str!(env!("SIGNOFF_VIEW_SCRIPT"));
 pub const STYLE: &str = include_str!("signoff_view.css");
 
 /// Fragment options: optional explicit root id, height in CSS pixels (none for
-/// natural document height), and optional cross-probing group override.
+/// natural document height), cross-probing group override, and optional
+/// embedded layout view fragment (enabling the "On the layout" tab).
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Options {
     /// Explicit HTML/CSS root element id; derived from content hash when `None`.
@@ -31,6 +32,9 @@ pub struct Options {
     pub height: Option<u32>,
     /// Cross-probing group override; defaults to `"<block_label>@<pdk>"`.
     pub probe_group: Option<String>,
+    /// Optional `gds_view` fragment HTML placed in the host's light DOM and
+    /// moved into the "On the layout" tab when first shown.
+    pub layout: Option<String>,
 }
 
 /// Deterministic root id derived from `block`, `pdk`, and a content `digest`
@@ -434,6 +438,9 @@ pub fn live() -> Markup {
                             p { (NOT_LISTED_WORDS) }
                         }
                     }
+                }
+                template x-if="hasLayout" {
+                    (live_layout_tab())
                 }
                 div.tip x-text="tip.text" x-bind:style="tipStyle()" {}
             }
@@ -866,12 +873,152 @@ fn live_item_readout() -> Markup {
                     }
                 }
             }
+            template x-if="hasLayout && pickedItem(entry.row).focus" {
+                div.ir-actions {
+                    button.go-layout type="button" data-action="show-on-layout"
+                        x-on:click="showItemOnLayout(entry.row.id, pick, $event)" {
+                        "Show on the layout"
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn live_layout_tab() -> Markup {
+    html! {
+        div.tab-panel.layout-panel x-show="isTab('layout')" {
+            div.layout-grid {
+                div.layout-slot x-effect="mountLayout($el)" {}
+                div.findings-pane.frame role="region" aria-label="Sign-off items on the layout" {
+                    div.fp-head {
+                        span.fp-count x-text="layoutCountText()" {}
+                        template x-if="pickedFinding !== null" {
+                            button.fp-clear type="button" data-action="clear-finding"
+                                x-on:click="clearFinding()" { "Clear" }
+                        }
+                    }
+                    div.fp-scroll {
+                        template x-if="layoutVisited" {
+                            div.fp-body {
+                                template x-if="layoutGroups.length === 0" {
+                                    div.fp-empty {
+                                        p.dim { "No items have a layout place." }
+                                    }
+                                }
+                                template x-for="grp in layoutGroups" x-bind:key="grp.row_id" {
+                                    div.f-group x-bind:data-row="grp.row_id" {
+                                        div.f-ghead {
+                                            div.f-gtop {
+                                                span.f-gcheck x-text="grp.check" {}
+                                                span x-bind:class="grp.rate_class" x-text="grp.rating" {}
+                                            }
+                                            template x-if="grp.shortfall_text" {
+                                                div.f-gshort x-bind:class="grp.shortfall_class"
+                                                    x-text="grp.shortfall_text" {}
+                                            }
+                                        }
+                                        div.f-list-wrap {
+                                            div.f-list {
+                                                template x-for="f in visibleGroupItems(grp)" x-bind:key="f.id" {
+                                                    div.f-entry x-bind:class="{ pick: isFindingPicked(f.id), 'over-bad': f.over && !f.accepted_flag, 'over-warn': f.over && f.accepted_flag }" {
+                                                        button.f-btn type="button"
+                                                            x-bind:data-finding-id="f.id"
+                                                            x-bind:class="{ pick: isFindingPicked(f.id), over: f.over }"
+                                                            x-bind:aria-pressed="findingPressed(f.id)"
+                                                            x-bind:tabindex="findingTabIndex(f.id)"
+                                                            x-on:click="toggleFinding(f)" {
+                                                            div.f-head {
+                                                                span.f-title {
+                                                                    code.f-name x-text="f.item" {}
+                                                                    template x-if="f.quantity_label" {
+                                                                        span.dim.f-qty x-text="f.quantity_label" {}
+                                                                    }
+                                                                    template x-if="f.layer_tag" {
+                                                                        span.dim.f-layer x-text="f.layer_tag" {}
+                                                                    }
+                                                                }
+                                                                template x-if="f.held && f.share_text" {
+                                                                    b.f-share
+                                                                        x-bind:class="{ bad: f.over && !f.accepted_flag, warn: f.over && f.accepted_flag }"
+                                                                        x-text="f.share_text" {}
+                                                                }
+                                                            }
+                                                            template x-if="f.over && f.accepted_flag" {
+                                                                div.f-sub {
+                                                                    span.chip.acc-chip
+                                                                        x-bind:data-tip="f.accepted_tip"
+                                                                        x-text="f.accepted_label" {}
+                                                                }
+                                                            }
+                                                            template x-if="f.context_text" {
+                                                                div.dim.f-where
+                                                                    x-bind:data-tip="f.context_text"
+                                                                    x-text="f.context_text" {}
+                                                            }
+                                                        }
+                                                        template x-if="isFindingPicked(f.id)" {
+                                                            div.f-picked-meta {
+                                                                template x-if="pickedMissing" {
+                                                                    div.f-missing role="status" x-text="pickedMissing" {}
+                                                                }
+                                                                div.f-actions {
+                                                                    button.go-line type="button" data-action="open-line"
+                                                                        x-on:click="openFindingLine(f, $event)" {
+                                                                        "Open its line"
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        template x-if="grp.items.length > 8" {
+                                            div.f-more-row {
+                                                button.f-more type="button" data-toggle="group-all"
+                                                    x-bind:data-row="grp.row_id"
+                                                    x-text="moreGroupItemsLabel(grp)"
+                                                    x-on:click="onToggleGroupAll(grp, $event)" {}
+                                            }
+                                        }
+                                    }
+                                }
+                                template x-if="layoutUnplaced" {
+                                    div.f-unplaced role="note" {
+                                        span.f-unplaced-head x-text="layoutUnplaced.heading + ': '" {}
+                                        span.f-unplaced-list {
+                                            template x-for="(ul, ui) in layoutUnplaced.lines" x-bind:key="ul.row_id" {
+                                                span.f-unplaced-item {
+                                                    template x-if="ui > 0" {
+                                                        span.f-unplaced-sep aria-hidden="true" { " \u{b7} " }
+                                                    }
+                                                    span.f-unplaced-pair {
+                                                        button.go-line.f-unplaced-link type="button"
+                                                            data-action="open-unplaced-line"
+                                                            x-bind:data-row="ul.row_id"
+                                                            x-on:click="openLineFromSummary(ul.row_id, $event)"
+                                                            x-text="ul.check" {}
+                                                        span.f-unplaced-n x-text="'\u{00a0}' + ul.count" {}
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
 
 /// Renders the self-contained Declarative Shadow DOM fragment for one process
-/// of a sign-off table.
+/// of a sign-off table. When `options.layout` is present, embeds the layout
+/// view fragment in the host's light DOM (`div.layout-embed[hidden]`) after
+/// the page's JSON script and before the sign-off view's own script.
 #[must_use]
 pub fn fragment(model: &PageModel, id: &str, options: &Options) -> String {
     let host_style = options.height.map_or_else(
@@ -891,18 +1038,25 @@ pub fn fragment(model: &PageModel, id: &str, options: &Options) -> String {
         (fallback(model))
         (live())
     };
+    let light_extra = options.layout.as_deref().map(|layout| {
+        html! {
+            div.layout-embed hidden { (PreEscaped(layout)) }
+        }
+    });
     // Omit `tabindex` on the shadow host (matching `bench_view::html::fragment`):
     // putting `tabindex="-1"` on a shadow host excludes its shadow tree from
     // sequential Tab navigation in Chromium.
-    view_common::html::shadow_fragment_hosted(
+    view_common::html::shadow_fragment_hosted_with_light(
         id,
         "signoff-view",
         &model.probe_group,
         &host_style,
         None,
+        options.height.is_some(),
         &extra_css,
         shadow_body,
         &json,
+        light_extra,
         Some(script),
     )
 }

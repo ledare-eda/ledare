@@ -55,7 +55,6 @@ use signoff_table::table::process_table;
 use signoff_table::voltages::voltages_lines;
 use signoff_table_rust_proto::ledare::signoff::table::SignoffTable;
 use signoff_view::html::Options;
-use signoff_view::model::{TabModel, build as build_model, select_process};
 use symmetry_report_rust_proto::ledare::{GroupParasitics, ParasiticRule, SymmetryReport};
 use voltages_report_rust_proto::ledare::{TimePast, VoltageCause, VoltageFinding, VoltagesReport};
 
@@ -803,24 +802,58 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    let mut two_tab_model = match select_process(&table, PDK)
-        .and_then(|process| build_model(&table, process, opts.probe_group.as_deref()))
-    {
-        Ok(m) => m,
+    let stub_layout_fragment = concat!(
+        "<div id=\"fixture-layout\" class=\"ledare-view layout-view\" style=\"display:block;height:480px\">",
+        "<template shadowrootmode=\"open\"><div class=\"shell\"><div class=\"stub-layout\">Stub layout</div></div></template>",
+        "<script>(function(){",
+        "var h=document.currentScript?document.currentScript.parentElement:this;",
+        "if(!h||h._layoutView)return;",
+        "var calls=[];",
+        "h._layoutView={",
+        "calls:calls,",
+        "onFocus:null,",
+        "focus:function(spec){",
+        "calls.push(spec);",
+        "if(typeof h._layoutView.onFocus===\"function\")return h._layoutView.onFocus(spec);",
+        "var shown={nets:[],devices:[],layer:null,cells:[],boxes:0,points:0,truncated:false};",
+        "var missing={nets:[],devices:[],layer:null,cells:[],boxes:[],points:[]};",
+        "if(!spec)return{shown:shown,missing:missing};",
+        "if(Array.isArray(spec.nets))shown.nets=spec.nets.slice();",
+        "if(Array.isArray(spec.devices))shown.devices=spec.devices.slice();",
+        "if(typeof spec.layer===\"string\"&&spec.layer){",
+        "if(shown.nets.length>0||shown.devices.length===0)shown.layer=spec.layer;",
+        "else missing.layer=spec.layer;",
+        "}",
+        "if(Array.isArray(spec.boxes))shown.boxes+=spec.boxes.length;",
+        "if(Array.isArray(spec.cellBoxes)){",
+        "for(var i=0;i<spec.cellBoxes.length;i++){",
+        "var cb=spec.cellBoxes[i];",
+        "if(cb&&Array.isArray(cb.boxes)&&cb.boxes.length>0){",
+        "if(shown.cells.indexOf(cb.cell)<0)shown.cells.push(cb.cell);",
+        "shown.boxes+=cb.boxes.length;",
+        "}",
+        "}",
+        "}",
+        "if(Array.isArray(spec.points))shown.points=spec.points.length;",
+        "return{shown:shown,missing:missing};",
+        "},",
+        "destroy:function(){delete h._layoutView;}",
+        "};",
+        "})();</script>",
+        "</div>",
+    );
+    let two_tabs_opts = Options {
+        id: Some("fixture-signoff".to_owned()),
+        layout: Some(stub_layout_fragment.to_owned()),
+        ..Options::default()
+    };
+    let two_tabs_page = match signoff_view::render(&table, PDK, &two_tabs_opts, false) {
+        Ok(html) => html,
         Err(why) => {
             eprintln!("fixture_page: {why}");
             return ExitCode::FAILURE;
         }
     };
-    two_tab_model.tabs.push(TabModel {
-        id: "layout".to_owned(),
-        label: "On the layout".to_owned(),
-    });
-    let two_tabs_frag = signoff_view::html::fragment(&two_tab_model, "fixture-signoff", &opts);
-    let two_tabs_page = signoff_view::html::page(
-        &format!("{} on {}: sign-off", two_tab_model.block, two_tab_model.pdk),
-        &two_tabs_frag,
-    );
     for (path, text) in [
         (&page_path, page),
         (&frag_path, frag),

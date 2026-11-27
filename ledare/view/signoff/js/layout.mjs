@@ -1,0 +1,350 @@
+// Pure helpers for the sign-off view's "On the layout" tab: resolving Rust's
+// pointer-only `layout_groups` and `layout_unplaced` against `PageModel.parts`
+// (no item duplication in JSON), counting placed items and shortfalls,
+// per-group 8-item truncation and roving-tabindex navigation, and translating
+// `root._layoutView.focus(spec)`'s `{ shown, missing }` result into plain
+// reader-facing words from `missing` alone (plus `shown` to tell whether a
+// parent instance was highlighted).
+
+import { INITIAL_ITEMS_SHOWN } from "./state.mjs";
+
+// Resolves Rust's pointer-based `PageModel.layout_groups` against
+// `PageModel.parts` into view groups referencing each `RowModel` and
+// `ItemModel` directly.
+export function resolveLayoutGroups(parts, rawGroups) {
+  const out = [];
+  for (const grp of rawGroups || []) {
+    const part = parts && parts[grp.part_index];
+    const row = part && part.rows && part.rows[grp.row_index];
+    if (!row) continue;
+    const rowItems = Array.isArray(row.items) ? row.items : [];
+    const items = [];
+    for (const ref of grp.items || []) {
+      const it = rowItems[ref.item_index];
+      if (!it || !it.focus) continue;
+      const whereText = it.where_text || "";
+      const placeTag = ref.place_tag || "";
+      const contextText =
+        whereText && placeTag
+          ? `${whereText} \u00b7 ${placeTag}`
+          : whereText || placeTag;
+      items.push({
+        id: `${row.id}:${ref.item_index}`,
+        row_id: row.id,
+        item_index: ref.item_index,
+        item: it.item,
+        quantity_label: it.quantity_label || "",
+        layer_tag: ref.layer_tag || "",
+        place_tag: placeTag,
+        context_text: contextText,
+        held: Boolean(it.held),
+        share_text: it.held ? it.share_text : "",
+        over: Boolean(it.over),
+        accepted_flag: Boolean(it.accepted_flag),
+        accepted_label: it.accepted_label || "",
+        accepted_tip: it.accepted_tip || "",
+        places: Array.isArray(it.places) ? it.places : [],
+        focus: it.focus,
+      });
+    }
+    if (items.length === 0) continue;
+    out.push({
+      row_id: row.id,
+      basis: row.basis,
+      check: row.check,
+      rating: row.rating,
+      rate_class: row.rate_class,
+      over_count: grp.over_count,
+      over_unaccepted_count: grp.over_unaccepted_count,
+      shortfall_text: grp.shortfall_text || "",
+      shortfall_class: grp.shortfall_class || "",
+      items,
+    });
+  }
+  return out;
+}
+
+// Resolves Rust's pointer-based `PageModel.layout_unplaced` against
+// `PageModel.parts`.
+export function resolveLayoutUnplaced(parts, rawUnplaced) {
+  if (!rawUnplaced || !Array.isArray(rawUnplaced.lines)) return null;
+  const lines = [];
+  for (const entry of rawUnplaced.lines) {
+    const part = parts && parts[entry.part_index];
+    const row = part && part.rows && part.rows[entry.row_index];
+    if (!row) continue;
+    lines.push({
+      row_id: row.id,
+      check: row.check,
+      count: entry.count,
+    });
+  }
+  if (lines.length === 0) return null;
+  return {
+    total: rawUnplaced.total,
+    heading: rawUnplaced.heading,
+    lines,
+  };
+}
+
+// Counts total placed items across all layout groups.
+export function countLayoutItems(groups) {
+  let total = 0;
+  for (const grp of groups || []) {
+    total += Array.isArray(grp.items) ? grp.items.length : 0;
+  }
+  return total;
+}
+
+// Counts placed items that fall short across all layout groups.
+export function countLayoutOver(groups) {
+  let total = 0;
+  for (const grp of groups || []) {
+    if (Number.isInteger(grp.over_count)) {
+      total += grp.over_count;
+    } else {
+      for (const it of grp.items || []) {
+        if (it && it.over) total += 1;
+      }
+    }
+  }
+  return total;
+}
+
+// Returns the items currently shown for one group (first `limit` items unless
+// expanded).
+export function visibleItemsOf(
+  group,
+  expandedGroups,
+  limit = INITIAL_ITEMS_SHOWN,
+) {
+  const items = group && Array.isArray(group.items) ? group.items : [];
+  if (
+    (expandedGroups && expandedGroups[group.row_id]) ||
+    items.length <= limit
+  ) {
+    return items;
+  }
+  return items.slice(0, limit);
+}
+
+// Ordered list of item ids currently visible in the layout tab's list, for
+// roving-tabindex keyboard motion.
+export function orderedVisibleIds(
+  groups,
+  expandedGroups,
+  limit = INITIAL_ITEMS_SHOWN,
+) {
+  const ids = [];
+  for (const grp of groups || []) {
+    for (const it of visibleItemsOf(grp, expandedGroups, limit)) {
+      ids.push(it.id);
+    }
+  }
+  return ids;
+}
+
+// Looks up an item entry by its stable id (`"<row_id>:<item_index>"`),
+// returning `{ group, item, pos }` where `pos` is its index inside `group.items`.
+export function findLayoutItem(groups, id) {
+  if (!id) return null;
+  for (const group of groups || []) {
+    const items = Array.isArray(group.items) ? group.items : [];
+    for (let pos = 0; pos < items.length; pos++) {
+      if (items[pos] && items[pos].id === id) {
+        return { group, item: items[pos], pos };
+      }
+    }
+  }
+  return null;
+}
+
+// Returns the item id that owns `tabindex="0"` in the roving-tabindex list.
+export function activeFindingTabId(
+  groups,
+  expandedGroups,
+  findingFocus,
+  limit = INITIAL_ITEMS_SHOWN,
+) {
+  if (findingFocus) {
+    const found = findLayoutItem(groups, findingFocus);
+    if (
+      found &&
+      (found.pos < limit ||
+        Boolean(expandedGroups && expandedGroups[found.group.row_id]))
+    ) {
+      return findingFocus;
+    }
+  }
+  for (const grp of groups || []) {
+    if (Array.isArray(grp.items) && grp.items.length > 0) {
+      return grp.items[0].id;
+    }
+  }
+  return null;
+}
+
+// Label for a group's truncation toggle (`"all N"`, `"all N (K more fall short)"`,
+// or `"first 8"` when expanded).
+export function groupMoreLabel(group, expanded, limit = INITIAL_ITEMS_SHOWN) {
+  const items = group && Array.isArray(group.items) ? group.items : [];
+  if (expanded) return `first ${limit}`;
+  let hiddenOver = 0;
+  for (let i = limit; i < items.length; i++) {
+    if (items[i] && items[i].over) hiddenOver += 1;
+  }
+  if (hiddenOver === 1) {
+    return `all ${items.length} (1 more falls short)`;
+  }
+  if (hiddenOver > 1) {
+    return `all ${items.length} (${hiddenOver} more fall short)`;
+  }
+  return `all ${items.length}`;
+}
+
+// Translates a focus result `{ shown, missing }` for a picked placed item into
+// concise reader-facing text stating what the layout view could not highlight.
+export function describeMissing(result, item) {
+  if (!item || !item.focus) return "";
+  if (!result || !result.missing) return "";
+
+  const shown = result.shown || {};
+  const missing = result.missing;
+  const shownDevices = Array.isArray(shown.devices) ? shown.devices : [];
+  const shownNets = Array.isArray(shown.nets) ? shown.nets : [];
+  const missingDevices = Array.isArray(missing.devices) ? missing.devices : [];
+  const missingNets = Array.isArray(missing.nets) ? missing.nets : [];
+  const missingCells = Array.isArray(missing.cells) ? missing.cells : [];
+  const missingBoxes = Array.isArray(missing.boxes) ? missing.boxes : [];
+  const missingPoints = Array.isArray(missing.points) ? missing.points : [];
+  const missingLayer =
+    typeof missing.layer === "string" && missing.layer ? missing.layer : null;
+  const shownLayer =
+    typeof shown.layer === "string" && shown.layer ? shown.layer : null;
+
+  const notes = [];
+
+  if (missingDevices.length > 0) {
+    const insideShown = new Map();
+    const absent = [];
+    for (const dev of missingDevices) {
+      if (dev.includes(":") || dev.includes("/")) {
+        const top = dev.split(/[:/]/)[0];
+        if (shownDevices.includes(top)) {
+          if (!insideShown.has(top)) insideShown.set(top, []);
+          insideShown.get(top).push(dev);
+          continue;
+        }
+      }
+      absent.push(dev);
+    }
+    for (const [top, list] of insideShown) {
+      if (list.length === 1) {
+        notes.push(`its device is inside ${top}: ${top} is shown`);
+      } else {
+        notes.push(
+          `its devices (${list.join(", ")}) are inside ${top}: ${top} is shown`,
+        );
+      }
+    }
+    if (absent.length === 1) {
+      notes.push(`device ${absent[0]} isn't in the layout`);
+    } else if (absent.length > 1) {
+      notes.push(`devices ${absent.join(", ")} aren't in the layout`);
+    }
+  }
+
+  let layerExplained = false;
+  if (missingNets.length > 0) {
+    const childNets = [];
+    const topNets = [];
+    for (const net of missingNets) {
+      if (net.includes(":") || net.includes("/")) childNets.push(net);
+      else topNets.push(net);
+    }
+    if (childNets.length > 0) {
+      const byTop = new Map();
+      for (const net of childNets) {
+        const top = net.split(/[:/]/)[0];
+        if (!byTop.has(top)) byTop.set(top, []);
+        byTop.get(top).push(net);
+      }
+      for (const [top, list] of byTop) {
+        const suffix = shownDevices.includes(top)
+          ? `: ${top} is shown`
+          : ": child nets aren't addressable";
+        if (list.length === 1) {
+          notes.push(`its net (${list[0]}) is inside ${top}${suffix}`);
+        } else {
+          notes.push(
+            `its nets (${list.join(", ")}) are inside ${top}${suffix}`,
+          );
+        }
+      }
+    }
+    if (topNets.length > 0) {
+      const layerName = missingLayer || shownLayer;
+      if (layerName) {
+        if (missingLayer) layerExplained = true;
+        if (topNets.length === 1) {
+          notes.push(`its net can't be highlighted on layer ${layerName}`);
+        } else {
+          notes.push(
+            `its nets (${topNets.join(", ")}) can't be highlighted on layer ${layerName}`,
+          );
+        }
+      } else if (topNets.length === 1) {
+        notes.push(`net ${topNets[0]} isn't in the layout`);
+      } else {
+        notes.push(`nets ${topNets.join(", ")} aren't in the layout`);
+      }
+    }
+  }
+
+  if (missingLayer && !layerExplained) {
+    if (
+      shownDevices.length > 0 &&
+      shownNets.length === 0 &&
+      missingNets.length === 0
+    ) {
+      notes.push(
+        `layer ${missingLayer} doesn't filter devices (shown in full)`,
+      );
+    } else {
+      notes.push(`layer ${missingLayer} can't be highlighted`);
+    }
+  }
+
+  if (missingCells.length === 1) {
+    notes.push(
+      missingBoxes.length > 0
+        ? `its boxes in cell ${missingCells[0]} lie outside the layout`
+        : `cell ${missingCells[0]} isn't placed in the layout`,
+    );
+  } else if (missingCells.length > 1) {
+    notes.push(`cells ${missingCells.join(", ")} aren't placed in the layout`);
+  }
+
+  if (
+    missingBoxes.length > 0 &&
+    !(missingCells.length === 1 && (shown.boxes || 0) === 0)
+  ) {
+    notes.push(
+      missingBoxes.length === 1
+        ? "1 box lies outside the layout"
+        : `${missingBoxes.length} boxes lie outside the layout`,
+    );
+  }
+
+  if (missingPoints.length === 1) {
+    notes.push("its point lies outside the layout");
+  } else if (missingPoints.length > 1) {
+    notes.push(`${missingPoints.length} points lie outside the layout`);
+  }
+
+  if (shown.truncated) {
+    notes.push("more than 1024 cell placements (truncated)");
+  }
+
+  return notes.join("; ");
+}

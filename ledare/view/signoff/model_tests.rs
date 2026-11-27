@@ -2001,3 +2001,743 @@ fn worst_plus_n_reads_worst_sentence_items_and_omits_when_absent_or_mismatched()
     assert_eq!(w2.more_tip, "");
     assert_eq!(w2.items, vec!["A"]);
 }
+
+#[test]
+fn um_to_nm_scales_cleanly_without_float_noise() {
+    assert_eq!(um_to_nm(0.29), 290.0);
+    assert_eq!(um_to_nm(-8.64), -8640.0);
+    assert_eq!(um_to_nm(15.485), 15485.0);
+    assert_eq!(um_to_nm(-0.2075), -207.5);
+    assert_eq!(um_to_nm(0.5525), 552.5);
+    assert_eq!(um_to_nm(-0.0).to_bits(), 0.0_f64.to_bits());
+}
+
+#[test]
+fn focus_from_places_maps_every_place_shape_and_drops_non_targets() {
+    use signoff_table_rust_proto::ledare::signoff::table::Box as ProtoBox;
+
+    // Empty / non-focusable places (drawing only, child only, single half-coord) -> None.
+    assert_eq!(focus_from_places(&[]), None);
+    assert_eq!(
+        focus_from_places(&[Place {
+            drawing: "first".to_owned(),
+            child: "//blocks/child:child".to_owned(),
+            x_um: Some(1.0),
+            ..Place::default()
+        }]),
+        None
+    );
+
+    // Device + net + agreed net layer + top-cell point + top-frame box + framed box.
+    // A framed place gives its box alone: its nets (`out`, and its own `vdd`) and its
+    // layer are its cell's, not the top cell's. Standalone `cell: "X3"` IS a device.
+    let spec = focus_from_places(&[
+        Place {
+            devices: vec!["M1".to_owned(), "X1:M3".to_owned()],
+            cell: "X1".to_owned(),
+            nets: vec!["vdd".to_owned()],
+            layer: "m1".to_owned(),
+            x_um: Some(0.29),
+            y_um: Some(-0.2075),
+            box_nm: MessageField::some(ProtoBox {
+                x0: 100,
+                y0: 200,
+                x1: 300,
+                y1: 400,
+                ..ProtoBox::default()
+            }),
+            ..Place::default()
+        },
+        Place {
+            nets: vec!["vdd".to_owned(), "out".to_owned()], // the subcell's own names
+            layer: "m2".to_owned(),                         // no say in the top cell's nets' layer
+            frame: "subcell".to_owned(),
+            box_nm: MessageField::some(ProtoBox {
+                x0: 10,
+                y0: 20,
+                x1: 30,
+                y1: 40,
+                ..ProtoBox::default()
+            }),
+            ..Place::default()
+        },
+        Place {
+            frame: "subcell".to_owned(),
+            box_nm: MessageField::some(ProtoBox {
+                x0: 50,
+                y0: 60,
+                x1: 70,
+                y1: 80,
+                ..ProtoBox::default()
+            }),
+            ..Place::default()
+        },
+        Place {
+            cell: "X3".to_owned(), // nothing else on this place -> added to devices
+            ..Place::default()
+        },
+    ])
+    .expect("focus spec present");
+
+    assert_eq!(spec.devices, vec!["M1", "X1:M3", "X3"]);
+    assert_eq!(spec.nets, vec!["vdd"]);
+    assert_eq!(spec.layer.as_deref(), Some("m1"));
+    assert_eq!(spec.points, vec![[290.0, -207.5]]);
+    assert_eq!(spec.boxes, vec![[100, 200, 300, 400]]);
+    assert_eq!(
+        spec.cell_boxes,
+        vec![CellBoxSpec {
+            cell: "subcell".to_owned(),
+            boxes: vec![[10, 20, 30, 40], [50, 60, 70, 80]],
+        }]
+    );
+    assert!(spec.reveal);
+
+    // A G13 finding's place: a net of its cell, a layer and a box in that cell's frame.
+    // The net isn't sent: the top cell may give the name to another net.
+    let g13_like = focus_from_places(&[Place {
+        // No composer names a device or an instance in a framed place; were one
+        // to, they would be its cell's too.
+        devices: vec!["M1".to_owned()],
+        cell: "X1".to_owned(),
+        nets: vec!["y".to_owned()],
+        layer: "m1".to_owned(),
+        frame: "inverter".to_owned(),
+        box_nm: MessageField::some(ProtoBox {
+            x0: 1,
+            y0: 2,
+            x1: 3,
+            y1: 4,
+            ..ProtoBox::default()
+        }),
+        ..Place::default()
+    }])
+    .expect("g13-like focus");
+    assert!(g13_like.nets.is_empty());
+    assert!(g13_like.devices.is_empty());
+    assert_eq!(g13_like.layer, None);
+    assert_eq!(
+        g13_like.cell_boxes,
+        vec![CellBoxSpec {
+            cell: "inverter".to_owned(),
+            boxes: vec![[1, 2, 3, 4]],
+        }]
+    );
+    // And with no box, a framed place gives the layout view nothing.
+    assert!(
+        focus_from_places(&[Place {
+            nets: vec!["y".to_owned()],
+            layer: "m1".to_owned(),
+            frame: "inverter".to_owned(),
+            ..Place::default()
+        }])
+        .is_none()
+    );
+
+    // `cell` paired with net + layer + point (as on buffer EM) does NOT emit `cell` as a device.
+    let em_like = focus_from_places(&[Place {
+        nets: vec!["vdd".to_owned()],
+        layer: "m1".to_owned(),
+        cell: "X2".to_owned(),
+        x_um: Some(1.5),
+        y_um: Some(2.0),
+        ..Place::default()
+    }])
+    .expect("em-like focus");
+    assert!(em_like.devices.is_empty());
+    assert_eq!(em_like.nets, vec!["vdd"]);
+    assert_eq!(em_like.layer.as_deref(), Some("m1"));
+    assert_eq!(em_like.points, vec![[1500.0, 2000.0]]);
+
+    // Layer rules across multiple places:
+    // 1. Conflicting net layers drop `layer`.
+    let conflict = focus_from_places(&[
+        Place {
+            nets: vec!["a".to_owned()],
+            layer: "m1".to_owned(),
+            ..Place::default()
+        },
+        Place {
+            nets: vec!["b".to_owned()],
+            layer: "m2".to_owned(),
+            ..Place::default()
+        },
+    ])
+    .expect("conflict still focuses nets");
+    assert_eq!(conflict.nets, vec!["a", "b"]);
+    assert_eq!(conflict.layer, None);
+
+    // 2. One net place with no layer + another place with a layer -> `layer: None`
+    //    (the other place's layer must NOT filter the unlayered net).
+    let unlayered_net = focus_from_places(&[
+        Place {
+            nets: vec!["a".to_owned()],
+            ..Place::default()
+        },
+        Place {
+            devices: vec!["M1".to_owned()],
+            layer: "m1".to_owned(),
+            ..Place::default()
+        },
+    ])
+    .expect("net + device");
+    assert_eq!(unlayered_net.nets, vec!["a"]);
+    assert_eq!(unlayered_net.devices, vec!["M1"]);
+    assert_eq!(unlayered_net.layer, None);
+
+    // 3. One net place with layer + second net place with no layer -> `layer: None`.
+    let partial_net_layer = focus_from_places(&[
+        Place {
+            nets: vec!["a".to_owned()],
+            layer: "m1".to_owned(),
+            ..Place::default()
+        },
+        Place {
+            nets: vec!["b".to_owned()],
+            ..Place::default()
+        },
+    ])
+    .expect("two nets");
+    assert_eq!(partial_net_layer.layer, None);
+
+    // 4. Device-only place with a layer -> `layer: None` (no net places).
+    let dev_only_layer = focus_from_places(&[Place {
+        devices: vec!["M1".to_owned()],
+        layer: "m1".to_owned(),
+        ..Place::default()
+    }])
+    .expect("device only");
+    assert_eq!(dev_only_layer.devices, vec!["M1"]);
+    assert_eq!(dev_only_layer.layer, None);
+}
+
+#[test]
+fn build_with_layout_emits_two_tabs_and_groups_over_findings_only() {
+    let line = make_line(
+        "voltages",
+        "Voltages: gate and channel",
+        Basis::RULE,
+        Rating::NOT_OK,
+        vec![
+            Item {
+                item: "M1: V_GS".to_owned(),
+                held: true,
+                value: 2.1,
+                limit: 1.8,
+                ratio: 2.1 / 1.8,
+                unit: "V".to_owned(),
+                over: true,
+                places: vec![Place {
+                    devices: vec!["M1".to_owned()],
+                    ..Place::default()
+                }],
+                ..Item::default()
+            },
+            Item {
+                item: "core: supply".to_owned(),
+                held: true,
+                value: 2.0,
+                limit: 1.8,
+                ratio: 2.0 / 1.8,
+                unit: "V".to_owned(),
+                over: true,
+                ..Item::default()
+            },
+            Item {
+                item: "M2: V_GS".to_owned(),
+                held: true,
+                value: 0.9,
+                limit: 1.8,
+                ratio: 0.5,
+                unit: "V".to_owned(),
+                over: false,
+                places: vec![Place {
+                    devices: vec!["M2".to_owned()],
+                    ..Place::default()
+                }],
+                ..Item::default()
+            },
+        ],
+        vec![],
+    );
+    let table = SignoffTable {
+        block: "//blocks/demo:demo".to_owned(),
+        processes: vec![ProcessTable {
+            pdk: "sky130A".to_owned(),
+            parts: vec![Part {
+                basis: Basis::RULE.into(),
+                lines: vec![line],
+                ..Part::default()
+            }],
+            ..ProcessTable::default()
+        }],
+        ..SignoffTable::default()
+    };
+
+    // Without layout: 1 tab, no focus specs, no layout_groups or layout_unplaced.
+    let no_layout = build(&table, &table.processes[0], None).unwrap();
+    assert!(!no_layout.has_layout);
+    assert_eq!(no_layout.tabs.len(), 1);
+    assert!(no_layout.layout_groups.is_empty());
+    assert!(no_layout.layout_unplaced.is_none());
+    assert!(
+        no_layout.parts[0].rows[0]
+            .items
+            .iter()
+            .all(|i| i.focus.is_none())
+    );
+
+    // With layout: 2 tabs, `layout_groups` holds pointer refs to EVERY placed
+    // item (shortfalls first, then passing), while unplaced shortfalls
+    // (`core: supply`) go into `layout_unplaced` alone.
+    let with_layout = build_with_layout(&table, &table.processes[0], None, true).unwrap();
+    assert!(with_layout.has_layout);
+    assert_eq!(with_layout.tabs.len(), 2);
+    assert_eq!(with_layout.tabs[0].id, "lines");
+    assert_eq!(with_layout.tabs[1].id, "layout");
+    assert_eq!(with_layout.tabs[1].label, "On the layout");
+    assert_eq!(with_layout.layout_groups.len(), 1);
+    let grp = &with_layout.layout_groups[0];
+    let row = &with_layout.parts[grp.part_index].rows[grp.row_index];
+    assert_eq!(row.check, "Voltages: gate and channel");
+    assert_eq!(grp.over_count, 1);
+    assert_eq!(grp.over_unaccepted_count, 1);
+    assert_eq!(grp.shortfall_text, "1 of 2 falls short");
+    assert_eq!(grp.shortfall_class, "bad");
+    assert_eq!(grp.items.len(), 2);
+    let i0 = &row.items[grp.items[0].item_index];
+    let i1 = &row.items[grp.items[1].item_index];
+    assert_eq!(i0.item, "M1: V_GS");
+    assert!(i0.over);
+    assert_eq!(i0.focus.as_ref().unwrap().devices, vec!["M1"]);
+    assert_eq!(i1.item, "M2: V_GS");
+    assert!(!i1.over);
+    assert_eq!(i1.focus.as_ref().unwrap().devices, vec!["M2"]);
+
+    let unplaced = with_layout
+        .layout_unplaced
+        .as_ref()
+        .expect("unplaced core: supply recorded in summary");
+    assert_eq!(unplaced.total, 1);
+    assert_eq!(unplaced.heading, "1 finding has no place in the data");
+    assert_eq!(unplaced.lines.len(), 1);
+    let u_row = &with_layout.parts[unplaced.lines[0].part_index].rows[unplaced.lines[0].row_index];
+    assert_eq!(u_row.check, "Voltages: gate and channel");
+    assert_eq!(unplaced.lines[0].count, 1);
+}
+
+#[test]
+fn layout_groups_order_lines_in_attention_order_and_items_shortfalls_first() {
+    let place_dev = |dev: &str| {
+        vec![Place {
+            devices: vec![dev.to_owned()],
+            ..Place::default()
+        }]
+    };
+    let held_item =
+        |name: &str, ratio: f64, over: bool, accepted_by: &str, dev: Option<&str>| Item {
+            item: name.to_owned(),
+            held: true,
+            value: ratio,
+            limit: 1.0,
+            ratio,
+            unit: "V".to_owned(),
+            over,
+            accepted_by: accepted_by.to_owned(),
+            places: dev.map(place_dev).unwrap_or_default(),
+            ..Item::default()
+        };
+    let unheld_item = |name: &str, over: bool, accepted_by: &str, dev: Option<&str>| Item {
+        item: name.to_owned(),
+        held: false,
+        over,
+        accepted_by: accepted_by.to_owned(),
+        places: dev.map(place_dev).unwrap_or_default(),
+        ..Item::default()
+    };
+
+    // Rules part: table order is OK (low share), Not OK (unplaced only), OK (higher share),
+    // Not OK (mixed placed items).
+    let rule_ok_low = make_line(
+        "rule_ok_low",
+        "Rule OK low",
+        Basis::RULE,
+        Rating::OK,
+        vec![held_item("R_LOW", 0.3, false, "", Some("M_RL"))],
+        vec![],
+    );
+    let rule_unplaced_only = make_line(
+        "rule_unplaced",
+        "Rule unplaced",
+        Basis::RULE,
+        Rating::NOT_OK,
+        vec![
+            held_item("U1", 1.8, true, "", None),
+            held_item("U2", 1.4, true, "", None),
+        ],
+        vec![],
+    );
+    let rule_ok_high = make_line(
+        "rule_ok_high",
+        "Rule OK high",
+        Basis::RULE,
+        Rating::OK,
+        vec![held_item("R_HIGH", 0.9, false, "", Some("M_RH"))],
+        vec![],
+    );
+    // Mixed within-line ordering test: intentionally out of order in data!
+    // Data order:
+    //  0: PASS_B (share 0.5)
+    //  1: ACC_HIGH (over, accepted, share 1.9)
+    //  2: UNACC_UNHELD_1 (over, unaccepted, no share)
+    //  3: UNACC_LOW (over, unaccepted, share 1.1)
+    //  4: PASS_UNHELD_1 (not over, no share)
+    //  5: UNACC_INF (over, unaccepted, share inf)
+    //  6: PASS_TIE_A (not over, share 0.5)
+    //  7: ACC_UNHELD (over, accepted, no share)
+    //  8: UNACC_UNHELD_2 (over, unaccepted, no share)
+    //  9: PASS_UNHELD_2 (not over, no share)
+    // 10: UNACC_HIGH (over, unaccepted, share 1.5)
+    // 11: UNPLACED_OVER (over, no place)
+    let rule_mixed = make_line(
+        "rule_mixed",
+        "Rule mixed",
+        Basis::RULE,
+        Rating::NOT_OK,
+        vec![
+            held_item("PASS_B", 0.5, false, "", Some("M0")),
+            held_item("ACC_HIGH", 1.9, true, "known_violation", Some("M1")),
+            unheld_item("UNACC_UNHELD_1", true, "", Some("M2")),
+            held_item("UNACC_LOW", 1.1, true, "", Some("M3")),
+            unheld_item("PASS_UNHELD_1", false, "", Some("M4")),
+            held_item("UNACC_INF", f64::INFINITY, true, "", Some("M5")),
+            held_item("PASS_TIE_A", 0.5, false, "", Some("M6")),
+            unheld_item("ACC_UNHELD", true, "waiver", Some("M7")),
+            unheld_item("UNACC_UNHELD_2", true, "", Some("M8")),
+            unheld_item("PASS_UNHELD_2", false, "", Some("M9")),
+            held_item("UNACC_HIGH", 1.5, true, "", Some("M10")),
+            held_item("UNPLACED_OVER", 1.6, true, "", None),
+        ],
+        vec![],
+    );
+
+    // Guidelines part: Not followed (accepted shortfall only -> warn class) and OK.
+    let guide_ok = make_line(
+        "guide_ok",
+        "Guide OK",
+        Basis::GUIDELINE,
+        Rating::OK,
+        vec![held_item("G_OK", 0.4, false, "", Some("MG0"))],
+        vec![],
+    );
+    let guide_notf = make_line(
+        "guide_notf",
+        "Guide accepted",
+        Basis::GUIDELINE,
+        Rating::NOT_FOLLOWED,
+        vec![
+            held_item("G_ACC", 1.3, true, "known_violation", Some("MG1")),
+            held_item("G_PASS", 0.6, false, "", Some("MG2")),
+        ],
+        vec![],
+    );
+
+    // Put Guideline part BEFORE Rule part in input to verify Rules still lead!
+    let table = SignoffTable {
+        block: "//blocks/demo:demo".to_owned(),
+        processes: vec![ProcessTable {
+            pdk: "sky130A".to_owned(),
+            parts: vec![
+                Part {
+                    basis: Basis::GUIDELINE.into(),
+                    lines: vec![guide_ok, guide_notf],
+                    ..Part::default()
+                },
+                Part {
+                    basis: Basis::RULE.into(),
+                    lines: vec![rule_ok_low, rule_unplaced_only, rule_ok_high, rule_mixed],
+                    ..Part::default()
+                },
+            ],
+            ..ProcessTable::default()
+        }],
+        ..SignoffTable::default()
+    };
+
+    let model = build_with_layout(&table, &table.processes[0], None, true).unwrap();
+
+    // Group order: Rules before Guidelines, attention order within each part,
+    // and `Rule unplaced` omitted because none of its items have a place.
+    let group_checks: Vec<&str> = model
+        .layout_groups
+        .iter()
+        .map(|g| model.parts[g.part_index].rows[g.row_index].check.as_str())
+        .collect();
+    assert_eq!(
+        group_checks,
+        vec![
+            "Rule mixed",
+            "Rule OK high",
+            "Rule OK low",
+            "Guide accepted",
+            "Guide OK",
+        ]
+    );
+
+    // Within `Rule mixed`: unaccepted shortfalls (inf, 1.5, 1.1, unheld 1, unheld 2),
+    // then accepted shortfalls (1.9, unheld), then non-shortfalls (0.5 tie in data order:
+    // PASS_B before PASS_TIE_A; then unheld 1, unheld 2 in data order).
+    let mixed = &model.layout_groups[0];
+    let mixed_row = &model.parts[mixed.part_index].rows[mixed.row_index];
+    assert_eq!(mixed.over_count, 7);
+    assert_eq!(mixed.over_unaccepted_count, 5);
+    assert_eq!(mixed.shortfall_text, "7 of 11 fall short");
+    assert_eq!(mixed.shortfall_class, "bad");
+    let item_names: Vec<&str> = mixed
+        .items
+        .iter()
+        .map(|r| mixed_row.items[r.item_index].item.as_str())
+        .collect();
+    assert_eq!(
+        item_names,
+        vec![
+            "UNACC_INF",
+            "UNACC_HIGH",
+            "UNACC_LOW",
+            "UNACC_UNHELD_1",
+            "UNACC_UNHELD_2",
+            "ACC_HIGH",
+            "ACC_UNHELD",
+            "PASS_B",
+            "PASS_TIE_A",
+            "PASS_UNHELD_1",
+            "PASS_UNHELD_2",
+        ]
+    );
+
+    // Accepted-only shortfall group gets `"warn"` class; OK group gets empty shortfall text.
+    let g_acc = &model.layout_groups[3];
+    assert_eq!(g_acc.shortfall_text, "1 of 2 falls short");
+    assert_eq!(g_acc.shortfall_class, "warn");
+    let r_ok = &model.layout_groups[1];
+    assert_eq!(r_ok.shortfall_text, "");
+    assert_eq!(r_ok.shortfall_class, "");
+
+    // Unplaced findings summary: 3 total across Rule mixed (inf > 1.8) and Rule unplaced,
+    // ordered in attention order.
+    let unplaced = model.layout_unplaced.as_ref().expect("unplaced summary");
+    assert_eq!(unplaced.total, 3);
+    assert_eq!(unplaced.heading, "3 findings have no place in the data");
+    let unplaced_pairs: Vec<(&str, usize)> = unplaced
+        .lines
+        .iter()
+        .map(|l| {
+            (
+                model.parts[l.part_index].rows[l.row_index].check.as_str(),
+                l.count,
+            )
+        })
+        .collect();
+    assert_eq!(
+        unplaced_pairs,
+        vec![("Rule mixed", 1), ("Rule unplaced", 2)]
+    );
+}
+
+#[test]
+fn layout_groups_disambiguate_same_name_entries_with_layer_and_place_tags() {
+    use signoff_table_rust_proto::ledare::signoff::table::Box as ProtoBox;
+
+    let box_place = |net: &str, layer: &str, x0: i64, y0: i64, x1: i64, y1: i64| {
+        vec![Place {
+            nets: vec![net.to_owned()],
+            layer: layer.to_owned(),
+            box_nm: MessageField::some(ProtoBox {
+                x0,
+                y0,
+                x1,
+                y1,
+                ..ProtoBox::default()
+            }),
+            ..Place::default()
+        }]
+    };
+    let line = make_line(
+        "g13",
+        "Relaxed metal line width",
+        Basis::GUIDELINE,
+        Rating::NOT_FOLLOWED,
+        vec![
+            // 1. Same name `a`, distinct `quantity` (`m1` vs `m2`) -> already distinct via `quantity_label`.
+            Item {
+                item: "a".to_owned(),
+                quantity: "m1".to_owned(),
+                held: true,
+                value: 1.1,
+                limit: 1.0,
+                ratio: 1.1,
+                over: true,
+                places: box_place("a", "m1", 0, 0, 100, 100),
+                ..Item::default()
+            },
+            Item {
+                item: "a".to_owned(),
+                quantity: "m2".to_owned(),
+                held: true,
+                value: 1.1,
+                limit: 1.0,
+                ratio: 1.1,
+                over: true,
+                places: box_place("a", "m2", 0, 0, 100, 100),
+                ..Item::default()
+            },
+            // 2. Same name `a`, same `quantity` `m3`, differing ONLY by box -> `place_tag` set.
+            Item {
+                item: "a".to_owned(),
+                quantity: "m3".to_owned(),
+                held: true,
+                value: 1.1,
+                limit: 1.0,
+                ratio: 1.1,
+                over: true,
+                places: box_place("a", "m3", 10, 20, 30, 40),
+                ..Item::default()
+            },
+            Item {
+                item: "a".to_owned(),
+                quantity: "m3".to_owned(),
+                held: true,
+                value: 1.1,
+                limit: 1.0,
+                ratio: 1.1,
+                over: true,
+                places: box_place("a", "m3", 50, 60, 70, 80),
+                ..Item::default()
+            },
+            // 3. Same name `b`, EMPTY `quantity`, differing by `Place.layer` -> `layer_tag` set, no `place_tag`.
+            Item {
+                item: "b".to_owned(),
+                held: true,
+                value: 1.1,
+                limit: 1.0,
+                ratio: 1.1,
+                over: true,
+                places: box_place("b", "m1", 0, 0, 100, 100),
+                ..Item::default()
+            },
+            Item {
+                item: "b".to_owned(),
+                held: true,
+                value: 1.1,
+                limit: 1.0,
+                ratio: 1.1,
+                over: true,
+                places: box_place("b", "m2", 0, 0, 100, 100),
+                ..Item::default()
+            },
+            // 4. Same name `c`, identical places -> `layer_tag` set because base collided, `place_tag` empty.
+            Item {
+                item: "c".to_owned(),
+                held: true,
+                value: 1.1,
+                limit: 1.0,
+                ratio: 1.1,
+                over: true,
+                places: box_place("c", "m1", 10, 10, 20, 20),
+                ..Item::default()
+            },
+            Item {
+                item: "c".to_owned(),
+                held: true,
+                value: 1.1,
+                limit: 1.0,
+                ratio: 1.1,
+                over: true,
+                places: box_place("c", "m1", 10, 10, 20, 20),
+                ..Item::default()
+            },
+        ],
+        vec![],
+    );
+    let table = SignoffTable {
+        block: "//blocks/demo:demo".to_owned(),
+        processes: vec![ProcessTable {
+            pdk: "gf180mcuD".to_owned(),
+            parts: vec![Part {
+                basis: Basis::GUIDELINE.into(),
+                lines: vec![line],
+                ..Part::default()
+            }],
+            ..ProcessTable::default()
+        }],
+        ..SignoffTable::default()
+    };
+    let model = build_with_layout(&table, &table.processes[0], None, true).unwrap();
+    let grp = &model.layout_groups[0];
+    let row = &model.parts[grp.part_index].rows[grp.row_index];
+    assert_eq!(grp.items.len(), 8);
+
+    assert_eq!(row.items[grp.items[0].item_index].quantity_label, "m1");
+    assert_eq!(grp.items[0].layer_tag, "");
+    assert_eq!(grp.items[0].place_tag, "");
+    assert_eq!(row.items[grp.items[1].item_index].quantity_label, "m2");
+    assert_eq!(grp.items[1].layer_tag, "");
+    assert_eq!(grp.items[1].place_tag, "");
+
+    assert_eq!(grp.items[2].layer_tag, "");
+    assert_eq!(grp.items[2].place_tag, "(10, 20) to (30, 40) nm");
+    assert_eq!(grp.items[3].layer_tag, "");
+    assert_eq!(grp.items[3].place_tag, "(50, 60) to (70, 80) nm");
+
+    assert_eq!(grp.items[4].layer_tag, "m1");
+    assert_eq!(grp.items[4].place_tag, "");
+    assert_eq!(grp.items[5].layer_tag, "m2");
+    assert_eq!(grp.items[5].place_tag, "");
+
+    assert_eq!(grp.items[6].layer_tag, "m1");
+    assert_eq!(grp.items[6].place_tag, "");
+    assert_eq!(grp.items[7].layer_tag, "m1");
+    assert_eq!(grp.items[7].place_tag, "");
+}
+
+#[test]
+fn layout_unplaced_is_none_when_every_finding_has_a_place() {
+    let line = make_line(
+        "voltages",
+        "Voltages",
+        Basis::RULE,
+        Rating::NOT_OK,
+        vec![Item {
+            item: "M1: V_GS".to_owned(),
+            held: true,
+            value: 2.0,
+            limit: 1.8,
+            ratio: 2.0 / 1.8,
+            unit: "V".to_owned(),
+            over: true,
+            places: vec![Place {
+                devices: vec!["M1".to_owned()],
+                ..Place::default()
+            }],
+            ..Item::default()
+        }],
+        vec![],
+    );
+    let table = SignoffTable {
+        block: "//blocks/demo:demo".to_owned(),
+        processes: vec![ProcessTable {
+            pdk: "sky130A".to_owned(),
+            parts: vec![Part {
+                basis: Basis::RULE.into(),
+                lines: vec![line],
+                ..Part::default()
+            }],
+            ..ProcessTable::default()
+        }],
+        ..SignoffTable::default()
+    };
+    let model = build_with_layout(&table, &table.processes[0], None, true).unwrap();
+    assert!(model.layout_unplaced.is_none());
+    assert_eq!(model.layout_groups.len(), 1);
+    assert_eq!(model.layout_groups[0].shortfall_text, "1 of 1 falls short");
+}

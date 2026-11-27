@@ -7406,8 +7406,9 @@ def _block_checks(
     # process, for every block and variant.
     _signoff_table(name, block, processes, signoff_reports)
 
-    # The sign-off view's data per PDK (`name_<pdk>_signoff_data`, manual).
-    _signoff_data_targets(name, block, processes, signoff_reports)
+    # The sign-off view's data and view per PDK (`name_<pdk>_signoff_data`,
+    # `name_<pdk>_signoff_view`, manual).
+    _signoff_data_targets(name, block, processes, signoff_reports, layout = bool(layout))
 
     # Checks variants of the parameters against the spec, which a block
     # may lack; see docs/sweeps.md. It
@@ -7972,15 +7973,20 @@ _signoff_data = rule(
 
 def _signoff_view_impl(ctx):
     out = ctx.outputs.html
+    args = [
+        "--table=" + ctx.file.data.path,
+        "--pdk=" + ctx.attr.pdk,
+        "--output=" + out.path,
+    ]
+    layout = []
+    if getattr(ctx.attr, "layout_view", None):
+        layout = ctx.attr.layout_view[OutputGroupInfo].fragment.to_list()
+        args += ["--layout=" + found.path for found in layout]
     single_cpu_action(
         ctx,
         runner = ctx.attr._signoff_view[DefaultInfo].files_to_run,
-        args = [
-            "--table=" + ctx.file.data.path,
-            "--pdk=" + ctx.attr.pdk,
-            "--output=" + out.path,
-        ],
-        inputs = [ctx.file.data],
+        args = args,
+        inputs = [ctx.file.data] + layout,
         outputs = [out],
         mnemonic = "LedareSignoffView",
         progress_message = "Rendering sign-off view of %{label}",
@@ -7992,13 +7998,18 @@ def _signoff_view_impl(ctx):
 
 # Manual action (`name_<pdk>_signoff_view`) writing `name_<pdk>_signoff_view.html`,
 # the interactive sign-off view for one block (or variant) and one PDK, from
-# `name_<pdk>_signoff_data`. Its renderer links no judging crate; `testonly` as
-# the checks' reports and sign-off data it reads are.
+# `name_<pdk>_signoff_data` and, where the block has a layout, the `fragment`
+# output group of `name_<pdk>_gds_view`. Its renderer links no judging crate;
+# `testonly` as the checks' reports and sign-off data it reads are.
 _signoff_view = rule(
     implementation = _signoff_view_impl,
     attrs = {
         "data": attr.label(mandatory = True, allow_single_file = True),
         "html": attr.output(mandatory = True),
+        # The layout's view of a block with a layout, its `name_<pdk>_gds_view`,
+        # whose `fragment` output group the page embeds for its "On the layout"
+        # tab.
+        "layout_view": attr.label(),
         "pdk": attr.string(mandatory = True),
         "_signoff_view": attr.label(
             default = "//ledare/view/signoff:signoff_view",
@@ -8008,7 +8019,7 @@ _signoff_view = rule(
     },
 )
 
-def _signoff_data_targets(name, block, processes, reports):
+def _signoff_data_targets(name, block, processes, reports, layout = False):
     """Per-PDK manual sign-off data (`name_<pdk>_signoff_data`) and view (`name_<pdk>_signoff_view`) targets."""
     package = native.package_name()
     target = "//%s:%s_signoff_table" % (package, name)
@@ -8048,6 +8059,7 @@ def _signoff_data_targets(name, block, processes, reports):
             testonly = True,
             data = ":" + stem,
             html = view_stem + ".html",
+            layout_view = ":%s_%s_gds_view" % (name, pdk) if layout else None,
             pdk = pdk,
             tags = ["manual"],
         )
