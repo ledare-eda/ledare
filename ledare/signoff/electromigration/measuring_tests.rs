@@ -145,6 +145,50 @@ fn gf180() -> pdk_rust_proto::ledare::Pdk {
     pdk_rust_proto::ledare::Pdk::decode_from_slice(&bytes).expect("the descriptor decodes")
 }
 
+/// sky130A's descriptor, of the test's runfiles.
+fn sky130() -> pdk_rust_proto::ledare::Pdk {
+    use buffa::Message;
+    let runfiles = runfiles::Runfiles::create().expect("the test's runfiles");
+    let path = std::env::var("SKY130A").expect("the descriptor's rlocation path");
+    let file = runfiles
+        .rlocation(&path)
+        .unwrap_or_else(|| panic!("{path} is not in the runfiles"));
+    let bytes = std::fs::read(file).expect("the descriptor's bytes");
+    pdk_rust_proto::ledare::Pdk::decode_from_slice(&bytes).expect("the descriptor decodes")
+}
+
+/// The limits of each figure that each PDK holds a current to: gf180mcuD
+/// holds a reversing current's average over the direction with the higher
+/// peak to its bidirectional limit, and gives no RMS limit; sky130A, which
+/// gives no bidirectional limit, each direction's average to its steady
+/// limit, and its metals' RMS to their RMS limit; a layer that no source
+/// limits is reported by its values, 0, NaN where a figure doesn't apply
+/// (figures_test.py's `test_the_limits_that_each_pdk_holds_a_current_to`,
+/// of figures.py's copy of `figure_limits`, which went).
+#[test]
+fn the_limits_that_each_pdk_holds_a_current_to() {
+    let gf180 = Tech::new(gf180()).expect("gf180mcuD's rules");
+    let sky130 = Tech::new(sky130()).expect("sky130A's rules");
+    let nan = f64::NAN;
+    for (tech, celsius, layer, below, expected) in [
+        (&gf180, 125.0, "m1", "", [0.67, 1.0, nan, nan]),
+        (&gf180, 125.0, "contact", "poly", [0.14, 0.21, nan, nan]),
+        (&gf180, 125.0, "capm", "", [0.0, nan, 0.0, nan]),
+        (&sky130, 90.0, "m1", "", [2.8, nan, 2.8, 6.1]),
+        (&sky130, 90.0, "via1", "", [0.29, nan, 0.29, nan]),
+        (&sky130, 90.0, "li", "", [0.0, nan, 0.0, nan]),
+    ] {
+        let found = figure_limits(tech, celsius, layer, below).expect("its limits");
+        assert!(
+            found
+                .iter()
+                .zip(expected)
+                .all(|(f, e)| *f == e || (f.is_nan() && e.is_nan())),
+            "{layer}: {found:?} against {expected:?}"
+        );
+    }
+}
+
 /// A cell of shapes, (layer, rectangle, net) each, and pins, (net, layer,
 /// rectangle) each, as the network reads it.
 fn cell_of(shapes: &[(&str, Rect, &str)], pins: &[(&str, &str, Rect)]) -> Cell {
@@ -250,8 +294,8 @@ fn measured(
 
 /// A period of no times, of a region that no contact joins and no left-out
 /// entry of its own: broadcast as NumPy broadcasts, no time at all, and so
-/// no problem; where a net's regions have currents of no time, figures.py's
-/// ValueError.
+/// no problem; where a net's regions have currents of no time, a
+/// ValueError, in the words that figures.py's binding used.
 #[test]
 fn a_period_of_no_times() {
     // Of a net of no region, the loose diffusion's alone.

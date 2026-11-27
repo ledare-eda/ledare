@@ -3808,30 +3808,31 @@ currents from memory again); the figures a period at a time over every row at
 once (2.1 s against 0.49 s on the folded cascode's largest call, likely as each
 of its temporaries was a fresh allocation the size of every row's currents).
 
-**Transient-current integration combines only regions with exactly equal sampled
-currents at every period in its RMS quadratic form, and integrates exactly equal
-pairs of current samples and time samples once.** The network is linear, so the
-response coefficients of regions with a common waveform add in the RMS integral
-(`figures.over_periods`); this removes redundant dense arithmetic without
-changing the mesh, the conditions or the exits. Sampled currents retain the
-original columns: regrouping can swap nearly equal peaks, choosing a direction
-whose average is much smaller and hiding an over-limit wire. Which way a current
-peaks higher is exact arithmetic's answer (`figures._higher`), so that a
-machine's BLAS can't choose the direction (macOS's Accelerate and OpenBLAS round
-the product differently, and swapped a test's nearly equal peaks): peaks apart
-by more than the product's rounding bound compare as the BLAS gives them, the
-bound of each time its terms' own, which is 0 where none is, and nearer ones are
-summed exactly where either could peak. A bound of every term at the period's
-largest current alone, which a cross-section carrying little or nothing beside a
-large current never clears, had the buck stage's planning sum exactly at nearly
-every row and time, for an hour. Results return in the original order, so equal
-figures still name the earliest condition. The original regions determine what
-the net carries and whether its currents balance; grouping is confined to
-integration. *Rejected:* grouping by a tolerance (nearby currents may put a wire
-on opposite sides of its limit); grouping the feeds before counting what a net
-carries (that count needs each region's contribution, even where its waveform
-repeats another's); grouping before comparing peaks (rounding can change the
-direction whose average is held to the bidirectional limit).
+**Transient-current integration integrates a period once where another repeats
+its sampled currents and its times exactly, and samples each row's current from
+every region's own currents.** figures.rs's `over_periods` finds the periods
+whose currents and times are equal bit for bit, integrates each of them once,
+and gives each period its figures in the original order, so equal figures still
+name the earliest condition. Each cross-section's or cut's current is sampled at
+each time from its response to each region and that region's current, a
+coefficient of 0 of finite currents adding nothing, and integrated step by step
+as linear between times; no regions are grouped. Which way a current peaks
+higher is exact arithmetic's answer (figures.rs's `higher`), so that rounding
+can't choose the direction (macOS's Accelerate and OpenBLAS rounded the Python's
+product differently, and swapped a test's nearly equal peaks): peaks apart by
+more than the sum's rounding bound compare as computed, the bound of each time
+its terms' own, which is 0 where none is, and nearer ones are summed exactly
+where either could peak. A bound of every term at the period's largest current
+alone, which a cross-section carrying little or nothing beside a large current
+never clears, had the buck stage's planning sum exactly at nearly every row and
+time, for an hour. The original regions also determine what the net carries and
+whether its currents balance. *Rejected:* periods alike within a tolerance
+(nearby currents may put a wire on opposite sides of its limit); regions of a
+common waveform added in an RMS quadratic form, as the Python did (it saved
+dense arithmetic, but regrouping can swap nearly equal peaks, choosing a
+direction whose average is much smaller and hiding an over-limit wire); grouping
+the feeds before counting what a net carries (that count needs each region's
+contribution, even where its waveform repeats another's).
 
 **A current that reverses is held as the PDK's source holds it, by the figures
 that the descriptor gives; on SKY130, which gives no bidirectional figure, each
