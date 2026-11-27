@@ -361,10 +361,37 @@ py_proto_library(
     deps = [":testing_proto"],
 )
 
-# An inverter of Ledare's own for the electromigration check's tests, here
-# and in ledare/sweep: its layout, a spec that declares a DC state and
-# one that declares an activity, one that refuses both, and a use's lifetime;
-# and what the tests here share (see testing.py).
+# An inverter of Ledare's own for the tests of the checks that read the
+# electromigration check's pool: its layout, a spec that declares a DC state
+# and one that declares an activity, one that refuses both, and a use's
+# lifetime, in a library that judges nothing, so that a fixtures' generator,
+# an action's program, may draw them (inverters.py).
+py_library(
+    name = "inverters",
+    testonly = True,
+    srcs = ["inverters.py"],
+    deps = [
+        ":testing_py_pb2",
+        "//ledare:parameters_py_pb2",
+        "//ledare:units",
+        "//ledare:units_py_pb2",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout",
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/layout:cells",
+        "//ledare/layout/devices",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/schematic",
+        "//ledare/schematic:parts",
+        "//ledare/signoff:diagrams",
+        "//ledare/sim:simulator",
+        "//ledare/spec",
+    ],
+)
+
+# What the electromigration check's tests, here and in ledare/sweep, share,
+# the inverter's among them (see testing.py).
 py_library(
     name = "testing",
     testonly = True,
@@ -373,6 +400,7 @@ py_library(
         ":at",
         ":electromigration",
         ":electromigration_report_py_pb2",
+        ":inverters",
         ":report",
         ":testing_py_pb2",
         "//ledare:child",

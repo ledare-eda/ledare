@@ -574,6 +574,46 @@ class LazyTest(unittest.TestCase):
         with self.assertRaisesRegex(ElectromigrationError, "^twice$"):
             failed.currents()
 
+    def test_the_whole_pool_read_once(self) -> None:
+        """The pool's part read of one call for every condition of the use,
+        as it was planned, the activities' periods with the DC states, and
+        not again where the check reads it again: the high-voltage wells'
+        readings of the inverter on sky130A at 0.9, 1.0 and 1.083 of its
+        supply, 75 conditions, which high_voltage_wells.py's test held of
+        the check reading its pool (`asked == [75]`)."""
+        sky130 = pdk_lib.load("sky130A")
+        spec = inverter_spec(celsius=90, pdk=sky130, scales=(0.9, 1.0, 1.083))
+        asked: list[int] = []
+        times = np.array([0.0, 1e-9])
+
+        def read(
+            spec: Spec[Any, Any], conditions: Sequence[Condition]
+        ) -> VoltageReadings:
+            asked.append(len(conditions))
+            return VoltageReadings(
+                {
+                    At("midway", c.describe()): {
+                        "MP": {"d": 0.9, "g": 0.9, "s": c.vdd, "b": c.vdd},
+                        "MN": {"d": 0.9, "g": 0.9, "s": 0.0, "b": 0.0},
+                    }
+                    for c in conditions
+                },
+                {
+                    At("cycling", c.describe()): VoltageWaveforms(
+                        times, {"MP": {"b": np.array([c.vdd, c.vdd])}}
+                    )
+                    for c in conditions
+                },
+            )
+
+        readings = pool_readings.of_spec(
+            spec, TARGET, sky130.name, "high_voltage_wells", voltages=read
+        )
+        found = readings.voltages()
+        readings.voltages()
+        self.assertEqual(asked, [75])
+        self.assertEqual((len(found.states), len(found.periods)), (75, 75))
+
     def test_a_check_without_its_reader(self) -> None:
         with self.assertRaisesRegex(ValueError, "reads the currents"):
             pool_readings.of_spec(None, TARGET, GF180.name, "electromigration")

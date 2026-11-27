@@ -2895,7 +2895,7 @@ def ledare_block(
       `known_violations` lists for `high_voltage_wells`, or, where its
       target's `unchecked` names `electromigration`, whose
       opt-out it follows, that it is unchecked (see
-      ledare/signoff/high_voltage_wells/high_voltage_wells.py). It reads the
+      ledare/signoff/high_voltage_wells/high_voltage_wells.rs). It reads the
       HighVoltageWellsReport of `name_<pdk>_high_voltage_wells_report`, which
       its own program writes
       (ledare/signoff/high_voltage_wells/high_voltage_wells_report.rs), from
@@ -5726,7 +5726,7 @@ def _layout_checks(name, block, schematic, pdk, spec_libraries = []):
     # width and its width where its DC drop is critical
     # (signoff/poly_currents/poly_currents.py),
     # every well on a net above a voltage under its marker
-    # (signoff/high_voltage_wells/high_voltage_wells.py), each MOSFET at
+    # (signoff/high_voltage_wells/high_voltage_wells.rs), each MOSFET at
     # its least length against
     # hot carriers' figures (signoff/hot_carriers/hot_carriers.py), and
     # each diode's forward

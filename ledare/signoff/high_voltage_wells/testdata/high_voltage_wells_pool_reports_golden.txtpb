@@ -1,0 +1,319 @@
+# proto-file: ledare/signoff/report_golden.proto
+# proto-message: ledare.ReportGoldens
+#
+# The reports of the fixtures of
+#   //ledare/signoff/high_voltage_wells:high_voltage_wells_pool_reports_golden_test
+# whole, as their checks' programs wrote them. After a change that is meant
+# to change them, update this file with
+#   bazel run //ledare/signoff/high_voltage_wells:high_voltage_wells_pool_reports_golden_test -- --update
+reports {
+  name: "above_supply_sky130A:high_voltage_wells"
+  high_voltage_wells {
+    cell: "inverter_f4c9e43976c3"
+    pdk: "sky130A"
+    declared: "the DC state midway"
+    no_activity: "the inverter held midway, biased at DC"
+    rule {
+      well: "nwell"
+      above {
+        value: 1.8
+        unit: "V"
+      }
+      marker: "hvi"
+      supply_scale: 1.0
+    }
+    source: "SkyWater\'s periphery rules, the note on hvnwell"
+    conditions: "tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 90 °C, vdd 1.8 V"
+    states: "midway"
+    wells {
+      item: "vdd"
+      wells: 1
+      volts: 1.95
+      state: "midway"
+      condition: "tt, 90 °C, vdd 1.8 V"
+      above_v: 1.8
+      high: true
+      falls_short: true
+      x_um: -0.52
+      y_um: 4.22
+    }
+    well_count: 1
+  }
+}
+reports {
+  name: "activities_sky130A:high_voltage_wells"
+  high_voltage_wells {
+    cell: "inverter_f4c9e43976c3"
+    pdk: "sky130A"
+    declared: "the activity cycling"
+    no_operating_point: "CMOS logic: no current at rest but leakage"
+    rule {
+      well: "nwell"
+      above {
+        value: 1.8
+        unit: "V"
+      }
+      marker: "hvi"
+      supply_scale: 1.0
+    }
+    source: "SkyWater\'s periphery rules, the note on hvnwell"
+    conditions: "tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 90 °C, vdd 1.8 V"
+    activities: "cycling"
+    wells {
+      item: "vdd"
+      wells: 1
+      volts: 1.8
+      state: "cycling"
+      condition: "tt, 90 °C, vdd 1.8 V"
+      above_v: 1.8
+      time_s: 0.0
+    }
+    well_count: 1
+  }
+}
+reports {
+  name: "activity_simulated_sky130A:high_voltage_wells"
+  high_voltage_wells {
+    cell: "inverter_f4c9e43976c3"
+    pdk: "sky130A"
+    declared: "the activity cycling"
+    no_operating_point: "CMOS logic: no current at rest but leakage"
+    rule {
+      well: "nwell"
+      above {
+        value: 1.8
+        unit: "V"
+      }
+      marker: "hvi"
+      supply_scale: 1.0
+    }
+    source: "SkyWater\'s periphery rules, the note on hvnwell"
+    conditions: "tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 90 °C, vdd 1.8 V"
+    activities: "cycling"
+    wells {
+      item: "vdd"
+      wells: 1
+      volts: 1.8
+      state: "cycling"
+      condition: "tt, 90 °C, vdd 1.8 V"
+      above_v: 1.8
+      time_s: 0.0
+    }
+    well_count: 1
+  }
+}
+reports {
+  name: "at_supply_sky130A:high_voltage_wells"
+  high_voltage_wells {
+    cell: "inverter_f4c9e43976c3"
+    pdk: "sky130A"
+    declared: "the DC state midway"
+    no_activity: "the inverter held midway, biased at DC"
+    rule {
+      well: "nwell"
+      above {
+        value: 1.8
+        unit: "V"
+      }
+      marker: "hvi"
+      supply_scale: 1.0
+    }
+    source: "SkyWater\'s periphery rules, the note on hvnwell"
+    conditions: "tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 90 °C, vdd 1.8 V"
+    states: "midway"
+    wells {
+      item: "vdd"
+      wells: 1
+      volts: 1.8
+      state: "midway"
+      condition: "tt, 90 °C, vdd 1.8 V"
+      above_v: 1.8
+    }
+    well_count: 1
+  }
+}
+reports {
+  name: "decked_sky130A:high_voltage_wells"
+  high_voltage_wells {
+    cell: "inverter_f4c9e43976c3"
+    pdk: "sky130A"
+    declared: "the DC state midway"
+    no_activity: "the inverter held midway, biased at DC"
+    error: "sky130A\'s high voltage wells (signoff.high_voltage_wells) is answered by a deck; this reader requires figures"
+    rule {
+    }
+    well_count: 1
+  }
+}
+reports {
+  name: "empty_sky130A:high_voltage_wells"
+  high_voltage_wells {
+    cell: "t"
+    pdk: "sky130A"
+    declared: "the DC state midway"
+    no_activity: "the inverter held midway, biased at DC"
+    rule {
+      well: "nwell"
+      above {
+        value: 1.8
+        unit: "V"
+      }
+      marker: "hvi"
+      supply_scale: 1.0
+    }
+    source: "SkyWater\'s periphery rules, the note on hvnwell"
+  }
+}
+reports {
+  name: "empty_bare_sky130A:high_voltage_wells"
+  high_voltage_wells {
+    cell: "t"
+    pdk: "sky130A"
+    rule {
+      well: "nwell"
+      above {
+        value: 1.8
+        unit: "V"
+      }
+      marker: "hvi"
+      supply_scale: 1.0
+    }
+    source: "SkyWater\'s periphery rules, the note on hvnwell"
+  }
+}
+reports {
+  name: "no_rule_supply_sky130A:high_voltage_wells"
+  high_voltage_wells {
+    cell: "inverter_f4c9e43976c3"
+    pdk: "sky130A"
+    declared: "the DC state midway"
+    no_activity: "the inverter held midway, biased at DC"
+    error: "//t\'s use states no supply at 1 of its nominal, at which sky130A\'s rule reads its wells\' nets"
+    rule {
+      well: "nwell"
+      above {
+        value: 1.8
+        unit: "V"
+      }
+      marker: "hvi"
+      supply_scale: 1.0
+    }
+    source: "SkyWater\'s periphery rules, the note on hvnwell"
+    states: "midway"
+    well_count: 1
+  }
+}
+reports {
+  name: "no_supply_scale_sky130A:high_voltage_wells"
+  high_voltage_wells {
+    cell: "inverter_f4c9e43976c3"
+    pdk: "sky130A"
+    declared: "the DC state midway"
+    no_activity: "the inverter held midway, biased at DC"
+    error: "sky130A\'s high-voltage wells\' rule states no supply at which to read a well\'s net (HighVoltageWellRule.supply_scale)"
+    rule {
+      well: "nwell"
+      above {
+        value: 1.8
+        unit: "V"
+      }
+      marker: "hvi"
+    }
+    source: "SkyWater\'s periphery rules, the note on hvnwell"
+    well_count: 1
+  }
+}
+reports {
+  name: "simulated_sky130A:high_voltage_wells"
+  high_voltage_wells {
+    cell: "inverter_f4c9e43976c3"
+    pdk: "sky130A"
+    declared: "the DC state midway"
+    no_activity: "the inverter held midway, biased at DC"
+    rule {
+      well: "nwell"
+      above {
+        value: 1.8
+        unit: "V"
+      }
+      marker: "hvi"
+      supply_scale: 1.0
+    }
+    source: "SkyWater\'s periphery rules, the note on hvnwell"
+    conditions: "tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 90 °C, vdd 1.8 V"
+    states: "midway"
+    wells {
+      item: "vdd"
+      wells: 1
+      volts: 1.8
+      state: "midway"
+      condition: "tt, 90 °C, vdd 1.8 V"
+      above_v: 1.8
+    }
+    well_count: 1
+  }
+}
+reports {
+  name: "unanswered_gf180mcuD:high_voltage_wells"
+  high_voltage_wells {
+    cell: "inverter_2edc2e07017b"
+    pdk: "gf180mcuD"
+    declared: "the DC state midway"
+    no_activity: "the inverter held midway, biased at DC"
+    unchecked: "gf180mcuD answers it unchecked: GF180MCU marks 5/6 V wells by their devices, with Dualgate (DV.1 to DV.9, which its deck checks), and states no rule by a well\'s voltage"
+    well_count: 1
+    unanswered: true
+  }
+}
+reports {
+  name: "untied_sky130A:high_voltage_wells"
+  high_voltage_wells {
+    cell: "t"
+    pdk: "sky130A"
+    declared: "the DC state midway"
+    no_activity: "the inverter held midway, biased at DC"
+    error: "t\'s nwell at (0, 0) um has no tap, which would tie it to a net"
+    rule {
+      well: "nwell"
+      above {
+        value: 1.8
+        unit: "V"
+      }
+      marker: "hvi"
+      supply_scale: 1.0
+    }
+    source: "SkyWater\'s periphery rules, the note on hvnwell"
+    states: "midway"
+    well_count: 1
+  }
+}
+reports {
+  name: "whole_pool_sky130A:high_voltage_wells"
+  high_voltage_wells {
+    cell: "inverter_f4c9e43976c3"
+    pdk: "sky130A"
+    declared: "the DC state midway"
+    no_activity: "the inverter held midway, biased at DC"
+    rule {
+      well: "nwell"
+      above {
+        value: 1.8
+        unit: "V"
+      }
+      marker: "hvi"
+      supply_scale: 1.0
+    }
+    source: "SkyWater\'s periphery rules, the note on hvnwell"
+    conditions: "tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 90 °C, vdd 1.8 V"
+    states: "midway"
+    wells {
+      item: "vdd"
+      wells: 1
+      volts: 1.8
+      state: "midway"
+      condition: "tt, 90 °C, vdd 1.8 V"
+      above_v: 1.8
+    }
+    well_count: 1
+  }
+}

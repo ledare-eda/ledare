@@ -35,8 +35,9 @@ from ledare.layout.layout import Layout, NativeRows
 from ledare.layout.rows.matched_cuts_testing import unheld
 from ledare.layout.rows.taps.tap_distance_testing import fixture_pdk
 from ledare.layout.tech import Tech
-from ledare.pdk import model_bins
+from ledare.pdk import high_voltage_well_rule_pb2, model_bins
 from ledare.pdk.pdk import Pdk
+from ledare.quantity.quantity import value_in
 from ledare.schematic.intents import SpeedCritical, moderate_match
 from ledare.schematic.parts import Mosfet
 from ledare.schematic.schematic import (
@@ -856,3 +857,61 @@ FIXTURES: Mapping[str, Callable[[Pdk], Fixture]] = {
     "speed_critical_fanout": speed_critical_fanout,
     "routing_over_resistors": routing_over_resistors,
 }
+
+
+# How far beyond a figure a fixture puts its quantity: a tenth of it and
+# 10 mV more, so that a figure of 0 is exceeded too; the fixtures of the
+# checks that read simulations (fixtures.py, conformance_fixtures.py) put
+# theirs so too.
+BEYOND = 1.1
+BEYOND_V = 0.01
+
+
+@dataclass(frozen=True)
+class HighVoltageWellFixture:
+    """The high-voltage wells' check's fixture on a PDK
+    (`high_voltage_well`): a drawn cell and its circuit, and the voltage of
+    the net that its well is on, w, at a DC state, which the PMOS's source,
+    drain and body are on."""
+
+    cell: Cell
+    package: circuit_pb2.Package
+    volts: float
+
+
+def high_voltage_well(
+    pdk: Pdk, rule: high_voltage_well_rule_pb2.HighVoltageWellRule
+) -> HighVoltageWellFixture:
+    """A PMOS of the least size of the PDK's core devices over its well's
+    tap, its source, drain and body `w`, which the tap ties the well to,
+    joined to the tap's rail on m1, and its gate the module's one port, `g`,
+    drawn with the rows from the PDK's rules and without the marker
+    (`high_voltage_well_layout`); and a voltage of `w` beyond `rule`'s,
+    `BEYOND`, so that Ledare's check finds the well uncovered above it at a
+    DC state of `w` at it."""
+    layout = high_voltage_well_layout(pdk)
+    cell = layout.finish()
+    volts = BEYOND * value_in(rule.above, "V") + BEYOND_V
+    return HighVoltageWellFixture(cell, layout.schematic.package, volts)
+
+
+def high_voltage_well_layout(pdk: Pdk) -> Layout:
+    """The high-voltage wells' fixture's layout, unfinished: its PMOS's row
+    over its well's tap, placed from their diagram
+    (testdata/well_over_tap.stk), its source and drain strapped to the tap's
+    rail on m1, and its gate's pin on its strap, for a test that adds to it
+    before it finishes it."""
+    core = pdk.device_class("core")
+    netlist = Netlist()
+    pmos = core.pmos(w=core.min_width_nm, l=core.min_length_nm)
+    netlist.add("MP", pmos, d="w", g="g", s="w", b="w")
+    block = netlist.build("high_voltage_well", [inp("g")])
+    layout, native = diagrams.rows(block, "well_over_tap.stk", pdk)
+    strapped(layout, native, "w", "pmos", "well")
+    tech = Tech(pdk)
+    width = tech.width("m1")
+    (gate,) = [shape for key, shape in native.pins.items() if key.startswith("pmos.g.")]
+    half = tech.snap_up(width // 2)
+    x, y = gate.rect.cx, gate.rect.y1 - width // 2
+    layout.cell.pin("g", "m1", Rect(x - half, y - half, x + half, y + half))
+    return layout

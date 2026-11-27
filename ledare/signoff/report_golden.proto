@@ -8,6 +8,7 @@ syntax = "proto3";
 
 package ledare;
 
+import "ledare/signoff/high_voltage_wells/high_voltage_wells_report.proto";
 import "ledare/signoff/report.proto";
 import "ledare/signoff/resistor_currents/resistor_currents_report.proto";
 
@@ -28,4 +29,6 @@ message ReportGolden {
   // The resistor currents' programs', the resistor current check's or its
   // guideline's, whole.
   ResistorCurrentsReport resistor_currents = 3;
+  // The high-voltage wells' program's, whole.
+  HighVoltageWellsReport high_voltage_wells = 4;
 }

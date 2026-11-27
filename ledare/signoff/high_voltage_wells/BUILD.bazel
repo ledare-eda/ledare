@@ -1,8 +1,10 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//ledare/signoff:check_fixtures.bzl", "check_fixtures")
 load("//ledare/signoff:program.bzl", "exec_program")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 load("//tools/pyo3:defs.bzl", "pyo3_module")
@@ -29,8 +31,7 @@ buffa_rust_library(
 )
 
 # The check's measuring in Rust, the crate `signoff_high_voltage_wells`
-# (high_voltage_wells.rs), which its extension binds for
-# high_voltage_wells.py and its program runs.
+# (high_voltage_wells.rs), which its program runs.
 rust_library(
     name = "high_voltage_wells_rust",
     srcs = [
@@ -82,53 +83,6 @@ rust_test(
     ],
 )
 
-# `ledare.signoff.high_voltage_wells._high_voltage_wells`, the crate's
-# binding for high_voltage_wells.py.
-pyo3_module(
-    name = "high_voltage_wells_extension",
-    srcs = ["high_voltage_wells_extension.rs"],
-    module = "_high_voltage_wells",
-    visibility = ["//visibility:private"],
-    deps = [
-        ":high_voltage_wells_rust",
-        "//ledare/circuit:circuit_rust_proto",
-        "//ledare/layout:geometry_rust",
-        "//ledare/pdk:high_voltage_well_rule_rust_proto",
-        "//ledare/pdk:pdk_rust_proto",
-        "//ledare/pdk:signoff_rust_proto",
-        "//ledare/signoff:readings_rust",
-        "//ledare/signoff:readings_rust_proto",
-        "//ledare/signoff/voltages:devices_rust",
-        "@crates//:buffa",
-    ],
-)
-
-# Every well on a net above the PDK's voltage under its marker: each well's
-# net's voltage at the DC states at the use's nominal supply, which the
-# electromigration check's pool simulates, and the drawn marker. A library of
-# its own, as the voltage check is.
-py_library(
-    name = "high_voltage_wells",
-    srcs = ["high_voltage_wells.py"],
-    deps = [
-        ":high_voltage_wells_extension",
-        ":high_voltage_wells_report_py_pb2",
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout:cells",
-        "//ledare/pdk",
-        "//ledare/pdk:high_voltage_well_rule_py_pb2",
-        "//ledare/pdk:signoff_py_pb2",
-        # The errors that the check reports of reading its pool in process,
-        # which its extension takes as the Python did.
-        "//ledare/signoff:pool_measuring",
-        "//ledare/signoff:readings",
-        "//ledare/signoff:readings_py_pb2",
-        "//ledare/signoff/electromigration:at",
-        "//ledare/signoff/voltages",
-        "//ledare/spec",
-    ],
-)
-
 # The check's program, of blocks' `<block>_<pdk>_high_voltage_wells_report`
 # actions (see `_layout_checks` in ledare/ledare.bzl), one for every block
 # and PDK.
@@ -165,12 +119,107 @@ py_library(
     srcs = ["high_voltage_wells_program.py"],
     data = [":high_voltage_wells_report_program"],
     deps = [
-        ":high_voltage_wells",
         ":high_voltage_wells_report_py_pb2",
         "//ledare/pdk:signoff",
         "//ledare/signoff:pool",
         "//ledare/signoff:pool_measuring",
         "//ledare/signoff:pool_program",
+    ],
+)
+
+# The high-voltage wells' fixtures, cells that Ledare draws, and the readings
+# of the inverter of the electromigration check's tests on sky130A, made up
+# or simulated in process, and of cells of no well and of a well that no tap
+# ties, and the program's reports of them (high_voltage_wells_fixtures.py),
+# which the generator writes running the program as its action does.
+py_binary(
+    name = "high_voltage_wells_fixtures",
+    testonly = True,
+    srcs = ["high_voltage_wells_fixtures.py"],
+    visibility = ["//visibility:private"],
+    deps = [
+        ":high_voltage_wells_program",
+        "//ledare:units",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/layout:cells",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD",
+        "//ledare/pdk:gf180mcuD_signoff",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/pdk:signoff",
+        "//ledare/pdk:signoff_py_pb2",
+        "//ledare/pdk:sky130A",
+        "//ledare/pdk:sky130A_signoff",
+        "//ledare/signoff:fixture_files",
+        "//ledare/signoff:hazard_fixtures",
+        "//ledare/signoff:pool_readings",
+        "//ledare/signoff:readings",
+        "//ledare/signoff:readings_py_pb2",
+        "//ledare/signoff/electromigration:at",
+        "//ledare/signoff/electromigration:inverters",
+        # The pool's benches, which the simulated inverter's readings are
+        # simulated by in the generator's process, as a sweep reads them.
+        "//ledare/signoff/electromigration:simulation",
+        "//ledare/spec",
+        "@pypi//numpy",
+    ],
+)
+
+# The fixtures of the program's reports, as high_voltage_wells_test.py
+# measured them, each on the PDK that it is read on: sky130A, but for
+# gf180mcuD's answer, unchecked.
+_REPORTED = {
+    "above_supply": "sky130A",
+    "activities": "sky130A",
+    "activity_simulated": "sky130A",
+    "at_supply": "sky130A",
+    "decked": "sky130A",
+    "empty": "sky130A",
+    "empty_bare": "sky130A",
+    "no_rule_supply": "sky130A",
+    "no_supply_scale": "sky130A",
+    "simulated": "sky130A",
+    "unanswered": "gf180mcuD",
+    "untied": "sky130A",
+    "whole_pool": "sky130A",
+}
+
+_POOLED = {case: [pdk] for case, pdk in _REPORTED.items()}
+
+check_fixtures(
+    name = "fixtures",
+    check = "high_voltage_wells",
+    # The cells alone, whose wells the Rust test finds.
+    drawn = {
+        "finished_untied": ["sky130A"],
+        "fixture_well": ["sky130A"],
+        "inverter": ["sky130A"],
+    },
+    generator = ":high_voltage_wells_fixtures",
+    messages = {"high_voltage_wells": "ledare.HighVoltageWellsReport"},
+    pool_reports = {
+        "high_voltage_wells": ["%s_%s" % fixture for fixture in _REPORTED.items()],
+    },
+    pooled = _POOLED,
+    pooled_cells = _POOLED,
+)
+
+# The wells of the drawn cells and the program's reports of the fixtures,
+# each held to what high_voltage_wells_test.py held the check to in
+# process.
+rust_test(
+    name = "high_voltage_wells_fixtures_test",
+    size = "small",
+    srcs = ["high_voltage_wells_fixtures_test.rs"],
+    args = ["--test-threads=1"],
+    data = [":fixtures"],
+    deps = [
+        ":high_voltage_wells_report_rust_proto",
+        ":high_voltage_wells_rust",
+        "//ledare/layout/model:cell_tree_rust",
+        "//ledare/pdk:signoff_rust_proto",
+        "//ledare/signoff:fixture_reading_rust",
     ],
 )
 
@@ -233,53 +282,34 @@ pyo3_module(
     ],
 )
 
-# The check through its extension, on the cells that Ledare draws, on the
-# nets' voltages through `net_voltages` and `net_peaks`, and on the report
-# of a target, with voltages made up for it and on the inverter of Ledare's
-# electromigration tests, its input cycling simulated in process at two
-# conditions, and the action's program on that inverter on sky130A,
-# simulated in process at its nominal supply. Medium:
-# 21 to 27 s at a low load, and 47 s, of small's 60 s, in a `bazel test
-# //...` that started at a load average of 30 (2026-11-01). See
-# decisions/netlists_and_simulation.md, "A test's size is the least whose
-# timeout ...".
+# The program as a sweep and a test run it, through programs.py and
+# high_voltage_wells_program.py: the cells of another top refused, the
+# sign-off file loaded before the cells, and an uncovered use's error in
+# the check's own words. The check's reports are
+# `high_voltage_wells_fixtures_test`'s.
 py_test(
     name = "high_voltage_wells_test",
-    size = "medium",
+    size = "small",
     srcs = ["high_voltage_wells_test.py"],
     deps = [
-        ":high_voltage_wells",
         ":high_voltage_wells_program",
         ":high_voltage_wells_report_py_pb2",
         "//ledare:units",
         "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout",
-        "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",
         "//ledare/pdk",
         "//ledare/pdk:answers_files",
-        "//ledare/pdk:gf180mcuD_signoff",
-        "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:signoff",
-        "//ledare/pdk:signoff_py_pb2",
         "//ledare/pdk:sky130A",
         "//ledare/pdk:sky130A_signoff",
-        "//ledare/signoff:estimated",
-        "//ledare/signoff:fixtures",
-        "//ledare/signoff:planned",
         "//ledare/signoff:pool",
         "//ledare/signoff:pool_readings",
         "//ledare/signoff:programs",
         "//ledare/signoff:readings",
         "//ledare/signoff:readings_py_pb2",
-        "//ledare/signoff/electromigration:at",
         "//ledare/signoff/electromigration:entering",
-        "//ledare/signoff/electromigration:simulation",
-        "//ledare/signoff/electromigration:testing",
-        "//ledare/signoff/symmetry:operating_point",
+        "//ledare/signoff/electromigration:inverters",
         "//ledare/spec",
-        "//tools/python:protobuf",
-        "@pypi//numpy",
     ],
 )
 

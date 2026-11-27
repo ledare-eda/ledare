@@ -240,7 +240,7 @@ CHECKS = {
         unfinished = False,
     ),
     # Every well on a net above a voltage covered by a marker, SKY130's hvi
-    # (ledare/signoff/high_voltage_wells/high_voltage_wells.py): a hazard of the
+    # (ledare/signoff/high_voltage_wells/high_voltage_wells.rs): a hazard of the
     # catalogue that Ledare's check answers, a rule, which reads the drawn
     # cell and the DC states that the electromigration check's pool
     # simulates, whose opt-out is the electromigration check's.

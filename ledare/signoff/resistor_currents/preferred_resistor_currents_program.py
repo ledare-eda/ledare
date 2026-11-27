@@ -23,5 +23,9 @@ PROGRAM = (
     "_main/ledare/signoff/resistor_currents/preferred_resistor_currents_report_program"
 )
 
+# The type of the report that the program writes, the resistor current
+# check's (fixture_files.py's `Program.report`).
+REPORT = resistor_currents_program.REPORT
+
 # The check's function of what it measures from, which a sweep calls too.
 measure = resistor_currents_program.measuring(PROGRAM)

@@ -48,10 +48,20 @@ them:
 - `<case>_<pdk>.signoff_file.binpb`: the PDK's sign-off file, which the
   programs that read it are given (`--signoff`), a `Signoff`: the PDK's own
   (`signoff.file_of`), or the case's;
+- `<case>_<pdk>.cells.binpb`: the cells that the layout action drew, which
+  the programs that read them are given (`--cells`), a `Library`, of a check
+  that reads them, as the high-voltage wells' does (`Program.cells`);
 - `<case>_<pdk>.<hazard>_report.binpb`: the report that the program of the
   check of `hazard`, its field of `Signoff`, writes of it, run as the
   check's action runs it, through programs.py (`pool_report`), on the PDK's
   answers file of the pool's programs, as the action is given it.
+
+The command line gives the type of each hazard's reports before the files,
+`--message=<hazard>=<type>`, its full name, as check_fixtures.bzl's
+`messages` gives it to the golden test that reads them by it: each must be
+its program's own (`Program.report`), or nothing is written, so that two
+hazards' types swapped fail the build, where a golden of reports that hold
+their types' shared fields alone would be written again by them and pass.
 
 Each is written as the program's callers write it, the messages'
 `SerializeToString`, the readings deterministically, as a sweep writes
@@ -69,6 +79,8 @@ import sys
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+
+from google.protobuf.message import Message
 
 from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2
@@ -109,8 +121,9 @@ class PoolFixture:
     part, as a sweep gives a program readings built in process before the
     check reads the pool (pool_program.py); the PDK's sign-off file that
     its programs read their hazards' answers of, where not the PDK's own
-    (`signoff.file_of`); and the target that its programs are given, which
-    their words name."""
+    (`signoff.file_of`); the target that its programs are given, which
+    their words name; and the cells that the layout action drew, where its
+    check reads them, as the high-voltage wells' does."""
 
     circuit: circuit_pb2.Package
     pdk: pdk_lib.Pdk
@@ -118,16 +131,22 @@ class PoolFixture:
     signoff: signoff_pb2.Signoff | None = None
     deferred: bool = False
     target: str = "//t"
+    library: cell_pb2.Library | None = None
 
 
 @dataclass(frozen=True)
 class Program:
     """A pool check's program as its action builds it, by its path in the
     generator's runfiles ("_main/<package>/<name>", program.bzl's
-    `exec_program`), and whether it reads the PDK's sign-off file."""
+    `exec_program`), whether it reads the PDK's sign-off file, whether it
+    reads the layout's cells, and the type of the report that it writes, its
+    module's `REPORT`, which the program's callers read it as, and which
+    `--message` must give its hazard (`write`)."""
 
     path: str
     signoff: bool
+    cells: bool = False
+    report: type[Message] | None = None
 
 
 Case = Callable[[str], Fixture | PoolFixture]
@@ -189,6 +208,7 @@ def pool_report(hazard: str, fixture: PoolFixture, program: Program) -> bytes:
     fails with else, as programs.py raises it."""
     arguments = [
         "report",
+        *(["--cells={cells}"] if program.cells else []),
         "--circuit={circuit}",
         f"--pdk={_literal(fixture.pdk.name)}",
         "--descriptor={descriptor}",
@@ -206,6 +226,12 @@ def pool_report(hazard: str, fixture: PoolFixture, program: Program) -> bytes:
     if program.signoff:
         arguments.append("--signoff={signoff}")
         inputs["signoff"] = _signoff_file(fixture).SerializeToString()
+    if program.cells:
+        if fixture.library is None:
+            raise ValueError(
+                f"the {hazard} check reads cells, which the fixture has none of"
+            )
+        inputs["cells"] = fixture.library.SerializeToString()
     if fixture.deferred:
         arguments.append("--pool-part=deferred")
     try:
@@ -231,6 +257,10 @@ def _pool_written(
         return fixture.readings.SerializeToString(deterministic=True)
     if part == "signoff_file":
         return _signoff_file(fixture).SerializeToString()
+    if part == "cells":
+        if fixture.library is None:
+            raise ValueError("a pool check's fixture of no cells has no cells")
+        return fixture.library.SerializeToString()
     hazard = part.removesuffix("_report")
     if hazard != part and hazard in given:
         return pool_report(hazard, fixture, given[hazard])
@@ -253,14 +283,54 @@ def _pdk_written(part: str, name: str) -> bytes:
     return pdk.descriptor.SerializeToString()
 
 
+def arguments(argv: Sequence[str]) -> tuple[list[str], dict[str, str]]:
+    """The genrule's files and the type of each hazard's reports, of the
+    command line's `--message=<hazard>=<type>` and files. Raises ValueError
+    for a type not given as that, or a hazard's given twice."""
+    outputs: list[str] = []
+    messages: dict[str, str] = {}
+    for argument in argv:
+        if not argument.startswith("--message="):
+            outputs.append(argument)
+            continue
+        hazard, _, message = argument.removeprefix("--message=").partition("=")
+        if not hazard or not message or hazard in messages:
+            raise ValueError(
+                f"a hazard's reports' type must be given once, as "
+                f"--message=<hazard>=<type>: {argument}"
+            )
+        messages[hazard] = message
+    return outputs, messages
+
+
+def _typed(messages: Mapping[str, str], given: Mapping[str, Program]) -> None:
+    """Raises ValueError where a hazard's reports' type of `messages` isn't
+    its program's of `given`, or names no program."""
+    for hazard, message in sorted(messages.items()):
+        program = given.get(hazard)
+        if program is None:
+            raise ValueError(f"--message={hazard}={message}: no program of {hazard}")
+        descriptor = program.report.DESCRIPTOR if program.report else None
+        own = descriptor.full_name if descriptor is not None else None
+        if own != message:
+            raise ValueError(
+                f"{hazard}'s reports are {own}, its program's, not {message}: "
+                "check_fixtures.bzl's `messages` gives the golden test the type "
+                "that it reads them as"
+            )
+
+
 def write(
     outputs: Sequence[str],
     cases: Mapping[str, Case],
     given: Mapping[str, Program] | None = None,
+    messages: Mapping[str, str] | None = None,
 ) -> None:
     """Writes each of `outputs`, the genrule's files, of `cases`, the
     reports of pool checks' fixtures by the programs of `given`, by their
-    hazards."""
+    hazards, after holding each type of `messages`, a hazard's reports',
+    to its program's (`Program.report`)."""
+    _typed(messages or {}, given or {})
     drawn: dict[tuple[str, str], Fixture | PoolFixture] = {}
     for output in outputs:
         path = Path(output)
@@ -287,5 +357,7 @@ def main(
 ) -> None:
     """Writes the files that the command line names, of `cases`, the
     reports of pool checks' fixtures by `pool_programs`, by their
-    hazards."""
-    write(sys.argv[1:], cases, pool_programs)
+    hazards, each hazard's of the type that the command line gives it
+    (`arguments`)."""
+    outputs, messages = arguments(sys.argv[1:])
+    write(outputs, cases, pool_programs, messages)

@@ -7,6 +7,52 @@
 # to change them, update this file with
 #   bazel run //ledare/signoff:conformance_pool_reports_golden_test -- --update
 reports {
+  name: "high_voltage_well_gf180mcuD:high_voltage_wells"
+  high_voltage_wells {
+    cell: "t"
+    pdk: "gf180mcuD"
+    declared: "the DC state w above its rule"
+    no_activity: "the fixture\'s well, held at DC"
+    unchecked: "gf180mcuD answers it unchecked: GF180MCU marks 5/6 V wells by their devices, with Dualgate (DV.1 to DV.9, which its deck checks), and states no rule by a well\'s voltage"
+    well_count: 1
+    unanswered: true
+  }
+}
+reports {
+  name: "high_voltage_well_sky130A:high_voltage_wells"
+  high_voltage_wells {
+    cell: "high_voltage_well_04627a7305a0"
+    pdk: "sky130A"
+    declared: "the DC state w above its rule"
+    no_activity: "the fixture\'s well, held at DC"
+    rule {
+      well: "nwell"
+      above {
+        value: 1.8
+        unit: "V"
+      }
+      marker: "hvi"
+      supply_scale: 1.0
+    }
+    source: "SkyWater\'s periphery rules, the note on hvnwell"
+    conditions: "tt, passives tt, 90 °C, vdd 1.8 V"
+    states: "w above its rule"
+    wells {
+      item: "w"
+      wells: 1
+      volts: 1.9900000000000002
+      state: "w above its rule"
+      condition: "tt, 90 °C, vdd 1.8 V"
+      above_v: 1.8
+      high: true
+      falls_short: true
+      x_um: -0.52
+      y_um: -0.18
+    }
+    well_count: 1
+  }
+}
+reports {
   name: "preferred_resistors_gf180mcuD:preferred_resistor_currents"
   resistor_currents {
     cell: "resistor_currents_f08c8b60952a"

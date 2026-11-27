@@ -293,7 +293,7 @@ check_fixtures(
     name = "fixtures",
     check = "resistor_currents",
     generator = ":resistor_currents_fixtures",
-    message = "ledare.ResistorCurrentsReport",
+    messages = {hazard: "ledare.ResistorCurrentsReport" for hazard in _REPORTED},
     pool_reports = {
         hazard: ["%s_gf180mcuD" % case for case in cases]
         for hazard, cases in _REPORTED.items()

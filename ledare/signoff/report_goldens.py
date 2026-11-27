@@ -12,26 +12,29 @@ files' differences; run with `--update` through `bazel run`, it writes the
 golden file into the source tree, which the MR then shows as a diff
 (proposals/layout_in_rust.md, steps 15j and 16j).
 
-The reports' type is `--message`, its full name, the sign-off report's,
-`ledare.SignoffReport`, unless given. A sign-off report's part (`part`) is
-read by the report's own structure: its cell and PDK; of each list whose
-messages name a hazard (the findings, the unchecked hazards, the errors,
-the estimates) and of the hazards that ran (`checked`), those of the
-package's hazards, `--hazard`, each one of the catalogue's; and the
+The reports are sign-off reports unless a type is given for their hazards:
+a pool check's report is named `<fixture>:<hazard>`, as check_fixtures.bzl
+names it, and is of the type that `--message=<hazard>=<type>` gives its
+hazard, its full name, so that one golden file holds the reports of the
+programs of several checks, each of its own type. A sign-off report's part
+(`part`) is read by the report's own structure: its cell and PDK; of each
+list whose messages name a hazard (the findings, the unchecked hazards, the
+errors, the estimates) and of the hazards that ran (`checked`), those of
+the package's hazards, `--hazard`, each one of the catalogue's; and the
 records that the package's checks write, each a field of the report named
 by `--record`, one of `RECORDS`, whole. A field of the report that is none
 of these is refused (`classified`), so that what a check's new field holds
 is never left out unseen. Nothing of another check is kept, so that a
 change of another check's output leaves the golden file as it is; the
 program's test holds the whole reports of the conformance fixtures
-(signoff/program/program_test.py). A report of another type is one
-check's alone, and is held whole (`whole`): every field of it, and none
-that its schema doesn't name, which the text would leave out, so that
-nothing of it is left out unseen; it takes no `--hazard` or `--record`. Its
-type is one that a field of `ReportGolden` holds (`field_of`), each in a
-field of its own. The file and the reports are compared as protobuf's text
-format writes them (`same`), as the file holds them, so that a report that
-`--update` wrote passes on the same input.
+(signoff/program/program_test.py). A pool check's report is one check's
+alone, and is held whole (`whole`): every field of it, and none that its
+schema doesn't name, which the text would leave out, so that nothing of it
+is left out unseen; it takes no `--hazard` or `--record`. Its type is one
+that a field of `ReportGolden` holds (`field_of`), each in a field of its
+own. The file and the reports are compared as protobuf's text format writes
+them (`same`), as the file holds them, so that a report that `--update`
+wrote passes on the same input.
 
 It judges the programs' output against what the package expects, so it is
 tagged `judges` and listed in //ledare:judges: no action's program may
@@ -86,7 +89,8 @@ WHOLE_HEADER = """\
 """
 
 # The sign-off report's type, whose reports a golden test holds the part
-# of that its package's checks write, the reports' type unless given.
+# of that its package's checks write, the reports' type where --message
+# gives none.
 SIGNOFF_REPORT = "ledare.SignoffReport"
 
 
@@ -121,9 +125,11 @@ def parser() -> argparse.ArgumentParser:
     )
     p.add_argument(
         "--message",
-        default=SIGNOFF_REPORT,
-        help="the reports' type, its full name; of another than the sign-off "
-        "report's, each report is held whole",
+        action="append",
+        default=[],
+        help="the type of a hazard's reports, <hazard>=<its full name>, of "
+        "reports named <fixture>:<hazard>, each held whole; without any, the "
+        "reports are sign-off reports",
     )
     return p
 
@@ -255,23 +261,40 @@ def whole(report: Message) -> Message:
     return report
 
 
+def typed(messages: Sequence[str]) -> dict[str, FieldDescriptor]:
+    """The field of `ReportGolden` of each hazard's reports, of `messages`,
+    each `<hazard>=<type>` (`field_of`). Raises ValueError for one that
+    isn't, or a hazard given twice."""
+    found: dict[str, FieldDescriptor] = {}
+    for given in messages:
+        hazard, _, message = given.partition("=")
+        if not hazard or not message or hazard in found:
+            raise ValueError(
+                f"a hazard's reports' type must be given once, as "
+                f"<hazard>=<type>: {given}"
+            )
+        found[hazard] = field_of(message)
+    return found
+
+
 def made(
     reports: Sequence[str],
     hazards: Collection[str],
     records: Collection[str],
-    message: str = SIGNOFF_REPORT,
+    messages: Sequence[str] = (),
 ) -> report_golden_pb2.ReportGoldens:
-    """Of the reports given as `<name>=<rlocation>`, of the type `message`,
-    in their order: of the sign-off report's, the part of each that the
-    checks of `hazards` write, with `records`; of another, each whole, of
-    no hazards or records."""
-    field = field_of(message)
-    if message == SIGNOFF_REPORT and not hazards:
+    """Of the reports given as `<name>=<rlocation>`, in their order: without
+    `messages`, sign-off reports, the part of each that the checks of
+    `hazards` write, with `records`; with them, each named
+    `<fixture>:<hazard>`, of the type that `messages` gives its hazard
+    (`typed`), whole, of no hazards or records."""
+    fields = typed(messages)
+    if not fields and not hazards:
         raise ValueError("a golden test needs its package's hazards, --hazard")
-    if message != SIGNOFF_REPORT and (hazards or records):
+    if fields and (hazards or records):
         raise ValueError(
-            f"a {message} is held whole, of no --hazard or --record: those "
-            "select a sign-off report's part"
+            "a pool check's report is held whole, of no --hazard or --record: "
+            "those select a sign-off report's part"
         )
     found = report_golden_pb2.ReportGoldens()
     names: set[str] = set()
@@ -283,10 +306,17 @@ def made(
             )
         names.add(name)
         data = _located(rlocation).read_bytes()
-        if message == SIGNOFF_REPORT:
+        if not fields:
             report = report_pb2.SignoffReport.FromString(data)
             found.reports.add(name=name, report=part(report, hazards, records))
             continue
+        hazard = name.rpartition(":")[2]
+        if hazard not in fields:
+            raise ValueError(
+                f"{name}, a report of {hazard}, is of no type that --message "
+                f"gives: it gives {', '.join(sorted(fields))}'s"
+            )
+        field = fields[hazard]
         read = message_factory.GetMessageClass(field.message_type).FromString(data)
         into = getattr(found.reports.add(name=name), field.name)
         into.SetInParent()
@@ -297,11 +327,11 @@ def made(
 def text(
     goldens: report_golden_pb2.ReportGoldens,
     target: str,
-    message: str = SIGNOFF_REPORT,
+    held_whole: bool = False,
 ) -> str:
-    """The golden file of `goldens`, of the test `target`, of reports of the
-    type `message`."""
-    header = HEADER if message == SIGNOFF_REPORT else WHOLE_HEADER
+    """The golden file of `goldens`, of the test `target`, of the part of
+    sign-off reports, or of reports `held_whole`."""
+    header = WHOLE_HEADER if held_whole else HEADER
     return header.format(target=target) + text_format.MessageToString(goldens)
 
 
@@ -332,7 +362,7 @@ def check(
     it doesn't exist yet, or writes the file with `--update`; returns the
     exit status. Where they differ, the golden file that `--update` would
     write goes into the test's outputs."""
-    content = text(new, args.target, args.message)
+    content = text(new, args.target, bool(args.message))
     old: report_golden_pb2.ReportGoldens | None = None
     unreadable = ""
     matches = False
@@ -370,7 +400,7 @@ def check(
     elif old is None:
         print(f"{args.source} doesn't exist yet: create it with")
     else:
-        before = text(old, args.target, args.message).splitlines(keepends=True)
+        before = text(old, args.target, bool(args.message)).splitlines(keepends=True)
         after = content.splitlines(keepends=True)
         print(f"{args.source} differs from the reports that the program wrote:")
         sys.stdout.writelines(

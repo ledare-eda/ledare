@@ -1,0 +1,275 @@
+"""An inverter of Ledare's own for the tests of the checks that read the
+electromigration check's pool: its schematic and its layout, drawn from its
+stick diagram (ledare/signoff/testdata/inverter.stk), a spec that declares
+a DC state, its input at half the supply so that both MOSFETs conduct, a
+spec that declares an activity, its input cycling into a load, and one
+that refuses both, and a use's lifetime (testing.proto); and a chain of two
+of them, a block of blocks, with its cell, the inverter's placed and
+joined. A library of its own, apart from testing.py, which holds the
+electromigration check's verdict (`judge`), so that a fixtures' generator,
+an action's program, may draw them (proposals/layout_in_rust.md, step
+16j); testing.py gives them too."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from ledare import units, units_pb2
+from ledare.circuit import circuit_pb2
+from ledare.layout import cell_pb2
+from ledare.layout.cell import Cell, Shape
+from ledare.layout.devices import primitives
+from ledare.layout.geometry import Rect
+from ledare.layout.tech import Tech
+from ledare.parameters_pb2 import Lifetime
+from ledare.pdk import pdk as pdk_lib
+from ledare.schematic import parts
+from ledare.schematic.schematic import (
+    GROUND,
+    Block,
+    Netlist,
+    generator,
+    ground,
+    inp,
+    out,
+    supply,
+)
+from ledare.signoff import diagrams
+from ledare.signoff.electromigration.testing_pb2 import Use
+from ledare.sim.simulator import Tran
+from ledare.spec import spec as spec_lib
+from ledare.spec.conditions import Condition
+from ledare.spec.spec import Activity, Spec
+
+# The tests' PDK.
+GF180 = pdk_lib.load("gf180mcuD")
+
+# The period of the inverter's input in its activity, and the load that it
+# drives there.
+PERIOD_S = 2e-9
+LOAD_F = 20e-15
+
+
+@generator(
+    parameters=units_pb2.Length,
+    ports=[inp("a"), out("y"), supply("vdd"), ground("vss")],
+)
+def inverter(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+    """An inverter whose NMOS is `p` wide and its PMOS twice as wide."""
+    core = pdk.device_class("core")
+    width, length = units.length_nm(p), core.min_length_nm
+    netlist.add("MP", core.pmos(w=2 * width, l=length), d="y", g="a", s="vdd", b="vdd")
+    netlist.add("MN", core.nmos(w=width, l=length), d="y", g="a", s="vss", b="vss")
+
+
+# The inverter's layout, drawn from its diagram
+# (ledare/signoff/testdata/inverter.stk): MP above MN, each beside the tap
+# of its bulk, its gates joined on one wire between the rows and its drains
+# on y's column, a's and y's pins columns on m3 up to the top edge, and
+# vdd's and vss's from the bottom edge to the top, landed on their rails,
+# leaving m3 and m4 open to a parent's wires over it.
+inverter_layout = diagrams.layout(inverter, "inverter.stk")
+
+
+@generator(
+    parameters=units_pb2.Length,
+    ports=[inp("a"), out("y"), supply("vdd"), ground("vss")],
+)
+def chain(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+    """Two of the inverters, each `p` wide, X1 driving X2 through mid."""
+    netlist.add("X1", inverter(p, pdk), a="a", y="mid", vdd="vdd", vss="vss")
+    netlist.add("X2", inverter(p, pdk), a="mid", y="y", vdd="vdd", vss="vss")
+
+
+@dataclass(frozen=True)
+class Chain:
+    """The chain's cell, and its schematic."""
+
+    cell: Cell
+    schematic: Block
+
+
+def drawn_chain(p: units_pb2.Length, pdk: pdk_lib.Pdk) -> Chain:
+    """The chain's cell: X2 2 um to the right of X1, each the cell that the
+    inverter's own layout drew placed, their pins joined by net with `m4`
+    wires across them, each with a via down to each of its pins, a port's
+    the port's pin: a's, mid's and y's from the top down, whose pins rise
+    from the gates and the drains to the top edge, and vss's and vdd's from
+    the bottom up, whose pins span the cell, a pitch apart. Shapes written
+    into the cell's message, as no diagram of the tests' own places cells."""
+    block = chain(p, pdk)
+    tech = Tech(pdk)
+    stage = inverter_layout(p, pdk)
+    first = stage.bbox
+    apart = first.x1 + 2000 - first.x0
+    placed = {"X1": 0, "X2": apart}
+    # The least pitch of columns on m4, as wide as the pads of vias to it.
+    wide = tech.width("m4")
+    for cut in tech.rules.cuts:
+        if cut.above == "m4" or "m4" in cut.below:
+            pad = primitives.via_pad(tech, "m4", cut.name, horizontal=False)
+            wide = max(wide, pad.width)
+    pitch = wide + tech.drawn_space("m4")
+    pitch = -(-pitch // (2 * tech.grid)) * 2 * tech.grid
+    box = first.union(first.moved(apart, 0))
+    top = tech.snap_down(box.y1 - pitch // 2)
+    bottom = tech.snap_up(box.y0 + pitch // 2)
+    heights = {"a": top, "mid": top - pitch, "y": top - 2 * pitch}
+    heights |= {"vss": bottom, "vdd": bottom + pitch}
+    ports = {port.name for port in block.module.ports}
+    # Each instance's ports by the chain's net that its connection names.
+    joined = {
+        i.name: {c.net: c.port for c in i.connections}
+        for i in block.module.netlist.instances
+    }
+    half = tech.width("m4") // 2
+    shapes: list[Shape] = []
+    pins: list[Shape] = []
+    for net, y in heights.items():
+        found = [
+            Shape(pin.layer, pin.rect.moved(dx, 0), net)
+            for name, dx in placed.items()
+            if net in joined[name]
+            for pin in stage.pins
+            if pin.net == joined[name][net]
+        ]
+        for pin in found:
+            if not pin.rect.y0 + pitch // 2 <= y <= pin.rect.y1 - pitch // 2:
+                raise ValueError(
+                    f"{net}'s pin at {pin.rect} doesn't hold a wire at {y} nm"
+                )
+            shapes += [
+                Shape(s.layer, s.rect, s.net, cell_pb2.Shape.GENERATED)
+                for s in primitives.via(
+                    tech, pin.layer, "m4", tech.snap_down(pin.rect.cx), y, net
+                )
+            ]
+        if net in ports:
+            x0, x_1 = box.x0, box.x1
+        else:
+            x0 = min(pin.rect.x0 for pin in found)
+            x_1 = max(pin.rect.x1 for pin in found)
+        # A wire through (x0 + half, y) and (x_1 - half, y), at m4's least
+        # width rounded up to an even number of grid steps, reaching half
+        # of it past its ends.
+        even = -(-tech.width("m4") // (2 * tech.grid)) * tech.grid
+        wire = Rect(x0 + half - even, y - even, x_1 - half + even, y + even)
+        shapes.append(Shape("m4", wire, net, cell_pb2.Shape.GENERATED))
+        if net in ports:
+            pins.append(Shape("m4", Rect(x0, y - half, x_1, y + half), net))
+    empty = Cell(block.module.name)
+    empty.freeze()
+    cell = diagrams.with_shapes(
+        empty,
+        pdk.name,
+        shapes,
+        pins,
+        [diagrams.Placed(name, stage, dx, 0) for name, dx in placed.items()],
+    )
+    return Chain(diagrams.connected(cell, block, pdk), block)
+
+
+def midway_bench(dut: Block, condition: Condition) -> Block:
+    """The inverter's input at half the supply, so that both conduct."""
+    netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+    netlist.add("DUT", dut, a="a", y="y", vdd="vdd", vss=GROUND)
+    netlist.add("VDD", parts.vsource(condition.vdd), p="vdd", n=GROUND)
+    netlist.add("VA", parts.vsource(condition.vdd / 2), p="a", n=GROUND)
+    return netlist.build("testbench", [ground(GROUND)])
+
+
+def toggling(dut: Block, condition: Condition) -> Activity:
+    """The inverter's input cycling, rising a quarter into each period and
+    falling three quarters in, in 20 ps, with the output into `LOAD_F`:
+    two periods, the second measured."""
+    netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+    netlist.add("DUT", dut, a="a", y="y", vdd="vdd", vss=GROUND)
+    netlist.add("VDD", parts.vsource(condition.vdd), p="vdd", n=GROUND)
+    edge = 20e-12
+    netlist.add(
+        "VA",
+        parts.vsource(
+            0,
+            transient=parts.pulse(
+                0,
+                condition.vdd,
+                delay_s=PERIOD_S / 4,
+                rise_s=edge,
+                fall_s=edge,
+                width_s=PERIOD_S / 2 - edge,
+                period_s=PERIOD_S,
+            ),
+        ),
+        p="a",
+        n=GROUND,
+    )
+    netlist.add("CL", parts.capacitor(LOAD_F), a="y", b=GROUND)
+    return Activity(
+        netlist.build("testbench", [ground(GROUND)]),
+        Tran(1e-12, 2 * PERIOD_S, max_step_s=5e-12),
+        PERIOD_S,
+    )
+
+
+class BiasedSpec(
+    Spec[units_pb2.Length, Use],
+    no_activity="the inverter held midway, biased at DC",
+):
+    """The inverter's spec, which declares one DC state, `midway`."""
+
+    @spec_lib.operating_point(typical=True)
+    def midway(self, condition: Condition) -> Block:
+        return midway_bench(self.dut, condition)
+
+
+class LogicSpec(
+    Spec[units_pb2.Length, Use],
+    no_operating_point="CMOS logic: no current at rest but leakage",
+):
+    """The inverter's spec, which refuses DC states and declares an
+    activity, `cycling`."""
+
+    @spec_lib.activity
+    def cycling(self, condition: Condition) -> Activity:
+        return toggling(self.dut, condition)
+
+
+class IdleSpec(
+    Spec[units_pb2.Length, Use],
+    no_operating_point="CMOS logic: no current at rest but leakage",
+    no_activity="a fixture whose input nothing drives",
+):
+    """The inverter's spec, which refuses DC states and activities."""
+
+
+def lifetime(
+    celsius: float | None = 125, scales: tuple[float, ...] = (0.9, 1.0, 1.1)
+) -> Lifetime:
+    """A use's lifetime: its junction temperature, if any, and supplies."""
+    found = Lifetime(supply_scales=scales)
+    if celsius is not None:
+        found.temperature.value = celsius
+        found.temperature.unit = "degC"
+    return found
+
+
+def inverter_spec(
+    celsius: float = 125,
+    cls: type[Spec[units_pb2.Length, Use]] = BiasedSpec,
+    pdk: pdk_lib.Pdk = GF180,
+    scales: tuple[float, ...] = (0.9, 1.0, 1.1),
+) -> Spec[units_pb2.Length, Use]:
+    """The inverter's spec, of `cls`, 2 um wide, at its use's lifetime."""
+    p = units.um(2)
+    return cls(
+        inverter(p, pdk),
+        pdk,
+        p,
+        requirements=Use(lifetime=lifetime(celsius, scales)),
+    )
+
+
+def drawn_inverter() -> tuple[Cell, circuit_pb2.Package]:
+    """The inverter's layout, 2 um wide, on gf180mcuD, and its circuit."""
+    drawn = inverter_layout.draw(units.um(2), GF180)
+    return drawn.cell, drawn.schematic.package

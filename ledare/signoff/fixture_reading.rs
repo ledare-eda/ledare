@@ -49,6 +49,13 @@ pub fn library(package: &str, fixture: &str) -> Library {
     decoded(package, &format!("{fixture}.cells.binpb"))
 }
 
+/// The cells of the fixture `fixture` as a tree, as a pool check's program
+/// reads the layout action's library.
+pub fn tree(package: &str, fixture: &str) -> Tree {
+    Tree::read(bytes(package, &format!("{fixture}.cells.binpb")))
+        .unwrap_or_else(|e| panic!("{fixture}'s cells can't be read: {e:?}"))
+}
+
 /// A shape of a fixture's cell: its layer, its rectangle and its net.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Shape {
@@ -61,8 +68,7 @@ pub struct Shape {
 /// of the cells that it places where they are placed, as `Cell.flat` gives
 /// them.
 pub fn flat(package: &str, fixture: &str) -> Vec<Shape> {
-    let tree = Tree::read(bytes(package, &format!("{fixture}.cells.binpb")))
-        .unwrap_or_else(|e| panic!("{fixture}'s cells can't be read: {e:?}"));
+    let tree = tree(package, fixture);
     tree.flat(0)
         .map(|found| {
             let found = found.unwrap_or_else(|e| panic!("{fixture}'s shapes: {e:?}"));
@@ -82,8 +88,7 @@ pub fn flat(package: &str, fixture: &str) -> Vec<Shape> {
 /// block's port by the net that its instance joins it to, its other nets by
 /// their path, as the cell's `Nets` named them; a shape of no net of none.
 pub fn named(package: &str, fixture: &str) -> Vec<(String, Shape)> {
-    let tree = Tree::read(bytes(package, &format!("{fixture}.cells.binpb")))
-        .unwrap_or_else(|e| panic!("{fixture}'s cells can't be read: {e:?}"));
+    let tree = tree(package, fixture);
     let nets = Nets::new(&tree, 0, &circuit(package, fixture));
     tree.flat(0)
         .map(|found| {
@@ -108,16 +113,14 @@ pub fn named(package: &str, fixture: &str) -> Vec<(String, Shape)> {
 /// program reads it: its rings, its tap rows and its flattened subcells
 /// among its shapes.
 pub fn geometry(package: &str, fixture: &str) -> Geometry {
-    let tree = Tree::read(bytes(package, &format!("{fixture}.cells.binpb")))
-        .unwrap_or_else(|e| panic!("{fixture}'s cells can't be read: {e:?}"));
+    let tree = tree(package, fixture);
     tree.geometry(0).clone()
 }
 
 /// The top cell's own shapes of the fixture `fixture`, as `Cell.shapes`
 /// gives them.
 pub fn own(package: &str, fixture: &str) -> Vec<Shape> {
-    let tree = Tree::read(bytes(package, &format!("{fixture}.cells.binpb")))
-        .unwrap_or_else(|e| panic!("{fixture}'s cells can't be read: {e:?}"));
+    let tree = tree(package, fixture);
     tree.geometry(0)
         .shapes
         .iter()

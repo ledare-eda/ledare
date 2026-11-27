@@ -14,33 +14,35 @@ from __future__ import annotations
 from ledare.pdk import signoff as signoff_lib
 from ledare.signoff import pool, pool_measuring, pool_program
 from ledare.signoff.high_voltage_wells import high_voltage_wells_report_pb2
-from ledare.signoff.high_voltage_wells.high_voltage_wells import HighVoltageWellsError
 
 # The hazard, its field of `Signoff`, which names the check in
 # `known_violations` and `unchecked` too.
 HAZARD = "high_voltage_wells"
 
-# What reading the pool in process raises that the check's Python
-# reported, its report's error (high_voltage_wells.py's `measure_target`).
-REPORTED = (*pool_measuring.ERRORS, HighVoltageWellsError)
-
 # The program, in the runfiles, as its action builds it.
 PROGRAM = "_main/ledare/signoff/high_voltage_wells/high_voltage_wells_report_program"
 
+# The type of the report that the program writes, which its callers read it
+# as, and a golden test of its fixtures' reports too (fixture_files.py's
+# `Program.report`).
+REPORT = high_voltage_wells_report_pb2.HighVoltageWellsReport
 
-def measure(
-    given: pool.Given,
-) -> high_voltage_wells_report_pb2.HighVoltageWellsReport:
+
+def measure(given: pool.Given) -> high_voltage_wells_report_pb2.HighVoltageWellsReport:
     """The check's report of the block's wells' nets, as the program writes
     it, the sign-off file loaded first, as the Python's `measure` loaded
     its answer before it asked for the cells."""
     signoff_lib.load(given.pdk)
-    return high_voltage_wells_report_pb2.HighVoltageWellsReport.FromString(
+    return REPORT.FromString(
         pool_program.run(
             PROGRAM,
             given,
             None,
-            REPORTED,
+            # What reading the pool in process raises that the check
+            # reports, its report's error: pool_measuring.py's, as the
+            # check's own refusals are the program's, which reading the pool
+            # never raises.
+            pool_measuring.ERRORS,
             signoff=signoff_lib.file_of(given.pdk).SerializeToString(),
             cells=True,
         )

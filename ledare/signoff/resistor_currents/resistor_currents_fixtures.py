@@ -210,10 +210,14 @@ CASES: Mapping[str, fixture_files.Case] = {
 # file.
 PROGRAMS: Mapping[str, Program] = {
     resistor_currents_program.HAZARD: Program(
-        resistor_currents_program.PROGRAM, signoff=True
+        resistor_currents_program.PROGRAM,
+        signoff=True,
+        report=resistor_currents_program.REPORT,
     ),
     preferred_resistor_currents_program.HAZARD: Program(
-        preferred_resistor_currents_program.PROGRAM, signoff=True
+        preferred_resistor_currents_program.PROGRAM,
+        signoff=True,
+        report=preferred_resistor_currents_program.REPORT,
     ),
 }
 

@@ -56,7 +56,8 @@ report that its program writes of the suite's fixture, which the build
 writes too (`_resistor_currents`, conformance_fixtures.py, step 16j); the
 high-voltage wells' check, which reads the drawn marker, its drawn well
 without it, on a net above the rule's voltage
-(`test_the_high_voltage_wells_check_finds_its_fixture`).
+(`test_the_high_voltage_wells_check_finds_its_fixture`), the report that its
+program writes of the suite's fixture, as the resistor currents'.
 
 Run for each PDK: conformance_test.py <pdk>.
 """
@@ -107,7 +108,7 @@ from ledare.signoff.electromigration.measure import measure
 from ledare.signoff.electromigration.poly import measure_poly_entering
 from ledare.signoff.electromigration.simulation import VoltageReadings
 from ledare.signoff.hazards import hazards
-from ledare.signoff.high_voltage_wells import high_voltage_wells
+from ledare.signoff.high_voltage_wells import high_voltage_wells_report_pb2
 from ledare.signoff.matching import matching
 from ledare.signoff.poly_currents import poly_currents
 from ledare.signoff.resistor_currents import resistor_currents_report_pb2
@@ -999,19 +1000,19 @@ class ConformanceTest(unittest.TestCase):
         short of; or as unchecked."""
         answer = self.answers.high_voltage_wells
         signoff = begun("high_voltage_wells", self.pdk.name, self.answers)
-        if answer.WhichOneof("answer") == "limits":
-            rule = answer.limits
-            fixture = fixtures.high_voltage_well(self.pdk, rule)
-            wells = high_voltage_wells.wells(fixture.cell, fixture.package, rule.well)
-            self.assertEqual([well.net for well in wells], ["w"])
-            markers = [
-                shape.rect
-                for _, shape in fixture.cell.flat()
-                if shape.layer == rule.marker
-            ]
-            found = high_voltage_wells.findings(
-                rule, wells, markers, fixture.states, {}
+        # The report that the check's program writes of the suite's fixture,
+        # of its cells, as its action writes it (conformance_fixtures.py).
+        report = high_voltage_wells_report_pb2.HighVoltageWellsReport.FromString(
+            _fixture_file(
+                f"high_voltage_well_{self.pdk.name}.high_voltage_wells_report.binpb"
             )
+        )
+        if answer.WhichOneof("answer") == "limits":
+            self.assertEqual(report.error, "")
+            # The fixture's one well, on w, whose net the check holds.
+            self.assertEqual(report.well_count, 1)
+            self.assertEqual([(f.item, f.wells) for f in report.wells], [("w", 1)])
+            found = list(report.wells)
             # A rule's finding has no value, limit or ratio: each falls short.
             signoff.findings.extend(
                 report_pb2.SignoffFinding(
@@ -1024,6 +1025,12 @@ class ConformanceTest(unittest.TestCase):
                 for f in found
                 if f.falls_short
             )
+        else:
+            self.assertEqual(
+                report.unchecked,
+                f"{self.pdk.name} answers it unchecked: {answer.unchecked.reason}",
+            )
+            self.assertEqual(list(report.wells), [])
         self.assertEqual(
             problems(
                 "high_voltage_wells", answer, verification_pb2.DrcReport(), signoff

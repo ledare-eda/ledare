@@ -27,7 +27,11 @@ from ledare.spec.conditions import Condition
 
 # The resistor current check's program, which reads the sign-off file.
 _PROGRAMS = {
-    "resistor_currents": Program(resistor_currents_program.PROGRAM, signoff=True)
+    "resistor_currents": Program(
+        resistor_currents_program.PROGRAM,
+        signoff=True,
+        report=resistor_currents_program.REPORT,
+    )
 }
 
 
@@ -138,6 +142,42 @@ class PoolTest(unittest.TestCase):
     def test_a_report_of_no_program(self) -> None:
         with self.assertRaisesRegex(ValueError, "resistor_currents_report"):
             self._written("held_sky130A.voltages_report.binpb")
+
+    def test_a_hazard_s_reports_are_of_its_program_s_type(self) -> None:
+        """The type that a hazard's reports are read as (`--message`,
+        check_fixtures.bzl's `messages`, which the golden test reads them
+        by) is its program's own (`Program.report`): another is refused
+        before a file is written, so that two hazards' types swapped fail
+        the build, where a golden of reports that hold their types' shared
+        fields alone, the cell and the PDK, would be written again by them
+        and pass (!1355's review); and a type given for no program."""
+        path = self.directory / "held_sky130A.resistor_currents_report.binpb"
+        for messages, words in (
+            (
+                {"resistor_currents": "ledare.HighVoltageWellsReport"},
+                "resistor_currents's reports are ledare.ResistorCurrentsReport, its "
+                "program's, not ledare.HighVoltageWellsReport",
+            ),
+            ({"voltages": "ledare.VoltagesReport"}, "no program of voltages"),
+        ):
+            with self.subTest(messages):
+                with self.assertRaisesRegex(ValueError, words):
+                    fixture_files.write([str(path)], self.cases, _PROGRAMS, messages)
+                self.assertFalse(path.exists())
+        fixture_files.write(
+            [str(path)],
+            self.cases,
+            _PROGRAMS,
+            {"resistor_currents": "ledare.ResistorCurrentsReport"},
+        )
+        self.assertTrue(path.exists())
+        # The command line's, as the genrule gives them.
+        self.assertEqual(
+            fixture_files.arguments(
+                ["--message=resistor_currents=ledare.ResistorCurrentsReport", "a.binpb"]
+            ),
+            (["a.binpb"], {"resistor_currents": "ledare.ResistorCurrentsReport"}),
+        )
 
 
 if __name__ == "__main__":
