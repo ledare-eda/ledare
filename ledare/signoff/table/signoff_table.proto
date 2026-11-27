@@ -278,7 +278,8 @@ message AcceptedItem {
   int64 cuts = 6;
   repeated string at = 7;
   // A statement of a placed block's, by its path (`StatedMatchedCuts.path`,
-  // `StatedLeastRows.path`), and its devices (`StatedMatchedCuts.devices`).
+  // `StatedLeastRows.path`), and its devices (`StatedMatchedCuts.devices`);
+  // a matching waiver's drawing, "" of the cell's own (`MatchingWaiver`).
   string path = 8;
   repeated string devices = 9;
 }

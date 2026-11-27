@@ -610,7 +610,8 @@ message AcceptedItem {
   int64 cuts = 6;
   repeated string at = 7;
   // A statement of a placed block's, by its path (`StatedMatchedCuts.path`,
-  // `StatedLeastRows.path`), and its devices (`StatedMatchedCuts.devices`).
+  // `StatedLeastRows.path`), and its devices (`StatedMatchedCuts.devices`);
+  // a matching waiver's drawing, "" of the cell's own (`MatchingWaiver`).
   string path = 8;
   repeated string devices = 9;
 }
@@ -890,9 +891,10 @@ summary (from `counts`), the first cell (`check`, the rating's words,
 G13's, the rows' and the package guidelines' counts, `Unfinishing`, the
 `LeftOut`s of the form "<what> unchecked: <why>" and the PDK's omissions
 ("<what> <reason>"), `_refusals`, `_hooks`, and DRC's decks. It isn't for the
-families' own sentences (matching's inner shortfalls and waivers, the voltages'
-transients and stated junctions, the spec's chosen mismatches and stresses, the
-end pads' blockers), which stay notes. Not a requirement: the words are stored.
+families' own sentences (matching's inner shortfalls and the conductors that no
+waiver covers, the voltages' transients and stated junctions, the spec's chosen
+mismatches and stresses, the end pads' blockers), which stay notes. Not a
+requirement: the words are stored.
 
 The consistency check (gate.rs, `consistent`) re-renders these kinds from their
 structure on every table and compares them with the stored words. MR 2 checks
@@ -910,14 +912,15 @@ and DRC's decks; MR 5 `_stated`'s and `_stated_enclosures`' acceptances
 (`redundant_cuts`, `no_matched_enclosures`), which `signoff_line` writes, and
 the PDK's omissions on DRC's line (`left_out`, "<what> <reason>"), which MR 4
 writes (MR 5's block of `consistent`, done); MR 6 the matching waivers'
-acceptances and the PDK's omissions on its lines (`matching_left_out`); MRs 10,
-12 and 13 the `LeftOut`s of the form "<what> unchecked: <why>", which the
-voltages', the resistor currents' and electromigration's lines write
-(table.py:2335, 2420 and 1532), and `_hooks` of the voltages' and the
-electromigration check's pool's lines; MRs 10 and 11 the stated junctions'
-(`forward_bias`); and every family every worst item among its line's `items`. No
-listed line of MR 5's has a `LeftOut`: an unanswered hazard's reason is a line
-that the table doesn't list.
+acceptances (statement `waiver`, the group the item, the drawing its `path`),
+the PDK's omissions on its lines (`matching_left_out`) and the Matching line's
+"What checked it", its groups'; MRs 10, 12 and 13 the `LeftOut`s of the form
+"<what> unchecked: <why>", which the voltages', the resistor currents' and
+electromigration's lines write (table.py:2335, 2420 and 1532), and `_hooks` of
+the voltages' and the electromigration check's pool's lines; MRs 10 and 11 the
+stated junctions' (`forward_bias`); and every family every worst item among its
+line's `items`. No listed line of MR 5's has a `LeftOut`: an unanswered hazard's
+reason is a line that the table doesn't list.
 
 ## 4. The MR split
 

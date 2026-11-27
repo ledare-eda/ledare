@@ -850,6 +850,11 @@ pub fn consistent(table: &SignoffTable) -> Vec<String> {
                 for problem in drc_family_problems(line) {
                     found.push(format!("{at}: {problem}"));
                 }
+                // MR 6: what a matching line's words and its other
+                // structure decide of it.
+                for problem in crate::matching::problems_of_line(line) {
+                    found.push(format!("{at}: {problem}"));
+                }
                 let clauses: Vec<&str> = line.rests_on.iter().map(|r| r.words.as_str()).collect();
                 if !clauses.is_empty() && clauses.join("; ") != line.resting {
                     found.push(format!("{at}: what follows its rating isn't its clauses"));

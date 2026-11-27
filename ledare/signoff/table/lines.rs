@@ -38,6 +38,7 @@ use crate::deck_guidelines::{intent_scope, package_guidelines, package_of, scope
 use crate::drc::{deck_line, drc_line, drc_verdict};
 use crate::heading::marked;
 use crate::inputs::ProcessInputs;
+use crate::matching::matching_lines;
 use crate::relaxed::{G13, ROWS, g13_line, gaps_alike_line, rows_line};
 use crate::signoff::{signoff_line, unanswered_line, unchecked_reason};
 use crate::words::{UNLISTED, and, capitalize, failing, note, purposes, single, title};
@@ -393,19 +394,10 @@ pub fn slots(block: &Block, inputs: &ProcessInputs) -> Result<Vec<Slot>, String>
         )?));
         let lvs = lvs_line(need(&reports.lvs, "lvs")?);
         found.push(Slot::line(lvs));
-        need(&reports.matching, "matching")?;
-        found.push(Slot::unported(
-            Family::MATCHING,
-            "matching",
-            rule,
-            checks(&["Matching"]),
-        ));
-        found.push(Slot::unported(
-            Family::MATCHING,
-            "matching_guidance",
-            guideline,
-            checks(&["Matching guidance", "Matched pair size"]),
-        ));
+        let matching = need(&reports.matching, "matching")?;
+        for line in matching_lines(matching, &inputs.answers, &inputs.listed, block)? {
+            found.push(Slot::line(line));
+        }
         need(&reports.symmetry, "symmetry")?;
         found.push(Slot::unported(
             Family::SYMMETRY,

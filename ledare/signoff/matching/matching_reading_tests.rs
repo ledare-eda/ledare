@@ -327,3 +327,232 @@ fn a_number_keeps_its_unit_on_its_line() {
         ]
     );
 }
+
+/// The takings set on the report as matching_reading.py's `as_taken` sets
+/// them: a changed rule's detail, limit and verdict, then the rules kept,
+/// in order, and the level met; a group without a recomputed level keeps
+/// its own; takings of other than one a group refused, in `zip`'s words.
+#[test]
+fn the_takings_are_set_as_the_python_sets_them() {
+    let mut found = report();
+    found.groups.push(found.groups[0].clone());
+    let takings = [
+        Taking {
+            kept: vec![1, 2],
+            changes: vec![Change {
+                at: 1,
+                detail: "held".into(),
+                limit: 3.0,
+                passed: true,
+            }],
+            meets: Some("moderate".into()),
+        },
+        Taking {
+            kept: vec![0, 1, 2],
+            ..Taking::default()
+        },
+    ];
+    apply_taking(&mut found, &takings).unwrap();
+    let first = &found.groups[0];
+    assert_eq!(
+        first
+            .rules
+            .iter()
+            .map(|r| r.rule.as_str())
+            .collect::<Vec<_>>(),
+        ["dummies", "current direction"]
+    );
+    assert_eq!(
+        (
+            first.rules[0].detail.as_str(),
+            first.rules[0].limit,
+            first.rules[0].passed
+        ),
+        ("held", 3.0, true)
+    );
+    assert_eq!(first.meets, "moderate");
+    assert_eq!(found.groups[1], report().groups[0]);
+    let mut two = report();
+    two.groups.push(two.groups[0].clone());
+    assert_eq!(
+        apply_taking(&mut two, &takings[..1]),
+        Err("zip() argument 2 is shorter than argument 1".to_string())
+    );
+    assert_eq!(
+        apply_taking(&mut report(), &takings),
+        Err("zip() argument 2 is longer than argument 1".to_string())
+    );
+}
+
+/// The marks set on the report in their order, as matching_reading.py's
+/// `mark_known` sets them: a rule's why, an unknown entry appended; then
+/// the refusal of a name that `int` refuses, after the marks before it.
+#[test]
+fn the_marks_are_set_in_their_order() {
+    let mut found = report();
+    let known = mark_known(
+        &found,
+        &[
+            (
+                b"M1/M2".to_vec(),
+                listed(&[("dummies", "on purpose"), ("bogus", "w")]),
+            ),
+            (b"M7/M8".to_vec(), listed(&[("dummies", "w")])),
+        ],
+        DEFAULT_MAX_DIGITS,
+    );
+    apply_known(&mut found, &known).unwrap();
+    assert_eq!(found.groups[0].rules[1].known, "on purpose");
+    assert_eq!(
+        found.unknown,
+        [
+            "M1/M2: bogus for matching, but 'bogus' is no rule of the check's (see \
+             matching_rules.RULES)",
+            "M7/M8: dummies for matching, but M7/M8 is no matched group of pair",
+        ]
+    );
+    let mut refused = report();
+    let known = mark_known(
+        &refused,
+        &[
+            (b"M1/M2".to_vec(), listed(&[("dummies", "w")])),
+            (b"\xc2\xb2".to_vec(), listed(&[("dummies", "w")])),
+        ],
+        DEFAULT_MAX_DIGITS,
+    );
+    assert_eq!(
+        apply_known(&mut refused, &known),
+        Err("invalid literal for int() with base 10: '²'"
+            .as_bytes()
+            .to_vec())
+    );
+    assert_eq!(refused.groups[0].rules[1].known, "w");
+    // Words that no str gives are refused where the Python's message
+    // refuses the str, the marks before them set.
+    let mut found = report();
+    let known = Known {
+        marks: vec![
+            Mark::Unknown(b"first".to_vec()),
+            Mark::Unknown(b"\xff".to_vec()),
+            Mark::Unknown(b"after".to_vec()),
+        ],
+        error: None,
+    };
+    assert!(apply_known(&mut found, &known).is_err());
+    assert_eq!(found.unknown, ["first"]);
+}
+
+/// An index past a group's rules is refused in the words of Python's
+/// IndexError, where the Python's replay raises it, what it set before it
+/// left set: a change's, its group's earlier changes set and its rules not
+/// replaced; a kept one's, its changes set; and the groups before it
+/// taken. Takings of other than one a group are refused after every pair.
+#[test]
+fn an_index_past_the_rules_is_refused_where_the_python_raises() {
+    let change = |at: usize| Change {
+        at,
+        detail: format!("changed {at}"),
+        limit: 9.0,
+        passed: true,
+    };
+    let mut found = report();
+    let refused = apply_taking(
+        &mut found,
+        &[Taking {
+            kept: vec![0],
+            changes: vec![change(1), change(3)],
+            meets: Some("precise".into()),
+        }],
+    );
+    assert_eq!(refused, Err(OUT_OF_RANGE.to_string()));
+    let group = &found.groups[0];
+    assert_eq!(group.rules.len(), 3, "its rules not replaced");
+    assert_eq!(group.rules[1].detail, "changed 1");
+    assert_eq!(group.meets, "minimal");
+
+    let mut found = report();
+    found.groups.push(found.groups[0].clone());
+    let refused = apply_taking(
+        &mut found,
+        &[
+            Taking {
+                kept: vec![2, 0, 0],
+                ..Taking::default()
+            },
+            Taking {
+                kept: vec![0, 5],
+                changes: vec![change(0)],
+                ..Taking::default()
+            },
+        ],
+    );
+    assert_eq!(refused, Err(OUT_OF_RANGE.to_string()));
+    let rules = |at: usize| -> Vec<String> {
+        found.groups[at]
+            .rules
+            .iter()
+            .map(|r| r.rule.clone())
+            .collect()
+    };
+    assert_eq!(
+        rules(0),
+        ["current direction", "unit devices", "unit devices"],
+        "kept twice, a rule twice"
+    );
+    assert_eq!(rules(1).len(), 3);
+    assert_eq!(found.groups[1].rules[0].detail, "changed 0");
+
+    // An empty group and a kept index: refused, not a panic.
+    let mut found = report();
+    found.groups[0].rules.clear();
+    assert_eq!(
+        apply_taking(
+            &mut found,
+            &[Taking {
+                kept: vec![1],
+                ..Taking::default()
+            }],
+        ),
+        Err(OUT_OF_RANGE.to_string())
+    );
+
+    // A mismatched count of takings: refused after the pairs are taken.
+    let mut found = report();
+    found.groups.push(found.groups[0].clone());
+    let refused = apply_taking(
+        &mut found,
+        &[Taking {
+            kept: vec![0],
+            ..Taking::default()
+        }],
+    );
+    assert_eq!(
+        refused,
+        Err("zip() argument 2 is shorter than argument 1".to_string())
+    );
+    assert_eq!(found.groups[0].rules.len(), 1, "the first pair taken");
+    assert_eq!(found.groups[1].rules.len(), 3);
+}
+
+/// A mark of a group or a rule past the report's is refused in the words
+/// of Python's IndexError, the marks before it set and none after it.
+#[test]
+fn a_mark_past_the_report_is_refused_where_the_python_raises() {
+    for (group, rule) in [(1, 0), (0, 3)] {
+        let mut found = report();
+        let known = Known {
+            marks: vec![
+                Mark::Known(0, 1, b"first".to_vec()),
+                Mark::Known(group, rule, b"past".to_vec()),
+                Mark::Unknown(b"after".to_vec()),
+            ],
+            error: Some(b"a later ValueError".to_vec()),
+        };
+        assert_eq!(
+            apply_known(&mut found, &known),
+            Err(OUT_OF_RANGE.as_bytes().to_vec())
+        );
+        assert_eq!(found.groups[0].rules[1].known, "first");
+        assert!(found.unknown.is_empty());
+    }
+}
