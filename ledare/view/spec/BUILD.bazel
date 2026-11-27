@@ -1,0 +1,385 @@
+load("@aspect_rules_js//js:defs.bzl", "js_library", "js_test")
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_binary.bzl", "py_binary")
+load("@rules_python//python:py_test.bzl", "py_test")
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
+load("//ledare/view:bundle.bzl", "view_js_bundle")
+load("//tools/buffa:defs.bzl", "buffa_rust_library")
+
+# A block's bench and spec as a page (decisions/specs.md, "A block's bench
+# and spec are shown by `<block>_<pdk>_bench_view`, ..."): each expectation's
+# limit and how the bench measures it, from what a spec check reads, nothing
+# simulated. `<block>_<pdk>_bench_view` (ledare/ledare.bzl) builds it.
+package(default_visibility = ["//ledare:users"])
+
+# What the view shows, which the program fills and then renders, and which
+# the views of a check's results extend.
+proto_library(
+    name = "bench_view_proto",
+    srcs = ["bench_view.proto"],
+    deps = ["//ledare/spec/measurements:figure_proto"],
+)
+
+# For the tests that read a view's content (framework_tests).
+py_proto_library(
+    name = "bench_view_py_pb2",
+    testonly = True,
+    deps = [":bench_view_proto"],
+)
+
+buffa_rust_library(
+    name = "bench_view_rust_proto",
+    proto = ":bench_view_proto",
+    deps = ["//ledare/spec/runner:figure_rust_proto"],
+)
+
+# The crate `bench_view`: the view's content filled through the runner's
+# loading, conditions and scopes (`spec_fixtures`), and written as HTML, a
+# page or a fragment, and as plain text.
+rust_library(
+    name = "bench_view_library",
+    srcs = [
+        "curves.rs",
+        "curves_tests.rs",
+        "display.rs",
+        "display_tests.rs",
+        "figures.rs",
+        "figures_tests.rs",
+        "fill.rs",
+        "fill_tests.rs",
+        "fixture_view.rs",
+        "fixture_view_tests.rs",
+        "html.rs",
+        "html_tests.rs",
+        "lib.rs",
+        "live.rs",
+        "op.rs",
+        "op_tests.rs",
+        "results.rs",
+        "results_html.rs",
+        "results_html_tests.rs",
+        "results_tests.rs",
+        "select.rs",
+        "select_tests.rs",
+        "summary.rs",
+        "summary_tests.rs",
+        "testing.rs",
+    ],
+    compile_data = [
+        "bench_view.css",
+        ":bench_view_bundle",
+    ],
+    crate_name = "bench_view",
+    rustc_env = {
+        "BENCH_VIEW_SCRIPT": "$(execpath :bench_view_bundle)",
+    },
+    deps = [
+        ":bench_view_rust_proto",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/quantity:from_python",
+        "//ledare/quantity:quantity_rust",
+        "//ledare/schematic/geometry",
+        "//ledare/sim:op_point",
+        "//ledare/sim:raw_plot",
+        "//ledare/spec:expectations_rust",
+        "//ledare/spec:measurement_rust_proto",
+        "//ledare/spec:reading_rust",
+        "//ledare/spec:spec_report_rust_proto",
+        "//ledare/spec/format",
+        "//ledare/spec/runner",
+        "//ledare/spec/runner:figure_rust_proto",
+        "//ledare/spec/runner:fixtures",
+        "//ledare/spec/runner:preparation_rust_proto",
+        "//ledare/spec/runner:session_rust_proto",
+        "//ledare/view/common:view_common",
+        "//ledare/view/schematic:schematic_view_library",
+        "@crates//:buffa",
+        "@crates//:buffa-descriptor",
+        "@crates//:sha2",
+        "@view_crates//:maud",
+    ],
+)
+
+# Writes a block's view: --output, the page or with --fragment the view
+# alone; --summary, its plain text; --data, its content in binary.
+rust_binary(
+    name = "bench_view",
+    srcs = ["bench_view.rs"],
+    deps = [
+        ":bench_view_library",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/schematic/geometry",
+        "//ledare/spec:reports_rust",
+        "//ledare/spec:spec_report_rust_proto",
+        "//ledare/spec/format",
+        "//ledare/spec/runner:fixtures",
+        "@crates//:buffa",
+    ],
+)
+
+# The card by which the view names each device of a circuit (fill.rs,
+# `card`), which card_names_test holds to the netlister's.
+rust_binary(
+    name = "card_names",
+    testonly = True,
+    srcs = ["card_names.rs"],
+    deps = [
+        ":bench_view_library",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/pdk:pdk_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+# The view's card names held to the netlister's: one device of each kind on
+# each PDK, netlisted by the netlister itself.
+py_test(
+    name = "card_names_test",
+    size = "small",
+    srcs = ["card_names_test.py"],
+    data = [":card_names"],
+    env = {"CARD_NAMES": "$(rlocationpath :card_names)"},
+    deps = [
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/pdk:sky130A",
+        "//ledare/sim:netlister",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# Writes the show calls of a spec view's check, for each type that shows,
+# which the view's rule answers with each type's program
+# (figure_requests.rs).
+rust_binary(
+    name = "figure_requests",
+    srcs = ["figure_requests.rs"],
+    deps = [
+        "//ledare/spec/runner",
+        "//ledare/spec/runner:preparation_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+# binary_proto's compiler of a spec check's report, which the spec views
+# read in binary (`_view_checks` of ledare/ledare.bzl).
+py_binary(
+    name = "report_compiler",
+    srcs = ["//tools/proto:binary_proto.py"],
+    main = "//tools/proto:binary_proto.py",
+    deps = [
+        "//ledare/spec:spec_report_py_pb2",
+        "//tools/python:protobuf",
+    ],
+)
+
+# The view's component markup and its shadow root's style, which the
+# script's tests put in the views that they write by hand, and the Rust's
+# figures of a table of numbers, which the script's formatting is held to. The style is the
+# page's, written by Rust: the test can't read bench_view.css, the Rust
+# library's (rules_rust and rules_js would each place it in bazel-bin).
+rust_binary(
+    name = "live_markup",
+    testonly = True,
+    srcs = ["live_markup.rs"],
+    deps = [
+        ":bench_view_library",
+        "//ledare/quantity:quantity_rust",
+    ],
+)
+
+genrule(
+    name = "live_markup_html",
+    testonly = True,
+    outs = [
+        "display_table.tsv",
+        "live.html",
+        "live_style.css",
+    ],
+    cmd = "$(execpath :live_markup) --output=$(execpath live.html) --style=$(execpath live_style.css) --display=$(execpath display_table.tsv)",
+    tools = [":live_markup"],
+)
+
+# The tests' own block and measurement type.
+proto_library(
+    name = "bench_view_test_proto",
+    testonly = True,
+    srcs = ["bench_view_test.proto"],
+    visibility = ["//visibility:private"],
+    deps = [
+        "//ledare/quantity:quantity_proto",
+        "//ledare/spec/measurements:roles_proto",
+    ],
+)
+
+# With the condition's message, which a bench's and a spec's expressions
+# read.
+descriptor_set(
+    name = "bench_view_test_descriptors",
+    testonly = True,
+    visibility = ["//visibility:private"],
+    deps = [
+        ":bench_view_test_proto",
+        "//ledare/spec:measurement_proto",
+    ],
+)
+
+rust_test(
+    name = "bench_view_library_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    compile_data = [
+        "//ledare/sim:testdata/ota_noise_0_0_noise.raw",
+        "//ledare/sim:testdata/ota_noise_0_devices.show",
+        "//ledare/sim:testdata/ota_noise_0_op.raw",
+    ],
+    crate = ":bench_view_library",
+    data = [":bench_view_test_descriptors"],
+    env = {"BENCH_VIEW_TEST_DESCRIPTORS": "$(rlocationpath :bench_view_test_descriptors)"},
+    rustc_env = {
+        "BENCH_VIEW_SCRIPT": "$(execpath :bench_view_bundle)",
+        "OP_POINT_NOISE": "$(execpath //ledare/sim:testdata/ota_noise_0_0_noise.raw)",
+        "OP_POINT_OP": "$(execpath //ledare/sim:testdata/ota_noise_0_op.raw)",
+        "OP_POINT_SHOW": "$(execpath //ledare/sim:testdata/ota_noise_0_devices.show)",
+    },
+    deps = [
+        "//ledare/quantity:quantity_rust_proto",
+        "@crates//:buffa-descriptor",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+# The script, which the view puts inline: its modules (js/), each with one
+# job, bundled into one IIFE, as the schematic view's are.
+view_js_bundle(
+    name = "bench_view_bundle",
+    srcs = [
+        "js/component.mjs",
+        "js/conditions.mjs",
+        "js/context.mjs",
+        "js/data.mjs",
+        "js/detail.mjs",
+        "js/dom.mjs",
+        "js/embedded.mjs",
+        "js/fit.mjs",
+        "js/format.mjs",
+        "js/labels.mjs",
+        "js/main.mjs",
+        "js/model.mjs",
+        "js/panes.mjs",
+        "js/plot.mjs",
+        "js/selectors.mjs",
+        "js/state.mjs",
+        "js/strip.mjs",
+        "js/tab_across.mjs",
+        "js/tab_curve.mjs",
+        "js/tab_how.mjs",
+        "js/tab_samples.mjs",
+        "js/tab_schematic.mjs",
+        "js/table.mjs",
+        "js/tabs.mjs",
+        "js/whole_pixels.mjs",
+    ],
+    out = "bench_view.bundle.js",
+    entry_point = "js/main.mjs",
+    deps = ["//ledare/view/common:common_js"],
+)
+
+js_library(
+    name = "bench_view_test_source",
+    testonly = True,
+    srcs = [
+        "bench_view_test.mjs",
+        "component_test.mjs",
+        "conditions_test.mjs",
+        "data_test.mjs",
+        "detail_test.mjs",
+        "dom_test.mjs",
+        "embedded_test.mjs",
+        "fit_test.mjs",
+        "format_test.mjs",
+        "labels_test.mjs",
+        "model_test.mjs",
+        "panes_test.mjs",
+        "plot_test.mjs",
+        "selectors_test.mjs",
+        "state_test.mjs",
+        "strip_test.mjs",
+        "tab_across_test.mjs",
+        "tab_curve_test.mjs",
+        "tab_how_test.mjs",
+        "tab_samples_test.mjs",
+        "tab_schematic_test.mjs",
+        "table_test.mjs",
+        "tabs_test.mjs",
+        "testing.mjs",
+    ],
+    deps = [
+        "//:node_modules/@napi-rs/canvas",
+        "//:node_modules/alpinejs",
+        "//:node_modules/jsdom",
+    ],
+)
+
+# The script in jsdom, a file of tests for each module that it exercises
+# (<module>_test.mjs, the page's own in bench_view_test.mjs) on the shared
+# views and data of testing.mjs: selection, history, the hash, the
+# fixtures' views, the schematic view's, with a measurement's roles, and two
+# views in one page, their styles and the page's apart.
+[
+    js_test(
+        name = test[:-len(".mjs")],
+        size = "small",
+        data = [
+            ":bench_view_bundle",
+            ":bench_view_bundle_sources",
+            ":bench_view_test_source",
+            ":live_markup_html",
+            "//:node_modules/@napi-rs/canvas",
+            "//:node_modules/alpinejs",
+            "//:node_modules/jsdom",
+            "//ledare/view/common:common_js",
+            "//ledare/view/layout:square_fragment",
+            "//ledare/view/schematic:schematic_view_bundle",
+        ],
+        entry_point = test,
+        node_options = [
+            "--test",
+            "--test-concurrency=1",
+            "--test-isolation=none",
+        ],
+    )
+    for test in [
+        "bench_view_test.mjs",
+        "component_test.mjs",
+        "conditions_test.mjs",
+        "detail_test.mjs",
+        "data_test.mjs",
+        "format_test.mjs",
+        "dom_test.mjs",
+        "embedded_test.mjs",
+        "fit_test.mjs",
+        "labels_test.mjs",
+        "model_test.mjs",
+        "panes_test.mjs",
+        "plot_test.mjs",
+        "selectors_test.mjs",
+        "state_test.mjs",
+        "strip_test.mjs",
+        "tab_across_test.mjs",
+        "tab_curve_test.mjs",
+        "tab_how_test.mjs",
+        "tab_samples_test.mjs",
+        "tab_schematic_test.mjs",
+        "table_test.mjs",
+        "tabs_test.mjs",
+    ]
+]

@@ -788,6 +788,26 @@ set to `<block>@<pdk>` — e.g. `//blocks/ota:ota@sky130A` — and standalone CL
 invocations default to `<title>@<pdk>`), and follows one that another view in
 the same probe group dispatches, where its drawing has what it names.
 
+A host may annotate a view's drawing: `annotate([...])` of its root's
+`_schematicView` draws each annotation, `{net}`, `{part}`, `{part, pin}` or
+`{point: [x, y]}` with a `text`, a `class` and, where `mark` is set, its net or
+part marked, as a tag in the drawing's coordinates, so that it pans and zooms
+with it. A view of a scene alone (`schematic_view::render_scene`), as a spec
+view shows a bench's fixture, has no bar and no panel, and points and selects in
+plain script, without Alpine; a host that gives it the names by which the page's
+other views know some of its nets (`outside`) has it tell a selection by them,
+its own name as `local`. Its host may be told what is pointed at and what is
+selected, each `{kind, name}` or null, by setting the view's `onPoint` and
+`onSelect`, and may select as a click does, telling the page's other views, with
+`choose({kind, name})`. A tag of the class `value` is quiet, on the drawing's
+ground; with `strong` it is drawn in `--sv-note`, and with `near` and `bad` in
+the destructive colour, dashed and filled. A tag at a part ends its leader on
+the part's drawn strokes, at the point of them nearest the tag, a little short
+of it; at a net or a pin, at its anchor. At its fit the view's frame hides its
+overflow, so that a wheel passes to the host page from its first gesture. A page
+that holds several such views holds the script once (`html::shared`) and places
+copies of them ([decisions/schematics.md](decisions/schematics.md)).
+
 A script, `.schi.star`, states no drawing, so its block has no view: its
 `<block>_<pdk>_schematic_view` fails analysis, saying so, and its
 `<block>_<pdk>_schematic_render` draws its symbol.

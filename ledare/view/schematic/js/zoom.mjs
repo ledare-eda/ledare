@@ -41,9 +41,10 @@ export function viewBoxOf(svg) {
 export function zoomer(view) {
   const { root, sr, win, doc, scroller, svg } = view;
   const content = scroller.querySelector(".content");
-  const zoomOut = sr.querySelector(".bar .zoom-out");
-  const fitButton = sr.querySelector(".bar .fit");
-  const zoomIn = sr.querySelector(".bar .zoom-in");
+  // In the bar, or over the drawing's corner in a view without a bar.
+  const zoomOut = sr.querySelector(".seg.zoom > .zoom-out");
+  const fitButton = sr.querySelector(".seg.zoom > .fit");
+  const zoomIn = sr.querySelector(".seg.zoom > .zoom-in");
   const [vx, vy, vw, vh] = viewBoxOf(svg);
   const cleanups = [];
   const state = {
@@ -107,7 +108,8 @@ export function zoomer(view) {
     const atMax = state.scale >= maxScale() / 1.001;
     if (zoomOut) zoomOut.disabled = atFit;
     if (fitButton) fitButton.disabled = atFit;
-    if (zoomIn) zoomIn.disabled = atMax || state.fitScale <= 0;
+    // Unmeasured, it may still zoom in: it measures itself then.
+    if (zoomIn) zoomIn.disabled = state.fitScale > 0 && atMax;
     scroller.classList.toggle("pannable", !atFit);
   }
 
@@ -136,6 +138,9 @@ export function zoomer(view) {
   // (px, py), within the fit and the most, the fit itself where a zoom
   // out reaches it.
   function zoom(factor, px, py) {
+    // A view mounted before it was laid out, as a copy that a host places
+    // in a pane that it has yet to show, measures itself at its first.
+    if (!(state.fitScale > 0)) resize();
     if (!(factor > 0) || !(state.fitScale > 0)) return false;
     const most = maxScale();
     const raw = state.scale * factor;
@@ -157,6 +162,7 @@ export function zoomer(view) {
   // As the layout view's `pinchTransform`: by `factor` about where the
   // fingers were, (fromX, fromY), to where they are, (toX, toY).
   function pinch(factor, fromX, fromY, toX, toY) {
+    if (!(state.fitScale > 0)) resize();
     if (!(factor > 0) || !(state.fitScale > 0)) return false;
     const most = maxScale();
     const raw = state.scale * factor;

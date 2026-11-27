@@ -313,6 +313,52 @@ follower = fixture(
   - `bazel build //<pkg>:<block>_<pdk>_bench_render` (tagged `manual`) writes
     `<fixture>.svg` and `<fixture>.png` for every fixture under
     `bazel-bin/<pkg>/<block>_<pdk>_bench_render/`.
+  - `bazel build //<pkg>:<block>_<pdk>_bench_view` (tagged `manual`) writes
+    `<block>_<pdk>_bench_view.html`, the spec views' page without results: a
+    table of the spec's lines and their limits under each test's heading, whose
+    "+" opens the test's description, conditions and measures, and an opened
+    line's "How it is measured", its measurements' accounts and their fixtures'
+    pictures, each element's value and each role on it; its `summary` output
+    group (`--output_groups=+summary`) is its plain text, and `data` its content
+    in binary (`ledare.spec.view.BenchView`). It simulates nothing.
+  - `bazel build //<pkg>:<block>_<pdk>_spec_view` (`manual`, `testonly`) writes
+    a page of the results of the spec check after layout beside those before it,
+    and `<block>_<pdk>_prelayout_spec_view` of those before layout alone; a
+    block without a layout has no results after layout, and its
+    `<block>_<pdk>_spec_view` is its `<block>_<pdk>_prelayout_spec_view` (an
+    alias, built once), so that every block with a spec has both names. Each
+    page has a top row of its switches and the block's pill, a failure's notice
+    where any line fails, then a table of the spec's lines, each on its own
+    scale, a dot a condition against the limit's forbidden side, in the spec's
+    order or the tightest first; a click on a line opens its detail in a row
+    under it, one at a time, and none is open at the start, compact: its claim
+    on one line, the rest behind "more": its value and margin at the chosen
+    condition, its conditions as a grid of corners by temperatures or a list,
+    the figure that its type shows of its result with the line's limit on it
+    ([measurement_types.md](measurement_types.md#showing-what-it-judges)), or
+    what its simulations saved (an AC analysis's magnitude and phase, a DC
+    sweep's or a transient's vectors, a noise density and its sum), the chosen
+    condition's highlighted, its values across them, a Monte Carlo line's
+    samples, how it is measured, and where its limit comes from, down to the
+    requirements and parameters that it reads. With the check after layout,
+    either check gives the dots and the detail, the other a thin range beneath
+    them. Their `summary` gives each line's limit, worst value, condition and
+    margin, then a table of the lines by conditions. It builds the check's pool
+    and reports. The views' program, `//ledare/view/spec:bench_view`, takes
+    `--fragment`, `--id`, `--height` (a fixed height in pixels, in which the
+    page's panes scroll; else it takes its natural height),
+    `--size-target=<bytes>` (past which a call whose type shows a figure keeps
+    no saved curves) and `--focus=<selector>`, as `results`,
+    `frequency_response/dc_gain` (a line, its worst condition chosen),
+    `frequency_response/dc_gain@ss,125` (a line and its condition, by its index,
+    `@3`, by words that it alone has, or `@worst`), `test:noise` (its heading
+    open), `how:frequency_response/dc_gain` (under "How it is measured") or
+    `rest` ("What the results rest on" open); `measurement:loop` and
+    `fixture:follower` open the first line that they measure under "How it is
+    measured", and `state:`, `activity:`, a DC state's or an activity's name and
+    `overview` open `rest`; a page opens on its URL's hash alike
+    ([decisions/specs.md](decisions/specs.md#the-runner), "A spec check's
+    results are shown by `<block>_<pdk>_spec_view`, ...").
   - `//ledare/spec/format:bench_places` prints resolved element boxes, pin
     coordinates and wire bends (even when wires fail checks); and
     `//ledare/spec/format:bench_shift` shifts coordinates `>= from` on `x` or

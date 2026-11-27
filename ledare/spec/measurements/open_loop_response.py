@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from ledare.spec.conditions import Condition
 from ledare.spec.measurements import gain, program
+from ledare.spec.measurements.figure import Figure
 from ledare.spec.measurements.gain_pb2 import GainFigures
 from ledare.spec.measurements.measurement_type import Fixture, Results, Simulation
 from ledare.spec.measurements.open_loop_response_pb2 import (
@@ -46,6 +47,16 @@ class OpenLoopResponse:
     ) -> GainFigures:
         frequency, response = gain.response(parameters, fixture, results)
         return gain.figures(frequency, response)
+
+    def show(
+        self,
+        parameters: OpenLoopResponseParameters,
+        fixture: Fixture,
+        results: Results,
+        result: GainFigures,
+    ) -> Figure:
+        frequency, response = gain.response(parameters, fixture, results)
+        return gain.open_loop_figure(frequency, response, result)
 
 
 if __name__ == "__main__":

@@ -7,7 +7,8 @@ and DifferentialLowPassResponse (`low_pass`).
 
 OpenLoopResponse and LoopGain differ in what fixture they measure, and so
 in how they make the gain of the response, which each type's `extract`
-states; everything else is here, once (decisions/specs.md, "A measurement
+states; everything else is here, once, the figures that they show of it
+too (`open_loop_figure`, `loop_figure`) (decisions/specs.md, "A measurement
 type measures one thing of one kind of fixture; ..."). LowPassResponse
 reads its response as OpenLoopResponse does, and DifferentialLowPassResponse
 its own, of a pair of outputs per volt of a pair of sources' difference;
@@ -25,6 +26,7 @@ import numpy.typing as npt
 from ledare import analysis
 from ledare.quantity.quantity import Quantity, value_in
 from ledare.sim.simulator import Ac
+from ledare.spec.measurements import figure as shown
 from ledare.spec.measurements.gain_pb2 import GainFigures
 from ledare.spec.measurements.low_pass_response_pb2 import LowPassResponseResult
 from ledare.spec.measurements.measurement_type import (
@@ -147,11 +149,91 @@ def unity_gain(
     unity_gain_hz = 10 ** analysis.crossing(
         np.log10(frequency), analysis.db(gain), 0.0, "falling"
     )
-    phase_deg = np.degrees(np.unwrap(np.angle(gain)))
+    phase_deg = phase(gain)
     phase_at_unity = float(
         np.interp(np.log10(unity_gain_hz), np.log10(frequency), phase_deg)
     )
     return unity_gain_hz, 180.0 + phase_at_unity
+
+
+def phase(gain: npt.NDArray[np.complex128]) -> npt.NDArray[np.float64]:
+    """A gain's phase in degrees, unwrapped along the sweep, which its
+    phase margin is read of (`unity_gain`)."""
+    return np.degrees(np.unwrap(np.angle(gain)))
+
+
+def open_loop_figure(
+    frequency: npt.NDArray[np.float64],
+    gain: npt.NDArray[np.complex128],
+    result: GainFigures,
+) -> shown.Figure:
+    """The open-loop gain's magnitude in dB and its phase above -180
+    degrees against frequency, with every figure of `result` where
+    `figures` reads it (`_bode`)."""
+    return _bode(frequency, gain, result, "open-loop gain")
+
+
+def loop_figure(
+    frequency: npt.NDArray[np.float64],
+    loop: npt.NDArray[np.complex128],
+    result: GainFigures,
+) -> shown.Figure:
+    """The loop gain's magnitude in dB and its phase above -180 degrees
+    against frequency, with every figure of `result` where `figures` reads
+    it (`_bode`)."""
+    return _bode(frequency, loop, result, "loop gain")
+
+
+def _bode(
+    frequency: npt.NDArray[np.float64],
+    gain: npt.NDArray[np.complex128],
+    result: GainFigures,
+    name: str,
+) -> shown.Figure:
+    """A gain, `name`, as `figures` reads it: its magnitude in dB, with
+    `result`'s dc_gain at the lowest frequency and its unity_gain_frequency
+    where it crosses 0 dB, and its phase above -180 degrees, with its
+    phase_margin there; each placed on its axis."""
+    x = shown.axis("frequency", "Hz", log=True)
+    magnitude = analysis.db(gain)
+    top = [shown.marker(frequency[0], magnitude[0], "dc_gain", "dc_gain")]
+    bottom: list[shown.Marker] = []
+    fields = [shown.place("dc_gain", 0, "y")]
+    if result.HasField("unity_gain_frequency") and result.HasField("phase_margin"):
+        crossing = result.unity_gain_frequency.value
+        top.append(shown.marker(crossing, 0.0, "unity gain", "unity_gain_frequency"))
+        bottom.append(
+            shown.marker(
+                crossing, result.phase_margin.value, "phase margin", "phase_margin"
+            )
+        )
+        fields += [
+            shown.place("unity_gain_frequency", 0, "x"),
+            shown.place("phase_margin", 1, "y"),
+        ]
+    return shown.figure(
+        [
+            shown.panel(
+                x,
+                shown.axis(name, "dB"),
+                [shown.curve(name, frequency, magnitude)],
+                markers=top,
+                references=[shown.reference("y", 0.0, "0 dB")],
+            ),
+            shown.panel(
+                x,
+                shown.axis("phase above −180°", "deg"),
+                [shown.curve("phase", frequency, 180.0 + phase(gain))],
+                markers=bottom,
+                references=[shown.reference("y", 0.0, "−180°")],
+            ),
+        ],
+        f"dc_gain is the {name} at the lowest frequency of the sweep, "
+        "unity_gain_frequency where it crosses 0 dB, and phase_margin its "
+        "phase there above −180°.",
+        fields,
+        shared_x=True,
+    )
 
 
 def _magnitude(parameters: AcParameters, fixture: Fixture) -> float:

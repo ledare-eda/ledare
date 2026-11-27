@@ -9,6 +9,7 @@
 :host {
   --lv-border: var(--border, rgba(128, 128, 128, 0.35));
   --lv-border-subtle: var(--border, rgba(128, 128, 128, 0.3));
+  --lv-card: var(--card, rgba(128, 128, 128, 0.08));
   --lv-mono: var(--font-mono, ui-monospace, monospace);
   --lv-sans: var(--font-sans, system-ui, sans-serif);
   display: block;
@@ -80,8 +81,9 @@
   background: var(--accent-surface, rgba(128, 128, 128, 0.2));
 }
 
+/* The fallback blue under white bold text at 5.2:1 (#3b82f6 was 3.7:1). */
 .bar > .seg > button.active {
-  background: var(--primary, #3b82f6);
+  background: var(--primary, #2563eb);
   color: var(--primary-foreground, #fff);
   font-weight: 600;
 }
@@ -200,6 +202,90 @@
   text-overflow: ellipsis;
 }
 
+/* Secondary tabs: plain text, the chosen one filled; in a strip, a compact
+ * sidebar's or a view's own (`.tabs.pills`), each a rounded chip. */
+
+:host(.compact:not(.no-tabs)) .sidebar > .tabs,
+.tabs.pills {
+  display: inline-flex;
+  gap: 2px;
+}
+
+.tabs > button {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: 11px/1 var(--lv-sans);
+  padding: 7px 4px;
+  cursor: pointer;
+  white-space: nowrap;
+  touch-action: manipulation;
+}
+
+:host(.compact) .sidebar > .tabs > button,
+.tabs.pills > button {
+  flex: 0 0 auto;
+  padding: 4px 6px;
+  border-radius: 4px;
+}
+
+.tabs > button:hover:not(.active) {
+  background: var(--accent-surface, rgba(128, 128, 128, 0.18));
+}
+
+.tabs > button.active {
+  font-weight: 600;
+  background: var(--primary, #2563eb);
+  color: var(--primary-foreground, #fff);
+}
+
+/* A symbol legend's row under or over a view's content: a `div`, as no
+ * drawing's own legend (an SVG group of a schematic's) is */
+
+div.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+  align-items: center;
+  font-size: 10px;
+  line-height: 1.2;
+  opacity: 0.82;
+  padding: 1px 2px;
+  flex: none;
+  touch-action: pan-x pan-y;
+}
+
+div.legend > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+div.legend svg {
+  width: 12px;
+  height: 12px;
+  flex: none;
+}
+
+/* The panel surface: the bottom inspector card's, and a view's own panel's
+ * (`.card`) */
+
+.inspector,
+.card {
+  border-radius: var(--radius, 6px);
+  border: 1px solid var(--lv-border-subtle);
+  background: var(--lv-card);
+}
+
+/* A panel heading's count, after its title */
+
+.head > .count {
+  font-weight: 400;
+  opacity: 0.6;
+}
+
 /* Bottom inspector card */
 
 .inspector {
@@ -207,9 +293,6 @@
   min-height: 0;
   overflow-y: auto;
   padding: 7px 10px;
-  border-radius: var(--radius, 6px);
-  border: 1px solid var(--lv-border-subtle);
-  background: var(--card, rgba(128, 128, 128, 0.08));
   font-size: 11.5px;
   line-height: 1.38;
   touch-action: pan-y;
@@ -262,15 +345,23 @@
   border-radius: 3px;
 }
 
+/* A short identifier as a small bordered monospace chip: the inspector's
+ * jumps, and a view's own identifiers (`.chip`) */
+
 .inspector .jump,
-.inspector .net-jump {
-  appearance: none;
+.inspector .net-jump,
+.chip {
   font: 10px/1.2 var(--lv-mono);
   padding: 1.5px 5px;
   border: 1px solid var(--lv-border);
   border-radius: 3px;
   background: var(--code-background, rgba(128, 128, 128, 0.16));
   color: inherit;
+}
+
+.inspector .jump,
+.inspector .net-jump {
+  appearance: none;
   cursor: pointer;
 }
 

@@ -5,7 +5,10 @@
 // Alpine, where the drawing still zooms; pointing, selecting, pinning an
 // intent, the inspector's links and following another view's selection;
 // and the zoom's arithmetic, which a trackpad's feel rests on (a real
-// pinch can't be scripted).
+// pinch can't be scripted). And of views of a scene alone, without Alpine:
+// pointing and selecting, telling and following by the names that the
+// page's other views know, a host's annotations, copies of a view that a
+// host holds once, and a wheel that only Ctrl or ⌘ keeps from the page.
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { createRequire } from "node:module";
@@ -24,6 +27,17 @@ const read = (name) => fs.readFileSync(path.join(fixtures, name), "utf8");
 const PAGE = read("latch_sky130A_schematic_view.html");
 const FRAGMENT = read("latch_sky130A_schematic_view_fragment.html");
 const SHORT = read("latch_short_sky130A_schematic_view_fragment.html");
+const SCENE = read("latch_sky130A_scene_view.html");
+const SHARED = read("latch_sky130A_scene_views.html");
+// Views of a part of every kind that the renderer draws, and of a module
+// with rails, whose MOSFETs' bulk is implicit (part_kinds_fixture.rs).
+const KINDS = fs.readFileSync(
+  path.join(import.meta.dirname, "part_kinds_scene_view.html"),
+  "utf8",
+);
+// The probe group that the scene views' fixture gives them
+// (scene_view_fixture.rs).
+const GROUP = "latch@sky130A";
 const ALPINE = fs.readFileSync(
   createRequire(import.meta.url).resolve("alpinejs/dist/cdn.min.js"),
   "utf8",
@@ -1043,4 +1057,439 @@ test("the buttons, the keys and a pinch zoom; a resize keeps the zoom and its ce
   assert.ok(root.classList.contains("compact"), "700 px is narrower than 860");
   assert.ok(!root.classList.contains("narrow"));
   window.close();
+});
+
+// A scene's view as a page holds it, without Alpine: `fragment` with its
+// JSON's `outside` set to `outside` where it is given.
+function sceneView(outside, fragment = SCENE) {
+  const dom = page("");
+  const { window } = dom;
+  const text = outside
+    ? fragment.replace(
+        /(<script type="application\/json">\{)/,
+        `$1"outside":${JSON.stringify(outside)},`,
+      )
+    : fragment;
+  const root = insert(window, text);
+  return { window, root, svg: sr(root).querySelector("svg.schematic") };
+}
+
+const told = (window) => {
+  const seen = [];
+  window.addEventListener("ledare:select", (event) =>
+    seen.push(JSON.parse(JSON.stringify(event.detail))),
+  );
+  return seen;
+};
+
+test("a scene's view has no bar and no panel, and marks what is pointed at and selected", () => {
+  const { window, root } = sceneView();
+  assert.equal(sr(root).querySelector(".bar"), null);
+  assert.equal(sr(root).querySelector("template.panes"), null);
+  assert.equal(sr(root).querySelector(".inspector"), null);
+  assert.equal(
+    sr(root).querySelectorAll(".frame > .float > .seg > button").length,
+    3,
+  );
+  const seen = told(window);
+  over(window, wire(root, "outp"));
+  assert.ok(wire(root, "outp").classList.contains("is-hover"));
+  click(window, part(root, "M1"));
+  assert.ok(part(root, "M1").classList.contains("is-sel"));
+  assert.deepEqual(seen, [
+    { kind: "part", name: "M1", source: root.id, group: GROUP },
+  ]);
+  window.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape" }));
+  assert.ok(!part(root, "M1").classList.contains("is-sel"));
+  assert.deepEqual(seen[1], {
+    kind: null,
+    name: null,
+    source: root.id,
+    group: GROUP,
+  });
+  // Its buttons zoom it.
+  const zoom = layOut(window, root, 600, 300);
+  click(window, sr(root).querySelector(".zoom-in"));
+  close(zoom.state.scale, zoom.state.fitScale * 1.35, "the + button");
+  window.close();
+});
+
+test("a scene's view at its fit scrolls nothing, its overflow hidden, and zoomed in pans", () => {
+  const { window, root } = sceneView();
+  const css = Array.from(sr(root).querySelectorAll("style"))
+    .map((s) => s.textContent)
+    .join("");
+  assert.match(css, /\.scroller:not\(\.pannable\)\s*\{\s*overflow:\s*hidden/);
+  const scroller = sr(root).querySelector(".scroller");
+  const zoom = layOut(window, root, 600, 300);
+  assert.ok(!scroller.classList.contains("pannable"));
+  click(window, sr(root).querySelector(".zoom-in"));
+  assert.ok(scroller.classList.contains("pannable"));
+  click(window, sr(root).querySelector(".fit"));
+  assert.ok(!scroller.classList.contains("pannable"));
+  assert.ok(zoom.state.fitted);
+  window.close();
+});
+
+test("a scene's view tells its host what is pointed at and selected, and its host selects", () => {
+  const { window, root } = sceneView();
+  const view = root._schematicView;
+  const pointed = [];
+  const chosen = [];
+  // Each a plain copy, as the view's objects are of the window's realm.
+  view.onPoint = (it) => pointed.push(it && { ...it });
+  view.onSelect = (it) => chosen.push(it && { ...it });
+  over(window, wire(root, "outp"));
+  click(window, part(root, "M1"));
+  assert.deepEqual(pointed[0], { kind: "net", name: "outp" });
+  assert.deepEqual(chosen, [{ kind: "part", name: "M1" }]);
+  // The host's choice is marked and told as a click's is.
+  const seen = told(window);
+  view.choose({ kind: "part", name: "M2" });
+  assert.ok(part(root, "M2").classList.contains("is-sel"));
+  assert.ok(!part(root, "M1").classList.contains("is-sel"));
+  assert.deepEqual(chosen[1], { kind: "part", name: "M2" });
+  assert.deepEqual(seen, [
+    { kind: "part", name: "M2", source: root.id, group: GROUP },
+  ]);
+  // The same choice again changes and tells nothing.
+  view.choose({ kind: "part", name: "M2" });
+  assert.equal(chosen.length, 2);
+  view.choose(null);
+  assert.equal(view.selection(), null);
+  window.close();
+});
+
+test("a scene's view tells and follows a selection by its outside names", () => {
+  const { window, root } = sceneView({
+    "net:outp": ["net:out", "net:o2"],
+    "part:M1": ["part:XDUT"],
+  });
+  const seen = told(window);
+  click(window, wire(root, "outp"));
+  assert.deepEqual(seen.at(-1), {
+    kind: "net",
+    name: "out",
+    source: root.id,
+    group: GROUP,
+    local: { kind: "net", name: "outp" },
+  });
+  // A net that the page's other views don't know: nothing, and its own.
+  click(window, wire(root, "outn"));
+  assert.ok(wire(root, "outn").classList.contains("is-sel"));
+  assert.deepEqual(seen.at(-1), {
+    kind: null,
+    name: null,
+    source: root.id,
+    group: GROUP,
+    local: { kind: "net", name: "outn" },
+  });
+  // Another view's, of its probe group alone.
+  const tell = (detail) =>
+    window.dispatchEvent(
+      new window.CustomEvent("ledare:select", {
+        detail: { group: GROUP, ...detail },
+      }),
+    );
+  tell({ kind: "net", name: "o2", source: "block", group: "other@sky130A" });
+  assert.ok(!wire(root, "outp").classList.contains("is-sel"));
+  tell({ kind: "net", name: "o2", source: "block" });
+  assert.ok(wire(root, "outp").classList.contains("is-sel"));
+  assert.ok(!wire(root, "outn").classList.contains("is-sel"));
+  // Its own names aren't the page's.
+  tell({ kind: "net", name: "outn", source: "block" });
+  assert.ok(!wire(root, "outn").classList.contains("is-sel"));
+  assert.ok(!wire(root, "outp").classList.contains("is-sel"));
+  tell({ kind: "part", name: "XDUT", source: "block" });
+  assert.ok(part(root, "M1").classList.contains("is-sel"));
+  tell({ kind: null, name: null, source: "block" });
+  assert.ok(!part(root, "M1").classList.contains("is-sel"));
+  window.close();
+});
+
+test("a host's annotations stand at their anchors in the drawing and replace each other", () => {
+  const { window, root } = sceneView();
+  const view = root._schematicView;
+  const notes = sr(root).querySelector("svg.notes");
+  const anchors = view.data.anchors;
+  assert.ok(anchors["net:outp"] && anchors["part:M1"]);
+  assert.ok(Object.keys(anchors).some((key) => key.startsWith("pin:M1.")));
+  // The notes in the drawing's own coordinates, its viewBox.
+  assert.equal(
+    notes.getAttribute("viewBox"),
+    sr(root).querySelector("svg.schematic").getAttribute("viewBox"),
+  );
+  const pin = Object.keys(anchors)
+    .find((key) => key.startsWith("pin:M1."))
+    .slice("pin:M1.".length);
+  view.annotate([
+    { net: "outp", text: "out", class: "role", mark: true },
+    { net: "outp", text: "second" },
+    { part: "M1", text: "source", mark: true },
+    { part: "M1", pin, text: "a pin" },
+    { point: [10, 20], text: "a point" },
+    { net: "nowhere", text: "unplaced" },
+  ]);
+  const tags = [...notes.querySelectorAll(":scope > g.note")];
+  assert.equal(tags.length, 5);
+  assert.ok(tags[0].classList.contains("role"));
+  assert.equal(tags[0].querySelector("text").textContent, "out");
+  const [x, y] = anchors["net:outp"];
+  assert.equal(Number(tags[0].querySelector("line").getAttribute("x1")), x);
+  assert.equal(Number(tags[0].querySelector("line").getAttribute("y1")), y);
+  // Each clear of the others, two at one anchor too, and of the drawing's
+  // own texts, its net labels and part names, as their place, anchor and
+  // length give them where nothing measures them.
+  const boxOf = (g) => {
+    const r = g.querySelector("rect");
+    const [x, y, w, h] = ["x", "y", "width", "height"].map((k) =>
+      Number(r.getAttribute(k)),
+    );
+    return [x, y, x + w, y + h];
+  };
+  const apart = (a, b) =>
+    !(a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3]);
+  const texts = [...root.querySelectorAll("svg.schematic text")]
+    .filter((t) => t.textContent.trim())
+    .map((t) => {
+      const x = Number(t.getAttribute("x"));
+      const y = Number(t.getAttribute("y"));
+      const w = t.textContent.length * 12 * 0.6;
+      const anchor =
+        (t.getAttribute("text-anchor") || "") + t.getAttribute("class");
+      const left = /end/.test(anchor)
+        ? x - w
+        : /middle/.test(anchor)
+          ? x - w / 2
+          : x;
+      return [left, y - 7.8, left + w, y + 4.2];
+    });
+  tags.forEach((g, i) => {
+    for (let j = i + 1; j < tags.length; j++)
+      assert.ok(apart(boxOf(g), boxOf(tags[j])), `tags ${i} and ${j}`);
+    for (const t of texts) assert.ok(apart(boxOf(g), t), `tag ${i} on a text`);
+  });
+  assert.equal(Number(tags[4].querySelector("line").getAttribute("x1")), 10);
+  assert.ok(wire(root, "outp").classList.contains("is-note"));
+  assert.ok(part(root, "M1").classList.contains("is-note"));
+  // Annotations aren't a selection: a click still selects.
+  click(window, wire(root, "outp"));
+  assert.ok(wire(root, "outp").classList.contains("is-sel"));
+  view.annotate([]);
+  assert.equal(notes.children.length, 0);
+  assert.ok(!wire(root, "outp").classList.contains("is-note"));
+  assert.ok(!part(root, "M1").classList.contains("is-note"));
+  window.close();
+});
+
+test("a host that holds the script once places copies of its views, each its own", () => {
+  const dom = page("");
+  const { window } = dom;
+  const host = insert(window, SHARED);
+  assert.ok(host.classList.contains("schematic-views"));
+  assert.equal(host.querySelectorAll(":scope > script").length, 1);
+  // Its views hold no script of their own.
+  const template = host.querySelector(":scope > template");
+  assert.equal(
+    template.content.querySelectorAll("script:not([type])").length,
+    0,
+  );
+  const slots = [1, 2].map(() =>
+    window.document.body.appendChild(window.document.createElement("div")),
+  );
+  const { place } = host.ledareSchematicViews;
+  const one = place("scene-b", "copy-one", slots[0]);
+  const two = place("scene-b", "copy-two", slots[1]);
+  assert.equal(place("scene-x", "copy-three", slots[1]), null);
+  assert.equal(place("scene-b", "1bad", slots[1]), null);
+  assert.equal(one.root.id, "copy-one");
+  assert.equal(two.root.id, "copy-two");
+  // Each its own Shadow Root, its style there, its template's gone.
+  for (const view of [one, two]) {
+    assert.ok(view.root.shadowRoot);
+    assert.ok(view.root.shadowRoot.querySelector("style"));
+    assert.equal(view.root.querySelector(":scope > template"), null);
+  }
+  // Each its own selection, told under its own id; the other follows by
+  // the names that the page knows, which a fixture view has none of here.
+  const seen = told(window);
+  click(window, part(one.root, "M1"));
+  assert.ok(part(one.root, "M1").classList.contains("is-sel"));
+  assert.ok(part(two.root, "M1").classList.contains("is-sel"), "followed");
+  assert.equal(seen.length, 1);
+  assert.equal(seen[0].source, "copy-one");
+  one.annotate([{ net: "outp", text: "a" }]);
+  assert.equal(sr(one.root).querySelectorAll("svg.notes > g").length, 1);
+  assert.equal(sr(two.root).querySelectorAll("svg.notes > g").length, 0);
+  window.close();
+});
+
+test("a view placed before it was laid out measures itself at its first zoom", () => {
+  const { window, root } = sceneView();
+  const zoom = layOut(window, root, 600, 300);
+  const fit = zoom.state.fitScale;
+  // As a copy placed in a pane not yet in the page: never measured.
+  zoom.state.fitScale = 0;
+  zoom.state.width = 0;
+  const button = sr(root).querySelector(".zoom-in");
+  button.disabled = false;
+  click(window, button);
+  close(zoom.state.fitScale, fit, "its fit, measured");
+  close(zoom.state.scale, fit * 1.35, "the + button");
+  window.close();
+});
+
+test("a tag at a net's label stands clear of it", () => {
+  const { window, root } = sceneView();
+  const view = root._schematicView;
+  // A net that a label names: its anchor is the label's place.
+  const label = sr(root).querySelector(
+    "svg.schematic .label.net[data-net] text",
+  );
+  const net = label.closest("[data-net]").dataset.net;
+  view.annotate([{ net, text: "a role of some length", class: "role" }]);
+  const rect = sr(root).querySelector("svg.notes g.note rect");
+  const [x, y, w, h] = ["x", "y", "width", "height"].map((k) =>
+    Number(rect.getAttribute(k)),
+  );
+  const lx = Number(label.getAttribute("x"));
+  const ly = Number(label.getAttribute("y"));
+  const lw = label.textContent.length * 7.2;
+  const anchor =
+    (label.getAttribute("text-anchor") || "") + label.getAttribute("class");
+  const left = /end/.test(anchor)
+    ? lx - lw
+    : /middle/.test(anchor)
+      ? lx - lw / 2
+      : lx;
+  assert.ok(
+    !(x < left + lw && left < x + w && y < ly + 4.2 && ly - 7.8 < y + h),
+    "the tag stands on its net's label",
+  );
+  window.close();
+});
+
+test("only a Ctrl or ⌘ wheel is kept from the page, and nothing contains its scroll", () => {
+  for (const fragment of [SCENE, FRAGMENT]) {
+    const { window, root } = sceneView(null, fragment);
+    for (const style of sr(root).querySelectorAll("style")) {
+      assert.ok(
+        !/overscroll-behavior:\s*contain/.test(style.textContent),
+        "no element keeps a scroll's end from its host",
+      );
+    }
+    layOut(window, root, 600, 300);
+    const wheel = (init) =>
+      sr(root)
+        .querySelector(".scroller")
+        .dispatchEvent(
+          new window.WheelEvent("wheel", {
+            bubbles: true,
+            cancelable: true,
+            ...init,
+          }),
+        );
+    assert.equal(
+      wheel({ deltaY: 100 }),
+      true,
+      "a plain wheel scrolls the page",
+    );
+    assert.equal(wheel({ deltaX: 40, shiftKey: true }), true);
+    assert.equal(wheel({ ctrlKey: true, deltaY: -10 }), false, "Ctrl zooms");
+    assert.equal(wheel({ metaKey: true, deltaY: 10 }), false, "⌘ zooms");
+    window.close();
+  }
+});
+
+// The distance from `p` to the nearest of `segments`.
+function distanceTo(segments, p) {
+  let best = Infinity;
+  for (const [a, b] of segments) {
+    const dx = b[0] - a[0];
+    const dy = b[1] - a[1];
+    const l = dx * dx + dy * dy;
+    const t = l
+      ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l))
+      : 0;
+    best = Math.min(
+      best,
+      Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy),
+    );
+  }
+  return best;
+}
+
+test("a part's strokes are its drawn lines, curves and arcs, not its hit areas or texts", async () => {
+  const { strokesOf } = await import("./js/notes.mjs");
+  const dom = new JSDOM(
+    `<svg xmlns="http://www.w3.org/2000/svg"><g class="part" data-part="P">
+<rect class="part-hit" x="0" y="0" width="100" height="100"/>
+<line class="outline" x1="10" y1="10" x2="30" y2="10"/>
+<polyline class="outline" points="10,20 20,30 30,20"/>
+<path class="outline" d="M50 50 A10 10 0 0 1 60 60 l0 10 H70 V80 z"/>
+<circle class="outline" cx="80" cy="20" r="5"/>
+<g class="pin-target"><circle class="pin-hit" cx="0" cy="0" r="4"/></g>
+<text x="0" y="0">P</text></g></svg>`,
+  );
+  const g = dom.window.document.querySelector("g.part");
+  const segments = strokesOf([g]);
+  // On each drawn shape, and on none of the hit areas.
+  for (const p of [
+    [20, 10],
+    [15, 25],
+    // Halfway along the arc about (50, 60).
+    [50 + 10 * Math.cos(Math.PI / 4), 60 - 10 * Math.sin(Math.PI / 4)],
+    [60, 65],
+    [65, 70],
+    [70, 75],
+    [85, 20],
+  ])
+    assert.ok(distanceTo(segments, p) < 0.1, String(p));
+  for (const p of [
+    [0, 0],
+    [100, 50],
+  ])
+    assert.ok(distanceTo(segments, p) > 4, String(p));
+});
+
+test("a part's tag's leader ends on its drawn strokes, of every kind that the renderer draws", async () => {
+  const { strokesOf, LEADER_GAP } = await import("./js/notes.mjs");
+  for (const id of ["kinds", "railed"]) {
+    const { window, root } = sceneView(
+      undefined,
+      KINDS.slice(KINDS.indexOf(`<div id="${id}"`)),
+    );
+    const view = root._schematicView;
+    const parts = view.data.parts;
+    assert.ok(parts.length >= 3, parts);
+    for (const part of parts) {
+      view.annotate([{ part, text: "10 µA · +200 mV", class: "value" }]);
+      const line = sr(root).querySelector("svg.notes g.note line");
+      const end = [
+        Number(line.getAttribute("x1")),
+        Number(line.getAttribute("y1")),
+      ];
+      const drawn = sr(root).querySelector(`.part[data-part="${part}"]`);
+      const segments = strokesOf([drawn]);
+      assert.ok(segments.length > 0, part);
+      // LEADER_GAP short of a drawn stroke, not at the part's anchor on its
+      // box.
+      const gap = distanceTo(segments, end);
+      assert.ok(Math.abs(gap - LEADER_GAP) < 0.02, `${part}: ${gap}`);
+      const anchor = view.data.anchors["part:" + part];
+      assert.ok(
+        Math.hypot(anchor[0] - end[0], anchor[1] - end[1]) > 0.5,
+        `${part} ends at its box's anchor`,
+      );
+    }
+    // A net's tag keeps its anchor.
+    const net = view.data.nets[0];
+    view.annotate([{ net, text: "1 V", class: "value" }]);
+    const line = sr(root).querySelector("svg.notes g.note line");
+    assert.deepEqual(
+      [Number(line.getAttribute("x1")), Number(line.getAttribute("y1"))],
+      [...view.data.anchors["net:" + net]],
+    );
+    window.close();
+  }
 });

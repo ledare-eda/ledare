@@ -1,0 +1,156 @@
+//! Writes the show calls of a spec view's check, a file a type, of each
+//! type that shows (`Description.shows`, of `--type`'s description; an
+//! empty file of the others): of each call that isn't a sample's, what its
+//! extraction was given, from the pool's last plan and its results as the
+//! runner's `extract` gives them (`spec_runner::rounds::extractions`), and
+//! the result that its extraction gave (`extracted.binpb`).
+//!
+//! ```text
+//! figure_requests --plan=<plan.binpb> --block=<block_under_test.binpb>
+//!     --first=<type>=<requests.binpb>... [--results=<dir>]...
+//!     [--mismatch-results=<dir>]... --extracted=<extracted.binpb>
+//!     --type=<type>=<description.binpb>...
+//!     --requests=<type>=<show_requests.binpb>...
+//! ```
+//!
+//! A spec view's rule runs it, and each type's program on its calls, so
+//! that no check runs them (ledare/ledare.bzl, `_view_figures`). It reads
+//! only the results of the calls of the types that it writes calls of.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::PathBuf;
+use std::process::ExitCode;
+
+use buffa::{Message, UnknownFieldData, UnknownFields};
+use preparation_rust_proto::ledare::spec::Preparation;
+use spec_runner::BlockUnderTest;
+use spec_runner::protocol::request::Call;
+use spec_runner::protocol::response::Outcome;
+use spec_runner::protocol::{Requests, Responses, Show};
+use spec_runner::readback::coefficients;
+use spec_runner::results::Results;
+use spec_runner::rounds::{First, extractions};
+
+fn read(path: &str) -> Result<Vec<u8>, String> {
+    std::fs::read(path).map_err(|error| format!("{path}: {error}"))
+}
+
+fn decoded<M: Message + Default>(path: &str) -> Result<M, String> {
+    M::decode_from_slice(&read(path)?).map_err(|error| format!("{path}: {error}"))
+}
+
+/// Whether a type's description says that it shows: its field `shows`, 8,
+/// read as the checker reads a description's fields, by number
+/// (spec_format's `MeasurementType::from_description`).
+fn shows(description: &[u8]) -> Result<bool, String> {
+    let fields = UnknownFields::decode_from_slice(description)
+        .map_err(|error| format!("a description doesn't decode: {error}"))?;
+    Ok(fields.into_iter().any(
+        |field| matches!((field.number, field.data), (8, UnknownFieldData::Varint(v)) if v != 0),
+    ))
+}
+
+fn run() -> Result<(), String> {
+    let mut given: Vec<(String, String)> = Vec::new();
+    for argument in std::env::args().skip(1) {
+        let (flag, value) = argument
+            .split_once('=')
+            .ok_or_else(|| format!("{argument}: unknown argument"))?;
+        given.push((flag.to_string(), value.to_string()));
+    }
+    let all = |flag: &str| -> Vec<&str> {
+        given
+            .iter()
+            .filter(|(name, _)| name == flag)
+            .map(|(_, value)| value.as_str())
+            .collect()
+    };
+    let one = |flag: &str| -> Result<&str, String> {
+        match all(flag).as_slice() {
+            [one] => Ok(one),
+            _ => Err(format!("{flag} is given once")),
+        }
+    };
+    let named = |flag: &str| -> Result<BTreeMap<String, String>, String> {
+        all(flag)
+            .into_iter()
+            .map(|value| {
+                value
+                    .split_once('=')
+                    .map(|(name, path)| (name.to_string(), path.to_string()))
+                    .ok_or_else(|| format!("{flag}={value} isn't {flag}=<type>=<path>"))
+            })
+            .collect()
+    };
+    let plan: Preparation = decoded(one("--plan")?)?;
+    let block: BlockUnderTest = decoded(one("--block")?)?;
+    let mut calls = BTreeMap::new();
+    for (name, path) in named("--first")? {
+        calls.insert(name, decoded::<Requests>(&path)?);
+    }
+    let requested = named("--requests")?;
+    let mut showing = BTreeSet::new();
+    for (name, path) in named("--type")? {
+        if shows(&read(&path)?)? {
+            showing.insert(name);
+        }
+    }
+    // The calls of the types that show, but a sample's.
+    let shown: BTreeSet<String> = calls
+        .iter()
+        .filter(|(name, _)| showing.contains(*name))
+        .flat_map(|(_, requests)| requests.requests.iter().map(|r| r.id.clone()))
+        .filter(|id| id.ends_with("/0"))
+        .collect();
+    let first = First::new(calls)?;
+    let mut own = plan.clone();
+    own.invocations
+        .retain(|invocation| shown.contains(&invocation.id));
+    let paths = |flag: &str| all(flag).into_iter().map(PathBuf::from).collect();
+    let mut results = Results::new(
+        paths("--results"),
+        paths("--mismatch-results"),
+        &plan.combined,
+    );
+    let (extracted_calls, _) = extractions(&own, &first, &mut results, &coefficients(&block))?;
+    let extracted: Responses = decoded(one("--extracted")?)?;
+    let results_of: BTreeMap<&str, &Outcome> = extracted
+        .responses
+        .iter()
+        .filter_map(|r| r.outcome.as_ref().map(|o| (r.id.as_str(), o)))
+        .collect();
+    for (name, path) in &requested {
+        let mut out = Requests::default();
+        if let Some(found) = extracted_calls.get(name).filter(|_| showing.contains(name)) {
+            out.pdk = found.pdk.clone();
+            out.fixtures = found.fixtures.clone();
+            for request in &found.requests {
+                let (Some(Call::Extract(extract)), Some(Outcome::Result(result))) =
+                    (&request.call, results_of.get(request.id.as_str()))
+                else {
+                    continue;
+                };
+                let mut shows = request.clone();
+                shows.call = Some(Call::Show(Box::new(Show {
+                    state: extract.state.clone(),
+                    results: extract.results.clone(),
+                    result: buffa::MessageField::some((**result).clone()),
+                    ..Default::default()
+                })));
+                out.requests.push(shows);
+            }
+        }
+        std::fs::write(path, out.encode_to_vec()).map_err(|error| format!("{path}: {error}"))?;
+    }
+    Ok(())
+}
+
+fn main() -> ExitCode {
+    match run() {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(why) => {
+            eprintln!("figure_requests: {why}");
+            ExitCode::FAILURE
+        }
+    }
+}

@@ -164,33 +164,10 @@
 
 .body > .legend {
   grid-area: legend;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 9px;
-  align-items: center;
-  font-size: 10px;
-  line-height: 1.2;
-  opacity: 0.82;
-  padding: 1px 2px;
-  flex: none;
-  touch-action: pan-x pan-y;
 }
 
 :host(.mask-only) .body > .legend {
   display: none;
-}
-
-.body > .legend > span {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  white-space: nowrap;
-}
-
-.body > .legend svg {
-  width: 12px;
-  height: 12px;
-  flex: none;
 }
 
 .body > .legend .sw {
@@ -328,11 +305,9 @@
 }
 
 :host(.compact:not(.no-tabs)) .sidebar > .tabs {
-  display: inline-flex;
   border-bottom: 0;
   border-right: 1px solid var(--lv-border-subtle);
   padding-right: 6px;
-  gap: 2px;
 }
 
 :host(.no-tabs) .sidebar > .tabs {
@@ -340,36 +315,11 @@
 }
 
 .sidebar > .tabs > button {
-  appearance: none;
-  border: 0;
   flex: 1;
-  background: transparent;
-  color: inherit;
-  font: 11px/1 var(--lv-sans);
-  padding: 7px 4px;
-  cursor: pointer;
-  white-space: nowrap;
-  touch-action: manipulation;
 }
 
 .sidebar > .tabs > button.hidden {
   display: none;
-}
-
-:host(.compact) .sidebar > .tabs > button {
-  flex: 0 0 auto;
-  padding: 4px 6px;
-  border-radius: 4px;
-}
-
-.sidebar > .tabs > button:hover:not(.active) {
-  background: var(--accent-surface, rgba(128, 128, 128, 0.18));
-}
-
-.sidebar > .tabs > button.active {
-  font-weight: 600;
-  background: var(--primary, #3b82f6);
-  color: var(--primary-foreground, #fff);
 }
 
 :host(.compact) .sidebar > .panel {

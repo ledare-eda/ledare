@@ -22,7 +22,7 @@ from ledare.sim import session_pb2
 from ledare.sim.simulator import Ac, Analysis, Noise, Op, Tran
 from ledare.spec.conditions import Condition, nominal
 from ledare.spec.measurement_pb2 import NamedValue
-from ledare.spec.measurements import description_pb2, program, protocol_pb2
+from ledare.spec.measurements import description_pb2, figure, program, protocol_pb2
 from ledare.spec.measurements.amplifier_offset import AmplifierOffset
 from ledare.spec.measurements.amplifier_offset_pb2 import (
     AmplifierOffsetParameters,
@@ -96,6 +96,8 @@ def _request(
                 request.extract.state.CopyFrom(fields["state"])
             else:
                 request.extract.SetInParent()
+        case "show":
+            request.show.result.CopyFrom(fields["result"])
     return request
 
 
@@ -165,6 +167,39 @@ class _Gives:
     ) -> AmplifierOffsetResult:
         # What a type might give, its result or not, which the program checks.
         return cast(AmplifierOffsetResult, self.given)
+
+
+class _Shows(_Gives):
+    """A type of one stage that shows `shown` of what it extracted."""
+
+    def __init__(self, given: Message, shown: object) -> None:
+        super().__init__(given)
+        self.shown = shown
+
+    def show(
+        self,
+        parameters: AmplifierOffsetParameters,
+        fixture: Fixture,
+        results: Results,
+        result: AmplifierOffsetResult,
+    ) -> object:
+        return self.shown
+
+
+def _offset_figure(field: str = "offset", unit: str = "mV") -> figure.Figure:
+    """A figure of an offset's one point, its field on its x axis."""
+    return figure.figure(
+        [
+            figure.panel(
+                figure.axis("offset", unit),
+                figure.axis("samples", "1"),
+                [figure.curve("count", [0.0, 1.0], [1.0, 2.0])],
+                markers=[figure.marker(1.0, 2.0, "offset", field)],
+            )
+        ],
+        "The offset is where the count is.",
+        [figure.place(field, 0, "x")],
+    )
 
 
 def _input(count: float) -> parts.IdealPart:
@@ -711,6 +746,44 @@ class _OwnOp(Op):
 
 class _OwnNoise(Noise):
     """A subclass of the framework's noise analysis."""
+
+
+class ShowTest(unittest.TestCase):
+    _RESULT = AmplifierOffsetResult(offset=Quantity(value=1e-3, unit="V"))
+
+    def test_a_show_is_its_types_figure(self) -> None:
+        shown = _offset_figure()
+        response = _answer(
+            _Shows(self._RESULT, shown),
+            _request(_offset(), "show", result=pack(self._RESULT)),
+        )
+        self.assertEqual(response.WhichOneof("outcome"), "figure")
+        self.assertEqual(response.figure, shown)
+
+    def test_a_show_is_refused_with_why(self) -> None:
+        request = _request(_offset(), "show", result=pack(self._RESULT))
+        for measurement_type, words in (
+            (_Gives(self._RESULT), "shows no figure"),
+            (_Shows(self._RESULT, Quantity()), "showed a Quantity, not a Figure"),
+            (_Shows(self._RESULT, _offset_figure("nothing")), "names 'nothing'"),
+            (_Shows(self._RESULT, _offset_figure(unit="Hz")), "on an axis in Hz"),
+        ):
+            with self.subTest(words=words):
+                self.assertIn(words, _error(_answer(measurement_type, request)))
+        unset = AmplifierOffsetResult()
+        self.assertIn(
+            "leaves unset",
+            _error(
+                _answer(
+                    _Shows(unset, _offset_figure()),
+                    _request(_offset(), "show", result=pack(unset)),
+                )
+            ),
+        )
+
+    def test_only_a_type_that_shows_says_so(self) -> None:
+        self.assertFalse(program.describe(AmplifierOffset()).shows)
+        self.assertTrue(program.describe(_Shows(self._RESULT, _offset_figure())).shows)
 
 
 class DescriptionTest(unittest.TestCase):

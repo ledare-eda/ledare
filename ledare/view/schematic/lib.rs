@@ -196,6 +196,29 @@ pub fn render(
     Ok(html::page(&title, &view))
 }
 
+/// The fragment of a view of `scene` alone, under `#id`, as a bench's
+/// fixture is viewed: its drawing to point at, select in, pan and zoom, and
+/// its host's annotations, without a panel ([`html::scene_fragment`]).
+///
+/// # Errors
+///
+/// Why the scene doesn't draw.
+pub fn render_scene(
+    scene: &Scene,
+    id: &str,
+    options: &html::SceneOptions,
+) -> Result<String, String> {
+    let drawing = schematic_svg::render_embedded(scene, "svg.schematic")
+        .map_err(|error| format!("drawing: {error}"))?;
+    Ok(html::scene_fragment(
+        &model::scene_model(scene),
+        &drawing.svg,
+        drawing.view_box,
+        id,
+        options,
+    ))
+}
+
 #[cfg(test)]
 mod tests {
     use super::parse;

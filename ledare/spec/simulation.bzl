@@ -44,6 +44,9 @@ extraction.""",
 it, a binary `BlockUnderTest` (ledare/spec/dut).""",
         "extracted": """The File of every call's extraction, a binary
 `Responses`, by its id.""",
+        "first": """The first round's calls, each type's File of binary
+`Requests` by its name, which a spec view's show calls read
+(ledare/view/spec/figure_requests.rs).""",
     },
 )
 
@@ -555,7 +558,7 @@ def _runner_pool(ctx, info, of_data, pdk, cells):
     return [
         DefaultInfo(files = depset([previous] + results + mismatch_results)),
         SimulationsInfo(manifest = previous, results = results, mismatch_results = mismatch_results),
-        RunnerPoolInfo(block_under_test = block, extracted = extracted),
+        RunnerPoolInfo(block_under_test = block, extracted = extracted, first = requests),
     ]
 
 def _spec_simulations_impl(ctx):

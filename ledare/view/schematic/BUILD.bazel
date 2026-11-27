@@ -8,7 +8,9 @@ view_js_bundle(
     name = "schematic_view_bundle",
     srcs = [
         "js/main.mjs",
+        "js/notes.mjs",
         "js/panel.mjs",
+        "js/select.mjs",
         "js/zoom.mjs",
     ],
     out = "schematic_view.bundle.js",
@@ -60,6 +62,40 @@ rust_binary(
     deps = [":schematic_view_library"],
 )
 
+# Writes views of a scene alone for the script's test, of the fixture's
+# latch (ledare/tests/schematic_view_test, `latch_sky130A_scene_views`).
+rust_binary(
+    name = "scene_view_fixture",
+    testonly = True,
+    srcs = ["scene_view_fixture.rs"],
+    deps = [
+        ":schematic_view_library",
+        "//ledare/schematic/geometry:scene_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+# Writes the view of a scene of one part of every kind that the renderer
+# draws, whose annotations' leaders the script's tests hold to each part's
+# strokes (part_kinds_fixture.rs).
+rust_binary(
+    name = "part_kinds_fixture",
+    testonly = True,
+    srcs = ["part_kinds_fixture.rs"],
+    deps = [
+        ":schematic_view_library",
+        "//ledare/schematic/geometry",
+    ],
+)
+
+genrule(
+    name = "part_kinds_scene_view",
+    testonly = True,
+    outs = ["part_kinds_scene_view.html"],
+    cmd = "$(execpath :part_kinds_fixture) --output=$@",
+    tools = [":part_kinds_fixture"],
+)
+
 rust_test(
     name = "schematic_view_library_test",
     size = "small",
@@ -72,7 +108,12 @@ rust_test(
 js_library(
     name = "schematic_view_test_source",
     testonly = True,
-    srcs = ["schematic_view_test.mjs"],
+    srcs = [
+        # The annotations' geometry, which the tests hold to each part's
+        # strokes.
+        "js/notes.mjs",
+        "schematic_view_test.mjs",
+    ],
     deps = [
         "//:node_modules/alpinejs",
         "//:node_modules/jsdom",
@@ -83,15 +124,20 @@ js_library(
 # write (ledare/tests/schematic_view_test): the panel mounts once, whether
 # Alpine starts before or after the fragment's script; pointing, selecting,
 # pinning an intent and following another view's selection; the zoom's
-# arithmetic, which a trackpad's feel rests on.
+# arithmetic, which a trackpad's feel rests on; and of a scene alone, with
+# no Alpine, pointing, selecting and following by its outside names,
+# annotations, their leaders ending on each kind of part's strokes, copies
+# of a shared view, and a wheel that only Ctrl or ⌘ keeps from the page.
 js_test(
     name = "schematic_view_test",
     size = "small",
     data = [
+        ":part_kinds_scene_view",
         ":schematic_view_test_source",
         "//:node_modules/alpinejs",
         "//:node_modules/jsdom",
         "//ledare/tests/schematic_view_test:latch_short_sky130A_schematic_view_fragment",
+        "//ledare/tests/schematic_view_test:latch_sky130A_scene_views",
         "//ledare/tests/schematic_view_test:latch_sky130A_schematic_view_fragment",
         "//ledare/tests/schematic_view_test:latch_sky130A_schematic_view_page",
     ],

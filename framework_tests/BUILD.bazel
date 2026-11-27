@@ -3345,3 +3345,105 @@ py_test(
     data = _LAYOUT_VIEWS + [view + "_summary.txt" for view in _LAYOUT_VIEWS],
     deps = ["@rules_python//python/runfiles"],
 )
+
+# The bench views of three blocks, a variant and their summaries
+# (bench_view_blocks_test.py): of the OTA, ota_fast, the StrongARM and the
+# current mirror, whose conditions sweep an axis of its own. Nothing that they
+# build simulates or draws a layout (ledare/view/spec).
+_BENCH_VIEWS = {
+    "current_mirror": "//blocks/current_mirror:current_mirror_sky130A_bench_view",
+    "ota": "//blocks/ota:ota_sky130A_bench_view",
+    "ota_fast": "//blocks/ota:ota_fast_sky130A_bench_view",
+    "strongarm": "//blocks/strongarm:strongarm_sky130A_bench_view",
+}
+
+[
+    filegroup(
+        name = name + "_bench_view_summary",
+        testonly = True,
+        srcs = [view],
+        output_group = "summary",
+    )
+    for name, view in _BENCH_VIEWS.items()
+]
+
+py_test(
+    name = "bench_view_blocks_test",
+    size = "small",
+    srcs = ["bench_view_blocks_test.py"],
+    args = [
+        "%s=$(rlocationpath %s)" % (name, view)
+        for name, view in _BENCH_VIEWS.items()
+    ] + [
+        "%s_summary=$(rlocationpath :%s_bench_view_summary)" % (name, name)
+        for name in _BENCH_VIEWS
+    ],
+    data = _BENCH_VIEWS.values() + [":%s_bench_view_summary" % name for name in _BENCH_VIEWS],
+    deps = ["@rules_python//python/runfiles"],
+)
+
+# The OTA's spec views and the checks' reports that they show
+# (spec_view_blocks_test.py): every measurement in its cell of the views'
+# content and of their pages' data, before layout and after it, and the
+# types' figures' markers and the limits drawn on them against the reports. It builds the OTA's
+# checks before and after layout, whose pools the block's own tests run
+# (ota_sky130A_postlayout_report_text_test reads the one after layout) and
+# whose solver actions the shared cache holds.
+filegroup(
+    name = "ota_prelayout_spec_view_data",
+    testonly = True,
+    srcs = ["//blocks/ota:ota_sky130A_prelayout_spec_view"],
+    output_group = "data",
+)
+
+# The Miller OTA's view after layout, whose `each({...})` lines each judge
+# one member, which the test holds to the report.
+filegroup(
+    name = "miller_ota_spec_view_data",
+    testonly = True,
+    srcs = ["//blocks/miller_ota:miller_ota_sky130A_spec_view"],
+    output_group = "data",
+)
+
+filegroup(
+    name = "ota_spec_view_data",
+    testonly = True,
+    srcs = ["//blocks/ota:ota_sky130A_spec_view"],
+    output_group = "data",
+)
+
+py_test(
+    name = "spec_view_blocks_test",
+    size = "small",
+    srcs = ["spec_view_blocks_test.py"],
+    args = [
+        "prelayout_view=$(rlocationpath :ota_prelayout_spec_view_data)",
+        "prelayout_page=$(rlocationpath //blocks/ota:ota_sky130A_prelayout_spec_view)",
+        "report=$(rlocationpaths //blocks/ota:ota_sky130A_report)",
+        "view=$(rlocationpath :ota_spec_view_data)",
+        "page=$(rlocationpath //blocks/ota:ota_sky130A_spec_view)",
+        "postlayout_report=$(rlocationpaths //blocks/ota:ota_sky130A_postlayout_report)",
+        "miller_view=$(rlocationpath :miller_ota_spec_view_data)",
+        "miller_page=$(rlocationpath //blocks/miller_ota:miller_ota_sky130A_spec_view)",
+        "miller_report=$(rlocationpaths //blocks/miller_ota:miller_ota_sky130A_postlayout_report)",
+    ],
+    data = [
+        ":miller_ota_spec_view_data",
+        ":ota_prelayout_spec_view_data",
+        ":ota_spec_view_data",
+        "//blocks/miller_ota:miller_ota_sky130A_postlayout_report",
+        "//blocks/miller_ota:miller_ota_sky130A_spec_view",
+        "//blocks/ota:ota_sky130A_postlayout_report",
+        "//blocks/ota:ota_sky130A_prelayout_spec_view",
+        "//blocks/ota:ota_sky130A_report",
+        "//blocks/ota:ota_sky130A_spec_view",
+    ],
+    deps = [
+        "//ledare/quantity",
+        "//ledare/spec:spec_report_py_pb2",
+        "//ledare/spec/measurements:figure_py_pb2",
+        "//ledare/view/spec:bench_view_py_pb2",
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
+)

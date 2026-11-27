@@ -1,0 +1,292 @@
+// The page's compact data decoded: the saved curves (base64 float32 and
+// quantized uint16 series on shared axes), the types' figures, the
+// samples, and the operating points' snapshots joined to the block's
+// devices and nets.
+
+import { data, win } from "./context.mjs";
+import { R } from "./state.mjs";
+
+export const samplesOf = (row, pick) =>
+  ((data.results[R.stage] || {}).smp || {})[row.key + "@" + pick];
+
+// Bytes of base64 text.
+function bytesOf(text) {
+  const raw = win.atob(text);
+  const bytes = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+  return bytes;
+}
+
+const decoded = new WeakMap();
+
+// The numbers of a series, `["f",<float32>]`, `["q",<low>,<high>,<uint16>]`
+// or `["c",<value>]` after its vector, unit and part, `n` of them: of
+// uint16, 0 to 65534 between its ends, and 65535 a gap, NaN, which a plot
+// draws as one (curves.rs, `series`, `GAP`).
+export function valuesOf(series, n) {
+  if (decoded.has(series)) return decoded.get(series);
+  const [, , , kind, a, b, c] = series;
+  let out = [];
+  if (kind === "c") {
+    out = new Array(n).fill(a === null ? NaN : a);
+  } else {
+    const bytes = bytesOf(kind === "f" ? a : c);
+    const view = new DataView(bytes.buffer);
+    if (kind === "f")
+      for (let i = 0; i + 4 <= bytes.length; i += 4)
+        out.push(view.getFloat32(i, true));
+    else
+      for (let i = 0; i + 2 <= bytes.length; i += 2) {
+        const q = view.getUint16(i, true);
+        out.push(q === 65535 ? NaN : a + ((b - a) * q) / 65534);
+      }
+  }
+  decoded.set(series, out);
+  return out;
+}
+
+const axes = new Map();
+export function axisOf(stage, index) {
+  const key = stage + index;
+  if (!axes.has(key)) {
+    const bytes = bytesOf(data.results[stage].cv.axes[index]);
+    const view = new DataView(bytes.buffer);
+    const out = [];
+    for (let i = 0; i + 4 <= bytes.length; i += 4)
+      out.push(view.getFloat32(i, true));
+    axes.set(key, out);
+  }
+  return axes.get(key);
+}
+
+// The analyses that a call saved, of `stage`, or null where the page
+// keeps none.
+export function callCurves(stage, test, condition, measure) {
+  const found = (data.results[stage] || {}).cv;
+  return found ? found.calls[test + "/" + condition + "/" + measure] : null;
+}
+
+// The measures of a row's line that its curves are of: those that aren't
+// a population's.
+export const curveMeasures = (row) =>
+  (row.spec ? row.spec.m : []).filter(
+    (name) => row.measures[name] && !row.measures[name][1],
+  );
+
+// Whether any condition of the row's line has a curve.
+export function hasCurves(row) {
+  return hasVectors(row) || hasFigure(row);
+}
+
+export function hasVectors(row) {
+  if (!row.c) return false;
+  for (const measure of curveMeasures(row))
+    for (let i = 0; i < row.c.cells.length; i++) {
+      const found = callCurves(R.stage, row.test, i, measure);
+      if (found && found.a.length) return true;
+    }
+  return false;
+}
+
+// The figure of a call, of `stage`, or null; an object of its error alone
+// where its type gave none.
+// A call's figure, its frame, which the calls of a type share, joined
+// to it: its caption, its fields' places and each panel's axes.
+const framedFigures = new Map();
+export function callFigure(stage, test, condition, measure) {
+  const found = (data.results[stage] || {}).fg;
+  const key = stage + "|" + test + "/" + condition + "/" + measure;
+  if (!found) return null;
+  if (framedFigures.has(key)) return framedFigures.get(key);
+  const call = found.calls[test + "/" + condition + "/" + measure] || null;
+  let figure = call;
+  if (call && call.h !== undefined && found.h) {
+    const frame = found.h[call.h];
+    figure = {
+      e: call.e,
+      sx: frame.sx,
+      cap: frame.cap,
+      f: frame.f,
+      p: call.p.map((panel, k) => ({
+        ...panel,
+        x: frame.a[k][0],
+        y: frame.a[k][1],
+      })),
+    };
+  }
+  framedFigures.set(key, figure);
+  return figure;
+}
+
+export function hasFigure(row) {
+  if (!row.c) return false;
+  for (const measure of curveMeasures(row))
+    for (let i = 0; i < row.c.cells.length; i++) {
+      const found = callFigure(R.stage, row.test, i, measure);
+      if (found && found.p) return true;
+    }
+  return false;
+}
+
+const figureAxes = new Map();
+function figureAxis(stage, index) {
+  const key = stage + index;
+  if (!figureAxes.has(key)) {
+    const bytes = bytesOf(data.results[stage].fg.ax[index]);
+    const view = new DataView(bytes.buffer);
+    const out = [];
+    for (let i = 0; i + 4 <= bytes.length; i += 4)
+      out.push(view.getFloat32(i, true));
+    figureAxes.set(key, out);
+  }
+  return figureAxes.get(key);
+}
+
+// A figure's curve `[name, abscissa, values...]` as its points.
+export function figureCurve(stage, curve) {
+  const x = figureAxis(stage, curve[1]);
+  const y = valuesOf([null, null, null].concat(curve.slice(2)), x.length);
+  return { x, y };
+}
+
+// Whether the page keeps a curve or a figure of condition `i` of a row,
+// of any of the measures that its line reads.
+export const keptAt = (row, i) =>
+  curveMeasures(row).some(
+    (m) =>
+      callFigure(R.stage, row.test, i, m) ||
+      callCurves(R.stage, row.test, i, m),
+  );
+
+// The test's measure of `row` whose measurement is `instance`, by which
+// its calls are named; null where none of its measures is.
+export function measureOf(row, instance) {
+  return (
+    (row.spec ? row.spec.m : []).find((name) =>
+      (row.measures[name] || []).includes(instance),
+    ) || null
+  );
+}
+
+// Each call of `row`'s measures at the condition `pick` in `stage` that its
+// check kept, in the test's order: its check's points, `op`, its measure,
+// the index of its snapshot, `index`, the snapshot, `snap`, the one of its
+// noise totals, `noise`, why it has none, `error`, its measurement, its
+// fixture, the measurement's own condition, `at`, where it has one, and
+// the condition that the call ran at, `ran`, in full as its request
+// records it, its measurement's own where it sets one, whatever the line's
+// condition; "" where the pool recorded no request of it.
+export function pointsOf(row, pick, stage) {
+  const op = stage && (data.results[stage] || {}).op;
+  if (!op) return [];
+  const found = [];
+  for (const name of row.spec ? row.spec.m : []) {
+    const c = op.c[row.test + "/" + pick + "/" + name];
+    if (!c) continue;
+    const instance = (row.measures[name] || [])[0];
+    const measurement = data.measurements[instance] || {};
+    found.push({
+      op,
+      measure: name,
+      index: c[0],
+      snap: c[0] >= 0 ? op.s[c[0]] : null,
+      noise: c[1] >= 0 ? op.s[c[1]] : null,
+      error: c[2],
+      instance,
+      fixture: measurement.fixture,
+      at: measurement.at || "",
+      ran: c[3] || "",
+    });
+  }
+  return found;
+}
+
+// The operating point of `row`'s call of `measure` at the condition
+// `pick` in `stage` (`pointsOf`), null where the check kept none of it;
+// of no measure named, the first call whose snapshot is a solve's, else
+// the first call, so that a failed solve's never hides a later one's.
+export function pointOf(row, pick, stage, measure) {
+  const all = pointsOf(row, pick, stage);
+  if (measure !== undefined && measure !== null)
+    return all.find((p) => p.measure === measure) || null;
+  return all.find((p) => solved(p)) || all[0] || null;
+}
+
+// Whether `point` has values to show: a snapshot that is no failed
+// solve's.
+export const solved = (point) => !!(point && point.snap && point.snap.n);
+
+// The name by which an operating point knows the block's net `net` on
+// the fixture `fixture`: of a port, the fixture's net that it is on, "0"
+// of its ground; else the net inside the DUT's instance, `xdut.tail`.
+export function netKey(fixture, net) {
+  const f = data.fixtures[fixture] || {};
+  const lower = net.toLowerCase();
+  for (const [outer, ports] of Object.entries(f.p || {}))
+    if (ports.some((p) => p.toLowerCase() === lower))
+      return outer === f.g ? "0" : outer.toLowerCase();
+  return "x" + (f.d || "dut").toLowerCase() + "." + lower;
+}
+
+// The voltage that `point` has of the net `key`: 0 of the ground, null
+// where it has none.
+export function voltsAt(point, key) {
+  if (key === "0") return 0;
+  if (!solved(point)) return null;
+  const i = point.op.k.indexOf(key);
+  const v = i >= 0 ? point.snap.n[i] : null;
+  return v === undefined ? null : v;
+}
+
+// The current that the voltage source `part` of the fixture delivers out
+// of its positive terminal in `point`, the negated `i(v<part>)`.
+export function deliveredBy(point, part) {
+  if (!solved(point)) return null;
+  const i = point.op.q.indexOf("v" + part.toLowerCase());
+  const a = i >= 0 ? point.snap.i[i] : null;
+  if (a === null || a === undefined) return null;
+  // What a source carries below a picoampere is the solve's rounding.
+  return Math.abs(a) < 1e-12 ? 0 : -a;
+}
+
+// A schematic device's operating point in `point`, or null where the
+// listing has none of it.
+export function deviceAt(point, part) {
+  if (!solved(point)) return null;
+  const i = point.op.p.indexOf(part);
+  const d = i >= 0 ? point.snap.d[i] : null;
+  if (!d) return null;
+  const mos = d[0] === 1;
+  return {
+    mos,
+    pieces: d[1],
+    id: d[2],
+    vgs: mos ? d[3] : null,
+    vds: mos ? d[4] : null,
+    vdsat: mos ? d[5] : null,
+    vth: mos ? d[6] : null,
+    gm: mos ? d[7] : null,
+    gds: mos ? d[8] : null,
+    spread: mos ? d[9] : null,
+    margin: mos ? d[4] - d[5] : null,
+  };
+}
+
+// Each schematic device's share of the output noise power of `point`'s
+// noise totals, largest first, with the rest; null where it has none.
+export function sharesOf(point) {
+  const z = point && point.noise && point.noise.z;
+  if (!z) return null;
+  const [total, input, devices, rest] = z;
+  return {
+    total,
+    input,
+    rest,
+    devices: devices.map(([i, power, thermal, flicker]) => ({
+      part: point.op.p[i],
+      power,
+      thermal,
+      flicker,
+    })),
+  };
+}

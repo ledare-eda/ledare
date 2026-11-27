@@ -1,7 +1,7 @@
 // What a measurement type's program reads and writes (decisions/specs.md,
 // "A measurement type is a program of its own, ..."): a file of requests,
-// each a call on an instance of its type, plan, advance or extract, and a
-// file of their responses, in their order. `ledare_measurement`
+// each a call on an instance of its type, plan, advance or extract, or show
+// of a spec view's, and a file of their responses, in their order. `ledare_measurement`
 // (measurement.bzl) builds the program; program.py serves the calls.
 
 syntax = "proto3";
@@ -13,6 +13,7 @@ import "ledare/pdk/pdk.proto";
 import "ledare/quantity/quantity.proto";
 import "ledare/sim/session.proto";
 import "ledare/spec/measurement.proto";
+import "ledare/spec/measurements/figure.proto";
 import "ledare/spec/preparation.proto";
 
 // The calls that one run of a type's program serves, every instance's of
@@ -44,6 +45,7 @@ message Request {
     Plan plan = 4;
     Advance advance = 5;
     Extract extract = 6;
+    Show show = 7;
   }
 }
 
@@ -74,6 +76,16 @@ message Extract {
   repeated SimulationResult results = 2;
 }
 
+// The figure of the instance's result, which a spec view draws: what its
+// extraction was given, and the result that it gave. No check calls it: a
+// spec view's own actions do, of a type that shows (`Description.shows`).
+message Show {
+  ledare.spec.WorkflowState state = 1;
+  repeated SimulationResult results = 2;
+  // The extraction's result, a message of the type's result type.
+  Packed result = 3;
+}
+
 // The responses, one a request, in the requests' order.
 message Responses {
   repeated Response responses = 1;
@@ -93,6 +105,8 @@ message Response {
     // traceback, or why the program refused the request, as a role that
     // the fixture doesn't have.
     string error = 5;
+    // A show's figure.
+    Figure figure = 6;
   }
 }
 

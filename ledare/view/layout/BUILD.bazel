@@ -350,6 +350,19 @@ genrule(
     tools = [":gds_view"],
 )
 
+# square.gds's view alone, as a spec view holds a block's layout under its
+# Layout tab, which the spec view's script's tests place with Alpine and
+# without it (ledare/view/spec, embedded_test.mjs).
+genrule(
+    name = "square_fragment",
+    testonly = True,
+    srcs = ["//ledare/view/layout/gds:testdata/square.gds"],
+    outs = ["square_fragment.html"],
+    cmd = "$(execpath :gds_view) $< --fragment --id=lv --output=$@",
+    tools = [":gds_view"],
+    visibility = ["//ledare/view/spec:__pkg__"],
+)
+
 genrule(
     name = "array_page",
     testonly = True,

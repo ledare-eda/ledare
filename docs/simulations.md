@@ -234,12 +234,13 @@ and on the bench's fixture, at every simulated condition, before and after
 layout: once a seed, after the seed's analyses, never at each point of a sweep
 or a transient
 ([decisions/netlists_and_simulation.md](decisions/netlists_and_simulation.md),
-"Every simulation keeps an operating point once a request and seed, ...").
-Nothing in Ledare reads these outputs yet. They are in each session's result
-(`SessionResult.waveforms`, ledare/sim/session.proto) by these names, `<s>` the
-seed, 0 without Monte Carlo, beside the analyses' `<s>_<i>.raw`; in a session of
-several requests, each name has its request's prefix, `m<k>_`, as its analyses'
-outputs have (`member_result` takes it off).
+"Every simulation keeps an operating point once a request and seed, ..."). The
+spec views read them, through the crate `op_point` of ledare/sim, and join them
+to the block's schematic (ledare/view/spec, op.rs). They are in each session's
+result (`SessionResult.waveforms`, ledare/sim/session.proto) by these names,
+`<s>` the seed, 0 without Monte Carlo, beside the analyses' `<s>_<i>.raw`; in a
+session of several requests, each name has its request's prefix, `m<k>_`, as its
+analyses' outputs have (`member_result` takes it off).
 
 What it is: the DC solution of the circuit with every independent source at its
 DC value, at the request's condition (its corner, temperature and, of a Monte
@@ -346,9 +347,10 @@ Which schematic device that is, of which of its fingers, the extraction's
 mapping says: `places.extracted` (ledare/layout/places.py) gives each card's
 schematic device by its name (`Place.instance`, `Place.device`), as a block
 under test carries it (`Block.places`, and `Block.units` with each finger's
-rank). A schematic MOSFET of several fingers is then several listed devices,
-each a finger; ledare/layout/places_test.py joins a listing so, of a pair of
-three devices of four fingers each.
+rank). A dummy's card has none, as no place or unit names it: the Miller OTA's
+extraction lists ten such MOSFETs. A schematic MOSFET of several fingers is then
+several listed devices, each a finger; ledare/layout/places_test.py joins a
+listing so, of a pair of three devices of four fingers each.
 
 ## Bazel ownership and caching
 

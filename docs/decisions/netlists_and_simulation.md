@@ -920,6 +920,19 @@ a missing vector later, and so is a probe of a port inside an instance
 net. *Rejected:* forbidding dots in net names (the drawing parser names
 unlabelled nets after a terminal, `M1.d`).
 
+**ngspice's raw plots are read for the tools by the crate `raw_plot` of
+ledare/sim, beside rawfile.py, which reads them as it does, and never by the
+solver's kernel (ledare/sim/solver).** Every solver action's key holds the
+kernel's closure (`kernel_closure_test`), so a reader in or under the kernel's
+package would rerun every simulation of every block at each edit of it; the
+kernel keeps the header checks that its normalizing needs (`normalize_raw`), and
+the tools that show what a simulation saved, as the spec views' curves
+(ledare/view/spec), read plots with `raw_plot`. `raw_plot_test` holds it to
+rawfile.py value for value on ngspice's own plots. _Rejected:_ the kernel's
+reader made public (it validates and normalizes, and its crate is the kernel's);
+a reader in the spec view's crate (a second reader of the format for the next
+tool to copy); the plots read in Python (the view is Rust).
+
 ## Running bench measurements in Bazel
 
 **Bench measurements declare solver work before checks run.** A test names each

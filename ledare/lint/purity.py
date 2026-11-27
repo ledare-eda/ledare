@@ -71,11 +71,13 @@ ALLOWED_MODULES = (
     "ledare.schematic.schematic",
     "ledare.sim.simulator",
     "ledare.spec.conditions",
-    # A measurement type's interface, and its roles' messages; and what the
+    # A measurement type's interface, and its roles' messages; the figure
+    # that it shows of a call's result, which its `show` builds; and what the
     # types that read a gain from an AC analysis share, and the comparators'
     # types their clocked fixture, stimulus and readings, which a block's
     # type may call too.
     "ledare.spec.measurements.comparator",
+    "ledare.spec.measurements.figure",
     "ledare.spec.measurements.gain",
     "ledare.spec.measurements.measurement_type",
     "ledare.spec.measurements.roles_pb2",

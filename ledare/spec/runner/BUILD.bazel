@@ -28,11 +28,19 @@ buffa_rust_library(
 )
 
 # The calls on a type's program and their responses.
+# What a type shows of a call's result, which a spec view draws.
+buffa_rust_library(
+    name = "figure_rust_proto",
+    ordered_maps = True,
+    proto = "//ledare/spec/measurements:figure_proto",
+)
+
 buffa_rust_library(
     name = "protocol_rust_proto",
     ordered_maps = True,
     proto = "//ledare/spec/measurements:protocol_proto",
     deps = [
+        ":figure_rust_proto",
         ":preparation_rust_proto",
         ":session_rust_proto",
         "//ledare/circuit:circuit_rust_proto",

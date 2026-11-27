@@ -1,0 +1,128 @@
+// The lines as the page shows them: the tightness rule's order, a limit's
+// words, an `each({...})` member's own line.
+// Of js/model.mjs, in jsdom (testing.mjs).
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  FIGURES,
+  button,
+  cells,
+  click,
+  expectation,
+  figureTab,
+  load,
+  pane,
+  row,
+  rows,
+  specView,
+  texts,
+  unitView,
+  viewOf,
+} from "./testing.mjs";
+
+test("tightest first: a failed measurement, then by tightness, a dB line by the ratio it stands for", async () => {
+  const dom = await load(specView("a", "", false));
+  const root = viewOf(dom.window.document, "a");
+  await click(dom, button(root, "sort", "tight"));
+  // gain's +0.07 dB, about +0.8%, ranks beside the relative margins.
+  assert.deepEqual(rows(root), [
+    "response/high",
+    "sweep/settled",
+    "sweep/level",
+    "response/gain",
+    "mismatch/spread",
+    "area/area",
+  ]);
+  const gainMargin = cells(row(root, "response/gain"))[5].firstChild;
+  assert.match(gainMargin.dataset.tip, /^≈ \+0\.8%, the ratio that/);
+  await click(dom, cells(row(root, "response/gain"))[1]);
+  assert.ok(
+    pane(root).querySelector(".rdetail").textContent.includes("(≈ +0.8%)"),
+    pane(root).querySelector(".rdetail").textContent,
+  );
+  // Sorted, every row names its test.
+  assert.equal(
+    row(root, "sweep/level").querySelector("td.test").textContent,
+    "sweep",
+  );
+  await click(dom, button(root, "sort", "spec"));
+  assert.equal(rows(root)[0], "response/gain");
+});
+
+test("a limit that differs between conditions shows its range, its statement on hover", async () => {
+  const dom = await load(specView("a", "", false));
+  const root = viewOf(dom.window.document, "a");
+  const limit = cells(row(root, "response/high"))[1];
+  assert.equal(limit.textContent, "≥ 1.5 to 1.62 V");
+  assert.equal(limit.dataset.tip, "gain.high at least r().high");
+});
+
+test("a line of `each({...})` judges its own member: its claim, its measurement, one figure and its limit", async () => {
+  const data = JSON.parse(JSON.stringify(FIGURES));
+  // response's gain written `each({"lo": gain.gain, "hi": noise.gain})`, its
+  // line `gain_at_lo` the member `lo`.
+  data.tests.response.e["gain_at_{}"] = expectation(
+    ["gain", "noise"],
+    "at_least",
+    'each({"lo": gain.gain, "hi": noise.gain}) at least 30 dB',
+  );
+  data.tests.response.m.noise = ["noise", "", 0];
+  for (const k of ["s", "x"]) {
+    const lines = data.results[k].lines;
+    const gain = lines.find((l) => l.l === "gain");
+    lines.push({
+      ...gain,
+      l: "gain_at_lo",
+      e: "gain_at_{}",
+      rk: lines.length,
+      sp: { m: ["gain"], v: "gain.gain", claim: "gain.gain at least 30 dB" },
+    });
+  }
+  const dom = await load(specView("a", "response/gain_at_lo@1", false, data));
+  const root = viewOf(dom.window.document, "a");
+  const detail = pane(root).querySelector(".rdetail");
+  assert.equal(
+    detail.querySelector("code.claim").textContent,
+    "gain.gain at least 30 dB",
+  );
+  assert.ok(
+    detail.textContent.includes("Measured by gain, a probe"),
+    detail.textContent,
+  );
+  assert.ok(!detail.textContent.includes("noise"), detail.textContent);
+  // Its member's figure, its marker and its limit; nothing said of each.
+  const tab = figureTab(root);
+  assert.ok(!tab.textContent.includes("each({"), tab.textContent);
+  const [plot] = tab.querySelectorAll("svg.plot");
+  assert.ok(texts(plot, "text.lab").includes("gain 32.01 dB"));
+  assert.ok(texts(plot, "text.badt").includes("limit ≥ 30 dB"));
+  // How it is measured: its member's measurement alone.
+  await click(dom, button(root, "tab", "how"));
+  assert.deepEqual(
+    texts(pane(root).querySelector(".rdetail .hows"), "h4").map(
+      (t) => t.split(",")[0],
+    ),
+    ["gain"],
+  );
+});
+
+// The report's order of nearest failing, as the page's data carries it
+// (each cell's `or`, results.rs's `worst_first`).
+unitView();
+const { worstAmong, reportOrder } = await import("./js/model.mjs");
+
+test("the worst of some conditions is the report's, by its order, not the least margin", () => {
+  // Lower limits of 1 V and 100 V, readings of 1.1 V and 101 V: the report
+  // ranks the second worse (+1 % against +10 %), its margin the larger.
+  const cells = [
+    { v: 1.1, mg: 0.1, or: 2 },
+    { v: 101, mg: 1, or: 1 },
+    { e: "no measurement at this condition" },
+  ];
+  assert.equal(worstAmong(cells, [0, 1, 2]), 1);
+  assert.equal(worstAmong(cells, [0, 2]), 0);
+  assert.equal(worstAmong(cells, [2]), -1);
+  assert.equal(worstAmong(cells, []), -1);
+  // Every condition, the unmeasured first, then worst first.
+  assert.deepEqual(reportOrder(cells), [2, 1, 0]);
+});

@@ -129,10 +129,40 @@ pub fn shadow_fragment(
     json: &str,
     script: &str,
 ) -> String {
+    shadow_fragment_hosted(
+        id,
+        view_class,
+        probe_group,
+        &format!("display:block;height:{height}px"),
+        extra_css,
+        shadow_body,
+        json,
+        Some(script),
+    )
+}
+
+/// [`shadow_fragment`] with the host's inline style given whole, as a view
+/// whose height follows its drawing's proportion gives `display:block`, and
+/// its script left out where a host that holds several views holds it once
+/// (`schematic_view::html::shared`), which then mounts each.
+#[must_use]
+#[allow(clippy::too_many_arguments)]
+pub fn shadow_fragment_hosted(
+    id: &str,
+    view_class: &str,
+    probe_group: &str,
+    host_style: &str,
+    extra_css: &str,
+    shadow_body: Markup,
+    json: &str,
+    script: Option<&str>,
+) -> String {
     debug_assert!(!json.contains("</script"), "JSON would end its script");
-    debug_assert!(!script.contains("</script"), "script would end itself");
+    debug_assert!(
+        !script.is_some_and(|s| s.contains("</script")),
+        "script would end itself"
+    );
     let classes = format!("ledare-view {view_class}");
-    let host_style = format!("display:block;height:{height}px");
     let group_attr = (!probe_group.is_empty()).then_some(probe_group);
     let host_id_json = crate::json::to_script_json(id);
     html! {
@@ -150,12 +180,14 @@ pub fn shadow_fragment(
                 }
             }
             script type="application/json" { (PreEscaped(json)) }
-            script {
-                (PreEscaped("(function(__ledareHost,__ledareHostId){"))
-                (PreEscaped(script))
-                (PreEscaped("\n})(this&&this.nodeType===1?this:null,"))
-                (PreEscaped(host_id_json))
-                (PreEscaped(");"))
+            @if let Some(script) = script {
+                script {
+                    (PreEscaped("(function(__ledareHost,__ledareHostId){"))
+                    (PreEscaped(script))
+                    (PreEscaped("\n})(this&&this.nodeType===1?this:null,"))
+                    (PreEscaped(&host_id_json))
+                    (PreEscaped(");"))
+                }
             }
         }
     }

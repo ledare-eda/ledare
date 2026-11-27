@@ -127,6 +127,31 @@ ledare_block(
     for pdk in _PDKS
 ]
 
+# The latch's scene alone, and views of it alone, without a panel, which
+# the view's script's test reads: one that holds its script, and two that a
+# `.schematic-views` holds with the script once (ledare/view/schematic,
+# scene_view_fixture.rs).
+filegroup(
+    name = "latch_sky130A_scene",
+    srcs = [":latch_sky130A_schematic_circuit"],
+    output_group = "scene",
+)
+
+genrule(
+    name = "latch_sky130A_scene_views",
+    srcs = [":latch_sky130A_scene"],
+    outs = [
+        "latch_sky130A_scene_view.html",
+        "latch_sky130A_scene_views.html",
+    ],
+    cmd = "$(execpath //ledare/view/schematic:scene_view_fixture) " +
+          "--scene=$(execpath :latch_sky130A_scene) " +
+          "--output=$(execpath latch_sky130A_scene_view.html) " +
+          "--shared=$(execpath latch_sky130A_scene_views.html)",
+    tools = ["//ledare/view/schematic:scene_view_fixture"],
+    visibility = ["//ledare/view/schematic:__pkg__"],
+)
+
 # That each view lists the file's intents, in their groups, with their
 # reasons, marks a present intent's parts and nets and no absent one's,
 # names each place in the file, and holds no Alpine as a fragment and
