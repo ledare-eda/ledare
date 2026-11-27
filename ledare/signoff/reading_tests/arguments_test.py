@@ -12,6 +12,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from typing import Any
 from unittest import mock
 
 from google.protobuf.message import DecodeError
@@ -253,6 +254,158 @@ class ArgumentsTest(unittest.TestCase):
             with self.assertRaises(RuntimeError) as raised:
                 arguments.declined(["e|w"])
         self.assertIn("OSError: [Errno 27] File too large", str(raised.exception))
+
+    def test_a_relative_runfiles_manifest(self) -> None:
+        # A RUNFILES_MANIFEST_FILE relative to the caller's directory, of
+        # absolute paths: the program, which runs elsewhere, reads it as the
+        # caller saw it.
+        files = runfiles.Create()
+        assert files is not None
+        program = files.Rlocation("_main/ledare/signoff/reading_tests/reading")
+        assert program is not None
+        listing = _directory() / "relative_manifest.binpb"
+        listing.write_bytes(
+            exceptions_pb2.CheckExceptions(
+                check="electromigration", unchecked_why="no layout"
+            ).SerializeToString()
+        )
+        manifest = _directory() / "relative.manifest"
+        manifest.write_text(
+            f"_main/ledare/signoff/reading_tests/reading {program}\n"
+            f"_main/fixture/listing {listing}\n"
+        )
+        environment = {
+            name: value
+            for name, value in os.environ.items()
+            if name not in ("RUNFILES_DIR", "RUNFILES_MANIFEST_FILE")
+        }
+        environment["RUNFILES_MANIFEST_FILE"] = os.path.relpath(manifest)
+        with mock.patch.dict(os.environ, environment, clear=True):
+            self.assertEqual(
+                arguments.opted_out(
+                    ["electromigration|_main/fixture/listing"], ("electromigration",)
+                ),
+                {"electromigration": "no layout"},
+            )
+
+    def test_a_temporary_directory_of_any_name(self) -> None:
+        # A TMPDIR whose name isn't UTF-8, as a system's may be: the mode's
+        # files named in it, as listing.py read them in process.
+        root = os.fsencode(_directory())
+        if not _takes_undecodable_names(root):
+            self.skipTest(
+                "the file system refuses a name that isn't UTF-8, as APFS does, "
+                "where Linux's take any bytes, and takes an ASCII one"
+            )
+        undecodable = root + b"/arguments-\xff"
+        os.makedirs(undecodable, exist_ok=True)
+        listing = _directory() / "tmpdir.binpb"
+        listing.write_bytes(
+            exceptions_pb2.CheckExceptions(check="postlayout").SerializeToString()
+        )
+        with mock.patch.object(tempfile, "tempdir", os.fsdecode(undecodable)):
+            self.assertEqual(arguments.declined(["e|w"]), {"e": "w"})
+            self.assertEqual(
+                arguments.listed_entries([f"postlayout|{listing}"], ("postlayout",)),
+                {"postlayout": {}},
+            )
+
+    def test_a_listing_s_os_error_of_its_lookup(self) -> None:
+        # A listing's name too long for the file system: the OSError of
+        # `Path.exists`, of its errno, its words and its file, as listing.py
+        # raised it from.
+        listing = str(_directory() / ("a" * 256))
+        with self.assertRaises(ValueError) as raised:
+            arguments.opted_out([f"electromigration|{listing}"], ("electromigration",))
+        cause = raised.exception.__cause__
+        assert isinstance(cause, OSError)
+        self.assertEqual(
+            (type(cause), cause.errno, cause.strerror, cause.filename),
+            (OSError, errno.ENAMETOOLONG, os.strerror(errno.ENAMETOOLONG), listing),
+        )
+
+    def test_one_launch_of_every_kind_and_none_of_none(self) -> None:
+        # The declines, the overrides and the entries of one call in one
+        # run of the program; none of a call that gives none of them.
+        run = subprocess.run
+        launched: list[list[str]] = []
+
+        def counted(
+            command: list[str], **kwargs: Any
+        ) -> subprocess.CompletedProcess[bytes]:
+            launched.append(command)
+            return run(command, **kwargs)
+
+        listing = _directory() / "one_launch.binpb"
+        listing.write_bytes(
+            exceptions_pb2.CheckExceptions(
+                check="postlayout",
+                items=[exceptions_pb2.ExtractedItem(name="delay: energy", why="slow")],
+            ).SerializeToString()
+        )
+        with mock.patch.object(arguments.subprocess, "run", counted):
+            found = arguments.listing_of(
+                listed=[f"postlayout|{listing}"],
+                checks=("postlayout",),
+                declined=["e|w"],
+                overridden=["gf|e|ours"],
+            )
+            self.assertEqual(len(launched), 1)
+            self.assertEqual(found.declined, {"e": "w"})
+            self.assertEqual(found.overridden, {"gf": {"e": "ours"}})
+            self.assertEqual(
+                found.entries,
+                {"postlayout": {"delay: energy": arguments.Entry("slow")}},
+            )
+            empty = arguments.listing_of(checks=("postlayout",))
+            self.assertEqual(len(launched), 1)
+            self.assertEqual(
+                (empty.declined, empty.overridden, empty.entries),
+                ({}, {}, {"postlayout": {}}),
+            )
+            self.assertEqual(arguments.declined([]), {})
+            self.assertEqual(len(launched), 1)
+        # The listing's refusal before the declines', as spec/reading.py read
+        # the listing first.
+        with self.assertRaisesRegex(ValueError, "--listed=nothing"):
+            arguments.listing_of(
+                listed=["nothing"], checks=("postlayout",), declined=["nobar"]
+            )
+
+    def test_the_entries_of_a_listing(self) -> None:
+        # Each check's entries in the listing's order, of its why and its
+        # pin, an empty dict of a check that it lists none of, as
+        # listing.py's `listed` gave them.
+        listing = _directory() / "entries.binpb"
+        listing.write_bytes(
+            exceptions_pb2.CheckExceptions(
+                check="postlayout",
+                items=[
+                    exceptions_pb2.ExtractedItem(name="delay: energy", why="slow"),
+                    exceptions_pb2.ExtractedItem(name="gain: dc", why="w", at_most=2.5),
+                ],
+            ).SerializeToString()
+        )
+        found = arguments.listed_entries(
+            [f"postlayout|{listing}"], ("postlayout", "electromigration")
+        )
+        self.assertEqual(
+            list(found["postlayout"].items()),
+            [
+                ("delay: energy", arguments.Entry("slow", None)),
+                ("gain: dc", arguments.Entry("w", 2.5)),
+            ],
+        )
+        self.assertEqual(found["electromigration"], {})
+        self.assertEqual(
+            arguments.listed_entries([], ("postlayout",)), {"postlayout": {}}
+        )
+        # A listing of a check that isn't read, refused as listing.py refused it.
+        with self.assertRaises(ValueError):
+            arguments.listed_entries([f"postlayout|{listing}"], ("electromigration",))
+        # A check of a lone surrogate, as listing.py's binding refused it.
+        with self.assertRaises(UnicodeEncodeError):
+            arguments.listed_entries([f"postlayout|{listing}"], ("post\udcff",))
 
     def test_a_listing_at_a_path_of_any_bytes(self) -> None:
         # A path that isn't UTF-8, as `os.fsdecode` gives it, read by its

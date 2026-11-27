@@ -23,6 +23,9 @@ message ListingArguments {
   // Of `--listed-child=<target>|<check>|<rlocation>`, of the checks of
   // `--check`: each that a child opts out of, by its target.
   repeated ChildOptedOut child_opted_out = 5;
+  // Of `--listed=<check>|<rlocation>`, of the checks of `--check`: each
+  // entry that the block lists, by its check, in the listings' order.
+  repeated ListedEntry listed_entries = 8;
   // What the mode refused, where it refused, as listing.py raised it, in
   // its class and its words, which may be of several lines; the rest
   // empty.
@@ -58,6 +61,13 @@ message GivenArgument {
   string option = 1;
   // A str's code points, as UTF-8 with surrogates passed.
   bytes value = 2;
+}
+
+message ListedEntry {
+  bytes check = 1;
+  bytes name = 2;
+  bytes why = 3;
+  optional double at_most = 4;
 }
 
 message OptedOut {

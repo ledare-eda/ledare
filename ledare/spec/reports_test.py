@@ -24,7 +24,7 @@ from typing import cast
 from google.protobuf import text_format
 from google.protobuf.message import Message
 
-from ledare import units
+from ledare import exceptions_pb2, units
 from ledare.layout import places
 from ledare.parameters_pb2 import NoParameters
 from ledare.pdk import pdk as pdk_lib
@@ -278,6 +278,26 @@ class BlockCasesTest(unittest.TestCase):
 
 class SpecTestTest(unittest.TestCase):
     """The spec test, which judges a check by its shards' reports."""
+
+    def test_an_invalid_item_before_a_later_kind_s_refusal(self) -> None:
+        """An item of the listing that isn't a test and an expectation is
+        refused before a malformed decline, as the test read the listing,
+        then the declines."""
+        directory = Path(os.environ.get("TEST_TMPDIR", tempfile.gettempdir()))
+        listing = directory / "invalid_item.binpb"
+        listing.write_bytes(
+            exceptions_pb2.CheckExceptions(
+                check="postlayout",
+                items=[exceptions_pb2.ExtractedItem(name="invalid", why="w")],
+            ).SerializeToString()
+        )
+        with self.assertRaisesRegex(
+            ValueError, "postlayout item 'invalid' isn't a test and an expectation"
+        ):
+            reading.what_is_listed([f"postlayout|{listing}"], ["bad"], [])
+        # Of a valid listing, the decline's refusal.
+        with self.assertRaisesRegex(ValueError, "--declined-estimate=bad"):
+            reading.what_is_listed([], ["bad"], [])
 
     def test_it_names_each_failure_and_fails(self) -> None:
         code, printed = _test(*_written(*_failing()))

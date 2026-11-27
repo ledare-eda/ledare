@@ -1546,7 +1546,7 @@ Each MR's hand-in bar, for its review's findings:
       `counts` mode, and of the sign-off report, `falls_short`, by a `counts`
       mode of the answers program's own, so that the reading program carries
       none of the answers' code (not a Python copy held to the crate, Decided
-      16). 15c: spec/reading.py's listing, the postlayout entries, by the
+      16). 15c, done: spec/reading.py's listing, the postlayout entries, by the
       `arguments` mode, which gives a check's listed entries, its declines and
       its overrides as it gives the others. 15d: the tests that run a reader's
       `main` in process, check_test.py, known_failure_test's reports_test.py,
