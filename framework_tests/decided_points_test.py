@@ -58,11 +58,21 @@ class DecidedPointsTest(unittest.TestCase):
     def test_the_buffer_draws_its_decide_passs_point(self) -> None:
         for pdk in _PDKS:
             with self.subTest(pdk=pdk), lowerings() as drawn:
-                child_cells.draw(
-                    _Files.buffer,
-                    buffer_parameters.parameters(pdk),
-                    pdk_lib.load(pdk),
-                    [_Files.inverter],
+                # The buffer by the Python's drawing step, by name, whose
+                # lowerings `lowerings` records, until "The tests of the
+                # Python drawing's own state" moves it
+                # (proposals/layout_in_rust.md); the inverters' cells by the
+                # program, as `child_cells.drawn` draws them.
+                parameters = buffer_parameters.parameters(pdk)
+                rules = pdk_lib.load(pdk)
+                _Files.buffer.drawn_by_python(
+                    parameters,
+                    rules,
+                    child_cells.drawn(
+                        _Files.buffer.schematic(parameters, rules),
+                        rules,
+                        [_Files.inverter],
+                    ),
                 )
                 # Its own lowering's decide pass solves, as its tracks'
                 # vias' cuts are open; the inverters' are drawn as cells.

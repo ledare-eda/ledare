@@ -257,6 +257,17 @@ class _Script:
         return layout
 
 
+def _python(
+    generator: diagram.DiagramLayout | _Script, params: Message, pdk: pdk_lib.Pdk
+) -> Layout:
+    """`generator`'s layout drawn by the Python's drawing step, whose
+    placement `stated` patches and whose lowerings' choices `chosen` reads
+    (proposals/layout_in_rust.md, 7c-2a's follow-up)."""
+    if isinstance(generator, _Script):
+        return generator.draw(params, pdk)
+    return generator.drawn_by_python(params, pdk).layout
+
+
 def _drawer(target: Target) -> diagram.DiagramLayout | _Script:
     """What draws ``target``: its diagram or its procedural layout, drawn in
     the test's process as a tool draws it. No block's layout is Python's
@@ -309,7 +320,7 @@ class DerivedGapsTest(unittest.TestCase):
         pdk = pdk_lib.load(target.pdk)
         params = importlib.import_module(target.parameters).parameters(target.pdk)
         with lowerings() as drawn:
-            derived = generator.draw(params, pdk)
+            derived = _python(generator, params, pdk)
         # Each lowering draws at its decide pass's wire length and bounded
         # edges' reach, but for the layouts that `LEVELS_UNLIKE` lists, each
         # with its differences; and the decide pass of a layout whose rows'
@@ -343,7 +354,7 @@ class DerivedGapsTest(unittest.TestCase):
             f"{target.name} pins every gap between its rows: take it out of LAYOUTS",
         )
         with stated(derived_gaps) as changed:
-            pinned = generator.draw(params, pdk)
+            pinned = _python(generator, params, pdk)
         self.assertEqual(len(changed), 1, changed)
         result = compared(derived, pinned, pdk.name)
         # The gaps as stated stand where the derived ones did.
@@ -376,7 +387,7 @@ class DerivedGapsTest(unittest.TestCase):
         # among them, which the decide pass decides once
         # (docs/proposals/done/lowering_objective.md, step 3).
         with stated(derived_gaps, pins.statements) as changed:
-            fixed = generator.draw(params, pdk)
+            fixed = _python(generator, params, pdk)
         self.assertEqual(len(changed), 1, changed)
         result = compared(derived, fixed, pdk.name)
         self.assertTrue(
@@ -389,7 +400,7 @@ class DerivedGapsTest(unittest.TestCase):
         # the lowering, as a block that pins its rooms does: the same cell,
         # by the same orders.
         with stated(derived_gaps, pins.rooms, pin=False) as changed:
-            alone = generator.draw(params, pdk)
+            alone = _python(generator, params, pdk)
         self.assertEqual(len(changed), 1, changed)
         result = compared(derived, alone, pdk.name)
         self.assertTrue(

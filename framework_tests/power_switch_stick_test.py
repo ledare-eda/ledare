@@ -252,6 +252,7 @@ def main(argv: list[str]) -> None:
     p.add_argument("--stick-declarations", required=True)
     p.add_argument("--stick-expand", required=True)
     p.add_argument("--pdk-descriptors", required=True)
+    p.add_argument("--draw", required=True)
     args, rest = p.parse_known_args(argv[1:])
     _Files.diagram = _runfile(args.diagram)
     _Files.descriptors = _runfile(args.descriptors)
@@ -259,6 +260,7 @@ def main(argv: list[str]) -> None:
         _runfile(args.stick_declarations),
         _runfile(args.stick_expand),
         _runfile(args.pdk_descriptors),
+        _runfile(args.draw),
     )
     with tempfile.TemporaryDirectory() as copies:
         _Files.copies = Path(copies)

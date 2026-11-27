@@ -53,9 +53,7 @@ from blocks.ota import ota_low_offset_parameters
 from blocks.ota.ota import ota
 from blocks.ota.ota_pb2 import OtaParameters
 from ledare.layout.geometry import Rect
-from ledare.layout.layout import Layout, LayoutError, NativeRows
-from ledare.layout.routing.lowered import DrawnGraph
-from ledare.layout.rows.declarations_pb2 import Declarations
+from ledare.layout.layout import Layout, LayoutError
 from ledare.layout.stick import diagram
 from ledare.layout.stick.expansion import expansion_pb2
 from ledare.pdk import pdk as pdks
@@ -116,30 +114,14 @@ def _layout(text: str | None = None) -> diagram.DiagramLayout:
 
 
 @functools.cache
-def _drawing(pdk: str) -> tuple[Layout, expansion_pb2.Expanded]:
+def _drawing(pdk: str) -> tuple[diagram.DrawnLayout, expansion_pb2.Expanded]:
     """The block drawn from its diagram on `pdk`, and the expansion that it
-    was drawn from, which the draw step is given (`diagram.draw`)."""
-    expansions: list[expansion_pb2.Expanded] = []
-    draw = diagram.draw
-
-    def kept(
-        layout: Layout,
-        parameters: OtaParameters,
-        native: NativeRows,
-        expanded: expansion_pb2.Expanded,
-        source: diagram.Diagram,
-        declared: Declarations | None = None,
-    ) -> DrawnGraph:
-        expansions.append(expanded)
-        return draw(layout, parameters, native, expanded, source, declared)
-
-    with mock.patch.object(diagram, "draw", kept):
-        layout = _layout().draw(params(pdk), pdks.load(pdk))
-    (expanded,) = expansions
-    return layout, expanded
+    was drawn from, which the drawing program is given (`--expanded`)."""
+    layout = _layout().draw(params(pdk), pdks.load(pdk))
+    return layout, layout.expanded
 
 
-def _drawn(pdk: str) -> Layout:
+def _drawn(pdk: str) -> diagram.DrawnLayout:
     """The block drawn from its diagram on `pdk`."""
     return _drawing(pdk)[0]
 
@@ -226,8 +208,10 @@ class OtaLowOffsetTechniquesTest(unittest.TestCase):
         # routing is lowered.
         pdk = pdks.load("gf180mcuD")
         finish = Layout.finish
+        # The Python's drawing, whose `finish` the test patches and runs
+        # (proposals/layout_in_rust.md, 7c-2a's follow-up).
         with mock.patch.object(Layout, "finish", lambda layout: layout.cell):
-            layout = _layout().draw(params(pdk.name), pdk)
+            layout = _layout().drawn_by_python(params(pdk.name), pdk).layout
         native = layout.native_rows
         assert native is not None
         rows = {row.declaration.name: row for row in native.rows}
@@ -318,6 +302,7 @@ def main(argv: list[str]) -> None:
     p.add_argument("--stick-declarations", required=True)
     p.add_argument("--stick-expand", required=True)
     p.add_argument("--pdk-descriptors", required=True)
+    p.add_argument("--draw", required=True)
     args, rest = p.parse_known_args(argv[1:])
     _Files.diagram = _runfile(args.diagram)
     _Files.descriptors = _runfile(args.descriptors)
@@ -325,6 +310,7 @@ def main(argv: list[str]) -> None:
         _runfile(args.stick_declarations),
         _runfile(args.stick_expand),
         _runfile(args.pdk_descriptors),
+        _runfile(args.draw),
     )
     with tempfile.TemporaryDirectory() as copies:
         _Files.copies = Path(copies)

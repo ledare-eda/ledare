@@ -498,23 +498,27 @@ def drawn_with_subcells(
     return drawn_on(layout, parameters, script, outputs)
 
 
-def drawn_library(
+def drawn_by_program(
     host: Path,
     program: Path,
     script: diagram.Diagram,
     variant: diagram.Variant,
+    block: Block,
+    pdk: Pdk,
     children: ChildCells | None,
     parameters: Message,
     work: Path,
     subcell_depth: int = 1,
-) -> cell_pb2.Library:
+) -> diagram.DrawnLayout:
     """The cells' Library of the variant drawn from `script` in `variant`,
     given `children`, in `work`, by the build's steps: as
     `drawn_with_subcells` draws it, the host's plan, each subcell's run and
     drawing level by level and then the block's own, but each drawing the
     drawing program's, `program` (diagram.py, `run_drawing`), on the command
     line that the build's action gives it (ledare/layout/layout.bzl,
-    `_script_subcell` and `_script_actions`)."""
+    `_script_subcell` and `_script_actions`), read back from what it wrote
+    (`diagram.read_drawn`), with the rows that the host placed placed again
+    in the process (`placed`), as the program places them."""
     plan = work / "subcells"
     parts_of_level_one = work / "parts"
     planned(host, script, variant, work, plan, subcell_depth, parts_of_level_one)
@@ -598,7 +602,19 @@ def drawn_library(
             *child_words,
         ],
     )
-    return cell_pb2.Library.FromString((drawn / "cells.binpb").read_bytes())
+    layout = Layout(
+        block, pdk, children, diagram.subcells(parts_of_level_one, level_one)
+    )
+    native = placed(
+        layout,
+        parameters,
+        Declarations.FromString(outputs.declarations.read_bytes()),
+        Statements.FromString(outputs.statements.read_bytes()),
+        script.block,
+    )
+    return diagram.read_drawn(
+        drawn, block, layout, native, outputs.expanded, choices=None
+    )
 
 
 # The reference's prefix, by which ledare/layout/references.py tells a
@@ -625,11 +641,12 @@ class ScriptLayout:
     `schematic`, the block's schematic generator, `script`, the script and
     its schema, `host`, the host's program, and `draw_program`, the drawing
     program. It writes the variant's files from the schematic and the
-    parameters and runs the build's two steps on them: its cell
-    (`__call__`) by the drawing program, as the build's actions draw it
-    (`drawn_library`), and its `Layout` (`draw`, `drawn`) by the Python's
-    step, until the tests that read it move (proposals/layout_in_rust.md,
-    7c-2a). A script that places blocks, in its rows of cells, is given
+    parameters and runs the build's two steps on them, its drawings the
+    drawing program's, as the build's actions draw it (`drawn_by_program`):
+    its cell (`__call__`) and its drawing read back from what the program
+    wrote (`draw`, `drawn`, a `diagram.DrawnLayout`); and its `Layout` by the
+    Python's step for the tests that read the Python drawing's own state
+    (`drawn_by_python`). A script that places blocks, in its rows of cells, is given
     their cells, as a diagram's `DiagramLayout` is (`child_cells.drawn`,
     which draws them first in the process). Cells are cached by the
     parameters, the Pdk's identity and the children's cells, as a
@@ -718,44 +735,18 @@ class ScriptLayout:
         self, parameters: Message, pdk: Pdk, children: ChildCells | None = None
     ) -> cell_pb2.Library:
         """The cells' Library drawn afresh from the script at `parameters`
-        on `pdk`, given `children`, by the build's steps, the drawing
-        program's drawings among them (`drawn_library`): its subcells
-        first, level by level, then the block. A LayoutError where it has
-        no drawing program."""
-        if self.draw_program is None:
-            raise LayoutError(
-                f"{self.script.block}: a procedural layout is drawn in a tool's "
-                "process by the drawing program, which it lacks: give "
-                "`draw_program`, //ledare/layout/draw:draw, as the block's "
-                "reference does"
-            )
-        block = self.schematic(parameters, pdk)
-        self._check(block, children)
-        with tempfile.TemporaryDirectory() as directory:
-            work = Path(directory)
-            variant = diagram.variant_files(
-                block, pdk, parameters, work, self.schematic.name
-            )
-            return drawn_library(
-                self.host,
-                self.draw_program,
-                self.script,
-                variant,
-                children,
-                parameters,
-                work,
-                self.subcell_depth,
-            )
+        on `pdk`, given `children`, as `drawn` draws it."""
+        return self.drawn(parameters, pdk, children).library
 
     def draw(
         self, parameters: Message, pdk: Pdk, children: ChildCells | None = None
-    ) -> Layout:
+    ) -> diagram.DrawnLayout:
         """The layout drawn afresh from the script at `parameters` on
         `pdk`, and finished, given `children`, the cells of the blocks that
-        its schematic places: a LayoutError, naming what to pass, for a
-        schematic that places blocks without the cells of each of their
-        modules."""
-        return self.drawn(parameters, pdk, children).layout
+        its schematic places, as `drawn` draws it: a LayoutError, naming
+        what to pass, for a schematic that places blocks without the cells
+        of each of their modules."""
+        return self.drawn(parameters, pdk, children)
 
     def written(
         self, parameters: Message, pdk: Pdk, children: ChildCells | None = None
@@ -778,13 +769,51 @@ class ScriptLayout:
 
     def drawn(
         self, parameters: Message, pdk: Pdk, children: ChildCells | None = None
+    ) -> diagram.DrawnLayout:
+        """The layout drawn afresh by the build's two steps, the drawing
+        program's drawings among them, and read back from what it wrote
+        (`drawn_by_program`): its subcells first, level by level, then the
+        block, as the build's actions draw them, at the block's
+        `subcell_depth`, with the host's `Expanded` and what the lowering
+        drew of the block's own layout, for a tool or a test that reads the
+        routing or inspects the routes. A LayoutError where it has no
+        drawing program."""
+        if self.draw_program is None:
+            raise LayoutError(
+                f"{self.script.block}: a procedural layout is drawn in a tool's "
+                "process by the drawing program, which it lacks: give "
+                "`draw_program`, //ledare/layout/draw:draw, as the block's "
+                "reference does"
+            )
+        block = self.schematic(parameters, pdk)
+        self._check(block, children)
+        with tempfile.TemporaryDirectory() as directory:
+            work = Path(directory)
+            variant = diagram.variant_files(
+                block, pdk, parameters, work, self.schematic.name
+            )
+            return drawn_by_program(
+                self.host,
+                self.draw_program,
+                self.script,
+                variant,
+                block,
+                pdk,
+                children,
+                parameters,
+                work,
+                self.subcell_depth,
+            )
+
+    def drawn_by_python(
+        self, parameters: Message, pdk: Pdk, children: ChildCells | None = None
     ) -> Drawn:
-        """The layout drawn afresh as `draw` draws it, with the host's
-        `Expanded` and what the lowering drew, for a tool or a test that
-        reads the routing or inspects the routes: its subcells first, level
-        by level, then the block, as the build's actions draw them
-        (`drawn_with_subcells`), at the block's `subcell_depth`, the
-        `Expanded` and what the lowering drew the block's own layout's."""
+        """The layout drawn afresh by the Python's drawing step, as the
+        drawers drew before the drawing program drew for them, its subcells
+        first (`drawn_with_subcells`): the `Layout` itself, finished, the
+        host's `Expanded` and what its lowering drew, for the tests that read
+        the Python drawing's own state, until they move
+        (proposals/layout_in_rust.md, 7c-2a)."""
         block = self.schematic(parameters, pdk)
         self._check(block, children)
         with tempfile.TemporaryDirectory() as directory:

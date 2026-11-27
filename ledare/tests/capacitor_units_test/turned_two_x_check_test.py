@@ -16,7 +16,7 @@ it:
 
     bazel test //ledare/tests/capacitor_units_test:turned_two_x_check_test
 
-    turned_two_x_check_test --host=<rlocation> --descriptors=<rlocation>
+    turned_two_x_check_test --host=<rlocation> --draw=<rlocation> --descriptors=<rlocation>
         --script=<rlocation>
 """
 
@@ -48,6 +48,7 @@ class _Files:
     """The test's files, from its arguments."""
 
     host: Path
+    draw: Path
     descriptors: Path
     script: Path
 
@@ -69,6 +70,7 @@ class TurnedTwoXCheckTest(unittest.TestCase):
                 _Files.script, _Files.descriptors, ("gf180mcuD",), _BLOCK, script=True
             ),
             _Files.host,
+            draw_program=_Files.draw,
         )
         root = Path(os.environ.get("TEST_UNDECLARED_OUTPUTS_DIR") or tempfile.mkdtemp())
         for width in (0, 280):
@@ -100,10 +102,11 @@ class TurnedTwoXCheckTest(unittest.TestCase):
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    for flag in ("--host", "--descriptors", "--script"):
+    for flag in ("--host", "--draw", "--descriptors", "--script"):
         parser.add_argument(flag, required=True)
     args, rest = parser.parse_known_args()
     _Files.host = _runfile(args.host)
+    _Files.draw = _runfile(args.draw)
     _Files.descriptors = _runfile(args.descriptors)
     _Files.script = _runfile(args.script)
     unittest.main(argv=[sys.argv[0], *rest])

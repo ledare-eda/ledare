@@ -72,7 +72,8 @@ class Files:
     def parse(argv: Sequence[str]) -> tuple[Files, list[str]]:
         """The files that `argv` gives by their rlocation paths,
         `--diagram`, `--descriptors`, `--stick-declarations`,
-        `--stick-expand` and `--pdk-descriptors`, and the rest of `argv`."""
+        `--stick-expand`, `--pdk-descriptors` and `--draw`, and the rest of
+        `argv`."""
         p = argparse.ArgumentParser(add_help=False)
         for flag in (
             "--diagram",
@@ -80,6 +81,7 @@ class Files:
             "--stick-declarations",
             "--stick-expand",
             "--pdk-descriptors",
+            "--draw",
         ):
             p.add_argument(flag, required=True)
         args, rest = p.parse_known_args(argv)
@@ -91,6 +93,7 @@ class Files:
                     _runfile(args.stick_declarations),
                     _runfile(args.stick_expand),
                     _runfile(args.pdk_descriptors),
+                    _runfile(args.draw),
                 ),
             ),
             rest,

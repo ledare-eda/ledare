@@ -429,6 +429,7 @@ py_test(
         "--stick-declarations=$(rlocationpath //ledare/layout/stick:stick_declarations)",
         "--stick-expand=$(rlocationpath //ledare/layout/stick:stick_expand)",
         "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
+        "--draw=$(rlocationpath //ledare/layout/draw:draw)",
     ],
     data = [
         "strongarm.stk",
@@ -437,6 +438,7 @@ py_test(
         ":strongarm_gf180mcuD_cells.binpb",
         ":strongarm_parameters_descriptors",
         ":strongarm_sky130A_cells.binpb",
+        "//ledare/layout/draw",
         "//ledare/layout/stick:stick_declarations",
         "//ledare/layout/stick:stick_expand",
         "//ledare/layout/stick/frontend:pdk_descriptors",

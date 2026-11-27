@@ -33,7 +33,7 @@ from blocks.miller_ota.miller_ota import miller_ota
 from blocks.miller_ota.miller_ota_pb2 import MillerOtaParameters
 from ledare.layout import cell_pb2
 from ledare.layout.cell import Cell, from_library
-from ledare.layout.layout import Layout, NativeRows, Taps
+from ledare.layout.layout import NativeRows, Taps
 from ledare.layout.stick import diagram
 from ledare.pdk import pdk as pdks
 from ledare.units import length_nm
@@ -78,13 +78,13 @@ def _cell(name: str) -> Cell:
 
 
 @cache
-def _drawn(name: str, extra: str = "") -> Layout:
+def _drawn(name: str, extra: str = "") -> diagram.DrawnLayout:
     """The block drawn from its diagram in the test's process on `name`, at
     its parameters with `extra` over them."""
     return _Files.layout.draw(params(name, extra), pdks.load(name))
 
 
-def _native(layout: Layout) -> NativeRows:
+def _native(layout: diagram.DrawnLayout) -> NativeRows:
     native = layout.native_rows
     assert native is not None
     return native
@@ -304,6 +304,7 @@ def main(argv: list[str]) -> None:
     p.add_argument("--stick-declarations", required=True)
     p.add_argument("--stick-expand", required=True)
     p.add_argument("--pdk-descriptors", required=True)
+    p.add_argument("--draw", required=True)
     args, rest = p.parse_known_args(argv[1:])
     for item in args.cells:
         pdk, _, rlocation = item.partition("=")
@@ -320,6 +321,7 @@ def main(argv: list[str]) -> None:
             _runfile(args.stick_declarations),
             _runfile(args.stick_expand),
             _runfile(args.pdk_descriptors),
+            _runfile(args.draw),
         ),
     )
     unittest.main(argv=[argv[0], *rest])

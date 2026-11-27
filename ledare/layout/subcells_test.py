@@ -282,9 +282,20 @@ class _CapacitorRow:
         pdk: pdk_lib.Pdk,
         children: ChildCells | None = None,
     ) -> Cell:
-        return self.draw(parameters, pdk, children).cell
+        return self._layout(parameters, pdk, children).cell
 
     def draw(
+        self,
+        parameters: units_pb2.Length,
+        pdk: pdk_lib.Pdk,
+        children: ChildCells | None = None,
+    ) -> child_cells.Drawing:
+        """Never called: the fake draws its cell alone (`__call__`), with the
+        Python `Layout`'s own API, as the tests' own fixtures write their
+        shapes (proposals/layout_in_rust.md, Decided 5), until step 17."""
+        raise NotImplementedError("a fake drawer draws its cell alone")
+
+    def _layout(
         self,
         parameters: units_pb2.Length,
         pdk: pdk_lib.Pdk,

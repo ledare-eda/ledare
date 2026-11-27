@@ -1140,6 +1140,7 @@ py_test(
     srcs = ["subcells_test.py"],
     args = [
         "--host=$(rlocationpath //ledare/layout/procedural:script_layout)",
+        "--draw=$(rlocationpath //ledare/layout/draw:draw_for_tests)",
         "--descriptors=$(rlocationpath :drawn_parameters_descriptors)",
     ] + [
         "--script=$(rlocationpath %s)" % script
@@ -1163,6 +1164,7 @@ py_test(
         ":drawn_gf180mcuD_parameters.txtpb",
         ":drawn_parameters_descriptors",
         ":drawn_sky130A_parameters.txtpb",
+        "//ledare/layout/draw:draw_for_tests",
         "//ledare/layout/procedural:script_layout",
     ],
     deps = [
@@ -1260,4 +1262,35 @@ py_test(
         "//ledare/layout:drawer_lines",
         "//ledare/pdk:gf180mcuD_descriptor",
     ],
+)
+
+# The layering's exception for Ledare's own fixtures' tests, held: a target
+# here that isn't a test can take the drawing program neither by its own
+# target, which draw/'s `users` don't list this directory for, nor by the
+# test-only one that its tests take (`draw_for_tests`), which the build
+# refuses to a target that isn't test-only (Sol's review of !1415).
+filegroup(
+    name = "draws_untested",
+    testonly = False,
+    srcs = ["//ledare/layout/draw"],
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "draws_untested_test",
+    message = "is not visible from",
+    target_under_test = ":draws_untested",
+)
+
+filegroup(
+    name = "draws_untested_for_tests",
+    testonly = False,
+    srcs = ["//ledare/layout/draw:draw_for_tests"],
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "draws_untested_for_tests_test",
+    message = "depends on testonly target",
+    target_under_test = ":draws_untested_for_tests",
 )

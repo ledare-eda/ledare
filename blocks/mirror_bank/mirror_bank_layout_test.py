@@ -182,6 +182,7 @@ def main(argv: list[str]) -> None:
     p.add_argument("--stick-declarations", required=True)
     p.add_argument("--stick-expand", required=True)
     p.add_argument("--pdk-descriptors", required=True)
+    p.add_argument("--draw", required=True)
     args, rest = p.parse_known_args(argv[1:])
     for given, into in ((args.cells, _Files.cells), (args.circuit, _Files.circuits)):
         for item in given:
@@ -203,6 +204,7 @@ def main(argv: list[str]) -> None:
             _runfile(args.stick_declarations),
             _runfile(args.stick_expand),
             _runfile(args.pdk_descriptors),
+            _runfile(args.draw),
         ),
     )
     unittest.main(argv=[argv[0], *rest])

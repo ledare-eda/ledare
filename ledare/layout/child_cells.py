@@ -31,19 +31,16 @@ import importlib
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Protocol
+from typing import Any, Protocol
 
 from google.protobuf.message import Message
 
 from ledare import parameters
-from ledare.layout import cell_pb2
+from ledare.layout import cell_pb2, golden_pb2
 from ledare.layout.cell import Cell, from_library
 from ledare.layout.errors import LayoutError
 from ledare.pdk.pdk import Pdk
 from ledare.schematic.schematic import Block, Generator, Origin
-
-if TYPE_CHECKING:
-    from ledare.layout.layout import Layout
 
 
 @dataclass(frozen=True)
@@ -266,6 +263,22 @@ def _generator(reference: str) -> Generator[Message]:
     return found
 
 
+class Drawing(Protocol):
+    """What a `Drawer` draws afresh (`Drawer.draw`), the drawing program's
+    drawing read back from what it wrote (ledare/layout/stick/diagram.py,
+    `DrawnLayout`): the layout's cell, its schematic's block and the
+    golden's Drawing of it."""
+
+    @property
+    def cell(self) -> Cell: ...
+
+    @property
+    def schematic(self) -> Block: ...
+
+    @property
+    def drawing(self) -> golden_pb2.Drawing: ...
+
+
 class Drawer(Protocol):
     """What draws a block's layout in a tool's or a test's process: a
     block's stick diagram drawn by the framework's chain of programs
@@ -288,8 +301,8 @@ class Drawer(Protocol):
 
     def draw(
         self, parameters: Any, pdk: Pdk, children: ChildCells | None = None
-    ) -> Layout:
-        """The layout drawn afresh and finished."""
+    ) -> Drawing:
+        """The layout drawn afresh and finished, by the drawing program."""
         ...
 
 
@@ -545,7 +558,7 @@ def draw(
     parameters: Message,
     pdk: Pdk,
     layouts: Iterable[Drawer] | Sequence[ChildLayout],
-) -> Layout:
+) -> Drawing:
     """`layout`'s layout drawn afresh from `parameters` on `pdk`
     (`Drawer.draw`), the blocks that it places drawn first in this
     process by `layouts`, as `drawn` draws them: for a tool or a test that

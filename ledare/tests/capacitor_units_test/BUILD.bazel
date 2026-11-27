@@ -112,12 +112,14 @@ py_test(
     srcs = ["turned_twin_test.py"],
     args = [
         "--host=$(rlocationpath //ledare/layout/procedural:script_layout)",
+        "--draw=$(rlocationpath //ledare/layout/draw:draw_for_tests)",
         "--descriptors=$(rlocationpath :turned_parameters_descriptors)",
         "--script=$(rlocationpath units.stk.star)",
     ],
     data = [
         "units.stk.star",
         ":turned_parameters_descriptors",
+        "//ledare/layout/draw:draw_for_tests",
         "//ledare/layout/procedural:script_layout",
     ],
     deps = [
@@ -149,12 +151,14 @@ py_test(
     srcs = ["turned_two_x_check_test.py"],
     args = [
         "--host=$(rlocationpath //ledare/layout/procedural:script_layout)",
+        "--draw=$(rlocationpath //ledare/layout/draw:draw_for_tests)",
         "--descriptors=$(rlocationpath :turned_parameters_descriptors)",
         "--script=$(rlocationpath units.stk.star)",
     ],
     data = [
         "units.stk.star",
         ":turned_parameters_descriptors",
+        "//ledare/layout/draw:draw_for_tests",
         "//ledare/layout/procedural:script_layout",
     ],
     tags = ["manual"],

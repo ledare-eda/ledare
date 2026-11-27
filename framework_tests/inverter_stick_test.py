@@ -51,7 +51,6 @@ from blocks.buffer import inverter_x3_parameters
 from blocks.inverter import inverter_parameters
 from blocks.inverter.inverter import inverter
 from blocks.inverter.inverter_pb2 import InverterParameters
-from ledare.layout.layout import Layout
 from ledare.layout.stick import diagram
 from ledare.pdk import pdk as pdks
 
@@ -114,7 +113,7 @@ def _layout(text: str | None = None) -> diagram.DiagramLayout:
 
 
 @functools.cache
-def _drawn(name: str, pdk: str) -> Layout:
+def _drawn(name: str, pdk: str) -> diagram.DrawnLayout:
     """The variant `name` drawn from the block's diagram on `pdk`."""
     return _layout().draw(_params(name, pdk), pdks.load(pdk))
 
@@ -219,6 +218,7 @@ def main(argv: list[str]) -> None:
     p.add_argument("--stick-declarations", required=True)
     p.add_argument("--stick-expand", required=True)
     p.add_argument("--pdk-descriptors", required=True)
+    p.add_argument("--draw", required=True)
     args, rest = p.parse_known_args(argv[1:])
     _Files.diagram = _runfile(args.diagram)
     _Files.descriptors = _runfile(args.descriptors)
@@ -226,6 +226,7 @@ def main(argv: list[str]) -> None:
         _runfile(args.stick_declarations),
         _runfile(args.stick_expand),
         _runfile(args.pdk_descriptors),
+        _runfile(args.draw),
     )
     with tempfile.TemporaryDirectory() as copies:
         _Files.copies = Path(copies)

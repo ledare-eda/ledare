@@ -88,7 +88,7 @@ from google.protobuf import descriptor_pb2, message_factory, text_format
 from google.protobuf.message import DecodeError, Message
 
 from ledare import units
-from ledare.layout import abutment, cell_pb2
+from ledare.layout import abutment, cell_pb2, golden_pb2
 from ledare.layout.cell import Cell, Edge, from_library
 from ledare.layout.child_cells import ChildCells
 from ledare.layout.draw_failure_pb2 import DrawFailure
@@ -109,8 +109,9 @@ from ledare.layout.routing.lowered import (
     apply_lowering,
     objects_of,
 )
+from ledare.layout.routing.lowering import lowering_pb2
 from ledare.layout.routing.lowering.failures import OpenChoices, OpenPair
-from ledare.layout.routing.lowering.messages import choices_message
+from ledare.layout.routing.lowering.messages import choices_message, drawn_of_message
 from ledare.layout.routing.lowering.metric import (
     CENTRE,
     FRAME,
@@ -122,13 +123,16 @@ from ledare.layout.routing.lowering.metric import (
     WorkLimit,
     point_of,
 )
+from ledare.layout.routing.lowering.results import Drawn as LoweringDrawn
 from ledare.layout.routing.lowering.results import Unproven
 from ledare.layout.rows import placement_pb2
 from ledare.layout.rows.declarations_pb2 import Declarations, DeclaredRow, StatedGap
+from ledare.layout.rows.placed_pb2 import Rows
 from ledare.layout.statements_messages import statement_of_message
 from ledare.layout.statements_pb2 import Statements
 from ledare.layout.stick import choices_pb2, diagram_choices
 from ledare.layout.stick.expansion import expansion_pb2
+from ledare.layout.tech import Tech
 from ledare.pdk.pdk import Pdk
 from ledare.schematic.schematic import Block, Generator
 from ledare.schematic_circuit import images
@@ -1893,7 +1897,188 @@ def block_outputs(work: Path, choices: bool = True) -> list[str]:
     ]
 
 
-def drawn_library(
+@dataclass(frozen=True)
+class DrawnLayout:
+    """A layout that the drawing program drew in a tool's or a test's
+    process, as a drawer gives it (`DiagramLayout.drawn`,
+    `ScriptLayout.drawn`), read back from what the program wrote, as the
+    build's action writes it: the cells' Library (`library`), the golden's
+    Drawing (`drawing`) and, of a diagram, what each lowering chose
+    (`choices`, each subcell's level by level from the deepest, then the
+    block's own, the last); what the lowering drew of the block's own
+    layout, in the lowering's own types (`lowered`), and the rows that it
+    drew on (`lowered_rows`, the rows' message, None where the steps placed
+    none); the block's schematic
+    (`schematic`), the layout's rules as the steps placed the rows by them
+    (`tech`), the rows as the program drew them, as the Python's `Layout`
+    held them once drawn (`native_rows`, `drawn_rows`),
+    and the `Expanded` that it drew (`expanded`)."""
+
+    library: cell_pb2.Library
+    # The top cell of `library`, with the cells that it places, as Python
+    # objects (`cell.from_library`).
+    cell: Cell
+    drawing: golden_pb2.Drawing
+    schematic: Block
+    tech: Tech
+    native_rows: NativeRows
+    expanded: expansion_pb2.Expanded
+    lowered: LoweringDrawn
+    lowered_rows: Rows | None
+    choices: tuple[choices_pb2.DiagramChoices, ...] = ()
+
+    @property
+    def drawn(self) -> dict[str, int]:
+        """What was drawn of each device of the top cell, as the Drawing
+        holds it (`Layout.drawn`)."""
+        return {d.device: d.count for d in self.drawing.devices}
+
+    def describe(self) -> str:
+        """The rows' description, as the Drawing holds it
+        (`Layout.describe`)."""
+        return self.drawing.description
+
+
+def _library_and_cell(data: bytes) -> tuple[cell_pb2.Library, Cell]:
+    """The cells' Library that the drawing program wrote, and its top cell,
+    with the cells that it places, as Python objects."""
+    library = cell_pb2.Library.FromString(data)
+    return library, from_library(library)
+
+
+def _choices_of(data: bytes) -> choices_pb2.DiagramChoices:
+    """What a drawing's lowering chose, as the drawing program writes it
+    (`--choices`, diagram_choices.py's `text_of`)."""
+    return text_format.Parse(data.decode(), choices_pb2.DiagramChoices())
+
+
+def drawn_output[T](path: Path, read: Callable[[bytes], T], name: str) -> T:
+    """The drawing program's output at `path` read by `read`, which a drawer
+    asked it for: a LayoutError naming it, a fault of Ledare's, where the
+    program wrote none or what it wrote doesn't read, never "nothing to
+    hold" (Sol's re-check of !1415)."""
+    try:
+        data = path.read_bytes()
+    except FileNotFoundError:
+        raise LayoutError(
+            f"{name}: the drawing program wrote no {path.name}, which it was asked for"
+        ) from None
+    try:
+        return read(data)
+    except (
+        DecodeError,
+        text_format.ParseError,
+        UnicodeDecodeError,
+        ValueError,
+        KeyError,
+    ) as error:
+        raise LayoutError(
+            f"{name}: the drawing program's {path.name} doesn't read: {error!r}"
+        ) from error
+
+
+def drawn_rows(layout: Layout, native: NativeRows, rows: Rows | None) -> NativeRows:
+    """The rows as the drawing program drew them, as the Python's `Layout`
+    held them once drawn (`Layout.native_rows`): those that the steps placed
+    in the process on `layout`, `native`, as the program is given them; or,
+    where its lowering placed them again further apart, `native` placed
+    again so on `layout` (`Layout._widened`, which only `Layout` reaches), at
+    the gaps between the envelopes of the program's rows (`rows`,
+    `--lowered-rows`), each frame's rows' top to bottom and the frames' left
+    to right, as the rows' placement measures them; held to the program's
+    rows, a fault of Ledare's where they differ, as both place the rows
+    again by the same rules."""
+    if rows is None or native.placed is None or rows == native.placed.rows:
+        return native
+    envelopes = {r.name: r.envelope for r in rows.rows}
+    names = [r.declaration.name for r in native.rows]
+    lacking = [name for name in names if name not in envelopes]
+    if lacking:
+        raise LayoutError(
+            f"{layout.schematic.name}: the rows that the drawing program drew on "
+            f"(--lowered-rows) lack the rows {', '.join(lacking)} that the steps placed"
+        )
+    gaps = [
+        envelopes[names[upper]].y0 - envelopes[names[lower]].y1
+        for upper, lower in native.adjacent
+    ]
+    spans = [
+        (
+            min(envelopes[name].x0 for name in frame.rows),
+            max(envelopes[name].x1 for name in frame.rows),
+        )
+        for frame in native.frames
+    ]
+    apart = (
+        [right[0] - left[1] for left, right in zip(spans, spans[1:])]
+        if native.frame_gaps
+        else []
+    )
+    moved = layout._widened(gaps, apart)
+    if moved.placed is None or moved.placed.rows != rows:
+        raise LayoutError(
+            f"{layout.schematic.name}: the rows placed again in the process "
+            "differ from those that the drawing program drew on"
+        )
+    return moved
+
+
+def read_drawn(
+    directory: Path,
+    block: Block,
+    layout: Layout,
+    native: NativeRows,
+    expanded: Path,
+    choices: Sequence[choices_pb2.DiagramChoices] | None = (),
+) -> DrawnLayout:
+    """The block's own drawing that the program wrote into `directory`, as
+    `block_outputs` names its files, read back (`DrawnLayout`), with the
+    rows as it drew them, those placed in the process on `layout`, `native`,
+    or placed again as its lowering placed them (`drawn_rows`), the
+    layout's rules as the steps placed the rows by them (`layout.tech`, the
+    rows' statements' options, which hold every `least_spaces` of poly or
+    diff: Stick's front end gives each to the rows' statements, and a
+    script's host refuses one stated after `place_rows`), the `Expanded` at
+    `expanded`, and the subcells' `choices`, to which the block's own are
+    added, None where the program wasn't asked for its choices (a script's
+    drawing). Each output that the drawer asked for is the program's to
+    write (`drawn_output`): its cells, its Drawing, what its lowering drew
+    (`--drawn`), its choices where asked, and the rows that it drew on where
+    the steps placed rows (`--lowered-rows`); a drawing that wrote one of
+    them not, or not readably, is a fault of Ledare's, never the rows placed
+    in the process given in its place (Sol's review of !1415 and its
+    re-check)."""
+    name = layout.schematic.name
+    library, cell = drawn_output(directory / "cells.binpb", _library_and_cell, name)
+    lowered_rows = (
+        drawn_output(directory / "lowered_rows.binpb", Rows.FromString, name)
+        if native.placed is not None
+        else None
+    )
+    own = (
+        ()
+        if choices is None
+        else (drawn_output(directory / "choices.txtpb", _choices_of, name),)
+    )
+    return DrawnLayout(
+        library,
+        cell,
+        drawn_output(directory / "drawing.binpb", golden_pb2.Drawing.FromString, name),
+        block,
+        layout.tech,
+        drawn_rows(layout, native, lowered_rows),
+        expansion_pb2.Expanded.FromString(expanded.read_bytes()),
+        drawn_output(
+            directory / "drawn.binpb",
+            lambda data: drawn_of_message(lowering_pb2.Drawn.FromString(data)),
+            name,
+        ),
+        lowered_rows,
+        (*(choices or ()), *own),
+    )
+
+
+def drawn_by_program(
     programs: Programs,
     diagram: Diagram,
     variant: Variant,
@@ -1903,7 +2088,7 @@ def drawn_library(
     parameters: Message,
     work: Path,
     subcell_depth: int = 1,
-) -> cell_pb2.Library:
+) -> DrawnLayout:
     """The cells' Library of `block` on `pdk` drawn from `diagram` in
     `variant`, given `children`, in `work`, by the build's steps: as
     `drawn_with_subcells` draws it, each subcell's level by level and then
@@ -1930,6 +2115,7 @@ def drawn_library(
         programs,
     )
     child_words = children_given(children, work)
+    chose: list[choices_pb2.DiagramChoices] = []
     for level in range(len(written), 0, -1):
         below = work / f"level_{level + 1}_cells"
         for at in written[level - 1]:
@@ -2002,6 +2188,11 @@ def drawn_library(
                     ),
                 ],
             )
+            chose.append(
+                drawn_output(
+                    out["choices"] / "choices.txtpb", _choices_of, diagram.block
+                )
+            )
     level_one = work / "level_1_cells"
     level_one.mkdir(exist_ok=True)
     layout = Layout(block, pdk, children, subcells(given.parts, level_one))
@@ -2037,7 +2228,7 @@ def drawn_library(
             *child_words,
         ],
     )
-    return cell_pb2.Library.FromString((drawn / "cells.binpb").read_bytes())
+    return read_drawn(drawn, block, layout, native, expanded, chose)
 
 
 def callees_of(at: Path) -> list[str]:
@@ -2174,10 +2365,12 @@ class DiagramLayout:
     schematic generator, `diagram`, `programs` and the block's
     `subcell_depth`. It draws the variant's files from the schematic and
     the parameters and runs the build's steps on them, each subcell's chain
-    and then the block's: its cell (`__call__`) by the drawing program, as
-    the build's actions draw it (`drawn_library`), and its `Layout`
-    (`draw`, `drawn`) by the Python's step, until the tests that read it
-    move (`drawn_with_subcells`; proposals/layout_in_rust.md, 7c-2a). A
+    and then the block's, its drawings the drawing program's, as the build's
+    actions draw it (`drawn_by_program`): its cell (`__call__`) and its
+    drawing read back from what the program wrote (`draw`, `drawn`, a
+    `DrawnLayout`). The Python's drawing, its `Layout` (`drawn_by_python`),
+    stays for the tests that read its own state, until they move
+    (proposals/layout_in_rust.md, 7c-2a's follow-up). A
     diagram that places blocks, in its rows of cells, is given their cells
     (`child_cells.drawn`, which draws them first in the process), which the
     drawing program is given as the build's actions are (`--child-cells`)
@@ -2283,16 +2476,36 @@ class DiagramLayout:
         self, parameters: Message, pdk: Pdk, children: ChildCells | None = None
     ) -> cell_pb2.Library:
         """The cells' Library drawn afresh from the diagram at `parameters`
-        on `pdk`, given `children`, by the build's steps, the drawing
-        program's drawings among them (`drawn_library`): its subcells
-        first, level by level, then the block."""
+        on `pdk`, given `children`, as `drawn` draws it."""
+        return self.drawn(parameters, pdk, children).library
+
+    def draw(
+        self, parameters: Message, pdk: Pdk, children: ChildCells | None = None
+    ) -> DrawnLayout:
+        """The layout drawn afresh from the diagram at `parameters` on
+        `pdk`, and finished, given `children`, the cells of the blocks that
+        its schematic places, as `drawn` draws it: a LayoutError, naming
+        what to pass, for a schematic that places blocks without the cells
+        of each of their modules."""
+        return self.drawn(parameters, pdk, children)
+
+    def drawn(
+        self, parameters: Message, pdk: Pdk, children: ChildCells | None = None
+    ) -> DrawnLayout:
+        """The layout drawn afresh by the build's steps, the drawing
+        program's drawings among them, and read back from what it wrote
+        (`drawn_by_program`): its subcells first, level by level, then the
+        block, with what the lowering drew, for a tool or a test that
+        inspects the routes."""
         self._refuse_edited(pdk)
+        # The schematic's block, whose instances' blocks the rows of cells
+        # flatten (`Block.instance`), as the draw step's `Block.of_package`.
         block = self.schematic(parameters, pdk)
         self._check(block, children)
         with tempfile.TemporaryDirectory() as directory:
             work = Path(directory)
             variant = variant_files(block, pdk, parameters, work, self.schematic.name)
-            return drawn_library(
+            return drawn_by_program(
                 self.programs,
                 self.diagram,
                 variant,
@@ -2304,26 +2517,16 @@ class DiagramLayout:
                 self.subcell_depth,
             )
 
-    def draw(
-        self, parameters: Message, pdk: Pdk, children: ChildCells | None = None
-    ) -> Layout:
-        """The layout drawn afresh from the diagram at `parameters` on
-        `pdk`, and finished, given `children`, the cells of the blocks that
-        its schematic places: a LayoutError, naming what to pass, for a
-        schematic that places blocks without the cells of each of their
-        modules."""
-        return self.drawn(parameters, pdk, children).layout
-
-    def drawn(
+    def drawn_by_python(
         self, parameters: Message, pdk: Pdk, children: ChildCells | None = None
     ) -> Drawn:
-        """The layout drawn afresh as `draw` draws it, with what the
-        lowering drew, for a tool or a test that inspects the routes: its
-        subcells first, level by level, then the block, as the build's
-        actions draw them (`drawn_with_subcells`)."""
+        """The layout drawn afresh by the Python's drawing step, as the
+        drawers drew before the drawing program drew for them, its subcells
+        first (`drawn_with_subcells`): the `Layout` itself, finished, and
+        what its lowering drew, for the tests that read the Python drawing's
+        own state, its lowerings' choices or a `finish` patched, until they
+        move (proposals/layout_in_rust.md, 7c-2a)."""
         self._refuse_edited(pdk)
-        # The schematic's block, whose instances' blocks the rows of cells
-        # flatten (`Block.instance`), as the draw step's `Block.of_package`.
         block = self.schematic(parameters, pdk)
         self._check(block, children)
         with tempfile.TemporaryDirectory() as directory:

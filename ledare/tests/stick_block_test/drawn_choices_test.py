@@ -180,7 +180,9 @@ class ChoicesTest(ChoicesChecks):
         self.assertEqual(text.encode()[gap.upper.start : gap.upper.end].count(b"\n"), 6)
         # The lowering's own records, as the process that draws it reports
         # them, and the process's choices the build's.
-        drawn = layout.drawn(params, pdk)
+        # The Python's drawing, whose lowerings' own records the test holds
+        # the report to (proposals/layout_in_rust.md, 7c-2a's follow-up).
+        drawn = layout.drawn_by_python(params, pdk)
         self.assertEqual(list(drawn.choices), [built])
         reported = choices_message(drawn.layout.lowered_choices[-1])
         self.assertEqual([r.taken for r in built.rooms], list(reported.rooms))
@@ -194,7 +196,7 @@ class ChoicesTest(ChoicesChecks):
             copy.write_text(written_back(text, built))
             stated = dataclasses.replace(
                 layout, diagram=dataclasses.replace(layout.diagram, path=copy)
-            ).drawn(params, pdk)
+            ).drawn_by_python(params, pdk)
         a = drawn.layout.cell.library(pdk.name)
         b = stated.layout.cell.library(pdk.name)
         if a != b:

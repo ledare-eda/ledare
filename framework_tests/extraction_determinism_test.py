@@ -6,7 +6,7 @@ the same network. Raw files are compared without sorting or renaming them.
 
 Usage: extraction_determinism_test.py <pdk> <magic rlocation>
     <diagram rlocation> <descriptors rlocation> <stick_declarations rlocation>
-    <stick_expand rlocation> <pdk descriptors rlocation>
+    <stick_expand rlocation> <pdk descriptors rlocation> <draw rlocation>
 """
 
 from __future__ import annotations
@@ -30,7 +30,7 @@ from ledare.pdk import pdk as pdk_lib
 PDK = ""
 MAGIC = ""
 # The diagram's files, by rlocation: the diagram, its block's descriptors,
-# and Stick's programs and the PDKs' descriptors.
+# Stick's programs and the PDKs' descriptors, and the drawing program.
 STICK: list[str] = []
 
 
@@ -47,7 +47,9 @@ class ExtractionDeterminismTest(unittest.TestCase):
             assert found is not None, rlocation
             return Path(found)
 
-        stick, descriptors, declarations, expand, pdk_descriptors = map(file, STICK)
+        stick, descriptors, declarations, expand, pdk_descriptors, draw = map(
+            file, STICK
+        )
         drawn = diagram.DiagramLayout(
             strongarm,
             diagram.Diagram(
@@ -56,7 +58,7 @@ class ExtractionDeterminismTest(unittest.TestCase):
                 tuple(strongarm_parameters.PROCESSES),
                 "//blocks/strongarm:strongarm",
             ),
-            diagram.Programs(declarations, expand, pdk_descriptors),
+            diagram.Programs(declarations, expand, pdk_descriptors, draw),
         )
         pdk = pdk_lib.load(PDK)
         cell = drawn.draw(strongarm_parameters.parameters(PDK), pdk).cell
@@ -89,5 +91,5 @@ class ExtractionDeterminismTest(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    PDK, MAGIC, *STICK = sys.argv[1:8]
-    unittest.main(argv=[sys.argv[0], *sys.argv[8:]])
+    PDK, MAGIC, *STICK = sys.argv[1:9]
+    unittest.main(argv=[sys.argv[0], *sys.argv[9:]])

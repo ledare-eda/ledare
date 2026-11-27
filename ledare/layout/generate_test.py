@@ -24,8 +24,8 @@ from ledare.circuit import circuit_pb2
 from ledare.layout import block_golden, cell_pb2, dummies, golden, golden_pb2, turned
 from ledare.layout.cell import Cell, from_library
 from ledare.layout.child_cells import Drawer
-from ledare.layout.layout import Layout, LayoutError
-from ledare.layout.stick.diagram import DiagramLayout
+from ledare.layout.layout import LayoutError
+from ledare.layout.stick.diagram import DiagramLayout, DrawnLayout
 from ledare.pdk import pdk as pdk_lib
 from ledare.signoff.matching import matching, matching_report_pb2
 from ledare.tests.chain_fixture import testing
@@ -51,7 +51,7 @@ def _drawn(block: str, pdk: str) -> block_golden.Drawn:
 
 class GenerateTest(unittest.TestCase):
     def _written(
-        self, written: block_golden.Drawn, drawn: Layout, pdk: pdk_lib.Pdk
+        self, written: block_golden.Drawn, drawn: DrawnLayout, pdk: pdk_lib.Pdk
     ) -> golden_pb2.Drawing:
         """The Drawing `written`, which a layout action wrote with its cells
         and circuit, asserting that they are `drawn`'s."""
@@ -192,7 +192,7 @@ class GenerateTest(unittest.TestCase):
         params: Message,
         pdk: pdk_lib.Pdk,
         cells: Path,
-        drawn: Layout,
+        drawn: DrawnLayout,
         other: Message,
         tested: list[Cell],
     ) -> matching_report_pb2.MatchingReport:

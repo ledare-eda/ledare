@@ -30,7 +30,6 @@ from python.runfiles import runfiles
 from blocks.preamp import preamp_parameters
 from blocks.preamp.preamp import preamp
 from framework_tests import stick_draw_report as report
-from ledare.layout.routing.lowering.metric import ConstraintError
 from ledare.layout.routing.lowering.results import Limits
 from ledare.layout.stick import diagram
 from ledare.layout.stick.choices_pb2 import DiagramChoices
@@ -89,6 +88,7 @@ def _preamp(path: Path) -> diagram.DiagramLayout:
             Path(_located("_main/ledare/layout/stick/expansion/stick_declarations")),
             Path(_located("_main/ledare/layout/stick/expansion/stick_expand")),
             Path(_located("_main/ledare/layout/stick/frontend/pdk_descriptors.binpb")),
+            Path(_located("_main/ledare/layout/draw/draw")),
         ),
     )
 
@@ -327,7 +327,9 @@ class VoltageDividerTest(unittest.TestCase):
                     lambda file: _located(f"_main/{file}"),
                 )
                 self.assertEqual(pb.FailureKind.Name(found.outcome.kind), "CONFLICT")
-                with self.assertRaises(ConstraintError) as raised:
+                # The drawing program's refusal, in the words of the
+                # Python's ConstraintError, which the report draws by.
+                with self.assertRaises(diagram.DrawingRefused) as raised:
                     _preamp(path).draw(
                         preamp_parameters.parameters("gf180mcuD"),
                         pdks.load("gf180mcuD"),

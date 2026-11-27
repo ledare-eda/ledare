@@ -125,7 +125,7 @@ def drawn(
     parameters: Message,
     pdk: Pdk,
     children: ChildCells | None = None,
-) -> Layout:
+) -> diagram.DrawnLayout:
     """`schematic` at `parameters` on `pdk` drawn from the diagram `name`
     and finished, as the drawing step draws it, given `children`, the cells
     of the blocks that it places."""
