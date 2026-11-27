@@ -1898,7 +1898,17 @@ Each MR's hand-in bar, for its review's findings:
       program, run as a process on its report; check_test.py keeps what reads
       the fixtures' inputs, their reports and `measure_target`; and deleted
       testing.py's `check`, `check_inverter` and `Placed`, which judged in
-      process.
+      process. Then the tests move off the electromigration check's network
+      binding, `_network`, which only tests and the fixtures' generator carry,
+      in four MRs: the first moved ties_test.py's cases to the crate's
+      (ties_rust_test) and deleted ties.py, a copy of the crate's ties; the
+      second moved network_test.py's cases of networks and
+      network_golden_test.py's goldens to a test of the crate's own
+      (network_cases_rust_test, of cells drawn shape by shape as the check's
+      program reads them), its goldens the crate's networks, every field,
+      recorded once (record_network_goldens) where network.py's still held;
+      network_test.py keeps the binding's arrays, and network_golden_test.py the
+      binding's whole networks, until the binding goes.
 
     Which checks are in 15 and which in 16 is settled: 15 has those that read
     the drawn cell, its circuit and the PDK alone; 16 those that read a pool or
@@ -2284,6 +2294,12 @@ is an MR of its own, at the point that it names.
   `external_spice`'s, which the parity holds to the Python; cards.rs takes the
   crate's with the next MR that reruns the symmetry reports, so that no report
   reruns for it alone.
+
+- **The comments that name network_test.py's moved cases** (the network's second
+  tests-move MR, which moved them to network_cases_tests.rs):
+  measuring_tests.rs's three and network_tests.rs's one. An edit of either
+  reruns every report that links the crate, so the next MR that edits each names
+  network_cases_tests.rs in their place.
 
 - **Python's `float` of a str, read twice** (16i-1): pool_program.rs's
   `python_float`, of the temperature in a check's error that no limits cover,
