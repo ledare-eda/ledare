@@ -1452,7 +1452,11 @@ Each MR's hand-in bar, for its review's findings:
       (electromigration_fixtures_test.rs), a case of `measure_target` run in
       process holding it to the action's reports; and deleted check.py's
       `differential_inputs`, `steering_problem` and `steered_splits` and their
-      bindings.
+      bindings. Its second moved measure_test.py's cases of cells of its own,
+      what enters their regions given, and poly_test.py's metal measured alone,
+      into the network crate's tests (measuring_tests.rs), the judge's summary
+      of them held there too (electromigration_reading.rs); measure.py stays
+      until the cases of drawn cells move.
 
     Which checks are in 15 and which in 16 is settled: 15 has those that read
     the drawn cell, its circuit and the PDK alone; 16 those that read a pool or

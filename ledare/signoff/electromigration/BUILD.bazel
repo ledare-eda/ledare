@@ -90,7 +90,12 @@ rust_test(
     crate = ":network_rust",
     data = ["//ledare/pdk:gf180mcuD_descriptor_binpb"],
     env = {"GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)"},
-    deps = ["@rules_rust//rust/runfiles"],
+    deps = [
+        # The judge's summary of the reports that measure_test.py's cases,
+        # moved here, held measure.py's to (measuring_tests.rs).
+        ":electromigration_reading_rust",
+        "@rules_rust//rust/runfiles",
+    ],
 )
 
 # The check of a target in Rust (check.rs, check.py's `measure_target`),

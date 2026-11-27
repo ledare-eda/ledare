@@ -24,7 +24,6 @@ from ledare.signoff.electromigration import _poly
 from ledare.signoff.electromigration.at import At
 from ledare.signoff.electromigration.entering import Entering, Waveforms
 from ledare.signoff.electromigration.inlets import inlets_of
-from ledare.signoff.electromigration.measure import measure_entering
 from ledare.signoff.electromigration.poly import measure_poly, measure_poly_entering
 from ledare.signoff.electromigration.shapes import ElectromigrationError, Flat
 from ledare.signoff.electromigration.testing import (
@@ -218,7 +217,9 @@ class PolyTest(unittest.TestCase):
         """A run of poly 0.18 um wide, gf180mcuD's least, the one link from
         a piece of net a's metal without a pin, where 1 mA enters at a
         diffusion contact, to one with a pin, carries it all, 5.6 mA per
-        um; without the poly meshed, the piece has no way out."""
+        um; without the poly meshed, the piece has no way out, as the network
+        crate's measuring holds of its metal alone (measuring_tests.rs's
+        `metal_that_poly_alone_joins_has_no_way_out`)."""
         cell = Cell("jumper")
         _jumper(cell, 0, 10000, 180)
         region = diffusion(cell, "a", Rect(-2000, 0, -1000, 1000))
@@ -238,9 +239,6 @@ class PolyTest(unittest.TestCase):
             # 1 mA over 53 squares at 15 ohms: about 0.8 V.
             self.assertEqual(run.drop_resistances, "high")
             self.assertGreater(run.drop_mv, 500)
-        _, unmeshed = measure_entering(cell, TECH, 125.0, state)
-        self.assertEqual(len(unmeshed), 1)
-        self.assertIn("no pin leads out of", unmeshed[0])
 
     def test_what_the_floor_leaves_out_of_a_piece_without_a_pin(self) -> None:
         """What the floor left out is tolerated on a piece of metal and poly

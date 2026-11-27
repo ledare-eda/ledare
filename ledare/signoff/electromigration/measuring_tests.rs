@@ -900,3 +900,917 @@ fn the_units_of_cross_sections_and_cuts() {
     let cuts = units.scaled(&[vec![1e-3], vec![-1e-3]], &units.per_cut, f64::abs);
     assert_eq!(cuts, [1.0, 0.25]);
 }
+
+use electromigration_report_rust_proto::ledare::ElectromigrationReport;
+
+// What measure_test.py held measure.py's `measure_entering` to, of cells of
+// its own on gf180mcuD and what enters their regions, the crate's
+// measuring that it called through the extension, which went with it
+// (proposals/layout_in_rust.md, step 16j); and the cell of poly_test.py
+// whose metal alone leaves a piece without a way out.
+
+/// The typical corner and the nominal supply at 125 °C, as a condition's
+/// description names them (testing.py's `TT`).
+const TT: &str = "tt, 125 °C, vdd 3.3 V";
+
+/// The fast corner and the highest supply at 125 °C.
+const FF: &str = "ff, 125 °C, vdd 3.63 V";
+
+/// A milliampere, in amperes.
+const MA: f64 = 1e-3;
+
+/// A cell drawn as testing.py's helpers draw one, shape by shape, each
+/// shape's index its region.
+#[derive(Clone, Default)]
+struct Sketch {
+    shapes: Vec<(String, Rect, String)>,
+    pins: Vec<(String, String, Rect)>,
+}
+
+impl Sketch {
+    /// A shape of `net` on `layer`, by its index.
+    fn add(&mut self, layer: &str, at: Rect, net: &str) -> i64 {
+        self.shapes.push((layer.to_string(), at, net.to_string()));
+        (self.shapes.len() - 1) as i64
+    }
+
+    fn pin(&mut self, net: &str, layer: &str, at: Rect) {
+        self.pins.push((net.to_string(), layer.to_string(), at));
+    }
+
+    /// testing.py's `diffusion`: diffusion of `net` over `at`, in its
+    /// implant, with one contact at its middle, by its region.
+    fn diffusion(&mut self, net: &str, at: Rect) -> i64 {
+        let region = self.add("diff", at, net);
+        self.add("nplus", at.grown(200, 200).expect("grown"), "");
+        self.add("contact", centered(at.cx(), at.cy(), 220, 220), net);
+        region
+    }
+
+    /// testing.py's `wired`: m1 of net a over `rects`, its pins over `pins`,
+    /// and a contact on diffusion under the first rectangle's middle, region
+    /// 0.
+    fn wired(rects: &[Rect], pins: &[Rect]) -> Sketch {
+        let mut found = Sketch::default();
+        let first = rects[0];
+        found.diffusion("a", centered(first.cx(), first.cy(), 360, 360));
+        for at in rects {
+            found.add("m1", *at, "a");
+        }
+        for at in pins {
+            found.pin("a", "m1", *at);
+        }
+        found
+    }
+
+    /// testing.py's `without_pins`: a copy without `net`'s pins.
+    fn without_pins(&self, net: &str) -> Sketch {
+        let mut found = self.clone();
+        found.pins.retain(|(n, _, _)| n != net);
+        found
+    }
+
+    fn cell(&self) -> Cell {
+        Cell {
+            shapes: (self.shapes.iter())
+                .map(|(layer, at, net)| crate::Shape {
+                    layer: layer.as_str().into(),
+                    rect: *at,
+                    net: net.as_str().into(),
+                })
+                .collect(),
+            pins: (self.pins.iter())
+                .map(|(net, layer, at)| crate::Pin {
+                    net: net.as_str().into(),
+                    layer: layer.as_str().into(),
+                    rect: *at,
+                })
+                .collect(),
+            faces: Vec::new(),
+        }
+    }
+}
+
+fn centered(x: i64, y: i64, width: i64, height: i64) -> Rect {
+    Rect::centered(x, y, width, height).expect("centred")
+}
+
+/// testing.py's `split`: net a's diffusion, 20 um long and 0.4 um wide at y
+/// 2 um, with a contact at each end, each under a piece of m1 of its own:
+/// the left one, from y 0 to the diffusion's top, which no pin leads out
+/// of, and the right one, over its contact alone, with a pin. Its region.
+fn split(cell: &mut Sketch) -> i64 {
+    let at = rect(0, 2000, 20000, 2400);
+    let region = cell.add("diff", at, "a");
+    cell.add("nplus", at.grown(200, 200).expect("grown"), "");
+    for x in [200, 19800] {
+        cell.add("contact", centered(x, 2200, 220, 220), "a");
+    }
+    cell.add("m1", rect(0, 0, 400, 2400), "a");
+    cell.add("m1", rect(19600, 2000, 20000, 2400), "a");
+    cell.pin("a", "m1", rect(19600, 2000, 20000, 2400));
+    region
+}
+
+/// testing.py's `loop`: two m1 pads of net a 20 um apart, the current
+/// entering at a contact in the left one's middle and leaving at a pin over
+/// the right one, joined by a path `narrow` wide on m1 along their top and
+/// one `wide` wide along their bottom on `wide_layer`, which a via1 joins to
+/// each pad. Its contact's region.
+fn looped(cell: &mut Sketch, narrow: i64, wide: i64, wide_layer: &str) -> i64 {
+    let height = wide + 800 + narrow;
+    let region = cell.diffusion("a", centered(1000, height / 2, 360, 360));
+    cell.add("m1", rect(0, 0, 2000, height), "a");
+    cell.add("m1", rect(22000, 0, 24000, height), "a");
+    cell.add("m1", rect(2000, height - narrow, 22000, height), "a");
+    cell.add(wide_layer, rect(0, 0, 24000, wide), "a");
+    for x in [1000, 23000] {
+        cell.add("via1", centered(x, wide / 2, 260, 260), "a");
+    }
+    cell.pin("a", "m1", rect(22000, 0, 24000, height));
+    region
+}
+
+/// What enters `amperes`' regions at the DC state `state` at `condition`,
+/// each one device's current (measure_test.py's `_state`).
+fn held_at(state: &str, condition: &str, amperes: &[(i64, f64)]) -> Entering {
+    Entering {
+        state: state.to_string(),
+        condition: condition.to_string(),
+        times: None,
+        amperes: amperes.iter().map(|&(r, a)| (r, vec![a])).collect(),
+        gross: amperes.iter().map(|&(r, a)| (r, vec![a.abs()])).collect(),
+        left_out: HashMap::new(),
+    }
+}
+
+/// What enters `amperes`' regions over the activity `state`'s period at
+/// `condition`, at each of `times`, each one device's current.
+fn over_at(state: &str, condition: &str, times: &[f64], amperes: &[(i64, Vec<f64>)]) -> Entering {
+    Entering {
+        state: state.to_string(),
+        condition: condition.to_string(),
+        times: Some(times.to_vec()),
+        amperes: amperes.to_vec(),
+        gross: (amperes.iter())
+            .map(|(r, a)| (*r, a.iter().map(|v| v.abs()).collect()))
+            .collect(),
+        left_out: HashMap::new(),
+    }
+}
+
+/// measure.py's `measure_entering` of `cell`, named `name`, at 125 °C on
+/// gf180mcuD, its metal meshed within `size`: the report as it wrote it,
+/// its header, the DC states and the activities by their first entries,
+/// the column's temperature and the crate's nets; and the problems.
+fn report_of(
+    name: &str,
+    cell: &Sketch,
+    states: &[Entering],
+    size: f64,
+) -> (ElectromigrationReport, Vec<String>) {
+    let tech = Tech::new(gf180()).expect("gf180mcuD's rules");
+    let drawn = cell.cell();
+    let (nets, problems) = measure_entering(
+        &drawn,
+        &[],
+        &rules_of(&tech, &drawn),
+        &tech,
+        125.0,
+        states,
+        size,
+        crate::MESH_ASPECT,
+    )
+    .expect("measured");
+    let names = |dc: bool| -> Vec<String> {
+        let mut found: Vec<String> = Vec::new();
+        for state in states.iter().filter(|s| s.times.is_none() == dc) {
+            if !found.contains(&state.state) {
+                found.push(state.state.clone());
+            }
+        }
+        found
+    };
+    let report = ElectromigrationReport {
+        cell: name.to_string(),
+        pdk: "gf180mcuD".to_string(),
+        temperature_c: 125.0,
+        limits_c: limits_c(&tech, 125.0).expect("a column"),
+        states: names(true),
+        activities: names(false),
+        nets,
+        ..Default::default()
+    };
+    (report, problems)
+}
+
+/// `report_of` at the default mesh.
+fn measured_at(
+    name: &str,
+    cell: &Sketch,
+    states: &[Entering],
+) -> (ElectromigrationReport, Vec<String>) {
+    report_of(name, cell, states, crate::MESH_SIZE)
+}
+
+/// What `report` gives of `net`'s `layer` (testing.py's `layer_of`).
+fn layer_of<'a>(report: &'a ElectromigrationReport, net: &str, layer: &str) -> &'a LayerCurrent {
+    let found = (report.nets.iter())
+        .find(|n| n.net == net)
+        .unwrap_or_else(|| panic!("no net {net}"));
+    (found.layers.iter())
+        .find(|m| m.layer == layer)
+        .unwrap_or_else(|| panic!("no layer {layer} of {net}"))
+}
+
+/// Whether `a` is `b` to `places` decimal places, as `assertAlmostEqual`
+/// holds it.
+fn almost(a: f64, b: f64, places: i32) -> bool {
+    (a - b).abs() < 0.5 * 10f64.powi(-places)
+}
+
+/// The judge's summary of `report` (electromigration_reading.rs), as
+/// report.py gave it.
+fn summary_of(report: &ElectromigrationReport) -> String {
+    electromigration_reading::summary(report)
+}
+
+/// The problems of what enters diffusion, a tap or poly that no contact
+/// joins to metal, of what enters `cell`'s regions (measure_test.py's
+/// `_contactless`).
+fn contactless(cell: &Sketch, found: Entering) -> Vec<String> {
+    let (_, problems) = measured_at("loose", cell, &[found]);
+    (problems.into_iter())
+        .filter(|p| p.ends_with("which no contact joins to metal"))
+        .collect()
+}
+
+/// A loop of a 0.3 um m1 path and a 0.8 um m2 path, which a via1 joins at
+/// either end: at the high resistances, the vias' rise most and push the
+/// current into the m1 path, whose worst the report names high; the m2
+/// path's is at the typical ones; the contact, in series with both, carries
+/// the same at every set, which names typical
+/// (`test_the_worst_set_of_resistances`).
+#[test]
+fn the_worst_set_of_resistances() {
+    let mut cell = Sketch::default();
+    let region = looped(&mut cell, 300, 800, "m2");
+    let (report, problems) = measured_at("sets", &cell, &[held_at("on", TT, &[(region, MA)])]);
+    assert!(problems.is_empty(), "{problems:?}");
+    let m1 = layer_of(&report, "a", "m1");
+    assert_eq!(m1.worst.resistances, "high");
+    assert_eq!(m1.worst.width_um, 0.3);
+    assert!(m1.worst.value_ma * 0.3 > 0.75, "{}", m1.worst.value_ma);
+    assert_eq!(layer_of(&report, "a", "m2").worst.resistances, "typical");
+    let contact = layer_of(&report, "a", "contact");
+    assert_eq!(contact.worst.resistances, "typical");
+    assert!(
+        almost(contact.worst.value_ma, 1.0, 7),
+        "{}",
+        contact.worst.value_ma
+    );
+}
+
+/// Wire by wire, the worst of every state at every condition, named with
+/// both: a's m1 at the typical corner and the nominal supply in one state,
+/// b's at the fast corner and the highest supply in another; c's, alike
+/// everywhere, as a resistor's current is at every corner, names the first
+/// state at the typical corner (`test_the_worst_of_every_state_and_condition`).
+#[test]
+fn the_worst_of_every_state_and_condition() {
+    let mut cell = Sketch::default();
+    let mut regions = HashMap::new();
+    for (k, net) in ["a", "b", "c"].into_iter().enumerate() {
+        let y = 5000 * k as i64;
+        regions.insert(net, cell.diffusion(net, centered(1000, y + 200, 360, 360)));
+        cell.add("m1", rect(0, y, 10000, y + 400), net);
+        cell.pin(net, "m1", rect(9600, y, 10000, y + 400));
+    }
+    let (a, b, c) = (regions["a"], regions["b"], regions["c"]);
+    let states = [
+        held_at("idle", TT, &[(a, MA), (b, 0.1 * MA), (c, 0.2 * MA)]),
+        held_at("loaded", TT, &[(a, 0.5 * MA), (b, 0.2 * MA), (c, 0.2 * MA)]),
+        held_at("idle", FF, &[(a, 0.8 * MA), (b, 0.1 * MA), (c, 0.2 * MA)]),
+        held_at("loaded", FF, &[(a, 0.4 * MA), (b, 0.3 * MA), (c, 0.2 * MA)]),
+    ];
+    let (report, problems) = measured_at("conditions", &cell, &states);
+    assert!(problems.is_empty(), "{problems:?}");
+    // The report's DC states, each once in the order first given, are the
+    // report's writer's, measure.py's, held there (measure_test.py's
+    // `test_the_states_and_activities_by_their_first_entries`).
+    for (net, state, condition, amperes) in [
+        ("a", "idle", TT, 1.0),
+        ("b", "loaded", FF, 0.3),
+        ("c", "idle", TT, 0.2),
+    ] {
+        let worst = &layer_of(&report, net, "m1").worst;
+        assert_eq!(
+            (worst.state.as_str(), worst.condition.as_str()),
+            (state, condition),
+            "{net}"
+        );
+        assert!(
+            almost(worst.value_ma, amperes / 0.4, 3),
+            "{net}: {}",
+            worst.value_ma
+        );
+        let contact = &layer_of(&report, net, "contact").worst;
+        assert_eq!(
+            (contact.state.as_str(), contact.condition.as_str()),
+            (state, condition),
+            "{net}"
+        );
+        let carried = report.nets.iter().find(|n| n.net == net).unwrap().amperes;
+        assert!(almost(carried / MA, amperes, 7), "{net}: {carried}");
+    }
+    let summary = summary_of(&report);
+    assert!(
+        summary.contains(&format!("; loaded at {FF}, typical resistances")),
+        "{summary}"
+    );
+}
+
+/// Two contacts on a's metal, which no pin leads out of: what enters one
+/// leaves through the other ("no pin"); the currents into it balance within
+/// 0.1 % of their sizes at each state, held to that state's own, or the
+/// test fails (`test_a_piece_of_metal_without_a_pin`).
+#[test]
+fn a_piece_of_metal_without_a_pin() {
+    let mut cell = Sketch::default();
+    let first = cell.diffusion("a", rect(0, 0, 400, 400));
+    let second = cell.diffusion("a", rect(19600, 0, 20000, 400));
+    cell.add("m1", rect(0, 0, 20000, 400), "a");
+    let (report, problems) = measured_at(
+        "pinless",
+        &cell,
+        &[
+            held_at("on", TT, &[(first, MA), (second, -MA)]),
+            held_at("near", TT, &[(first, MA), (second, -0.9995 * MA)]),
+        ],
+    );
+    assert!(problems.is_empty(), "{problems:?}");
+    let m1 = layer_of(&report, "a", "m1");
+    assert!(almost(m1.worst.value_ma, 2.5, 3), "{}", m1.worst.value_ma);
+    assert_eq!(
+        m1.worst.exit,
+        "no pin, so what enters it leaves through its other terminals"
+    );
+    let (_, problems) = measured_at(
+        "pinless",
+        &cell,
+        &[
+            held_at("off", TT, &[(first, MA), (second, -0.99 * MA)]),
+            held_at("big", TT, &[(first, 10.0 * MA), (second, -10.0 * MA)]),
+            held_at("small", TT, &[(first, 1e-6), (second, -0.99e-6)]),
+        ],
+    );
+    assert_eq!(
+        problems,
+        [
+            format!("off at {TT}: 10 uA enters a piece of a's metal that no pin leads out of"),
+            format!("small at {TT}: 0.01 uA enters a piece of a's metal that no pin leads out of"),
+        ]
+    );
+}
+
+/// What the floor left out is tolerated on a piece by the piece's share of
+/// each region, and at each time on its own: the left piece of `split`,
+/// which no pin leads out of, takes half of the diffusion's 2.2 pA and
+/// 2.6 pA, 1.1 pA and 1.3 pA, beside half of the 0.8 pA and 0.4 pA left out
+/// of it, 0.4 pA and 0.2 pA, so that 1.1 pA could be 0.7 pA with every
+/// current and balances, and 1.3 pA couldn't be under 1.1 pA and fails; at
+/// two DC states, and at two times of a period
+/// (`test_what_the_floor_left_out_of_a_piece_by_its_share`).
+#[test]
+fn what_the_floor_left_out_of_a_piece_by_its_share() {
+    let mut cell = Sketch::default();
+    let region = split(&mut cell);
+    let (into, out) = ([2.2e-12, 2.6e-12], [8e-13, 4e-13]);
+    let left = |entering: Entering, left_out: Vec<f64>| Entering {
+        gross: entering.amperes.iter().cloned().collect(),
+        left_out: [(region, left_out)].into_iter().collect(),
+        ..entering
+    };
+    let states: Vec<Entering> = [("early", 0), ("late", 1)]
+        .into_iter()
+        .map(|(name, k)| left(held_at(name, TT, &[(region, into[k])]), vec![out[k]]))
+        .collect();
+    let (_, problems) = measured_at("split", &cell, &states);
+    assert_eq!(
+        problems,
+        [format!(
+            "late at {TT}: 1.3e-06 uA enters a piece of a's metal that no pin leads out of"
+        )]
+    );
+    let times = [0.0, 1e-9];
+    let cycling = left(
+        over_at("cycling", TT, &times, &[(region, into.to_vec())]),
+        out.to_vec(),
+    );
+    let (_, problems) = measured_at("split", &cell, &[cycling]);
+    assert_eq!(
+        problems,
+        [format!(
+            "cycling at {TT}: 1.3e-06 uA enters a piece of a's metal that no pin leads out \
+             of, at its worst time"
+        )]
+    );
+    // The first sample alone, at each time of a period, balances.
+    let alone = left(
+        over_at("cycling", TT, &times, &[(region, vec![into[0]; 2])]),
+        vec![out[0]; 2],
+    );
+    let (_, problems) = measured_at("split", &cell, &[alone]);
+    assert!(problems.is_empty(), "{problems:?}");
+}
+
+/// A net that carries less than 1 pA, leakage, isn't reported
+/// (`test_what_isnt_reported`).
+#[test]
+fn what_isn_t_reported() {
+    let mut cell = Sketch::default();
+    let region = cell.diffusion("a", rect(0, 0, 400, 400));
+    cell.add("m1", rect(0, 0, 5000, 400), "a");
+    cell.pin("a", "m1", rect(4600, 0, 5000, 400));
+    let (report, _) = measured_at("leaky", &cell, &[held_at("on", TT, &[(region, 5e-13)])]);
+    assert!(report.nets.is_empty());
+    let (report, _) = measured_at("leaky", &cell, &[held_at("on", TT, &[(region, 5e-12)])]);
+    assert_eq!(
+        report
+            .nets
+            .iter()
+            .map(|n| n.net.as_str())
+            .collect::<Vec<_>>(),
+        ["a"]
+    );
+}
+
+/// A 0.3 um rail that ten 0.4 um stubs feed, 0.15 mA each, and that turns
+/// up at its end to a pin: from its second stub on, the rail is over its
+/// limit, but for the cross-sections across a stub's end and the rail,
+/// 2.3 um long, and so is the arm that turns up; they are two wires, the
+/// rail and the arm, however many shapes their cross-sections cross
+/// (`test_a_rail_is_one_wire`).
+#[test]
+fn a_rail_is_one_wire() {
+    let mut cell = Sketch::default();
+    cell.add("m1", rect(0, 0, 22000, 300), "a");
+    cell.add("m1", rect(21700, 0, 22000, 10000), "a");
+    cell.pin("a", "m1", rect(21700, 9000, 22000, 10000));
+    let mut regions = Vec::new();
+    for x in (1000..21000).step_by(2000) {
+        cell.add("m1", rect(x, -2000, x + 400, 300), "a");
+        regions.push(cell.diffusion("a", centered(x + 200, -1700, 360, 360)));
+    }
+    let on: Vec<(i64, f64)> = regions.iter().map(|&r| (r, 0.15 * MA)).collect();
+    let (report, problems) = measured_at("rail", &cell, &[held_at("on", TT, &on)]);
+    assert!(problems.is_empty(), "{problems:?}");
+    let m1 = layer_of(&report, "a", "m1");
+    // The rail's worst is across it, at its middle's height; the arm's
+    // across the arm, at its middle's place along x.
+    let mut across: Vec<(bool, bool)> = (m1.over.iter())
+        .map(|w| (w.x_um == 21.85, w.y_um == 0.15))
+        .collect();
+    across.sort();
+    assert_eq!(across, [(false, true), (true, false)]);
+    assert!(
+        almost(m1.worst.value_ma, 1.5 / 0.3, 3),
+        "{}",
+        m1.worst.value_ma
+    );
+    let summary = summary_of(&report);
+    for words in [
+        "m1: ",
+        "; 2 wires over the limit",
+        "2 wires and 0 cuts over their limits",
+    ] {
+        assert!(summary.contains(words), "{words}: {summary}");
+    }
+}
+
+/// Two via1s, left and right, and two via2s, below and above, alternate
+/// corner to corner on an m2 pad, as at the preamplifier's vss landing on
+/// gf180mcuD: the current crosses the pad from each via1 to the via2s,
+/// half of the 0.1 mA that the rail below brings across the 0.8 um pad at
+/// the via2s' sides, at every size of the mesh. A cut joins only the cells
+/// under it, as its edges are grid lines, so no cell that straddles two
+/// cuts' corners joins them past the pad
+/// (`test_cuts_that_meet_at_a_corner_on_a_pad`).
+#[test]
+fn cuts_that_meet_at_a_corner_on_a_pad() {
+    let mut cell = Sketch::default();
+    let region = cell.diffusion("a", centered(-4000, 400, 360, 360));
+    cell.add("m1", rect(-4500, 150, 1020, 650), "a");
+    cell.add("m2", rect(0, 0, 1020, 800), "a");
+    for x in [120, 640] {
+        cell.add("via1", rect(x, 270, x + 260, 530), "a");
+    }
+    for y in [10, 530] {
+        cell.add("via2", rect(380, y, 640, y + 260), "a");
+    }
+    cell.add("m3", rect(370, -50, 650, 10000), "a");
+    cell.pin("a", "m3", rect(370, 9000, 650, 10000));
+    for size in [1.0, 0.5] {
+        let (report, problems) = report_of(
+            "landing",
+            &cell,
+            &[held_at("on", TT, &[(region, 0.1 * MA)])],
+            size,
+        );
+        assert!(problems.is_empty(), "{size}: {problems:?}");
+        let m2 = &layer_of(&report, "a", "m2").worst;
+        assert!(
+            almost(m2.value_ma, 0.05 / 0.8, 9),
+            "{size}: {}",
+            m2.value_ma
+        );
+        assert_eq!(m2.width_um, 0.8, "{size}");
+    }
+}
+
+/// The wire of testing.py's `wired`: 20 um of 0.4 um m1 of net a to its pin,
+/// fed at region 0.
+fn wire() -> Sketch {
+    Sketch::wired(
+        &[rect(0, 0, 400, 400), rect(0, 0, 20000, 400)],
+        &[rect(19000, 0, 20000, 400)],
+    )
+}
+
+/// Two regions with the same waveform both contribute to what the net
+/// carries, and equal periods at later conditions keep the first one's
+/// name on the worst wire and contact
+/// (`test_repeated_currents_keep_the_total_and_first_condition`).
+#[test]
+fn repeated_currents_keep_the_total_and_first_condition() {
+    let mut cell = Sketch::default();
+    let regions: Vec<i64> = [1000, 3000]
+        .into_iter()
+        .map(|x| cell.diffusion("a", centered(x, 200, 360, 360)))
+        .collect();
+    cell.add("m1", rect(0, 0, 10000, 400), "a");
+    cell.pin("a", "m1", rect(9600, 0, 10000, 400));
+    let times = [0.0, 0.25, 0.75, 1.0];
+    let into: Vec<f64> = [0.0, 0.8, 0.8, 0.0].iter().map(|v| v * MA).collect();
+    let amperes: Vec<(i64, Vec<f64>)> = regions.iter().map(|&r| (r, into.clone())).collect();
+    let states = [
+        over_at("first", TT, &times, &amperes),
+        over_at("second", FF, &times, &amperes),
+    ];
+    let (report, problems) = measured_at("repeated", &cell, &states);
+    assert!(problems.is_empty(), "{problems:?}");
+    // The activities in the order first given are measure.py's, held there
+    // (measure_test.py's `test_the_states_and_activities_by_their_first_entries`).
+    assert_eq!(report.nets.len(), 1);
+    assert!(
+        almost(report.nets[0].amperes / MA, 1.2, 7),
+        "{}",
+        report.nets[0].amperes
+    );
+    for (layer, expected) in [("m1", 3.0), ("contact", 0.6)] {
+        let worst = &layer_of(&report, "a", layer).worst;
+        assert_eq!(
+            (worst.state.as_str(), worst.condition.as_str()),
+            ("first", TT),
+            "{layer}"
+        );
+        assert!(
+            almost(worst.value_ma, expected, 6),
+            "{layer}: {}",
+            worst.value_ma
+        );
+    }
+}
+
+/// Three activities through one wire, each with its own times and
+/// currents, measured together, each in turn carrying the most: the worst
+/// names it, at what it gives alone, so that each activity's figures are
+/// its own (`test_several_activities_each_its_own`).
+#[test]
+fn several_activities_each_its_own() {
+    let cell = wire();
+    let steps = [("first", 5usize), ("second", 7), ("third", 4)];
+    for (largest, _) in steps {
+        let states: Vec<Entering> = (steps.iter().enumerate())
+            .map(|(k, &(name, count))| {
+                // NumPy's `linspace(0.0, 1.0, count)`.
+                let times: Vec<f64> = (0..count).map(|i| i as f64 / (count - 1) as f64).collect();
+                let peak = if name == largest {
+                    3.0
+                } else {
+                    1.0 + k as f64 / 2.0
+                };
+                let into: Vec<f64> = (times.iter())
+                    .map(|t| peak * MA * (std::f64::consts::PI * t).sin())
+                    .collect();
+                over_at(name, TT, &times, &[(0, into)])
+            })
+            .collect();
+        let (report, problems) = measured_at("wire", &cell, &states);
+        assert!(problems.is_empty(), "{largest}: {problems:?}");
+        let worst = &layer_of(&report, "a", "m1").worst;
+        let alone = states.iter().find(|s| s.state == largest).unwrap().clone();
+        let (alone, _) = measured_at("wire", &cell, &[alone]);
+        assert_eq!(worst.state, largest);
+        assert!(
+            almost(
+                worst.value_ma,
+                layer_of(&alone, "a", "m1").worst.value_ma,
+                12
+            ),
+            "{largest}"
+        );
+        // Of the activity's own samples: the wire carries all that enters
+        // it, one way, held by its time average, linear between samples,
+        // over its 0.4 um width, in mA per um.
+        let largest_state = states.iter().find(|s| s.state == largest).unwrap();
+        let times = largest_state.times.as_deref().unwrap();
+        let into = &largest_state.amperes[0].1;
+        let carried: f64 = (times.windows(2).zip(into.windows(2)))
+            .map(|(t, i)| (t[1] - t[0]) * (i[0] + i[1]) / 2.0)
+            .sum();
+        let expected = carried / (times[times.len() - 1] - times[0]) / MA / 0.4;
+        assert_eq!(worst.figure, "average", "{largest}");
+        assert!(
+            almost(worst.value_ma, expected, 9),
+            "{largest}: {} against {expected}",
+            worst.value_ma
+        );
+    }
+}
+
+/// On gf180mcuD, 0.9 mA in for 0.4 of the period and 0.45 mA out for as
+/// long, through a 0.4 um wire to its pin: held to the bidirectional limit,
+/// 1.0 mA per um, by its average in the direction with the higher peak,
+/// 0.36 mA, 0.9 mA per um, rather than to the steady limit, 0.67, by its
+/// time average, 0.18 mA, 0.45 mA per um; and its contact alike, against
+/// 0.28 mA a cut (`test_a_wire_whose_current_reverses`).
+#[test]
+fn a_wire_whose_current_reverses() {
+    let times = [0.0, 0.1, 0.4, 0.5, 0.6, 0.9, 1.0];
+    let into: Vec<f64> = [0.0, 0.9, 0.9, 0.0, -0.45, -0.45, 0.0]
+        .iter()
+        .map(|v| v * MA)
+        .collect();
+    let (report, problems) = measured_at(
+        "wire",
+        &wire(),
+        &[over_at("cycling", TT, &times, &[(0, into)])],
+    );
+    assert!(problems.is_empty(), "{problems:?}");
+    assert_eq!(report.nets.len(), 1);
+    // What it carries, on average over the period, either way.
+    assert!(
+        almost(report.nets[0].amperes / MA, 0.54, 7),
+        "{}",
+        report.nets[0].amperes
+    );
+    let m1 = &layer_of(&report, "a", "m1").worst;
+    assert_eq!((m1.figure.as_str(), m1.limit_ma), ("bidirectional", 1.0));
+    assert!(almost(m1.value_ma, 0.9, 6), "{}", m1.value_ma);
+    assert!(almost(m1.ratio, 0.9, 6), "{}", m1.ratio);
+    let contact = &layer_of(&report, "a", "contact").worst;
+    assert_eq!(
+        (contact.figure.as_str(), contact.limit_ma),
+        ("bidirectional", 0.28)
+    );
+    assert!(almost(contact.value_ma, 0.36, 6), "{}", contact.value_ma);
+    let summary = summary_of(&report);
+    assert!(
+        summary.contains(
+            "0.9 mA per um averaged over the direction with the higher peak, m1 0.4 um wide"
+        ),
+        "{summary}"
+    );
+}
+
+/// On gf180mcuD, 1 mA in for half the period and 0.1 mA out for the other
+/// half, through the 0.4 um wire: its time average, 0.45 mA, 1.12 mA per
+/// um, 1.68 of the steady limit, binds, where the manual's rule for a
+/// current that reverses, its average in the direction with the higher
+/// peak, 0.5 mA, 1.25 mA per um, against the bidirectional limit, would
+/// hold it to 1.25 of that: the check holds a current to both, stricter by
+/// up to the two limits' ratio, 1.5; the period's figures, its time
+/// average's size, its average over the direction with the higher peak, its
+/// larger direction's and its RMS
+/// (`test_a_current_mostly_one_way_is_held_by_its_average`).
+#[test]
+fn a_current_mostly_one_way_is_held_by_its_average() {
+    let times = [0.0, 0.5, 0.5, 1.0];
+    let into: Vec<f64> = [1.0, 1.0, -0.1, -0.1].iter().map(|v| v * MA).collect();
+    let (report, problems) = measured_at(
+        "wire",
+        &wire(),
+        &[over_at("pulsed", TT, &times, &[(0, into.clone())])],
+    );
+    assert!(problems.is_empty(), "{problems:?}");
+    let m1 = layer_of(&report, "a", "m1");
+    assert_eq!(
+        (m1.worst.figure.as_str(), m1.worst.limit_ma),
+        ("average", 0.67)
+    );
+    assert!(almost(m1.worst.value_ma, 1.125, 6), "{}", m1.worst.value_ma);
+    assert!(
+        almost(m1.worst.ratio, 1.125 / 0.67, 6),
+        "{}",
+        m1.worst.ratio
+    );
+    assert_eq!(m1.over.len(), 1);
+    let response = [1.0];
+    let found = crate::figures::over_periods(
+        worst::Matrix {
+            values: &response,
+            rows: 1,
+            columns: 1,
+        },
+        &[crate::figures::Period {
+            w: worst::Matrix {
+                values: &into,
+                rows: 1,
+                columns: into.len(),
+            },
+            times: &times,
+        }],
+    );
+    // To NumPy's `assert_allclose`, 1e-7 of each figure.
+    let expected = [0.45, 0.5, 0.5, 0.505f64.sqrt()];
+    assert_eq!(found[0].len(), expected.len());
+    for (figure, expected) in found[0].iter().zip(expected) {
+        assert!(
+            (figure / MA - expected).abs() <= 1e-7 * expected,
+            "{figure} {expected}"
+        );
+    }
+}
+
+/// Over an activity, what enters diffusion that no contact joins to metal,
+/// and what enters a piece of metal that no pin leads out of, balance at
+/// each time of the period, not on average: a current in and out again
+/// within the period fails, named at its worst time
+/// (`test_currents_that_dont_balance_at_some_time`).
+#[test]
+fn currents_that_don_t_balance_at_some_time() {
+    let mut cell = wire();
+    let loose = cell.add("diff", rect(0, 5000, 400, 5400), "b");
+    let times = [0.0, 0.25, 0.5, 0.75, 1.0];
+    let swing: Vec<f64> = [0.0, 1.0, 0.0, -1.0, 0.0].iter().map(|v| v * MA).collect();
+    let (_, problems) = measured_at(
+        "wire",
+        &cell,
+        &[over_at(
+            "swinging",
+            TT,
+            &times,
+            &[(0, swing.clone()), (loose, swing.clone())],
+        )],
+    );
+    assert_eq!(
+        problems,
+        [format!(
+            "swinging at {TT}: 1000 uA enters b's diff at (0, 5)-(0.4, 5.4) um, which no \
+             contact joins to metal"
+        )]
+    );
+    let (_, problems) = measured_at(
+        "wire",
+        &cell.without_pins("a"),
+        &[over_at("swinging", TT, &times, &[(0, swing)])],
+    );
+    assert_eq!(
+        problems,
+        [format!(
+            "swinging at {TT}: 1000 uA enters a piece of a's metal that no pin leads out of, \
+             at its worst time"
+        )]
+    );
+}
+
+/// The wire without its pin, beside diffusion of net b that no contact
+/// joins (measure_test.py's `PartsTest`): the wire's region 0, the loose
+/// diffusion's its own.
+fn loose() -> (Sketch, i64) {
+    let mut cell = Sketch::wired(&[rect(0, 0, 400, 400), rect(0, 0, 5000, 400)], &[]);
+    let loose = cell.add("diff", rect(0, 5000, 400, 5400), "b");
+    (cell, loose)
+}
+
+/// What enters diffusion that no contact joins to metal fails unless it
+/// adds up to nothing, as series devices' currents into the diffusion
+/// between them do; contacted diffusion carries it away
+/// (`test_current_into_diffusion_that_no_contact_joins`).
+#[test]
+fn current_into_diffusion_that_no_contact_joins() {
+    let (cell, loose) = loose();
+    let found = held_at("on", TT, &[(0, MA), (loose, MA)]);
+    assert_eq!(
+        contactless(&cell, found),
+        [format!(
+            "on at {TT}: 1000 uA enters b's diff at (0, 5)-(0.4, 5.4) um, which no contact \
+             joins to metal"
+        )]
+    );
+    let series = Entering {
+        gross: [(0, vec![MA]), (loose, vec![2.0 * MA])]
+            .into_iter()
+            .collect(),
+        ..held_at("on", TT, &[(0, MA), (loose, 0.0)])
+    };
+    assert!(contactless(&cell, series).is_empty());
+}
+
+/// A current into diffusion that no contact joins, constant over an
+/// activity's period of no time, is one value, as NumPy broadcasts it
+/// against the others, and fails as it would at a DC state
+/// (`test_a_constant_current_over_a_period_of_no_time`).
+#[test]
+fn a_constant_current_over_a_period_of_no_time() {
+    let mut cell = Sketch::default();
+    cell.add("diff", rect(0, 5000, 400, 5400), "b");
+    let found = Entering {
+        times: Some(Vec::new()),
+        ..held_at("on", TT, &[(0, MA)])
+    };
+    assert_eq!(
+        contactless(&cell, found),
+        [format!(
+            "on at {TT}: 1000 uA enters b's diff at (0, 5)-(0.4, 5.4) um, which no contact \
+             joins to metal"
+        )]
+    );
+}
+
+/// Diffusion that no contact joins to metal, where a device lets in 1.2 pA
+/// and a passive that the floor left out would let out 0.4 pA, balances,
+/// at a DC state and at each time of a period; at 5 pA, more than the
+/// passive could explain, it fails; each time beside its own
+/// (`test_what_the_floor_leaves_out_of_diffusion_that_no_contact_joins`).
+#[test]
+fn what_the_floor_leaves_out_of_diffusion_that_no_contact_joins() {
+    let (cell, loose) = loose();
+    // `amperes` into the loose diffusion, beside the 0.4 pA left out, at a
+    // DC state, or at each time of `period`.
+    let entering = |amperes: &[f64], out: &[f64], period: Option<&[f64]>| Entering {
+        state: "on".to_string(),
+        condition: TT.to_string(),
+        times: period.map(<[f64]>::to_vec),
+        amperes: vec![(0, vec![MA]), (loose, amperes.to_vec())],
+        gross: [(0, vec![MA]), (loose, amperes.to_vec())]
+            .into_iter()
+            .collect(),
+        left_out: [(loose, out.to_vec())].into_iter().collect(),
+    };
+    let refused = |amperes: &str| {
+        vec![format!(
+            "on at {TT}: {amperes} uA enters b's diff at (0, 5)-(0.4, 5.4) um, which no \
+             contact joins to metal"
+        )]
+    };
+    let period = [0.0, 1.0];
+    for times in [None, Some(&period[..])] {
+        let n = times.map_or(1, <[f64]>::len);
+        assert!(
+            contactless(&cell, entering(&vec![1.2e-12; n], &vec![4e-13; n], times)).is_empty(),
+            "{times:?}"
+        );
+        assert_eq!(
+            contactless(&cell, entering(&vec![5e-12; n], &vec![4e-13; n], times)),
+            refused("5e-06"),
+            "{times:?}"
+        );
+    }
+    // Each time beside its own: 1.1 pA beside 0.4 pA balances, 1.3 pA
+    // beside 0.2 pA doesn't, as it would beside the period's 0.4 pA.
+    let into = [1.1e-12, 1.3e-12];
+    assert_eq!(
+        contactless(&cell, entering(&into, &[4e-13, 2e-13], Some(&period))),
+        refused("1.3e-06")
+    );
+    // The first sample alone, at each time of a period, balances.
+    assert!(contactless(&cell, entering(&[into[0]; 2], &[4e-13; 2], Some(&period))).is_empty());
+}
+
+/// A run of poly 0.18 um wide, the one link from a piece of net a's metal
+/// without a pin, where 1 mA enters at a diffusion contact, to one with a
+/// pin: of its metal alone, without the poly meshed, the piece has no way
+/// out (poly_test.py's `test_poly_that_joins_two_pieces_of_metal`, whose
+/// poly the poly checks' crate holds, poly_tests.rs).
+#[test]
+fn metal_that_poly_alone_joins_has_no_way_out() {
+    let mut cell = Sketch::default();
+    // poly_test.py's `_jumper`: the run, with a contact and an m1 pad over
+    // each end.
+    cell.add("poly", rect(0, 0, 10000, 180), "a");
+    for x in [0, 9600] {
+        let pad = rect(x, 0, x + 400, 400);
+        cell.add("poly", pad, "a");
+        cell.add("contact", centered(pad.cx(), pad.cy(), 220, 220), "a");
+        cell.add("m1", pad, "a");
+    }
+    let region = cell.diffusion("a", rect(-2000, 0, -1000, 1000));
+    cell.add("m1", rect(-2000, 0, 400, 1000), "a");
+    cell.add("m1", rect(9600, 0, 12000, 1000), "a");
+    cell.pin("a", "m1", rect(11000, 0, 12000, 1000));
+    let (_, unmeshed) = measured_at("jumper", &cell, &[held_at("midway", TT, &[(region, MA)])]);
+    assert_eq!(unmeshed.len(), 1, "{unmeshed:?}");
+    assert!(unmeshed[0].contains("no pin leads out of"), "{unmeshed:?}");
+}
