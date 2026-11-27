@@ -1079,9 +1079,17 @@ fn the_specs_unfinishing() {
     }
 }
 
+/// What MR 4's families' block and the items' contract find of a line, in
+/// that order (`contract_problems`, `drc_family_problems`).
+fn drc_family_and_contract(line: &Line) -> Vec<String> {
+    let mut found = contract_of(line);
+    found.extend(drc_family_problems(line));
+    found
+}
+
 /// MR 4's families' structure: DRC's "What checked it" its decks' words, a
 /// guideline deck output's its ID's and purposes', and a count's
-/// acceptance its count's words.
+/// acceptance its count's words and its items'.
 #[test]
 fn the_drc_familys_structure() {
     use signoff_table_rust_proto::ledare::signoff::table::{CheckedBy, Deck, sentence::Of};
@@ -1115,12 +1123,14 @@ fn the_drc_familys_structure() {
         ["its \"What checked it\" isn't its decks'"]
     );
     let stated = signoff_table_rust_proto::ledare::signoff::table::Item {
-        detail: "least_widths".into(),
+        over: true,
+        accepted_by: "least_widths".into(),
         accepted: "measured".into(),
         ..Default::default()
     };
     let g13 = Line {
         family: Family::G13.into(),
+        key: "g13".into(),
         items: vec![stated.clone(), stated],
         ..single(
             "Relaxed metal line width",
@@ -1129,17 +1139,29 @@ fn the_drc_familys_structure() {
             Rating::NOT_FOLLOWED,
         )
     };
-    assert_eq!(drc_family_problems(&g13), Vec::<String>::new());
+    assert_eq!(drc_family_and_contract(&g13), Vec::<String>::new());
     let mut miscounted = g13.clone();
     if let Some(Of::Acceptance(accepted)) = &mut miscounted.sentences[0].of {
         accepted.count = 3;
     }
     assert_eq!(
-        drc_family_problems(&miscounted),
+        drc_family_and_contract(&miscounted),
         [
+            "its acceptance doesn't count its items",
             "its acceptance's words aren't its structure's",
-            "its acceptance doesn't count its items"
         ]
+    );
+    // An item's statement in its detail, a code, as G13's items carried it
+    // before the items' contract, isn't what accepts it.
+    let mut coded = g13.clone();
+    for item in &mut coded.items {
+        item.detail = std::mem::take(&mut item.accepted_by);
+    }
+    let found = drc_family_and_contract(&coded);
+    assert!(
+        found.contains(&"its acceptance doesn't count its items".to_string())
+            && found.contains(&"its item `` isn't of its line's kinds, or accepted so".to_string()),
+        "{found:?}"
     );
     let package = Line {
         family: Family::PACKAGE_GUIDELINE.into(),
@@ -1179,7 +1201,7 @@ fn the_drc_familys_items() {
     };
     let decline: guidelines::Decline = ("G13".into(), vec![("G13_m3".into(), 1)], "load".into());
     let line = crate::relaxed::g13_line(&report, &[decline], 10, "a range", "").expect("a kind");
-    assert_eq!(drc_family_problems(&line), Vec::<String>::new());
+    assert_eq!(drc_family_and_contract(&line), Vec::<String>::new());
     // The item as the reviewed commit made it.
     let mut old = line.clone();
     let item = &mut old.items[0];
@@ -1188,10 +1210,10 @@ fn the_drc_familys_items() {
         item.ratio,
         item.over,
         item.accepted,
-        item.detail,
+        item.accepted_by,
     ) = (false, 0.0, false, String::new(), String::new());
     assert_eq!(
-        drc_family_problems(&old),
+        drc_family_and_contract(&old),
         [
             "its acceptance doesn't count its items",
             "its item `clk` isn't a least's comparison of its figure",
@@ -1218,17 +1240,38 @@ fn the_drc_familys_items() {
         family: Family::DRC.into(),
         items: vec![signoff_table_rust_proto::ledare::signoff::table::Item {
             item: "M1.1".into(),
+            over: true,
+            accepted_by: KNOWN_VIOLATION.into(),
             accepted: "accepted".into(),
             at_most: Some(1.25),
             ..Default::default()
         }],
         ..crate::words::line("DRC", "", sentences, Rating::NOT_OK)
     };
-    assert_eq!(drc_family_problems(&drc), Vec::<String>::new());
+    assert_eq!(drc_family_and_contract(&drc), Vec::<String>::new());
     drc.items[0].at_most = None;
     assert_eq!(
         drc_family_problems(&drc),
         ["its item `M1.1` isn't accepted as its listing says"]
+    );
+    // An item that its listing names, of its reason and bound, but that
+    // doesn't say what accepts it.
+    drc.items[0].at_most = Some(1.25);
+    drc.items[0].accepted_by.clear();
+    assert_eq!(
+        drc_family_and_contract(&drc),
+        [
+            "its item `M1.1` carries what accepts it, but nothing accepts it",
+            "its item `M1.1` has a bound of no entry's",
+            "its item `M1.1` isn't accepted as its listing says",
+        ]
+    );
+    // A failing rule that isn't over.
+    drc.items[0].accepted_by = KNOWN_VIOLATION.into();
+    drc.items[0].over = false;
+    assert_eq!(
+        drc_family_problems(&drc),
+        ["its item `M1.1` isn't of its line's kinds, or accepted so"]
     );
 }
 
@@ -1260,11 +1303,11 @@ fn the_drc_familys_items_rechecked() {
     };
     let decline: guidelines::Decline = ("G13".into(), vec![("G13_m3".into(), 1)], "load".into());
     let line = crate::relaxed::g13_line(&report, &[decline], 10, "a range", "").expect("a kind");
-    assert_eq!(drc_family_problems(&line), Vec::<String>::new());
+    assert_eq!(drc_family_and_contract(&line), Vec::<String>::new());
     let mut miscounted = line.clone();
     miscounted.items[3].accepted = "other".into();
     assert_eq!(
-        drc_family_problems(&miscounted),
+        drc_family_and_contract(&miscounted),
         ["its acceptance doesn't count its items"]
     );
 
@@ -1287,6 +1330,8 @@ fn the_drc_familys_items_rechecked() {
             crate::accepts::listing("drc", &listed, &Default::default(), false).expect("a listing");
         let item = signoff_table_rust_proto::ledare::signoff::table::Item {
             item: "M1.1".into(),
+            over: true,
+            accepted_by: KNOWN_VIOLATION.into(),
             accepted: "accepted".into(),
             at_most,
             ..Default::default()
@@ -1299,9 +1344,9 @@ fn the_drc_familys_items_rechecked() {
     };
     let nan = listed_line(Some(f64::NAN));
     assert!(nan.result.contains("(each at most nan)") || nan.result.contains("at most nan"));
-    assert_eq!(drc_family_problems(&nan), Vec::<String>::new());
+    assert_eq!(drc_family_and_contract(&nan), Vec::<String>::new());
     let mut duplicate = listed_line(Some(1.25));
-    assert_eq!(drc_family_problems(&duplicate), Vec::<String>::new());
+    assert_eq!(drc_family_and_contract(&duplicate), Vec::<String>::new());
     duplicate.items[1].at_most = Some(2.0);
     assert_eq!(
         drc_family_problems(&duplicate),
@@ -1385,4 +1430,219 @@ fn a_sign_off_hazards_structure_and_drc_s_omissions() {
         !found.iter().any(|p| p.contains("Matching: an omission")),
         "{found:?}"
     );
+}
+
+/// Whether `consistent_changed` of `line`, changed by `change`, names
+/// `problem`; and the line as composed passes the whole gate.
+fn refused_changed(line: &Line, problem: &str, change: impl Fn(&mut Line)) {
+    assert_eq!(
+        consistent_line(line),
+        Vec::<String>::new(),
+        "{}",
+        line.result
+    );
+    let found = consistent_changed(line, change);
+    assert!(
+        found.iter().any(|p| p.ends_with(problem)),
+        "{problem}: {found:?}"
+    );
+}
+
+/// The review of C1's findings 5 and 6, each through the whole gate on a
+/// composed line, the words left as they are: a matching rule over beside
+/// "Every rule met"; G13's outcome acceptance taken off its item; a gap
+/// that stands apart not over; an alias that its family gives no item;
+/// and each item naming the sentence that accepts it, two waivers of one
+/// group and reason, of two drawings, each its own crossing's.
+#[test]
+fn the_reviews_contract_cases() {
+    use matching_report_rust_proto::ledare::{
+        MatchingCrossing, MatchingGroup, MatchingReport, MatchingRule, MatchingWaiver,
+    };
+    use report_rust_proto::ledare::{G13LineFinding, SignoffReport, StatedGap, StatedGapsAlike};
+
+    // Matching: two drawings waived for one group and reason.
+    let report = MatchingReport {
+        cell: "toy".into(),
+        pdk: "sky130A".into(),
+        groups: vec![MatchingGroup {
+            name: "M1/M2".into(),
+            level: "precise".into(),
+            rules: vec![MatchingRule {
+                rule: "no unrelated conductors".into(),
+                passed: true,
+                crossings: ["first", "second"]
+                    .iter()
+                    .map(|drawing| MatchingCrossing {
+                        drawing: (*drawing).into(),
+                        percent: 0.5,
+                        ..Default::default()
+                    })
+                    .collect(),
+                ..Default::default()
+            }],
+            waivers: ["first", "second"]
+                .iter()
+                .map(|drawing| MatchingWaiver {
+                    drawing: (*drawing).into(),
+                    why: "straps".into(),
+                    ..Default::default()
+                })
+                .collect(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let matching = crate::matching::matching_line(
+        &report,
+        &crate::inputs::Listed::default(),
+        &crate::arguments::Block::default(),
+        &[],
+    )
+    .expect("a line");
+    let linked = crate::accepts::link(matching.clone());
+    let named: Vec<Option<u32>> = linked.items[1..].iter().map(|i| i.acceptance).collect();
+    assert_eq!(named, [Some(1), Some(2)], "{}", linked.result);
+    refused_changed(
+        &matching,
+        "names a sentence that doesn't accept it",
+        |l: &mut Line| {
+            let (a, b) = (l.items[1].acceptance, l.items[2].acceptance);
+            l.items[1].acceptance = b;
+            l.items[2].acceptance = a;
+        },
+    );
+    refused_changed(&matching, "names a sentence that doesn't accept it", |l| {
+        l.items[1].acceptance = Some(0);
+    });
+    refused_changed(
+        &matching,
+        "doesn't name the sentence that accepts it",
+        |l| {
+            l.items[1].acceptance = None;
+        },
+    );
+    refused_changed(
+        &matching,
+        "its rule `M1/M2: no unrelated conductors` falls short, which its words neither accept \
+         nor name",
+        |l| l.items[0].over = true,
+    );
+    refused_changed(&matching, "which its family names no item so", |l| {
+        l.items[1].accepted_as = "M3/M4".into();
+    });
+
+    // G13: an outcome, an acceptance of its count, named by its item.
+    let g13 = SignoffReport {
+        cell: "toy".into(),
+        g13_lines: vec![G13LineFinding {
+            net: "vdd".into(),
+            layer: "m1".into(),
+            cell: "inner".into(),
+            scope: "first".into(),
+            statement: "outcome".into(),
+            why: "kept".into(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let g13 = crate::relaxed::g13_line(&g13, &[], 10, "source", "").expect("a kind");
+    assert_eq!(
+        crate::accepts::link(g13.clone()).items[0].acceptance,
+        Some(0)
+    );
+    refused_changed(&g13, "its acceptance doesn't count its items", |l| {
+        l.items[0].accepted_by.clear();
+        l.items[0].accepted.clear();
+        l.items[0].acceptance = None;
+    });
+
+    // Gaps: a gap of a statement whose gaps stand apart falls short.
+    let gaps = SignoffReport {
+        stated_gaps_alike: vec![StatedGapsAlike {
+            why: "images".into(),
+            gaps: vec![
+                StatedGap {
+                    upper: "a".into(),
+                    lower: "b".into(),
+                    width: 600,
+                    ..Default::default()
+                },
+                StatedGap {
+                    upper: "c".into(),
+                    lower: "d".into(),
+                    width: 700,
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let gaps = crate::relaxed::gaps_alike_line(&gaps);
+    refused_changed(
+        &gaps,
+        "its statement `the block` is over where its gaps don't stand apart, or not where they do",
+        |l| {
+            l.items[1].over = false;
+        },
+    );
+
+    // Electromigration: its entries name their layers as items do.
+    let wire = |ratio: f64, x_um: f64| electromigration_report_rust_proto::ledare::WireCurrent {
+        value_ma: ratio,
+        limit_ma: 1.0,
+        ratio,
+        x_um,
+        state: "idle".into(),
+        figure: "average".into(),
+        ..Default::default()
+    };
+    let em = electromigration_report_rust_proto::ledare::ElectromigrationReport {
+        cell: "toy".into(),
+        pdk: "sky130A".into(),
+        declared: vec!["the DC state idle".into()],
+        states: vec!["idle".into()],
+        conditions: "tt".into(),
+        no_activity: "DC".into(),
+        nets: vec![electromigration_report_rust_proto::ledare::NetCurrent {
+            net: "vdd".into(),
+            layers: ["m1", "m2"]
+                .iter()
+                .map(
+                    |layer| electromigration_report_rust_proto::ledare::LayerCurrent {
+                        layer: (*layer).into(),
+                        worst: wire(1.5, 0.0).into(),
+                        over: vec![wire(1.5, 0.0)],
+                        ..Default::default()
+                    },
+                )
+                .collect(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let mut entries = listing::Dict::new();
+    for name in ["vdd: m1", "vdd: m2"] {
+        entries.set(
+            name.as_bytes(),
+            listing::Entry {
+                why: "okay".into(),
+                at_most: Some(2.0),
+            },
+        );
+    }
+    let mut listed = crate::inputs::Listed::default();
+    listed.listed_entries.set(b"electromigration", entries);
+    let em = crate::electromigration::electromigration_line(
+        &em,
+        "source",
+        false,
+        &listed,
+        &crate::arguments::Block::default(),
+    )
+    .expect("a line");
+    refused_changed(&em, "which its family names no item so", |l| {
+        l.items[0].accepted_as = "vdd: m2".into();
+    });
 }

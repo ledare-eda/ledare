@@ -133,7 +133,7 @@ fn pdks(omissions: &[Omission]) -> Vec<Omitted> {
         .iter()
         .map(|omission| Omitted {
             omission: omission.clone(),
-            whose: Whose::PDK,
+            whose: Some(Whose::PDK),
         })
         .collect()
 }
@@ -785,20 +785,32 @@ fn composed_items_from_a_known_report() {
         (crossed.accepted.as_str(), crossed.at_most),
         ("no room", Some(1.5))
     );
+    // Accepted by the entry that names it, as the block lists it, its group's
+    // members in the block's order.
+    assert_eq!(
+        (
+            crossed.role.as_str(),
+            crossed.accepted_by.as_str(),
+            crossed.accepted_as.as_str()
+        ),
+        (RULE, KNOWN_VIOLATION, "M2/M1: no unrelated conductors")
+    );
     let unit = item("M1/M2: unit devices", 0);
     assert_eq!((unit.held, unit.ratio, unit.over), (false, 0.0, false));
     let crossing = line
         .items
         .iter()
-        .find(|item| item.quantity == CROSSING)
+        .find(|item| item.role == CROSSING)
         .unwrap();
     assert_eq!(
         (
             crossing.value,
             crossing.unit.as_str(),
+            crossing.quantity.as_str(),
+            crossing.places[0].drawing.as_str(),
             crossing.places[0].cell.as_str()
         ),
-        (60.0, "%", "first")
+        (60.0, "%", "no unrelated conductors", "first", "")
     );
     assert!(
         line.result
@@ -942,10 +954,13 @@ fn the_structure_that_the_words_decide_is_checked() {
     );
 
     type Mutation = (&'static str, fn(&mut Line));
+    /// The first item of a rule's `quantity`, or of a kind, `CROSSING`.
     fn item(line: &mut Line, quantity: &str) -> usize {
         line.items
             .iter()
-            .position(|item| item.quantity == quantity)
+            .position(|item| {
+                item.role == RULE && item.quantity == quantity || item.role == quantity
+            })
             .expect(quantity)
     }
     fn acceptance<'a>(line: &'a mut Line, statement: &str) -> &'a mut Acceptance {
@@ -1023,9 +1038,9 @@ fn the_structure_that_the_words_decide_is_checked() {
             let at = item(l, CROSSING);
             l.items[at].held = true
         }),
-        ("a crossing's places", |l| {
+        ("a crossing's place in a cell", |l| {
             let at = item(l, CROSSING);
-            l.items[at].places.clear()
+            l.items[at].places[0].cell = "first".into()
         }),
         ("a group not checked", |l| {
             let at = l.items.iter().position(|i| i.quantity.is_empty()).unwrap();
@@ -1196,4 +1211,377 @@ fn the_sizes_are_held_by_a_figure_of_0() {
         (true, 0.0, 0.0, false)
     );
     assert_eq!(problems_of_line(line), Vec::<String>::new());
+}
+
+/// The items' contract of a matching line, from a known report: a group
+/// that isn't checked, a rule and a drawing's crossing each by its role; a
+/// crossing accepted by its drawing's waiver of the group's keep-off, which
+/// names it by the group (`accepted_as`), placed by its drawing, but the
+/// cell's own, of no place, and one that no waiver covers accepted by
+/// nothing; and the multiple that the non-minimum size holds a note, not
+/// something left out. Each mutation of the structure, the words left
+/// alone, is refused.
+#[test]
+fn the_items_contract() {
+    let mut found = report(
+        "gf180mcuD",
+        vec![
+            Group {
+                name: "M1/M2".into(),
+                level: "precise".into(),
+                rules: vec![rule("no unrelated conductors", true)],
+                waivers: vec![
+                    Waiver {
+                        why: "the straps".into(),
+                        ..Default::default()
+                    },
+                    Waiver {
+                        drawing: "first".into(),
+                        why: "its columns".into(),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            },
+            Group {
+                name: "X1/X2".into(),
+                level: "moderate".into(),
+                unchecked: "its members are instances".into(),
+                ..Default::default()
+            },
+        ],
+    );
+    found.groups[0].rules[0].crossings = [("", 0.6), ("X3", 0.1), ("first", 0.25)]
+        .iter()
+        .map(|(drawing, percent)| Crossing {
+            drawing: (*drawing).into(),
+            percent: *percent,
+            ..Default::default()
+        })
+        .collect();
+    let line = line_of(&found, &matching_left_out(&gf180mcud(), &[]));
+    let shown: Vec<(&str, &str, &str, &str, Vec<&str>)> = line
+        .items
+        .iter()
+        .map(|i| {
+            (
+                i.role.as_str(),
+                i.accepted_by.as_str(),
+                i.accepted_as.as_str(),
+                i.accepted.as_str(),
+                i.places.iter().map(|p| p.drawing.as_str()).collect(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        shown,
+        [
+            (RULE, "", "", "", vec![]),
+            (CROSSING, WAIVER, "M1/M2", "the straps", vec![]),
+            (CROSSING, "", "", "", vec!["X3"]),
+            (CROSSING, WAIVER, "M1/M2", "its columns", vec!["first"]),
+            (GROUP, "", "", "", vec![]),
+        ]
+    );
+    assert!(line.items.iter().all(|i| !i.over));
+    assert!(
+        line.items[1..4]
+            .iter()
+            .all(|i| i.quantity == "no unrelated conductors")
+    );
+    // What the non-minimum size holds: a note of no one's.
+    let size = line
+        .sentences
+        .iter()
+        .find(|s| s.words.starts_with("Non-minimum size holds 2 times"))
+        .expect("the size's sentence");
+    assert!(matches!(size.of, Some(Of::Note(_))), "{:?}", size.of);
+    assert_eq!(problems_of_line(&line), Vec::<String>::new());
+    assert_eq!(crate::gate::contract_of(&line), Vec::<String>::new());
+    type Change = fn(&mut Line);
+    let changes: [(&str, Change); 7] = [
+        (
+            "a crossing that its waiver of `M1/M2` allows isn't accepted by it",
+            |l| l.items[3].accepted_by.clear(),
+        ),
+        (
+            "its crossing of `M1/M2: no unrelated conductors` is accepted by no waiver of its \
+             drawing",
+            |l| {
+                l.items[2].accepted_by = WAIVER.into();
+                l.items[2].accepted_as = "M1/M2".into();
+                l.items[2].accepted = "its columns".into();
+            },
+        ),
+        (
+            "its crossing of `M1/M2: no unrelated conductors` isn't a share of one drawing",
+            |l| l.items[1].places = vec![Place::default()],
+        ),
+        (
+            "its crossing of `M1/M2: no unrelated conductors` isn't a share of one drawing",
+            |l| l.items[1].quantity = CROSSING.into(),
+        ),
+        (
+            "its item `X1/X2` isn't a rule of a group that checked it",
+            |l| l.items[4].role = RULE.into(),
+        ),
+        (
+            "its item `M1/M2: no unrelated conductors` is of a role, \"\", that no matching item has",
+            |l| l.items[0].role.clear(),
+        ),
+        ("what it leaves out is nobody's", |l| {
+            let at = l
+                .sentences
+                .iter()
+                .position(|s| s.words.starts_with("Non-minimum size holds"))
+                .expect("the size");
+            let words = l.sentences[at].words.clone();
+            l.sentences[at] = crate::words::sentence(
+                words,
+                LeftOut {
+                    what: vec![SIZES.into()],
+                    why: "holds 2 times each class's least L and W".into(),
+                    whose: Whose::LEDARE.into(),
+                    ..LeftOut::default()
+                },
+            );
+        }),
+    ];
+    for (problem, change) in changes {
+        let mut changed = line.clone();
+        change(&mut changed);
+        assert_eq!(changed.result, line.result);
+        let found = problems_of_line(&changed);
+        assert!(found.iter().any(|p| p == problem), "{problem}: {found:?}");
+    }
+}
+
+/// Every rule of the items' contract that a matching line meets, on edge
+/// inputs (the re-check of C1's fixes): a group named twice, a group whose
+/// name begins another's, waivers of one drawing twice and of the cell's
+/// own, crossings of one drawing twice, a rule's value and figure NaN, -0
+/// or an infinity, entries of the rules at bounds of NaN, -0, 0 and
+/// infinity, listed in and out of their members' order, of an empty
+/// reason. Each composed line passes the whole gate.
+#[test]
+fn the_contract_on_edge_inputs() {
+    let mut passing = 0;
+    for special in [f64::NAN, -0.0, 0.0, f64::INFINITY] {
+        let crossing = |drawing: &str| Crossing {
+            drawing: drawing.into(),
+            percent: special,
+            ..Default::default()
+        };
+        let group = |name: &str| Group {
+            name: name.into(),
+            level: "precise".into(),
+            rules: vec![
+                Rule {
+                    value: special,
+                    limit: special,
+                    ..rule("dummies", false)
+                },
+                Rule {
+                    crossings: vec![crossing(""), crossing("first"), crossing("first")],
+                    ..rule("no unrelated conductors", true)
+                },
+            ],
+            waivers: vec![
+                Waiver {
+                    why: "straps".into(),
+                    ..Default::default()
+                },
+                Waiver {
+                    drawing: "first".into(),
+                    why: "".into(),
+                    ..Default::default()
+                },
+                Waiver {
+                    drawing: "first".into(),
+                    why: "columns".into(),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        };
+        for found in [
+            report(
+                "gf180mcuD",
+                vec![group("M1/M2"), group("M1/M2"), group("M1/M22")],
+            ),
+            report("gf180mcuD", vec![group("M1/M2"), group("M1/M22")]),
+        ] {
+            for bound in ["nan", "-0", "0", "inf", ""] {
+                let known = [
+                    format!("matching|M2/M1: dummies|{bound}|w"),
+                    format!("matching|M1/M22: dummies|{bound}|why"),
+                ];
+                let known: Vec<&str> = known.iter().map(String::as_str).collect();
+                let Ok(line) = matching_line(&found, &listed(&known), &block(), &[]) else {
+                    continue;
+                };
+                passing += usize::from(!line.result.starts_with("Fails: "));
+                assert_eq!(
+                    crate::gate::consistent_line(&line),
+                    Vec::<String>::new(),
+                    "{special} {bound}: {}",
+                    line.result
+                );
+            }
+        }
+    }
+    assert!(passing > 0, "no line that doesn't fail");
+}
+
+/// The items' contract on names and reasons that a sentence's words could
+/// be read wrongly of (`gate::HOSTILE`, the third re-check of C1): groups named so, of X11 and of a path beginning with one, whose rules fall short as in their holders' cells and by the block's entries of such reasons; waivers of drawings named so, of such reasons.
+/// Each composed line passes the whole gate.
+#[test]
+fn the_contract_on_hostile_names() {
+    let holds = |line: &Line, what: &str| {
+        assert_eq!(
+            crate::gate::consistent_line(line),
+            Vec::<String>::new(),
+            "{what}: {}",
+            line.result
+        );
+    };
+    let mut passing = 0;
+    for name in crate::gate::HOSTILE {
+        for why in crate::gate::HOSTILE {
+            let group = |group: &str, inner: bool| Group {
+                name: group.into(),
+                level: "precise".into(),
+                rules: vec![
+                    Rule {
+                        inner,
+                        ..rule("dummies", false)
+                    },
+                    Rule {
+                        inner,
+                        crossings: vec![Crossing {
+                            drawing: name.into(),
+                            percent: 0.5,
+                            ..Default::default()
+                        }],
+                        ..rule("no unrelated conductors", false)
+                    },
+                ],
+                waivers: vec![Waiver {
+                    drawing: name.into(),
+                    why: why.into(),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            };
+            let found = report(
+                "gf180mcuD",
+                vec![
+                    group(&format!("X11:{name}"), true),
+                    group(&format!("X11/X3:{name}"), true),
+                    group(&format!("{name}:M1/M2"), true),
+                    group(name, false),
+                    group("X1:M1/M2", true),
+                ],
+            );
+            let known = [
+                format!("matching|{name}: dummies||{why}"),
+                format!("matching|{name}: no unrelated conductors||{why}"),
+            ];
+            let known: Vec<&str> = known.iter().map(String::as_str).collect();
+            let Ok(line) = matching_line(&found, &listed(&known), &block(), &[]) else {
+                continue;
+            };
+            passing += usize::from(!line.result.starts_with("Fails: "));
+            holds(&line, &format!("{name:?} {why:?}"));
+        }
+    }
+    // All but those of an empty name, of a group of the cell's own.
+    assert!(passing > 150, "{passing} lines that don't fail");
+}
+
+/// The shortfalls as in a placed block's cell by itself are its groups'
+/// (`Group.inner`), of which the gate makes the line's notes again with the
+/// composer's own words and compares them whole (the third re-check of
+/// C1): a group that holds no shortfall, or one of a rule that doesn't fall
+/// short, or a line whose test fails it that holds one, is refused.
+#[test]
+fn the_inner_shortfalls_are_the_groups() {
+    let mut found = toy();
+    found.groups.truncate(1);
+    found.groups[0].rules[0].passed = false;
+    found.groups[0].rules[0].inner = true;
+    found.groups[0].name = "X1:M1/M2".into();
+    let mut other = found.groups[0].clone();
+    other.name = "X1/X3:M1/M2".into();
+    found.groups.push(other);
+    let line = line_of(&found, &[]);
+    let by = line.checked_by.as_option().expect("what checked it");
+    assert_eq!(
+        by.groups
+            .iter()
+            .map(|g| (g.name.as_str(), g.inner.clone()))
+            .collect::<Vec<_>>(),
+        [
+            ("X1:M1/M2", vec!["dummies".to_string()]),
+            ("X1/X3:M1/M2", vec!["dummies".to_string()])
+        ]
+    );
+    assert!(
+        line.result.contains(
+            "`X1:M1/M2` (dummies) and `X1/X3:M1/M2` (dummies) fall short as in X1's cell by \
+             itself"
+        ),
+        "{}",
+        line.result
+    );
+    assert_eq!(crate::gate::consistent_line(&line), Vec::<String>::new());
+    type Change = fn(&mut Line);
+    let changes: [(&str, Change); 3] = [
+        (
+            "its notes of shortfalls as in placed blocks' cells aren't its groups'",
+            |l| l.checked_by.get_or_insert_default().groups[1].inner.clear(),
+        ),
+        (
+            "its rule `X1/X3:M1/M2: dummies` falls short, which its words neither accept nor name",
+            |l| l.checked_by.get_or_insert_default().groups[1].inner.clear(),
+        ),
+        (
+            "its group `X1:M1/M2` falls short of same well as in its holder's cell, of no over rule",
+            |l| {
+                l.checked_by.get_or_insert_default().groups[0]
+                    .inner
+                    .push("same well".into())
+            },
+        ),
+    ];
+    for (problem, change) in changes {
+        let found = crate::gate::consistent_changed(&line, change);
+        assert!(
+            found.iter().any(|p| p.ends_with(problem)),
+            "{problem}: {found:?}"
+        );
+    }
+    let mut fails = found.clone();
+    fails.error = "the report's error".into();
+    let failing = line_of(&fails, &[]);
+    assert!(failing.result.starts_with("Fails: "), "{}", failing.result);
+    let groups = &failing
+        .checked_by
+        .as_option()
+        .expect("what checked it")
+        .groups;
+    assert!(!groups.is_empty() && groups.iter().all(|g| g.inner.is_empty()));
+    let found = crate::gate::consistent_changed(&failing, |l| {
+        l.checked_by.get_or_insert_default().groups[0]
+            .inner
+            .push("dummies".into())
+    });
+    assert!(
+        found
+            .iter()
+            .any(|p| p
+                .ends_with("its test fails it, but a group falls short as in its holder's cell")),
+        "{found:?}"
+    );
 }

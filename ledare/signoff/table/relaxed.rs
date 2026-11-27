@@ -170,10 +170,18 @@ fn explained<'a>(
 /// A finding of G13's as an item of its line: its net on its layer; of a
 /// line's width, which the relaxed figure holds at least, its drawn width
 /// against that target, a least's comparison, the target's ratio to the
-/// drawn width, short of it where the drawn is narrower; what explains it,
-/// its statement and why, as its line counts it (`explained`); and where
-/// it is.
-fn g13_item(finding: &G13LineFinding, statement: &'static str, decline: Option<&str>) -> Item {
+/// drawn width, short of it where the drawn is narrower, and of the other
+/// kinds, which no figure holds, short of the relaxed figure, as every
+/// finding is; what accepts it, its statement and why, as its line counts
+/// it (`explained`); and where it is: its line's box in the frame of the
+/// cell that found it, `frame`'s, the top cell's of `top`, by the drawing
+/// that drew it.
+fn g13_item(
+    finding: &G13LineFinding,
+    statement: &'static str,
+    decline: Option<&str>,
+    top: &str,
+) -> Item {
     let held = finding.target_width_nm != 0;
     let (value, limit) = (
         finding.drawn_width_nm as f64,
@@ -191,22 +199,34 @@ fn g13_item(finding: &G13LineFinding, statement: &'static str, decline: Option<&
         // the finishing pass's findings refuses one.
         ratio: if held { limit / value } else { 0.0 },
         least: held,
-        over: held && value < limit,
+        over: !held || value < limit,
         unit: if held {
             "nm".to_string()
         } else {
             String::new()
         },
         accepted: why.to_string(),
-        detail: explanation.to_string(),
+        accepted_by: explanation.to_string(),
         places: vec![Place {
             nets: vec![finding.net.clone()],
             layer: finding.layer.clone(),
-            cell: finding.cell.clone(),
+            frame: framed(&finding.cell, top),
+            drawing: finding.scope.clone(),
             box_nm: box_of(finding.line.as_option()).into(),
             ..Place::default()
         }],
         ..Item::default()
+    }
+}
+
+/// The cell whose own frame a report's box is in, `cell`, as a place names
+/// it (`Place.frame`): "" of the top cell, `top`, whose frame is the
+/// table's.
+pub fn framed(cell: &str, top: &str) -> String {
+    if cell == top {
+        String::new()
+    } else {
+        cell.to_string()
     }
 }
 
@@ -243,7 +263,7 @@ pub fn g13_line(
         checked_by: checked.clone().into(),
         items: findings
             .iter()
-            .map(|f| g13_item(f, of.statement, declined(accepted, "G13")))
+            .map(|f| g13_item(f, of.statement, declined(accepted, "G13"), &report.cell))
             .collect(),
         ..made
     };
@@ -272,11 +292,19 @@ pub fn g13_line(
         .iter()
         .map(|(why, count)| counted(of.statement, *count, why))
         .collect();
-    parts.extend(
-        explained
-            .iter()
-            .map(|(why, count)| note(format!("{count} {} {}: {why}", what(*count), of.left))),
-    );
+    // What the pass recorded of a finding, which accepts it: an acceptance
+    // of its count, in the words of what it left (`outcome_words`).
+    parts.extend(explained.iter().map(|(why, count)| {
+        sentence(
+            outcome_words(of, *count, why),
+            Acceptance {
+                statement: "outcome".to_string(),
+                why: why.to_string(),
+                count: *count,
+                ..Acceptance::default()
+            },
+        )
+    }));
     match declined(accepted, "G13") {
         Some(why) if unexplained != 0 => parts.push(counted("guideline_decline", unexplained, why)),
         _ if unexplained != 0 => {
@@ -293,6 +321,14 @@ pub fn g13_line(
         _ => {}
     }
     Ok(lined(line(of.title, &by, parts, Rating::NOT_FOLLOWED)))
+}
+
+/// The words of the outcomes that the pass recorded of `count` findings of
+/// a kind, `of`, for `why`: "2 lines with room left at the least width:
+/// <why>".
+pub fn outcome_words(of: &G13Kind, count: i64, why: &str) -> String {
+    let what = if count == 1 { of.one } else { of.many };
+    format!("{count} {what} {}: {why}", of.left)
 }
 
 /// The rows' figure that `layer`'s `least_spaces` statements keep at the
@@ -329,9 +365,12 @@ pub fn rows_line(
             .iter()
             .filter(|stated| stated.layers.iter().any(|l| l == layer))
             .map(|stated| Item {
-                item: rows_of(&stated.path),
+                item: statement_name(&stated.path),
                 quantity: layer.to_string(),
+                over: true,
                 accepted: stated.why.clone(),
+                accepted_by: "least_spaces".to_string(),
+                detail: rows_of(&stated.path),
                 places: vec![Place {
                     cell: stated.path.clone(),
                     layer: layer.to_string(),
@@ -361,7 +400,7 @@ pub fn rows_line(
                     items: paths
                         .iter()
                         .map(|path| AcceptedItem {
-                            item: rows_of(path),
+                            item: statement_name(path),
                             path: path.to_string(),
                             ..AcceptedItem::default()
                         })
@@ -374,9 +413,20 @@ pub fn rows_line(
     Ok(lined(line(title, &by, parts, Rating::NOT_FOLLOWED)))
 }
 
+/// A statement of the cell at `path` by its name, as a list shows it: its
+/// instance path, "X1", or "the block" of the block's own (`Item.item` of
+/// the rows' and the matched cuts' statements).
+pub fn statement_name(path: &str) -> String {
+    if path.is_empty() {
+        "the block".to_string()
+    } else {
+        path.to_string()
+    }
+}
+
 /// The rows of the cell at `path`, in words: "the block's rows", "X1's
 /// rows".
-fn rows_of(path: &str) -> String {
+pub fn rows_of(path: &str) -> String {
     if path.is_empty() {
         "the block's rows".to_string()
     } else {
@@ -391,25 +441,45 @@ const GAPS_BY: &str = "The rows' gaps as drawn, between the rows' envelopes in t
                        statements keep each other's images";
 
 /// `nm` in µm, as table.py writes `nm / 1000` by `:g`.
-fn um(nm: i64) -> String {
+pub fn um(nm: i64) -> String {
     format_g(true_divide(nm, 1000))
 }
 
-/// The gaps between native rows that the block's cells state held equal
-/// (`stated_gaps_alike`), as their cells record them (`gaps_alike_line`):
-/// OK where each statement's gaps stand equal, Not OK where a statement's
-/// don't, and Unlisted where no cell states one. Each statement is listed
-/// with its gaps, their width and its reason, the cell's path before them,
-/// those of one cell and reason together; each gap is an item.
-pub fn gaps_alike_line(report: &SignoffReport) -> Line {
-    let keyed = |made: Line| Line {
-        family: Family::GAPS_ALIKE.into(),
-        key: "gaps_alike".to_string(),
-        ..made
-    };
-    if report.stated_gaps_alike.is_empty() {
-        return keyed(single("Gaps held equal", "", note(""), UNLISTED));
+/// The kinds of the gaps' line's items (`Item.role`): a cell's statement
+/// that its gaps are held equal, by its cell ("X1", "the block"), its
+/// reason in `detail`, over where its gaps stand apart; and each of its
+/// gaps after it, by its rows, "a to b", its width in nm.
+pub const STATEMENT: &str = "statement";
+pub const GAP: &str = "gap";
+
+/// A statement of gaps held equal as its line's words are made of it: its
+/// cell's path, its reason, and its gaps, each by its rows and its width in
+/// nm, in the cell's order.
+pub struct Gaps<'a> {
+    pub path: &'a str,
+    pub why: &'a str,
+    pub gaps: Vec<(String, i64)>,
+}
+
+impl Gaps<'_> {
+    /// Whether its gaps stand apart: they hold other than one width.
+    pub fn apart(&self) -> bool {
+        self.gaps
+            .iter()
+            .map(|(_, width)| *width)
+            .collect::<BTreeSet<i64>>()
+            .len()
+            != 1
     }
+}
+
+/// The gaps' line's sentences and rating, of its statements in their
+/// order (`gaps_alike_line`): those that stand apart first, then those
+/// held equal, each a sentence of a cell and reason, its statements' gaps
+/// joined, the cell's path before them; Not OK where any stands apart.
+/// The composer makes its words by it, and the gate makes them again by it
+/// of the line's items (`gaps_problems`).
+pub fn gaps_words(statements: &[Gaps<'_>]) -> (Vec<Sentence>, Rating) {
     type Sets<'a> = Vec<((&'a str, &'a str), Vec<String>)>;
     let mut held: Sets<'_> = Vec::new();
     let mut apart: Sets<'_> = Vec::new();
@@ -419,38 +489,20 @@ pub fn gaps_alike_line(report: &SignoffReport) -> Line {
             None => sets.push((key, vec![found])),
         }
     }
-    let mut items = Vec::new();
-    for stated in &report.stated_gaps_alike {
-        let widths: BTreeSet<i64> = stated.gaps.iter().map(|g| g.width).collect();
-        let key = (stated.path.as_str(), stated.why.as_str());
-        if widths.len() == 1 {
+    for stated in statements {
+        let key = (stated.path, stated.why);
+        if stated.apart() {
             let gaps: Vec<String> = stated
                 .gaps
                 .iter()
-                .map(|g| format!("{} to {}", g.upper, g.lower))
-                .collect();
-            let width = widths.iter().next().copied().unwrap_or_default();
-            add(&mut held, key, format!("{}, {} um", and(&gaps), um(width)));
-        } else {
-            let gaps: Vec<String> = stated
-                .gaps
-                .iter()
-                .map(|g| format!("{} to {} {} um", g.upper, g.lower, um(g.width)))
+                .map(|(rows, width)| format!("{rows} {} um", um(*width)))
                 .collect();
             add(&mut apart, key, and(&gaps));
+        } else {
+            let gaps: Vec<String> = stated.gaps.iter().map(|(rows, _)| rows.clone()).collect();
+            let width = stated.gaps.first().map_or(0, |(_, width)| *width);
+            add(&mut held, key, format!("{}, {} um", and(&gaps), um(width)));
         }
-        items.extend(stated.gaps.iter().map(|g| Item {
-            item: format!("{} to {}", g.upper, g.lower),
-            value: g.width as f64,
-            unit: "nm".to_string(),
-            accepted: stated.why.clone(),
-            over: widths.len() != 1,
-            places: vec![Place {
-                cell: stated.path.clone(),
-                ..Place::default()
-            }],
-            ..Item::default()
-        }));
     }
     let listed = |sets: &Sets<'_>, verb: &str| -> Vec<Sentence> {
         sets.iter()
@@ -464,12 +516,165 @@ pub fn gaps_alike_line(report: &SignoffReport) -> Line {
             })
             .collect()
     };
-    let made = if apart.is_empty() {
-        line("Gaps held equal", GAPS_BY, listed(&held, ""), Rating::OK)
+    if apart.is_empty() {
+        (listed(&held, ""), Rating::OK)
     } else {
         let mut parts = listed(&apart, " stand apart");
         parts.extend(listed(&held, ""));
-        line("Gaps held equal", GAPS_BY, parts, Rating::NOT_OK)
+        (parts, Rating::NOT_OK)
+    }
+}
+
+/// The gaps between native rows that the block's cells state held equal
+/// (`stated_gaps_alike`), as their cells record them (`gaps_alike_line`):
+/// OK where each statement's gaps stand equal, Not OK where a statement's
+/// don't, and Unlisted where no cell states one. Each statement is listed
+/// with its gaps, their width and its reason, the cell's path before them,
+/// those of one cell and reason together (`gaps_words`); each statement is
+/// an item, and each of its gaps an item after it.
+pub fn gaps_alike_line(report: &SignoffReport) -> Line {
+    let keyed = |made: Line| Line {
+        family: Family::GAPS_ALIKE.into(),
+        key: "gaps_alike".to_string(),
+        ..made
     };
-    keyed(Line { items, ..made })
+    if report.stated_gaps_alike.is_empty() {
+        return keyed(single("Gaps held equal", "", note(""), UNLISTED));
+    }
+    let statements: Vec<Gaps<'_>> = report
+        .stated_gaps_alike
+        .iter()
+        .map(|stated| Gaps {
+            path: &stated.path,
+            why: &stated.why,
+            gaps: stated
+                .gaps
+                .iter()
+                .map(|g| (format!("{} to {}", g.upper, g.lower), g.width))
+                .collect(),
+        })
+        .collect();
+    let mut items = Vec::new();
+    for stated in &statements {
+        // The cell that states them, a placed one's; none of the block's
+        // own, as a place says nothing more.
+        let places = if stated.path.is_empty() {
+            Vec::new()
+        } else {
+            vec![Place {
+                cell: stated.path.to_string(),
+                ..Place::default()
+            }]
+        };
+        // Held equal, not accepted: the statement's reason is why its cell
+        // holds them so, which its words give.
+        items.push(Item {
+            item: statement_name(stated.path),
+            role: STATEMENT.to_string(),
+            detail: stated.why.to_string(),
+            over: stated.apart(),
+            places: places.clone(),
+            ..Item::default()
+        });
+        items.extend(stated.gaps.iter().map(|(rows, width)| Item {
+            item: rows.clone(),
+            role: GAP.to_string(),
+            value: *width as f64,
+            whole: Some(*width),
+            unit: "nm".to_string(),
+            detail: stated.why.to_string(),
+            over: stated.apart(),
+            places: places.clone(),
+            ..Item::default()
+        }));
+    }
+    let (sentences, rating) = gaps_words(&statements);
+    keyed(Line {
+        items,
+        ..line("Gaps held equal", GAPS_BY, sentences, rating)
+    })
+}
+
+/// What is inconsistent in the gaps' line, of its items, which say all that
+/// its words are made of: each statement an item ("statement"), by its
+/// cell's name and place, its reason in `detail`, followed by its gaps
+/// ("gap"), each by its rows, its width, its statement's place and reason;
+/// the line's sentences and rating those that `gaps_words` makes of them,
+/// whole, by their words; and each item over where its statement's gaps
+/// stand apart. No word of a sentence is read for a name. Each gap's width
+/// is its item's `whole`, exactly, of every int64, its `value` the nearest
+/// double to it.
+pub fn gaps_problems(line: &Line) -> Vec<String> {
+    let mut found = Vec::new();
+    if line.family.as_known() != Some(Family::GAPS_ALIKE) || line.items.is_empty() {
+        return found;
+    }
+    let mut statements: Vec<(Gaps<'_>, &Item, Vec<&Item>)> = Vec::new();
+    for item in &line.items {
+        match item.role.as_str() {
+            STATEMENT => {
+                let path = item.places.first().map_or("", |p| p.cell.as_str());
+                let placed = item.places.len() <= 1
+                    && item.places.iter().all(|p| {
+                        *p == Place {
+                            cell: p.cell.clone(),
+                            ..Place::default()
+                        } && !p.cell.is_empty()
+                    });
+                if item.item != statement_name(path) || !placed {
+                    found.push(format!(
+                        "its statement `{}` isn't named by its cell",
+                        item.item
+                    ));
+                }
+                statements.push((
+                    Gaps {
+                        path,
+                        why: &item.detail,
+                        gaps: Vec::new(),
+                    },
+                    item,
+                    Vec::new(),
+                ));
+            }
+            GAP => match statements.last_mut() {
+                Some((stated, statement, gaps)) => {
+                    if item.places != statement.places || item.detail != statement.detail {
+                        found.push(format!("its gap `{}` isn't of its statement", item.item));
+                    }
+                    let width = item.whole.unwrap_or_default();
+                    if item.whole.is_none() || item.value.to_bits() != (width as f64).to_bits() {
+                        found.push(format!("its gap `{}` isn't of a whole width", item.item));
+                    }
+                    stated.gaps.push((item.item.clone(), width));
+                    gaps.push(item);
+                }
+                None => found.push(format!("its gap `{}` follows no statement", item.item)),
+            },
+            role => found.push(format!(
+                "its item `{}` is of a role, {role:?}, of no gap's",
+                item.item
+            )),
+        }
+    }
+    for (stated, statement, gaps) in &statements {
+        let apart = stated.apart();
+        if statement.over != apart || gaps.iter().any(|g| g.over != apart) {
+            found.push(format!(
+                "its statement `{}` is over where its gaps don't stand apart, or not where they do",
+                statement.item
+            ));
+        }
+    }
+    let bare: Vec<Gaps<'_>> = statements
+        .into_iter()
+        .map(|(stated, _, _)| stated)
+        .collect();
+    let (sentences, rating) = gaps_words(&bare);
+    let said: Vec<&str> = line.sentences.iter().map(|s| s.words.as_str()).collect();
+    let made: Vec<&str> = sentences.iter().map(|s| s.words.as_str()).collect();
+    if said != made || line.rating.as_known() != Some(rating) {
+        found.push("its words and rating aren't its items' statements'".to_string());
+    }
+    found
 }

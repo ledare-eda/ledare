@@ -22,8 +22,10 @@
 //! the parity test's consistency check (gate.rs).
 //!
 //! An entry without a reason, which the exceptions files' extraction
-//! refuses, leaves its items' `accepted` empty, so that only its bound,
-//! where it states one, says that the block lists them.
+//! refuses, leaves its items' `accepted` empty, and `accepted_by` says
+//! that the entry accepts them. The Drops line's DC state is its name, as
+//! the other reports give theirs, of the report's words of it
+//! (`state_name`).
 
 use std::collections::HashMap;
 
@@ -68,6 +70,19 @@ pub const COMPARISON: &str = "comparison";
 
 /// Why the mirrored pairs leave a net uncompared, as the line says it.
 const NO_IMAGE: &str = "the pairs give them none";
+
+/// The words of a DC state, as the report's typical state gives them
+/// (`SymmetryReport.typical_state`, "the DC state midway"), before its
+/// name.
+const DC_STATE: &str = "the DC state ";
+
+/// The name of the DC state that the report gives in words, "midway" of
+/// "the DC state midway", as the other reports name their states
+/// (`Item.state`, `CheckedBy.states`); the words as they are where they
+/// don't read so.
+pub fn state_name(words: &str) -> &str {
+    words.strip_prefix(DC_STATE).unwrap_or(words)
+}
 
 /// The words before a group's drops in what checked the drops' line.
 const SAME_DROPS_OF: &str = "The same drops of ";
@@ -127,12 +142,13 @@ fn group_and_rule(item: &[u8]) -> Result<Option<(Bytes, Bytes)>, String> {
     )))
 }
 
-/// The bound of each entry that accepts an item of the report, by the
-/// item's name in the report: a parasitic's, a group's rule's, "M1/M2:
-/// same coupling", or a group's drops', "M1/M2".
+/// Each entry that accepts an item of the report, its name as the block
+/// lists it and its bound, by the item's name in the report: a
+/// parasitic's, a group's rule's, "M1/M2: same coupling", or a group's
+/// drops', "M1/M2".
 #[derive(Default)]
 struct Bounds {
-    named: HashMap<String, Option<f64>>,
+    named: HashMap<String, (String, Option<f64>)>,
 }
 
 impl Bounds {
@@ -143,7 +159,7 @@ impl Bounds {
                 Some((group, rule)) => format!("{}: {}", text(&group), text(&rule)),
                 None => text(item),
             };
-            found.named.insert(name, entry.at_most);
+            found.named.insert(name, (text(item), entry.at_most));
         }
         Ok(found)
     }
@@ -152,13 +168,25 @@ impl Bounds {
         let mut found = Bounds::default();
         for (item, entry) in &listed.entries(DROPS_CHECK).items {
             let group = group_name(item, DEFAULT_MAX_DIGITS).map_err(|why| text(&why))?;
-            found.named.insert(text(&group), entry.at_most);
+            found
+                .named
+                .insert(text(&group), (text(item), entry.at_most));
         }
         Ok(found)
     }
 
-    fn of(&self, name: &str) -> Option<f64> {
-        self.named.get(name).copied().flatten()
+    /// What accepts the item of `name` that the test marks: the entry, by
+    /// its name as the block lists it where that isn't `name`
+    /// (`Item.accepted_as`), and its bound.
+    fn accept(&self, item: &mut Item, why: &str) {
+        item.accepted = why.to_string();
+        item.accepted_by = KNOWN_VIOLATION.to_string();
+        if let Some((listed, at_most)) = self.named.get(&item.item) {
+            item.at_most = *at_most;
+            if *listed != item.item {
+                item.accepted_as = listed.clone();
+            }
+        }
     }
 }
 
@@ -205,8 +233,7 @@ fn mirror_items(report: &SymmetryReport, marks: &[Mark], bounds: &Bounds) -> Vec
     }
     let accept = |mut item: Item| {
         if let Some(why) = accepted.get(item.item.as_str()) {
-            item.accepted = why.clone();
-            item.at_most = bounds.of(&item.item);
+            bounds.accept(&mut item, why);
         }
         item
     };
@@ -258,19 +285,22 @@ fn mirror_items(report: &SymmetryReport, marks: &[Mark], bounds: &Bounds) -> Vec
     found
 }
 
-/// The item of two members compared on a net, or of a passive's drops.
+/// The item of two members compared on a net, or of a passive's drops,
+/// accepted as its rule is, `rule_item`.
 fn member_item(
     name: &str,
     rule: &ParasiticRule,
     c: &MemberComparison,
     state: &str,
-    accepted: &(String, Option<f64>),
+    rule_item: &Item,
 ) -> Item {
     let mut item = compared(name, &rule.rule, (c.value, c.other_value), c.limit, &c.unit);
     item.role = COMPARISON.to_string();
     item.state = state.to_string();
-    item.accepted = accepted.0.clone();
-    item.at_most = accepted.1;
+    item.accepted = rule_item.accepted.clone();
+    item.accepted_by = rule_item.accepted_by.clone();
+    item.accepted_as = rule_item.accepted_as.clone();
+    item.at_most = rule_item.at_most;
     item.detail = describe(c, rule.passive);
     item.places = vec![Place {
         devices: vec![c.member.clone(), c.other.clone()],
@@ -323,7 +353,7 @@ fn group_items(
         }
     }
     let state = if drops {
-        report.typical_state.as_str()
+        state_name(&report.typical_state)
     } else {
         ""
     };
@@ -351,33 +381,33 @@ fn group_items(
         });
         for rule in of_kind {
             let name = rule_name(group, rule, drops);
-            let marked = accepted.get(&name);
-            let at_most = marked.and_then(|_| bounds.of(&name));
-            let why = marked.cloned().unwrap_or_default();
-            items.push(Item {
+            let mut rule_item = Item {
                 item: name.clone(),
                 role: RULE.to_string(),
                 quantity: rule.rule.clone(),
                 state: state.to_string(),
-                accepted: why.clone(),
-                at_most,
                 unchecked: rule.not_checked.clone(),
                 detail: format!(
                     "{} compared, {} left to the mirrored pairs",
                     rule.compared, rule.covered
                 ),
                 ..Item::default()
-            });
-            let known = (why, at_most);
+            };
+            if let Some(why) = accepted.get(&name) {
+                bounds.accept(&mut rule_item, why);
+            }
             let worst = rule.worst.as_option();
+            let mut compared = Vec::new();
             if let Some(worst) = worst {
-                items.push(member_item(&name, rule, worst, state, &known));
+                compared.push(member_item(&name, rule, worst, state, &rule_item));
             }
             for shortfall in &rule.shortfalls {
                 if worst != Some(shortfall) {
-                    items.push(member_item(&name, rule, shortfall, state, &known));
+                    compared.push(member_item(&name, rule, shortfall, state, &rule_item));
                 }
             }
+            items.push(rule_item);
+            items.extend(compared);
         }
     }
     (items, groups)
@@ -457,7 +487,7 @@ pub fn symmetry_lines(report: &SymmetryReport, listed: &Listed) -> Result<(Line,
     let by = drops.checked_by.get_or_insert_default();
     by.groups = groups;
     if !drops.by.is_empty() {
-        by.states = vec![report.typical_state.clone()];
+        by.states = vec![state_name(&report.typical_state).to_string()];
     }
     (drops.resting, drops.rests_on) = units_rest(report, true);
     Ok((symmetry, drops))
@@ -770,7 +800,10 @@ fn item_problems(line: &Line, drops: bool, found: &mut Vec<String>) {
             ));
         }
         if role == GROUP
-            && (!item.quantity.is_empty() || !item.accepted.is_empty() || item.at_most.is_some())
+            && (!item.quantity.is_empty()
+                || !item.accepted_by.is_empty()
+                || !item.accepted.is_empty()
+                || item.at_most.is_some())
         {
             found.push(format!(
                 "its group's item `{at}` has a rule or an acceptance of its own"
@@ -829,7 +862,7 @@ fn item_problems(line: &Line, drops: bool, found: &mut Vec<String>) {
 /// a group's rule with its members in order, or a parasitic's as it is; of
 /// `drops`, the group with its members in order. None where the listing
 /// would refuse it.
-fn report_name(item: &str, drops: bool) -> Option<String> {
+pub(crate) fn report_name(item: &str, drops: bool) -> Option<String> {
     if drops {
         return group_name(item.as_bytes(), DEFAULT_MAX_DIGITS)
             .ok()
@@ -878,7 +911,16 @@ fn acceptance_problems(line: &Line, drops: bool, found: &mut Vec<String>) {
                 ));
             }
             for item in items {
-                if item.accepted != acceptance.why || !same_bound(item.at_most, accepted.at_most) {
+                let as_listed = if item.accepted_as.is_empty() {
+                    &item.item
+                } else {
+                    &item.accepted_as
+                };
+                if item.accepted_by != KNOWN_VIOLATION
+                    || *as_listed != accepted.item
+                    || item.accepted != acceptance.why
+                    || !same_bound(item.at_most, accepted.at_most)
+                {
                     found.push(format!(
                         "its item `{name}` hasn't the reason and bound of the acceptance that names it"
                     ));
@@ -922,7 +964,7 @@ fn acceptance_problems(line: &Line, drops: bool, found: &mut Vec<String>) {
         }
     }
     for item in &line.items {
-        if (!item.accepted.is_empty() || item.at_most.is_some())
+        if (!item.accepted_by.is_empty() || !item.accepted.is_empty() || item.at_most.is_some())
             && !named.iter().any(|(name, why, at_most)| {
                 *name == item.item && *why == item.accepted && same_bound(*at_most, item.at_most)
             })
@@ -1001,6 +1043,8 @@ fn order_problems(line: &Line, drops: bool, by: &CheckedBy, found: &mut Vec<Stri
                 } else if !rule.is_some_and(|r| {
                     r.item == item.item
                         && r.quantity == item.quantity
+                        && r.accepted_by == item.accepted_by
+                        && r.accepted_as == item.accepted_as
                         && r.accepted == item.accepted
                         && same_bound(r.at_most, item.at_most)
                 }) {
@@ -1121,7 +1165,14 @@ fn by_problems(line: &Line, drops: bool, by: &CheckedBy, found: &mut Vec<String>
             if !state.is_empty() {
                 found.push("what checked it names a DC state that its words don't".to_string());
             }
-        } else if drops_by(&asking, state) != line.by {
+        } else if ![format!("{DC_STATE}{state}"), state.to_string()]
+            .iter()
+            .any(|words| state_name(words) == state && drops_by(&asking, words) == line.by)
+        {
+            // The state by its name, as `state_name` gives it of the
+            // report's words, which the line's words say: one of the words
+            // that give that name, "the DC state <name>", or the name
+            // itself where it is its own words.
             found.push("what checked it isn't its groups' and its state's words".to_string());
         }
     } else {

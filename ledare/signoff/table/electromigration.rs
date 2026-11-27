@@ -53,14 +53,16 @@ pub const READER: &str = "electromigration";
 /// the block declines no estimate of it.
 pub const NO_SOURCE: &str = "no source limits it";
 
-/// An item's role: its layer's worst wire or cut, and one over its limit
-/// (`Item.role`).
+/// An item's role: its layer's worst wire or cut, and each other one over
+/// its limit (`Item.role`).
 pub const WORST: &str = "worst";
 pub const OVER: &str = "over";
 
-/// The units of an item's figures, of a wire's and of a cut's.
-const PER_UM: &str = "mA per µm";
-const A_CUT: &str = "mA a cut";
+/// The units of an item's figures, of a wire's and of a cut's, as the
+/// report states them (`WireCurrent.value_ma`: "mA per um of drawn width
+/// ..., or per cut"), not as its words write them.
+const PER_UM: &str = "mA per um";
+const A_CUT: &str = "mA per cut";
 
 /// What the line says where no wire or cut that a source limits carries
 /// current.
@@ -145,6 +147,7 @@ fn wire_item(
         state: wire.state.clone(),
         condition: wire.condition.clone(),
         accepted: entry.map(|e| e.why.clone()).unwrap_or_default(),
+        accepted_by: entry.map_or(String::new(), |_| KNOWN_VIOLATION.to_string()),
         at_most: entry.and_then(|e| e.at_most),
         estimate: layer.estimate.clone(),
         unchecked: unchecked.to_string(),
@@ -162,28 +165,52 @@ fn wire_item(
     }
 }
 
-/// Every item of `report`, as its test marked it, in its order: each net's
-/// layers, each its worst, over its limit where any of its wires is, then
-/// each of its wires over its limit.
+/// Every item of `report`, as its test marked it, in its order, one item a
+/// wire or a cut: each net's layers, each its worst, over its limit where
+/// any of its wires is, as the check judges a layer, then each of its wires
+/// over its limit but the worst's own record among them (`worst_own`),
+/// whose child the worst's item takes, as the report gives a child of a
+/// wire over its limit alone.
 pub fn items(report: &ElectromigrationReport, entries: &Dict<Entry>) -> Vec<Item> {
     let mut found = Vec::new();
     for net in &report.nets {
         for layer in &net.layers {
             let over = !layer.over.is_empty();
-            found.push(wire_item(
-                &net.net,
-                layer,
-                &layer.worst,
-                WORST,
-                over,
-                entries,
-            ));
-            for wire in &layer.over {
-                found.push(wire_item(&net.net, layer, wire, OVER, true, entries));
+            let own = worst_own(layer);
+            let mut worst = wire_item(&net.net, layer, &layer.worst, WORST, over, entries);
+            if let Some(k) = own {
+                worst.places[0].child = layer.over[k].child.clone();
+            }
+            found.push(worst);
+            for (k, wire) in layer.over.iter().enumerate() {
+                if Some(k) != own {
+                    found.push(wire_item(&net.net, layer, wire, OVER, true, entries));
+                }
             }
         }
     }
     found
+}
+
+/// Which of a layer's wires over its limit (`LayerCurrent.over`) is the
+/// worst's own record: the first that is the worst's, field for field, but
+/// what the report gives of a wire over its limit alone, its child
+/// (`child`, `inner`). None where none is: a wire at the worst's place of
+/// another width or figure is a wire of its own, and a worst named among
+/// places tied with it, which the report names apart from its wire's,
+/// keeps that wire's item beside it.
+fn worst_own(layer: &LayerCurrent) -> Option<usize> {
+    // By their bytes, so that a NaN figure is its own copy's equal.
+    let bare = |wire: &WireCurrent| {
+        WireCurrent {
+            child: String::new(),
+            inner: String::new(),
+            ..wire.clone()
+        }
+        .encode_to_vec()
+    };
+    let worst = bare(&layer.worst);
+    layer.over.iter().position(|wire| bare(wire) == worst)
 }
 
 /// The electromigration line of `report` (`electromigration_line`), the
@@ -622,17 +649,19 @@ pub(crate) fn acceptance_problems(line: &Line, every: bool, say: &mut dyn FnMut(
             if of.is_empty() {
                 say("an acceptance names no item");
             }
-            if !of
-                .iter()
-                .all(|i| i.accepted == acceptance.why && same_bound(i.at_most, accepted.at_most))
-            {
+            if !of.iter().all(|i| {
+                i.accepted_by == KNOWN_VIOLATION
+                    && i.accepted == acceptance.why
+                    && same_bound(i.at_most, accepted.at_most)
+            }) {
                 say("an accepted item doesn't carry its acceptance's reason and bound");
             }
         }
     }
     if every
         && line.items.iter().any(|i| {
-            (!i.accepted.is_empty() || i.at_most.is_some()) && !named.contains(&i.item.as_str())
+            (!i.accepted_by.is_empty() || !i.accepted.is_empty() || i.at_most.is_some())
+                && !named.contains(&i.item.as_str())
         })
     {
         say("an item's reason is named by no acceptance");
@@ -645,12 +674,15 @@ pub(crate) fn acceptance_problems(line: &Line, every: bool, say: &mut dyn FnMut(
 ///
 /// Nothing of another family's line.
 ///
-/// - each item: a layer's worst or a wire over its limit (`role`), after its
-///   layer's worst; its name its place's net and layer, at a point, of
+/// - each item: a layer's worst, over where the block accepts it,
+///   which on a line that doesn't fail is where its layer is over its
+///   limit, or another wire over its limit (`role`), never the worst's own
+///   record again (`worst_own`), after its layer's
+///   worst, which is over too, and not at its place, one
+///   item a wire; its name its place's net and layer, at a point, of
 ///   nothing else but the instance and its child; held where a limit holds
-///   it, in a wire's or a cut's unit, no least; a worst over its limit
-///   where a wire of its layer is, a wire over always, why no figure holds
-///   it a worst's alone;
+///   it, in a wire's or a cut's unit, no least; a wire over always, why no
+///   figure holds it a worst's alone;
 /// - its worst, derived again from its layers' worsts as the line derives
 ///   it, or that no source limits a wire or a cut that carries current;
 ///   none on a line that fails or that the block opts out of; and its
@@ -682,21 +714,22 @@ pub fn problems(line: &Line) -> Vec<String> {
     };
     let worsts: Vec<&Item> = line.items.iter().filter(|i| i.role == WORST).collect();
     for (at, item) in line.items.iter().enumerate() {
-        let followed = line.items[at + 1..]
-            .iter()
-            .take_while(|i| i.role == OVER)
-            .count();
         match item.role.as_str() {
-            WORST => {
-                if item.over != (followed > 0) {
-                    say("a worst's over isn't its layer's");
-                }
-            }
+            // Whether a worst is over is the check's verdict of its layer
+            // (`LayerCurrent.over` holds a wire), which its own over alone
+            // says where no other wire is over, and the line's rating
+            // holds of every held worst; one that no limit holds is over
+            // only where other wires are, as its own isn't among them.
+            WORST => {}
             OVER => {
+                // After its layer's worst, which is over too. A wire of
+                // every field the worst's may follow it: `worst_own` drops
+                // the worst's own record once, and a report may give it
+                // again, which table.py renders.
                 let after = line.items[..at].iter().rev().find(|i| i.role != OVER);
                 if !item.over
                     || !item.unchecked.is_empty()
-                    || after.is_none_or(|w| w.item != item.item || w.role != WORST)
+                    || after.is_none_or(|w| w.item != item.item || w.role != WORST || !w.over)
                 {
                     say("a wire over its limit isn't its layer's");
                 }
@@ -825,6 +858,21 @@ pub fn problems(line: &Line) -> Vec<String> {
             say("what the block declines isn't its items'");
         }
         acceptance_problems(line, true, &mut say);
+        // Each layer over its limit, as the check judges it, is what the
+        // block lists, and only that, on a line that doesn't fail: its test
+        // fails a layer over its limit that it doesn't list, and an entry of
+        // a name none of whose layers is (electromigration_reading's
+        // `judge`; a report may name a layer twice). So each layer's worst
+        // holds its own shortfall, whether or not a wire's item follows it.
+        let over_unlisted = worsts
+            .iter()
+            .any(|w| w.over && w.accepted_by != KNOWN_VIOLATION);
+        let listed_within = worsts.iter().any(|w| {
+            w.accepted_by == KNOWN_VIOLATION && !worsts.iter().any(|o| o.item == w.item && o.over)
+        });
+        if over_unlisted || listed_within {
+            say("a worst's over isn't what the block accepts");
+        }
     } else {
         acceptance_problems(line, false, &mut say);
     }

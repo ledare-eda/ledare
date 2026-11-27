@@ -11,8 +11,8 @@ use answers_reading::COUNTED;
 use listing::{Dict, Entry};
 use python_format::format_g;
 use signoff_table_rust_proto::ledare::signoff::table::{
-    Acceptance, AcceptedItem, CheckedBy, LeftOut, Line, Rating, Sentence, Unfinishing,
-    left_out::Whose,
+    Acceptance, AcceptedItem, CheckedBy, Item, LeftOut, Line, Rating, Sentence, Unfinishing,
+    left_out::Whose, sentence::Of as Says,
 };
 use voltages_reading::python_sort;
 
@@ -25,6 +25,32 @@ mod tests;
 
 /// What a known violation's entries state, as an acceptance names it.
 pub const KNOWN_VIOLATION: &str = "known_violation";
+
+/// Every word of what accepts an item (signoff_table.proto's
+/// `Item.accepted_by`), in every family: the exceptions file's entries,
+/// the block's statements, its decline of a guideline, its own figure for a
+/// class's transients, and what the finishing passes recorded.
+pub const ACCEPTED_BY: [&str; 15] = [
+    KNOWN_VIOLATION,
+    "redundant_cuts",
+    "no_matched_enclosures",
+    "least_widths",
+    "least_end_caps",
+    "least_enclosures",
+    "least_spaces",
+    "no_end_pads",
+    "no_notch_fill",
+    "forward_bias",
+    "waiver",
+    "guideline_decline",
+    "transient_figure",
+    "outcome",
+    "pad_blocker",
+];
+
+/// What accepts an item whose entry may state a bound (`Item.at_most`):
+/// an entry of the exceptions file, and a pinned count of single cuts.
+pub const BOUNDED: [&str; 2] = [KNOWN_VIOLATION, "redundant_cuts"];
 
 /// `value` rounded to the nearest whole number, a tie to the even, in its
 /// decimal digits, as Python's `round(value)` gives an int and an f-string
@@ -258,5 +284,80 @@ pub fn absent(name: &str, inventory: &str, result: &str) -> Line {
         ..CheckedBy::default()
     }
     .into();
+    line
+}
+
+/// The place of an item that an acceptance names it at, by the acceptance's
+/// statement (`AcceptedItem.path`): a waiver's drawing, of the crossing that
+/// it allows, "" of the cell's own, which has no place; a matched cuts' or
+/// the rows' statement's cell; None of every other statement, whose
+/// acceptance names its items by name alone.
+fn place_named(item: &Item, statement: &str) -> Option<String> {
+    let first = item.places.first();
+    match statement {
+        "waiver" => Some(first.map_or(String::new(), |p| p.drawing.clone())),
+        "no_matched_enclosures" | "least_spaces" => {
+            Some(first.map_or(String::new(), |p| p.cell.clone()))
+        }
+        _ => None,
+    }
+}
+
+/// Whether `acceptance` accepts `item` (signoff_table.proto's
+/// `Item.acceptance`): of the item's statement and reason, naming the item
+/// by its name as the acceptance gives it (`accepted_as`, else `item`), its
+/// bound to the bit and its place, or counting what it accepts.
+pub fn accepts_item(acceptance: &Acceptance, item: &Item) -> bool {
+    if acceptance.statement != item.accepted_by || item.accepted_by.is_empty() {
+        return false;
+    }
+    if acceptance.items.is_empty() {
+        return acceptance.why == item.accepted;
+    }
+    let name = if item.accepted_as.is_empty() {
+        &item.item
+    } else {
+        &item.accepted_as
+    };
+    let bits = |at_most: Option<f64>| at_most.map(f64::to_bits);
+    let at = place_named(item, &acceptance.statement);
+    acceptance.items.iter().any(|accepted| {
+        let why = if accepted.why.is_empty() {
+            &acceptance.why
+        } else {
+            &accepted.why
+        };
+        accepted.item == *name
+            && *why == item.accepted
+            && bits(accepted.at_most) == bits(item.at_most)
+            && at.as_ref().is_none_or(|at| *at == accepted.path)
+    })
+}
+
+/// The sentence of `line` that accepts `item`, by its index: the first
+/// whose acceptance does (`accepts_item`); None where none does.
+pub fn accepting(line: &Line, item: &Item) -> Option<u32> {
+    line.sentences
+        .iter()
+        .position(|sentence| match &sentence.of {
+            Some(Says::Acceptance(acceptance)) => accepts_item(acceptance, item),
+            _ => false,
+        })
+        .and_then(|at| u32::try_from(at).ok())
+}
+
+/// `line` with each item naming the sentence that accepts it
+/// (`Item.acceptance`), as a family composes its items and its sentences
+/// apart: the one place that sets it, which the dispatcher calls of every
+/// line (`lines::Slot::line`).
+pub fn link(mut line: Line) -> Line {
+    let found: Vec<Option<u32>> = line
+        .items
+        .iter()
+        .map(|item| accepting(&line, item))
+        .collect();
+    for (item, at) in line.items.iter_mut().zip(found) {
+        item.acceptance = at;
+    }
     line
 }

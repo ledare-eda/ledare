@@ -493,3 +493,237 @@ fn end_pad_items_keep_the_reports_order() {
             .is_some_and(|at| at < found[0].result.find("block-drawn").expect("block's"))
     );
 }
+
+/// What the items' contract finds of `line`: the gate's block of the
+/// family and every family's contract (gate.rs).
+fn contract(line: &Line) -> Vec<String> {
+    let mut found = crate::gate::contract_of(line);
+    found.extend(crate::gate::drc_family_problems(line));
+    found
+}
+
+/// The items' contract of the guideline deck's outputs, from known reports:
+/// each finding over, accepted by what explains it, by the word of its
+/// statement, the end-pad pass's measured blocker, or the block's decline;
+/// each place in the frame of the cell that KLayout gives it in, "" of the
+/// top cell, a box, and no place of the top cell's that says nothing more.
+/// Each mutation of the structure, the words left alone, is refused.
+#[test]
+fn the_items_contract() {
+    // A stated end, a no_notch_fill statement's and a measured blocker's.
+    let mut stated = reported(SOURCE_GENERATED);
+    bounds(&mut stated, 0, 0, 260, 260);
+    let by = |report: &DrcReport, signoff: &SignoffReport| {
+        let found = package_guidelines(report, &[], &end_pads(), Some(signoff)).expect("lines");
+        let item = &found[0].items[0];
+        assert_eq!(
+            contract(&found[0]),
+            Vec::<String>::new(),
+            "{}",
+            found[0].result
+        );
+        (item.accepted_by.clone(), item.accepted.clone(), item.over)
+    };
+    assert_eq!(
+        by(&stated, &blocked("m1", "no_notch_fill", "coupling")),
+        ("no_notch_fill".to_string(), "coupling".to_string(), true)
+    );
+    assert_eq!(
+        by(&stated, &blocked("m1", "same-net notch spacing", "")),
+        (
+            "pad_blocker".to_string(),
+            "same-net notch spacing".to_string(),
+            true
+        )
+    );
+    // A finding of a placed cell's own, in its frame; the top cell's, of no
+    // place where KLayout gives no box.
+    let mut placed = dfm2();
+    placed.guidelines[0].violations[0].places = vec![
+        DrcPlace {
+            cell: "inv_1a2b".into(),
+            bounds_nm: DrcRect {
+                x0: 1,
+                y0: 2,
+                x1: 3,
+                y1: 4,
+                ..Default::default()
+            }
+            .into(),
+            ..Default::default()
+        },
+        DrcPlace {
+            cell: "toy".into(),
+            ..Default::default()
+        },
+    ];
+    let decline: Decline = ("DFM.2".into(), Vec::new(), "load".into());
+    let found = package_guidelines(&placed, &[decline], &Package::default(), None).expect("lines");
+    let item = &found[0].items[0];
+    assert_eq!(
+        (
+            item.accepted_by.as_str(),
+            item.accepted.as_str(),
+            item.over,
+            item.places.len(),
+            item.places[0].frame.as_str(),
+            item.places[0].cell.as_str()
+        ),
+        ("guideline_decline", "load", true, 1, "inv_1a2b", "")
+    );
+    assert_eq!(contract(&found[0]), Vec::<String>::new());
+    type Change = fn(&mut Line);
+    let changes: [(&str, Change); 4] = [
+        ("its acceptance doesn't count its items", |l| {
+            l.items[0].accepted_by.clear();
+            l.items[0].accepted.clear();
+        }),
+        (
+            "its item `DFM.2_Metal3` isn't of its line's kinds, or accepted so",
+            |l| l.items[0].over = false,
+        ),
+        (
+            "its item `DFM.2_Metal3` isn't of its line's kinds, or accepted so",
+            |l| l.items[0].places[0].cell = std::mem::take(&mut l.items[0].places[0].frame),
+        ),
+        ("its item `DFM.2_Metal3` has an empty place", |l| {
+            l.items[0].places.push(Place::default())
+        }),
+    ];
+    for (problem, change) in changes {
+        let mut changed = found[0].clone();
+        change(&mut changed);
+        let problems = contract(&changed);
+        assert!(
+            problems.iter().any(|p| p == problem),
+            "{problem}: {problems:?}"
+        );
+    }
+}
+
+/// Every rule of the items' contract that a guideline deck output's line
+/// meets, on edge inputs (the re-check of C1's fixes): a finding of the top
+/// cell without a box, of another cell, of an empty cell, one again; a
+/// decline of an empty reason; statements, fills and blockers of empty
+/// reasons. Each composed line passes the whole gate.
+#[test]
+fn the_contract_on_edge_inputs() {
+    let holds = |line: &Line, what: &str| {
+        assert_eq!(
+            crate::gate::consistent_line(line),
+            Vec::<String>::new(),
+            "{what}: {}",
+            line.result
+        );
+    };
+    let mut placed = dfm2();
+    let place = |cell: &str, boxed: bool| DrcPlace {
+        cell: cell.into(),
+        bounds_nm: boxed
+            .then(|| DrcRect {
+                x1: 1,
+                y1: 1,
+                ..Default::default()
+            })
+            .into(),
+        ..Default::default()
+    };
+    placed.guidelines[0].violations = vec![
+        Violation {
+            places: vec![place("toy", false), place("inner", true), place("", true)],
+            ..Default::default()
+        },
+        Violation {
+            places: vec![place("toy", true)],
+            ..Default::default()
+        },
+        Violation {
+            places: vec![place("toy", true)],
+            ..Default::default()
+        },
+    ];
+    placed.guideline_findings = 3;
+    placed.guideline_origins = vec![GuidelineOrigin::default(); 3];
+    for decline in [
+        Vec::new(),
+        vec![("DFM.2".to_string(), Vec::new(), String::new())],
+    ] {
+        let found =
+            package_guidelines(&placed, &decline, &Package::default(), None).expect("lines");
+        for line in &found {
+            holds(line, "dfm2");
+        }
+    }
+    let mut stated = reported(SOURCE_GENERATED);
+    bounds(&mut stated, 0, 0, 260, 260);
+    for (blocker, why) in [("no_notch_fill", ""), ("", ""), ("a blocker", "")] {
+        let found = package_guidelines(
+            &stated,
+            &[],
+            &end_pads(),
+            Some(&blocked("m1", blocker, why)),
+        )
+        .expect("lines");
+        holds(&found[0], blocker);
+    }
+}
+
+/// The items' contract on names and reasons that a sentence's words could
+/// be read wrongly of (`gate::HOSTILE`, the third re-check of C1): findings titled so, of cells named so and of values so; declines of such reasons; end pads' blockers and statements' reasons so.
+/// Each composed line passes the whole gate.
+#[test]
+fn the_contract_on_hostile_names() {
+    let holds = |line: &Line, what: &str| {
+        assert_eq!(
+            crate::gate::consistent_line(line),
+            Vec::<String>::new(),
+            "{what}: {}",
+            line.result
+        );
+    };
+    let place = |cell: &str, value: &str| DrcPlace {
+        cell: cell.into(),
+        value: value.into(),
+        bounds_nm: DrcRect {
+            x1: 1,
+            y1: 1,
+            ..Default::default()
+        }
+        .into(),
+        ..Default::default()
+    };
+    for name in crate::gate::HOSTILE {
+        for why in crate::gate::HOSTILE {
+            let mut placed = dfm2();
+            placed.guidelines[0].title = name.into();
+            placed.guidelines[0].violations = vec![
+                Violation {
+                    places: vec![place(name, why), place("toy", name)],
+                    ..Default::default()
+                },
+                Violation {
+                    places: vec![place("X11", why)],
+                    ..Default::default()
+                },
+            ];
+            placed.guideline_findings = 2;
+            placed.guideline_origins = vec![GuidelineOrigin::default(); 2];
+            for decline in [
+                Vec::new(),
+                vec![("DFM.2".to_string(), Vec::new(), why.to_string())],
+            ] {
+                let found = package_guidelines(&placed, &decline, &Package::default(), None)
+                    .expect("lines");
+                for line in &found {
+                    holds(line, &format!("dfm2 {name:?} {why:?}"));
+                }
+            }
+            let mut stated = reported(SOURCE_GENERATED);
+            bounds(&mut stated, 0, 0, 260, 260);
+            let found =
+                package_guidelines(&stated, &[], &end_pads(), Some(&blocked("m1", name, why)))
+                    .expect("lines");
+            holds(&found[0], &format!("blocker {name:?} {why:?}"));
+        }
+    }
+}

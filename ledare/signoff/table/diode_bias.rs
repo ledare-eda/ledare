@@ -386,7 +386,7 @@ pub fn problems(line: &Line) -> Vec<String> {
     if line
         .items
         .iter()
-        .any(|i| !i.accepted.is_empty() || i.at_most.is_some())
+        .any(|i| !i.accepted_by.is_empty() || !i.accepted.is_empty() || i.at_most.is_some())
     {
         say("an item carries a reason or a bound, which the rule accepts none of");
     }

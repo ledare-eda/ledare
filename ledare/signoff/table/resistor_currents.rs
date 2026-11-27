@@ -22,7 +22,7 @@ use signoff_table_rust_proto::ledare::signoff::table::{
     CheckedBy, Family, Item, LeftOut, Line, Rating, Sentence, left_out::Whose, sentence::Of as Says,
 };
 
-use crate::accepts::{absent, listing, opted_out};
+use crate::accepts::{KNOWN_VIOLATION, absent, listing, opted_out};
 use crate::arguments::Block;
 use crate::inputs::Listed;
 use crate::pool_shared::{
@@ -41,6 +41,11 @@ mod tests;
 /// The unit of a resistor's current per µm of its width, as the line
 /// writes its figure: "0.5 mA per µm".
 pub const UNIT: &str = "mA per µm";
+
+/// The unit of an item's figures and of its worst's, as the report states
+/// them (`ResistorCurrentFinding.ma_per_um`, "mA per um"), not as the
+/// words write them (`UNIT`).
+pub const ITEM_UNIT: &str = "mA per um";
 
 /// What the check measured, as "What checked it" says it.
 const MEASURED: &str = "each resistor's current per µm of its width";
@@ -85,11 +90,12 @@ fn items(report: &Report, listed: &Listed, check: &str) -> Vec<Item> {
                 value: f.ma_per_um,
                 limit: f.limit_ma_per_um,
                 ratio: f.ratio,
-                unit: UNIT.to_string(),
+                unit: ITEM_UNIT.to_string(),
                 over: f.over,
                 state: f.state.clone(),
                 condition: f.condition.clone(),
                 accepted: entry.map(|e| e.why.clone()).unwrap_or_default(),
+                accepted_by: entry.map_or(String::new(), |_| KNOWN_VIOLATION.to_string()),
                 at_most: entry.and_then(|e| e.at_most),
                 unchecked: f.unchecked.clone(),
                 places: device(&f.item),
@@ -104,8 +110,10 @@ fn items(report: &Report, listed: &Listed, check: &str) -> Vec<Item> {
         value: f.ma_per_um,
         limit: f.limit_ma_per_um,
         ratio: f.ratio,
-        unit: UNIT.to_string(),
-        over: f.over,
+        unit: ITEM_UNIT.to_string(),
+        // No figure holds a peak over the activities, so none falls short
+        // (`Item.over`): the report's `over` of one is no verdict.
+        over: false,
         state: f.state.clone(),
         condition: f.condition.clone(),
         unchecked: if f.unchecked.is_empty() {
@@ -125,7 +133,7 @@ fn items(report: &Report, listed: &Listed, check: &str) -> Vec<Item> {
 /// per µm" of one, else "their figures".
 fn figure_of(limits: &[f64]) -> Of {
     match limits {
-        [one] => Of::figure(format!("{} {UNIT}", format_g(*one)), *one, UNIT),
+        [one] => Of::figure(format!("{} {UNIT}", format_g(*one)), *one, ITEM_UNIT),
         _ => Of::words("their figures"),
     }
 }
@@ -297,11 +305,17 @@ pub fn problems(line: &Line) -> Vec<String> {
         let fine = item.quantity.is_empty()
             && match item.role.as_str() {
                 STATE => item.held == (item.unchecked.is_empty() && item.limit != 0.0),
-                PEAK => !item.held && item.accepted.is_empty() && item.at_most.is_none(),
+                PEAK => {
+                    !item.held
+                        && !item.over
+                        && item.accepted_by.is_empty()
+                        && item.accepted.is_empty()
+                        && item.at_most.is_none()
+                }
                 _ => false,
             };
         if !fine
-            || item.unit != UNIT
+            || item.unit != ITEM_UNIT
             || !places
             || item.least
             || item.time_s.is_some()

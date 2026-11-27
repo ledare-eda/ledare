@@ -105,13 +105,17 @@ impl Slot {
     /// heading and the introduction read are set from what its rating rests
     /// on (`heading::marked`), here alone, so that no family sets them; and
     /// a line rated Unlisted (`words::UNLISTED`) is held as one, no row, its
-    /// check the words by which a row that table.py lists of it is told.
+    /// check the words by which a row that table.py lists of it is told; and
+    /// each item names the sentence that accepts it (`accepts::link`), here
+    /// alone too.
     pub fn line(mut line: Line) -> Slot {
         let basis = line.basis.as_known().unwrap_or_default();
         if basis == Basis::GUIDELINE && line.rating.as_known() == Some(Rating::NOT_OK) {
             line.rating = Rating::NOT_FOLLOWED.into();
         }
         marked(&mut line);
+        // Each item names the sentence that accepts it.
+        let line = crate::accepts::link(line);
         Slot {
             family: line.family.as_known().unwrap_or_default(),
             key: line.key.clone(),
@@ -166,7 +170,7 @@ pub fn layout_line() -> Line {
 
 /// LVS (`lvs_line`): whether the layout's devices, sizes, connections and
 /// bodies are the schematic's, as its test holds them; each size that
-/// differs an item.
+/// differs an item, which falls short.
 pub fn lvs_line(report: &lvs_report_rust_proto::ledare::LvsReport) -> Line {
     let by = "Magic's extraction, compared with the schematic by netgen";
     let made = if report.netlists_match && report.properties_match {
@@ -185,6 +189,7 @@ pub fn lvs_line(report: &lvs_report_rust_proto::ledare::LvsReport) -> Line {
                 .map(|size| Item {
                     item: size.clone(),
                     detail: size.clone(),
+                    over: true,
                     ..Default::default()
                 })
                 .collect(),

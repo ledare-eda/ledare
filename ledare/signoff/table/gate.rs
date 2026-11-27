@@ -21,12 +21,13 @@
 //! gate is the port's scaffold, deleted with table.py.
 
 use answers_reading::COUNTED;
+use buffa::Message;
 use signoff_table_rust_proto::ledare::signoff::table::{
-    Acceptance, AcceptedItem, Basis, CheckedBy, Family, Line, SignoffTable, Worst as WorstData,
-    left_out::Whose, sentence::Of as Says,
+    Acceptance, AcceptedItem, Basis, CheckedBy, Family, Item, Line, Place, SignoffTable,
+    Worst as WorstData, left_out::Whose, sentence::Of as Says,
 };
 
-use crate::accepts::{KNOWN_VIOLATION, bound};
+use crate::accepts::{ACCEPTED_BY, BOUNDED, KNOWN_VIOLATION, accepting, accepts_item, bound};
 use crate::drc::deck_words;
 use crate::relaxed::counted;
 
@@ -668,6 +669,14 @@ fn sentence_problems(line: &Line) -> Vec<String> {
                 }
             }
             Some(Says::Worst(worst)) => found.extend(worst_problems(&sentence.words, worst)),
+            // A spec-held guideline's shortfall that the exceptions file
+            // accepts says so in its own words, which its family's block
+            // holds (`spec_held_problems`).
+            Some(Says::Acceptance(acceptance))
+                if line.family.as_known() == Some(Family::SPEC_HELD) =>
+            {
+                let _ = acceptance;
+            }
             Some(Says::Acceptance(acceptance)) => {
                 found.extend(acceptance_problems(&sentence.words, acceptance));
             }
@@ -710,10 +719,12 @@ fn sentence_problems(line: &Line) -> Vec<String> {
 /// counts what G13's or the deck's line accepts, but a decline's, "Accepts
 /// <statement> (<count>): <why>" of its structure (`relaxed::counted`), a
 /// deck output's decline its count's and why's, and the rows' statement its
-/// layer's, scopes' and why's; each item that an acceptance names or counts
-/// accepted so, with DRC's listed bound; and a G13 item that a figure
-/// holds a least's comparison of it.
-fn drc_family_problems(line: &Line) -> Vec<String> {
+/// layer's, scopes' and why's; each item that an acceptance names accepted
+/// so, with DRC's listed bound, and each item of its kind, accepted by what
+/// its line's acceptances state (`contract_problems` holds what they count
+/// and name); and a G13 item that a figure holds a least's comparison of
+/// it.
+pub(crate) fn drc_family_problems(line: &Line) -> Vec<String> {
     let mut found = Vec::new();
     let by = line.checked_by.as_option().cloned().unwrap_or_default();
     match line.family.as_known() {
@@ -753,12 +764,34 @@ fn drc_family_problems(line: &Line) -> Vec<String> {
                             .words
                             .contains(&format!("; declined by the block: {why}; at ")))
             }
+            // What the finishing pass recorded of G13's findings, and what
+            // the end-pad pass measured, in their own words.
+            Some(Family::G13) if accepted.statement == "outcome" => crate::relaxed::G13
+                .iter()
+                .find(|k| k.key == line.key)
+                .is_some_and(|kind| {
+                    crate::relaxed::outcome_words(kind, accepted.count, why) == sentence.words
+                }),
+            Some(Family::PACKAGE_GUIDELINE) if accepted.statement == "pad_blocker" => {
+                crate::deck_guidelines::blocker_words(accepted.count, why) == sentence.words
+            }
             Some(Family::G13 | Family::PACKAGE_GUIDELINE) => {
                 counted(&accepted.statement, accepted.count, why).words == sentence.words
             }
             Some(Family::ROWS) => {
                 let layer = line.key.strip_prefix("rows_").unwrap_or_default();
-                let scopes: Vec<&str> = accepted.items.iter().map(|i| i.item.as_str()).collect();
+                let scopes: Vec<String> = accepted
+                    .items
+                    .iter()
+                    .map(|i| crate::relaxed::rows_of(&i.path))
+                    .collect();
+                let named = accepted
+                    .items
+                    .iter()
+                    .all(|i| i.item == crate::relaxed::statement_name(&i.path));
+                if !named {
+                    found.push("its rows' statement isn't named by its cell".to_string());
+                }
                 sentence.words
                     == format!(
                         "Accepts {} (layers={layer}, {}): {why}",
@@ -771,41 +804,102 @@ fn drc_family_problems(line: &Line) -> Vec<String> {
         if !said {
             found.push("its acceptance's words aren't its structure's".to_string());
         }
-        // Each item that the acceptance names, or counts, says so.
-        match family {
-            Some(Family::DRC | Family::DECK) => {
-                // A bound is the same value where it has the same bits: the
-                // item's and the acceptance's are both copies of the one
-                // float that the listing's reading gives its entry, so a NaN
-                // is alike with itself and a 0 apart from a -0, as the
-                // listing reads them.
-                let bits = |at_most: Option<f64>| at_most.map(f64::to_bits);
-                for accepted_item in &accepted.items {
-                    // Every item of the name, a later duplicate's too.
-                    let wrong = line.items.iter().any(|i| {
+        // Each item that the acceptance names says so (what an acceptance
+        // counts, `contract_problems` holds).
+        if let Some(Family::DRC | Family::DECK) = family {
+            // A bound is the same value where it has the same bits: the
+            // item's and the acceptance's are both copies of the one
+            // float that the listing's reading gives its entry, so a NaN
+            // is alike with itself and a 0 apart from a -0, as the
+            // listing reads them.
+            let bits = |at_most: Option<f64>| at_most.map(f64::to_bits);
+            for accepted_item in &accepted.items {
+                // Every item of the name, a later duplicate's too, and
+                // every antenna violation that its rule's entry accepts.
+                let wrong = line.items.iter().any(|i| {
+                    let named = if i.accepted_as.is_empty() {
                         i.item == accepted_item.item
-                            && (i.accepted != *why
-                                || bits(i.at_most) != bits(accepted_item.at_most))
-                    });
-                    if wrong {
-                        found.push(format!(
-                            "its item `{}` isn't accepted as its listing says",
-                            accepted_item.item
-                        ));
-                    }
+                    } else {
+                        i.accepted_as == accepted_item.item
+                    };
+                    named
+                        && (i.accepted_by != KNOWN_VIOLATION
+                            || i.accepted != *why
+                            || bits(i.at_most) != bits(accepted_item.at_most))
+                });
+                if wrong {
+                    found.push(format!(
+                        "its item `{}` isn't accepted as its listing says",
+                        accepted_item.item
+                    ));
                 }
+            }
+        }
+    }
+    // Each item of its kind: of LVS's, a size that differs, over; of DRC's
+    // and a deck hazard's lines, a failing rule or an antenna violation, by
+    // its role, over, accepted by the exceptions file's entry alone, a rule
+    // by its own name's; of G13's, over, accepted by its kind's statement,
+    // the pass's outcome or the block's decline of G13, its detail no code;
+    // of a guideline deck output's, a finding, over, accepted by a statement
+    // of its line's, the pass's blocker or a decline; of both, placed in a
+    // cell's own frame or the top cell's, never at an instance; of the
+    // rows', a statement, over, accepted by it, named by its cell.
+    for item in &line.items {
+        let by = item.accepted_by.as_str();
+        let fits = match family {
+            Some(Family::LVS) => item.role.is_empty() && by.is_empty() && item.places.is_empty(),
+            Some(Family::DRC) => item.role.is_empty() && (by.is_empty() || by == KNOWN_VIOLATION),
+            Some(Family::DECK) => {
+                matches!(item.role.as_str(), crate::drc::RULE | crate::drc::ANTENNA)
+                    && (by.is_empty() || by == KNOWN_VIOLATION)
+                    && (item.role == crate::drc::ANTENNA || item.accepted_as.is_empty())
             }
             Some(Family::G13) => {
-                let counted_items = line
-                    .items
-                    .iter()
-                    .filter(|i| i.detail == accepted.statement && i.accepted == *why)
-                    .count();
-                if i64::try_from(counted_items).ok() != Some(accepted.count) {
-                    found.push("its acceptance doesn't count its items".to_string());
-                }
+                let kind = crate::relaxed::G13.iter().find(|k| k.key == line.key);
+                item.detail.is_empty()
+                    && kind.is_some_and(|kind| {
+                        [kind.statement, "outcome", "guideline_decline", ""].contains(&by)
+                    })
             }
-            _ => {}
+            Some(Family::PACKAGE_GUIDELINE) => [
+                "",
+                "least_widths",
+                "no_end_pads",
+                "no_notch_fill",
+                "pad_blocker",
+                "guideline_decline",
+            ]
+            .contains(&by),
+            Some(Family::ROWS) => {
+                by == "least_spaces"
+                    && item.places.first().is_some_and(|p| {
+                        crate::relaxed::statement_name(&p.cell) == item.item
+                            && crate::relaxed::rows_of(&p.cell) == item.detail
+                    })
+            }
+            _ => true,
+        };
+        // Of G13's and a guideline deck's, each place a box of its cell's own
+        // frame, or the top cell's, of no instance.
+        let framed = match family {
+            Some(Family::G13 | Family::PACKAGE_GUIDELINE) => {
+                item.places.iter().all(|p| p.cell.is_empty())
+            }
+            _ => true,
+        };
+        let over = match family {
+            Some(
+                Family::LVS | Family::DRC | Family::DECK | Family::PACKAGE_GUIDELINE | Family::ROWS,
+            ) => item.over,
+            Some(Family::G13) if !item.held => item.over,
+            _ => true,
+        };
+        if !fits || !over || !framed {
+            found.push(format!(
+                "its item `{}` isn't of its line's kinds, or accepted so",
+                item.item
+            ));
         }
     }
     // A G13 item that a figure holds is a least's comparison: the target's
@@ -824,6 +918,280 @@ fn drc_family_problems(line: &Line) -> Vec<String> {
         }
     }
     found
+}
+
+/// What is inconsistent in a line's items with the items' contract for a
+/// view, which every family keeps alike (signoff_table.proto's `Item`
+/// and `Place`):
+///
+/// - what accepts an item (`accepted_by`) one of the words that name it
+///   (`ACCEPTED_BY`), or ""; a reason, a bound, or the name that what
+///   accepts it gives it (`accepted_as`) only where something accepts it;
+///   a bound only of an entry (`BOUNDED`);
+/// - each item naming the sentence that accepts it, where one does, and a
+///   sentence that does (`Item.acceptance`, `accepts::accepts_item`): of
+///   its statement and reason, naming it with its bound at its place, or
+///   counting it; each acceptance that counts what it accepts named by that
+///   many items; and on a line that doesn't fail, no item that a statement
+///   accepts named by name by an acceptance of it that it doesn't name;
+/// - the name by which what accepts an item names it (`accepted_as`) one
+///   that its family gives (`alias_fits`);
+/// - no place empty, and none in a cell's own frame (`frame`) that names an
+///   instance too.
+///
+/// What a family's acceptances name, and which items each must name, is
+/// the family's block's.
+pub(crate) fn contract_problems(line: &Line) -> Vec<String> {
+    let mut found = Vec::new();
+    // Only a gap's width is a whole number that its value may not hold.
+    let gaps = line.family.as_known() == Some(Family::GAPS_ALIKE);
+    for item in line.items.iter().filter(|i| i.whole.is_some()) {
+        if !gaps || item.role != crate::relaxed::GAP {
+            found.push(format!("its item `{}` is whole, but no gap", item.item));
+        }
+    }
+    // Only a matched group falls short as in its holder's cell.
+    let groups = line
+        .checked_by
+        .as_option()
+        .map_or(&[][..], |by| &by.groups[..]);
+    if line.family.as_known() != Some(Family::MATCHING)
+        && groups.iter().any(|group| !group.inner.is_empty())
+    {
+        found.push("a group of it falls short as in its holder's cell, of no matching".into());
+    }
+    for item in &line.items {
+        let at = &item.item;
+        let by = item.accepted_by.as_str();
+        if !by.is_empty() && !ACCEPTED_BY.contains(&by) {
+            found.push(format!(
+                "its item `{at}` is accepted by {by:?}, which no word names"
+            ));
+        }
+        if by.is_empty()
+            && (!item.accepted.is_empty() || item.at_most.is_some() || !item.accepted_as.is_empty())
+        {
+            found.push(format!(
+                "its item `{at}` carries what accepts it, but nothing accepts it"
+            ));
+        }
+        if item.at_most.is_some() && !BOUNDED.contains(&by) {
+            found.push(format!("its item `{at}` has a bound of no entry's"));
+        }
+        if item.places.iter().any(|p| *p == Place::default()) {
+            found.push(format!("its item `{at}` has an empty place"));
+        }
+        if item
+            .places
+            .iter()
+            .any(|p| !p.frame.is_empty() && !p.cell.is_empty())
+        {
+            found.push(format!(
+                "its item `{at}` is in a cell's own frame, but names an instance"
+            ));
+        }
+    }
+    // Each item names the sentence that accepts it, where one does, and
+    // only one that does (`Item.acceptance`, `accepts::accepts_item`).
+    for item in &line.items {
+        let at = &item.item;
+        match item.acceptance {
+            Some(index) => {
+                let accepts = usize::try_from(index)
+                    .ok()
+                    .and_then(|index| line.sentences.get(index))
+                    .is_some_and(
+                        |s| matches!(&s.of, Some(Says::Acceptance(a)) if accepts_item(a, item)),
+                    );
+                if !accepts {
+                    found.push(format!(
+                        "its item `{at}` names a sentence that doesn't accept it"
+                    ));
+                }
+            }
+            None if accepting(line, item).is_some() => found.push(format!(
+                "its item `{at}` doesn't name the sentence that accepts it"
+            )),
+            None => {}
+        }
+        if !item.accepted_as.is_empty() && !alias_fits(line, item) {
+            found.push(format!(
+                "its item `{at}` is named {:?} by what accepts it, which its family names \
+                 no item so",
+                item.accepted_as
+            ));
+        }
+    }
+    // Each acceptance that counts what it accepts is named by that many
+    // items.
+    for (index, sentence) in line.sentences.iter().enumerate() {
+        let Some(Says::Acceptance(acceptance)) = &sentence.of else {
+            continue;
+        };
+        if acceptance.count == 0 {
+            continue;
+        }
+        let naming = line
+            .items
+            .iter()
+            .filter(|i| i.acceptance.and_then(|at| usize::try_from(at).ok()) == Some(index))
+            .count();
+        if i64::try_from(naming).ok() != Some(acceptance.count) {
+            found.push("its acceptance doesn't count its items".to_string());
+        }
+    }
+    // On a line that doesn't fail, an item that a statement accepts, whose
+    // acceptance names its items, is named by one of the line's acceptances
+    // of it, which it names: none names it otherwise.
+    let failing = line
+        .sentences
+        .iter()
+        .any(|s| matches!(s.of, Some(Says::Failure(_))));
+    if failing {
+        return found;
+    }
+    for item in line.items.iter().filter(|i| i.acceptance.is_none()) {
+        let by = item.accepted_by.as_str();
+        if by.is_empty() || by == crate::voltages::FORWARD_BIAS {
+            continue;
+        }
+        let name = if item.accepted_as.is_empty() {
+            &item.item
+        } else {
+            &item.accepted_as
+        };
+        let named = line.sentences.iter().any(|s| {
+            matches!(&s.of, Some(Says::Acceptance(a))
+                if a.statement == by && a.items.iter().any(|i| i.item == *name))
+        });
+        if named {
+            found.push(format!(
+                "its item `{}` is accepted by {by}, but no acceptance of it names it so",
+                item.item
+            ));
+        }
+    }
+    found
+}
+
+/// Whether the name by which what accepts an item names it
+/// (`Item.accepted_as`) is one that its family gives, of what that names:
+/// a voltage finding's node's entry by its cause, "fn: overshoot"; an
+/// antenna violation's plane's rule, a rule of its line's that the same
+/// entry accepts (which rule reports its plane only the rule's words say,
+/// and no rule reads names out of words); a matched group's rule or drops
+/// as the block lists it, its members in the block's order, which the test
+/// normalizes to the item's; a waiver's group, of the crossing of that
+/// group's keep-off; a spec-held expectation as the block lists it. Never
+/// the item's own name.
+fn alias_fits(line: &Line, item: &Item) -> bool {
+    let alias = item.accepted_as.as_str();
+    if alias == item.item {
+        return false;
+    }
+    let known = item.accepted_by == KNOWN_VIOLATION;
+    match line.family.as_known() {
+        Some(Family::VOLTAGES) => known && voltages_reading::node_entry(alias.as_bytes()).is_some(),
+        Some(Family::DECK) => {
+            known
+                && item.role == crate::drc::ANTENNA
+                && line.items.iter().any(|rule| {
+                    // Accepted as that rule is, by its entry.
+                    rule.role == crate::drc::RULE
+                        && rule.item == alias
+                        && rule.accepted_by == item.accepted_by
+                        && rule.accepted == item.accepted
+                        && rule.at_most.map(f64::to_bits) == item.at_most.map(f64::to_bits)
+                })
+        }
+        Some(Family::MATCHING) => match item.role.as_str() {
+            crate::matching::RULE => {
+                known
+                    && crate::matching::normal_item(alias.as_bytes()).as_deref()
+                        == Some(item.item.as_bytes())
+            }
+            crate::matching::CROSSING => {
+                item.accepted_by == crate::matching::WAIVER
+                    && item.item == format!("{alias}: no unrelated conductors")
+            }
+            _ => false,
+        },
+        Some(family @ (Family::SYMMETRY | Family::DROPS)) => {
+            known
+                && crate::symmetry::report_name(alias, family == Family::DROPS).as_deref()
+                    == Some(item.item.as_str())
+        }
+        Some(Family::SPEC_HELD) => {
+            known
+                && alias.split_once(": ").is_some_and(|(test, label)| {
+                    reading::words::item(&format!("test_{test}"), label) == item.item
+                })
+        }
+        _ => false,
+    }
+}
+
+/// Names and reasons that a sentence's words could be read wrongly of, as
+/// the tests give a family's report and listing them (the third re-check
+/// of C1): " and ", ", ", "; ", ": ", " to ", "'s " and "`" in them, a
+/// name that is another cell's path and its prefix ("X11's a" beside
+/// X11), the composers' own words ("stand apart", "accepts",
+/// "unchecked"), and an empty name.
+#[cfg(test)]
+pub(crate) const HOSTILE: [&str; 13] = [
+    "a and z",
+    "a, z",
+    "a; z",
+    "a: z",
+    "a to z",
+    "X11's a",
+    "`a`",
+    "stand apart",
+    "accepts",
+    "unchecked",
+    "X11",
+    "",
+    "a",
+];
+
+/// What `consistent` finds of a table of `line` alone, on sky130A, with
+/// its introduction as `compose` fills it: the tests' way to hold a
+/// composed line to the whole gate. The dispatcher takes the line
+/// (`Slot::line`), which names each item's acceptance.
+#[cfg(test)]
+pub(crate) fn consistent_line(line: &Line) -> Vec<String> {
+    consistent_changed(line, |_| {})
+}
+
+/// What `consistent` finds of a table of `line` alone, as
+/// `consistent_line` makes it, its line changed by `change` after the
+/// dispatcher took it: a test's mutation of what the dispatcher sets.
+#[cfg(test)]
+pub(crate) fn consistent_changed(line: &Line, change: impl Fn(&mut Line)) -> Vec<String> {
+    let mut processes = vec![crate::table::process_table(
+        "sky130A",
+        &[Slot::line(line.clone())],
+    )];
+    for part in &mut processes[0].parts {
+        for line in &mut part.lines {
+            change(line);
+        }
+    }
+    let introduction = crate::render::introduction(&processes);
+    consistent(&SignoffTable {
+        target: "//t:t_signoff_table".into(),
+        block: "//t:t".into(),
+        processes,
+        introduction,
+        ..SignoffTable::default()
+    })
+}
+
+/// The items' contract of `line` as the dispatcher takes it, each item
+/// naming its acceptance (`accepts::link`), alone of the gate's blocks.
+#[cfg(test)]
+pub(crate) fn contract_of(line: &Line) -> Vec<String> {
+    contract_problems(&crate::accepts::link(line.clone()))
 }
 
 /// What is inconsistent in a table's data, whose words and structure are
@@ -861,7 +1229,13 @@ pub fn consistent(table: &SignoffTable) -> Vec<String> {
                 for problem in sentence_problems(line) {
                     found.push(format!("{at}: {problem}"));
                 }
+                for problem in contract_problems(line) {
+                    found.push(format!("{at}: {problem}"));
+                }
                 for problem in drc_family_problems(line) {
+                    found.push(format!("{at}: {problem}"));
+                }
+                for problem in crate::relaxed::gaps_problems(line) {
                     found.push(format!("{at}: {problem}"));
                 }
                 // MR 6: what a matching line's words and its other
@@ -1154,22 +1528,46 @@ fn spec_held_problems(line: &Line) -> Vec<String> {
             state: item.state.clone(),
             over: item.over,
             accepted: item.accepted.clone(),
+            accepted_by: item.accepted_by.clone(),
+            // The entry's name and bound, of an item that it accepts.
+            accepted_as: if item.accepted_by.is_empty() {
+                String::new()
+            } else {
+                item.accepted_as.clone()
+            },
+            at_most: if item.accepted_by.is_empty() {
+                None
+            } else {
+                item.at_most
+            },
+            acceptance: item.acceptance,
             ..Item::default()
         };
         let at = stages.iter().position(|stage| *stage == item.state);
         let ordered = seen
             .last()
             .is_none_or(|(_, last)| stages.iter().position(|s| s == last) <= at);
-        if at.is_none() || bare != *item || !ordered || seen.contains(&(&item.item, &item.state)) {
+        // By their bytes, so that a bound of NaN is its own copy's equal
+        // ("the same double to the bit").
+        let alone = bare.encode_to_vec() == item.encode_to_vec();
+        if at.is_none() || !alone || !ordered || seen.contains(&(&item.item, &item.state)) {
             found.push(format!(
                 "{:?} isn't an item of a stage that holds it, once, alone, but of {:?}",
                 item.item, item.state
             ));
         }
         seen.push((&item.item, &item.state));
-        if !item.over && !item.accepted.is_empty() {
+        if !item.over && !(item.accepted.is_empty() && item.accepted_by.is_empty()) {
             found.push(format!(
                 "{:?} is accepted, but doesn't fall short",
+                item.item
+            ));
+        }
+        if !item.accepted_by.is_empty()
+            && (item.accepted_by != KNOWN_VIOLATION || item.state != crate::spec_held::AFTER)
+        {
+            found.push(format!(
+                "{:?} is accepted, but not after layout by an entry",
                 item.item
             ));
         }
@@ -1191,6 +1589,33 @@ fn spec_held_problems(line: &Line) -> Vec<String> {
             found.push(format!(
                 "{:?} falls short, which its words don't say",
                 item.item
+            ));
+        }
+    }
+    // Each sentence of a shortfall that the exceptions file accepts an
+    // acceptance of the entry, and each of no entry a note.
+    for sentence in &line.sentences {
+        let acceptance = match &sentence.of {
+            Some(Says::Acceptance(acceptance)) => Some(acceptance),
+            _ => None,
+        };
+        let accepting = line
+            .items
+            .iter()
+            .filter(|i| i.over && !i.accepted_by.is_empty() && short_of(i) == sentence.words)
+            .count();
+        let fits = match acceptance {
+            Some(acceptance) => {
+                acceptance.statement == KNOWN_VIOLATION
+                    && acceptance.items.len() == 1
+                    && accepting > 0
+            }
+            None => accepting == 0,
+        };
+        if !fits {
+            found.push(format!(
+                "{:?} isn't an acceptance of the shortfall that it accepts",
+                sentence.words
             ));
         }
     }

@@ -3,7 +3,9 @@
 Status: proposed on 2026-11-27, at `8c5643d32`, and accepted; MR 1, the proto
 and the inputs, merged (!1364); MR 3, the shared words, merged (!1366); MR 2,
 the renderer, the lines' order and the gate, built on them; MR 4, DRC and its
-family, built on MR 2.
+family, built on MR 2; C1, the items' contract for a view
+([The items' contract](#the-items-contract)), on MRs 1 to 13, reworked after its
+review.
 
 The owner decided on 2026-11-26 to port the sign-off table to Rust now, ahead of
 a sign-off view under `ledare/view`, a sibling of the spec view (the unmerged
@@ -327,7 +329,10 @@ fills it, `package ledare.signoff.table`. proto3, as the framework's protos are
 (decisions.md, "Protobuf for Ledare's own data formats"). Each field's comment
 names the table.py functions whose Rust fills it. Lines and items keep their
 order, as repeated messages, not maps. A figure here is a plain `double` with
-its `unit`, where a report gives one, as the reports carry them (Decided 7).
+its `unit`, where a report gives one, as the reports carry them (Decided 7). The
+text below is the proto as MR 1 planned it; the file is the proto as it stands,
+and its comments of `Item` and `Place` the items' contract that C1 settled
+([The items' contract](#the-items-contract)).
 
 ```proto
 // One process of a block's sign-off table, as the crate `signoff_table`
@@ -876,16 +881,16 @@ From the reports' fields (read: each `*_report.proto`):
 | Family | Items | Place |
 | -- | -- | -- |
 | DRC | each failing rule (`DrcRule` name, description, violations) | none: DrcRule has no places (gap 4) |
-| Deck hazards | each failing rule of the hazard; each `AntennaViolation` (ratio, limit, figure) | antenna's `gate` and `antenna` rects |
-| Package guidelines | each finding (`drc.Rule.violations[].places`) | `Place.cell`, `rect`, `bounds_nm`; provenance in `detail` |
-| G13, rows, gaps | each `G13LineFinding`; each `StatedLeastRows`; each `StatedGapsAlike` gap with its width | G13's net, layer and line rect; the rows' and gaps' path |
-| Matching | each group's rules (rule, value, limit, unit, passed, estimate, detail), and each waiver crossing | the group's name; its members aren't in the report (gap 3) |
+| Deck hazards | each failing rule of the hazard (`role` "rule"); each `AntennaViolation` (ratio, limit, figure; "antenna"), accepted by its plane's rule's entry | antenna's `gate` and `antenna` rects, in the top cell's frame; the gate's instance (`Place.cell`), "" of the top cell |
+| Package guidelines | each finding (`drc.Rule.violations[].places`) | `bounds_nm` in the frame of KLayout's cell (`Place.frame`, "" of the top cell); provenance in `detail` |
+| G13, rows, gaps | each `G13LineFinding`; each `StatedLeastRows`, by its cell (`item` "X1", "the block"); each `StatedGapsAlike` gap with its width | G13's net, layer and line rect in its cell's frame (`Place.frame`), the drawing that drew it (`Place.drawing`); the rows' and gaps' path |
+| Matching | each group's rules (`role` "rule": rule, value, limit, unit, passed, estimate, detail), each drawing's crossing ("crossing"), accepted by its drawing's waiver, and each group not checked ("group") | a crossing's drawing (`Place.drawing`), none of the cell's own; the group's members aren't in the report (gap 3) |
 | Symmetry, drops | each mirror comparison, its difference against its limit, and each mismatch that no comparison holds; each group as the report has it, then each of its rules of the line's kind, its worst and its shortfalls (`MemberComparison`), the difference against its limit; every item that an entry names with the entry's reason and bound (MR 7, as built) | a member comparison's members as devices and its net; a mirror comparison names its nets in words alone, none |
-| Sign-off hazards | each `SignoffFinding`; each `StatedSingleCuts`; each `StatedMatchedCuts` | `x_um`, `y_um` where set; no device, net or layer field (gap 1); single cuts have no place (gap 1) |
+| Sign-off hazards | each `SignoffFinding` (`role` "finding"); each `StatedSingleCuts` and `StatedMatchedCuts` ("statement"), a matched cuts' by its cell ("X1", "the block") | `x_um`, `y_um` where set; no device, net or layer field (gap 1); single cuts have no place (gap 1) |
 | Voltages | each `VoltageFinding` of `supplies`, `terminals`, `transients` (volts, limit, ratio, over, unchecked, estimate, time, causes) | `device` and the causes' nodes as nets; no coordinates (gap 2) |
 | Resistor currents | each `ResistorCurrentFinding` of the DC states (`role` "state"; ma per µm, limit, ratio, width in `detail`), then each peak over the activities ("peak"), which no figure holds | the item, a resistor's name, as a device |
 | Poly currents | each `PolyNet` with its worst run | the net; the run's `x_um`, `y_um`, `instance` (`Place.cell`) |
-| Electromigration | each layer's `worst` and each of its `over` (`WireCurrent`), told apart by `Item.role`, "worst" or "over", the current's figure in `Item.quantity` | the net and layer; `x_um`, `y_um`, `instance` (`Place.cell`), `child` (`Place.child`, added in MR 13) |
+| Electromigration | each layer's `worst` and each other wire of its `over` (`WireCurrent`), the worst's own not again, told apart by `Item.role`, "worst" or "over", the current's figure in `Item.quantity` | the net and layer; `x_um`, `y_um`, `instance` (`Place.cell`), `child` (`Place.child`, added in MR 13) |
 | Hot carriers | each device's findings, `role` "V_DS", "bidirectional", "aging-critical" | the device |
 | Diode bias | each `DiodeFinding`, its junction in `detail` | the item, a diode's name, as a device |
 | High-voltage wells | each `WellFinding`, held by no figure, `role` "above" where its net is above the rule's voltage and "within" else, over where it falls short, its voltage, the rule's and its counts in `detail` | the net; `x_um`, `y_um` where it falls short |
@@ -939,10 +944,12 @@ summary (from `counts`), the first cell (`check`, the rating's words,
 G13's, the rows' and the package guidelines' counts, `Unfinishing`, the
 `LeftOut`s of the form "<what> unchecked: <why>" and the PDK's omissions
 ("<what> <reason>"), `_refusals`, `_hooks`, and DRC's decks. It isn't for the
-families' own sentences (matching's inner shortfalls and the conductors that no
-waiver covers, the voltages' transients and stated junctions, the spec's chosen
-mismatches and stresses, the end pads' blockers), which stay notes. Not a
-requirement: the words are stored.
+families' own sentences (the conductors that no waiver covers, the voltages'
+transients and stated junctions, the spec's chosen mismatches and stresses),
+which stay notes; matching's inner shortfalls, notes too, are made again of
+`CheckedBy`'s groups since C1's third re-check (decision 9 of
+[The items' contract](#the-items-contract)). Not a requirement: the words are
+stored.
 
 The consistency check (gate.rs, `consistent`) re-renders these kinds from their
 structure on every table and compares them with the stored words. MR 2 checks
@@ -961,14 +968,15 @@ and DRC's decks; MR 5 `_stated`'s and `_stated_enclosures`' acceptances
 the PDK's omissions on DRC's line (`left_out`, "<what> <reason>"), which MR 4
 writes (MR 5's block of `consistent`, done); MR 6 the matching waivers'
 acceptances (statement `waiver`, the group the item, the drawing its `path`),
-the PDK's omissions on its lines (`matching_left_out`) and the Matching line's
-"What checked it", its groups'; MR 7 the symmetry and the drops' items (each
-held item's ratio its difference's excess over its limit, and over where it
-exceeds it), their acceptances' reasons and bounds on the items that they name,
-the items' order by the groups that what checked it names, what they leave out
-(`LeftOut` of Ledare's, the report's and the block's), their units' clauses, and
-what checked them; MRs 10, 12 and 13 the `LeftOut`s of the form "<what>
-unchecked: <why>", which the voltages', the resistor currents' and
+the PDK's omissions on its lines (`matching_left_out`; the multiple that the
+non-minimum size holds a note since C1, as it says what the rule holds) and the
+Matching line's "What checked it", its groups'; MR 7 the symmetry and the drops'
+items (each held item's ratio its difference's excess over its limit, and over
+where it exceeds it), their acceptances' reasons and bounds on the items that
+they name, the items' order by the groups that what checked it names, what they
+leave out (`LeftOut` of Ledare's, the report's and the block's), their units'
+clauses, and what checked them; MRs 10, 12 and 13 the `LeftOut`s of the form
+"<what> unchecked: <why>", which the voltages', the resistor currents' and
 electromigration's lines write (table.py:2335, 2420, and 1523 and 1532, both
 electromigration's, done in MR 13, with the poly lines' "Over <activities>,
 unchecked: <why>"), and `_hooks` of the voltages' and the electromigration
@@ -980,6 +988,187 @@ re-derived from the items' reasons in their order, and `_hooks` in each line's
 "What checked it", re-rendered from `CheckedBy`; and every family every worst
 item among its line's `items`. No listed line of MR 5's has a `LeftOut`: an
 unanswered hazard's reason is a line that the table doesn't list.
+
+C1 ([The items' contract](#the-items-contract)) added to `consistent` a block
+that every line passes (`contract_problems`): what accepts each item among the
+words that name it; each item naming the sentence that accepts it, and only one
+that does (`Item.acceptance`, `accepts::accepts_item`), each counting acceptance
+named by as many items as it counts; the names by which what accepts an item
+names it the ones that its family gives (`alias_fits`); no empty place, and none
+in a cell's own frame that names an instance. Each family's block holds its own
+items to rules of the same kind: what accepts them, by `accepted_by` beside the
+reason; what falls short, by `over`, against its words where they decide it (a
+matching rule's shortfall, a gap that stands apart, an electromigration layer's,
+what the block accepts); their kinds, by `role`.
+
+### The items' contract
+
+The data is the contract of the sign-off view (`ledare/view/signoff`), which by
+the owner's decision holds no major logic: the data says what a view needs, the
+same way in every family. The families' MRs were written in parallel, and a
+planning pass that read each composer as a view's author would, and ran the
+crate on `miller_ota` (728 items then), found them disagreeing on what some
+fields mean. C1 settled the rules below for every family, changing structure
+alone: no word of any table moved, which the parity tests held, 152 of them at
+its last run, each comparing its table's every row, heading and whole text. The
+gate holds what the words decide and what the structure decides of itself
+(`consistent`); what only a report decides, as an item that it drops or repeats,
+it can't, and the families' tests hold that from known reports. The proto's
+comments (signoff_table.proto) are the contract; this says why each rule is so,
+and the review of C1 (2026-11-27, rework) what it found.
+
+1. **`Item.over` is "this item falls short of what its check asks", whether or
+   not the block accepts it, in every family.** A view lists "every item that
+   falls short" by one test. So a failing DRC rule, a deck antenna violation, a
+   guideline deck's finding, a G13 finding (one that no figure holds too), a
+   size that LVS finds unlike, gaps held equal that stand apart, and a shortfall
+   that the block states (single cuts, matched cuts that it waives, rows kept at
+   the least) are over. A passing rule, a covered net, and an item that
+   describes another item's shortfall (a matched group, a parasitic rule beside
+   its comparisons, a drawing's crossing beside its rule) are not, nor is a
+   resistor's peak over the activities, which no figure holds, whatever its
+   report's record says. *Rejected:* `over` as "over a figure", which left
+   rules, findings and statements without one test.
+2. **`Item.accepted_by` names what accepts an item, set exactly where something
+   does, by the statement word of its acceptance (`Acceptance.statement`); the
+   item names the sentence that accepts it, `Item.acceptance`, field 22, its
+   index in `Line.sentences`; and the name by which what accepts it names it,
+   where it isn't its own, is `Item.accepted_as`, field 21.** `accepted`, the
+   reason, may be empty (table.py renders an empty reason), so it can't say
+   whether something accepts the item. The words are the acceptances':
+   `known_violation`, `redundant_cuts`, `no_matched_enclosures`, `least_widths`,
+   `least_end_caps`, `least_enclosures`, `least_spaces`, `no_end_pads`,
+   `no_notch_fill`, `forward_bias`, `waiver`, `guideline_decline`, `outcome`
+   (G13's recorded outcome) and `pad_blocker` (the end-pad pass's measured
+   blocker), the last two acceptances of their count since the review, their
+   words as they were; and `transient_figure` (the block's own figure for a
+   class's transients), which the voltages' notes say and no acceptance does. A
+   view finds what accepts an item by `acceptance` alone. The dispatcher sets it
+   of every line in one place (`accepts::link`, in `Slot::line`), by one rule
+   (`accepts::accepts_item`): the acceptance's statement and reason are the
+   item's, and it names the item, as `accepted_as` or else `item`, with its
+   bound to the bit, at the item's place where it names one (a waiver's drawing,
+   a matched cuts' or the rows' statement's cell), or counts what it accepts.
+   `accepted_as` carries what the families give: another item's entry (a voltage
+   node's by its cause, "fn: overshoot"; an antenna violation's plane rule), an
+   entry's name as the block lists it ("M2/M1: dummies" of "M1/M2: dummies", a
+   spec-held expectation), and a waiver's group of the crossing that it allows;
+   the gate holds each to its family's mapping (`alias_fits`). `Item.at_most` is
+   the entry's bound as the row lists it, to the bit, not the check's mark of it
+   (a voltage finding's `at_most`, 0 of none). A spec-held shortfall that the
+   exceptions file accepts is an acceptance of the entry, its name and bound,
+   since the review. *Rejected:* the voltages' form of MR 10, another item's
+   name in `accepted_by` and "" for the item's own entry, which made one field
+   two things, and left "accepted" unsaid where the reason was empty; finding
+   the acceptance by its names (C1 as first built), which two waivers of one
+   group and reason, of two drawings, share, so that the view would compare the
+   drawing itself; the other item's name in the acceptance's items alone, which
+   a line that fails, whose words name no acceptance, can't give; an exception
+   in the contract for the spec-held shortfalls, whose structure can say their
+   acceptance without moving a word.
+3. **`Place.cell` is always an instance path, "" of the block's own; a box in a
+   named cell's own frame names the cell in `Place.frame`, field 10; the drawing
+   that drew a place is `Place.drawing`, field 11.** G13's findings are recorded
+   in each cell's own frame, once, and the DRC package gives its places in
+   KLayout's cell: their cell names went to `cell`, where 105 of 130 of
+   `miller_ota`'s named its top cell. The table fills `frame` from the reports'
+   own top cell (`SignoffReport.cell`, `DrcReport.cell`) without rerunning any
+   report: the top cell's name gives "", another's goes to `frame`. The report
+   gives no instance path of a framed box, so a view shows it at every placement
+   of its cell. A matching crossing's drawing is a path of drawings, a flattened
+   subcell's among them ("first"), no instance path: so `drawing`, which a G13
+   finding's `scope` fills too. *Rejected:* a cell's name in `cell`, which a
+   view can't tell from an instance path; the crossing's drawing in `cell`, for
+   the same reason.
+4. **No empty `Place`, and one item per thing.** A matching crossing of the
+   cell's own drawing, a gap statement of the block's own, a guideline deck's
+   place of the top cell without a box have no place. Electromigration's layer's
+   worst is its one item, over where its layer is over its limit, and its "over"
+   items the other wires over it: before, the worst's own wire came twice. The
+   worst's own record among those over the limit is the first that is the
+   worst's field for field, by its bytes, but what the report gives of a wire
+   over its limit alone, its child, which the worst's item takes; a wire at the
+   worst's point of another width is a wire of its own (the review's
+   reproduction, which table.py renders), and a second copy of the worst's own
+   record is an item too, as the report repeats it (the re-check's). Each
+   layer's shortfall is held by what the block accepts, as the test judges a
+   line that doesn't fail: every worst over its limit is accepted by its entry,
+   and every entry's name has a worst over its limit. A statement of a cell is
+   named by the cell, its instance path or "the block" (the rows' and the
+   matched cuts'), the acceptance's `AcceptedItem.item` too, the rows' words
+   ("X1's rows") in `detail`. *Rejected:* the worst's own record found by its
+   place, then the first (C1 as first built), which dropped a wire of its own
+   that shares the point, and the child that only an "over" record carries; the
+   worst's over held by the line's rating alone, which the first layer's
+   shortfall hides of a second's; a layer's worst refused twice, which a report
+   of the layer twice gives (the MR 13 probe's duplicated nets).
+5. **Kinds go in `Item.role`, in a family whose lines hold items of several
+   kinds:** a deck hazard's "rule" and "antenna", a sign-off hazard's "finding"
+   and "statement", the gaps' "statement" and "gap" (each statement of gaps held
+   equal an item, by its cell, its gaps the items after it, since C1's third
+   re-check), matching's "group", "rule" and "crossing", beside the symmetry's,
+   electromigration's, the resistor currents', hot carriers' and high-voltage
+   wells' of before. A view tells kinds apart by `role` alone, never by
+   `quantity` or an item's words, which held them before. *Rejected:* a role in
+   every family, "" not allowed, which a family of one kind of item says nothing
+   by; the kinds in `quantity`, which is what was measured.
+6. **A sentence that says what a rule holds is a note, not a `LeftOut`.**
+   Matching's "Non-minimum size holds 2 times each class's least L and W, ..."
+   was a `LeftOut` of the PDK's or Ledare's; a view's "left out of checks that
+   pass" would list a rule that is checked. *Rejected:* a structure of its own
+   for what a rule holds, which only this sentence would use, and whose figure
+   the size rule's item carries already.
+7. **`Item.state` and `CheckedBy.states` name a DC state or an activity by its
+   name ("idle"), never in words ("the DC state idle")**, as the pool's reports
+   give them; the Drops line's, which its report gives in words
+   (`SymmetryReport.typical_state`), is its name of them, the words less one
+   "the DC state ", and the gate holds that name to the words as the exact
+   inverse, so that a name that itself begins so ("the DC state the DC state
+   idle", the review's) is a name like any. *Rejected:* the words in the
+   structure, which a view would parse; a name refused for beginning as the
+   words do, which a report may give.
+8. **`Item.unit` and `Worst.unit` are the report's unit, not display text**:
+   "um", "mA per um", "mA per cut", of every family, where poly, the resistor
+   currents and electromigration wrote the words' "µm" and "mA a cut". A worst
+   whose figure isn't of its items' unit takes its own as its estimate states
+   it: the hot carriers' fraction of each class's most V_DS, "of the most V_DS",
+   since the review. The estimates' units (`HeldEstimate.unit`) are
+   ledare/listing.bzl's, which mixes "µm" and "um", and stay so. *Rejected:* the
+   words' units, which differ in spelling between families of one unit; a unit
+   field the table makes of its own, where the report states one.
+9. **No rule of the gate reads a name, a cell or a reason out of a sentence's
+   words: where words follow from structure, the gate makes them again of the
+   line's structure with the composer's own function and compares them whole, by
+   their bytes; where the structure can't say them, it gains a field.** The
+   gaps' sentences are made again of their statements' and gaps' items
+   (`relaxed::gaps_words`), each gap's width exact in `Item.whole`, field 23, as
+   the report's int64 gives it, which a double's `value` isn't beyond 2^53;
+   matching's notes of shortfalls as in a placed block's cell of `Group.inner`,
+   field 3 (`matching::inner_notes`), the groups' rules that fall short so, in
+   the group's order; an antenna violation's plane rule is the line's rule that
+   its entry accepts, by reason and bound. A name may hold any of the words' own
+   separators (" and ", ", ", "; ", ": ", " to ", "'s ", a backtick), another
+   cell's path ("X11's a" beside X11), the composers' fixed words ("stand
+   apart", "accepts"), or nothing, and each family's test of such names
+   (`gate::HOSTILE`) holds its lines to the whole gate. *Rejected:* recovering
+   names by splitting the words at their separators, or finding a cell's words
+   by a prefix (C1's rules until its third re-check), which each re-check's
+   names broke anew; a tolerance of two readings of the same words (the gaps'
+   held and apart twins), which hides the structure's error it should find; the
+   plane rule's description read off its item's `detail`, which another rule's
+   description can end as; a gap's width read off its double, and a line of one
+   beyond 2^53 held to its kinds and places alone (C1's third round), which
+   refused the line of 2^53 and 2^53 + 1, one double, that table.py renders as
+   standing apart.
+
+What a view still special-cases, by the rules above: an item accepted where no
+sentence of the line accepts it, `acceptance` unset (`transient_figure`, and a
+line that fails, that its block opts out of, or whose estimate it declines,
+whose words name no acceptance), and a voltage finding of a stated junction
+whose row's acceptance names the junction by another finding of its item; a
+framed box, which it shows at every placement of its cell; the places that the
+reports don't hold (a sign-off finding's device, a matched group's members, a
+DRC rule's places; [Checked against the mock](#checked-against-the-mock)).
 
 ## 4. The MR split
 
@@ -1548,21 +1737,24 @@ MR 10, as built, a row's words and structure, which no slot holds yet:
   `AcceptedItem.why`), what does where that isn't the entry of its own name
   (`Item.accepted_by`: another name's entry, a node's by its cause, the
   junction's statement `forward_bias` or the block's own figure for the class's
-  transients `transient_figure`) and an entry's bound, each its acceptance's,
-  the bound to the bit as the check marks it, an entry accepting an item only on
-  a row that lists the entry, so that every bound is of an entry of the row, a
-  reason only where something accepts it, the source's, an empty one too, as
-  table.py renders it; each clause after the rating its kind's of its estimate's
-  `HeldEstimate` ("<holds> against <firmness>" of `AS_LEDARES`, the block's own
-  figure of `OVERRIDDEN`, `OWN_TRANSIENTS`); and each quantity left unchecked
-  "<quantities> unchecked: <why>", the block's where an item of the reason
-  carries an estimate that a `DECLINED` `HeldEstimate` names, which the row
-  gives of every estimate that it declines. A Rust test mutates each with the
-  words left as they are. The items are the report's findings, field for field,
-  in its order, which a test and the probe hold, as no word decides an item's
-  value, place or order. `consistent` holds the hooks in what checked it of the
-  families whose words write them so (`gate::HOOKED`, the voltages' rows; the
-  electromigration check's pool's lines hold theirs in their own checks).
+  transients `transient_figure`; since C1, `known_violation` of any entry and
+  the other name in `Item.accepted_as`,
+  [The items' contract](#the-items-contract)) and an entry's bound, each its
+  acceptance's, the bound to the bit as the check marks it (since C1, as the row
+  lists it), an entry accepting an item only on a row that lists the entry, so
+  that every bound is of an entry of the row, a reason only where something
+  accepts it, the source's, an empty one too, as table.py renders it; each
+  clause after the rating its kind's of its estimate's `HeldEstimate` ("<holds>
+  against <firmness>" of `AS_LEDARES`, the block's own figure of `OVERRIDDEN`,
+  `OWN_TRANSIENTS`); and each quantity left unchecked "<quantities> unchecked:
+  <why>", the block's where an item of the reason carries an estimate that a
+  `DECLINED` `HeldEstimate` names, which the row gives of every estimate that it
+  declines. A Rust test mutates each with the words left as they are. The items
+  are the report's findings, field for field, in its order, which a test and the
+  probe hold, as no word decides an item's value, place or order. `consistent`
+  holds the hooks in what checked it of the families whose words write them so
+  (`gate::HOOKED`, the voltages' rows; the electromigration check's pool's lines
+  hold theirs in their own checks).
 - `voltages_reading`: `apply_held(&mut report, &events)`, voltages_reading.py's
   `_held`, which makes `hold`'s events on a copy, and `kind`, made public, which
   is `KINDS.get(kind, "figures")`; `hold`, `known_issues` and `python_sort` are

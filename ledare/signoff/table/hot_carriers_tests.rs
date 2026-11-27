@@ -142,6 +142,24 @@ fn a_listed_finding_is_not_ok_against_ledares_estimates() {
          estimate"
     );
     assert_eq!(problems(&line), Vec::<String>::new());
+    // The worst's figure a fraction, in its estimate's unit, not the
+    // items' volts nor the words' (review of C1, finding 7).
+    let worst = line
+        .sentences
+        .iter()
+        .find_map(|s| match &s.of {
+            Some(signoff_table_rust_proto::ledare::signoff::table::sentence::Of::Worst(worst)) => {
+                Some(worst)
+            }
+            _ => None,
+        })
+        .expect("a worst");
+    assert_eq!(
+        (worst.figure, worst.unit.as_str()),
+        (0.5, "of the most V_DS")
+    );
+    assert!(line.items.iter().all(|i| i.unit == "V"));
+    assert_eq!(crate::gate::consistent_line(&line), Vec::<String>::new());
 }
 
 #[test]

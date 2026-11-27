@@ -282,7 +282,7 @@ fn the_items_are_the_report_s() {
     assert!(
         line.items
             .iter()
-            .all(|i| i.unit == UNIT && i.places == device(&i.item))
+            .all(|i| i.unit == ITEM_UNIT && i.places == device(&i.item))
     );
     let by = line.checked_by.as_option().expect("checked");
     assert_eq!(
@@ -345,6 +345,27 @@ fn what_table_py_raises_is_refused() {
 #[test]
 fn a_line_s_structure_is_its_words() {
     let line = line_of(&measured(), &["resistor_currents|R1|1.25|steered"], CHECK);
+    // What accepts an item: the entry that names it, with its reason and
+    // bound (`Item.accepted_by`), of its worst at the DC states; its peak,
+    // which no figure holds, nothing.
+    for item in &line.items {
+        let by = if item.item == "R1" && item.role == STATE {
+            KNOWN_VIOLATION
+        } else {
+            ""
+        };
+        assert_eq!(item.accepted_by, by, "{}", item.item);
+    }
+    assert_eq!(crate::gate::contract_of(&line), Vec::<String>::new());
+    caught(
+        &line,
+        "an accepted item doesn't carry its acceptance's reason and bound",
+        |l| {
+            for item in l.items.iter_mut().filter(|i| i.role == STATE) {
+                item.accepted_by.clear();
+            }
+        },
+    );
     caught(
         &line,
         "an item isn't a resistor's as the report gives it",
@@ -432,4 +453,77 @@ fn a_line_s_structure_is_its_words() {
     caught(&line, "what checked it isn't its structure's", |l| {
         l.checked_by.get_or_insert_default().sources[0].guideline = true;
     });
+}
+
+/// A peak over the activities is never over, which no figure holds, though
+/// its report's record says so (the re-check of C1's fixes): composed so,
+/// and its over flipped refused, through the whole gate.
+#[test]
+fn a_peak_is_never_over() {
+    let mut report = measured();
+    for f in &mut report.transients {
+        f.over = true;
+    }
+    let line = line_of(&report, &["resistor_currents|R1|1.25|steered"], CHECK);
+    let peaks: Vec<&Item> = line.items.iter().filter(|i| i.role == PEAK).collect();
+    assert!(!peaks.is_empty());
+    assert!(peaks.iter().all(|i| !i.over && !i.held));
+    assert_eq!(crate::gate::consistent_line(&line), Vec::<String>::new());
+    let at = line.items.iter().position(|i| i.role == PEAK).unwrap();
+    let found = crate::gate::consistent_changed(&line, |l| l.items[at].over = true);
+    assert!(
+        found
+            .iter()
+            .any(|p| p.ends_with("an item isn't a resistor's as the report gives it")),
+        "{found:?}"
+    );
+}
+
+/// The pool's items' contract on entries at bounds of NaN, -0, 0 and
+/// infinity, and of an empty reason (the re-check of C1's fixes): each
+/// composed line passes the whole gate.
+#[test]
+fn the_contract_on_edge_inputs() {
+    for bound in ["nan", "-0", "0", "inf"] {
+        for why in ["steered", ""] {
+            let entry = format!("resistor_currents|R1|{bound}|{why}");
+            let line = line_of(&measured(), &[entry.as_str()], CHECK);
+            assert_eq!(
+                crate::gate::consistent_line(&line),
+                Vec::<String>::new(),
+                "{bound} {why:?}: {}",
+                line.result
+            );
+        }
+    }
+}
+
+/// The items' contract on names and reasons that a sentence's words could
+/// be read wrongly of (`gate::HOSTILE`, the third re-check of C1): resistors named so and of a name that begins with one, unchecked for such reasons, their peaks unchecked so; entries of them of such reasons.
+/// Each composed line passes the whole gate.
+#[test]
+fn the_contract_on_hostile_names() {
+    let holds = |line: &Line, what: &str| {
+        assert_eq!(
+            crate::gate::consistent_line(line),
+            Vec::<String>::new(),
+            "{what}: {}",
+            line.result
+        );
+    };
+    for name in crate::gate::HOSTILE {
+        for why in crate::gate::HOSTILE {
+            let mut found = measured();
+            found.transients_unchecked = why.into();
+            found.resistors[0].item = name.into();
+            found.resistors[1].item = format!("{name}1");
+            found.resistors[2].unchecked = why.into();
+            found.transients[0].item = name.into();
+            let entry = format!("resistor_currents|{name}||{why}");
+            for known in [Vec::new(), vec![entry.as_str()]] {
+                let line = line_of(&found, &known, CHECK);
+                holds(&line, &format!("{name:?} {why:?}"));
+            }
+        }
+    }
 }

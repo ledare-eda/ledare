@@ -16,6 +16,7 @@
 use std::collections::{HashMap, HashSet};
 
 use answers_reading::{Items, Known, apply_taken, falls_short, signoff_problems};
+use buffa::Message;
 use buffa_descriptor::reflect::Value;
 use catalogue::Answer;
 use estimated_figure_rust_proto::ledare::EstimatedFigure;
@@ -33,6 +34,7 @@ use crate::accepts::{KNOWN_VIOLATION, listing};
 use crate::arguments::Block;
 use crate::estimates::{declined, estimate, given, held, rests_on, taken};
 use crate::inputs::Listed;
+use crate::relaxed::statement_name;
 use crate::words::{
     UNLISTED, and, code, failing, fails, line, natural, natural_set, note, python_min, qualified,
     ratio, sentence, single, title, unit,
@@ -66,6 +68,12 @@ const SINGLE_CUTS: &str = "redundant_cuts";
 /// The matched cuts' statement, by which a block states that its matched
 /// devices' cuts keep their layers' own least enclosures.
 const NO_MATCHED_ENCLOSURES: &str = "no_matched_enclosures";
+
+/// The kinds of a sign-off hazard's items (`Item.role`): a finding of its
+/// check's, and a statement of the block's, of single cuts or of matched
+/// cuts, which its `quantity` names.
+pub const FINDING: &str = "finding";
+pub const STATEMENT: &str = "statement";
 
 fn text(bytes: &[u8]) -> String {
     String::from_utf8_lossy(bytes).into_owned()
@@ -199,6 +207,7 @@ pub fn stated_enclosures(report: &SignoffReport) -> Vec<Sentence> {
                 statement: NO_MATCHED_ENCLOSURES.to_string(),
                 why: found.why.clone(),
                 items: vec![AcceptedItem {
+                    item: statement_name(&found.path),
                     cuts: i64::from(found.cuts),
                     path: found.path.clone(),
                     devices: found.devices.clone(),
@@ -234,6 +243,7 @@ fn items(
             };
             Item {
                 item: f.item.clone(),
+                role: FINDING.to_string(),
                 held: f.limit != 0.0,
                 value: f.value,
                 limit: f.limit,
@@ -244,6 +254,7 @@ fn items(
                 state: f.state.clone(),
                 condition: f.condition.clone(),
                 accepted: entry.map(|e| e.why.clone()).unwrap_or_default(),
+                accepted_by: entry.map_or(String::new(), |_| KNOWN_VIOLATION.to_string()),
                 at_most: entry.and_then(|e| e.at_most),
                 estimate: f.estimate.clone(),
                 places,
@@ -252,34 +263,53 @@ fn items(
             }
         })
         .collect();
-    // A statement's item: what it states, how many cuts, why the block
-    // accepts them and, of single cuts, the count that its exceptions file
-    // pins.
+    // A statement's item: what it states, how many cuts, a shortfall that
+    // the block states and accepts by it, with why and, of single cuts, the
+    // count that its exceptions file pins. A matched cuts' statement that
+    // waives no cut accepts nothing, as its line says none of it.
     if hazard == SINGLE_CUTS {
         let entries = listed.entries(SINGLE_CUTS);
         found.extend(report.stated.iter().map(|s| Item {
             item: s.item.clone(),
+            role: STATEMENT.to_string(),
             quantity: SINGLE_CUTS.to_string(),
             value: f64::from(s.cuts),
+            over: true,
             accepted: single_cut_reason(s, &entries, listed.diagram),
+            accepted_by: SINGLE_CUTS.to_string(),
             at_most: entries.get(s.item.as_bytes()).and_then(|e| e.at_most),
             detail: statement_detail(SINGLE_CUTS, s.cuts, 0),
             ..Item::default()
         }));
     }
     if hazard == "matched_cuts" {
-        found.extend(report.stated_matched_cuts.iter().map(|s| Item {
-            item: s.path.clone(),
-            quantity: NO_MATCHED_ENCLOSURES.to_string(),
-            value: f64::from(s.cuts),
-            accepted: s.why.clone(),
-            detail: statement_detail(NO_MATCHED_ENCLOSURES, s.cuts, s.devices.len()),
-            places: vec![Place {
+        found.extend(report.stated_matched_cuts.iter().map(|s| {
+            let waives = s.cuts != 0;
+            let place = Place {
                 devices: s.devices.clone(),
                 cell: s.path.clone(),
                 ..Place::default()
-            }],
-            ..Item::default()
+            };
+            Item {
+                item: statement_name(&s.path),
+                role: STATEMENT.to_string(),
+                quantity: NO_MATCHED_ENCLOSURES.to_string(),
+                value: f64::from(s.cuts),
+                over: waives,
+                accepted: if waives { s.why.clone() } else { String::new() },
+                accepted_by: if waives {
+                    NO_MATCHED_ENCLOSURES.to_string()
+                } else {
+                    String::new()
+                },
+                detail: statement_detail(NO_MATCHED_ENCLOSURES, s.cuts, s.devices.len()),
+                places: if place == Place::default() {
+                    Vec::new()
+                } else {
+                    vec![place]
+                },
+                ..Item::default()
+            }
         }));
     }
     found
@@ -639,6 +669,7 @@ pub fn unanswered_line(
                 .map(|(item, entry)| Item {
                     item: text(item),
                     accepted: entry.why.clone(),
+                    accepted_by: KNOWN_VIOLATION.to_string(),
                     at_most: entry.at_most,
                     unchecked: reason.to_string(),
                     ..Item::default()
@@ -710,10 +741,14 @@ fn figure_of(held: &HeldEstimate) -> (EstimatedFigure, Taken) {
 /// line holds (gate.rs, `consistent`), of what its words or its other
 /// structure decide:
 ///
+/// - each item a finding (`FINDING`) or a statement (`STATEMENT`), which
+///   its quantity names, accepted by an entry or by its statement alone;
 /// - each finding's item: held where a figure holds it, over as its ratio
 ///   says (of a least at its figure exactly, either, as the report's
 ///   `may_equal` decides), a point at most, nothing of a voltage's;
-/// - each statement's item: its detail its count's, nothing measured;
+/// - each statement's item: its detail its count's, nothing measured, a
+///   shortfall that its statement accepts where it waives a cut, named by
+///   its cell (`statement_name`);
 /// - its worst, derived again from its items as `signoff_line` derives it
 ///   from the findings, words and structure; none on a line that fails or
 ///   that the block declines;
@@ -739,12 +774,19 @@ fn figure_of(held: &HeldEstimate) -> (EstimatedFigure, Taken) {
 pub fn problems(line: &Line) -> Vec<String> {
     let mut found = Vec::new();
     let mut say = |problem: &str| found.push(problem.to_string());
-    let findings: Vec<&Item> = line
-        .items
-        .iter()
-        .filter(|i| i.quantity.is_empty())
-        .collect();
+    let findings: Vec<&Item> = line.items.iter().filter(|i| i.role == FINDING).collect();
     for item in &line.items {
+        if (item.role == FINDING) != item.quantity.is_empty()
+            || !matches!(item.role.as_str(), FINDING | STATEMENT)
+        {
+            say("an item's role isn't a finding's or a statement's");
+        }
+        if !item.accepted_by.is_empty()
+            && item.accepted_by != KNOWN_VIOLATION
+            && item.accepted_by != item.quantity
+        {
+            say("an item is accepted by what its line doesn't state");
+        }
         match item.quantity.as_str() {
             "" => {
                 if item.held != (item.limit != 0.0) {
@@ -783,12 +825,23 @@ pub fn problems(line: &Line) -> Vec<String> {
                 {
                     say("a statement's detail isn't its count's");
                 }
-                if item.held || item.limit != 0.0 || item.ratio != 0.0 || item.over {
+                if item.held || item.limit != 0.0 || item.ratio != 0.0 {
                     say("a statement's item has what a finding has");
+                }
+                // A statement is a shortfall that the block accepts by it,
+                // of matched cuts where it waives one.
+                let waives = statement == SINGLE_CUTS || item.value != 0.0;
+                let by = if waives { statement } else { "" };
+                if item.over != waives || item.accepted_by != by {
+                    say("a statement's item isn't the shortfall that it accepts");
                 }
                 let placed = match statement {
                     SINGLE_CUTS => item.places.is_empty(),
-                    _ => item.places.len() == 1 && item.places[0].cell == item.item,
+                    _ => match item.places.as_slice() {
+                        [place] => item.item == statement_name(&place.cell),
+                        [] => item.item == statement_name(""),
+                        _ => false,
+                    },
                 };
                 if !placed {
                     say("a statement's place isn't its statement's");
@@ -816,7 +869,10 @@ pub fn problems(line: &Line) -> Vec<String> {
         .iter()
         .find(|s| matches!(s.of, Some(Says::Worst(_))));
     match derived {
-        Ok(at) if at.as_ref() == worst_said => {}
+        // By their bytes, so that a figure of NaN is its own copy's equal.
+        Ok(at)
+            if at.as_ref().map(Message::encode_to_vec)
+                == worst_said.map(Message::encode_to_vec) => {}
         Ok(_) => say("its worst isn't its items'"),
         Err(_) => say("its items' worst is refused"),
     }
@@ -847,7 +903,8 @@ pub fn problems(line: &Line) -> Vec<String> {
                     }
                     let carried = of.iter().all(|i| {
                         same_bound(i.at_most, accepted.at_most)
-                            && (!i.quantity.is_empty() || i.accepted == acceptance.why)
+                            && (!i.quantity.is_empty()
+                                || i.accepted == acceptance.why && i.accepted_by == KNOWN_VIOLATION)
                     });
                     if !carried {
                         say("an accepted item doesn't carry its acceptance's reason and bound");
@@ -867,16 +924,14 @@ pub fn problems(line: &Line) -> Vec<String> {
                     let matches = |i: &&Item| {
                         i.quantity == statement
                             && i.value == accepted.cuts as f64
+                            && i.accepted_by == statement
                             && i.accepted == acceptance.why
                             && same_bound(i.at_most, accepted.at_most)
-                            && if statement == SINGLE_CUTS {
-                                i.item == accepted.item
-                            } else {
-                                i.item == accepted.path
-                                    && i.places
-                                        .first()
-                                        .is_some_and(|p| p.devices == accepted.devices)
-                            }
+                            && i.item == accepted.item
+                            && (statement == SINGLE_CUTS || {
+                                let place = i.places.first().cloned().unwrap_or_default();
+                                place.cell == accepted.path && place.devices == accepted.devices
+                            })
                     };
                     match unaccepted.iter().position(matches) {
                         Some(at) => {
@@ -893,10 +948,10 @@ pub fn problems(line: &Line) -> Vec<String> {
         if !unaccepted.is_empty() {
             say("a statement's item isn't accepted");
         }
-        if findings
-            .iter()
-            .any(|i| !i.accepted.is_empty() && !named.contains(i.item.as_str()))
-        {
+        if findings.iter().any(|i| {
+            (!i.accepted_by.is_empty() || !i.accepted.is_empty() || i.at_most.is_some())
+                && !named.contains(i.item.as_str())
+        }) {
             say("an item's reason is named by no acceptance");
         }
     }

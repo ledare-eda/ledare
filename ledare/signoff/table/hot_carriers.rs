@@ -27,7 +27,7 @@ use signoff_table_rust_proto::ledare::signoff::table::{
     CheckedBy, Family, Figure, Item, Line, Rating, Sentence, held_estimate, sentence::Of as Says,
 };
 
-use crate::accepts::{absent, listing, opted_out};
+use crate::accepts::{KNOWN_VIOLATION, absent, listing, opted_out};
 use crate::arguments::Block;
 use crate::estimates::{declined, estimate, given, held, rests_on, taken};
 use crate::inputs::Listed;
@@ -52,9 +52,16 @@ const READER: &str = "hot_carriers";
 /// The unit of a finding's |V_DS| and its figure.
 const UNIT: &str = "V";
 
-/// The unit of the fraction of a class's most |V_DS| that holds every
-/// finding, as the worst's figure is: "0.5 of its class's most V_DS".
+/// The fraction of a class's most |V_DS| that holds every finding, as the
+/// worst's words write its unit: "0.5 of its class's most V_DS".
 pub const FRACTION_UNIT: &str = "of its class's most V_DS";
+
+/// The fraction's unit as the structure keeps it (`Worst.unit`), the one
+/// that the estimate of it states (ledare/listing.bzl's, `HeldEstimate.unit`)
+/// and the block gives its own figure in (`own_figure`): a fraction, not the
+/// items' volts, each item's limit being that fraction of its class's most
+/// |V_DS|.
+const FRACTION: &str = "of the most V_DS";
 
 /// What the check measured, as "What checked it" says it.
 const MEASURED: &str = "each MOSFET at its class's least length";
@@ -75,7 +82,7 @@ fn role(which: Which) -> &'static str {
 fn held_unit(holds: &str) -> Option<&'static str> {
     match holds {
         "the current" => Some("nA a square"),
-        "the fraction" => Some("of the most V_DS"),
+        "the fraction" => Some(FRACTION),
         _ => None,
     }
 }
@@ -96,7 +103,7 @@ fn own_figure(report: &Report, found: &EstimatedFigure) -> (f64, &'static str) {
     if found.field == CURRENT_FIELD {
         (report.na_per_square, "nA a square")
     } else {
-        (report.fraction, "of the most V_DS")
+        (report.fraction, FRACTION)
     }
 }
 
@@ -107,7 +114,7 @@ fn of_fraction(fraction: f64) -> Of {
     Of::figure(
         format!("its figure, {} {FRACTION_UNIT}", format_g(fraction)),
         fraction,
-        FRACTION_UNIT,
+        FRACTION,
     )
 }
 
@@ -136,6 +143,7 @@ fn items(report: &Report, listed: &Listed) -> Vec<Item> {
                 // As the report's words give it: none where it is nought.
                 time_s: (f.time_s != 0.0).then_some(f.time_s),
                 accepted: entry.map(|e| e.why.clone()).unwrap_or_default(),
+                accepted_by: entry.map_or(String::new(), |_| KNOWN_VIOLATION.to_string()),
                 at_most: entry.and_then(|e| e.at_most),
                 unchecked: f.unchecked.clone(),
                 places: device(&of.device),
