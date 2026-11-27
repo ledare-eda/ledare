@@ -1610,15 +1610,18 @@ Each MR's hand-in bar, for its review's findings:
       mirror_test's, done: its summaries, drops and listings judged by the
       reading program as a block's test runs it (processes.py), on the reports
       that the Python's measurement makes, and its test of the listing files'
-      reading the program's Rust test (reading_tests/checks_tests.rs). 15g,
-      done: report_files.py's callers in a block's and a framework test read
-      their files without it. Then, after table.py is deleted: 15h, reading.py,
-      the symmetry verdict's binding and the program's Python; 15i,
-      answers_reading.py, catalogue.py and guidelines.py and their bindings;
-      15j, every `*_reading.py`, electromigration/report.py and pool_reading.py
-      and their bindings; 15k, last, listing.py and report_files.py and theirs.
-      Each MR's gates: every check test's verdict and words the same, the tables
-      the same, and of 15b a sweep's columns.
+      reading the program's Rust test (reading_tests/checks_tests.rs); the diode
+      bias's, done: diode_bias_test's verdicts and summaries by the reading
+      program's `diode_bias` and `voltages`, as a block's tests judge them
+      (processes.py), on the reports that the check's and the voltage check's
+      programs wrote. 15g, done: report_files.py's callers in a block's and a
+      framework test read their files without it. Then, after table.py is
+      deleted: 15h, reading.py, the symmetry verdict's binding and the program's
+      Python; 15i, answers_reading.py, catalogue.py and guidelines.py and their
+      bindings; 15j, every `*_reading.py`, electromigration/report.py and
+      pool_reading.py and their bindings; 15k, last, listing.py and
+      report_files.py and theirs. Each MR's gates: every check test's verdict
+      and words the same, the tables the same, and of 15b a sweep's columns.
     - **16j. The tests move,** as 15j's do. The tests of plain data moved into
       each check's crate first. The resistor currents' MR made the means of the
       fixtures of the checks that read the pool, which the others reuse
