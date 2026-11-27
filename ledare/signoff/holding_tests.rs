@@ -175,3 +175,17 @@ fn held_asks_in_holding_pys_order() {
         ]
     );
 }
+
+/// A ratio of a value and a limit that overflowed to infinities, as the
+/// voltage check's of readings of 1e308 V and -1e308 V against a limit of
+/// 1e308 kV, is x86's NaN on every CPU, where arm64's has the sign bit clear
+/// (!1405's review).
+#[test]
+fn a_ratio_of_infinities_is_x86s_nan() {
+    let value = 1e308 - -1e308;
+    let limit = 1e308 * 1e3;
+    assert_eq!((value, limit), (f64::INFINITY, f64::INFINITY));
+    let held = held(&value, limit, &value).unwrap();
+    assert_eq!(held.ratio.to_bits(), signoff_numpy::X86_INVALID);
+    assert!(!held.over);
+}

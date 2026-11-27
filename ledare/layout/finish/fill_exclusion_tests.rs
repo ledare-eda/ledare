@@ -358,46 +358,82 @@ fn areas_join_in_clusters_under_the_space_however_they_are_ordered() {
         r(200000, 200000, 201000, 201000),
     ];
     assert_eq!(
-        bridges(&areas, 20000),
+        bridges(&areas, 20000).unwrap(),
         [r(0, 0, 50000, 10000), r(100000, 0, 110000, 30000),]
     );
     let reversed: Vec<Rect> = areas.iter().rev().copied().collect();
     assert_eq!(
-        bridges(&reversed, 20000),
+        bridges(&reversed, 20000).unwrap(),
         [r(100000, 0, 110000, 30000), r(0, 0, 50000, 10000),]
     );
 }
 
 #[test]
-fn two_areas_join_as_pythons_pow_measures_their_distance() {
-    // Two 1 nm squares 5,320,541,755,834,754,971 nm apart along x and
-    // 2,684,414,892,117,595,348 nm along y: the C library's pow raises the
-    // square of their distance, as a float, to 0.5 at 5.959383180212856e18
-    // nm, which Python's `**` takes, where a square root rounds it to the
-    // next float up, 5.959383180212857e18 nm, which the space, that float
-    // as an int, isn't under. So they join, as the old Python joined them,
-    // in an optimized build too, which compiled `powf(0.5)` to a square
-    // root (the test's build is optimized for it).
-    let a = r(
-        -4_000_000_000_000_000_000,
-        -4_000_000_000_000_000_000,
-        -3_999_999_999_999_999_999,
-        -3_999_999_999_999_999_999,
-    );
-    let b = r(
+fn a_space_past_the_exact_bound_is_refused() {
+    // Gaps of 67,117,698 and 11,586 nm at a space of 67,117,699 nm, past
+    // 2^26 nm: the square is the space's less 1, so they'd join exactly,
+    // where glibc's pow rounded their distance to the space and kept them
+    // apart (!1405's review). And two 1 nm squares 5.96e18 nm apart, under
+    // a space that glibc's pow and Apple's measured them on either side of
+    // (the Apple-silicon Mac's run, 2026-11-27). Both are refused, as is
+    // any space of 2^26 nm or more where two areas are compared, in words.
+    let words = |space: i64| {
+        format!(
+            "the fill exclusion's space, {space} nm, is 2^26 nm or more, where a distance \
+             compared with it exactly isn't proven the same as glibc's pow measured it, \
+             which the fill exclusions drawn hold"
+        )
+    };
+    let a = r(0, 0, 1, 1);
+    let b = r(67_117_699, 11_587, 67_117_700, 11_588);
+    assert_eq!(bridges(&[a, b], 67_117_699), Err(words(67_117_699)));
+    assert_eq!(bridges(&[a, b], EXACT_SPACE), Err(words(EXACT_SPACE)));
+    let far = r(
         1_320_541_755_834_754_972,
         -1_315_585_107_882_404_651,
         1_320_541_755_834_754_973,
         -1_315_585_107_882_404_650,
     );
-    let joined = r(
-        -4_000_000_000_000_000_000,
-        -4_000_000_000_000_000_000,
-        1_320_541_755_834_754_973,
-        -1_315_585_107_882_404_650,
+    let space = 5_959_383_180_212_856_832;
+    assert_eq!(bridges(&[a, far], space), Err(words(space)));
+    // One area, or none, compares nothing, at any space.
+    assert_eq!(bridges(&[a], i64::MAX), Ok(vec![]));
+    assert_eq!(bridges(&[], i64::MAX), Ok(vec![]));
+}
+
+#[test]
+fn under_the_bound_areas_join_as_glibcs_pow_joined_them() {
+    // At the last space under 2^26 nm, a gap of the space less 1 nm joins
+    // and one of the space doesn't, as x86 Linux's Python's `**` measured
+    // them (the crate's MR held 3,000,000 cases about the bound so).
+    let space = EXACT_SPACE - 1;
+    let a = r(0, 0, 1, 1);
+    let joining = r(space, 0, space + 1, 1);
+    let apart = r(space + 1, 0, space + 2, 1);
+    assert_eq!(
+        bridges(&[a, joining], space),
+        Ok(vec![r(0, 0, space + 1, 1)])
     );
-    assert_eq!(bridges(&[a, b], 5_959_383_180_212_856_832), [joined]);
-    assert_eq!(bridges(&[b, a], 5_959_383_180_212_856_832), [joined]);
+    assert_eq!(bridges(&[a, apart], space), Ok(vec![]));
+}
+
+#[test]
+fn areas_join_where_their_distance_is_under_the_space_exactly() {
+    // 3-4-5 apart, corner to corner: at a space of 5 they don't join, at 6
+    // they do; a space of 0 or less joins nothing, touching areas
+    // included; and gaps near 2^64 nm, whose squares' sum is past 128
+    // bits, join under no space that is compared.
+    let a = r(0, 0, 1, 1);
+    let b = r(4, 5, 5, 6);
+    assert_eq!(bridges(&[a, b], 5), Ok(vec![]));
+    assert_eq!(bridges(&[a, b], 6), Ok(vec![r(0, 0, 5, 6)]));
+    let touching = r(1, 0, 2, 1);
+    assert_eq!(bridges(&[a, touching], 0), Ok(vec![]));
+    assert_eq!(bridges(&[a, touching], -1), Ok(vec![]));
+    assert_eq!(bridges(&[a, touching], 1), Ok(vec![r(0, 0, 2, 1)]));
+    let far = r(i64::MIN, i64::MIN, i64::MIN + 1, i64::MIN + 1);
+    let near = r(i64::MAX - 1, i64::MAX - 1, i64::MAX, i64::MAX);
+    assert_eq!(bridges(&[far, near], EXACT_SPACE - 1), Ok(vec![]));
 }
 
 #[test]

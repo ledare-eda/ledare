@@ -878,6 +878,14 @@ fn spread_of(
     Ok(Ok(unit))
 }
 
+/// The share of a passive's drop, `across`, that its wiring takes, of its
+/// ends' potentials `a` and `b`: x86's NaN of two infinite potentials, or of
+/// an infinite drop over an infinite one, which finite readings can
+/// overflow to, on every CPU (signoff_numpy; !1405's review).
+fn share(a: f64, b: f64, across: f64) -> f64 {
+    signoff_numpy::divide(signoff_numpy::subtract(a, b), across)
+}
+
 /// The same drops of a group of resistors or capacitors (`passive_drops`).
 fn passive_drops(cx: &Context<'_>, members: &[&Device]) -> Result<RuleComparison, Raised> {
     let Some(operating) = &cx.calibrated.operating else {
@@ -899,7 +907,7 @@ fn passive_drops(cx: &Context<'_>, members: &[&Device]) -> Result<RuleComparison
                 format!("the operating point gives no voltage of {}'s ends", m.name),
             ));
         };
-        across.set(m.name.as_str(), va - vb);
+        across.set(m.name.as_str(), signoff_numpy::subtract(*va, *vb));
     }
     let across_of = |name: &str| across.get(name).unwrap_or(0.0);
     if let Some(off) = members
@@ -951,7 +959,7 @@ fn passive_drops(cx: &Context<'_>, members: &[&Device]) -> Result<RuleComparison
                 .collect();
             let middle = mean(if others.is_empty() { &group } else { &others });
             for value in found.values_mut() {
-                *value -= middle;
+                *value = signoff_numpy::subtract(*value, middle);
             }
         }
         on.insert(net, on_net);
@@ -970,7 +978,7 @@ fn passive_drops(cx: &Context<'_>, members: &[&Device]) -> Result<RuleComparison
     };
     let mut shares: Dict<'_, f64> = Dict::new();
     for m in members {
-        let share = (potential(m, 0)? - potential(m, 1)?) / across_of(&m.name);
+        let share = share(potential(m, 0)?, potential(m, 1)?, across_of(&m.name));
         shares.set(m.name.as_str(), share);
     }
     let share_of = |name: &str| shares.get(name).unwrap_or(0.0);

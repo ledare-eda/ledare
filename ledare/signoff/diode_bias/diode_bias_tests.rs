@@ -558,7 +558,8 @@ fn a_count_past_int32() {
 }
 
 /// An anode and a cathode both at infinity give NaN, of the bits that
-/// NumPy's subtraction gave under its default policy, which warned; its
+/// NumPy's subtraction gave on x86 under its default policy, which warned,
+/// on every CPU, where arm64's has the sign bit clear; its
 /// forward bias beyond its tolerance is then -inf, never over. The crate
 /// neither warns nor raises where a caller's policy would (`np.errstate`,
 /// warnings as errors), a departure that diode_bias.py states.

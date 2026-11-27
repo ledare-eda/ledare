@@ -1,5 +1,5 @@
 """Tests numpy.rs, the crate `signoff_numpy`, against NumPy itself: its sum,
-maximum, max and argmax of seeded waveforms of many lengths, of values
+maximum, max and argmax of seeded waveforms, its arithmetic of two values of many lengths, of values
 across decades, of zeros of either sign and of NaNs with payloads, each
 the bits that NumPy gives, on the NumPy that requirements_lock.txt pins
 and on the machine that runs the test. A test that fails where NumPy is
@@ -88,6 +88,27 @@ def _x86_maximum(a: float, b: float) -> float:
     `(a > b || isnan(a)) ? a : b`: the second of two equal, so -0.0 of
     (0.0, -0.0), and a NaN of the first, else of the second, as it is."""
     return a if a > b or math.isnan(a) else b
+
+
+# The NaN that x86 gives of an invalid operation of two operands that
+# aren't NaN, `inf - inf`, `0 * inf` or `0 / 0`, its sign bit set, which
+# numpy.rs gives on every CPU, where arm64's has the bit clear.
+X86_INVALID = 0xFFF8000000000000
+
+
+def _x86_arithmetic(a: float, b: float, ieee: float) -> float:
+    """A sum, difference, product or quotient of `a` and `b` as x86's SSE
+    gives it, written out (Intel's manual, volume 1, table 4-7), given
+    `ieee`, the machine's result: the first operand where it is a NaN, else
+    the second where it is, either quieted, its payload kept; else x86's NaN
+    where the machine's is a NaN; else the machine's, which IEEE's is on
+    every CPU."""
+    for operand in (a, b):
+        if math.isnan(operand):
+            return _nan(_bits(operand) | 0x0008000000000000)
+    if math.isnan(ieee):
+        return _nan(X86_INVALID)
+    return ieee
 
 
 def _maximum_of(a: float, b: float, numpy: float) -> float:
@@ -202,6 +223,35 @@ class NumpyTest(unittest.TestCase):
         self.assertGreater(checked, 700)
         self.assertIsNone(_numpy.max([]))
         self.assertIsNone(_numpy.argmax([]))
+
+    def test_arithmetic_as_x86_gives_it(self) -> None:
+        """Of zeros of either sign, infinities, the least subnormal and NaNs
+        of each payload, quiet and signaling, in each order, the crate's
+        sum, difference, product and quotient of two are x86's on every
+        machine (`_x86_arithmetic`), which is NumPy's where the machine is
+        x86: an invalid operation's NaN of the sign bit set, and a NaN
+        operand's, the first, quieted; and its sum of opposite infinities is
+        x86's NaN too."""
+        pairs = (0.0, -0.0, 1.0, 5e-324, math.inf, -math.inf, *map(_nan, PAYLOADS))
+        ops = (
+            (_numpy.add, np.add),
+            (_numpy.subtract, np.subtract),
+            (_numpy.multiply, np.multiply),
+            (_numpy.divide, np.divide),
+        )
+        with np.errstate(all="ignore"):
+            for (crate, ufunc), a, b in itertools.product(ops, pairs, pairs):
+                numpy = float(ufunc(np.array([a]), np.array([b]))[0])
+                expected = _x86_arithmetic(a, b, numpy)
+                self.assertEqual(_bits(crate(a, b)), _bits(expected), (ufunc, a, b))
+                if X86:
+                    self.assertEqual(_bits(numpy), _bits(expected), (ufunc, a, b))
+            for n in (2, 9, 130, 8193):
+                values = np.ones(n)
+                values[0], values[-1] = math.inf, -math.inf
+                numpy = float(np.sum(values))
+                expected = numpy if X86 else _nan(X86_INVALID)
+                self.assertEqual(_bits(_numpy.sum(values.tolist())), _bits(expected), n)
 
     def test_x86_s_maximum_is_numpy_s(self) -> None:
         """`_x86_maximum`, which the test holds numpy.rs to off x86, is the

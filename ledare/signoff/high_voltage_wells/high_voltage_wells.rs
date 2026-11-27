@@ -510,7 +510,9 @@ pub fn net_peaks<E>(
             net.clone(),
             Peak {
                 volts,
-                into_s: late - start,
+                // NumPy's difference, x86's NaN of two infinities on every
+                // CPU.
+                into_s: signoff_numpy::subtract(late, start),
             },
         );
     }

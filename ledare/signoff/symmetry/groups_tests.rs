@@ -654,3 +654,17 @@ fn the_worst_is_the_first_of_those_tied_with_the_most() {
     );
     assert_eq!(rule(Vec::new()).worst(), None);
 }
+
+/// A passive's share of its drop, of potentials and a drop that finite
+/// readings overflowed to infinities, is x86's NaN on every CPU, where
+/// arm64's has the sign bit clear (!1405's review); of a NaN potential, that
+/// NaN; and else the quotient.
+#[test]
+fn a_share_of_infinities_is_x86s_nan() {
+    let inf = f64::INFINITY;
+    assert_eq!(share(inf, inf, 1.0).to_bits(), signoff_numpy::X86_INVALID);
+    assert_eq!(share(inf, 0.0, inf).to_bits(), signoff_numpy::X86_INVALID);
+    let nan = f64::from_bits(0x7ff8_0000_0000_0123);
+    assert_eq!(share(nan, inf, inf).to_bits(), 0x7ff8_0000_0000_0123);
+    assert_eq!(share(3.0, 1.0, 4.0), 0.5);
+}

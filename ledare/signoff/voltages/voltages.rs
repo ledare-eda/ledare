@@ -324,9 +324,11 @@ pub fn series_quantities(device: &Device, volts: &Terminals) -> Found<Vec<(&'sta
     let mut found = Vec::new();
     for &(quantity, _) in names {
         let (first, second) = terminals_of(quantity)?;
-        let difference = series::zip(terminal(volts, first)?, terminal(volts, second)?, |a, b| {
-            a - b
-        })?;
+        let difference = series::zip(
+            terminal(volts, first)?,
+            terminal(volts, second)?,
+            signoff_numpy::subtract,
+        )?;
         found.push((
             quantity,
             if magnitude(quantity) {
@@ -384,7 +386,7 @@ pub fn causing_terminals(
     let first = terminal(volts, first)?;
     let second = terminal(volts, second)?;
     let out = |v: &Series| -> Result<Series, Raised> {
-        let above = series::map(v, |x| x - supply_v);
+        let above = series::map(v, |x| signoff_numpy::subtract(x, supply_v));
         let below = series::map(v, |x| -x);
         series::zip(&above, &below, signoff_numpy::maximum)
     };
@@ -396,16 +398,16 @@ pub fn causing_terminals(
     let beyond_second = series::zip(&out_second, &within_second, |o, w| o > w)?;
     let one = {
         let not_second = series::map(&beyond_second, |b| !b);
-        let reach = series::zip(&out_first, &within_first, |o, w| o + w)?;
-        let other = series::zip(&out_second, &within_second, |o, w| o - w)?;
+        let reach = series::zip(&out_first, &within_first, signoff_numpy::add)?;
+        let other = series::zip(&out_second, &within_second, signoff_numpy::subtract)?;
         let farther = series::zip(&reach, &other, |a, b| a >= b)?;
         let either = series::zip(&not_second, &farther, |a, b| a | b)?;
         series::zip(&beyond_first, &either, |a, b| a & b)?
     };
     let two = {
         let not_first = series::map(&beyond_first, |b| !b);
-        let reach = series::zip(&out_second, &within_second, |o, w| o + w)?;
-        let other = series::zip(&out_first, &within_first, |o, w| o - w)?;
+        let reach = series::zip(&out_second, &within_second, signoff_numpy::add)?;
+        let other = series::zip(&out_first, &within_first, signoff_numpy::subtract)?;
         let farther = series::zip(&reach, &other, |a, b| a >= b)?;
         let either = series::zip(&not_first, &farther, |a, b| a | b)?;
         series::zip(&beyond_second, &either, |a, b| a & b)?
@@ -439,7 +441,7 @@ fn of<'a>(found: &'a [(&'static str, Series)], quantity: &str) -> &'a Series {
 fn outside(terminals: &Terminals, supply_v: f64, reltol: f64) -> Result<HashSet<String>, Raised> {
     let mut found = HashSet::new();
     for (name, v) in terminals.iter() {
-        let above = series::map(v, |x| x - supply_v);
+        let above = series::map(v, |x| signoff_numpy::subtract(x, supply_v));
         let below = series::map(v, |x| -x);
         let out = series::zip(&above, &below, signoff_numpy::maximum)?;
         let within = tolerance(reltol, &[v])?;
@@ -473,7 +475,7 @@ fn causes(
         let near = series::zip(
             of(&reading.values, quantity),
             of(&reading.within, quantity),
-            |v, w| v + w,
+            signoff_numpy::add,
         )?;
         let near: Vec<bool> = series::map(&near, |x| x >= floor);
         if !near.iter().any(|&n| n) {
@@ -495,7 +497,7 @@ fn causes(
             if there.is_empty() {
                 continue;
             }
-            let above = series::map(&there, |x| x - supply_v);
+            let above = series::map(&there, |x| signoff_numpy::subtract(x, supply_v));
             let below = series::map(&there, |x| -x);
             let out = series::zip(&above, &below, signoff_numpy::maximum)?;
             let k = series::argmax(&out)?;
@@ -550,9 +552,9 @@ pub fn time_past(times: &[f64], excess: &[f64]) -> Found<f64> {
     let larger = series::zip(first, second, signoff_numpy::maximum)?;
     let share = series::divide_where(&larger, &span, &crossing)?;
     let whole = series::choose(&within, &steps, 0.0)?;
-    let parts = series::zip(&steps, &share, |s, f| s * f)?;
+    let parts = series::zip(&steps, &share, signoff_numpy::multiply)?;
     let crossed = series::choose(&crossing, &parts, 0.0)?;
-    let total = series::zip(&whole, &crossed, |a, b| a + b)?;
+    let total = series::zip(&whole, &crossed, signoff_numpy::add)?;
     Ok(signoff_numpy::sum(&total))
 }
 
@@ -822,7 +824,7 @@ pub fn supply_findings(
                     &mut finding,
                     &figure,
                     &format!("class {name}"),
-                    supply_v - tolerance,
+                    signoff_numpy::subtract(supply_v, tolerance),
                     "",
                 )?;
                 let mut sources: Vec<String> = Vec::new();
@@ -915,11 +917,11 @@ pub fn findings<E>(
                             series[k],
                             tolerance[t],
                             at.clone(),
-                            reading.times[late] - reading.times[start],
+                            signoff_numpy::subtract(reading.times[late], reading.times[start]),
                         ),
                     );
                 }
-                let excess = series::zip(series, of(&within, quantity), |v, w| v - w)?;
+                let excess = series::zip(series, of(&within, quantity), signoff_numpy::subtract)?;
                 let most = series::max(&excess)?;
                 let so_far = beyond.get(quantity).copied().unwrap_or(f64::NEG_INFINITY);
                 beyond.insert(*quantity, if most > so_far { most } else { so_far });
@@ -930,18 +932,18 @@ pub fn findings<E>(
                     .1;
                 if timed && let Some(q) = at_most(figure) {
                     let limit = volts_of(q)?;
-                    let over = series::map(&excess, |x| x - limit);
+                    let over = series::map(&excess, |x| signoff_numpy::subtract(x, limit));
                     let seconds = time_past(&reading.times, &over).map_err(Fault::lift)?;
                     let last = series::index(reading.times.len(), -1)?;
                     let first = series::index(reading.times.len(), 0)?;
-                    let period = reading.times[last] - reading.times[first];
+                    let period = signoff_numpy::subtract(reading.times[last], reading.times[first]);
                     if period == 0.0 {
                         return Err(Fault::Raised(Raised::new(
                             Class::ZeroDivisionError,
                             "float division by zero",
                         )));
                     }
-                    let fraction = seconds / period;
+                    let fraction = signoff_numpy::divide(seconds, period);
                     let longer = match past.get(quantity) {
                         None => true,
                         Some(&(f, _, _)) => fraction > f,
@@ -975,7 +977,7 @@ pub fn findings<E>(
                 causes: causes(
                     device,
                     quantity,
-                    value - tolerance_v,
+                    signoff_numpy::subtract(*value, *tolerance_v),
                     &read,
                     supplies,
                     reltol,

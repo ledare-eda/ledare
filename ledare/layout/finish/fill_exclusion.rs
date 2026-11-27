@@ -321,74 +321,63 @@ pub fn open_over_blocks(opened: &[&str], placed: &[Block<'_>], filled: &[&str]) 
     problems
 }
 
-/// The float nearest `a + b`, ties to the even, as Python's int to float
-/// conversion makes it of their exact sum, which may be past 128 bits by
-/// one.
-fn nearest_float(a: u128, b: u128) -> f64 {
-    match a.checked_add(b) {
-        Some(sum) => sum as f64,
-        None => {
-            // 2^128 and more: half of the sum, its last bit kept as a bit
-            // that rounding sees, which a float's 53 bits stand far above.
-            let wrapped = a.wrapping_add(b);
-            let half = (1u128 << 127) | (wrapped >> 1) | (wrapped & 1);
-            half as f64 * 2.0
-        }
-    }
-}
-
-unsafe extern "C" {
-    /// pow(3), from the C library that the standard library links, which
-    /// CPython's float `**` calls.
-    #[link_name = "pow"]
-    fn c_pow(x: f64, y: f64) -> f64;
-}
-
-/// `x` raised to `y` as CPython raises a float, by the C library's `pow`.
-/// Not `f64::powf`, which the optimized build compiled, at a power of 0.5,
-/// to a square root, which rounds otherwise where `pow` isn't correctly
-/// rounded (the crate's test of `bridges` at 64 bits, which runs
-/// optimized). The function is taken through `black_box`: LLVM knows a
-/// call to `pow` too, and may replace it so where it can show its base
-/// finite, which it doesn't here, but a change around it could let it.
-fn python_pow(x: f64, y: f64) -> f64 {
-    let pow: unsafe extern "C" fn(f64, f64) -> f64 = std::hint::black_box(c_pow);
-    // SAFETY: pow(3) reads its two doubles alone and returns one.
-    unsafe { pow(x, y) }
-}
-
-/// The Euclidean distance between `a` and `b`, 0 where they touch, as
-/// fill_exclusion.py's `_apart` reckons it: the exact square, as a float,
-/// raised to 0.5 by the C library's `pow` (`python_pow`).
-fn apart(a: &Rect, b: &Rect) -> f64 {
+/// Whether `a` and `b` stand nearer each other than `space`, their
+/// Euclidean distance under it, 0 where they touch: their gaps' squares
+/// summed, exactly, against the space's square, as rows.md's "The placement
+/// computes as another language can" compares a distance with a length.
+/// fill_exclusion.py's `_apart` raised the square, as a float, to 0.5 by
+/// the C library's `pow`, which rounds as each platform's library does
+/// (glibc's and Apple's differ past 2^62 nm, the crate's test of `bridges`
+/// at 64 bits); the exact comparison is the same as glibc's for any space
+/// under `EXACT_SPACE`, and a PDK's is 20 um, so no layout moves.
+fn nearer(a: &Rect, b: &Rect, space: i64) -> bool {
     let gap = |x: i64, y: i64| -> u128 {
         let found = i128::from(x) - i128::from(y);
         if found > 0 { found.unsigned_abs() } else { 0 }
     };
+    if space <= 0 {
+        return false;
+    }
     let dx = gap(b.x0, a.x1).max(gap(a.x0, b.x1));
     let dy = gap(b.y0, a.y1).max(gap(a.y0, b.y1));
-    python_pow(nearest_float(dx * dx, dy * dy), 0.5)
+    let space = space.unsigned_abs() as u128;
+    // Each gap is under 2^64, so its square fits; a sum past 128 bits is
+    // past the space's square, under 2^126.
+    (dx * dx)
+        .checked_add(dy * dy)
+        .is_some_and(|squared| squared < space * space)
 }
 
-/// Whether `x`, a float of 0 or more, is less than `n`, exactly, as Python
-/// compares a float with an int.
-fn below(x: f64, n: i64) -> bool {
-    (x.floor() as i128) < i128::from(n)
-}
+/// The space, 2^26 nm (67 mm), under which comparing a distance with it
+/// exactly is proven to give what glibc's `pow` gave of its float, within
+/// 0.52 ulp and exact of a perfect square, where the fill exclusions drawn
+/// hold it: at it and above, a square one short of the space's is a
+/// distance that `pow` rounds to the space (gaps of 67,117,698 and 11,586
+/// nm, at a space of 67,117,699 nm; !1405's review).
+pub const EXACT_SPACE: i64 = 1 << 26;
 
 /// Where a statement of blocks alone draws the PDK's fill exclusions over
 /// `areas`: the box of each cluster of more than one of them, an area or a
 /// cluster joining another where its box stands nearer the other's than
 /// `space`, transitively, the first such pair in the clusters' order each
-/// time (fill_exclusion.py's `bridges`).
-pub fn bridges(areas: &[Rect], space: i64) -> Vec<Rect> {
+/// time (fill_exclusion.py's `bridges`). Refused, in words, where two areas
+/// are compared at a space of `EXACT_SPACE` or more, which no PDK's is,
+/// rather than answered otherwise than glibc's `pow` answered.
+pub fn bridges(areas: &[Rect], space: i64) -> Result<Vec<Rect>, String> {
+    if areas.len() > 1 && space >= EXACT_SPACE {
+        return Err(format!(
+            "the fill exclusion's space, {space} nm, is 2^26 nm or more, where a distance \
+             compared with it exactly isn't proven the same as glibc's pow measured it, \
+             which the fill exclusions drawn hold"
+        ));
+    }
     let mut found: Vec<Vec<Rect>> = areas.iter().map(|a| vec![*a]).collect();
     let bounding = |c: &[Rect]| Rect::bounding(c.iter().copied()).expect("a cluster has an area");
     loop {
         let mut joined = None;
         'search: for i in 0..found.len() {
             for j in i + 1..found.len() {
-                if below(apart(&bounding(&found[i]), &bounding(&found[j])), space) {
+                if nearer(&bounding(&found[i]), &bounding(&found[j]), space) {
                     joined = Some((i, j));
                     break 'search;
                 }
@@ -400,11 +389,11 @@ pub fn bridges(areas: &[Rect], space: i64) -> Vec<Rect> {
         let taken = found.remove(j);
         found[i].extend(taken);
     }
-    found
+    Ok(found
         .iter()
         .filter(|c| c.len() > 1)
         .map(|c| bounding(c))
-        .collect()
+        .collect())
 }
 
 /// What breaks the fill exclusion's space, `space` on its layer, `layer`,

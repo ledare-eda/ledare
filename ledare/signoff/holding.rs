@@ -3,9 +3,10 @@
 //! holding.py held it (proposals/layout_in_rust.md, step 14a): the rule of
 //! every check that reads the electromigration check's pool and holds a
 //! value to a figure, and of the tests' verdicts that hold a value within
-//! its tolerance. A crate of its own, which depends on nothing, with a
-//! binding of its own, `ledare.signoff._holding`, which the pool's checks'
-//! programs and their judges load, so that a judge loads no measuring code
+//! its tolerance. A crate of its own, which depends on `signoff_numpy`'s
+//! arithmetic alone, with a binding of its own, `ledare.signoff._holding`,
+//! which the pool's checks' programs and their judges load, so that a judge
+//! loads no measuring code
 //! (Decided 15; decisions/verification.md, "No action's program contains a
 //! test's judging code").
 //!
@@ -108,16 +109,20 @@ impl Quantity for f64 {
         Ok(self.abs())
     }
 
+    // Python's float arithmetic, as x86 gives it, its NaN among them, on
+    // every CPU: a ratio of two values that overflowed to infinities, as
+    // the voltage check's of readings of 1e308 V against a limit of 1e308
+    // kV (!1405's review), is x86's NaN.
     fn plus(&self, other: &f64) -> Result<f64, Infallible> {
-        Ok(self + other)
+        Ok(signoff_numpy::add(*self, *other))
     }
 
     fn times(&self, other: &f64) -> Result<f64, Infallible> {
-        Ok(self * other)
+        Ok(signoff_numpy::multiply(*self, *other))
     }
 
     fn divided_by(&self, other: &f64) -> Result<f64, Infallible> {
-        Ok(self / other)
+        Ok(signoff_numpy::divide(*self, *other))
     }
 
     fn exceeds(&self, other: &f64) -> Result<bool, Infallible> {

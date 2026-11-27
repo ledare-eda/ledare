@@ -156,7 +156,7 @@ impl<'a> Measuring<'a> {
         reltol: f64,
     ) -> Result<(), Raised> {
         let across = &mut self.across;
-        series::zip_into(across, anode, cathode, |a, c| a - c)?;
+        series::zip_into(across, anode, cathode, signoff_numpy::subtract)?;
         let k = series::argmax(across)?;
         let higher = match self.found {
             None => true,
@@ -168,7 +168,7 @@ impl<'a> Measuring<'a> {
                 Some(times) => {
                     let late = series::index(times.len(), k as isize)?;
                     let start = series::index(times.len(), 0)?;
-                    Some(times[late] - times[start])
+                    Some(signoff_numpy::subtract(times[late], times[start]))
                 }
             };
             self.found = Some((across[k], at, into));
@@ -176,13 +176,15 @@ impl<'a> Measuring<'a> {
         // `np.maximum(0.0, across) - holding.tolerance(reltol, VOLTS,
         // anode, cathode)`, element by element as NumPy broadcasts them,
         // in NumPy's order of operations: across's length, which the
-        // anode and the cathode broadcast to.
+        // anode and the cathode broadcast to. A sum of magnitudes, and its
+        // product by reltol, are never invalid; a difference, of two
+        // infinities, gives x86's NaN (signoff_numpy's `subtract`).
         let pick = |s: &[f64], k: usize| if s.len() == 1 { s[0] } else { s[k] };
         self.excess.clear();
         self.excess.extend(across.iter().enumerate().map(|(k, &x)| {
             let total = (0.0 + pick(anode, k).abs()) + pick(cathode, k).abs();
             let within = reltol * total + 2.0 * VNTOL;
-            signoff_numpy::maximum(0.0, x) - within
+            signoff_numpy::subtract(signoff_numpy::maximum(0.0, x), within)
         }));
         let most = series::max(&self.excess)?;
         if most > self.beyond {

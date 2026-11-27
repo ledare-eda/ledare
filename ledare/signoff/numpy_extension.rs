@@ -28,4 +28,28 @@ mod _numpy {
     fn maximum(a: f64, b: f64) -> f64 {
         signoff_numpy::maximum(a, b)
     }
+
+    /// `np.add(a, b)`.
+    #[pyfunction]
+    fn add(a: f64, b: f64) -> f64 {
+        signoff_numpy::add(a, b)
+    }
+
+    /// `np.subtract(a, b)`.
+    #[pyfunction]
+    fn subtract(a: f64, b: f64) -> f64 {
+        signoff_numpy::subtract(a, b)
+    }
+
+    /// `np.multiply(a, b)`.
+    #[pyfunction]
+    fn multiply(a: f64, b: f64) -> f64 {
+        signoff_numpy::multiply(a, b)
+    }
+
+    /// `np.divide(a, b)`.
+    #[pyfunction]
+    fn divide(a: f64, b: f64) -> f64 {
+        signoff_numpy::divide(a, b)
+    }
 }

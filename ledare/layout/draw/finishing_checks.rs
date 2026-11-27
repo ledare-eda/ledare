@@ -488,7 +488,9 @@ impl Finishing<'_, '_> {
                     .iter()
                     .flat_map(|m| blocks[m].iter().copied())
                     .collect();
-                for bridge in fill_exclusion::bridges(&stated, space) {
+                let bridged = fill_exclusion::bridges(&stated, space)
+                    .map_err(|words| Stop::Failed(Failure::Refused(words)))?;
+                for bridge in bridged {
                     areas.push((statement.clone(), bridge));
                 }
                 continue;
