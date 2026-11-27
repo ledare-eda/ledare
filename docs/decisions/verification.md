@@ -2821,10 +2821,11 @@ rectangles has edges inside it that are none).
 
 **Every block's golden test recognises its layouts' fingers.** `block_golden`
 runs `fingers` on each layout that it reads or draws, the blocks it places
-included: the cells that the block's layout actions drew, with their circuit, in
-its own golden test, and the size variants that `framework_tests`' tests of them
-draw. It fails, naming the entries, if they aren't the schematic's; the entries
-are pinned as before. `--update` writes the golden file all the same, and names
+included: block_golden.rs, by `tree_fingers`, on the cells that the block's
+layout actions drew, with their circuit, in its own golden test, and
+block_golden.py on the size variants that `framework_tests`' tests of them draw.
+It fails, naming the entries, if they aren't the schematic's; the entries are
+pinned as before. `--update` writes the golden file all the same, and names
 those entries without failing, so that `golden_update` goes on to the other
 files; the test fails until they are fixed. So the recognition that the matching
 test relies on is tried on every block's layout, and on the picture layouts at

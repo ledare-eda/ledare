@@ -1065,8 +1065,23 @@ Detailed into its MRs once Part A's step 7 is in. In order:
       once 10b deletes fill.py. The marks' Python readers stay until
       ledare/spec's proposal, a test holding that they read back what the Rust
       writes, field for field, with no binding.
-12. **The goldens and their update tool,** in `golden/`, once nothing in Python
-    draws.
+12. **The goldens and their update tool,** in `golden/`, each as its readers
+    allow:
+    - **12a, a block's own golden test,** `<block>_layout_golden`: a Rust
+      program, golden/block_golden.rs, on the crate `golden` (golden.rs), as it
+      reads what the block's layout actions wrote and draws nothing. Its MRs are
+      the crate, 12a-1, then the program and the switch of every block's test,
+      12a-2. Gate: every block's golden file the same bytes; on a changed entry
+      of each kind, the report's words and the golden file in the test's outputs
+      the same; `--update`, `--written` and `--dump` writing the same; and
+      golden_update's run over the blocks unchanged. golden.py and
+      block_golden.py stay, for the others.
+    - **12b, golden_update,** after 12a.
+    - **12c, the `cell_drawing` users and the size variants' and drawn goldens**
+      (`layout_golden_test`), after step 8 and its follow-up, once nothing in
+      Python draws them.
+    - **The cornered answers** (cornered_answers, cornered_update, corner_cases)
+      move to `golden/` as they are.
 13. **The render** moved to `view/` as it is: render.py, KLayout's view and
     `<block>_<pdk>_render` stay (Decided 9), with the PNG that agents read and
     an MR description shows, where a page can't go. The profile went with the
@@ -1862,6 +1877,14 @@ What the port found that its gates leave as they are, as each step's outputs are
 base's: a change of what a block draws, or a worst case that base shares. Each
 is an MR of its own, at the point that it names.
 
+- **block_golden.py's reading half,** at 12c or the first MR that reruns its
+  users anyway: its `--drawing`, `--cells` and `--circuit` mode (`Drawn`,
+  `read`) and block_golden_test.py's tests of it, which no block's test runs
+  after 12a-2. Deleting them reruns every test that carries block_golden.py, 99
+  by `bazel query 'tests(rdeps(//..., //ledare/layout:block_golden))'`: the 72
+  goldens that `layout_golden_test` makes, framework_tests' 23 proof-soundness
+  tests and 2 variant-check tests, generate_test and block_golden_test.
+
 - **The tests of the Python drawing's own state,** at step 8 or before step 17:
   those that 7c-2a left drawing by the Python's step by name
   (`drawn_by_python`), as they read what only it holds, move to the program's
@@ -2288,7 +2311,8 @@ Each in the step that makes it untrue, by editing the entry:
   ...", at step 7: the drawing step's program. Done at 7b, with the subcells'
   and the procedural layouts' entries that name it.
 - layout_library.md's entries on the golden tests, at step 12, where they name
-  the Python that hashes and updates.
+  the Python that hashes and updates: a block's own golden test's program at
+  12a; golden_update's at 12b; the others' at 12c.
 - verification.md, "The checks that read the electromigration check's pool,
   ...", as its programs move: at 16c, that they read the readings' file; at 16d,
   that a check's command and the sweep no longer call one Python `measure`, as

@@ -3389,30 +3389,49 @@ variant's where its parameters choose another technique of the layout (the
 StrongARM's four tracks); of a block drawn from its stick diagram or its
 procedural layout, the rule writes the reference to it, `stick:` or `script:`,
 which the test draws it by (references.py), as the double tail's procedural
-layout's. Each test, a py_test of ledare/layout/block_golden.py, gets
-`@<its path in the runfiles>`, as the checks of a layout do, and `bazel run`
-adds `--update` after it. What is chosen when BUILD files load stays there: the
-test's name, size, shards and tag, the golden file, which a glob finds, and the
-processes, whose PDKs' descriptors a test that draws depends on, and which must
-be the block's. A block's own golden test has a macro of its own
-(`_block_golden_test`, which `ledare_block` and `ledare_variant` call), and
+layout's. Each test gets `@<its path in the runfiles>`, as the checks of a
+layout do, and `bazel run` adds `--update` after it: a block's own, the Rust
+program //ledare/layout/golden:block_golden (block_golden.rs), which reads what
+the layout actions wrote, hashes, writes and words as golden.py does through the
+crate `golden` (golden.rs), and takes golden.py's flags, so that golden_update
+runs it as any golden test; the others, a py_test of
+ledare/layout/block_golden.py, which draws in its process
+(proposals/layout_in_rust.md, step 12). What is chosen when BUILD files load
+stays there: the test's name, size, shards and tag, the golden file, which a
+glob finds, and the processes, whose PDKs' descriptors a test that draws depends
+on, and which must be the block's. A block's own golden test has a macro of its
+own (`_block_golden_test`, which `ledare_block` and `ledare_variant` call), and
 `layout_golden_test` makes the others, as they read different things: the
 block's own the files of layout actions that only the macros that make them
 name, and needs neither the block's code nor a PDK; the others the target's
 layout generator and parameters, with the code and the PDKs that draw them. One
 rule, `_golden_arguments`, writes both's arguments, in two modes, so that a
-test's arguments are still written in one place. *Rejected:* a block's own
-golden test drawing the layout again, as it did (half a minute for the folded
-cascode, after its layout action had drawn it); one macro for every golden test,
-as there was while every golden test drew (a block's own would take its layouts'
-targets, which a package's other goldens have none of, and depend on what it
-doesn't read); the arguments in the test's `args`, which the macro formats from
-what the block's BUILD file states, as they were (a variant's golden would have
-to name its block's layout generator and files, which only the block's BUILD
-file states); the processes from the provider alone (a test's dependencies are
-chosen when BUILD files load); a golden test given another layout generator or a
-library's parameters than its target's, for a layout that a block kept beside
-its own, as there was (such a layout is a variant's now, with every check).
+test's arguments are still written in one place. golden.rs reads a golden file
+in the forms that golden.py writes alone: each value as golden.py spells it,
+each field in its order, where it may be absent, as older versions of golden.py
+left the description's and the parts' hashes out, and whitespace and comments as
+Python's reader takes them, as framework_tests' golden files, formatted across
+lines, hold them; it refuses another form by name, and one that Python refuses
+too in Python's words, and compares two entries as Python's protobuf does, a
+float by its bits, so that -0.0 isn't 0.0. block_golden.rs reads the layout
+action's three files as every Rust reader of the build's files does
+(pdks_and_tools.md), its two refusals named. *Rejected:* golden.rs reading every
+form that Python's text format reads (a port of protobuf's lenient reader, whose
+numbers and escapes a review found read otherwise, for forms that no golden file
+holds and golden.py doesn't write); a block's own golden test left a py_test
+until every golden test could move (it only reads, and every block runs it); a
+block's own golden test drawing the layout again, as it did (half a minute for
+the folded cascode, after its layout action had drawn it); one macro for every
+golden test, as there was while every golden test drew (a block's own would take
+its layouts' targets, which a package's other goldens have none of, and depend
+on what it doesn't read); the arguments in the test's `args`, which the macro
+formats from what the block's BUILD file states, as they were (a variant's
+golden would have to name its block's layout generator and files, which only the
+block's BUILD file states); the processes from the provider alone (a test's
+dependencies are chosen when BUILD files load); a golden test given another
+layout generator or a library's parameters than its target's, for a layout that
+a block kept beside its own, as there was (such a layout is a variant's now,
+with every check).
 
 **The picture layouts' size variants are Ledare's tests, of three changes.**
 What a layout draws at sizes that no block declares is a cheap check that a
