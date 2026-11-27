@@ -474,6 +474,25 @@ py_proto_library(
     deps = [":cell_proto"],
 )
 
+# The drawing program's failure, as it hands it to a drawer in a tool's
+# process (draw_failure.proto): the program writes it, draw/'s, and the
+# drawers read it, stick/'s and procedural/'s, both of which may depend on
+# the package's root.
+proto_library(
+    name = "draw_failure_proto",
+    srcs = ["draw_failure.proto"],
+)
+
+py_proto_library(
+    name = "draw_failure_py_pb2",
+    deps = [":draw_failure_proto"],
+)
+
+buffa_rust_library(
+    name = "draw_failure_rust_proto",
+    proto = ":draw_failure_proto",
+)
+
 # The cell in Rust, for the rows' placement (proposals/done/rows_in_rust.md).
 buffa_rust_library(
     name = "cell_rust_proto",
@@ -1495,38 +1514,6 @@ py_test(
         "//ledare/circuit:circuit_py_pb2",
         "//tools/python:protobuf",
         "@rules_python//python/runfiles",
-    ],
-)
-
-# Profiles a fresh draw in its own process; block and variant macros add
-# their code, built parameters and descriptor to each manual binary.
-py_library(
-    name = "profile",
-    srcs = ["profile.py"],
-    deps = [
-        ":layout",
-        ":references",
-        "//ledare:arguments",
-        "//ledare:parameters",
-        "//ledare/pdk",
-        "//tools/python:protobuf",
-        "@rules_python//python/runfiles",
-    ],
-)
-
-py_test(
-    name = "profile_test",
-    size = "small",
-    srcs = ["profile_test.py"],
-    deps = [
-        ":cell_py_pb2",
-        ":cells",
-        ":layout",
-        ":profile",
-        "//ledare:units_py_pb2",
-        "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/schematic",
     ],
 )
 
@@ -3320,3 +3307,23 @@ _CHECK_ROWS = [
         "sky130A",
     ]
 ]
+
+# A drawer's command lines in a tool's process held to the build's
+# (drawer_lines.py): what a fixture's `name_drawer_lines_test` runs, of its
+# layout's comparison files and its reference, so that the line that a
+# drawer writes in Python can't drift from layout.bzl's.
+py_library(
+    name = "drawer_lines",
+    testonly = True,
+    srcs = ["drawer_lines.py"],
+    visibility = ["//ledare/tests:__subpackages__"],
+    deps = [
+        ":references",
+        "//ledare/layout/draw:draw_comparison_lib",
+        "//ledare/layout/procedural:script",
+        "//ledare/layout/stick:diagram",
+        "//ledare/layout/stick:stick_layout_lib",
+        "//ledare/pdk",
+        "@rules_python//python/runfiles",
+    ],
+)

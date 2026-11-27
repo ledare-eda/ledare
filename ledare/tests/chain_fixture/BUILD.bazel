@@ -122,19 +122,19 @@ _BUILT = [
     for suffix in ("gds", "spice")
 ]
 
-# The arguments that the build writes for the chain's and the stage's
-# profilers, whose `--layout=` is the reference of each one's layout, its
-# diagram and Stick's programs, as a tool draws it in its process.
-_PROFILED = {
-    "CHAIN_LAYOUT": ":chain_gf180mcuD_profile_arguments",
-    "STAGE_LAYOUT": ":stage_gf180mcuD_profile_arguments",
+# The references that the build writes of the chain's and the stage's
+# layouts, `--layout=` and each one's reference, its diagram, Stick's
+# programs and the drawing program, as a tool draws it in its process.
+_REFERENCED = {
+    "CHAIN_LAYOUT": ":chain_gf180mcuD_layout_reference",
+    "STAGE_LAYOUT": ":stage_gf180mcuD_layout_reference",
 }
 
 # testing.py's module of the paths that Bazel gives those files in the
 # runfiles, by each file's name, and of the two layouts' references.
 genrule(
     name = "built_files",
-    srcs = [":" + name for name in _BUILT] + _PROFILED.values(),
+    srcs = [":" + name for name in _BUILT] + _REFERENCED.values(),
     outs = ["built_files.py"],
     cmd = " && ".join([
         "echo '\"\"\"The runfiles paths of what the build wrote of the chain fixture, and its layouts.\"\"\"' > $@",
@@ -144,7 +144,7 @@ genrule(
         for name in _BUILT
     ] + ["echo '}' >> $@"] + [
         "echo \"%s = '$$(sed -n 's/^--layout=//p' $(execpath %s))'\" >> $@" % (constant, target)
-        for constant, target in _PROFILED.items()
+        for constant, target in _REFERENCED.items()
     ]),
 )
 
@@ -157,7 +157,7 @@ py_library(
         "testing.py",
         ":built_files",
     ],
-    data = [":" + name for name in _BUILT] + _PROFILED.values(),
+    data = [":" + name for name in _BUILT] + _REFERENCED.values(),
     visibility = ["//ledare:__subpackages__"],
     deps = [
         ":chain",

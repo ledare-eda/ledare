@@ -14,7 +14,7 @@ The test's arguments give what draws the inverter from its diagram:
     --descriptors=<code descriptors rlocation>
     --stick-declarations=<rlocation>
     --stick-expand=<rlocation>
-    --pdk-descriptors=<rlocation>
+    --pdk-descriptors=<rlocation> --draw=<rlocation>
 """
 
 from __future__ import annotations
@@ -165,6 +165,7 @@ def main(argv: list[str]) -> None:
     parser.add_argument("--stick-declarations", required=True)
     parser.add_argument("--stick-expand", required=True)
     parser.add_argument("--pdk-descriptors", required=True)
+    parser.add_argument("--draw", required=True)
     args, rest = parser.parse_known_args(argv[1:])
     _Files.inverter = diagram.DiagramLayout(
         inverter,
@@ -178,6 +179,7 @@ def main(argv: list[str]) -> None:
             _runfile(args.stick_declarations),
             _runfile(args.stick_expand),
             _runfile(args.pdk_descriptors),
+            _runfile(args.draw),
         ),
     )
     unittest.main(argv=[argv[0], *rest])

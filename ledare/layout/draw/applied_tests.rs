@@ -422,3 +422,27 @@ fn a_contacts_instance_and_its_contact_are_found_as_a_search_finds_them() {
     assert_eq!(net("a.b.rail"), "rail");
     assert!(!placing.contacts.contains_key("missing"));
 }
+
+#[test]
+fn a_fault_that_python_raised_of_its_class_keeps_its_class() {
+    // A cell placed past the 64 bits of a coordinate, and the PDK's
+    // rules' faults, each as the Python's `Layout` raised it: of its class
+    // apart, which a drawer in a tool's process raises again, in the words
+    // that the program prints (Sol's second re-check of !1379).
+    let class = |failure: &Failure| match failure {
+        Failure::Raised(raised) => raised.class.clone(),
+        other => panic!("of no class: {other:?}"),
+    };
+    let placed = overflow("b");
+    assert_eq!(class(&placed), "OverflowError");
+    assert_eq!(
+        placed.said(),
+        format!("b: OverflowError: {}", cell_tree::Overflow)
+    );
+    let gridless = tech_failure("b", tech::Error::NoGrid);
+    assert_eq!(class(&gridless), "ZeroDivisionError");
+    assert_eq!(
+        gridless.said(),
+        "b: ZeroDivisionError: integer modulo by zero"
+    );
+}

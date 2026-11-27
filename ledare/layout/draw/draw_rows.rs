@@ -23,7 +23,7 @@
 
 use buffa::Message;
 use cell_rust_proto::ledare::{Geometry, Placement as PlacementMessage, Shape, shape};
-use draw_inputs::{Failure, Inputs, Source, read_bytes, unread};
+use draw_inputs::{Failure, Inputs, Raised, Source, read_bytes, unread};
 use draw_state::{Held, Key, Named, Native, Own, Record, Rows, StatementKey, Statements};
 use placement_rust_proto::ledare::rows::{Count, Declarations, Placed};
 use python_text::{path as python_path, printed_os};
@@ -100,7 +100,9 @@ pub fn placed(block: &str, rows: &OsStr, inputs: &mut Inputs) -> Result<Drawing,
     let failure = |failed: Failed| match failed {
         Failed::Refused(words) => Failure::Refused(words),
         Failed::Unreadable(words) => Failure::Unread(words),
-        Failed::Raised(class, words) => Failure::Unread(format!("{block}: {class}: {words}")),
+        Failed::Raised(class, words) => {
+            Failure::Raised(Box::new(Raised::new(block.as_bytes(), class, words)))
+        }
     };
     let top = inputs.package.top.clone();
     let Some(module) = inputs
@@ -149,7 +151,9 @@ pub fn placed(block: &str, rows: &OsStr, inputs: &mut Inputs) -> Result<Drawing,
     )
     .map_err(|unplaced| match unplaced {
         Unplaced::Refused(words) => refused(&words),
-        Unplaced::Raised(class, words) => Failure::Unread(format!("{block}: {class}: {words}")),
+        Unplaced::Raised(class, words) => {
+            Failure::Raised(Box::new(Raised::new(block.as_bytes(), class, words)))
+        }
     })?;
     same_rows(form, block, rows, &found.placed)?;
     let mut drawing = drawing(found, cells)?;

@@ -12,7 +12,7 @@ arguments give, a block's each.
         --diagram=inverter:<diagram rlocation>:<descriptors rlocation>
         --diagram=preamp:<diagram rlocation>:<descriptors rlocation>
         --stick-declarations=<rlocation> --stick-expand=<rlocation>
-        --pdk-descriptors=<rlocation>
+        --pdk-descriptors=<rlocation> --draw=<rlocation>
 """
 
 from __future__ import annotations
@@ -137,6 +137,7 @@ def main(argv: list[str]) -> None:
     parser.add_argument("--stick-declarations", required=True)
     parser.add_argument("--stick-expand", required=True)
     parser.add_argument("--pdk-descriptors", required=True)
+    parser.add_argument("--draw", required=True)
     args, rest = parser.parse_known_args(argv[1:])
     diagrams = dict(
         (block, (path, descriptors))
@@ -146,6 +147,7 @@ def main(argv: list[str]) -> None:
         _runfile(args.stick_declarations),
         _runfile(args.stick_expand),
         _runfile(args.pdk_descriptors),
+        _runfile(args.draw),
     )
     path, descriptors = diagrams["buffer"]
     _Files.buffer = diagram.DiagramLayout(

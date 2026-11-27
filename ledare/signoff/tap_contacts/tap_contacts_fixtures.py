@@ -46,7 +46,7 @@ def _inverter(pdk: pdk_lib.Pdk) -> tuple[Block, Cell]:
     block = netlist.build(
         "inverter", [inp("a"), out("y"), supply("vdd"), ground("vss")]
     )
-    return block, diagrams.of_block(block, "inverter.stk", pdk).cell
+    return block, diagrams.of_block(block, "inverter.stk", pdk)
 
 
 def inverter(name: str) -> Fixture:

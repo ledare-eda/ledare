@@ -1177,18 +1177,8 @@ headlessly to PNG (`--html=... --output=... --mode=logical|prop|mask`).
 
 ### Profiling a layout
 
-`:<block>_<pdk>_profile` draws the block at its built parameters under cProfile
-and prints its most expensive functions. It is available for variants too. For
-example:
-
-```sh
-bazel run //blocks/inverter:inverter_gf180mcuD_profile -- \
-  --limit=40 --sort=cumulative --output=scratch/inverter.prof
-```
-
-Imports and parameter parsing precede profiling; the fresh drawing includes
-child layouts and finish checks, with no simulation or physical verification.
-`--output` is optional; see [Profiling a layout](layout.md#profiling-a-layout).
+A layout is drawn by a Rust program, which `perf record` profiles on its
+action's command line; see [Profiling a layout](layout.md#profiling-a-layout).
 
 ## BUILD
 

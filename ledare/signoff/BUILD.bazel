@@ -2043,6 +2043,7 @@ py_library(
     srcs = ["diagrams.py"],
     data = glob(["testdata/*.stk"]) + [
         ":diagrams_descriptors",
+        "//ledare/layout/draw",
         "//ledare/layout/stick:stick_declarations",
         "//ledare/layout/stick:stick_expand",
         "//ledare/layout/stick/frontend:pdk_descriptors",

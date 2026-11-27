@@ -300,7 +300,7 @@ def _child_ring(joined: str) -> fixture_files.Case:
 def _drawn(pdk: pdk_lib.Pdk) -> Fixture:
     """The inverter of the sign-off tests' diagram, drawn on `pdk`."""
     block = _inverter(pdk)
-    cells = diagrams.of_block(block, "inverter.stk", pdk).cell.library(pdk.name)
+    cells = diagrams.of_block(block, "inverter.stk", pdk).library(pdk.name)
     return Fixture(cells, block.package, pdk)
 
 

@@ -59,7 +59,7 @@ from google.protobuf.message import Message
 
 from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2
-from ledare.layout.cell import Cell
+from ledare.layout.cell import Cell, from_library
 from ledare.layout.child_cells import ChildCells
 from ledare.layout.errors import LayoutError
 from ledare.layout.layout import Layout, NativeRows
@@ -498,6 +498,109 @@ def drawn_with_subcells(
     return drawn_on(layout, parameters, script, outputs)
 
 
+def drawn_library(
+    host: Path,
+    program: Path,
+    script: diagram.Diagram,
+    variant: diagram.Variant,
+    children: ChildCells | None,
+    parameters: Message,
+    work: Path,
+    subcell_depth: int = 1,
+) -> cell_pb2.Library:
+    """The cells' Library of the variant drawn from `script` in `variant`,
+    given `children`, in `work`, by the build's steps: as
+    `drawn_with_subcells` draws it, the host's plan, each subcell's run and
+    drawing level by level and then the block's own, but each drawing the
+    drawing program's, `program` (diagram.py, `run_drawing`), on the command
+    line that the build's action gives it (ledare/layout/layout.bzl,
+    `_script_subcell` and `_script_actions`)."""
+    plan = work / "subcells"
+    parts_of_level_one = work / "parts"
+    planned(host, script, variant, work, plan, subcell_depth, parts_of_level_one)
+    depth = f"--subcell-depth={subcell_depth}"
+    written = diagram.levels(plan, subcell_depth)
+    variant_words = diagram.drawing_variant(
+        script,
+        variant,
+        diagram.parameters_text(variant, parameters, work / "drawing_parameters.txtpb"),
+    )
+    child_words = diagram.children_given(children, work)
+    for level in range(len(written), 0, -1):
+        cells = work / f"level_{level}_cells"
+        below = work / f"level_{level + 1}_cells"
+        for at in written[level - 1]:
+            parts = [
+                plan / f"level_{level + 1}" / name / "part.binpb"
+                for name in diagram.callees_of(at)
+            ]
+            callees = [
+                f"--callee={path}|{below / path.parent.name / 'cells.binpb'}"
+                for path in parts
+            ]
+            part = part_pb2.Part.FromString((at / "part.binpb").read_bytes())
+            out = work / f"subcell_{part.name}"
+            out.mkdir()
+            outputs = evaluated(
+                host,
+                script,
+                variant,
+                out,
+                children,
+                [f"--part={at / 'part.binpb'}", *callees, depth],
+            )
+            drawn_cells = cells / part.name / "cells.binpb"
+            drawn_cells.parent.mkdir(parents=True)
+            diagram.run_drawing(
+                program,
+                [
+                    "draw",
+                    *variant_words,
+                    *child_words,
+                    f"--part={at / 'part.binpb'}",
+                    f"--declarations={outputs.declarations}",
+                    f"--statements={outputs.statements}",
+                    f"--rows={outputs.rows}",
+                    f"--expanded={outputs.expanded}",
+                    f"--cells={drawn_cells}",
+                    f"--drawing={out / 'drawing.binpb'}",
+                    *callees,
+                ],
+            )
+    level_one = work / "level_1_cells"
+    level_one.mkdir(exist_ok=True)
+    outputs = evaluated(
+        host,
+        script,
+        variant,
+        work,
+        children,
+        [
+            f"--subcells={parts_of_level_one}",
+            f"--subcell-cells={level_one}",
+            depth,
+        ],
+    )
+    drawn = work / "drawn"
+    drawn.mkdir()
+    diagram.run_drawing(
+        program,
+        [
+            "draw",
+            *variant_words,
+            f"--subcells={parts_of_level_one}",
+            f"--subcell-cells={level_one}",
+            f"--declarations={outputs.declarations}",
+            f"--statements={outputs.statements}",
+            f"--rows={outputs.rows}",
+            f"--expanded={outputs.expanded}",
+            *diagram.block_outputs(drawn, choices=False),
+            *child_words,
+        ],
+    )
+    return cell_pb2.Library.FromString((drawn / "cells.binpb").read_bytes())
+
+
 # The reference's prefix, by which ledare/layout/references.py tells a
 # procedural layout's reference from a diagram's.
 PREFIX = "script:"
@@ -510,6 +613,7 @@ _FIELDS = (
     "descriptors",
     "pdks",
     "host",
+    "draw",
     "subcell_depth",
 )
 
@@ -519,13 +623,17 @@ class ScriptLayout:
     """A block's procedural layout drawn in a tool's or a test's process
     (`child_cells.Drawer`):
     `schematic`, the block's schematic generator, `script`, the script and
-    its schema, and `host`, the host's program. It writes the variant's
-    files from the schematic and the parameters, runs the build's two steps
-    on them (`drawn`), and finishes. A script that places blocks, in its
-    rows of cells, is given their cells, as a diagram's `DiagramLayout` is
-    (`child_cells.drawn`, which draws them first in the process). Cells are
-    cached by the parameters, the Pdk's identity and the children's cells,
-    as a diagram's are."""
+    its schema, `host`, the host's program, and `draw_program`, the drawing
+    program. It writes the variant's files from the schematic and the
+    parameters and runs the build's two steps on them: its cell
+    (`__call__`) by the drawing program, as the build's actions draw it
+    (`drawn_library`), and its `Layout` (`draw`, `drawn`) by the Python's
+    step, until the tests that read it move (proposals/layout_in_rust.md,
+    7c-2a). A script that places blocks, in its rows of cells, is given
+    their cells, as a diagram's `DiagramLayout` is (`child_cells.drawn`,
+    which draws them first in the process). Cells are cached by the
+    parameters, the Pdk's identity and the children's cells, as a
+    diagram's are."""
 
     schematic: Generator[Any]
     script: diagram.Diagram
@@ -533,6 +641,10 @@ class ScriptLayout:
     # The block's `subcell_depth`, the levels of its script's subcells,
     # which the host's plan holds them to (`ledare_block`).
     subcell_depth: int = 1
+    # The drawing program, `draw` (ledare/layout/draw), which `__call__`
+    # runs as the build's drawing actions do; None where only `draw`,
+    # `drawn` and `written` are called.
+    draw_program: Path | None = None
     _cache: dict[tuple[bytes, int, bytes], tuple[Pdk, Cell]] = field(
         default_factory=dict, repr=False, compare=False
     )
@@ -548,11 +660,11 @@ class ScriptLayout:
         (ledare/ledare.bzl, `_drawer_reference`): `script:` and then
         `field=value` pairs joined by `;`, the block's schematic generator,
         "module:function", its label, its script's and its descriptor
-        set's paths, its PDKs, joined by commas, the host's path, each
-        path found by `locate`, as a test's runfiles find their rlocation
-        paths, and the block's `subcell_depth`, the levels of its script's
-        subcells, which it draws as the build does. A ValueError where it
-        isn't one."""
+        set's paths, its PDKs, joined by commas, the host's path and the
+        drawing program's, each path found by `locate`, as a test's
+        runfiles find their rlocation paths, and the block's
+        `subcell_depth`, the levels of its script's subcells, which it
+        draws as the build does. A ValueError where it isn't one."""
         if not reference.startswith(PREFIX):
             raise ValueError(f"{reference} is no procedural layout's")
         given: dict[str, str] = {}
@@ -580,14 +692,16 @@ class ScriptLayout:
             ),
             locate(given["host"]),
             int(depth),
+            locate(given["draw"]),
         )
 
     def __call__(
         self, parameters: Message, pdk: Pdk, children: ChildCells | None = None
     ) -> Cell:
-        """The cell drawn from `parameters` on `pdk`, given `children`, as
-        `draw` draws it, once for each set of children's cells: every call is
-        checked as `draw` checks it, a drawn cell or not."""
+        """The cell drawn from `parameters` on `pdk`, given `children`, by
+        the drawing program, as the build's actions draw it (`library`),
+        once for each set of children's cells: every call is checked as
+        `draw` checks it, a drawn cell or not."""
         self._check(self.schematic(parameters, pdk), children)
         key = (
             parameters.SerializeToString(deterministic=True),
@@ -596,9 +710,42 @@ class ScriptLayout:
         )
         entry = self._cache.get(key)
         if entry is None:
-            entry = (pdk, self.draw(parameters, pdk, children).cell)
+            entry = (pdk, from_library(self.library(parameters, pdk, children)))
             self._cache[key] = entry
         return entry[1]
+
+    def library(
+        self, parameters: Message, pdk: Pdk, children: ChildCells | None = None
+    ) -> cell_pb2.Library:
+        """The cells' Library drawn afresh from the script at `parameters`
+        on `pdk`, given `children`, by the build's steps, the drawing
+        program's drawings among them (`drawn_library`): its subcells
+        first, level by level, then the block. A LayoutError where it has
+        no drawing program."""
+        if self.draw_program is None:
+            raise LayoutError(
+                f"{self.script.block}: a procedural layout is drawn in a tool's "
+                "process by the drawing program, which it lacks: give "
+                "`draw_program`, //ledare/layout/draw:draw, as the block's "
+                "reference does"
+            )
+        block = self.schematic(parameters, pdk)
+        self._check(block, children)
+        with tempfile.TemporaryDirectory() as directory:
+            work = Path(directory)
+            variant = diagram.variant_files(
+                block, pdk, parameters, work, self.schematic.name
+            )
+            return drawn_library(
+                self.host,
+                self.draw_program,
+                self.script,
+                variant,
+                children,
+                parameters,
+                work,
+                self.subcell_depth,
+            )
 
     def draw(
         self, parameters: Message, pdk: Pdk, children: ChildCells | None = None

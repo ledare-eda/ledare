@@ -1,0 +1,210 @@
+"""A drawer's command lines in a tool's process held to the build's: a
+layout drawn by its drawer (stick/diagram.py's `DiagramLayout`,
+procedural/script_layout.py's `ScriptLayout`), its drawing program a
+stand-in that records each line that it is given and runs the program on
+it, at the parameters, on the PDK and with the children's cells that the
+build's own line gives, each line then held to the build's drawing's of
+the same subcell or of the block, which the layout's comparison files hold
+(ledare/layout/draw/draw_comparison.py, `lines_of`): the same words in the
+same order, but for the files that they name, which each draws in a
+directory of its own; and the block's cells that the drawer drew held to
+the build's, byte for byte, and the cell that it gives (`__call__`) the
+build's cells. So the line that a drawer writes in Python can't drift from
+layout.bzl's (proposals/layout_in_rust.md, step 7c-1).
+
+    drawer_lines <the layout's draw_comparison_manifest> \\
+        <its layout_reference> <its cells>
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import shlex
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+from python.runfiles import runfiles
+
+from ledare.layout import cell_pb2, references
+from ledare.layout.draw import draw_comparison
+from ledare.layout.procedural.script_layout import ScriptLayout
+from ledare.layout.stick import stick_layout
+from ledare.layout.stick.diagram import DiagramLayout
+from ledare.pdk import pdk as pdk_lib
+
+# The test's arguments: the layout's comparison manifest, its reference's
+# file and the cells that its layout action drew, each an rlocation path.
+_ARGUMENTS: list[str] = []
+
+
+# The flags whose values name files, by their names, held without them:
+# the variant's files, the diagram or the script, what the steps before the
+# drawing wrote, and what the drawing writes. Any other flag is held with
+# its value, whatever it holds (Sol's re-check of !1379).
+_FILES = frozenset(
+    {
+        "--descriptors",
+        "--pdk-descriptors",
+        "--parameters-text",
+        "--parameters",
+        "--circuit-in",
+        "--images",
+        "--pdk-descriptor",
+        "--diagram",
+        "--script",
+        "--part",
+        "--declarations",
+        "--statements",
+        "--rows",
+        "--expanded",
+        "--subcells",
+        "--subcell-cells",
+        "--gds",
+        "--cells",
+        "--drawing",
+        "--drawn-circuit",
+        "--circuit",
+        "--choices",
+        "--drawn",
+        "--lowered-rows",
+    }
+)
+
+# The in-process caller's own flag, where the program writes its failure
+# (draw_failure.proto), which no build's line holds.
+_OWN = "--failure"
+
+
+def normal(line: list[str]) -> list[str]:
+    """`line`'s words but for the files that they name: a flag of a file's
+    by its name alone (`_FILES`), a child's cells by the child's target, a
+    callee's by its def's name, its part's directory's; the in-process
+    caller's own flag left out; and every other word as it is, a flag's
+    value held whatever it holds (Sol's review of !1379, and its
+    re-check)."""
+    found = []
+    for word in line:
+        flag, equals, value = word.partition("=")
+        if flag == _OWN:
+            continue
+        if flag == "--child-cells" and equals:
+            found.append(f"{flag}={value.rpartition('|')[0]}")
+        elif flag == "--callee" and equals:
+            found.append(f"{flag}={Path(value.partition('|')[0]).parent.name}")
+        elif equals and flag in _FILES:
+            found.append(flag)
+        else:
+            found.append(word)
+    return found
+
+
+def keyed(lines: list[list[str]]) -> dict[str, list[str]]:
+    """Each of `lines` by what it draws: a subcell's by its def's name, its
+    part's directory's (`--part`), and the block's own by "" (none)."""
+    found: dict[str, list[str]] = {}
+    for line in lines:
+        part = [w.removeprefix("--part=") for w in line if w.startswith("--part=")]
+        found[Path(part[0]).parent.name if part else ""] = normal(line)
+    return found
+
+
+def recorder(program: str, directory: Path) -> Path:
+    """A stand-in for the drawing program, in `directory`, that writes each
+    line that it is given into `directory`'s `lines`, a word a line, a file
+    a run, numbered in their order, runs `program` on it, and copies the
+    cells that the run wrote (`--cells`) into `directory`'s `cells`, under
+    the run's number, exiting as the program exits where it fails."""
+    lines, cells = directory / "lines", directory / "cells"
+    lines.mkdir()
+    cells.mkdir()
+    stand_in = directory / "draw"
+    stand_in.write_text(
+        "#!/bin/sh\n"
+        f"n=$(ls {shlex.quote(str(lines))} | wc -l)\n"
+        f"printf '%s\\n' \"$@\" > {shlex.quote(str(lines))}/$n\n"
+        f'{shlex.quote(program)} "$@" || exit $?\n'
+        'for word in "$@"; do\n'
+        '  case "$word" in --cells=*) '
+        f'cp "${{word#--cells=}}" {shlex.quote(str(cells))}/$n;; esac\n'
+        "done\n"
+    )
+    stand_in.chmod(0o755)
+    return stand_in
+
+
+class DrawerLinesTest(unittest.TestCase):
+    def test_each_drawing_is_given_the_builds_line(self) -> None:
+        found = runfiles.Create()
+        assert found is not None
+        manifest, given, cells = (Path(found.Rlocation(a) or a) for a in _ARGUMENTS)
+        built = draw_comparison.lines_of(manifest, found)
+        block = built[0]
+        (reference,) = [
+            w.removeprefix("--layout=")
+            for w in given.read_text().splitlines()
+            if w.startswith("--layout=")
+        ]
+
+        def locate(path: str) -> Path:
+            located = found.Rlocation(path)
+            assert located is not None, path
+            return Path(located)
+
+        layout = references.resolve(reference, locate)
+        (pdk_name,) = [
+            w.removeprefix("--pdk=") for w in block if w.startswith("--pdk=")
+        ]
+        (parameters_file,) = [
+            w.removeprefix("--parameters=")
+            for w in block
+            if w.startswith("--parameters=")
+        ]
+        parameters = layout.schematic.parameters_type.FromString(
+            Path(parameters_file).read_bytes()
+        )
+        children = stick_layout.children_of(
+            [
+                w.removeprefix("--child-cells=")
+                for w in block
+                if w.startswith("--child-cells=")
+            ]
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            work = Path(directory)
+            if isinstance(layout, DiagramLayout):
+                assert layout.programs.draw is not None
+                stand_in = recorder(str(layout.programs.draw), work)
+                drawer = dataclasses.replace(
+                    layout, programs=dataclasses.replace(layout.programs, draw=stand_in)
+                )
+            else:
+                assert isinstance(layout, ScriptLayout)
+                assert layout.draw_program is not None
+                stand_in = recorder(str(layout.draw_program), work)
+                drawer = dataclasses.replace(layout, draw_program=stand_in)
+            given = drawer(parameters, pdk_lib.load(pdk_name), children)
+            runs = range(len(list((work / "lines").iterdir())))
+            recorded = [
+                (work / "lines" / str(n)).read_text().splitlines() for n in runs
+            ]
+            # The block's own drawing, the last.
+            drawn = (work / "cells" / str(runs[-1])).read_bytes()
+        self.assertEqual(len(built), len(recorded))
+        self.assertEqual(keyed(built), keyed(recorded))
+        built_cells = cells.read_bytes()
+        self.assertTrue(
+            drawn == built_cells, "the block's cells differ from the build's"
+        )
+        # And the cell that the drawer gives, of those cells (Sol's review of
+        # !1379).
+        self.assertEqual(
+            given.library(pdk_name), cell_pb2.Library.FromString(built_cells)
+        )
+
+
+if __name__ == "__main__":
+    _ARGUMENTS[:] = sys.argv[1:4]
+    del sys.argv[1:4]
+    unittest.main()

@@ -128,8 +128,15 @@ def layout(schematic: Generator[Any], name: str) -> diagram.DiagramLayout:
 def reference(drawer: diagram.DiagramLayout, generator: str) -> str:
     """`drawer`'s reference, as the build writes a block's
     (`DiagramLayout.of`), its schematic generator `generator`,
-    "module:function": for a test of what reads the build's arguments."""
+    "module:function": for a test of what reads the build's arguments, which
+    carries the drawing program, as the build's references do (cases.bzl).
+    A ValueError for a drawer without one."""
     stick, programs = drawer.diagram, drawer.programs
+    if programs.draw is None:
+        raise ValueError(
+            f"{stick.block}: its drawer has no drawing program, which a reference "
+            "names: give the test the cases' arguments (cases.bzl, `stick_args`)"
+        )
     fields = {
         "generator": generator,
         "block": stick.block,
@@ -139,6 +146,7 @@ def reference(drawer: diagram.DiagramLayout, generator: str) -> str:
         "declarations": programs.declarations,
         "expand": programs.expand,
         "pdk_descriptors": programs.pdk_descriptors,
+        "draw": programs.draw,
         "subcell_depth": drawer.subcell_depth,
     }
     return diagram.PREFIX + ";".join(f"{k}={v}" for k, v in fields.items())

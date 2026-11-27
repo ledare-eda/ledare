@@ -34,13 +34,14 @@ pub mod applied;
 use std::collections::HashMap;
 use std::ffi::OsStr;
 use std::io::Write;
+use std::os::unix::ffi::OsStrExt;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
 use buffa::{Enumeration, Message, MessageField};
 use cell_rust_proto::ledare::{Placement as PlacementMessage, Rect as RectMessage, Shape};
 use circuit_rust_proto::ledare::{Module, port};
-use draw_inputs::{Failure, Inputs};
+use draw_inputs::{Failure, Inputs, Raised, os_unread, raised};
 use draw_rows::{Drawing, Object};
 use draw_state::{Edge, Named, Record};
 use expansion_rust_proto::ledare::stick::Expanded;
@@ -281,12 +282,14 @@ impl Stopped {
 }
 
 impl From<Stopped> for Failure {
-    /// The step's failure: a refusal in its words, else its traceback.
+    /// The step's failure: a refusal in its words, else its traceback, each
+    /// part apart, as a caller in a tool's process raises it again (Sol's
+    /// review of !1379).
     fn from(stopped: Stopped) -> Failure {
         match stopped {
             Stopped::Refused(words) => Failure::Refused(words),
             Stopped::Raised { at, class, words } => {
-                Failure::Unread(format!("{at}: {class}: {words}"))
+                Failure::Raised(Box::new(Raised::new(at.as_bytes(), class, words)))
             }
         }
     }
@@ -388,7 +391,7 @@ fn stated_pins(inputs: &Inputs, expanded: &Expanded, said: &Said<'_>) -> Result<
             |refused| match refused {
                 stated_parameters::PinsRefused::Refused(words) => Failure::Refused(words),
                 stated_parameters::PinsRefused::Raised(class, words) => {
-                    Failure::Unread(format!("{}: {class}: {words}", said.block))
+                    raised(said.block, class, words)
                 }
             },
         )?;
@@ -450,9 +453,11 @@ fn length_nm(length: &units_rust_proto::ledare::Length, block: &str) -> Result<N
                 ));
             }
             if scaled.is_infinite() {
-                return Err(Failure::Unread(format!(
-                    "{block}: OverflowError: cannot convert float infinity to integer"
-                )));
+                return Err(raised(
+                    block,
+                    "OverflowError",
+                    "cannot convert float infinity to integer",
+                ));
             }
             let rounded = round_half_even(scaled);
             if (scaled - rounded).abs() > 1e-6 {
@@ -533,10 +538,11 @@ fn pins_at(
             // Python's int past 64 bits, which the statements' crate's
             // check took as its 64-bit integer.
             Some(Nm::Beyond(_)) => {
-                return Err(Failure::Unread(format!(
-                    "{}: OverflowError: Python int too large to convert to C long",
-                    said.block
-                )));
+                return Err(raised(
+                    said.block,
+                    "OverflowError",
+                    "Python int too large to convert to C long",
+                ));
             }
             None => 0,
         };
@@ -604,12 +610,10 @@ fn state(
 /// What the statements' check raised, as `Layout.state` of the layout
 /// `name` raised it and the step says it (`Raising::said`): a ValueError
 /// after its banner, another a traceback naming the layout.
-fn raised_failure(name: &str, raised: statements::Raised) -> Failure {
-    match raised.raising().said() {
+fn raised_failure(name: &str, error: statements::Raised) -> Failure {
+    match error.raising().said() {
         statements::Said::Refused(words) => Failure::Refused(words),
-        statements::Said::Traceback(class, words) => {
-            Failure::Unread(format!("{name}: {class}: {words}"))
-        }
+        statements::Said::Traceback(class, words) => raised(name, class, words),
     }
 }
 
@@ -725,7 +729,7 @@ fn moved_shape(shape: &Shape, transform: &Transform) -> Option<Shape> {
 /// `Shape.transformed` and `Cell.bbox` raised it (`cell_tree::Overflow`),
 /// a traceback naming `name`.
 fn overflow(name: &str) -> Failure {
-    Failure::Unread(format!("{name}: OverflowError: {}", cell_tree::Overflow))
+    raised(name, "OverflowError", cell_tree::Overflow.to_string())
 }
 
 /// The cells that the rows of cells placed, as placed, by their
@@ -1153,7 +1157,6 @@ fn program_error(words: String) -> Stopped {
 /// of the C library's `strerror`, and the path's repr; of an error of no
 /// number, Rust's words.
 fn os_words(error: &std::io::Error, path: &std::path::Path) -> String {
-    use std::os::unix::ffi::OsStrExt;
     let Some(code) = error.raw_os_error() else {
         return error.to_string();
     };
@@ -1343,22 +1346,12 @@ fn failed(
     let words = |failure: &failures::Failure, asked: Option<Asked<'_>>| {
         let text = match std::fs::read(python_text::path(said.path)) {
             Ok(text) => text,
-            Err(error) => {
-                return Failure::Unread(format!(
-                    "{}: OSError: {error}",
-                    python_text::printed_os(said.path)
-                ));
-            }
+            Err(error) => return os_unread(said.path, said.path, &error),
         };
         match failure_words::located_with(failure, expanded, &text, said.name, said.writer(), asked)
         {
             Ok(words) => Failure::Refused(words),
-            Err(raised) => Failure::Unread(format!(
-                "{}: {}: {}",
-                python_text::printed_os(said.path),
-                raised.class,
-                raised.words
-            )),
+            Err(error) => raised(said.path.as_bytes(), error.class, error.words),
         }
     };
     let (asking, request) = match room(&found, first) {

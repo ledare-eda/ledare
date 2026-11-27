@@ -135,6 +135,9 @@ _FROM_RUNFILES = {
     "declarations": f"{_STICK}/expansion/stick_declarations",
     "expand": f"{_STICK}/expansion/stick_expand",
     "pdk_descriptors": f"{_STICK}/frontend/pdk_descriptors.binpb",
+    # The drawing program, where a test of another package carries it
+    # (cases.bzl), as this package may not (ledare/layout/draw's `users`).
+    "draw": "_main/ledare/layout/draw/draw",
 }
 
 
@@ -151,7 +154,16 @@ def _unconfigured() -> None:
         _runfile(_FROM_RUNFILES["declarations"]),
         _runfile(_FROM_RUNFILES["expand"]),
         _runfile(_FROM_RUNFILES["pdk_descriptors"]),
+        _found(_FROM_RUNFILES["draw"]),
     )
+
+
+def _found(rlocation: str) -> Path | None:
+    """The file at `rlocation` in the runfiles, None where they lack it."""
+    try:
+        return _runfile(rlocation)
+    except FileNotFoundError:
+        return None
 
 
 def stick(name: str, label: str, path: Path | None = None) -> diagram.Diagram:
@@ -174,7 +186,8 @@ def stick(name: str, label: str, path: Path | None = None) -> diagram.Diagram:
 
 def programs() -> diagram.Programs:
     """Stick's programs, as the test's arguments give them (`configured`),
-    or from the runfiles where they didn't (`_unconfigured`)."""
+    or from the runfiles where they didn't (`_unconfigured`), the drawing
+    program among them where the test carries it (cases.bzl)."""
     _unconfigured()
     assert _FILES.programs is not None
     return _FILES.programs
@@ -196,6 +209,10 @@ def configured(argv: Sequence[str]) -> list[str]:
     parser.add_argument("--diagram", action="append", default=[])
     for flag in ARGUMENTS[1:]:
         parser.add_argument(flag, required=True)
+    # The drawing program, which a test of another package is given
+    # (cases.bzl) and this package's own tests aren't, as it may not depend
+    # on ledare/layout/draw.
+    parser.add_argument("--draw")
     args, rest = parser.parse_known_args(argv)
     for rlocation in args.diagram:
         path = _runfile(rlocation)
@@ -205,6 +222,7 @@ def configured(argv: Sequence[str]) -> list[str]:
         _runfile(args.stick_declarations),
         _runfile(args.stick_expand),
         _runfile(args.pdk_descriptors),
+        _runfile(args.draw) if args.draw else None,
     )
     _FILES.check = _runfile(args.stick_check)
     return rest

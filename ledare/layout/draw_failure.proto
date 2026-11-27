@@ -1,0 +1,44 @@
+// The drawing program's failure, as it hands it to a caller in a tool's or
+// a test's process (`draw --failure=<path>`; ledare/layout/stick/
+// diagram.py, `run_drawing`): what the Python's drawing step raised of it,
+// each part apart, so that the caller raises the same again from its parts
+// and reads no words. The program prints its words for people as before;
+// this is what a program reads. In the package's root, as the program that
+// writes it, draw/'s, and the drawers that read it, stick/'s and
+// procedural/'s until step 8 moves them, both depend on it
+// (proposals/layout_in_rust.md, step 7c-1; Sol's review of !1379).
+
+syntax = "proto3";
+
+package ledare;
+
+message DrawFailure {
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    // A refusal, a ValueError or a LayoutError, which the step printed after
+    // its banner: `words` alone.
+    REFUSED = 1;
+    // Its SystemExit, of a line that it refuses, which it printed alone.
+    EXIT = 2;
+    // An error that the step didn't catch, which ended it in a traceback:
+    // its class, what it failed of (`at`) and its words, an OSError's errno,
+    // strerror and filename too.
+    RAISED = 3;
+  }
+
+  Kind kind = 1;
+  // Of a raised error, its class, as Python names it: "FileNotFoundError",
+  // "ProgramError", "KeyError", ...; empty where the program names none.
+  string error_class = 2;
+  // A refusal's or a SystemExit's words; a raised error's own, as its
+  // `str()` gives them, a KeyError's its key's repr.
+  string words = 3;
+  // What a raised error failed of, the input or the program, as its words
+  // on the program's error output name it, in bytes.
+  bytes at = 4;
+  // Of an OSError: its number, its strerror and the file that it names, in
+  // bytes, as `open` raised it.
+  optional int32 errno = 5;
+  optional string strerror = 6;
+  optional bytes filename = 7;
+}

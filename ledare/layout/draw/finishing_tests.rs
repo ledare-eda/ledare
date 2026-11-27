@@ -917,3 +917,21 @@ fn a_placed_subcell_is_named_by_its_path_and_a_deep_chain_is_fingerprinted() {
     assert_eq!(prints[1], prints[5_001]);
     assert_eq!(files::walked(&chain).expect("walked").len(), 5_001);
 }
+
+#[test]
+fn a_cell_placed_past_64_bits_is_pythons_overflow_error() {
+    // As `Shape.transformed` raised it, of its class apart, which a drawer
+    // in a tool's process raises again, in the words that the program
+    // prints (Sol's second re-check of !1379).
+    let Stop::Failed(failure) = overflow_in("b") else {
+        panic!("no failure");
+    };
+    let Failure::Raised(raised) = &failure else {
+        panic!("of no class: {failure:?}");
+    };
+    assert_eq!(raised.class, "OverflowError");
+    assert_eq!(
+        failure.said(),
+        format!("b: OverflowError: {}", cell_tree::Overflow)
+    );
+}

@@ -904,3 +904,30 @@ py_test(
         "@rules_python//python/runfiles",
     ],
 )
+
+# cut_nested, a diagram whose subcells nest two levels deep and whose rows place a child, drawn by its drawer in the test's process, each drawing's command
+# line held to the build's, but for its files (ledare/layout/drawer_lines.py):
+# at the parameters, on the PDK and with the children's cells that the
+# build's own line gives; and the block's cells held to the build's, byte for
+# byte. Medium, as it draws the block once, its subcells first.
+py_test(
+    name = "cut_nested_drawer_lines_test",
+    size = "medium",
+    args = [
+        "$(rlocationpath :cut_nested_gf180mcuD_draw_comparison_manifest)",
+        "$(rlocationpath :cut_nested_gf180mcuD_layout_reference)",
+        "$(rlocationpath :cut_nested_gf180mcuD_cells.binpb)",
+    ],
+    data = [
+        ":cut_nested_gf180mcuD_cells.binpb",
+        ":cut_nested_gf180mcuD_draw_comparison_files",
+        ":cut_nested_gf180mcuD_draw_comparison_manifest",
+        ":cut_nested_gf180mcuD_layout_reference",
+    ],
+    main_module = "ledare.layout.drawer_lines",
+    deps = [
+        ":cut_nested",
+        "//ledare/layout:drawer_lines",
+        "//ledare/pdk:gf180mcuD_descriptor",
+    ],
+)

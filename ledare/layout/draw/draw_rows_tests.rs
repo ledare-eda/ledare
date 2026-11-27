@@ -300,20 +300,20 @@ fn the_rows_are_checked_against_the_builds_as_the_python_checked_them() {
     // The diagram's step names the file as given, the script's as
     // `pathlib` holds it, each a RuntimeError of the file.
     assert_eq!(
-        same_rows(Form::Diagram, "//b:b", OsStr::new(&given), &placed),
-        Err(Failure::Unread(format!(
+        same_rows(Form::Diagram, "//b:b", OsStr::new(&given), &placed).map_err(|f| f.said()),
+        Err(format!(
             "{held}: RuntimeError: //b:b: its rows placed again differ from those that \
              place_rows placed and Stick's expansion read ({given}): the two place them \
              through the same Rust, so this is a fault of Ledare's"
-        )))
+        ))
     );
     assert_eq!(
-        same_rows(Form::Script, "//b:b", OsStr::new(&given), &placed),
-        Err(Failure::Unread(format!(
+        same_rows(Form::Script, "//b:b", OsStr::new(&given), &placed).map_err(|f| f.said()),
+        Err(format!(
             "{held}: RuntimeError: //b:b: the rows that the host placed ({held}) differ from \
              those placed again: the two place them through the same Rust, so this is a fault \
              of Ledare's"
-        )))
+        ))
     );
     // A result of no rows is none's bytes, an empty file's.
     let empty = file("empty.binpb", b"");
@@ -323,11 +323,10 @@ fn the_rows_are_checked_against_the_builds_as_the_python_checked_them() {
     );
     // A file that isn't there, as `read_bytes` failed.
     let nowhere = other.with_file_name("nowhere.binpb");
-    let Err(Failure::Unread(words)) =
-        same_rows(Form::Diagram, "//b:b", nowhere.as_os_str(), &placed)
-    else {
+    let Err(failure) = same_rows(Form::Diagram, "//b:b", nowhere.as_os_str(), &placed) else {
         panic!("a missing file is read");
     };
+    let words = failure.said();
     assert!(
         words.starts_with(&format!("{}: FileNotFoundError: ", nowhere.display())),
         "{words}"

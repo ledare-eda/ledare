@@ -9801,40 +9801,47 @@ of a parent's children that a tool draws first (layout_library.md, "A placed
 block's cell is the one that its own layout drew, ...") get a block's layout as
 a reference, a diagram's or a script's, never Python's, which no layout is: a
 diagram's, `stick:` and its schematic generator, label, diagram, descriptor set,
-PDKs, Stick's programs and the block's `subcell_depth`, or a procedural
-layout's, `script:` and its schematic generator, label, script, descriptor set,
-PDKs, the host's program and the block's `subcell_depth`, each file by its path
-as the tool finds it (`_drawer_reference`, ledare/ledare.bzl, which fails at
-analysis for a block with neither), with the files in its inputs or runfiles.
+PDKs, Stick's programs, the drawing program and the block's `subcell_depth`, or
+a procedural layout's, `script:` and its schematic generator, label, script,
+descriptor set, PDKs, the host's program, the drawing program and the block's
+`subcell_depth`, each file by its path as the tool finds it
+(`_drawer_reference`, ledare/ledare.bzl, which fails at analysis for a block
+with neither), with the files in its inputs or runfiles.
 ledare/layout/references.py refuses any other reference, naming the two, and
 gives each as what draws (`child_cells.Drawer`): for a diagram, `DiagramLayout`,
 which writes the variant's files from the schematic and the parameters, as the
 block's targets write them, and runs the steps, Stick's programs as processes,
-as the actions run them, its subcells' first, level by level from the depth that
-the reference gives down to 1, each subcell drawn on its own files and the parts
-and cells of the subcells that it calls, the level below, then the block's own,
-its `Layout` given level 1's parts and cells, from its own layout's derived
+as the actions run them, the drawings among them the drawing program's, a
+process too, on the command lines that the build's actions give it, the rows
+that each is given placed in the process (`drawn_library`; `drawer_lines` holds
+a fixture's lines and cells to the build's), so that the cell that it gives
+(`DiagramLayout.__call__`) is the program's, as the build's is, and its `draw`
+and `drawn`, which give the Python's `Layout`, the Python's (proposals/
+layout_in_rust.md, step 7c); its subcells' first, level by level from the depth
+that the reference gives down to 1, each subcell drawn on its own files and the
+parts and cells of the subcells that it calls, the level below, then the block's
+own, its `Layout` given level 1's parts and cells, from its own layout's derived
 source (`drawn_with_subcells`); its front end refuses a call deeper than that
 depth at the call, naming the depth that the block needs, as the build's does,
 and a tree that isn't whole, a callee that the level below lacks, is refused
 before anything is drawn, a fault of Ledare's, as the build's template refuses
 it; for a script, `ScriptLayout` (ledare/layout/procedural/script_layout.py),
-which writes them alike and runs the two steps, the host as a process ("A
-block's procedural layout is drawn by two build actions, ..."), its subcells'
-first, the host's plan at the depth that the reference gives and then each
-level's host runs and drawings, as the build's do (`drawn_with_subcells`). A
-child that is a diagram or a script is drawn so too (`--child-layout`), and a
-diagram or a script that places blocks is given their cells, drawn first so
-(`child_cells.drawn`), which its `Layout` takes and its rows of cells find by
-their modules, as the build's draw step is given those that its children's
-layout actions drew (`--child-cells`), so that the two draw one cell, and a
-script's host is given them too (`--cells`); `DiagramLayout` and `ScriptLayout`
-refuse a parent without them, naming `children`, on every call, their caches
-keyed by them too. A declared child that no instance is drawn from, but whose
-generator made a placed block, is drawn at its field's parameters and given by
-its module, as the build gives every declared child's cells, so that a row of
-cells refuses a module's two different cells in a tool's process as the build's
-does. The draw step makes the schematic's block from the circuit
+which writes them alike and runs the two steps, the host and the drawing program
+as processes ("A block's procedural layout is drawn by two build actions, ..."),
+its subcells' first, the host's plan at the depth that the reference gives and
+then each level's host runs and drawings, as the build's do
+(`drawn_with_subcells`). A child that is a diagram or a script is drawn so too
+(`--child-layout`), and a diagram or a script that places blocks is given their
+cells, drawn first so (`child_cells.drawn`), which its `Layout` takes and its
+rows of cells find by their modules, as the build's draw step is given those
+that its children's layout actions drew (`--child-cells`), so that the two draw
+one cell, and a script's host is given them too (`--cells`); `DiagramLayout` and
+`ScriptLayout` refuse a parent without them, naming `children`, on every call,
+their caches keyed by them too. A declared child that no instance is drawn from,
+but whose generator made a placed block, is drawn at its field's parameters and
+given by its module, as the build gives every declared child's cells, so that a
+row of cells refuses a module's two different cells in a tool's process as the
+build's does. The draw step makes the schematic's block from the circuit
 (`Block.of_package`), the tool's process has it from the generator; either
 places the instances' blocks, which a row of cells flattens. No check draws one:
 a parent's matching action reads the cells that its children's actions drew

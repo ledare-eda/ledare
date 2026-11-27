@@ -52,6 +52,8 @@
 
 use buffa::{Message, MessageField};
 use draw_arguments::Arguments;
+use draw_failure_rust_proto::ledare::DrawFailure;
+use draw_failure_rust_proto::ledare::draw_failure::Kind;
 use draw_inputs::{Failure, Inputs, Source, diagram_of};
 use draw_placed_rust_proto::ledare::draw::{
     Checked, Count, FillExclusion, Placed, RowCell, Sources,
@@ -286,6 +288,14 @@ fn written(path: &OsStr, bytes: &[u8]) -> ExitCode {
 
 /// `failure` printed as the Python's step printed it, and its status.
 fn failed(arguments: &Arguments, failure: Failure) -> ExitCode {
+    // Each part of it apart, for a caller in a tool's process, which names
+    // the file (`--failure`, draw_failure.proto): a failure to write it said,
+    // and the failure's own words printed all the same.
+    if let Some(path) = arguments.get("--failure")
+        && let Err(error) = std::fs::write(path, failure_record(&failure).encode_to_vec())
+    {
+        eprintln!("draw: {}: {error}", printed_os(path));
+    }
     match failure {
         Failure::Exit(words) => {
             eprintln!("{words}");
@@ -299,6 +309,40 @@ fn failed(arguments: &Arguments, failure: Failure) -> ExitCode {
             eprintln!("draw: {words}");
             ExitCode::from(1)
         }
+        Failure::Raised(raised) => {
+            eprintln!("draw: {}", raised.said());
+            ExitCode::from(1)
+        }
+    }
+}
+
+/// `failure`'s record, each part apart (draw_failure.proto): a refusal's
+/// and a SystemExit's words, and a raised error's class, what it failed
+/// of, its words and an OSError's errno, strerror and filename; of an error
+/// that no part names, its words whole, of no class.
+fn failure_record(failure: &Failure) -> DrawFailure {
+    use buffa::EnumValue;
+    let (kind, words) = match failure {
+        Failure::Exit(words) => (Kind::EXIT, words.clone()),
+        Failure::Refused(words) => (Kind::REFUSED, words.clone()),
+        Failure::Unread(words) => (Kind::RAISED, words.clone()),
+        Failure::Raised(raised) => {
+            return DrawFailure {
+                kind: EnumValue::from(Kind::RAISED),
+                error_class: raised.class.clone(),
+                words: raised.words.clone(),
+                at: raised.at.clone(),
+                errno: raised.errno,
+                strerror: raised.strerror.clone(),
+                filename: raised.filename.clone(),
+                ..Default::default()
+            };
+        }
+    };
+    DrawFailure {
+        kind: EnumValue::from(kind),
+        words,
+        ..Default::default()
     }
 }
 

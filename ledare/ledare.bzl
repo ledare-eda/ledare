@@ -1317,6 +1317,7 @@ def _block_impl(ctx):
             declarations = ctx.executable._stick_declarations,
             expand = ctx.executable._stick_expand,
             pdk_descriptors = ctx.file._pdk_descriptors,
+            draw = ctx.executable._draw,
         ) if ctx.file.diagram else None
         layout_script = struct(
             file = ctx.file.layout_script,
@@ -1325,6 +1326,7 @@ def _block_impl(ctx):
             block = ctx.attr.block,
             subcell_depth = ctx.attr.subcell_depth,
             host = ctx.executable._script_layout,
+            draw = ctx.executable._draw,
         ) if ctx.file.layout_script else None
         script = struct(
             file = ctx.file.script,
@@ -1507,6 +1509,12 @@ _block = rule(
         # why (`unsimulated`; a block's or a variant's own, never its
         # block's).
         "unsimulated": attr.string_dict(),
+        # The drawing program, which a tool that draws a diagram's or a
+        # script's block in its process runs (LedareBlockInfo's `diagram`
+        # and `layout_script`), as the build's drawing actions do, in the
+        # configuration of the tools whose runfiles carry it, as Stick's
+        # programs.
+        "_draw": attr.label(default = "//ledare/layout/draw:draw", executable = True, cfg = "target"),
         # Stick's programs and pdk.proto's descriptor set, which a tool that
         # draws a diagram block in its process runs and reads
         # (LedareBlockInfo's `diagram`), in the configuration of the tools
@@ -1897,30 +1905,37 @@ def _other_arguments(target):
         if block_owner != owner
     ]
 
-def _drawer_reference(info, path):
+def _drawer_reference(info, path, draws = True):
     """The reference to a block's layout for a tool that draws it in its process.
 
     A block's stick diagram is `stick:` and then `field=value` pairs joined
     by `;`: its schematic generator, its label, its diagram's and its
     descriptor set's paths, its PDKs, Stick's programs' and pdk.proto's
-    descriptor set's paths, as `path` gives each, which the tool finds, and
-    its `subcell_depth`, the levels of its subcells, which the tool draws
+    descriptor set's paths, the drawing program's, as `path` gives each,
+    which the tool finds, and its `subcell_depth`, the levels of its
+    subcells, which the tool draws
     (ledare/layout/references.py; ledare/layout/stick/diagram.py,
     `DiagramLayout.of`). A block's procedural layout is `script:` and its
     pairs alike: its schematic generator, its label, its script's and its
-    descriptor set's paths, its PDKs, the host's path and its
-    `subcell_depth`, the levels of its script's subcells
+    descriptor set's paths, its PDKs, the host's and the drawing
+    program's paths and its `subcell_depth`, the levels of its script's subcells
     (ledare/layout/procedural/script_layout.py, `ScriptLayout.of`).
 
     Args:
       info: The block's LedareBlockInfo, or a child's: its `layout`,
         `diagram`, `layout_script` and `generator`.
       path: The function that gives a File's path as the tool finds it.
+      draws: Whether the tool draws the layout, and so runs the drawing
+        program, which `files` then holds: a tool that reads the reference
+        alone, as the matching check reads its generator, is given the
+        program's path but not the program, so that an edit of the program
+        reruns none of its actions (Sol's review of !1379).
 
     Returns:
       A struct of `reference` and `files`, which the tool's inputs or
       runfiles carry.
     """
+    drawing = [(info.layout_script or info.diagram).draw] if draws and (info.layout_script or info.diagram) else []
     generator = info.generator
     script = info.layout_script
     if script:
@@ -1932,9 +1947,10 @@ def _drawer_reference(info, path):
                 "descriptors=" + path(script.descriptors),
                 "pdks=" + ",".join(script.pdks),
                 "host=" + path(script.host),
+                "draw=" + path(script.draw),
                 "subcell_depth=%d" % script.subcell_depth,
             ]),
-            files = [script.file, script.descriptors, script.host],
+            files = [script.file, script.descriptors, script.host] + drawing,
         )
     diagram = info.diagram
     if not diagram:
@@ -1955,9 +1971,10 @@ def _drawer_reference(info, path):
             "declarations=" + path(diagram.declarations),
             "expand=" + path(diagram.expand),
             "pdk_descriptors=" + path(diagram.pdk_descriptors),
+            "draw=" + path(diagram.draw),
             "subcell_depth=%d" % diagram.subcell_depth,
         ] + edited),
-        files = [diagram.file, diagram.descriptors, diagram.declarations, diagram.expand, diagram.pdk_descriptors],
+        files = [diagram.file, diagram.descriptors, diagram.declarations, diagram.expand, diagram.pdk_descriptors] + drawing,
     )
 
 def _child_layout_arguments(children, path):
@@ -2035,6 +2052,29 @@ def _arguments_file(ctx, args):
     out = ctx.actions.declare_file(ctx.label.name + ".args")
     ctx.actions.write(out, "".join([arg + "\n" for arg in args]))
     return out
+
+def _layout_reference_impl(ctx):
+    info = ctx.attr.block[LedareBlockInfo]
+    check_layout(info)
+    check_process(info, ctx.attr.pdk)
+    own = _drawer_reference(info, lambda file: _rlocationpath(ctx, file))
+    out = _arguments_file(ctx, ["--layout=" + own.reference])
+    return [DefaultInfo(
+        files = depset([out]),
+        runfiles = ctx.runfiles(files = [out] + own.files),
+    )]
+
+# The reference of a block's layout, `--layout=<reference>`, by which a test
+# or a tool draws it in its process (`_drawer_reference`), with its files in
+# the runfiles: what a fixture's tests read of the layout's reference, as a
+# test's module that the build writes holds it.
+_layout_reference = rule(
+    implementation = _layout_reference_impl,
+    attrs = {
+        "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
+        "pdk": attr.string(mandatory = True),
+    },
+)
 
 def _spec_check(name, block, schematic, pdk, shard_count, layout = None, extracted = None, lvs = None, process_libraries = []):
     """A check of `block` against its spec on `pdk`: its reports and its tests.
@@ -2975,12 +3015,6 @@ def ledare_block(
       with statements, nets, devices, and lowering choices on stick-diagram and
       procedural-layout blocks (falling back to Mask-only with Devices and Nets
       on blocks without routing IR). Tagged "manual".
-    * `name_<pdk>_profile`: a fresh drawing at the built parameters under
-      cProfile, including finish checks, a parent's placing the cells that
-      its children's layout actions drew, as its own action does. Manual; run it
-      with optional `--limit`, `--sort` and `--output` arguments. No DRC,
-      extraction or simulations run. See "Profiling a layout" in
-      docs/layout.md.
     * `name_<pdk>_gds`: the layout, for use outside the package, and its
       cells (LedareCellsInfo), which the layout actions of the blocks that
       name it as a child place. The targets above are private to the
@@ -4153,50 +4187,6 @@ _lvs_arguments = rule(
     },
 )
 
-def _profile_arguments_impl(ctx):
-    info = ctx.attr.block[LedareBlockInfo]
-    check_layout(info)
-    check_process(info, ctx.attr.pdk)
-    pdk = ctx.attr.pdk
-    parameters = info.parameters_files[pdk]
-
-    # A parent's children, as the cells that their layout actions drew,
-    # which the layout places, as its action's are (child_cells.py).
-    children = []
-    child_files = []
-    for field, found in info.children.items():
-        child = found.info
-        check_process(child, pdk)
-        if pdk not in found.cells:
-            fail("%s: its child in `%s`, %s, has no layout on %s, which its layout would place" % (info.block, field, child.block, pdk))
-        children += [
-            "--child=%s|%s|%s|%s" % (field, child.block, child.generator, _rlocationpath(ctx, child.parameters_files[pdk])),
-            "--child-cells=%s|%s" % (field, _rlocationpath(ctx, found.cells[pdk])),
-        ]
-        child_files += [child.parameters_files[pdk], found.cells[pdk]]
-    own = _drawer_reference(info, lambda file: _rlocationpath(ctx, file))
-    out = _arguments_file(ctx, [
-        "--layout=" + own.reference,
-        "--parameters-file=" + _rlocationpath(ctx, parameters),
-        "--pdk=" + pdk,
-        "--block=" + str(info.block),
-    ] + children)
-    return [DefaultInfo(
-        files = depset([out]),
-        runfiles = ctx.runfiles(files = [out, parameters] + child_files + own.files),
-    )]
-
-# A profiler draws the provider's layout at its built parameters, rather
-# than loading a finished drawing or assuming a package's source paths; a
-# parent's with the cells that its children's layout actions drew.
-_profile_arguments = rule(
-    implementation = _profile_arguments_impl,
-    attrs = {
-        "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
-        "pdk": attr.string(mandatory = True),
-    },
-)
-
 def _layout_targets(name, block, pdk, unfinished_exceptions = "", spec = True, unsimulated = []):
     """A block's layout on `pdk`, what checks it, and its GDS for others.
 
@@ -4231,27 +4221,11 @@ def _layout_targets(name, block, pdk, unfinished_exceptions = "", spec = True, u
     # only used through name_<pdk>_gds, which fails to build, printing the
     # entries, if the block is unfinished there.
     private = ["//visibility:private"]
-    _profile_arguments(
-        name = name + "_profile_arguments",
+    _layout_reference(
+        name = name + "_layout_reference",
         testonly = True,
         block = block,
         pdk = pdk,
-        visibility = private,
-    )
-    py_binary(
-        name = name + "_profile",
-        testonly = True,
-        main_module = "ledare.layout.profile",
-        args = ["@$(rlocationpath :" + name + "_profile_arguments)"],
-        data = [":" + name + "_profile_arguments"],
-        deps = [
-            block,
-            "//ledare/layout:profile",
-            "//ledare/pdk:" + pdk + "_descriptor",
-        ],
-        # Profile under the same one-CPU budget as layout actions.
-        env = SINGLE_CPU_ENV,
-        tags = ["manual"],
         visibility = private,
     )
     layout = ":" + name + "_layout"
@@ -4696,7 +4670,10 @@ def _matching_report_impl(ctx):
     # layout actions drew them, which their own tests check: the check
     # reads them rather than drawing them again.
     tested = _tested_cells(info.children, pdk)
-    own = _drawer_reference(info, _path)
+
+    # The reference alone, of the generator that made the cells: the check
+    # draws nothing, so its inputs hold no drawing program.
+    own = _drawer_reference(info, _path, draws = False)
     report = ctx.actions.declare_file(ctx.label.name + ".binpb")
     single_cpu_action(
         ctx,

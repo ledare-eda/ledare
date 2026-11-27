@@ -116,7 +116,7 @@ check_arguments_test(
         "--parameters-file=sky130A=_main/ledare/tests/transient_figures_test/kicked_sky130A_parameters.txtpb",
         "--requirements-file=sky130A=_main/ledare/tests/transient_figures_test/kicked_sky130A_requirements.txtpb",
         "--transient-figure=sky130A|core|1.1|0.3|" + _WHY,
-        "--layout=stick:generator=ledare.tests.transient_figures_test.kicked:kicked;block=//ledare/tests/transient_figures_test:kicked;diagram=_main/ledare/tests/transient_figures_test/kicked.stk;descriptors=_main/ledare/tests/transient_figures_test/kicked_parameters_descriptors.binpb;pdks=sky130A;declarations=_main/ledare/layout/stick/expansion/stick_declarations;expand=_main/ledare/layout/stick/expansion/stick_expand;pdk_descriptors=_main/ledare/layout/stick/frontend/pdk_descriptors.binpb;subcell_depth=1",
+        "--layout=stick:generator=ledare.tests.transient_figures_test.kicked:kicked;block=//ledare/tests/transient_figures_test:kicked;diagram=_main/ledare/tests/transient_figures_test/kicked.stk;descriptors=_main/ledare/tests/transient_figures_test/kicked_parameters_descriptors.binpb;pdks=sky130A;declarations=_main/ledare/layout/stick/expansion/stick_declarations;expand=_main/ledare/layout/stick/expansion/stick_expand;pdk_descriptors=_main/ledare/layout/stick/frontend/pdk_descriptors.binpb;draw=_main/ledare/layout/draw/draw;subcell_depth=1",
         "--magic=+http_archive+magic/magic",
         "--netgen=+http_archive+netgen/netgen",
         "--klayout=_main/tools/klayout/strmrun",

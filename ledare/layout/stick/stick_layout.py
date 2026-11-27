@@ -197,7 +197,10 @@ def children_of(arguments: Sequence[str]) -> ChildCells:
     nets as its placer's."""
     found: list[ChildCell] = []
     for argument in arguments:
-        target, bar, path = argument.partition("|")
+        # At its last `|`, as a target may hold one, a child's drawn in a
+        # tool's process named by its source, and no path that the build
+        # gives does (Sol's review of !1379).
+        target, bar, path = argument.rpartition("|")
         if not bar or not target or not path:
             raise ValueError(
                 f"--child-cells={argument}: give a child's target and its cells, "

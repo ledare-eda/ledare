@@ -81,6 +81,7 @@ def main(argv: list[str]) -> None:
     parser.add_argument("--stick-declarations", required=True)
     parser.add_argument("--stick-expand", required=True)
     parser.add_argument("--pdk-descriptors", required=True)
+    parser.add_argument("--draw", required=True)
     args, rest = parser.parse_known_args(argv[1:])
     diagrams = dict(
         (block, (path, descriptors))
@@ -90,6 +91,7 @@ def main(argv: list[str]) -> None:
         _runfile(args.stick_declarations),
         _runfile(args.stick_expand),
         _runfile(args.pdk_descriptors),
+        _runfile(args.draw),
     )
     for name, generator, attribute in (
         ("buffer", buffer, "buffer"),

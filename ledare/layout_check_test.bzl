@@ -31,7 +31,8 @@ def _check_reference(env, label, action, entry):
     that passes it has the same fields in the same order, each value the
     same, but a short path of one of the action's inputs, which the argument
     names by the input's path, with or without its configuration's
-    bazel-out prefix.
+    bazel-out prefix; or of a file that the action names but doesn't read,
+    by its path in the output tree.
 
     Args:
       env: The analysis test's environment.
@@ -51,7 +52,14 @@ def _check_reference(env, label, action, entry):
     found = [field.partition("=") for field in passed[0][len(lead):].split(";")]
     asserts.equals(env, [key for key, _, _ in expected], [key for key, _, _ in found], "%s's %s reference's fields" % (label, flag))
     for (key, _, value), (_, _, actual) in zip(expected, found):
-        asserts.equals(env, paths.get(value, value), actual, "%s's %s reference's %s" % (label, flag, key))
+        wanted = paths.get(value, value)
+
+        # A file that the action names but doesn't read, as the matching
+        # check's reference names the drawing program, which it never runs:
+        # by its path in its configuration's output tree.
+        if wanted == value and actual.startswith("bazel-out/") and actual.endswith("/" + value):
+            wanted = actual
+        asserts.equals(env, wanted, actual, "%s's %s reference's %s" % (label, flag, key))
 
 def _layout_action_test_impl(ctx):
     env = analysistest.begin(ctx)

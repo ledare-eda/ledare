@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import os
 import random
+import subprocess
 import sys
 import tempfile
 import unicodedata
@@ -33,6 +34,7 @@ from ledare.layout.cell import CellError
 from ledare.layout.child_cells import ChildCell, ChildCells
 from ledare.layout.draw import draw_compare, placed_pb2
 from ledare.layout.draw.draw_compare import Outcome, held
+from ledare.layout.draw_failure_pb2 import DrawFailure
 from ledare.layout.errors import LayoutError
 from ledare.layout.layout import Layout
 from ledare.layout.model import part_pb2
@@ -54,7 +56,7 @@ from ledare.layout.rows.declarations_pb2 import Declarations
 from ledare.layout.statements_pb2 import Statement, Statements
 from ledare.layout.stick import diagram, stick_layout
 from ledare.layout.stick.expansion import expansion_pb2
-from ledare.layout.tech import TechError
+from ledare.layout.tech import Tech, TechError
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2
 from ledare.pdk.pdk import Pdk
@@ -2263,10 +2265,12 @@ class LoweringTest(unittest.TestCase):
         argv: Argv,
         change: Callable[[lowering_pb2.Result], None],
         at: int = 0,
+        more: Argv | None = None,
     ) -> tuple[Outcome, Outcome]:
         """`argv` lowered once, then again by both with the result of its
         `at`th request changed by `change`: the Python's outcome and the
-        program's, each given the same results."""
+        program's, each given the same results, the program `more` of its
+        own flags."""
         runs: dict[bytes, draw_compare.Ran] = {}
         first = draw_compare.python_lowered(argv, runs)
         request = first.requests[at]
@@ -2275,7 +2279,9 @@ class LoweringTest(unittest.TestCase):
         change(result)
         runs[request] = (status, result.SerializeToString(), said)
         expected = draw_compare.python_lowered(argv, runs)
-        found = draw_compare.rust_lowered(_runfile("DRAW"), argv, self.work, runs)
+        found = draw_compare.rust_lowered(
+            _runfile("DRAW"), [*argv, *(more or [])], self.work, runs
+        )
         return expected, found
 
     def test_a_result_that_the_messages_refuse_is_refused_alike(self) -> None:
@@ -2295,12 +2301,23 @@ class LoweringTest(unittest.TestCase):
             failed.crossings.SetInParent()
 
         argv = self.line("transistor")
+        written = self.work / "failure.binpb"
         for change in (nothing, unlimited, conflict):
             with self.subTest(change.__name__):
-                expected, found = self.changed(argv, change)
+                written.unlink(missing_ok=True)
+                expected, found = self.changed(
+                    argv, change, more=[b"--failure=" + os.fsencode(written)]
+                )
                 self.assertEqual(draw_compare.differences(expected, found), [])
                 self.assertEqual(expected.failed and expected.failed[0], "ProgramError")
                 self.assertEqual(len(found.requests), 1, found)
+                # The program's record of it, each part apart, which a drawer
+                # in a tool's process raises again as lowered.py's
+                # ProgramError (Sol's re-check of !1379).
+                record = DrawFailure.FromString(written.read_bytes())
+                self.assertEqual(record.kind, DrawFailure.RAISED)
+                self.assertEqual(record.error_class, "ProgramError")
+                self.assertEqual(record.words, expected.said)
 
     def test_a_conflicts_room_is_said_alike_of_every_result(self) -> None:
         # conflict.stk, whose diagram pins its rows' gap, so that the room
@@ -2519,6 +2536,38 @@ class LoweringTest(unittest.TestCase):
         self.assertEqual(draw_compare.differences(expected, found), [], expected)
         self.assertEqual(len(expected.requests), 1, expected)
         self.assertIn(b"add up to an excess past a float", expected.stderr)
+
+    def test_a_diagram_that_cant_be_read_again_ends_as_the_pythons(self) -> None:
+        # conflict.stk, gone after the build's steps before `draw` read it:
+        # the conflict's words, which name its places in the diagram's text,
+        # can't be said, as the text can't be read again, Python's
+        # FileNotFoundError, alike, class and words; and the program's record
+        # of it, its errno and its filename apart, which a drawer in a
+        # tool's process raises again as that error (Sol's second re-check
+        # of !1379).
+        argv = self.line("conflict", _fixture("conflict").read_text())
+        runs: dict[bytes, draw_compare.Ran] = {}
+        draw_compare.python_lowered(argv, runs)
+        gone = self.work / "conflict.stk"
+        gone.unlink()
+        written = self.work / "failure.binpb"
+        expected = draw_compare.python_lowered(argv, runs)
+        found = draw_compare.rust_lowered(
+            _runfile("DRAW"),
+            [*argv, b"--failure=" + os.fsencode(written)],
+            self.work,
+            runs,
+        )
+        self.assertEqual(draw_compare.differences(expected, found), [], found)
+        self.assertEqual(
+            expected.failed and expected.failed[0], "FileNotFoundError", expected
+        )
+        record = DrawFailure.FromString(written.read_bytes())
+        self.assertEqual(
+            (record.kind, record.error_class, record.errno, record.filename),
+            (DrawFailure.RAISED, "FileNotFoundError", 2, os.fsencode(gone)),
+        )
+        self.assertEqual(record.words, expected.said)
 
     def test_a_program_that_cant_be_run_is_named_by_its_errors_class(self) -> None:
         # conflict.stk, the lowering's program unable to run after it gave
@@ -2745,9 +2794,12 @@ class LoweringTest(unittest.TestCase):
     def test_an_infinite_stated_pin_ends_alike(self) -> None:
         # The parameters' pin of d at infinite µm, or at µm whose nm overflow
         # a double: `round`'s OverflowError, which ended the Python before
-        # it placed the rows, alike, class and words.
+        # it placed the rows, alike, class and words; and the program's
+        # record of it, which a drawer in a tool's process raises again as
+        # the OverflowError (Sol's second re-check of !1379).
         argv = self.line("transistor")
         descriptors = _runfile("STATED_DESCRIPTORS")
+        written = self.work / "failure.binpb"
         for um in (float("inf"), float("-inf"), 1e306):
             with self.subTest(um=um):
                 pinned = layout_test_pb2.Pinned(
@@ -2772,6 +2824,29 @@ class LoweringTest(unittest.TestCase):
                     (expected.failed and expected.failed[0], expected.said),
                     ("OverflowError", "cannot convert float infinity to integer"),
                 )
+                written.unlink(missing_ok=True)
+                ran = subprocess.run(
+                    [_runfile("DRAW"), *words, b"--failure=" + os.fsencode(written)],
+                    capture_output=True,
+                    check=False,
+                )
+                self.assertEqual(ran.returncode, 1, ran.stderr)
+                record = DrawFailure.FromString(written.read_bytes())
+                (block,) = (w[8:] for w in words if w.startswith(b"--block="))
+                self.assertEqual(
+                    (record.kind, record.error_class, record.at, record.words),
+                    (
+                        DrawFailure.RAISED,
+                        "OverflowError",
+                        block,
+                        "cannot convert float infinity to integer",
+                    ),
+                )
+                with self.assertRaises(OverflowError) as caught:
+                    diagram.run_drawing(
+                        Path(_runfile("DRAW")), [os.fsdecode(w) for w in words]
+                    )
+                self.assertEqual(str(caught.exception), expected.said)
 
     def test_an_apply_that_fails_partway_ends_alike(self) -> None:
         # What the lowering drew applied step by step, each as the Python's
@@ -2814,6 +2889,40 @@ class LoweringTest(unittest.TestCase):
                 # them.
                 assert expected.placed is not None, expected
                 self.assertTrue(expected.placed.cell.shapes)
+
+    def test_an_end_room_past_64_bits_ends_as_the_pythons_overflow(self) -> None:
+        # transistor.stk, its lowering's last result keeping an end pad's
+        # room at the far right, on a layer whose room G13's widening grows,
+        # so that the room less its growth has an edge past 64 bits: the
+        # Python's OverflowError, alike; and the program's record of it, of
+        # its class, which a drawer in a tool's process raises again as the
+        # OverflowError (Sol's second re-check of !1379).
+        tech = Tech(pdk_lib.load("gf180mcuD"))
+        layer = next(
+            name for name in ("m1", "m2", "m3", "m4") if tech.end_room_growth(name)
+        )
+
+        def far(result: lowering_pb2.Result) -> None:
+            room = result.drawn.end_rooms.add(owner="x")
+            room.shape.CopyFrom(result.drawn.shapes[0].shape)
+            room.shape.layer = layer
+            room.shape.rect.x0 = (1 << 63) - 2
+            room.shape.rect.x1 = (1 << 63) - 1
+
+        argv = self.line("transistor")
+        written = self.work / "failure.binpb"
+        expected, found = self.changed(
+            argv, far, at=-1, more=[b"--failure=" + os.fsencode(written)]
+        )
+        self.assertEqual(draw_compare.differences(expected, found), [])
+        self.assertEqual(
+            expected.failed and expected.failed[0], "OverflowError", expected.said
+        )
+        record = DrawFailure.FromString(written.read_bytes())
+        self.assertEqual(
+            (record.kind, record.error_class, record.words),
+            (DrawFailure.RAISED, "OverflowError", expected.said),
+        )
 
     def assertCheckedAlike(  # noqa: N802
         self,
@@ -3487,6 +3596,68 @@ class LoweringTest(unittest.TestCase):
         expected, found = self.changed(argv, wide, at=-1)
         self.assertEqual(draw_compare.differences(expected, found), [])
         self.assertEqual(expected.status, 0, expected)
+
+    def test_an_unread_inputs_record_holds_its_parts_whatever_its_path(self) -> None:
+        # transistor.stk, its rows' file missing under a name that holds a
+        # quote, a backslash, a line's end and a class's words: the program's
+        # record of the FileNotFoundError holds its class, its errno, its
+        # strerror and its filename apart, the filename's bytes as Python's
+        # `open` named it, and the words that the Python's traceback ended
+        # in, which its error output prints alike (Sol's re-check of !1379).
+        argv = self.line("transistor")
+        missing = os.fsencode(self.work / "a'b\\c\nd: Tag: e")
+        given = [b"--rows=" + missing if w.startswith(b"--rows=") else w for w in argv]
+        self.assertNotEqual(given, argv)
+        # Read where the rows are placed again. Its words name the path
+        # whole, which no reader of them could take apart, as the record
+        # does.
+        expected = draw_compare.python_placed(given)
+        self.assertEqual(expected.failed and expected.failed[0], "FileNotFoundError")
+        assert expected.said is not None, expected
+        written = self.work / "failure.binpb"
+        ran = subprocess.run(
+            [_runfile("DRAW"), *given, b"--failure=" + os.fsencode(written)],
+            capture_output=True,
+            check=False,
+        )
+        self.assertEqual(ran.returncode, 1, ran.stderr)
+        self.assertEqual(
+            ran.stderr,
+            b"draw: "
+            + missing
+            + b": FileNotFoundError: "
+            + os.fsencode(expected.said)
+            + b"\n",
+        )
+        record = DrawFailure.FromString(written.read_bytes())
+        self.assertEqual(record.kind, DrawFailure.RAISED)
+        self.assertEqual(record.error_class, "FileNotFoundError")
+        self.assertEqual(record.at, missing)
+        self.assertEqual(record.errno, 2)
+        self.assertEqual(record.strerror, "No such file or directory")
+        self.assertEqual(record.filename, missing)
+        self.assertEqual(record.words, expected.said)
+
+    def test_a_childs_target_that_holds_a_bar_is_read_alike(self) -> None:
+        # The DAC, its child half given under a label that holds a `|`, as a
+        # child drawn in a tool's process is named by its source (Sol's
+        # review of !1379): its argument read at its last `|`, as no path
+        # that the build gives holds one, by both programs, the label named
+        # alike.
+        argv, _ = self.dac_line()
+        given = [
+            w.replace(b"--child-cells=//test:half|", b"--child-cells=fixture | memory|")
+            for w in argv
+        ]
+        self.assertNotEqual(given, argv)
+        expected = draw_compare.python(given)
+        found = draw_compare.rust(_runfile("DRAW"), given, self.work)
+        self.assertEqual(draw_compare.differences(expected, found), [])
+        self.assertEqual(expected.status, 0, expected)
+        assert expected.read is not None, expected
+        self.assertIn(
+            "fixture | memory's layout", [c.source for c in expected.read.children]
+        )
 
     def test_a_childs_cells_that_hold_a_subcells_cell_are_refused_alike(self) -> None:
         # The DAC, half's cells holding a cell flagged a subcell's, which no

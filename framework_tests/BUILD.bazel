@@ -658,10 +658,12 @@ py_test(
         "--stick-declarations=$(rlocationpath //ledare/layout/stick:stick_declarations)",
         "--stick-expand=$(rlocationpath //ledare/layout/stick:stick_expand)",
         "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
+        "--draw=$(rlocationpath //ledare/layout/draw)",
     ],
     data = [
         ":inverter_code_descriptors",
         "//blocks/inverter:inverter_diagram",
+        "//ledare/layout/draw",
         "//ledare/layout/stick:stick_declarations",
         "//ledare/layout/stick:stick_expand",
         "//ledare/layout/stick/frontend:pdk_descriptors",
@@ -698,12 +700,14 @@ py_test(
         "--stick-declarations=$(rlocationpath //ledare/layout/stick:stick_declarations)",
         "--stick-expand=$(rlocationpath //ledare/layout/stick:stick_expand)",
         "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
+        "--draw=$(rlocationpath //ledare/layout/draw)",
     ],
     data = [
         ":buffer_code_descriptors",
         ":inverter_code_descriptors",
         "//blocks/buffer:buffer_diagram",
         "//blocks/inverter:inverter_diagram",
+        "//ledare/layout/draw",
         "//ledare/layout/stick:stick_declarations",
         "//ledare/layout/stick:stick_expand",
         "//ledare/layout/stick/frontend:pdk_descriptors",
@@ -737,6 +741,7 @@ py_test(
         "--stick-declarations=$(rlocationpath //ledare/layout/stick:stick_declarations)",
         "--stick-expand=$(rlocationpath //ledare/layout/stick:stick_expand)",
         "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
+        "--draw=$(rlocationpath //ledare/layout/draw)",
     ],
     data = [
         ":buffer_code_descriptors",
@@ -745,6 +750,7 @@ py_test(
         "//blocks/buffer:buffer_diagram",
         "//blocks/inverter:inverter_diagram",
         "//blocks/preamp:preamp_diagram",
+        "//ledare/layout/draw",
         "//ledare/layout/stick:stick_declarations",
         "//ledare/layout/stick:stick_expand",
         "//ledare/layout/stick/frontend:pdk_descriptors",
@@ -1978,7 +1984,7 @@ py_test(
 check_arguments_test(
     name = "strongarm_four_tracks_size_variants_golden_arguments_test",
     arguments = [
-        "--layout=stick:generator=blocks.strongarm.strongarm:strongarm;block=//blocks/strongarm:strongarm;diagram=_main/blocks/strongarm/strongarm.stk;descriptors=_main/blocks/strongarm/strongarm_parameters_descriptors.binpb;pdks=gf180mcuD,sky130A;declarations=_main/ledare/layout/stick/expansion/stick_declarations;expand=_main/ledare/layout/stick/expansion/stick_expand;pdk_descriptors=_main/ledare/layout/stick/frontend/pdk_descriptors.binpb;subcell_depth=1",
+        "--layout=stick:generator=blocks.strongarm.strongarm:strongarm;block=//blocks/strongarm:strongarm;diagram=_main/blocks/strongarm/strongarm.stk;descriptors=_main/blocks/strongarm/strongarm_parameters_descriptors.binpb;pdks=gf180mcuD,sky130A;declarations=_main/ledare/layout/stick/expansion/stick_declarations;expand=_main/ledare/layout/stick/expansion/stick_expand;pdk_descriptors=_main/ledare/layout/stick/frontend/pdk_descriptors.binpb;draw=_main/ledare/layout/draw/draw;subcell_depth=1",
         "--source=framework_tests/golden/strongarm_four_tracks_size_variants_golden.txtpb",
         "--target=//framework_tests:strongarm_four_tracks_size_variants_golden",
         "--parameters-file=gf180mcuD=_main/blocks/strongarm/strongarm_four_tracks_gf180mcuD_parameters.txtpb",
@@ -1996,7 +2002,7 @@ check_arguments_test(
 check_arguments_test(
     name = "double_tail_procedural_size_variants_golden_arguments_test",
     arguments = [
-        "--layout=script:generator=blocks.double_tail.double_tail:double_tail;block=//blocks/double_tail:double_tail_procedural;script=_main/blocks/double_tail/double_tail.stk.star;descriptors=_main/blocks/double_tail/double_tail_procedural_parameters_descriptors.binpb;pdks=gf180mcuD,sky130A;host=_main/ledare/layout/procedural/script_layout;subcell_depth=1",
+        "--layout=script:generator=blocks.double_tail.double_tail:double_tail;block=//blocks/double_tail:double_tail_procedural;script=_main/blocks/double_tail/double_tail.stk.star;descriptors=_main/blocks/double_tail/double_tail_procedural_parameters_descriptors.binpb;pdks=gf180mcuD,sky130A;host=_main/ledare/layout/procedural/script_layout;draw=_main/ledare/layout/draw/draw;subcell_depth=1",
         "--source=framework_tests/golden/double_tail_procedural_size_variants_golden.txtpb",
         "--target=//framework_tests:double_tail_procedural_size_variants_golden",
         "--parameters-file=gf180mcuD=_main/blocks/double_tail/double_tail_procedural_gf180mcuD_parameters.txtpb",

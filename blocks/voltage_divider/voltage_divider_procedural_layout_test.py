@@ -88,6 +88,7 @@ def script_layout() -> ScriptLayout:
             script=True,
         ),
         _runfile(_ARGUMENTS.host),
+        draw_program=_runfile(_ARGUMENTS.draw),
     )
 
 
@@ -107,6 +108,7 @@ def parent_layout() -> diagram.DiagramLayout:
             _runfile(_ARGUMENTS.stick_declarations),
             _runfile(_ARGUMENTS.stick_expand),
             _runfile(_ARGUMENTS.pdk_descriptors),
+            _runfile(_ARGUMENTS.draw),
         ),
     )
 
@@ -274,5 +276,6 @@ if __name__ == "__main__":
     parser.add_argument("--stick-declarations", required=True)
     parser.add_argument("--stick-expand", required=True)
     parser.add_argument("--pdk-descriptors", required=True)
+    parser.add_argument("--draw", required=True)
     _ARGUMENTS, rest = parser.parse_known_args()
     unittest.main(argv=[sys.argv[0], *rest])

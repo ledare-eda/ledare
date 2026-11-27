@@ -34,13 +34,22 @@ package_group(
         "-//ledare/layout/statements/...",
         "-//ledare/layout/stick/...",
         "-//ledare/layout/subcells/...",
+        # The blocks' tests that draw a block in their process, which give
+        # the drawers the program, as the block's reference does.
+        "//blocks/...",
         "//framework_tests/...",
+        # The block rule, whose drawers in a tool's process run the program
+        # (ledare/ledare.bzl, `_draw`).
+        "//ledare",
         "//ledare/layout",
         "//ledare/layout/draw/...",
         "//ledare/layout/extraction/...",
         "//ledare/layout/fill/...",
         "//ledare/layout/golden/...",
         "//ledare/layout/view/...",
+        # Sign-off's test diagrams, drawn in a test's process
+        # (ledare/signoff/diagrams.py).
+        "//ledare/signoff",
         "//scratch/...",
     ],
 )
@@ -511,6 +520,7 @@ rust_binary(
         ":draw_state_rust",
         ":read_rust_proto",
         "//ledare/layout:cell_rust_proto",
+        "//ledare/layout:draw_failure_rust_proto",
         "//ledare/layout:python_text_rust",
         "//ledare/layout:statements_rust",
         "//ledare/layout:statements_rust_proto",
@@ -590,6 +600,7 @@ py_test(
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout",
         "//ledare/layout:cell_py_pb2",
+        "//ledare/layout:draw_failure_py_pb2",
         "//ledare/layout:layout_test_py_pb2",
         "//ledare/layout:statements_py_pb2",
         "//ledare/layout/model:part_py_pb2",

@@ -341,8 +341,7 @@ ledare/layout/
   extraction/   the extraction, its rules and marks, parasitics, floating
                 metal, net names, the tools' runners
   golden/       the golden hashes and their update tool
-  view/         what people and agents look at: the GDS view, the render, the
-                profile
+  view/         what people and agents look at: the GDS view, the render
 
   compat/       the helpers that reproduce Python (its floats, its formatting)
                 and the check of mirrored value types; emptied as Python goes
@@ -383,7 +382,7 @@ of each module's docstring.
 | `draw/` | layout, layout_state, generate, references, native_ports; diagram, stick_layout and diagram_choices, from `stick/`; script_layout, from `procedural/`; lowered, from `routing/` |
 | `extraction/` | extraction, extract, extracted, extracted_marks, extraction_rules (with its proto), parasitics, floating, verified, eda, names |
 | `golden/` | golden (with golden.proto), golden_update, block_golden, cornered_answers, cornered_update, corner_cases |
-| `view/` | new: the GDS view and the layer properties' reader; render, profile, places; inspection, from `routing/` |
+| `view/` | new: the GDS view and the layer properties' reader; render, places; inspection, from `routing/` |
 | `compat/` | python_float, python_format, python_printable, mirrored, core_extension, rust_sources.bzl |
 
 Moving part.proto to `model/` removes the cycle between `rows` and Stick's front
@@ -824,13 +823,27 @@ These depend on no other step, start at once, and run beside Part A.
    program on the same command line, and every layout's outputs are the same
    bytes, so that no check after the drawing runs again, the extraction, the
    fill, DRC, LVS and sign-off among them; the program's errors keep the
-   Python's words, `stick_layout draw:` among them, until step 8. 7c-1,
-   `child_cells.Drawer`, the sweep and the tools; 7c-2, the tests that draw in
-   their process.
+   Python's words, `stick_layout draw:` among them, until step 8. 7c-1, done,
+   the drawers' cells: `DiagramLayout` and `ScriptLayout` draw the cell that
+   they give (`__call__`) by the program, on the command lines that the build's
+   actions give it, the rows placed in the process, so that `child_cells`, the
+   sweep, the DUT's block and sign-off's fixtures take the program's cells; the
+   program is given by the block's reference (`draw=`), as Stick's programs are,
+   so that stick/ and procedural/, which the drawers stand in until step 8 moves
+   them to draw/, carry no dependency on draw/, which they may not; a fixture's
+   lines and cells are held to the build's (ledare/layout/ drawer_lines.py), and
+   every declared layout's cells were, once; and the profile went with the
+   Python drawing (step 13). 7c-2a, the drawers' `draw` and `drawn` by the
+   program, as data, with their tests that read the Python's `Layout` of a
+   drawing, the double tail's inspection among them; 7c-2b, the tests of the
+   Python drawing step.
 
 8. **Delete** the Python drivers (diagram.py's drawing, stick_layout.py,
-   script_layout.py, lowered.py), the conversions that only they called, and the
-   comparison. Tests that drew through them move as "Tests" above says.
+   script_layout.py, and the part of lowered.py that they call), the conversions
+   that only they called, and the comparison. Tests that drew through them move
+   as "Tests" above says. The rest of lowered.py, which lowers a `Layout` built
+   in Python for the lowering's and routing's tests and tools, goes at step 17
+   with that `Layout`.
 
 9. **Move what is Rust already** and not yet in its directory: the root's
    crates, `cuts`, `taps`, part.proto, and the lowering's crates into their
@@ -855,9 +868,12 @@ Detailed into its MRs once Part A's step 7 is in. In order:
     verdict are the same, a fixture that mismatches among them.
 12. **The goldens and their update tool,** in `golden/`, once nothing in Python
     draws.
-13. **The profile,** in `view/`, and the render moved there as it is: render.py,
-    KLayout's view and `<block>_<pdk>_render` stay (Decided 9), with the PNG
-    that agents read and an MR description shows, where a page can't go.
+13. **The render** moved to `view/` as it is: render.py, KLayout's view and
+    `<block>_<pdk>_render` stay (Decided 9), with the PNG that agents read and
+    an MR description shows, where a page can't go. The profile went with the
+    Python drawing, at 7c-1: it was cProfile's, of a drawing that no longer runs
+    in Python, and a Rust profile is `perf record` on the drawing program
+    (layout.md, "Profiling a layout").
 
 ### Part C: sign-off
 
@@ -1481,7 +1497,9 @@ Each MR's hand-in bar, for its review's findings:
 
 17. **The last Python `Layout`.** The tests that still draw through it move, as
     "Tests" says, and the binding, layout.py and the extension's functions that
-    only they called are deleted (Decided 6).
+    only they called are deleted (Decided 6), and the rest of lowered.py with
+    them (step 8): the routing's tests and tools that lower a `Layout` built in
+    Python.
 18. **The decisions and the guides**
     ([Decisions to revise](#decisions-to-revise)), and this proposal to
     `proposals/done`.

@@ -46,9 +46,11 @@ class InheritedCoverageTest(unittest.TestCase):
         # A conflict of one row of no terms, which no solve can hold, at the
         # statement and the row of cells that places X1, each at its line of
         # the block's own layout as its derived source prints it, without
-        # the file's notes, as every diagnostic of the drawing gives it.
+        # the file's notes, as every diagnostic of the drawing gives it. The
+        # drawing program's refusal, in the Python's words, which a drawer in
+        # a tool's process raises as its own (`diagram.DrawingRefused`).
         for words in (
-            "ConstraintError: contradictory geometry constraints: this one can't hold",
+            "DrawingRefused: contradictory geometry constraints: this one can't hold",
             'same_metal(["X1/M1", "X1/M2"], coverage = "none", when = kept) '
             "(layout:72:9): a shape (m1, d1)",
             "drawn before the routing, stands over X1/M1's gate at x = -0.54 to -0.26 "

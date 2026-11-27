@@ -51,12 +51,76 @@ mod tests;
 /// `SystemExit`, whose words it printed alone; a ValueError or a
 /// LayoutError, which its `main` printed after its banner; or an error that
 /// it didn't catch, which ended it with a traceback, here the input that
-/// failed, the error's class and its words. Each exits 1.
+/// failed, the error's class and its words, each part apart (`Raised`) or,
+/// of an error that no part names, its words whole (`Unread`). Each exits 1.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Failure {
     Exit(String),
     Refused(String),
     Unread(String),
+    Raised(Box<Raised>),
+}
+
+/// An error that the Python's step didn't catch, each part apart, as a
+/// caller in a tool's process raises it again (draw_failure.proto, Sol's
+/// review of !1379): what it failed of, `at`, the input's path as
+/// `pathlib` holds it or the program's; its class, as Python names it; its
+/// words, as its `str()` gives them, a KeyError's its key's repr; and an
+/// OSError's errno, strerror and filename, as `open` raised it.
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
+pub struct Raised {
+    pub at: Vec<u8>,
+    pub class: String,
+    pub words: String,
+    pub errno: Option<i32>,
+    pub strerror: Option<String>,
+    pub filename: Option<Vec<u8>>,
+}
+
+impl Failure {
+    /// Its words, as the program prints them: a SystemExit's alone, a
+    /// refusal's without the banner, and a raised error's after `draw: `.
+    pub fn said(&self) -> String {
+        match self {
+            Failure::Exit(words) | Failure::Refused(words) | Failure::Unread(words) => {
+                words.clone()
+            }
+            Failure::Raised(raised) => raised.said(),
+        }
+    }
+}
+
+impl Raised {
+    /// The error of `class` and `words` of what it failed of, `at`.
+    pub fn new(at: impl Into<Vec<u8>>, class: impl Into<String>, words: impl Into<String>) -> Self {
+        Raised {
+            at: at.into(),
+            class: class.into(),
+            words: words.into(),
+            ..Raised::default()
+        }
+    }
+
+    /// Its words as the step's traceback ended, which the program prints:
+    /// `<at>: <class>: <str()>`, or `<class>: <str()>` of no `at`.
+    pub fn said(&self) -> String {
+        if self.at.is_empty() {
+            return format!("{}: {}", self.class, self.words);
+        }
+        format!("{}: {}: {}", printed(&self.at), self.class, self.words)
+    }
+}
+
+/// The error of `class` and `words` that the Python's step raised of
+/// what it failed of, `at`, and didn't catch: a traceback, which a caller
+/// in a tool's process raises again of its class (Sol's second re-check of
+/// !1379).
+pub fn raised(
+    at: impl Into<Vec<u8>>,
+    class: impl Into<String>,
+    words: impl Into<String>,
+) -> Failure {
+    Failure::Raised(Box::new(Raised::new(at, class, words)))
 }
 
 impl From<Refused> for Failure {
@@ -80,10 +144,11 @@ pub fn unread(given: &OsStr, class: &str, detail: impl std::fmt::Display) -> Fai
     } else {
         detail
     };
-    Failure::Unread(format!(
-        "{}: {class}: {words}",
-        printed_os(&python_path(given))
-    ))
+    Failure::Raised(Box::new(Raised::new(
+        python_path(given).as_bytes(),
+        class,
+        words,
+    )))
 }
 
 /// The input `given` that ended the Python in an OSError of `error`, at the
@@ -91,21 +156,22 @@ pub fn unread(given: &OsStr, class: &str, detail: impl std::fmt::Display) -> Fai
 /// <strerror>: '<path>'`, its path as `pathlib` holds it; and of a file
 /// that the step writes, `given` and `path` both its flag's.
 pub fn os_unread(given: &OsStr, path: &OsStr, error: &std::io::Error) -> Failure {
-    let words = match error.raw_os_error() {
-        Some(errno) => {
-            let said = std::io::Error::from_raw_os_error(errno).to_string();
-            let strerror = said
-                .strip_suffix(&format!(" (os error {errno})"))
-                .unwrap_or(&said)
-                .to_string();
-            format!(
-                "[Errno {errno}] {strerror}: {}",
-                repr(python_path(path).as_bytes())
-            )
-        }
-        None => error.to_string(),
+    let named = python_path(path);
+    let Some(errno) = error.raw_os_error() else {
+        return unread(given, os_error(error), error);
     };
-    unread(given, os_error(error), words)
+    let said = std::io::Error::from_raw_os_error(errno).to_string();
+    let strerror = said
+        .strip_suffix(&format!(" (os error {errno})"))
+        .unwrap_or(&said)
+        .to_string();
+    Failure::Raised(Box::new(Raised {
+        errno: Some(errno),
+        filename: Some(named.as_bytes().to_vec()),
+        words: format!("[Errno {errno}] {strerror}: {}", repr(named.as_bytes())),
+        strerror: Some(strerror),
+        ..Raised::new(python_path(given).as_bytes(), os_error(error), "")
+    }))
 }
 
 /// The diagram, or the script, that the step draws from: its file, a
@@ -619,20 +685,35 @@ fn tech_of(arguments: &Arguments, pdk: Pdk) -> Result<Tech, Failure> {
 /// before it and after it, where it has one and both are something.
 fn barred(given: &[u8]) -> Option<(&[u8], &[u8])> {
     let at = given.iter().position(|&byte| byte == b'|')?;
+    split_at_bar(given, at)
+}
+
+/// `given` split at its last `|`, as Python's `rpartition`: None where it
+/// has none, or nothing on either side.
+fn last_barred(given: &[u8]) -> Option<(&[u8], &[u8])> {
+    let at = given.iter().rposition(|&byte| byte == b'|')?;
+    split_at_bar(given, at)
+}
+
+/// `given` split around its `|` at `at`: None where either side is empty.
+fn split_at_bar(given: &[u8], at: usize) -> Option<(&[u8], &[u8])> {
     let (before, after) = (&given[..at], &given[at + 1..]);
     (!before.is_empty() && !after.is_empty()).then_some((before, after))
 }
 
 /// The children's cells that `--child-cells` arguments give, each
 /// "<target>|<path>", the child's target and the library that its own
-/// layout action drew, each from "<target>'s layout" (`children_of`): an
-/// argument of no target or no path refused in its words. Each library is
+/// layout action drew, each from "<target>'s layout" (`children_of`), split
+/// at its last `|`, as a target may hold one, a child's drawn in a tool's
+/// process named by its source, and no path that the build gives does
+/// (Sol's review of !1379): an argument of no target or no path refused in
+/// its words. Each library is
 /// decoded, as `Library.FromString` decoded it; its tree is made when a row
 /// first places it.
 pub fn children_of(arguments: &[OsString]) -> Result<Children, Failure> {
     let mut found = Vec::with_capacity(arguments.len());
     for argument in arguments {
-        let Some((target, path)) = barred(argument.as_bytes()) else {
+        let Some((target, path)) = last_barred(argument.as_bytes()) else {
             return Err(Failure::Refused(format!(
                 "--child-cells={}: give a child's target and its cells, <target>|<path>",
                 printed(argument.as_bytes())

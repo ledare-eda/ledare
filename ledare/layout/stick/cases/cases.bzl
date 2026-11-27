@@ -1,7 +1,9 @@
 """What a test of another package that draws Stick's diagrams in its process
 is given, as this package's own tests are (BUILD.bazel's `_STICK_ARGS` and
 `_STICK_DATA`): its diagrams, the cases' descriptor set and Stick's programs,
-each by its rlocation path, which fixture_goldens.configured reads."""
+each by its rlocation path, which fixture_goldens.configured reads; and the
+drawing program, which this package's own tests aren't given, as the package
+may not depend on ledare/layout/draw."""
 
 _DESCRIPTORS = "//ledare/layout/stick/cases:cases_descriptors"
 
@@ -10,6 +12,9 @@ _PROGRAM_ARGS = [
     "--stick-expand=$(rlocationpath //ledare/layout/stick:stick_expand)",
     "--stick-check=$(rlocationpath //ledare/layout/stick/frontend:stick_check)",
     "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
+    # The drawing program, by which a drawer in the test's process draws a
+    # cell, as the build's actions do.
+    "--draw=$(rlocationpath //ledare/layout/draw)",
 ]
 
 _PROGRAM_DATA = [
@@ -17,6 +22,7 @@ _PROGRAM_DATA = [
     "//ledare/layout/stick:stick_expand",
     "//ledare/layout/stick/frontend:pdk_descriptors",
     "//ledare/layout/stick/frontend:stick_check",
+    "//ledare/layout/draw",
 ]
 
 def stick_args(diagrams, descriptors = _DESCRIPTORS):

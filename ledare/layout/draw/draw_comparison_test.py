@@ -92,6 +92,16 @@ class ManifestTest(unittest.TestCase):
                 "--gds=bazel-out/k8-fastbuild/bin/ledare/x/x.gds",
             ],
         )
+        # A child's label that holds a `|`, as a child drawn in a tool's
+        # process is named, split at its last, as the programs split it
+        # (Sol's re-check of !1379).
+        self.assertEqual(
+            draw_comparison.mapped(
+                ["--child-cells=//ledare/c:c|two|external/ext+/data/cells.binpb"],
+                self.found,
+            ),
+            ["--child-cells=//ledare/c:c|two|" + self.at("ext+/data/cells.binpb")],
+        )
 
     def layout(self) -> Path:
         """A layout's records as the rule writes them: the block's line, with
