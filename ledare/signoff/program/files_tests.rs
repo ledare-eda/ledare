@@ -97,31 +97,6 @@ fn a_system_error_is_python_s_class_and_words() {
 }
 
 #[test]
-fn the_runfiles_are_the_manifest_s_before_the_directory_s() {
-    let variables = |set: &'static [(&'static str, &'static str)]| {
-        move |name: &str| {
-            set.iter()
-                .find(|(n, _)| *n == name)
-                .map(|(_, v)| OsString::from(v))
-        }
-    };
-    let both = Runfiles::of(variables(&[
-        ("RUNFILES_DIR", "/d"),
-        ("RUNFILES_MANIFEST_FILE", "/m"),
-    ]));
-    assert!(matches!(both, Runfiles::Manifest(m) if m == "/m"));
-    let empty = Runfiles::of(variables(&[
-        ("RUNFILES_DIR", "/d"),
-        ("RUNFILES_MANIFEST_FILE", ""),
-    ]));
-    assert!(matches!(empty, Runfiles::Directory(d) if d == "/d"));
-    assert!(matches!(
-        Runfiles::of(variables(&[("RUNFILES_DIR", "")])),
-        Runfiles::Found
-    ));
-}
-
-#[test]
 fn a_runfile_is_refused_as_rlocation_refuses_it() {
     let found = |_: &OsStr| -> Option<PathBuf> { panic!("looked up a refused path") };
     for path in [
@@ -157,13 +132,16 @@ fn a_runfile_is_found_where_rules_python_finds_it() {
         raised.words,
         "_main/ledare/pdk/y.binpb is not in the runfiles; is the PDK a dependency?"
     );
-    // By a manifest that names the file's directory, not the file.
+    // By a manifest that names the file's directory, not the file, and a
+    // repository mapping, which `runfiles.Create` reads.
     let manifest = at.join("MANIFEST");
+    let mapping = at.join("repo_mapping");
+    std::fs::write(&mapping, b",ledare,_main\n").unwrap();
     std::fs::write(
         &manifest,
         format!(
             "_repo_mapping {}\n_main/ledare/pdk {}\n",
-            at.display(),
+            mapping.display(),
             pdks.display()
         ),
     )
@@ -210,65 +188,6 @@ fn a_runfile_is_found_where_rules_python_finds_it() {
     assert_eq!(
         runfile(&gone, refused, unused).unwrap_err().class,
         "FileNotFoundError"
-    );
-}
-
-#[test]
-fn a_manifest_that_is_not_utf_8_is_refused_in_cpython_s_words() {
-    let at = directory("undecodable");
-    let manifest = at.join("MANIFEST");
-    let listed = Runfiles::Manifest(manifest.clone().into_os_string());
-    let unused = |_: &OsStr| -> Option<PathBuf> { None };
-    let wanted = OsStr::new("_main/ledare/pdk/x.binpb");
-    for (bytes, words) in [
-        (
-            &b"ab \xff\n"[..],
-            "'utf-8' codec can't decode byte 0xff in position 3: invalid start byte",
-        ),
-        (
-            &b"ab \xf0\x9f\x98A\n"[..],
-            "'utf-8' codec can't decode bytes in position 3-5: invalid continuation byte",
-        ),
-        (
-            &b"ab \xe2\x82"[..],
-            "'utf-8' codec can't decode bytes in position 0-1: unexpected end of data",
-        ),
-    ] {
-        std::fs::write(&manifest, bytes).unwrap();
-        let raised = runfile(&listed, wanted, unused).unwrap_err();
-        assert_eq!(
-            (raised.class.as_str(), raised.words.as_str()),
-            ("UnicodeDecodeError", words)
-        );
-    }
-    // A line's error before a later chunk's byte, and a byte's place in
-    // the chunk that it is decoded of, after a sequence that the chunk
-    // before cut.
-    let mut bytes = b"alone\n".to_vec();
-    bytes.resize(9000, b'a');
-    bytes.extend_from_slice(b" b\xff\n");
-    std::fs::write(&manifest, &bytes).unwrap();
-    assert_eq!(
-        runfile(&listed, wanted, unused).unwrap_err().class,
-        "ValueError"
-    );
-    let mut bytes = b"a ".to_vec();
-    bytes.resize(8191, b'a');
-    bytes.extend_from_slice("€\n b \u{ff}".as_bytes());
-    bytes.extend_from_slice(b"\xff\n");
-    std::fs::write(&manifest, &bytes).unwrap();
-    assert_eq!(
-        runfile(&listed, wanted, unused).unwrap_err().words,
-        "'utf-8' codec can't decode byte 0xff in position 9: invalid start byte"
-    );
-    // Chunks of 8,192 bytes whatever their characters' lengths, a byte at
-    // 25,000 at 424 of the fourth.
-    let mut bytes = "a é\n".repeat(5000).into_bytes();
-    bytes.push(0xff);
-    std::fs::write(&manifest, &bytes).unwrap();
-    assert_eq!(
-        runfile(&listed, wanted, unused).unwrap_err().words,
-        "'utf-8' codec can't decode byte 0xff in position 424: invalid start byte"
     );
 }
 

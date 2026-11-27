@@ -1363,7 +1363,13 @@ Each MR's hand-in bar, for its review's findings:
       keys, `poly_currents` and `narrow_poly`, marking a `&mut` report so too, a
       net's runs held to the target's own figure and ordered as the action
       orders them, by ties.py's order and, where a ratio is NaN or a run's drop
-      is critical, by CPython's list sort (`voltages_reading`'s).
+      is critical, by CPython's list sort (`voltages_reading`'s). 16i-10, done:
+      report_files.py's crate (`report_files`), the runfiles, the undeclared
+      outputs, and a report written as text by the descriptors of its own
+      message, which its caller gives, so that the crate holds none and the
+      program of the tests whose verdicts don't read the PDK's sign-off answers
+      carries none of signoff.proto's; the text the spec runner's,
+      `reports::text_format`.
     - **16j. The tests move,** as 15j's do. The tests of plain data moved into
       each check's crate first. The resistor currents' MR made the means of the
       fixtures of the checks that read the pool, which the others reuse
