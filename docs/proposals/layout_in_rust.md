@@ -2039,8 +2039,23 @@ is an MR of its own, at the point that it names.
   `Rect::grown` in the redraw), which panic at the 64-bit edges, as base's did
   (!1271). Alone, rerunning the rows step.
 
-- **The matched cuts measured twice** in `signoff_cells`, for their findings and
-  for their judgements, as base measured them (!1277): once, with 15j or before.
+- **The matched cuts' shapes read twice** in `signoff_cells`, for their findings
+  (`measured`, the shapes that touch each cut's reach) and for their judgements
+  (`matched_judgements`, those that overlap it), as base read them (!1277): each
+  reads the enclosure layers where both run, the judgements only where cuts were
+  found (program.rs's `cuts_found`) and the findings only where the hazard gives
+  limits; the cuts' discovery reads its own (`find_matched_cuts`). On the 62
+  sign-off actions of the blocks and the framework tests, the program optimized
+  and run by hand, best of five: the second reading of the layers' shapes and
+  nets costs 47 ms of the actions' 22.1 s, at most 6.1 ms in one (buck_stage's
+  on sky130A, of 244 ms), and the two loops of queries and enclosures 30 and 45
+  ms, which one query would share only in part. Read once, the layers held by
+  `Cells` as its matched cuts are, both enclosures of one query, each of its own
+  shapes (the touching ones and the overlapping ones), the judgements' shortcut
+  of a net without shapes kept before the cut is grown; with the next MR that
+  edits the crate, as an edit of it reruns the report actions of the programs
+  that link it, every block's sign-off report and its matching report (through
+  `matching_check_rust`).
 
 - **The pins' cover within one layer and net** (layout.py's `pins_on_metal`,
   which `finish` runs): the shapes are grouped by layer and net once, but each
