@@ -4,6 +4,7 @@
 // Usage:
 //   node render_png.mjs --html=<page.html> --output=<out.png>
 //       [--mode=logical|prop|mask] [--width=960] [--height=640]
+//       [--focus=<json>]
 
 import fs from "node:fs";
 import path from "node:path";
@@ -19,8 +20,10 @@ function parseArgs(argv) {
     mode: null,
     width: 960,
     height: 640,
+    focus: null,
   };
-  for (const arg of argv) {
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
     if (arg.startsWith("--html=")) opts.html = arg.slice(7);
     else if (arg.startsWith("--output=")) opts.output = arg.slice(9);
     else if (arg.startsWith("--mode=")) opts.mode = arg.slice(7);
@@ -28,11 +31,14 @@ function parseArgs(argv) {
       opts.width = Number(arg.slice(8)) || 960;
     else if (arg.startsWith("--height="))
       opts.height = Number(arg.slice(9)) || 640;
-    else throw new Error(`unknown argument: ${arg}`);
+    else if (arg.startsWith("--focus=")) opts.focus = arg.slice(8);
+    else if (arg === "--focus" && i + 1 < argv.length) {
+      opts.focus = argv[++i];
+    } else throw new Error(`unknown argument: ${arg}`);
   }
   if (!opts.html || !opts.output) {
     throw new Error(
-      "usage: render_png --html=<page.html> --output=<out.png> [--mode=logical|prop|mask] [--width=960] [--height=640]",
+      "usage: render_png --html=<page.html> --output=<out.png> [--mode=logical|prop|mask] [--width=960] [--height=640] [--focus=<json>]",
     );
   }
   return opts;
@@ -164,6 +170,15 @@ function main() {
     throw new Error(
       `failed to switch viewer to requested mode '${requested}' (active mode is '${root._layoutView.view.mode}')`,
     );
+  }
+  if (opts.focus !== null) {
+    let spec;
+    try {
+      spec = JSON.parse(opts.focus);
+    } catch (err) {
+      throw new Error(`--focus: invalid JSON: ${err.message}`, { cause: err });
+    }
+    root._layoutView.focus(spec);
   }
 
   const outDir = path.dirname(opts.output);

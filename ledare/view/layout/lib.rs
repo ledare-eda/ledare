@@ -271,7 +271,7 @@ pub fn render_all(
 
     // Optional filled GDS for Mask mode (or required for Mask-only mode),
     // reusing `gds_view`'s exact data and JSON representation.
-    let (mask_extent_nm, mask_json, mask_key_layers) = match raw.gds {
+    let (mask_extent_nm, mask_json, mask_key_layers, gds_top_cell) = match raw.gds {
         Some(bytes) => {
             let library = gds::read(bytes).map_err(|e| format!("gds: {e}"))?;
             let mut mask = gds_view::data::data(&library, properties.as_ref())
@@ -287,6 +287,11 @@ pub fn render_all(
                     }
                 }
             }
+            let top_name = mask
+                .tops
+                .first()
+                .and_then(|&i| mask.structures.get(i))
+                .map(|s| s.name.clone());
             let nm_per_dbu = mask.unit * 1e3;
             let ext = mask.extent.map_or([0.0, 0.0, 1000.0, 1000.0], |b| {
                 [
@@ -305,12 +310,13 @@ pub fn render_all(
                 Some(ext),
                 Some(gds_view::json::json(&mask, style)),
                 Some(key_layers),
+                top_name,
             )
         }
-        None => (None, None, None),
+        None => (None, None, None, None),
     };
 
-    let built = if !raw.mask_only
+    let mut built = if !raw.mask_only
         && let (Some(exp_bytes), Some(rows_bytes)) = (raw.expanded, raw.rows_initial)
     {
         let expanded =
@@ -367,6 +373,12 @@ pub fn render_all(
             layer_properties: properties.as_ref(),
         })?
     };
+
+    if built.top_cell.is_empty()
+        && let Some(top_name) = gds_top_cell
+    {
+        built.top_cell = top_name;
+    }
 
     let data_json = json::json(&built, mask_json.as_deref(), mask_key_layers.as_ref());
     let id = options.id.clone().unwrap_or_else(|| {

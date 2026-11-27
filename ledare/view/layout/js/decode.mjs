@@ -237,6 +237,20 @@ export function decode(raw) {
     raw.maskKeyLayers && typeof raw.maskKeyLayers === "object"
       ? raw.maskKeyLayers
       : null;
+  const layerIndices =
+    raw.layerIndices && typeof raw.layerIndices === "object"
+      ? raw.layerIndices
+      : {};
+  const instances = (raw.instances || []).map(
+    ([path, cell, x, y, rotation, mirror]) => ({
+      path,
+      cell,
+      x,
+      y,
+      rotation,
+      mirror: Boolean(mirror),
+    }),
+  );
   const usedLayers = new Set();
   for (const item of lPolys) usedLayers.add(item.layer);
   for (const item of pPolys) usedLayers.add(item.layer);
@@ -255,12 +269,18 @@ export function decode(raw) {
   // nets shows in its Nets tab and by selecting; a bare GDS file's view has
   // no other names for them, and draws them.
   const mask = decodeMask(raw.mask, (raw.nets || []).length === 0);
+  const topCell =
+    raw.topCell ||
+    (mask && mask.tops && mask.tops.length > 0
+      ? mask.structures[mask.tops[0]]?.name || ""
+      : "");
   const initialMode =
     raw.initialMode ||
     (hasLogical ? "logical" : hasProp ? "prop" : mask ? "mask" : "logical");
   return {
     title: raw.title || "",
     pdk: raw.pdk || "",
+    topCell,
     hasLogical,
     hasProp,
     hasMaskGeometry,
@@ -271,6 +291,7 @@ export function decode(raw) {
     cellL: raw.cellL || raw.lExtent || [-100, -100, 100, 100],
     cellP: raw.cellP || raw.pExtent || [-1000, -1000, 1000, 1000],
     layers,
+    layerIndices,
     stipples: raw.stipples || [],
     groups: raw.groups || [],
     frames: raw.frames || [],
@@ -291,6 +312,7 @@ export function decode(raw) {
     maskKeyLayers,
     devices: raw.devices || [],
     nets: raw.nets || [],
+    instances,
     statements: raw.statements || [],
     entities,
     labels,

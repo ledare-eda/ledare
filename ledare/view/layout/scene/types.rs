@@ -347,11 +347,25 @@ pub struct SummaryStats {
     pub contacts_off_mapping: usize,
 }
 
+/// Placed child-cell instance in the top cell's frame, carried into the view's
+/// JSON so a host page's focus call can map cell-local boxes (`cellBoxes`) to
+/// every placement of a cell and resolve instance paths.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InstanceItem {
+    pub path: String,
+    pub cell: String,
+    pub x: i64,
+    pub y: i64,
+    pub rotation: i32,
+    pub mirror: bool,
+}
+
 /// Complete serializable scene for `ledare/view/layout/js/`.
 #[derive(Debug, Clone)]
 pub struct Scene {
     pub title: String,
     pub pdk: String,
+    pub top_cell: String,
     pub has_logical: bool,
     pub has_proportional: bool,
     pub has_finished_mask: bool,
@@ -377,6 +391,7 @@ pub struct Scene {
     pub mask_polys: Vec<UnionPoly>,
     pub devices: Vec<DeviceItem>,
     pub nets: Vec<NetItem>,
+    pub instances: Vec<InstanceItem>,
     pub statements: Vec<StatementItem>,
     pub entities: Vec<EntityItem>,
     pub labels: Vec<LabelItem>,

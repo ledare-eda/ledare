@@ -97,6 +97,11 @@ fn mask_only_bare_gds_and_hierarchical_cell_metadata() {
     assert!(bare.html.contains("\"hasLogical\":false"));
     assert!(bare.html.contains("\"initialMode\":\"mask\""));
     assert!(bare.html.contains("\"mask\":{"));
+    assert!(bare.html.contains("\"topCell\":\"square\""));
+    assert!(!bare.html.contains("\"instances\":"));
+    assert!(!bare.html.contains("\"layerIndices\":"));
+    assert_eq!(bare.scene.top_cell, "square");
+    assert!(bare.scene.instances.is_empty());
     assert!(bare.summary.contains("Modes: Mask"));
 
     // 2. Mask-only with `cells.binpb` + `circuit.binpb`, including a MOSFET row
@@ -380,6 +385,36 @@ fn mask_only_bare_gds_and_hierarchical_cell_metadata() {
     assert!(
         !s.palette.by_name.contains_key("nwell"),
         "nwell excluded from Mask net-highlight polygons"
+    );
+
+    // JSON carries `topCell`, Ledare `layerIndices`, and placed `instances` for
+    // host-driven focus (`root._layoutView.focus`).
+    assert_eq!(s.top_cell, "top");
+    assert_eq!(s.instances.len(), 1);
+    assert_eq!(s.instances[0].path, "X1");
+    assert_eq!(s.instances[0].cell, "sub");
+    assert_eq!(
+        (
+            s.instances[0].x,
+            s.instances[0].y,
+            s.instances[0].rotation,
+            s.instances[0].mirror
+        ),
+        (2000, 1000, 90, true)
+    );
+    assert!(rich.html.contains("\"topCell\":\"top\""));
+    assert!(
+        rich.html.contains(&format!("\"m1\":[{m1_li}]")),
+        "JSON exposes m1 layerIndices"
+    );
+    assert!(
+        rich.html.contains(&format!("\"poly\":[{poly_li}]")),
+        "JSON exposes poly layerIndices"
+    );
+    assert!(
+        rich.html
+            .contains("\"instances\":[[\"X1\",\"sub\",2000,1000,90,1]]"),
+        "JSON exposes compact instance placement tuple"
     );
 }
 

@@ -2947,31 +2947,31 @@ offset isn't a row that can move); a pinned gap given at its stated distance
 (placement may stand it wider, and the lowering pins it as placed).
 
 **The layout view marks what is focused in one colour in every mode, an outline
-of its shapes over the dimmed rest: gold (`#facc15`) for a net, a device or a
-statement, and white for a routing item (a track, a column, a row, a via), whose
-order-only limits are amber.** The user's decision of 2026-11-26, from renders
-of the Miller OTA: Logical and Proportional drew a focused net at full opacity
-in its layers' own colours, with only its labels white, which read less plainly
-than Mask's gold outline ("the mask view's highlight is visually more obvious").
-Now a net reads alike in the three modes: everything of one selection takes its
-colour, by the one function that decides it (js/labels.mjs, `focusColor`): its
-shapes, vias, leaders and labels, docked or not, a device's or a statement's box
-and its name's tag, and the box that Mask draws for a focus without polygons; a
-statement marks the vias and rail labels on its nets and devices as it marks
-their shapes (`entityRelation`, `netInFocus`). The rest stays dimmed
-(`G.HOVER_DIM`): a layout is full of saturated layer colours, so colour alone
-doesn't make a selection stand out, as it does among the schematic view's white
-lines ("The schematic view marks by colour, never dimming the rest, ...",
-schematics.md). A focused routing item stays white, as Mask drew it already: its
-order-only limits are amber (`#fde68a`), which beside gold can't be told apart
-at a glance. The legend keeps its entries and line styles; it names neither
-focus colour. *Rejected:* gold for every focus, its order-only limits in another
-colour (the legend's "order only" is the amber, "The layout view calls a free
-item's nearest limit ...", above); a gold wash over the focus's shapes (it tints
-the layers' colours, which say what each shape is); the focus at full opacity
-without an outline, as Logical drew it (the user found it hard to see); no
-dimming, as in the schematic view (the user kept it in the layout view on
-2026-11-26).
+of its shapes over the dimmed rest: gold (`#facc15`) for a net, a device, a
+statement or a host's set, and white for a routing item (a track, a column, a
+row, a via), whose order-only limits are amber.** The user's decision of
+2026-11-26, from renders of the Miller OTA: Logical and Proportional drew a
+focused net at full opacity in its layers' own colours, with only its labels
+white, which read less plainly than Mask's gold outline ("the mask view's
+highlight is visually more obvious"). Now a net reads alike in the three modes:
+everything of one selection takes its colour, by the one function that decides
+it (js/labels.mjs, `focusColor`): its shapes, vias, leaders and labels, docked
+or not, a device's or a statement's box and its name's tag, and the box that
+Mask draws for a focus without polygons; a statement marks the vias and rail
+labels on its nets and devices as it marks their shapes (`entityRelation`,
+`netInFocus`). The rest stays dimmed (`G.HOVER_DIM`): a layout is full of
+saturated layer colours, so colour alone doesn't make a selection stand out, as
+it does among the schematic view's white lines ("The schematic view marks by
+colour, never dimming the rest, ...", schematics.md). A focused routing item
+stays white, as Mask drew it already: its order-only limits are amber
+(`#fde68a`), which beside gold can't be told apart at a glance. The legend keeps
+its entries and line styles; it names neither focus colour. *Rejected:* gold for
+every focus, its order-only limits in another colour (the legend's "order only"
+is the amber, "The layout view calls a free item's nearest limit ...", above); a
+gold wash over the focus's shapes (it tints the layers' colours, which say what
+each shape is); the focus at full opacity without an outline, as Logical drew it
+(the user found it hard to see); no dimming, as in the schematic view (the user
+kept it in the layout view on 2026-11-26).
 
 **The layout view labels every frame's rows in the right margin, and, as it
 labels columns, only the rows in the viewport, the focus, its mate and its
@@ -3098,6 +3098,69 @@ contacts' and the frames' orders constrain it (it reversed a row's contacts); an
 order of a cycle dropped silently (a place drawn where its inputs say it can't
 stand, unexplained); the solver's own adjacencies reported as conflicts (a
 report must be a contradiction of the inputs).
+
+**A host page drives the layout view's focus through
+`root._layoutView.focus(spec)`, embedding the layout fragment as the spec view
+does rather than adding a findings panel inside `layout_view` or linking its
+scene as a library.** Sign-off views embed `<block>_<pdk>_gds_view`'s fragment
+beside a findings list and highlight each finding on the finished layout through
+one JS method, `focus(spec)` (`focus(null)` to clear), keeping Mask mode's
+existing fade (`HOVER_DIM`), gold outline (`#facc15`) and blue mirror-mate
+grammar (`#93c5fd`). A focus spec may combine top-level `nets`, top-level
+`devices` and instances, a Ledare `layer` name (filtering the nets' shapes to
+that layer, or highlighting the layer alone when no nets or devices are given;
+when given with devices alone it reports in `missing.layer` while keeping the
+devices shown, since device `maskPolys` carry only body layers such as `diff`/
+`poly` rather than cuts or routing metals), top-cell `boxes` in nm, `cellBoxes`
+in a cell's own nm frame (transformed to every placement of that cell), `points`
+in top-cell nm, and `reveal: true`. Explicit `boxes` and `points` draw directly
+in the canvas with a dark halo under the gold stroke, so that markers read over
+gold net outlines without a new colour: the rails' leaders' technique and dark
+(`draw_rails.mjs`, 3 px at 0.8), drawn wider and more opaque (5 px at 0.92), as
+a marker sits on gold and a leader on the dimmed layout; coordinates outside the
+layout extent (plus margin) are rejected into `missing.boxes`/`missing.points`
+rather than zooming to an empty corner, and malformed specs throw a `TypeError`
+naming the key before mutating state. Only top-level devices, instances and nets
+are addressable — a child cell's own devices and nets are not; an instance path
+such as `"X1:M3"` lights up `X1`'s footprint and reports `"X1:M3"` in
+`missing.devices`, while a child net goes to `missing.nets`. Non-null
+`focus(spec)` switches immediately to Mask when a mask exists (because boxes,
+points, `cellBoxes` and finished child-cell geometry live in Mask's physical nm
+coordinates), clears the previous pin on an empty match (so the canvas never
+dims to nothing or leaves a stale finding lit), and frames explicit `points`/
+`boxes`/`cellBoxes` alone on `reveal: true` (keeping nets and devices lit as
+context without widening the zoom back out to the full block). A host set focus
+behaves as a pinned selection: hover previews on top, clicking an item in the
+side lists (or a header/via in Logical/Proportional; canvas clicks do nothing in
+Mask) replaces it, and Escape / Unpin clears it; `focus` never emits
+`ledare:select`, and when user interaction ends a host set focus, `root`
+dispatches `ledare:focus` (`detail: null`) without broadcasting a null
+`ledare:select` that would clear sibling views in the probe group. To support
+layer filtering and `cellBoxes` without bloating the page or flattening nested
+fan-out, the scene JSON adds `topCell`, `layerIndices` (Ledare layer names to
+palette indices) and top-level `instances` tuples
+(`[path, cell, x, y, rotation, mirror]`), while nested cells and bare GDS arrays
+fall back to a reachability-pruned, bounded walk of `mask.structures` that sets
+`shown.truncated = true` if capped. *Rejected:* a sign-off findings panel built
+inside `layout_view` (the layout view would have to read the sign-off table's
+data and wait for every sign-off report before it could build, coupling layout
+inspection to sign-off); linking `layout_view`'s scene builder as a Rust library
+inside the sign-off page (the scene and GDS JSON would be built twice and could
+drift from the block's layout fragment); staying in Logical mode on `focus`
+(physical nm boxes, points and finished child geometry cannot be placed there);
+keeping the old pin on an empty match (a findings click whose target isn't in
+the scene would silently keep the previous finding highlighted); framing the
+whole net alongside a point on `reveal` (on supply or wide nets such as `vss` on
+`li`, the net's extent forced the view almost back to Fit and hid the point);
+broadcasting `ledare:select` when clearing a host focus (a host finding isn't a
+probe-group selection, so clearing it must not unpin sibling schematic/spec
+views); introducing a third highlight colour for points (violates the single
+gold/blue visual language; the existing dark halo solves contrast over gold);
+flattening nested placements into JSON `instances` (fan-out grows
+multiplicatively and requires an arbitrary depth cap, whereas the GDS hierarchy
+already stores them); addressing child cells' internal devices and nets now
+(instance-footprint fallback plus `cellBoxes` covers child-cell findings without
+expanding the mask scene schema).
 
 ## Golden tests
 

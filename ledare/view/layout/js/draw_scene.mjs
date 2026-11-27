@@ -18,7 +18,12 @@ import {
   traceShapeLoops,
   useMergedShapes,
 } from "./union.mjs";
-import { drawMask, fillLayerPath, strokeLayerPath } from "./draw_mask.mjs";
+import {
+  drawMask,
+  drawSetMarkers,
+  fillLayerPath,
+  strokeLayerPath,
+} from "./draw_mask.mjs";
 import { drawOverlays } from "./draw_overlays.mjs";
 import { drawRails } from "./draw_rails.mjs";
 
@@ -461,6 +466,9 @@ export function draw(view) {
   drawVias(view, focus);
   drawRails(view, focus);
   drawOverlays(view, focus);
+  if (focus.kind === "set" && view.modeT >= 0.5) {
+    drawSetMarkers(view, focus, focus.boxes || [], focus.points || []);
+  }
 }
 
 export function requestDraw(view) {

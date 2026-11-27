@@ -11,6 +11,7 @@ import {
   focusTone,
   netInFocus,
   repelLabels,
+  shapeRelation,
   spreadPositions,
 } from "./labels.mjs";
 
@@ -104,11 +105,128 @@ test("a statement relates the entities on its nets and devices, as it marks thei
   assert.equal(netInFocus(3, { kind: "device", index: 7 }, data), false);
 });
 
-test("the focus colour and tone: gold for a net, a device or a statement, white for a routing item", () => {
-  for (const kind of ["net", "device", "statement"]) {
+test("the focus colour and tone: gold for a net, a device, a statement or a set, white for a routing item", () => {
+  for (const kind of ["net", "device", "statement", "set"]) {
     assert.equal(focusColor({ kind, index: 0 }), "#facc15");
     assert.equal(focusTone({ kind, index: 0 }), "focusGold");
   }
   assert.equal(focusColor({ kind: "entity", index: 0 }), "#ffffff");
   assert.equal(focusTone({ kind: "entity", index: 0 }), "focusWhite");
+});
+
+test("set focus classifies nets, devices, mirror mates, and layer filters consistently", () => {
+  const data = {
+    devices: [
+      { name: "M1", mate: "M2" },
+      { name: "M2", mate: "M1" },
+      { name: "M3", mate: "" },
+    ],
+    nets: [
+      { name: "inp", mate: "inn" },
+      { name: "inn", mate: "inp" },
+      { name: "vdd", mate: "" },
+    ],
+    entities: [
+      { net: 0, device: null, layer: 1 },
+      { net: 0, device: null, layer: 2 },
+      { net: null, device: 0, layer: 0 },
+      { net: 2, device: null, layer: 1 },
+    ],
+  };
+
+  // Net-only set highlights the net and marks its mirror mate in blue.
+  const netSet = { kind: "set", nets: [0], devices: [], layers: null };
+  assert.equal(
+    shapeRelation({ layer: 1, net: 0, device: null }, netSet, data),
+    "hi",
+  );
+  assert.equal(
+    shapeRelation({ layer: 2, net: 0, device: null }, netSet, data),
+    "hi",
+  );
+  assert.equal(
+    shapeRelation({ layer: 1, net: 1, device: null }, netSet, data),
+    "mate",
+  );
+  assert.equal(
+    shapeRelation({ layer: 1, net: 2, device: null }, netSet, data),
+    null,
+  );
+  assert.equal(netInFocus(0, netSet, data), true);
+  assert.equal(netInFocus(1, netSet, data), false);
+
+  // When both mirror mates are in the set, both get "hi" rather than "mate".
+  const pairNetSet = { kind: "set", nets: [0, 1], devices: [], layers: null };
+  assert.equal(
+    shapeRelation({ layer: 1, net: 0, device: null }, pairNetSet, data),
+    "hi",
+  );
+  assert.equal(
+    shapeRelation({ layer: 1, net: 1, device: null }, pairNetSet, data),
+    "hi",
+  );
+
+  // With a layer filter, only net shapes (and their mates) on that layer light up.
+  const netOnM1 = { kind: "set", nets: [0], devices: [], layers: [1] };
+  assert.equal(
+    shapeRelation({ layer: 1, net: 0, device: null }, netOnM1, data),
+    "hi",
+  );
+  assert.equal(
+    shapeRelation({ layer: 2, net: 0, device: null }, netOnM1, data),
+    null,
+  );
+  assert.equal(
+    shapeRelation({ layer: 1, net: 1, device: null }, netOnM1, data),
+    "mate",
+  );
+  assert.equal(
+    shapeRelation({ layer: 2, net: 1, device: null }, netOnM1, data),
+    null,
+  );
+  assert.equal(entityRelation(0, netOnM1, data), "hi");
+  assert.equal(entityRelation(1, netOnM1, data), null);
+
+  // Devices + nets + layer filter: device shapes light up on any layer while
+  // nets remain filtered by the layer.
+  const devAndNet = { kind: "set", nets: [0], devices: [0], layers: [1] };
+  assert.equal(
+    shapeRelation({ layer: 0, net: null, device: 0 }, devAndNet, data),
+    "hi",
+  );
+  assert.equal(
+    shapeRelation({ layer: 2, net: null, device: 1 }, devAndNet, data),
+    "mate",
+  );
+  assert.equal(
+    shapeRelation({ layer: 1, net: 0, device: null }, devAndNet, data),
+    "hi",
+  );
+  assert.equal(
+    shapeRelation({ layer: 2, net: 0, device: null }, devAndNet, data),
+    null,
+  );
+  assert.equal(entityRelation(2, devAndNet, data), "hi");
+
+  // Layer-only set highlights every shape on the resolved layer(s).
+  const layerOnly = { kind: "set", nets: [], devices: [], layers: [1, 3] };
+  assert.equal(
+    shapeRelation({ layer: 1, net: 2, device: null }, layerOnly, data),
+    "hi",
+  );
+  assert.equal(
+    shapeRelation({ layer: 3, net: null, device: 2 }, layerOnly, data),
+    "hi",
+  );
+  assert.equal(
+    shapeRelation({ layer: 2, net: 0, device: null }, layerOnly, data),
+    null,
+  );
+
+  // An empty layer filter with no nets or devices matches nothing.
+  const emptyLayer = { kind: "set", nets: [], devices: [], layers: [] };
+  assert.equal(
+    shapeRelation({ layer: 1, net: 0, device: null }, emptyLayer, data),
+    null,
+  );
 });

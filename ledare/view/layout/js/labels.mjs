@@ -110,14 +110,18 @@ export function focusTone(focus) {
   return focus && focus.kind === "entity" ? "focusWhite" : "focusGold";
 }
 
-// Whether `net` is among what the focus marks: the focused net, or one of a
-// focused statement's nets, as `shapeRelation` marks their shapes.
+// Whether `net` is among what the focus marks: the focused net, one of a
+// focused statement's nets, or one of a set focus's nets, as `shapeRelation`
+// marks their shapes.
 export function netInFocus(net, focus, data) {
   if (!focus || net === null || net === undefined) return false;
   if (focus.kind === "net") return net === focus.index;
   if (focus.kind === "statement") {
     const st = data.statements[focus.index];
     return Boolean(st && (st.nets || []).includes(net));
+  }
+  if (focus.kind === "set") {
+    return (focus.nets || []).includes(net);
   }
   return false;
 }
@@ -168,6 +172,29 @@ export function entityRelation(entityIdx, focus, data) {
     if (ent && ent.net === focus.index) return "hi";
     return null;
   }
+  if (focus.kind === "set") {
+    const ent = data.entities[entityIdx];
+    if (!ent) return null;
+    if (
+      ent.device !== null &&
+      ent.device !== undefined &&
+      (focus.devices || []).includes(ent.device)
+    ) {
+      return "hi";
+    }
+    if (
+      ent.net !== null &&
+      ent.net !== undefined &&
+      (focus.nets || []).includes(ent.net) &&
+      (!Array.isArray(focus.layers) ||
+        (ent.layer !== null &&
+          ent.layer !== undefined &&
+          focus.layers.includes(ent.layer)))
+    ) {
+      return "hi";
+    }
+    return null;
+  }
   return null;
 }
 
@@ -205,6 +232,66 @@ export function shapeRelation(item, focus, data) {
     if (item.net !== null && st.nets.includes(item.net)) return "hi";
     if (item.device !== null && st.devices.includes(item.device)) return "hi";
     if (item.entity !== null && st.entities.includes(item.entity)) return "hi";
+    return null;
+  }
+  if (focus.kind === "set") {
+    const nets = focus.nets || [];
+    const devices = focus.devices || [];
+    const hasLayerFilter = Array.isArray(focus.layers);
+    const layerOk = !hasLayerFilter || focus.layers.includes(item.layer);
+
+    if (
+      item.device !== null &&
+      item.device !== undefined &&
+      devices.includes(item.device)
+    ) {
+      return "hi";
+    }
+    if (
+      item.net !== null &&
+      item.net !== undefined &&
+      nets.includes(item.net) &&
+      layerOk
+    ) {
+      return "hi";
+    }
+    if (
+      nets.length === 0 &&
+      devices.length === 0 &&
+      hasLayerFilter &&
+      focus.layers.length > 0 &&
+      focus.layers.includes(item.layer)
+    ) {
+      return "hi";
+    }
+
+    if (
+      item.device !== null &&
+      item.device !== undefined &&
+      devices.length > 0
+    ) {
+      const other = data.devices?.[item.device];
+      if (other) {
+        for (const di of devices) {
+          const dev = data.devices?.[di];
+          if (dev && dev.mate && dev.mate === other.name) return "mate";
+        }
+      }
+    }
+    if (
+      item.net !== null &&
+      item.net !== undefined &&
+      nets.length > 0 &&
+      layerOk
+    ) {
+      const other = data.nets?.[item.net];
+      if (other) {
+        for (const ni of nets) {
+          const net = data.nets?.[ni];
+          if (net && net.mate && net.mate === other.name) return "mate";
+        }
+      }
+    }
     return null;
   }
   return "hi";

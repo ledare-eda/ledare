@@ -33,6 +33,7 @@ import {
   panBounds,
   physicalExtent,
   refreshReadout,
+  reveal,
   syncAnimCam,
   syncControls,
   syncScroller,
@@ -113,8 +114,8 @@ export function buildInspectorModel(view) {
   const pinned =
     view.pinned !== null &&
     focus !== null &&
-    view.pinned.kind === focus.kind &&
-    view.pinned.index === focus.index;
+    (view.pinned === focus ||
+      (view.pinned.kind === focus.kind && view.pinned.index === focus.index));
   const empty = {
     title: "",
     tags: [],
@@ -294,6 +295,116 @@ export function buildInspectorModel(view) {
       tags: tags.filter(Boolean),
       loc: ent.source || "",
       desc: ent.detail || "",
+    };
+  }
+
+  if (focus.kind === "set") {
+    const u = view.data.unit || 1e-3;
+    const deviceNames = (focus.deviceNames || []).length
+      ? focus.deviceNames
+      : (focus.devices || [])
+          .map((di) => view.data.devices[di]?.name)
+          .filter(Boolean);
+    const netNames = (focus.netNames || []).length
+      ? focus.netNames
+      : (focus.nets || [])
+          .map((ni) => view.data.nets[ni]?.name)
+          .filter(Boolean);
+    const layerName = focus.layerName || null;
+    const cellNames = focus.cellNames || [];
+    const boxes = focus.boxes || [];
+    const points = focus.points || [];
+
+    const briefList = (items) =>
+      items.length <= 4
+        ? items.join(", ")
+        : `${items.slice(0, 3).join(", ")} +${items.length - 3}`;
+
+    const titleParts = [];
+    if (deviceNames.length > 0) {
+      titleParts.push(briefList(deviceNames));
+    }
+    if (netNames.length > 0) {
+      const netPart = `${netNames.length === 1 ? "net" : "nets"} ${briefList(netNames)}`;
+      titleParts.push(layerName ? `${netPart} on ${layerName}` : netPart);
+    } else if (
+      layerName &&
+      Array.isArray(focus.layers) &&
+      focus.layers.length > 0
+    ) {
+      titleParts.push(`layer ${layerName}`);
+    }
+    if (titleParts.length === 0) {
+      if (cellNames.length > 0) {
+        titleParts.push(
+          `${cellNames.length === 1 ? "cell" : "cells"} ${briefList(cellNames)}`,
+        );
+      } else if (boxes.length > 0 && points.length > 0) {
+        titleParts.push(
+          `${boxes.length} ${boxes.length === 1 ? "box" : "boxes"}, ${points.length} ${points.length === 1 ? "point" : "points"}`,
+        );
+      } else if (boxes.length > 0) {
+        titleParts.push(
+          boxes.length === 1 ? "Region" : `${boxes.length} regions`,
+        );
+      } else if (points.length === 1) {
+        titleParts.push(
+          `Point (${(points[0][0] * u).toFixed(2)}, ${(points[0][1] * u).toFixed(2)}) µm`,
+        );
+      } else if (points.length > 0) {
+        titleParts.push(`${points.length} points`);
+      } else {
+        titleParts.push("Focus");
+      }
+    }
+
+    const tags = [];
+    if (deviceNames.length > 0) {
+      tags.push(
+        `${deviceNames.length} ${deviceNames.length === 1 ? "device" : "devices"}`,
+      );
+    }
+    if (netNames.length > 0) {
+      tags.push(`${netNames.length} ${netNames.length === 1 ? "net" : "nets"}`);
+    }
+    if (layerName) tags.push(`layer: ${layerName}`);
+    if (cellNames.length > 0) tags.push(`cell: ${briefList(cellNames)}`);
+    if (boxes.length > 0) {
+      tags.push(`${boxes.length} ${boxes.length === 1 ? "box" : "boxes"}`);
+    }
+    if (points.length > 0) {
+      tags.push(`${points.length} ${points.length === 1 ? "point" : "points"}`);
+    }
+
+    const descParts = [];
+    if (deviceNames.length > 4) {
+      descParts.push(`Devices: ${deviceNames.join(", ")}.`);
+    }
+    if (netNames.length > 4) {
+      descParts.push(`Nets: ${netNames.join(", ")}.`);
+    }
+    if (boxes.length === 1) {
+      const b = boxes[0];
+      descParts.push(
+        `Box (${(b[0] * u).toFixed(2)}, ${(b[1] * u).toFixed(2)}) – (${(b[2] * u).toFixed(2)}, ${(b[3] * u).toFixed(2)}) µm.`,
+      );
+    }
+    if (
+      points.length === 1 &&
+      titleParts[0] &&
+      !titleParts[0].startsWith("Point (")
+    ) {
+      const p = points[0];
+      descParts.push(
+        `Point at (${(p[0] * u).toFixed(3)}, ${(p[1] * u).toFixed(3)}) µm.`,
+      );
+    }
+
+    return {
+      ...empty,
+      title: titleParts.join(" · "),
+      tags,
+      desc: descParts.join(" "),
     };
   }
 
@@ -515,6 +626,26 @@ export function announceSelection(view) {
   });
 }
 
+// Notifies the host page that a host-set (`kind === "set"`) focus ended via
+// user interaction (Escape, Unpin, sidebar selection, etc.) rather than a
+// host `focus(...)` call.
+export function notifyHostFocusCleared(view) {
+  if (
+    view.destroyed ||
+    !view.root ||
+    typeof view.window.CustomEvent !== "function"
+  ) {
+    return;
+  }
+  view.root.dispatchEvent(
+    new view.window.CustomEvent("ledare:focus", {
+      detail: null,
+      bubbles: true,
+      composed: true,
+    }),
+  );
+}
+
 // Follows another view's `ledare:select` event within the same probe group
 // when this layout carries that device or net.
 export function followSelection(view, detail) {
@@ -537,17 +668,21 @@ export function followSelection(view, detail) {
   if (detail.kind === "part") {
     const index = view.data.devices.findIndex((d) => d.name === detail.name);
     if (index >= 0) {
+      const wasSet = view.pinned?.kind === "set";
       view.hover = null;
       view.pinned = { kind: "device", index };
       syncChrome(view);
+      if (wasSet) notifyHostFocusCleared(view);
       requestDraw(view);
     }
   } else if (detail.kind === "net") {
     const index = view.data.nets.findIndex((n) => n.name === detail.name);
     if (index >= 0) {
+      const wasSet = view.pinned?.kind === "set";
       view.hover = null;
       view.pinned = { kind: "net", index };
       syncChrome(view);
+      if (wasSet) notifyHostFocusCleared(view);
       requestDraw(view);
     }
   }
@@ -804,6 +939,7 @@ export function chromeComponent(view) {
 
     onItemClick(kind, index) {
       if (view.destroyed) return;
+      const wasSet = view.pinned?.kind === "set";
       if (
         view.pinned &&
         view.pinned.kind === kind &&
@@ -814,27 +950,35 @@ export function chromeComponent(view) {
         view.pinned = { kind, index };
       }
       this.version += 1;
+      if (wasSet) notifyHostFocusCleared(view);
       announceSelection(view);
       requestDraw(view);
     },
 
     jumpNet(netIndex) {
       if (view.destroyed) return;
+      const wasSet = view.pinned?.kind === "set";
       view.hover = null;
       view.pinned = { kind: "net", index: netIndex };
       view.activeTab = "nets";
       this.activeTab = "nets";
       hideSwatchTip(view);
       this.version += 1;
+      if (wasSet) notifyHostFocusCleared(view);
       announceSelection(view);
       requestDraw(view);
     },
 
     unpin() {
       if (view.destroyed) return;
+      const wasSet = view.pinned?.kind === "set";
       view.pinned = null;
       this.version += 1;
-      announceSelection(view);
+      if (wasSet) {
+        notifyHostFocusCleared(view);
+      } else {
+        announceSelection(view);
+      }
       requestDraw(view);
     },
   };
@@ -856,11 +1000,17 @@ export function resize(view) {
   const ratio = view.window.devicePixelRatio || 1;
   const width = Math.max(1, Math.round(canvas.clientWidth * ratio));
   const height = Math.max(1, Math.round(canvas.clientHeight * ratio));
+  const hasSize = canvas.clientWidth > 0 && canvas.clientHeight > 0;
   if (
     canvas.width === width &&
     canvas.height === height &&
     view.ratio === ratio
   ) {
+    if (view.pendingReveal && hasSize) {
+      const box = view.pendingReveal;
+      view.pendingReveal = null;
+      reveal(view, box);
+    }
     return;
   }
   const centre = [
@@ -872,7 +1022,11 @@ export function resize(view) {
   canvas.width = width;
   canvas.height = height;
   view.ratio = ratio;
-  if (view.fitted) {
+  if (view.pendingReveal && hasSize) {
+    const box = view.pendingReveal;
+    view.pendingReveal = null;
+    reveal(view, box);
+  } else if (view.fitted) {
     applyFit(view);
   } else {
     const fitted = fitMetrics(view);

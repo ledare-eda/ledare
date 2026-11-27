@@ -417,6 +417,7 @@ export function syncAnimCam(view) {
 export function applyFit(view) {
   if (view.destroyed) return false;
   view.carryBounds = null;
+  view.pendingReveal = null;
   const fitted = fitMetrics(view);
   const changed =
     !view.fitted ||
@@ -444,6 +445,7 @@ export function applyCamera(view, cam) {
     return applyFit(view);
   }
   view.carryBounds = null;
+  view.pendingReveal = null;
   const fitted = fitMetrics(view);
   view.fitScale = fitted.scale;
   const maxS = maxScaleFor(view);
@@ -469,6 +471,7 @@ export function applyCamera(view, cam) {
 export function zoom(view, factor, px, py) {
   if (!(factor > 0)) return false;
   view.carryBounds = null;
+  view.pendingReveal = null;
   const maxS = maxScaleFor(view);
   const raw = view.scale * factor;
   let target = Number.isFinite(raw)
@@ -497,6 +500,7 @@ export function zoom(view, factor, px, py) {
 export function pinchTransform(view, factor, prevX, prevY, curX, curY) {
   if (!(factor > 0)) return false;
   view.carryBounds = null;
+  view.pendingReveal = null;
   const maxS = maxScaleFor(view);
   const raw = view.scale * factor;
   let target = Number.isFinite(raw)
@@ -542,7 +546,110 @@ export function pinchTransform(view, factor, prevX, prevY, curX, curY) {
   return true;
 }
 
+// Pans and zooms the viewport to show `box` (`[x0, y0, x1, y1]` in current
+// world coordinates) with breathing room around it and a minimum extent so a
+// single point or tiny cut never zooms past its surrounding context.
+export function reveal(view, box) {
+  if (view.destroyed || !Array.isArray(box) || box.length < 4) return false;
+  const bx0 = Math.min(box[0], box[2]);
+  const by0 = Math.min(box[1], box[3]);
+  const bx1 = Math.max(box[0], box[2]);
+  const by1 = Math.max(box[1], box[3]);
+  if (
+    !Number.isFinite(bx0) ||
+    !Number.isFinite(by0) ||
+    !Number.isFinite(bx1) ||
+    !Number.isFinite(by1)
+  ) {
+    return false;
+  }
+  view.carryBounds = null;
+  view.pendingReveal = null;
+  const fitted = fitMetrics(view);
+  view.fitScale = fitted.scale;
+  const m = marginBox(view);
+  const availW = Math.max(24, view.canvas.width - m.left - m.right);
+  const availH = Math.max(24, view.canvas.height - m.top - m.bottom);
+  // Minimum 2 µm window (2000 nm in physical modes) before padding so a point
+  // or single cut still shows surrounding devices and routing.
+  const minSpan =
+    view.mode === "mask" || view.modeT >= 0.5
+      ? 2 / (view.data.unit || 1e-3)
+      : 24;
+  const padFactor = 1.5;
+  const spanW = Math.max(bx1 - bx0, minSpan) * padFactor;
+  const spanH = Math.max(by1 - by0, minSpan) * padFactor;
+  const desiredScale = Math.min(availW / spanW, availH / spanH);
+  if (!Number.isFinite(desiredScale) || desiredScale <= fitted.scale * 1.001) {
+    return applyFit(view);
+  }
+  const maxS = maxScaleFor(view);
+  const scale = Math.min(maxS, Math.max(fitted.scale, desiredScale));
+  const cxWorld = (bx0 + bx1) * 0.5;
+  const cyWorld = (by0 + by1) * 0.5;
+  const [ax, ay] = viewportAnchor(view);
+  const prevFitted = view.fitted;
+  const prevScale = view.scale;
+  const prevX = view.x;
+  const prevY = view.y;
+  view.scale = scale;
+  view.fitted = false;
+  const desiredX = ax - cxWorld * scale;
+  const desiredY = ay + cyWorld * scale;
+  const native = panBounds(view);
+  let nx = Math.min(native.maxX, Math.max(native.minX, desiredX));
+  let ny = Math.min(native.maxY, Math.max(native.minY, desiredY));
+
+  // Keep a revealed box or point marker (including its dark halo) fully inside
+  // the canvas even when the target sits at or just outside a layout corner.
+  const pad = Math.min(
+    20 * view.ratio,
+    view.canvas.width * 0.25,
+    view.canvas.height * 0.25,
+  );
+  const leftPx = bx0 * scale + nx;
+  const rightPx = bx1 * scale + nx;
+  if (leftPx < pad && rightPx <= view.canvas.width - pad) {
+    nx = Math.min(desiredX, nx + (pad - leftPx));
+  } else if (rightPx > view.canvas.width - pad && leftPx >= pad) {
+    nx = Math.max(desiredX, nx - (rightPx - (view.canvas.width - pad)));
+  }
+  const topPx = ny - by1 * scale;
+  const botPx = ny - by0 * scale;
+  if (topPx < pad && botPx <= view.canvas.height - pad) {
+    ny = Math.min(desiredY, ny + (pad - topPx));
+  } else if (botPx > view.canvas.height - pad && topPx >= pad) {
+    ny = Math.max(desiredY, ny - (botPx - (view.canvas.height - pad)));
+  }
+  if (
+    nx < native.minX - 0.5 ||
+    nx > native.maxX + 0.5 ||
+    ny < native.minY - 0.5 ||
+    ny > native.maxY + 0.5
+  ) {
+    view.carryBounds = {
+      minX: Math.min(native.minX, nx),
+      maxX: Math.max(native.maxX, nx),
+      minY: Math.min(native.minY, ny),
+      maxY: Math.max(native.maxY, ny),
+    };
+  }
+  view.x = nx;
+  view.y = ny;
+  syncAnimCam(view);
+  syncScroller(view);
+  syncControls(view);
+  refreshReadout(view);
+  return (
+    prevFitted !== view.fitted ||
+    Math.abs(view.scale - prevScale) > 1e-9 ||
+    Math.abs(view.x - prevX) > 1e-6 ||
+    Math.abs(view.y - prevY) > 1e-6
+  );
+}
+
 export function translate(view, dx, dy) {
+  view.pendingReveal = null;
   const [nx, ny] = clamp(view, view.x + dx, view.y + dy);
   const actualX = nx - view.x;
   const actualY = ny - view.y;

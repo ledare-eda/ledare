@@ -15,9 +15,9 @@ mod types;
 
 pub use mask::{MaskInputs, build_mask_scene};
 pub use types::{
-    AxisItem, ColHeaderItem, DeviceItem, EntityItem, FrameBox, GapLabelItem, Inputs, LabelItem,
-    MorphRect, NetItem, OverlayKind, RangeAxes, RowGroupItem, RowHeaderItem, Scene, StatementItem,
-    SummaryStats, TrackHeaderItem, UnionPoly, ViaGlyphItem,
+    AxisItem, ColHeaderItem, DeviceItem, EntityItem, FrameBox, GapLabelItem, Inputs, InstanceItem,
+    LabelItem, MorphRect, NetItem, OverlayKind, RangeAxes, RowGroupItem, RowHeaderItem, Scene,
+    StatementItem, SummaryStats, TrackHeaderItem, UnionPoly, ViaGlyphItem,
 };
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -429,9 +429,13 @@ pub fn build(inputs: &Inputs<'_>) -> Result<Scene, String> {
         cell_l[3] + 8.0,
     ];
 
+    let top_cell = mask::top_cell_name(inputs.cells);
+    let instances = top_geom.map(mask::collect_instances).unwrap_or_default();
+
     Ok(Scene {
         title: inputs.title.to_owned(),
         pdk: inputs.pdk_name.to_owned(),
+        top_cell,
         has_logical: true,
         has_proportional,
         has_finished_mask: top_geom.is_some(),
@@ -457,6 +461,7 @@ pub fn build(inputs: &Inputs<'_>) -> Result<Scene, String> {
         mask_polys,
         devices,
         nets,
+        instances,
         statements,
         entities,
         labels,
