@@ -325,37 +325,93 @@ pub fn periods<'a, E>(
     Ok(found)
 }
 
+/// A point of a frontier: its current, its |V_DS|, how far beyond its
+/// tolerance, its period's state and condition, and its time.
+type Point<'a> = (f64, f64, f64, &'a At, f64);
+
+/// The length of `period`'s series where each is of one dimension and of
+/// that length, by its shape and by its values, the shape of Ledare's
+/// channels, which NumPy's steps broadcast none of and whose rows none
+/// refuses; None of any other, and of values other than their shape
+/// holds, which only a Rust caller builds.
+fn one_dimensional(period: &Period<'_>) -> Option<usize> {
+    let n = *period.current.shape.first()?;
+    [
+        &period.current,
+        &period.drain_v,
+        &period.source_v,
+        &period.times,
+    ]
+    .iter()
+    .all(|series| series.shape == [n] && series.values.len() == n)
+    .then_some(n)
+}
+
+/// [`array_points`] of a period of one dimension, `n` samples long, in one
+/// pass: each sample's current, |V_DS|, tolerance and time as each of
+/// NumPy's steps computed it, in their order, its own value rather than an
+/// element of an array of each step, so that a file of millions of samples
+/// holds no array of each.
+fn line_points<'a>(period: &Period<'a>, sign: f64, n: usize, points: &mut Vec<Point<'a>>) {
+    let series = |nd: &Nd<f64>, k: usize| nd.values[k];
+    for k in 0..n {
+        let (drain, source) = (series(&period.drain_v, k), series(&period.source_v, k));
+        let current = sign * series(&period.current, k);
+        let vds = sign * signoff_numpy::subtract(drain, source);
+        let within = period.reltol * ((0.0 + drain.abs()) + source.abs()) + 2.0 * VNTOL;
+        if current > 0.0 && vds > within {
+            let past = signoff_numpy::subtract(vds, within);
+            points.push((current, vds, past, period.at, series(&period.times, k)));
+        }
+    }
+}
+
+/// The points of `period` that conduct the way of `sign` beyond its
+/// tolerance, as NumPy computed its arrays, each step an array of its own,
+/// broadcast as NumPy broadcasts them, its errors among them.
+fn array_points<'a>(
+    period: &Period<'a>,
+    sign: f64,
+    points: &mut Vec<Point<'a>>,
+) -> Result<(), Raised> {
+    let current = period.current.map(|c| sign * c);
+    let vds =
+        nd::zip(&period.drain_v, &period.source_v, signoff_numpy::subtract)?.map(|v| sign * v);
+    // `holding.tolerance(reltol, VOLTS, drain_v, source_v)`: `reltol *
+    // (0.0 + |d| + |s|) + 2 * VNTOL`, element by element.
+    let total = nd::zip(
+        &period.drain_v.map(|d| 0.0 + d.abs()),
+        &period.source_v,
+        |t, s| t + s.abs(),
+    )?;
+    let within = total.map(|t| period.reltol * t + 2.0 * VNTOL);
+    let conducting = current.map(|c| c > 0.0);
+    let beyond = nd::zip(&vds, &within, |v, w| v > w)?;
+    let both = nd::zip(&conducting, &beyond, |a, b| a && b)?;
+    for k in nd::flatnonzero(&both) {
+        // `float(current[k])`, `float(vds[k])`, `float(vds[k] -
+        // within[k])` and `float(period.times[k])`, in turn.
+        let amperes = current.row(k)?.float()?;
+        let row = vds.row(k)?;
+        let volts = row.float()?;
+        let past = nd::zip(&row, &within.row(k)?, signoff_numpy::subtract)?.float()?;
+        let time_s = period.times.row(k)?.float()?;
+        points.push((amperes, volts, past, period.at, time_s));
+    }
+    Ok(())
+}
+
 /// The times at which a device conducts one way, from its drain to its
 /// source (`sign` 1) or back (-1), in the direction of its V_DS beyond its
 /// tolerance, each the most |V_DS| beyond its tolerance of all those at its
 /// current or more, as NumPy computed each period's arrays, its errors
 /// among them (hot_carriers.py's `frontier`).
 pub fn frontier(periods: &[Period<'_>], sign: f64) -> Result<Vec<HotCarrierPoint>, Raised> {
-    let mut points: Vec<(f64, f64, f64, &At, f64)> = Vec::new();
+    let mut points: Vec<Point<'_>> = Vec::new();
     for period in periods {
-        let current = period.current.map(|c| sign * c);
-        let vds =
-            nd::zip(&period.drain_v, &period.source_v, signoff_numpy::subtract)?.map(|v| sign * v);
-        // `holding.tolerance(reltol, VOLTS, drain_v, source_v)`: `reltol *
-        // (0.0 + |d| + |s|) + 2 * VNTOL`, element by element.
-        let total = nd::zip(
-            &period.drain_v.map(|d| 0.0 + d.abs()),
-            &period.source_v,
-            |t, s| t + s.abs(),
-        )?;
-        let within = total.map(|t| period.reltol * t + 2.0 * VNTOL);
-        let conducting = current.map(|c| c > 0.0);
-        let beyond = nd::zip(&vds, &within, |v, w| v > w)?;
-        let both = nd::zip(&conducting, &beyond, |a, b| a && b)?;
-        for k in nd::flatnonzero(&both) {
-            // `float(current[k])`, `float(vds[k])`, `float(vds[k] -
-            // within[k])` and `float(period.times[k])`, in turn.
-            let amperes = current.row(k)?.float()?;
-            let row = vds.row(k)?;
-            let volts = row.float()?;
-            let past = nd::zip(&row, &within.row(k)?, signoff_numpy::subtract)?.float()?;
-            let time_s = period.times.row(k)?.float()?;
-            points.push((amperes, volts, past, period.at, time_s));
+        match one_dimensional(period) {
+            Some(n) => line_points(period, sign, n, &mut points),
+            None => array_points(period, sign, &mut points)?,
         }
     }
     // Python's sort by each point's negated current, stable: of one
