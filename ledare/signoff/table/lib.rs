@@ -73,6 +73,9 @@
 //!
 //! Its eighth MR, the spec's line, before and after layout (`spec`).
 //!
+//! Its ninth MR, the guidelines that only a limit of the spec holds
+//! (`spec_held`).
+//!
 //! A judge's crate, tagged `judges`: no action's program may link it
 //! (decisions/verification.md, "No action's program contains a test's
 //! judging code"); the table is a binary, which no action runs. Where its
@@ -94,6 +97,7 @@ pub mod relaxed;
 pub mod render;
 pub mod signoff;
 pub mod spec;
+pub mod spec_held;
 pub mod spec_listing;
 pub mod table;
 pub mod words;

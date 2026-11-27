@@ -246,7 +246,7 @@ pub fn spec_line(
 /// reason, its kinds in the reverse order of their keys, in
 /// `describe_unsimulated`'s words, each a `LeftOut` of the block's, its
 /// kinds by their keys ("monte_carlo"), from which the gate says them again.
-fn unsimulated(left_out: &[(String, String)]) -> Result<Vec<Sentence>, String> {
+pub(crate) fn unsimulated(left_out: &[(String, String)]) -> Result<Vec<Sentence>, String> {
     let mut kinds: Vec<&(String, String)> = left_out.iter().collect();
     kinds.sort_by(|(a, _), (b, _)| b.cmp(a));
     let mut by_why: Vec<(&str, Vec<(String, String)>)> = Vec::new();
@@ -310,7 +310,7 @@ pub fn unsimulated_words(what: &[String], why: &str) -> Option<String> {
 /// mismatch, in place of Ledare's estimate"; then what they would rest on
 /// but for the block's decline, "without Ledare's estimated resistor
 /// mismatch"; a clause each, which "; " joins; none for none.
-fn resting_clauses(chosen: &[&ChosenMismatch]) -> Vec<Resting> {
+pub(crate) fn resting_clauses(chosen: &[&ChosenMismatch]) -> Vec<Resting> {
     // Each mismatch's words, each once where first said, with the
     // estimates said by them.
     let words = |found: &[&&ChosenMismatch]| -> Vec<(String, Vec<String>)> {

@@ -57,6 +57,8 @@ rust_library(
         "signoff.rs",
         "signoff_tests.rs",
         "spec.rs",
+        "spec_held.rs",
+        "spec_held_tests.rs",
         "spec_listing.rs",
         "spec_listing_tests.rs",
         "spec_tests.rs",
@@ -108,6 +110,7 @@ rust_library(
         "//ledare/signoff/symmetry:symmetry_report_rust_proto",
         "//ledare/signoff/voltages:voltages_reading_rust",
         "//ledare/signoff/voltages:voltages_report_rust_proto",
+        "//ledare/spec:holds_rust_proto",
         "//ledare/spec:reading_rust",
         "//ledare/spec:reports_rust",
         "//ledare/spec:spec_report_rust_proto",
@@ -140,6 +143,7 @@ rust_test(
     },
     deps = [
         "//ledare:exceptions_rust_proto",
+        "//ledare/quantity:quantity_rust_proto",
         "//ledare/spec:measurement_rust_proto",
     ],
 )

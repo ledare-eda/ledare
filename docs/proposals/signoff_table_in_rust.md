@@ -1415,6 +1415,42 @@ exception that spec/reading.py's binding raises of a `reading::words::Fault`
 summarizes inline, as table.py refuses a check's shards of other than one check
 before it summarizes them.
 
+### MR 9: the spec-held guidelines
+
+As built, on MR 8:
+
+- `spec_held.rs`: `spec_held_lines` (`spec_held_lines`), `resistor_size_line`
+  and `supply_wiring_line` (`_resistor_size_line`, `_supply_wiring_line`),
+  `holds`, `holding`, `resistors`, `supplies`, `incomplete`, `short` and
+  `held_by` (table.py's of those names). Each line sets its own basis, a
+  guideline's, and its purposes in its "What checked it", as table.py's
+  functions do: not the hazard loop's `as_guideline`, as the spec-held
+  guidelines are no hazard of the catalogue. It reuses MR 8's `merged`, `known`,
+  `faulted`, `resting_clauses` and `unsimulated`. Its structure: the key, the
+  kind of what holds it ("RESISTOR_SIZE", "SUPPLY_WIRING", as the slot had it);
+  `checked_by`'s source, a guideline's, and its purposes; the resistor line's
+  `rests_on`, MISMATCH clauses; a note of each sentence, but an `EstimateNote`
+  `DECLINED` of a class whose estimate the block declines, and a `LeftOut` of
+  the block's of its Monte Carlo tests left out; and an item of each holding
+  limit summarized at each stage that holds it, its `state` the stage, `over`
+  where it falls short and `accepted` the block's reason after layout.
+- `resistors` walks the circuit's modules once each, as Python's walk of a
+  module placed twice ends on the same last cell of a class, and refuses, in
+  Python's words ("maximum recursion depth exceeded"), modules nested 300 deep,
+  where Python's recursion would refuse near 1,000 (Parity hazards).
+- `lines::slots`: the spec-held guidelines' lines by `Slot::line`, in place of
+  their placeholders, after the circuit's `need`; a guideline whose block has
+  nothing that it is of has no slot, as table.py lists no line of it.
+  lines_tests' `the_spec_held_guidelines_last` gives its block a resistor and a
+  supply, and MR 5's `the_family_s_slots` a circuit of an empty top.
+- `gate::consistent`: of a spec-held line, its key what holds it, which its
+  "What checked it" names, its one source a guideline's, and each item a holding
+  limit's at a stage that holds it.
+- Titles: on every table, neither spec-held title, "Top metal for supply and
+  ground" or "Resistor size for accuracy", is the check of any other line, nor
+  does either start with another line's check (the probe, below).
+- No judging crate edited.
+
 ### MR 14: the switch
 
 - The parity test compares whole files on every table: the headings and the

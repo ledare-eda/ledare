@@ -1087,7 +1087,16 @@ fn the_family_s_slots() {
     reports.narrow_poly = Some(Default::default());
     reports.hot_carriers = Some(Default::default());
     reports.diode_bias = Some(Default::default());
-    reports.circuit = Some(Default::default());
+    // A circuit of an empty top, which has nothing that a spec-held
+    // guideline is of (MR 9's lines read it).
+    reports.circuit = Some(circuit_rust_proto::ledare::Package {
+        modules: vec![circuit_rust_proto::ledare::Module {
+            name: "top".into(),
+            ..Default::default()
+        }],
+        top: "top".into(),
+        ..Default::default()
+    });
     // A spec's report before and after layout, of one expectation met, as
     // a block with a spec has them (MR 8's spec line reads them).
     for (netlist, run) in [

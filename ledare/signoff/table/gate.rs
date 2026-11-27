@@ -858,6 +858,9 @@ pub fn consistent(table: &SignoffTable) -> Vec<String> {
                 for problem in spec_problems(line) {
                     found.push(format!("{at}: {problem}"));
                 }
+                for problem in spec_held_problems(line) {
+                    found.push(format!("{at}: {problem}"));
+                }
                 let clauses: Vec<&str> = line.rests_on.iter().map(|r| r.words.as_str()).collect();
                 if !clauses.is_empty() && clauses.join("; ") != line.resting {
                     found.push(format!("{at}: what follows its rating isn't its clauses"));
@@ -911,7 +914,7 @@ pub fn consistent(table: &SignoffTable) -> Vec<String> {
 /// item, as the spec view shows its expectations. Of any other line,
 /// nothing.
 fn spec_problems(line: &Line) -> Vec<String> {
-    use signoff_table_rust_proto::ledare::signoff::table::{Family, left_out::Whose, resting};
+    use signoff_table_rust_proto::ledare::signoff::table::{Family, resting};
     let mut found = Vec::new();
     if line.family.as_known() != Some(Family::SPEC) || line.check != "Spec" {
         return found;
@@ -945,6 +948,18 @@ fn spec_problems(line: &Line) -> Vec<String> {
             ));
         }
     }
+    found.extend(unsimulated_problems(line));
+    if !line.items.is_empty() {
+        found.push("it has items, which the spec view shows".to_string());
+    }
+    found
+}
+
+/// What is inconsistent in what a line says that the spec's checks leave
+/// out: each `LeftOut` the block's, in `describe_unsimulated`'s words of
+/// its kinds and why (`spec::unsimulated_words`).
+fn unsimulated_problems(line: &Line) -> Vec<String> {
+    let mut found = Vec::new();
     for sentence in &line.sentences {
         if let Some(Says::LeftOut(left)) = &sentence.of {
             let said = crate::spec::unsimulated_words(&left.what, &left.why);
@@ -958,8 +973,238 @@ fn spec_problems(line: &Line) -> Vec<String> {
             }
         }
     }
-    if !line.items.is_empty() {
-        found.push("it has items, which the spec view shows".to_string());
+    found
+}
+
+/// What is inconsistent in a guideline that only a limit of the spec holds
+/// (MR 9; spec_held.rs), as its words decide it:
+///
+/// - its key the kind of what holds it, which its "What checked it" names,
+///   `holds=<key>`; what checked it the guideline's one source, a
+///   guideline's, and its purposes, alone, which its words end with;
+/// - what follows its rating, of the resistors' line alone, clauses of the
+///   mismatches of Ledare's choosing ("with ..." or "without ...") and of
+///   nothing else, and an estimate that the block declines, a
+///   `DECLINED` note of the words of its decline, the one that the clause
+///   of what it declines names, where that clause names one;
+/// - what its checks leave out the block's, as the spec's line says it;
+/// - its items, each a holding limit's at a stage that holds it, once, and
+///   of no other field: each that falls short its sentence of falling short,
+///   with the block's reason after layout, and each such sentence an
+///   item's; and of a line that no shortfall rates, every limit that it is
+///   "Held by" an item at each stage, unless a sentence says that the stage
+///   doesn't evaluate it, and every item's limit one that it is held by or
+///   that a stage doesn't evaluate, but of a line that says only what a
+///   stage doesn't evaluate, whose words name no other limit.
+///
+/// Of any other line, nothing.
+fn spec_held_problems(line: &Line) -> Vec<String> {
+    use signoff_table_rust_proto::ledare::signoff::table::{
+        CheckedBy, Family, Item, Rating, Source, estimate_note, resting,
+    };
+    let mut found = Vec::new();
+    if line.family.as_known() != Some(Family::SPEC_HELD) {
+        return found;
+    }
+    let resistors = line.key == "RESISTOR_SIZE";
+    let stages: &[&str] = match line.key.as_str() {
+        "RESISTOR_SIZE" => &[crate::spec_held::BEFORE, crate::spec_held::AFTER],
+        "SUPPLY_WIRING" => &[crate::spec_held::AFTER],
+        _ => &[],
+    };
+    if stages.is_empty() || !line.by.contains(&format!("`holds={}`", line.key)) {
+        found.push(format!(
+            "its key, {:?}, isn't the guideline's that it holds",
+            line.key
+        ));
+    }
+    // What checked it: the guideline's source and its purposes, alone.
+    let by = line.checked_by.as_option().cloned().unwrap_or_default();
+    let said_by = match by.sources.as_slice() {
+        [source] if source.guideline => {
+            let purposes: Vec<String> = by
+                .purposes
+                .iter()
+                .map(|purpose| {
+                    if purpose.package_reading {
+                        format!("{} (the DRC package's reading)", purpose.words)
+                    } else {
+                        purpose.words.clone()
+                    }
+                })
+                .collect();
+            let alone = CheckedBy {
+                sources: vec![Source {
+                    words: source.words.clone(),
+                    guideline: true,
+                    ..Source::default()
+                }],
+                purposes: by.purposes.clone(),
+                ..CheckedBy::default()
+            };
+            alone == by
+                && line.by.ends_with(&format!(
+                    "; {}, a guideline; for {}",
+                    source.words,
+                    and(&purposes)
+                ))
+        }
+        _ => false,
+    };
+    if !said_by {
+        found.push("its source isn't one guideline's, with its purposes, as it says".to_string());
+    }
+    // What follows its rating: the resistors' mismatches alone.
+    let mut declined_estimate: Option<&str> = None;
+    for clause in &line.rests_on {
+        let lead = if clause.words.starts_with("with ") {
+            Some(false)
+        } else if clause.words.starts_with("without ") {
+            Some(true)
+        } else {
+            None
+        };
+        if !resistors
+            || clause.kind.as_known() != Some(resting::Kind::MISMATCH)
+            || !clause.holds.is_empty()
+            || lead.is_none()
+        {
+            found.push(format!(
+                "a clause after its rating, {:?}, isn't a resistor's mismatch",
+                clause.words
+            ));
+        }
+        if lead == Some(true) && !clause.estimate.is_empty() {
+            declined_estimate = Some(&clause.estimate);
+        }
+    }
+    if !line.resting.is_empty() && line.rests_on.is_empty() {
+        found.push("what follows its rating has no clause".to_string());
+    }
+    for sentence in &line.sentences {
+        if let Some(Says::Estimate(note)) = &sentence.of {
+            let declines = note.kind.as_known() == Some(estimate_note::Kind::DECLINED)
+                && sentence.words.starts_with("Its Monte Carlo tests leave `")
+                && declined_estimate.is_none_or(|estimate| estimate == note.estimate);
+            if !declines {
+                found.push(format!(
+                    "{:?} isn't a decline of the estimate that it names",
+                    sentence.words
+                ));
+            }
+        }
+    }
+    found.extend(unsimulated_problems(line));
+    // Its items.
+    let mut seen: Vec<(&str, &str)> = Vec::new();
+    for item in &line.items {
+        let bare = Item {
+            item: item.item.clone(),
+            state: item.state.clone(),
+            over: item.over,
+            accepted: item.accepted.clone(),
+            ..Item::default()
+        };
+        let at = stages.iter().position(|stage| *stage == item.state);
+        let ordered = seen
+            .last()
+            .is_none_or(|(_, last)| stages.iter().position(|s| s == last) <= at);
+        if at.is_none() || bare != *item || !ordered || seen.contains(&(&item.item, &item.state)) {
+            found.push(format!(
+                "{:?} isn't an item of a stage that holds it, once, alone, but of {:?}",
+                item.item, item.state
+            ));
+        }
+        seen.push((&item.item, &item.state));
+        if !item.over && !item.accepted.is_empty() {
+            found.push(format!(
+                "{:?} is accepted, but doesn't fall short",
+                item.item
+            ));
+        }
+    }
+    let notes: Vec<&str> = line.sentences.iter().map(|s| s.words.as_str()).collect();
+    let short_of = |item: &Item| {
+        let mut words = format!("{} falls short {}", code(&item.item), item.state);
+        if !item.accepted.is_empty() {
+            words.push_str(&format!(
+                ", which its exceptions file accepts: {}",
+                item.accepted
+            ));
+        }
+        words
+    };
+    let shorts: Vec<String> = line.items.iter().filter(|i| i.over).map(short_of).collect();
+    for item in line.items.iter().filter(|i| i.over) {
+        if !notes.contains(&short_of(item).as_str()) {
+            found.push(format!(
+                "{:?} falls short, which its words don't say",
+                item.item
+            ));
+        }
+    }
+    for words in &notes {
+        if words.starts_with('`')
+            && words.contains("` falls short ")
+            && !shorts.iter().any(|short| short == words)
+        {
+            found.push(format!("{words:?} is no item's shortfall"));
+        }
+    }
+    if line.rating.as_known() != Some(Rating::NOT_FOLLOWED) {
+        // Of a line that no shortfall rates: every limit that it is held by,
+        // at every stage, unless a stage doesn't evaluate it.
+        let unevaluated = |name: &str, stage: &str| {
+            notes.contains(&format!("{} isn't evaluated {stage}", code(name)).as_str())
+        };
+        let mut names: Vec<&str> = Vec::new();
+        for item in &line.items {
+            if !names.contains(&item.item.as_str()) {
+                names.push(&item.item);
+            }
+        }
+        for words in notes.iter().filter(|w| w.starts_with("Held by ")) {
+            let middle = words.strip_prefix("Held by ").unwrap_or(words);
+            let middle = middle
+                .split_once(", a spread of Monte Carlo samples that vary ")
+                .map_or(middle, |(keys, _)| keys);
+            let mut held: Vec<&str> = names
+                .iter()
+                .copied()
+                .filter(|name| middle.contains(&code(name)))
+                .collect();
+            // In the order that the words name them, which `held_by` sorts.
+            held.sort_by_key(|name| middle.find(&code(name)));
+            let coded: Vec<String> = held.iter().map(|name| code(name)).collect();
+            if and(&coded) != middle {
+                found.push(format!("{words:?} isn't of its items' limits"));
+            }
+        }
+        // Its words name what holds it where they say what does ("Held by
+        // ..."); a line Unchecked by what a stage doesn't evaluate alone
+        // names only those, as table.py's says them alone; one that says
+        // neither, of no limit that holds it, has no item.
+        let held_by = notes.iter().any(|w| w.starts_with("Held by "));
+        let unevaluated_any = notes.iter().any(|w| w.contains("` isn't evaluated "));
+        for name in &names {
+            let named = notes
+                .iter()
+                .any(|w| w.starts_with("Held by ") && w.contains(&code(name)))
+                || stages.iter().any(|stage| unevaluated(name, stage))
+                || (!held_by && unevaluated_any);
+            if !named {
+                found.push(format!("{name:?} is an item of no limit that holds it"));
+            }
+            for stage in stages {
+                let item = line
+                    .items
+                    .iter()
+                    .any(|i| i.item == *name && i.state == *stage);
+                if !item && !unevaluated(name, stage) {
+                    found.push(format!("{name:?} has no item {stage}"));
+                }
+            }
+        }
     }
     found
 }
