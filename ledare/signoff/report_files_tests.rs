@@ -8,12 +8,13 @@ use std::ffi::OsString;
 use super::*;
 use buffa::Message;
 use buffa_descriptor::generated::descriptor::{
-    DescriptorProto, FieldDescriptorProto, FileDescriptorProto, FileDescriptorSet,
+    DescriptorProto, FieldDescriptorProto, FileDescriptorProto, FileDescriptorSet, MessageOptions,
     field_descriptor_proto::{Label, Type},
 };
 
-/// The descriptors of a file of one message, `t.Report`, of a cell and a
-/// repeated double.
+/// The descriptors of a file of one message, `t.Report`, of a cell, a
+/// repeated double, a report within it, a count, a map of strs, a repeated
+/// int, a flag and a map of strs by bools.
 fn descriptors() -> Vec<u8> {
     let field = |name: &str, number: i32, kind: Type, label: Label| FieldDescriptorProto {
         name: Some(name.to_string()),
@@ -32,7 +33,40 @@ fn descriptors() -> Vec<u8> {
                 field: vec![
                     field("cell", 1, Type::TYPE_STRING, Label::LABEL_OPTIONAL),
                     field("ratio", 2, Type::TYPE_DOUBLE, Label::LABEL_REPEATED),
+                    FieldDescriptorProto {
+                        type_name: Some(".t.Report".to_string()),
+                        ..field("inner", 3, Type::TYPE_MESSAGE, Label::LABEL_OPTIONAL)
+                    },
+                    field("count", 4, Type::TYPE_INT32, Label::LABEL_OPTIONAL),
+                    FieldDescriptorProto {
+                        type_name: Some(".t.Report.NamesEntry".to_string()),
+                        ..field("names", 5, Type::TYPE_MESSAGE, Label::LABEL_REPEATED)
+                    },
+                    field("counts", 6, Type::TYPE_INT32, Label::LABEL_REPEATED),
+                    field("flag", 7, Type::TYPE_BOOL, Label::LABEL_OPTIONAL),
+                    FieldDescriptorProto {
+                        type_name: Some(".t.Report.FlagsEntry".to_string()),
+                        ..field("flags", 8, Type::TYPE_MESSAGE, Label::LABEL_REPEATED)
+                    },
                 ],
+                nested_type: [
+                    ("NamesEntry", Type::TYPE_STRING),
+                    ("FlagsEntry", Type::TYPE_BOOL),
+                ]
+                .into_iter()
+                .map(|(name, key)| DescriptorProto {
+                    name: Some(name.to_string()),
+                    field: vec![
+                        field("key", 1, key, Label::LABEL_OPTIONAL),
+                        field("value", 2, Type::TYPE_STRING, Label::LABEL_OPTIONAL),
+                    ],
+                    options: buffa::MessageField::some(MessageOptions {
+                        map_entry: Some(true),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                })
+                .collect(),
                 ..Default::default()
             }],
             ..Default::default()
@@ -229,4 +263,308 @@ fn a_file_is_the_path_that_a_path_keeps() {
         runfile_of(&listed, "_main/report").map(PathBuf::into_os_string),
         Ok(there.into_os_string())
     );
+}
+
+/// A report's known fields, as Python's protobuf reads it: a field of a
+/// number that the message doesn't know, or of another wire type than its
+/// own, left out, within a message too; a repeated number's either form
+/// kept; bytes that aren't one refused.
+#[test]
+fn a_report_s_known_fields_are_python_s() {
+    let mut bytes = vec![0x0a, 3, b'i', b'n', b'v'];
+    // `ratio`, packed, then one alone.
+    bytes.extend([0x12, 8]);
+    bytes.extend(0.5_f64.to_le_bytes());
+    bytes.push(0x11);
+    bytes.extend((-0.0_f64).to_le_bytes());
+    // `cell` as a varint, an unknown number, and `count` as a length.
+    let dropped = [0x08, 5, 0x48, 1, 0x22, 1, 0];
+    bytes.extend(dropped);
+    // `inner`, of a cell and an unknown number, and a varint `count`.
+    bytes.extend([0x1a, 5, 0x0a, 1, b'x', 0x48, 2, 0x20, 7]);
+    let mut kept = vec![0x0a, 3, b'i', b'n', b'v', 0x12, 8];
+    kept.extend(0.5_f64.to_le_bytes());
+    kept.push(0x11);
+    kept.extend((-0.0_f64).to_le_bytes());
+    kept.extend([0x1a, 3, 0x0a, 1, b'x', 0x20, 7]);
+    assert_eq!(known_fields(&descriptors(), "t.Report", &bytes), Ok(kept));
+    // A map's entry kept, and one of another wire type left out.
+    let entry = [0x2a, 6, 0x0a, 1, b'k', 0x12, 1, b'v'];
+    let mut mapped = entry.to_vec();
+    mapped.extend([0x28, 1]);
+    assert_eq!(
+        known_fields(&descriptors(), "t.Report", &mapped),
+        Ok(entry.to_vec())
+    );
+    // Groups, which no proto3 field reads, left out.
+    assert_eq!(
+        known_fields(&descriptors(), "t.Report", &[0x4b, 0x08, 1, 0x4c, 0x20, 1]),
+        Ok(vec![0x20, 1])
+    );
+    for refused in [&b"\x0a\x05in"[..], b"\x0a\x01\xff", b"\x80", b"\x0c"] {
+        assert!(
+            known_fields(&descriptors(), "t.Report", refused).is_err(),
+            "{refused:?}"
+        );
+    }
+    assert_eq!(
+        known_fields(&descriptors(), "t.Other", b""),
+        Err("the descriptors hold no message t.Other".to_string())
+    );
+}
+
+/// Each case as upb reads it of this schema, refused or its known fields,
+/// as Python's protobuf 6.33 gave them (`FromString`, then
+/// `DiscardUnknownFields` of a copy, written by `text_format`): malformed
+/// tags, varints, lengths and groups, strs that aren't UTF-8, packed
+/// lists, and maps' entries, which upb keeps whole as unknown where they
+/// hold any field but their key and value in their own wire types.
+#[test]
+fn a_report_s_bytes_are_read_as_upb_reads_them() {
+    let cases: &[(&str, &str, Option<&str>)] = &[
+        ("tag of six bytes", "0a0463656c6c200188808080800000", None),
+        (
+            "tag of five bytes",
+            "0a0463656c6c2001f8ffffff0f01",
+            Some("cell: \"cell\"\ncount: 1\n"),
+        ),
+        ("tag past 32 bits", "0a0463656c6c200180808080100000", None),
+        (
+            "tag past 32 bits of a number",
+            "0a0463656c6c2001888080801001",
+            None,
+        ),
+        (
+            "tag of 32 bits",
+            "0a0463656c6c2001888080800f01",
+            Some("cell: \"cell\"\ncount: 1\n"),
+        ),
+        ("field number 0", "0a0463656c6c20010001", None),
+        ("wire type 6", "0a0463656c6c20010e", None),
+        ("wire type 7", "0a0463656c6c20010f", None),
+        ("end group alone", "0a0463656c6c20014c", None),
+        ("end group of field 0", "0a0463656c6c200104", None),
+        (
+            "group",
+            "0a0463656c6c20014b48014c",
+            Some("cell: \"cell\"\ncount: 1\n"),
+        ),
+        (
+            "group of a group",
+            "0a0463656c6c20014b5b50015c4c",
+            Some("cell: \"cell\"\ncount: 1\n"),
+        ),
+        ("group mismatched", "0a0463656c6c20014b480154", None),
+        ("group open", "0a0463656c6c20014b4801", None),
+        ("length past the end", "0a0463656c6c20014a0561", None),
+        ("length of 32 bits", "0a0463656c6c20014affffffff0f", None),
+        (
+            "varint of 10 bytes",
+            "0a0463656c6c200148ffffffffffffffffff01",
+            Some("cell: \"cell\"\ncount: 1\n"),
+        ),
+        (
+            "varint of 10 bytes, high",
+            "0a0463656c6c200148ffffffffffffffffff7f",
+            Some("cell: \"cell\"\ncount: 1\n"),
+        ),
+        (
+            "varint of 11 bytes",
+            "0a0463656c6c200148ffffffffffffffffffff01",
+            None,
+        ),
+        ("varint cut", "0a0463656c6c200148ff", None),
+        (
+            "unknown length of garbage",
+            "0a0463656c6c20014a02ffff",
+            Some("cell: \"cell\"\ncount: 1\n"),
+        ),
+        ("a str not UTF-8", "0a01ff", None),
+        (
+            "a str not UTF-8 in a mismatched wire",
+            "0901ff00000000000000",
+            None,
+        ),
+        ("inner of tag 0", "0a0463656c6c20011a020001", None),
+        (
+            "inner of an unknown field",
+            "0a0463656c6c20011a024801",
+            Some("cell: \"cell\"\ninner {\n}\ncount: 1\n"),
+        ),
+        (
+            "inner of a mismatched field",
+            "0a0463656c6c20011a020801",
+            Some("cell: \"cell\"\ninner {\n}\ncount: 1\n"),
+        ),
+        ("inner not UTF-8", "0a0463656c6c20011a030a01ff", None),
+        (
+            "packed ratio",
+            "120800000000000000c0",
+            Some("ratio: -2.0\n"),
+        ),
+        ("packed ratio cut", "120700000000000000", None),
+        ("ratio alone", "1100000000000000c0", Some("ratio: -2.0\n")),
+        ("count packed", "220101", Some("")),
+        (
+            "map entry",
+            "2a060a016b120176",
+            Some("names {\n  key: \"k\"\n  value: \"v\"\n}\n"),
+        ),
+        (
+            "map entry of an unknown field",
+            "2a080a016b1201761803",
+            Some(""),
+        ),
+        ("map entry of a wrong value", "2a050a016b1003", Some("")),
+        ("map entry of a wrong key", "2a050801120176", Some("")),
+        (
+            "map entry of a key alone",
+            "2a030a016b",
+            Some("names {\n  key: \"k\"\n}\n"),
+        ),
+        (
+            "map entry of a key twice",
+            "2a090a016b0a016a120176",
+            Some("names {\n  key: \"j\"\n  value: \"v\"\n}\n"),
+        ),
+        ("map entry not UTF-8", "2a060a01ff120176", None),
+        (
+            "map entry not UTF-8 and unknown",
+            "2a080a01ff1201761803",
+            None,
+        ),
+        ("map entry of a group", "2a080a016b1201761b1c", Some("")),
+        ("map entry malformed", "2a030a016b0e", None),
+        ("map entry as a group", "2b0a016b2c", Some("")),
+        ("map entry as a varint", "2801", Some("")),
+        // Varints of ten bytes whose tenth is past 1, which upb reads as
+        // their 64 bits, and buffa only in their shortest encodings.
+        (
+            "count of ten bytes, high",
+            "20ffffffffffffffffff7f",
+            Some("count: -1\n"),
+        ),
+        (
+            "count of ten bytes, its tenth 2",
+            "2080808080808080808002",
+            Some(""),
+        ),
+        (
+            "flag of ten bytes, high",
+            "38ffffffffffffffffff7f",
+            Some("flag: true\n"),
+        ),
+        (
+            "flag of ten bytes, its tenth 2",
+            "3880808080808080808002",
+            Some(""),
+        ),
+        (
+            "a cell's length of ten bytes",
+            "0a8180808080808080800261",
+            Some("cell: \"a\"\n"),
+        ),
+        (
+            "an inner's length of ten bytes",
+            "1a80808080808080808002",
+            Some("inner {\n}\n"),
+        ),
+        (
+            "counts packed, of ten bytes",
+            "320bffffffffffffffffff7f01",
+            Some("counts: -1\ncounts: 1\n"),
+        ),
+        (
+            "counts alone, of ten bytes",
+            "30ffffffffffffffffff7f",
+            Some("counts: -1\n"),
+        ),
+        (
+            "a map's bool key of ten bytes",
+            "420e0880808080808080808002120176",
+            Some("flags {\n  value: \"v\"\n}\n"),
+        ),
+        (
+            "a map's bool key of ten bytes, high",
+            "420e08ffffffffffffffffff7f120176",
+            Some("flags {\n  key: true\n  value: \"v\"\n}\n"),
+        ),
+        (
+            "a map's value's length of ten bytes",
+            "420e0801128180808080808080800276",
+            Some("flags {\n  key: true\n  value: \"v\"\n}\n"),
+        ),
+        ("a tag of two bytes", "8a000161", Some("cell: \"a\"\n")),
+    ];
+    for (name, hex, expected) in cases {
+        let bytes: Vec<u8> = (0..hex.len())
+            .step_by(2)
+            .map(|at| u8::from_str_radix(&hex[at..at + 2], 16).unwrap())
+            .collect();
+        let found = known_fields(&descriptors(), "t.Report", &bytes);
+        match expected {
+            None => assert!(found.is_err(), "{name}: {found:?}"),
+            Some(text_of) => {
+                let kept = found.unwrap_or_else(|why| panic!("{name}: {why}"));
+                assert_eq!(
+                    text(&descriptors(), "t.Report", &kept).as_deref(),
+                    Ok(*text_of),
+                    "{name}"
+                );
+            }
+        }
+    }
+}
+
+/// A report of messages within messages, or of groups within groups, read
+/// to upb's limit, 100 of them, and refused past it, as upb refused 101.
+#[test]
+fn a_report_is_read_to_upb_s_depth() {
+    let nested = |n: usize| {
+        let mut bytes: Vec<u8> = Vec::new();
+        for _ in 0..n {
+            let mut outer = vec![0x1a];
+            encoded_varint(bytes.len() as u64, &mut outer);
+            outer.extend_from_slice(&bytes);
+            bytes = outer;
+        }
+        bytes
+    };
+    let grouped = |n: usize| [vec![0x4b; n], vec![0x4c; n]].concat();
+    let wrapped = |n: usize, inner: &[u8]| {
+        let mut bytes = inner.to_vec();
+        for _ in 0..n {
+            let mut outer = vec![0x1a];
+            encoded_varint(bytes.len() as u64, &mut outer);
+            outer.extend_from_slice(&bytes);
+            bytes = outer;
+        }
+        bytes
+    };
+    for (n, read) in [(99, true), (100, true), (101, false)] {
+        assert_eq!(
+            known_fields(&descriptors(), "t.Report", &nested(n)).is_ok(),
+            read,
+            "{n} nested"
+        );
+        // A map's entry a message among them, empty, of a key and value,
+        // of an unknown field, by a bool.
+        for entry in [
+            &b"\x2a\x00"[..],
+            b"\x2a\x06\x0a\x01k\x12\x01v",
+            b"\x2a\x02\x48\x01",
+            b"\x42\x02\x08\x01",
+        ] {
+            assert_eq!(
+                known_fields(&descriptors(), "t.Report", &wrapped(n - 1, entry)).is_ok(),
+                read,
+                "{n} nested, an entry the last: {entry:?}"
+            );
+        }
+        assert_eq!(
+            known_fields(&descriptors(), "t.Report", &grouped(n)).is_ok(),
+            read,
+            "{n} grouped"
+        );
+    }
 }

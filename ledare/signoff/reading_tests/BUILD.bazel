@@ -1,0 +1,79 @@
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
+
+package(default_visibility = ["//ledare:users"])
+
+# The descriptors of the reports that the program writes as textproto, of
+# their files and of those that they import, which it compiles in
+# (report_files.rs's `text`): none of signoff.proto's
+# (//ledare/signoff:reading_signoff_crates_test).
+descriptor_set(
+    name = "report_descriptors",
+    visibility = ["//visibility:private"],
+    deps = [
+        "//ledare/signoff/electromigration:electromigration_report_proto",
+        "//ledare/signoff/hot_carriers:hot_carriers_report_proto",
+        "//ledare/signoff/lvs:lvs_report_proto",
+        "//ledare/signoff/poly_currents:poly_currents_report_proto",
+    ],
+)
+
+# The tests' program of a layout's checks, reading.py's in Rust, the crate
+# `reading_program` (reading.rs; proposals/layout_in_rust.md, step 16i-11):
+# its command line as argparse reads it and the checks that it judges, a
+# judge's, which no action's program may contain.
+rust_library(
+    name = "reading_program_rust",
+    srcs = [
+        "checks.rs",
+        "checks_tests.rs",
+        "command.rs",
+        "command_tests.rs",
+        "expanded.rs",
+        "reading.rs",
+        "reading_tests.rs",
+    ],
+    compile_data = [":report_descriptors"],
+    crate_name = "reading_program",
+    crate_root = "reading.rs",
+    rustc_env = {
+        "READING_REPORT_DESCRIPTORS": "$(execpath :report_descriptors)",
+    },
+    rustc_flags = ["-Coverflow-checks=on"],
+    tags = ["judges"],
+    deps = [
+        "//ledare:listing_rust",
+        "//ledare/layout:python_format_rust",
+        "//ledare/signoff:items_rust",
+        "//ledare/signoff:layout_reading_rust",
+        "//ledare/signoff:pool_reading_rust",
+        "//ledare/signoff:python_os_rust",
+        "//ledare/signoff:report_files_rust",
+        "//ledare/signoff/electromigration:electromigration_reading_rust",
+        "//ledare/signoff/electromigration:electromigration_report_rust_proto",
+        "//ledare/signoff/hot_carriers:hot_carriers_reading_rust",
+        "//ledare/signoff/hot_carriers:hot_carriers_report_rust_proto",
+        "//ledare/signoff/lvs:lvs_report_rust_proto",
+        "//ledare/signoff/poly_currents:poly_currents_reading_rust",
+        "//ledare/signoff/poly_currents:poly_currents_report_rust_proto",
+        "@crates//:buffa",
+        "@crates//:libc",
+    ],
+)
+
+rust_test(
+    name = "reading_program_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md); the tests set the environment.
+    args = ["--test-threads=1"],
+    crate = ":reading_program_rust",
+    deps = ["//ledare/pdk:estimated_figure_rust_proto"],
+)
+
+rust_binary(
+    name = "reading",
+    srcs = ["main.rs"],
+    tags = ["judges"],
+    deps = [":reading_program_rust"],
+)
