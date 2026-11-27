@@ -2243,10 +2243,10 @@ py_test(
     args = ["$(rlocationpath //blocks/buck_stage:buck_stage_gf180mcuD_voltages_report_for_framework_tests)"],
     data = ["//blocks/buck_stage:buck_stage_gf180mcuD_voltages_report_for_framework_tests"],
     deps = [
-        "//ledare:listing",
-        "//ledare/signoff:report_files",
-        "//ledare/signoff/voltages:voltages_reading",
+        "//ledare/signoff/reading_tests:processes",
         "//ledare/signoff/voltages:voltages_report_py_pb2",
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
     ],
 )
 

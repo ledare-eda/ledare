@@ -2,19 +2,25 @@
 forward-biased junctions (`ForwardBiased`) on a real block's report: the
 buck stage's on gf180mcuD, whose activity pulls lx below vss in each dead
 time, forward-biasing MN's drain junction past its figure, which its
-schematic states, and never lx above vdd past MP's. Held as the voltage
-test holds it, the statement is the block's; without it the check fails,
-suggesting the statement; and a statement of MP's drain, which no
-condition of the bench bears out, is stale."""
+schematic states, and never lx above vdd past MP's. Judged as the voltage
+test judges it, by the tests' program (`reading voltages`), the statement
+is the block's; without it the check fails, suggesting the statement; and a
+statement of MP's drain, which no condition of the bench bears out, is
+stale."""
 
 from __future__ import annotations
 
+import os
 import sys
+import tempfile
 import unittest
+from pathlib import Path
 
-from ledare import listing
-from ledare.signoff.report_files import read_report
-from ledare.signoff.voltages import voltages_reading, voltages_report_pb2
+from google.protobuf import text_format
+from python.runfiles import runfiles
+
+from ledare.signoff.reading_tests import processes
+from ledare.signoff.voltages import voltages_report_pb2
 
 TARGET = "//blocks/buck_stage:buck_stage"
 
@@ -22,27 +28,55 @@ TARGET = "//blocks/buck_stage:buck_stage"
 # argument.
 REPORT = ""
 
-# The block takes none of Ledare's estimates otherwise, nor gives a figure
-# of its own for its transients.
-_NOTHING_TAKEN = listing.Taken({}, {}, {})
-
 
 def _read() -> voltages_report_pb2.VoltagesReport:
     """The block's report, as its action wrote it."""
-    return read_report(voltages_report_pb2.VoltagesReport, REPORT)
+    files = runfiles.Create()
+    located = files.Rlocation(REPORT) if files is not None else None
+    assert located is not None, REPORT
+    return voltages_report_pb2.VoltagesReport.FromString(Path(located).read_bytes())
 
 
-def _hold(report: voltages_report_pb2.VoltagesReport) -> voltages_reading.Held:
-    """`report` held to what the target takes of the estimates, its own
-    figures and its statements, as the voltage test holds it before it
-    judges, with what is wrong with what it takes."""
-    return voltages_reading.hold(report, _NOTHING_TAKEN, {})
+def _judged(
+    report: voltages_report_pb2.VoltagesReport,
+) -> tuple[voltages_report_pb2.VoltagesReport, list[str], str]:
+    """`report` judged by the voltage test, the block taking none of
+    Ledare's estimates nor giving a figure of its own for its transients:
+    the report as it writes it, held and marked; its problems, each a line,
+    holding's and judging's; and what it prints."""
+    with tempfile.TemporaryDirectory(dir=os.environ.get("TEST_TMPDIR")) as directory:
+        given = Path(directory) / "voltages_report.binpb"
+        given.write_bytes(report.SerializeToString())
+        outputs = Path(directory) / "outputs"
+        outputs.mkdir()
+        _, printed = processes.run(
+            processes.READING,
+            ["voltages", f"--report={given}", f"--block={TARGET}"],
+            outputs,
+        )
+        written = text_format.Parse(
+            (outputs / "voltages_report.txtpb").read_text(),
+            voltages_report_pb2.VoltagesReport(),
+        )
+    _, _, failing = printed.partition("\nThe voltage check fails:\n")
+    problems = [
+        line.removeprefix("  ") for line in failing.split("\n\n")[0].splitlines()
+    ]
+    return written, problems, printed
 
 
-def _junctions(problems: list[str]) -> list[str]:
-    """Of `problems`, those of a junction's forward bias: the block's
-    listed excursions of lx, MP's voltages across it, are no concern
-    here."""
+# The voltage test's words of an overshoot by lx of a MOSFET's voltage, which
+# the block lists and these cases don't.
+_OVERSHOOT = "which lx puts there by overshoot, which known_violations doesn't list on "
+
+
+def _junctions(test: unittest.TestCase, problems: list[str]) -> list[str]:
+    """Of the voltage test's `problems`, those of a junction's forward bias,
+    each other held to be one of lx's overshoots, so that a problem of
+    holding the report, which the program prints with them, fails `test`."""
+    for problem in problems:
+        if "forward V_" not in problem:
+            test.assertIn(_OVERSHOOT, problem)
     return [p for p in problems if "forward V_" in p]
 
 
@@ -51,9 +85,8 @@ class ForwardBiasTest(unittest.TestCase):
         report = _read()
         self.assertTrue(report.latchup_marked)
         self.assertEqual([s.item for s in report.forward_biased], ["MN: forward V_DB"])
-        held = _hold(report)
-        self.assertEqual(held.problems, [])
-        report = held.report
+        report, said, printed = _judged(report)
+        problems = _junctions(self, said)
         findings = [
             f
             for f in [*report.terminals, *report.transients]
@@ -62,15 +95,13 @@ class ForwardBiasTest(unittest.TestCase):
         self.assertTrue(any(f.stated for f in findings), findings)
         self.assertFalse(any(f.over for f in findings), findings)
         self.assertEqual(list(report.stale_forward_bias), [])
-        self.assertEqual(_junctions(voltages_reading.judge(report, TARGET, "", {})), [])
+        self.assertEqual(problems, [], printed)
 
     def test_without_the_statement_the_check_fails(self) -> None:
         report = _read()
         del report.forward_biased[:]
-        held = _hold(report)
-        self.assertEqual(held.problems, [])
-        report = held.report
-        (problem,) = _junctions(voltages_reading.judge(report, TARGET, "", {}))
+        _, said, printed = _judged(report)
+        (problem,) = _junctions(self, said)
         self.assertTrue(
             problem.startswith(
                 "MN: forward V_DB is forward-biased past its figure, which "
@@ -78,20 +109,21 @@ class ForwardBiasTest(unittest.TestCase):
             ),
             problem,
         )
-        listed = voltages_reading.to_list(report, {}, _NOTHING_TAKEN)
+        # What the target would list, after its problems.
+        listed = printed.partition("\nThe voltage check fails:\n")[2].partition("\n\n")[
+            2
+        ]
         self.assertIn('ForwardBiased("MN", "d", "<why>")', listed)
         self.assertNotIn("NMOS forward bias", listed)
 
     def test_a_statement_of_mp_s_drain_is_stale(self) -> None:
         report = _read()
         report.forward_biased.add(item="MP: forward V_DB", why="a test's")
-        held = _hold(report)
-        self.assertEqual(held.problems, [])
-        report = held.report
+        report, said, printed = _judged(report)
+        (problem,) = _junctions(self, said)
         self.assertEqual(
             [s.item for s in report.stale_forward_bias], ["MP: forward V_DB"]
         )
-        (problem,) = _junctions(voltages_reading.judge(report, TARGET, "", {}))
         self.assertTrue(
             problem.startswith(
                 "MP: forward V_DB is stated forward-biased (a test's), but no "

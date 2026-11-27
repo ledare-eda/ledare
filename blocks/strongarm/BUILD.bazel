@@ -500,7 +500,6 @@ py_test(
         "//ledare/pdk:stress_estimates",
         "//ledare/quantity",
         "//ledare/schematic",
-        "//ledare/signoff:report_files",
         "//ledare/signoff/lvs:lvs_report_py_pb2",
         "//ledare/spec",
         "//ledare/spec:data_run",
@@ -511,5 +510,6 @@ py_test(
         "//ledare/spec/measurements:protocol_py_pb2",
         "//ledare/spec/measurements:roles_py_pb2",
         "//tools/python:sharded_unittest",
+        "@rules_python//python/runfiles",
     ],
 )
