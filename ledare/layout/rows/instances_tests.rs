@@ -3808,3 +3808,122 @@ fn a_shape_on_an_open_layer_stands_for_what_the_decks_cant_tell_from_it() {
         ]
     );
 }
+
+/// A cell of cells nested `depth` deep, `c0` placing `c1` as X, a nm to the
+/// right, and so on, the deepest drawing m1 on its port a, which every
+/// level connects to its own a, and on p, which none connects.
+fn nested(depth: usize) -> (Library, BTreeMap<String, Module>) {
+    use cell_rust_proto::ledare::{
+        Cell, Geometry, Placement, Rect as RectMessage, Shape as ShapeMessage,
+    };
+    use circuit_rust_proto::ledare::{Connection, Netlist};
+    let shape = |net: &str| ShapeMessage {
+        layer: "m1".to_string(),
+        net: net.to_string(),
+        rect: buffa::MessageField::some(RectMessage {
+            x0: 0,
+            y0: 0,
+            x1: 10,
+            y1: 10,
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut cells = Vec::with_capacity(depth + 1);
+    let mut modules = BTreeMap::new();
+    for k in 0..=depth {
+        let name = format!("c{k}");
+        let geometry = if k == depth {
+            Geometry {
+                shapes: vec![shape("a"), shape("p")],
+                ..Default::default()
+            }
+        } else {
+            let next = format!("c{}", k + 1);
+            modules.insert(
+                name.clone(),
+                Module {
+                    name: name.clone(),
+                    body: Some(module::Body::from(Netlist {
+                        instances: vec![Instance {
+                            name: "X".to_string(),
+                            module: next.clone(),
+                            connections: vec![Connection {
+                                port: "a".to_string(),
+                                net: "a".to_string(),
+                                ..Default::default()
+                            }],
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    })),
+                    ..Default::default()
+                },
+            );
+            Geometry {
+                placements: vec![Placement {
+                    name: "X".to_string(),
+                    cell: next,
+                    x: 1,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }
+        };
+        cells.push(Cell {
+            name,
+            body: Some(cell::Body::from(geometry)),
+            ..Default::default()
+        });
+    }
+    let library = Library {
+        cells,
+        top: "c0".to_string(),
+        pdk: "sky130A".to_string(),
+        ..Default::default()
+    };
+    (library, modules)
+}
+
+/// A cell nested 3,000 deep, deeper than a thread's stack of 256 KiB holds
+/// a frame a level, is flattened whole, its deepest shapes where each
+/// placement puts them and on the nets that each level connects them to, a
+/// net that none connects its own at its path: the walk keeps a stack of its
+/// own, on a thread of a 256 KiB stack, which the recursion that it replaced
+/// overflowed at this depth.
+#[test]
+fn a_cell_nested_deeper_than_the_stack_is_flattened_whole() {
+    const DEPTH: usize = 3_000;
+    let found = std::thread::Builder::new()
+        .stack_size(256 * 1024)
+        .spawn(|| {
+            let (library, modules) = nested(DEPTH);
+            let mut found = Flattening {
+                library: &library,
+                modules: &modules,
+                path: Vec::new(),
+                shapes: Vec::new(),
+                rects: Vec::new(),
+                records: None,
+            };
+            flat(
+                &mut found,
+                "c0",
+                &|r: &Rect| *r,
+                &|n: &str| n.to_string(),
+                None,
+            )
+            .map(|()| (found.shapes, found.path))
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+    let (shapes, path) = found.unwrap();
+    assert!(path.is_empty(), "{path:?}");
+    let at = r(DEPTH as i64, 0, DEPTH as i64 + 10, 10);
+    let private = format!("{}p", "X/".repeat(DEPTH));
+    assert_eq!(
+        shapes,
+        [Shape::new("m1", at, "a"), Shape::new("m1", at, &private)]
+    );
+}

@@ -68,7 +68,7 @@
 //! then faces keeps the rules from it, and no array that every cut would
 //! make across the seam stands there.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use cell_rust_proto::ledare::{Library, cell};
 use circuit_rust_proto::ledare::{Instance, Module, intent, module, port};
@@ -908,6 +908,47 @@ struct Flattening<'a> {
     records: Option<matched::Records>,
 }
 
+/// A cell that [`flat`]'s walk reads, with how its placer placed it: the
+/// placement's transform, its instance's connections by port and the
+/// placement's name, none of the walk's top cell; its module's instances;
+/// and the next of its placements to read. Its block is the walk's while it
+/// reads the cell ([`Walk::entered`]).
+struct Level<'a> {
+    name: &'a str,
+    geometry: &'a cell_rust_proto::ledare::Geometry,
+    from: Option<(Transform, BTreeMap<&'a str, &'a str>, &'a str)>,
+    instances: BTreeMap<&'a str, &'a Instance>,
+    next: usize,
+}
+
+/// Where the walk's top cell puts `r`, a rectangle of the deepest of
+/// `levels`: each level's placement in its placer, the deepest's first,
+/// then the top's `place`, as each placer's placement composes with its
+/// own.
+fn placed_at(levels: &[Level<'_>], place: &dyn Fn(&Rect) -> Rect, r: &Rect) -> Rect {
+    let mut at = *r;
+    for (transform, _, _) in levels.iter().rev().filter_map(|l| l.from.as_ref()) {
+        at = transform.rect(&at);
+    }
+    place(&at)
+}
+
+/// The net that the walk's top cell names its own `n`, a net of the
+/// deepest of `levels`: through each level's instance's connections, the
+/// deepest's first, a port that none connects the placement's own,
+/// `<placement>/<net>`, then the top's `net`.
+fn net_at(levels: &[Level<'_>], net: &dyn Fn(&str) -> String, n: &str) -> String {
+    // A connection's net borrowed, a private net's name alone made.
+    let mut name = std::borrow::Cow::Borrowed(n);
+    for (_, connections, placement) in levels.iter().rev().filter_map(|l| l.from.as_ref()) {
+        name = match connections.get(name.as_ref()) {
+            Some(outer) => std::borrow::Cow::Borrowed(*outer),
+            None => std::borrow::Cow::Owned(format!("{placement}/{name}")),
+        };
+    }
+    net(&name)
+}
+
 /// The shapes of cell `name` of the library and of the cells that it
 /// places, at every depth, where `place` puts each, each on the net that
 /// `net` names its own by; and the rectangles of its box, its shapes' and
@@ -915,7 +956,10 @@ struct Flattening<'a> {
 /// where it is none, a subcell's own drawing's, which is the layout's own:
 /// where `found` records, each block's records, of its own shapes, as
 /// [`matched::record`] makes them, each block that a cell places
-/// [`matched::Block::inside`] that cell's.
+/// [`matched::Block::inside`] that cell's. Each cell is read before the
+/// cells that it places, in their order, on a stack of the walk's own
+/// rather than the thread's, so that a cell nested however deep is read
+/// (decisions/layout_library.md).
 fn flat(
     found: &mut Flattening<'_>,
     name: &str,
@@ -923,8 +967,126 @@ fn flat(
     net: &dyn Fn(&str) -> String,
     block: Option<&matched::Block>,
 ) -> std::result::Result<(), String> {
+    let mut levels: Vec<Level<'_>> = Vec::new();
+    // The library's cells by name, the first of each name, as a search of
+    // them finds it, and the cells on the path, each found once a level.
+    let mut cells: HashMap<&str, &cell_rust_proto::ledare::Cell> = HashMap::new();
+    for c in &found.library.cells {
+        cells.entry(c.name.as_str()).or_insert(c);
+    }
+    let mut walk = Walk {
+        cells,
+        active: found.path.iter().cloned().collect(),
+        block: block.cloned(),
+        lengths: Vec::new(),
+    };
+    let top = Entered { name, from: None };
+    enter(found, &mut walk, &mut levels, top, place, net)?;
+    while let Some(level) = levels.last_mut() {
+        let Some(p) = level.geometry.placements.get(level.next) else {
+            if levels.pop().is_some_and(|l| l.from.is_some()) {
+                walk.left();
+            }
+            if let Some(left) = found.path.pop() {
+                walk.active.remove(&left);
+            }
+            continue;
+        };
+        level.next += 1;
+        let cell = level.name;
+        let Some(instance) = level.instances.get(p.name.as_str()) else {
+            return Err(format!(
+                "its cell {cell} places {}, which is no instance of its module",
+                repr(&p.name)
+            ));
+        };
+        let inner = Transform {
+            x: p.x,
+            y: p.y,
+            rotation: turn_of(p.rotation, &format!("{cell}'s {}", p.name))?,
+            mirror: p.mirror,
+        };
+        let connections: BTreeMap<&str, &str> = instance
+            .connections
+            .iter()
+            .map(|c| (c.port.as_str(), c.net.as_str()))
+            .collect();
+        let entered = Entered {
+            name: p.cell.as_str(),
+            from: Some((inner, connections, p.name.as_str())),
+        };
+        walk.entered(&p.name);
+        enter(found, &mut walk, &mut levels, entered, place, net)?;
+    }
+    Ok(())
+}
+
+/// What [`flat`]'s walk looks its cells up by: the library's cells by name,
+/// and the names on the path, which a cell may not place again.
+struct Walk<'a> {
+    cells: HashMap<&'a str, &'a cell_rust_proto::ledare::Cell>,
+    active: HashSet<String>,
+    block: Option<matched::Block>,
+    lengths: Vec<Option<usize>>,
+}
+
+impl Walk<'_> {
+    /// The block of the cell that the walk enters as `name`: of the block
+    /// of the cell that places it, inside it
+    /// ([`matched::Block::inside`]), its path grown by the name; the path's
+    /// length before kept, so that [`Walk::left`] cuts it back, each block's
+    /// path made once rather than kept at every level.
+    fn entered(&mut self, name: &str) {
+        match self.block.as_mut() {
+            Some(block) => {
+                self.lengths.push(Some(block.path.len()));
+                block.path.push('/');
+                block.path.push_str(name);
+            }
+            None => {
+                self.lengths.push(None);
+                self.block = Some(matched::Block::placed(name));
+            }
+        }
+    }
+
+    /// The block of the cell that placed the one that the walk leaves.
+    fn left(&mut self) {
+        match self.lengths.pop() {
+            Some(Some(length)) => {
+                if let Some(block) = self.block.as_mut() {
+                    block.path.truncate(length);
+                }
+            }
+            Some(None) => self.block = None,
+            None => {}
+        }
+    }
+}
+
+/// A cell that [`flat`]'s walk enters: its name, and how its placer placed
+/// it.
+struct Entered<'a, 'n> {
+    name: &'n str,
+    from: Option<(Transform, BTreeMap<&'a str, &'a str>, &'a str)>,
+}
+
+/// [`flat`]'s reading of the cell `entered` names, a level below the
+/// deepest of `levels`: its shapes, where the walk's top cell puts them
+/// and on its nets, its block's records, and its pins' rectangles, then
+/// its module's instances, which it places; the level pushed on `levels`,
+/// and its name on the path; or what is wrong with it.
+fn enter<'a>(
+    found: &mut Flattening<'a>,
+    walk: &mut Walk<'a>,
+    levels: &mut Vec<Level<'a>>,
+    entered: Entered<'a, '_>,
+    place: &dyn Fn(&Rect) -> Rect,
+    net: &dyn Fn(&str) -> String,
+) -> std::result::Result<(), String> {
+    let name = entered.name;
     let library = found.library;
-    let Some(cell) = library.cells.iter().find(|c| c.name == name) else {
+    let Some(cell) = walk.cells.get(name).copied() else {
         return Err(format!(
             "its cells, of {}, hold none named {}",
             library.top,
@@ -941,21 +1103,32 @@ fn flat(
         }
         None => return Err(format!("its cell {name} has no body")),
     };
-    if found.path.iter().any(|c| c == name) {
+    if walk.active.contains(name) {
         return Err(format!(
             "its cell {name} places itself, through {}",
             found.path.join(", ")
         ));
     }
     found.path.push(name.to_string());
+    walk.active.insert(name.to_string());
+    let name = cell.name.as_str();
+    levels.push(Level {
+        name,
+        geometry,
+        from: entered.from,
+        instances: BTreeMap::new(),
+        next: 0,
+    });
+    let placed = |r: &Rect| placed_at(levels, place, r);
+    let within = |n: &str| net_at(levels, net, n);
     let mut own = Vec::with_capacity(geometry.shapes.len());
     for (k, s) in geometry.shapes.iter().enumerate() {
         let at = rect_of(&s.rect, &format!("{name}'s shapes[{k}]"))?;
-        let rect = place(&at);
+        let rect = placed(&at);
         let on = if s.net.is_empty() {
             String::new()
         } else {
-            net(&s.net)
+            within(&s.net)
         };
         found.shapes.push(Shape::new(&s.layer, rect, &on));
         found.rects.push(rect);
@@ -965,7 +1138,7 @@ fn flat(
             net: &s.net,
         });
     }
-    if let (Some(block), Some(records)) = (block, found.records.as_mut()) {
+    if let (Some(block), Some(records)) = (walk.block.as_ref(), found.records.as_mut()) {
         let read = matched::Read {
             block,
             cell: name,
@@ -973,12 +1146,12 @@ fn flat(
             shapes: &own,
             module: found.modules.get(name),
         };
-        matched::record(records, &read, place, net)?;
+        matched::record(records, &read, &placed, &within)?;
     }
     for (k, p) in geometry.pins.iter().enumerate() {
         found
             .rects
-            .push(place(&rect_of(&p.rect, &format!("{name}'s pins[{k}]"))?));
+            .push(placed(&rect_of(&p.rect, &format!("{name}'s pins[{k}]"))?));
     }
     if !geometry.placements.is_empty() {
         let Some(module) = found.modules.get(name) else {
@@ -995,34 +1168,10 @@ fn flat(
                 .collect(),
             _ => BTreeMap::new(),
         };
-        for p in &geometry.placements {
-            let Some(instance) = instances.get(p.name.as_str()) else {
-                return Err(format!(
-                    "its cell {name} places {}, which is no instance of its module",
-                    repr(&p.name)
-                ));
-            };
-            let inner = Transform {
-                x: p.x,
-                y: p.y,
-                rotation: turn_of(p.rotation, &format!("{name}'s {}", p.name))?,
-                mirror: p.mirror,
-            };
-            let connections: BTreeMap<&str, &str> = instance
-                .connections
-                .iter()
-                .map(|c| (c.port.as_str(), c.net.as_str()))
-                .collect();
-            let placed = |r: &Rect| place(&inner.rect(r));
-            let within = |n: &str| match connections.get(n) {
-                Some(outer) => net(outer),
-                None => net(&format!("{}/{n}", p.name)),
-            };
-            let inner = matched::Block::inside(block, &p.name);
-            flat(found, &p.cell, &placed, &within, Some(&inner))?;
+        if let Some(level) = levels.last_mut() {
+            level.instances = instances;
         }
     }
-    found.path.pop();
     Ok(())
 }
 

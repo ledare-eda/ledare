@@ -2165,16 +2165,6 @@ is an MR of its own, at the point that it names.
   rows step: the earlier cells' shapes borrowed, or held once as they grow,
   which changes no result.
 
-- **The rows' flattening of a deep cell** (`rows/instances.rs`'s `flat`), which
-  recurses a frame a level and overflows the stack of a cell of cells nested
-  about 100,000 deep (!1283, by gdb's backtrace), where 1,100 levels place. The
-  rows step, the Python's drawing step and the drawing program call it alike,
-  before the program's walk of a row's cell refuses from 300 levels
-  (`draw_rows::row_cells::LEVELS`); no block nests past one. Alone, rerunning
-  the rows step: a walk on a stack of its own, which changes no result, or the
-  walk's bound of 300, which refuses from 300 levels in the rows step too, a
-  departure to state.
-
 - **The comments that name the fill's deleted Python** (10b): ledare/layout/
   eda.py's docstring names layout/fill/fill.py as what runs `run_klayout` and
   `run_magic_with_tech`, which have no caller since; fill/fill_cells.py's
