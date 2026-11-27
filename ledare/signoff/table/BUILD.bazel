@@ -185,8 +185,30 @@ rust_binary(
     tags = ["judges"],
     deps = [
         ":signoff_table_rust",
-        "//ledare/signoff:python_os_rust",
-        "@crates//:buffa",
+    ],
+)
+
+# The sign-off view's data binary in Rust (data_main.rs): runs in the manual
+# action `name_<pdk>_signoff_data` under an exemption of the no-judging rule
+# (decisions/verification.md, "No action's program contains a test's judging
+# code"), writing the binary `SignoffTable` protobuf alone, never markdown.
+# It carries no `judges` tag because `no_judging_test`'s `exempt` refuses any
+# target tagged `judges` (matching `//ledare/view/spec:bench_view`); its dep
+# `:signoff_table_rust` carries the tag, which is what `_judging_aspect` reads,
+# so any non-exempt action reaching this binary still fails `no_judging_test`.
+# `:signoff_table` above keeps `tags = ["judges"]` because it is a `bazel run`
+# binary that is never exempted (so tagging it also refuses any attempt to put
+# it in `exempt`).
+# `testonly` stays until the sign-off table's Rust port finishes all line
+# families and switches `_signoff_table` to Rust (matching `:signoff_table`;
+# note that each block's `name_<pdk>_signoff_data` target remains `testonly`
+# as long as the check reports it reads are `testonly`).
+rust_binary(
+    name = "signoff_data",
+    testonly = True,
+    srcs = ["data_main.rs"],
+    deps = [
+        ":signoff_table_rust",
     ],
 )
 

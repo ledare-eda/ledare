@@ -33,7 +33,8 @@ each, and its own figures in place of others', by PDK, in each one's unit;
 checks' planning and reports, its name where the block declines it and
 its value where it overrides it, never its reason
 (`estimate_arguments`), as it reaches the sweep
-(`sweep_estimate_arguments`), and the tests and tables get the reasons
+(`sweep_estimate_arguments`), and the tests, tables and sign-off view's
+manual data action (`name_<pdk>_signoff_data`) get the reasons
 (`estimate_reason_arguments`).
 """
 
@@ -1066,10 +1067,11 @@ def estimate_arguments(declined_estimates, estimate_overrides, pdk, fills, estim
     for each that it gives its own figure for there, in the order of their
     names. They change what the action computes, as the spec checks'
     planning deals a mismatch by them, so they reach it without their
-    reasons, which reach the tests and tables alone
+    reasons, which reach the tests, tables and sign-off view's manual data
+    action (`name_<pdk>_signoff_data`) alone
     (`estimate_reason_arguments`), so that an edit of a reason reruns no
-    action; and only where the block takes one, so that no other block's
-    command line changes.
+    check's action; and only where the block takes one, so that no other
+    block's command line changes.
 
     Args:
       declined_estimates: A LedareBlockInfo's `declined_estimates`.
@@ -1202,11 +1204,11 @@ def estimate_figure_arguments(estimate_overrides, pdks, reads = None, estimates 
     `--estimate-figure=<pdk>|<estimate>|<figure>|<value>` for each figure
     that the block gives in place of the estimate's, `<figure>` its name,
     "core: pmos", or empty where the estimate has one figure. They reach
-    the tests and tables alone, never the check's action, which measured
-    against the estimate (decisions/verification.md, "A check's action
-    measures, and its test judges by what the block lists"); a mismatch's
-    value reaches its planning (`estimate_arguments`), whose reports give
-    it.
+    the tests, the tables and the sign-off view's manual data action alone,
+    never the check's action, which measured against the estimate
+    (decisions/verification.md, "A check's action measures, and its test
+    judges by what the block lists"); a mismatch's value reaches its
+    planning (`estimate_arguments`), whose reports give it.
 
     Args:
       estimate_overrides: A LedareBlockInfo's `estimate_overrides`.
@@ -1318,9 +1320,10 @@ def transient_figure_arguments(transient_figures, pdks):
     `--transient-figure=<pdk>|<class>|<peak>|<duty>|<why>` for each class on
     each of `pdks` that the block gives its own figure for, in the order of
     the classes' names, which ledare/listing.py's `transient_figures`
-    reads. They reach the voltage test and the sign-off table alone, never
-    the check's action, which measures each finding's peak and time past
-    the figure that holds it at DC whatever the block gives
+    reads. They reach the voltage test, the block's sweep, the sign-off
+    table and the sign-off view's manual data action alone, never the
+    check's action, which measures each finding's peak and time past the
+    figure that holds it at DC whatever the block gives
     (decisions/verification.md, "A check's action measures, and its test
     judges by what the block lists").
 
@@ -1398,10 +1401,11 @@ def unsimulated_arguments(unsimulated):
     """A table's `--unsimulated` arguments: what the spec checks leave out.
 
     Each is `--unsimulated=<kind>|<why>`, by kind, for the sign-off and
-    qualification tables, which say what the target leaves out and why;
-    the spec checks' actions get the kinds alone (the runner's
+    qualification tables and the sign-off view's manual data action
+    (`name_<pdk>_signoff_data`), which say what the target leaves out and
+    why; the spec checks' actions get the kinds alone (the runner's
     `--unsimulated`, ledare/spec/simulation.bzl and report.bzl), so that an
-    edit of a reason reruns no action.
+    edit of a reason reruns no check's action.
 
     Args:
       unsimulated: A LedareBlockInfo's `unsimulated`, or a dict like it.

@@ -7,7 +7,9 @@
 //! checked it> |", each cell on one line, its pipes escaped.
 
 use python_format::is_space;
-use signoff_table_rust_proto::ledare::signoff::table::{Basis, Line, Part, Rating, SignoffTable};
+use signoff_table_rust_proto::ledare::signoff::table::{
+    Basis, Line, Part, ProcessTable, Rating, SignoffTable,
+};
 
 use crate::heading::rating_words;
 
@@ -117,35 +119,38 @@ pub fn part_heading(pdk: &str, part: &Part) -> Result<String, String> {
     ))
 }
 
-/// The introduction, with its sentence of the estimates where a line of any
-/// process rests on an estimate or the block's own figure in its place, and
-/// of the block's own transients' figures where a line rests on them.
-pub fn introduction(table: &SignoffTable) -> String {
+/// The sentences of the table's introduction, in order: `INTRO` always,
+/// `ESTIMATES_INTRO` where a line of any process rests on an estimate or the
+/// block's own figure in its place, and `OWN_TRANSIENTS_INTRO` where a line
+/// rests on the block's own transients' figures.
+pub fn introduction(processes: &[ProcessTable]) -> Vec<String> {
     let lines = || {
-        table
-            .processes
+        processes
             .iter()
             .flat_map(|process| &process.parts)
             .flat_map(|part| &part.lines)
     };
-    let mut intro = INTRO.to_string();
+    let mut parts = vec![INTRO.to_string()];
     if lines().any(|line| line.rests_on_figure) {
-        intro = format!("{intro} {ESTIMATES_INTRO}");
+        parts.push(ESTIMATES_INTRO.to_string());
     }
     if lines().any(|line| line.own_transients) {
-        intro = format!("{intro} {OWN_TRANSIENTS_INTRO}");
+        parts.push(OWN_TRANSIENTS_INTRO.to_string());
     }
-    intro
+    parts
 }
 
 /// The table's markdown (`render`).
 pub fn render(table: &SignoffTable) -> Result<String, String> {
+    if table.introduction.is_empty() {
+        return Err("a table without its introduction".into());
+    }
     let mut out = vec![
         format!("<!-- Rendered by `bazel run {}`. -->", table.target),
         String::new(),
         format!("# Sign-off of {}", table.block),
         String::new(),
-        introduction(table),
+        table.introduction.join(" "),
     ];
     for process in &table.processes {
         for part in &process.parts {

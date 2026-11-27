@@ -3,16 +3,20 @@
 //! first refusal is the Python's (`compose`); and the table written where
 //! `--output` says, or printed (`write`, ledare/tables/table_file.py's).
 
+use std::ffi::OsString;
+use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 
+use buffa::Message;
 use signoff_table_rust_proto::ledare::signoff::table::{
     Basis, Line, Part, ProcessTable, SignoffTable,
 };
 
-use crate::arguments::Block;
+use crate::arguments::{Block, read_command};
 use crate::heading::summary;
 use crate::inputs::{Find, read_process};
 use crate::lines::{Slot, slots};
+use crate::render::{introduction, render};
 
 #[cfg(test)]
 #[path = "table_tests.rs"]
@@ -72,6 +76,7 @@ pub fn compose(block: &Block, target: &str, find: &Find<'_>) -> Result<Composed,
         table.processes.push(process_table(&process.pdk, &found));
         all.push((process.pdk.clone(), found));
     }
+    table.introduction = introduction(&table.processes);
     Ok(Composed { table, slots: all })
 }
 
@@ -98,4 +103,66 @@ pub fn write(text: &[u8], output: &str, working: Option<&Path>) -> Result<(), St
         std::fs::create_dir_all(parent).map_err(|error| python_os::os_error(&error, parent).1)?;
     }
     std::fs::write(&path, text).map_err(|error| python_os::os_error(&error, &path).1)
+}
+
+/// What a command-line binary of the crate writes (`run`).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Output {
+    /// Renders markdown to `--output` (or stdout) and, if `--data` is set,
+    /// also writes the `SignoffTable` protobuf there (`signoff_table`).
+    Table,
+    /// Writes the `SignoffTable` protobuf to `--data` alone, never rendering
+    /// or printing markdown (`signoff_data`).
+    Data,
+}
+
+/// Runs the table or data command of `argv`: checks arguments for UTF-8,
+/// expands `@` files and parses them (`read_command`), keeps only the
+/// processes asked for by `--only-process`, composes the `SignoffTable`, and
+/// writes what `mode` asks for. Returns `(exit_status, stderr_words)` on
+/// refusal: 2 for argument errors, 1 for read, compose, render or write errors.
+pub fn run(
+    argv: Vec<OsString>,
+    find: &Find<'_>,
+    working: Option<&Path>,
+    mode: Output,
+) -> Result<(), (u8, String)> {
+    let mut arguments = Vec::new();
+    for arg in argv {
+        let text = arg.into_string().map_err(|arg| {
+            let words = python_os::fs_words(arg.as_bytes());
+            (2, format!("{words}: an argument that isn't UTF-8"))
+        })?;
+        arguments.push(text);
+    }
+    let (options, block) = read_command(&arguments, find).map_err(|words| (2, words))?;
+    if mode == Output::Data {
+        if !options.output.is_empty() {
+            return Err((
+                2,
+                "--output isn't taken by signoff_data: give --data".into(),
+            ));
+        }
+        if options.data.is_empty() {
+            return Err((2, "give --data".into()));
+        }
+    }
+    let block = block
+        .only_processes(&options.only_processes)
+        .map_err(|words| (2, words))?;
+    let made = || -> Result<(), String> {
+        let composed = compose(&block, &options.target, find)?;
+        if mode == Output::Table {
+            write(
+                render(&composed.table)?.as_bytes(),
+                &options.output,
+                working,
+            )?;
+        }
+        if !options.data.is_empty() {
+            write(&composed.table.encode_to_vec(), &options.data, working)?;
+        }
+        Ok(())
+    };
+    made().map_err(|words| (1, words))
 }

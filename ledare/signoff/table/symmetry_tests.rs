@@ -775,18 +775,21 @@ fn the_gate_holds_their_structure() {
     let (symmetry, drops) = lines_of(&everything(), &everything_listed());
     let table = |lines: Vec<Line>| {
         let (words, counts) = summary(&lines);
-        SignoffTable {
-            processes: vec![ProcessTable {
-                pdk: "sky130A".into(),
-                parts: vec![Part {
-                    basis: Basis::RULE.into(),
-                    summary: words,
-                    counts,
-                    lines,
-                    ..Part::default()
-                }],
-                ..ProcessTable::default()
+        let processes = vec![ProcessTable {
+            pdk: "sky130A".into(),
+            parts: vec![Part {
+                basis: Basis::RULE.into(),
+                summary: words,
+                counts,
+                lines,
+                ..Part::default()
             }],
+            ..ProcessTable::default()
+        }];
+        let introduction = crate::render::introduction(&processes);
+        SignoffTable {
+            processes,
+            introduction,
             ..SignoffTable::default()
         }
     };

@@ -191,6 +191,44 @@ fn a_file_by_its_path_in_the_runfiles() {
     assert_eq!(reports.drc.expect("DRC's").cell, "x");
 }
 
+/// `runfiles_or_path` locates files and directories by direct relative path
+/// when no runfiles entry matches, as a Bazel build action passes execroot
+/// paths.
+#[test]
+fn exec_paths_are_located_without_runfiles() {
+    let at = directory("exec_paths");
+    let drc_abs = PathBuf::from(written(&at, "drc.binpb", &drc("exec_cell")));
+    let cwd = std::env::current_dir().expect("cwd");
+    let rel = |target: &Path| -> String {
+        let mut up = PathBuf::new();
+        for _ in cwd.components() {
+            up.push("..");
+        }
+        let joined = up.join(target.strip_prefix("/").unwrap_or(target));
+        assert!(!joined.is_absolute(), "expected relative path: {joined:?}");
+        joined.to_string_lossy().into_owned()
+    };
+    let drc_rel = rel(&drc_abs);
+    let args_abs = at.join("table.args");
+    std::fs::write(
+        &args_abs,
+        format!("--process=sky130A\n--report=drc|{drc_rel}\n"),
+    )
+    .expect("written");
+    let args_rel = rel(&args_abs);
+    let dir_rel = rel(&at);
+    let missing_rel = rel(&at.join("missing.binpb"));
+
+    let find = runfiles_or_path();
+    assert_eq!(find(&drc_rel), Some(PathBuf::from(&drc_rel)));
+    assert_eq!(find(&dir_rel), Some(PathBuf::from(&dir_rel)));
+    assert_eq!(find(&missing_rel), None);
+    let argv = vec!["--target=//t:t".to_string(), format!("@{args_rel}")];
+    let (_, block) = crate::arguments::read_command(&argv, &find).expect("expanded");
+    let reports = read(&block.processes[0], &find).expect("read");
+    assert_eq!(reports.drc.expect("DRC's").cell, "exec_cell");
+}
+
 /// A block of a process: its descriptor and its answers given, and what
 /// else `arguments` give.
 fn block_of(at: &Path, arguments: &[&str]) -> (Block, Process) {

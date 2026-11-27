@@ -97,9 +97,11 @@
 //! poly checks, each a check of the electromigration check's pool
 //! (`electromigration`, `poly`).
 //!
-//! A judge's crate, tagged `judges`: no action's program may link it
+//! A judge's crate, tagged `judges`: no check's action may link it
 //! (decisions/verification.md, "No action's program contains a test's
-//! judging code"); the table is a binary, which no action runs. Where its
+//! judging code"); its one action is the manual sign-off view data action
+//! (`name_<pdk>_signoff_data`, `//ledare/signoff/table:signoff_data`),
+//! under the narrow exemption for manual views. Where its
 //! words or its refusals depart from table.py's, the departure is a refusal,
 //! never another answer: what the Python read, it reads the same.
 

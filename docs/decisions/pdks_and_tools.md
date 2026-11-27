@@ -1509,7 +1509,8 @@ figure's in !341; the rest by the programs that carry them, unmeasured):
   block's decline or override of it: the actions of that block's own two answers
   files, its planning and the pool's reports on the PDK, an override's beside
   the electromigration check's writing the same bytes, and the simulations that
-  the decline leaves out; its reason, the tests alone. Adding the two of
+  the decline leaves out; its reason, the tests, the tables and the sign-off
+  view's manual data action (`name_<pdk>_signoff_data`) alone. Adding the two of
   sky130A, with the inverter's use at 125 °C (step 5), as the programs changed
   too, reran every pool's planning on both PDKs, 204 actions, and the five
   checks' 340 reports, each writing the same bytes but sky130A's
@@ -1521,14 +1522,15 @@ figure's in !341; the rest by the programs that carry them, unmeasured):
 - a block's decline of a mismatch, or its figure in place of one (blocks.md, "A
   block declines one of Ledare's estimates ..."): its spec checks' planning and
   reports on the PDKs that have the estimate, the Monte Carlo sessions whose
-  requests it changes, and its tests and tables; its reason, the tests and
-  tables alone, as no action gets it (measured in !322: the Miller OTA's decline
-  reran its gf180mcuD checks' planning, merges, 14 sessions and two reports,
-  nothing on sky130A). *Rejected:* one binary per PDK (an edit of one estimate
-  would rerun the readers of every one); a source file per estimate (one file
-  per PDK is Ledare's list of its gaps, read in one place, and the compile
-  splits it as finely); one listing of every estimate in every reader (a new
-  check's figure would rerun every planning action of both PDKs); a planning
+  requests it changes, and its tests and tables; its reason, the tests, the
+  tables and the sign-off view's manual data action (`name_<pdk>_signoff_data`)
+  alone, as no check's action gets it (measured in !322: the Miller OTA's
+  decline reran its gf180mcuD checks' planning, merges, 14 sessions and two
+  reports, nothing on sky130A). *Rejected:* one binary per PDK (an edit of one
+  estimate would rerun the readers of every one); a source file per estimate
+  (one file per PDK is Ledare's list of its gaps, read in one place, and the
+  compile splits it as finely); one listing of every estimate in every reader (a
+  new check's figure would rerun every planning action of both PDKs); a planning
   program of the electromigration check's apart from its report program,
   carrying the planned estimates alone, so that an edit of a figure that only
   the check holds, as licon's, reran no planning (every block would build a
@@ -1556,7 +1558,8 @@ figure's in !341; the rest by the programs that carry them, unmeasured):
 the answers that the check's program reads, a file of the build for each PDK and
 set of readers, which say whose each filled figure is; the check measures
 against every estimate, and what a block declines or overrides of one reaches
-its test and the sign-off table alone, but of a column of the electromigration
+its test, the sign-off table and the sign-off view's manual data action
+(`name_<pdk>_signoff_data`) alone, but of a column of the electromigration
 limits that the pool's planning reads, which reaches the pool's actions too
 (decided by the user: proposals/done/estimates.md, "A check's figure").**
 `check_estimates.filled` (ledare/pdk/check_estimates.py) fills a copy of the

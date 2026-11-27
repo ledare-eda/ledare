@@ -130,7 +130,8 @@ def _estimates_impl(ctx):
         _one(env, _taken(overrides = {"gf180mcuD": {"estimated_mismatch": entry}}), "estimate_overrides: t on gf180mcuD: estimated_mismatch " + part)
 
     # The actions get the names and values of what they read alone, of
-    # their PDK; the tests and tables the reasons of their PDKs.
+    # their PDK; the tests, tables and sign-off data action the reasons of
+    # their PDKs.
     declined = {"estimated_both": "why | this", "estimated_mismatch": _WHY, "estimated_rule": "another"}
     overrides = {"sky130A": {"estimated_both": _override(3, "its own")}}
     asserts.equals(env, [
@@ -236,7 +237,8 @@ def _transient_figures_impl(ctx):
 
     By a PDK of the block's and a device class, a peak above 1, a duty
     above 0 and below 1 and why, in a block with a layout; their lines,
-    with the reasons, for the voltage test and the table alone.
+    with the reasons, for the voltage test, the sweep, the table and the
+    sign-off view's manual data action alone.
     """
     env = unittest.begin(ctx)
     asserts.equals(env, [], _transient({}))

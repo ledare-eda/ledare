@@ -129,7 +129,11 @@ JUDGES = "judges"
 JudgingInfo = provider(
     doc = "The libraries tagged `judges` that a target depends on, and the judging libraries' sources that it names itself.",
     fields = {
+        "direct": "A depset of `(node, judge, source)` tuples where `node` is tagged `judges` (`source = None`) or directly names a judging library's source (`source = <label>`).",
+        "edges": "A depset of `(parent, child)` tuples along edges that can reach a judge.",
         "found": "A dict from each such library's name, or a source's with its library's, to a path of targets' names from this target down to it, the library's or the source's last.",
+        "is_judge": "Whether this target itself carries the `judges` tag.",
+        "root": "The target's name as recorded in `edges` and `direct`.",
     },
 )
 
@@ -204,24 +208,50 @@ def _judging_aspect_impl(target, ctx):
     name = _name(target.label)
     sources = ctx.attr._judges[JudgesInfo].sources
     found = {}
-    if JUDGES in getattr(ctx.rule.attr, "tags", []):
+    direct_here = []
+    edges_here = []
+    transitive_direct = []
+    transitive_edges = []
+    is_judge = JUDGES in getattr(ctx.rule.attr, "tags", [])
+    if is_judge:
         found[name] = [name]
+        direct_here.append((name, name, None))
+    seen_children = {}
+    seen_direct = {}
     for attribute in dir(ctx.rule.attr):
         for dependency in _attribute_targets(getattr(ctx.rule.attr, attribute)):
             if JudgingInfo in dependency:
-                for judge, path in dependency[JudgingInfo].found.items():
-                    if judge not in found:
-                        found[judge] = [name] + path
+                info = dependency[JudgingInfo]
+                if info.found:
+                    if info.root not in seen_children:
+                        seen_children[info.root] = True
+                        edges_here.append((name, info.root))
+                    transitive_direct.append(info.direct)
+                    transitive_edges.append(info.edges)
+                    for judge, path in info.found.items():
+                        if judge not in found:
+                            found[judge] = [name] + path
                 continue
 
             # A judging library's own sources, or its parts', are found
-            # with it.
+            # with it. Record the direct naming unconditionally so cutting an
+            # exempt sibling that already brought `judge` into `found` does
+            # not hide this target's own direct reference to the source.
             source = _name(dependency.label)
-            if source in sources and name not in found:
+            if source in sources and not is_judge:
                 judge = "%s's source %s" % (sources[source], source)
+                if judge not in seen_direct:
+                    seen_direct[judge] = True
+                    direct_here.append((name, judge, source))
                 if judge not in found:
                     found[judge] = [name, source]
-    return [JudgingInfo(found = found)]
+    return [JudgingInfo(
+        found = found,
+        direct = depset(direct_here, transitive = transitive_direct),
+        edges = depset(edges_here, transitive = transitive_edges),
+        is_judge = is_judge,
+        root = name,
+    )]
 
 # Follows every attribute, the implicit ones too, which hold the programs
 # of the rules' actions (their executables and tools), and through a
@@ -239,15 +269,104 @@ _judging_aspect = aspect(
     },
 )
 
+def _unexempt_found(target, exempt_names):
+    """The judges reachable from `target` without passing through `exempt_names`, and which exempt names were cut."""
+    info = target[JudgingInfo]
+    if not info.found:
+        return struct(found = {}, cut = {})
+    if not exempt_names:
+        return struct(found = info.found, cut = {})
+    start = info.root
+    if start in exempt_names:
+        return struct(found = {}, cut = {})
+    adj = {}
+    for parent, child in info.edges.to_list():
+        children = adj.get(parent)
+        if children == None:
+            adj[parent] = [child]
+        elif child not in children:
+            children.append(child)
+    direct = {}
+    for node, judge, source in info.direct.to_list():
+        entries = direct.get(node)
+        if entries == None:
+            direct[node] = [(judge, source)]
+        else:
+            entries.append((judge, source))
+
+    # BFS from `start` avoiding `exempt_names`. Every internal node on a
+    # simple path is a key of `adj`, so at most `len(adj) + 1` layers exist.
+    cut = {}
+    parent_of = {start: None}
+    frontier = [start]
+    for _ in range(len(adj) + 1):
+        if not frontier:
+            break
+        next_frontier = []
+        for node in frontier:
+            for child in adj.get(node, []):
+                if child in exempt_names:
+                    cut[child] = True
+                    continue
+                if child in parent_of:
+                    continue
+                parent_of[child] = node
+                next_frontier.append(child)
+        frontier = next_frontier
+
+    found = {}
+    for node in parent_of:
+        for judge, source in direct.get(node, []):
+            if judge in found:
+                continue
+            rev = []
+            cur = node
+            for _ in range(len(parent_of)):
+                if cur == None:
+                    break
+                rev.append(cur)
+                cur = parent_of[cur]
+            path = list(reversed(rev))
+            if source != None:
+                path.append(source)
+            found[judge] = path
+    return struct(found = found, cut = cut)
+
 def _no_judging_test_impl(ctx):
+    if ctx.attr.expected and ctx.attr.exempt:
+        fail("%s: `expected` and `exempt` cannot be set together" % ctx.label)
     problems = []
     if ctx.attr.expected:
         problems += [
             "%s, of the inventory of judging libraries (//ledare:judges), isn't tagged %s" % (judge, JUDGES)
             for judge in ctx.attr._judges[JudgesInfo].untagged
         ]
+    exempt_names = {}
+    exempt_entries = []
+    seen_exempt = {}
+    for target in ctx.attr.exempt:
+        info = target[JudgingInfo]
+        label = _name(target.label)
+        if info.is_judge:
+            fail("%s: %s is tagged %s and cannot be exempt (exempt an action's program, not a judge)" % (ctx.label, label, JUDGES))
+        if target[DefaultInfo].files_to_run.executable == None:
+            fail("%s: %s isn't executable and cannot be exempt (exempt an action's program, not a library)" % (ctx.label, label))
+        if label not in seen_exempt:
+            seen_exempt[label] = True
+            if not info.found:
+                problems.append(
+                    "%s is exempt, but contains no library tagged %s (remove the stale exemption)" % (label, JUDGES),
+                )
+            else:
+                exempt_entries.append((label, info.root))
+        exempt_names[label] = True
+        exempt_names[info.root] = True
+    all_cut = {}
     for target in ctx.attr.actions:
-        found = target[JudgingInfo].found
+        result = _unexempt_found(target, exempt_names)
+        found = result.found
+        for name in result.cut:
+            all_cut[name] = True
         if ctx.attr.expected and not found:
             problems.append("%s depends on no library tagged %s, so the test can't tell" % (_name(target.label), JUDGES))
         elif not ctx.attr.expected:
@@ -255,6 +374,11 @@ def _no_judging_test_impl(ctx):
                 "%s's actions' programs contain %s, a test's judging code: %s" % (_name(target.label), judge, " -> ".join(found[judge]))
                 for judge in sorted(found)
             ]
+    for label, root in exempt_entries:
+        if label not in all_cut and root not in all_cut:
+            problems.append(
+                "%s is exempt, but isn't reached by any target of `actions` (remove the unused exemption)" % label,
+            )
     script = ctx.actions.declare_file(ctx.label.name + ".sh")
     lines = ["#!/bin/sh"]
     for problem in problems:
@@ -267,23 +391,44 @@ def _no_judging_test_impl(ctx):
     ctx.actions.write(script, "\n".join(lines) + "\n", is_executable = True)
     return [DefaultInfo(executable = script)]
 
+_NO_JUDGING_ATTRS = {
+    "actions": attr.label_list(mandatory = True, aspects = [_judging_aspect]),
+    # Executable programs narrowly exempted from the no-judging rule (manual
+    # views). Each must be executable and not itself tagged `judges`; a judge
+    # reachable only through an exempt program is dropped, and every exempt
+    # program must contain a judge and be cut in at least one checked target's
+    # graph so an exemption can't go stale.
+    "exempt": attr.label_list(aspects = [_judging_aspect]),
+    "expected": attr.bool(),
+    "_judges": attr.label(default = Label("//ledare:judges"), providers = [JudgesInfo]),
+}
+
 # Passes when no target of `actions`, the targets whose rules make actions
 # (a block's layout, its renders and its checks' reports), depends through
 # any attribute, and so through no action's executable or tool, on a
 # library tagged `judges`, nor names a source of the inventory's judging
-# libraries; it names a path to each one found. With `expected`, when every
-# library of the inventory carries the tag, and every target depends on a
-# tagged library, so that a test of the test shows that the aspect finds
-# the tag. The verdict is taken at analysis, as `no_dependency_test`'s:
-# nothing of `actions` is built.
+# libraries; it names a path to each one found. With `exempt`, each entry
+# must be an executable program not itself tagged `judges`; a judge reachable
+# only through an exempt program is dropped, and each exempt program must
+# contain a judge and be cut as some edge's child in at least one target of
+# `actions` so an exemption can't go stale.
+# With `expected`, when every library of the inventory carries the tag, and
+# every target depends on a tagged library, so that a test of the test shows
+# that the aspect finds the tag. The verdict is taken at analysis, as
+# `no_dependency_test`'s: nothing of `actions` is built.
 no_judging_test = rule(
     implementation = _no_judging_test_impl,
-    attrs = {
-        "actions": attr.label_list(mandatory = True, aspects = [_judging_aspect]),
-        "expected": attr.bool(),
-        "_judges": attr.label(default = Label("//ledare:judges"), providers = [JudgesInfo]),
-    },
+    attrs = _NO_JUDGING_ATTRS,
     test = True,
+)
+
+# Non-test sibling of `no_judging_test` running the identical implementation
+# and aspect, for analysis tests of failing cases (so intentionally-failing
+# fixtures never match `kind(".*judging.*", //...)`).
+dependency_verdict_for_tests = rule(
+    implementation = _no_judging_test_impl,
+    attrs = _NO_JUDGING_ATTRS,
+    executable = True,
 )
 
 _TargetsInfo = provider(

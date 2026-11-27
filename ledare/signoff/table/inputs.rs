@@ -63,6 +63,24 @@ pub fn runfiles() -> impl Fn(&str) -> Option<PathBuf> {
     }
 }
 
+/// Locates a path directly from the working directory (the execroot of a Bazel
+/// action) where it exists, else in the runfiles. Checking the direct path
+/// first ensures relative execroot paths are returned as given (rather than
+/// joined under `RUNFILES_DIR`), while runfiles rlocations (`_main/...`) fall
+/// through to `runfiles`. Unlike `runfiles`, this lets
+/// `argument_files::expanded` open `@<path>` files given as execroot paths as
+/// well as runfiles rlocations.
+pub fn runfiles_or_path() -> impl Fn(&str) -> Option<PathBuf> {
+    let from_runfiles = runfiles();
+    move |path: &str| {
+        let direct = PathBuf::from(path);
+        if direct.exists() {
+            return Some(direct);
+        }
+        from_runfiles(path)
+    }
+}
+
 /// The file at `rlocation`, as table.py's `_located` takes it: an absolute
 /// path as it is; another where `find` finds it, else as it is.
 pub fn located(rlocation: &str, find: &Find<'_>) -> PathBuf {

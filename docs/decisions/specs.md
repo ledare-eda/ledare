@@ -58,22 +58,23 @@ makes false). The kinds reach the actions, which they change: `LedareBlockInfo`
 carries the dict, and the checks' rules (simulation.bzl, report.bzl) give the
 planning and the reports `--unsimulated=<kind>`, the key alone, only where the
 target names one, so no other target's command line changes. The reasons reach
-the sign-off and qualification tables alone, as `unchecked`'s reach its tests,
-so an edit of one reruns no action. The sign-off table's Spec line is Unchecked,
-as the target leaves part of its spec unchecked and could change that ("A line
-of the sign-off table is rated OK, Not OK, Not followed, Unchecked or
-Unsupported, ...", verification.md), but Not OK where the target lists a
-shortfall after layout too, and says which tests aren't simulated, why, and that
-this marks the target unfinished; the qualification table says so below its
-rows, as the tests left out have none. The reports don't name the tests left
-out: a field of `SpecReport` would change spec_report.proto, which every spec
-check's program imports, and so rerun every planning and report action; the
-tables name the kinds. Such a target is unfinished, as a block without a spec is
-("A block may lack a spec; then nothing may use it, as nothing can judge it"):
-nothing has judged the statistics that its use requires, and a parent sees
-nothing of that, in its own sign-off table, its children test or its BUILD file,
-so a parent would rely on statistics that nobody simulated, which a parent's own
-Monte Carlo covers only where its spec has such tests. So its `name` and its
+the sign-off and qualification tables and the sign-off view's manual data action
+(`name_<pdk>_signoff_data`) alone, as `unchecked`'s reach its tests, so an edit
+of one reruns no check's action. The sign-off table's Spec line is Unchecked, as
+the target leaves part of its spec unchecked and could change that ("A line of
+the sign-off table is rated OK, Not OK, Not followed, Unchecked or Unsupported,
+...", verification.md), but Not OK where the target lists a shortfall after
+layout too, and says which tests aren't simulated, why, and that this marks the
+target unfinished; the qualification table says so below its rows, as the tests
+left out have none. The reports don't name the tests left out: a field of
+`SpecReport` would change spec_report.proto, which every spec check's program
+imports, and so rerun every planning and report action; the tables name the
+kinds. Such a target is unfinished, as a block without a spec is ("A block may
+lack a spec; then nothing may use it, as nothing can judge it"): nothing has
+judged the statistics that its use requires, and a parent sees nothing of that,
+in its own sign-off table, its children test or its BUILD file, so a parent
+would rely on statistics that nobody simulated, which a parent's own Monte Carlo
+covers only where its spec has such tests. So its `name` and its
 `name_<pdk>_gds` fail to build, saying so, and it is `name_library`, which its
 package, scratch code and framework_tests can use (verification.md, "A block
 that lists what a foundry or its use rejects is unfinished, ..."). The
@@ -93,9 +94,10 @@ as before. *Rejected:*
   mark the block as incomplete as some of the other attributes do");
 - entries of `unchecked` in the exceptions file (`check: "monte_carlo"`):
   `unchecked` says that a check has nothing to read, a fact of the use that its
-  test requires and refuses, and reaches tests alone ("A check's accepted
-  shortfalls and opt-outs live in the target's exceptions file; ...",
-  verification.md), where this is a choice, which changes what the actions run;
+  test requires and refuses, and reaches tests, tables and
+  `name_<pdk>_signoff_data` alone ("A check's accepted shortfalls and opt-outs
+  live in the target's exceptions file; ...", verification.md), where this is a
+  choice, which changes what the actions run;
 - running the tests and ignoring their results (the simulations would cost what
   the opt-out saves);
 - the reasons in the actions' arguments (an edit of one would rerun the target's

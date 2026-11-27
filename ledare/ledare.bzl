@@ -3242,6 +3242,10 @@ def ledare_block(
       `name_signoff_table_launcher`, tagged `ledare_table`, writes it as
       `name_signoff.md` at the package of the directory that
       `//ledare/tables:render` gives it (ledare/tables/tables.bzl).
+    * `name_<pdk>_signoff_data`: for each PDK, a private `manual` target whose
+      action (`LedareSignoffData`) writes `name_<pdk>_signoff_data.binpb`,
+      the binary `SignoffTable` protobuf for that PDK alone from every
+      check's report for that PDK, as the sign-off view's data.
     * `name_qualification_table`: unless the block has no spec, a binary
       that renders its qualification table, the datasheet of the spec
       checks' reports (ledare/spec/datasheet.py) on every PDK, before
@@ -3698,9 +3702,11 @@ def ledare_block(
         is listed as at DC; and the sign-off table rates the line against
         it, "transients against the block's own figure", with the figure and
         the reason. No check's listing, as it states the figure that holds
-        the items and accepts no shortfall, it reaches the voltage test and
-        the table alone (decisions/verification.md, "A block may hold its
-        devices' transients to a figure of its own, ..."). It doesn't hold
+        the items and accepts no shortfall, it reaches the voltage test,
+        the block's sweep, the table and the sign-off view's manual data
+        action (`name_<pdk>_signoff_data`) alone (decisions/verification.md, "A
+        block may hold its devices' transients to a figure of its own,
+        ..."). It doesn't hold
         an item whose figure `estimate_overrides` gives in place of Ledare's
         estimate, as the action measured its time past the estimate's. It
         fails to load in a block without a layout and on a process that the
@@ -4267,8 +4273,9 @@ def ledare_variant(
     (`name`, `name_<pdk>`, `name_<pdk>_parameters`,
     `name_<pdk>_parameters_binary`, `name_<pdk>_schematic_circuit`,
     `name_<pdk>_requirements`, `name_parameters`, `name_<pdk>_children`,
-    `name_signoff_table` and `name_qualification_table`, which render its
-    tables, and `name_sweep`, with `name_measurement_types`, its block's, and
+    `name_signoff_table`, `name_<pdk>_signoff_data` and
+    `name_qualification_table`, which render its tables and sign-off view data,
+    and `name_sweep`, with `name_measurement_types`, its block's, and
     for a block with a layout, the layout's and its
     checks, the spec after layout, `name_<pdk>_gds` and
     `name_layout_golden`; see `ledare_block`), but none of a block's code:
@@ -4612,15 +4619,15 @@ def _quoted(text):
 # the hazards that a deck answers (`deck` in CHECKS).
 _DRC_CHECKS = ["drc"] + [check for check, rules in CHECKS.items() if rules.deck and check != "drc"]
 
-def _listed_arguments(ctx, info, pdk, checks):
-    """`--listed=<check>|<rlocation>` arguments and their binary Files for `checks` on `pdk`."""
+def _listed_arguments(ctx, info, pdk, checks, path_of = _rlocationpath):
+    """`--listed=<check>|<path>` arguments and their binary Files for `checks` on `pdk`."""
     by_check = info.exceptions.get(pdk, {})
     args = []
     files = []
     for check in checks:
         file = by_check.get(check)
         if file:
-            args.append("--listed=%s|%s" % (check, _rlocationpath(ctx, file)))
+            args.append("--listed=%s|%s" % (check, path_of(ctx, file)))
             files.append(file)
     return struct(args = args, files = files)
 
@@ -7440,6 +7447,9 @@ def _block_checks(
     # process, for every block and variant.
     _signoff_table(name, block, processes, signoff_reports)
 
+    # The sign-off view's data per PDK (`name_<pdk>_signoff_data`, manual).
+    _signoff_data_targets(name, block, processes, signoff_reports)
+
     # Checks variants of the parameters against the spec, which a block
     # may lack; see docs/sweeps.md. It
     # depends on the library, also if the block is unfinished: a sweep is
@@ -7720,9 +7730,24 @@ def _one_file(ctx, attribute, pdk):
         fail("%s: %s's %s is %d files, not one" % (ctx.label, attribute, pdk, len(files)))
     return files[0]
 
+_SignoffArgumentsInfo = provider(
+    doc = "A sign-off table or data arguments file and the files that its paths name.",
+    fields = {
+        "file": "The `.args` File.",
+        "inputs": "A depset of the `.args` File and every File that its arguments name.",
+    },
+)
+
+def _execpath(_ctx, file):
+    return file.path
+
 def _signoff_table_arguments_impl(ctx):
     info = ctx.attr.block[LedareBlockInfo]
     rust = ctx.attr.rust
+    path_of = _execpath if ctx.attr.exec_paths else _rlocationpath
+    for pdk in ctx.attr.processes:
+        check_process(info, pdk)
+    processes = ctx.attr.processes or info.processes
     args = ["--block=" + info.block]
     if info.layout:
         args.append("--layout")
@@ -7733,9 +7758,9 @@ def _signoff_table_arguments_impl(ctx):
     args += ["--check=" + check for check in sorted(CHECKS)]
     args += ["--unfinishing=" + check for check, rules in sorted(CHECKS.items()) if rules.unfinished]
     args += unsimulated_arguments(info.unsimulated)
-    args += estimate_reason_arguments(info.declined_estimates, info.estimate_overrides, info.processes)
-    args += estimate_figure_arguments(info.estimate_overrides, info.processes)
-    args += transient_figure_arguments(info.transient_figures, info.processes)
+    args += estimate_reason_arguments(info.declined_estimates, info.estimate_overrides, processes)
+    args += estimate_figure_arguments(info.estimate_overrides, processes)
+    args += transient_figure_arguments(info.transient_figures, processes)
     if rust:
         # Each estimate of a check's figures and each of its readers, which
         # table.py reads of its generated listings (`_ESTIMATED`).
@@ -7749,14 +7774,14 @@ def _signoff_table_arguments_impl(ctx):
             for reader, answers in sorted(ESTIMATE_READERS.items())
         ]
     files = []
-    for pdk in info.processes:
+    for pdk in processes:
         args.append("--process=" + pdk)
         if rust:
             # The PDK's answers as the table's set fills them, and its
             # descriptor, which table.py loads by the PDK's name.
             for flag, attribute in (("--answers", "answers"), ("--descriptor", "descriptors")):
                 file = _one_file(ctx, attribute, pdk)
-                args.append("%s=%s" % (flag, _rlocationpath(ctx, file)))
+                args.append("%s=%s" % (flag, path_of(ctx, file)))
                 files.append(file)
         for key, target in ctx.attr.reports.items():
             process, _, check = key.partition("|")
@@ -7764,7 +7789,7 @@ def _signoff_table_arguments_impl(ctx):
                 continue
             if rust and check in ("spec", "postlayout"):
                 found = _compiled_reports(ctx, pdk + "_" + check, target[DefaultInfo].files.to_list())
-                args += ["--report=%s|%s" % (check, _rlocationpath(ctx, file)) for file in found]
+                args += ["--report=%s|%s" % (check, path_of(ctx, file)) for file in found]
                 files += found
                 continue
             if LedareDrcInfo in target:
@@ -7772,8 +7797,8 @@ def _signoff_table_arguments_impl(ctx):
                 # deck checked the DRC test's verdict reads, as the table's.
                 drc = target[LedareDrcInfo]
                 args += [
-                    "--report=%s|%s" % (check, _rlocationpath(ctx, drc.report)),
-                    "--report=drc_files|" + _rlocationpath(ctx, drc.files),
+                    "--report=%s|%s" % (check, path_of(ctx, drc.report)),
+                    "--report=drc_files|" + path_of(ctx, drc.files),
                 ]
                 files += [drc.report, drc.files]
                 continue
@@ -7783,20 +7808,26 @@ def _signoff_table_arguments_impl(ctx):
                 found = [target[LedareLayoutInfo].circuit]
             else:
                 found = target[DefaultInfo].files.to_list()
-            args += ["--report=%s|%s" % (check, _rlocationpath(ctx, file)) for file in found]
+            args += ["--report=%s|%s" % (check, path_of(ctx, file)) for file in found]
             files += found
-        listed = _listed_arguments(ctx, info, pdk, sorted(CHECKS))
+        listed = _listed_arguments(ctx, info, pdk, sorted(CHECKS), path_of = path_of)
         args += listed.args
         files += listed.files
         guideline_file = info.guideline_files.get(pdk)
         if guideline_file:
-            args.append("--listed-guidelines=" + _rlocationpath(ctx, guideline_file))
+            args.append("--listed-guidelines=" + path_of(ctx, guideline_file))
             files.append(guideline_file)
     out = _arguments_file(ctx, args)
-    return [DefaultInfo(
-        files = depset([out]),
-        runfiles = ctx.runfiles(files = [out] + files),
-    )]
+    return [
+        DefaultInfo(
+            files = depset([out]),
+            runfiles = ctx.runfiles(files = [out] + files),
+        ),
+        _SignoffArgumentsInfo(
+            file = out,
+            inputs = depset([out] + files),
+        ),
+    ]
 
 # The sign-off table's arguments, a file of them, one a line, which its
 # binary and its launcher read (`@` and its path in the runfiles; see
@@ -7812,7 +7843,9 @@ def _signoff_table_arguments_impl(ctx):
 # compiled to binary (`_compiled_reports`), with each estimate of a check's
 # figures and each of their readers (`--estimate`, `--estimate-reader`),
 # and on each process the PDK's answers of the table's set and its
-# descriptor (`--answers`, `--descriptor`).
+# descriptor (`--answers`, `--descriptor`). With `exec_paths`, paths are
+# written relative to the execution root (`file.path`) for build actions
+# (`_signoff_data`); with `processes`, only the named PDKs are emitted.
 _signoff_table_arguments = rule(
     implementation = _signoff_table_arguments_impl,
     attrs = {
@@ -7822,6 +7855,11 @@ _signoff_table_arguments = rule(
         "answers": attr.string_keyed_label_dict(allow_files = [".binpb"]),
         "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
         "descriptors": attr.string_keyed_label_dict(allow_files = [".binpb"]),
+        # Write execroot paths (`file.path`) instead of runfiles rlocations,
+        # for build actions such as `_signoff_data`.
+        "exec_paths": attr.bool(default = False),
+        # Subset of the block's processes to emit; empty emits all.
+        "processes": attr.string_list(),
         # Every check's report, by "<pdk>|<check>": the checks of
         # `_TABLE_CHECKS`, `spec` (its shards) and `postlayout`; DRC's
         # with the directory of its files, as `drc_files`; and the
@@ -7933,6 +7971,84 @@ def _signoff_table(name, block, processes, reports):
         rust_arguments = ":" + binary + "_rust_arguments",
         target = "//%s:%s" % (package, binary),
     )
+
+def _signoff_data_impl(ctx):
+    args_info = ctx.attr.arguments[_SignoffArgumentsInfo]
+    out = ctx.outputs.data
+    single_cpu_action(
+        ctx,
+        runner = ctx.attr._signoff_data[DefaultInfo].files_to_run,
+        args = [
+            "--target=" + ctx.attr.target,
+            "--data=" + out.path,
+            "--only-process=" + ctx.attr.pdk,
+            "@" + args_info.file.path,
+        ],
+        inputs = args_info.inputs,
+        outputs = [out],
+        mnemonic = "LedareSignoffData",
+        progress_message = "Composing sign-off data of %{label}",
+    )
+    return [DefaultInfo(
+        files = depset([out]),
+        runfiles = ctx.runfiles(files = [out]),
+    )]
+
+# Manual action (`name_<pdk>_signoff_data`) writing `name_<pdk>_signoff_data.binpb`,
+# the binary `SignoffTable` protobuf for one block (or variant) and one PDK,
+# as the sign-off view's data. Exempted from the no-judging rule as a manual
+# view data action (decisions/verification.md, "No action's program contains
+# a test's judging code"); `testonly` as the checks' reports are (and while
+# //ledare/signoff/table:signoff_data is testonly).
+_signoff_data = rule(
+    implementation = _signoff_data_impl,
+    attrs = {
+        "arguments": attr.label(mandatory = True, providers = [_SignoffArgumentsInfo]),
+        "data": attr.output(mandatory = True),
+        "pdk": attr.string(mandatory = True),
+        "target": attr.string(mandatory = True),
+        "_signoff_data": attr.label(
+            default = "//ledare/signoff/table:signoff_data",
+            executable = True,
+            cfg = "exec",
+        ),
+    },
+)
+
+def _signoff_data_targets(name, block, processes, reports):
+    """Per-PDK manual sign-off data targets (`name_<pdk>_signoff_data`)."""
+    package = native.package_name()
+    target = "//%s:%s_signoff_table" % (package, name)
+    for pdk in processes:
+        stem = "%s_%s_signoff_data" % (name, pdk)
+        pdk_reports = {
+            key: report
+            for key, report in reports.items()
+            if key.partition("|")[0] == pdk
+        }
+        _signoff_table_arguments(
+            name = stem + "_arguments",
+            testonly = True,
+            answers = {pdk: "//ledare/pdk:%s_table_answers" % pdk},
+            block = block,
+            descriptors = {pdk: "//ledare/pdk:%s_descriptor_binpb" % pdk},
+            exec_paths = True,
+            processes = [pdk],
+            reports = pdk_reports,
+            rust = True,
+            tags = ["manual"],
+            visibility = ["//visibility:private"],
+        )
+        _signoff_data(
+            name = stem,
+            testonly = True,
+            arguments = ":" + stem + "_arguments",
+            data = stem + ".binpb",
+            pdk = pdk,
+            tags = ["manual"],
+            target = target,
+            visibility = ["//visibility:private"],
+        )
 
 # The rules that write the arguments of a golden test, a sweep, the
 # symmetry, matching and children tests and the tests of the checks that

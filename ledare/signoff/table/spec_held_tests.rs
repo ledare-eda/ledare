@@ -920,10 +920,13 @@ fn the_last_cell_of_a_class() {
 fn the_gate_holds_their_structure() {
     let found = lines_of(&estimated(), &reports(Held::default()), &plain(), true);
     let lines: Vec<Slot> = found.into_iter().map(|(_, l)| Slot::line(l)).collect();
+    let processes = vec![crate::table::process_table("sky130A", &lines)];
+    let introduction = crate::render::introduction(&processes);
     let table = signoff_table_rust_proto::ledare::signoff::table::SignoffTable {
         target: "//t:t".to_string(),
         block: "//t".to_string(),
-        processes: vec![crate::table::process_table("sky130A", &lines)],
+        processes,
+        introduction,
         ..Default::default()
     };
     assert_eq!(crate::gate::consistent(&table), Vec::<String>::new());
@@ -1111,13 +1114,16 @@ fn a_bounded_listing() {
 
 /// What the gate finds of one line.
 fn gate_of(line: &Line) -> Vec<String> {
+    let processes = vec![crate::table::process_table(
+        "sky130A",
+        &[Slot::line(line.clone())],
+    )];
+    let introduction = crate::render::introduction(&processes);
     let table = signoff_table_rust_proto::ledare::signoff::table::SignoffTable {
         target: "//t:t".to_string(),
         block: "//t".to_string(),
-        processes: vec![crate::table::process_table(
-            "sky130A",
-            &[Slot::line(line.clone())],
-        )],
+        processes,
+        introduction,
         ..Default::default()
     };
     crate::gate::consistent(&table)

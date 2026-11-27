@@ -1636,7 +1636,8 @@ guideline in `known_violation`, a check of a layout in a block without one,
 `postlayout` in a block without a spec, an `unchecked` entry of a check that
 follows another's, a check both listed and unchecked, or a mismatch with
 `unfinished` — and extracts a binary file per process and check, so editing one
-reason reruns only that check's tests and the tables, and the electromigration
+reason reruns only that check's tests, the tables and any sign-off view data
+(`<name>_<pdk>_signoff_data`) that someone builds, and the electromigration
 opt-out's reason those of the checks that follow it too. Each check's test is
 strict both ways: it fails on a shortfall that isn't listed, and on an entry
 that no longer falls short, exceeds its `at_most` or names nothing that it
@@ -1713,19 +1714,20 @@ why, on an estimate both declined and overridden, and on one of a check's
 figures in a block without a layout; and a test fails on a decline or an
 override of an estimate that nothing in the block rests on, and on an override
 that gives the estimate's own figure. A decline or an override of a check's
-figure reaches its test and the sign-off table alone: the check's action
-measured against Ledare's estimate, and reruns for neither. But sky130A's
-electromigration limits at 125 °C (`estimated_electromigration_at_125c`) are a
-column that the pool's planning reads, by which every check of the pool finds
-the use's temperature covered, so a decline or an override of it reaches the
-planning and those checks' actions: an override gives your own derating of the
-90 °C limits in place of its 0.374, at most 1, which the check then holds the
-layout to. A decline can't pass: at a use's 90 °C, as most sky130A uses state,
-nothing rests on the column, and the test refuses the decline; at 125 °C, as the
-inverter's use states, the use is then covered by no limits, which fails the
-checks. So if you judge the column wrong for a block at 125 °C, override it. A
-variant's are its own, and a parent's spec follows the parent's alone, also for
-its children's devices.
+figure reaches its test, the sign-off table and the sign-off view's manual data
+action (`<name>_<pdk>_signoff_data`) alone: the check's action measured against
+Ledare's estimate, and reruns for neither. But sky130A's electromigration limits
+at 125 °C (`estimated_electromigration_at_125c`) are a column that the pool's
+planning reads, by which every check of the pool finds the use's temperature
+covered, so a decline or an override of it reaches the planning and those
+checks' actions: an override gives your own derating of the 90 °C limits in
+place of its 0.374, at most 1, which the check then holds the layout to. A
+decline can't pass: at a use's 90 °C, as most sky130A uses state, nothing rests
+on the column, and the test refuses the decline; at 125 °C, as the inverter's
+use states, the use is then covered by no limits, which fails the checks. So if
+you judge the column wrong for a block at 125 °C, override it. A variant's are
+its own, and a parent's spec follows the parent's alone, also for its children's
+devices.
 
 Once for all PDKs, `:inverter_layout_golden` checks that what the layout draws
 from the parameters on each PDK has the hashes in
@@ -2594,6 +2596,16 @@ followed, and those with transients against the block's own figure within OK and
 Not OK, "sky130A rules: 15 OK (2 against Ledare's estimates, 1 with transients
 against the block's own figure), 2 Not OK (1 against Ledare's estimate)" and
 "gf180mcuD guidelines: 12 OK, 3 Not followed (1 against Ledare's estimate)".
+
+Each block and variant also has a private `manual` target per PDK,
+`<name>_<pdk>_signoff_data` (for example
+`bazel build //blocks/inverter:inverter_sky130A_signoff_data`), whose action
+writes `<name>_<pdk>_signoff_data.binpb`: the binary `SignoffTable` protobuf
+(`ledare/signoff/table/signoff_table.proto`) for that PDK alone, composed by the
+Rust table crate from every check's report, the PDK's answers and the target's
+extracted per-check listings for that PDK, carrying each listed line's words
+beside its structured ratings, counts, checked-by metadata and items as the
+sign-off view's data.
 
 ## Rendering the tables
 

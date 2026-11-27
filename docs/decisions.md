@@ -184,7 +184,8 @@ of a layout, is a build action that writes its report whether or not the block
 passes; its test, the writers of every block's and variant's sign-off and
 qualification tables and any other reader read that report, never one that an
 earlier build left in `bazel-testlogs` or `bazel-bin`. What a block lists
-reaches the test and the table, never the action. No table is in the source
+reaches the test, the table and the sign-off view's manual data action
+(`name_<pdk>_signoff_data`), never a check's action. No table is in the source
 tree, nor a test that holds one there, as they conflicted between merge requests
 (the user's decision of 2026-11-05): `//ledare/tables:render` renders them into
 a directory when an agent judges it useful, as to say what a change moved. What
@@ -192,7 +193,7 @@ a block takes of Ledare's estimates of a model's data, or of a figure that
 planning reads, is no check's listing and reaches the planning, as
 `unsimulated`'s kinds reach the spec checks' actions: the names that it declines
 and the figures that it gives in their place, as what it simulates changes,
-never their reasons, so that an edit of a reason reruns no action.
+never their reasons, so that an edit of a reason reruns no check's action.
 [Details](decisions/specs.md#qualification-tables);
 [the layout's checks](decisions/verification.md#reports-and-their-tests);
 [the sign-off table](decisions/verification.md#the-sign-off-table).
@@ -427,11 +428,12 @@ check holds a PDK's figure (or an exact count for `redundant_cuts` and
 `u_shaped_diffusion`). One build action per target (`name_exceptions`) validates
 the file against `CHECKS` (`ledare/listing.bzl`) and extracts a binary file per
 process and check (and one for deck guidelines), so editing a reason reruns only
-that check's tests and the tables, but the electromigration opt-out's reason
-also those of the checks that follow it (`opt_out_follows`). A check that they
-serve is strict both ways and keeps running, and `unfinished` in `BUILD.bazel`
-is held equal to the file's unfinishing processes. What a block takes of
-Ledare's estimates stays in `BUILD.bazel`
+that check's tests, the tables and any sign-off view data
+(`name_<pdk>_signoff_data`) that someone builds, but the electromigration
+opt-out's reason also those of the checks that follow it (`opt_out_follows`). A
+check that they serve is strict both ways and keeps running, and `unfinished` in
+`BUILD.bazel` is held equal to the file's unfinishing processes. What a block
+takes of Ledare's estimates stays in `BUILD.bazel`
 (`declined_estimates = {"<estimate>": "why"}` and `estimate_overrides`, by PDK,
 checked at load against `ESTIMATES`, `CHECKS`' sibling, and refused where
 nothing in the block rests on the estimate), as does a block's own figure for a

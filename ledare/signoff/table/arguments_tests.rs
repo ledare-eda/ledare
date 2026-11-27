@@ -272,6 +272,51 @@ fn where_its_data_goes() {
     assert_eq!(options.data, "tables/toy.binpb");
 }
 
+/// `--only-process` keeps only the named PDKs, in the block's order, and
+/// refuses empty values or PDKs not present in the block.
+#[test]
+fn only_process_filters_processes_in_order() {
+    let (options, block) = parsed(&[
+        "--target=t",
+        &format!("--block={BLOCK}"),
+        "--only-process=sky130A",
+        "--only-process=gf180mcuD",
+        "--only-process=sky130A",
+        "--process=gf180mcuD",
+        "--process=sky130A",
+    ])
+    .expect("parsed");
+    assert_eq!(
+        options.only_processes,
+        strings(&["sky130A", "gf180mcuD", "sky130A"])
+    );
+    let kept = block
+        .only_processes(&options.only_processes)
+        .expect("filtered");
+    let pdks: Vec<&str> = kept.processes.iter().map(|p| p.pdk.as_str()).collect();
+    assert_eq!(pdks, ["gf180mcuD", "sky130A"]);
+
+    let single = block.only_processes(&strings(&["sky130A"])).expect("one");
+    let pdks: Vec<&str> = single.processes.iter().map(|p| p.pdk.as_str()).collect();
+    assert_eq!(pdks, ["sky130A"]);
+
+    assert_eq!(block.only_processes(&[]).expect("all"), block);
+    assert_eq!(
+        block.only_processes(&strings(&["unknown"])),
+        Err(format!(
+            "--only-process=unknown names no process of {BLOCK}: gf180mcuD, sky130A"
+        ))
+    );
+    assert_eq!(
+        refused(&["--only-process="]),
+        "--only-process= names no process"
+    );
+    assert_eq!(
+        refused(&["--only-process"]),
+        "--only-process names no process"
+    );
+}
+
 /// A scalar flag given again takes its last value, an empty one too, as
 /// table.py's `setattr` keeps it: `--target` so is refused as none.
 #[test]

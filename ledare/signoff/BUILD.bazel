@@ -435,6 +435,7 @@ no_target_test(
         "//ledare/signoff/answers_tests:answers_reading",
         "//ledare/signoff/reading_tests:reading",
         "//ledare/signoff/table:parity",
+        "//ledare/signoff/table:signoff_data",
         "//ledare/signoff/table:signoff_table",
         "//ledare/spec:reading_program",
     ],
