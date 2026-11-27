@@ -1375,7 +1375,16 @@ Each MR's hand-in bar, for its review's findings:
       of readings built in process comparing the program with itself on the
       readings' file where a file can hold them, and deleted hot_carriers.py,
       its binding and the binding's cases, `REPORTED` becoming `ERRORS` as the
-      others' did.
+      others' did. The voltage check's and the diode bias's MR gave a fixture
+      the answers file of the voltage figures that both programs read, the
+      case's or the PDK's (`Program.answers`); it moved both checks' tests to
+      their fixtures, each Python test reading its reports, the diode bias's
+      with its verdict, the pool program's and the readings' tests to the
+      programs, the suite's voltage case to a fixture drawn from the figures
+      that the program reports of it at rest, the binding's constants test to a
+      file of Python's that the build writes, and deleted voltages.py,
+      diode_bias.py, their bindings and the bindings' cases, `REPORTED` becoming
+      `ERRORS` again.
 
     Which checks are in 15 and which in 16 is settled: 15 has those that read
     the drawn cell, its circuit and the PDK alone; 16 those that read a pool or
@@ -1504,6 +1513,23 @@ is an MR of its own, at the point that it names.
   of signoff.proto or a PDK's files every check that reads them, and of
   intents.py every block's actions, so the next MR that edits each names the
   crate in its place.
+- **The comments that name the voltage check's and the diode bias's deleted
+  Python** (16j's voltages MR): signoff/voltages/voltages.rs, devices.rs,
+  series.rs and their tests, voltages_report.rs and voltages_report.proto;
+  signoff/diode_bias/diode_bias.rs, its tests, diode_bias_report.rs and
+  diode_bias_report.proto; and signoff/numpy.rs, readings.proto,
+  electromigration/entering.py, simulation.py and simulation.proto,
+  resistor_currents_report.proto, ledare/pdk/pdk.proto and signoff.proto,
+  ledare/parameters.proto, ledare/layout/latchup.py,
+  ledare/schematic/intents.py, ledare/spec/conditions.py and
+  ledare/sim/tolerances.py name voltages.py or diode_bias.py, and so do
+  blocks/cdac/requirements/sar_adc.bzl's comment of the lifetimes and
+  signoff/pool_program.py's `_unread`, of voltages.py's `pool_of` (!1365's
+  review). An edit of each reruns the actions that read it, every block's of the
+  protos and of conditions.py, of pool_program.py every block's poly currents'
+  and narrow poly's reports and arguments, which their Python programs import,
+  and of sar_adc.bzl the analysis of the blocks that load it, so the next MR
+  that edits each names the crate in its place.
 - **The hot carriers' frontier's arrays** (`signoff_hot_carriers`' `frontier`),
   each of NumPy's steps an array of its own, as base's were, and each conducting
   sample's rows taken as arrays of their own: a file of four million samples

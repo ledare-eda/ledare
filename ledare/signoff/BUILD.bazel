@@ -1094,6 +1094,8 @@ py_test(
     name = "pool_program_test",
     size = "small",
     srcs = ["pool_program_test.py"],
+    # The reports that the checks' bindings wrote at base, recorded once.
+    data = ["testdata/pool_program_base_reports.txtpb"],
     deps = [
         ":fixture_files",
         ":pool",
@@ -1101,6 +1103,7 @@ py_test(
         ":programs",
         ":readings",
         ":readings_py_pb2",
+        ":report_golden_py_pb2",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk",
         "//ledare/pdk:check_estimates",
@@ -1109,14 +1112,16 @@ py_test(
         "//ledare/pdk:signoff",
         "//ledare/pdk:sky130A",
         "//ledare/pdk:sky130A_signoff",
-        "//ledare/signoff/diode_bias",
         "//ledare/signoff/diode_bias:diode_bias_program",
+        "//ledare/signoff/diode_bias:diode_bias_report_py_pb2",
         "//ledare/signoff/electromigration:network",
         "//ledare/signoff/resistor_currents:preferred_resistor_currents_program",
         "//ledare/signoff/resistor_currents:resistor_currents_program",
-        "//ledare/signoff/voltages",
         "//ledare/signoff/voltages:voltages_program",
+        "//ledare/signoff/voltages:voltages_report_py_pb2",
         "//ledare/spec:conditions",
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
     ] + [
         # The estimates that the programs fill from in process, as a
         # sweep's do.
@@ -1410,6 +1415,7 @@ py_test(
     srcs = ["readings_test.py"],
     deps = [
         ":channels",
+        ":fixture_files",
         ":fresh_processes",
         ":pool",
         ":pool_readings",
@@ -1428,7 +1434,7 @@ py_test(
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:signoff",
         "//ledare/schematic",
-        "//ledare/signoff/diode_bias",
+        "//ledare/signoff/diode_bias:diode_bias_program",
         "//ledare/signoff/electromigration:at",
         "//ledare/signoff/electromigration:entering",
         "//ledare/signoff/electromigration:simulation",
@@ -1437,12 +1443,17 @@ py_test(
         "//ledare/signoff/electromigration:testing_py_pb2",
         "//ledare/signoff/hot_carriers:channel_readings",
         "//ledare/signoff/hot_carriers:channel_readings_py_pb2",
-        "//ledare/signoff/voltages",
+        "//ledare/signoff/voltages:voltages_program",
         "//ledare/spec",
         "//ledare/spec:preparation",
         "//ledare/spec:preparation_py_pb2",
         "//tools/python:protobuf",
         "@pypi//numpy",
+    ] + [
+        # The estimates that the programs fill from in process, as a
+        # sweep's do.
+        "//ledare/pdk:gf180mcuD_%s" % estimate
+        for estimate in estimates_of("gf180mcuD", "signoff")
     ],
 )
 
@@ -1998,7 +2009,6 @@ py_library(
         "//ledare/pdk:model_bins",
         "//ledare/pdk:model_bins_py_pb2",
         "//ledare/pdk:signoff",
-        "//ledare/pdk:signoff_answers_py_pb2",
         "//ledare/pdk:signoff_py_pb2",
         "//ledare/pdk:sky130A_model_bins",
         "//ledare/pdk:sky130A_signoff",
@@ -2061,9 +2071,11 @@ proto_library(
     srcs = ["report_golden.proto"],
     deps = [
         ":report_proto",
+        "//ledare/signoff/diode_bias:diode_bias_report_proto",
         "//ledare/signoff/high_voltage_wells:high_voltage_wells_report_proto",
         "//ledare/signoff/hot_carriers:hot_carriers_report_proto",
         "//ledare/signoff/resistor_currents:resistor_currents_report_proto",
+        "//ledare/signoff/voltages:voltages_report_proto",
     ],
 )
 
@@ -2162,6 +2174,7 @@ py_binary(
         ":items",
         ":readings",
         ":readings_py_pb2",
+        "//ledare/circuit",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout",
         "//ledare/layout:cells",
@@ -2176,7 +2189,10 @@ py_binary(
         "//ledare/signoff/resistor_currents:preferred_resistor_currents_program",
         "//ledare/signoff/resistor_currents:resistor_currents_program",
         "//ledare/signoff/symmetry:operating_point",
+        "//ledare/signoff/voltages:voltages_program",
+        "//ledare/signoff/voltages:voltages_report_py_pb2",
         "//ledare/spec:conditions",
+        "@pypi//numpy",
     ],
 )
 
@@ -2231,6 +2247,7 @@ check_fixtures(
         "high_voltage_wells": "ledare.HighVoltageWellsReport",
         "preferred_resistor_currents": "ledare.ResistorCurrentsReport",
         "resistor_currents": "ledare.ResistorCurrentsReport",
+        "voltages": "ledare.VoltagesReport",
     },
     pool_reports = {
         "high_voltage_wells": ["high_voltage_well_%s" % pdk for pdk in PDKS],
@@ -2243,8 +2260,15 @@ check_fixtures(
             for case in _CONFORMANCE_POOLED
             for pdk in PDKS
         ],
+        "voltages": ["voltage_%s" % pdk for pdk in PDKS],
     },
-    pooled = {case: PDKS for case in _CONFORMANCE_POOLED + ["high_voltage_well"]},
+    pooled = {
+        case: PDKS
+        for case in _CONFORMANCE_POOLED + [
+            "high_voltage_well",
+            "voltage",
+        ]
+    },
     # The high-voltage wells' fixture's cells, which its check reads.
     pooled_cells = {"high_voltage_well": PDKS},
     # The records of the checks that the fixtures hold: the redundant cuts'
@@ -2272,25 +2296,14 @@ py_library(
     testonly = True,
     srcs = ["fixtures.py"],
     deps = [
-        ":hazard_fixtures",
         "//ledare:units",
-        "//ledare/circuit",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout",
         "//ledare/layout:cells",
         "//ledare/layout/devices",
         "//ledare/pdk",
-        "//ledare/pdk:pdk_py_pb2",
-        "//ledare/quantity",
-        "//ledare/schematic",
-        "//ledare/schematic:parts",
-        "//ledare/schematic:testing",
-        "//ledare/signoff:readings",
         "//ledare/signoff/electromigration:at",
         "//ledare/signoff/electromigration:testing",
-        "//ledare/signoff/symmetry:operating_point",
-        "//ledare/signoff/voltages",
-        "@pypi//numpy",
     ],
 )
 
@@ -2319,6 +2332,7 @@ py_library(
         ] + [
             "fixtures/preferred_resistors_%s.preferred_resistor_currents_report.binpb" % pdk,
             "fixtures/high_voltage_well_%s.high_voltage_wells_report.binpb" % pdk,
+            "fixtures/voltage_%s.voltages_report.binpb" % pdk,
         ],
         main = "conformance_test.py",
         deps = [
@@ -2355,7 +2369,6 @@ py_library(
             # alone.
             "//ledare/signoff/resistor_currents:resistor_currents_reading",
             "//ledare/signoff/resistor_currents:resistor_currents_report_py_pb2",
-            "//ledare/signoff/voltages",
             "//ledare/signoff/voltages:voltages_reading",
             "//ledare/signoff/voltages:voltages_report_py_pb2",
             "//ledare/pdk:" + pdk + "_signoff",

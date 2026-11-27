@@ -169,7 +169,7 @@ CHECKS = {
     # check's figure of its junction (SkyWater's AntennaDiode, GF180MCU's
     # ANT.16), at the DC states and over the activities that the
     # electromigration check's pool simulates (ledare/signoff/
-    # diode_bias/diode_bias.py): a hazard of the catalogue that Ledare's check
+    # diode_bias/diode_bias.rs): a hazard of the catalogue that Ledare's check
     # answers, whose opt-out is the electromigration check's. A circuit
     # without a diode has none, which no opt-out needs to say. A rule whose
     # shortfall no block accepts, so that every item is refused: the
@@ -519,7 +519,7 @@ CHECKS = {
         unfinished = False,
     ),
     # The voltages across each device's terminals against the PDK's
-    # figures, at the use's supplies (ledare/signoff/voltages/voltages.py):
+    # figures, at the use's supplies (ledare/signoff/voltages/voltages.rs):
     # a hazard of the catalogue that Ledare's check answers, whose opt-out,
     # where nothing declares a DC state or an activity, as its use then
     # states no lifetime, is the electromigration check's. An item is the

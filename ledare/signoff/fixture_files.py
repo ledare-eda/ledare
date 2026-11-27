@@ -88,13 +88,7 @@ from google.protobuf.message import Message
 
 from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2
-from ledare.pdk import (
-    answers_files,
-    model_bins,
-    model_bins_pb2,
-    signoff_answers_pb2,
-    signoff_pb2,
-)
+from ledare.pdk import answers_files, model_bins, model_bins_pb2, signoff_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
 from ledare.signoff import measuring, programs
@@ -138,7 +132,8 @@ class PoolFixture:
     their words name; the cells that the layout action drew, where its
     check reads them, as the high-voltage wells' does; and the answers
     file of a check that reads answers of its own, where not the PDK's
-    (`answers_files.path`), the hot carriers' `SignoffAnswers`."""
+    (`answers_files.path`): the hot carriers' `SignoffAnswers`, the
+    voltage check's and the diode bias's `DescriptorAnswers`."""
 
     circuit: circuit_pb2.Package
     pdk: pdk_lib.Pdk
@@ -147,7 +142,7 @@ class PoolFixture:
     deferred: bool = False
     target: str = "//t"
     library: cell_pb2.Library | None = None
-    answers: signoff_answers_pb2.SignoffAnswers | None = None
+    answers: Message | None = None
 
 
 @dataclass(frozen=True)
@@ -155,17 +150,19 @@ class Program:
     """A pool check's program as its action builds it, by its path in the
     generator's runfiles ("_main/<package>/<name>", program.bzl's
     `exec_program`), whether it reads the PDK's sign-off file, whether it
-    reads the layout's cells, whether it reads an answers file of its own
-    check's (`--answers`), the parts of its readings that it reads where
-    its check reads them, each of which a deferred fixture's readings lack
-    (`--<part>-part=deferred`), and the type of the report that it writes,
-    its module's `REPORT`, which the program's callers read it as, and
-    which `--message` must give its hazard (`write`)."""
+    reads the layout's cells, the set of the answers file of its own
+    check's that it reads (`--answers`), by its key in answers.bzl's
+    `ANSWERS`, "hot_carriers" or "voltages", where it reads one, the
+    parts of its readings that it reads where its check reads them, each
+    of which a deferred fixture's readings lack (`--<part>-part=deferred`),
+    and the type of the report that it writes, its module's `REPORT`,
+    which the program's callers read it as, and which `--message` must
+    give its hazard (`write`)."""
 
     path: str
     signoff: bool
     cells: bool = False
-    answers: bool = False
+    answers: str | None = None
     parts: tuple[str, ...] = ("pool",)
     report: type[Message] | None = None
 
@@ -218,12 +215,12 @@ def _signoff_file(fixture: PoolFixture) -> signoff_pb2.Signoff:
     return signoff_lib.file_of(fixture.pdk)
 
 
-def _answers(fixture: PoolFixture, hazard: str) -> bytes | Path:
-    """The answers file of `hazard`'s check that `fixture` is measured by:
+def _answers(fixture: PoolFixture, answers: str) -> bytes | Path:
+    """The answers file of the set `answers` that `fixture` is measured by:
     the case's, or the PDK's as the build writes it."""
     if fixture.answers is not None:
         return fixture.answers.SerializeToString()
-    return answers_files.path(fixture.pdk.name, hazard)
+    return answers_files.path(fixture.pdk.name, answers)
 
 
 def invocation(
@@ -261,9 +258,9 @@ def invocation(
                 f"the {hazard} check reads cells, which the fixture has none of"
             )
         inputs["cells"] = fixture.library.SerializeToString()
-    if program.answers:
+    if program.answers is not None:
         arguments.append("--answers={answers}")
-        inputs["answers"] = _answers(fixture, hazard)
+        inputs["answers"] = _answers(fixture, program.answers)
     if fixture.deferred:
         arguments.extend(f"--{part}-part=deferred" for part in program.parts)
     return arguments, inputs

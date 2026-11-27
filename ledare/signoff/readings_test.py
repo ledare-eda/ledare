@@ -27,17 +27,17 @@ from ledare.circuit import circuit_pb2
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2
-from ledare.pdk import signoff as signoff_lib
 from ledare.requirements import RequirementError
 from ledare.schematic.schematic import Block
 from ledare.signoff import (
     channels,
+    fixture_files,
     fresh_processes,
     pool,
     pool_readings,
     pool_simulations,
 )
-from ledare.signoff.diode_bias import diode_bias
+from ledare.signoff.diode_bias import diode_bias_program
 from ledare.signoff.electromigration import simulation
 from ledare.signoff.electromigration.at import At
 from ledare.signoff.electromigration.entering import Waveforms
@@ -70,7 +70,7 @@ from ledare.signoff.readings import (
     voltages_part,
 )
 from ledare.signoff.readings_pb2 import PoolReadings
-from ledare.signoff.voltages import voltages
+from ledare.signoff.voltages import voltages_program
 from ledare.spec import preparation, preparation_pb2
 from ledare.spec.conditions import Condition
 from ledare.spec.spec import Activity, Spec, activity, operating_point
@@ -107,6 +107,11 @@ def _pool(
     message = found[check]
     assert isinstance(message, PoolReadings)
     return message
+
+
+def _given(package: circuit_pb2.Package, readings: Readings) -> pool.Given:
+    """What a sweep measures `package` of, on gf180mcuD, by `readings`."""
+    return pool.Given(TARGET, GF180, package, None, readings, None)
 
 
 class RoundTripTest(unittest.TestCase):
@@ -171,23 +176,34 @@ class RoundTripTest(unittest.TestCase):
 
     def test_through_its_file(self) -> None:
         """The voltage check's readings, read from their file, give the
-        report that they give in process; and the currents and voltages,
-        every double of them, that the pool's readers give."""
+        report that they give in process, each through the sweep's Python,
+        and that the program gives run directly on the file, as its action
+        runs it (fixture_files.py's `pool_report`); and the currents and
+        voltages, every double of them, that the pool's readers give."""
         message = _pool(self.written, "voltages")
         path = Path(tempfile.mkdtemp()) / "voltages_readings.binpb"
         path.write_bytes(message.SerializeToString(deterministic=True))
         read = Readings.read(path)
         own = Readings(message)
-        report = voltages.measure_target(self.spec.dut.package, GF180, read, TARGET)
+        package = self.spec.dut.package
+        report = voltages_program.measure(_given(package, read))
         self.assertEqual(report.error, "")
         self.assertEqual(list(report.states), ["midway"])
         self.assertTrue(report.terminals)
         self.assertEqual(
             report.SerializeToString(deterministic=True),
-            voltages.measure_target(
-                self.spec.dut.package, GF180, own, TARGET
-            ).SerializeToString(deterministic=True),
+            voltages_program.measure(_given(package, own)).SerializeToString(
+                deterministic=True
+            ),
         )
+        direct = fixture_files.pool_report(
+            "voltages",
+            fixture_files.PoolFixture(package, GF180, message, target=TARGET),
+            fixture_files.Program(
+                voltages_program.PROGRAM, signoff=False, answers="voltages"
+            ),
+        )
+        self.assertEqual(report.SerializeToString(), direct)
         benches = pool_simulations.bound(
             self.simulations, self.spec, conditions_of(self.spec, TECH, TARGET)
         )
@@ -369,17 +385,14 @@ class MissingResultTest(unittest.TestCase):
         written = pool_readings.written(
             spec, TARGET, GF180, TECH, ["diode_bias", "voltages"], broken
         )
-        report = diode_bias.measure_target(
-            spec.dut.package,
-            GF180,
-            signoff_lib.load(GF180).diode_bias,
-            Readings(_pool(written, "diode_bias")),
-            TARGET,
+        package = spec.dut.package
+        report = diode_bias_program.measure(
+            _given(package, Readings(_pool(written, "diode_bias")))
         )
         self.assertEqual((report.diodes, report.error, report.unchecked), (0, "", ""))
         with self.assertRaises(type(base)) as failed:
-            voltages.measure_target(
-                spec.dut.package, GF180, Readings(_pool(written, "voltages")), TARGET
+            voltages_program.measure(
+                _given(package, Readings(_pool(written, "voltages")))
             )
         self.assertIs(type(failed.exception), type(base))
         self.assertEqual(str(failed.exception), str(base))
@@ -436,14 +449,12 @@ class EmptyPoolTest(unittest.TestCase):
                 "a fixture whose input nothing drives",
             ),
         )
-        report = voltages.measure_target(
-            spec.dut.package, GF180, Readings(found), TARGET
-        )
+        report = voltages_program.measure(_given(spec.dut.package, Readings(found)))
         self.assertIn("its spec declares no DC state and no activity", report.unchecked)
         bare = pool_readings.written(None, TARGET, GF180, TECH, ["voltages"], _empty())
         self.assertEqual(_pool(bare, "voltages"), PoolReadings(spec=False))
-        report = voltages.measure_target(
-            spec.dut.package, GF180, Readings(_pool(bare, "voltages")), TARGET
+        report = voltages_program.measure(
+            _given(spec.dut.package, Readings(_pool(bare, "voltages")))
         )
         self.assertEqual(report.unchecked, f"{TARGET} has no spec")
 
@@ -458,9 +469,7 @@ class EmptyPoolTest(unittest.TestCase):
         self.assertFalse(found.read)
         self.assertTrue(found.use.HasField("lifetime_error"))
         self.assertIn("lifetime", found.use.lifetime_error)
-        report = voltages.measure_target(
-            spec.dut.package, GF180, Readings(found), TARGET
-        )
+        report = voltages_program.measure(_given(spec.dut.package, Readings(found)))
         self.assertIn("lifetime", report.error)
         self.assertEqual(list(report.terminals), [])
 
@@ -566,7 +575,7 @@ class LazyTest(unittest.TestCase):
             spec, TARGET, GF180.name, "voltages", voltages=_unread
         )
         bare = circuit_pb2.Package(top="t", modules=[circuit_pb2.Module(name="t")])
-        report = voltages.measure_target(bare, GF180, readings, TARGET)
+        report = voltages_program.measure(_given(bare, readings))
         self.assertEqual((report.device_count, report.error), (0, ""))
         with self.assertRaisesRegex(AssertionError, "read the pool"):
             readings.voltages()

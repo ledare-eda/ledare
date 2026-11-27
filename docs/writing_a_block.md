@@ -1362,7 +1362,7 @@ the block's devices, as no DC node of a block that its bench drives from its
 supplies leaves them; then each device's terminals at each DC state that the
 spec declares, at every condition of the electromigration test's simulations,
 which it reads, simulating nothing of its own (ledare/signoff/
-voltages/voltages.py). Each figure holds a magnitude: the gate to the source,
+voltages/voltages.rs). Each figure holds a magnitude: the gate to the source,
 the drain and the body, the drain to the source, each body junction's forward
 and reverse bias, and a resistor's or a capacitor's across it; one that the PDK
 doesn't give is held to Ledare's estimate of it, where Ledare estimates it

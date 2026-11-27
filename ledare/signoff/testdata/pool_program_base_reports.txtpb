@@ -1,0 +1,206 @@
+# proto-file: ledare/signoff/report_golden.proto
+# proto-message: ledare.ReportGoldens
+#
+# The reports that the diode bias's and the voltage check's Python bindings
+# wrote in process at main a61fcd3ea, before !1365 deleted them, of
+# pool_program_test.py's cases that write one: DeferredTest's refusal of
+# no words, each check's, and RecordsTest's diode bias reports, the same
+# in each of its patches but where a name gives the patch. Recorded once
+# by running base's tests, which compared the programs with the
+# bindings; nothing writes it.
+
+reports {
+  name: "the refusal of no words"
+  diode_bias {
+    cell: "top"
+    pdk: "gf180mcuD"
+    declared: "the DC state held"
+    source: "GF180MCU design manual, ANT.16"
+    kind: RELIABILITY
+    figures_source: "GF180MCU design manual, 14.1"
+    diodes: 1
+    conditions: "tt, passives tt, 125 °C, vdd 3.3 V"
+    states: "held"
+    rule: "ANT.16"
+  }
+}
+reports {
+  name: "the refusal of no words"
+  voltages {
+    cell: "top"
+    pdk: "gf180mcuD"
+    declared: "the DC state held"
+    kind: RELIABILITY
+    source: "GF180MCU design manual, 14.1"
+    conditions: "tt, passives tt, 125 °C, vdd 3.3 V"
+    supply_v: 3.3
+    states: "held"
+    estimated {
+      hazard: "voltages"
+      figure: "core: nmos"
+      field: "forward_bias"
+      estimate: "estimated_forward_bias"
+      phrase: "junctions\' forward bias"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s model range"
+      source: "SKY130\'s"
+      missing: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+    }
+    estimated {
+      hazard: "voltages"
+      figure: "core: pmos"
+      field: "forward_bias"
+      estimate: "estimated_forward_bias"
+      phrase: "junctions\' forward bias"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s model range"
+      source: "SKY130\'s"
+      missing: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+    }
+    estimated {
+      hazard: "voltages"
+      figure: "thick_oxide: nmos"
+      field: "forward_bias"
+      estimate: "estimated_forward_bias"
+      phrase: "junctions\' forward bias"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s model range"
+      source: "SKY130\'s"
+      missing: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+    }
+    estimated {
+      hazard: "voltages"
+      figure: "thick_oxide: pmos"
+      field: "forward_bias"
+      estimate: "estimated_forward_bias"
+      phrase: "junctions\' forward bias"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s model range"
+      source: "SKY130\'s"
+      missing: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+    }
+    estimated {
+      hazard: "voltages"
+      figure: "poly_high"
+      field: "across"
+      estimate: "estimated_poly_resistor_voltage"
+      phrase: "poly resistors\' voltage"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s model range"
+      source: "SKY130\'s res_high_po"
+      missing: "GF180MCU\'s electrical specifications give its poly resistors no voltage"
+    }
+    estimated {
+      hazard: "voltages"
+      figure: "poly_p"
+      field: "across"
+      estimate: "estimated_poly_resistor_voltage"
+      phrase: "poly resistors\' voltage"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s model range"
+      source: "SKY130\'s res_high_po"
+      missing: "GF180MCU\'s electrical specifications give its poly resistors no voltage"
+    }
+    device_count: 1
+  }
+}
+reports {
+  name: "no diode"
+  diode_bias {
+    cell: "top"
+    pdk: "gf180mcuD"
+    declared: "the DC state held"
+    source: "GF180MCU design manual, ANT.16"
+    kind: RELIABILITY
+    figures_source: "GF180MCU design manual, 14.1"
+    rule: "ANT.16"
+  }
+}
+reports {
+  name: "no DC state"
+  diode_bias {
+    cell: "top"
+    pdk: "gf180mcuD"
+    unchecked: "its spec declares no DC state and no activity: ; "
+    diodes: 1
+  }
+}
+reports {
+  name: "a pool refused"
+  diode_bias {
+    cell: "top"
+    pdk: "gf180mcuD"
+    declared: "the DC state held"
+    error: "pool refused"
+    source: "GF180MCU design manual, ANT.16"
+    kind: RELIABILITY
+    figures_source: "GF180MCU design manual, 14.1"
+    diodes: 1
+    conditions: "tt, passives tt, 125 °C, vdd 3.3 V"
+    states: "held"
+    rule: "ANT.16"
+  }
+}
+reports {
+  name: "record refused"
+  diode_bias {
+    cell: "top"
+    pdk: "gf180mcuD"
+    declared: "the DC state held"
+    error: "record refused"
+    source: "GF180MCU design manual, ANT.16"
+    kind: RELIABILITY
+    figures_source: "GF180MCU design manual, 14.1"
+    diodes: 1
+    conditions: "tt, passives tt, 125 °C, vdd 3.3 V"
+    states: "held"
+    rule: "ANT.16"
+  }
+}
+reports {
+  name: "a PMOS's junction, the NMOS's record refused"
+  diode_bias {
+    cell: "top"
+    pdk: "gf180mcuD"
+    declared: "the DC state held"
+    source: "GF180MCU design manual, ANT.16"
+    kind: RELIABILITY
+    figures_source: "GF180MCU design manual, 14.1"
+    diodes: 1
+    conditions: "tt, passives tt, 125 °C, vdd 3.3 V"
+    states: "held"
+    findings {
+      item: "D1"
+      device_class: "pdiode"
+      junction: "core: pmos"
+      volts: 0.8
+      state: "held"
+      condition: "tt, 125 °C, vdd 3.3 V"
+      beyond_v: 0.7999972000000001
+      limit_v: 0.1
+      ratio: 8.0
+      over: true
+      estimate: "estimated_forward_bias"
+    }
+    estimated {
+      hazard: "voltages"
+      figure: "core: pmos"
+      field: "forward_bias"
+      estimate: "estimated_forward_bias"
+      phrase: "junctions\' forward bias"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s model range"
+      source: "SKY130\'s"
+      missing: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+      held: 1
+    }
+    rule: "ANT.16"
+  }
+}

@@ -2367,7 +2367,7 @@ one lists its net and layer for the check in its exceptions file
 (`known_violation` under `electromigration`), `"vdd: m3"`, with the worst ratio
 to its limit that it accepts (`at_most`; see
 [writing_a_block.md](writing_a_block.md#build)). The voltage check,
-`:<block>_<pdk>_voltages_report` (`ledare/signoff/voltages/voltages.py`), reads
+`:<block>_<pdk>_voltages_report` (`ledare/signoff/voltages/voltages.rs`), reads
 none of the layout but its circuit: the voltages across each device's terminals
 at the DC states, from the electromigration check's simulations, and the use's
 highest supply against each class of its devices, held to the PDK's figures. So
@@ -2389,7 +2389,7 @@ voltages at the DC states and over the activities' periods, the last from a pool
 of its own, which saves each device's static drain current, a guideline
 (GF180MCU's 14.1.4.1 a, b and e, at Ledare's rough estimates), b of the devices
 that the block states aging-critical. The diode bias check,
-`:<block>_<pdk>_diode_bias_report` (`ledare/signoff/diode_bias/diode_bias.py`),
+`:<block>_<pdk>_diode_bias_report` (`ledare/signoff/diode_bias/diode_bias.rs`),
 reads the circuit alone: each diode's anode less its cathode at the DC states
 and over the activities' periods, against the forward bias that the voltage
 check allows its junction, a rule. The high-voltage wells' check,

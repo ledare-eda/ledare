@@ -1,10 +1,12 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare:listing.bzl", "estimates_read_by")
 load("//ledare/pdk:pdks.bzl", "PDKS")
+load("//ledare/signoff:check_fixtures.bzl", "check_fixtures")
 load("//ledare/signoff:program.bzl", "exec_program")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 load("//tools/pyo3:defs.bzl", "pyo3_module")
@@ -38,7 +40,7 @@ buffa_rust_library(
 )
 
 # The diode bias's measuring in Rust, the crate `signoff_diode_bias`
-# (diode_bias.rs), which its extension binds for diode_bias.py.
+# (diode_bias.rs), which its program runs.
 rust_library(
     name = "diode_bias_rust",
     srcs = [
@@ -102,49 +104,6 @@ rust_test(
     ],
 )
 
-# The crate's binding for diode_bias.py, `ledare.signoff.diode_bias._diode_bias`.
-pyo3_module(
-    name = "diode_bias_extension",
-    srcs = ["diode_bias_extension.rs"],
-    module = "_diode_bias",
-    visibility = ["//visibility:private"],
-    deps = [
-        ":diode_bias_report_rust_proto",
-        ":diode_bias_rust",
-        "//ledare/circuit:circuit_rust_proto",
-        "//ledare/pdk:descriptor_answers_rust_proto",
-        "//ledare/pdk:estimated_figure_rust_proto",
-        "//ledare/pdk:pdk_rust_proto",
-        "//ledare/pdk:signoff_rust_proto",
-        "//ledare/signoff:readings_rust",
-        "//ledare/signoff:readings_rust_proto",
-        "//ledare/signoff/voltages:voltages_rust",
-        "@crates//:buffa",
-    ],
-)
-
-# Every diode reverse-biased: each diode's terminals at the DC states and
-# over the activities' periods, which the electromigration check's pool
-# simulates, against the voltage check's figure of its junction's forward
-# bias. A library of its own, as the voltage check is.
-py_library(
-    name = "diode_bias",
-    srcs = ["diode_bias.py"],
-    deps = [
-        ":diode_bias_extension",
-        ":diode_bias_report_py_pb2",
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/pdk",
-        "//ledare/pdk:check_estimates",
-        "//ledare/pdk:pdk_py_pb2",
-        "//ledare/pdk:signoff_py_pb2",
-        "//ledare/quantity",
-        "//ledare/signoff:pool_measuring",
-        "//ledare/signoff:readings",
-        "//ledare/signoff/voltages",
-    ],
-)
-
 # The check's program, of blocks' `<block>_<pdk>_diode_bias_report` actions
 # (see `_layout_checks` in ledare/ledare.bzl), which diode_bias_main.py was,
 # one for every block and PDK, which each action gives its PDK's files
@@ -187,8 +146,115 @@ py_library(
         "//ledare/signoff:pool",
         "//ledare/signoff:pool_measuring",
         "//ledare/signoff:pool_program",
-        "//ledare/signoff/voltages",
     ],
+)
+
+# Ledare's own blocks of diodes, which the fixtures and the sweep's tests
+# draw, in a library that judges nothing (protected.py).
+py_library(
+    name = "protected",
+    testonly = True,
+    srcs = ["protected.py"],
+    deps = [
+        "//ledare:units",
+        "//ledare:units_py_pb2",
+        "//ledare/pdk",
+        "//ledare/schematic",
+        "//ledare/schematic:parts",
+    ],
+)
+
+# The diode bias's fixtures, the readings of Ledare's own blocks of diodes,
+# made up or simulated in process, and the diode bias's program's reports
+# of them, and the voltage check's of two (diode_bias_fixtures.py), which
+# the generator writes running the programs as their actions do.
+py_binary(
+    name = "diode_bias_fixtures",
+    testonly = True,
+    main_module = "ledare.signoff.diode_bias.diode_bias_fixtures",
+    visibility = ["//visibility:private"],
+    deps = [":diode_bias_fixtures_library"],
+)
+
+# The generator's cases and programs, which diode_bias_test.py reads the
+# deferred cases' command lines of.
+py_library(
+    name = "diode_bias_fixtures_library",
+    testonly = True,
+    srcs = ["diode_bias_fixtures.py"],
+    visibility = ["//visibility:private"],
+    deps = [
+        ":diode_bias_program",
+        ":protected",
+        "//ledare:units",
+        "//ledare:units_py_pb2",
+        "//ledare/circuit",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout:cells",
+        "//ledare/layout:names",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD",
+        "//ledare/pdk:gf180mcuD_signoff",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/pdk:signoff",
+        "//ledare/pdk:signoff_py_pb2",
+        "//ledare/pdk:sky130A",
+        "//ledare/pdk:sky130A_signoff",
+        "//ledare/schematic",
+        "//ledare/schematic:parts",
+        "//ledare/signoff:fixture_files",
+        "//ledare/signoff:pool_readings",
+        "//ledare/signoff:readings",
+        "//ledare/signoff:readings_py_pb2",
+        "//ledare/signoff/electromigration:at",
+        "//ledare/signoff/electromigration:inverters",
+        # The pool's benches, which the simulated fixtures' readings are
+        # simulated by in the generator's process, as a sweep reads them.
+        "//ledare/signoff/electromigration:simulation",
+        "//ledare/signoff/electromigration:testing_py_pb2",
+        "//ledare/signoff/voltages:voltages_program",
+        "//ledare/spec",
+        "@pypi//numpy",
+    ],
+)
+
+# The fixtures, each on the PDK that it is read on, as diode_bias_test.py
+# measured them, and of those that the voltage test held too, the voltage
+# check's reports.
+_REPORTED = {
+    "action": "gf180mcuD",
+    "below": "gf180mcuD",
+    "chain": "gf180mcuD",
+    "dc_only": "gf180mcuD",
+    "dc_state": "sky130A",
+    "idle": "gf180mcuD",
+    "input": "gf180mcuD",
+    "kicked": "gf180mcuD",
+    "nmos": "gf180mcuD",
+    "no_diode": "gf180mcuD",
+    "reverse": "gf180mcuD",
+    "simulated_cycling": "gf180mcuD",
+    "simulated_dc": "gf180mcuD",
+    "unanswered": "gf180mcuD",
+    "unjoined": "gf180mcuD",
+}
+
+check_fixtures(
+    name = "fixtures",
+    check = "diode_bias",
+    generator = ":diode_bias_fixtures",
+    messages = {
+        "diode_bias": "ledare.DiodeBiasReport",
+        "voltages": "ledare.VoltagesReport",
+    },
+    pool_reports = {
+        "diode_bias": ["%s_%s" % fixture for fixture in _REPORTED.items()],
+        "voltages": [
+            "input_gf180mcuD",
+            "nmos_gf180mcuD",
+        ],
+    },
+    pooled = {case: [pdk] for case, pdk in _REPORTED.items()},
 )
 
 # The diode bias test's verdict on its check's report, apart from the
@@ -250,50 +316,42 @@ pyo3_module(
     ],
 )
 
-# The diode bias check and its test's verdict, on Ledare's own protected
-# inverter and a chain of two: voltages made up for them, and the inverter
-# at a DC state and over an activity, simulated in process at one
-# condition, and the action's program, simulating its DC state itself.
+# The diode bias's program and its test's verdict, on the program's reports
+# of the fixtures that the build writes (diode_bias_fixtures.py), and the
+# program as a sweep runs it, of readings built in process.
 # Small: 0.8 s at a low load (2026-11-06).
 py_test(
     name = "diode_bias_test",
     size = "small",
     srcs = ["diode_bias_test.py"],
+    data = [":fixtures"],
     deps = [
-        ":diode_bias",
+        ":diode_bias_fixtures_library",
         ":diode_bias_program",
         ":diode_bias_reading",
         ":diode_bias_report_py_pb2",
         "//ledare:listing",
-        "//ledare:units",
         "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout:cells",
         "//ledare/pdk",
         "//ledare/pdk:answers_files",
         "//ledare/pdk:check_estimates",
         "//ledare/pdk:diode_bias_estimates_listed",
-        "//ledare/pdk:estimate_part_py_pb2",
         "//ledare/pdk:gf180mcuD",
         "//ledare/pdk:gf180mcuD_signoff",
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:signoff",
-        "//ledare/pdk:signoff_py_pb2",
-        "//ledare/pdk:sky130A",
-        "//ledare/pdk:sky130A_signoff",
-        "//ledare/schematic",
-        "//ledare/signoff:fixtures",
-        "//ledare/signoff:pool_readings",
+        "//ledare/signoff:fixture_files",
+        "//ledare/signoff:pool",
         "//ledare/signoff:programs",
         "//ledare/signoff:readings",
         "//ledare/signoff:readings_py_pb2",
-        "//ledare/signoff/electromigration:at",
-        "//ledare/signoff/electromigration:simulation",
-        "//ledare/signoff/electromigration:testing",
-        "//ledare/signoff/voltages",
+        "//ledare/signoff/electromigration:entering",
+        "//ledare/signoff/electromigration:inverters",
         "//ledare/signoff/voltages:voltages_reading",
+        "//ledare/signoff/voltages:voltages_report_py_pb2",
         "//ledare/spec",
         "//tools/python:protobuf",
-        "@pypi//numpy",
+        "@rules_python//python/runfiles",
     ] + [
         # Each PDK's estimates of the voltage figures that it leaves out,
         # gf180mcuD's junctions' forward bias among them, as the check's

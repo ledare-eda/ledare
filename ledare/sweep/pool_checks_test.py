@@ -22,7 +22,8 @@ from ledare import arguments, units
 from ledare.pdk import answers_files
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
-from ledare.signoff import fixtures, pool_readings, programs
+from ledare.signoff import pool_readings, programs
+from ledare.signoff.diode_bias import protected
 from ledare.signoff.electromigration.testing import BiasedSpec, lifetime
 from ledare.signoff.electromigration.testing_pb2 import Use
 from ledare.signoff.pool import Given, planned_limits
@@ -91,7 +92,7 @@ class AnswersTest(unittest.TestCase):
         pdk = pdk_lib.load("gf180mcuD")
         p = units.um(2)
         spec = BiasedSpec(
-            fixtures.protected_inverter(p, pdk),
+            protected.protected_inverter(p, pdk),
             pdk,
             p,
             requirements=Use(lifetime=lifetime(125, scales=(1.0,))),
