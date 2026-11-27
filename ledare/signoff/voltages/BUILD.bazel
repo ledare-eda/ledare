@@ -372,7 +372,6 @@ py_library(
 rust_library(
     name = "voltages_reading_rust",
     srcs = [
-        "python_sort.rs",
         "voltages_reading.rs",
         "voltages_reading_tests.rs",
         "voltages_words.rs",
@@ -387,6 +386,7 @@ rust_library(
         "//ledare/pdk:estimated_figure_rust_proto",
         "//ledare/signoff:holding_rust",
         "//ledare/signoff:pool_reading_rust",
+        "//ledare/signoff:python_sort_rust",
     ],
 )
 

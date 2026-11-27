@@ -2,8 +2,8 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
-load("//ledare:threads.bzl", "threads_main")
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//ledare/signoff:program.bzl", "exec_program")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 load("//tools/pyo3:defs.bzl", "pyo3_module")
 
@@ -30,45 +30,130 @@ buffa_rust_library(
     deps = ["//ledare/pdk:estimated_figure_rust_proto"],
 )
 
-# Each net's runs of poly that carry a DC current against the PDK's figure,
-# at the DC states that the electromigration check's pool simulates, poly
-# meshed in each net's network by that check's code: the current per um of
-# a run's width, and the guideline beside it, the width of a run that
-# carries a DC current. A library of its own, as the resistor current check
-# is.
+# The poly checks in Rust (poly_currents.rs), the crate
+# `signoff_poly_currents`: each net's runs of poly that carry a DC current
+# against the PDK's figure, at the DC states that the electromigration
+# check's pool simulates, poly meshed in each net's network by the poly
+# checks' crate (electromigration/poly.rs): the current per um of a run's
+# width, and the guideline beside it, the width of a run whose drop is
+# critical (proposals/layout_in_rust.md, step 16g).
+rust_library(
+    name = "poly_currents_rust",
+    srcs = [
+        "poly_currents.rs",
+        "poly_currents_tests.rs",
+    ],
+    crate_name = "signoff_poly_currents",
+    crate_root = "poly_currents.rs",
+    rustc_flags = ["-Coverflow-checks=on"],
+    visibility = ["//visibility:private"],
+    deps = [
+        ":poly_currents_report_rust_proto",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:tech_rust",
+        "//ledare/layout/model:cell_tree_rust",
+        "//ledare/pdk:estimated_figure_rust_proto",
+        "//ledare/pdk:figures_rust",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/pdk:signoff_rust_proto",
+        "//ledare/quantity:quantity_rust",
+        "//ledare/quantity:quantity_rust_proto",
+        "//ledare/signoff:holding_rust",
+        "//ledare/signoff:python_sort_rust",
+        "//ledare/signoff:readings_rust",
+        "//ledare/signoff:readings_rust_proto",
+        "//ledare/signoff/electromigration:check_rust",
+        "//ledare/signoff/electromigration:network_rust",
+        "//ledare/signoff/electromigration:poly_rust",
+        "//ledare/signoff/voltages:devices_rust",
+    ],
+)
+
+rust_test(
+    name = "poly_currents_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":poly_currents_rust",
+    deps = ["@crates//:buffa"],
+)
+
+# The checks' program (poly_currents_report.rs), built of each hazard, which
+# a block's `:<block>_<pdk>_poly_currents_report` and
+# `:<block>_<pdk>_narrow_poly_report` actions run, given the PDK's
+# descriptor, as poly_currents_main.py and narrow_poly_main.py were.
+[
+    rust_binary(
+        name = hazard + "_report",
+        srcs = ["poly_currents_report.rs"],
+        crate_root = "poly_currents_report.rs",
+        rustc_env = {
+            "HAZARD": hazard,
+            "PROGRAM": hazard + "_report",
+        },
+        rustc_flags = ["-Coverflow-checks=on"],
+        deps = [
+            ":poly_currents_rust",
+            "//ledare/circuit:circuit_rust_proto",
+            "//ledare/pdk:descriptor_answers_rust_proto",
+            "//ledare/pdk:estimated_figure_rust_proto",
+            "//ledare/pdk:signoff_answers_rust_proto",
+            "//ledare/pdk:signoff_rust_proto",
+            "//ledare/signoff:pool_program_rust",
+            "//ledare/signoff:readings_rust",
+            "//ledare/signoff:readings_rust_proto",
+            "@crates//:buffa",
+        ],
+    )
+    for hazard in ("poly_currents", "narrow_poly")
+]
+
+# Each program as its action builds it, which a sweep and a test run
+# (ledare/signoff/program.bzl).
+[
+    exec_program(
+        name = hazard + "_report_program",
+        program = ":" + hazard + "_report",
+    )
+    for hazard in ("poly_currents", "narrow_poly")
+]
+
+# The hazards' names, and the holding of runs to a figure through the
+# crate's extension, which the conformance test reads.
 py_library(
     name = "poly_currents",
     srcs = ["poly_currents.py"],
     deps = [
+        ":poly_currents_extension",
         ":poly_currents_report_py_pb2",
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout:cells",
-        "//ledare/layout:fingers",
-        "//ledare/pdk",
-        "//ledare/pdk:check_estimates",
-        "//ledare/pdk:figures",
-        "//ledare/pdk:pdk_py_pb2",
-        "//ledare/pdk:signoff_py_pb2",
-        "//ledare/quantity",
-        "//ledare/signoff:holding",
-        "//ledare/signoff:pool_measuring",
-        "//ledare/signoff:readings",
-        "//ledare/signoff/electromigration",
-        "//ledare/signoff/electromigration:at",
         "//ledare/signoff/electromigration:poly",
-        "//ledare/signoff/electromigration:ties",
-        "//ledare/sim:tolerances",
-        "//ledare/spec",
-        "@pypi//numpy",
     ],
 )
 
-# The poly current check's command line, the program of blocks'
-# `<block>_<pdk>_poly_currents_report` actions (see `_layout_checks` in
-# ledare/ledare.bzl).
+# The poly checks' own extension, `_poly_currents`, of the crate's `held`.
+pyo3_module(
+    name = "poly_currents_extension",
+    srcs = ["poly_currents_extension.rs"],
+    module = "_poly_currents",
+    visibility = ["//visibility:private"],
+    deps = [
+        ":poly_currents_report_rust_proto",
+        ":poly_currents_rust",
+        "//ledare/signoff/electromigration:poly_rust",
+        "@crates//:buffa",
+    ],
+)
+
+# The checks' programs as a sweep and a test measure a block with them,
+# each run as a process (signoff/pool_program.py).
 py_library(
-    name = "poly_currents_main",
-    srcs = ["poly_currents_main.py"],
+    name = "poly_currents_program",
+    srcs = ["poly_currents_program.py"],
+    data = [
+        ":narrow_poly_report_program",
+        ":poly_currents_report_program",
+    ],
     deps = [
         ":poly_currents",
         ":poly_currents_report_py_pb2",
@@ -77,17 +162,25 @@ py_library(
         "//ledare/pdk:estimates_py_pb2",
         "//ledare/pdk:poly_currents_estimates_listed",
         "//ledare/pdk:signoff",
-        "//ledare/pdk:signoff_answers",
+        "//ledare/pdk:signoff_answers_py_pb2",
+        "//ledare/pdk:signoff_py_pb2",
         "//ledare/signoff:pool",
+        "//ledare/signoff:pool_measuring",
+        "//ledare/signoff:pool_program",
     ],
 )
 
-# Its binaries' main module, which holds BLAS and OpenMP to one thread
-# before it loads, wherever it runs (ledare/threads.bzl).
-threads_main(
-    name = "poly_currents_main_run",
-    module = "ledare.signoff.poly_currents.poly_currents_main",
-    program = ":poly_currents_main",
+py_library(
+    name = "narrow_poly_program",
+    srcs = ["narrow_poly_program.py"],
+    deps = [
+        ":poly_currents",
+        ":poly_currents_program",
+        "//ledare/pdk",
+        "//ledare/pdk:check_estimates",
+        "//ledare/pdk:estimates_py_pb2",
+        "//ledare/pdk:narrow_poly_estimates_listed",
+    ],
 )
 
 # The poly checks' tests' verdict on their reports, apart from the actions'
@@ -158,16 +251,17 @@ pyo3_module(
 )
 
 # The checks' parts against gf180mcuD's figures, on a resistor with
-# currents made up for it, and the actions' programs on the inverter of
-# Ledare's electromigration tests, simulated in process. Small: a few
-# seconds.
+# currents made up for it, measured by their program run as a process, and
+# the program as its actions run it on the inverter of Ledare's
+# electromigration tests, simulated in process. Small: a few seconds.
 py_test(
     name = "poly_currents_test",
     size = "small",
     srcs = ["poly_currents_test.py"],
     deps = [
+        ":narrow_poly_program",
         ":poly_currents",
-        ":poly_currents_main",
+        ":poly_currents_program",
         ":poly_currents_report_py_pb2",
         "//ledare:units",
         "//ledare:units_py_pb2",
@@ -184,6 +278,7 @@ py_test(
         "//ledare/pdk:gf180mcuD_signoff",
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:signoff",
+        "//ledare/pdk:signoff_answers_py_pb2",
         "//ledare/pdk:signoff_py_pb2",
         "//ledare/pdk:sky130A",
         "//ledare/pdk:sky130A_estimated_narrow_poly",
@@ -193,8 +288,10 @@ py_test(
         "//ledare/quantity",
         "//ledare/schematic",
         "//ledare/schematic:parts",
-        "//ledare/signoff:narrow_poly_main",
+        "//ledare/signoff:pool",
+        "//ledare/signoff:pool_program",
         "//ledare/signoff:pool_readings",
+        "//ledare/signoff:programs",
         "//ledare/signoff:readings",
         "//ledare/signoff/electromigration:at",
         "//ledare/signoff/electromigration:poly",

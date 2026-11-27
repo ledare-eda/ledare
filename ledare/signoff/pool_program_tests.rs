@@ -398,3 +398,21 @@ fn a_sweeps_run_and_its_unmade_records() {
     );
     assert_eq!(unrecorded_line(4), "unrecorded fill 4");
 }
+
+/// A descriptor that isn't there: the FileNotFoundError that pool.py's
+/// `pdk_lib.load` raised of the PDK's runfile, in its words, as the
+/// Python's programs failed where the PDK wasn't a dependency.
+#[test]
+fn a_missing_descriptor_in_the_python_s_words() {
+    let given = Arguments {
+        pdk: "gf180mcuD".to_string(),
+        descriptor: PathBuf::from("/nonexistent/gf180mcuD.binpb"),
+        ..Default::default()
+    };
+    let refused = descriptor(&given).unwrap_err();
+    assert_eq!(
+        failed(&refused),
+        "FileNotFoundError: _main/ledare/pdk/gf180mcuD.binpb is not in the runfiles; is the PDK a \
+         dependency?"
+    );
+}

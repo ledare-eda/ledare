@@ -4166,8 +4166,8 @@ as `known_violations` keys them, with those that the block lists; a
 `signoff` runs the sign-off checks' action's program (signoff/program) on the
 variant's cell and circuit, through measuring.py, which writes their files.
 `volts` calls each check's function of what it measures from, its program's
-`measure`, which the program's command line (signoff/pool.py's `main`) calls
-with what it loads from its action's files: the sweep gives it the variant's
+`measure`, which runs the program, the action's, as a process on the files that
+the action reads (signoff/pool_program.py): the sweep gives it the variant's
 circuit, its cells where the check reads them, and its readings of the variant's
 spec and pool, built in process by the functions by which the pool's readings
 action writes them (signoff/pool_readings.py, `in_process`), the hot carrier

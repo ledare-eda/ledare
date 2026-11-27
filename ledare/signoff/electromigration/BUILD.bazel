@@ -60,7 +60,7 @@ rust_library(
     ],
     crate_name = "em_network",
     crate_root = "network.rs",
-    visibility = ["//visibility:private"],
+    visibility = ["//ledare/signoff/poly_currents:__pkg__"],
     deps = [
         ":electromigration_report_rust_proto",
         "//ledare/circuit:circuit_rust_proto",
@@ -103,7 +103,7 @@ rust_library(
     crate_name = "signoff_electromigration",
     crate_root = "check.rs",
     rustc_flags = ["-Coverflow-checks=on"],
-    visibility = ["//visibility:private"],
+    visibility = ["//ledare/signoff/poly_currents:__pkg__"],
     deps = [
         ":electromigration_report_rust_proto",
         ":network_rust",
@@ -189,7 +189,7 @@ rust_library(
     ],
     crate_name = "em_poly",
     crate_root = "poly.rs",
-    visibility = ["//visibility:private"],
+    visibility = ["//ledare/signoff/poly_currents:__pkg__"],
     deps = [
         ":network_rust",
         "//ledare/layout:geometry_rust",
@@ -852,9 +852,9 @@ py_test(
 
 # The planner carries none of the report's measuring, so that the report's
 # program could move to Rust while the planning stays Python
-# (proposals/layout_in_rust.md, step 16b); and the poly currents' program,
-# which meshes poly on the check's network, does carry the network, so that
-# the test can tell.
+# (proposals/layout_in_rust.md, step 16b); and the matching check's
+# program, whose same wiring reads the network, does carry it, so that the
+# test can tell.
 no_dependency_test(
     name = "plan_imports_test",
     size = "small",
@@ -875,11 +875,12 @@ no_dependency_test(
         "ledare/signoff/electromigration/mesh.py",
         "ledare/signoff/electromigration/network.py",
     ],
-    programs = ["//ledare/signoff/poly_currents:poly_currents_main_run"],
+    programs = ["//ledare/signoff/matching:matching_run"],
 )
 
 # The network's crate, which the extension links, in the report's program
-# and not in the planner's.
+# and not in the planner's; the poly checks' program, which meshes poly on
+# the network's crate, links it, so that the test can tell.
 no_target_test(
     name = "plan_crates_test",
     size = "small",
@@ -893,5 +894,5 @@ no_target_test(
     size = "small",
     expected = True,
     forbidden = [":network_rust"],
-    programs = ["//ledare/signoff/poly_currents:poly_currents_main_run"],
+    programs = ["//ledare/signoff/poly_currents:poly_currents_report"],
 )

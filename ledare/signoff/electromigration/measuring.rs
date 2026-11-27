@@ -1560,9 +1560,10 @@ fn first_named(
 
 /// ties.py's `ordered`: `ks` from the largest `value` down, each next the
 /// first by position of those tied with the largest left. Every value
-/// that it orders here is over a limit, more than 1, never NaN, which
-/// ties.py orders as its sort did.
-fn ordered(ks: &[usize], value: &[f64], zero: f64) -> Vec<usize> {
+/// that it orders is no NaN, which ties.py orders as its sort did: here
+/// one over a limit, more than 1, and of the poly checks a run's ratio,
+/// whose caller sorts a NaN as Python sorted it.
+pub fn ordered(ks: &[usize], value: &[f64], zero: f64) -> Vec<usize> {
     let mut order: Vec<usize> = ks.to_vec();
     order.sort_unstable();
     order.sort_by(|&a, &b| {

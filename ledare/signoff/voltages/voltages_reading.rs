@@ -5,7 +5,7 @@
 //! for its devices' transients (`own_figures`), and by its statements of
 //! its forward-biased junctions (`held_statements`); and the verdict's words
 //! (voltages_words.rs), with Python's sort of keys that may hold a NaN
-//! (python_sort.rs). A judge's crate (decisions/verification.md, "No
+//! (signoff/python_sort.rs, a crate of its own). A judge's crate (decisions/verification.md, "No
 //! action's program contains a test's judging code"), whose binding,
 //! `ledare.signoff.voltages._voltages_reading`, voltages_reading.py gives
 //! until the tests' program is Rust (16i-15).
@@ -49,7 +49,7 @@ impl List {
     }
 }
 
-pub mod python_sort;
+pub use python_sort;
 
 #[path = "voltages_words.rs"]
 mod words;

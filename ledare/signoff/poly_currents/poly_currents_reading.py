@@ -12,8 +12,8 @@ that no longer falls short or names no net that the check measures
 (`known_problems`), each item a net, "vdd" or "X1/mid"; and the report for
 people (`summary`). It judges both hazards alike, `poly_currents` and the
 guideline beside it, `narrow_poly`, each by its own key, whose report its
-own action writes. Apart from the actions' programs, poly_currents_main.py
-and signoff/narrow_poly_main.py, so that an edit of how the tests judge
+own action writes. Apart from the actions' program, poly_currents_report.rs,
+built of each hazard, so that an edit of how the tests judge
 reruns no action (decisions/verification.md, "No action's program contains a
 test's judging code").
 
@@ -237,7 +237,7 @@ def judged_of(run: poly_currents_report_pb2.PolyRun) -> tuple[float, float]:
 def _rated(report: _Report, check: str, limit: float, drop_mv: float) -> None:
     """Holds each net of `report` to `limit`, the figure that the target
     takes in the estimate's place, and `narrow_poly`'s to `drop_mv` too,
-    as the action held them (poly_currents.py's `held`): each run's ratio,
+    as the action held them (poly_currents.rs's `held`): each run's ratio,
     whether its drop is critical and whether it is over, the worst first."""
     _exactly(check, str, "a check")
     events, refused = _poly_currents_reading.rated(

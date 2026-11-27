@@ -1162,6 +1162,23 @@ rust_library(
     ],
 )
 
+# CPython's `list.sort`, by a `<` that the caller gives (python_sort.rs),
+# which a judge's crate and a check's program both read, a crate of its own,
+# so that neither carries the other.
+rust_library(
+    name = "python_sort_rust",
+    srcs = ["python_sort.rs"],
+    crate_name = "python_sort",
+    crate_root = "python_sort.rs",
+)
+
+rust_test(
+    name = "python_sort_rust_test",
+    size = "small",
+    args = ["--test-threads=1"],
+    crate = ":python_sort_rust",
+)
+
 # Python's arithmetic of ints that the checks' crates do with i128s, its
 # true division rounded once (python_int.rs).
 rust_library(
@@ -1374,12 +1391,12 @@ threads_main(
 # and the readings action's program does carry them, so that the test can
 # tell.
 _READING_REPORTS = [
-    "//ledare/signoff:narrow_poly_main_run",
     "//ledare/signoff/diode_bias:diode_bias_report",
     "//ledare/signoff/electromigration:electromigration_report",
     "//ledare/signoff/high_voltage_wells:high_voltage_wells_report",
     "//ledare/signoff/hot_carriers:hot_carriers_report",
-    "//ledare/signoff/poly_currents:poly_currents_main_run",
+    "//ledare/signoff/poly_currents:narrow_poly_report",
+    "//ledare/signoff/poly_currents:poly_currents_report",
     "//ledare/signoff/resistor_currents:preferred_resistor_currents_report",
     "//ledare/signoff/resistor_currents:resistor_currents_report",
     "//ledare/signoff/voltages:voltages_report",
@@ -1483,10 +1500,8 @@ py_library(
     srcs = ["pool.py"],
     deps = [
         ":readings",
-        "//ledare:arguments",
         "//ledare:block_spec",
         "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",
         "//ledare/pdk",
         "//ledare/pdk:check_estimates",
@@ -1497,7 +1512,6 @@ py_library(
         "//ledare/spec",
         "//ledare/spec:preparation",
         "//ledare/spec:preparation_py_pb2",
-        "//tools/python:protobuf",
     ],
 )
 
@@ -1585,32 +1599,6 @@ pyo3_module(
     tags = ["judges"],
     visibility = ["//ledare:__pkg__"],
     deps = [":pool_reading_rust"],
-)
-
-# The command line of the check of narrow runs of poly whose DC drop is
-# critical, a guideline, the program of blocks'
-# `<block>_<pdk>_narrow_poly_report` actions: the poly current check's,
-# given its hazard and Ledare's estimates of its figures.
-py_library(
-    name = "narrow_poly_main",
-    srcs = ["narrow_poly_main.py"],
-    deps = [
-        ":pool",
-        "//ledare/pdk",
-        "//ledare/pdk:check_estimates",
-        "//ledare/pdk:estimates_py_pb2",
-        "//ledare/pdk:narrow_poly_estimates_listed",
-        "//ledare/signoff/poly_currents",
-        "//ledare/signoff/poly_currents:poly_currents_main",
-    ],
-)
-
-# Its binaries' main module, which holds BLAS and OpenMP to one thread
-# before it loads, wherever it runs (ledare/threads.bzl).
-threads_main(
-    name = "narrow_poly_main_run",
-    module = "ledare.signoff.narrow_poly_main",
-    program = ":narrow_poly_main",
 )
 
 # The channels' measurement's result (channels.proto).

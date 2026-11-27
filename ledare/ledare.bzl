@@ -4972,10 +4972,14 @@ _POOL_CHECKS = {
     # guideline beside `poly_currents`' figure, which the same code holds.
     "narrow_poly": struct(
         answers = "narrow_poly",
-        program = "//ledare/signoff:narrow_poly_main",
+        program = "//ledare/signoff/poly_currents:narrow_poly_program",
+        binary = "//ledare/signoff/poly_currents:narrow_poly_report",
         planner = "",
         plans = False,
-        signoff = True,
+        # Its program reads the PDK's answers of the check filled from
+        # Ledare's estimates, its answers file (`answers`), and no sign-off
+        # file, as its Python's action read none.
+        signoff = False,
         cells = True,
         children = False,
         memory = 1024,
@@ -4984,14 +4988,15 @@ _POOL_CHECKS = {
         shortfalls = ("//ledare/signoff:shortfalls", "poly_currents"),
     ),
     # Each run of poly's current per um of its width, poly meshed in each
-    # net's network by the electromigration check's code, whose peak
-    # memory it reserves.
+    # net's network by the poly checks' crate, whose peak memory it
+    # reserves.
     "poly_currents": struct(
         answers = "poly_currents",
-        program = "//ledare/signoff/poly_currents:poly_currents_main",
+        program = "//ledare/signoff/poly_currents:poly_currents_program",
+        binary = "//ledare/signoff/poly_currents:poly_currents_report",
         planner = "",
         plans = False,
-        signoff = True,
+        signoff = False,
         cells = True,
         children = False,
         memory = 1024,

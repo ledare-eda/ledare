@@ -9,7 +9,8 @@
 //! it; where it isn't, as of keys that hold a NaN, the order is the
 //! algorithm's, which this follows step for step, so that the words of
 //! what a verdict lists are in Python's order whatever its figures.
-//! voltages_reading_test.py holds it to the interpreter's `sorted`.
+//! voltages_reading_test.py holds it to the interpreter's `sorted`, through
+//! the voltage test's judge, which reads it as the poly checks' crate does.
 //!
 //! Derived from CPython 3.12's Objects/listobject.c (`list_sort_impl`,
 //! `count_run`, `binarysort`, `gallop_left`, `gallop_right`, `merge_lo`,
