@@ -2595,15 +2595,15 @@ test the framework's statements, which outlive the pictures:
 | frame_symmetry_test.py's `DeclarationTest` | its five | a picture's alone: `mirror_x(frame=)` against a picture's columns and rows |
 
 So 12 of those 19 cases are the framework's. The crate `statements`' tests hold
-their words (ledare/layout/statements_tests.rs: a written `same_metal`'s and
-`allow_unrelated_conductors`' refusals and texts, and `Layout.state`'s check of
-members that aren't MOSFETs of the block, aren't a matched group, or whose group
-doesn't ask for the same metal). They don't hold that Python's entries raise
-them: that `ledare.layout.layout`'s constructors and `Layout.state` refuse with
-a `LayoutError` in those words, nor the cell's record of a waiver. 7e's first MR
-keeps each of the 12 as a test in `ledare/layout/`, beside `techniques_test`, on
-`Layout`'s constructors and a layout whose rows are placed, or names in its
-table the test there that already holds it.
+their words (ledare/layout/statements/statements_tests.rs: a written
+`same_metal`'s and `allow_unrelated_conductors`' refusals and texts, and
+`Layout.state`'s check of members that aren't MOSFETs of the block, aren't a
+matched group, or whose group doesn't ask for the same metal). They don't hold
+that Python's entries raise them: that `ledare.layout.layout`'s constructors and
+`Layout.state` refuse with a `LayoutError` in those words, nor the cell's record
+of a waiver. 7e's first MR keeps each of the 12 as a test in `ledare/layout/`,
+beside `techniques_test`, on `Layout`'s constructors and a layout whose rows are
+placed, or names in its table the test there that already holds it.
 
 What `resolve` refuses of a diagram's text has its own tests in the front end
 (check_fixtures); they are not these tests' counterparts and nothing is ported

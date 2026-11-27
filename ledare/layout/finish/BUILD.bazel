@@ -266,9 +266,9 @@ rust_library(
     deps = [
         "//ledare/layout:geometry_rust",
         "//ledare/layout:spacing_rust",
-        "//ledare/layout:statements_rust",
         "//ledare/layout:tech_rust",
         "//ledare/layout/model:margins_rust",
+        "//ledare/layout/statements:statements_rust",
     ],
 )
 
@@ -315,8 +315,8 @@ rust_library(
         ":joined_rust",
         ":relaxed_room_rust",
         "//ledare/layout:geometry_rust",
-        "//ledare/layout:statements_rust",
         "//ledare/layout:tech_rust",
+        "//ledare/layout/statements:statements_rust",
     ],
 )
 
@@ -428,12 +428,12 @@ rust_library(
         "//ledare/layout:geometry_rust",
         "//ledare/layout:python_format_rust",
         "//ledare/layout:spacing_rust",
-        "//ledare/layout:statements_rust",
         "//ledare/layout:tech_rust",
         "//ledare/layout/devices:devices_rust",
         "//ledare/layout/devices:fingers_rust",
         "//ledare/layout/model:meeting_rust",
         "//ledare/layout/rows:rows_rust",
+        "//ledare/layout/statements:statements_rust",
         "@crates//:num-bigint",
     ],
 )
@@ -485,9 +485,9 @@ rust_library(
         ":relaxed_widths_rust",
         "//ledare/layout:geometry_rust",
         "//ledare/layout:spacing_rust",
-        "//ledare/layout:statements_rust",
         "//ledare/layout:tech_rust",
         "//ledare/layout/model:meeting_rust",
+        "//ledare/layout/statements:statements_rust",
     ],
 )
 
@@ -536,9 +536,9 @@ rust_library(
         ":relaxed_room_rust",
         ":relaxed_widths_rust",
         "//ledare/layout:geometry_rust",
-        "//ledare/layout:statements_rust",
         "//ledare/layout:tech_rust",
         "//ledare/layout/model:meeting_rust",
+        "//ledare/layout/statements:statements_rust",
     ],
 )
 
@@ -589,18 +589,18 @@ rust_test(
     crate = ":joined_rust",
 )
 
-# Every dependency of finish/'s crates, each a crate of this package
-# (`existing_rules`, so that a crate added is queried too), which
-# `dependencies_test` holds to the proposal's order. `existing_rules` sees
-# only the rules above it, so the test also reads this file and fails on a
-# crate declared below, which the query would leave out.
+# Every dependency of finish/'s crates and their tests, each a rule of this
+# package (`existing_rules`, so that a crate or test added is queried too),
+# which `dependencies_test` holds to the proposal's order. `existing_rules`
+# sees only the rules above it, so the test also reads this file and fails
+# on a crate declared below, which the query would leave out.
 _CRATES = sorted([
     "//%s:%s" % (
         package_name(),
         rule["name"],
     )
     for rule in existing_rules().values()
-    if rule["kind"] == "rust_library"
+    if rule["kind"] in ("rust_library", "rust_test")
 ])
 
 genquery(

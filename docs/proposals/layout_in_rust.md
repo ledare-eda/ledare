@@ -938,7 +938,11 @@ These depend on no other step, start at once, and run beside Part A.
    `model/`, and joined into `finish/`; and fingers into `devices/`; each
    crate's name and source as they were. And `adjacent`, from `rows/`'s `placed`
    into model/'s new crate `row_gaps`, its callers reading it there, so that the
-   statements need nothing of `rows/`.
+   statements need nothing of `rows/`; then the crate `statements`
+   (statements.rs and state.rs) into `statements/`, the package's
+   `dependencies_test` holding its side of the order, while statements.py,
+   statements_messages.py and statements.proto stay at the root until
+   statements.py's port.
 
 ### Part B: the rest of `ledare/layout`
 

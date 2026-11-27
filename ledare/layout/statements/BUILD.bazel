@@ -1,0 +1,141 @@
+load("@rules_python//python:py_test.bzl", "py_test")
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+
+# The statements' crates (proposals/layout_in_rust.md, "The directory
+# structure"): the statements' checks and `Layout.state`'s, each a function
+# of plain data, which statements.py calls through ledare.layout._core.
+# statements.py, its messages' module and statements.proto stay at the
+# package root until statements.py's port, as `ledare.layout.statements` is
+# that module until then.
+#
+# statements/ comes after gds/, model/ and devices/ in the proposal's order
+# (gds, model, devices, statements, rows, subcells, stick, procedural,
+# routing, finish, then draw, fill, extraction, golden, view): every
+# directory after it may depend on it, the viewer among them, and those
+# before it may not, which its visibility says (`users`, them negated); and
+# it depends on none of the directories after it, nor on the package root's
+# `Layout` or extension, which `dependencies_test` holds, on a query of its
+# crates' dependencies.
+package(default_visibility = [":users"])
+
+package_group(
+    name = "users",
+    packages = [
+        "-//ledare/layout/devices/...",
+        "-//ledare/layout/gds/...",
+        "-//ledare/layout/model/...",
+        "//framework_tests/...",
+        "//ledare/layout/...",
+        "//ledare/view/...",
+        "//scratch/...",
+    ],
+)
+
+# The statements' checks (proposals/done/lowering_in_rust.md, "Helpers
+# outside the package"): the crate `statements`, canonical, on records that
+# mirror statements.py's `Stated`, decoded from statements.proto's messages
+# or read of Python's dataclasses as written, which the lowering's crates
+# read and statements.py calls through `_core` for layout.py, techniques.py
+# and the pictures, their private builder among them; with `Layout.state`'s
+# check of statements against the layout (state.rs), on the circuit's
+# library.
+rust_library(
+    name = "statements_rust",
+    srcs = [
+        "state.rs",
+        "state_tests.rs",
+        "statements.rs",
+        "statements_tests.rs",
+    ],
+    crate_name = "statements",
+    crate_root = "statements.rs",
+    # Overflow checks, as Python's ints don't wrap: a length past 64 bits
+    # panics rather than wraps.
+    rustc_flags = ["-Coverflow-checks=on"],
+    deps = [
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout/devices:fingers_rust",
+        "//ledare/layout:geometry_rust",
+        "//ledare/layout:python_format_rust",
+        "//ledare/layout:spacing_rust",
+        "//ledare/layout:statements_rust_proto",
+        "//ledare/layout:tech_rust",
+        "//ledare:parameters_rust_proto",
+        "//ledare/circuit:circuit_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        # Which matched group a statement of the same metal means, the one
+        # resolution that the front ends make too (`same_metal_group`).
+        "//ledare/layout/model:cuts_rust",
+        "//ledare/layout/devices:devices_rust",
+        "//ledare/layout/model:row_gaps_rust",
+        "@crates//:num-bigint",
+        "@crates//:num-integer",
+        "@crates//:num-traits",
+    ],
+)
+
+# Each statement's text and refusals, the messages' refusals, a block's
+# checks against its module, the gates, their shares and the conductors on
+# which the shares are unequal, and the columns and shields, on sky130A,
+# each as statements.py gives it; and each of `Layout.state`'s refusals of
+# a statement against the layout, in its words (state_tests.rs).
+rust_test(
+    name = "statements_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":statements_rust",
+    data = [
+        "//ledare/layout:statements_binpb",
+        "//ledare/pdk:sky130A_descriptor_binpb",
+    ],
+    env = {
+        "SKY130A": "$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)",
+        "STATEMENTS": "$(rlocationpath //ledare/layout:statements_binpb)",
+    },
+    deps = [
+        "//ledare/pdk:pdk_rust_proto",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+# Every dependency of statements/' crates and their tests, each a rule of
+# this package (`existing_rules`, so that a crate or test added is queried
+# too), which `dependencies_test` holds to the proposal's order: none of a
+# directory after statements/ (rows, subcells, stick, procedural, routing,
+# finish, draw, fill, extraction, golden, view), nor the root's `Layout` or
+# extension. `existing_rules` sees only the rules above it, so the test also
+# reads this file and fails on a crate declared below, which the query would
+# leave out.
+_CRATES = sorted([
+    "//%s:%s" % (
+        package_name(),
+        rule["name"],
+    )
+    for rule in existing_rules().values()
+    if rule["kind"] in ("rust_library", "rust_test")
+])
+
+genquery(
+    name = "dependencies",
+    testonly = True,
+    expression = "deps(set(%s))" % " ".join(_CRATES),
+    scope = _CRATES,
+)
+
+py_test(
+    name = "dependencies_test",
+    size = "small",
+    srcs = ["dependencies_test.py"],
+    args = [
+        "$(rlocationpath :dependencies)",
+        "$(rlocationpath BUILD.bazel)",
+    ],
+    data = [
+        "BUILD.bazel",
+        ":dependencies",
+    ],
+    deps = ["@rules_python//python/runfiles"],
+)

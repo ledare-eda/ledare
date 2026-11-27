@@ -112,7 +112,6 @@ rust_library(
         "//ledare/layout:geometry_rust",
         "//ledare/layout:python_format_rust",
         "//ledare/layout:spacing_rust",
-        "//ledare/layout:statements_rust",
         "//ledare/layout:tech_rust",
         "//ledare/layout/routing:graph_rust_proto",
         "//ledare/layout/routing/lowering/passes:keep_off_rust",
@@ -125,6 +124,7 @@ rust_library(
         "//ledare/layout/routing/lowering/values:results_rust",
         "//ledare/layout/routing/lowering/values:routing_ir_rust",
         "//ledare/layout/routing/lowering/values:shapes_rust",
+        "//ledare/layout/statements:statements_rust",
     ],
 )
 
@@ -175,7 +175,6 @@ rust_library(
     deps = [
         ":realization_rust",
         "//ledare/layout:geometry_rust",
-        "//ledare/layout:statements_rust",
         "//ledare/layout:tech_rust",
         "//ledare/layout/routing:graph_rust_proto",
         "//ledare/layout/routing/lowering:trace_rust_proto",
@@ -204,6 +203,7 @@ rust_library(
         "//ledare/layout/routing/lowering/values:results_rust",
         "//ledare/layout/routing/lowering/values:shapes_rust",
         "//ledare/layout/routing/lowering/values:work_rust",
+        "//ledare/layout/statements:statements_rust",
     ],
 )
 
@@ -299,11 +299,11 @@ rust_test(
     tags = ["manual"],
     target_compatible_with = NATIVE,
     deps = REQUEST_TESTING_DEPS + [
-        "//ledare/layout:statements_rust",
         "//ledare/layout/routing/lowering:trace_rust_proto",
         "//ledare/layout/routing/lowering/solve:constraints_rust",
         "//ledare/layout/routing/lowering/solve:cpsat_rust",
         "//ledare/layout/routing/lowering/values:conflicts_rust",
+        "//ledare/layout/statements:statements_rust",
         "@crates//:num-bigint",
     ],
 )
