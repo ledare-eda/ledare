@@ -707,7 +707,8 @@ py_test(
     ],
 )
 
-# The current in a cell's poly, meshed, which the poly checks hold.
+# poly.py's binding over the crate that measures a cell's poly, which the
+# poly checks hold.
 py_test(
     name = "poly_test",
     # Small: about 2 s on a quiet machine.
@@ -719,12 +720,9 @@ py_test(
         ":poly",
         ":poly_extension",
         ":testing",
-        "//ledare:units",
         "//ledare/layout",
         "//ledare/layout:cells",
-        "//ledare/layout/devices",
         "//ledare/pdk:pdk_py_pb2",
-        "//ledare/schematic",
     ],
 )
 
@@ -879,11 +877,14 @@ _POOLED = {
 # The cells drawn, with their circuits and descriptors, that the crate's
 # tests measure at currents of their own (check_tests.rs): two capacitors
 # on one bottom plate, the chain's stages oriented every way, two levels of
-# chains, the inverter drawn on sky130A, and a capacitor's plates.
+# chains, the inverter drawn on sky130A, and a capacitor's plates; and a
+# poly resistor, whose heads the poly checks' tests measure
+# (poly_currents_tests.rs).
 _DRAWN = [
     "capacitors",
     "chains",
     "plates",
+    "resistor",
 ] + [
     "oriented_%d%s" % (rotation, mirrored)
     for rotation in (0, 90, 180, 270)
@@ -910,6 +911,24 @@ check_fixtures(
     },
     pooled = _POOLED,
     pooled_cells = {case: _POOLED[case] for case in _REPORTED},
+)
+
+# The fixtures that the poly checks' tests read (poly_currents_tests.rs):
+# the drawn resistor, and the inverter with its readings, the package's
+# own otherwise.
+filegroup(
+    name = "poly_fixtures",
+    testonly = True,
+    srcs = [
+        "fixtures/inverter_gf180mcuD.cells.binpb",
+        "fixtures/inverter_gf180mcuD.circuit.binpb",
+        "fixtures/inverter_gf180mcuD.descriptor.binpb",
+        "fixtures/inverter_gf180mcuD.readings.binpb",
+        "fixtures/resistor_gf180mcuD.cells.binpb",
+        "fixtures/resistor_gf180mcuD.circuit.binpb",
+        "fixtures/resistor_gf180mcuD.descriptor.binpb",
+    ],
+    visibility = ["//ledare/signoff/poly_currents:__pkg__"],
 )
 
 # The steering of the fixtures' circuits and readings, of the crate's
