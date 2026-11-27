@@ -74,7 +74,7 @@ from ledare.pdk.pdk import Pdk
 from ledare.quantity.quantity import Quantity
 from ledare.schematic.intents import ForwardBiased
 from ledare.schematic.schematic import Block, Netlist, ground, inp, out
-from ledare.signoff import fixture_files, pool_program, pool_readings
+from ledare.signoff import fixture_files, pool_program, pool_readings, recordings
 from ledare.signoff.electromigration.at import At
 from ledare.signoff.electromigration.inverters import (
     BiasedSpec,
@@ -273,22 +273,40 @@ def _measured(
     spec: Callable[[Pdk], Spec[Any, Any]] = lambda pdk: inverter_spec(pdk=pdk),
     answers: Callable[[Pdk], Answers] = _unfilled,
     descriptor: Callable[[pdk_pb2.Pdk], None] | None = None,
+    recorded: str = "",
 ) -> fixture_files.Case:
-    """The block of `spec`'s, its readings what `read` gives, by the PDK's
-    descriptor, as `descriptor` changes it where given, and `answers` of
-    it."""
+    """The block of `spec`'s, its readings what `read` gives, or the case
+    `recorded`'s recording of them where `read` simulates
+    (recordings.py), by the PDK's descriptor, as `descriptor` changes it
+    where given, and `answers` of it."""
 
     def case(name: str) -> PoolFixture:
         pdk = pdk_lib.load(name)
         made = spec(pdk)
-        found = pool_readings.of_spec(made, TARGET, pdk.name, _CHECK, voltages=read)
-        readings = found.complete()
+        if recorded:
+            readings = recordings.read(PACKAGE, recorded, pdk.name, PoolReadings)
+        else:
+            readings = _readings_of(read, spec)(pdk.name)
         pdk = _changed(pdk, descriptor)
         return PoolFixture(
             made.dut.package, pdk, readings, target=TARGET, answers=answers(pdk)
         )
 
     return case
+
+
+def _readings_of(
+    read: Read, spec: Callable[[Pdk], Spec[Any, Any]]
+) -> Callable[[str], PoolReadings]:
+    """The readings of `spec`'s block on a PDK, by its name, what `read`
+    gives, whole."""
+
+    def readings(name: str) -> PoolReadings:
+        pdk = pdk_lib.load(name)
+        found = pool_readings.of_spec(spec(pdk), TARGET, name, _CHECK, voltages=read)
+        return found.complete()
+
+    return readings
 
 
 def _changed(pdk: Pdk, descriptor: Callable[[pdk_pb2.Pdk], None] | None) -> Pdk:
@@ -359,14 +377,32 @@ def _lifeless(pdk: Pdk) -> Spec[Any, Any]:
     return BiasedSpec(plain.dut, pdk, plain.parameters, requirements=Use())
 
 
-def _action(name: str) -> PoolFixture:
+def _action_spec(pdk: Pdk) -> Spec[Any, Any]:
+    """The inverter's spec of a use at the nominal supply, of the `action`
+    case's fixture and of its simulation alike."""
+    return inverter_spec(pdk=pdk, scales=(1.0,))
+
+
+def _action_readings(name: str) -> PoolReadings:
     """The inverter's DC state at the nominal supply, its readings
-    simulated in process, as a sweep reads them, by the PDK's answers
+    simulated in process, as a sweep reads them."""
+    spec = _action_spec(pdk_lib.load(name))
+    return pool_readings.in_process(spec, TARGET, name, _CHECK, None).complete()
+
+
+def _action(name: str) -> PoolFixture:
+    """The inverter's DC state at the nominal supply, its readings those
+    that `_action_readings` simulated, recorded, by the PDK's answers
     file."""
     pdk = pdk_lib.load(name)
-    spec = inverter_spec(pdk=pdk, scales=(1.0,))
-    readings = pool_readings.in_process(spec, TARGET, pdk.name, _CHECK, None)
-    return PoolFixture(spec.dut.package, pdk, readings.complete(), target=TARGET)
+    readings = recordings.read(PACKAGE, "action", pdk.name, PoolReadings)
+    return PoolFixture(_action_spec(pdk).dut.package, pdk, readings, target=TARGET)
+
+
+def _plain(pdk: Pdk) -> Spec[Any, Any]:
+    """The inverter's spec, of the `simulated` case's fixture and of its
+    simulation alike."""
+    return inverter_spec(pdk=pdk)
 
 
 def _sky130(pdk: Pdk) -> Spec[Any, Any]:
@@ -381,6 +417,14 @@ def _at_cap(pdk: Pdk) -> Spec[Any, Any]:
     celsius = 90 if pdk.name == "sky130A" else 125
     return inverter_spec(celsius=celsius, pdk=pdk, scales=(cap.scale,))
 
+
+def _logic(pdk: Pdk) -> Spec[Any, Any]:
+    """The cycling inverter's spec."""
+    return inverter_spec(cls=LogicSpec, pdk=pdk)
+
+
+# The generator's package, whose testdata holds its recordings.
+PACKAGE = "ledare/signoff/voltages"
 
 CASES: Mapping[str, fixture_files.Case] = {
     "stating": _stating,
@@ -398,10 +442,23 @@ CASES: Mapping[str, fixture_files.Case] = {
     "unanswered": _measured(_midway, descriptor=_unanswered),
     "unset": _measured(_midway, descriptor=_unset),
     "activity_simulated": _measured(
-        _two_simulated, lambda pdk: inverter_spec(cls=LogicSpec, pdk=pdk)
+        _two_simulated, _logic, recorded="activity_simulated"
     ),
-    "simulated": _measured(_two_simulated),
+    "simulated": _measured(_two_simulated, _plain, recorded="simulated"),
     "action": _action,
+}
+
+# The cases whose readings the generator simulated in its process, which it
+# reads as recorded (recordings.py): each simulation, and the PDKs that its
+# fixture is written on.
+SIMULATED: Mapping[str, recordings.Simulated] = {
+    "activity_simulated": recordings.Simulated(
+        _readings_of(_two_simulated, _logic), ("gf180mcuD",)
+    ),
+    "simulated": recordings.Simulated(
+        _readings_of(_two_simulated, _plain), ("gf180mcuD",)
+    ),
+    "action": recordings.Simulated(_action_readings, ("gf180mcuD",)),
 }
 
 # The check's program, which reads the check's answers file, the

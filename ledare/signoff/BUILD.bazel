@@ -2175,6 +2175,57 @@ py_proto_library(
     deps = [":report_golden_proto"],
 )
 
+# The readings that the pool checks' fixtures' generators simulated in their
+# process, recorded, which they read in their place (recordings.py); their
+# recorder, which each generator's package runs by hand
+# (record_readings.py); and the holding of each recording to its
+# simulation, run again, which each package's recordings test runs
+# (recordings_held.py).
+py_library(
+    name = "recordings",
+    testonly = True,
+    srcs = ["recordings.py"],
+    deps = [
+        "//tools/python:protobuf",
+        "@pypi//numpy",
+        "@pypi//scipy",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+py_library(
+    name = "record_readings",
+    testonly = True,
+    srcs = ["record_readings.py"],
+    # The repository's textproto formatter, which lays each recording out.
+    data = ["//tools/format:textproto_format"],
+    deps = [
+        ":recordings",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+py_library(
+    name = "recordings_held",
+    testonly = True,
+    srcs = ["recordings_held.py"],
+    tags = ["judges"],
+    deps = [
+        ":recordings",
+        "//tools/python:protobuf",
+    ],
+)
+
+py_test(
+    name = "recordings_held_test",
+    size = "small",
+    srcs = ["recordings_held_test.py"],
+    deps = [
+        ":readings_py_pb2",
+        ":recordings_held",
+    ],
+)
+
 # The golden test of the part of a check's fixtures' reports that its
 # checks write, which each check's package runs on its own
 # (report_goldens.py, check_fixtures.bzl).

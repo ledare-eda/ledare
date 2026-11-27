@@ -130,10 +130,16 @@ py_binary(
     ],
 )
 
-# lu_references.rs held to what record_lu_references writes, byte for byte.
+# lu_references.rs held to what record_lu_references writes of its own
+# conductances and solutions, byte for byte, and SciPy's solutions but the
+# alternating chain's near the exact ones, on every CPU.
 py_test(
     name = "record_lu_references_test",
-    size = "small",
+    # Medium, as four times its time passes small's 60 s
+    # (decisions/netlists_and_simulation.md, "Test sizes"): 29.2 s on Apple
+    # silicon as it was, writing the file again; on x86, at 7 jobs beside a
+    # few tests, 4.2 to 4.6 s as it is, against 5.2 to 6.8 s as it was.
+    size = "medium",
     srcs = [
         "record_lu_references.py",
         "record_lu_references_test.py",

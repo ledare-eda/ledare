@@ -44,10 +44,11 @@ from ledare.pdk import pdk_pb2, signoff_pb2
 from ledare.pdk import signoff as signoff_lib
 from ledare.quantity.quantity import Quantity
 from ledare.schematic.schematic import Netlist, generator, ground, inp, out, supply
-from ledare.signoff import fixture_files, pool_readings
+from ledare.signoff import fixture_files, pool_readings, recordings
 from ledare.signoff.electromigration.at import At
 from ledare.signoff.electromigration.entering import Measured
 from ledare.signoff.fixture_files import PoolFixture, Program
+from ledare.signoff.readings_pb2 import PoolReadings
 from ledare.signoff.resistor_currents import (
     preferred_resistor_currents_program,
     resistor_currents_program,
@@ -181,13 +182,29 @@ def _loaded(
     return case
 
 
-def _simulated(name: str) -> PoolFixture:
+def _simulated_spec(pdk: pdk_lib.Pdk) -> Spec[Any, Any]:
+    """The loaded inverter's spec of a use at its nominal supply, of the
+    `simulated` case's fixture and of its simulation alike."""
+    return loaded_spec(pdk, scales=(1.0,))
+
+
+def _simulated_readings(name: str) -> PoolReadings:
     """The loaded inverter at its nominal supply, its readings simulated in
     process, as a sweep reads them."""
+    spec = _simulated_spec(pdk_lib.load(name))
+    return pool_readings.in_process(spec, _TARGET, name, _CHECK, None).complete()
+
+
+def _simulated(name: str) -> PoolFixture:
+    """The loaded inverter at its nominal supply, its readings those that
+    `_simulated_readings` simulated, recorded."""
     pdk = pdk_lib.load(name)
-    spec = loaded_spec(pdk, scales=(1.0,))
-    readings = pool_readings.in_process(spec, _TARGET, pdk.name, _CHECK, None)
-    return PoolFixture(spec.dut.package, pdk, readings.complete())
+    readings = recordings.read(PACKAGE, "simulated", name, PoolReadings)
+    return PoolFixture(_simulated_spec(pdk).dut.package, pdk, readings)
+
+
+# The generator's package, whose testdata holds its recordings.
+PACKAGE = "ledare/signoff/resistor_currents"
 
 
 CASES: Mapping[str, fixture_files.Case] = {
@@ -204,6 +221,13 @@ CASES: Mapping[str, fixture_files.Case] = {
     ),
     "no_lifetime": _loaded(lifetime=False),
     "simulated": _simulated,
+}
+
+# The case whose readings the generator simulated in its process, which it
+# reads as recorded (recordings.py): its simulation, and the PDKs that its
+# fixture is written on.
+SIMULATED: Mapping[str, recordings.Simulated] = {
+    "simulated": recordings.Simulated(_simulated_readings, ("gf180mcuD",)),
 }
 
 # The checks' programs, each of its hazard, which read the PDK's sign-off

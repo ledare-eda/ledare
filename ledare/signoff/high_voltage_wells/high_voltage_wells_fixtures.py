@@ -59,7 +59,7 @@ from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2, signoff_pb2
 from ledare.pdk import signoff as signoff_lib
-from ledare.signoff import fixture_files, hazard_fixtures, pool_readings
+from ledare.signoff import fixture_files, hazard_fixtures, pool_readings, recordings
 from ledare.signoff.electromigration.at import At
 from ledare.signoff.electromigration.inverters import (
     BiasedSpec,
@@ -246,15 +246,21 @@ def _drawn_inverter(
     read: Read,
     spec: Callable[[], Spec[Any, Any]] = _sky130_spec,
     answer: Callable[[pdk_lib.Pdk], signoff_pb2.HighVoltageWells] | None = None,
+    recorded: str = "",
 ) -> fixture_files.Case:
     """The inverter drawn on the PDK, its readings of `spec` what `read`
-    gives, by the PDK's sign-off file, its answer `answer`'s where given."""
+    gives, or the case `recorded`'s recording of them where `read`
+    simulates (recordings.py), by the PDK's sign-off file, its answer
+    `answer`'s where given."""
 
     def case(name: str) -> PoolFixture:
         pdk = pdk_lib.load(name)
         library, package = _drawn(pdk)
         signoff = None if answer is None else _answered(pdk, answer(pdk))
-        readings = _readings(spec(), read)
+        if recorded:
+            readings = recordings.read(PACKAGE, recorded, pdk.name, PoolReadings)
+        else:
+            readings = _readings(spec(), read)
         return PoolFixture(package, pdk, readings, signoff, library=library)
 
     return case
@@ -274,14 +280,35 @@ def _decked(pdk: pdk_lib.Pdk) -> signoff_pb2.HighVoltageWells:
     )
 
 
-def _simulated(name: str) -> PoolFixture:
+def _simulated_spec(pdk: pdk_lib.Pdk) -> Spec[Any, Any]:
+    """The inverter's spec of a use at its nominal supply, at 90 °C, of the
+    `simulated` case's fixture and of its simulation alike."""
+    return inverter_spec(celsius=90, pdk=pdk, scales=(1.0,))
+
+
+def _simulated_readings(name: str) -> PoolReadings:
     """The inverter at its nominal supply, its readings simulated in
     process, as a sweep reads them."""
+    spec = _simulated_spec(pdk_lib.load(name))
+    return pool_readings.in_process(spec, _TARGET, name, _CHECK, None).complete()
+
+
+def _simulated(name: str) -> PoolFixture:
+    """The inverter at its nominal supply, its readings those that
+    `_simulated_readings` simulated, recorded."""
     pdk = pdk_lib.load(name)
     library, _ = _drawn(pdk)
-    spec = inverter_spec(celsius=90, pdk=pdk, scales=(1.0,))
-    readings = pool_readings.in_process(spec, _TARGET, pdk.name, _CHECK, None)
-    return PoolFixture(spec.dut.package, pdk, readings.complete(), library=library)
+    readings = recordings.read(PACKAGE, "simulated", name, PoolReadings)
+    return PoolFixture(_simulated_spec(pdk).dut.package, pdk, readings, library=library)
+
+
+def _activity_spec() -> Spec[Any, Any]:
+    """The cycling inverter's spec on sky130A at its nominal supply."""
+    return _sky130_spec(LogicSpec, scales=(1.0,))
+
+
+# The generator's package, whose testdata holds its recordings.
+PACKAGE = "ledare/signoff/high_voltage_wells"
 
 
 CASES: Mapping[str, fixture_files.Case] = {
@@ -297,7 +324,7 @@ CASES: Mapping[str, fixture_files.Case] = {
     "whole_pool": _drawn_inverter(_at_each_supply),
     "activities": _drawn_inverter(_cycling, lambda: _sky130_spec(LogicSpec)),
     "activity_simulated": _drawn_inverter(
-        _two_simulated, lambda: _sky130_spec(LogicSpec, scales=(1.0,))
+        _two_simulated, _activity_spec, recorded="activity_simulated"
     ),
     "no_rule_supply": _drawn_inverter(
         _made_up(1.8), lambda: _sky130_spec(scales=(0.9, 1.083))
@@ -305,6 +332,16 @@ CASES: Mapping[str, fixture_files.Case] = {
     "no_supply_scale": _drawn_inverter(_made_up(1.8), answer=_no_supply_scale),
     "decked": _drawn_inverter(_made_up(1.8), answer=_decked),
     "simulated": _simulated,
+}
+
+# The cases whose readings the generator simulated in its process, which it
+# reads as recorded (recordings.py): each simulation, and the PDKs that its
+# fixture is written on.
+SIMULATED: Mapping[str, recordings.Simulated] = {
+    "activity_simulated": recordings.Simulated(
+        lambda name: _readings(_activity_spec(), _two_simulated), ("sky130A",)
+    ),
+    "simulated": recordings.Simulated(_simulated_readings, ("sky130A",)),
 }
 
 # The check's program, which reads the PDK's sign-off file and the drawn

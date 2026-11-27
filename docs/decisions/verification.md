@@ -268,18 +268,30 @@ the same means as the sign-off checks'.** Each such check has a program of its
 own (proposals/layout_in_rust.md, step 16j). Its package's generator writes, of
 each fixture (signoff/fixture_files.py's `PoolFixture`), the circuit, the
 descriptor, the readings (signoff/readings.proto), made up in its Python as
-readings.py records them or simulated once in its process as a sweep reads them,
-the PDK's sign-off file, the case's answer in place of the PDK's where it
-changes it, and, of a check that reads the drawn cells too, as the high-voltage
-wells' does, the cells (`Program.cells`, check_fixtures.bzl's `pooled_cells`),
-and, of the hot carrier check, which reads answers and a pool of its own, the
-readings of both pools (`HotCarriersReadings`) and its answers file, the case's
-or the PDK's (`PoolFixture.answers`, `Program.answers`); and the report that
-each check's program writes of them, run as its action runs it, through
-programs.py, the program in the generator's runfiles, on the PDK's answers file
-of the pool's programs (`pool_report`), but the electromigration check's own,
-whose answers of the PDK's limits, the case's as check.py's `answers` makes
-them, which `measure_target` gives the program too, hold them in its place
+readings.py records them or simulated in process as a sweep reads them, once,
+recorded (signoff/recordings.py, `testdata/<case>_<pdk>.readings.txtpb`), which
+the generator reads in their place, so that a fixture's inputs, and so its
+reports and their golden, are the same bytes on every CPU, as a simulation's
+last digits are its CPU's (the voltages' golden failed on arm64 when its
+generator simulated); a package's recorder writes them by hand on x86
+(record_readings.py), laid out by the repository's textproto formatter, and its
+recordings test simulates them again and holds each to it as a parsed message,
+exactly on x86 and within `RTOL` of each repeated field's largest figure
+elsewhere (recordings_held.py), so that a recording can't outlive the spec,
+bench or models that made it. *Rejected:* the generator simulating, its golden
+of x86's bits; its figures rounded before its programs read them (that moves
+x86's reports, and a figure at a rounding's edge still rounds apart); the PDK's
+sign-off file, the case's answer in place of the PDK's where it changes it, and,
+of a check that reads the drawn cells too, as the high-voltage wells' does, the
+cells (`Program.cells`, check_fixtures.bzl's `pooled_cells`), and, of the hot
+carrier check, which reads answers and a pool of its own, the readings of both
+pools (`HotCarriersReadings`) and its answers file, the case's or the PDK's
+(`PoolFixture.answers`, `Program.answers`); and the report that each check's
+program writes of them, run as its action runs it, through programs.py, the
+program in the generator's runfiles, on the PDK's answers file of the pool's
+programs (`pool_report`), but the electromigration check's own, whose answers of
+the PDK's limits, the case's as check.py's `answers` makes them, which
+`measure_target` gives the program too, hold them in its place
 (`Program.pool_answers`). A fixture whose readings leave out the pools' parts
 tells the program so, of each part that it reads (`--pool-part=deferred`,
 `--channels-part=deferred`, `Program.parts`), and is refused where its check

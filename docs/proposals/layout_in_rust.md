@@ -1769,6 +1769,18 @@ is an MR of its own, at the point that it names.
   the rows step: a walk on a stack of its own, which changes no result, or the
   walk's bound of 300, which refuses from 300 levels in the rows step too, a
   departure to state.
+- **The fixture generators' simulator and models** (!1406): the pool checks'
+  fixture generators read their simulated readings as recorded, but each still
+  carries the simulator's kernel and the PDKs' models in its runfiles, through
+  `//ledare/spec:spec`, which depends on `//ledare/sim:simulator`, and
+  `//ledare/pdk:gf180mcuD`, which carries `gf180mcuD_models`; so does every
+  generator that builds a spec or loads a PDK, the electromigration and
+  conformance ones, which never simulated, among them (Sol's review of !1406). A
+  change of the simulator or the models reruns them, their outputs the same
+  bytes, so that nothing after them reruns. Alone: `//ledare/spec` apart from
+  the simulator and the PDK's descriptor apart from its models, so that a
+  fixture generator carries neither, as an aquery of each generator's runfiles
+  shows.
 
 ## What stays Python
 
