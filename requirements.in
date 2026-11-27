@@ -10,7 +10,7 @@ protobuf==6.33.4
 
 # Writing and reading GDS files (ledare/layout/gds.py, eda.py).
 gdstk==0.9.62
-# Rendering layouts (ledare/layout/render.py). The same version as the
+# Rendering layouts (ledare/view/layout/render.py). The same version as the
 # KLayout that runs DRC decks (MODULE.bazel).
 klayout==0.30.12
 

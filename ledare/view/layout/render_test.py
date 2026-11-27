@@ -9,8 +9,8 @@ from pathlib import Path
 import gdstk
 import klayout.lay as klay
 
-from ledare.layout import render
 from ledare.pdk import pdk as pdk_lib
+from ledare.view.layout import render
 
 _PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 

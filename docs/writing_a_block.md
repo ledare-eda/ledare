@@ -1110,7 +1110,7 @@ even when the render target was served from cache:
 
 ```sh
 bazel build //blocks/strongarm:strongarm_sky130A_layout
-bazel run //ledare/layout:render -- \
+bazel run //ledare/view/layout:render -- \
     --gds=bazel-bin/blocks/strongarm/strongarm_sky130A.gds --pdk=sky130A \
     --out=scratch/strongarm.png --window=0,0,8,8 --size=1200
 ```

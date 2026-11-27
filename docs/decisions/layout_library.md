@@ -2668,13 +2668,15 @@ block's own fill draws over its whole box (`Fill.marks`) are hidden, as they
 would cover the layout. Every other display property stays as the PDK supplies
 it. The descriptor names the file (`klayout_layer_properties`); the PDK's
 KLayout files are otherwise left out of its targets, so of them the tool's
-runfiles get only the `.lyp`. Each block gets a `<block>_<pdk>_render` genrule,
-tagged manual: it is cheap, but nothing checks it, and building every block's
-images in `//...` would be waste. *Rejected:* drawing polygons with matplotlib
-or gdstk's SVG output (own colour scheme, and SVG is not an image agents can
-read); the KLayout we build from source (it is limited to `strmrun`, without the
-layout view, libpng or Python); a test that writes the image to its outputs (a
-render is not a check, and tests are for checks).
+runfiles get only the `.lyp`. The tool, ledare/view/layout/render.py, stands
+beside the GDS view that is held to its images (the next entry). Each block gets
+a `<block>_<pdk>_render` genrule, tagged manual: it is cheap, but nothing checks
+it, and building every block's images in `//...` would be waste. *Rejected:*
+drawing polygons with matplotlib or gdstk's SVG output (own colour scheme, and
+SVG is not an image agents can read); the KLayout we build from source (it is
+limited to `strmrun`, without the layout view, libpng or Python); a test that
+writes the image to its outputs (a render is not a check, and tests are for
+checks).
 
 **A GDS file is shown by Ledare's unified layout viewer (`layout_view` +
 `gds_render.mjs`), used by `<block>_<pdk>_view`, `<block>_<pdk>_gds_view`, and
@@ -2851,40 +2853,41 @@ Alpine component shares none.
   (ledare/view/layout/gds_view_klayout_test.mjs) draws three small files, on
   each PDK's `.lyp` and descriptor and on a `.lyp` of the test's own, with the
   script on a canvas that draws pixels (pdks_and_tools.md, "JavaScript is
-  formatted ..."), and compares them with the PNG that ledare/layout/render.py
-  writes of each, as a build action, at the same window and size (its `--bare`
-  draws no grid, its `--layer-properties` takes another `.lyp`). The files hold
-  rectangles in stipples on several layers, a transparent layer over others, a
-  frame in a line style, a turned rectangle, a crossed one and a label. The
-  window puts the layout's origin a whole period of every stipple from the
-  image's bottom left, where KLayout anchors its stipples, so that the two fall
-  alike. The test found, and the style now copies, what KLayout does that no
-  document says: it offsets each `.lyp` entry's stipple a pixel down for its
-  place in the `.lyp`'s list, groups counted (its `stipple-offset`, on by
-  default); it draws each edge a row above where it falls and fills each pixel
-  whose bottom left corner the shape holds; it draws a line w pixels wide on an
-  edge's pixel e from e − ⌊(w − 1)/2⌋ to e + ⌈(w − 1)/2⌉, centred on the line a
-  pixel wide, its odd pixel after it; and it anchors a line style's dashes to
-  the screen, each pixel at its place along its edge's major axis: its column x
-  plus ⌊(w − 1)/2⌋ along an edge no steeper than 45°, else its row's height
-  above the bottom, H − 1 − y, plus ⌈(w − 1)/2⌉, the style's characters w pixels
-  each, a style that starts with a gap too (each measured at widths 1 to 5, on
-  straight edges and edges turned by 30°, and as the view pans). Outside a band
-  of 3.5 pixels about each edge that isn't straight, which the canvas
-  antialiases and KLayout doesn't, and the label's glyphs, no pixel differs by
-  more than 8 in a channel (1 at most, measured). Each band is held apart: its
-  light within 35% of KLayout's; its light place by place along the edge within
-  half of it, which a dash out of place breaks; and its light's mean distance
-  from the edge's line within half a pixel of KLayout's, which an edge moved
-  sideways breaks (within 7%, 0.22 and 0.22 pixels on edges a pixel wide; 28%,
-  0.37 and 0.25 pixels on two-pixel dotted edges at 60°, where KLayout leaves
-  out some dots, which the view doesn't copy; an edge moved a pixel sideways,
-  0.73 pixels or more). The label's text, which each draws in its own font, the
-  canvas in the host's, is compared apart: its colour, and its anchor to the
-  pixel. A wrong colour, a missing stipple, a stipple's wrong offset, a
-  transparent layer under the layer that it overlaps, a solid or wider frame, a
-  turned frame or two of its edges left out, a turned edge moved a pixel or two
-  sideways, and a label missing, moved by 5 pixels or recoloured each fail it.
+  formatted ..."), and compares them with the PNG that
+  ledare/view/layout/render.py writes of each, as a build action, at the same
+  window and size (its `--bare` draws no grid, its `--layer-properties` takes
+  another `.lyp`). The files hold rectangles in stipples on several layers, a
+  transparent layer over others, a frame in a line style, a turned rectangle, a
+  crossed one and a label. The window puts the layout's origin a whole period of
+  every stipple from the image's bottom left, where KLayout anchors its
+  stipples, so that the two fall alike. The test found, and the style now
+  copies, what KLayout does that no document says: it offsets each `.lyp`
+  entry's stipple a pixel down for its place in the `.lyp`'s list, groups
+  counted (its `stipple-offset`, on by default); it draws each edge a row above
+  where it falls and fills each pixel whose bottom left corner the shape holds;
+  it draws a line w pixels wide on an edge's pixel e from e − ⌊(w − 1)/2⌋ to e +
+  ⌈(w − 1)/2⌉, centred on the line a pixel wide, its odd pixel after it; and it
+  anchors a line style's dashes to the screen, each pixel at its place along its
+  edge's major axis: its column x plus ⌊(w − 1)/2⌋ along an edge no steeper than
+  45°, else its row's height above the bottom, H − 1 − y, plus ⌈(w − 1)/2⌉, the
+  style's characters w pixels each, a style that starts with a gap too (each
+  measured at widths 1 to 5, on straight edges and edges turned by 30°, and as
+  the view pans). Outside a band of 3.5 pixels about each edge that isn't
+  straight, which the canvas antialiases and KLayout doesn't, and the label's
+  glyphs, no pixel differs by more than 8 in a channel (1 at most, measured).
+  Each band is held apart: its light within 35% of KLayout's; its light place by
+  place along the edge within half of it, which a dash out of place breaks; and
+  its light's mean distance from the edge's line within half a pixel of
+  KLayout's, which an edge moved sideways breaks (within 7%, 0.22 and 0.22
+  pixels on edges a pixel wide; 28%, 0.37 and 0.25 pixels on two-pixel dotted
+  edges at 60°, where KLayout leaves out some dots, which the view doesn't copy;
+  an edge moved a pixel sideways, 0.73 pixels or more). The label's text, which
+  each draws in its own font, the canvas in the host's, is compared apart: its
+  colour, and its anchor to the pixel. A wrong colour, a missing stipple, a
+  stipple's wrong offset, a transparent layer under the layer that it overlaps,
+  a solid or wider frame, a turned frame or two of its edges left out, a turned
+  edge moved a pixel or two sideways, and a label missing, moved by 5 pixels or
+  recoloured each fail it.
 
 On a block's layout, the view draws as KLayout's render does, as far as the
 comparison's files tell, though its stipples at another phase, the origin's. A
