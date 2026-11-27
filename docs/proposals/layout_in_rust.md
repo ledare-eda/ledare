@@ -1529,7 +1529,14 @@ Each MR's hand-in bar, for its review's findings:
       the poly checks' own measuring of a target (poly_currents_tests.rs), on a
       resistor that the electromigration check's generator draws and the
       inverter, and a gate's faces to check.rs's `inlets` (check_tests.rs);
-      poly_test.py keeps its binding's cases until poly.py goes.
+      poly_test.py keeps its binding's cases until poly.py goes. Its seventh
+      measured the conformance suite's poly fixture through the poly checks'
+      programs, their reports written by the suite's generator
+      (conformance_fixtures.py), the fixture's diffusion the drain of an NMOS
+      drawn beside it, whose runs are those that poly.py measured of it; moved
+      poly_currents_test.py's cases of `held` to the crate's; and deleted
+      poly.py, poly_test.py, the `_poly` extension, poly_currents.py's `held`
+      and the `_poly_currents` extension.
 
     Which checks are in 15 and which in 16 is settled: 15 has those that read
     the drawn cell, its circuit and the PDK alone; 16 those that read a pool or
@@ -1685,22 +1692,25 @@ is an MR of its own, at the point that it names.
   `CAPACITANCE_TOLERANCE` and `RESISTANCE_TOLERANCE`. An edit of the crate or
   the protos reruns every block's symmetry report, and table.py is the sign-off
   table's port's, so the next MR that edits each names the crate in its place.
-- **The comments that name check.py's deleted steering, measure.py, figures.py
-  and solving.py** (16j's first, third, fourth and fifth electromigration MRs):
-  check.rs's `DifferentialInput`, `differential_inputs`, `steering_problem` and
-  `steered_splits` name check.py's, which went with their bindings, and its
-  `measure`, `measure_entering` and a period's broadcast, and measuring.rs's
-  eleven, name measure.py's, which went; figures.rs's twelve and measuring.rs's
-  four name figures.py's, measuring.rs's eleven others, solve.rs's two,
-  poly_extension.rs's two and signoff/readings.rs's one solving.py's, which went
-  too; and signoff/electromigration's `__init__.py` still lists all three among
-  the package's modules. An edit of check.rs reruns every block's
-  electromigration report and the poly checks'; one of measuring.rs, figures.rs
-  or solve.rs, those and every matching report besides; one of
-  signoff/readings.rs or of the package's `__init__.py`, which every library of
-  the package holds, every block's pool readings and simulations and the reports
-  of the checks that read the pool; so the next MR that edits each names the
-  crate's own in their place, or drops the line.
+- **The comments that name check.py's deleted steering, measure.py, figures.py,
+  solving.py and poly.py** (16j's first, third, fourth, fifth and seventh
+  electromigration MRs): check.rs's `DifferentialInput`, `differential_inputs`,
+  `steering_problem` and `steered_splits` name check.py's, which went with their
+  bindings, and its `measure`, `measure_entering` and a period's broadcast, and
+  measuring.rs's eleven, name measure.py's, which went; figures.rs's twelve and
+  measuring.rs's four name figures.py's, measuring.rs's eleven others,
+  solve.rs's two and signoff/readings.rs's one solving.py's, and poly.rs's ten,
+  poly_currents.rs's two and measuring.rs's one poly.py's and poly_currents.py's
+  `held`, which went too; and signoff/electromigration's `__init__.py` still
+  lists measure.py, figures.py, solving.py and poly.py among the package's
+  modules. An edit of check.rs reruns every block's electromigration report and
+  the poly checks'; one of poly.rs or poly_currents.rs, every block's poly
+  reports; one of measuring.rs, figures.rs or solve.rs, those and every
+  electromigration and matching report besides; one of signoff/readings.rs or of
+  the package's `__init__.py`, which every library of the package holds, every
+  block's pool readings and simulations and the reports of the checks that read
+  the pool; so the next MR that edits each names the crate's own in their place,
+  or drops the line.
 - **The hot carriers' frontier's arrays** (`signoff_hot_carriers`' `frontier`),
   each of NumPy's steps an array of its own, as base's were, and each conducting
   sample's rows taken as arrays of their own: a file of four million samples

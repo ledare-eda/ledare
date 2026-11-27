@@ -236,8 +236,8 @@ pyo3_module(
 )
 
 # The current in a cell's poly, meshed, which the poly checks hold
-# (poly.rs), a crate apart from the electromigration check's, as poly.py
-# is a library apart, so that an edit of it reruns the poly checks alone.
+# (poly.rs), a crate apart from the electromigration check's, so that an
+# edit of it reruns the poly checks alone.
 rust_library(
     name = "poly_rust",
     srcs = [
@@ -269,23 +269,6 @@ rust_test(
         "//ledare/pdk:pdk_rust_proto",
         "@crates//:buffa",
         "@rules_rust//rust/runfiles",
-    ],
-)
-
-# The poly checks' own extension, `_poly`, of the crate, which poly.py
-# calls, apart from the electromigration check's, as the crate is.
-pyo3_module(
-    name = "poly_extension",
-    srcs = ["poly_extension.rs"],
-    module = "_poly",
-    visibility = ["//visibility:private"],
-    deps = [
-        ":network_rust",
-        ":poly_rust",
-        "//ledare/layout:geometry_rust",
-        "//ledare/layout:tech_rust",
-        "//ledare/pdk:pdk_rust_proto",
-        "@crates//:buffa",
     ],
 )
 
@@ -439,23 +422,6 @@ py_library(
         "//ledare/spec",
         "@pypi//numpy",
         "@pypi//scipy",
-    ],
-)
-
-# The current in a cell's poly, meshed, which the poly checks hold
-# (ledare/signoff/poly_currents/poly_currents.py): a library apart from the
-# check's, whose program, which plans the pool too, doesn't contain it, so
-# that an edit of it reruns the poly checks alone.
-py_library(
-    name = "poly",
-    srcs = ["poly.py"],
-    deps = [
-        ":at",
-        ":entering",
-        ":network",
-        ":poly_extension",
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout:cells",
     ],
 )
 
@@ -704,25 +670,6 @@ py_test(
         "//ledare/pdk",
         "//ledare/schematic",
         "@pypi//numpy",
-    ],
-)
-
-# poly.py's binding over the crate that measures a cell's poly, which the
-# poly checks hold.
-py_test(
-    name = "poly_test",
-    # Small: about 2 s on a quiet machine.
-    size = "small",
-    srcs = ["poly_test.py"],
-    deps = [
-        ":at",
-        ":electromigration",
-        ":poly",
-        ":poly_extension",
-        ":testing",
-        "//ledare/layout",
-        "//ledare/layout:cells",
-        "//ledare/pdk:pdk_py_pb2",
     ],
 )
 

@@ -12,6 +12,7 @@ import "ledare/signoff/diode_bias/diode_bias_report.proto";
 import "ledare/signoff/electromigration/electromigration_report.proto";
 import "ledare/signoff/high_voltage_wells/high_voltage_wells_report.proto";
 import "ledare/signoff/hot_carriers/hot_carriers_report.proto";
+import "ledare/signoff/poly_currents/poly_currents_report.proto";
 import "ledare/signoff/report.proto";
 import "ledare/signoff/resistor_currents/resistor_currents_report.proto";
 import "ledare/signoff/voltages/voltages_report.proto";
@@ -43,4 +44,6 @@ message ReportGolden {
   VoltagesReport voltages = 7;
   // The electromigration check's program's, whole.
   ElectromigrationReport electromigration = 8;
+  // The poly checks' programs', whole, each hazard's.
+  PolyCurrentsReport poly_currents = 9;
 }

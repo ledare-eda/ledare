@@ -2163,6 +2163,7 @@ proto_library(
         "//ledare/signoff/electromigration:electromigration_report_proto",
         "//ledare/signoff/high_voltage_wells:high_voltage_wells_report_proto",
         "//ledare/signoff/hot_carriers:hot_carriers_report_proto",
+        "//ledare/signoff/poly_currents:poly_currents_report_proto",
         "//ledare/signoff/resistor_currents:resistor_currents_report_proto",
         "//ledare/signoff/voltages:voltages_report_proto",
     ],
@@ -2267,6 +2268,7 @@ py_binary(
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout",
         "//ledare/layout:cells",
+        "//ledare/layout/devices",
         "//ledare/pdk",
         "//ledare/pdk:signoff",
         "//ledare/quantity",
@@ -2275,6 +2277,9 @@ py_binary(
         "//ledare/signoff/electromigration:at",
         "//ledare/signoff/electromigration:entering",
         "//ledare/signoff/high_voltage_wells:high_voltage_wells_program",
+        "//ledare/signoff/poly_currents",
+        "//ledare/signoff/poly_currents:poly_currents_program",
+        "//ledare/signoff/poly_currents:poly_currents_report_py_pb2",
         "//ledare/signoff/resistor_currents:preferred_resistor_currents_program",
         "//ledare/signoff/resistor_currents:resistor_currents_program",
         "//ledare/signoff/symmetry:operating_point",
@@ -2334,12 +2339,16 @@ check_fixtures(
     # the high-voltage wells', its well's net beyond the rule.
     messages = {
         "high_voltage_wells": "ledare.HighVoltageWellsReport",
+        "narrow_poly": "ledare.PolyCurrentsReport",
+        "poly_currents": "ledare.PolyCurrentsReport",
         "preferred_resistor_currents": "ledare.ResistorCurrentsReport",
         "resistor_currents": "ledare.ResistorCurrentsReport",
         "voltages": "ledare.VoltagesReport",
     },
     pool_reports = {
         "high_voltage_wells": ["high_voltage_well_%s" % pdk for pdk in PDKS],
+        "narrow_poly": ["poly_%s" % pdk for pdk in PDKS],
+        "poly_currents": ["poly_%s" % pdk for pdk in PDKS],
         "preferred_resistor_currents": [
             "preferred_resistors_%s" % pdk
             for pdk in PDKS
@@ -2355,11 +2364,16 @@ check_fixtures(
         case: PDKS
         for case in _CONFORMANCE_POOLED + [
             "high_voltage_well",
+            "poly",
             "voltage",
         ]
     },
-    # The high-voltage wells' fixture's cells, which its check reads.
-    pooled_cells = {"high_voltage_well": PDKS},
+    # The high-voltage wells' and the poly checks' fixtures' cells, which
+    # their checks read.
+    pooled_cells = {
+        "high_voltage_well": PDKS,
+        "poly": PDKS,
+    },
     # The records of the checks that the fixtures hold: the redundant cuts'
     # statements, and the matched cuts' statements and judgements.
     records = [
@@ -2422,6 +2436,8 @@ py_library(
             "fixtures/preferred_resistors_%s.preferred_resistor_currents_report.binpb" % pdk,
             "fixtures/high_voltage_well_%s.high_voltage_wells_report.binpb" % pdk,
             "fixtures/voltage_%s.voltages_report.binpb" % pdk,
+            "fixtures/poly_%s.poly_currents_report.binpb" % pdk,
+            "fixtures/poly_%s.narrow_poly_report.binpb" % pdk,
         ],
         main = "conformance_test.py",
         deps = [
@@ -2444,13 +2460,13 @@ py_library(
             "//ledare/signoff/drc:klayout_report",
             "//ledare/signoff/electromigration",
             "//ledare/signoff/electromigration:limits",
-            "//ledare/signoff/electromigration:poly",
             # As the resistor currents' below.
             "//ledare/signoff/high_voltage_wells:high_voltage_wells_reading",
             "//ledare/signoff/high_voltage_wells:high_voltage_wells_report_py_pb2",
             "//ledare/signoff/lvs:lvs_check",
             "//ledare/signoff/matching",
             "//ledare/signoff/poly_currents",
+            "//ledare/signoff/poly_currents:poly_currents_report_py_pb2",
             # A source of the resistor currents' package, the verdict's
             # library, beside which ty finds the report's module, generated
             # in the output root: ledare/signoff is a regular package of the
@@ -2460,6 +2476,7 @@ py_library(
             "//ledare/signoff/resistor_currents:resistor_currents_report_py_pb2",
             "//ledare/signoff/voltages:voltages_reading",
             "//ledare/signoff/voltages:voltages_report_py_pb2",
+            "//ledare/spec:conditions",
             "//ledare/pdk:" + pdk + "_signoff",
             "//ledare/pdk:" + pdk + "_verification",
             "//ledare/pdk:check_estimates",

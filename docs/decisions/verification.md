@@ -4664,8 +4664,8 @@ isn't a device's: a jumper's is the metal's that it joins); poly's resistance in
 the descriptor's electromigration resistances (no program that draws or
 simulates reads it, and an edit of the descriptor reruns every layout); holding
 an activity's time average to the figure (the source doesn't say that its figure
-is one); signoff/electromigration/poly.py in the electromigration package's
-library, as it was (an edit of the poly checks' network reran every block's
+is one); the poly checks' network in the electromigration check's library, as
+poly.py once was (an edit of the poly checks' network reran every block's
 electromigration check).
 
 **A run of poly narrower than a width whose DC drop is at a figure or above is a
@@ -4683,7 +4683,7 @@ rough estimates fill them (`estimated_narrow_poly` and
 ..."). A run's DC drop is the spread along it of the mean potentials on either
 side of its cross-sections, from the network's solved potentials, its worst over
 the DC states, the conditions, the sets of resistances and the exits
-(signoff/electromigration/poly.py's `Run`). A run whose drop is at the figure or
+(signoff/electromigration/poly.rs's `Run`). A run whose drop is at the figure or
 above is critical, and each net's narrowest critical run is held against the
 width, a least, whose ratio the sign-off table gives as the width's to the
 figure, below 1 where it falls short. So a resistor's head that carries a

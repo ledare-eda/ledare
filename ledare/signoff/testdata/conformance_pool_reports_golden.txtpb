@@ -53,6 +53,414 @@ reports {
   }
 }
 reports {
+  name: "poly_gf180mcuD:narrow_poly"
+  poly_currents {
+    cell: "poly_run_d4bc280ccf58"
+    pdk: "gf180mcuD"
+    declared: "the DC state on"
+    no_activity: "the fixture\'s run of poly, held at DC"
+    source: "GF180MCU design manual, 5.3 item 4"
+    guideline: true
+    conditions: "tt, passives tt, 90 °C, vdd 3.3 V"
+    states: "on"
+    least_um: 0.18
+    nets {
+      item: "a"
+      runs {
+        ma: 2.0000000000284928
+        ma_per_um: 11.111111111269405
+        width_um: 0.18
+        narrowest_um: 0.18
+        x_um: 0.18
+        state: "on"
+        condition: "tt, 90 °C, vdd 3.3 V"
+        resistances: "typical"
+        exit: "pin m1 (7.085, -0.315)-(7.315, 0.315) um alone, at its middle"
+        shapes: "(-0.18, -0.18)-(0.18, 0.18) um"
+        shapes: "(0, -0.09)-(7.2, 0.09) um"
+        ratio: 2.0
+        over: true
+        drop_mv: 1173.2479148909242
+        drop_state: "on"
+        drop_condition: "tt, 90 °C, vdd 3.3 V"
+        drop_resistances: "high"
+        drop_exit: "pin m1 (7.085, -0.315)-(7.315, 0.315) um alone, at its middle"
+        critical: true
+        judged_ma_per_um: 11.111111111269521
+        judged_drop_mv: 1173.2479149076285
+      }
+      runs {
+        ma: 0.2755106127543087
+        ma_per_um: 0.7653072576508576
+        width_um: 0.36
+        narrowest_um: 0.36
+        y_um: -0.09
+        state: "on"
+        condition: "tt, 90 °C, vdd 3.3 V"
+        resistances: "typical"
+        exit: "pin m1 (7.085, -0.315)-(7.315, 0.315) um alone, at its middle"
+        shapes: "(-0.18, -0.18)-(0.18, 0.18) um"
+        shapes: "(0, -0.09)-(7.2, 0.09) um"
+        ratio: 1.0
+        drop_mv: 1.600038260265002
+        drop_state: "on"
+        drop_condition: "tt, 90 °C, vdd 3.3 V"
+        drop_resistances: "high"
+        drop_exit: "pin m1 (7.085, -0.315)-(7.315, 0.315) um alone, at its middle"
+        critical: true
+        judged_drop_mv: 1.6000382602880947
+      }
+      runs {
+        ma: 0.27551061275427663
+        ma_per_um: 0.7653072576507685
+        width_um: 0.36
+        narrowest_um: 0.36
+        x_um: 7.2
+        y_um: -0.09
+        state: "on"
+        condition: "tt, 90 °C, vdd 3.3 V"
+        resistances: "typical"
+        exit: "pin m1 (7.085, -0.315)-(7.315, 0.315) um alone, at its middle"
+        shapes: "(7.02, -0.18)-(7.38, 0.18) um"
+        shapes: "(0, -0.09)-(7.2, 0.09) um"
+        ratio: 1.0
+        drop_mv: 1.6000382602652796
+        drop_state: "on"
+        drop_condition: "tt, 90 °C, vdd 3.3 V"
+        drop_resistances: "high"
+        drop_exit: "pin m1 (7.085, -0.315)-(7.315, 0.315) um alone, at its middle"
+        critical: true
+        judged_ma_per_um: 0.7653072576507727
+        judged_drop_mv: 1.600038260288067
+      }
+      limit: 0.36
+      ratio: 2.0
+      over: true
+    }
+    estimated {
+      hazard: "narrow_poly"
+      field: "figure"
+      estimate: "estimated_narrow_poly"
+      phrase: "narrow poly"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "the same PDK\'s figure"
+      source: "GF180MCU\'s MP.9"
+      missing: "GF180MCU\'s design manual, 5.3 item 4, gives no width below which poly is narrow"
+      held: 1
+    }
+    estimated {
+      hazard: "narrow_poly"
+      field: "drop"
+      estimate: "estimated_narrow_poly_drop"
+      phrase: "critical DC drop"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "a rule of thumb"
+      source: "a tenth of a small matched pair\'s random offset"
+      missing: "GF180MCU\'s design manual, 5.3 item 4, gives no DC drop at which one is critical"
+      held: 1
+    }
+    drop_limit_mv: 1.0
+    poly_typical_ohms: 7.3
+    poly_high_ohms: 15.0
+    poly_low_ohms: 1.0
+    poly_shapes: 4
+  }
+}
+reports {
+  name: "poly_sky130A:narrow_poly"
+  poly_currents {
+    cell: "poly_run_0bca337fe5ea"
+    pdk: "sky130A"
+    declared: "the DC state on"
+    no_activity: "the fixture\'s run of poly, held at DC"
+    source: "GF180MCU design manual, 5.3 item 4"
+    guideline: true
+    conditions: "tt, passives tt, 90 °C, vdd 1.8 V"
+    states: "on"
+    least_um: 0.15
+    nets {
+      item: "a"
+      runs {
+        ma: 1.9999999993850077
+        ma_per_um: 13.333333329233385
+        width_um: 0.15
+        narrowest_um: 0.15
+        x_um: 0.165
+        state: "on"
+        condition: "tt, 90 °C, vdd 1.8 V"
+        resistances: "typical"
+        exit: "pin m1 (5.885, -0.185)-(6.115, 0.185) um alone, at its middle"
+        shapes: "(-0.165, -0.135)-(0.165, 0.135) um"
+        shapes: "(0, -0.075)-(6, 0.075) um"
+        ratio: 2.0
+        over: true
+        drop_mv: 4361.083912968471
+        drop_state: "on"
+        drop_condition: "tt, 90 °C, vdd 1.8 V"
+        drop_resistances: "high"
+        drop_exit: "pin m1 (5.885, -0.185)-(6.115, 0.185) um alone, at its middle"
+        critical: true
+        judged_ma_per_um: 13.333333329233755
+      }
+      runs {
+        ma: 0.31864959070342097
+        ma_per_um: 0.9656048203133968
+        width_um: 0.33
+        narrowest_um: 0.33
+        y_um: -0.075
+        state: "on"
+        condition: "tt, 90 °C, vdd 1.8 V"
+        resistances: "typical"
+        exit: "pin m1 (5.885, -0.185)-(6.115, 0.185) um alone, at its middle"
+        shapes: "(-0.165, -0.135)-(0.165, 0.135) um"
+        shapes: "(0, -0.075)-(6, 0.075) um"
+        ratio: 0.9090909090909091
+        drop_mv: 4.500914668888356
+        drop_state: "on"
+        drop_condition: "tt, 90 °C, vdd 1.8 V"
+        drop_resistances: "high"
+        drop_exit: "pin m1 (5.885, -0.185)-(6.115, 0.185) um alone, at its middle"
+        critical: true
+        judged_ma_per_um: 0.9656048203135229
+      }
+      runs {
+        ma: 0.31864959070348337
+        ma_per_um: 0.965604820313586
+        width_um: 0.33
+        narrowest_um: 0.33
+        x_um: 6.0
+        y_um: -0.075
+        state: "on"
+        condition: "tt, 90 °C, vdd 1.8 V"
+        resistances: "typical"
+        exit: "pin m1 (5.885, -0.185)-(6.115, 0.185) um alone, at its middle"
+        shapes: "(5.835, -0.135)-(6.165, 0.135) um"
+        shapes: "(0, -0.075)-(6, 0.075) um"
+        ratio: 0.9090909090909091
+        drop_mv: 4.50091466888658
+        drop_state: "on"
+        drop_condition: "tt, 90 °C, vdd 1.8 V"
+        drop_resistances: "high"
+        drop_exit: "pin m1 (5.885, -0.185)-(6.115, 0.185) um alone, at its middle"
+        critical: true
+      }
+      limit: 0.3
+      ratio: 2.0
+      over: true
+    }
+    estimated {
+      hazard: "narrow_poly"
+      estimate: "estimated_narrow_poly"
+      phrase: "narrow poly"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s rule"
+      source: "GF180MCU\'s 5.3 item 4 and MP.9"
+      missing: "SkyWater\'s published rules state no guideline on narrow poly whose DC drop is critical"
+      held: 1
+    }
+    estimated {
+      hazard: "narrow_poly"
+      field: "drop"
+      estimate: "estimated_narrow_poly_drop"
+      phrase: "critical DC drop"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "a rule of thumb"
+      source: "a tenth of a small matched pair\'s random offset"
+      missing: "SkyWater\'s published rules state no guideline on narrow poly, nor a DC drop at which one is critical"
+      held: 1
+    }
+    drop_limit_mv: 1.0
+    poly_typical_ohms: 48.2
+    poly_high_ohms: 55.8
+    poly_low_ohms: 42.2
+    poly_shapes: 4
+  }
+}
+reports {
+  name: "poly_gf180mcuD:poly_currents"
+  poly_currents {
+    cell: "poly_run_d4bc280ccf58"
+    pdk: "gf180mcuD"
+    declared: "the DC state on"
+    no_activity: "the fixture\'s run of poly, held at DC"
+    source: "GF180MCU design manual, 7.7 (PL.10)"
+    conditions: "tt, passives tt, 90 °C, vdd 3.3 V"
+    states: "on"
+    nets {
+      item: "a"
+      runs {
+        ma: 2.0000000000284928
+        ma_per_um: 11.111111111269405
+        width_um: 0.18
+        narrowest_um: 0.18
+        x_um: 0.18
+        state: "on"
+        condition: "tt, 90 °C, vdd 3.3 V"
+        resistances: "typical"
+        exit: "pin m1 (7.085, -0.315)-(7.315, 0.315) um alone, at its middle"
+        shapes: "(-0.18, -0.18)-(0.18, 0.18) um"
+        shapes: "(0, -0.09)-(7.2, 0.09) um"
+        ratio: 11.111111111269521
+        over: true
+        drop_mv: 1173.2479148909242
+        drop_state: "on"
+        drop_condition: "tt, 90 °C, vdd 3.3 V"
+        drop_resistances: "high"
+        drop_exit: "pin m1 (7.085, -0.315)-(7.315, 0.315) um alone, at its middle"
+        judged_ma_per_um: 11.111111111269521
+        judged_drop_mv: 1173.2479149076285
+      }
+      runs {
+        ma: 0.2755106127543087
+        ma_per_um: 0.7653072576508576
+        width_um: 0.36
+        narrowest_um: 0.36
+        y_um: -0.09
+        state: "on"
+        condition: "tt, 90 °C, vdd 3.3 V"
+        resistances: "typical"
+        exit: "pin m1 (7.085, -0.315)-(7.315, 0.315) um alone, at its middle"
+        shapes: "(-0.18, -0.18)-(0.18, 0.18) um"
+        shapes: "(0, -0.09)-(7.2, 0.09) um"
+        ratio: 0.7653072576508576
+        drop_mv: 1.600038260265002
+        drop_state: "on"
+        drop_condition: "tt, 90 °C, vdd 3.3 V"
+        drop_resistances: "high"
+        drop_exit: "pin m1 (7.085, -0.315)-(7.315, 0.315) um alone, at its middle"
+        judged_drop_mv: 1.6000382602880947
+      }
+      runs {
+        ma: 0.27551061275427663
+        ma_per_um: 0.7653072576507685
+        width_um: 0.36
+        narrowest_um: 0.36
+        x_um: 7.2
+        y_um: -0.09
+        state: "on"
+        condition: "tt, 90 °C, vdd 3.3 V"
+        resistances: "typical"
+        exit: "pin m1 (7.085, -0.315)-(7.315, 0.315) um alone, at its middle"
+        shapes: "(7.02, -0.18)-(7.38, 0.18) um"
+        shapes: "(0, -0.09)-(7.2, 0.09) um"
+        ratio: 0.7653072576507727
+        drop_mv: 1.6000382602652796
+        drop_state: "on"
+        drop_condition: "tt, 90 °C, vdd 3.3 V"
+        drop_resistances: "high"
+        drop_exit: "pin m1 (7.085, -0.315)-(7.315, 0.315) um alone, at its middle"
+        judged_ma_per_um: 0.7653072576507727
+        judged_drop_mv: 1.600038260288067
+      }
+      limit: 1.0
+      ratio: 11.111111111269521
+      over: true
+    }
+    poly_typical_ohms: 7.3
+    poly_high_ohms: 15.0
+    poly_low_ohms: 1.0
+    poly_shapes: 4
+  }
+}
+reports {
+  name: "poly_sky130A:poly_currents"
+  poly_currents {
+    cell: "poly_run_0bca337fe5ea"
+    pdk: "sky130A"
+    declared: "the DC state on"
+    no_activity: "the fixture\'s run of poly, held at DC"
+    source: "GF180MCU design manual, 7.7 (PL.10)"
+    conditions: "tt, passives tt, 90 °C, vdd 1.8 V"
+    states: "on"
+    nets {
+      item: "a"
+      runs {
+        ma: 1.9999999993850077
+        ma_per_um: 13.333333329233385
+        width_um: 0.15
+        narrowest_um: 0.15
+        x_um: 0.165
+        state: "on"
+        condition: "tt, 90 °C, vdd 1.8 V"
+        resistances: "typical"
+        exit: "pin m1 (5.885, -0.185)-(6.115, 0.185) um alone, at its middle"
+        shapes: "(-0.165, -0.135)-(0.165, 0.135) um"
+        shapes: "(0, -0.075)-(6, 0.075) um"
+        ratio: 13.333333329233755
+        over: true
+        drop_mv: 4361.083912968471
+        drop_state: "on"
+        drop_condition: "tt, 90 °C, vdd 1.8 V"
+        drop_resistances: "high"
+        drop_exit: "pin m1 (5.885, -0.185)-(6.115, 0.185) um alone, at its middle"
+        judged_ma_per_um: 13.333333329233755
+      }
+      runs {
+        ma: 0.31864959070342097
+        ma_per_um: 0.9656048203133968
+        width_um: 0.33
+        narrowest_um: 0.33
+        y_um: -0.075
+        state: "on"
+        condition: "tt, 90 °C, vdd 1.8 V"
+        resistances: "typical"
+        exit: "pin m1 (5.885, -0.185)-(6.115, 0.185) um alone, at its middle"
+        shapes: "(-0.165, -0.135)-(0.165, 0.135) um"
+        shapes: "(0, -0.075)-(6, 0.075) um"
+        ratio: 0.9656048203135229
+        drop_mv: 4.500914668888356
+        drop_state: "on"
+        drop_condition: "tt, 90 °C, vdd 1.8 V"
+        drop_resistances: "high"
+        drop_exit: "pin m1 (5.885, -0.185)-(6.115, 0.185) um alone, at its middle"
+        judged_ma_per_um: 0.9656048203135229
+      }
+      runs {
+        ma: 0.31864959070348337
+        ma_per_um: 0.965604820313586
+        width_um: 0.33
+        narrowest_um: 0.33
+        x_um: 6.0
+        y_um: -0.075
+        state: "on"
+        condition: "tt, 90 °C, vdd 1.8 V"
+        resistances: "typical"
+        exit: "pin m1 (5.885, -0.185)-(6.115, 0.185) um alone, at its middle"
+        shapes: "(5.835, -0.135)-(6.165, 0.135) um"
+        shapes: "(0, -0.075)-(6, 0.075) um"
+        ratio: 0.965604820313586
+        drop_mv: 4.50091466888658
+        drop_state: "on"
+        drop_condition: "tt, 90 °C, vdd 1.8 V"
+        drop_resistances: "high"
+        drop_exit: "pin m1 (5.885, -0.185)-(6.115, 0.185) um alone, at its middle"
+      }
+      limit: 1.0
+      ratio: 13.333333329233755
+      over: true
+    }
+    estimated {
+      hazard: "poly_currents"
+      estimate: "estimated_poly_currents"
+      phrase: "poly current limit"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s figure"
+      source: "GF180MCU\'s PL.10"
+      missing: "SkyWater publishes no current limit for poly: periphery rule x.4 leaves electromigration to electrical design rules that it doesn\'t publish, and its standard cells\' tech LEF, the source of its metals\' limits, has no poly layer"
+      held: 1
+    }
+    poly_typical_ohms: 48.2
+    poly_high_ohms: 55.8
+    poly_low_ohms: 42.2
+    poly_shapes: 4
+  }
+}
+reports {
   name: "preferred_resistors_gf180mcuD:preferred_resistor_currents"
   resistor_currents {
     cell: "resistor_currents_f08c8b60952a"

@@ -44,6 +44,7 @@ import numpy as np
 from ledare.circuit import circuit_pb2
 from ledare.circuit import devices as circuit_devices
 from ledare.layout.cell import Cell
+from ledare.layout.devices import primitives
 from ledare.layout.geometry import Rect
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
@@ -56,6 +57,11 @@ from ledare.signoff.electromigration.at import At
 from ledare.signoff.electromigration.entering import Currents
 from ledare.signoff.fixture_files import Fixture, PoolFixture, Program
 from ledare.signoff.high_voltage_wells import high_voltage_wells_program
+from ledare.signoff.poly_currents import (
+    poly_currents,
+    poly_currents_program,
+    poly_currents_report_pb2,
+)
 from ledare.signoff.readings import (
     VoltageReadings,
     Voltages,
@@ -401,9 +407,98 @@ def _voltage(name: str) -> PoolFixture:
     return PoolFixture(block.package, pdk, readings)
 
 
+# The current through the poly fixture's run, at its DC state, in amperes:
+# 2 mA, which its least width can't carry on any PDK (fixtures.py's
+# `THROUGH_POLY_A`, as the suite measured it in its process before).
+_THROUGH_POLY_A = 2e-3
+
+
+def _poly(name: str) -> PoolFixture:
+    """The poly checks' fixture: a run of net a's poly at the poly layer's
+    least width, 40 times as long, with a contact up to m1 at each end, the
+    left one's m1 joined to a contacted diffusion, the right one's m1 a pin,
+    so that the run carries all that enters the diffusion (fixtures.py's
+    `poly_fixture`, its shapes the same, as the suite drew it in its process
+    before); the diffusion the drain of an NMOS of the PDK's core devices,
+    one finger drawn left of it, its gate g and its source s, of a contact
+    and a pin of its own; and a DC state, `on`, of `_THROUGH_POLY_A` into
+    its drain and out of its source, at its use's one condition, typical at
+    `_CELSIUS`, so that the run carries it, as it did."""
+    pdk = pdk_lib.load(name)
+    tech = Tech(pdk)
+    width = tech.layer("poly").min_width_nm
+    # The drain, left of the run, and the finger's width, of which the
+    # circuit is built first, the cell taking its module's name.
+    left = -10 * width
+    drain_stack = primitives.via(tech, "diff", "m1", left, 0, "a")
+    drain_cut = next(s for s in drain_stack if tech.is_cut(s.layer))
+    drain = primitives.enclose(tech, "diff", [drain_cut])
+    core = pdk.device_class("core")
+    finger = max(drain.height, core.min_width_nm)
+    netlist = Netlist()
+    nmos = core.nmos(w=finger, l=core.min_length_nm)
+    netlist.add("M1", nmos, d="a", g="g", s="s", b="s")
+    block = fragment(netlist, "poly_run")
+    cell = Cell(block.name)
+    length = 40 * width
+    pads: list[Rect] = []
+    for x in (0, length):
+        stack = primitives.via(tech, "poly", "m1", x, 0, "a")
+        cut = next(s for s in stack if tech.is_cut(s.layer))
+        cell.add("poly", primitives.enclose(tech, "poly", [cut]), "a")
+        for shape in stack:
+            cell.add(shape.layer, shape.rect, shape.net)
+        pads.append(next(s.rect for s in stack if s.layer == "m1"))
+    cell.add("poly", Rect(0, -(width // 2), length, width - width // 2), "a")
+    # The drain, whose contact's m1 joins the left end's.
+    cell.add("diff", drain, "a")
+    implant = tech.enclosure("nplus", "diff").sides
+    cell.add("nplus", drain.grown(implant))
+    for shape in drain_stack:
+        cell.add(shape.layer, shape.rect, shape.net)
+    landing = next(s.rect for s in drain_stack if s.layer == "m1")
+    cell.add("m1", Rect.bounding([landing, pads[0]]), "a")
+    cell.pin("a", "m1", pads[1])
+    # The finger, left of the drain: its channel, diffusion of no net under
+    # the gate, its least length long and as wide as the drain, or the core
+    # devices' least width where the drain is narrower, about the drain's
+    # middle, the drain as it is; the gate past it above and below; and the
+    # source, as wide as the channel and three times the drain's length,
+    # contacted at its far end, its m1 a pin, far from the drain's.
+    low = drain.cy - finger // 2
+    channel = Rect(drain.x0 - core.min_length_nm, low, drain.x0, low + finger)
+    cell.add("diff", channel)
+    reach = tech.extension("poly", "diff")
+    gate = Rect(channel.x0, channel.y0 - reach, channel.x1, channel.y1 + reach)
+    cell.add("poly", gate, "g")
+    source = Rect(channel.x0 - 3 * drain.width, channel.y0, channel.x0, channel.y1)
+    cell.add("diff", source, "s")
+    cell.add("nplus", Rect.bounding([source, channel]).grown(implant))
+    x = source.x0 + drain.width // 2
+    stack = primitives.via(tech, "diff", "m1", x, source.cy, "s")
+    for shape in stack:
+        if not (shape.layer == "diff" and shape.net == "s"):
+            cell.add(shape.layer, shape.rect, shape.net)
+    cell.pin("s", "m1", next(s.rect for s in stack if s.layer == "m1"))
+    condition = Condition(pdk=pdk, temperature_c=_CELSIUS)
+    state = At("on", condition.describe())
+    amperes = _THROUGH_POLY_A
+    currents: dict[At, Currents] = {
+        state: {"M1": {"d": amperes, "g": 0.0, "s": -amperes, "b": 0.0}}
+    }
+    readings = PoolReadings(spec=True, dut=block.package, read=True)
+    readings.declared.states.add(name=state.state)
+    readings.declared.no_activity = "the fixture's run of poly, held at DC"
+    readings.use.temperature_c = _CELSIUS
+    readings.use.conditions.append(condition_part(condition))
+    readings.currents.extend(currents_part(currents))
+    return PoolFixture(block.package, pdk, readings, library=cell.library(pdk.name))
+
+
 # The programs of the pool checks whose reports of the fixtures the suite
 # reads, each of its hazard, which read the PDK's sign-off file, and the
-# high-voltage wells' the drawn cells too.
+# high-voltage wells' the drawn cells too; and the poly checks', which read
+# the drawn cells and their own answers.
 PROGRAMS: Mapping[str, Program] = {
     resistor_currents_program.HAZARD: Program(
         resistor_currents_program.PROGRAM,
@@ -421,6 +516,16 @@ PROGRAMS: Mapping[str, Program] = {
         cells=True,
         report=high_voltage_wells_program.REPORT,
     ),
+    **{
+        hazard: Program(
+            poly_currents_program.PROGRAMS[hazard],
+            signoff=False,
+            cells=True,
+            answers=hazard,
+            report=poly_currents_report_pb2.PolyCurrentsReport,
+        )
+        for hazard in (poly_currents.CURRENTS, poly_currents.NARROW)
+    },
     _VOLTAGES: Program(
         voltages_program.PROGRAM,
         signoff=False,
@@ -441,6 +546,7 @@ CASES: dict[str, fixture_files.Case] = {
     "preferred_resistors": _resistors("preferred_resistor_currents"),
     "high_voltage_well": _high_voltage_well,
     "voltage": _voltage,
+    "poly": _poly,
 }
 
 
