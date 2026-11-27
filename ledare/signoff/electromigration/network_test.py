@@ -23,9 +23,6 @@ from ledare.signoff.electromigration.testing import (
     MA,
     TECH,
     contacted,
-    cut_currents,
-    flows,
-    pin_exit,
     wired,
 )
 
@@ -50,10 +47,8 @@ class NetworkTest(unittest.TestCase):
         (array,) = [c for c in network.cuts if c.layer == "via1"]
         self.assertEqual(array.cuts, 4)
         self.assertAlmostEqual(array.ohms(TECH, "typical"), 4.5 / 4)
-        flow = flows(network, TECH, "typical", {0: MA}, pin_exit(network))
-        self.assertEqual(
-            [round(i, 9) for i in cut_currents(network, flow, "via1")], [1.0]
-        )
+        # That the array carries all of the 1 mA is measuring_tests.rs'
+        # `a_compact_array_carries_its_current`.
         self.assertAlmostEqual(array.per(MA), 0.25)
 
         cell = Cell("row")
@@ -83,11 +78,8 @@ class NetworkTest(unittest.TestCase):
         self.assertEqual(len(contacts), 4)
         self.assertEqual({(c.cuts, c.implant) for c in contacts}, {(1, "pplus")})
         self.assertAlmostEqual(contacts[0].ohms(TECH, "typical"), 5.2)
-        flow = flows(network, TECH, "typical", {0: MA}, pin_exit(network, "upper"))
-        self.assertEqual(
-            [round(i, 12) for i in cut_currents(network, flow, "contact")],
-            [0.25] * 4,
-        )
+        # That each carries a quarter is measuring_tests.rs'
+        # `a_diffusion_s_contacts_share_its_current`.
 
     def test_a_contact_on_poly(self) -> None:
         cell = Cell("poly")

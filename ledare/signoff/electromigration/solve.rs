@@ -199,11 +199,14 @@ mod tests {
     }
 
     /// A piece that reaches no node at 0 V is refused, as SciPy's LU meets
-    /// an exact zero pivot.
+    /// an exact zero pivot, in its words (`python`).
     #[test]
     fn an_ungrounded_piece() {
         let found = factor(3, &[0, 1], &[1, 2], &[0, 1, 2], &[], &[1.0, 1.0]);
         assert!(matches!(found, Err(Error::Ungrounded(_))));
+        let (class, words) = python(&found.err().expect("refused"));
+        assert_eq!(class, "RuntimeError");
+        assert!(words.contains("reaches no node held at 0 V"), "{words}");
     }
 
     /// An edge of 0 S joins nothing to the node at 0 V: what it alone joins
@@ -303,6 +306,37 @@ mod tests {
         assert!(matches!(lengths, Err(Error::Shape(_))));
         let node = factor(2, &[0], &[1], &[0, 2], &[0], &[1.0]);
         assert!(matches!(node, Err(Error::Shape(_))));
+        // A node outside a network of four, its words naming it, as
+        // solving_test.py's pattern searched them.
+        let outside = factor(4, &[0, 1, 2], &[1, 2, 3], &[0, 4], &[0], &[1.0; 3]);
+        let (class, words) = python(&outside.err().expect("refused"));
+        assert_eq!(class, "ValueError");
+        assert!(words.contains("node 4 of 4"), "{words}");
+    }
+
+    /// A chain of 1, 2 and 4 S from node 0, held at 0 V: an ampere into its
+    /// far end raises its nodes 1, 1.5 and 1.75 V; with an edge of 8 S from
+    /// node 2 to itself, the same, bit for bit (solving_test.py's
+    /// `test_misaligned_arrays_and_a_loop_solve_as_before`'s loop).
+    #[test]
+    fn a_chain_with_a_loop_solves_bit_for_bit_as_without() {
+        let solved = |a: &[i64], b: &[i64], g: &[f64]| {
+            let factored = factor(4, a, b, &[0, 1, 2, 3], &[0], g)
+                .expect("factored")
+                .expect("unknowns");
+            let mut rhs = vec![0.0, 0.0, 1.0];
+            factored.solve_one(&mut rhs).expect("solved");
+            rhs
+        };
+        let plain = solved(&[0, 1, 2], &[1, 2, 3], &[1.0, 2.0, 4.0]);
+        for (found, expected) in plain.iter().zip([1.0, 1.5, 1.75]) {
+            assert!((found - expected).abs() <= 1e-7 * expected, "{found}");
+        }
+        let looped = solved(&[0, 1, 2, 2], &[1, 2, 3, 2], &[1.0, 2.0, 4.0, 8.0]);
+        assert_eq!(
+            looped.iter().map(|v| v.to_bits()).collect::<Vec<_>>(),
+            plain.iter().map(|v| v.to_bits()).collect::<Vec<_>>()
+        );
     }
 
     /// A small deterministic generator, so the test needs no crate.
