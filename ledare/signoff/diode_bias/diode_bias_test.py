@@ -1,5 +1,6 @@
 """Tests the diode bias check's program (diode_bias_report.rs), with its
-test's verdict (diode_bias_reading.py), on its reports of Ledare's own
+test's verdict, the tests' program's (`reading diode_bias`) as a block's
+test runs it, on its reports of Ledare's own
 fixtures, which the build writes (diode_bias_fixtures.py): an inverter
 whose input two diodes protect and a chain of two, at voltages made up for
 them or simulated in process: reverse-biased at a DC state and over an
@@ -9,7 +10,7 @@ listed diode and a declined estimate, refused as the rule's, an override
 held, an opt-out and a block without a diode; an override of a figure that
 diodes alone rest on, of an input of diodes alone and of an NMOS that a P+
 diode protects, with the voltage test's verdict on the voltage check's
-report of it; what keeps the check from measuring, and a PDK that leaves it
+report of it, the voltage test's program's; what keeps the check from measuring, and a PDK that leaves it
 unchecked; the action's program on readings simulated in process; and the
 program as a sweep runs it, through diode_bias_program.py and programs.py:
 what reading the pool raised in process, an estimate put in words only
@@ -19,17 +20,20 @@ diode_bias_tests.rs's."""
 
 from __future__ import annotations
 
+import os
 import re
+import tempfile
 import unittest
 import unittest.mock
 from collections.abc import Mapping
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
+from google.protobuf import text_format
 from google.protobuf.message import DecodeError
 from python.runfiles import runfiles
 
-from ledare import listing
+from ledare import exceptions_pb2
 from ledare.circuit import circuit_pb2
 from ledare.pdk import answers_files, check_estimates, pdk_pb2
 from ledare.pdk import pdk as pdk_lib
@@ -38,19 +42,103 @@ from ledare.signoff import fixture_files, pool, programs
 from ledare.signoff.diode_bias import (
     diode_bias_fixtures,
     diode_bias_program,
-    diode_bias_reading,
     diode_bias_report_pb2,
 )
 from ledare.signoff.electromigration.inverters import inverter_spec
 from ledare.signoff.electromigration.shapes import ElectromigrationError
+from ledare.signoff.reading_tests import processes
 from ledare.signoff.readings import Readings
 from ledare.signoff.readings_pb2 import PoolReadings
-from ledare.signoff.voltages import voltages_reading, voltages_report_pb2
+from ledare.signoff.voltages import voltages_report_pb2
 from ledare.spec.conditions import Condition
 
 GF180 = pdk_lib.load("gf180mcuD")
 TARGET = "//t:protected"
-NONE_TAKEN = listing.Taken({}, {}, {})
+
+
+class Entry(NamedTuple):
+    """A diode that the target lists, with why and the most that it
+    accepts."""
+
+    why: str
+    at_most: float | None = None
+
+
+class Taken(NamedTuple):
+    """What the target takes of Ledare's estimates on the report's PDK: why
+    it declines each that it declines, by estimate, and why it gives its own
+    figures in place of each that it overrides, and those figures, by
+    estimate, then figure."""
+
+    declined: dict[str, str]
+    overridden: dict[str, str]
+    figures: dict[str, dict[str, float]]
+
+
+NONE_TAKEN = Taken({}, {}, {})
+
+# The heading of the problems that fail a test, after its summary.
+_FAILS = re.compile(r"\n\nThe [a-z ]+ check fails:\n")
+
+
+class Judged(NamedTuple):
+    """A test's verdict on a report: its problems, each a line, its summary,
+    and the report as it wrote it, marked."""
+
+    problems: list[str]
+    summary: str
+    report: Any
+
+
+def _judged(
+    command: str,
+    report: diode_bias_report_pb2.DiodeBiasReport | voltages_report_pb2.VoltagesReport,
+    known: Mapping[str, Entry] | None = None,
+    no_check: str = "",
+    taken: Taken = NONE_TAKEN,
+) -> Judged:
+    """`report` judged by the tests' program's `command`, "diode_bias" or
+    "voltages", as a block's test runs it (processes.py), of the target
+    `TARGET`, by what it lists under the command's check, `known`, its
+    opt-out, `no_check`, and what it takes of the estimates on the report's
+    PDK, `taken`."""
+    pdk = report.pdk
+    directory = Path(tempfile.mkdtemp(dir=os.environ.get("TEST_TMPDIR")))
+    given = directory / "report.binpb"
+    given.write_bytes(report.SerializeToString())
+    arguments = [command, f"--report={given}", f"--block={TARGET}"]
+    if known or no_check:
+        listing = exceptions_pb2.CheckExceptions(check=command)
+        for item, entry in (known or {}).items():
+            added = listing.items.add(name=item, why=entry.why)
+            if entry.at_most is not None:
+                added.at_most = entry.at_most
+        if no_check:
+            listing.unchecked_why = no_check
+        listed = directory / "listed.binpb"
+        listed.write_bytes(listing.SerializeToString())
+        arguments.append(f"--listed={command}|{listed}")
+    arguments += [f"--declined-estimate={e}|{why}" for e, why in taken.declined.items()]
+    arguments += [
+        f"--estimate-override={pdk}|{e}|{why}" for e, why in taken.overridden.items()
+    ]
+    arguments += [
+        f"--estimate-figure={pdk}|{e}|{figure}|{value!r}"
+        for e, given_figures in taken.figures.items()
+        for figure, value in given_figures.items()
+    ]
+    outputs = directory / "outputs"
+    outputs.mkdir()
+    _, printed = processes.run(processes.READING, arguments, outputs)
+    # "Report: <path>", the summary, then the problems after their heading;
+    # no case's voltage test suggests what to list after them.
+    _, _, said = printed.partition("\n")
+    summary, *failing = _FAILS.split(said, maxsplit=1)
+    problems = failing[0].splitlines() if failing else []
+    written = text_format.Parse(
+        (outputs / f"{command}_report.txtpb").read_text(), type(report)()
+    )
+    return Judged([p.removeprefix("  ") for p in problems], summary, written)
 
 
 def _fixture_file(name: str) -> bytes:
@@ -82,11 +170,12 @@ def _voltages(fixture: str) -> voltages_report_pb2.VoltagesReport:
 
 def _judge(
     report: diode_bias_report_pb2.DiodeBiasReport,
-    known: Mapping[str, listing.Entry] | None = None,
+    known: Mapping[str, Entry] | None = None,
     no_check: str = "",
-    taken: listing.Taken = NONE_TAKEN,
+    taken: Taken = NONE_TAKEN,
 ) -> list[str]:
-    return diode_bias_reading.judge(report, TARGET, no_check, known or {}, taken)
+    """The diode bias test's problems with `report`."""
+    return _judged("diode_bias", report, known, no_check, taken).problems
 
 
 class ReverseBiasedTest(unittest.TestCase):
@@ -126,7 +215,7 @@ class ReverseBiasedTest(unittest.TestCase):
         self.assertIn(
             "D1, reverse-biased throughout, by at least 0 V, within 0.3 V, the "
             "forward bias of core: nmos by estimated_forward_bias",
-            diode_bias_reading.summary(report),
+            _judged("diode_bias", report).summary,
         )
 
     def test_at_a_dc_state_alone_on_sky130A_by_skywaters_figures(self) -> None:
@@ -222,7 +311,7 @@ class DeclineTest(unittest.TestCase):
         is refused, and the forward-biased one fails all the same."""
         report = self._over()
         why = "the input's kick is the bench's, not the block's"
-        listed, over = _judge(report, {"D2": listing.Entry(why, 5.0)})
+        listed, over = _judge(report, {"D2": Entry(why, 5.0)})
         self.assertEqual(
             listed,
             "the target lists D2 for diode_bias, a rule whose shortfall no block "
@@ -235,7 +324,7 @@ class DeclineTest(unittest.TestCase):
         fails, as its diodes rest on it and no block declines the rule; one
         that overrides the PMOS's figure holds D2 to its own, and one that
         gives the estimate's own figure is refused."""
-        declined = listing.Taken({"estimated_forward_bias": "measured"}, {}, {})
+        declined = Taken({"estimated_forward_bias": "measured"}, {}, {})
         report = self._over()
         problems = _judge(report, taken=declined)
         self.assertEqual(
@@ -245,16 +334,16 @@ class DeclineTest(unittest.TestCase):
             "give its own figure in estimate_overrides in its place, with why",
         )
         self.assertTrue(problems[1].startswith("D2 is forward-biased"))
-        own = listing.Taken(
+        own = Taken(
             {},
             {"estimated_forward_bias": "its own"},
             {"estimated_forward_bias": {"core: pmos": 0.5}},
         )
-        report = self._over()
-        self.assertEqual(_judge(report, taken=own), [])
-        d2 = next(f for f in report.findings if f.item == "D2")
+        judged = _judged("diode_bias", self._over(), taken=own)
+        self.assertEqual(judged.problems, [])
+        d2 = next(f for f in judged.report.findings if f.item == "D2")
         self.assertEqual((d2.limit_v, d2.over), (0.5, False))
-        same = listing.Taken(
+        same = Taken(
             {},
             {"estimated_forward_bias": "its own"},
             {"estimated_forward_bias": {"core: pmos": 0.1}},
@@ -291,9 +380,9 @@ class DeclineTest(unittest.TestCase):
         self.assertEqual((report.diodes, report.unchecked, report.error), (0, "", ""))
         self.assertEqual(list(report.findings), [])
         self.assertEqual(_judge(report), [])
-        self.assertIn("  No diode", diode_bias_reading.summary(report))
+        self.assertIn("  No diode", _judged("diode_bias", report).summary)
         self.assertEqual(_judge(report, no_check="no diode"), [])
-        (listed,) = _judge(report, {"D1": listing.Entry("why", 1.0)})
+        (listed,) = _judge(report, {"D1": Entry("why", 1.0)})
         self.assertIn("has no diode on gf180mcuD: remove it", listed)
 
 
@@ -307,7 +396,7 @@ class OverrideTest(unittest.TestCase):
     def _taken(
         self,
         fixture: str,
-        taken: listing.Taken,
+        taken: Taken,
         diodes_counted: bool = True,
     ) -> tuple[list[str], diode_bias_report_pb2.DiodeBiasReport, list[str]]:
         """What the voltage test and the diode bias test say of `fixture`'s
@@ -318,14 +407,14 @@ class OverrideTest(unittest.TestCase):
         self.assertEqual(found.error, "")
         if not diodes_counted:
             del found.junction_diodes[:]
-        report = _report(fixture)
-        voltage = voltages_reading.hold(found, taken, {}).problems
-        return voltage, report, _judge(report, taken=taken)
+        voltage = _judged("voltages", found, taken=taken).problems
+        judged = _judged("diode_bias", _report(fixture), taken=taken)
+        return voltage, judged.report, judged.problems
 
     def test_a_p_plus_diode_beside_an_nmos_alone(self) -> None:
         """No PMOS has the P+ diode's junction: its override of the PMOS's
         figure holds D1, and the voltage test takes it."""
-        own = listing.Taken(
+        own = Taken(
             {},
             {"estimated_forward_bias": "its diode's leakage measured"},
             {"estimated_forward_bias": {"core: pmos": 0.4}},
@@ -343,7 +432,7 @@ class OverrideTest(unittest.TestCase):
         them, which the voltage test takes; its decline the voltage test
         doesn't refuse as stale, and the diode bias test refuses as the
         rule's."""
-        own = listing.Taken(
+        own = Taken(
             {},
             {"estimated_forward_bias": "its diodes' leakage measured"},
             {"estimated_forward_bias": {"core: nmos": 0.4, "core: pmos": 0.2}},
@@ -353,7 +442,7 @@ class OverrideTest(unittest.TestCase):
         self.assertEqual(
             [(f.item, f.limit_v) for f in report.findings], [("D1", 0.4), ("D2", 0.2)]
         )
-        declined = listing.Taken({"estimated_forward_bias": "measured"}, {}, {})
+        declined = Taken({"estimated_forward_bias": "measured"}, {}, {})
         voltage, _, diode = self._taken("input_gf180mcuD", declined)
         self.assertEqual(voltage, [])
         (refused,) = diode
