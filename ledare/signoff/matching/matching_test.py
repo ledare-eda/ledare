@@ -61,10 +61,10 @@ from ledare.schematic.schematic import (
 from ledare.schematic.testing import fragment
 from ledare.signoff import diagrams, programs, verification_pb2
 from ledare.signoff.matching import (
+    judged_testing,
     matching_origins,
     matching_origins_pb2,
     matching_program,
-    matching_reading,
     matching_report_pb2,
     matching_rules,
 )
@@ -157,8 +157,9 @@ def _drawn(block: Block, pdk: Pdk, *rows: str, statements: Sequence[str] = ()) -
 def _measured(
     block: Block, cell: Cell, pdk: str
 ) -> dict[str, verification_pb2.MatchingRule]:
-    """The rules of `block`'s one group, measured in `cell`."""
-    report = _report(cell, block.package, pdk)
+    """The rules of `block`'s one group, measured in `cell`, as the check's
+    program reports them: of no verdict, which the test's would add."""
+    report = matching_program.report(cell, block.package, pdk_lib.load(pdk))
     (group,) = report.groups
     return {rule.rule: rule for rule in group.rules}
 
@@ -780,7 +781,9 @@ class WaiverTest(unittest.TestCase):
                         AllowUnrelatedStatement(waived, why)
                     ]
                 layout_.cell.freeze()
-                (group,) = _report(layout_.cell, block.package, pdk.name).groups
+                (group,) = _report(
+                    layout_.cell, block.package, pdk.name, status=1
+                ).groups
                 self.assertEqual([(w.drawing, w.why) for w in group.waivers], allowed)
 
 
@@ -800,13 +803,15 @@ class ShapesTest(unittest.TestCase):
         del group.electrical[:]
         group.geometry.append(circuit_pb2.MatchGroup.COMMON_CENTROID)
         cell = _two(block)
-        report = _report(cell, block.package, self.pdk.name)
+        report = _report(cell, block.package, self.pdk.name, status=1)
         self.assertEqual(report.groups[0].level, "custom")
         self.assertEqual([r.rule for r in report.groups[0].rules], ["common centroid"])
         self.assertFalse(report.groups[0].rules[0].passed)
         del group.geometry[:]
         group.electrical.append(circuit_pb2.MatchGroup.WIRING_DROP_MATCH)
-        self.assertEqual(_report(cell, block.package, self.pdk.name).groups, [])
+        self.assertEqual(
+            _report(cell, block.package, self.pdk.name, status=0).groups, []
+        )
 
     def test_unit_devices(self) -> None:
         """A finger drawn narrower than the other is another unit (LVS adds
@@ -949,7 +954,7 @@ class ShapesTest(unittest.TestCase):
         cell = _two(whole)
         cell.add(MIM, Rect(0, -1000, 5000, 2000), "c")
         cell.freeze()
-        report = _report(cell, whole.package, self.pdk.name)
+        report = _report(cell, whole.package, self.pdk.name, status=1)
         self.assertIn("its bottom plate", report.error)
 
     def test_same_wiring(self) -> None:
@@ -1530,17 +1535,17 @@ class ShapesTest(unittest.TestCase):
         cell.add("nwell", Rect(-2000, -3000, 1900, 4000), "vdd")
         cell.add("nwell", Rect(2500, -3000, 6400, 4000), "vdd")
         cell.freeze()
-        report = _report(cell, block.package, self.pdk.name)
+        report = _report(cell, block.package, self.pdk.name, status=0)
         (found,) = report.groups
         self.assertEqual(found.level, "minimal without same well")
         self.assertEqual(found.meets, "minimal without same well")
         self.assertNotIn("same well", [r.rule for r in found.rules])
         self.assertIn(
             "MA/MB (minimal without same well): meets its level",
-            matching_reading.summary(report),
+            report.summary(),
         )
         group.geometry.append(circuit_pb2.MatchGroup.SAME_WELL)
-        (found,) = _report(cell, block.package, self.pdk.name).groups
+        (found,) = _report(cell, block.package, self.pdk.name, status=1).groups
         self.assertEqual((found.level, found.meets), ("minimal", "none"))
 
     def test_every_preset_asks_for_the_same_well(self) -> None:
@@ -1552,7 +1557,7 @@ class ShapesTest(unittest.TestCase):
                 cell = _two(block)
                 cell.add("nwell", Rect(2000, -3000, 6400, 4000), "vdd")
                 cell.freeze()
-                report = _report(cell, block.package, self.pdk.name)
+                report = _report(cell, block.package, self.pdk.name, status=1)
                 (group,) = report.groups
                 self.assertEqual(group.level, level)
                 self.assertIn("same well", [r.rule for r in group.rules])
@@ -1612,13 +1617,36 @@ def _report(
     known: Mapping[str, Mapping[str, str]] | None = None,
     tested: Collection[Cell] = (),
     foreign: Mapping[str, str] | None = None,
-) -> verification_pb2.MatchingReport:
+    *,
+    status: int,
+) -> judged_testing.Judged:
     """The report of `cell` as its check's action measures it, by its
-    program (matching_program.py), marked with what the block lists,
-    `known`, as its test marks it."""
+    program (matching_program.py), as its test judges it of what the block
+    lists, `known` (judged_testing.py): marked, with what the test printed
+    and the shortfalls; an AssertionError where the test exits other than
+    `status`, which every caller states, 0 where the case passes and 1
+    where it fails."""
     report = matching_program.report(cell, package, pdk_lib.load(pdk), tested, foreign)
-    matching_reading.mark_known(report, known or {})
-    return report
+    return judged_testing.judged(report, known, status=status)
+
+
+def _unlisted(report: judged_testing.Judged) -> list[str]:
+    """The problems of `report`'s shortfalls that the block doesn't list,
+    group by group, as the test words them."""
+    return [
+        f"{group.name}: {rule} falls short, which known_violations doesn't list for "
+        f"matching on {report.report.pdk}"
+        for group in report.groups
+        for rule in report.shortfalls(group)
+    ]
+
+
+def _assert_problems(
+    test: unittest.TestCase, report: judged_testing.Judged, expected: Sequence[str]
+) -> None:
+    """That the test printed exactly the problems `expected`, in its layout,
+    after its summary (`Judged.printed_problems`)."""
+    test.assertEqual(report.printed_problems(expected), list(expected))
 
 
 def _golden(name: str) -> matching_report_pb2.MatchingReport:
@@ -1663,7 +1691,9 @@ class PlacedTest(unittest.TestCase):
         meets by itself. Both fall short of four rules in their cell by
         themselves, which are their block's, not the parent's."""
         parent, cell = _parent("parent", [(self.child, self.cell)] * 2, OVER_MA)
-        report = _report(cell, parent.package, "gf180mcuD", tested=[self.cell])
+        report = _report(
+            cell, parent.package, "gf180mcuD", tested=[self.cell], status=1
+        )
         self.assertEqual([g.name for g in report.groups], ["X1:MA/MB", "X2:MA/MB"])
         x1, x2 = report.groups
         # Every rule but the non-minimum size, which `_report` holds no
@@ -1676,16 +1706,21 @@ class PlacedTest(unittest.TestCase):
             self.assertEqual([r.rule for r in group.rules if r.inner], SIDE_BY_SIDE)
             self.assertEqual(group.meets, "minimal")
         self.assertEqual(
-            [r.rule for r in matching_reading.shortfalls(x1)],
+            report.shortfalls(x1),
             ["same metal", "no unrelated conductors"],
         )
-        self.assertEqual(matching_reading.shortfalls(x2), [])
+        self.assertEqual(report.shortfalls(x2), [])
         self.assertEqual(
             _rules_of(x1)["no unrelated conductors"].detail,
             "60 % of MA's gate area under m4 of a2",
         )
+        unlisted = [
+            f"X1:MA/MB: {rule} falls short, which known_violations doesn't list for "
+            "matching on gf180mcuD"
+            for rule in ("same metal", "no unrelated conductors")
+        ]
         self.assertEqual(
-            " ".join(matching_reading.summary(report).split()),
+            " ".join(report.summary(unlisted).split()),
             f"Matching of {cell.name} on gf180mcuD: 1 of 2 groups fall short of "
             "their level X1:MA/MB (precise): meets minimal; same "
             "metal: m4 over 60 % of MA's gate area and 0 % of MB's (limit 1 %); no "
@@ -1696,13 +1731,7 @@ class PlacedTest(unittest.TestCase):
             "own test checks: current direction, interdigitation, dummies and "
             "common centroid",
         )
-        self.assertEqual(
-            matching_reading.problems(report),
-            [
-                f"X1:MA/MB: {rule} falls short, which known_violations doesn't list for matching on gf180mcuD"
-                for rule in ("same metal", "no unrelated conductors")
-            ],
-        )
+        _assert_problems(self, report, unlisted)
 
     def _beside_another(self) -> tuple[Block, Block, Cell]:
         """X1, the cell that the child's own test checks, and X2, a moderate
@@ -1845,24 +1874,32 @@ class PlacedTest(unittest.TestCase):
         _, parent, cell = self._beside_another()
         theirs = {self.child.name: "made by blocks.pair.pair:pair, the code of //p"}
         report = _report(
-            cell, parent.package, "gf180mcuD", tested=[self.cell], foreign=theirs
+            cell,
+            parent.package,
+            "gf180mcuD",
+            tested=[self.cell],
+            foreign=theirs,
+            status=1,
         )
         self.assertEqual(report.untested, [])
         x1, x2 = report.groups
-        self.assertEqual(matching_reading.shortfalls(x1), [])
+        self.assertEqual(report.shortfalls(x1), [])
         short = ["current direction", "interdigitation", "dummies"]
-        self.assertEqual([r.rule for r in matching_reading.shortfalls(x2)], short)
+        self.assertEqual(report.shortfalls(x2), short)
         self.assertFalse(any(r.inner for r in x2.rules))
-        self.assertEqual(
-            matching_reading.problems(report),
+        _assert_problems(
+            self,
+            report,
             [
                 f"X2:MA/MB: {rule} falls short, which known_violations doesn't list for matching on gf180mcuD"
                 for rule in short
             ],
         )
         known = {"X2:MA/MB": {rule: "the parent's own unit cell" for rule in short}}
-        report = _report(cell, parent.package, "gf180mcuD", known, [self.cell], theirs)
-        self.assertEqual(matching_reading.problems(report), [])
+        report = _report(
+            cell, parent.package, "gf180mcuD", known, [self.cell], theirs, status=0
+        )
+        _assert_problems(self, report, [])
 
     def test_a_cell_of_another_blocks_code_that_no_test_draws(self) -> None:
         """A cell that another block's code made and that no test of its own
@@ -1876,26 +1913,24 @@ class PlacedTest(unittest.TestCase):
         }
         short = ["current direction", "interdigitation", "dummies"]
         known = {"X2:MA/MB": {rule: "why" for rule in short}}
-        report = _report(cell, parent.package, "gf180mcuD", known, [self.cell], theirs)
+        report = _report(
+            cell, parent.package, "gf180mcuD", known, [self.cell], theirs, status=1
+        )
         self.assertEqual(
             list(report.untested),
             ["X2, made by blocks.other.other:other, the code of //o"],
         )
+        self.assertEqual(report.shortfalls(report.groups[1]), short)
+        untested = [
+            "X2, made by blocks.other.other:other, the code of //o, is placed "
+            "as a cell that no test of its own checks, which only a module of "
+            "this block's own code may be: place it as a child's target draws "
+            "it, at the child's parameters, with its layout (see the children "
+            "test)"
+        ]
+        _assert_problems(self, report, untested)
         self.assertEqual(
-            [r.rule for r in matching_reading.shortfalls(report.groups[1])], short
-        )
-        self.assertEqual(
-            matching_reading.problems(report),
-            [
-                "X2, made by blocks.other.other:other, the code of //o, is placed "
-                "as a cell that no test of its own checks, which only a module of "
-                "this block's own code may be: place it as a child's target draws "
-                "it, at the child's parameters, with its layout (see the children "
-                "test)"
-            ],
-        )
-        self.assertEqual(
-            matching_reading.summary(report).splitlines()[-2:],
+            report.summary(untested).splitlines()[-2:],
             [
                 "  placed as a cell that no test of its own checks: X2, made by",
                 "    blocks.other.other:other, the code of //o",
@@ -1905,7 +1940,7 @@ class PlacedTest(unittest.TestCase):
         other_cell = _two(other)
         other_cell.freeze()
         parent, cell = _parent("parent", [(other, other_cell)] * 3)
-        report = _report(cell, parent.package, "gf180mcuD", foreign=theirs)
+        report = _report(cell, parent.package, "gf180mcuD", foreign=theirs, status=1)
         self.assertEqual(
             list(report.untested),
             [
@@ -1920,22 +1955,17 @@ class PlacedTest(unittest.TestCase):
         sizes places a cell that no test draws: every shortfall is the
         parent's, and no cell fails the report."""
         _, parent, cell = self._beside_another()
-        report = _report(cell, parent.package, "gf180mcuD")
+        report = _report(cell, parent.package, "gf180mcuD", status=1)
         self.assertEqual(report.untested, [])
         self.assertEqual(
-            [r.rule for r in matching_reading.shortfalls(report.groups[0])],
+            report.shortfalls(report.groups[0]),
             SIDE_BY_SIDE,
         )
         self.assertEqual(
-            [r.rule for r in matching_reading.shortfalls(report.groups[1])],
+            report.shortfalls(report.groups[1]),
             ["current direction", "interdigitation", "dummies"],
         )
-        self.assertTrue(
-            all(
-                "which known_violations doesn't list for matching" in p
-                for p in matching_reading.problems(report)
-            )
-        )
+        _assert_problems(self, report, _unlisted(report))
 
     def test_cells_inside_cells(self) -> None:
         """Inside a cell of the parent's own code, the test looks for cells
@@ -1967,11 +1997,21 @@ class PlacedTest(unittest.TestCase):
             other.name: "made by o, the code of //o",
         }
         report = _report(
-            cell, top.package, "gf180mcuD", tested=[self.cell], foreign=theirs
+            cell,
+            top.package,
+            "gf180mcuD",
+            tested=[self.cell],
+            foreign=theirs,
+            status=1,
         )
         self.assertEqual(list(report.untested), ["X1/X2, made by o, the code of //o"])
         report = _report(
-            twice_cell, twice.package, "gf180mcuD", tested=[self.cell], foreign=theirs
+            twice_cell,
+            twice.package,
+            "gf180mcuD",
+            tested=[self.cell],
+            foreign=theirs,
+            status=1,
         )
         self.assertEqual(
             list(report.untested),
@@ -1980,7 +2020,12 @@ class PlacedTest(unittest.TestCase):
         # The middle block another's, whose own test checks its cell.
         theirs[middle.name] = "made by m, the code of //m"
         report = _report(
-            cell, top.package, "gf180mcuD", tested=[middle_cell], foreign=theirs
+            cell,
+            top.package,
+            "gf180mcuD",
+            tested=[middle_cell],
+            foreign=theirs,
+            status=0,
         )
         self.assertEqual(report.untested, [])
 
@@ -2000,7 +2045,9 @@ class PlacedTest(unittest.TestCase):
         parent, cell = _parent(
             "parent", [(self.child, child_cell)] * 3, OVER_MA, over_mb
         )
-        report = _report(cell, parent.package, "gf180mcuD", tested=[child_cell])
+        report = _report(
+            cell, parent.package, "gf180mcuD", tested=[child_cell], status=1
+        )
         x1, x2, x3 = (_rules_of(g) for g in report.groups)
         for rule in ("same metal", "no unrelated conductors"):
             with self.subTest(rule=rule):
@@ -2033,22 +2080,25 @@ class PlacedTest(unittest.TestCase):
         netlist.add("MP", core.nmos(w=1000, l=500), d="d", g="gp", s="s", b="vss")
         parent = fragment(netlist, "parent")
 
-        def compactness(x: int) -> verification_pb2.MatchingRule:
-            """Compactness of X1's group with MP at `x`."""
+        def compactness(x: int, status: int) -> verification_pb2.MatchingRule:
+            """Compactness of X1's group with MP at `x`, the test exiting
+            with `status`."""
             cell = Cell(parent.name)
             cell.place("X1", child_cell)
             _along_y(cell, x, "d", "gp", "s")
             cell.freeze()
-            report = _report(cell, parent.package, "gf180mcuD", tested=[child_cell])
+            report = _report(
+                cell, parent.package, "gf180mcuD", tested=[child_cell], status=status
+            )
             return _rules_of(report.groups[0])["compactness"]
 
         # MA's channel is from x = 0.6 to 1.1 um, MB's from 8.3 to 8.8 um.
-        between = compactness(2500)
+        between = compactness(2500, 1)
         self.assertEqual((between.passed, between.inner), (False, False))
         self.assertAlmostEqual(between.value, 7.2)
         self.assertTrue(between.detail.startswith("MP's fingers in the group's"))
         # Beside the array, the shortfall is the block's.
-        beside = compactness(20000)
+        beside = compactness(20000, 0)
         self.assertEqual((beside.passed, beside.inner), (False, True))
 
     def test_one_level_down(self) -> None:
@@ -2064,24 +2114,24 @@ class PlacedTest(unittest.TestCase):
         cell.place("X1", middle_cell)
         cell.freeze()
         report = _report(
-            cell, top.package, "gf180mcuD", tested=[middle_cell, self.cell]
+            cell,
+            top.package,
+            "gf180mcuD",
+            tested=[middle_cell, self.cell],
+            status=0,
         )
         self.assertEqual(
             [g.name for g in report.groups], ["X1/X1:MA/MB", "X1/X2:MA/MB"]
         )
-        self.assertEqual(
-            sum(len(matching_reading.shortfalls(g)) for g in report.groups), 0
-        )
-        report = _report(cell, top.package, "gf180mcuD", tested=[self.cell])
+        self.assertEqual(len(report.keys), 0)
+        report = _report(cell, top.package, "gf180mcuD", tested=[self.cell], status=1)
         x11, x12 = report.groups
         self.assertEqual(
-            [r.rule for r in matching_reading.shortfalls(x11)],
+            report.shortfalls(x11),
             ["current direction", "interdigitation", "dummies", "same metal"]
             + ["common centroid", "no unrelated conductors"],
         )
-        self.assertEqual(
-            [r.rule for r in matching_reading.shortfalls(x12)], SIDE_BY_SIDE
-        )
+        self.assertEqual(report.shortfalls(x12), SIDE_BY_SIDE)
 
     def test_listed(self) -> None:
         """A placed block's group is listed by its path and its members in
@@ -2090,15 +2140,33 @@ class PlacedTest(unittest.TestCase):
         wire = {"same metal": "the wire", "no unrelated conductors": "the wire"}
 
         def problems(
-            known: dict[str, dict[str, str]], tested: Sequence[Cell]
+            known: dict[str, dict[str, str]],
+            tested: Sequence[Cell],
+            expected: Sequence[str],
         ) -> list[str]:
-            return matching_reading.problems(
-                _report(cell, parent.package, "gf180mcuD", known, tested)
+            """What the test printed of `expected`, the problems that it
+            should fail with (`Judged.printed_problems`)."""
+            report = _report(
+                cell,
+                parent.package,
+                "gf180mcuD",
+                known,
+                tested,
+                status=1 if expected else 0,
             )
+            return report.printed_problems(expected)
 
-        self.assertEqual(problems({"X1:MB/MA": wire}, [self.cell]), [])
+        self.assertEqual(problems({"X1:MB/MA": wire}, [self.cell], []), [])
         self.assertEqual(
-            problems({"X1:MA/MB": {**wire, "dummies": "why"}}, [self.cell]),
+            problems(
+                {"X1:MA/MB": {**wire, "dummies": "why"}},
+                [self.cell],
+                [
+                    "known_violations lists X1:MA/MB: dummies for matching, which falls "
+                    "short as much in X1's cell by itself, which its block's own test "
+                    "checks: list it there, not in this block's known_violations"
+                ],
+            ),
             [
                 "known_violations lists X1:MA/MB: dummies for matching, which falls "
                 "short as much in X1's cell by itself, which its block's own test "
@@ -2108,9 +2176,16 @@ class PlacedTest(unittest.TestCase):
         # No block's test draws the cell: its shortfalls are this one's.
         side_by_side = {rule: "side by side" for rule in SIDE_BY_SIDE}
         known = {"X1:MB/MA": {**wire, **side_by_side}, "X2:MA/MB": side_by_side}
-        self.assertEqual(problems(known, []), [])
+        self.assertEqual(problems(known, [], []), [])
         self.assertEqual(
-            problems({"X3:MA/MB": {"dummies": "why"}, **known}, []),
+            problems(
+                {"X3:MA/MB": {"dummies": "why"}, **known},
+                [],
+                [
+                    "known_violations lists X3:MA/MB: dummies for matching, but "
+                    f"X3:MA/MB is no matched group of {cell.name}"
+                ],
+            ),
             [
                 "known_violations lists X3:MA/MB: dummies for matching, but "
                 f"X3:MA/MB is no matched group of {cell.name}"
@@ -2137,14 +2212,16 @@ class PlacedTest(unittest.TestCase):
         x1 = layout_.cell.place("X1", routed_layout(NoParameters(), pdk))
         _export(layout_, x1, "inp", "inn", "vss")
         package = routed(NoParameters(), pdk).package
-        (own,) = _report(x1.cell, package, "gf180mcuD").groups
+        (own,) = _report(x1.cell, package, "gf180mcuD", status=1).groups
         self.assertTrue(_rules_of(own)["no unrelated conductors"].passed)
         middle = max(
             f.channel.cy for f in fingers(x1.cell, package) if f.device == "M1"
         )
         _wire_across(layout_, x1, "bias", layout_.tech.snap_down(middle))
         cell = layout_.finish()
-        report = _report(cell, layout_.schematic.package, "gf180mcuD", tested=[x1.cell])
+        report = _report(
+            cell, layout_.schematic.package, "gf180mcuD", tested=[x1.cell], status=1
+        )
         (group,) = report.groups
         rules = _rules_of(group)
         self.assertEqual(group.name, "X1:M1/M2")
@@ -2152,8 +2229,9 @@ class PlacedTest(unittest.TestCase):
         unrelated = rules["no unrelated conductors"]
         self.assertIn("under m4 of bias", unrelated.detail)
         self.assertEqual((unrelated.passed, unrelated.inner), (False, False))
-        self.assertEqual(
-            matching_reading.problems(report),
+        _assert_problems(
+            self,
+            report,
             [
                 "X1:M1/M2: no unrelated conductors falls short, which known_violations doesn't list for matching on gf180mcuD"
             ],
@@ -2553,9 +2631,9 @@ class ReportTest(unittest.TestCase):
     def test_summary(self) -> None:
         """MA and MB side by side, each its source outside, without dummies,
         and another net's column over MA's gate, but for 0.1 um."""
-        report = _report(self.cell, self.block.package, "gf180mcuD")
+        report = _report(self.cell, self.block.package, "gf180mcuD", status=1)
         self.assertEqual(
-            matching_reading.summary(report),
+            report.summary(_unlisted(report)),
             f"Matching of {self.block.name} on gf180mcuD: 1 of 1 groups fall "
             "short of their level\n"
             "  MA/MB (moderate): meets minimal; current direction: sources on the "
@@ -2575,29 +2653,35 @@ class ReportTest(unittest.TestCase):
         """The test passes if the rules that fall short are exactly those
         listed; a listed group's other rules are still checked. Each problem
         names its item as known_violations takes it, "MA/MB: dummies"."""
-        report = _report(self.cell, self.block.package, "gf180mcuD")
-        failing = [r.rule for r in matching_reading.shortfalls(report.groups[0])]
+        report = _report(self.cell, self.block.package, "gf180mcuD", status=1)
+        failing = report.shortfalls(report.groups[0])
         self.assertEqual(
             failing, ["current direction", "interdigitation", "dummies", "same metal"]
         )
-        self.assertEqual(
-            matching_reading.problems(report),
+        _assert_problems(
+            self,
+            report,
             [
                 f"MA/MB: {rule} falls short, which known_violations doesn't list for matching on gf180mcuD"
                 for rule in failing
             ],
         )
         listed = {rule: "on purpose" for rule in failing}
-        report = _report(self.cell, self.block.package, "gf180mcuD", {"MB/MA": listed})
-        self.assertEqual(matching_reading.problems(report), [])
+        report = _report(
+            self.cell, self.block.package, "gf180mcuD", {"MB/MA": listed}, status=0
+        )
+        _assert_problems(self, report, [])
         known = {r.rule: r.known for r in report.groups[0].rules}
         self.assertEqual(known["dummies"], "on purpose")
         self.assertEqual(known["distance"], "")
         # A listed group falls short of a rule that isn't listed.
         del listed["current direction"]
-        report = _report(self.cell, self.block.package, "gf180mcuD", {"MA/MB": listed})
-        self.assertEqual(
-            matching_reading.problems(report),
+        report = _report(
+            self.cell, self.block.package, "gf180mcuD", {"MA/MB": listed}, status=1
+        )
+        _assert_problems(
+            self,
+            report,
             [
                 "MA/MB: current direction falls short, which known_violations doesn't list for matching on gf180mcuD"
             ],
@@ -2619,9 +2703,11 @@ class ReportTest(unittest.TestCase):
                 },
                 "MA/MC": {"dummies": "why"},
             },
+            status=1,
         )
-        self.assertEqual(
-            matching_reading.problems(report),
+        _assert_problems(
+            self,
+            report,
             [
                 "known_violations lists MA/MB: distance for matching, which MA/MB "
                 "meets: remove it from the list",
@@ -2644,9 +2730,11 @@ class ReportTest(unittest.TestCase):
             self.block.package,
             "gf180mcuD",
             {"MA/MB": {**listed, "dummies": " ", "distance": ""}},
+            status=1,
         )
-        self.assertEqual(
-            matching_reading.problems(report),
+        _assert_problems(
+            self,
+            report,
             [
                 "MA/MB: dummies falls short, which known_violations doesn't list for matching on gf180mcuD",
                 "known_violations lists MA/MB: distance for matching, with no reason",
@@ -2657,65 +2745,50 @@ class ReportTest(unittest.TestCase):
     def test_known_arguments(self) -> None:
         """`--listed` binaries for the matching check, by group, its members in
         order, then rule: a placed block's group after its path, and a why with
-        bars of its own; another check's is refused, and a group's rule listed
-        twice, in two orders of its members."""
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-
-            def write(name: str, message: exceptions_pb2.CheckExceptions) -> str:
-                path = root / f"{name}.binpb"
-                path.write_bytes(message.SerializeToString())
-                return f"{message.check}|{path}"
-
-            valid = write(
-                "valid",
-                exceptions_pb2.CheckExceptions(
-                    check="matching",
-                    items=[
-                        exceptions_pb2.ExtractedItem(
-                            name="M2/M1: dummies", why="a | b"
-                        ),
-                        exceptions_pb2.ExtractedItem(name="M2/M1: distance", why="c"),
-                        exceptions_pb2.ExtractedItem(
-                            name="X1:M2/M1: same metal", why="d"
-                        ),
-                    ],
-                ),
-            )
-            self.assertEqual(
-                matching_reading.known_rules([valid]),
-                {
-                    "M1/M2": {"dummies": "a | b", "distance": "c"},
-                    "X1:M1/M2": {"same metal": "d"},
-                },
-            )
-            wrong = write(
-                "wrong",
-                exceptions_pb2.CheckExceptions(
-                    check="symmetry",
-                    items=[
-                        exceptions_pb2.ExtractedItem(
-                            name="M1/M2: same coupling", why="why"
-                        )
-                    ],
-                ),
-            )
-            with self.assertRaisesRegex(ValueError, "names 'symmetry'"):
-                matching_reading.known_rules([wrong])
-            dup = write(
-                "dup",
-                exceptions_pb2.CheckExceptions(
-                    check="matching",
-                    items=[
-                        exceptions_pb2.ExtractedItem(name="M1/M2: dummies", why="a"),
-                        exceptions_pb2.ExtractedItem(name="M2/M1: dummies", why="b"),
-                    ],
-                ),
-            )
-            with self.assertRaisesRegex(
-                ValueError, "matching lists M1/M2: dummies twice"
-            ):
-                matching_reading.known_rules([dup])
+        bars of its own, each marking its rule; another check's is refused, and
+        a group's rule listed twice, in two orders of its members."""
+        report = matching_report_pb2.MatchingReport(cell="c", pdk="gf180mcuD")
+        for name, rules in (
+            ("M1/M2", ("dummies", "distance")),
+            ("X1:M1/M2", ("same metal",)),
+        ):
+            group = report.groups.add(name=name, level="moderate")
+            for rule in rules:
+                group.rules.add(rule=rule, passed=False)
+        valid = exceptions_pb2.CheckExceptions(
+            check="matching",
+            items=[
+                exceptions_pb2.ExtractedItem(name="M2/M1: dummies", why="a | b"),
+                exceptions_pb2.ExtractedItem(name="M2/M1: distance", why="c"),
+                exceptions_pb2.ExtractedItem(name="X1:M2/M1: same metal", why="d"),
+            ],
+        )
+        marked = judged_testing.judged(report, listed=[valid], status=0)
+        self.assertEqual(
+            {g.name: {r.rule: r.known for r in g.rules} for g in marked.groups},
+            {
+                "M1/M2": {"dummies": "a | b", "distance": "c"},
+                "X1:M1/M2": {"same metal": "d"},
+            },
+        )
+        _assert_problems(self, marked, [])
+        wrong = exceptions_pb2.CheckExceptions(
+            check="symmetry",
+            items=[
+                exceptions_pb2.ExtractedItem(name="M1/M2: same coupling", why="why")
+            ],
+        )
+        with self.assertRaisesRegex(ValueError, "names 'symmetry'"):
+            judged_testing.judged(report, listed=[wrong], status=0)
+        dup = exceptions_pb2.CheckExceptions(
+            check="matching",
+            items=[
+                exceptions_pb2.ExtractedItem(name="M1/M2: dummies", why="a"),
+                exceptions_pb2.ExtractedItem(name="M2/M1: dummies", why="b"),
+            ],
+        )
+        with self.assertRaisesRegex(ValueError, "matching lists M1/M2: dummies twice"):
+            judged_testing.judged(report, listed=[dup], status=0)
 
     def test_unchecked(self) -> None:
         """Groups of instances have no rules yet: they are listed, and
@@ -2729,22 +2802,24 @@ class ReportTest(unittest.TestCase):
         cell = Cell(block.name)
         cell.freeze()
         report = _report(
-            cell, block.package, "gf180mcuD", {"X1/X2": {"dummies": "why"}}
+            cell,
+            block.package,
+            "gf180mcuD",
+            {"X1/X2": {"dummies": "why"}},
+            status=1,
         )
+        unknown = [
+            "known_violations lists X1/X2: dummies for matching, but X1/X2 isn't "
+            "checked: its members are instances, which have no rules yet"
+        ]
         self.assertEqual(
-            matching_reading.summary(report),
+            report.summary(unknown),
             f"Matching of {block.name} on gf180mcuD: no group is checked\n"
             "  X1/X2 (moderate): not checked: its members are instances, which "
             "have no rules\n"
             "    yet",
         )
-        self.assertEqual(
-            matching_reading.problems(report),
-            [
-                "known_violations lists X1/X2: dummies for matching, but X1/X2 isn't "
-                "checked: its members are instances, which have no rules yet"
-            ],
-        )
+        _assert_problems(self, report, unknown)
 
     def test_unrecognised_passives(self) -> None:
         """A layout whose strips aren't the schematic's resistors can't be
@@ -2759,12 +2834,12 @@ class ReportTest(unittest.TestCase):
         cell.add("resistor", Rect(0, 0, 1000, 5000))
         cell.add("poly", Rect(0, 5000, 1000, 6000), "a")
         cell.freeze()
-        report = _report(cell, block.package, "gf180mcuD")
+        report = _report(cell, block.package, "gf180mcuD", status=1)
         self.assertEqual(list(report.groups), [])
         self.assertIn("its passives aren't the schematic's", report.error)
         self.assertIn("heads on upper end, not on two opposite ends", report.error)
         self.assertTrue(
-            matching_reading.summary(report).startswith(
+            report.summary([report.error]).startswith(
                 f"Matching of {block.name} on gf180mcuD: its devices couldn't be "
                 "recognised:\n"
             )
@@ -2908,16 +2983,18 @@ class ReportTest(unittest.TestCase):
         cell = Cell(self.block.name)
         _along_y(cell, 0, "s", "g", "a")
         cell.freeze()
-        report = _report(cell, self.block.package, "gf180mcuD")
+        report = _report(cell, self.block.package, "gf180mcuD", status=1)
         self.assertIn(
             "MB has 1 finger in the schematic but 0 in the cell", report.error
         )
-        self.assertEqual(matching_reading.problems(report), [report.error])
+        # The error alone, one problem of its lines, which the test prints
+        # as they are after the problem's two blanks.
+        _assert_problems(self, report, [report.error])
         # The test of such a report fails on its error alone: what the block
         # lists names nothing that was measured.
         with tempfile.TemporaryDirectory() as directory:
             written = Path(directory) / "matching_report.binpb"
-            written.write_bytes(report.SerializeToString())
+            written.write_bytes(report.report.SerializeToString())
             listed_path = Path(directory) / "matching.binpb"
             listed_path.write_bytes(
                 exceptions_pb2.CheckExceptions(
@@ -3101,7 +3178,7 @@ class AllowedTest(unittest.TestCase):
             )
         ]
         top.freeze()
-        (group,) = _report(top, parent.package, "gf180mcuD").groups
+        (group,) = _report(top, parent.package, "gf180mcuD", status=1).groups
         self.assertEqual(group.name, "X1:MA/MB")
         rule = _rules_of(group)["no unrelated conductors"]
         self.assertEqual(
@@ -3137,7 +3214,7 @@ class AllowedTest(unittest.TestCase):
                     top.add("m3", Rect(700, -1000, 1000, 2000), "x")
                 subcells.flatten(top, block.module)
                 top.freeze()
-                (group,) = _report(top, block.package, "gf180mcuD").groups
+                (group,) = _report(top, block.package, "gf180mcuD", status=1).groups
                 rule = _rules_of(group)["no unrelated conductors"]
                 self.assertEqual(rule.passed, not crossed)
                 self.assertEqual(
@@ -3175,7 +3252,7 @@ class AllowedTest(unittest.TestCase):
         ]
         subcells.flatten(top, block.module)
         top.freeze()
-        (group,) = _report(top, block.package, "gf180mcuD").groups
+        (group,) = _report(top, block.package, "gf180mcuD", status=1).groups
         rule = _rules_of(group)["no unrelated conductors"]
         self.assertEqual(
             [(c.drawing, round(c.percent, 6)) for c in rule.crossings],
@@ -3238,7 +3315,7 @@ class AllowedTest(unittest.TestCase):
         parent, top = _parent(
             "parent", [(block, x1)], ("m4", turn.rect(Rect(600, -1000, 650, 2000)), "x")
         )
-        (group,) = _report(top, parent.package, "gf180mcuD").groups
+        (group,) = _report(top, parent.package, "gf180mcuD", status=1).groups
         self.assertEqual(group.name, "X1:MA/MB")
         rule = _rules_of(group)["no unrelated conductors"]
         shares = {c.drawing: round(c.percent, 6) for c in rule.crossings}

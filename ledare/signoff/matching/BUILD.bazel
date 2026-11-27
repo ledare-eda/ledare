@@ -366,6 +366,34 @@ py_library(
     ],
 )
 
+# The matching test's verdict of a report, as matching's tests read it:
+# the tests' program run as a process.
+py_library(
+    name = "judged_testing",
+    testonly = True,
+    srcs = ["judged_testing.py"],
+    deps = [
+        ":matching_report_py_pb2",
+        "//ledare:exceptions_py_pb2",
+        "//ledare/signoff/reading_tests:processes",
+        "//ledare/signoff/reading_tests:shortfalls_py_pb2",
+        "//tools/python:protobuf",
+    ],
+)
+
+# The helper's verdict: the problems of their section alone, and a status
+# that disagrees with them, or counts that fail, refused.
+py_test(
+    name = "judged_testing_test",
+    size = "small",
+    srcs = ["judged_testing_test.py"],
+    deps = [
+        ":judged_testing",
+        ":matching_report_py_pb2",
+        "//ledare/signoff/reading_tests:processes",
+    ],
+)
+
 # Each rule of matching, on a layout that passes it and one that fails it.
 # Medium: it took 15.7 s in a run of 4,224 tests at 16 jobs, other builds
 # alongside (2026-11-22).
@@ -375,10 +403,10 @@ py_test(
     srcs = ["matching_test.py"],
     data = glob(["testdata/*.txtpb"]),
     deps = [
+        ":judged_testing",
         ":matching_origins",
         ":matching_origins_py_pb2",
         ":matching_program",
-        ":matching_reading",
         ":matching_report_py_pb2",
         ":matching_rules",
         "//ledare:child",
@@ -420,8 +448,8 @@ py_test(
     size = "small",
     srcs = ["matching_passives_test.py"],
     deps = [
+        ":judged_testing",
         ":matching_program",
-        ":matching_reading",
         "//ledare:units",
         "//ledare/layout",
         "//ledare/layout:cells",

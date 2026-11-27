@@ -88,6 +88,20 @@ fn entries_by_group_then_rule() {
             (b"X1:M1/M2".to_vec(), listed(&[("same metal", "x")])),
         ]
     );
+    // Two rules of one group, its members spelt in two orders that are one
+    // group's name, in one bucket, in the order listed, as the Python's
+    // dict of groups held them.
+    assert_eq!(
+        rules_of(
+            &listed(&[("M2/M1: dummies", "w"), ("M1/M2: distance", "x")]),
+            DEFAULT_MAX_DIGITS
+        )
+        .unwrap(),
+        vec![(
+            b"M1/M2".to_vec(),
+            listed(&[("dummies", "w"), ("distance", "x")])
+        )]
+    );
     assert_eq!(
         rules_of(
             &listed(&[("M1/M2: dummies", ""), ("M2/M1: dummies", "")]),
@@ -277,6 +291,23 @@ fn the_summary_and_the_problems() {
         summary(&found)
             .ends_with("\n  placed as a cell that no test of its own checks: X2, made by b")
     );
+}
+
+/// A report that the check couldn't measure fails on its error alone, one
+/// problem of its lines: matching_test.py's `test_unrecognised`'s report,
+/// whose error goes on to an indented line, which the test prints indented
+/// as a problem's, so that only the problems themselves tell it from two.
+#[test]
+fn an_error_of_lines_is_one_problem() {
+    let error = "shapes_9146a90d9c17: its fingers aren't the schematic's MOSFETs':\n  \
+                 shapes_9146a90d9c17: MB has 1 finger in the schematic but 0 in the cell";
+    let found = Report {
+        cell: "shapes_9146a90d9c17".into(),
+        pdk: "gf180mcuD".into(),
+        error: error.into(),
+        ..Default::default()
+    };
+    assert_eq!(problems(&found), [error]);
 }
 
 /// The level met is recomputed of each rule once, the last of a rule's, as

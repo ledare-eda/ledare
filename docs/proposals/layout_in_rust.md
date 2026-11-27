@@ -1738,8 +1738,11 @@ Each MR's hand-in bar, for its review's findings:
       done: deck_checks_test.py and `DescriptorTest`'s two of what a PDK leaves
       unanswered, one Rust test of every PDK's whole catalogue on its decks
       (signoff/pdk_catalogues_test.rs), and the two of the schema read the
-      hazards from hazards.py, which judges nothing; symmetry's mirror_test's,
-      done: its summaries, drops and listings judged by the reading program as a
+      hazards from hazards.py, which judges nothing; the matching part's, done:
+      matching_test.py and matching_passives_test.py read the matching test's
+      verdict of the tests' program, its `matching` and `counts` modes run as
+      processes (matching/judged_testing.py); symmetry's mirror_test's, done:
+      its summaries, drops and listings judged by the reading program as a
       block's test runs it (processes.py), on the reports that the Python's
       measurement makes, and its test of the listing files' reading the
       program's Rust test (reading_tests/checks_tests.rs); the diode bias's,
