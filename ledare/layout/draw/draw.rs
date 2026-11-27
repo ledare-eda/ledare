@@ -37,9 +37,7 @@
 //! failing one wrote; and `--checked=<path>` the state once `finish` ran,
 //! its checks and, where they passed, its records, with what each check
 //! found and the refusal's words, where the comparison stops the Python
-//! before it writes its files. A conflict
-//! whose words ask for its room, a request of its own, it refuses as not
-//! drawn yet, exit status 3 (`draw: not yet: ...`), until step 6e-2.
+//! before it writes its files.
 //!
 //! A failure is printed as `stick_layout` printed it, exit status 1: a
 //! `SystemExit`'s words alone; a ValueError or a LayoutError after the
@@ -300,10 +298,6 @@ fn failed(arguments: &Arguments, failure: Failure) -> ExitCode {
         Failure::Unread(words) => {
             eprintln!("draw: {words}");
             ExitCode::from(1)
-        }
-        Failure::NotYet(words) => {
-            eprintln!("draw: not yet: {words}");
-            ExitCode::from(3)
         }
     }
 }

@@ -14,11 +14,14 @@
 //! refusal in its words, the lowering's own located in the diagram's names
 //! (`failure_words`), and what the Python didn't catch as its traceback.
 //!
-//! The room of a conflict, which its words may ask for, is a request of
-//! its own, 6e-2's, which the program doesn't make yet: such a conflict is
-//! refused as not drawn yet. Statements that change the nets whose rows'
-//! heads keep single cuts, once the rows are placed, place them again where
-//! they stand (`Layout._replaced`), as `apply` places rows again
+//! A conflict between native rows says the room between them that its
+//! constraints need, a request of its own (`RoomRequest`) of the first
+//! request, as lowered.py's `_failed` and `room_of` ask for it (`failed`):
+//! when its words are written, or, where the request lets gaps widen, at
+//! once, its conflict then led by what can't hold whatever the gaps.
+//! Statements that change the nets whose rows' heads keep single cuts,
+//! once the rows are placed, place them again where they stand
+//! (`Layout._replaced`), as `apply` places rows again
 //! (`applied::placed_again`); the lowering is given the pins and objects of
 //! the rows as first placed, as diagram.py's `draw` gives them.
 
@@ -41,10 +44,12 @@ use draw_inputs::{Failure, Inputs};
 use draw_rows::{Drawing, Object};
 use draw_state::{Edge, Named, Record};
 use expansion_rust_proto::ledare::stick::Expanded;
+use failure_words::{Asked, RoomFound};
 use geometry::{Rect, Transform};
+use graph_rust_proto::ledare::routing::SpatialOrder;
 use lowering_rust_proto::ledare::lowering::{
-    Drawing as DrawingRequest, LoweringRequest, Result as Outcome, failure, lowering_request,
-    result,
+    Drawing as DrawingRequest, LoweringRequest, Request as RequestMessage, Result as Outcome,
+    RoomRequest as RoomRequestMessage, lowering_request, result,
 };
 use placed_rust_proto::ledare::rows::{Gap, gap};
 use placement_rust_proto::ledare::rows::{
@@ -131,6 +136,10 @@ pub fn lowered(
     let snapshot = snapshot(drawing, inputs, module, &placed, &given)?;
     withins(&graph)?;
     let first = request::first(&snapshot, &graph);
+    // The rows' declarations, whose gap statements say a conflict's room,
+    // as stick_layout.py gives them `draw`; a script's drawing gives none
+    // (script_layout.py).
+    let declared = (!said.script).then_some(&inputs.declarations);
     let (bytes, outcome) = run(LoweringRequest {
         request: Some(lowering_request::Request::First(Box::new(first.clone()))),
         ..Default::default()
@@ -153,7 +162,9 @@ pub fn lowered(
             )?;
             let (shapes, extent, cells) = moved_drawing(drawing, &module.name, &moved)?;
             let drawing_request = DrawingRequest {
-                first: MessageField::some(first),
+                // Kept, as the room of the drawing's conflict is the first
+                // request's (lowered.py's `_failed`).
+                first: MessageField::some(first.clone()),
                 // Written again of its values, as `_decision_message` writes
                 // the decision that it read.
                 decision: MessageField::some(decision.message),
@@ -175,18 +186,14 @@ pub fn lowered(
                     choices: drawn.choices,
                     drawn: drawn.message,
                 }),
-                Read::Failure(found) => Err(failed(&found, expanded, said)),
-                other => Err(program_error(format!(
-                    "the drawing request gave {}",
-                    other.kind()
-                ))),
+                Read::Failure(found) => Err(failed(*found, &first, declared, expanded, said)),
+                other => {
+                    Err(program_error(format!("the drawing request gave {}", other.kind())).into())
+                }
             }
         }
-        Read::Failure(found) => Err(failed(&found, expanded, said)),
-        other => Err(program_error(format!(
-            "the first request gave {}",
-            other.kind()
-        ))),
+        Read::Failure(found) => Err(failed(*found, &first, declared, expanded, said)),
+        other => Err(program_error(format!("the first request gave {}", other.kind())).into()),
     }
 }
 
@@ -231,9 +238,9 @@ fn withins(graph: &graph_rust_proto::ledare::routing::Graph) -> Result<(), Failu
 enum Read {
     Drawn(Box<ReadDrawn>),
     Decision(Box<Decided>),
-    Room,
+    Room(Box<results::Room>),
     NoRoom,
-    Failure(Box<lowering_rust_proto::ledare::lowering::Failure>),
+    Failure(Box<failures::Failure>),
 }
 
 impl Read {
@@ -242,8 +249,45 @@ impl Read {
         match self {
             Read::Drawn(_) => "a Drawn",
             Read::Decision(_) => "a Decision",
-            Read::Room => "a Room",
+            Read::Room(_) => "a Room",
             Read::NoRoom | Read::Failure(_) => "no room",
+        }
+    }
+}
+
+/// What a request's run raised where its program gave nothing to read, as
+/// lowered.py raised it: the LayoutError of a request that the program
+/// refused as malformed, in its words; or another error, an OSError or a
+/// ProgramError, by its class and its words, of what it names (`at`), the
+/// program, as the step's traceback names it.
+enum Stopped {
+    Refused(String),
+    Raised {
+        at: String,
+        class: &'static str,
+        words: String,
+    },
+}
+
+impl Stopped {
+    /// Why a conflict's room couldn't be found, where finding it raised
+    /// this (failures.py's `Unfound`): its class and its words.
+    fn unfound(&self) -> String {
+        match self {
+            Stopped::Refused(words) => format!("LayoutError: {words}"),
+            Stopped::Raised { class, words, .. } => format!("{class}: {words}"),
+        }
+    }
+}
+
+impl From<Stopped> for Failure {
+    /// The step's failure: a refusal in its words, else its traceback.
+    fn from(stopped: Stopped) -> Failure {
+        match stopped {
+            Stopped::Refused(words) => Failure::Refused(words),
+            Stopped::Raised { at, class, words } => {
+                Failure::Unread(format!("{at}: {class}: {words}"))
+            }
         }
     }
 }
@@ -270,7 +314,7 @@ struct Decided {
 /// it, as the messages refuse the first that they meet: what it holds,
 /// each read as messages.py reads it, then its limits; a ProgramError where
 /// the messages refuse it, or where it holds nothing.
-fn read(outcome: &Outcome) -> Result<Read, Failure> {
+fn read(outcome: &Outcome) -> Result<Read, Stopped> {
     let refused = |words: String| {
         program_error(format!(
             "the lowering wrote a result that its messages refuse: {words}"
@@ -293,13 +337,11 @@ fn read(outcome: &Outcome) -> Result<Read, Failure> {
             }))
         }
         Some(result::Result::Room(room)) => {
-            messages::room_of_message(room).map_err(refused)?;
-            Read::Room
+            Read::Room(Box::new(messages::room_of_message(room).map_err(refused)?))
         }
-        Some(result::Result::Failure(failure)) => {
-            messages::error_of_message(failure).map_err(refused)?;
-            Read::Failure(failure.clone())
-        }
+        Some(result::Result::Failure(failure)) => Read::Failure(Box::new(
+            messages::error_of_message(failure).map_err(refused)?,
+        )),
         Some(result::Result::NoRoom(_)) => Read::NoRoom,
         None => {
             return Err(program_error(
@@ -1083,7 +1125,7 @@ fn moved_drawing(drawing: &Drawing, name: &str, moved: &Placed) -> Result<Drawn_
 
 /// The lowering's program, found in the runfiles as Python finds it
 /// (lowered.py's `_program`).
-fn program() -> Result<PathBuf, Failure> {
+fn program() -> Result<PathBuf, Stopped> {
     let found = runfiles::Runfiles::create()
         .ok()
         .and_then(|files| runfiles::rlocation!(files, PROGRAM));
@@ -1098,8 +1140,75 @@ fn program() -> Result<PathBuf, Failure> {
 
 /// A ProgramError of `words`, which the Python didn't catch, ending the
 /// step in its traceback.
-fn program_error(words: String) -> Failure {
-    Failure::Unread(format!("{PROGRAM}: ProgramError: {words}"))
+fn program_error(words: String) -> Stopped {
+    Stopped::Raised {
+        at: PROGRAM.to_string(),
+        class: "ProgramError",
+        words,
+    }
+}
+
+/// An OSError's words, as Python's `str` of the OSError that `subprocess`
+/// raises of the program at `path`: its number, its words, which both take
+/// of the C library's `strerror`, and the path's repr; of an error of no
+/// number, Rust's words.
+fn os_words(error: &std::io::Error, path: &std::path::Path) -> String {
+    use std::os::unix::ffi::OsStrExt;
+    let Some(code) = error.raw_os_error() else {
+        return error.to_string();
+    };
+    let text = error.to_string();
+    let strerror = text
+        .strip_suffix(&format!(" (os error {code})"))
+        .unwrap_or(&text);
+    format!(
+        "[Errno {code}] {strerror}: {}",
+        python_text::repr(path.as_os_str().as_bytes())
+    )
+}
+
+/// The OSError that `subprocess` raises where the program at `program`
+/// can't be run, or its output read, of the class that CPython makes of
+/// its errno (`errno_class`).
+fn spawn_error(program: &std::path::Path, error: &std::io::Error) -> Stopped {
+    Stopped::Raised {
+        at: program.display().to_string(),
+        class: error.raw_os_error().map_or("OSError", errno_class),
+        words: os_words(error, program),
+    }
+}
+
+/// The class of the OSError that CPython makes of `errno` on Linux, as
+/// `type(OSError(errno, "")).__name__` names it (its `errnomap`): a
+/// subclass of each errno that it names one of, else OSError.
+fn errno_class(errno: i32) -> &'static str {
+    match errno {
+        1 | 13 => "PermissionError",
+        2 => "FileNotFoundError",
+        3 => "ProcessLookupError",
+        4 => "InterruptedError",
+        10 => "ChildProcessError",
+        11 | 114 | 115 => "BlockingIOError",
+        17 => "FileExistsError",
+        20 => "NotADirectoryError",
+        21 => "IsADirectoryError",
+        32 | 108 => "BrokenPipeError",
+        103 => "ConnectionAbortedError",
+        104 => "ConnectionResetError",
+        110 => "TimeoutError",
+        111 => "ConnectionRefusedError",
+        _ => "OSError",
+    }
+}
+
+/// A plain OSError of `words`, of the file at `at`: the lowering's own I/O
+/// failure (exit 4), which lowered.py raises as an OSError of what it said.
+fn os_error(at: String, words: String) -> Stopped {
+    Stopped::Raised {
+        at,
+        class: "OSError",
+        words,
+    }
 }
 
 /// The program's result of `request`, run as a process of its own, the
@@ -1109,7 +1218,7 @@ fn program_error(words: String) -> Failure {
 /// refused as malformed a refusal in its words, its own I/O that failed an
 /// OSError, and anything else a ProgramError with what it said, as bytes
 /// that don't decode as a result and a result of no kind are.
-fn run(request: LoweringRequest) -> Result<(Vec<u8>, Outcome), Failure> {
+fn run(request: LoweringRequest) -> Result<(Vec<u8>, Outcome), Stopped> {
     let program = program()?;
     let bytes = request.encode_to_vec();
     let mut child = Command::new(&program)
@@ -1118,7 +1227,7 @@ fn run(request: LoweringRequest) -> Result<(Vec<u8>, Outcome), Failure> {
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .map_err(|error| Failure::Unread(format!("{}: OSError: {error}", program.display())))?;
+        .map_err(|error| spawn_error(&program, &error))?;
     let mut stdin = child.stdin.take().expect("its stdin is piped");
     // Written on a thread of its own, as `subprocess.run` writes its input
     // while it reads the outputs, so that neither pipe fills.
@@ -1127,7 +1236,7 @@ fn run(request: LoweringRequest) -> Result<(Vec<u8>, Outcome), Failure> {
     });
     let ran = child
         .wait_with_output()
-        .map_err(|error| Failure::Unread(format!("{}: OSError: {error}", program.display())))?;
+        .map_err(|error| spawn_error(&program, &error))?;
     let _ = writer.join();
     let said = String::from_utf8_lossy(&ran.stderr);
     let said = said.strip_suffix('\n').unwrap_or(&said).to_string();
@@ -1143,10 +1252,10 @@ fn run(request: LoweringRequest) -> Result<(Vec<u8>, Outcome), Failure> {
     if code == 1
         && let Some(words) = last.strip_prefix(REFUSES)
     {
-        return Err(Failure::Refused(words.to_string()));
+        return Err(Stopped::Refused(words.to_string()));
     }
     if code == 4 {
-        return Err(Failure::Unread(format!("{PROGRAM}: OSError: {said}")));
+        return Err(os_error(PROGRAM.to_string(), said));
     }
     if code != 0 {
         return Err(program_error(if said.is_empty() {
@@ -1215,50 +1324,240 @@ fn signal_name(number: i32) -> String {
     }
 }
 
-/// The lowering's failure `found`, as the Python's step said it: of a
-/// conflict between native rows whose room its words may ask for, not
-/// drawn yet (6e-2); else located in the diagram's names
-/// (`failure_words::located`), or as the Python raised what locating it
-/// raised.
+/// The lowering's failure `found`, of a request of the lowering of the
+/// first request `first`, as the Python's step said it: located in the
+/// diagram's names (`failure_words::located`), or as the Python raised
+/// what locating it raised; of a conflict between native rows, with the
+/// room between them that its constraints need, a request of its own
+/// (`room`), as lowered.py's `_failed` raises it, said by the gap
+/// statements of `declared`, the rows' declarations, where given.
 fn failed(
-    found: &lowering_rust_proto::ledare::lowering::Failure,
+    found: failures::Failure,
+    first: &RequestMessage,
+    declared: Option<&Declarations>,
     expanded: &Expanded,
     said: &Said<'_>,
 ) -> Failure {
-    if let Some(failure::Failure::Conflict(conflict)) = &found.failure
-        && conflict.conflict.is_set()
-        && conflict.crossings.is_set()
-    {
-        return Failure::NotYet(format!(
-            "{}: a conflict between the rows, whose room is 6e-2's",
-            said.block
-        ));
+    // The diagram's text, read as `located` reads it, after a room found
+    // at once.
+    let words = |failure: &failures::Failure, asked: Option<Asked<'_>>| {
+        let text = match std::fs::read(python_text::path(said.path)) {
+            Ok(text) => text,
+            Err(error) => {
+                return Failure::Unread(format!(
+                    "{}: OSError: {error}",
+                    python_text::printed_os(said.path)
+                ));
+            }
+        };
+        match failure_words::located_with(failure, expanded, &text, said.name, said.writer(), asked)
+        {
+            Ok(words) => Failure::Refused(words),
+            Err(raised) => Failure::Unread(format!(
+                "{}: {}: {}",
+                python_text::printed_os(said.path),
+                raised.class,
+                raised.words
+            )),
+        }
+    };
+    let (asking, request) = match room(&found, first) {
+        None => return words(&found, None),
+        // Refused where it is made, raised as it is to the step.
+        Some(Err(unwritable)) => return Failure::Refused(unwritable),
+        Some(Ok(asked)) => asked,
+    };
+    if !(first.widen && any_free(first)) {
+        // Found when the error's message first asks for it.
+        let find = Box::new(|| found_room(&request));
+        return words(&asking, Some(Asked { find, declared }));
     }
-    let failure = match messages::error_of_message(found) {
-        Ok(failure) => failure,
-        Err(words) => {
-            return program_error(format!(
-                "the lowering wrote a result that its messages refuse: {words}"
-            ));
+    // Where the gaps may widen, found at once, and the conflict led by
+    // what can't hold whatever the gaps, where the room says that no gaps
+    // would do (`ConstraintError.whatever_the_gaps`); a work limit met
+    // finding it raised in the conflict's place.
+    match found_room(&request) {
+        RoomFound::Limit(limit) => words(&limit, None),
+        RoomFound::Found(room) if room.gaps.is_none() && room.conflict.is_some() => {
+            // A conflict that can be written, as a room's decoding refuses
+            // another (`room_of_message`), which the Python's error would
+            // refuse where it is made (`Unwritable`).
+            let framed = room.framed;
+            let conflict = room.conflict.expect("a conflict, as matched");
+            let failures::Failure::Constraint(error) = &asking else {
+                unreachable!("a room is asked of a conflict alone");
+            };
+            let led = failures::ConstraintFailure {
+                conflict: Some(conflict),
+                lead: if framed {
+                    failures::Lead::Frames
+                } else {
+                    failures::Lead::Rows
+                },
+                ..error.clone()
+            };
+            words(&failures::Failure::Constraint(led), None)
         }
-    };
-    let text = match std::fs::read(python_text::path(said.path)) {
-        Ok(text) => text,
-        Err(error) => {
-            return Failure::Unread(format!(
-                "{}: OSError: {error}",
-                python_text::printed_os(said.path)
-            ));
+        found => {
+            let find = Box::new(move || found);
+            words(&asking, Some(Asked { find, declared }))
         }
+    }
+}
+
+/// Of a conflict that a request of the lowering of `first` raised, the
+/// error that lowered.py's `_failed` raises in its place, and its room's
+/// request: the conflict alone, as `ConstraintError.of` makes it, no
+/// kind's, no notes, its default lead, with what the room's request reads
+/// of the failure (`orders`, `crossings`); and the request of the room
+/// between the native rows that its constraints need (`RoomRequest`), the
+/// first request's, as messages.py writes it, its orders written again,
+/// its crossings sorted. None where the step raises the failure as it is:
+/// another failure, or a conflict of rows that aren't native, or one met
+/// before the lowering made its constraints, which no crossings say. The
+/// words of the LayoutError of a conflict that, asked anew of no kind,
+/// can't be written (`Conflict::unwritable`), as `ConstraintError.of`
+/// refuses it where it makes it (`Unwritable`), before any room's request:
+/// one of a kind held, which its decoding took.
+fn room(
+    found: &failures::Failure,
+    first: &RequestMessage,
+) -> Option<Result<(failures::Failure, RoomRequestMessage), String>> {
+    let failures::Failure::Constraint(error) = found else {
+        return None;
     };
-    match failure_words::located(&failure, expanded, &text, said.name, said.writer()) {
-        Ok(words) => Failure::Refused(words),
-        Err(raised) => Failure::Unread(format!(
-            "{}: {}: {}",
-            python_text::printed_os(said.path),
-            raised.class,
-            raised.words
+    let conflict = error.conflict.as_ref()?;
+    let crossings = error.crossings.as_ref()?;
+    first.placed.as_option()?.native_rows.as_option()?;
+    if let Some(words) = conflict.unwritable() {
+        return Some(Err(words));
+    }
+    // Its conflict, read of a message, written again as it was read: of no
+    // factor past the digits that the encoding refuses, as the decoding
+    // took none.
+    let written = messages::conflict_message(conflict).ok()?;
+    let request = RoomRequestMessage {
+        request: MessageField::some(first.clone()),
+        conflict: MessageField::some(written),
+        orders: error.orders.iter().map(order_written).collect(),
+        crossings: crossings.iter().map(crossing_written).collect(),
+        ..Default::default()
+    };
+    let asking = failures::Failure::Constraint(failures::ConstraintFailure {
+        held: None,
+        conflict: Some(conflict.clone()),
+        reason: String::new(),
+        lead: failures::Lead::Conflict,
+        notes: Vec::new(),
+        orders: error.orders.clone(),
+        crossings: Some(crossings.clone()),
+    });
+    Some(Ok((asking, request)))
+}
+
+/// An order written again of its fields alone, as graph_messages.py writes
+/// the order that it reads (`order_message` of `order_of_message`).
+fn order_written(order: &SpatialOrder) -> SpatialOrder {
+    SpatialOrder {
+        direction: order.direction,
+        items: order.items.clone(),
+        name: order.name.clone(),
+        layers: order.layers.clone(),
+        own: order.own,
+        label: order.label.clone(),
+        ..Default::default()
+    }
+}
+
+/// A crossing as its message (messages.py's `_crossings_message`), of a
+/// set that its order sorts already, `_crossing_key`'s, its fields' in
+/// turn; its band of 64 bits, as read of a message.
+fn crossing_written(
+    crossing: &results::Crossing,
+) -> lowering_rust_proto::ledare::lowering::Crossing {
+    let band = &crossing.band;
+    lowering_rust_proto::ledare::lowering::Crossing {
+        owner: crossing.owner.clone(),
+        layer: crossing.layer.clone(),
+        band: MessageField::some(lowering_rust_proto::ledare::lowering::Band {
+            statement: band.statement.clone(),
+            row: band.row.clone(),
+            y0: i64::try_from(band.y0).expect("a band read of a message, of 64 bits"),
+            y1: i64::try_from(band.y1).expect("a band read of a message, of 64 bits"),
+            frame: band.frame.clone(),
+            ..Default::default()
+        }),
+        ..Default::default()
+    }
+}
+
+/// Whether the first request's native rows let a lowering widen any gap,
+/// between rows or between frames (rows.py's `any_free`): one stated at
+/// least.
+fn any_free(first: &RequestMessage) -> bool {
+    let Some(rows) = first
+        .placed
+        .as_option()
+        .and_then(|placed| placed.native_rows.as_option())
+    else {
+        return false;
+    };
+    rows.stated
+        .iter()
+        .chain(&rows.frame_gaps)
+        .any(|g| matches!(g.gap, Some(gap::Gap::AtLeast(_))))
+}
+
+/// The room that the program finds of `request`, as the Python's error
+/// found it (lowered.py's `room_of`, `ConstraintError.room`): the room, or
+/// none; the work limit that it met, a failure of its own; why it couldn't
+/// be found, any other failure of its by its class and its text, or what
+/// its run raised (`Stopped`), or a result of another kind than a room's,
+/// a ProgramError (`_room`).
+fn found_room(request: &RoomRequestMessage) -> RoomFound {
+    let message = LoweringRequest {
+        request: Some(lowering_request::Request::Room(Box::new(request.clone()))),
+        ..Default::default()
+    };
+    let read = run(message).and_then(|(_, outcome)| read(&outcome));
+    match read {
+        Err(stopped) => RoomFound::Unfound(stopped.unfound()),
+        Ok(Read::Room(room)) => RoomFound::Found(room),
+        Ok(Read::NoRoom) => RoomFound::None,
+        Ok(Read::Failure(failure)) => match *failure {
+            limit @ failures::Failure::WorkLimit { .. } => RoomFound::Limit(Box::new(limit)),
+            other => RoomFound::Unfound(format!(
+                "{}: {}",
+                class_of(&other),
+                failure_words::text(&other)
+            )),
+        },
+        Ok(other) => RoomFound::Unfound(format!(
+            "ProgramError: the room's request gave {}",
+            other.kind()
         )),
+    }
+}
+
+/// The class of the Python's error that the failure is (messages.py's
+/// `error_of_message`).
+fn class_of(failure: &failures::Failure) -> &'static str {
+    use failures::{Failure as F, InvalidKind, RefusedKind};
+    match failure {
+        F::Constraint(_) => "ConstraintError",
+        F::Unanchored(_) => "Unanchored",
+        F::BoxDependent(_) => "BoxDependent",
+        F::Unproven(_) => "Unproven",
+        F::WorkLimit { .. } => "WorkLimit",
+        F::Refused { kind, .. } => match kind {
+            RefusedKind::Request => "LayoutError",
+            RefusedKind::Geometry => "UnspecifiedGeometry",
+            RefusedKind::Fault => "Fault",
+        },
+        F::Invalid { kind, .. } => match kind {
+            InvalidKind::CellError => "CellError",
+            InvalidKind::TechError => "TechError",
+        },
     }
 }
 

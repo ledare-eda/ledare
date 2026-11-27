@@ -154,3 +154,164 @@ fn each_name_named_again_is_compared_once() {
     let compared = COMPARED.with(|compared| compared.get());
     assert!((N..=2 * N).contains(&compared), "{compared}");
 }
+
+#[test]
+fn a_gap_statements_place_is_read_as_python_reads_it() {
+    // `_statement`: a call closed on its line, one wrapped over lines with
+    // a string's bracket, one whose bracket is on the next line, which is
+    // no call of its line, a line of a separating comma, and a call of
+    // calls and of a string's escaped quote; each line by its number, of
+    // the file named alone, as `int` reads it.
+    let text = b"a(1)\n  b(\n    \")\",\n  ),\nc\n(d)\n  e,\nn(a(1), 'x\\')', [2]),\n";
+    let source = Source::new(text);
+    let at = |gap: &str| {
+        statement(gap, "b.stk", &source)
+            .expect("read")
+            .map(|p| std::str::from_utf8(&text[p.start..p.end]).unwrap())
+    };
+    assert_eq!(at("b.stk:1"), Some("a(1)"));
+    assert_eq!(at("b.stk:2"), Some("b(\n    \")\",\n  )"));
+    assert_eq!(at("b.stk:5"), Some("c"));
+    assert_eq!(at("b.stk:7"), Some("e"));
+    assert_eq!(at("b.stk:8"), Some("n(a(1), 'x\\')', [2])"));
+    // Leading zeros and a decimal of another script, as `int` reads them.
+    assert_eq!(at("b.stk:0001"), Some("a(1)"));
+    assert_eq!(at("b.stk:\u{0661}"), Some("a(1)"));
+    // Another file, no number, a line of none.
+    for gap in [
+        "o.stk:1", "b.stk:", "b.stk:x", "b.stk:0", "b.stk:10", "b.stk", "",
+    ] {
+        assert_eq!(at(gap), None, "{gap}");
+    }
+    // Digits that aren't decimals, and more than `int` reads.
+    let refused = |gap: &str| statement(gap, "b.stk", &source).err().map(|r| r.words);
+    assert_eq!(
+        refused("b.stk:\u{b2}").as_deref(),
+        Some("invalid literal for int() with base 10: '²'")
+    );
+    let long = refused(&format!("b.stk:{}", "\u{b2}".repeat(300))).expect("refused");
+    assert_eq!(long.chars().count(), 40 + 200);
+    assert!(
+        refused(&format!("b.stk:{}", "1".repeat(4301)))
+            .expect("refused")
+            .contains("value has 4301 digits")
+    );
+    assert_eq!(refused(&format!("b.stk:{}", "1".repeat(4300))), None);
+}
+
+#[test]
+fn a_calls_bracket_is_looked_for_on_its_line_alone() {
+    // A line of no bracket before 100,000 lines of them: its place is its
+    // line, found without reading the text after it.
+    let mut text = b"exact_gap\n".to_vec();
+    text.extend(b"(x)\n".repeat(100_000));
+    let source = Source::new(&text);
+    assert_eq!(call_end(&source, 0, 9), None);
+    let place = statement("b.stk:1", "b.stk", &source)
+        .expect("read")
+        .expect("placed");
+    assert_eq!((place.start, place.end), (0, 9));
+}
+
+#[test]
+fn the_statements_calls_are_scanned_once() {
+    // 64 statements, each after a triple-quoted string's last line that
+    // brackets open, the first of a string to the scan that starts there,
+    // before 100,000 bytes: each statement's place found of one scan of the
+    // text, where scanning from each read the text to its end 64 times over
+    // (Sol's review of !1362).
+    const N: usize = 64;
+    let mut text = String::new();
+    for _ in 0..N {
+        text.push_str("        ((((((((((\"\"\"), exact_gap(a, b, 0),\n");
+    }
+    text.push_str(&" ".repeat(100_000));
+    let source = Source::new(text.as_bytes());
+    SCANNED.with(|scanned| scanned.set(0));
+    for line in 1..=N {
+        let gap = format!("b.stk:{line}");
+        let place = statement(&gap, "b.stk", &source)
+            .expect("read")
+            .expect("placed");
+        assert!(place.start < place.end);
+    }
+    let scanned = SCANNED.with(|scanned| scanned.get());
+    assert!(scanned <= 8 * text.len(), "{scanned} of {}", text.len());
+}
+
+/// `_call_end` as diagram.py scans, from `start`, a reference for the
+/// index of calls.
+fn scanned_call_end(text: &[u8], start: usize) -> Option<usize> {
+    fn string_end(text: &[u8], mut at: usize, quote: &[u8]) -> Option<usize> {
+        while at < text.len() {
+            if text[at] == b'\\' {
+                at += 2;
+                continue;
+            }
+            if text[at..].starts_with(quote) {
+                return Some(at + quote.len());
+            }
+            at += 1;
+        }
+        None
+    }
+    let opened = start + text[start..].iter().position(|&b| b == b'(')?;
+    let mut depth = 0;
+    let mut at = opened;
+    while at < text.len() {
+        if text[at..].starts_with(b"\"\"\"") || text[at..].starts_with(b"'''") {
+            at = string_end(text, at + 3, &text[at..at + 3])?;
+            continue;
+        }
+        let byte = text[at];
+        if byte == b'"' || byte == b'\'' {
+            at = string_end(text, at + 1, &text[at..=at])?;
+            continue;
+        }
+        if b"([{".contains(&byte) {
+            depth += 1;
+        } else if b")]}".contains(&byte) {
+            depth -= 1;
+            if depth == 0 {
+                return Some(at + 1);
+            }
+        }
+        at += 1;
+    }
+    None
+}
+
+#[test]
+fn the_index_of_calls_closes_them_as_the_scan_does() {
+    // Seeded texts of brackets, quotes, backslashes and letters, on one
+    // line: from each `(`, where the index closes its call, as the scan
+    // that diagram.py's `_call_end` makes closes it.
+    let alphabet = b"(([{)]}'\"\\x ";
+    let mut state: u64 = 0x6e2;
+    let mut next = |n: usize| {
+        state = state
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        (state >> 33) as usize % n
+    };
+    let mut compared = 0;
+    for _ in 0..3000 {
+        let length = next(40);
+        let text: Vec<u8> = (0..length)
+            .map(|_| alphabet[next(alphabet.len())])
+            .collect();
+        let source = Source::new(&text);
+        for start in 0..text.len() {
+            if text[start] == b'(' {
+                assert_eq!(
+                    call_end(&source, start, text.len()),
+                    scanned_call_end(&text, start),
+                    "{:?} from {start}",
+                    String::from_utf8_lossy(&text)
+                );
+                compared += 1;
+            }
+        }
+    }
+    assert!(compared > 5_000, "{compared}");
+}
