@@ -187,13 +187,13 @@ test("two views on one page share no state: each its own line, order, headings a
   }
   const ours = pane(a).querySelector("tr.group > td");
   assert.equal(style(ours).fontWeight, "600");
-  assert.equal(style(ours).fontSize, "12.5px");
+  assert.equal(style(ours).fontSize, "12px");
   const claim = pane(a).querySelector(".rdetail code.claim");
   assert.notEqual(style(claim).fontSize, "40px");
   const theirs = doc.getElementById("their-td");
   assert.equal(style(theirs).color, "rgb(255, 0, 0)");
   assert.notEqual(style(theirs).fontWeight, "600");
-  assert.notEqual(style(theirs).fontSize, "12.5px");
+  assert.notEqual(style(theirs).fontSize, "12px");
   assert.equal(style(doc.getElementById("their-code")).fontSize, "40px");
 });
 
